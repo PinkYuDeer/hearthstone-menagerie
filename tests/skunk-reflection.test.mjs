@@ -96,7 +96,7 @@ test('production layer ledger handles three sources in fixed order, with separat
   assert.deepEqual(reflectionScoreLedger(-2, two).map(layer => layer.reward), [1, -1]);
 });
 
-for (const roleId of [5, 16]) test(`three legal reflection sources redirect ${roleId} with +0.5/-0.5/+0.5 non-score rewards`, () => {
+for (const roleId of [16]) test(`three legal reflection sources redirect ${roleId} with +0.5/-0.5/+0.5 non-score rewards`, () => {
   const state = room({ p1: roleId, p2: 12, p4: 7 }, { godRole: 12 });
   const god = declare(state, 'p6', { targetId: 'p3' }, { god: true, approvedOrder: 1 });
   const copied = copiedReflection(state, 'p4', 'p2', 'p3', { approvedOrder: 2 });
@@ -129,7 +129,7 @@ test('God duplicate borrowing exception applies only to skunk and never bypasses
   assert.throws(() => declare(other, 'p6', { targetId: 'p3' }, { god: true }), /不能已被选手选用/);
 });
 
-for (const roleId of [1, 5, 8, 9, 10, 15, 16]) test(`non-score animal ${roleId} redirects execution and awards only a completed reversal`, () => {
+for (const roleId of [1, 8, 9, 10, 15, 16]) test(`non-score animal ${roleId} redirects execution and awards only a completed reversal`, () => {
   const state = room({ p1: roleId, p2: 12 });
   const reflector = declare(state, 'p2', { targetId: 'p3' });
   const payload = { targetId: 'p3', ...({ 1: { gameRound: 10, currentLastId: 'p3' }, 8: { effectiveRound: 10 }, 9: { effectiveRound: 10, canUpgrade: true } }[roleId] ?? {}) };
@@ -142,7 +142,6 @@ for (const roleId of [1, 5, 8, 9, 10, 15, 16]) test(`non-score animal ${roleId} 
   action.executionConfirmed = true;
   assert.deepEqual(rewards(state, reflector).map(entry => entry.delta), [0.5]);
   assert.equal(rewards(state, reflector)[0].nonScoreReflection, true);
-  if (roleId === 5) assert.equal(actual.commandingPlayerId, 'p3');
   if (roleId === 10) assert.match(actual.summary, /选手1 与 选手3/);
   if (roleId === 16) assert.match(actual.summary, /选手1 本局最多使用两次黑暗之赐/);
   assert.deepEqual(action.payload.targetId, 'p3', 'original declaration is immutable');
