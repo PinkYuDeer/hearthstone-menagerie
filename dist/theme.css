@@ -1,0 +1,392 @@
+/* Night colours keep each animal's own hue beneath a separate starry cloud world.
+   Screen-only overrides leave the printable rules in their original palette. */
+@media screen {
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #eeeaf7;
+    --ink-soft: #dcd8eb;
+    --paper: #11101c;
+    --white: #201e31;
+    --gold: #f0d88f;
+    --gold-light: #3c3228;
+    --muted: #ada9c1;
+    --line: #ffffff16;
+    --line-strong: #625c79;
+    --blue: #9bb9fb;
+    --green: #8cd5b3;
+    --red: #f49da9;
+    --night-surface: #221f34;
+    --night-surface-soft: #2a263d;
+    --night-surface-glass: linear-gradient(135deg, #252138f2, #1b192be8);
+    --night-border: #c7b8ee24;
+    --night-animal-light: #f4e9ff20;
+    --cloud-backdrop-image: url('assets/night-sky/nebula.webp');
+    --cloud-foreground-image: url('assets/night-sky/clouds.webp');
+    --night-sky-brightness: .56;
+    --night-sky-saturation: .86;
+    --night-cloud-brightness: .69;
+    background: var(--paper);
+    scrollbar-color: #817596 #181423;
+  }
+  html[data-theme="dark"] body { color: var(--ink); background-color: var(--paper); }
+  html[data-theme="dark"] ::selection { color: #201b28; background: var(--gold); }
+  html[data-theme="dark"] :focus-visible { outline-color: var(--blue); }
+  html[data-theme="dark"] :is(.brand-mark, .button.gold, .primary-button, .skip) {
+    color: #241e2c;
+    background: var(--gold);
+    border-color: var(--gold);
+  }
+  html[data-theme="dark"] :is(.button.gold, .primary-button):hover:not(:disabled) {
+    color: #241e2c;
+    background: #f7e4ad;
+    border-color: #f7e4ad;
+  }
+  html[data-theme="dark"] :is(.button.outline, .button.subtle, .preset, .dialog-close) {
+    color: #ded9ed;
+    background: #302b43;
+    border-color: #75688e60;
+  }
+  html[data-theme="dark"] :is(.button.outline, .button.subtle, .preset, .dialog-close):hover:not(:disabled) {
+    color: #f5efff;
+    background: #3a334f;
+    border-color: #a390c480;
+  }
+  html[data-theme="dark"] :is(.preset.active, .audit-round-tab.active) {
+    color: #f0d88f;
+    background: #4b3e294d;
+    border-color: #d8b87766;
+  }
+  html[data-theme="dark"] .button.danger { color: #f6abb5; background: #492a3b; border-color: #cc788957; }
+  html[data-theme="dark"] .button.danger:hover:not(:disabled) { color: #ffc7cd; background: #5b3043; border-color: #e88ba06b; }
+  html[data-theme="dark"] .button:disabled { color: #827d96; background: #282537; border-color: #4b435d; }
+  html[data-theme="dark"] :is(input:not([type="radio"]):not([type="checkbox"]), select, textarea) {
+    color: var(--ink);
+    background: #171622;
+    border-color: #6f627c80;
+  }
+  html[data-theme="dark"] :is(input:not([type="radio"]):not([type="checkbox"]), select, textarea):hover { border-color: #9a89b3; }
+  html[data-theme="dark"] :is(input, select, textarea):focus { border-color: #a4baff; box-shadow: 0 0 0 3px #9bb9fb24; }
+  html[data-theme="dark"] :is(input, textarea)::placeholder { color: #9890a9; }
+  html[data-theme="dark"] :is(input[type="radio"], input[type="checkbox"]) { accent-color: #d8c5ef; }
+
+  /* Dim the night environment only; photographs, cards and controls stay crisp. */
+  html[data-theme="dark"] body.arena-body,
+  html[data-theme="dark"] .arena-cloud-world { background: #141a35; }
+  html[data-theme="dark"] body.arena-body {
+    --arena-backdrop-transform: translate3d(0, 0, 0) scale(1.025);
+    --arena-backdrop-position: 50% 50%;
+    --arena-foreground-transform: translate3d(0, -20%, 0) scale(1.08);
+    --arena-foreground-position: 50% 100%;
+  }
+  html[data-theme="dark"] body.arena-body[data-arena-layer="hall"] {
+    --arena-backdrop-transform: translate3d(-.6%, -.45%, 0) scale(1.09);
+    --arena-foreground-transform: translate3d(0, calc(-20% + 6vh), 0) scale(1.12);
+  }
+  html[data-theme="dark"] body.arena-body[data-arena-layer="room"] {
+    --arena-backdrop-transform: translate3d(-1.3%, -1%, 0) scale(1.18);
+    --arena-foreground-transform: translate3d(0, calc(-20% + 12vh), 0) scale(1.16);
+  }
+  html[data-theme="dark"] .arena-cloud-backdrop {
+    background-image: linear-gradient(180deg, #111b3524, transparent 52%, #36215812), var(--cloud-backdrop-image);
+    filter: saturate(var(--night-sky-saturation)) brightness(var(--night-sky-brightness));
+  }
+  html[data-theme="dark"] .arena-cloud-distance {
+    background: radial-gradient(ellipse 62% 48% at 43% 40%, #b798f014, transparent 76%), radial-gradient(ellipse 70% 50% at 92% 72%, #8067bd26, transparent 72%), linear-gradient(180deg, #160e3433, transparent 38%, #40256842);
+  }
+  html[data-theme="dark"] .arena-cloud-foreground {
+    /* The artwork feathers its own cloud tops; extend the opaque sides and base
+       past the viewport so upward placement and pointer drift cannot expose gaps. */
+    inset: auto -4% -22%;
+    height: 100%;
+    background-image: var(--cloud-foreground-image);
+    background-position: var(--arena-foreground-position);
+    mask-image: none;
+    -webkit-mask-image: none;
+    filter: saturate(.9) brightness(var(--night-cloud-brightness));
+  }
+  html[data-theme="dark"] .zoo-scene { background-color: #141a35; background-image: linear-gradient(#00000070, #00000070), var(--cloud-backdrop-image); }
+  html[data-theme="dark"] .scene-world img { object-position: center; filter: saturate(var(--night-sky-saturation)) brightness(var(--night-sky-brightness)); }
+  html[data-theme="dark"] .scene-world::after { background: linear-gradient(180deg, #111b3524, transparent 40%, #36215812); }
+  html[data-theme="dark"] .scene-clouds {
+    height: 108%; bottom: -14.2%;
+    /* In front of the animal arc; only God's soft reading window is retained. */
+    z-index: 10;
+    --night-cloud-fade: linear-gradient(to bottom, transparent, #0005 28%, #000a 46%, #000e 67%, #000 90%);
+    mask-image: var(--night-cloud-fade);
+    -webkit-mask-image: var(--night-cloud-fade);
+  }
+  html[data-theme="dark"] .scene-clouds.has-god-window {
+    mask-image: var(--night-cloud-fade), var(--god-card-window), var(--god-side-fill-x), var(--god-side-fill-y);
+    -webkit-mask-image: var(--night-cloud-fade), var(--god-card-window), var(--god-side-fill-x), var(--god-side-fill-y);
+    mask-composite: intersect, add, intersect;
+    -webkit-mask-composite: source-in, source-over, source-in;
+  }
+  html[data-theme="dark"] .scene-clouds img { object-position: center bottom; filter: saturate(.9) brightness(var(--night-cloud-brightness)); }
+  html[data-theme="dark"] .scene-clouds:not(.has-god-window)::after { background: linear-gradient(135deg, #afa0e510, #696db516); }
+  html[data-theme="dark"] .scene-clouds.has-god-window::before { background-position: center bottom; }
+  html[data-theme="dark"] :is(.scene-portal, .scene-curtain, .arena-entry-portal, .arena-entry-curtain) img { filter: brightness(.72) saturate(.92); }
+  html[data-theme="dark"] :is(.topbar, body.scene-ended .topbar, .topbar[data-scene-navigation], body.arena-body .arena-header) {
+    color: #f4edff;
+    background: linear-gradient(180deg, #151123ef, #201933d9);
+    border-color: #c7b8ee24;
+  }
+  html[data-theme="dark"] :is(.hero, .hall-guide, .champion-panel) { background: linear-gradient(135deg, #211b33, #302543); }
+  html[data-theme="dark"] :is(.arena-footer, footer) { color: #bcb1ce; border-color: #c7b8ee30; }
+  html[data-theme="dark"] .hero-art:after { background: linear-gradient(90deg, #211b33, transparent 19%, transparent 90%, #302543); }
+  html[data-theme="dark"] :is(.cloud-enter, .cloud-controls button) {
+    color: #ede3ff;
+    background: #2c234c80;
+    border-color: #d4c4f155;
+  }
+  html[data-theme="dark"] :is(.cloud-enter, .cloud-controls button):hover { background: #453564b5; }
+  html[data-theme="dark"] :is(.cloud-controls, .scene-viewport.is-cloud .scene-skip) { color: #e8dcf9; text-shadow: 0 1px 4px #160e2c; }
+
+  html[data-theme="dark"] :is(.draft-panel, .appendix, .role-preview, .panel, .entry-card, .skill-dialog) {
+    color: var(--ink);
+    background: var(--night-surface-glass);
+    border-color: var(--night-border);
+  }
+  html[data-theme="dark"] body.arena-body :is(.hall-screen, .room-screen) .panel:not(.animal-platform) {
+    background: var(--night-surface-glass);
+    border-color: var(--night-border);
+    box-shadow: inset 1px 1px 0 #c9b4ee10;
+  }
+  html[data-theme="dark"] body.arena-body :is(.hall-guide, .champion-panel) {
+    background: linear-gradient(135deg, #211b33ef, #362944e8);
+    border-color: #c7b8ee24;
+    box-shadow: inset 1px 1px 0 #c9b4ee10;
+  }
+  html[data-theme="dark"] #app > .entry-screen { background: linear-gradient(135deg, #16182df0, #27233dcc 63%, #392c5ab3); border-color: #c9b4ee40; }
+  html[data-theme="dark"] #app > .entry-screen .entry-card { background: var(--night-surface-glass); border-color: #c9b4ee35; box-shadow: inset 1px 1px 0 #c9b4ee10, 0 8px 28px #08051148; }
+  html[data-theme="dark"] :is(.dialog-heading, .dialog-actions) { background: #29243b; }
+  html[data-theme="dark"] .skill-dialog { box-shadow: 0 24px 80px #05030b80; }
+  html[data-theme="dark"] .skill-dialog::backdrop { background: #070511a6; }
+  html[data-theme="dark"] :is(.identity-option, .player-checkboxes label) { background: #282438; border-color: #7b698b46; color: #d6cde5; }
+  html[data-theme="dark"] #app > .entry-screen .identity-option { background: #282438; }
+  html[data-theme="dark"] :is(.identity-option, .player-checkboxes label):has(input:checked),
+  html[data-theme="dark"] #app > .entry-screen .identity-option:has(input:checked) { color: #fae9b9; background: #40332e; border-color: #c8a8698c; }
+  html[data-theme="dark"] :is(.room-list-item, .seat-card, .seat-card.occupied, .away-player, .turn-order li, .rank-row, .combat-form, .player-combat-form, .results-summary, .damage-round, .damage-total, .evidence-reply, .evidence-replies > article, .referee-seat-list li) {
+    color: var(--ink);
+    background: #2a263bcc;
+    border-color: #c7b8ee24;
+  }
+  html[data-theme="dark"] .away-player small { color: var(--muted); }
+  html[data-theme="dark"] .away-player .membership-status.kicked { color: var(--red); }
+  html[data-theme="dark"] body.arena-body .hall-screen .room-list-item { background: #2a263bd9; }
+  html[data-theme="dark"] :is(.room-list-item, .rank-row):hover,
+  html[data-theme="dark"] body.arena-body .hall-screen .room-list-item:hover { background: #363049; border-color: #a18bb566; }
+  html[data-theme="dark"] :is(.empty-state, body.arena-body .hall-screen .empty-state) { background: #272236ba; border-color: #7e6f974b; }
+  html[data-theme="dark"] :is(.seat-card.is-me, .leaderboard li.is-me, .rank-row.is-me, .turn-order li.active) { background: #46382c7a; border-color: #b698618c; }
+  html[data-theme="dark"] .seat-phase.is-roster-ready .seat-card.occupied { background: linear-gradient(140deg, #273b36, #242d32); border-color: #6bb08c57; box-shadow: inset 0 1px 0 #a5dbc311, inset -5px 5px 16px #9bd8b817, 0 3px 10px #050a1229; }
+  html[data-theme="dark"] .seat-phase.is-roster-ready .seat-card.is-me { background: linear-gradient(140deg, #393b30, #303233); border-color: #d2b67763; }
+  html[data-theme="dark"] .turn-order li.completed { background: #263731; border-color: #66b18d40; }
+  html[data-theme="dark"] :is(.number-chip, .reply-avatar) { color: #c1b3d6; background: #41364f; border-color: #a490bc40; }
+  html[data-theme="dark"] :is(.turn-banner, .principle, .rule-note, .draft-mouse-guide, .pregame-check-group li) { background: #2d293c; border-color: var(--line); }
+  html[data-theme="dark"] .draft-mouse-guide { color: #a5d9bc; background: #253b32; }
+  html[data-theme="dark"] :is(.stepper, body.arena-body .room-screen > .stepper) { background: #272136e8; border-color: #c7b8ee24; }
+  html[data-theme="dark"] :is(.stepper, .match-substeps) li { color: #b1a4c3; border-color: #68587555; }
+  html[data-theme="dark"] :is(.stepper, .match-substeps) li.current { color: #f0d88f; background: #d2a96710; border-color: #d2af70; }
+  html[data-theme="dark"] :is(.stepper, .match-substeps) li.done { color: #c3c2df; border-color: #8d84ab; }
+
+  /* Rich night pigments keep the animals distinct instead of washing them purple. */
+  html[data-theme="dark"] :is(.animal-platform, .sky-card, .sky-god-card) {
+    --night-animal-pigment: color-mix(in srgb, var(--animal-accent) 68%, #211d28);
+    --night-animal-bg: color-mix(in srgb, var(--night-animal-pigment) 82%, #181622);
+    --night-animal-edge: color-mix(in srgb, var(--night-animal-bg) 62%, #08060f);
+    --night-animal-wash: color-mix(in srgb, var(--night-animal-bg) 92%, var(--night-animal-pigment));
+    --muted: #ddd4e4;
+  }
+  html[data-theme="dark"] #role-1, html[data-theme="dark"] [data-animal="1"] { --night-animal-pigment: #765a29; }
+  html[data-theme="dark"] #role-2, html[data-theme="dark"] [data-animal="2"] { --night-animal-pigment: #3e596b; }
+  html[data-theme="dark"] #role-3, html[data-theme="dark"] [data-animal="3"] { --night-animal-pigment: #584b42; }
+  html[data-theme="dark"] #role-4, html[data-theme="dark"] [data-animal="4"] { --night-animal-pigment: #70513a; }
+  html[data-theme="dark"] #role-5, html[data-theme="dark"] [data-animal="5"] { --night-animal-pigment: #51602c; }
+  html[data-theme="dark"] #role-6, html[data-theme="dark"] [data-animal="6"] { --night-animal-pigment: #7a622b; }
+  html[data-theme="dark"] #role-7, html[data-theme="dark"] [data-animal="7"] { --night-animal-pigment: #27684d; }
+  html[data-theme="dark"] #role-8, html[data-theme="dark"] [data-animal="8"] { --night-animal-pigment: #70604b; }
+  html[data-theme="dark"] #role-9, html[data-theme="dark"] [data-animal="9"] { --night-animal-pigment: #76505a; }
+  html[data-theme="dark"] #role-10, html[data-theme="dark"] [data-animal="10"] { --night-animal-pigment: #814631; }
+  html[data-theme="dark"] #role-11, html[data-theme="dark"] [data-animal="11"] { --night-animal-pigment: #654731; }
+  html[data-theme="dark"] #role-12, html[data-theme="dark"] [data-animal="12"] { --night-animal-pigment: #3c5148; }
+  html[data-theme="dark"] #role-13, html[data-theme="dark"] [data-animal="13"] { --night-animal-pigment: #466331; }
+  html[data-theme="dark"] #role-14, html[data-theme="dark"] [data-animal="14"] { --night-animal-pigment: #704c31; }
+  html[data-theme="dark"] #role-15, html[data-theme="dark"] [data-animal="15"] { --night-animal-pigment: #665742; }
+  html[data-theme="dark"] #role-16, html[data-theme="dark"] [data-animal="16"] { --night-animal-pigment: #5e5c41; }
+  html[data-theme="dark"] #role-17, html[data-theme="dark"] [data-animal="17"] { --night-animal-pigment: #526e7d; }
+  html[data-theme="dark"] #role-18, html[data-theme="dark"] [data-animal="18"] { --night-animal-pigment: #59473f; }
+  html[data-theme="dark"] #role-19, html[data-theme="dark"] [data-animal="19"] { --night-animal-pigment: #82582e; }
+  html[data-theme="dark"] #role-20, html[data-theme="dark"] [data-animal="20"] { --night-animal-pigment: #415665; }
+  html[data-theme="dark"] #role-21, html[data-theme="dark"] [data-animal="21"] { --night-animal-pigment: #645735; }
+  html[data-theme="dark"] #role-22, html[data-theme="dark"] [data-animal="22"] { --night-animal-pigment: #23686b; }
+  html[data-theme="dark"] #role-23, html[data-theme="dark"] [data-animal="23"] { --night-animal-pigment: #66516f; }
+  html[data-theme="dark"] .sky-god-card { --night-animal-pigment: #796236; }
+  /* State priority remains higher than animal identity after elimination/BAN. */
+  html[data-theme="dark"] body.arena-body .animal-platform:is(.is-lineup-eliminated, .is-draft-banned, .is-postgame-lineup:not(.is-lineup-winner)) {
+    --night-animal-pigment: #454956;
+  }
+  html[data-theme="dark"] body.arena-body .lineup-card.is-draw-rolling { --night-animal-pigment: #514a62; }
+  /* Raise/sink lighting stays variable-driven so alert animations can own shadows. */
+  html[data-theme="dark"] .animal-platform {
+    --platform-color-near: color-mix(in srgb, var(--night-animal-pigment) 80%, #aa97bc);
+    --platform-color-core: color-mix(in srgb, var(--night-animal-pigment) 78%, #2c233c);
+    --platform-color-far: color-mix(in srgb, var(--night-animal-pigment) 38%, #29213d);
+    --platform-face-rest: inset -4px 4px 10px #0b081b70, inset 4px -4px 10px #d7c5ed10;
+    --platform-face-raised: inset -.6px .6px 1px #f1e3ff32, inset .6px -.6px 1px #100b214d;
+    --platform-shadow-rest: var(--platform-face-rest), 1px -1px 2px #eedbff0c, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, 0 0 0 transparent, -1px 1px 1px #07041226, -2px 3px 8px -3px #05031055;
+    --platform-shadow-raised: var(--platform-face-raised), 2px -2px 4px #e0cdff0d, -.5px 1px 0 color-mix(in srgb, var(--night-animal-bg) 91%, var(--night-animal-edge)), -1px 2px 0 color-mix(in srgb, var(--night-animal-bg) 78%, var(--night-animal-edge)), -1.5px 3px 0 color-mix(in srgb, var(--night-animal-bg) 64%, var(--night-animal-edge)), -2px 4px 0 color-mix(in srgb, var(--night-animal-bg) 50%, var(--night-animal-edge)), -2.5px 5px 0 color-mix(in srgb, var(--night-animal-bg) 37%, var(--night-animal-edge)), -3px 6px 0 color-mix(in srgb, var(--night-animal-bg) 24%, var(--night-animal-edge)), -3.5px 7px 0 color-mix(in srgb, var(--night-animal-bg) 12%, var(--night-animal-edge)), -4px 8px 0 var(--night-animal-edge), -4.5px 9px 2px #07040d70, -6px 11px 8px -6px #05020b70;
+    color: var(--ink);
+    background: var(--platform-surface);
+  }
+  html[data-theme="dark"] body.arena-body .lineup-card.animal-platform { background: var(--platform-surface); }
+  html[data-theme="dark"] .role-card :is(.platform-front, .platform-back) {
+    background: var(--platform-surface);
+  }
+  /* The fixed pedestal and the turned face share the exact same rounded outline. */
+  html[data-theme="dark"] .role-card.is-flipped .platform-turn { transform: rotateY(180deg); }
+  html[data-theme="dark"] :is(.sky-card, .sky-god-card) {
+    --sky-tint: var(--night-animal-bg);
+    --sky-edge: color-mix(in srgb, var(--night-animal-pigment) 78%, #19151e);
+    --sky-depth: color-mix(in srgb, var(--night-animal-pigment) 60%, #100d18);
+    --sky-body-shadow: inset 1px 1px 0 #f4e9ff3b, inset -1px -1px 0 #08041066, 1px 1px 0 var(--sky-edge), 1.5px 2px 0 var(--sky-edge), 2px 3px 0 var(--sky-depth), 2.5px 4px 0 var(--sky-depth), 3px 5px 0 var(--sky-depth);
+    color: #f0e9f7;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--sky-tint) 87%, #f2e8e94d), color-mix(in srgb, var(--sky-tint) 89%, transparent) 52%, color-mix(in srgb, var(--sky-tint) 78%, transparent));
+  }
+  html[data-theme="dark"] :is(.sky-card, .sky-god-card):hover { background: linear-gradient(135deg, color-mix(in srgb, var(--sky-tint) 85%, #f6e8de66), color-mix(in srgb, var(--sky-tint) 93%, transparent) 52%, var(--sky-tint)); }
+  html[data-theme="dark"] .sky-front { background: linear-gradient(135deg, var(--sky-depth), var(--sky-tint) 45%, color-mix(in srgb, var(--sky-tint) 75%, #b6a395)); box-shadow: inset 1.5px 1.5px 3px #06031166, inset -1px -1px 1px #e6d5ff35; }
+  html[data-theme="dark"] .sky-back { color: #f0e5ff; background: color-mix(in srgb, var(--sky-depth) 95%, transparent); box-shadow: inset 1px 1px 4px #1009195e, inset -1px -1px 0 #ead5ff26; }
+  html[data-theme="dark"] :is(.sky-back span, .sky-card small, .sky-god-card small, .sky-card-index) { color: #e5dced; }
+  html[data-theme="dark"] .sky-god-card .sky-front { background: linear-gradient(135deg, #655230, #e4d29d 50%, #fff4d0); }
+  html[data-theme="dark"] .sky-god-card .sky-front::after { box-shadow: inset 1.5px 2px 5px #1c112b30, inset -.5px -.5px 1px #ffffff96, 0 0 20px #fffbd266, 0 0 50px #ffe08747; }
+  html[data-theme="dark"] :is(.role-card .role-index, .animal-index, .animal-face-label, .lineup-animal-skill, .lineup-card-heading > .number-chip, .arena-flip-button, .animal-choice .arena-card-front > small, .role-card .role-toggle) { color: color-mix(in srgb, var(--animal-accent) 48%, #ece0f7); }
+  html[data-theme="dark"] .lineup-card-heading > .number-chip { background: color-mix(in srgb, var(--animal-accent) 24%, #312b42); }
+  html[data-theme="dark"] .lineup-card.is-me .lineup-card-heading > .number-chip { color: #f9f3ff; background: color-mix(in srgb, var(--animal-accent) 70%, #342640); }
+  html[data-theme="dark"] :is(.role-card .rule-note, .lineup-card .lineup-binding-list > .lineup-binding) { color: #e3cca1; background: #674c273b; }
+  html[data-theme="dark"] .animal-choice .animal-option,
+  html[data-theme="dark"] .animal-choice .animal-option:is(:hover, :focus-visible, .selected, .unavailable, :disabled) { background: transparent; }
+  html[data-theme="dark"] .draft-owner { color: #d7cfe4; background: #353042; }
+  html[data-theme="dark"] .draft-owner.is-own { color: #f4deb2; background: #57432e; }
+  html[data-theme="dark"] .arena-flip-button:hover { background: #dbc4f41a; }
+
+  /* Status meaning survives the palette switch; shadows/animations are untouched. */
+  html[data-theme="dark"] :is(.tag, .skill-state, .round-animal, .leader-animal, .role-badge) { color: #c4bdd5; background: #393247; border-color: #87739740; }
+  html[data-theme="dark"] .role-badge.new { color: #b4e4ed; background: #214956; border-color: #85c7d44d; }
+  html[data-theme="dark"] :is(.gold-tag, .role-badge.reworked, .role-badge.adjusted, .skill-state.pending, .skill-state.ready, .postgame-skill-button, .lineup-card.needs-pregame-skill .lineup-skill-status, .lineup-card.needs-postgame-skill .lineup-skill-status) { color: #f4dca0; background: #57442580; border-color: #d0ad684d; }
+  html[data-theme="dark"] .lineup-card.is-pregame-pending .lineup-skill-status.pending { color: #bed1ff; background: #28497166; border-color: #a4c0ef55; }
+  html[data-theme="dark"] :is(.skill-state.approved, .skill-state.resolved, .skill-state.completed, .lineup-skill-status.approved, .lineup-skill-status.resolved, .lineup-skill-status.completed) { color: #a0ddbc; background: #2547378c; border-color: #6bac884d; }
+  html[data-theme="dark"] :is(.skill-state.rejected, .skill-state.cancelled) { color: #efafb9; background: #4a2b3b; border-color: #c5829140; }
+  html[data-theme="dark"] :is(.skill-state.unnecessary, .skill-state.not-required, .lineup-card-footer > .lineup-skill-status.idle) { color: #b9b3ca; background: #3b354a; border-color: #86729433; }
+  html[data-theme="dark"] :is(.leader-animal.current, .leaderboard li.is-me .leader-animal.current) { color: #e2d5f3; background: #4b3f605e; border-color: #b8a3d463; }
+  html[data-theme="dark"] .leaderboard li.is-me .leader-animal { background: #3c3447; }
+  html[data-theme="dark"] :is(.round-animal.is-god, .leaderboard li .leader-animal.is-god, .leaderboard li .leader-animal.is-god.current) { color: #f4d990; background: #54412473; border-color: #d6b66a73; }
+  html[data-theme="dark"] .leader-animal.is-god > :is(i, span > small) { color: #d9bd83; }
+  html[data-theme="dark"] :is(.notice-card, .judge-queue .skill-item, .timing-notice, .ownership-notice, .skill-center > .role-skill, .pregame-check-note, .pregame-check-group) { color: #d9c7a1; background: #3b322e; border-color: #ccad6640; }
+  html[data-theme="dark"] :is(.notice-card strong, .ownership-notice strong, .skill-center > .role-skill h3 span) { color: #f1dba9; }
+  html[data-theme="dark"] .notice-card.skill-review-card { color: #c7bdd8; background: #2b243bcc; border-color: #9c88b23b; border-left-color: #a18bb7; }
+  html[data-theme="dark"] .notice-card.skill-review-card.is-waiting { background: linear-gradient(135deg, #3c322d, #312938); border-color: #cbae6b47; border-left-color: #d4b56d; }
+  html[data-theme="dark"] .notice-card.skill-review-card.is-complete { background: #26382f; border-color: #78a88b42; border-left-color: #85b798; }
+  html[data-theme="dark"] .skill-choice { background: #55436242; }
+  html[data-theme="dark"] .skill-choice > span { color: #beb0cb; }
+  html[data-theme="dark"] .skill-choice > strong { color: #e9d2ff; }
+  html[data-theme="dark"] .skill-choice-edit { color: #c6aedb; }
+  html[data-theme="dark"] .skill-choice-edit:hover, html[data-theme="dark"] .skill-choice-edit:focus-visible { color: #f3dcff; background: #9a75b833; }
+  html[data-theme="dark"] .skill-review-card.is-waiting .skill-choice { background: #b3883326; }
+  html[data-theme="dark"] .skill-review-card.is-waiting .skill-choice > span { color: #c4ad80; }
+  html[data-theme="dark"] .skill-review-card.is-waiting .skill-choice > strong { color: #ffe5ac; }
+  html[data-theme="dark"] .skill-review-card.is-complete .skill-choice { background: #50816526; }
+  html[data-theme="dark"] .skill-review-card.is-complete .skill-choice > strong { color: #ade3c1; }
+  html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice { background: #77519938; }
+  html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice > span { color: #c6aedc; }
+  html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice > strong { color: #efd3ff; }
+  html[data-theme="dark"] .notice-card.public-skill-record { background: #2b243bcc; }
+  html[data-theme="dark"] :is(.completed-skills > summary, .public-skill-record .public-skill-animal, .public-skill-use-label) { color: #c4b2d5; }
+  html[data-theme="dark"] .completed-skills > summary:hover { color: #eddaff; background: #7052841f; }
+  html[data-theme="dark"] .public-skill-record .public-skill-own { color: #dec7ef; background: #5642674d; border-color: #a58bb73d; }
+  html[data-theme="dark"] .collaboration-alert { color: #ffc0cc; background: #452738ed; border-color: #df7c985c; }
+  html[data-theme="dark"] :is(.collaboration-alert p, .collaboration-sound-state) { color: #e4a6b6; }
+  html[data-theme="dark"] .collaboration-alert .button { color: #ffc0cc; background: #5f3044; border-color: #d7849857; }
+  html[data-theme="dark"] .collaboration-alert .button:hover { color: #ffdde4; background: #793d55; }
+  html[data-theme="dark"] .collaboration-alert .collaboration-acknowledge { color: #fff3f6; background: #a94365; border-color: #d7869d; }
+  html[data-theme="dark"] .pregame-attention { color: #f4d899; background: #403429f2; border-color: #d2af6470; }
+  html[data-theme="dark"] .pregame-attention p { color: #d2bc90; }
+  html[data-theme="dark"] .pregame-attention .button { color: #f4d899; background: #5a462c; border-color: #d2af645c; }
+  html[data-theme="dark"] :is(.pregame-attention.is-pending, .pregame-check-group.is-pending) { color: #bfcefa; background: #293953ed; border-color: #94afd373; }
+  html[data-theme="dark"] .pregame-attention.is-pending p { color: #adbee0; }
+  html[data-theme="dark"] .pregame-attention.is-pending .button { color: #d1dfff; background: #354d73; border-color: #92adde5c; }
+  html[data-theme="dark"] .stage-progress { --progress-ink: #cdc2e1; --progress-muted: #ada0bf; --progress-border: #74628455; --progress-fill: #a08dbe; --progress-track: #61507444; --progress-surface: #2b243b; background: linear-gradient(120deg, var(--progress-surface), #211b2aab); }
+  html[data-theme="dark"] .stage-progress.is-waiting { --progress-ink: #f0d7a1; --progress-muted: #c5b291; --progress-border: #b6975f4d; --progress-fill: #d9b879; --progress-track: #96784733; --progress-surface: #3b302c; }
+  html[data-theme="dark"] .stage-progress.is-pending { --progress-ink: #bdd1ff; --progress-muted: #a6b8d8; --progress-border: #7894bc55; --progress-fill: #99b8f3; --progress-track: #6484b033; --progress-surface: #28324b; }
+  html[data-theme="dark"] .stage-progress:is(.is-ready, .is-complete) { --progress-ink: #a4dcbe; --progress-muted: #a4c1b1; --progress-border: #639b7b55; --progress-fill: #8cc6a6; --progress-track: #46735944; --progress-surface: #25372f; }
+  html[data-theme="dark"] :is(.form-error, .toast-error) { color: #ffc4cd; background: #5d2e43; border-color: #d7839955; }
+  html[data-theme="dark"] .toast:not(.toast-error) { color: #eee6fa; background: #352b48; border-color: #aa95c34d; }
+
+  /* Tables use pearl-violet podiums with equal player/God cell treatment. */
+  html[data-theme="dark"] body.arena-body .room-screen :is(.table-scroll, .rank-table-scroll, .results-scroll) { background: #211d31ed; border-color: #c7b8ee24; }
+  html[data-theme="dark"] :is(th, td) { border-bottom-color: #c7b8ee1c; }
+  html[data-theme="dark"] :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) thead th,
+  html[data-theme="dark"] .arena-body .room-screen :is(.history-totals-table, .audit-table) thead th { color: #b5a6ca; background: #2c253d; }
+  html[data-theme="dark"] .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) tbody > tr,
+  html[data-theme="dark"] .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) tbody > :is(.god-history-row, .god-result-row):not(.history-podium-row) { background: #211d31; }
+  html[data-theme="dark"] .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) tbody > tr > :is(th, td) { background: transparent; border-bottom-color: #c7b8ee1c; }
+  html[data-theme="dark"] .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) :is(.history-person > strong, .result-name > strong, tbody td:last-child) { color: #ece4f7; }
+  html[data-theme="dark"] .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) :is(.history-person > small, .result-name > small, .history-round-result > small, .god-result-binding, .god-result-row td:nth-child(4) > small) { color: #b0a1c3; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) .history-place { color: #a798bb; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) tbody > .history-podium-1 { --history-podium-fill: linear-gradient(110deg, #4b385d, #342944 58%, #34334b); --history-podium-edge: #8c6b9c52; --history-podium-ink: #e1c9f1; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) tbody > .history-podium-2 { --history-podium-fill: linear-gradient(110deg, #354455, #2b3246 58%, #313b51); --history-podium-edge: #7c91ac47; --history-podium-ink: #cbdceb; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) tbody > .history-podium-3 { --history-podium-fill: linear-gradient(110deg, #4c354a, #34283d 58%, #3b2d4f); --history-podium-edge: #a0809e47; --history-podium-ink: #e5c4df; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) tbody > .history-podium-row { background: var(--history-podium-fill); }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) .history-podium-row :is(.history-place, .history-person > strong, .result-name > strong, td:last-child) { color: var(--history-podium-ink); }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) .podium-place-1 { --history-crown-ink: #efd79c; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) .podium-place-2 { --history-crown-ink: #b8cbe0; }
+  html[data-theme="dark"] .room-screen :is(.history-totals-table, .audit-table) .podium-place-3 { --history-crown-ink: #e5b8c7; }
+  html[data-theme="dark"] .audit-round-tab { color: #afa0c1; border-color: #8e78a138; }
+  html[data-theme="dark"] .audit-round-tab:hover { color: #e7d6f5; background: #3e324f; }
+  html[data-theme="dark"] .audit-round-tab.active { color: #f3dba0; border-color: #c5a66873; background: #52402966; }
+
+  html[data-theme="dark"] .god-guide-card { color: #eee5f7; background: linear-gradient(135deg, #3e332e, #30243e 60%, #242a41); box-shadow: inset -2px 2px 6px #05020d40, inset 2px -2px 6px #d6b5ed14; }
+  html[data-theme="dark"] .god-guide-emblem { color: #eed6a0; text-shadow: -1px 1px 0 #fff4, 0 0 30px #e9c4712b; }
+  html[data-theme="dark"] .god-guide-tag { color: #e5cca0; background: #cba65b1c; }
+  html[data-theme="dark"] .god-guide-identity > a { color: #edd5a4; }
+  html[data-theme="dark"] body.arena-body .room-screen .panel.god-panel { background: linear-gradient(125deg, #30283dec, #271f37ee); border-color: #b08dcc38; }
+  html[data-theme="dark"] body.arena-body .room-screen .panel.god-panel.god-animal-panel { background: linear-gradient(125deg, color-mix(in srgb, var(--animal-accent) 15%, #282233), #251d35ed); border-color: color-mix(in srgb, var(--animal-accent) 35%, #5c446c); }
+  html[data-theme="dark"] .god-summary > div > .god-animal-tag { color: color-mix(in srgb, var(--animal-accent) 42%, #eedffa); background: color-mix(in srgb, var(--animal-accent) 20%, #30273f); border-color: color-mix(in srgb, var(--animal-accent) 55%, #513d65); }
+  html[data-theme="dark"] :is(.god-tag, .referee-seat-list .referee-seat-primary) { color: #d6b8ea; background: #5b3e702e; border-color: #a17ab45a; }
+  html[data-theme="dark"] :is(.referee-seat-list .referee-seat-primary > strong, .leaderboard li.is-god > div > strong, .god-bind-heading h3, .god-skill-request strong) { color: #e1c2ef; }
+  html[data-theme="dark"] .god-alive-row .button { color: #d6bfdf; background: #3c2e4d; border-color: #695178; }
+  html[data-theme="dark"] .referee-crown-button:hover { color: #f1d49a; background: #a283421f; border-color: #d7b26947; }
+  html[data-theme="dark"] .god-skill-request { color: #c1a9d3; background: #33253f; border-color: #a381b33d; border-left-color: #b79ccf; }
+  html[data-theme="dark"] .reflection-key article { background: #2e273d; }
+  html[data-theme="dark"] .reflection-key article:first-child { background: #3b312d; }
+  html[data-theme="dark"] .reflection-table-scroll { border-color: #a48bc53b; }
+  html[data-theme="dark"] :is(.reflection-table caption, .reflection-table thead th) { color: #baa9d0; background: #2c253c; border-color: #a48bc52b; }
+  html[data-theme="dark"] .reflection-table tbody tr:nth-child(even) { background: #b192d709; }
+  html[data-theme="dark"] .reflection-table :is(th, td) { color: #c4b9d5; border-bottom-color: #a48bc52b; }
+  html[data-theme="dark"] :is(.reflection-animal, .reflection-key h3, .reflection-examples h3) { color: #e4d9f1; }
+  html[data-theme="dark"] .reflection-table .reflection-score { color: #ead29e; }
+  html[data-theme="dark"] :is(.reflection-key strong, .reflection-examples strong) { color: #dec2f2; }
+  html[data-theme="dark"] .reflection-examples article { border-color: #a48bc52b; }
+
+  /* Replace hard-coded daytime secondary inks without muting primary choices. */
+  html[data-theme="dark"] .rule-notice { color: var(--muted); }
+  html[data-theme="dark"] .leaderboard li { border-top-color: var(--line); }
+  html[data-theme="dark"] .leaderboard li.is-me { border-top-color: transparent; }
+  html[data-theme="dark"] .leaderboard li:nth-child(-n+3) .leader-rank { color: #d3bb86; }
+  html[data-theme="dark"] .leaderboard li .standing-tiebreak { color: var(--muted); }
+  html[data-theme="dark"] :is(.eyebrow.dark, .eyebrow.muted, .section-aside, .balance-note, .principle p, .principle-tag, .judge-grid p, .appendix-note, .appendix summary span, .timing-note, .timing-index, .role-subtitle, .role-brief, .role-bottom, .role-position, .role-position b, .role-card .role-rules, .role-card .role-back-timing, .role-card .role-back-scroll, .role-card .role-back-timing > span, .role-card .role-when small, .role-card .role-flip-hint, .photo-credit-list li > span, .photo-credit-list .photo-license, .room-number, .seat-label, .privacy-note, .arena-card-scroll > p, .arena-card-scroll > small, .arena-card-scroll > .draft-skill-rules, .draft-skill-timing, .animal-choice .animal-state, .lineup-elimination-help, .lineup-card .lineup-elimination .lineup-result-state, .scoreboard-meta, .score-legend, .score-legend span, .score-trace, .score-trace summary, .score-trace p small, .standing-rule, .leaderboard small, .rank-base, .rank-number, .rank-number small, .elimination-timing, .elimination-timing small, .combat-form-heading span, .checkbox-label, .panda-rulings label, .combat-item > p, .evidence-replies p, .reply-text, .reply-time, .reply-heading time, .reply-meta time, .reply-heading strong, .reply-meta strong, .no-skill, .skill-rule, .target-notices .notice-card > small, .target-notices .collaboration-card .collaboration-requirement, .skill-center > .role-skill p, .skill-review-card > .skill-review-brief, .skill-review-card > .skill-review-meta, .public-skill-use > .skill-review-meta, .god-guide-identity > p, .god-guide-rules li p, .god-guide-note, .god-summary > div > span, .god-summary small, .god-role-form > label, .god-bind-field, .god-panel .field-help, .god-bind-heading > span, .god-ability p, .god-ability small, .god-skill-rule, .god-footnote, .god-score-note, .god-result-binding, .god-history-label, .referee-seat-list li > span, .god-bind-form > .checkbox-label, .reflection-intro, .reflection-key p, .reflection-examples p, .reflection-footnote) { color: var(--muted); }
+  html[data-theme="dark"] :is(.photo-credit-list li > a:first-child, .turn-order strong, .referee-seat-list li > strong, .referee-name-row > strong, .combat-form-heading strong, .score-trace p b) { color: #d5c8e6; }
+  html[data-theme="dark"] .timing-link { color: #e8dcf6; background: #2d263b; border-color: #9c85ba40; }
+  html[data-theme="dark"] .timing-link:hover { border-color: #c0a7d6; }
+  html[data-theme="dark"] .timing-link span { color: #ae9ac3; }
+  html[data-theme="dark"] :is(.delta.positive, .score-trace p b.positive) { color: #8dd9b1; }
+  html[data-theme="dark"] :is(.delta.negative, .score-trace p b.negative) { color: #f4a0af; }
+  html[data-theme="dark"] .arena-body .player-random-button { color: #d0c1e2; background: #3a304b; border-color: #a18ab940; }
+  html[data-theme="dark"] .arena-body .player-random-button:hover { color: #f0e2ff; background: #4a3b60; border-color: #b8a0d363; }
+  html[data-theme="dark"] :is(.judge-evidence, .evidence-thumb, .evidence-thumb img, .reply-attachments img) { background: #292336; border-color: #9a81b744; }
+  html[data-theme="dark"] .judge-evidence legend { color: #c6b4d7; }
+  html[data-theme="dark"] .reply-form label { color: #c8bbd8; }
+  html[data-theme="dark"] .reply-form input[type="file"] { color: #d9cce8; background: #292336; border-color: #9a81b744; }
+  html[data-theme="dark"] .reply-form input[type="file"]::file-selector-button { color: #e3d7f0; background: #443553; border-color: #a18ab944; }
+  html[data-theme="dark"] .reply-form input[type="file"]::file-selector-button:hover { background: #574366; border-color: #c4a4da66; }
+  html[data-theme="dark"] .name-edit-button:hover { color: #f1d49b; background: #59442b; border-color: #c7a66d57; }
+  html[data-theme="dark"] body.arena-body .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) > thead > tr > th { color: #c7b9d8; background: #2c253d; border-bottom-color: #a48bc52b; }
+  html[data-theme="dark"] .room-screen .god-summary > div > .god-animal-tag { color: color-mix(in srgb, var(--animal-accent) 42%, #eedffa); }
+}

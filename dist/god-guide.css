@@ -1,0 +1,21 @@
+.god-guide{scroll-margin-top:100px}
+.god-guide-card{display:grid;grid-template-columns:240px minmax(0,1fr);gap:38px;padding:30px;border-radius:18px;background:linear-gradient(135deg,#f4efdd,#f0eef6 60%,#e8eef7);box-shadow:inset -2px 2px 6px #c9c5d247,inset 2px -2px 6px #fff9;color:#25344d}
+.god-guide-identity{display:flex;flex-direction:column;align-items:flex-start;position:relative;padding:8px 10px}
+.god-guide-emblem{font:76px Georgia,serif;line-height:1;color:#b99d59;text-shadow:-1px 1px 0 #fff,1px -1px 0 #91723966;margin-bottom:14px}
+.god-guide-tag{position:absolute;right:10px;top:15px;padding:3px 9px;border-radius:5px;background:#b1955921;color:#8b733d;font-size:11px;letter-spacing:1px}
+.god-guide-identity h3{font-size:32px;line-height:1.2;font-weight:750}
+.god-guide-identity>p{font-size:14px;color:#818a9d;margin:7px 0 20px}
+.god-guide-identity>strong{font-size:22px;line-height:1.55;font-weight:650;letter-spacing:.5px}
+.god-guide-identity>a{font-size:12px;color:#7e6a43;margin-top:auto;padding-top:20px}
+.god-guide-rules ol{padding:0;list-style:none;display:grid;gap:20px}
+.god-guide-rules li{display:grid;grid-template-columns:25px minmax(0,1fr);gap:10px}
+.god-guide-rules li>span{font:12px Georgia,serif;color:#ad9459;padding-top:5px}
+.god-guide-rules h3{font-size:16px;line-height:1.6;font-weight:650;margin-bottom:4px}
+.god-guide-rules li p{font-size:14px;line-height:1.85;color:#67738a}
+.god-guide-note{font-size:12px;line-height:1.85;color:#8892a3;margin-top:22px;padding-top:17px;box-shadow:0 -1px 0 #a49ebd30}
+.supplementary-section{padding-bottom:60px}
+.supplementary-list{display:grid;gap:24px}
+.supplementary-list>.appendix{margin:0}
+@media(max-width:760px){.supplementary-section{padding-bottom:40px}}
+@media(max-width:760px){.god-guide-card{grid-template-columns:1fr;gap:26px;padding:24px}.god-guide-identity{padding:0}.god-guide-emblem{font-size:58px}.god-guide-identity>strong br{display:none}.god-guide-identity>strong{font-size:20px}.god-guide-identity>p{margin-bottom:10px}.god-guide-identity>a{position:absolute;right:0;bottom:1px;padding:0;font-size:11px}.god-guide-rules li p{font-size:13px}}
+@media(max-width:430px){.god-guide-identity>a{position:static;margin-top:14px}.god-guide-card{padding:21px}.god-guide-identity>strong{font-size:19px}}

@@ -1,0 +1,41 @@
+.theme-toggle {
+  position: fixed;
+  z-index: 90;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #ffffff60;
+  border-radius: 24px;
+  color: #34405f;
+  background: #f5f2ffde;
+  box-shadow: 0 3px 18px #17213c18, inset 0 1px 0 #ffffffbd;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font: 500 12px/1.4 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 180ms ease, box-shadow 180ms ease;
+}
+.theme-toggle:hover { background: #fff; box-shadow: 0 4px 22px #17213c30, inset 0 1px 0 #fff; }
+.theme-toggle:focus-visible { outline: 2px solid #779bde; outline-offset: 4px; }
+.theme-toggle svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle .theme-sun { display: none; }
+html[data-theme="dark"] .theme-toggle { color: #e5dafb; border-color: #a092c638; background: #202135e6; box-shadow: 0 4px 22px #0004, inset 0 1px 0 #ffffff0d; }
+html[data-theme="dark"] .theme-toggle:hover { background: #2e2c46; }
+html[data-theme="dark"] .theme-toggle .theme-sun { display: block; }
+html[data-theme="dark"] .theme-toggle .theme-moon { display: none; }
+body:has(> .theme-toggle) .scene-skip { right: max(144px, 6vw); }
+body:has(> .theme-toggle) .toast-region { bottom: 82px; }
+@media (max-width: 760px) {
+  .theme-toggle { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); padding: 11px; }
+  .theme-toggle-label { display: none; }
+  body:has(> .theme-toggle) .scene-skip { right: 76px; }
+}
+@media (prefers-reduced-motion: reduce) { .theme-toggle { transition: none; } }
+@media print { html { color-scheme: light !important; } .theme-toggle { display: none; } }

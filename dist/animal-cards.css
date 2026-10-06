@@ -1,0 +1,128 @@
+/* Light comes from the upper right. The shell stays on the table as its lighting changes. */
+.animal-platform{
+  --animal-bg:#edf0f3;
+  --animal-shadow:#bdc7d0;
+  --animal-accent:#7d8fa1;
+  --platform-color-near:color-mix(in srgb,var(--animal-bg) 86%,white);
+  --platform-color-core:color-mix(in srgb,var(--animal-bg) 84%,var(--animal-accent));
+  --platform-color-far:color-mix(in srgb,var(--animal-bg) 42%,#ede8f7);
+  --platform-surface:linear-gradient(125deg,var(--platform-color-near),var(--platform-color-core) 38%,var(--platform-color-far));
+  --platform-face-rest:inset -5px 5px 11px color-mix(in srgb,var(--animal-shadow) 57%,transparent),inset 5px -5px 11px #ffffffb8;
+  --platform-face-raised:inset -1px 1px 2px #ffffffc9,inset 1px -1px 2px color-mix(in srgb,var(--animal-shadow) 35%,transparent);
+  --platform-shadow-rest:var(--platform-face-rest),1px -1px 2px #ffffff35,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,0 0 0 transparent,-1px 1px 1px #12264805,-2px 3px 8px -3px #1226480d;
+  --platform-shadow-raised:var(--platform-face-raised),4px -4px 10px #ffffff88,-.5px 1px 0 color-mix(in srgb,var(--animal-bg) 80%,var(--animal-shadow)),-1px 2px 0 color-mix(in srgb,var(--animal-bg) 66%,var(--animal-shadow)),-1.5px 3px 0 color-mix(in srgb,var(--animal-bg) 52%,var(--animal-shadow)),-2px 4px 0 color-mix(in srgb,var(--animal-bg) 40%,var(--animal-shadow)),-2.5px 5px 0 color-mix(in srgb,var(--animal-bg) 29%,var(--animal-shadow)),-3px 6px 0 color-mix(in srgb,var(--animal-bg) 19%,var(--animal-shadow)),-3.5px 7px 0 color-mix(in srgb,var(--animal-bg) 10%,var(--animal-shadow)),-4px 8px 0 var(--animal-shadow),-5px 10px 3px #12264818,-9px 15px 16px -9px #12264832;
+  --platform-shadow:var(--platform-shadow-rest);
+  --platform-face-lighting:var(--platform-face-rest);
+  border:0;
+  background:var(--platform-surface);
+  transform:none;
+  box-shadow:var(--platform-shadow);
+  transition:box-shadow 350ms ease;
+}
+.animal-platform:is(:hover,.is-flipped),.animal-platform:not(.role-card):focus-within,.role-card:has(:focus-visible){--platform-shadow:var(--platform-shadow-raised);--platform-face-lighting:var(--platform-face-raised)}
+.role-grid{gap:25px 19px}
+.role-card,.role-card:is(:hover,:focus-within,.is-flipped){
+  --role-card-height:331px;
+  border:0;
+  border-radius:12px;
+  overflow:visible;
+  transform:none;
+  transition:box-shadow 350ms ease;
+  perspective:1400px;
+  container-type:inline-size;
+  box-shadow:var(--platform-shadow);
+}
+.role-card .platform-turn{position:relative;height:var(--role-card-height);border-radius:inherit;transform-style:preserve-3d;transition:transform 650ms cubic-bezier(.22,.68,.12,1);will-change:transform}
+.role-card.is-flipped .platform-turn{transform:rotateY(180deg)}
+.role-card.is-revealing .platform-turn{transition:none;transform:none!important}
+.role-card .platform-front,.role-card .platform-back{
+  border-radius:inherit;
+  backface-visibility:hidden;
+  -webkit-backface-visibility:hidden;
+  background:var(--platform-surface);
+  box-shadow:var(--platform-face-lighting);
+  transition:box-shadow 350ms ease;
+}
+.role-card .platform-front{display:flex;flex-direction:column;height:100%;padding:18px 20px 16px;cursor:pointer}
+.role-card .platform-front>*{flex-shrink:0}
+.role-card .platform-back{position:absolute;inset:0;display:flex;flex-direction:column;padding:17px 18px 14px;transform:rotateY(180deg);cursor:pointer}
+.role-card .role-name{margin:10px 0 4px;font-size:27px}
+.role-card .role-effect{margin-top:15px;min-height:0}
+.role-card .role-brief{margin-top:7px;min-height:0;line-height:1.65}
+.role-card .role-bottom{margin-top:auto;padding-top:11px;min-height:0;border:0;box-shadow:0 -1px 0 color-mix(in srgb,var(--animal-accent) 13%,transparent)}
+.role-card .role-when{font-size:12px;line-height:1.6}
+.role-card .role-when small{display:block;color:#748090;font-size:11px;margin-bottom:3px}
+.role-card .role-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex-shrink:0;padding:4px 0 4px 7px;border:0;background:transparent;font-size:12px;font-family:inherit;font-weight:500;color:#48566c;cursor:pointer;border-radius:4px;white-space:nowrap}
+.role-card .role-toggle>span:last-child{font-size:19px;line-height:1}
+.role-card .role-toggle:focus-visible{outline:2px solid var(--animal-accent);outline-offset:4px}
+.role-card .role-back-heading{display:flex;align-items:center;gap:10px;min-height:31px}
+.role-card .role-back-heading h3{font-size:23px;line-height:1.25;font-weight:750;letter-spacing:-.5px}
+.role-card .role-back-heading .role-badge{margin-left:auto;font-size:10px;padding:2px 5px;flex-shrink:0}
+.role-card .role-back-timing{font-size:12px;line-height:1.5;margin-top:7px;color:#465469}
+.role-card .role-back-timing>span{display:inline-block;color:#748090;font-size:11px;margin-right:9px}
+.role-card .role-back-scroll{flex:1;min-height:0;margin-top:12px;padding-right:5px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--animal-accent) 45%,transparent) transparent;cursor:auto}
+.role-card .role-back-scroll:focus-visible{outline:2px solid var(--animal-accent);outline-offset:2px}
+.role-card .role-rules{padding:0;font-size:14px;line-height:1.8;animation:none;color:#39495e}
+.role-card .rule-reference{margin:12px 0 0}.role-card .skill-rules-link{display:inline-block;color:var(--animal-accent,var(--accent,#6c5ce7));font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}.role-card .skill-rules-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
+.role-card .skill-label{font-size:13px;margin-bottom:5px}
+.role-card .rule-note{font-size:12px;line-height:1.7;margin-top:9px;padding:8px 10px;background:color-mix(in srgb,var(--animal-bg) 52%,white)}
+.role-card .role-position{font-size:12px;line-height:1.75;margin-top:10px;padding-top:8px;border:0;box-shadow:0 -1px 0 color-mix(in srgb,var(--animal-accent) 12%,transparent)}
+.role-card .role-back-bottom{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-shrink:0;margin-top:9px;padding-top:7px;box-shadow:0 -1px 0 color-mix(in srgb,var(--animal-accent) 13%,transparent)}
+.role-card .role-flip-hint{font-size:10px;line-height:1.4;color:#758194}
+.role-card.flash{animation:role-card-highlight 1200ms ease}
+@keyframes role-card-highlight{0%,100%{filter:brightness(1)}35%{filter:brightness(1.065)}}
+
+#role-1,[data-animal="1"]{--animal-bg:#f5edd9;--animal-shadow:#d0be96;--animal-accent:#aa8243}
+#role-2,[data-animal="2"]{--animal-bg:#e9eef0;--animal-shadow:#bbc8cf;--animal-accent:#778e9b}
+#role-3,[data-animal="3"]{--animal-bg:#efece7;--animal-shadow:#c8c0b6;--animal-accent:#94877a}
+#role-4,[data-animal="4"]{--animal-bg:#f2e8dd;--animal-shadow:#d3bca5;--animal-accent:#a77d59}
+#role-5,[data-animal="5"]{--animal-bg:#ecf0df;--animal-shadow:#c0caa5;--animal-accent:#819255}
+#role-6,[data-animal="6"]{--animal-bg:#f5ecda;--animal-shadow:#d6be93;--animal-accent:#af8547}
+#role-7,[data-animal="7"]{--animal-bg:#e4f0e9;--animal-shadow:#aacdba;--animal-accent:#579575}
+#role-8,[data-animal="8"]{--animal-bg:#f3ede4;--animal-shadow:#d3c2aa;--animal-accent:#aa8b68}
+#role-9,[data-animal="9"]{--animal-bg:#f2eae8;--animal-shadow:#d1bbb6;--animal-accent:#ab8982}
+#role-10,[data-animal="10"]{--animal-bg:#f4e7dd;--animal-shadow:#d8b59b;--animal-accent:#b97b4e}
+#role-11,[data-animal="11"]{--animal-bg:#ece4dc;--animal-shadow:#c5ae9b;--animal-accent:#947253}
+#role-12,[data-animal="12"]{--animal-bg:#e9eae9;--animal-shadow:#b9beba;--animal-accent:#6f7b73}
+#role-13,[data-animal="13"]{--animal-bg:#e9eedd;--animal-shadow:#b9c59f;--animal-accent:#7d9056}
+#role-14,[data-animal="14"]{--animal-bg:#f1e6db;--animal-shadow:#cfb298;--animal-accent:#a57b52}
+#role-15,[data-animal="15"]{--animal-bg:#efe7dc;--animal-shadow:#caba9e;--animal-accent:#9c825d}
+#role-16,[data-animal="16"]{--animal-bg:#eae8e3;--animal-shadow:#beb8aa;--animal-accent:#8b806a}
+#role-17,[data-animal="17"]{--animal-bg:#eef2f3;--animal-shadow:#c5d0d5;--animal-accent:#879da7}
+#role-18,[data-animal="18"]{--animal-bg:#ece8e3;--animal-shadow:#c2b7a9;--animal-accent:#857969}
+#role-19,[data-animal="19"]{--animal-bg:#f6e9d7;--animal-shadow:#ddbb8d;--animal-accent:#b98742}
+#role-20,[data-animal="20"]{--animal-bg:#eaedef;--animal-shadow:#bcc6cd;--animal-accent:#7b8995}
+#role-21,[data-animal="21"]{--animal-bg:#efe9df;--animal-shadow:#c8b79c;--animal-accent:#968061}
+#role-22,[data-animal="22"]{--animal-bg:#def0ed;--animal-shadow:#98c8c0;--animal-accent:#337f82}
+#role-23,[data-animal="23"]{--animal-bg:#eee5ed;--animal-shadow:#bda3b9;--animal-accent:#8b668c}
+
+@container(max-width:225px){.role-card .role-name{font-size:25px}.role-card .role-effect{font-size:18px}.role-card .role-brief{font-size:14px}}
+.timing-role-preview{position:fixed;z-index:85;width:266px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(5px);transition:opacity 160ms ease,transform 180ms ease,visibility 180ms}
+.timing-role-preview.is-visible{opacity:1;visibility:visible;transform:none}
+.timing-role-preview .role-card{--role-card-height:331px;--platform-face-lighting:var(--platform-face-raised);box-shadow:var(--platform-shadow-raised),-12px 17px 26px -14px #172a3d50}
+.timing-role-preview .platform-front{cursor:default}
+.timing-role-preview .role-card .role-name{font-size:26px}
+.timing-role-preview .role-card .role-effect{font-size:18px}
+.timing-role-preview .role-card .role-brief{font-size:14px}
+.role-preview-hint{color:#64718a;font-size:10px;line-height:1.7;white-space:nowrap}
+@media(max-width:760px){.role-grid{gap:23px 14px}.role-card,.role-card:is(:hover,:focus-within,.is-flipped){--role-card-height:clamp(300px,calc(425px - 16.5vw),355px)}.role-card .platform-front{padding:18px 17px 16px}.role-card .platform-back{padding:17px 16px 14px}.role-card .role-name{font-size:26px}.role-card .role-brief{font-size:14px}.role-card .role-flip-hint{font-size:10px}}
+@media(max-width:430px){.role-card,.role-card:is(:hover,:focus-within,.is-flipped){--role-card-height:312px}.role-card .role-name{font-size:28px}.role-card .role-brief{font-size:16px}.role-card .platform-front{padding:18px 20px 16px}.role-card .platform-back{padding:18px 20px 14px}.role-card .role-flip-hint{font-size:11px}}
+@media(max-width:350px){.role-card,.role-card:is(:hover,:focus-within,.is-flipped){--role-card-height:338px}}
+@media(prefers-reduced-motion:reduce){
+  .animal-platform,.role-card,.role-card .platform-front,.role-card .platform-back{transition:none}
+  .role-card .platform-turn{transition:none;transform:none!important}
+  .role-card .platform-back{transform:none;visibility:hidden}
+  .role-card.is-flipped .platform-front{visibility:hidden}
+  .role-card.is-flipped .platform-back{visibility:visible}
+  .role-card.flash{animation:none}
+  .timing-role-preview{transition:none;transform:none}
+}
+@media(max-height:420px){.timing-role-preview{display:none}}
+@media print{
+  .animal-platform,.role-card,.role-card:is(:hover,:focus-within,.is-flipped){background:#fff;box-shadow:none;transform:none;perspective:none}
+  .role-card .platform-turn{transform:none!important;height:auto;min-height:0}
+  .role-card .platform-front,.role-card .platform-back{position:static;transform:none!important;height:auto;min-height:0;visibility:visible!important;background:#fff;box-shadow:none;backface-visibility:visible}
+  .role-card .platform-back{padding-top:0}
+  .role-card .role-back-scroll{overflow:visible;padding:0;margin:0}
+  .role-card .role-back-heading,.role-card .role-back-timing,.role-card .role-back-bottom,.role-card .role-toggle,.hero-actions,.timing-role-preview{display:none!important}
+}

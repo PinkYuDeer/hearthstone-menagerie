@@ -1,0 +1,65 @@
+/* God shares the animal cards' glass, proportions and inset portrait frame. */
+.sky-god-position {
+  position: absolute; left: 50%; top: var(--sky-god-top, 68%); z-index: 9;
+  transform: translateX(-50%); opacity: 0; pointer-events: none;
+}
+.sky-god-position[aria-hidden="true"] { visibility: hidden; }
+.scene-clouds.has-god-window {
+  --cloud-arch-width: 34%; --cloud-arch-height: 68%;
+  /* The entire feather stays inside the circle; cloud opacity eases in over text. */
+  --god-card-window: radial-gradient(circle var(--god-window-radius) at var(--god-window-x) var(--god-window-y), rgb(0 0 0 / .06) 0%, rgb(0 0 0 / .06) 15%, rgb(0 0 0 / .09) 25%, rgb(0 0 0 / .14) 35%, rgb(0 0 0 / .21) 45%, rgb(0 0 0 / .31) 55%, rgb(0 0 0 / .45) 65%, rgb(0 0 0 / .61) 75%, rgb(0 0 0 / .78) 85%, rgb(0 0 0 / .90) 92%, rgb(0 0 0 / .98) 98%, #000 100%);
+  /* Restore clouds beside the body; the side fill fades out before the lettering. */
+  --god-side-fill-x: linear-gradient(to right, #000 0%, #000 var(--god-side-left-outer), #0005 var(--god-side-left-edge), transparent var(--god-side-left-inner), transparent var(--god-side-right-inner), #0005 var(--god-side-right-edge), #000 var(--god-side-right-outer), #000 100%);
+  --god-side-fill-y: linear-gradient(to bottom, transparent 0%, transparent var(--god-side-top), #000 var(--god-side-top-solid), #000 var(--god-side-bottom-solid), transparent var(--god-side-bottom), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000a 14%, #000 38%), radial-gradient(ellipse var(--cloud-arch-width) var(--cloud-arch-height) at 50% 0%, transparent 0%, #0002 48%, #000b 78%, #000 100%), var(--god-card-window), var(--god-side-fill-x), var(--god-side-fill-y);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000a 14%, #000 38%), radial-gradient(ellipse var(--cloud-arch-width) var(--cloud-arch-height) at 50% 0%, transparent 0%, #0002 48%, #000b 78%, #000 100%), var(--god-card-window), var(--god-side-fill-x), var(--god-side-fill-y);
+  mask-composite: intersect, intersect, add, intersect;
+  -webkit-mask-composite: source-in, source-in, source-over, source-in;
+}
+.scene-clouds.has-god-window::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  /* Match the foreground photo's crop; illuminate only ridges near God. */
+  background: var(--cloud-foreground-image, url("assets/cloud-reference-pink.jpg")) center 59% / cover no-repeat;
+  filter: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%220%22%20height%3D%220%22%20aria-hidden%3D%22true%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3C!--%20CSS%3A%20filter%3A%20url(%22god-cloud-gold-light.svg%23gold-cloud-rim%22)%3B%20--%3E%0A%20%20%20%20%3Cfilter%20id%3D%22gold-cloud-rim%22%0A%20%20%20%20%20%20%20%20%20%20%20%20x%3D%220%25%22%20y%3D%220%25%22%20width%3D%22100%25%22%20height%3D%22100%25%22%0A%20%20%20%20%20%20%20%20%20%20%20%20filterUnits%3D%22objectBoundingBox%22%20primitiveUnits%3D%22userSpaceOnUse%22%0A%20%20%20%20%20%20%20%20%20%20%20%20color-interpolation-filters%3D%22sRGB%22%3E%0A%20%20%20%20%20%20%3C!--%20Work%20in%20luminance%3A%20keep%20texture%20ridges%2C%20not%20the%20whole%20cloud%20body.%20--%3E%0A%20%20%20%20%20%20%3CfeColorMatrix%20in%3D%22SourceGraphic%22%20type%3D%22luminanceToAlpha%22%20result%3D%22cloud-luminance%22%2F%3E%0A%20%20%20%20%20%20%3CfeGaussianBlur%20in%3D%22cloud-luminance%22%20stdDeviation%3D%221.1%22%20result%3D%22clean-luminance%22%2F%3E%0A%20%20%20%20%20%20%3CfeComponentTransfer%20in%3D%22clean-luminance%22%20result%3D%22bright-cloud-gate%22%3E%0A%20%20%20%20%20%20%20%20%3CfeFuncA%20type%3D%22linear%22%20slope%3D%223.3%22%20intercept%3D%22-1.05%22%2F%3E%0A%20%20%20%20%20%20%3C%2FfeComponentTransfer%3E%0A%0A%20%20%20%20%20%20%3C!--%20Broad%20bright-side%20rim%3A%20subtract%20its%20local%20dark-side%20minimum.%20--%3E%0A%20%20%20%20%20%20%3CfeMorphology%20in%3D%22clean-luminance%22%20operator%3D%22erode%22%20radius%3D%227%22%20result%3D%22wide-eroded%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22clean-luminance%22%20in2%3D%22wide-eroded%22%20operator%3D%22arithmetic%22%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20k1%3D%220%22%20k2%3D%221%22%20k3%3D%22-1%22%20k4%3D%22-0.008%22%20result%3D%22wide-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeComponentTransfer%20in%3D%22wide-ridges%22%20result%3D%22gold-ridge-strength%22%3E%0A%20%20%20%20%20%20%20%20%3CfeFuncA%20type%3D%22gamma%22%20amplitude%3D%225.8%22%20exponent%3D%220.60%22%20offset%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FfeComponentTransfer%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22gold-ridge-strength%22%20in2%3D%22bright-cloud-gate%22%20operator%3D%22in%22%20result%3D%22bright-gold-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeGaussianBlur%20in%3D%22bright-gold-ridges%22%20stdDeviation%3D%223%22%20result%3D%22soft-gold-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22soft-gold-ridges%22%20in2%3D%22SourceAlpha%22%20operator%3D%22in%22%20result%3D%22gold-mask%22%2F%3E%0A%20%20%20%20%20%20%3CfeFlood%20flood-color%3D%22%23ffe079%22%20flood-opacity%3D%221%22%20result%3D%22clear-gold%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22clear-gold%22%20in2%3D%22gold-mask%22%20operator%3D%22in%22%20result%3D%22gold-rim%22%2F%3E%0A%0A%20%20%20%20%20%20%3C!--%20A%20narrower%20pearl%20line%20sits%20inside%20the%20gold%2C%20keeping%20the%20light%20airy.%20--%3E%0A%20%20%20%20%20%20%3CfeMorphology%20in%3D%22clean-luminance%22%20operator%3D%22erode%22%20radius%3D%222.4%22%20result%3D%22narrow-eroded%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22clean-luminance%22%20in2%3D%22narrow-eroded%22%20operator%3D%22arithmetic%22%0A%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20%20k1%3D%220%22%20k2%3D%221%22%20k3%3D%22-1%22%20k4%3D%22-0.004%22%20result%3D%22narrow-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeComponentTransfer%20in%3D%22narrow-ridges%22%20result%3D%22pearl-ridge-strength%22%3E%0A%20%20%20%20%20%20%20%20%3CfeFuncA%20type%3D%22gamma%22%20amplitude%3D%223.5%22%20exponent%3D%220.65%22%20offset%3D%220%22%2F%3E%0A%20%20%20%20%20%20%3C%2FfeComponentTransfer%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22pearl-ridge-strength%22%20in2%3D%22bright-cloud-gate%22%20operator%3D%22in%22%20result%3D%22bright-pearl-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeGaussianBlur%20in%3D%22bright-pearl-ridges%22%20stdDeviation%3D%220.7%22%20result%3D%22soft-pearl-ridges%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22soft-pearl-ridges%22%20in2%3D%22SourceAlpha%22%20operator%3D%22in%22%20result%3D%22pearl-mask%22%2F%3E%0A%20%20%20%20%20%20%3CfeFlood%20flood-color%3D%22%23fff8d9%22%20flood-opacity%3D%220.68%22%20result%3D%22pearl-white%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22pearl-white%22%20in2%3D%22pearl-mask%22%20operator%3D%22in%22%20result%3D%22pearl-rim%22%2F%3E%0A%20%20%20%20%20%20%3CfeComposite%20in%3D%22pearl-rim%22%20in2%3D%22gold-rim%22%20operator%3D%22over%22%2F%3E%0A%20%20%20%20%3C%2Ffilter%3E%0A%20%20%3C%2Fdefs%3E%0A%3C%2Fsvg%3E#gold-cloud-rim");
+  --god-rim-falloff: radial-gradient(circle calc(var(--god-window-radius) * 3.1) at var(--god-window-x) var(--god-window-y), #000 0%, #000 34%, #000d 52%, #0008 72%, #0002 88%, transparent 100%);
+  mask-image: var(--god-rim-falloff);
+  -webkit-mask-image: var(--god-rim-falloff);
+}
+.scene-clouds.has-god-window::after {
+  /* The warm fill and textured rims share the question mark's light origin. */
+  background: radial-gradient(circle calc(var(--god-window-radius) * 2.7) at var(--god-window-x) var(--god-window-y), rgb(255 249 214 / .52) 0%, rgb(255 228 139 / .38) 28%, rgb(255 218 112 / .17) 56%, transparent 100%);
+  mix-blend-mode: screen;
+}
+.sky-god-card .sky-front::after {
+  box-shadow: inset 1.5px 2px 5px #13222930, inset -.5px -.5px 1px #ffffffba, 0 0 20px rgb(255 251 222 / .75), 0 0 50px rgb(255 224 135 / .40);
+}
+.sky-god-aura {
+  position: absolute; left: 50%; top: var(--god-aura-top, 68%); z-index: 11;
+  width: var(--god-aura-width, 250px); height: var(--god-aura-height, 310px);
+  transform: translate(-50%, -50%); opacity: 0; pointer-events: none;
+  /* Keep only 20% of the surrounding halo; the cloud carries the main light. */
+  background: radial-gradient(ellipse at 50% 42%, rgb(255 252 230 / .18) 0%, rgb(255 240 181 / .12) 22%, rgb(255 225 130 / .09) 42%, rgb(255 222 137 / .03) 62%, transparent 82%);
+  filter: blur(10px);
+}
+.sky-god-aura::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 48% 45%, transparent 23%, rgb(255 245 213 / .044) 47%, transparent 73%);
+  mix-blend-mode: screen;
+}
+.sky-god-card {
+  --animal-bg: #f8f5ec; --animal-accent: #c4ad78; --animal-shadow: #b5a383;
+  position: relative;
+}
+.sky-god-index {
+  top: 4px; left: 12px; z-index: 2;
+  font-size: 10px; line-height: 12px; letter-spacing: .3px;
+}
+.sky-god-card:focus-visible { outline: 2px solid #f7dba2; outline-offset: 5px; }
+@media (max-width: 760px) {
+  .scene-clouds.has-god-window { --cloud-arch-width: 47%; --cloud-arch-height: 67%; }
+  .scene-clouds.has-god-window::before { opacity: .95; }
+}
+@media (max-height: 620px) {
+  .sky-god-index { font-size: 9px; line-height: 10px; }
+}
+@media print { .sky-god-position, .sky-god-aura { display: none; } }

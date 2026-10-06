@@ -1,0 +1,35 @@
+/* The first screen shares the forest entrance's original crystal artwork. */
+html.homepage-loading { overflow: hidden !important; scroll-behavior: auto !important; overscroll-behavior: none; }
+html.homepage-loading body { overflow: hidden !important; touch-action: none; }
+html.homepage-loading body > :is(.skip, .topbar, main, footer) { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+.homepage-loader {
+  position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
+  overflow: auto; isolation: isolate; color: #eee9dc; outline: none;
+  background-color: #0b201c;
+  background-image: radial-gradient(ellipse at 50% 39%, #68825123, #08221bc9 72%), linear-gradient(180deg, #08201965, #061b18e8), var(--homepage-loader-poster, url('assets/forest-entry/loader-poster.webp'));
+  background-position: center; background-size: cover;
+}
+.homepage-loader[hidden], .homepage-loader-actions[hidden] { display: none !important; }
+.homepage-loader::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 65% 35% at 50% 104%, #8aab5347, transparent), radial-gradient(ellipse 32% 50% at 50% 32%, #b4c49a14, transparent); }
+.homepage-loader-canopy { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 45% 22% at 8% 0%, #061b18e6 35%, transparent 90%), radial-gradient(ellipse 43% 25% at 96% 0%, #041b16db 35%, transparent 90%), linear-gradient(90deg, #02171299, transparent 35%, transparent 65%, #02171299); }
+.homepage-loader-copy { position: relative; width: min(450px, calc(100% - 48px)); text-align: center; padding: 35px 24px; margin: 48px 0 74px; }
+.homepage-loader-eyebrow { color: #d0d9b98c; font-size: 9px; font-weight: 500; letter-spacing: 4px; }
+.homepage-loader-emblem { display: block; margin-top: 33px; font: 52px/1 Georgia, serif; color: #ddd6a5; text-shadow: 0 0 35px #c8d9a347; animation: homepage-loader-breathe 2600ms ease-in-out infinite; }
+.homepage-loader-copy h1 { font-family: "STZhongsong", "Songti SC", "SimSun", Georgia, serif; font-size: clamp(25px, 3vw, 35px); letter-spacing: 3px; font-weight: 500; margin-top: 26px; color: #eee9dc; }
+#homepage-load-caption { color: #c7d5be; font-size: 13px; letter-spacing: 1px; line-height: 1.8; margin-top: 17px; min-height: 24px; }
+.homepage-loader-meter { display: flex; align-items: center; gap: 14px; width: min(230px, 100%); margin: 30px auto 0; }
+.homepage-loader-meter progress { appearance: none; display: block; flex: 1; min-width: 0; height: 2px; border: 0; border-radius: 5px; overflow: hidden; background: #e0ecd22b; }
+.homepage-loader-meter progress::-webkit-progress-bar { background: #e0ecd22b; }
+.homepage-loader-meter progress::-webkit-progress-value { background: #ddd6a5; }
+.homepage-loader-meter progress::-moz-progress-bar { background: #ddd6a5; }
+#homepage-load-percent { font-size: 10px; font-variant-numeric: tabular-nums; color: #d4ddbe99; width: 30px; text-align: right; }
+.homepage-loader-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 25px; }
+.homepage-loader-actions button { border: 1px solid #cad8a750; border-radius: 4px; background: #d7e5ba12; color: #e2e7cf; padding: 8px 16px; font-size: 12px; cursor: pointer; touch-action: manipulation; }
+.homepage-loader-actions button:hover { background: #d7e5ba26; }
+.homepage-loader-actions button:focus-visible { outline-color: #ddd6a5; }
+#homepage-load-continue { border-color: transparent; color: #bfcfb6; background: transparent; }
+.homepage-loader-note { position: absolute; left: 24px; right: 24px; bottom: max(30px, env(safe-area-inset-bottom)); font-size: 10px; letter-spacing: 3px; color: #c5d1b47d; text-align: center; pointer-events: none; }
+@keyframes homepage-loader-breathe { 50% { opacity: .62; transform: scale(.95); } }
+@media (max-height: 580px) { .homepage-loader-copy { padding: 18px; margin: 25px 0 55px; } .homepage-loader-emblem { margin-top: 16px; } .homepage-loader-copy h1 { margin-top: 14px; } .homepage-loader-meter { margin-top: 20px; } .homepage-loader-note { bottom: 18px; } }
+@media (prefers-reduced-motion: reduce) { .homepage-loader-emblem { animation: none; } }
+@media print { .homepage-loader { display: none !important; } html.homepage-loading, html.homepage-loading body { overflow: visible !important; } html.homepage-loading body > :is(.skip, .topbar, main, footer) { opacity: 1 !important; visibility: visible !important; } }

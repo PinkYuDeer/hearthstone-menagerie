@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createContext,runInContext} from 'node:vm';
+import {standingStats as archivedStats} from '../lib/standings.mjs';
+import {TournamentEngine} from '../lib/tournament.mjs';
+
+const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const standings=source.slice(source.indexOf('function standingStats('),source.indexOf('const settlementRevealed'));
+const results=source.slice(source.indexOf('function currentResults('),source.indexOf('function traceMarkup('));
+const leaderboard=source.slice(source.indexOf('function leaderboardMarkup('),source.indexOf('function roomTitleMarkup('));
+const history=source.slice(source.indexOf('function historyMarkup('),source.indexOf('function finishedMarkup('));
+const plain=value=>JSON.parse(JSON.stringify(value));
+
+function fixture(histories={a:[9,1],b:[4,5]},godScores=[2,3]){
+  const count=Math.max(0,...Object.values(histories).map(scores=>scores.length),godScores.length);
+  const players=Object.keys(histories).map((id,index)=>({id,name:id,number:index+1,seat:index+1}));
+  const room={phase:'settlement',roundNumber:count+1,plannedRounds:5,players,god:{id:'god',name:'裁判'},
+    baseScores:[9,7,6,5,4,3,2,1],
+    totals:{...Object.fromEntries(Object.entries(histories).map(([id,scores])=>[id,scores.filter(Number.isFinite).reduce((sum,score)=>sum+score,0)])),god:godScores.filter(Number.isFinite).reduce((sum,score)=>sum+score,0)},
+    rounds:Array.from({length:count},(_,index)=>({number:index+1,
+      results:Object.entries(histories).map(([playerId,scores])=>({playerId,finalScore:scores[index]})),
+      ...(index<godScores.length?{godResult:{playerId:'god',finalScore:godScores[index]}}:{})})),
+    current:{rankings:players.map(player=>player.id),adjustments:{a:-1,b:.5},notes:{},
+      skillResults:[{playerId:'a',skillScore:-2},{playerId:'b',skillScore:3}],
+      god:{boundPlayerId:'b',borrowedRoleId:6},godResult:null}};
+  room.standingStats=archivedStats(room);
+  return room;
+}
+function client(room){
+  const context=createContext({room,session:{role:'player',name:'a'},
+    isGodId:id=>room.god?.id===id,
+    competitivePeople:()=>[...room.players,...(room.god?[{...room.god,kind:'god'}]:[])],
+    playerName:id=>room.players.find(player=>player.id===id)?.name||room.god?.name||id,
+    escapeHTML:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
+    myPlayer:()=>room.players.find(player=>player.id==='a'),isJudge:()=>false,
+    isSeated:player=>!!player.seat,animalHistoryMarkup:()=>'',godPanelAvailable:()=>!!room.god,
+    roundAnimalInfo:()=>null,finishedScoreDetailsMarkup:()=>''});
+  runInContext(`${results}\n${standings}\n${leaderboard}\n${history}`,context);
+  return context;
+}
+function order(context){return Array.from(context.room.players.slice().sort(context.competitionOrder),player=>player.id);}
+function setCurrentScores(room,scores){
+  room.current.rankings=Object.keys(scores);room.current.skillResults=[];
+  room.current.adjustments=Object.fromEntries(Object.entries(scores).map(([id,score],index)=>[id,score-room.baseScores[index]]));
+  room.current.god={};room.current.godResult=null;
+}
+
+test('settlement scoreboard includes current base, skill changes and referee correction before final confirmation',()=>{
+  const room=fixture(),context=client(room),before=structuredClone(room);
+  assert.deepEqual(plain(context.standingStats('a')),{total:16,highest:9,last:6,rounds:3,scores:[9,1,6]});
+  assert.deepEqual(plain(context.standingStats('b')),{total:19.5,highest:10.5,last:10.5,rounds:3,scores:[4,5,10.5]});
+  assert.deepEqual(order(context),['b','a'],'current settlement can change the former overall leader');
+  assert.deepEqual(room,before,'preview must not alter persisted totals, history or server statistics');
+  const markup=context.leaderboardMarkup();
+  assert.match(markup,/含本局结算/);assert.match(markup,/第 3 局结算中/);
+  assert.match(markup,/最高 10\.5 · 末局 10\.5/);assert.match(markup,/<b>19\.5<\/b>/);
+});
+
+test('first-game settlement displays real totals and tied places rather than empty historical standings',()=>{
+  const room=fixture({a:[],b:[]},[]);room.current.skillResults=[];room.current.adjustments={};
+  const context=client(room),markup=context.leaderboardMarkup();
+  assert.equal(context.standingStats('a').total,9);assert.equal(context.standingStats('b').total,7);
+  assert.equal(context.standingStats('god').total,7);
+  assert.equal(context.competitionPlace({...room.god,kind:'god'}),2);
+  assert.equal((markup.match(/class="leader-rank">02/g)||[]).length,2,'the host and God share second place');
+  assert.match(markup,/最高 9 · 末局 9/);
+});
+
+test('settlement preview cannot change archived history ordering, rank, highest or total',()=>{
+  const room=fixture(),context=client(room),expected=archivedStats(room);
+  assert.deepEqual(order(context),['b','a'],'the sidebar includes the current settlement');
+  assert.deepEqual(Array.from(room.players.slice().sort((a,b)=>context.competitionOrder(a,b,false)),player=>player.id),['a','b']);
+  for(const id of ['a','b','god'])assert.deepEqual(plain(context.standingStats(id,false)),expected[id]);
+  assert.equal(context.competitionPlace(room.players[0],null,false),1);
+  assert.equal(context.competitionPlace(room.players[1],null,false),2);
+  const history=context.historyMarkup();
+  const names=[...history.matchAll(/class="history-person"><strong>([^<]+)<\/strong>/g)].map(match=>match[1]);
+  assert.deepEqual(names,['a','b','裁判']);
+  assert.match(history,/<strong>10<\/strong>/);assert.match(history,/<strong>9<\/strong>/);
+  assert.doesNotMatch(history,/<strong>19\.5<\/strong>|<strong>16<\/strong>/);
+  room.current.adjustments.b=20;
+  assert.equal(context.standingStats('b').total,39);
+  assert.equal(context.historyMarkup(),history,'further referee edits only update the preview scoreboard');
+});
+
+test('God appends only its current complete symbiotic score to its own historical totals',()=>{
+  const room=fixture(),context=client(room);
+  assert.deepEqual(plain(context.standingStats('god')),{total:15.5,highest:10.5,last:10.5,rounds:3,scores:[2,3,10.5]});
+  room.current.adjustments.b=-4;
+  assert.equal(context.standingStats('b').total,15);assert.equal(context.standingStats('god').total,11);
+  room.current.godResult={playerId:'god',finalScore:6.5,kind:'god'};
+  assert.equal(context.standingStats('god').total,11.5,'a supplied canonical God result is used directly');
+});
+
+test('editable settlement scores recalculate the highest-score tie breaker',()=>{
+  const room=fixture({a:[8,2],b:[6,4]},[]);setCurrentScores(room,{a:4,b:4});const context=client(room);
+  assert.deepEqual(order(context),['a','b']);
+  setCurrentScores(room,{a:3,b:4});assert.deepEqual(order(context),['b','a'],'total remains the primary key');
+  setCurrentScores(room,{a:0,b:0});assert.deepEqual(order(context),['a','b'],'highest still wins over a stronger previous game');
+});
+
+test('equal total and maximum compare the current game, then every earlier game, before sharing places',()=>{
+  const room=fixture({a:[9,3,6],b:[6,9,3]},[]);setCurrentScores(room,{a:4,b:4});const context=client(room);
+  assert.deepEqual(order(context),['a','b'],'a stronger previous game separates equal current settlements');
+  room.rounds[2].results[0].finalScore=3;room.rounds[2].results[1].finalScore=6;
+  assert.deepEqual(order(context),['b','a']);
+  room.rounds[0].results[0].finalScore=6;room.rounds[1].results[0].finalScore=9;room.rounds[2].results[0].finalScore=6;
+  room.rounds[2].results[1].finalScore=6;room.totals.a=21;room.totals.b=21;
+  assert.equal(context.standingScoreOrder(room.players[0],room.players[1]),0);
+  assert.equal(context.competitionPlace(room.players[0]),context.competitionPlace(room.players[1]));
+});
+
+test('negative and half-point scores stay exact and absent current scores remain unscored',()=>{
+  const room=fixture({a:[-2.5,null],b:[-1.5,-3.5]},[]);setCurrentScores(room,{a:-4.5,b:-2.5});
+  const context=client(room);
+  assert.deepEqual(plain(context.standingStats('a')),{total:-7,highest:-2.5,last:-4.5,rounds:2,scores:[-2.5,null,-4.5]});
+  room.current.rankings=['b'];room.current.adjustments={b:-11.5};
+  assert.deepEqual(plain(context.standingStats('a')),{total:-2.5,highest:-2.5,last:null,rounds:1,scores:[-2.5,null,null]});
+});
+
+test('all other phases retain confirmed scoreboard totals, statistics and sorting',()=>{
+  const room=fixture(),context=client(room),expected=archivedStats(room);
+  for(const phase of ['lobby','ban','draw','pick','pregame','playing','postgame','finished']){
+    room.phase=phase;
+    for(const id of ['a','b','god'])assert.deepEqual(plain(context.standingStats(id)),expected[id],phase);
+    assert.deepEqual(order(context),['a','b'],phase);
+    assert.doesNotMatch(context.leaderboardMarkup(),/含本局结算|第 3 局结算中/);
+  }
+});
+
+test('an already archived current round is never appended again even in a settlement snapshot',()=>{
+  const room=fixture(),context=client(room);
+  const current=context.currentResults();
+  room.rounds.push({number:room.roundNumber,results:plain(current.filter(row=>row.kind!=='god')),godResult:plain(current.find(row=>row.kind==='god'))});
+  current.forEach(result=>room.totals[result.playerId]+=result.finalScore);
+  room.standingStats=archivedStats(room);
+  assert.equal(context.standingStats('b').total,19.5);
+  assert.deepEqual(Array.from(context.standingStats('b').scores),[4,5,10.5]);
+  assert.doesNotMatch(context.leaderboardMarkup(),/含本局结算/);
+});
+
+test('legacy archived statistics without score history still support the current settlement preview',()=>{
+  const room=fixture();Object.values(room.standingStats).forEach(stats=>delete stats.scores);
+  const context=client(room);
+  assert.deepEqual(Array.from(context.standingStats('b').scores),[4,5,10.5]);
+  assert.equal(context.standingStats('b').highest,10.5);
+});
+
+test('confirming an actual tournament preserves the visible settlement total without double counting',()=>{
+  const engine=new TournamentEngine({}, {randomInt:max=>max-1,godWorkflowVersion:1, draftWorkflowVersion: 2});
+  const judge=engine.createSession({name:'积分确认裁判',role:'judge'});
+  const actors=Array.from({length:8},(_,index)=>engine.createSession({name:`积分选手${index+1}`,role:'player'}));
+  let room=engine.createRoom(judge.token,{title:'积分即时预览验证',plannedRounds:1});
+  const action=(type,payload={},actor=judge)=>room=engine.action(room.id,actor.token,{type,...payload,revision:room.revision});
+  actors.forEach((actor,index)=>action('join',{seat:index+1},actor));
+  action('begin_ban');room.current.banOrder.forEach((playerId,index)=>action('ban',{playerId,roles:[index+1]}));
+  action('advance');action('draw');action('advance');action('start_game');
+  const ids=room.players.map(player=>player.id);
+  ids.forEach((playerId,index)=>action('rank',{rank:index+1,playerId}));
+  action('finish_game');action('prepare_settlement');action('adjust',{playerId:ids[0],value:2});
+  assert.equal(room.phase,'settlement');
+  const preview=client(room),before=plain(preview.standingStats(ids[0]));
+  assert.equal(before.total,11);assert.equal(room.totals[ids[0]],0);
+  action('confirm_settlement');assert.equal(room.phase,'finished');
+  const after=client(room);
+  assert.deepEqual(plain(after.standingStats(ids[0])),before);
+  assert.equal(room.totals[ids[0]],11);
+});

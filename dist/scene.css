@@ -1,0 +1,106 @@
+/* The scene follows the Dreamcore depth layers, within a shorter introduction. */
+:root{--scene-height:100vh}
+@supports(height:100dvh){:root{--scene-height:100dvh}}
+html{scrollbar-gutter:stable}
+.topbar{position:fixed;inset:0 0 auto;height:72px;z-index:70;background:linear-gradient(180deg,#071511cc,#10241b38);border:0;backdrop-filter:blur(8px);transition:background 250ms}
+.topbar .brand-mark{background:#f4dfab;color:#18332c}
+.topbar .brand-sub{color:#c8d4cc}
+.topbar nav{color:#eef4ef}
+.topbar .edition{color:#f7e8c8}
+.topbar .edition span{color:#d2d5ce}
+body.scene-ended .topbar{background:#0b1732f5}
+.topbar[data-scene-navigation]{background:#0b1732f2;transition:opacity 320ms ease,transform 320ms ease,visibility 0s}
+.topbar[data-scene-navigation="hidden"]{opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-12px);transition:opacity 240ms ease,transform 240ms ease,visibility 0s 240ms}
+.topbar[data-scene-navigation="shown"]{opacity:1;visibility:visible;transform:translateY(0)}
+.zoo-scene{position:relative;height:calc(var(--scene-height) * 4.8);background:#8a93c3 var(--cloud-backdrop-image,url('assets/cloud-reference-expanded-v3.webp')) center/cover;isolation:isolate}
+.scene-viewport{position:sticky;top:0;height:var(--scene-height);overflow:clip;background:#252c37;color:#fff;isolation:isolate}
+.scene-layer{position:absolute;inset:0;pointer-events:none;will-change:transform}
+.scene-layer img{display:block;width:100%;height:100%;object-fit:cover}
+.scene-world{z-index:0;transform-origin:50% 50%}
+.scene-world img{object-position:62% 47%;filter:hue-rotate(9deg) saturate(1.12) blur(var(--cloud-blur,0px))}
+.scene-world::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#49376436,transparent 40%,#765bad2b)}
+.scene-clouds{z-index:10;inset:auto 0 -6% 0;height:44%;transform-origin:50% 100%;mask-image:linear-gradient(to bottom,transparent 0%,#000a 14%,#000 38%),radial-gradient(ellipse 34% 68% at 50% 0%,transparent 0%,#0002 48%,#000b 78%,#000 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000a 14%,#000 38%),radial-gradient(ellipse 34% 68% at 50% 0%,transparent 0%,#0002 48%,#000b 78%,#000 100%);mask-composite:intersect;-webkit-mask-composite:source-in}
+.scene-clouds img{object-fit:cover;object-position:center 59%;filter:saturate(1.1)}
+.scene-clouds::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,#bb9de735,#8c6ab13d);mix-blend-mode:multiply}
+.scene-portal{z-index:15;transform-origin:52% 38%}
+.scene-curtain{z-index:16}
+.scene-curtain-left{transform-origin:left center}
+.scene-curtain-left img{object-position:right center}
+.scene-curtain-right{transform-origin:right center}
+.scene-curtain-right img{object-position:left center}
+.scene-bottom-fade{position:absolute;inset:auto 0 0;height:28%;z-index:17;background:linear-gradient(to top,#1424228c,transparent);pointer-events:none;transition:opacity 200ms}
+.scene-top-fade{position:absolute;inset:0 0 auto;height:30%;z-index:45;background:linear-gradient(to bottom,#04100d6b,transparent);pointer-events:none}
+.forest-ui{position:absolute;inset:0;z-index:20;pointer-events:none}
+.forest-ui::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#08211b70,transparent 64%)}
+.forest-copy{position:absolute;left:max(6vw,24px);top:43%;transform:translateY(-35%);width:360px;max-width:44vw;text-shadow:0 2px 20px #00100e}
+.forest-copy .eyebrow{color:#dbdecf;font-size:10px;letter-spacing:2.5px;font-weight:400}
+.forest-copy h1{font-family:"STZhongsong","Songti SC","SimSun",Georgia,serif;font-size:clamp(44px,4.8vw,66px);font-weight:500;line-height:1.22;letter-spacing:1px;margin-top:18px}
+.forest-copy .hero-accent{color:#ffe2a7}
+.forest-copy .hero-subtitle{font-size:16px;letter-spacing:3px;margin-top:18px;font-weight:500;color:#fff5e3}
+.forest-copy .hero-description{color:#f1eee3;font-size:14px;line-height:1.95;margin:14px 0 23px}
+.forest-copy .hero-actions{pointer-events:auto;max-width:340px;text-shadow:none;flex-wrap:nowrap}
+.forest-copy .primary-button{gap:25px;background:#f0d594;min-height:45px;padding:9px 16px;font-size:14px;box-shadow:0 3px 16px #03191540}
+.forest-copy .guide-button{background:#ffffff12;border-color:#f5ead55c;color:#fff1d9;min-height:45px;font-size:13px;padding:8px 15px;gap:14px;backdrop-filter:blur(5px)}
+.forest-copy .guide-button .button-count{color:#eee5d0;background:#ffffff12}
+.scene-note{position:absolute;bottom:28px;left:max(6vw,24px);font-size:10px;letter-spacing:2px;color:#e0e2d4;z-index:46;display:flex;align-items:center;gap:15px;pointer-events:none}
+.scene-note b{font-family:Georgia,serif;font-size:18px;color:#f3deb0;font-weight:400;letter-spacing:0}
+.scene-note>span+span{border-left:1px solid #ffffff50;padding-left:15px}
+.scene-scroll-cue{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);z-index:46;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:10px;color:#f0ece1;letter-spacing:2px}
+.scene-scroll-cue svg{width:30px;height:30px;padding:7px;border:1px solid #ffffff65;border-radius:50%;animation:scene-bob 1.8s ease-in-out infinite}
+.scene-skip{position:absolute;bottom:30px;right:max(6vw,24px);z-index:46;font-size:12px;color:#f0eee7;letter-spacing:1px;padding:4px 0;text-shadow:0 1px 7px #142822}
+.scene-skip:hover{color:#ffe4ac}
+.cloud-ui{position:absolute;inset:0;z-index:46;text-align:center;opacity:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;padding-top:105px}
+.cloud-eyebrow{color:#eef1ff;font-family:Georgia,serif;font-size:10px;letter-spacing:3px;text-shadow:0 1px 8px #11285bb0}
+.cloud-ui h2{font-family:"STZhongsong","Songti SC","SimSun",Georgia,serif;font-weight:500;font-size:clamp(28px,3.2vw,43px);line-height:1.4;letter-spacing:2px;margin-top:11px;color:#faf7ff;text-shadow:0 2px 12px #102d6899,0 1px 2px #10234d}
+.cloud-ui>p:last-of-type{font-size:13px;line-height:1.7;color:#f0f3ff;margin-top:11px;text-shadow:0 1px 6px #13296bbf}
+.cloud-enter{display:inline-flex;align-items:center;justify-content:center;gap:16px;margin-top:16px;padding:6px 16px;border:1px solid #45577840;border-radius:4px;background:#ffffff55;color:#344363;backdrop-filter:blur(5px);font-size:12px;line-height:1.75;pointer-events:auto;transition:background 180ms}
+.cloud-enter:hover{background:#ffffffa0}
+.sky-slider{position:absolute;left:0;right:0;bottom:74px;z-index:9;height:320px;opacity:0;pointer-events:none}
+:is(.sky-card, .sky-god-card){--sky-tint:color-mix(in srgb,var(--animal-bg) 72%,var(--animal-accent));--sky-edge:color-mix(in srgb,var(--animal-bg) 68%,var(--animal-shadow));--sky-depth:color-mix(in srgb,var(--animal-shadow) 76%,var(--animal-accent));--sky-body-shadow:inset 1px 1px 0 #ffffffdf,inset -1px -1px 0 color-mix(in srgb,var(--sky-depth) 40%,transparent),1px 1px 0 var(--sky-edge),1.5px 2px 0 var(--sky-edge),2px 3px 0 color-mix(in srgb,var(--sky-edge) 76%,var(--sky-depth)),2.5px 4px 0 color-mix(in srgb,var(--sky-edge) 44%,var(--sky-depth)),3px 5px 0 var(--sky-depth);position:absolute;width:180px;height:232px;display:flex;align-items:center;flex-direction:column;justify-content:flex-end;padding:16px 14px 17px;border-radius:22px;background:linear-gradient(135deg,color-mix(in srgb,var(--sky-tint) 83%,#ffffffd9),color-mix(in srgb,var(--sky-tint) 86%,transparent) 52%,color-mix(in srgb,var(--sky-tint) 72%,transparent));backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35);color:#172a32;box-shadow:var(--sky-body-shadow),5px 9px 15px -6px #292c5855;transform-origin:50% 50%;text-align:center;transition:box-shadow 250ms,background 250ms;pointer-events:auto;isolation:isolate;perspective:900px}
+.sky-slider.is-browsing :is(.sky-card, .sky-god-card){transition:left 420ms cubic-bezier(.2,.65,.3,1),bottom 420ms cubic-bezier(.2,.65,.3,1),transform 420ms cubic-bezier(.2,.65,.3,1),box-shadow 200ms,background 200ms}
+:is(.sky-card, .sky-god-card):hover{box-shadow:var(--sky-body-shadow),6px 11px 18px -6px #292c5866;background:linear-gradient(135deg,color-mix(in srgb,var(--sky-tint) 80%,#ffffffed),color-mix(in srgb,var(--sky-tint) 90%,transparent) 52%,color-mix(in srgb,var(--sky-tint) 80%,transparent))}
+:is(.sky-card, .sky-god-card):focus-visible{outline-color:#f7dba2;outline-offset:4px}
+.sky-card-index{position:absolute;top:10px;left:12px;font:10px Georgia,serif;color:color-mix(in srgb,var(--animal-accent) 82%,#27334b)}
+.sky-turn{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);width:144px;height:144px;transform-style:preserve-3d;transition:transform 500ms cubic-bezier(.2,.65,.3,1);margin-bottom:5px}
+.sky-face{grid-area:1/1;min-width:0;min-height:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.sky-front{position:relative;display:block;padding:5px;border-radius:14px;background:linear-gradient(135deg,var(--sky-depth),var(--sky-tint) 45%,color-mix(in srgb,var(--animal-bg) 80%,white));box-shadow:inset 1.5px 1.5px 3px color-mix(in srgb,var(--animal-accent) 55%,transparent),inset -1px -1px 1px #ffffffc7;transform:translateZ(.2px)}
+.sky-front::after{content:"";position:absolute;inset:5px;pointer-events:none;border-radius:9px;box-shadow:inset 1.5px 2px 5px #13222945,inset -.5px -.5px 1px #ffffff96;background:linear-gradient(135deg,#ffffff10,transparent 35%)}
+.sky-portrait{display:block;width:100%;height:100%;object-fit:cover;object-position:center;border-radius:9px}
+.sky-back{transform:rotateY(180deg);display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--sky-tint) 55%,transparent);box-shadow:inset 1px 1px 4px color-mix(in srgb,var(--animal-accent) 25%,transparent),inset -1px -1px 0 #ffffff80;color:#344353;font-size:12px;font-weight:600;line-height:1.65}
+.sky-back span{font-size:9px;font-weight:400;color:#60727b;line-height:1.6}
+:is(.sky-card, .sky-god-card):hover .sky-turn,:is(.sky-card, .sky-god-card):focus-visible .sky-turn{transform:rotateY(180deg)}
+:is(.sky-card, .sky-god-card) strong{font-size:19px;font-weight:650;line-height:1.4;letter-spacing:.5px}
+:is(.sky-card, .sky-god-card) small{font-size:11px;color:#405571;line-height:1.5;margin-top:4px;letter-spacing:.5px}
+.cloud-controls{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);z-index:48;display:flex;align-items:center;gap:14px;opacity:0;color:#33486b}
+.cloud-controls button{border:1px solid #7383a873;background:#ffffff3b;backdrop-filter:blur(7px);color:#33486b;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;cursor:pointer;font-size:17px;line-height:1;padding:0;transition:background 150ms}
+.cloud-controls button:hover{background:#ffffff40}
+.cloud-controls button:disabled{opacity:.35;cursor:default}
+.cloud-controls output{font-size:11px;font-variant-numeric:tabular-nums;letter-spacing:2px;min-width:54px}
+.scene-progress{position:absolute;top:91px;right:max(6vw,24px);z-index:48;display:flex;gap:7px;align-items:center}
+.scene-progress i{width:22px;height:2px;background:#ffffff42;position:relative;overflow:hidden}
+.scene-progress i::after{content:"";position:absolute;inset:0;background:#f3e0b5;transform:scaleX(var(--fill,0));transform-origin:left center}
+.scene-stage-label{font-size:10px;letter-spacing:2px;color:#fff1d9;margin-right:5px;text-shadow:0 1px 5px #182c23}
+.scene-viewport.is-cloud .scene-skip{color:#33486b;text-shadow:0 1px 3px #ffffff80}
+.scene-viewport.is-cloud .scene-bottom-fade{opacity:0}
+.photo-credit-list{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px;padding:0;margin:20px 0 0}
+.photo-credit-list li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;font-size:12px;line-height:1.6}
+.photo-credit-list li>a:first-child{font-size:14px;font-weight:600;color:#344d73}
+.photo-credit-list li>span{color:#7a8493;overflow-wrap:anywhere}
+.photo-credit-list .photo-license{color:#667a99;font-size:11px;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:760px){.photo-credit-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px}}
+@keyframes scene-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@media(min-width:1600px){.forest-copy{left:calc((100vw - 1400px)/2 + 45px)}.scene-note{left:calc((100vw - 1400px)/2 + 45px)}}
+@media(max-width:1050px){.forest-copy{max-width:47vw;left:5vw}.forest-copy h1{font-size:51px}.topbar nav{gap:22px}.scene-progress{right:5vw}.cloud-ui{padding-top:102px}}
+@media(max-width:760px){.topbar{height:66px;padding:0 5vw}.topbar nav{gap:15px;font-size:12px}.forest-copy{top:38%;left:7vw;max-width:85vw;width:330px}.forest-copy h1{font-size:48px}.forest-copy .eyebrow{font-size:9px;letter-spacing:1.5px}.forest-copy .hero-description{font-size:13px}.forest-copy .hero-subtitle{font-size:15px}.forest-copy .hero-actions{display:flex;width:auto;max-width:310px;gap:10px}.forest-copy .primary-button{font-size:13px;gap:19px}.forest-copy .guide-button{font-size:12px;gap:10px}.cloud-ui{padding-top:102px}.cloud-ui h2{font-size:30px;letter-spacing:1px}.cloud-ui>p:last-of-type{font-size:12px;max-width:300px}.sky-slider{bottom:56px}:is(.sky-card, .sky-god-card){width:114px;height:157px;padding:10px 8px 11px;border-radius:16px}.sky-portrait{width:88px;height:88px;margin-bottom:4px}:is(.sky-card, .sky-god-card) strong{font-size:15px}:is(.sky-card, .sky-god-card) small{font-size:9px}.scene-clouds{height:43%;bottom:-2%}.scene-note{left:6vw;bottom:23px;gap:10px;font-size:9px;letter-spacing:.5px}.scene-note>span+span{padding-left:10px}.scene-note b{font-size:16px}.scene-note .scene-version{display:none}.scene-scroll-cue{bottom:23px;gap:5px;font-size:9px}.scene-scroll-cue span{display:none}.scene-skip{right:5vw;bottom:24px;font-size:11px;letter-spacing:.5px}.scene-progress{top:84px}.cloud-controls{bottom:20px;gap:10px}.cloud-controls button{width:27px;height:27px}.cloud-controls output{font-size:10px;min-width:45px}}
+@media(max-height:580px) and (min-width:761px){.forest-copy{top:40%}.forest-copy h1{font-size:40px;margin-top:10px}.forest-copy .hero-description{margin:8px 0 14px}.forest-copy .hero-subtitle{margin-top:10px}.cloud-ui{padding-top:84px}.cloud-ui h2{font-size:28px;margin-top:5px}.cloud-ui>p:last-of-type{margin-top:5px}:is(.sky-card, .sky-god-card){width:120px;height:160px}.sky-portrait{width:88px;height:88px}.sky-slider{bottom:46px}.scene-note,.scene-skip,.cloud-controls{bottom:15px}.scene-scroll-cue{bottom:15px}}
+@media(max-width:760px){.sky-turn{width:88px;height:88px}.sky-portrait{width:100%;height:100%;margin:0}.sky-back{font-size:10px;line-height:1.5;gap:5px}.sky-back span{font-size:8px}}
+@media(max-width:760px){.scene-clouds{height:42%;bottom:-6%;mask-image:linear-gradient(to bottom,transparent 0%,#000a 14%,#000 38%),radial-gradient(ellipse 47% 67% at 50% 0%,transparent 0%,#0002 48%,#000b 78%,#000 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000a 14%,#000 38%),radial-gradient(ellipse 47% 67% at 50% 0%,transparent 0%,#0002 48%,#000b 78%,#000 100%)}.forest-copy .guide-button{background:#132c296b;border-color:#f5ead580}.cloud-ui{padding-top:111px}.cloud-enter{margin-top:13px;padding:5px 13px;font-size:11px}}
+@media(max-height:580px) and (min-width:761px){.sky-turn{width:88px;height:88px}.sky-portrait{width:100%;height:100%}}
+@media(max-width:760px){:is(.sky-card, .sky-god-card){width:144px;height:192px;padding:12px 10px 14px;border-radius:19px}.sky-turn{width:112px;height:112px;margin-bottom:4px}:is(.sky-card, .sky-god-card) strong{font-size:17px}:is(.sky-card, .sky-god-card) small{font-size:10px}}
+@media(max-height:580px){.cloud-ui>p:last-of-type{display:none}.cloud-enter{margin-top:10px}:is(.sky-card, .sky-god-card){width:140px;height:174px;padding:10px 8px 12px}.sky-turn{width:100px;height:100px}:is(.sky-card, .sky-god-card) strong{font-size:16px}:is(.sky-card, .sky-god-card) small{font-size:9px}}
+@media(max-height:820px) and (min-width:761px){:is(.sky-card,.sky-god-card){width:140px;height:174px;padding:10px 8px 12px}.sky-turn{width:100px;height:100px}:is(.sky-card,.sky-god-card) strong{font-size:16px}:is(.sky-card,.sky-god-card) small{font-size:9px}}
+@media(max-height:720px){.cloud-ui{padding-top:78px}.cloud-ui h2{font-size:26px;margin-top:7px}.cloud-ui>p:last-of-type{display:none}.cloud-enter{margin-top:10px}:is(.sky-card,.sky-god-card){width:140px;height:174px;padding:10px 8px 12px;border-radius:19px}.sky-turn{width:100px;height:100px;margin-bottom:5px}:is(.sky-card,.sky-god-card) strong{font-size:16px}:is(.sky-card,.sky-god-card) small{font-size:9px}}
+@media(max-height:620px){:is(.sky-card,.sky-god-card){width:120px;height:154px;padding:10px 8px 12px;border-radius:18px}.sky-turn{width:84px;height:84px}:is(.sky-card,.sky-god-card) strong{font-size:15px}:is(.sky-card,.sky-god-card) small{font-size:8px}.cloud-ui{padding-top:78px}.cloud-ui h2{font-size:24px}.cloud-enter{padding:4px 13px;font-size:11px;margin-top:8px}}
+@media(max-height:720px) and (max-width:760px){.scene-viewport.is-cloud .scene-progress{display:none}}
+@media(prefers-reduced-motion:reduce){.zoo-scene{height:var(--scene-height)}.scene-layer{will-change:auto}.scene-scroll-cue svg{animation:none}.scene-portal{transform:none!important}.scene-curtain{display:none}.forest-copy,.cloud-ui,.sky-slider,.sky-turn{transition:none}.scene-progress{display:none}.scene-scroll-cue span{display:block}.scene-scroll-cue svg{display:none}}
+@media print{.topbar,.zoo-scene{display:none}}

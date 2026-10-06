@@ -1,0 +1,36 @@
+/* The reflection reference follows the guide's paper, violet and warm-gold palette. */
+.reflection-reference{scroll-margin-top:130px}
+.reflection-reference .appendix-inner{padding-top:0}
+.reflection-reference .reflection-intro{color:#69758b;font-size:14px;line-height:1.85;margin:0 0 20px}
+.reflection-key{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:24px}
+.reflection-key article{background:#f6f5fa;border-radius:8px;padding:17px 18px}
+.reflection-key article:first-child{background:#f7f3e9}
+.reflection-key h3{font-size:14px;font-weight:650;color:#25314a;line-height:1.65;margin:0 0 7px}
+.reflection-key p{color:#738099;font-size:13px;line-height:1.85;margin:0}
+.reflection-key strong{color:#635876;font-weight:600}
+.reflection-reference .reflection-table-scroll{overflow-x:auto;overscroll-behavior-x:contain;border:1px solid #e5e6ee;border-radius:8px;scrollbar-width:thin}
+.reflection-table{min-width:800px;table-layout:fixed;width:100%;border-collapse:collapse}
+.reflection-table caption{caption-side:top;text-align:left;padding:13px 17px;background:#f7f6fb;color:#7b849a;font-size:12px;line-height:1.7;border-bottom:1px solid #e5e6ee}
+.reflection-table col:first-child{width:15%}
+.reflection-table col:nth-child(2){width:24%}
+.reflection-table col:nth-child(3){width:40%}
+.reflection-table col:last-child{width:21%}
+.reflection-table th{font-weight:600;color:#68738d;background:#fcfbfe;font-size:12px;letter-spacing:.2px;padding:14px 17px;text-align:left}
+.reflection-table td{padding:17px;line-height:1.85;vertical-align:top;color:#637089;font-size:13px;border-bottom:1px solid #e9e9f1}
+.reflection-table th:first-child,.reflection-table td:first-child{padding-left:17px}
+.reflection-table td:last-child{max-width:none}
+.reflection-table tbody tr:nth-child(even){background:#fbfafc}
+.reflection-table tbody th{padding:17px;background:transparent;line-height:1.85;vertical-align:top;border-bottom:1px solid #e9e9f1}
+.reflection-table tbody tr:last-child td,.reflection-table tbody tr:last-child th{border-bottom:0}
+.reflection-animal{display:flex;align-items:baseline;gap:9px;white-space:nowrap;color:#28364e}
+.reflection-animal span{color:#a4aabc;font-size:11px;font-weight:400;font-variant-numeric:tabular-nums}
+.reflection-animal strong{font-weight:650;font-size:14px}
+.reflection-table .reflection-score{color:#76623c;font-weight:600}
+.reflection-examples{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}
+.reflection-examples article{padding:18px 0 0;border-top:1px solid #e6e6ef}
+.reflection-examples h3{font-size:14px;font-weight:650;line-height:1.7;color:#344159;margin:0 0 8px}
+.reflection-examples p{color:#758198;font-size:13px;line-height:1.9;margin:0}
+.reflection-examples strong{color:#655774;font-weight:600}
+.reflection-footnote{font-size:12px;line-height:1.9;color:#8791a5;margin:18px 0 0}
+@media(max-width:850px){.reflection-key{grid-template-columns:1fr}.reflection-key article{padding:15px 17px}.reflection-examples{grid-template-columns:1fr;gap:18px}}
+@media print{.reflection-reference{break-inside:auto}.reflection-table{min-width:0;table-layout:auto}.reflection-table-scroll{overflow:visible!important}.reflection-key{grid-template-columns:1fr}.reflection-table td,.reflection-table th{font-size:10px;padding:9px}.reflection-animal{white-space:normal}.reflection-table tr{break-inside:avoid}}

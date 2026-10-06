@@ -1,0 +1,206 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createContext,runInContext} from 'node:vm';
+
+const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+function definition(name){
+  const position=source.indexOf(`function ${name}(`),start=source.lastIndexOf('\n',position)+1;
+  assert.ok(position>=0,`${name} is implemented`);
+  const next=source.slice(start+1).search(/\n(?:(?:async )?function \w+\(|document\.addEventListener\()/);
+  return next<0?source.slice(start):source.slice(start,start+next+1);
+}
+const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
+  'skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
+  'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');
+const submitListener=source.slice(source.indexOf("document.addEventListener('submit',async"),source.indexOf("document.addEventListener('toggle'"));
+const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("document.addEventListener('pointerdown'"));
+const plain=value=>JSON.parse(JSON.stringify(value));
+const options=html=>[...html.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]);
+const card=(html,id)=>html.match(new RegExp(`<article[^>]+data-public-skill-player="${id}"[^>]*>[\\s\\S]*?</article>`))?.[0];
+const tribes=['野兽','恶魔','龙','元素','机械','鱼人','纳迦','海盗','野猪人','亡灵','中立'];
+
+class Form{
+  constructor(values,{id='skill-battle-form-bird',role=22,original=role,actor='player',markup=''}={}){
+    this.id=id;this.dataset={skill:'bird',effectiveRole:String(role),originalRole:String(original),actorType:actor};
+    this.fields=Object.fromEntries(Object.entries(values).map(([name,value])=>[name,{name,value:String(value),validityMessage:'',
+      setCustomValidity(message){this.validityMessage=message;},focus(){},closest:()=>this}]));
+    for(const [,tag] of markup.matchAll(/<input\b([^>]+)>/g)){
+      const attributes=Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(match=>[match[1],match[2]]));
+      const field=this.fields[attributes.name];if(field)Object.assign(field,attributes,{value:field.value,required:/\brequired\b/.test(tag)});
+    }
+    this.elements={namedItem:name=>this.fields[name]||null,...this.fields};
+    this.classList={contains:className=>className==='skill-battle-form'&&this.id.startsWith('skill-battle-form-')};
+    this.phase={textContent:''};this.scrolls=[];
+  }
+  querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):[];}
+  querySelector(selector){return selector==='[data-battle-phase]'?this.phase:null;}
+  reportValidity(){return Object.values(this.fields).every(field=>{
+    if(field.validityMessage||field.required&&field.value==='')return false;
+    if(field.type!=='number'||field.value==='')return true;
+    const value=Number(field.value),base=Number(field.min||0),step=field.step==='any'?null:Number(field.step||1);
+    return Number.isFinite(value)&&(field.min==null||value>=Number(field.min))&&(field.max==null||value<=Number(field.max))&&(!step||Number.isInteger((value-base)/step));
+  });}
+  scrollIntoView(options){this.scrolls.push(options);}
+}
+class FormDataFixture{
+  constructor(form){this.entries=Object.values(form.fields).map(field=>[field.name,field.value]);}
+  get(name){return this.entries.find(entry=>entry[0]===name)?.[1]??null;}
+  [Symbol.iterator](){return this.entries[Symbol.iterator]();}
+}
+function fixture({judge=false,role=22,actor='player',subject='self'}={}){
+  const players=['self','opponent','bear','host'].map(id=>({id,name:id}));
+  const skill={id:'bird',playerId:subject,roleId:role,actorType:actor,ownerId:actor==='god'?'god':subject,
+    kind:'use',status:'approved',visibility:'full',payload:role===22?{gameRounds:[6,8,10],tribe:'龙'}:{gameRound:8}};
+  const room={id:'room',phase:'playing',roundNumber:2,workflowVersion:2,god:{id:'god',name:'主裁判'},players,
+    current:{picks:{self:role,opponent:14,bear:11,host:7},skills:[skill],battleReports:[],damageReports:[],combatReports:[],
+      combatEvents:[],rankings:players.map(player=>player.id).concat(['e','f','g','h']),eliminationRounds:{},god:{borrowedRoleId:23,boundPlayerId:'host'}}};
+  const calls=[],messages=[],cleared=[],listeners={},forms=new Map(),roles=[{id:7,name:'鹦鹉',skill:'模仿'},{id:11,name:'熊',skill:'巨型'},
+    {id:14,name:'猴子',skill:'竞猜'},{id:22,name:'孔雀',skill:'开屏'},{id:23,name:'猫头鹰',skill:'梦呓'}];
+  const scope={room,window:{ZOO_TRIBES:tribes},session:{role:judge?'judge':'player',name:judge?'辅助裁判':'self'},ownedPlayerId:null,
+    isJudge:()=>scope.session.role==='judge',myPlayer:()=>scope.session.role==='player'?players.find(player=>player.name===scope.session.name):null,
+    playerName:id=>players.find(player=>player.id===id)?.name||(id==='god'?'主裁判':id),
+    isGodSkill:request=>request.actorType==='god',skillActorName:request=>request.actorType==='god'?'上帝 · 共生 '+scope.playerName(request.playerId):scope.playerName(request.playerId),
+    roleById:id=>roles.find(item=>item.id===Number(id)),isPassiveRole:id=>[11,20,21].includes(Number(id)),signed:n=>n>0?'+'+n:String(n||0),
+    competitivePeople:()=>[...players,{...room.god,kind:'god'}],settlementRevealed:()=>['settlement','finished'].includes(room.phase),
+    escapeHTML:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
+    FormData:FormDataFixture,HTMLFormElement:Form,busy:false,
+    document:{addEventListener:(event,listener)=>listeners[event]=listener,getElementById:id=>forms.get(id)||{close(){}}},
+    act:async(type,payload,message)=>{calls.push({type,payload:plain(payload),message});return room;},
+    clearFormDraft:form=>cleared.push(form.id),rememberFormDraft:()=>{},toast:(message,error)=>messages.push({message,error}),
+    matchMedia:()=>({matches:true}),seenSkills:new Map(),
+    pendingSkills:()=>[...room.current.skills,...room.current.damageReports].filter(item=>item.status==='pending'),
+    collaborationMissing:()=>[],evidenceMissing:()=>[],awaitingTargets:()=>[],missingEliminationPlayers:()=>[],
+  };
+  runInContext(definitions+submitListener+clickListener,createContext(scope));
+  return {scope,room,skill,calls,messages,cleared,forms,submit:form=>listeners.submit({target:form,preventDefault(){}}),
+    click:(action,reportId)=>listeners.click({target:{closest:()=>({disabled:false,hasAttribute:()=>false,dataset:{action,report:reportId}})}})};
+}
+
+test('declaration controls use three separate rounds and the complete tribe menu, including neutral',()=>{
+  const f=fixture(),html=f.scope.skillFields(22,{gameRounds:[7,9,11],tribe:'中立'});
+  assert.deepEqual(options(html),tribes);
+  assert.match(html,/name="peacockRound0"[^>]+value="7"/);assert.match(html,/name="peacockRound2"[^>]+value="11"/);
+  assert.match(html,/任意选择三个不同的游戏回合/);assert.equal((html.match(/data-peacock-round[^>]+min="1"/g)||[]).length,3);
+  assert.doesNotMatch(html,/第\s*5\s*回合之后|第\s*6\s*回合起/);
+  assert.match(html,/<option value="中立" selected>/);assert.match(html,/不达标方 −1 分，达标方 0 分/);
+  const owl=f.scope.skillFields(23,{gameRound:9});assert.match(owl,/昼夜分界回合 · 黄昏/);assert.match(owl,/min="6"[^>]+value="9"/);
+  assert.match(owl,/分界回合为黄昏，不触发/);assert.match(owl,/平局不触发/);
+});
+
+test('actual declaration submit constructs numeric round arrays, supports copied birds and God, and closes after success',async()=>{
+  for(const actor of ['player','god']){
+    const f=fixture({judge:actor==='god'}),form=new Form({peacockRound0:1,peacockRound1:2,peacockRound2:5,tribe:'龙'},
+      {id:'skill-form',role:22,original:7,actor,markup:f.scope.skillFields(22,{gameRounds:[1,2,5],tribe:'龙'})});
+    await f.submit(form);
+    assert.deepEqual(f.calls[0].payload,{payload:{gameRounds:[1,2,5],tribe:'龙',mode:'use'}});
+    assert.equal(f.calls[0].type,actor==='god'?'request_god_skill':'request_skill');
+  }
+  const f=fixture({role:23}),form=new Form({gameRound:'8'},{id:'skill-form',role:23});await f.submit(form);
+  assert.deepEqual(f.calls[0].payload,{payload:{gameRound:8}});
+});
+
+test('peacock rounds 1, 2 and 5 submit through the actual handler, while zero fails the rendered form constraints',async()=>{
+  const f=fixture(),payload={gameRounds:[1,2,5],tribe:'龙'},markup=f.scope.skillFields(22,payload);
+  const form=new Form({peacockRound0:0,peacockRound1:2,peacockRound2:5,tribe:'龙'},{id:'skill-form',markup});
+  assert.equal(form.reportValidity(),false);await f.submit(form);assert.equal(f.calls.length,0);
+  form.fields.peacockRound0.value='1';assert.equal(form.reportValidity(),true);await f.submit(form);
+  assert.deepEqual(f.calls[0].payload,{payload});
+  f.skill.payload=payload;f.room.phase='settlement';assert.match(card(f.scope.publicSkillRecordsMarkup(),'self'),/第 1 回合、第 2 回合、第 5 回合/);
+  f.room.phase='playing';assert.deepEqual(options(f.scope.skillBattleFormMarkup(f.skill)).slice(0,3),['1','2','5']);
+});
+
+test('duplicate peacock declaration rounds stop the actual submission and clear validity when corrected',async()=>{
+  const f=fixture(),form=new Form({peacockRound0:6,peacockRound1:6,peacockRound2:10,tribe:'龙'},{id:'skill-form'});
+  await f.submit(form);assert.equal(f.calls.length,0);assert.match(form.fields.peacockRound0.validityMessage,/必须不同/);
+  form.fields.peacockRound1.value='8';await f.submit(form);assert.equal(f.calls.length,1);assert.equal(form.fields.peacockRound0.validityMessage,'');
+});
+
+test('a peacock pending or approved round is occupied, a rejected round reopens, and factual opponents retain bears',()=>{
+  const f=fixture();f.room.current.battleReports=[{id:'r6',skillRequestId:'bird',gameRound:6,status:'pending'},
+    {id:'r8',skillRequestId:'bird',gameRound:8,status:'rejected'}];
+  const html=f.scope.skillBattleFormMarkup(f.skill);assert.match(html,/<option value="6" disabled/);assert.match(html,/<option value="8"\s+selected/);
+  assert.ok(options(html).includes('bear'));assert.ok(!options(html).includes('self'));
+  f.room.current.battleReports.push({id:'r8a',skillRequestId:'bird',gameRound:8,status:'approved'},{id:'r10',skillRequestId:'bird',gameRound:10,status:'pending'});
+  assert.doesNotMatch(f.scope.skillBattleFormMarkup(f.skill),/<form/);assert.match(f.scope.skillBattleFormMarkup(f.skill),/三个指定回合均已登记/);
+});
+
+test('actual battle submit dispatches separate count and outcome contracts and clears successful drafts',async()=>{
+  const f=fixture(),form=new Form({gameRound:6,opponentId:'bear',selfCount:2,opponentCount:1});await f.submit(form);
+  assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',opponentId:'bear',gameRound:6,selfCount:2,opponentCount:1});
+  assert.equal(f.calls[0].type,'record_skill_battle');assert.deepEqual(f.cleared,[form.id]);
+  const owl=fixture({judge:true,role:23,actor:'god',subject:'host'}),owlForm=new Form({gameRound:5,opponentId:'bear',outcome:'loss'},{role:23});
+  await owl.submit(owlForm);assert.deepEqual(owl.calls[0].payload,{skillRequestId:'bird',opponentId:'bear',gameRound:5,outcome:'loss'});
+  assert.match(owl.calls[0].message,/已确认/);assert.match(owl.scope.skillBattleFormMarkup(owl.skill),/min="1" max="100"/);
+});
+
+test('owl twilight and duplicate rounds block submissions; daytime and night update the actual form guidance',async()=>{
+  const f=fixture({role:23}),form=new Form({gameRound:8,opponentId:'opponent',outcome:'win'},{role:23});
+  await f.submit(form);assert.equal(f.calls.length,0);assert.match(form.fields.gameRound.validityMessage,/黄昏/);assert.match(form.phase.textContent,/不触发/);
+  form.fields.gameRound.value='5';f.scope.syncSkillBattleForm(form);assert.equal(form.fields.gameRound.validityMessage,'');assert.match(form.phase.textContent,/白昼/);
+  form.fields.gameRound.value='9';f.scope.syncSkillBattleForm(form);assert.match(form.phase.textContent,/黑夜/);
+  f.room.current.battleReports=[{skillRequestId:'bird',gameRound:9,status:'pending'}];await f.submit(form);assert.equal(f.calls.length,0);
+  assert.match(form.fields.gameRound.validityMessage,/已有/);f.room.current.battleReports[0].status='rejected';await f.submit(form);assert.equal(f.calls.length,1);
+});
+
+test('judge buttons execute approval, return and withdrawal contracts, while a player only sees own pending withdrawal',async()=>{
+  const f=fixture({judge:true}),report={id:'battle',skillRequestId:'bird',subjectId:'self',gameRound:6,opponentId:'opponent',selfCount:2,opponentCount:3,status:'pending'};
+  f.room.current.battleReports=[report];let html=f.scope.skillBattleLedgerMarkup();assert.match(html,/approve-skill-battle/);assert.match(html,/reject-skill-battle/);
+  await f.click('approve-skill-battle','battle');await f.click('reject-skill-battle','battle');await f.click('remove-skill-battle','battle');
+  assert.equal(f.calls[0].type,'resolve_skill_battle');assert.equal(f.calls[0].payload.approved,true);
+  assert.equal(f.calls[1].payload.approved,false);assert.deepEqual(f.calls[2].payload,{reportId:'battle'});assert.equal(f.calls[2].type,'remove_skill_battle');
+  f.scope.session={role:'player',name:'self'};html=f.scope.skillBattleLedgerMarkup();assert.doesNotMatch(html,/approve-skill-battle|reject-skill-battle/);assert.match(html,/remove-skill-battle/);
+  report.status='approved';assert.doesNotMatch(f.scope.skillBattleLedgerMarkup(),/remove-skill-battle/);
+});
+
+test('returned battle facts can refill the real form without resubmitting and pending reports block round completion',()=>{
+  const f=fixture({judge:true}),report={id:'battle',skillRequestId:'bird',gameRound:6,opponentId:'bear',selfCount:2,opponentCount:0,status:'rejected'};
+  f.room.current.battleReports=[report];const form=new Form({gameRound:8,opponentId:'opponent',selfCount:0,opponentCount:0});f.forms.set(form.id,form);
+  f.scope.refillSkillBattleReport('battle');assert.equal(form.fields.gameRound.value,'6');assert.equal(form.fields.opponentId.value,'bear');assert.equal(form.fields.selfCount.value,'2');
+  assert.equal(f.calls.length,0);assert.equal(form.scrolls.length,1);assert.match(f.scope.skillBattleLedgerMarkup(),/refill-skill-battle/);
+  report.status='pending';assert.match(f.scope.postgameBlockers().join(';'),/1 条技能战斗登记等待裁判确认/);
+  const work=f.scope.judgePendingWork();assert.equal(work.battleReports.length,1);assert.equal(work.readyFinish,false);
+});
+
+test('the ledger keeps copied and God bird records separate and hides other players private facts',()=>{
+  const f=fixture();f.room.current.skills.push({...f.skill,id:'copy-choice',roleId:7,kind:'copy',payload:{copiedRoleId:22}},
+    {...f.skill,id:'parrot-use',roleId:7,payload:{...f.skill.payload,copiedRoleId:22}},
+    {...f.skill,id:'god-use',playerId:'host',actorType:'god',ownerId:'god'});
+  let html=f.scope.skillBattleLedgerMarkup();assert.match(html,/data-battle-skill="parrot-use"/);assert.doesNotMatch(html,/data-battle-skill="copy-choice"|data-battle-skill="god-use"/);
+  f.scope.session={role:'player',name:'opponent'};assert.equal(f.scope.skillBattleLedgerMarkup(),'');
+  f.scope.session={role:'judge',name:'辅助裁判'};assert.match(f.scope.skillBattleLedgerMarkup(),/data-battle-skill="god-use"/);
+  for(const phase of ['pregame','settlement','finished']){f.room.phase=phase;assert.equal(f.scope.skillBattleLedgerMarkup(),'');}
+});
+
+test('one public card combines declaration rounds, tribe and the final trace effects including reflected quarter points',()=>{
+  const f=fixture();f.room.phase='settlement';f.room.current.battleReports=[{id:'battle',skillRequestId:'bird',roleId:22,subjectId:'self',gameRound:6,opponentId:'bear',selfCount:2,opponentCount:2,status:'approved'},
+    {id:'pending',skillRequestId:'bird',gameRound:8,status:'pending'}];
+  f.room.current.results=[{playerId:'self',trace:[{battleReportId:'battle',delta:-1,reflected:true}]},
+    {playerId:'bear',trace:[{battleReportId:'battle',delta:0,immune:true}]},
+    {playerId:'opponent',trace:[{battleReportId:'battle',delta:.25,reflected:true}]}];
+  const html=f.scope.publicSkillRecordsMarkup(),own=card(html,'self');assert.equal((html.match(/data-public-skill-player="self"/g)||[]).length,1);
+  assert.match(own,/第 6 回合、第 8 回合、第 10 回合/);assert.match(own,/<strong>龙<\/strong>/);
+  assert.match(own,/结算积分：self -1 分 · 反弹后；bear 0 分 · 巨型免疫；opponent \+0.25 分 · 反弹后/);
+  assert.match(own,/已确认的技能战斗 · 1 条/);assert.doesNotMatch(html,/<form|<button/);
+});
+
+test('public owl facts distinguish phase, outcome and twilight boundary while early God effects remain zero',()=>{
+  const f=fixture({role:23}),report={id:'battle',roleId:23,subjectId:'self',gameRound:5,opponentId:'opponent',outcome:'loss'};
+  let html=f.scope.skillBattleDetailsMarkup(report,f.skill);assert.match(html,/白昼 · 主体被对手战胜/);assert.match(html,/self -0.5 分；opponent -0.5 分/);
+  report.gameRound=9;report.outcome='win';html=f.scope.skillBattleDetailsMarkup(report,f.skill);assert.match(html,/黑夜 · 主体战胜对手/);assert.match(html,/\+0.5 分/);
+  report.outcome='tie';assert.match(f.scope.skillBattleDetailsMarkup(report,f.skill),/self 0 分；opponent 0 分/);
+  f.skill.actorType='god';f.skill.ownerId='god';f.room.roundNumber=1;report.gameRound=5;report.outcome='loss';assert.match(f.scope.skillBattleDetailsMarkup(report,f.skill),/首局第 9 回合前不生效/);
+  f.room.phase='settlement';assert.match(card(f.scope.publicSkillRecordsMarkup(),'god'),/昼夜分界 · 黄昏/);
+});
+
+test('new battle review notifications are private to judges and owners, including God rather than its host',()=>{
+  const f=fixture(),before={phase:'playing',current:{battleReports:[],skills:[],notices:[]}},report={id:'battle',status:'pending',subjectId:'self',actorType:'player'};
+  const next={...f.room,current:{...f.room.current,skills:[],battleReports:[report]}};
+  f.scope.notifySkills(before,next);assert.equal(f.messages.length,0);
+  f.scope.session={role:'judge',name:'辅助裁判'};f.scope.notifySkills(before,next);assert.match(f.messages[0].message,/等待核对/);
+  f.messages.length=0;report.status='rejected';f.scope.session={role:'player',name:'opponent'};f.scope.notifySkills(before,next);assert.equal(f.messages.length,0);
+  f.scope.session={role:'player',name:'self'};f.scope.notifySkills(before,next);assert.match(f.messages[0].message,/退回/);
+  f.messages.length=0;report.actorType='god';report.subjectId='host';f.scope.session={role:'player',name:'host'};f.scope.notifySkills(before,next);assert.equal(f.messages.length,0);
+  f.scope.session={role:'judge',name:'主裁判'};f.scope.notifySkills(before,next);assert.match(f.messages[0].message,/退回/);
+});
