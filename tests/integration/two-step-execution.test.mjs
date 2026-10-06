@@ -1,0 +1,308 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TournamentEngine } from '../../lib/tournament.mjs';
+import { pregamePreparation } from '../../lib/pregame.mjs';
+import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createServer } from '../../server.mjs';
+
+function fixture(roleId = 15, options = {}, engineOverride) {
+  const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, ...options });
+  const judge = engine.createSession({ name: '执行裁判', role: 'judge' });
+  const helper = engine.createSession({ name: '辅助裁判', role: 'judge' });
+  const outsider = engine.createSession({ name: '房外裁判', role: 'judge' });
+  const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `执行选手${index + 1}`, role: 'player' }));
+  const roomId = engine.createRoom(judge.token, { title: '先知晓，再执行', settings: { pregameConfirmationVersion: 1 } }).id;
+  const room = () => engine.getPrivateRoom(roomId);
+  const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: room().revision });
+  const reject = (actor, type, payload = {}, status = 409) => {
+    const before = engine.serialize();
+    assert.throws(() => action(actor, type, payload), error => error.status === status);
+    assert.deepEqual(engine.serialize(), before, 'rejected actions never change phase, receipt, evidence or execution');
+  };
+  actors.forEach((actor, index) => action(actor, 'join', { seat: index + 1 }));
+  action(helper, 'join_judge');
+  room().phase = 'pregame';
+  room().current.picks = Object.fromEntries(room().players.map((player, index) => [player.id, [roleId, 11, 20, 21, 1, 2, 6, 8][index]]));
+  room().current.god.borrowedRoleId = 6;
+  const ids = room().players.map(player => player.id);
+  const request = (payload = { targetId: ids[5] }) => {
+    action(actors[0], 'request_skill', { payload });
+    return room().current.skills.at(-1).id;
+  };
+  const skill = id => room().current.skills.find(item => item.id === id);
+  const view = actor => projectRoom(room(), roomViewer(engine, room(), actor));
+  const ranks = () => ids.forEach((playerId, index) => action(judge, 'rank', { playerId, rank: index + 1 }));
+  return { engine, roomId, judge, helper, outsider, actors, ids, action, reject, request, skill, view, ranks, get room() { return room(); } };
+}
+
+for (const role of [5, 15, 16]) test(`pregame execution ${role}: receipt automatically notifies, target acknowledgement opens play, judge execution gates finish`, () => {
+  const g = fixture(role), id = g.request();
+  g.reject(g.actors[0], 'acknowledge_skill', { requestId: id }, 403);
+  g.reject(g.outsider, 'acknowledge_skill', { requestId: id }, 403);
+  g.action(g.helper, 'acknowledge_skill', { requestId: id });
+  const request = g.skill(id);
+  assert.equal(request.status, 'approved'); assert.ok(request.acknowledgedAt);
+  assert.equal(request.collaboration.mode, 'two_step');
+  assert.deepEqual(request.collaboration.playerIds, [g.ids[5]]);
+  assert.equal(request.collaboration.completedAt, null); assert.equal(request.executionConfirmed, undefined);
+  assert.equal(request.executionStatus, 'awaiting_execution');
+  let preparation = pregamePreparation(g.room);
+  assert.equal(preparation.submittedCount, 1); assert.equal(preparation.confirmedCount, 0);
+  assert.equal(preparation.reviewPendingCount, 0); assert.equal(preparation.awaitingAcknowledgementCount, 1);
+  assert.equal(preparation.ready, false);
+  assert.equal(g.view(g.actors[0]).current.skillStates[g.ids[0]].label, '等待目标确认收到');
+  assert.equal(g.view(g.actors[5]).current.skills.find(item => item.id === id).collaboration.mode, 'two_step');
+  assert.equal(g.view(g.actors[6]).current.skills.find(item => item.id === id).collaboration, undefined);
+  g.reject(g.judge, 'start_game', { skipPregamePlayerIds: [] });
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+  g.reject(g.actors[5], 'complete_skill_collaboration', { requestId: id }, 403);
+  g.reject(g.helper, 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  g.reject(g.actors[6], 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  const known = structuredClone(g.skill(id));
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.deepEqual(g.skill(id), known, 'acknowledgement retry is idempotent');
+  assert.equal(g.skill(id).collaboration.completedAt, null);
+  preparation = pregamePreparation(g.room);
+  assert.equal(preparation.awaitingAcknowledgementCount, 0); assert.equal(preparation.confirmedCount, 1); assert.equal(preparation.ready, true);
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[5] });
+  g.ranks();
+  g.reject(g.judge, 'finish_game');
+  g.reject(g.actors[5], 'complete_skill_collaboration', { requestId: id }, 403);
+  g.action(g.helper, 'complete_skill_collaboration', { requestId: id });
+  const completed = structuredClone(g.skill(id));
+  assert.equal(completed.executionConfirmed, true); assert.equal(completed.executionStatus, 'confirmed');
+  assert.ok(completed.collaboration.completedAt);
+  g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.deepEqual(g.skill(id), completed, 'completion retry does not rewrite its audit');
+  g.action(g.judge, 'finish_game');
+});
+
+test('direct approval and notify actions cannot bypass modern pregame acknowledgement', () => {
+  for (const notifyFirst of [false, true]) {
+    const g = fixture(15), id = g.request();
+    if (notifyFirst) g.action(g.judge, 'notify_skill', { requestId: id });
+    g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+    assert.equal(g.skill(id).collaboration.mode, 'two_step');
+    g.reject(g.judge, 'start_game', { skipPregamePlayerIds: [] });
+    g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+    g.action(g.judge, 'start_game');
+    assert.equal(g.skill(id).collaboration.completedAt, null);
+  }
+});
+
+test('a two-step declaration with future screenshots is received before evidence exists, but execution still requires legal evidence', () => {
+  const g = fixture(16), id = g.request();
+  g.action(g.judge, 'require_skill_evidence', { requestId: id, required: true });
+  g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+  assert.equal(g.skill(id).collaboration.requireEvidence, true);
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  g.action(g.judge, 'start_game');
+  g.reject(g.helper, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).collaboration.completedAt, null);
+});
+
+test('target knowledge and execution remain separate after restart, with no target data in safe preparation counts', () => {
+  const g = fixture(16), id = g.request();
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  let restored = new TournamentEngine(g.engine.serialize());
+  let room = restored.getPrivateRoom(g.roomId);
+  const progress = projectRoom(room, { playerId: g.ids[6] }).current.preparation;
+  assert.equal(progress.awaitingAcknowledgementCount, 1);
+  for (const secret of ['targetId', 'targetIds', 'roleId', 'payload', 'collaboration']) assert.equal(JSON.stringify(progress).includes(secret), false);
+  room = restored.action(room.id, g.actors[5].token, { type: 'acknowledge_skill_collaboration', requestId: id, revision: room.revision });
+  restored = new TournamentEngine(restored.serialize());
+  room = restored.getPrivateRoom(room.id);
+  assert.equal(pregamePreparation(room).ready, true);
+  assert.equal(room.current.skills.find(item => item.id === id).collaboration.completedAt, null);
+  room = restored.action(room.id, g.judge.token, { type: 'start_game', revision: room.revision });
+  room = restored.action(room.id, g.judge.token, { type: 'complete_skill_collaboration', requestId: id, revision: room.revision });
+  assert.ok(room.current.skills.find(item => item.id === id).collaboration.completedAt);
+});
+
+for (const role of [1, 8, 9]) test(`in-game execution ${role} uses target receipt followed by judge completion`, () => {
+  const g = fixture(role);
+  g.action(g.judge, 'start_game');
+  const id = g.request(role === 1 ? { targetId: g.ids[5], gameRound: 10 } : { targetId: g.ids[5], effectiveRound: 3 });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id, ...(role === 9 ? { payload: { canUpgrade: true } } : {}) });
+  assert.equal(g.skill(id).collaboration.mode, 'two_step');
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).collaboration.completedAt, null);
+  g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.ok(g.skill(id).collaboration.completedAt);
+});
+
+for (const role of [5, 15]) test(`first-game God ${role} remains declared but ineffective and does not send an impossible early notice`, () => {
+  const g = fixture(1);
+  g.action(g.judge, 'choose_god_role', { roleId: role });
+  g.action(g.judge, 'request_god_skill', { payload: { targetId: g.ids[5] } });
+  const id = g.room.current.skills.at(-1).id;
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(g.skill(id).status, 'approved'); assert.equal(g.skill(id).effectStatus, 'ineffective');
+  assert.equal(g.skill(id).collaboration, undefined);
+  assert.equal(pregamePreparation(g.room).awaitingAcknowledgementCount, 0);
+  g.action(g.judge, 'start_game');
+});
+
+test('first-game God hawk defers its actual notice until binding and preserves the ninth-round start', () => {
+  const g = fixture(1);
+  g.action(g.judge, 'choose_god_role', { roleId: 16 });
+  g.action(g.judge, 'request_god_skill', { payload: { targetId: g.ids[6] } });
+  const id = g.room.current.skills.at(-1).id;
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(g.skill(id).collaboration, undefined); assert.equal(g.skill(id).awaitingBinding, true);
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[5] });
+  assert.equal(g.skill(id).collaboration.mode, 'two_step');
+  assert.match(g.skill(id).collaboration.prompt, /第 9 回合/);
+  g.action(g.actors[6], 'acknowledge_skill_collaboration', { requestId: id });
+  g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).effectStartRound, 9); assert.equal(g.skill(id).playerId, g.ids[5]);
+});
+
+test('native giant immunity removes an execution requirement instead of blocking start on an immune target', () => {
+  const g = fixture(15);
+  g.room.current.picks[g.ids[1]] = 1;
+  const id = g.request({ targetId: g.ids[1] });
+  g.room.current.picks[g.ids[1]] = 11;
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(pregamePreparation(g.room).ready, true);
+  assert.equal(g.skill(id).collaboration, undefined);
+  g.action(g.judge, 'start_game');
+  assert.equal(g.room.phase, 'playing');
+  const request = g.skill(id);
+  assert.equal(request.executionStatus, 'immune');
+  assert.equal(request.collaboration, undefined); assert.equal(request.executionConfirmed, undefined);
+});
+
+test('legacy execution requests preserve completed audit, while an uncompleted receipt explicitly upgrades to the new workflow', () => {
+  const g = fixture(15, { executionWorkflowVersion: 1 }), id = g.request();
+  g.action(g.judge, 'notify_skill', { requestId: id });
+  assert.equal(g.skill(id).collaboration.mode, undefined);
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(g.skill(id).collaboration.mode, 'two_step');
+  assert.equal(g.skill(id).executionWorkflowVersion, 2);
+  g.reject(g.judge, 'start_game');
+});
+
+test('first receipt can ask for screenshots without postponing target knowledge or letting players finish execution themselves', () => {
+  const g = fixture(16), id = g.request();
+  g.reject(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: 'true' }, 400);
+  g.action(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
+  assert.equal(g.skill(id).evidenceRequired, true);
+  assert.deepEqual(g.skill(id).requiredEvidenceFromIds, [g.ids[5]]);
+  assert.equal(g.skill(id).collaboration.requireEvidence, true);
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(pregamePreparation(g.room).ready, true);
+  g.action(g.judge, 'start_game');
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+});
+
+for (const protection of ['copied', 'god', 'god_copied']) test(`pregame ${protection} giant immunity agrees with automatic activation and does not wait for an irrelevant target notice`, () => {
+  const g = fixture(15);
+  const id = g.request();
+  if (protection === 'copied') {
+    g.room.current.picks[g.ids[5]] = 7;
+    g.action(g.actors[5], 'request_skill', { payload: { mode: 'copy', targetId: g.ids[1] } });
+  } else {
+    g.room.roundNumber = 2;
+    Object.assign(g.room.current.god, { boundPlayerId: g.ids[5], boundAtGameRound: 1, effectStartRound: 1 });
+    if (protection === 'god') {
+      g.room.current.picks[g.ids[1]] = 1;
+      g.action(g.judge, 'choose_god_role', { roleId: 11 });
+    } else {
+      g.action(g.judge, 'choose_god_role', { roleId: 7 });
+      g.action(g.judge, 'request_god_skill', { payload: { mode: 'copy', targetId: g.ids[1] } });
+    }
+  }
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(g.skill(id).collaboration, undefined);
+  assert.equal(pregamePreparation(g.room).ready, true);
+  g.action(g.judge, 'start_game');
+  assert.equal(g.skill(id).executionStatus, 'immune');
+  const protectionRequest = g.room.current.skills.find(request => request.kind === 'use' && request.status === 'approved' && (protection === 'copied' ? request.playerId === g.ids[5] && request.actorType !== 'god' : request.actorType === 'god'));
+  assert.equal(protectionRequest.automatic, true);
+});
+
+for (const role of [5, 15, 16]) test(`parrot's copied execution ${role} uses its own target, receipt and execution state`, () => {
+  const g = fixture(7);
+  g.room.current.picks[g.ids[4]] = role;
+  const copy = g.request({ mode: 'copy', targetId: g.ids[4] });
+  g.action(g.judge, 'resolve_skill', { requestId: copy, approved: true });
+  const id = g.request({ mode: 'use', targetId: g.ids[5] });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(g.skill(id).collaboration.mode, 'two_step');
+  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[5]]);
+  g.reject(g.judge, 'start_game');
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  g.action(g.judge, 'start_game', { skipPregamePlayerIds: [g.ids[4]] });
+  g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).payload.copiedRoleId, role);
+  assert.equal(g.skill(id).executionConfirmed, true);
+});
+
+test('HTTP receipt broadcasts a private target notice, target knowledge unlocks play, and restart preserves the pending judge execution', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zoo-two-step-'));
+  const controller = new AbortController();
+  let server, base, revision;
+  const start = async () => {
+    server = await createServer({ dataFile: join(directory, 'rooms.json'), presenceGraceMs: 3600000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    base = `http://127.0.0.1:${server.address().port}`;
+  };
+  const stop = async () => { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); };
+  t.after(async () => { controller.abort(); await stop(); await rm(directory, { recursive: true, force: true }); });
+  await start();
+  const g = fixture(16, {}, server.tournamentEngine), id = g.request();
+  revision = g.room.revision;
+  const action = async (actor, type, payload = {}, status = 200) => {
+    const response = await fetch(`${base}/api/rooms/${g.roomId}/actions`, { method: 'POST', headers: { Authorization: `Bearer ${actor.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, revision, ...payload }) });
+    const body = await response.json(); assert.equal(response.status, status, body.error);
+    if (body.room) revision = body.room.revision;
+    return body.room;
+  };
+  const read = async actor => (await (await fetch(`${base}/api/rooms/${g.roomId}`, { headers: { Authorization: `Bearer ${actor.token}` } })).json()).room;
+  const streams = await Promise.all([g.actors[5], g.actors[6]].map(async actor => {
+    const response = await fetch(`${base}/api/rooms/${g.roomId}/events?token=${actor.token}`, { signal: controller.signal });
+    const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
+    return async expected => {
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        while (true) {
+          const split = buffer.indexOf('\n\n');
+          if (split < 0) { const chunk = await reader.read(); assert.equal(chunk.done, false); buffer += decoder.decode(chunk.value, { stream: true }); continue; }
+          const event = buffer.slice(0, split); buffer = buffer.slice(split + 2);
+          const data = event.split('\n').find(line => line.startsWith('data: '));
+          if (data) { const room = JSON.parse(data.slice(6)).room; if (room?.revision >= expected) return room; }
+        }
+      } finally { clearTimeout(timer); }
+    };
+  }));
+  const received = await action(g.judge, 'acknowledge_skill', { requestId: id });
+  assert.equal(received.current.preparation.awaitingAcknowledgementCount, 1);
+  const [target, uninvolved] = await Promise.all(streams.map(stream => stream(revision)));
+  assert.equal(target.current.skills.find(request => request.id === id).collaboration.mode, 'two_step');
+  const hidden = uninvolved.current.skills.find(request => request.id === id);
+  for (const field of ['collaboration', 'targetIds', 'payload', 'executionWorkflowVersion', 'acknowledgedAt']) assert.equal(hidden[field], undefined, field);
+  await action(g.judge, 'start_game', {}, 409);
+  await action(g.helper, 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  await action(g.actors[5], 'complete_skill_collaboration', { requestId: id }, 403);
+  const known = await action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(known.current.preparation.ready, true);
+  assert.equal(known.current.skills.find(request => request.id === id).collaboration.completedAt, null);
+  controller.abort(); await stop(); await start();
+  const restored = await read(g.judge), restoredRequest = restored.current.skills.find(request => request.id === id);
+  assert.deepEqual(restoredRequest.collaboration.acknowledgedPlayerIds, [g.ids[5]]);
+  assert.equal(restoredRequest.collaboration.completedAt, null);
+  const playing = await action(g.judge, 'start_game');
+  assert.equal(playing.phase, 'playing');
+  const completed = await action(g.helper, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(completed.current.skills.find(request => request.id === id).executionConfirmed, true);
+  assert.equal((await read(g.actors[6])).current.skills.find(request => request.id === id).collaboration, undefined);
+});

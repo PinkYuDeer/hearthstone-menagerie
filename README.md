@@ -31,8 +31,17 @@ dist/tournament.html       赛事页面入口
 dist/manual.html           规则手册
 dist/js/                   浏览器端 JavaScript
 dist/css/                  页面样式，按页面主题拆分
-dist/assets/               本地图片、字体和其他素材
-tests/                     Node.js 内置测试，按功能文件命名
+dist/assets/               本地素材根目录
+dist/assets/backgrounds/   云层背景素材
+dist/assets/animal-photos/ 动物角色照片
+dist/assets/forest-entry/ 入场动画素材
+dist/assets/night-sky/     暗色星空素材
+dist/assets/icons/         图标素材
+dist/assets/illustrations/ 入口插画素材
+dist/assets/portraits/     角色图集素材
+tests/unit/                规则与状态计算的单元测试
+tests/integration/         服务、房间和完整流程测试
+tests/ui/                  浏览器端渲染与交互测试
 ```
 
 房间数据默认保存到 `data/rooms.json`。`data/`、`work/`、`outputs/` 和远程附件目录不会纳入版本库；其中 `data/` 用于本机继续赛事，测试输出和截图属于生成文件。
@@ -88,9 +97,9 @@ npm test
 针对规则、角色图鉴和反弹逻辑，可以单独运行：
 
 ```powershell
-node --test tests/role-rules-1007.test.mjs
-node --test tests/reflection-reference.test.mjs
-node --test tests/skunk-reflection.test.mjs
+node --test tests/unit/role-rules-1007.test.mjs
+node --test tests/ui/reflection-reference.test.mjs
+node --test tests/unit/skunk-reflection.test.mjs
 ```
 
 修改服务端模块后，也建议执行对应文件的语法检查：

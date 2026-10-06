@@ -2,7 +2,7 @@
   'use strict';
   const root = document.documentElement;
   const manifest = {
-    light: { backdrop: '/assets/cloud-reference-expanded-v3.webp', foreground: '/assets/cloud-reference-pink.jpg' },
+    light: { backdrop: '/assets/backgrounds/cloud-reference-expanded-v3.webp', foreground: '/assets/backgrounds/cloud-reference-pink.jpg' },
     dark: { backdrop: '/assets/night-sky/nebula.webp', foreground: '/assets/night-sky/clouds.webp' }
   };
   // Wide viewports use a gentler, higher-quality export; compact screens retain

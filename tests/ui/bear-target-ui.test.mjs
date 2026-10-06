@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createContext, runInContext } from 'node:vm';
+
+const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+function definition(name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} exists in the frontend`);
+  const next = source.slice(start + 1).search(/\n(?:async )?function \w+\(/);
+  return next < 0 ? source.slice(start) : source.slice(start, start + next + 1);
+}
+const functions = ['playerOptions', 'skillTargetEffectRound', 'skillTargetPlayerOptions', 'skillTargetAttributes',
+  'syncSkillTargetChoices', 'targetField', 'skillFields'].map(definition).join('\n');
+const values = html => [...html.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+const selects = html => [...html.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/g)].map(match => match[1]);
+const escapeHTML = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+function fixture({ phase = 'pregame', projection = true } = {}) {
+  const players = ['self', 'bear', 'copied-bear', 'god-host', 'a', 'b', 'c', 'd'].map(id => ({ id, name: id }));
+  const room = { players, phase, roundNumber: 1, workflowVersion: 2, current: {
+    picks: Object.fromEntries(players.map(player => [player.id, player.id === 'bear' ? 11 : player.id === 'copied-bear' ? 7 : 19])),
+    rankings: [], skills: [], eliminationRounds: {},
+    ...(projection ? { skillTargetImmunity: [{ playerId: 'bear', fromRound: 1 }, { playerId: 'copied-bear', fromRound: 1 }, { playerId: 'god-host', fromRound: 9 }] } : {})
+  } };
+  const enhanced = [], synchronized = [];
+  const context = createContext({ room, window: {}, escapeHTML, myPlayer: () => players[0],
+    syncWolfTargets: form => synchronized.push(form), enhancePlayerPickers: form => enhanced.push(form) });
+  runInContext(functions, context);
+  return { room, context, enhanced, synchronized };
+}
+
+test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
+  for (const phase of ['pregame', 'playing']) {
+    const f = fixture({ phase });
+    for (const roleId of [1, 3, 4, 5, 6, 8, 9, 10, 12, 13, 15, 16, 17, 18, 19]) {
+      const fields = selects(f.context.skillFields(roleId, {}, true, 'self'));
+      assert.equal(fields.length, roleId === 13 && phase === 'pregame' ? 0 : roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
+      for (const field of fields) {
+        assert.ok(values(field).includes('a'));
+        assert.ok(!values(field).includes('bear'), `role ${roleId} excludes native bear`);
+        assert.ok(!values(field).includes('copied-bear'), `role ${roleId} excludes known copied bear`);
+      }
+    }
+  }
+});
+
+test('first-game God bear protects from round nine without blocking an earlier effect', () => {
+  const f = fixture();
+  for (const roleId of [8, 9]) {
+    assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 8 })).includes('god-host'));
+    assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 9 })).includes('god-host'));
+    // The form displays round nine by default, so its initial options must match that value.
+    assert.ok(!values(selects(f.context.skillFields(roleId))[0]).includes('god-host'));
+  }
+  for (const roleId of [5, 10, 15, 16, 17, 18]) {
+    assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 8 })).includes('god-host'));
+    assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 9 })).includes('god-host'));
+  }
+  for (const roleId of [3, 4, 6, 19]) assert.ok(!values(f.context.skillTargetPlayerOptions(roleId)).includes('god-host'));
+});
+
+test('each viper hit uses its own effect round for target confirmation', () => {
+  const f = fixture({ phase: 'playing' });
+  assert.ok(values(f.context.skillTargetPlayerOptions(13, { gameRound: 8 })).includes('god-host'));
+  assert.ok(!values(f.context.skillTargetPlayerOptions(13, { gameRound: 9 })).includes('god-host'));
+  assert.ok(!values(selects(f.context.skillFields(13, {}, true))[0]).includes('god-host'));
+  const dialog = definition('openViperTargetDialog');
+  assert.match(dialog, /skillTargetPlayerOptions\(13,hit,/);
+});
+
+test('parrot copying, monkey predictions and generic fact recording retain bear choices', () => {
+  const f = fixture();
+  assert.ok(values(selects(f.context.skillFields(7))[0]).includes('bear'));
+  for (const field of selects(f.context.skillFields(14))) {
+    assert.ok(values(field).includes('bear'));
+    assert.ok(values(field).includes('copied-bear'));
+    assert.ok(values(field).includes('god-host'));
+  }
+  for (const id of ['bear', 'copied-bear', 'god-host']) assert.ok(values(f.context.playerOptions()).includes(id));
+});
+
+test('legacy projections only infer public native bear immunity and never private copied abilities', () => {
+  const f = fixture({ projection: false });
+  const candidates = values(f.context.skillTargetPlayerOptions(19));
+  assert.ok(!candidates.includes('bear'));
+  assert.ok(candidates.includes('copied-bear'));
+  assert.ok(candidates.includes('god-host'));
+});
+
+test('changing the effect round rebuilds candidates and clears a now-immune choice before random selection', () => {
+  const f = fixture();
+  const field = { dataset: { skillTargetRole: '8', targetExclude: 'self', targetPlaceholder: '选择技能目标', targetEffectiveRound: '8' }, value: 'god-host', options: [] };
+  Object.defineProperty(field, 'innerHTML', { set(html) { this.options = values(html).map(value => ({ value })); } });
+  const round = { value: '8' }, form = {
+    elements: { namedItem(name) { return name === 'effectiveRound' ? round : null; } },
+    querySelectorAll(selector) { assert.equal(selector, '[data-skill-target-role]'); return [field]; }
+  };
+  f.context.syncSkillTargetChoices(form);
+  assert.equal(field.value, 'god-host');
+  round.value = '9'; f.context.syncSkillTargetChoices(form);
+  assert.equal(field.value, '');
+  assert.ok(!field.options.some(option => ['bear', 'copied-bear', 'god-host', 'self'].includes(option.value)));
+  round.value = '8'; f.context.syncSkillTargetChoices(form);
+  assert.ok(field.options.some(option => option.value === 'god-host'));
+  assert.equal(field.value, '');
+  assert.equal(f.enhanced.length, 3);
+  assert.equal(f.synchronized.length, 3);
+});
+
+test('wolf random controls sample only the filtered target options', () => {
+  const f = fixture();
+  runInContext(readFileSync(new URL('../../dist/js/random-player-selection.js', import.meta.url), 'utf8'), f.context);
+  const candidates = selects(f.context.skillFields(17, {}, false, 'self')).map(values);
+  const selected = Array.from(f.context.window.ZooPlayerRandom.distinct(candidates));
+  assert.equal(new Set(selected).size, 3);
+  assert.ok(selected.every(id => !['self', 'bear', 'copied-bear'].includes(id)));
+});

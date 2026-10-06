@@ -16,7 +16,7 @@
   card.className = 'sky-god-card';
   card.href = '#god-role';
   card.setAttribute('aria-label', '上帝：共生，查看裁判专属角色规则');
-  card.innerHTML = '<span class="sky-card-index sky-god-index">GOD</span><span class="sky-turn sky-god-turn" aria-hidden="true"><span class="sky-face sky-front sky-god-face"><img class="sky-portrait" src="assets/god-question.svg" width="144" height="144" alt="圣光环中的金色问号，代表上帝可以借用的动物能力" decoding="async"></span><span class="sky-face sky-back sky-god-face sky-god-back"><b>借用技能<br>共享积分</b><span>裁判专属 · 共生</span></span></span><strong>上帝</strong><small>共生</small>';
+  card.innerHTML = '<span class="sky-card-index sky-god-index">GOD</span><span class="sky-turn sky-god-turn" aria-hidden="true"><span class="sky-face sky-front sky-god-face"><img class="sky-portrait" src="assets/icons/god-question.svg" width="144" height="144" alt="圣光环中的金色问号，代表上帝可以借用的动物能力" decoding="async"></span><span class="sky-face sky-back sky-god-face sky-god-back"><b>借用技能<br>共享积分</b><span>裁判专属 · 共生</span></span></span><strong>上帝</strong><small>共生</small>';
   position.append(card);
   viewport.append(aura, position);
   let frame = 0;

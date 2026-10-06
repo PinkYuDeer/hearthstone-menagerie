@@ -15,7 +15,7 @@
   const poster = new Image();
   poster.src = '/assets/forest-entry/loader-poster.webp';
   const backgroundImages = [poster];
-  if (!cloudAssets) ['/assets/cloud-reference-expanded-v3.webp', '/assets/cloud-reference-pink.jpg'].forEach(src => {
+  if (!cloudAssets) ['/assets/backgrounds/cloud-reference-expanded-v3.webp', '/assets/backgrounds/cloud-reference-pink.jpg'].forEach(src => {
     const image = new Image(); image.src = src; backgroundImages.push(image);
   });
   const sourceURLs = new WeakMap();
