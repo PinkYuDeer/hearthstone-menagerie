@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { TournamentEngine } from '../lib/tournament.mjs';
 
-const client = await readFile(new URL('../dist/tournament.js', import.meta.url), 'utf8');
-const reminderAudio = await readFile(new URL('../dist/reminder-audio.js', import.meta.url), 'utf8');
-const homeNavigation = await readFile(new URL('../dist/navigation.js', import.meta.url), 'utf8');
-const entryAnimation = await readFile(new URL('../dist/arena-entry.js', import.meta.url), 'utf8');
+const client = await readFile(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
+const reminderAudio = await readFile(new URL('../dist/js/reminder-audio.js', import.meta.url), 'utf8');
+const homeNavigation = await readFile(new URL('../dist/js/navigation.js', import.meta.url), 'utf8');
+const entryAnimation = await readFile(new URL('../dist/js/arena-entry.js', import.meta.url), 'utf8');
 
 class Element {
   constructor(id = '') {

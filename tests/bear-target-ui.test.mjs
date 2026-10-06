@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source = readFileSync(new URL('../dist/tournament.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
 function definition(name) {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `${name} exists in the frontend`);
@@ -109,7 +109,7 @@ test('changing the effect round rebuilds candidates and clears a now-immune choi
 
 test('wolf random controls sample only the filtered target options', () => {
   const f = fixture();
-  runInContext(readFileSync(new URL('../dist/random-player-selection.js', import.meta.url), 'utf8'), f.context);
+  runInContext(readFileSync(new URL('../dist/js/random-player-selection.js', import.meta.url), 'utf8'), f.context);
   const candidates = selects(f.context.skillFields(17, {}, false, 'self')).map(values);
   const selected = Array.from(f.context.window.ZooPlayerRandom.distinct(candidates));
   assert.equal(new Set(selected).size, 3);

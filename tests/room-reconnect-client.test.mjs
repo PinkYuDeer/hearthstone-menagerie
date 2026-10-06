@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const client=await readFile(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const client=await readFile(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const connectionCode=client.slice(client.indexOf('function connectRoomEvents('),client.indexOf('async function enterRoom('));
 const acceptCode=client.slice(client.indexOf('function acceptRoom('),client.indexOf('function drawAssigned('));
 const state=(revision=4,connected=true)=>({id:'retained-room',phase:'playing',revision,roundNumber:1,players:[{id:'retained-player',name:'断线选手',seat:3,membership:'active',connected}]});

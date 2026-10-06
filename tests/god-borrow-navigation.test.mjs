@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const navigation=source.slice(source.indexOf('function focusGodBorrowing('),source.indexOf('function refreshEvidenceDialog('));
 const execution=source.slice(source.indexOf('function executionSkillRequest('),source.indexOf('function skillRequestComplete('));
 

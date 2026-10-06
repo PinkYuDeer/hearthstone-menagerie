@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 function definition(name){
   const start=source.search(new RegExp(`(?:async )?function ${name}\\(`));
   assert.ok(start>=0,`${name} must exist in the real UI`);
@@ -19,7 +19,7 @@ const functions=[
   'skillRequestMarkup','skillLogMarkup','receiveSkillRequest','confirmSkillRequest',
 ].map(definition).join('\n');
 const rolesContext=createContext({window:{}});
-runInContext(readFileSync(new URL('../dist/roles.js',import.meta.url),'utf8'),rolesContext);
+runInContext(readFileSync(new URL('../dist/js/roles.js',import.meta.url),'utf8'),rolesContext);
 const roles=rolesContext.window.ZOO_ROLES;
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const plain=value=>JSON.parse(JSON.stringify(value));

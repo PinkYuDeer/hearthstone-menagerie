@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
 const sources=Object.fromEntries(['theme','theme-assets','homepage-loader','arena-entry','scene'].map(name=>
-  [name,readFileSync(new URL(`../dist/${name}.js`,import.meta.url),'utf8')]));
+  [name,readFileSync(new URL(`../dist/js/${name}.js`,import.meta.url),'utf8')]));
 const paths={
   dark:{backdrop:'/assets/night-sky/nebula.webp',foreground:'/assets/night-sky/clouds.webp'},
   light:{backdrop:'/assets/cloud-reference-expanded-v3.webp',foreground:'/assets/cloud-reference-pink.jpg'},

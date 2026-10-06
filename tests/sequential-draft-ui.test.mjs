@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 function definition(name){
   const start=source.search(new RegExp(`(?:async )?function ${name}\\(`));
   assert.ok(start>=0,`${name} exists`);
@@ -11,7 +11,7 @@ function definition(name){
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const functions=['stageProgressMarkup','draftProgressMarkup','sequentialDraft','sortedDraftAnimals','stageDraftAnimalMarkup','stageDraftPhaseMarkup','updateStageDraft','legacyDraftPhaseMarkup','draftAnimalMarkup','draftPhaseMarkup','stepperMarkup','seatPhaseMarkup','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','skillFields','playerOptions','isArmorRequest','isPassiveRole'].map(definition).join('\n');
-const rolesScope=createContext({window:{}});runInContext(readFileSync(new URL('../dist/roles.js',import.meta.url),'utf8'),rolesScope);
+const rolesScope=createContext({window:{}});runInContext(readFileSync(new URL('../dist/js/roles.js',import.meta.url),'utf8'),rolesScope);
 const roles=rolesScope.window.ZOO_ROLES;
 const escapeHTML=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 function fixture({judge=true,mine='p8',phase='ban',round=2}={}){

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const tournament=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
-const guide=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
+const tournament=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
+const guide=readFileSync(new URL('../dist/js/app.js',import.meta.url),'utf8');
 function definition(name){
   const start=tournament.search(new RegExp(`(?:async )?function ${name}\\(`));assert.ok(start>=0,`${name} exists`);
   const next=tournament.slice(start+1).search(/\n(?:(?:async )?function \w+\(|document\.addEventListener\()/);
@@ -14,7 +14,7 @@ const helpers=['skillDescriptionMarkup','requestSummary','playerOptions','skillT
   'skillUsage','skillUsageLabel','lineupSkillState','nextEliminationRank','canRecordElimination',
   'lineupBindingMarkup','lineupMarkup','ownEffectiveRole','godRequests','godEffectiveRole','godSkillAllowed','godEffectStartRound',
   'godPanelAvailable','availableGodRoles','godPanelMarkup','legacyOpenSkillDialog'].map(definition).join('\n');
-const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/roles.js',import.meta.url),'utf8'),createContext(roleScope));
+const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const allRoles=roleScope.window.ZOO_ROLES;
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const plain=value=>JSON.parse(JSON.stringify(value));

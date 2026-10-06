@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/reminder-audio.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/reminder-audio.js',import.meta.url),'utf8');
 function audioFixture({suspended=false,blocked=false,supported=true}={}){
   const timers=new Map(),oscillators=[],envelopes=[],states=[];
   let context,sequence=0;

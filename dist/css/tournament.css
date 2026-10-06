@@ -176,6 +176,14 @@ small { font-size: 12px; }
 .score-config label { min-width: 0; }
 .score-config label span { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
 .score-config input { padding: 8px 10px !important; min-height: 42px !important; }
+.score-config-disclosure { margin-top: 20px; border: 1px solid var(--line); border-radius: 9px; background: color-mix(in srgb, var(--paper) 72%, var(--line)); }
+.score-config-disclosure summary { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 14px; color: var(--ink); font-size: 14px; font-weight: 650; cursor: pointer; list-style: none; }
+.score-config-disclosure summary::-webkit-details-marker { display: none; }
+.score-config-disclosure summary::after { content: '展开编辑'; flex: 0 0 auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.score-config-disclosure[open] summary { border-bottom: 1px solid var(--line); }
+.score-config-disclosure[open] summary::after { content: '收起'; }
+.score-config-disclosure summary small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.score-config-disclosure .score-config { padding: 14px; }
 .create-panel .button.full { margin-top: 23px; }
 .hall-guide { padding: 30px; border-radius: var(--radius); background: var(--ink); color: #fff; }
 .hall-guide h2 { margin: 16px 0; color: #fff; font-size: 29px; line-height: 1.5; }

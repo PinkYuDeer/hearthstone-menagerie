@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 function definition(name){
   const start=source.indexOf(`function ${name}(`),next=source.slice(start+1).search(/\n(?:(?:async )?function \w+\(|document\.addEventListener\()/);
   assert.ok(start>=0,`${name} is implemented`);
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const definitions=['isArmorRequest','armorReportSkillId','mergedArmorReports','skunkRoundKey','skunkDamageMarkup','skillChoiceMarkup','publicSkillRecordsMarkup'].map(definition).join('\n');
-const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/roles.js',import.meta.url),'utf8'),createContext(roleScope));
+const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const roles=roleScope.window.ZOO_ROLES;
 const plain=value=>JSON.parse(JSON.stringify(value));
 const count=(html,text)=>html.split(text).length-1;

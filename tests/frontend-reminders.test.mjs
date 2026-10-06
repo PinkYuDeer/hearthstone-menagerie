@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const helpers=source.slice(source.indexOf('function collaborationReminderKey('),source.indexOf('function refreshCollaborationSoundControls('));
 function reminder(requests,{phase='playing',quiet=[]}={}){
   return runInNewContext(`${helpers};({known:collaborationKnown,audible:collaborationSoundRequests,key:collaborationReminderKey,pendingAcknowledgement:collaborationAcknowledgementRequests});`,{

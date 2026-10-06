@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
 import { TournamentEngine } from '../lib/tournament.mjs';
 
-const uiSource = await readFile(new URL('../dist/tournament.js', import.meta.url), 'utf8');
+const uiSource = await readFile(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
 const helperStart = uiSource.indexOf('function nextEliminationRank(');
 const helperEnd = uiSource.indexOf('function draftAnimalMarkup(', helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart);

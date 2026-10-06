@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/app.js',import.meta.url),'utf8');
 
 function fixture({hover=true}={}){
   const focused=[],windowListeners=new Map(),documentListeners=new Map();

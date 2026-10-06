@@ -5,7 +5,7 @@ import { createContext, runInContext } from 'node:vm';
 import { projectRoom } from '../lib/visibility.mjs';
 import { ROLE_SKILL_STAGES, PASSIVE_ROLE_IDS } from '../lib/skills.mjs';
 
-const source = await readFile(new URL('../dist/tournament.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
 const stateHelpers = source.slice(source.indexOf('function skillUsage('), source.indexOf('function nextEliminationRank('));
 const bindingHelper = source.slice(source.indexOf('function lineupBindingMarkup('), source.indexOf('function lineupMarkup('));
 const roles = { 7: { id: 7, name: '鹦鹉' }, 6: { id: 6, name: '黄鼠狼' }, 19: { id: 19, name: '鸳鸯' }, 8: { id: 8, name: '兔子' } };

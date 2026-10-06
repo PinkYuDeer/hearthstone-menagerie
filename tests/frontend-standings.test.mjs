@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { standingStats, compareStanding } from '../lib/standings.mjs';
 
-const ui = readFileSync(new URL('../dist/tournament.js', import.meta.url), 'utf8');
+const ui = readFileSync(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
 const helpers = ui.slice(ui.indexOf('function standingStats('), ui.indexOf('const settlementRevealed'));
 const scores = {
   a: [4, 6, 7, 9, 3], b: [6, 4, 7, 9, 3],

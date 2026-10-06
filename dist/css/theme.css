@@ -20,8 +20,8 @@
     --night-surface-glass: linear-gradient(135deg, #252138f2, #1b192be8);
     --night-border: #c7b8ee24;
     --night-animal-light: #f4e9ff20;
-    --cloud-backdrop-image: url('assets/night-sky/nebula.webp');
-    --cloud-foreground-image: url('assets/night-sky/clouds.webp');
+    --cloud-backdrop-image: url('../assets/night-sky/nebula.webp');
+    --cloud-foreground-image: url('../assets/night-sky/clouds.webp');
     --night-sky-brightness: .56;
     --night-sky-saturation: .86;
     --night-cloud-brightness: .69;

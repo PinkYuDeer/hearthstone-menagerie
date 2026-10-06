@@ -6,7 +6,7 @@ html.homepage-loading body > :is(.skip, .topbar, main, footer) { opacity: 0 !imp
   position: fixed; inset: 0; z-index: 200; display: grid; place-items: center;
   overflow: auto; isolation: isolate; color: #eee9dc; outline: none;
   background-color: #0b201c;
-  background-image: radial-gradient(ellipse at 50% 39%, #68825123, #08221bc9 72%), linear-gradient(180deg, #08201965, #061b18e8), var(--homepage-loader-poster, url('assets/forest-entry/loader-poster.webp'));
+  background-image: radial-gradient(ellipse at 50% 39%, #68825123, #08221bc9 72%), linear-gradient(180deg, #08201965, #061b18e8), var(--homepage-loader-poster, url('../assets/forest-entry/loader-poster.webp'));
   background-position: center; background-size: cover;
 }
 .homepage-loader[hidden], .homepage-loader-actions[hidden] { display: none !important; }

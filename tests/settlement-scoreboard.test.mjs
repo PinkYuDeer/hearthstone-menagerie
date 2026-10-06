@@ -5,7 +5,7 @@ import {createContext,runInContext} from 'node:vm';
 import {standingStats as archivedStats} from '../lib/standings.mjs';
 import {TournamentEngine} from '../lib/tournament.mjs';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const standings=source.slice(source.indexOf('function standingStats('),source.indexOf('const settlementRevealed'));
 const results=source.slice(source.indexOf('function currentResults('),source.indexOf('function traceMarkup('));
 const leaderboard=source.slice(source.indexOf('function leaderboardMarkup('),source.indexOf('function roomTitleMarkup('));

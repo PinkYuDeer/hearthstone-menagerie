@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const declarations=source.slice(source.indexOf('const DRAW_DURATION ='),source.indexOf('const escapeHTML ='));
 const presentation=source.slice(source.indexOf('function drawAssigned('),source.indexOf('function notifySkills('));
 const start=Date.parse('2026-10-04T10:00:00.000Z');

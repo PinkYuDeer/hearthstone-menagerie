@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../dist/tournament.js',import.meta.url),'utf8');
+const source=readFileSync(new URL('../dist/js/tournament.js',import.meta.url),'utf8');
 const draft=source.slice(source.indexOf('function stageProgressMarkup('),source.indexOf('function playerOptions('));
 const cards=source.slice(source.indexOf('function draftAnimalMarkup('),source.indexOf('function setArenaFlip('));
 const workflow=source.slice(source.indexOf('function draftPhaseMarkup('),source.indexOf('function resultsMarkup('));
 const render=source.slice(source.indexOf('function renderContents('),source.indexOf('const playerRandomIcon='));
-const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/roles.js',import.meta.url),'utf8'),createContext(roleScope));
+const roleScope={window:{}};runInContext(readFileSync(new URL('../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const roles=roleScope.window.ZOO_ROLES;
 
 function fixture({judge=true,selected=3}={}){

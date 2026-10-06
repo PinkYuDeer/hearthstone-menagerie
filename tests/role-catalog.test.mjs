@@ -5,8 +5,8 @@ import { runInNewContext } from 'node:vm';
 
 const window = {};
 const dist = new URL('../dist/', import.meta.url);
-runInNewContext(readFileSync(new URL('roles.js', dist), 'utf8'), { window });
-runInNewContext(readFileSync(new URL('animal-photos.js', dist), 'utf8'), { window });
+runInNewContext(readFileSync(new URL('js/roles.js', dist), 'utf8'), { window });
+runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { window });
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
