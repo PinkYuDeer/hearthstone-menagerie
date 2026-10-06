@@ -112,10 +112,11 @@ test('skunk reflection reaches turtle before turtle scoring immunity', () => {
 
   const positive = room({ p1: 5, p2: 12, p3: 20 });
   positive.current.skills.push({ id: 'turtle-positive', playerId: 'p1', roleId: 5, kind: 'use', payload: {}, status: 'approved', effectiveRoleId: 5 });
-  positive.current.rankings = ['p3', 'p1', 'p2', 'p4', 'p5', 'p6', 'p7', 'p8'];
+  positive.current.rankings = ['p3', 'p2', 'p4', 'p5', 'p6', 'p7', 'p8', 'p1'];
   approve(positive, 'skunk-positive', 'p2', 12, { targetId: 'p1' });
   approve(positive, 'panda-positive', 'p3', 20);
   const positiveResults = calcSettlement(positive).results;
   assert.equal(positiveResults.find(item => item.playerId === 'p1').skillScore, 0);
-  assert.equal(positiveResults.find(item => item.playerId === 'p2').trace.some(entry => entry.reflectionReward), false);
+  assert.equal(positiveResults.find(item => item.playerId === 'p2').skillScore, 0.5);
+  assert.ok(positiveResults.find(item => item.playerId === 'p2').trace.some(entry => entry.reflectionReward && entry.delta === -0.5));
 });
