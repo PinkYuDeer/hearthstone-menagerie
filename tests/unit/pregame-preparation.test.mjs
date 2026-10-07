@@ -4,7 +4,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
-const activePreRoles = [3, 4, 5, 7, 10, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23];
+const activePreRoles = [3, 4, 7, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23];
 
 function room(roleId = 3, borrowedRoleId) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, seat: i + 1 }));
@@ -91,7 +91,7 @@ test('native automatic passive pending records do not require a player declarati
 });
 
 test('first-game God must declare early ineffective abilities and poison numbers without awaiting in-game targets', () => {
-  for (const role of [5, 15, 13]) {
+  for (const role of [15, 13]) {
     const state = room(1, role);
     assert.equal(participant(state, 'god').status, 'waiting');
     const request = addSkill(state, { playerId: null, roleId: role, god: true, payload: { gameRound: 7, targetRank: 2 } });

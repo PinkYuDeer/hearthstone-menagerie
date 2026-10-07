@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { confirmEntryNotices } from '../helpers/unit-flow-entry-notices.mjs';
 
 function setup() {
   const engine = new TournamentEngine({}, { randomInt: () => 0, draftWorkflowVersion: 2 });
@@ -18,6 +19,7 @@ function setup() {
   act(judge, 'draw');
   act(judge, 'advance');
   act(judge, 'choose_god_role', { roleId: 19 });
+  room = confirmEntryNotices(engine, room.id, judge);
   act(judge, 'start_game');
   act(judge, 'bind_god', { gameRound: 8, alivePlayerIds: room.players.map((player) => player.id) });
   for (const [index, player] of room.players.entries()) act(judge, 'rank', { rank: index + 1, playerId: player.id });

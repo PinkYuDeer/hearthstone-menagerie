@@ -26,7 +26,7 @@ function game({ borrowedRole, godCopiedRole = 22, peacockRounds = [6, 8, 10], st
   action(helper, 'join_judge');
   const ids = room().players.map(player => player.id);
   room().phase = 'pregame';
-  const roles = [22, 23, 7, 11, 2, 6, 8, 15].map(role => role === borrowedRole ? 1 : role);
+  const roles = [22, 23, 7, 11, 2, 6, 8, 21].map(role => role === borrowedRole ? 1 : role);
   room().current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, roles[index]]));
   const request = (index, payload) => {
     const previous = new Set(room().current.skills.map(skill => skill.id));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
-import { bearImmunityWindows, skillTargetImmunePlayerIds, calcSettlement, skillNotices } from '../../lib/skills.mjs';
+import { bearImmunityWindows, skillTargetImmunePlayerIds, calcSettlement, skillNotices, runtimeSkillEffect, activatePassiveSkills } from '../../lib/skills.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
 function fixture(roleId = 19) {
@@ -31,10 +31,9 @@ function fixture(roleId = 19) {
 const cases = [
   [1, 'playing', targetId => ({ targetId, gameRound: 10 })],
   [3, 'pregame', targetId => ({ targetId })], [4, 'pregame', targetId => ({ targetId })],
-  [5, 'pregame', targetId => ({ targetId })], [6, 'postgame', targetId => ({ targetId })],
-  [8, 'playing', targetId => ({ targetId, effectiveRound: 4 })],
-  [9, 'playing', targetId => ({ targetId, effectiveRound: 4 })],
-  [10, 'pregame', targetId => ({ targetId })], [15, 'pregame', targetId => ({ targetId })],
+  [6, 'postgame', targetId => ({ targetId })],
+  [10, 'playing', targetId => ({ targetId, effectiveRound: 4 })],
+  [12, 'pregame', targetId => ({ targetId })],
   [16, 'pregame', targetId => ({ targetId })],
   [17, 'pregame', (targetId, ids) => ({ targetIds: [targetId, ids[3], ids[4]] })],
   [18, 'pregame', targetId => ({ targetId })], [19, 'pregame', targetId => ({ targetId })],
@@ -44,6 +43,28 @@ for (const [roleId, phase, payload] of cases) test(`role ${roleId} cannot submit
   const g = fixture(roleId); g.room.phase = phase;
   assert.equal(g.room.current.skills.some(skill => skill.playerId === g.ids[1] && skill.status === 'approved'), false);
   g.reject(g.actors[0], 'request_skill', { payload: payload(g.ids[1], g.ids) });
+});
+
+for (const roleId of [8, 9, 15]) test(`global role ${roleId} excludes native bear while affecting its eligible participants`, () => {
+  const g = fixture(roleId); g.room.phase = roleId === 15 ? 'pregame' : 'playing';
+  const request = g.request(g.actors[0], roleId === 15 ? {} : { effectiveRound: 4 });
+  assert.equal(request.payload.targetId, undefined);
+  assert.deepEqual(skillTargetImmunePlayerIds(g.room, roleId), [], 'global declarations do not select one target');
+  const effect = runtimeSkillEffect(g.room, request);
+  assert.equal(effect.targetIds.includes(g.ids[1]), false);
+  assert.equal(effect.targetIds.includes(g.ids[3]), true);
+  assert.equal(effect.targetIds.includes(g.ids[0]), roleId !== 15, 'pangolin excludes its own subject');
+});
+
+test('turtle passive needs no player target and does not direct an effect at bear', () => {
+  const g = fixture(5);
+  assert.throws(() => g.request(g.actors[0], {}), /自动生效/);
+  activatePassiveSkills(g.room, { enteringGame: true });
+  const request = g.room.current.skills.find(skill => skill.playerId === g.ids[0] && skill.roleId === 5);
+  assert.equal(request.status, 'approved');
+  assert.deepEqual(request.targetIds, []);
+  assert.equal(request.payload.targetId, undefined);
+  assert.deepEqual(skillTargetImmunePlayerIds(g.room, 5), []);
 });
 
 test('copying bear is permitted; its pending copy is selectable until approval, then new effects cannot target the copied bear', () => {
@@ -72,7 +93,8 @@ test('copied directed skills and God declarations enforce the same bear target r
 
 test('revise_skill and final approval cannot change a previously valid choice into a bear target', () => {
   for (const type of ['revise_skill', 'resolve_skill']) {
-    const g = fixture(10), request = g.request(g.actors[0], { targetId: g.ids[3] });
+    const g = fixture(10); g.room.phase = 'playing';
+    const request = g.request(g.actors[0], { targetId: g.ids[3], effectiveRound: 4 });
     g.reject(g.judge, type, { requestId: request.id, ...(type === 'resolve_skill' ? { approved: true } : {}), payload: { targetId: g.ids[1] } });
     assert.equal(g.room.current.skills.find(skill => skill.id === request.id).status, 'pending');
   }
@@ -92,14 +114,16 @@ test('God bear target eligibility respects first-game round nine and later-game 
   const g = fixture(8); g.room.current.picks[g.ids[1]] = 2;
   g.room.current.god = { borrowedRoleId: 11, boundPlayerId: g.ids[3], effectStartRound: 9 };
   assert.deepEqual(bearImmunityWindows(g.room), [{ playerId: g.ids[3], fromRound: 9, actorType: 'god', ownerId: g.room.god.id }]);
-  for (const [roleId, payload, blocked] of [[5, {}, false], [15, {}, false], [10, {}, false], [16, {}, false], [8, { effectiveRound: 8 }, false], [8, { effectiveRound: 9 }, true], [13, { gameRound: 8 }, false], [13, { gameRound: 9 }, true], [6, {}, true], [19, {}, true]]) {
+  for (const [roleId, payload, blocked] of [[5, {}, false], [15, {}, false], [10, { effectiveRound: 8 }, false], [10, { effectiveRound: 9 }, true], [16, {}, false], [8, { effectiveRound: 8 }, false], [8, { effectiveRound: 9 }, false], [13, { gameRound: 8 }, false], [13, { gameRound: 9 }, true], [6, {}, true], [19, {}, true]]) {
     assert.equal(skillTargetImmunePlayerIds(g.room, roleId, payload).includes(g.ids[3]), blocked, `role ${roleId} ${JSON.stringify(payload)}`);
   }
   g.room.phase = 'playing';
-  const cat = g.request(g.actors[0], { targetId: g.ids[3], effectiveRound: 8 });
-  g.reject(g.judge, 'revise_skill', { requestId: cat.id, payload: { effectiveRound: 9, gameRound: 8 } });
+  const cat = g.request(g.actors[0], { effectiveRound: 8 });
+  assert.equal(runtimeSkillEffect(g.room, cat).targetIds.includes(g.ids[3]), true);
+  g.action(g.judge, 'revise_skill', { requestId: cat.id, payload: { effectiveRound: 9, gameRound: 8 } });
+  assert.equal(runtimeSkillEffect(g.room, g.room.current.skills.find(skill => skill.id === cat.id)).targetIds.includes(g.ids[3]), false);
   g.room.roundNumber = 2; g.room.current.god.effectStartRound = 1;
-  assert.equal(skillTargetImmunePlayerIds(g.room, 15).includes(g.ids[3]), true);
+  assert.equal(skillTargetImmunePlayerIds(g.room, 15).includes(g.ids[3]), false);
   g.room.current.god.boundPlayerId = null;
   assert.deepEqual(bearImmunityWindows(g.room), []);
 });

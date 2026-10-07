@@ -1109,7 +1109,7 @@ function randomizePlayerControl(button){
 }
 function skillTargetEffectRound(roleId,payload={}){
   if(![1,3,4,6,10,12,13,16,17,18,19].includes(Number(roleId)))return null;
-  return Number(roleId)===1?Number(payload.gameRound??10):[8,9,10].includes(Number(roleId))?Number(payload.effectiveRound??2):Number(roleId)===13?Number(payload.gameRound??payload.hits?.[0]?.gameRound??1):[6,16,17,18].includes(Number(roleId))?Number(payload.gameRound??1):100;
+  return Number(roleId)===1?Number(payload.gameRound??10):[8,9,10].includes(Number(roleId))?Number(payload.effectiveRound??Number(payload.gameRound??1)+1):Number(roleId)===13?Number(payload.gameRound??payload.hits?.[0]?.gameRound??1):[16,17,18].includes(Number(roleId))?Number(payload.gameRound??1):100;
 }
 function skillTargetPlayerOptions(roleId,payload={},selected='',exclude=[],emptyLabel='选择技能目标'){
   const effectRound=skillTargetEffectRound(roleId,payload);

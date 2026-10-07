@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { standingStats, compareStanding, standingWinners } from '../../lib/standings.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { confirmEntryNotices } from '../helpers/unit-flow-entry-notices.mjs';
 
 function history(scores, godScores = []) {
   const ids = Object.keys(scores);
@@ -125,6 +126,7 @@ function game(plannedRounds = 3) {
       room.current.pickOrder.forEach((playerId, index) => action('pick', { playerId, roleId: index + 9 }));
       action('advance');
     }
+    room = confirmEntryNotices(engine, room.id, judge);
     action('start_game');
   };
   const settle = scores => {

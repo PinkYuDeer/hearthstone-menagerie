@@ -8,6 +8,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { calcSettlement, eliminationRoundFor } from '../../lib/skills.mjs';
 import { roomViewer, projectRoom } from '../../lib/visibility.mjs';
 import { createServer } from '../../server.mjs';
+import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
 function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }), { roles = [17, 18, 7, 10, 15, 8, 9, 14], borrowedRole, start = true } = {}) {
   const judge = engine.createSession({ name: '击杀裁判', role: 'judge' });
@@ -30,7 +31,9 @@ function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWo
   const wolfId = roles.includes(17) ? request(roles.indexOf(17), { targetIds: room.players.slice(3, 6).map(player => player.id) }) : null;
   const spiderId = roles.includes(18) ? request(roles.indexOf(18), { targetId: room.players[3].id }) : null;
   for (const id of [wolfId, spiderId].filter(Boolean)) approve(id);
-  if (start) action(judge, 'start_game');
+  const entryGame = { judge, actors, action, get room() { return room; } };
+  prepareEntryNotices(entryGame);
+  if (start) { action(judge, 'start_game'); completeEntryNotices(entryGame); }
   const ids = room.players.map(player => player.id);
   const fields = (killer = 0, victim = 3, gameRound = 5) => ({ killerId: ids[killer], victimId: ids[victim], gameRound, lethal: true });
   const report = (index, skillRequestId, data) => { action(actors[index], 'record_combat', { skillRequestId, ...data }); return room.current.combatReports.at(-1).id; };

@@ -43,7 +43,9 @@ test('disconnect recovery preserves locked numbers, roles, totals, skills and co
   original.current.skills.push({ id: 'retained-skill', playerId: h.playerId, roleId: 17, status: 'rejected', payload: { targetIds: ['a', 'b', 'c'] } });
   original.totals[h.playerId] = 19.5;
   original.rounds.push({ number: 1, picks: { [h.playerId]: 9 }, results: [{ playerId: h.playerId, finalScore: 19.5 }] });
-  const before = structuredClone(original);
+  // Reconcile passive uses before taking the preserved gameplay snapshot.
+  h.action(h.judge, 'rename_room', { title: original.title });
+  const before = structuredClone(h.privateRoom());
   h.engine.expirePlayer(h.roomId, h.playerId, h.player.token);
   const offline = h.current().players.find(item => item.id === h.playerId);
   assert.equal(offline.membership, 'active');

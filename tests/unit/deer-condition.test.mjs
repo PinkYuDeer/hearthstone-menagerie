@@ -63,7 +63,7 @@ for (const actorType of ['小鹿', '鹦鹉', '上帝']) {
         // Keep the native panda as the winner fixture and leave deer unused,
         // independently of additional animals at the end of the role pool.
         const shuffle = g.engine.shuffle.bind(g.engine);
-        g.engine.shuffle = values => values.length === available.length ? [20, ...values.filter(role => role !== 20 && role !== 4), 4] : shuffle(values);
+        g.engine.shuffle = values => values.length === available.length ? [20, ...values.filter(role => ![20, 4, 15].includes(role)), 15, 4] : shuffle(values);
         pregame(g, banned);
         assert.equal(g.room.current.picks[g.ids[0]], 20);
         assert.equal(Object.values(g.room.current.picks).includes(4), false);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
 const client = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
 const reminderAudio = await readFile(new URL('../../dist/js/reminder-audio.js', import.meta.url), 'utf8');
@@ -171,10 +172,13 @@ test('completed matches move into history and adding overtime brings the same sa
   const judge = engine.createSession({ name: '归档裁判', role: 'judge' });
   let room = engine.createRoom(judge.token, { title: '加赛可继续的赛事', plannedRounds: 1 });
   const action = (token, type, payload = {}) => { room = engine.action(room.id, token, { type, ...payload, revision: room.revision }); };
-  for (let index = 0; index < 8; index++) action(engine.createSession({ name: `归档选手${index}`, role: 'player' }).token, 'join', { seat: index + 1 });
+  const actors=Array.from({length:8},(_,index)=>engine.createSession({ name: `归档选手${index}`, role: 'player' }));
+  for (const [index,actor] of actors.entries()) action(actor.token, 'join', { seat: index + 1 });
   action(judge.token, 'begin_ban');
   for (const [index, player] of room.players.entries()) action(judge.token, 'ban', { playerId: player.id, roles: [index + 1] });
-  action(judge.token, 'advance'); action(judge.token, 'draw'); action(judge.token, 'advance'); action(judge.token, 'start_game');
+  action(judge.token, 'advance'); action(judge.token, 'draw'); action(judge.token, 'advance');
+  const game={judge,actors,action:(actor,type,payload)=>action(actor.token,type,payload),get room(){return room;}};
+  prepareEntryNotices(game); action(judge.token, 'start_game'); completeEntryNotices(game);
   for (const [index, player] of room.players.entries()) action(judge.token, 'rank', { playerId: player.id, rank: index + 1 });
   action(judge.token, 'finish_game'); action(judge.token, 'prepare_settlement'); action(judge.token, 'confirm_settlement');
   const id = room.id, rounds = structuredClone(room.rounds), totals = structuredClone(room.totals);

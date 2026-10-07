@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { confirmEntryNotices } from '../helpers/unit-flow-entry-notices.mjs';
 
 function game(plannedRounds = 3, godWorkflowVersion = 1, autoConfirmScoreSkills = true) {
   const engine = new TournamentEngine({}, { randomInt: () => 0, godWorkflowVersion, draftWorkflowVersion: 2, autoConfirmScoreSkills });
@@ -22,6 +23,7 @@ function firstPregame(g, bannedRoles = [1, 2, 3, 4, 5, 6, 7, 8]) {
   if (Object.keys(g.room.current.picks).length !== 8) g.action(g.judge, 'draw');
   g.action(g.judge, 'advance');
   assert.equal(g.room.phase, 'pregame');
+  confirmEntryNotices(g.engine, g.room.id, g.judge, (type, payload) => g.action(g.judge, type, payload));
 }
 
 function choose(g, roleId) { g.action(g.judge, 'choose_god_role', { roleId }); }
@@ -45,6 +47,7 @@ function laterPregame(g, roles = [1, 2, 3, 4, 5, 6, 7, 8], keepAvailable = []) {
   for (const playerId of g.room.current.pickOrder) g.action(g.judge, 'pick', { playerId, roleId: chosen.get(playerId) });
   g.action(g.judge, 'advance');
   assert.equal(g.room.phase, 'pregame');
+  confirmEntryNotices(g.engine, g.room.id, g.judge, (type, payload) => g.action(g.judge, type, payload));
 }
 
 function firstBorrowedPregame(g, roleId, keepAvailable = []) {
@@ -431,11 +434,11 @@ test('God copied rabbit follows separate copy, next-round declaration, target re
   g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.rounds[0].skills.filter(skill => skill.actorType === 'god').length, 2);
   assert.equal(g.room.rounds[0].skills.find(skill => skill.id === use.id).payload.copiedRoleId, 9);
-  assert.equal(g.room.rounds[0].skills.filter(skill => skill.automatic).length, 3, 'native bear, skunk and panda also activate');
+  assert.equal(g.room.rounds[0].skills.filter(skill => skill.automatic).length, 4, 'native bear, turtle, hedgehog and panda also activate');
 });
 
 test('first-round God does not reopen expired opening skills, and panda never retroactively scores eliminated players', () => {
-  for (const roleId of [5, 15]) {
+  for (const roleId of [15]) {
     const g = game(1);
     firstBorrowedPregame(g, roleId);
     g.action(g.judge, 'start_game');
@@ -456,6 +459,24 @@ test('first-round God does not reopen expired opening skills, and panda never re
   assert.equal(g.room.current.skillResults.find((result) => result.playerId === eliminated).skillScore, 0);
   assert.equal(g.room.current.godResult.skillScore, 1);
   assert.equal(g.room.current.godResult.finalScore, 10);
+});
+
+test('first-round God turtle becomes active automatically and can bind its real host without a manual declaration', () => {
+  const g = game(1);
+  firstBorrowedPregame(g, 5);
+  g.action(g.judge, 'start_game');
+  const requestId = g.room.current.skills.find(request => request.actorType === 'god').id;
+  bindFirst(g);
+  const request = g.room.current.skills.find(request => request.id === requestId);
+  assert.equal(request.automatic, true);
+  assert.equal(request.status, 'approved');
+  assert.deepEqual(request.payload, {});
+  assert.equal(request.playerId, g.room.current.god.boundPlayerId);
+  assert.equal(request.effectStatus, 'active');
+  assert.equal(request.effectStartRound, 9);
+  assert.equal(request.collaboration, undefined);
+  assert.equal(g.room.current.notices.some(notice => notice.requestId === requestId), false);
+  reject(g, g.judge, 'request_god_skill', { payload: {} }, 409);
 });
 
 test('God consecutive-target restrictions follow the scoring identity even when a later round changes its host', () => {
@@ -558,11 +579,11 @@ test('new rooms require pregame God selection, approve null-subject declarations
   assert.equal(g.room.rounds[0].eliminationRounds[rankings[1]], 8);
   assert.equal(g.room.rounds[0].skills.at(-1).declaredBeforeBinding, true);
   assert.deepEqual(new TournamentEngine(g.engine.serialize()).getRoom(g.room.id).rounds, g.room.rounds);
-  laterPregame(g, [1, 2, 3, 4, 6, 7, 8, 9], [5]);
+  laterPregame(g, [1, 2, 3, 4, 6, 7, 8, 9], [16]);
   assert.equal(g.room.current.god.effectStartRound, 1);
   assert.ok(g.room.current.god.boundPlayerId);
   reject(g, g.judge, 'start_game', {}, 409);
-  choose(g, 5);
+  choose(g, 16);
   g.action(g.judge, 'request_god_skill', { payload: { targetId: g.ids[0] } });
   g.action(g.judge, 'resolve_skill', { requestId: g.room.current.skills.at(-1).id, approved: true });
   assert.equal(g.room.current.skills.at(-1).effectStatus, 'active');

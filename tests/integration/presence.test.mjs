@@ -483,7 +483,9 @@ test('locked-roster disconnection preserves the seat, complete round history, id
   const connection = await h.events(game.id, game.player);
   await h.action(game.id, game.judge, 'begin_ban');
   let current = await h.room(game.id);
-  for (const [index, playerId] of current.current.banOrder.entries()) await h.action(game.id, game.judge, 'ban', { playerId, roles: [index + 1] });
+  // Manual offline seats are not skill-notice recipients in this presence
+  // scenario, so draft a passive animal instead of the entry-notice pangolin.
+  for (const [index, playerId] of current.current.banOrder.entries()) await h.action(game.id, game.judge, 'ban', { playerId, roles: [[1, 2, 3, 4, 5, 6, 7, 15][index]] });
   await h.action(game.id, game.judge, 'advance');
   await h.action(game.id, game.judge, 'draw');
   await h.action(game.id, game.judge, 'advance');

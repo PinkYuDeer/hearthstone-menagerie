@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { confirmEntryNotices } from '../helpers/unit-flow-entry-notices.mjs';
 
 function game({ plannedRounds = 4, orderBasis = 'total' } = {}) {
   const engine = new TournamentEngine({}, { randomInt: (max) => max - 1, godWorkflowVersion: 1, draftWorkflowVersion: 2 });
@@ -32,6 +33,7 @@ function firstPlaying(g) {
   g.action(g.judge, 'advance');
   g.action(g.judge, 'draw');
   g.action(g.judge, 'advance');
+  confirmEntryNotices(g.engine, g.room.id, g.judge, (type, payload) => g.action(g.judge, type, payload));
   g.action(g.judge, 'start_game');
 }
 
@@ -328,6 +330,7 @@ test('PICK and later BAN use cumulative totals, highest settlement and last sett
   laterPick(g);
   for (const [index, playerId] of g.room.current.pickOrder.entries()) g.action(g.actor(playerId), 'pick', { roleId: index + 9 });
   g.action(g.judge, 'advance');
+  confirmEntryNotices(g.engine, g.room.id, g.judge, (type, payload) => g.action(g.judge, type, payload));
   g.action(g.judge, 'start_game');
   settle(g, [...g.ids].reverse());
   assert.equal(g.room.orderBasis, 'round', 'historical settings are preserved');

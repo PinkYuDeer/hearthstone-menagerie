@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {standingStats as archivedStats} from '../../lib/standings.mjs';
 import {TournamentEngine} from '../../lib/tournament.mjs';
+import {prepareEntryNotices,completeEntryNotices} from '../helpers/integration-entry-notices.mjs';
 
 const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
 const standings=source.slice(source.indexOf('function standingStats('),source.indexOf('const settlementRevealed'));
@@ -155,7 +156,9 @@ test('confirming an actual tournament preserves the visible settlement total wit
   const action=(type,payload={},actor=judge)=>room=engine.action(room.id,actor.token,{type,...payload,revision:room.revision});
   actors.forEach((actor,index)=>action('join',{seat:index+1},actor));
   action('begin_ban');room.current.banOrder.forEach((playerId,index)=>action('ban',{playerId,roles:[index+1]}));
-  action('advance');action('draw');action('advance');action('start_game');
+  action('advance');action('draw');action('advance');
+  const game={judge,actors,action:(actor,type,payload)=>action(type,payload,actor),get room(){return room;}};
+  prepareEntryNotices(game);action('start_game');completeEntryNotices(game);
   const ids=room.players.map(player=>player.id);
   ids.forEach((playerId,index)=>action('rank',{rank:index+1,playerId}));
   action('finish_game');action('prepare_settlement');action('adjust',{playerId:ids[0],value:2});

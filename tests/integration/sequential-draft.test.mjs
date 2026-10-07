@@ -152,7 +152,7 @@ test('an already running old workflow-two round finishes its old draft and uses 
   const act = (type, payload = {}) => engine.action(g.id, g.judge.token, { type, revision: engine.getPrivateRoom(g.id).revision, ...payload });
   let room = engine.getRoom(g.id);
   assert.equal(room.current.draftWorkflowVersion, 2);
-  room.current.banOrder.forEach((playerId, index) => act('ban', { playerId, roles: [index + 1] }));
+  room.current.banOrder.forEach((playerId, index) => act('ban', { playerId, roles: [[1, 2, 3, 4, 5, 6, 7, 15][index]] }));
   act('advance'); act('advance'); act('start_game');
   g.ids.forEach((playerId, index) => act('rank', { rank: index + 1, playerId }));
   act('finish_game');

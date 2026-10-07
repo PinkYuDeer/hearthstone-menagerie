@@ -293,7 +293,7 @@ test('restored old rooms keep optional panda adjudication and new rooms persist 
 });
 
 test('confirmed omission cannot bypass pending kill registrations, damage reports, or required collaborator completion', () => {
-  const g = game({ roles: [6, 17, 21, 5, 8, 9, 10, 11], autoConfirm: false });
+  const g = game({ roles: [6, 17, 21, 16, 8, 9, 10, 11], autoConfirm: false });
   const wolf = g.request(1, { targetIds: [g.ids[2], g.ids[3], g.ids[4]] });
   const skunk = g.request(2, {}), turtle = g.request(3, { targetId: g.ids[4] });
   for (const requestId of [wolf, skunk, turtle]) g.action(g.judge, 'resolve_skill', { requestId, approved: true });

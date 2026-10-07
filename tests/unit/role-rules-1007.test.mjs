@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcSettlement, runtimeSkillEffect, skillNotices, skillUseLimit, validateSkillBattleReport, validateSkillRequest } from '../../lib/skills.mjs';
+import { activatePassiveSkills, calcSettlement, runtimeSkillEffect, skillNotices, skillUseLimit, validateSkillBattleReport, validateSkillRequest } from '../../lib/skills.mjs';
 
 const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
 function room(picks = {}) {
@@ -99,6 +99,30 @@ test('1007 turtle halves positive skill effects and blocks negative ones on its 
   assert.equal(result.skillScore, 0.25);
   assert.ok(result.trace.some(entry => entry.turtleAdjusted && entry.delta === 0));
   assert.ok(result.trace.some(entry => entry.turtleAdjusted && entry.delta === 0.25));
+});
+
+test('native and copied turtle retain opening protection when eliminated before round nine', () => {
+  for (const copied of [false, true]) {
+    const state = room({ p1: copied ? 7 : 5, p2: 13, p3: 23, p4: 5 });
+    state.roundNumber = 1;
+    state.current.rankings = [...players.slice(1).map(player => player.id), 'p1'];
+    state.current.eliminationRounds = { p1: 7, p3: 7 };
+    if (copied) {
+      const copy = { id: 'copy-turtle', playerId: 'p1', status: 'approved', payload: { mode: 'copy', targetId: 'p4' } };
+      Object.assign(copy, validateSkillRequest(state, copy));
+      state.current.skills.push(copy);
+    }
+    activatePassiveSkills(state, { enteringGame: true, createId: () => `passive-${state.current.skills.length}` });
+    approve(state, 'viper-early', 'p2', 13, { gameRound: 7, targetRank: 8, targetId: 'p1' });
+    const owl = approve(state, 'owl-early', 'p3', 23, { gameRound: 6 });
+    state.current.battleReports = [{ id: 'early-battle', status: 'approved', skillRequestId: owl.id, playerId: 'p3', roleId: 23, opponentId: 'p1', gameRound: 7, outcome: 'win' }];
+    state.current.adjustments.p1 = 2;
+    const result = calcSettlement(state).results.find(item => item.playerId === 'p1');
+    assert.equal(result.baseScore, 1);
+    assert.equal(result.skillScore, 0.25, 'early negative skill is blocked and +0.5 skill is halved');
+    assert.equal(result.finalScore, 3.25, 'base score and judge adjustment are preserved');
+    assert.ok(result.trace.some(entry => entry.effectRound === 7 && entry.turtleAdjusted && entry.delta === 0));
+  }
 });
 
 test('skunk reflection reaches turtle before turtle scoring immunity', () => {

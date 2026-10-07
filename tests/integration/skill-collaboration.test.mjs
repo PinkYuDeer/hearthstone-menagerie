@@ -11,7 +11,7 @@ import { createServer } from '../../server.mjs';
 // Legacy pending declarations remain manually reviewable after the new score-only auto-confirmation rule.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 
-function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false, executionWorkflowVersion: 1 }), roles = [15, 10, 17, 9, 8, 11, 20, 13], borrowedRole) {
+function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false, executionWorkflowVersion: 1 }), roles = [15, 10, 17, 9, 8, 11, 16, 13], borrowedRole) {
   const judge = engine.createSession({ name: '协作裁判', role: 'judge' });
   const helper = engine.createSession({ name: '辅助裁判', role: 'judge' });
   const outsider = engine.createSession({ name: '未入房裁判', role: 'judge' });
@@ -41,6 +41,17 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   action(judge, 'advance');
   assert.deepEqual(room.players.map(player => room.current.picks[player.id]), roles);
   action(judge, 'advance');
+  // The 1007 pangolin is generated automatically. Prepare its unrelated
+  // entry rule here so individual collaboration tests do not leave a second
+  // pending declaration behind.
+  for (const entry of room.current.skills.filter(item => item.automaticReason === 'entry_execution' && item.status === 'pending')) {
+    action(judge, 'resolve_skill', { requestId: entry.id, approved: true });
+    const collaboration = room.current.skills.find(item => item.id === entry.id).collaboration;
+    for (const playerId of collaboration?.playerIds ?? []) {
+      const participant = room.players.find(player => player.id === playerId);
+      action(actors.find(actor => actor.name === participant.name), 'acknowledge_skill_collaboration', { requestId: entry.id });
+    }
+  }
   if (borrowedRole) action(judge, 'choose_god_role', { roleId: borrowedRole });
   const role = roleId => room.players.find(player => room.current.picks[player.id] === roleId);
   const actorFor = player => actors.find(actor => actor.name === player.name);
@@ -53,7 +64,8 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
 
 test('receipt acknowledgement is idempotent, room-judge only and private from uninvolved players', () => {
   const g = fixture();
-  const id = g.request(10, { targetId: g.role(15).id });
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: g.role(15).id, effectiveRound: 4 });
   g.reject(g.actorFor(g.role(10)), 'acknowledge_skill', { requestId: id }, 403);
   g.reject(g.outsider, 'acknowledge_skill', { requestId: id }, 403);
   g.action(g.helper, 'acknowledge_skill', { requestId: id });
@@ -62,24 +74,24 @@ test('receipt acknowledgement is idempotent, room-judge only and private from un
   assert.equal(g.skill(id).acknowledgedAt, at);
   assert.equal(g.view(g.actorFor(g.role(10))).current.skills.find(item => item.id === id).acknowledgedAt, at);
   for (const actor of [g.actorFor(g.role(15)), g.actorFor(g.role(17)), g.outsider]) assert.equal(g.view(actor).current.skills.find(item => item.id === id).acknowledgedAt, undefined);
-  assert.equal(g.skill(id).status, 'pending');
+  assert.equal(g.skill(id).status, 'pending', 'fox receipt acknowledgement preserves its review state');
 });
 
 test('notified pregame execution can be approved before play, but must complete before finishing', () => {
   const g = fixture();
-  const target = g.role(10), id = g.request(15, { targetId: target.id });
-  g.reject(g.actorFor(g.role(15)), 'notify_skill', { requestId: id }, 403);
+  const target = g.role(10), id = g.request(16, { targetId: target.id });
+  g.reject(g.actorFor(g.role(16)), 'notify_skill', { requestId: id }, 403);
   g.reject(g.outsider, 'notify_skill', { requestId: id }, 403);
   g.reject(g.judge, 'notify_skill', { requestId: id, requireEvidence: 'yes' }, 400);
   g.action(g.judge, 'notify_skill', { requestId: id });
   assert.equal(g.skill(id).collaboration.requireEvidence, false);
-  assert.match(g.skill(id).collaboration.prompt, /第 1、2 回合/);
+  assert.match(g.skill(id).collaboration.prompt, /两次黑暗之赐/);
   assert.ok(g.skill(id).acknowledgedAt);
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   g.action(g.judge, 'start_game');
   g.rankings();
   g.reject(g.judge, 'finish_game', {}, 409);
-  g.reject(g.actorFor(g.role(15)), 'complete_skill_collaboration', { requestId: id }, 403);
+  g.reject(g.actorFor(g.role(16)), 'complete_skill_collaboration', { requestId: id }, 403);
   g.reject(g.outsider, 'complete_skill_collaboration', { requestId: id, playerId: target.id }, 403);
   g.reject(g.actorFor(target), 'complete_skill_collaboration', { requestId: id, playerId: g.role(17).id }, 403);
   g.action(g.actorFor(target), 'complete_skill_collaboration', { requestId: id });
@@ -96,16 +108,15 @@ test('notified pregame execution can be approved before play, but must complete 
 
 test('postgame and settlement gates also require notified execution completion', () => {
   const g = fixture(undefined, [15, 10, 17, 9, 8, 11, 16, 13]);
-  const first = g.request(15, { targetId: g.role(10).id });
-  const fox = g.request(10, { targetId: g.role(17).id });
+  const participants = [g.role(15), g.role(10), g.role(9)];
+  const first = g.request(17, { targetIds: participants.map(player => player.id) });
   const second = g.request(16, { targetId: g.role(17).id });
-  for (const id of [first, fox, second]) g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+  for (const id of [first, second]) g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   g.action(g.judge, 'start_game');
-  g.action(g.actorFor(g.role(17)), 'acknowledge_skill_collaboration', { requestId: fox });
   g.rankings(); g.action(g.judge, 'finish_game');
   g.action(g.judge, 'notify_skill', { requestId: first });
   g.reject(g.judge, 'prepare_settlement', {}, 409);
-  g.action(g.helper, 'complete_skill_collaboration', { requestId: first });
+  for (const target of participants) g.action(g.helper, 'complete_skill_collaboration', { requestId: first, playerId: target.id });
   g.action(g.judge, 'prepare_settlement');
   g.action(g.helper, 'notify_skill', { requestId: second });
   g.reject(g.judge, 'confirm_settlement', {}, 409);
@@ -137,12 +148,17 @@ test('multi-player collaboration has per-person completion and isolated identity
   assert.equal(g.skill(id).collaboration.completedPlayerIds.length, 3);
 });
 
-test('pending notified targets and round parameters cannot be revised or silently replaced on approval', () => {
+test('judge revisions of pending notified targets replace collaboration and keep former target evidence isolated', () => {
   const g = fixture();
-  const id = g.request(15, { targetId: g.role(10).id });
+  const id = g.request(16, { targetId: g.role(10).id });
   g.action(g.judge, 'notify_skill', { requestId: id });
-  g.reject(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(17).id } }, 409);
-  g.reject(g.judge, 'resolve_skill', { requestId: id, approved: true, payload: { targetId: g.role(17).id } }, 409);
+  g.action(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(17).id } });
+  assert.equal(g.skill(id).payload.targetId, g.role(17).id);
+  assert.equal(g.view(g.actorFor(g.role(10))).current.skills.find(item => item.id === id).collaboration, undefined);
+  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.role(17).id]);
+  assert.deepEqual(g.skill(id).collaboration.completedPlayerIds, []);
+  assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, []);
+  g.reject(g.judge, 'notify_skill', { requestId: id }, 409);
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: false });
   g.reject(g.judge, 'complete_skill_collaboration', { requestId: id }, 409);
   g.reject(g.judge, 'notify_skill', { requestId: id }, 409);
@@ -150,27 +166,39 @@ test('pending notified targets and round parameters cannot be revised or silentl
   g.action(g.judge, 'start_game'); g.rankings(); g.action(g.judge, 'finish_game');
 });
 
-test('unknown rabbit/viper targets and automatic or first-round ineffective God abilities cannot be notified', () => {
+test('unresolved fox/viper targets and automatic God scoring cannot be notified while global rabbit declarations can', () => {
   const g = fixture(undefined, undefined, 5);
   const poison = g.request(13, { gameRound: 10, targetRank: 3 });
   g.reject(g.judge, 'notify_skill', { requestId: poison }, 409);
   g.action(g.judge, 'resolve_skill', { requestId: poison, approved: true });
-  g.action(g.judge, 'request_god_skill', { payload: { targetId: g.role(10).id } });
-  const god = g.room.current.skills.at(-1).id;
-  g.reject(g.judge, 'notify_skill', { requestId: god }, 409);
-  g.action(g.judge, 'resolve_skill', { requestId: god, approved: false });
+  g.reject(g.judge, 'request_god_skill', { payload: {} }, 409);
   g.action(g.judge, 'start_game');
-  for (const passive of g.room.current.skills.filter(item => item.automatic)) g.reject(g.judge, 'notify_skill', { requestId: passive.id }, 409);
+  for (const passive of g.room.current.skills.filter(item => item.automatic && item.roleId !== 15)) g.reject(g.judge, 'notify_skill', { requestId: passive.id }, 409);
+  const fox = g.request(10, { effectiveRound: 4 });
+  g.reject(g.judge, 'notify_skill', { requestId: fox }, 409);
+  g.action(g.judge, 'revise_skill', { requestId: fox, payload: { targetId: g.role(15).id } });
+  g.action(g.judge, 'notify_skill', { requestId: fox });
   const rabbit = g.request(9, { effectiveRound: 3 });
-  g.reject(g.judge, 'notify_skill', { requestId: rabbit }, 409);
-  g.action(g.judge, 'revise_skill', { requestId: rabbit, payload: { targetId: g.role(15).id } });
   g.action(g.judge, 'notify_skill', { requestId: rabbit });
-  g.reject(g.judge, 'revise_skill', { requestId: rabbit, payload: { effectiveRound: 4, gameRound: 3 } }, 409);
-  g.action(g.judge, 'resolve_skill', { requestId: rabbit, approved: true, payload: { canUpgrade: false } });
-  assert.match(g.skill(rabbit).collaboration.prompt, /无法凑足/);
+  assert.equal(g.skill(rabbit).collaboration.playerIds.length, 7);
+  g.action(g.judge, 'revise_skill', { requestId: rabbit, payload: { effectiveRound: 4, gameRound: 3 } });
+  assert.deepEqual(g.skill(rabbit).collaboration.completedPlayerIds, [], 'revised timing requires a fresh completion');
+  assert.match(g.skill(rabbit).collaboration.prompt, /第 4 回合/);
+  g.action(g.judge, 'resolve_skill', { requestId: rabbit, approved: true });
+  assert.match(g.skill(rabbit).collaboration.prompt, /全场（包含自己）升级酒馆/);
   g.action(g.judge, 'confirm_viper_target', { requestId: poison, payload: { targetId: g.role(15).id } });
   g.action(g.judge, 'notify_skill', { requestId: poison });
+  g.action(g.actorFor(g.role(15)), 'acknowledge_skill_collaboration', { requestId: poison });
+  g.action(g.actorFor(g.role(15)), 'complete_skill_collaboration', { requestId: poison });
+  assert.ok(g.skill(poison).collaboration.completedAt);
   g.reject(g.judge, 'confirm_viper_target', { requestId: poison, payload: { targetId: g.role(10).id } }, 409);
+  g.action(g.judge, 'revise_skill', { requestId: poison, payload: { hits: [{ gameRound: 10, targetRank: 3, targetId: g.role(10).id }] } });
+  if (!g.skill(poison).collaboration) g.action(g.judge, 'notify_skill', { requestId: poison });
+  assert.deepEqual(g.skill(poison).collaboration.playerIds, [g.role(10).id]);
+  assert.equal(g.view(g.actorFor(g.role(15))).current.skills.find(item => item.id === poison).collaboration, undefined, 'former poison target no longer receives the collaboration');
+  assert.deepEqual(g.skill(poison).collaboration.completedPlayerIds, []);
+  assert.deepEqual(g.skill(poison).collaboration.acknowledgedPlayerIds, []);
+  assert.equal(g.skill(poison).collaboration.completedAt, null);
 });
 
 test('no-target non-passive collaboration defaults to its actual skill subject and stays intact after restore', () => {
@@ -191,14 +219,14 @@ test('no-target non-passive collaboration defaults to its actual skill subject a
 test('God target notices expose the execution instruction without the borrowed animal or unbound subject', () => {
   const g = fixture(undefined, [15, 17, 9, 8, 11, 20, 13, 21], 10);
   const target = g.role(15), actor = g.actorFor(target);
-  g.action(g.judge, 'request_god_skill', { payload: { targetId: target.id } });
+  g.reject(g.judge, 'request_god_skill', { payload: { targetId: target.id, effectiveRound: 9 } }, 409);
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.role(21).id });
+  g.action(g.judge, 'request_god_skill', { payload: { targetId: target.id, effectiveRound: 9, gameRound: 8 } });
   const id = g.room.current.skills.at(-1).id;
-  g.reject(g.helper, 'notify_skill', { requestId: id }, 409);
+  assert.equal(g.skill(id).collaboration, undefined, 'a pending God declaration does not yet notify its participant');
   assert.equal(g.view(actor).current.skills.find(item => item.id === id).visibility, 'status');
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
-  g.action(g.judge, 'start_game');
-  assert.equal(g.skill(id).collaboration, undefined, 'unbound God cannot notify before its valid execution window');
-  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.role(21).id });
   const targetView = g.view(actor).current.skills.find(item => item.id === id);
   assert.equal(targetView.visibility, 'collaboration'); assert.equal(targetView.roleId, 24); assert.equal(targetView.playerId, undefined);
   assert.equal(targetView.payload, undefined); assert.equal(targetView.targetIds, undefined); assert.equal(targetView.summary, undefined);
@@ -220,7 +248,8 @@ test('parrot copied active ability uses its effective execution instruction and 
   const g = fixture(undefined, [15, 10, 17, 9, 8, 11, 20, 7]);
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id });
   g.action(g.judge, 'resolve_skill', { requestId: copy, approved: true });
-  const id = g.request(7, { mode: 'use', targetId: g.role(15).id });
+  g.action(g.judge, 'start_game');
+  const id = g.request(7, { mode: 'use', targetId: g.role(15).id, effectiveRound: 4 });
   g.action(g.judge, 'notify_skill', { requestId: id });
   const targetView = g.view(g.actorFor(g.role(15))).current.skills.find(item => item.id === id);
   assert.match(targetView.collaboration.prompt, /6 个随从/);
@@ -282,8 +311,9 @@ async function httpHarness(t, executionWorkflowVersion = 1) {
 
 test('HTTP/SSE receipt and manual notices only reveal instructions to actual recipients', async t => {
   const h = await httpHarness(t), g = h.g;
+  await h.action(g.judge, 'start_game');
   const owner = g.actorFor(g.role(10)), target = g.actorFor(g.role(15)), unrelated = g.actorFor(g.role(8));
-  const response = await h.action(owner, 'request_skill', { payload: { targetId: g.role(15).id } });
+  const response = await h.action(owner, 'request_skill', { payload: { targetId: g.role(15).id, effectiveRound: 4 } });
   const id = response.room.current.skills.at(-1).id;
   const ownerStream = await h.events(owner), targetStream = await h.events(target), otherStream = await h.events(unrelated);
   await h.action(g.judge, 'acknowledge_skill', { requestId: id });
@@ -356,7 +386,8 @@ test('settlement reveals scoring choices but keeps notified completion details i
 
 test('a notified player may acknowledge the alert idempotently, but neither the applicant nor judges may silence it for them', () => {
   const g = fixture(new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }));
-  const target = g.role(15), actor = g.actorFor(target), id = g.request(10, { targetId: target.id });
+  g.action(g.judge, 'start_game');
+  const target = g.role(15), actor = g.actorFor(target), id = g.request(10, { targetId: target.id, effectiveRound: 4 });
   g.reject(actor, 'acknowledge_skill_collaboration', { requestId: id }, 403);
   g.action(g.judge, 'notify_skill', { requestId: id });
   for (const other of [g.actorFor(g.role(10)), g.actorFor(g.role(8)), g.judge, g.helper, g.outsider]) g.reject(other, 'acknowledge_skill_collaboration', { requestId: id }, 403);
@@ -368,7 +399,7 @@ test('a notified player may acknowledge the alert idempotently, but neither the 
   assert.equal(g.skill(id).status, 'pending');
   g.action(actor, 'acknowledge_skill_collaboration', { requestId: id });
   assert.deepEqual(g.skill(id).collaboration, collaboration);
-  g.action(g.judge, 'resolve_skill', { requestId: id, approved: true }); g.action(g.judge, 'start_game'); g.rankings();
+  g.action(g.judge, 'resolve_skill', { requestId: id, approved: true }); g.rankings();
   g.reject(g.judge, 'finish_game', {}, 409);
   g.action(actor, 'complete_skill_collaboration', { requestId: id });
   g.reject(actor, 'acknowledge_skill_collaboration', { requestId: id }, 409);
@@ -395,7 +426,8 @@ test('multiple notified participants each have private acknowledgement progress 
 });
 
 test('old notifications restore as unacknowledged, persist individual alert acknowledgement, and do not reopen rejected alerts', () => {
-  const g = fixture(), target = g.role(15), actor = g.actorFor(target), id = g.request(10, { targetId: target.id });
+  const g = fixture(); g.action(g.judge, 'start_game');
+  const target = g.role(15), actor = g.actorFor(target), id = g.request(10, { targetId: target.id, effectiveRound: 4 });
   g.action(g.judge, 'notify_skill', { requestId: id });
   const saved = g.engine.serialize(), request = saved.rooms[g.room.id].current.skills.find(item => item.id === id);
   delete request.collaboration.acknowledgedPlayerIds; delete request.collaboration.acknowledgements;
@@ -413,7 +445,8 @@ test('old notifications restore as unacknowledged, persist individual alert ackn
 
 test('HTTP/SSE alert acknowledgement immediately reaches source and target, stays private, and cannot satisfy screenshot completion', async t => {
   const h = await httpHarness(t), g = h.g, owner = g.actorFor(g.role(10)), target = g.actorFor(g.role(15)), unrelated = g.actorFor(g.role(8));
-  const response = await h.action(owner, 'request_skill', { payload: { targetId: g.role(15).id } });
+  await h.action(g.judge, 'start_game');
+  const response = await h.action(owner, 'request_skill', { payload: { targetId: g.role(15).id, effectiveRound: 4 } });
   const id = response.room.current.skills.at(-1).id;
   await h.action(g.helper, 'notify_skill', { requestId: id, requireEvidence: true });
   const sourceStream = await h.events(owner), targetStream = await h.events(target), unrelatedStream = await h.events(unrelated);
@@ -429,7 +462,6 @@ test('HTTP/SSE alert acknowledgement immediately reaches source and target, stay
   assert.equal(other.collaboration, undefined); assert.equal(other.acknowledgedAt, undefined);
   await h.action(target, 'complete_skill_collaboration', { requestId: id }, 409);
   await h.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
-  await h.action(g.judge, 'start_game');
   for (const [index, player] of g.room.players.entries()) await h.action(g.judge, 'rank', { rank: index + 1, playerId: player.id });
   await h.action(g.judge, 'finish_game', {}, 409);
   const screenshot = await h.upload(target, id);

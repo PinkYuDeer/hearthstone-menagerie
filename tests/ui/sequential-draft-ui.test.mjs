@@ -69,7 +69,11 @@ test('remaining players choose, change and withdraw animals without moving any c
   Object.assign(f.room.current,{lockedPickIds:['p8','p7','p6'],picks:{p8:21,p7:19,p6:18},bans:{p8:[1],p7:[2,3],p6:[4,5,6]}});
   const order=()=>Array.from(f.context.draftPhaseMarkup().matchAll(/data-animal="(\d+)"/g),match=>Number(match[1]));
   const initial=order();assert.equal(initial.length,roles.length);
-  assert.deepEqual(initial.slice(-9),[18,19,21,1,2,3,4,5,6]);
+  const locked = new Set([18,19,21]), banned = new Set([1,2,3,4,5,6]);
+  assert.deepEqual(initial.slice(-9),[
+    ...roles.filter(role=>locked.has(role.id)).map(role=>role.id),
+    ...roles.filter(role=>banned.has(role.id)).map(role=>role.id)
+  ]);
   f.room.current.picks.p1=7;f.room.current.picks.p2=8;
   assert.deepEqual(order(),initial);
   f.room.current.picks.p1=10;

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
 import { projectRoom, canSubmitSkillEvidence } from '../../lib/visibility.mjs';
+import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const PRIVATE_FIELDS = ['payload', 'targetIds', 'summary', 'judgeNote', 'replies', 'judgeUpdates', 'requiredEvidenceFromIds', 'ineffectiveReason', 'effectStatus', 'executionStatus', 'executionConfirmed', 'awaitingBinding', 'declarationPhase', 'declaredBeforeBinding', 'effectStartRound', 'consumed', 'evidenceRevision', 'runtimeEffect', 'runtimeEffectSignature'];
@@ -80,7 +81,7 @@ async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8] } = {}) {
   const actors = [];
   let { room } = await h.api('/api/rooms', { method: 'POST', actor: judge, body: { title: '技能隐私', plannedRounds: 1 }, status: 201 });
   const read = async actor => (await h.api(`/api/rooms/${room.id}`, { actor })).room;
-  async function action(actor, type, payload = {}, status = 200) {
+  async function rawAction(actor, type, payload = {}, status = 200) {
     const value = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', actor, body: { type, revision: room.revision, ...payload }, status });
     if (value.room) room = await read(judge);
     return value.room;
@@ -100,6 +101,13 @@ async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8] } = {}) {
   await action(judge, 'advance');
   const role = roleId => room.players.find(player => room.current.picks[player.id] === roleId);
   const actorFor = player => actors.find(actor => actor.name === player.name);
+  const entryGame = { judge, actors, action: rawAction, get room() { return room; } };
+  async function action(actor, type, payload = {}, status = 200) {
+    if (type === 'start_game' && status === 200) await prepareEntryNoticesAsync(entryGame);
+    const value = await rawAction(actor, type, payload, status);
+    if (type === 'start_game' && status === 200) await completeEntryNoticesAsync(entryGame);
+    return value;
+  }
   return { judge, helper, outsider, visitor, actors, role, actorFor, action, read, get room() { return room; } };
 }
 
@@ -112,10 +120,10 @@ function statusOnly(value) {
 test('GET, action responses and every initial/broadcast SSE view use the room identity', async t => {
   const h = await harness(t);
   const g = await fixture(h);
-  const owner = g.actorFor(g.role(10));
+  const owner = g.actorFor(g.role(16));
   const target = g.actorFor(g.role(21));
   const ownResponse = await g.action(owner, 'request_skill', { payload: { targetId: g.role(21).id } });
-  const id = g.room.current.skills[0].id;
+  const id = g.room.current.skills.at(-1).id;
   const unclaimedSameName = await h.session(owner.name);
   assert.equal(request(ownResponse, id).visibility, 'full');
   assert.equal(request(ownResponse, id).payload.targetId, g.role(21).id);
@@ -123,7 +131,7 @@ test('GET, action responses and every initial/broadcast SSE view use the room id
     const room = await g.read(actor);
     statusOnly(request(room, id));
     assert.deepEqual(room.current.notices, []);
-    assert.equal(room.current.skillStates[g.role(10).id].label, '待裁判确认');
+    assert.equal(room.current.skillStates[g.role(16).id].label, '待裁判确认');
   }
   const actionResponse = await g.action(target, 'rename', { name: target.name });
   statusOnly(request(actionResponse, id));
@@ -146,6 +154,13 @@ test('GET, action responses and every initial/broadcast SSE view use the room id
     if (actor === owner) {
       assert.equal(request(next, id).judgeNote, '裁判秘密备注');
       assert.equal(next.current.notices[0].requestId, id);
+    } else if (actor === target) {
+      const notified = request(next, id);
+      assert.equal(notified.visibility, 'collaboration');
+      assert.equal(notified.payload, undefined);
+      assert.equal(notified.summary, undefined);
+      assert.equal(JSON.stringify(next).includes('申请人秘密说明'), false);
+      assert.equal(JSON.stringify(next).includes('裁判秘密备注'), false);
     } else {
       statusOnly(request(next, id));
       assert.equal(JSON.stringify(next).includes('申请人秘密说明'), false);
@@ -155,16 +170,16 @@ test('GET, action responses and every initial/broadcast SSE view use the room id
   }
   assert.equal(request(await helperStream.roomAt(g.room.revision), id).judgeNote, '裁判秘密备注');
   // The engine's full audit contract remains unchanged.
-  assert.equal(h.server.tournamentEngine.getRoom(g.room.id).current.skills[0].replies[0].note, '申请人秘密说明');
+  assert.equal(h.server.tournamentEngine.getRoom(g.room.id).current.skills.at(-1).replies[0].note, '申请人秘密说明');
 });
 
 test('explicit evidence collaboration exposes only the viewer reply and protects images, including cached URLs', async t => {
   const h = await harness(t);
   const g = await fixture(h);
-  const owner = g.actorFor(g.role(10));
+  const owner = g.actorFor(g.role(16));
   const target = g.actorFor(g.role(21));
   await g.action(owner, 'request_skill', { payload: { targetId: g.role(21).id } });
-  const id = g.room.current.skills[0].id;
+  const id = g.room.current.skills.at(-1).id;
   await h.upload(g.room.id, target, id, '默认目标不得上传.png', 403);
   await g.action(target, 'reply_skill', { requestId: id, note: '猜到编号也不授权' }, 403);
   await g.action(g.judge, 'require_skill_evidence', { requestId: id, required: true });
@@ -209,7 +224,7 @@ test('explicit evidence collaboration exposes only the viewer reply and protects
 test('HTTP collaborators retain evidence revisions after reflection returns to the original target, without treating old screenshots as fresh proof', async t => {
   const h = await harness(t);
   const g = await fixture(h);
-  const ownerPlayer = g.role(10), targetPlayer = g.role(21);
+  const ownerPlayer = g.role(16), targetPlayer = g.role(21);
   const owner = g.actorFor(ownerPlayer), target = g.actorFor(targetPlayer);
   const reflectorPlayer = g.room.players.find(player => ![ownerPlayer.id, targetPlayer.id, g.role(11).id].includes(player.id));
   const reflector = g.actorFor(reflectorPlayer);
@@ -245,46 +260,33 @@ test('HTTP collaborators retain evidence revisions after reflection returns to t
   assert.deepEqual(revealed.replies.map(reply => reply.evidenceRevision), [0, 2]);
 });
 
-test('reflected turtle privately notifies its commander without giving them the selector screenshot requirement or evidence access', async t => {
+test('reflected hawk notifies its actual constrained source and keeps original-target screenshot access revoked', async t => {
   const h = await harness(t);
   const g = await fixture(h);
-  const source = g.role(10), originalTarget = g.role(21);
-  const owner = g.actorFor(source), commander = g.actorFor(originalTarget);
+  const source = g.role(16), originalTarget = g.role(21);
+  const owner = g.actorFor(source), unaffected = g.actorFor(originalTarget);
   const reflectorPlayer = g.room.players.find(player => ![source.id, originalTarget.id, g.role(11).id].includes(player.id));
   const reflector = g.actorFor(reflectorPlayer);
-  const privateRoom = h.server.tournamentEngine.getPrivateRoom(g.room.id);
-  privateRoom.current.picks[source.id] = 5;
-  privateRoom.current.picks[reflectorPlayer.id] = 12;
+  h.server.tournamentEngine.getPrivateRoom(g.room.id).current.picks[reflectorPlayer.id] = 12;
   await g.action(reflector, 'request_skill', { payload: { targetId: originalTarget.id } });
   await g.action(owner, 'request_skill', { payload: { targetId: originalTarget.id } });
   const id = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
   const judge = request(await g.read(g.judge), id);
-  assert.deepEqual(new Set(judge.collaboration.playerIds), new Set([source.id, originalTarget.id]));
+  assert.deepEqual(judge.collaboration.playerIds, [source.id]);
   assert.deepEqual(judge.collaboration.evidencePlayerIds, [source.id]);
   assert.deepEqual(judge.requiredEvidenceFromIds, [source.id]);
-  const view = request(await g.read(commander), id);
-  assert.equal(view.visibility, 'collaboration');
-  assert.deepEqual(view.collaboration.playerIds, [originalTarget.id]);
-  assert.deepEqual(view.collaboration.evidencePlayerIds, []);
-  assert.deepEqual(view.requiredEvidenceFromIds, []);
-  assert.equal(view.collaboration.requireEvidence, false);
-  assert.equal(view.evidenceRequired, false);
-  assert.equal(view.evidenceSubmitted, false);
-  assert.match(view.collaboration.prompt, new RegExp(originalTarget.name));
-  assert.match(view.collaboration.prompt, new RegExp(source.name));
-  assert.match(view.collaboration.prompt, /指挥者无需上传/);
-  for (const key of ['payload', 'targetIds', 'summary', 'runtimeEffect', 'runtimeEffectSignature', 'judgeUpdates']) assert.equal(view[key], undefined);
   assert.equal(canSubmitSkillEvidence(judge, { playerId: originalTarget.id }), false);
-  await h.upload(g.room.id, commander, id, '指挥者不应提交.png', 403);
-  await g.action(commander, 'reply_skill', { requestId: id, note: '指挥者只需确认收到' }, 403);
-  await g.action(commander, 'acknowledge_skill_collaboration', { requestId: id });
-  assert.equal(request(await g.read(commander), id).collaboration.acknowledged, true);
-  const selectorImage = await h.upload(g.room.id, owner, id, '实际选英雄者.png');
-  await g.action(owner, 'reply_skill', { requestId: id, attachments: [selectorImage.id] });
-  assert.deepEqual(request(await g.read(commander), id).replies, []);
-  const selectorImagePath = new URL(selectorImage.url, h.base).pathname;
-  assert.equal((await fetch(`${h.base}${selectorImagePath}`, { headers: { Authorization: `Bearer ${commander.token}` } })).status, 403);
+  statusOnly(request(await g.read(unaffected), id));
+  await h.upload(g.room.id, unaffected, id, '未受影响者不能提交.png', 403);
+  await g.action(unaffected, 'reply_skill', { requestId: id, note: '原目标没有协作权限' }, 403);
+  await g.action(unaffected, 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  await g.action(owner, 'acknowledge_skill_collaboration', { requestId: id });
+  assert.deepEqual(request(await g.read(owner), id).collaboration.acknowledgedPlayerIds, [source.id]);
+  const sourceImage = await h.upload(g.room.id, owner, id, '实际受限者.png');
+  await g.action(owner, 'reply_skill', { requestId: id, attachments: [sourceImage.id] });
+  const imagePath = new URL(sourceImage.url, h.base).pathname;
+  assert.equal((await fetch(`${h.base}${imagePath}`, { headers: { Authorization: `Bearer ${unaffected.token}` } })).status, 403);
   statusOnly(request(await g.read(g.visitor), id));
 });
 
@@ -295,7 +297,7 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
   const target = g.actorFor(g.role(21));
   const wolfTargets = [g.role(21).id, ...g.room.players.filter(player => ![g.role(17).id, g.role(21).id].includes(player.id) && g.room.current.picks[player.id] !== 11).slice(0, 2).map(player => player.id)];
   await g.action(owner, 'request_skill', { payload: { targetIds: wolfTargets } });
-  const id = g.room.current.skills[0].id;
+  const id = g.room.current.skills.at(-1).id;
   const evidence = await h.upload(g.room.id, owner, id, '结算证据.png');
   await g.action(owner, 'reply_skill', { requestId: id, note: '结算后揭晓的回复', attachments: [evidence.id] });
   await g.action(g.judge, 'resolve_skill', { requestId: id, approved: true, note: '结算后揭晓的裁定' });
@@ -400,11 +402,11 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
 test('multiple required evidence providers cannot see each other or each other\'s replies', async t => {
   const h = await harness(t, { autoConfirmScoreSkills: false });
   const g = await fixture(h);
-  const first = g.role(10);
+  const first = g.role(16);
   const second = g.role(21);
   const owner = g.actorFor(g.role(14));
   await g.action(owner, 'request_skill', { payload: { winnerId: first.id, lastId: second.id } });
-  const id = g.room.current.skills[0].id;
+  const id = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'require_skill_evidence', { requestId: id, required: true });
   const secondImage = await h.upload(g.room.id, g.actorFor(second), id, '另一位协作者私密图.png');
   await g.action(g.actorFor(second), 'reply_skill', { requestId: id, note: '另一位协作者私密说明', attachments: [secondImage.id] });
@@ -434,7 +436,7 @@ test('God and parrot public execution status never exposes their private ability
   const owner = g.actorFor(parrot);
   const cat = g.role(8);
   await g.action(owner, 'request_skill', { payload: { mode: 'copy', targetId: cat.id } });
-  const copyId = g.room.current.skills[0].id;
+  const copyId = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
   const before = await g.read(g.actorFor(cat));
   statusOnly(request(before, copyId));
@@ -502,7 +504,7 @@ test('public status excludes target-confirmation progress while its applicant re
   const viper = g.role(13);
   const owner = g.actorFor(viper);
   await g.action(owner, 'request_skill', { payload: { gameRound: 10, targetRank: 3 } });
-  const id = g.room.current.skills[0].id;
+  const id = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   assert.equal(request(await g.read(owner), id).executionStatus, 'awaiting_target');
   statusOnly(request(await g.read(), id));
@@ -534,9 +536,9 @@ test('ordinary skunk reports keep targets private while their owner, joined judg
   const g = await fixture(h);
   const skunk = g.role(21);
   const owner = g.actorFor(skunk);
-  const target = g.role(10);
+  const target = g.role(16);
   await g.action(owner, 'request_skill', { payload: {} });
-  const skillRequestId = g.room.current.skills[0].id;
+  const skillRequestId = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: skillRequestId, approved: true });
   await g.action(g.helper, 'join_judge');
   await g.action(g.judge, 'start_game');
@@ -571,9 +573,9 @@ test('ordinary armor registrations fan out immediately to the owner and every jo
   const g = await fixture(h);
   const skunk = g.role(21);
   const owner = g.actorFor(skunk);
-  const target = g.role(10);
+  const target = g.role(16);
   await g.action(owner, 'request_skill', { payload: {} });
-  const skillRequestId = g.room.current.skills[0].id;
+  const skillRequestId = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: skillRequestId, approved: true });
   await g.action(g.helper, 'join_judge');
   await g.action(g.judge, 'start_game');
@@ -621,7 +623,7 @@ test('God skunk report details and subject stay private from its symbiotic host 
   const target = g.role(9);
   await g.action(g.judge, 'choose_god_role', { roleId: 21 });
   await g.action(g.judge, 'request_god_skill', { payload: {} });
-  const skillRequestId = g.room.current.skills[0].id;
+  const skillRequestId = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: skillRequestId, approved: true });
   await g.action(g.helper, 'join_judge');
   await g.action(g.judge, 'start_game');
@@ -663,7 +665,7 @@ test('settlement publishes God antiarmor targets and approved scoring registrati
   const target = g.role(9);
   await g.action(g.judge, 'choose_god_role', { roleId: 21 });
   await g.action(g.judge, 'request_god_skill', { payload: {} });
-  const skillRequestId = g.room.current.skills[0].id;
+  const skillRequestId = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: skillRequestId, approved: true });
   await g.action(g.judge, 'start_game');
   await g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
@@ -765,7 +767,7 @@ test('approved duck bindings reach only the two participants and room judges in 
   const duck = g.role(19), partner = g.role(8), parrot = g.role(7), parrotPartner = g.role(9), unrelated = g.role(10);
   const pair = { playerIds: [duck.id, partner.id] };
   await g.action(g.actorFor(duck), 'request_skill', { payload: { targetId: partner.id } });
-  const duckId = g.room.current.skills[0].id;
+  const duckId = g.room.current.skills.at(-1).id;
   for (const actor of [g.judge, g.actorFor(duck), g.actorFor(partner), g.actorFor(unrelated)]) assert.deepEqual((await g.read(actor)).current.duckBindings, []);
   const partnerStream = await h.events(g.room.id, g.actorFor(partner));
   const unrelatedStream = await h.events(g.room.id, g.actorFor(unrelated));

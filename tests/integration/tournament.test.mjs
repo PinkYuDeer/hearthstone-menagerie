@@ -6,6 +6,13 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer, lanUrls } from '../../server.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
+
+function semanticCurrent(current) {
+  const value = structuredClone(current);
+  for (const skill of value.skills) if (skill.runtimeEffect?.targetIds) skill.runtimeEffect.targetIds.sort();
+  return value;
+}
 
 async function harness(t, serverOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-tournament-'));
@@ -37,7 +44,7 @@ async function populatedRoom(h, plannedRounds = 3, title = '八人 BO3') {
   const judge = await h.session('裁判', 'judge');
   const players = await Promise.all(Array.from({ length: 8 }, (_, index) => h.session(`选手${index + 1}`, 'player')));
   let { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title, plannedRounds }, status: 201 });
-  const action = async (actor, type, payload = {}, status = 200) => {
+  const rawAction = async (actor, type, payload = {}, status = 200) => {
     const result = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: { type, revision: room.revision, ...payload }, status });
     // Keep the fixture's audit assertions on the authorized judge view. The
     // action result itself remains the submitting actor's HTTP projection.
@@ -45,11 +52,18 @@ async function populatedRoom(h, plannedRounds = 3, title = '八人 BO3') {
     return result;
   };
   // A judge may pre-register a player; joining claims the stable seat identity.
-  await action(judge, 'set_seat', { seat: 1, name: players[0].name });
+  await rawAction(judge, 'set_seat', { seat: 1, name: players[0].name });
   const stableId = room.players[0].id;
-  for (const [index, player] of players.entries()) await action(player, 'join', { seat: index + 1 });
+  for (const [index, player] of players.entries()) await rawAction(player, 'join', { seat: index + 1 });
   assert.equal(room.players[0].id, stableId);
   const playerActors = new Map(room.players.map((player, index) => [player.id, players[index]]));
+  const entryGame = { judge, actors: players, action: rawAction, actorForId: id => playerActors.get(id), get room() { return room; } };
+  const action = async (actor, type, payload = {}, status = 200) => {
+    if (type === 'start_game' && status === 200) await prepareEntryNoticesAsync(entryGame);
+    const result = await rawAction(actor, type, payload, status);
+    if (type === 'start_game' && status === 200) await completeEntryNoticesAsync(entryGame);
+    return result;
+  };
   return { judge, players, action, engine: h.server.tournamentEngine, refresh: async () => { ({ room } = await h.api(`/api/rooms/${room.id}`, { token: judge.token })); }, actorForId: id => playerActors.get(id), get room() { return room; } };
 }
 
@@ -310,7 +324,10 @@ test('HTTP BAN choices submit automatically: eight concurrent first-game choices
   assert.equal(restoredDraw.current.drawStartedAt, room.current.drawStartedAt);
   assert.deepEqual(restoredDraw.current.picks, room.current.picks);
   await action(game.judge, 'advance');
+  const entryGame = { judge: game.judge, actors: game.players, action, get room() { return room; } };
+  await prepareEntryNoticesAsync(entryGame);
   await action(game.judge, 'start_game');
+  await completeEntryNoticesAsync(entryGame);
   for (const [index, player] of room.players.entries()) await action(game.judge, 'rank', { rank: index + 1, playerId: player.id });
   await action(game.judge, 'finish_game');
   await action(game.judge, 'prepare_settlement');
@@ -372,7 +389,7 @@ test('skills are owned requests with judge approval, automatic score, combat cha
   await startFirstRound(game, { startGame: false });
   const roleOwner = (role) => game.room.players.find((player) => game.room.current.picks[player.id] === role);
   const actorFor = (player) => game.players[player.seat - 1];
-  const fox = roleOwner(10);
+  const fox = roleOwner(16);
   const skunk = roleOwner(12);
   const monkey = roleOwner(14);
   const wolf = roleOwner(17);
@@ -381,7 +398,7 @@ test('skills are owned requests with judge approval, automatic score, combat cha
   await game.action(actorFor(fox), 'request_skill', { payload: { targetId: skunk.id } });
   let request = game.room.current.skills.at(-1);
   assert.equal(request.playerId, fox.id);
-  assert.equal(request.roleId, 10);
+  assert.equal(request.roleId, 16);
   await game.action(actorFor(fox), 'request_skill', { payload: { targetId: wolf.id } }, 409);
   await game.action(actorFor(skunk), 'resolve_skill', { requestId: request.id, approved: true }, 403);
   await game.action(game.judge, 'resolve_skill', { requestId: request.id, approved: false, note: '目标修订' });
@@ -392,7 +409,7 @@ test('skills are owned requests with judge approval, automatic score, combat cha
   await game.action(game.judge, 'resolve_skill', { requestId: request.id, approved: true }, 409);
   await game.action(actorFor(wolf), 'request_skill', { payload: { targetIds: [fox.id, ...game.room.players.filter(player => ![wolf.id, fox.id].includes(player.id) && game.room.current.picks[player.id] !== 11).slice(0, 2).map(player => player.id)] } });
   await game.action(game.judge, 'resolve_skill', { requestId: game.room.current.skills.at(-1).id, approved: true });
-  await game.action(actorFor(monkey), 'request_skill', { payload: { winnerId: fox.id, lastId: wolf.id } });
+  await game.action(actorFor(monkey), 'request_skill', { payload: { winnerId: game.room.players[0].id, lastId: wolf.id } });
   request = game.room.current.skills.at(-1);
   await game.action(game.judge, 'start_game', {}, 409);
   await game.action(game.judge, 'resolve_skill', { requestId: request.id, approved: true });
@@ -501,9 +518,14 @@ test('seat moves swap occupied seats or fill an empty seat without changing play
   await game.action(game.judge, 'advance');
   await game.action(game.judge, 'rank', { rank: 1, playerId: ids[0] });
   const current = structuredClone(game.room.current);
+  const entryNotice = current.skills.find(skill => skill.roleId === 15);
+  assert.ok(entryNotice, 'the seat-movement regression includes a live global entry notice');
   const totals = { ...game.room.totals };
   await game.action(game.players[0], 'move_seat', { seat: 5 });
-  assert.deepEqual(game.room.current, current);
+  assert.deepEqual(semanticCurrent(game.room.current), semanticCurrent(current), 'seat movement keeps recipients, evidence revision and acknowledgement audit unchanged');
+  const movedNotice = game.room.current.skills.find(skill => skill.id === entryNotice.id);
+  assert.equal(movedNotice.evidenceRevision, entryNotice.evidenceRevision);
+  assert.deepEqual(movedNotice.collaboration, entryNotice.collaboration);
   assert.deepEqual(game.room.totals, totals);
   assert.equal(game.room.players.find((player) => player.id === ids[0]).number, numbers[ids[0]]);
   await game.action(game.players[0], 'rank', { rank: 1, playerId: ids[0] });
@@ -559,9 +581,9 @@ test('started-game departures retain scoring records, left entrants can return, 
   const game = await populatedRoom(h, 1);
   const ids = game.room.players.map((player) => player.id);
   await startFirstRound(game, { startGame: false });
+  await game.action(game.judge, 'start_game');
   await game.action(game.players[0], 'request_skill', { payload: { targetId: ids[2] } });
   await game.action(game.judge, 'resolve_skill', { requestId: game.room.current.skills.at(-1).id, approved: true });
-  await game.action(game.judge, 'start_game');
   await acknowledgeFoxKnowledge(game);
   await game.action(game.players[0], 'rank', { rank: 1, playerId: ids[0] });
   const currentBefore = structuredClone(game.room.current);
@@ -573,7 +595,7 @@ test('started-game departures retain scoring records, left entrants can return, 
   assert.equal(departed.connected, false);
   assert.equal(departed.number, number);
   assert.equal(game.room.players.length, 8);
-  assert.deepEqual(game.room.current, currentBefore);
+  assert.deepEqual(semanticCurrent(game.room.current), semanticCurrent(currentBefore));
   assert.equal(game.room.totals[ids[0]], 0);
   await game.action(game.players[0], 'rank', { rank: 1, playerId: ids[0] }, 403);
   await game.action(game.players[0], 'move_seat', { seat: 1 }, 403);
@@ -585,7 +607,7 @@ test('started-game departures retain scoring records, left entrants can return, 
   await game.action(game.players[0], 'rank', { rank: 1, playerId: ids[0] });
   await game.action(game.judge, 'kick', { playerId: ids[0] });
   assert.equal(game.room.players.find((player) => player.id === ids[0]).membership, 'kicked');
-  assert.deepEqual(game.room.current, currentBefore);
+  assert.deepEqual(semanticCurrent(game.room.current), semanticCurrent(currentBefore));
   await game.action(game.players[0], 'join', { seat: 1 }, 403);
   const freshSameName = await h.session('选手1', 'player');
   await game.action(freshSameName, 'join', { seat: 1 }, 403);
@@ -679,7 +701,7 @@ test('workflow two bans by seat before draw, gates pre/during/post skills, and p
   assert.ok(Object.values(game.room.current.picks).every((role) => role > 8));
   await game.action(game.judge, 'advance');
   assert.equal(game.room.phase, 'pregame');
-  const foxId = ids.find((id) => game.room.current.picks[id] === 10);
+  const foxId = ids.find((id) => game.room.current.picks[id] === 16);
   await game.action(actors.get(foxId), 'request_skill', { payload: { targetId: ids[7] } });
   const preRequest = game.room.current.skills.at(-1);
   await game.action(actors.get(ids[7]), 'reply_skill', { requestId: preRequest.id, note: '目标不能自动获得协作权限' }, 403);
@@ -699,7 +721,8 @@ test('workflow two bans by seat before draw, gates pre/during/post skills, and p
   await game.action(game.judge, 'prepare_settlement', {}, 409);
   await game.action(game.judge, 'finish_game', {}, 409);
   for (const [index, playerId] of ids.entries()) await game.action(actors.get(playerId), 'rank', { rank: index + 1, playerId });
-  await game.action(actors.get(ids[7]), 'acknowledge_skill_collaboration', { requestId: preRequest.id });
+  await game.action(game.judge, 'notify_skill', { requestId: preRequest.id });
+  await game.action(actors.get(ids[7]), 'complete_skill_collaboration', { requestId: preRequest.id });
   await game.action(game.judge, 'finish_game');
   assert.equal(game.room.phase, 'settlement', 'no postgame declarations skips directly to scoring');
   await game.action(game.judge, 'back_to_results');
@@ -793,7 +816,7 @@ test('reply ownership and judge-required screenshot evidence block approval unti
   await game.action(game.judge, 'resolve_skill', { requestId, approved: true });
   assert.equal(game.room.current.skills.at(-1).replies.at(-1).attachments[0].id, proofB.id);
   await game.action(game.judge, 'require_skill_evidence', { requestId, required: false }, 409);
-  const fox = game.room.players.find((player) => game.room.current.picks[player.id] === 10);
+  const fox = game.room.players.find((player) => game.room.current.picks[player.id] === 16);
   await game.action(game.players[fox.seat - 1], 'request_skill', { payload: { targetId: targetB.id } });
   const secondId = game.room.current.skills.at(-1).id;
   await game.action(game.judge, 'require_skill_evidence', { requestId: secondId, required: true });
@@ -1008,10 +1031,11 @@ test('direct engine replies require applicant ownership or explicit screenshot c
   const h = await harness(t, { engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
   const game = await populatedRoom(h, 1);
   await startFirstRound(game, { startGame: false });
+  await prepareEntryNoticesAsync(game);
   const engine = h.server.tournamentEngine;
   const roomId = game.room.id;
   const ids = game.room.players.map((player) => player.id);
-  const owner = game.room.players.find((player) => game.room.current.picks[player.id] === 10);
+  const owner = game.room.players.find((player) => game.room.current.picks[player.id] === 16);
   const ownerActor = game.players[owner.seat - 1];
   const targetIndex = game.room.players.findIndex((player) => player.id !== owner.id && player.seat !== 8 && game.room.current.picks[player.id] !== 11);
   const targetId = ids[targetIndex];
@@ -1126,9 +1150,10 @@ test('all twenty-one animals pass public request, judge approval, stage executio
     const { game, ids } = await secondRoundWithRoles(h, group.roles);
     const totals = { ...game.room.totals };
     const use = async (index, payload = {}, supplement) => {
-      await game.action(game.players[index], 'request_skill', { payload });
-      const requestId = game.room.current.skills.at(-1).id;
-      assert.equal(game.room.current.skills.at(-1).status, 'pending');
+      const entry = group.roles[index] === 15 ? game.room.current.skills.find(item => item.playerId === ids[index] && item.automaticReason === 'entry_execution') : null;
+      if (!entry) await game.action(game.players[index], 'request_skill', { payload });
+      const requestId = entry?.id ?? game.room.current.skills.at(-1).id;
+      assert.equal(game.room.current.skills.find(item => item.id === requestId).status, 'pending');
       assert.deepEqual(game.room.totals, totals, 'skill applications do not increment settled totals');
       await game.action(game.judge, 'resolve_skill', { requestId, approved: true, ...(supplement ? { payload: supplement } : {}) });
       const request = game.room.current.skills.find((skill) => skill.id === requestId);
@@ -1149,9 +1174,8 @@ test('all twenty-one animals pass public request, judge approval, stage executio
       await use(1, {}, { rank: 4 });
       await use(7, { targetId: ids[5], effectiveRound: 6 });
       ranked = [ids[0], ids[2], ids[3], ids[1], ...ids.slice(4)];
-      assert.deepEqual(game.room.current.notices.map((notice) => notice.roleId).sort((a, b) => a - b), [1, 5, 8]);
+      assert.deepEqual(game.room.current.notices.map((notice) => notice.roleId).sort((a, b) => a - b), [1, 8], '乌龟已改为积分被动，不产生英雄指挥通知');
     } else if (groupIndex === 1) {
-      await use(1, { targetId: ids[3] });
       await use(2);
       await use(3);
       const poison = await use(4, { gameRound: 7, targetRank: 2 });
@@ -1159,6 +1183,7 @@ test('all twenty-one animals pass public request, judge approval, stage executio
       await use(6, { targetId: ids[0] });
       await use(7, { targetId: ids[0] });
       await game.action(game.judge, 'start_game');
+      await use(1, { targetId: ids[3], gameRound: 3 });
       const rabbit = await use(0, { effectiveRound: 4 }, { targetId: ids[3], canUpgrade: false });
       const rabbitNotice = game.room.current.notices.find((notice) => notice.requestId === rabbit.id);
       assert.equal(rabbitNotice.consumed, true);
@@ -1372,7 +1397,7 @@ test('legacy pending skunk reports retain subthreshold losses and win/tie on app
 
 test('judge pending target revisions unlock legitimate screenshots, refresh evidence recipients, and do not approve or consume the skill', async (t) => {
   const h = await harness(t);
-  const { game, ids } = await secondRoundWithRoles(h, [9, 10, 11, 12, 13, 14, 15, 16]);
+  const { game, ids } = await secondRoundWithRoles(h, [10, 9, 11, 12, 13, 14, 15, 16]);
   await game.action(game.judge, 'start_game');
   await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 4 } });
   const original = game.room.current.skills.at(-1);
@@ -1425,15 +1450,18 @@ test('judge pending target revisions unlock legitimate screenshots, refresh evid
   await game.action(game.players[4], 'reply_skill', { requestId, attachments: [proofB.id] });
   await game.action(game.judge, 'resolve_skill', { requestId, approved: true, payload: { canUpgrade: true } });
   assert.equal(game.room.current.skills.at(-1).status, 'approved');
-  await game.action(game.judge, 'revise_skill', { requestId, payload: { targetId: ids[1] } }, 409);
+  await game.action(game.judge, 'revise_skill', { requestId, payload: { effectiveRound: 5 }, note: '裁判在结算前修正申报回合' });
+  assert.equal(game.room.current.skills.at(-1).payload.effectiveRound, 5);
   await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 5 } });
   const secondRequestId = game.room.current.skills.at(-1).id;
   await game.action(game.judge, 'resolve_skill', { requestId: secondRequestId, approved: true, payload: { targetId: ids[3], canUpgrade: false } });
-  await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 6 } }, 409);
+  await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 6, targetId: ids[3] } });
+  await game.action(game.judge, 'resolve_skill', { requestId: game.room.current.skills.at(-1).id, approved: true });
+  await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 7 } }, 409);
   await rankAll(game, ids);
   await game.action(game.judge, 'confirm_settlement');
   const historical = game.room.rounds[1].skills.find((skill) => skill.id === requestId);
-  assert.equal(historical.judgeUpdates.length, 2);
+  assert.equal(historical.judgeUpdates.filter(update => update.kind === 'request_revision').length, 3);
   assert.deepEqual(historical.targetIds, [ids[4]]);
   assert.equal(historical.replies.at(-1).attachments[0].id, proofB.id);
 });

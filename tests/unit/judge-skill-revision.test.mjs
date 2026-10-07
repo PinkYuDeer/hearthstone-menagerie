@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 
-function fixture(picks = [5, 6, 4, 8, 9, 10, 15, 16]) {
+function fixture(picks = [16, 6, 4, 8, 9, 10, 2, 1]) {
   const engine = new TournamentEngine({});
   const judge = engine.createSession({ name: '修订裁判', role: 'judge' });
   const players = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `修订选手${index + 1}`, role: 'player' }));
@@ -19,7 +19,7 @@ function fixture(picks = [5, 6, 4, 8, 9, 10, 15, 16]) {
   const request = (actor, payload, type = 'request_skill') => {
     const before = new Set(room().current.skills.map(skill => skill.id));
     act(actor, type, { payload });
-    return room().current.skills.find(skill => !before.has(skill.id));
+    return room().current.skills.find(skill => !before.has(skill.id) && (!skill.automatic || skill.automaticReason === 'score_only'));
   };
   const skill = id => room().current.skills.find(item => item.id === id);
   return { engine, roomId, judge, players, ids, room, act, request, skill };
@@ -85,10 +85,28 @@ test('修改鹦鹉复制的动物会撤回依赖的已确认技能，避免保�
 });
 
 test('裁判修订仍执行熊免疫校验', () => {
-  const g = fixture([5, 11, 4, 8, 9, 10, 15, 16]);
+  const g = fixture([16, 11, 4, 8, 9, 10, 2, 1]);
   const request = g.request(g.players[0], { targetId: g.ids[2] });
   g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
   const before = structuredClone(g.engine.serialize());
   assert.throws(() => g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[1] } }), error => error.status === 409);
   assert.deepEqual(g.engine.serialize(), before);
+});
+
+test('蝮蛇更正单组 hits 同步旧别名，非法结构返回校验错误且不修改房间', () => {
+  const g = fixture([13, 6, 4, 8, 9, 10, 2, 1]);
+  const request = g.request(g.players[0], { gameRound: 7, targetRank: 2 });
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.room().phase = 'playing';
+  g.act(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: g.ids[1] } });
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { hits: [{ gameRound: 8, targetRank: 3, targetId: g.ids[2] }] } });
+  assert.deepEqual(g.skill(request.id).payload.hits, [{ gameRound: 8, targetRank: 3, targetId: g.ids[2] }]);
+  assert.equal(g.skill(request.id).payload.targetId, g.ids[2]);
+  assert.equal(g.skill(request.id).payload.gameRound, 8);
+  assert.equal(g.skill(request.id).payload.targetRank, 3);
+  for (const hits of [[null], [undefined], [], {}]) {
+    const before = structuredClone(g.engine.serialize());
+    assert.throws(() => g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { hits } }), error => error.status === 400);
+    assert.deepEqual(g.engine.serialize(), before);
+  }
 });

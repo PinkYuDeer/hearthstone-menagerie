@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSkillRequest, applySkill, assertSkillPhase, calcSettlement, skillNotices, revisePendingSkill, confirmViperTarget, bindGodDeclarations, requiredEliminationTimingIds, pendingViperTargets } from '../../lib/skills.mjs';
+import { validateSkillRequest, applySkill, activatePassiveSkills, assertSkillPhase, calcSettlement, skillNotices, revisePendingSkill, confirmViperTarget, bindGodDeclarations, requiredEliminationTimingIds, pendingViperTargets } from '../../lib/skills.mjs';
 
 function state(roleId, roundNumber = 1) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
@@ -25,7 +25,7 @@ const data = {
   3: { targetId: 'p8' }, 4: { targetId: 'p2' }, 5: { targetId: 'p2' },
   6: { targetId: 'p2' }, 7: { targetId: 'p1', mode: 'copy' },
   8: { gameRound: 8, effectiveRound: 9, targetId: 'p2' },
-  9: { gameRound: 8, effectiveRound: 9, targetId: 'p2' }, 10: { targetId: 'p2' },
+  9: { gameRound: 8, effectiveRound: 9, targetId: 'p2' }, 10: { gameRound: 8, effectiveRound: 9, targetId: 'p2' },
   11: {}, 12: { targetId: 'p2' }, 13: { gameRound: 9, targetRank: 2 },
   14: { winnerId: 'p1', lastId: 'p8' }, 15: { targetId: 'p2' },
   16: { targetId: 'p2' }, 17: { targetIds: ['p2', 'p3', 'p5'] }, 18: { targetId: 'p2' },
@@ -35,7 +35,7 @@ const data = {
 
 for (let roleId = 1; roleId <= 23; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
   const room = state(roleId, [5, 15].includes(roleId) ? 2 : 1);
-  if ([1, 2, 8, 9].includes(roleId)) room.phase = 'playing';
+  if ([1, 2, 8, 9, 10].includes(roleId)) room.phase = 'playing';
   if (roleId === 6) room.phase = 'postgame';
   const request = godRequest(room, data[roleId]);
   if (roleId === 9) request.payload.canUpgrade = true;
@@ -45,6 +45,9 @@ for (let roleId = 1; roleId <= 23; roleId++) test(`上帝借用第 ${roleId} 个
   if ([8, 9].includes(roleId)) {
     godRequest(room, data[roleId]);
     assert.throws(() => godRequest(room, data[roleId]), /只能.*两次/);
+  } else if (roleId === 10) {
+    godRequest(room, data[roleId]); godRequest(room, data[roleId]);
+    assert.throws(() => godRequest(room, data[roleId]), /只能.*三次/);
   } else assert.throws(() => godRequest(room, data[roleId]), /只能.*一次/);
   if (roleId === 7) {
     room.phase = 'playing';
@@ -148,7 +151,7 @@ test('共生身份保护与跨局上帝目标限制不会被换共生者绕过',
   assert.throws(() => validateSkillRequest(room, { ...request, ownerId: 'forged' }), /本局上帝/);
 });
 
-for (const roleId of [3, 4, 5, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) test(`首局 ${roleId}：赛前未绑定声明与裁判确认，绑定后采用真实共生者`, () => {
+for (const roleId of [3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) test(`首局 ${roleId}：赛前未绑定声明与裁判确认，绑定后采用真实共生者`, () => {
   const room = state(roleId);
   Object.assign(room.current.god, { boundPlayerId: null, boundAtGameRound: null });
   const request = godRequest(room, data[roleId]);
@@ -171,6 +174,21 @@ for (const roleId of [3, 4, 5, 7, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21
   const expectedHostScore = ({ 3: -4, 4: 2, 14: 3, 17: 2, 18: 1, 19: 1 })[roleId] ?? 0;
   assert.equal(scores(room).get('p4').skillScore, expectedHostScore);
   assert.throws(() => godRequest(room, data[roleId]), /只能.*一次/);
+});
+
+test('首局狐狸无需赛前声明：局中可申报三次，绑定后从下一回合通知真实对手', () => {
+  const room = state(10);
+  Object.assign(room.current.god, { boundPlayerId: null, boundAtGameRound: null });
+  assert.throws(() => godRequest(room, data[10]), /只能在局中阶段/);
+  room.phase = 'playing';
+  Object.assign(room.current.god, { boundPlayerId: 'p4', boundAtGameRound: 8 });
+  for (let index = 0; index < 3; index++) {
+    const request = approve(room, godRequest(room, { gameRound: 8 + index, effectiveRound: 9 + index, targetId: 'p2' }));
+    assert.equal(request.playerId, 'p4');
+    assert.equal(request.effectStartRound, 9);
+    assert.deepEqual(request.targetIds, ['p2']);
+  }
+  assert.throws(() => godRequest(room, data[10]), /只能.*三次/);
 });
 
 test('晚绑定的鼠鼠和鸳鸯目标冲突保留声明并失效，绑定与结算没有死锁', () => {
@@ -246,6 +264,7 @@ test('共生巨型不改写第8回合的场内通知、反甲阈值和狩猎加�
 test('第二局开始的所有持续能力使用第1回合事实，开局技能正常执行', () => {
   for (const roleId of [5, 10, 11, 21, 15, 16, 17, 18, 20]) {
     const room = state(roleId, 2);
+    if (roleId === 10) room.phase = 'playing';
     const request = approve(room, godRequest(room, data[roleId]));
     assert.equal(request.effectStartRound, 1);
     assert.equal(request.effectStatus, 'active');
@@ -253,7 +272,8 @@ test('第二局开始的所有持续能力使用第1回合事实，开局技能�
     if (roleId === 21) assert.equal(scores(room).get('p2').skillScore, -1);
     if (roleId === 17) assert.equal(scores(room).get('p4').skillScore, 2);
     if (roleId === 18) { assert.equal(scores(room).get('p4').skillScore, 1); assert.equal(skillNotices(room).length, 0); }
-    if ([5, 15].includes(roleId)) assert.equal(skillNotices(room).find(notice => notice.requestId === request.id).ineffective, false);
+    if (roleId === 5) assert.equal(skillNotices(room).length, 0, 'turtle is an automatic scoring passive without execution notices');
+    if (roleId === 15) assert.equal(skillNotices(room).find(notice => notice.requestId === request.id).ineffective, false);
   }
 });
 
@@ -264,6 +284,28 @@ function ordinarySkill(room, playerId, roleId, payload = {}) {
   room.current.skills.push(skill);
   return skill;
 }
+
+test('首局上帝自动借用玄甲从第9回合起减半奖励、免疫扣分，并保留前8回合原分数', () => {
+  for (const gameRound of [8, 9]) {
+    const room = state(5);
+    activatePassiveSkills(room, { enteringGame: true });
+    const turtle = room.current.skills.find(request => request.actorType === 'god');
+    assert.equal(turtle.automatic, true);
+    assert.deepEqual(turtle.payload, {});
+    assert.equal(turtle.effectStatus, 'active');
+    const wolf = ordinarySkill(room, 'p4', 17, { targetIds: ['p2', 'p5', 'p6'] });
+    const armor = ordinarySkill(room, 'p3', 21);
+    room.current.combatEvents.push(
+      { id: 'hunt', killerId: 'p4', victimId: 'p2', gameRound, lethal: true },
+      { id: 'armor', killerId: 'p4', victimId: 'p3', gameRound, damage: 12, lethal: false },
+    );
+    const result = scores(room).get('p4');
+    assert.equal(result.trace.find(entry => entry.requestId === wolf.id).delta, gameRound === 8 ? 2 : 1);
+    assert.equal(result.trace.find(entry => entry.requestId === armor.id).delta, gameRound === 8 ? -1 : 0);
+    assert.deepEqual(requiredEliminationTimingIds(room), ['p2']);
+    assert.equal(skillNotices(room).some(notice => notice.requestId === turtle.id), false);
+  }
+});
 
 test('首局庇护不能将未知淘汰时点当作第100回合，早期庇护与晚期巨型分别判定', () => {
   for (const gameRound of [8, 9]) {

@@ -5,7 +5,7 @@ import { pregamePreparation } from '../../lib/pregame.mjs';
 import { runtimeSkillEffect } from '../../lib/skills.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 
-function fixture(roleId = 5, { first = false } = {}) {
+function fixture(roleId = 16, { first = false } = {}) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, attachmentResolver: (_room, _actor, _request, ids) => ids.map(id => ({ id, url: `/test/${id}`, mimeType: 'image/png' })) });
   const judge = engine.createSession({ name: '反弹执行裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `反弹执行选手${index + 1}`, role: 'player' }));
@@ -39,29 +39,42 @@ function fixture(roleId = 5, { first = false } = {}) {
   return { engine, roomId, judge, actors, ids, act, reject, request, skill, reflect, parrotReflect, start, view, get room() { return room(); } };
 }
 
-for (const roleId of [5, 15]) test(`reflected pregame ability ${roleId} notifies its actual source and waits for that source's acknowledgement`, () => {
+for (const roleId of [16]) test(`reflected pregame ability ${roleId} notifies its actual source and waits for that source's acknowledgement`, () => {
   const g = fixture(roleId); g.reflect();
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
   const request = g.skill(id);
   assert.deepEqual(request.targetIds, [g.ids[5]], 'the declaration still preserves the original choice');
-  assert.deepEqual(request.collaboration.playerIds, roleId === 5 ? [g.ids[0], g.ids[5]] : [g.ids[0]]);
-  if (roleId === 5) assert.match(request.collaboration.prompt, new RegExp(g.actors[5].name));
+  assert.deepEqual(request.collaboration.playerIds, [g.ids[0]]);
   g.reject(g.actors[6], 'acknowledge_skill_collaboration', { requestId: id }, 403);
   g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
   g.act(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id });
-  if (roleId === 5) {
-    g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
-    g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
-  } else g.reject(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  g.reject(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id }, 403);
   g.start();
   assert.equal(request.executionConfirmed, undefined);
   g.act(g.judge, 'complete_skill_collaboration', { requestId: id });
   assert.equal(g.skill(id).executionConfirmed, true);
 });
 
+test('pangolin automatically declares its opening rule and notifies every affected player after judge receipt', () => {
+  const g = fixture(15); g.reflect();
+  const request = g.room.current.skills.find(item => item.roleId === 15 && item.playerId === g.ids[0]);
+  assert.equal(request.automaticReason, 'entry_execution');
+  assert.equal(request.status, 'pending');
+  g.reject(g.actors[0], 'request_skill', { payload: {} });
+  g.act(g.judge, 'acknowledge_skill', { requestId: request.id });
+  const recipients = g.ids.filter(id => ![g.ids[0], g.ids[3]].includes(id));
+  assert.deepEqual(g.skill(request.id).collaboration.playerIds, recipients);
+  g.reject(g.actors[0], 'acknowledge_skill_collaboration', { requestId: request.id }, 403);
+  g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
+  for (const playerId of recipients) g.act(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: request.id });
+  g.start();
+  g.act(g.judge, 'complete_skill_collaboration', { requestId: request.id });
+  assert.equal(g.skill(request.id).executionConfirmed, true);
+});
+
 test('a newly confirmed reflection archives old acknowledgement and evidence and changes the notified player', () => {
-  const g = fixture(15);
+  const g = fixture(16);
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
   g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
@@ -85,7 +98,7 @@ test('a newly confirmed reflection archives old acknowledgement and evidence and
 });
 
 test('two reflections restore the original target but never reuse its evidence or earlier acknowledgement', () => {
-  const g = fixture(15);
+  const g = fixture(16);
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
   g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
@@ -103,7 +116,7 @@ test('two reflections restore the original target but never reuse its evidence o
 });
 
 test('withdrawing a reflection before start restores the original target and requires fresh acknowledgement', () => {
-  const g = fixture(5), reflectionId = g.reflect();
+  const g = fixture(16), reflectionId = g.reflect();
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
   g.act(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id });
@@ -116,10 +129,9 @@ test('withdrawing a reflection before start restores the original target and req
 });
 
 test('fox reflection sends the in-game knowledge prompt to the caster and names the original opponent', () => {
-  const g = fixture(10); g.reflect();
-  const id = g.request(g.actors[0], { targetId: g.ids[5] });
+  const g = fixture(10); g.reflect(); g.start();
+  const id = g.request(g.actors[0], { targetId: g.ids[5], gameRound: 8, effectiveRound: 9 });
   g.act(g.judge, 'resolve_skill', { requestId: id, approved: true });
-  g.start();
   assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[0]]);
   assert.match(g.skill(id).collaboration.prompt, new RegExp(g.actors[5].name));
   g.reject(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id }, 403);
@@ -145,9 +157,9 @@ test('first-game God reflection retargets a continuous fox restriction from roun
   g.room.current.picks[g.ids[1]] = 2;
   g.room.current.god.borrowedRoleId = 12;
   g.request(g.judge, { targetId: g.ids[5] }, 'request_god_skill');
-  const id = g.request(g.actors[0], { targetId: g.ids[5] });
-  g.act(g.judge, 'resolve_skill', { requestId: id, approved: true });
   g.start();
+  const id = g.request(g.actors[0], { targetId: g.ids[5], gameRound: 8, effectiveRound: 9 });
+  g.act(g.judge, 'resolve_skill', { requestId: id, approved: true });
   assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[5]]);
   g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
   g.act(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
@@ -282,9 +294,9 @@ test('ordinary lion completion still leaves rank registration to the judge', () 
 });
 
 test('returning an execution to a giant-protected God subject creates no impossible execution task', () => {
-  const g = fixture(5);
+  const g = fixture(16);
   g.room.current.picks[g.ids[0]] = 11;
-  g.room.current.god.borrowedRoleId = 15;
+  g.room.current.god.borrowedRoleId = 16;
   g.room.current.god.boundPlayerId = g.ids[0];
   g.reflect();
   const id = g.request(g.judge, { targetId: g.ids[5] }, 'request_god_skill');
@@ -300,19 +312,20 @@ test('first-game God reflection cannot redirect an opening-turn pangolin instruc
   g.room.current.picks[g.ids[1]] = 2;
   g.room.current.god.borrowedRoleId = 12;
   g.request(g.judge, { targetId: g.ids[5] }, 'request_god_skill');
-  const id = g.request(g.actors[0], { targetId: g.ids[5] });
+  const id = g.room.current.skills.find(item => item.roleId === 15 && item.playerId === g.ids[0]).id;
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
-  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[5]]);
+  const recipients = g.ids.filter(playerId => ![g.ids[0], g.ids[3]].includes(playerId));
+  assert.deepEqual(g.skill(id).collaboration.playerIds, recipients);
   assert.equal(runtimeSkillEffect(g.room, g.skill(id)).reflectionCount, 0);
-  g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  for (const playerId of recipients) g.act(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
   g.start();
   g.act(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
-  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[5]]);
+  assert.deepEqual(g.skill(id).collaboration.playerIds, recipients);
   assert.equal(runtimeSkillEffect(g.room, g.skill(id)).reflectionCount, 0);
 });
 
 test('runtime target is visible to its caster and judge, while reflection donors stay private until settlement', () => {
-  const g = fixture(15); g.reflect();
+  const g = fixture(16); g.reflect();
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
   const own = g.view(g.actors[0]).current.skills.find(skill => skill.id === id);
@@ -328,30 +341,19 @@ test('runtime target is visible to its caster and judge, while reflection donors
   assert.equal(formerTarget.runtimeEffect, undefined);
 });
 
-test('a reflected turtle requires selector and commander acknowledgements but only the selector screenshot', () => {
+test('turtle is an automatic scoring passive and never creates selector, commander or screenshot tasks', () => {
   const g = fixture(5); g.reflect();
-  const id = g.request(g.actors[0], { targetId: g.ids[5] });
-  g.act(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
-  const request = g.skill(id);
-  assert.deepEqual(request.collaboration.playerIds, [g.ids[0], g.ids[5]]);
-  assert.deepEqual(request.collaboration.evidencePlayerIds, [g.ids[0]]);
-  assert.deepEqual(request.requiredEvidenceFromIds, [g.ids[0]]);
-  assert.match(request.collaboration.prompt, new RegExp(`${g.actors[5].name} 指挥 ${g.actors[0].name} 选择英雄`));
-  assert.match(request.collaboration.prompt, /指挥者无需上传/);
-  const commander = g.view(g.actors[5]).current.skills.find(skill => skill.id === id);
-  assert.equal(commander.collaboration.requireEvidence, false);
-  assert.equal(commander.evidenceRequired, false);
-  assert.deepEqual(commander.requiredEvidenceFromIds, []);
-  g.reject(g.actors[5], 'reply_skill', { requestId: id, attachments: ['commander-proof'] }, 403);
-  g.act(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id });
-  g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
-  g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
   g.start();
-  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
-  g.act(g.actors[0], 'reply_skill', { requestId: id, attachments: ['actual-selector-proof'] });
-  g.act(g.judge, 'complete_skill_collaboration', { requestId: id });
-  assert.equal(g.skill(id).executionConfirmed, true);
-  assert.deepEqual(g.skill(id).collaboration.completedPlayerIds, [g.ids[0], g.ids[5]]);
+  const request = g.room.current.skills.find(item => item.playerId === g.ids[0] && item.roleId === 5);
+  assert.equal(request.status, 'approved');
+  assert.equal(request.automatic, true);
+  assert.deepEqual(request.targetIds, []);
+  assert.equal(request.collaboration, undefined);
+  assert.equal(request.evidenceRequired, false);
+  assert.equal(runtimeSkillEffect(g.room, request).reflectionCount, 0);
+  g.reject(g.judge, 'notify_skill', { requestId: request.id });
+  g.reject(g.actors[0], 'request_skill', { payload: {} });
+  g.reject(g.actors[5], 'reply_skill', { requestId: request.id, attachments: ['unnecessary-proof'] }, 403);
 });
 
 /** Exercise the public action contract through a real first game and second
@@ -372,7 +374,9 @@ function normalSecondGame(roleId = 5, { banSkunk = false } = {}) {
   };
   const start = () => act(judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(room()).waitingIds });
   const settle = () => {
-    ids.forEach((playerId, index) => act(judge, 'rank', { playerId, rank: index + 1 }));
+    const rankings = [...room().current.rankings];
+    for (const playerId of ids.filter(id => !rankings.includes(id))) rankings[rankings.indexOf(null)] = playerId;
+    rankings.forEach((playerId, index) => act(judge, 'rank', { playerId, rank: index + 1 }));
     act(judge, 'finish_game');
     if (room().phase === 'postgame') act(judge, 'prepare_settlement');
   };
@@ -384,7 +388,7 @@ function normalSecondGame(roleId = 5, { banSkunk = false } = {}) {
   act(judge, 'bind_god', { gameRound: 8, playerId: ids[7] });
   settle(); act(judge, 'confirm_settlement');
   assert.deepEqual(room().current.banOrder, [ids[7], ids[6], ids[5]]);
-  act(actors[7], 'stage_draft', { roleId: banSkunk ? 21 : 12, roles: [banSkunk ? 12 : 1], confirmed: true });
+  act(actors[7], 'stage_draft', { roleId: banSkunk ? 21 : 12, roles: [banSkunk ? 12 : roleId === 1 ? 5 : 1], confirmed: true });
   act(actors[6], 'stage_draft', { roleId: 7, roles: [2, 3], confirmed: true });
   act(actors[5], 'stage_draft', { roleId, roles: [4, 6, 8], confirmed: true });
   [10, 11, 13, 14, banSkunk ? 19 : 21].forEach((roleId, index) => act(actors[index], 'pick', { roleId }));
@@ -409,7 +413,7 @@ test('judge can retarget an already approved skunk reflection declaration', () =
   assert.equal(g.skill(requestId).judgeUpdates.at(-1).kind, 'request_revision');
 });
 
-for (const roleId of [5, 16]) test(`normal draft permits native skunk, parrot and God coatings to redirect ability ${roleId} and settle three layers`, () => {
+for (const roleId of [1, 16]) test(`normal draft permits native skunk, parrot and God coatings to redirect ability ${roleId} and settle three layers`, () => {
   const g = normalSecondGame(roleId);
   g.reject(g.judge, 'choose_god_role', { roleId: 7 });
   g.reject(g.judge, 'choose_god_role', { roleId });
@@ -420,26 +424,22 @@ for (const roleId of [5, 16]) test(`normal draft permits native skunk, parrot an
   const parrotId = g.request(g.actors[6], { mode: 'use', targetId: g.ids[0] });
   const godId = g.request(g.judge, { targetId: g.ids[0] }, 'request_god_skill');
   for (const id of [nativeId, parrotId, godId]) assert.equal(g.skill(id).status, 'approved');
-  const id = g.request(g.actors[5], { targetId: g.ids[0] });
+  if (roleId === 1) g.start();
+  const id = g.request(g.actors[5], { targetId: g.ids[0], ...(roleId === 1 ? { gameRound: 10 } : {}) });
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
   const runtime = runtimeSkillEffect(g.room, g.skill(id));
   assert.deepEqual(runtime.reflectionRequestIds, [nativeId, parrotId, godId]);
   assert.deepEqual(runtime.targetIds, [g.ids[5]]);
-  assert.deepEqual(g.skill(id).collaboration.playerIds, roleId === 5 ? [g.ids[5], g.ids[0]] : [g.ids[5]]);
+  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[5]]);
   assert.deepEqual(g.skill(id).collaboration.evidencePlayerIds, [g.ids[5]]);
-  if (roleId === 5) {
-    assert.equal(runtime.commandingPlayerId, g.ids[0]);
-    assert.match(g.skill(id).collaboration.prompt, new RegExp(`${g.actors[0].name} 指挥 ${g.actors[5].name}`));
+  if (roleId === 1) {
+    assert.match(g.skill(id).collaboration.prompt, /停止游戏操作/);
   } else {
     assert.match(g.skill(id).collaboration.prompt, /两次黑暗之赐/);
     g.reject(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id }, 403);
   }
   g.act(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
-  if (roleId === 5) {
-    g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
-    g.act(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id });
-  }
-  g.start();
+  if (roleId === 16) g.start();
   g.act(g.judge, 'complete_skill_collaboration', { requestId: id });
   g.settle();
   assert.equal(g.room.phase, 'settlement');

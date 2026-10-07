@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { createServer } from '../../server.mjs';
+import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const JPEG = Buffer.from([255, 216, 255, 224, 0, 4, 255, 217]);
@@ -24,7 +25,7 @@ async function harness(t, { autoConfirmScoreSkills = true } = {}) {
   let server;
   let base;
   async function start() {
-    server = await createServer({ dataFile, persistenceMode: 'legacy', engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills } });
+    server = await createServer({ dataFile, persistenceMode: 'legacy', engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, executionWorkflowVersion: 1, autoConfirmScoreSkills } });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;
@@ -71,7 +72,7 @@ async function fixture(h, title = '截图测试') {
   await action(judge, 'draw');
   await action(judge, 'advance');
   assert.equal(room.phase, 'pregame');
-  const fox = room.players.find((player) => room.current.picks[player.id] === 10);
+  const fox = room.players.find((player) => room.current.picks[player.id] === 16);
   const target = room.players.find((player) => room.current.picks[player.id] === 12);
   const actorFor = (player) => actors.find((actor) => actor.name === player.name);
   await action(actorFor(fox), 'request_skill', { payload: { targetId: target.id } });
@@ -105,17 +106,17 @@ test('screenshots are authorized, safely served, attached to replies and availab
   await game.action(game.judge, 'require_skill_evidence', { requestId: game.requestId, required: true });
   await game.action(game.judge, 'resolve_skill', { requestId: game.requestId, approved: true }, 409);
   await game.action(actor, 'reply_skill', { requestId: game.requestId, note: '当前阵容已提交', attachments: [attachment.id] });
-  assert.deepEqual(game.room.current.skills[0].replies[0].attachments, [forViewer(attachment, game.judge)]);
+  assert.deepEqual(game.room.current.skills.find(item => item.id === game.requestId).replies[0].attachments, [forViewer(attachment, game.judge)]);
   await h.restart();
   const restored = await h.api(`/api/rooms/${game.room.id}`, { token: game.judge.token });
-  assert.deepEqual(restored.room.current.skills[0].replies[0].attachments, [forViewer(attachment, game.judge)]);
+  assert.deepEqual(restored.room.current.skills.find(item => item.id === game.requestId).replies[0].attachments, [forViewer(attachment, game.judge)]);
   const restoredImage = await fetch(`${h.base}${attachment.url}`);
   assert.equal(restoredImage.status, 200);
   assert.deepEqual(Buffer.from(await restoredImage.arrayBuffer()), PNG);
   // Same screenshot can be referenced again after the metadata cache is rebuilt.
   await game.action(actor, 'reply_skill', { requestId: game.requestId, note: '重启后核对', attachments: [attachment.id] });
   await game.action(game.judge, 'resolve_skill', { requestId: game.requestId, approved: true });
-  assert.equal(game.room.current.skills[0].status, 'approved');
+  assert.equal(game.room.current.skills.find(item => item.id === game.requestId).status, 'approved');
   const saved = JSON.parse(await readFile(join(h.directory, 'attachments', 'metadata.json'), 'utf8'));
   assert.equal(saved.attachments[attachment.id].roomId, game.room.id);
   assert.deepEqual(await readdir(join(h.directory, 'attachments', game.room.id)), [`${attachment.id}.png`]);
@@ -214,8 +215,9 @@ test('spider lethal scoring never sends forced-elimination notices or grants unr
   // draft spider normally in an added round; never seed or mutate server state.
   await game.action(game.judge, 'require_skill_evidence', { requestId: game.requestId, required: false });
   await game.action(game.judge, 'resolve_skill', { requestId: game.requestId, approved: true });
+  await prepareEntryNoticesAsync(game);
   await game.action(game.judge, 'start_game');
-  await game.action(game.actorFor(game.target), 'acknowledge_skill_collaboration', { requestId: game.requestId });
+  await completeEntryNoticesAsync(game);
   for (const [index, player] of game.room.players.entries()) await game.action(game.judge, 'rank', { rank: index + 1, playerId: player.id });
   await game.action(game.judge, 'finish_game');
   await game.action(game.judge, 'prepare_settlement');

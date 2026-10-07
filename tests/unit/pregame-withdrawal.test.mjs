@@ -5,7 +5,7 @@ import { pregamePreparation } from '../../lib/pregame.mjs';
 import { roleForSkill } from '../../lib/skills.mjs';
 import { projectRoom, roomViewer, canCollaborate } from '../../lib/visibility.mjs';
 
-function fixture(roleId = 15, options = {}) {
+function fixture(roleId = 16, options = {}) {
   const engine = new TournamentEngine({}, options);
   const god = engine.createSession({ name: '撤回测试上帝', role: 'judge' });
   const helper = engine.createSession({ name: '撤回测试辅助裁判', role: 'judge' });
@@ -131,7 +131,7 @@ test('a declaration cannot be withdrawn after final game entry or during later p
 
 test('withdrawing a parrot copy also cancels its copied pregame use while keeping unrelated declarations', () => {
   const g = fixture(7);
-  g.room.current.picks[g.ids[1]] = 15;
+  g.room.current.picks[g.ids[1]] = 16;
   const nativeId = g.request(g.actors[1], { targetId: g.ids[5] });
   g.action(g.god, 'acknowledge_skill', { requestId: nativeId });
   const copyId = g.request(g.actors[0], { mode: 'copy', targetId: g.ids[1] });
@@ -150,7 +150,7 @@ test('withdrawing a parrot copy also cancels its copied pregame use while keepin
   assert.equal(pregamePreparation(g.room).participants.find(item => item.id === g.ids[0]).status, 'waiting');
   const newCopy = g.request(g.actors[0], { mode: 'copy', targetId: g.ids[2] });
   assert.equal(g.skill(newCopy).status, 'approved', 'the new passive copy is automatically accepted');
-  assert.equal(roleForSkill(g.room, g.skill(useId)), 15, 'the canceled use retains its original copied ability in audit');
+  assert.equal(roleForSkill(g.room, g.skill(useId)), 16, 'the canceled use retains its original copied ability in audit');
   const restarted = new TournamentEngine(g.engine.serialize());
   assert.equal(restarted.getRoom(g.id).current.skills.find(item => item.id === useId).status, 'rejected');
 });

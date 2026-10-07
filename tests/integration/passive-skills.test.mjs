@@ -423,7 +423,9 @@ test('HTTP UUID white-wolf three-target declarations and automatic bear survive 
   }
   for (const [index, actor] of actors.entries()) await action(actor, 'join', { seat: index + 1 });
   await action(judge, 'begin_ban');
-  for (const [index, actor] of actors.entries()) await action(actor, 'ban', { roles: [index + 1] });
+  // Keep this HTTP fixture focused on hunting and automatic bear activation;
+  // the separate entry-notice suite exercises pangolin's preparation gate.
+  for (const [index, actor] of actors.entries()) await action(actor, 'ban', { roles: [[1, 2, 3, 4, 5, 6, 7, 15][index]] });
   await action(judge, 'advance');
   await action(judge, 'advance');
   const wolf = room.players.find(player => room.current.picks[player.id] === 17);

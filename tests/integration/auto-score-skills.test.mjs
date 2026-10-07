@@ -8,13 +8,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
+import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
 function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: !legacy });
   const judge = engine.createSession({ name: '自动结算裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `自动选手${index + 1}`, role: 'player' }));
   let room = engine.createRoom(judge.token, { title: '自动结算确认', plannedRounds: 1 });
-  const action = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, { type, ...payload, revision: room.revision }));
+  const rawAction = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, { type, ...payload, revision: room.revision }));
+  const entryGame = { judge, actors, action: rawAction, get room() { return room; } };
+  const action = (actor, type, payload = {}) => {
+    if (type === 'start_game') prepareEntryNotices(entryGame);
+    const value = rawAction(actor, type, payload);
+    if (type === 'start_game') completeEntryNotices(entryGame);
+    return value;
+  };
   const reject = (actor, type, payload, status) => {
     const before = engine.serialize();
     assert.throws(() => action(actor, type, payload), error => error.status === status);
@@ -71,10 +79,10 @@ for (const role of [3, 4, 6, 12, 13, 14, 19]) test(`native scoring animal ${role
 for (const role of [1, 5, 8, 9, 10, 15, 16, 17, 18]) test(`execution or additional-record animal ${role} keeps judge confirmation`, () => {
   const roles = [role, ...[14, 10, 17, 9, 8, 11, 20, 13, 15].filter(id => id !== role).slice(0, 7)];
   const g = game(roles);
-  if ([1, 8, 9].includes(role)) g.action(g.judge, 'start_game');
+  if ([1, 8, 9, 10].includes(role)) g.action(g.judge, 'start_game');
   const payload = role === 1 ? { targetId: g.ids[1], gameRound: 10 } : [8, 9].includes(role) ? { targetId: g.ids[1], effectiveRound: 3 } : [5, 10, 15, 16].includes(role) ? { targetId: g.ids[1] } : payloadFor(role, g.ids);
-  const request = g.request(0, { ...payload, automatic: true, automaticReason: 'score_only' });
-  assert.equal(request.status, 'pending'); assert.equal(request.automatic, undefined); assert.equal(request.automaticReason, undefined);
+  const request = role === 15 ? g.room.current.skills.find(item => item.playerId === g.ids[0] && item.automaticReason === 'entry_execution') : g.request(0, { ...payload, automatic: true, automaticReason: 'score_only' });
+  assert.equal(request.status, 'pending'); assert.equal(request.automatic, role === 15 ? true : undefined); assert.equal(request.automaticReason, role === 15 ? 'entry_execution' : undefined);
   if ([17, 18].includes(role)) g.reject(g.judge, 'notify_skill', { requestId: request.id }, 409);
   g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true, ...(role === 9 ? { payload: { canUpgrade: true } } : {}) });
   assert.equal(g.room.current.skills.find(item => item.id === request.id).status, 'approved');

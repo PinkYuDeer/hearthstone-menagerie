@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validateSkillRequest, applySkill, calcSettlement, skillNotices,
-  assertSkillPhase, confirmViperTarget, finalizePandaAdjudication, revisePendingSkill,
+  assertSkillPhase, confirmViperTarget, finalizePandaAdjudication, revisePendingSkill, runtimeSkillEffect, activatePassiveSkills,
 } from '../../lib/skills.mjs';
 
 function room(picks = {}, phase = 'pregame') {
@@ -61,24 +61,25 @@ test('v2 skunk requires one qualifying hit despite a stale cumulative setting or
   assert.equal(scores(state).p2.skillScore, 0, 'six plus four in different rounds never reaches the single-hit threshold');
 });
 
-test('rabbit announces before learning the next opponent and judge approval requires the actual opponent and gold condition', () => {
+test('rabbit announces a global next-round rule while saved directed declarations retain their gold-condition adjudication', () => {
   const state = room({ p1: 9 }, 'playing');
   assert.throws(() => request(state, 'p1', { targetId: 'p1', effectiveRound: 8 }), /另一名/);
-  assert.throws(() => request(state, 'p1', { effectiveRound: 8, canUpgrade: true }), /必须由裁判确认/);
+  assert.throws(() => request(state, 'p1', { targetId: 'p4', effectiveRound: 8, canUpgrade: true }), /必须由裁判确认/);
   const skill = request(state, 'p1', { effectiveRound: 8 });
   assert.deepEqual(skill.targetIds, []);
   assert.equal(skill.payload.gameRound, 7);
-  assert.match(skill.summary, /待裁判确认实际对手/);
-  request(state, 'p1', { effectiveRound: 9 });
+  assert.match(skill.summary, /全场（包含自己）必须升级酒馆/);
+  const legacySkill = request(state, 'p1', { targetId: 'p4', effectiveRound: 9 });
   assert.throws(() => request(state, 'p1', { effectiveRound: 10 }), /每局只能发动两次/);
   skill.status = 'approved';
-  assert.throws(() => applySkill(state, skill), /目标选手不存在/);
-  skill.payload.targetId = 'p4';
-  assert.throws(() => applySkill(state, skill), /上本金币条件/);
-  skill.payload.canUpgrade = false;
   applySkill(state, skill);
-  assert.deepEqual(skill.targetIds, ['p4']);
-  const notice = skillNotices(state).find(item => item.requestId === skill.id);
+  assert.deepEqual(runtimeSkillEffect(state, skill).targetIds, state.players.map(player => player.id));
+  legacySkill.status = 'approved';
+  assert.throws(() => applySkill(state, legacySkill), /升级酒馆所需金币/);
+  legacySkill.payload.canUpgrade = false;
+  applySkill(state, legacySkill);
+  assert.deepEqual(legacySkill.targetIds, ['p4']);
+  const notice = skillNotices(state).find(item => item.requestId === legacySkill.id);
   assert.equal(notice.ineffective, true);
   assert.equal(notice.consumed, true);
   assert.match(notice.summary, /失效并消耗/);
@@ -185,16 +186,25 @@ test('parrot inherits panda adjudication and mouse consecutive-target history ra
 test('all field-effect roles emit their specific judge instruction while preserving points, including bear immunity', () => {
   const cases = [
     [1, 'playing', { targetId: 'p8', gameRound: 10, currentLastId: 'p8' }, /执行淘汰/],
-    [5, 'pregame', { targetId: 'p8' }, /选择英雄/],
-    [8, 'playing', { targetId: 'p8', effectiveRound: 10 }, /仅在首个面板/],
-    [10, 'pregame', { targetId: 'p8' }, /最多上 6 个怪/],
-    [15, 'pregame', { targetId: 'p8' }, /第 1、2 回合/],
+    [5, 'pregame', {}, /额外加分减半/],
+    [8, 'playing', { effectiveRound: 10 }, /全场.*禁止升级酒馆/],
+    [9, 'playing', { effectiveRound: 10 }, /全场.*必须升级酒馆/],
+    [10, 'playing', { targetId: 'p8', effectiveRound: 10 }, /最多上 6 个随从/],
+    [15, 'pregame', {}, /第 1、2 回合/],
     [16, 'pregame', { targetId: 'p8' }, /两次黑暗之赐/],
   ];
   for (const [roleId, phase, payload, instruction] of cases) {
     const state = room({ p1: roleId, p8: 2 }, phase);
-    const skill = approve(state, 'p1', payload);
+    if (roleId === 5) activatePassiveSkills(state, { enteringGame: true });
+    const skill = roleId === 5 ? state.current.skills.find(skill => skill.playerId === 'p1') : approve(state, 'p1', payload);
     let notice = skillNotices(state).find(item => item.requestId === skill.id);
+    if (roleId === 5) {
+      assert.equal(notice, undefined, 'automatic turtle scoring needs no field instruction');
+      assert.match(skill.summary, instruction);
+      assert.deepEqual(skill.targetIds, []);
+      assert.ok(Object.values(scores(state)).every(item => item.skillScore === 0));
+      continue;
+    }
     assert.match(notice.summary, instruction, `role ${roleId}`);
     assert.equal(notice.immune, false);
     assert.ok(Object.values(scores(state)).every(item => item.skillScore === 0), `role ${roleId} never fabricates points for in-game effects`);
@@ -202,7 +212,11 @@ test('all field-effect roles emit their specific judge instruction while preserv
     state.current.picks.p8 = 11;
     approve(state, 'p8');
     notice = skillNotices(state).find(item => item.requestId === skill.id);
-    assert.equal(notice.immune, true, `bear blocks role ${roleId}`);
+    if ([8, 9, 15].includes(roleId)) {
+      assert.equal(notice.targetIds.includes('p8'), false, `global role ${roleId} excludes bear`);
+      assert.equal(notice.targetIds.includes('p2'), true, `global role ${roleId} still affects other players`);
+      assert.equal(notice.immune, false);
+    } else assert.equal(notice.immune, true, `bear blocks role ${roleId}`);
     assert.equal(notice.consumed, true);
   }
 });
@@ -213,17 +227,17 @@ test('parrot inherits all twenty other abilities with the same stage, target val
     [2, ['playing', { rank: 4 }]],
     [3, ['pregame', { targetId: 'p2' }]],
     [4, ['pregame', { targetId: 'p2' }]],
-    [5, ['pregame', { targetId: 'p2' }]],
+    [5, ['pregame', {}]],
     [6, ['postgame', { targetId: 'p2' }]],
-    [8, ['playing', { targetId: 'p2', effectiveRound: 9 }]],
+    [8, ['playing', { effectiveRound: 9 }]],
     [9, ['playing', { effectiveRound: 9 }]],
-    [10, ['pregame', { targetId: 'p2' }]],
+    [10, ['playing', { targetId: 'p2', effectiveRound: 9 }]],
     [11, ['pregame', {}]],
     [12, ['pregame', { targetId: 'p2' }]],
     [21, ['pregame', {}]],
     [13, ['pregame', { gameRound: 7, targetRank: 2 }]],
     [14, ['pregame', { winnerId: 'p1', lastId: 'p8' }]],
-    [15, ['pregame', { targetId: 'p2' }]],
+    [15, ['pregame', {}]],
     [16, ['pregame', { targetId: 'p2' }]],
     [17, ['pregame', { targetIds: ['p2', 'p3', 'p5'] }]],
     [18, ['pregame', { targetId: 'p2' }]],
@@ -236,14 +250,14 @@ test('parrot inherits all twenty other abilities with the same stage, target val
     const copied = room({ p1: roleId, p4: 7 });
     approve(copied, 'p4', { mode: 'copy', targetId: 'p1' });
     original.phase = copied.phase = phase;
-    const directUse = request(original, 'p4', payload);
-    const copiedUse = request(copied, 'p4', { ...payload, mode: 'use' });
+    if (roleId === 5) for (const state of [original, copied]) activatePassiveSkills(state, { enteringGame: true });
+    const directUse = roleId === 5 ? original.current.skills.find(skill => skill.playerId === 'p4') : request(original, 'p4', payload);
+    const copiedUse = roleId === 5 ? copied.current.skills.find(skill => skill.playerId === 'p4' && skill.kind === 'use') : request(copied, 'p4', { ...payload, mode: 'use' });
     assert.equal(copiedUse.payload.copiedRoleId, roleId);
     assert.deepEqual(copiedUse.targetIds, directUse.targetIds, `role ${roleId} target selection`);
     for (const [state, skill] of [[original, directUse], [copied, copiedUse]]) {
       skill.status = 'approved';
-      if (roleId === 9) Object.assign(skill.payload, { targetId: 'p2', canUpgrade: true });
-      applySkill(state, skill);
+      if (roleId !== 5) applySkill(state, skill);
       if (roleId === 13) {
         state.phase = 'playing';
         confirmViperTarget(state, skill, { targetId: 'p6' });
@@ -259,6 +273,12 @@ test('parrot inherits all twenty other abilities with the same stage, target val
     if ([8, 9].includes(roleId)) {
       request(copied, 'p4', { ...payload, mode: 'use' });
       assert.throws(() => request(copied, 'p4', { ...payload, mode: 'use' }), /每局只能发动两次/, `role ${roleId} copied twice-only rule`);
+    } else if (roleId === 5) {
+      assert.throws(() => request(copied, 'p4', { ...payload, mode: 'use' }), /自动生效/, 'copied turtle also activates automatically');
+    } else if (roleId === 10) {
+      request(copied, 'p4', { ...payload, mode: 'use' });
+      request(copied, 'p4', { ...payload, mode: 'use' });
+      assert.throws(() => request(copied, 'p4', { ...payload, mode: 'use' }), /每局只能发动三次/, 'copied fox retains three uses');
     } else assert.throws(() => request(copied, 'p4', { ...payload, mode: 'use' }), /每局只能发动一次/, `role ${roleId} copied once-only rule`);
   }
 });

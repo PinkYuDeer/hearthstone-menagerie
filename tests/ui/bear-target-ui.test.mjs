@@ -32,7 +32,7 @@ function fixture({ phase = 'pregame', projection = true } = {}) {
 test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
   for (const phase of ['pregame', 'playing']) {
     const f = fixture({ phase });
-    for (const roleId of [1, 3, 4, 5, 6, 8, 9, 10, 12, 13, 15, 16, 17, 18, 19]) {
+    for (const roleId of [1, 3, 4, 6, 10, 12, 13, 16, 17, 18, 19]) {
       const fields = selects(f.context.skillFields(roleId, {}, true, 'self'));
       assert.equal(fields.length, roleId === 13 && phase === 'pregame' ? 0 : roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
       for (const field of fields) {
@@ -44,15 +44,20 @@ test('every directed animal target picker excludes native and known copied bears
   }
 });
 
+test('global upgrade effects and automatic turtle/pangolin effects do not offer individual targets', () => {
+  const f = fixture();
+  for (const roleId of [5, 8, 9, 15]) assert.equal(selects(f.context.skillFields(roleId)).length, 0, `role ${roleId} has no individual target picker`);
+});
+
 test('first-game God bear protects from round nine without blocking an earlier effect', () => {
   const f = fixture();
-  for (const roleId of [8, 9]) {
+  for (const roleId of [10]) {
     assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 8 })).includes('god-host'));
     assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 9 })).includes('god-host'));
     // The form displays round nine by default, so its initial options must match that value.
     assert.ok(!values(selects(f.context.skillFields(roleId))[0]).includes('god-host'));
   }
-  for (const roleId of [5, 10, 15, 16, 17, 18]) {
+  for (const roleId of [1, 13, 16, 17, 18]) {
     assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 8 })).includes('god-host'));
     assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 9 })).includes('god-host'));
   }
@@ -89,7 +94,7 @@ test('legacy projections only infer public native bear immunity and never privat
 
 test('changing the effect round rebuilds candidates and clears a now-immune choice before random selection', () => {
   const f = fixture();
-  const field = { dataset: { skillTargetRole: '8', targetExclude: 'self', targetPlaceholder: '选择技能目标', targetEffectiveRound: '8' }, value: 'god-host', options: [] };
+  const field = { dataset: { skillTargetRole: '10', targetExclude: 'self', targetPlaceholder: '选择技能目标', targetEffectiveRound: '8' }, value: 'god-host', options: [] };
   Object.defineProperty(field, 'innerHTML', { set(html) { this.options = values(html).map(value => ({ value })); } });
   const round = { value: '8' }, form = {
     elements: { namedItem(name) { return name === 'effectiveRound' ? round : null; } },

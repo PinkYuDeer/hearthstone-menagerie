@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { confirmEntryNotices } from '../helpers/unit-flow-entry-notices.mjs';
 
 function event(autoConfirmScoreSkills = true) {
   const engine = new TournamentEngine({}, { randomInt: () => 0, draftWorkflowVersion: 2, autoConfirmScoreSkills });
@@ -31,6 +32,7 @@ function start(g, declare = () => {}) {
   g.act(g.creator, 'advance');
   g.act(g.creator, 'choose_god_role', { roleId: 19 });
   declare();
+  confirmEntryNotices(g.engine, g.room.id, g.creator, (type, payload) => g.act(g.creator, type, payload));
   g.act(g.creator, 'start_game');
   g.act(g.creator, 'bind_god', { gameRound: 8, alivePlayerIds: g.room.players.map((player) => player.id) });
 }

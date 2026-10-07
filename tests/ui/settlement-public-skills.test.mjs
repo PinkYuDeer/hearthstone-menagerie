@@ -15,7 +15,7 @@ function fixture(){
     competitivePeople:()=>[...room.players,{...room.god,kind:'god'}],
     myPlayer:()=>scope.session.role==='player'?room.players.find(person=>person.name===scope.session.name):undefined,
     isJudge:()=>scope.session.role==='judge',settlementRevealed:()=>['settlement','finished'].includes(room.phase),
-    isGodSkill:request=>request.actorType==='god',isPassiveRole:id=>[11,20,21].includes(Number(id)),
+    isGodSkill:request=>request.actorType==='god',isPassiveRole:id=>[5,11,20,21].includes(Number(id)),
     isArmorRequest:request=>Number(request.payload?.copiedRoleId||request.roleId)===21||Number(request.roleId)===12&&request.status==='approved'&&!request.payload?.targetId,
     playerName:id=>room.players.find(person=>person.id===id)?.name||room.god.name,
     roleById:id=>roles.find(role=>role.id===Number(id)),
@@ -52,10 +52,16 @@ test('panda is a read-only record with simultaneous eliminations and overrides, 
 test('the player and judge see the same record structure, with no separate own identity section',()=>{
   const f=fixture();f.request('a',9,{targetId:'b'});
   const player=card(f.render(),'a');f.scope.session={name:'裁判',role:'judge'};const judge=card(f.render(),'a');
-  assert.equal(player.replace('is-own','').replace('<span class="tag public-skill-own">自己</span>',''),judge);
+  const withoutOwn=html=>html.replace('is-own','').replace('<span class="tag public-skill-own">自己</span>','');
+  const withoutEdits=html=>html.replace(/<button\b[^>]*class="skill-choice-edit"[^>]*>[\s\S]*?<\/button>/g,'');
+  assert.doesNotMatch(player,/data-edit-skill/);
+  assert.match(judge,/data-edit-skill/,'judge can correct a choice until settlement confirmation');
+  assert.equal(withoutOwn(player),withoutEdits(judge));
   assert.match(card(f.render(),'god'),/自己/);
   const center=source.slice(source.indexOf('function skillCenterMarkup('),source.indexOf('function skunkRoundKey('));
   assert.match(center,/if\(settlementRevealed\(\)\)return publicSkillRecordsMarkup\(\);/);
+  f.room.phase='finished';
+  assert.doesNotMatch(f.render(),/data-edit-skill/,'confirmed history is read-only');
 });
 
 test('parrot copy and copied skill declarations merge into one record with all custom choices',()=>{

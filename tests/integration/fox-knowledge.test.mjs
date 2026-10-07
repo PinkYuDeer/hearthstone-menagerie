@@ -66,14 +66,15 @@ function assertKnowledge(request, target) {
   assert.match(request.collaboration.prompt, /6 个随从/);
 }
 
-test('approved fox automatically privately requests target knowledge upon entering play, and knowledge unlocks finishing', () => {
+test('fox declares the next round during play, privately requests target knowledge after approval, and permits exactly three uses', () => {
   const g = fixture(), source = g.role(10), target = g.role(4), actor = g.actorFor(target);
-  const id = g.request(10, { targetId: target.id });
+  g.reject(g.actorFor(source), 'request_skill', { payload: { targetId: target.id, gameRound: 1, effectiveRound: 2 } }, 409);
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: target.id, gameRound: 1, effectiveRound: 2 });
   assert.equal(g.skill(id).collaboration, undefined);
   g.approve(id);
-  assert.equal(g.skill(id).collaboration, undefined, 'approval does not notify the target before play');
-  g.action(g.judge, 'start_game');
   assertKnowledge(g.skill(id), target);
+  assert.equal(g.skill(id).payload.effectiveRound, 2);
   const targetView = privateSkill(g, actor, id);
   assert.equal(targetView.visibility, 'collaboration');
   assert.equal(targetView.collaboration.mode, 'acknowledgement');
@@ -89,6 +90,13 @@ test('approved fox automatically privately requests target knowledge upon enteri
   assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, [target.id]);
   assert.deepEqual(g.skill(id).collaboration.completedPlayerIds, [target.id]);
   assert.ok(g.skill(id).collaboration.completedAt);
+  for (const gameRound of [2, 3]) {
+    const next = g.request(10, { targetId: target.id, gameRound, effectiveRound: gameRound + 1 });
+    g.approve(next);
+    assertKnowledge(g.skill(next), target);
+    g.action(actor, 'acknowledge_skill_collaboration', { requestId: next });
+  }
+  g.reject(g.actorFor(source), 'request_skill', { payload: { targetId: target.id, gameRound: 4, effectiveRound: 5 } }, 409);
   g.action(g.judge, 'finish_game');
   g.action(g.judge, 'prepare_settlement');
   g.action(g.judge, 'confirm_settlement');
@@ -96,8 +104,10 @@ test('approved fox automatically privately requests target knowledge upon enteri
 });
 
 test('only the actual target can finish a fox knowledge notice, repeated knowledge and compatibility completion are idempotent', () => {
-  const g = fixture(), target = g.role(4), actor = g.actorFor(target), id = g.request(10, { targetId: target.id });
-  g.approve(id); g.action(g.judge, 'start_game');
+  const g = fixture(), target = g.role(4), actor = g.actorFor(target);
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: target.id, gameRound: 1, effectiveRound: 2 });
+  g.approve(id);
   for (const other of [g.judge, g.helper, g.outsider, g.actorFor(g.role(10)), g.actorFor(g.role(6))]) {
     g.reject(other, 'acknowledge_skill_collaboration', { requestId: id }, 403);
     g.reject(other, 'complete_skill_collaboration', { requestId: id, playerId: target.id }, 403);
@@ -115,10 +125,12 @@ test('only the actual target can finish a fox knowledge notice, repeated knowled
 
 test('an existing manually notified execution or screenshot requirement is never replaced by an automatic fox notice', () => {
   for (const requireEvidence of [false, true]) {
-    const g = fixture(), target = g.role(4), actor = g.actorFor(target), id = g.request(10, { targetId: target.id });
+    const g = fixture(), target = g.role(4), actor = g.actorFor(target);
+    g.action(g.judge, 'start_game');
+    const id = g.request(10, { targetId: target.id, gameRound: 1, effectiveRound: 2 });
     g.action(g.judge, 'notify_skill', { requestId: id, requireEvidence });
     const original = structuredClone(g.skill(id).collaboration);
-    g.approve(id); g.action(g.judge, 'start_game');
+    g.approve(id);
     assert.notEqual(g.skill(id).collaboration.mode, 'acknowledgement');
     assert.deepEqual(g.skill(id).collaboration, original);
     g.action(actor, 'acknowledge_skill_collaboration', { requestId: id });
@@ -137,10 +149,10 @@ test('copying fox alone sends no notice, but the parrot actual use notifies its 
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id });
   g.approve(copy);
   assert.equal(g.skill(copy).collaboration, undefined);
-  const target = g.role(4), id = g.request(7, { mode: 'use', targetId: target.id });
-  g.approve(id);
-  assert.equal(g.skill(id).collaboration, undefined);
   g.action(g.judge, 'start_game');
+  const target = g.role(4), id = g.request(7, { mode: 'use', targetId: target.id, gameRound: 1, effectiveRound: 2 });
+  assert.equal(g.skill(id).collaboration, undefined);
+  g.approve(id);
   assert.equal(g.skill(copy).collaboration, undefined);
   assertKnowledge(g.skill(id), target);
   assert.ok(g.skill(id).collaboration.prompt.includes(g.role(7).name));
@@ -150,16 +162,16 @@ test('copying fox alone sends no notice, but the parrot actual use notifies its 
   assert.ok(g.skill(id).collaboration.completedAt);
 });
 
-test('first-round God fox defers even manual notices until binding, then requests knowledge for round nine with the real subject', () => {
+test('first-round God fox declares during play after binding and requests knowledge for round nine with the real subject', () => {
   const g = fixture({ roles: [3, 4, 6, 21, 14, 17, 18, 19], borrowedRole: 10 });
-  const target = g.role(4), host = g.role(3), id = g.requestGod({ targetId: target.id });
-  g.reject(g.judge, 'notify_skill', { requestId: id }, 409);
-  g.approve(id);
-  g.reject(g.helper, 'notify_skill', { requestId: id }, 409);
+  const target = g.role(4), host = g.role(3);
+  g.reject(g.judge, 'request_god_skill', { payload: { targetId: target.id, effectiveRound: 9 } }, 409);
   g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
+  const id = g.requestGod({ targetId: target.id, gameRound: 8, effectiveRound: 9 });
   assert.equal(g.skill(id).collaboration, undefined);
   assert.equal(privateSkill(g, g.actorFor(target), id).visibility, 'status');
-  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
+  g.approve(id);
   assertKnowledge(g.skill(id), target);
   const targetView = privateSkill(g, g.actorFor(target), id);
   assert.equal(targetView.roleId, 24);
@@ -177,11 +189,12 @@ test('God borrowing parrot and using copied fox obeys the same first-round delay
   const g = fixture({ roles: DEFAULT_ROLES, borrowedRole: 7 }), host = g.role(3), target = g.role(4);
   const copy = g.requestGod({ mode: 'copy', targetId: g.role(10).id });
   g.approve(copy);
-  const id = g.requestGod({ mode: 'use', targetId: target.id });
-  g.approve(id); g.action(g.judge, 'start_game');
+  g.action(g.judge, 'start_game');
   assert.equal(g.skill(copy).collaboration, undefined);
-  assert.equal(g.skill(id).collaboration, undefined);
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
+  const id = g.requestGod({ mode: 'use', targetId: target.id, gameRound: 8, effectiveRound: 9 });
+  assert.equal(g.skill(id).collaboration, undefined);
+  g.approve(id);
   assertKnowledge(g.skill(id), target);
   assert.ok(g.skill(id).collaboration.prompt.includes(host.name));
   assert.match(g.skill(id).collaboration.prompt, /第 9 回合/);
@@ -189,7 +202,7 @@ test('God borrowing parrot and using copied fox obeys the same first-round delay
   assert.equal(privateSkill(g, g.actorFor(g.role(10)), id).collaboration, undefined);
 });
 
-test('a later-round God fox notifies normally when play starts, with the automatically bound total-score host', () => {
+test('a later-round God fox declares the next round during play with the automatically bound total-score host', () => {
   const roles = [3, 4, 6, 21, 14, 17, 18, 19];
   const g = fixture({ roles, borrowedRole: 10, plannedRounds: 2 });
   g.action(g.judge, 'start_game');
@@ -205,9 +218,10 @@ test('a later-round God fox notifies normally when play starts, with the automat
   g.action(g.judge, 'choose_god_role', { roleId: 10 });
   const host = g.room.players.find(player => player.id === g.room.current.god.boundPlayerId), target = g.role(4);
   assert.ok(host); assert.equal(g.room.current.god.effectStartRound, 1);
-  const id = g.requestGod({ targetId: target.id }); g.approve(id);
-  assert.equal(g.skill(id).collaboration, undefined);
   g.action(g.judge, 'start_game');
+  const id = g.requestGod({ targetId: target.id, gameRound: 1, effectiveRound: 2 });
+  assert.equal(g.skill(id).collaboration, undefined);
+  g.approve(id);
   assertKnowledge(g.skill(id), target);
   assert.ok(g.skill(id).collaboration.prompt.includes(host.name));
   assert.doesNotMatch(g.skill(id).collaboration.prompt, /第 9 回合|前 8 回合/);
@@ -216,22 +230,27 @@ test('a later-round God fox notifies normally when play starts, with the automat
 test('previously approved original and copied fox effects no longer require knowledge when their target later gains bear immunity', () => {
   const g = fixture({ roles: [10, 7, 11, 6, 21, 14, 17, 18] }), target = g.role(11);
   g.engine.getPrivateRoom(g.room.id).current.picks[target.id] = 1;
-  const fox = g.request(10, { targetId: target.id }); g.approve(fox);
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id }); g.approve(copy);
-  const parrot = g.request(7, { mode: 'use', targetId: target.id }); g.approve(parrot);
-  g.engine.getPrivateRoom(g.room.id).current.picks[target.id] = 11;
   g.action(g.judge, 'start_game');
+  const fox = g.request(10, { targetId: target.id, effectiveRound: 2 }); g.approve(fox);
+  const parrot = g.request(7, { mode: 'use', targetId: target.id, effectiveRound: 2 }); g.approve(parrot);
+  g.engine.getPrivateRoom(g.room.id).current.picks[target.id] = 11;
+  g.action(g.judge, 'rename_room', { title: g.room.title });
   for (const id of [fox, parrot]) {
-    assert.equal(g.skill(id).collaboration, undefined);
+    assert.equal(g.skill(id).collaboration.waivedReason, 'immune');
+    assert.ok(g.skill(id).collaboration.completedAt, 'the earlier notice remains in audit but no longer blocks finishing');
+    assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, []);
     assert.equal(g.room.current.notices.find(notice => notice.requestId === id).immune, true);
-    assert.equal(privateSkill(g, g.actorFor(target), id).collaboration, undefined);
+    assert.equal(privateSkill(g, g.actorFor(target), id).collaboration.completed, true);
   }
   g.rankings(); g.action(g.judge, 'finish_game');
 });
 
 test('native fox still requires knowledge when God bear only grants immunity from the ninth round', () => {
-  const g = fixture({ borrowedRole: 11 }), host = g.role(4), id = g.request(10, { targetId: host.id });
-  g.approve(id); g.action(g.judge, 'start_game');
+  const g = fixture({ borrowedRole: 11 }), host = g.role(4);
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: host.id, gameRound: 7, effectiveRound: 8 });
+  g.approve(id);
   assertKnowledge(g.skill(id), host);
   const before = structuredClone(g.skill(id).collaboration);
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
@@ -243,19 +262,39 @@ test('native fox still requires knowledge when God bear only grants immunity fro
   assert.ok(g.skill(id).collaboration.completedAt);
 });
 
+test('native and copied fox cannot select the God-bear host for restrictions effective from the ninth round', () => {
+  const g = fixture({ roles: [10, 7, 4, 6, 21, 14, 17, 18], borrowedRole: 11 });
+  const host = g.role(4);
+  const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id });
+  g.approve(copy);
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host.id });
+  for (const roleId of [10, 7]) {
+    g.reject(g.actorFor(g.role(roleId)), 'request_skill', { payload: { mode: 'use', targetId: host.id, gameRound: 8, effectiveRound: 9 } }, 409);
+  }
+  assert.equal(g.room.current.skills.some(request => request.roleId === 10 || request.roleId === 7 && request.kind === 'use'), false);
+  const bearer = g.room.current.skills.find(request => request.actorType === 'god' && request.roleId === 11);
+  assert.equal(bearer.effectStartRound, 9);
+  assert.equal(bearer.playerId, host.id);
+});
+
 test('pending/rejected fox requests never acquire automatic target notices', () => {
-  const g = fixture(), target = g.role(4), id = g.request(10, { targetId: target.id });
-  g.reject(g.judge, 'start_game', {}, 409);
+  const g = fixture(), target = g.role(4);
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: target.id, effectiveRound: 2 });
+  g.rankings();
+  g.reject(g.judge, 'finish_game', {}, 409);
   assert.equal(g.skill(id).collaboration, undefined);
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: false });
-  g.action(g.judge, 'start_game');
   assert.equal(g.skill(id).collaboration, undefined);
   assert.equal(privateSkill(g, g.actorFor(target), id).visibility, 'status');
 });
 
 test('fox target knowledge persists across restart without reopening or exposing progress to uninvolved players', () => {
-  const g = fixture(), target = g.role(4), actor = g.actorFor(target), id = g.request(10, { targetId: target.id });
-  g.approve(id); g.action(g.judge, 'start_game');
+  const g = fixture(), target = g.role(4), actor = g.actorFor(target);
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { targetId: target.id, effectiveRound: 2 });
+  g.approve(id);
   const original = structuredClone(g.skill(id).collaboration);
   const restored = new TournamentEngine(g.engine.serialize(), { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
   let room = restored.getPrivateRoom(g.room.id);
@@ -318,15 +357,15 @@ async function httpHarness(t) {
   return { g, action, events, get revision() { return revision; } };
 }
 
-test('HTTP/SSE delivers fox knowledge at game entry and acknowledgement reaches source immediately without leaking to others', async t => {
+test('HTTP/SSE delivers next-round fox knowledge after in-game approval and acknowledgement reaches source without leaking to others', async t => {
   const h = await httpHarness(t), g = h.g, target = g.role(4), actor = g.actorFor(target), source = g.actorFor(g.role(10)), other = g.actorFor(g.role(6));
-  const response = await h.action(source, 'request_skill', { payload: { targetId: target.id } });
+  await h.action(g.judge, 'start_game');
+  const response = await h.action(source, 'request_skill', { payload: { targetId: target.id, gameRound: 1, effectiveRound: 2 } });
   const id = response.room.current.skills.at(-1).id;
-  await h.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   const sourceStream = await h.events(source), targetStream = await h.events(actor), otherStream = await h.events(other);
   const before = (await targetStream.roomAt(h.revision)).current.skills.find(item => item.id === id);
   assert.equal(before.collaboration, undefined);
-  await h.action(g.judge, 'start_game');
+  await h.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   const entered = (await targetStream.roomAt(h.revision)).current.skills.find(item => item.id === id);
   assert.equal(entered.collaboration.mode, 'acknowledgement');
   assert.equal(entered.collaboration.acknowledged, false);
