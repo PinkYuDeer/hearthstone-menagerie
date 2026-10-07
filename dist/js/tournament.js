@@ -955,7 +955,7 @@ function currentResults(){
   return results;
 }
 function traceMarkup(r,expanded=false,round=null){
-  const trace=r.trace||[];
+  const trace=(r.trace||[]).filter(t=>Number(t.roleId)!==23||Number(t.delta??t.score??0)!==0);
   return trace.length?`<details class="score-trace" ${expanded?'open':''}><summary>技能明细 · ${trace.length} 项</summary>${trace.map(t=>{
     const source=t.actorType==='god'?`上帝 · ${round?.god?.judgeName||room.god?.name||room.judgeName}`:t.sourceId?playerName(t.sourceId):'';
     const delta=Number(t.delta??t.score??0);

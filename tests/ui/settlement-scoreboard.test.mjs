@@ -9,6 +9,7 @@ import {prepareEntryNotices,completeEntryNotices} from '../helpers/integration-e
 const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
 const standings=source.slice(source.indexOf('function standingStats('),source.indexOf('const settlementRevealed'));
 const results=source.slice(source.indexOf('function currentResults('),source.indexOf('function traceMarkup('));
+const trace=source.slice(source.indexOf('function traceMarkup('),source.indexOf('function finishedScoreDetailsMarkup('));
 const leaderboard=source.slice(source.indexOf('function leaderboardMarkup('),source.indexOf('function roomTitleMarkup('));
 const history=source.slice(source.indexOf('function historyMarkup('),source.indexOf('function finishedMarkup('));
 const plain=value=>JSON.parse(JSON.stringify(value));
@@ -33,11 +34,12 @@ function client(room){
     isGodId:id=>room.god?.id===id,
     competitivePeople:()=>[...room.players,...(room.god?[{...room.god,kind:'god'}]:[])],
     playerName:id=>room.players.find(player=>player.id===id)?.name||room.god?.name||id,
+    signed:value=>value>0?'+'+value:String(value||0),
     escapeHTML:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
     myPlayer:()=>room.players.find(player=>player.id==='a'),isJudge:()=>false,
     isSeated:player=>!!player.seat,animalHistoryMarkup:()=>'',godPanelAvailable:()=>!!room.god,
     roundAnimalInfo:()=>null,finishedScoreDetailsMarkup:()=>''});
-  runInContext(`${results}\n${standings}\n${leaderboard}\n${history}`,context);
+  runInContext(`${results}\n${trace}\n${standings}\n${leaderboard}\n${history}`,context);
   return context;
 }
 function order(context){return Array.from(context.room.players.slice().sort(context.competitionOrder),player=>player.id);}
@@ -56,6 +58,19 @@ test('settlement scoreboard includes current base, skill changes and referee cor
   const markup=context.leaderboardMarkup();
   assert.match(markup,/含本局结算/);assert.match(markup,/第 3 局结算中/);
   assert.match(markup,/最高 10\.5 · 末局 10\.5/);assert.match(markup,/<b>19\.5<\/b>/);
+});
+
+test('settlement skill details hide zero-point owl events while preserving real owl changes',()=>{
+  const room=fixture(),context=client(room);
+  const html=context.traceMarkup({trace:[
+    {roleId:23,label:'梦呓：第 1 回合白昼，不触发',delta:0},
+    {roleId:23,label:'梦呓：第 5 回合白昼，触发',delta:-0.5},
+    {roleId:12,label:'反弹：臭鼬',delta:0},
+  ]},true,room.current);
+  assert.match(html,/技能明细 · 2 项/);
+  assert.doesNotMatch(html,/第 1 回合白昼/);
+  assert.match(html,/第 5 回合白昼/);
+  assert.match(html,/反弹：臭鼬/);
 });
 
 test('first-game settlement displays real totals and tied places rather than empty historical standings',()=>{
