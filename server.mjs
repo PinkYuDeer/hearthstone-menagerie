@@ -692,7 +692,14 @@ export async function createServer(options = {}) {
 
       if (path === '/api/info' && request.method === 'GET') {
         const port = server.address()?.port ?? options.port ?? 4173;
-        const urls = lanUrls(port, (options.networkInterfaces ?? networkInterfaces)());
+        let interfaces = {};
+        try {
+          interfaces = (options.networkInterfaces ?? networkInterfaces)();
+        } catch {
+          // Some older kernels/runtime combinations cannot enumerate interfaces.
+          // The public join origin still works, so leave the optional LAN list empty.
+        }
+        const urls = lanUrls(port, interfaces);
         return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, urls, localhost: `http://localhost:${port}` });
       }
 
@@ -771,7 +778,7 @@ export async function createServer(options = {}) {
           const result = await transaction(id, () => engine.action(id, bearer(request), payload), result => {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
-          }, { trackSessions: payload.type === 'rename' });
+          }, { trackSessions: ['rename', 'set_seat'].includes(payload.type) });
           return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)) });
         }
         if (subroute === 'events' && request.method === 'GET') {

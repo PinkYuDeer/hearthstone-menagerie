@@ -239,6 +239,15 @@ small { font-size: 12px; }
 .seat-phase.is-roster-ready .seat-card.is-me { border-color: #d1bb83; background: linear-gradient(140deg,#fffdf5,#f6f8ef); }
 .seat-phase.is-roster-ready .seat-card .seat-label { color: #6f9181; }
 .seat-phase.is-roster-ready .seat-card.is-me .seat-label { color: #997a2e; }
+.seat-phase .seat-card.occupied:not(.is-me) { border-color: var(--seat-edge, #cfd8e7); background: linear-gradient(140deg, var(--seat-tint-soft, #fff), var(--seat-tint, #f7f9fc)); box-shadow: inset 0 1px 0 #fff, inset -5px 5px 16px color-mix(in srgb, var(--seat-tint) 28%, transparent), 0 3px 10px color-mix(in srgb, var(--seat-edge) 16%, transparent); }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(1) { --seat-tint: #edf5ff; --seat-tint-soft: #fbfdff; --seat-edge: #9fc4ed; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(2) { --seat-tint: #f3efff; --seat-tint-soft: #fdfbff; --seat-edge: #b9a9e8; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(3) { --seat-tint: #fff4e8; --seat-tint-soft: #fffdf9; --seat-edge: #e8b77e; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(4) { --seat-tint: #edfaf4; --seat-tint-soft: #fbfffd; --seat-edge: #9ed3b7; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(5) { --seat-tint: #fff0f2; --seat-tint-soft: #fffafd; --seat-edge: #e3a7b1; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(6) { --seat-tint: #eef8f8; --seat-tint-soft: #fbffff; --seat-edge: #9ccfcf; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(7) { --seat-tint: #fff8df; --seat-tint-soft: #fffef8; --seat-edge: #ddc475; }
+.seat-phase .seat-card.occupied:not(.is-me):nth-child(8) { --seat-tint: #f2f4ff; --seat-tint-soft: #fcfdff; --seat-edge: #aebbe5; }
 .seat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 17px; }
 .seat-label { color: #8390a5; font-size: 12px; font-weight: 600; letter-spacing: 1px; }
 .seat-card.is-me .seat-label { color: #997a2e; }
