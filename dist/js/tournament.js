@@ -1953,8 +1953,11 @@ async function receiveSkillRequest(requestId,payload){
 async function confirmSkillRequest(requestId,payload,note=''){
   let request=room.current.skills.find(item=>item.id===requestId);if(!isJudge()||request?.status!=='pending')return;
   if(executionSkillRequest(request))return receiveSkillRequest(requestId,payload);
-  const effective=Number(request.payload?.copiedRoleId||request.roleId),rank=room.current.rankings.indexOf(request.playerId)+1;
-  if(effective===9&&typeof payload?.canUpgrade!=='boolean'||!payload&&effective===2&&!request.payload?.rank&&rank<4){openSkillDialog(requestId);return;}
+  const effective=Number(request.payload?.copiedRoleId||request.roleId),rank=room.current.rankings.indexOf(request.playerId)+1,copy=(request.kind??request.payload?.mode)==='copy';
+  // Approving the copy itself must not be treated as approving the copied
+  // ability. A copied rabbit gets its own later declaration, where the
+  // upgrade condition is collected and reviewed.
+  if(!copy&&(effective===9&&typeof payload?.canUpgrade!=='boolean'||!payload&&effective===2&&!request.payload?.rank&&rank<4)){openSkillDialog(requestId);return;}
   if(canNotifySkill(request)){
     if(payload){const revised={...payload};delete revised.canUpgrade;if(!await act('revise_skill',{requestId,payload:revised}))return;request=room.current.skills.find(item=>item.id===requestId);}
     if(!await act('notify_skill',{requestId,requireEvidence:false}))return;

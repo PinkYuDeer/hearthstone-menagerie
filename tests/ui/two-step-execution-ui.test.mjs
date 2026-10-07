@@ -135,6 +135,14 @@ test('parrot use of an execution ability follows receipt while copying an identi
   assert.ok(buttons(f.scope.compactSkillRequestMarkup(copy)).some(button=>button.action==='confirm-skill'));
 });
 
+test('confirming a parrot copy of rabbit approves the copy without opening the rabbit condition form',async()=>{
+  const f=fixture(),copy=f.request(7,{kind:'copy',payload:{mode:'copy',copiedRoleId:9,targetId:'target'}});
+  await f.scope.confirmSkillRequest(copy.id);
+  assert.deepEqual(f.calls.map(call=>call.type),['resolve_skill']);
+  assert.deepEqual(f.calls[0].payload,{requestId:copy.id,approved:true,note:''});
+  assert.deepEqual(f.dialogs,[]);
+});
+
 test('a notified player only confirms receipt and cannot mark a two-step execution complete',()=>{
   const f=fixture({judge:false}),request=f.accepted(15,{visibility:'collaboration'});
   delete request.payload;
