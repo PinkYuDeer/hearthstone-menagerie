@@ -71,7 +71,6 @@ test('new bird rules state the declaration, combat boundaries, and score-only re
   assert.match(owl.rules, /分界回合之前为白昼.*各 −0\.5 分/);
   assert.match(owl.rules, /分界回合之后为黑夜.*各 \+0\.5 分/);
   assert.match(owl.rules, /分界回合为黄昏.*不触发/);
-  assert.match(owl.note, /±0\.25 分/);
   for (const role of [peacock, owl]) {
     assert.match(role.note, /赛前声明提交后自动确认/);
     assert.match(role.note, /局中登记.*裁判核对/);

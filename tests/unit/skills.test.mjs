@@ -238,7 +238,7 @@ test('cat/rabbit generate field instructions while spider scores kills without a
   assert.equal(rabbitNotice.ineffective, true);
   assert.equal(rabbitNotice.consumed, true);
   assert.match(rabbitNotice.summary, /本项效果免疫/);
-  assert.match(rabbitNotice.summary, /无法凑足上本金币/);
+  assert.match(rabbitNotice.summary, /无法凑足升级酒馆所需金币/);
 });
 
 test('copied spider deducts two from the actual killer and emits no forced-elimination notice', () => {
