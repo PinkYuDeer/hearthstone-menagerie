@@ -124,6 +124,14 @@
   html[data-theme="dark"] .scene-clouds img { object-position: center bottom; filter: saturate(.9) brightness(var(--night-cloud-brightness)); }
   html[data-theme="dark"] .scene-clouds:not(.has-god-window)::after { background: linear-gradient(135deg, #afa0e510, #696db516); }
   html[data-theme="dark"] .scene-clouds.has-god-window::before { background-position: center bottom; }
+  /* Keep the God light warm without washing out the night cloud texture. The
+     source photo keeps its luminance in color mode, while the filtered rim
+     supplies a restrained gold edge instead of a broad haze. */
+  html[data-theme="dark"] .scene-clouds.has-god-window::before { opacity: .72; }
+  html[data-theme="dark"] .scene-clouds.has-god-window::after {
+    opacity: .56;
+    mix-blend-mode: color;
+  }
   html[data-theme="dark"] :is(.scene-portal, .scene-curtain, .arena-entry-portal, .arena-entry-curtain) img { filter: brightness(.72) saturate(.92); }
   html[data-theme="dark"] :is(.topbar, body.scene-ended .topbar, .topbar[data-scene-navigation], body.arena-body .arena-header) {
     color: #f4edff;
