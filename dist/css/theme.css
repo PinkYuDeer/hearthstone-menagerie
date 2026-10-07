@@ -200,6 +200,13 @@
   html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(7) { background: linear-gradient(145deg, #403426, #514329); border-color: #b49a5e; box-shadow: inset 0 1px 0 #ffeec018, inset -6px 7px 18px #bc95441c, 0 5px 14px #05071145; }
   html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(8) { background: linear-gradient(145deg, #292e48, #363c5c); border-color: #8292c3; box-shadow: inset 0 1px 0 #d8e0ff18, inset -6px 7px 18px #7186c51c, 0 5px 14px #05071145; }
   html[data-theme="dark"] .turn-order li.completed { background: #263731; border-color: #66b18d40; }
+  html[data-theme="dark"] .turn-order li.completed .number-chip { color: #b9e7cf; background: #314b43; border-color: #8cd5b34d; box-shadow: inset 0 1px 0 #d7ffea18; }
+  html[data-theme="dark"] .turn-order li.completed strong { color: #dceee5; }
+  html[data-theme="dark"] .turn-order li.completed small { color: #a8cbbb; }
+  html[data-theme="dark"] .turn-order li.crowd-step { color: #b8b4d0; background: #2a2940; border-color: #a490bc55; }
+  html[data-theme="dark"] .turn-order li.crowd-step .number-chip { color: #d8cdea; background: #45405c; border-color: #c3b4ec55; }
+  html[data-theme="dark"] .turn-order li.crowd-step strong { color: #e4dcf0; }
+  html[data-theme="dark"] .turn-order li.crowd-step small { color: #bab3d1; }
   html[data-theme="dark"] :is(.number-chip, .reply-avatar) { color: #c1b3d6; background: #41364f; border-color: #a490bc40; }
   html[data-theme="dark"] :is(.turn-banner, .principle, .rule-note, .draft-mouse-guide, .pregame-check-group li) { background: #2d293c; border-color: var(--line); }
   html[data-theme="dark"] .draft-mouse-guide { color: #a5d9bc; background: #253b32; }

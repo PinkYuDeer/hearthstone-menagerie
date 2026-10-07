@@ -275,6 +275,10 @@ small { font-size: 12px; }
 .turn-order li.completed { background: #fff; border-color: #d6e2dd; }
 .turn-order li.completed .number-chip { color: var(--green); background: #eaf4ef; }
 .turn-order li.completed small { color: #5f7c70; }
+.turn-order li.crowd-step { color: #6e7c98; background: #f1f4fa; border-style: dashed; }
+.turn-order li.crowd-step .number-chip { color: #7483a0; background: #e1e8f3; font-size: 14px; }
+.turn-order li.crowd-step strong { color: #566783; }
+.turn-order li.crowd-step small { color: #7d8ba4; }
 .turn-banner { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 20px; padding: 17px 19px; border: 1px solid #dde5f2; border-radius: 9px; background: #f3f6fb; }
 .turn-banner > div { min-width: 0; }
 .turn-banner strong { display: block; font-size: 19px; line-height: 1.5; margin-top: 3px; overflow-wrap: anywhere; }

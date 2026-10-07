@@ -39,6 +39,7 @@ test('first-round seating starts drawing directly and its stepper contains no ba
 test('sequential draft shows visible mouse guidance, individual progress and a gated confirmation',()=>{
   const f=fixture();let html=f.context.stageDraftPhaseMarkup();
   assert.match(html,/左键选择动物 · 右键禁用动物/);assert.match(html,/Shift＋Enter/);
+  assert.match(html,/aria-label="本局选禁顺序"/);assert.match(html,/class="crowd-step"/);assert.match(html,/众选/);assert.match(html,/其余五人同时选择/);
   assert.match(html,/等待第 8 名选禁/);assert.match(html,/身份 <strong>0<\/strong> \/ 1/);
   assert.match(html,/data-action="confirm-stage-draft"[^>]*disabled/);
   f.room.current.picks.p8=21;f.room.current.bans.p8=[11];
