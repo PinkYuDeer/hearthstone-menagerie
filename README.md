@@ -44,11 +44,13 @@ tests/integration/         服务、房间和完整流程测试
 tests/ui/                  浏览器端渲染与交互测试
 ```
 
-房间数据默认保存到 `data/rooms.json`。`data/`、`work/`、`outputs/` 和远程附件目录不会纳入版本库；其中 `data/` 用于本机继续赛事，测试输出和截图属于生成文件。
+房间数据默认使用 `data/rooms.json.sqlite` 中的 SQLite WAL 存储：房间状态和会话分别存放在独立行中，按房间串行提交，修改一个房间不会重新序列化或写入其他房间。首次启动时会自动读取旧的 `data/rooms.json` 并迁移；原 JSON 文件保留作回滚和人工备份，不再作为运行时写盘目标。需要兼容旧工具时，创建服务时传入 `persistenceMode: 'legacy'` 才会恢复全量 JSON 写盘。
+
+SSE 推送按房间版本缓存裁判、选手和旁观者投影，同一房间同一视角复用序列化结果；重连时使用 `Last-Event-ID` 避免重复发送相同快照。慢连接会合并待发送更新，缓冲区超过 512 KB 或积压超过 8 个版本时主动断开，避免单个掉线客户端占满服务器内存。可以通过 `maxSseBufferBytes` 和 `maxSsePendingEvents` 调整上限。
 
 ## 本地运行
 
-需要 Node.js 20 或更高版本。
+需要 Node.js 22.5 或更高版本（使用内置 `node:sqlite`）。
 
 ```powershell
 node server.mjs --port 4173 --host 0.0.0.0
@@ -73,6 +75,8 @@ node server.mjs --port 4173 --host 0.0.0.0 --join-origin https://example.com
 ```
 
 也可以设置 `ZOO_JOIN_ORIGIN` 环境变量。`/api/info` 会返回当前加入来源和本机连接诊断地址。
+
+默认使用 SQLite；如需临时兼容旧版 JSON 工具，可显式启动 `--persistence legacy`。迁移完成后建议恢复默认的 SQLite 模式。
 
 ## 规则和状态模型
 

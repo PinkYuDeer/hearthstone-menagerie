@@ -5,6 +5,7 @@ import { dirname, extname, resolve, relative, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
 import { ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
@@ -161,11 +162,110 @@ async function saveState(dataFile, state) {
   }
 }
 
+// Room state is stored independently in SQLite so a mutation only rewrites
+// the affected room row. The legacy JSON file remains readable for migration
+// and for callers that explicitly opt into legacy persistence.
+function openRoomStore(sqliteFile, legacyState) {
+  const db = new DatabaseSync(sqliteFile);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    PRAGMA busy_timeout = 5000;
+    PRAGMA wal_autocheckpoint = 1000;
+    CREATE TABLE IF NOT EXISTS rooms (
+      id TEXT PRIMARY KEY,
+      state TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      state TEXT NOT NULL
+    );
+  `);
+  const roomCount = db.prepare('SELECT COUNT(*) AS count FROM rooms').get().count;
+  const sessionCount = db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count;
+  if (roomCount === 0 && sessionCount === 0 && (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length)) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const roomInsert = db.prepare('INSERT INTO rooms(id, state) VALUES(?, ?)');
+      for (const [id, room] of Object.entries(legacyState.rooms ?? {})) roomInsert.run(id, JSON.stringify(room));
+      const sessionInsert = db.prepare('INSERT INTO sessions(token, state) VALUES(?, ?)');
+      for (const [token, session] of Object.entries(legacyState.sessions ?? {})) sessionInsert.run(token, JSON.stringify(session));
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      db.close();
+      throw error;
+    }
+  }
+  const rooms = Object.fromEntries(db.prepare('SELECT id, state FROM rooms').all().map(({ id, state }) => [id, JSON.parse(state)]));
+  const sessions = Object.fromEntries(db.prepare('SELECT token, state FROM sessions').all().map(({ token, state }) => [token, JSON.parse(state)]));
+  return { db, state: { version: 1, rooms, sessions } };
+}
+
+function persistRoomTransition(store, roomId, before, after) {
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    const beforeRooms = before?.rooms ?? {};
+    const afterRooms = after?.rooms ?? {};
+    const roomIds = roomId ? [roomId] : new Set([...Object.keys(beforeRooms), ...Object.keys(afterRooms)]);
+    const putRoom = store.db.prepare('INSERT INTO rooms(id, state) VALUES(?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state');
+    const dropRoom = store.db.prepare('DELETE FROM rooms WHERE id = ?');
+    for (const id of roomIds) {
+      const previous = beforeRooms[id];
+      const next = afterRooms[id];
+      if (JSON.stringify(previous) === JSON.stringify(next)) continue;
+      if (next) putRoom.run(id, JSON.stringify(next));
+      else dropRoom.run(id);
+    }
+    // Room actions do not normally touch sessions. Skip the global session
+    // scan for those hot paths; only session-creating operations and the
+    // player rename action provide these snapshots explicitly.
+    if (before && after && Object.hasOwn(before, 'sessions') && Object.hasOwn(after, 'sessions')) {
+      const beforeSessions = before.sessions ?? {};
+      const afterSessions = after.sessions ?? {};
+      const tokens = new Set([...Object.keys(beforeSessions), ...Object.keys(afterSessions)]);
+      const put = store.db.prepare('INSERT INTO sessions(token, state) VALUES(?, ?) ON CONFLICT(token) DO UPDATE SET state = excluded.state');
+      const drop = store.db.prepare('DELETE FROM sessions WHERE token = ?');
+      for (const token of tokens) {
+        const previous = beforeSessions[token];
+        const next = afterSessions[token];
+        if (JSON.stringify(previous) === JSON.stringify(next)) continue;
+        if (next) put.run(token, JSON.stringify(next));
+        else drop.run(token);
+      }
+    }
+    store.db.exec('COMMIT');
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function persistFullState(store, state) {
+  store.db.exec('BEGIN IMMEDIATE');
+  try {
+    store.db.exec('DELETE FROM rooms; DELETE FROM sessions;');
+    const roomInsert = store.db.prepare('INSERT INTO rooms(id, state) VALUES(?, ?)');
+    for (const [id, room] of Object.entries(state.rooms ?? {})) roomInsert.run(id, JSON.stringify(room));
+    const sessionInsert = store.db.prepare('INSERT INTO sessions(token, state) VALUES(?, ?)');
+    for (const [token, session] of Object.entries(state.sessions ?? {})) sessionInsert.run(token, JSON.stringify(session));
+    store.db.exec('COMMIT');
+  } catch (error) {
+    store.db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 export async function createServer(options = {}) {
   const presenceGraceMs = options.presenceGraceMs ?? 10000;
   if (!Number.isSafeInteger(presenceGraceMs) || presenceGraceMs < 0) throw new Error('离席缓冲时间须为非负整数毫秒');
   const joinOrigin = normalizeJoinOrigin(options.joinOrigin ?? process.env.ZOO_JOIN_ORIGIN ?? 'https://web.pinkyudeer.asia');
   const dataFile = resolve(options.dataFile ?? resolve(ROOT, 'data/rooms.json'));
+  // SQLite WAL is the default regardless of the configured data-file path.
+  // Set persistenceMode="legacy" only for one-off imports or older tooling
+  // that still needs rooms.json rewritten on every mutation.
+  const sqlitePersistence = options.persistenceMode !== 'legacy';
+  const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? resolve(ROOT, 'dist'));
   const attachmentRoot = resolve(dirname(dataFile), 'attachments');
   let attachments = await loadAttachments(attachmentRoot);
@@ -181,20 +281,53 @@ export async function createServer(options = {}) {
       return publicAttachment(attachment);
     });
   };
-  const savedState = await loadState(dataFile);
+  let store = null;
+  let legacyState = {};
+  let savedState;
+  if (sqlitePersistence) {
+    await mkdir(dirname(sqliteFile), { recursive: true });
+    // Once SQLite has rows, avoid parsing the legacy JSON file on every
+    // restart. It remains an import source only for a new or empty database.
+    if (!existsSync(sqliteFile)) legacyState = await loadState(dataFile);
+    store = openRoomStore(sqliteFile, legacyState);
+    if (!Object.keys(store.state.rooms).length && !Object.keys(store.state.sessions).length && existsSync(dataFile) && !Object.keys(legacyState).length) {
+      legacyState = await loadState(dataFile);
+      if (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length) {
+        store.db.close();
+        store = openRoomStore(sqliteFile, legacyState);
+      }
+    }
+    savedState = store.state;
+  } else {
+    legacyState = await loadState(dataFile);
+    savedState = legacyState;
+  }
   const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver });
   // Persist aliases and repaired legacy offline seats before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
     return room.joinCode !== restored.joinCode || room.players?.some(player => player.membership === 'left' && restored.players.some(item => item.id === player.id && item.membership === 'active'));
-  })) await saveState(dataFile, engine.serialize());
+  })) {
+    if (store) persistFullState(store, engine.serialize());
+    else await saveState(dataFile, engine.serialize());
+  }
   const streams = new Map();
+  // SSE projections are expensive because visibility is calculated over the
+  // complete audit room. Keep one serialized projection per room revision and
+  // viewer identity. Multiple tabs for the same player/judge can then reuse
+  // the same payload instead of cloning and stringifying the room again.
+  const sseProjectionCache = new Map();
+  const SSE_TOKEN_MARKER = '__zoo_sse_token__';
+  const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
+  const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
+  if (!Number.isSafeInteger(maxSseBufferBytes) || maxSseBufferBytes < 1) throw new Error('SSE 缓冲上限须为正整数');
+  if (!Number.isSafeInteger(maxSsePendingEvents) || maxSsePendingEvents < 1) throw new Error('SSE 待发送事件上限须为正整数');
   const presenceConnections = new Map();
   const presenceTimers = new Map();
   const judgePresenceTimers = new Map();
   const NO_MUTATION = Symbol('no-mutation');
   let stopping = false;
-  let mutationQueue = Promise.resolve();
+  const mutationQueues = new Map();
 
   function actorForToken(token) {
     return token ? engine.session(token) : null;
@@ -204,26 +337,47 @@ export async function createServer(options = {}) {
     return projectRoom(room, roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token)));
   }
 
-  function queueMutation(operation) {
-    const task = mutationQueue.then(operation);
-    mutationQueue = task.catch(() => {});
+  function queueMutation(operation, key = 'global') {
+    const previous = mutationQueues.get(key) ?? Promise.resolve();
+    const task = previous.then(operation);
+    const settled = task.catch(() => {});
+    mutationQueues.set(key, settled);
+    void settled.finally(() => { if (mutationQueues.get(key) === settled) mutationQueues.delete(key); });
     return task;
   }
 
-  function transaction(operation, committed = () => {}) {
+  function transaction(roomId, operation, committed = () => {}, { trackSessions = false, scope = 'auto' } = {}) {
+    if (typeof roomId === 'function') {
+      committed = operation ?? (() => {});
+      operation = roomId;
+      roomId = null;
+    }
+    const key = roomId ?? 'global';
+    const sessionOnly = !roomId && scope === 'sessions';
     return queueMutation(async () => {
-      const before = engine.serialize();
+      const before = roomId
+        ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
+        : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
       try {
         const result = operation();
         if (result === NO_MUTATION) return null;
-        await saveState(dataFile, engine.serialize());
+        const after = roomId
+          ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
+          : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
+        if (store) persistRoomTransition(store, roomId, before, after);
+        else await saveState(dataFile, engine.serialize());
         committed(result);
         return result;
       } catch (error) {
-        engine.restore(before);
+        if (roomId) {
+          if (before.rooms[roomId]) engine.rooms[roomId] = before.rooms[roomId];
+          else delete engine.rooms[roomId];
+          if (trackSessions) engine.sessions = before.sessions;
+        } else if (sessionOnly) engine.sessions = before.sessions;
+        else engine.restore(before);
         throw error;
       }
-    });
+    }, key);
   }
 
   function attachmentParticipant(room, actor, skill) {
@@ -267,13 +421,82 @@ export async function createServer(options = {}) {
     });
   }
 
-  function publish(room) {
-    for (const [response, token] of streams.get(room.id) ?? []) {
-      if (!response.destroyed && !response.writableEnded) {
-        const projected = viewRoom(room, token);
-        response.write(`id: ${room.revision}\ndata: ${JSON.stringify({ room: projected })}\n\n`);
-      }
+  function streamViewerKey(room, token) {
+    const actor = actorForToken(token);
+    const viewer = roomViewer(engine, engine.getPrivateRoom(room.id), actor);
+    return { viewer, key: viewer.isJudge ? 'judge' : viewer.playerId ? `player:${viewer.playerId}` : 'observer' };
+  }
+
+  function streamPayload(room, token) {
+    const { viewer, key } = streamViewerKey(room, token);
+    let roomCache = sseProjectionCache.get(room.id);
+    if (!roomCache || roomCache.revision !== room.revision) {
+      roomCache = { revision: room.revision, views: new Map() };
+      sseProjectionCache.set(room.id, roomCache);
     }
+    let data = roomCache.views.get(key);
+    if (!data) {
+      // The token is only needed in private attachment URLs. A marker lets us
+      // cache one projection for all tabs belonging to the same viewer while
+      // retaining the existing tokenized attachment URLs on the wire.
+      const projected = projectRoom(room, { ...viewer, token: token ? SSE_TOKEN_MARKER : null });
+      data = JSON.stringify({ room: projected });
+      roomCache.views.set(key, data);
+    }
+    if (!token) return data;
+    const marker = `?token=${encodeURIComponent(SSE_TOKEN_MARKER)}`;
+    return data.replaceAll(marker, `?token=${encodeURIComponent(token)}`);
+  }
+
+  function dropStream(roomId, response) {
+    const clients = streams.get(roomId);
+    const state = clients?.get(response);
+    if (state) state.closed = true;
+    clients?.delete(response);
+    if (!clients?.size) {
+      streams.delete(roomId);
+      sseProjectionCache.delete(roomId);
+    }
+    response.destroy();
+  }
+
+  function writeStreamUpdate(state, room) {
+    if (!state || state.closed || state.response.destroyed || state.response.writableEnded) return;
+    state.latestRoom = room;
+    if (!state.slow && state.lastRevision === room.revision) return;
+    if (state.slow) {
+      state.pendingEvents += 1;
+      if (state.pendingEvents > maxSsePendingEvents) dropStream(state.roomId, state.response);
+      return;
+    }
+    if (state.response.writableLength > maxSseBufferBytes) {
+      dropStream(state.roomId, state.response);
+      return;
+    }
+    const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token)}\n\n`;
+    const accepted = state.response.write(body);
+    state.lastRevision = room.revision;
+    if (!accepted) {
+      state.slow = true;
+      state.pendingEvents = 0;
+      armStreamDrain(state, room);
+    }
+  }
+
+  function armStreamDrain(state, fallbackRoom) {
+    if (state.drainAttached) return;
+    state.drainAttached = true;
+    state.response.once('drain', () => {
+      state.drainAttached = false;
+      if (state.closed || state.response.destroyed || state.response.writableEnded) return;
+      state.slow = false;
+      state.pendingEvents = 0;
+      writeStreamUpdate(state, state.latestRoom ?? fallbackRoom);
+    });
+  }
+
+  function publish(room) {
+    for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
   }
 
   function activeClaimed(player) {
@@ -327,7 +550,7 @@ export async function createServer(options = {}) {
     const departure = { playerId, sessionToken: player.sessionToken, timer: null };
     presenceTimers.get(roomId).set(playerId, departure);
     departure.timer = setTimeout(() => {
-      void transaction(() => {
+      void transaction(roomId, () => {
         if (stopping || presenceTimers.get(roomId)?.get(playerId) !== departure || connectionCount(roomId, playerId)) return NO_MUTATION;
         const current = engine.rooms[roomId];
         const owned = current?.players.find(item => item.id === playerId && activeClaimed(item) && item.connected && item.sessionToken === departure.sessionToken);
@@ -352,7 +575,7 @@ export async function createServer(options = {}) {
     const departure = { judgeId, timer: null };
     judgePresenceTimers.get(roomId).set(judgeId, departure);
     departure.timer = setTimeout(() => {
-      void transaction(() => {
+      void transaction(roomId, () => {
         if (stopping || judgePresenceTimers.get(roomId)?.get(judgeId) !== departure || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
         const current = engine.rooms[roomId];
         const member = current?.judges.find((item) => item.id === judgeId);
@@ -425,7 +648,7 @@ export async function createServer(options = {}) {
     if (judge) cancelJudgeDeparture(roomId, judge.id);
     // Reopening the same owned stream restores online state without changing
     // identity. Observers and revoked memberships never acquire a seat here.
-    void transaction(() => {
+    void transaction(roomId, () => {
       synchronizePresence(roomId);
       const connection = presenceConnections.get(roomId)?.get(response);
       if (stopping || !connection?.playerId || connection.revoked || response.destroyed || response.writableEnded) return NO_MUTATION;
@@ -450,8 +673,11 @@ export async function createServer(options = {}) {
     const clients = streams.get(roomId);
     clearRoomPresence(roomId);
     streams.delete(roomId);
+    sseProjectionCache.delete(roomId);
     const message = `event: room_deleted\ndata: ${JSON.stringify({ roomId })}\n\n`;
-    for (const [response] of clients ?? []) {
+    for (const state of clients?.values() ?? []) {
+      const response = state.response;
+      state.closed = true;
       if (!response.destroyed && !response.writableEnded) response.end(message);
     }
   }
@@ -473,7 +699,7 @@ export async function createServer(options = {}) {
       if (path === '/api/session') {
         if (request.method === 'POST') {
           const payload = await bodyJson(request);
-          return json(response, 201, await transaction(() => engine.createSession(payload)));
+          return json(response, 201, await transaction(null, () => engine.createSession(payload), () => {}, { scope: 'sessions' }));
         }
         if (request.method === 'GET') {
           const { name, role } = engine.session(bearer(request));
@@ -542,29 +768,50 @@ export async function createServer(options = {}) {
             const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
             if (skill && !canSubmitSkillEvidence(skill, roomViewer(engine, privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
-          const result = await transaction(() => engine.action(id, bearer(request), payload), result => {
+          const result = await transaction(id, () => engine.action(id, bearer(request), payload), result => {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
-          });
+          }, { trackSessions: payload.type === 'rename' });
           return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)) });
         }
         if (subroute === 'events' && request.method === 'GET') {
           const token = bearer(request) ?? url.searchParams.get('token');
           const actor = actorForToken(token);
-          const room = viewRoom(engine.getRoom(id), token);
           response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
           response.flushHeaders();
           if (!streams.has(id)) streams.set(id, new Map());
-          streams.get(id).set(response, token);
+          const streamState = { roomId: id, response, token, slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
+          streams.get(id).set(response, streamState);
           if (actor) connected(id, actor, response);
-          response.write(`id: ${room.revision}\ndata: ${JSON.stringify({ room })}\n\n`);
-          const heartbeat = setInterval(() => { if (!response.destroyed && !response.writableEnded) response.write(': keep-alive\n\n'); }, 25000);
+          // Reuse the same visibility projection as subsequent broadcasts.
+          // The initial HTTP view above is kept for authorization/error
+          // behavior, while streamPayload handles the cached serialization.
+          const lastEventId = Number(request.headers['last-event-id']);
+          if (Number.isSafeInteger(lastEventId) && lastEventId === streamState.latestRoom.revision) {
+            // EventSource reconnects with the last received revision. Since
+            // there is no gap in the in-memory event log, an identical
+            // snapshot need not be sent again.
+            streamState.lastRevision = lastEventId;
+          } else writeStreamUpdate(streamState, streamState.latestRoom);
+          const heartbeat = setInterval(() => {
+            if (streamState.closed || response.destroyed || response.writableEnded) return;
+            if (streamState.slow || response.writableLength > maxSseBufferBytes) return dropStream(id, response);
+            if (!response.write(': keep-alive\n\n')) {
+              streamState.slow = true;
+              streamState.pendingEvents = 0;
+              armStreamDrain(streamState, streamState.latestRoom);
+            }
+          }, 25000);
           heartbeat.unref();
           response.on('close', () => {
+            streamState.closed = true;
             clearInterval(heartbeat);
             const clients = streams.get(id);
             clients?.delete(response);
-            if (!clients?.size) streams.delete(id);
+            if (!clients?.size) {
+              streams.delete(id);
+              sseProjectionCache.delete(id);
+            }
             if (actor) disconnected(id, actor, response);
           });
           return;
@@ -602,14 +849,22 @@ export async function createServer(options = {}) {
     stopping = true;
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);
     presenceConnections.clear();
-    for (const clients of streams.values()) for (const [response] of clients) response.end();
+    for (const clients of streams.values()) for (const state of clients.values()) {
+      state.closed = true;
+      state.response.end();
+    }
     streams.clear();
+    sseProjectionCache.clear();
   };
   const closeServer = server.close;
   server.close = function (callback) {
     server.closeEventStreams();
     return closeServer.call(server, error => {
-      void mutationQueue.then(() => callback?.(error));
+      const pending = [...mutationQueues.values()];
+      void Promise.allSettled(pending).then(() => {
+        store?.db.close();
+        callback?.(error);
+      });
     });
   };
   server.on('close', server.closeEventStreams);
@@ -620,7 +875,7 @@ function argumentsFromCLI(values) {
   const options = { port: 4173, host: '0.0.0.0' };
   for (let index = 0; index < values.length; index++) {
     const argument = values[index];
-    const match = /^--(port|host|data-file|join-origin)(?:=(.+)|(.+))?$/.exec(argument);
+    const match = /^--(port|host|data-file|join-origin|persistence)(?:=(.+)|(.+))?$/.exec(argument);
     if (!match) throw new Error(`未知参数：${argument}`);
     const value = match[2] ?? match[3] ?? values[++index];
     if (!value) throw new Error(`参数缺少值：${argument}`);
@@ -629,6 +884,10 @@ function argumentsFromCLI(values) {
       if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) throw new Error('端口须为 1–65535 的整数');
     } else if (match[1] === 'host') options.host = value;
     else if (match[1] === 'join-origin') options.joinOrigin = value;
+    else if (match[1] === 'persistence') {
+      if (!['sqlite', 'legacy'].includes(value)) throw new Error('持久化模式须为 sqlite 或 legacy');
+      options.persistenceMode = value;
+    }
     else options.dataFile = value;
   }
   return options;

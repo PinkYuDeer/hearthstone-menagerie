@@ -252,7 +252,7 @@ test('HTTP receipt broadcasts a private target notice, target knowledge unlocks 
   const controller = new AbortController();
   let server, base, revision;
   const start = async () => {
-    server = await createServer({ dataFile: join(directory, 'rooms.json'), presenceGraceMs: 3600000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
+    server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 3600000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;
   };

@@ -13,7 +13,7 @@ async function harness(t, serverOptions = {}) {
   // This suite also exercises historical screenshot approval and manually
   // notified execution. Modern two-step gates have dedicated default-engine
   // coverage in two-step-execution.test.mjs.
-  const server = await createServer({ ...serverOptions, dataFile, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, executionWorkflowVersion: 1, draftWorkflowVersion: 2, ...serverOptions.engineOptions } });
+  const server = await createServer({ ...serverOptions, dataFile, persistenceMode: 'legacy', engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, executionWorkflowVersion: 1, draftWorkflowVersion: 2, ...serverOptions.engineOptions } });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;

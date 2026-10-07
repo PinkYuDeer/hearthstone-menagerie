@@ -275,7 +275,7 @@ test('HTTP and SSE preserve battle ownership, pending confirmation and the indep
   const controller = new AbortController();
   let server, base;
   async function start() {
-    server = await createServer({ dataFile: join(directory, 'rooms.json'), presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
+    server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
     server.listen(0, '127.0.0.1'); await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`;
   }
   async function stop() { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

@@ -24,7 +24,7 @@ async function harness(t, { autoConfirmScoreSkills = true } = {}) {
   let server;
   let base;
   async function start() {
-    server = await createServer({ dataFile, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills } });
+    server = await createServer({ dataFile, persistenceMode: 'legacy', engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills } });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;

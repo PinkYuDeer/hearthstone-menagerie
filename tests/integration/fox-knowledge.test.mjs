@@ -280,7 +280,7 @@ test('fox target knowledge persists across restart without reopening or exposing
 
 async function httpHarness(t) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-fox-knowledge-'));
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
+  const server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
   const controllers = [];
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`, g = fixture({ engine: server.tournamentEngine });

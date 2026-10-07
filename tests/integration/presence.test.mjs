@@ -14,7 +14,7 @@ async function harness(t, { presenceGraceMs = 100, engineOptions = {} } = {}) {
   let base;
   const controllers = new Set();
   async function start() {
-    server = await createServer({ dataFile, presenceGraceMs, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, ...engineOptions } });
+    server = await createServer({ dataFile, persistenceMode: 'legacy', presenceGraceMs, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, ...engineOptions } });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;

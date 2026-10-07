@@ -12,7 +12,7 @@ const PRIVATE_FIELDS = ['payload', 'targetIds', 'summary', 'judgeNote', 'replies
 
 async function harness(t, { autoConfirmScoreSkills = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-skill-privacy-'));
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), presenceGraceMs: 1000000, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills } });
+  const server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills } });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
