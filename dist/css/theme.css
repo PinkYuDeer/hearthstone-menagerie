@@ -188,6 +188,17 @@
   html[data-theme="dark"] .seat-phase.is-roster-ready .seat-card.occupied { background: linear-gradient(140deg, #273b36, #242d32); border-color: #6bb08c57; box-shadow: inset 0 1px 0 #a5dbc311, inset -5px 5px 16px #9bd8b817, 0 3px 10px #050a1229; }
   html[data-theme="dark"] .seat-phase.is-roster-ready .seat-card.is-me { background: linear-gradient(140deg, #393b30, #303233); border-color: #d2b67763; }
   html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me) { border-color: color-mix(in srgb, var(--seat-edge) 70%, #c7b8ee); background: linear-gradient(140deg, color-mix(in srgb, var(--seat-tint-soft) 18%, #302c42), color-mix(in srgb, var(--seat-tint) 34%, #242131)); box-shadow: inset 0 1px 0 #ffffff12, inset -5px 5px 16px color-mix(in srgb, var(--seat-tint) 22%, transparent), 0 3px 10px #050a1229; }
+  /* Dark seating cards use restrained jewel tones instead of mixing pastel
+     light-theme colors into grey. The occupied cards stay quiet and polished,
+     while the gold treatment remains reserved for the current player. */
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(1) { background: linear-gradient(145deg, #252d49, #30395a); border-color: #7184b4; box-shadow: inset 0 1px 0 #c9d6ff18, inset -6px 7px 18px #667fc51f, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(2) { background: linear-gradient(145deg, #30263d, #3d2e4c); border-color: #987ab9; box-shadow: inset 0 1px 0 #e3d4ff16, inset -6px 7px 18px #a477c51c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(3) { background: linear-gradient(145deg, #3b2d36, #4a3543); border-color: #b18a86; box-shadow: inset 0 1px 0 #ffe2d518, inset -6px 7px 18px #b3747a1c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(4) { background: linear-gradient(145deg, #203b3a, #2a4b47); border-color: #6da49b; box-shadow: inset 0 1px 0 #c3fff018, inset -6px 7px 18px #4fafa31c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(5) { background: linear-gradient(145deg, #3a2938, #4b3043); border-color: #ad7892; box-shadow: inset 0 1px 0 #ffd8e718, inset -6px 7px 18px #bb718f1c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(6) { background: linear-gradient(145deg, #203846, #2b4a59); border-color: #6c9eb6; box-shadow: inset 0 1px 0 #c8efff18, inset -6px 7px 18px #559bb91c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(7) { background: linear-gradient(145deg, #403426, #514329); border-color: #b49a5e; box-shadow: inset 0 1px 0 #ffeec018, inset -6px 7px 18px #bc95441c, 0 5px 14px #05071145; }
+  html[data-theme="dark"] .seat-phase .seat-card.occupied:not(.is-me):nth-child(8) { background: linear-gradient(145deg, #292e48, #363c5c); border-color: #8292c3; box-shadow: inset 0 1px 0 #d8e0ff18, inset -6px 7px 18px #7186c51c, 0 5px 14px #05071145; }
   html[data-theme="dark"] .turn-order li.completed { background: #263731; border-color: #66b18d40; }
   html[data-theme="dark"] :is(.number-chip, .reply-avatar) { color: #c1b3d6; background: #41364f; border-color: #a490bc40; }
   html[data-theme="dark"] :is(.turn-banner, .principle, .rule-note, .draft-mouse-guide, .pregame-check-group li) { background: #2d293c; border-color: var(--line); }

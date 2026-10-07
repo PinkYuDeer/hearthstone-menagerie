@@ -26,6 +26,10 @@ test('创建赛事提供 BO2、BO3、BO5，默认选中 BO3', () => {
   assert.match(html, /data-rounds="5" class="preset">BO5/);
   assert.doesNotMatch(html, /BO7|data-rounds="7"/);
   assert.match(html, /name="plannedRounds" type="number" value="3"/);
+  context.session.role = 'player';
+  const playerHtml = context.lobbyListMarkup();
+  assert.match(playerHtml, /八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。/);
+  assert.doesNotMatch(playerHtml, /八名选手入座后，先同时禁用角色/);
 });
 
 test('入座房间为其他已入座选手保留独立的彩色卡片提示，暗色模式也有对应样式', () => {
