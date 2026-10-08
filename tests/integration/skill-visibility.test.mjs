@@ -117,6 +117,49 @@ function statusOnly(value) {
   for (const field of PRIVATE_FIELDS) assert.equal(Object.hasOwn(value, field), false, `status leaks ${field}`);
 }
 
+test('playing judge target revision broadcasts fresh collaboration only to the new recipient', async t => {
+  const h = await harness(t);
+  const g = await fixture(h);
+  const owner = g.actorFor(g.role(16));
+  const previousTarget = g.actorFor(g.role(21));
+  const nextTarget = g.actorFor(g.role(14));
+  await g.action(owner, 'request_skill', { payload: { targetId: g.role(21).id } });
+  const id = g.room.current.skills.at(-1).id;
+  await g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+  await g.action(previousTarget, 'acknowledge_skill_collaboration', { requestId: id });
+  await g.action(g.judge, 'start_game');
+  await g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(request(g.room, id).executionConfirmed, true);
+
+  const ownerStream = await h.events(g.room.id, owner);
+  const previousStream = await h.events(g.room.id, previousTarget);
+  const nextStream = await h.events(g.room.id, nextTarget);
+  assert.equal(request(await previousStream.roomAt(g.room.revision), id).collaboration.completed, true);
+  statusOnly(request(await nextStream.roomAt(g.room.revision), id));
+  await ownerStream.roomAt(g.room.revision);
+  const beforeRevision = g.room.revision;
+  const revised = await g.action(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(14).id } });
+  assert.equal(revised.revision, beforeRevision + 1);
+  assert.equal(request(revised, id).executionStatus, 'awaiting_execution');
+
+  const [ownerView, previousView, nextView] = await Promise.all([
+    ownerStream.roomAt(g.room.revision), previousStream.roomAt(g.room.revision), nextStream.roomAt(g.room.revision),
+  ]);
+  assert.deepEqual(request(ownerView, id).runtimeEffect.targetIds, [g.role(14).id]);
+  assert.deepEqual(ownerView.current.notices.find(notice => notice.requestId === id).targetIds, [g.role(14).id]);
+  statusOnly(request(previousView, id));
+  const nextSkill = request(nextView, id);
+  assert.equal(nextSkill.visibility, 'collaboration');
+  assert.deepEqual(nextSkill.collaboration.playerIds, [g.role(14).id]);
+  assert.equal(nextSkill.collaboration.acknowledged, false);
+  assert.equal(nextSkill.collaboration.completed, false);
+  await g.action(previousTarget, 'acknowledge_skill_collaboration', { requestId: id }, 403);
+  await g.action(previousTarget, 'reply_skill', { requestId: id, note: '旧目标无法继续参与' }, 403);
+  await g.action(nextTarget, 'acknowledge_skill_collaboration', { requestId: id });
+  await g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.equal(request(g.room, id).executionConfirmed, true);
+});
+
 test('GET, action responses and every initial/broadcast SSE view use the room identity', async t => {
   const h = await harness(t);
   const g = await fixture(h);

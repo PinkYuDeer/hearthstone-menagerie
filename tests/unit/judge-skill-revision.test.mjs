@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { calcSettlement, runtimeSkillEffect } from '../../lib/skills.mjs';
 
 function fixture(picks = [16, 6, 4, 8, 9, 10, 2, 1]) {
   const engine = new TournamentEngine({});
@@ -44,11 +45,12 @@ test('裁判可在结算预览前修改已确认目标，并重置旧协作确�
   assert.ok(revised.judgeUpdates.some(update => update.kind === 'request_revision'));
 });
 
-test('已通知但尚待批准的技能也可更正目标，并使原协作确认失效', () => {
+for (const phase of ['playing', 'postgame']) test(`${phase} 已通知但尚待批准的技能也可更正目标，并使原协作确认失效`, () => {
   const g = fixture();
   const request = g.request(g.players[0], { targetId: g.ids[1] });
   g.act(g.judge, 'notify_skill', { requestId: request.id });
   g.act(g.players[1], 'acknowledge_skill_collaboration', { requestId: request.id });
+  g.room().phase = phase;
   g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[2] } });
   const revised = g.skill(request.id);
   assert.equal(revised.status, 'pending');
@@ -80,10 +82,120 @@ test('修改鹦鹉复制的动物会撤回依赖的已确认技能，避免保�
   const use = g.request(g.players[0], { mode: 'use', targetId: g.ids[3] });
   g.act(g.judge, 'resolve_skill', { requestId: use.id, approved: true });
   assert.equal(g.skill(use.id).status, 'approved');
+  g.room().phase = 'playing';
   g.act(g.judge, 'revise_skill', { requestId: copy.id, payload: { targetId: g.ids[2] } });
   assert.equal(g.skill(copy.id).payload.copiedRoleId, 4);
   assert.equal(g.skill(use.id).status, 'rejected');
   assert.equal(g.skill(use.id).withdrawalReason, 'copy_revised');
+});
+
+test('playing 更改已执行单目标会撤销完成记录，旧目标失去确认权限，新目标须重新确认', () => {
+  const g = fixture();
+  const request = g.request(g.players[0], { targetId: g.ids[1] });
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.act(g.players[1], 'acknowledge_skill_collaboration', { requestId: request.id });
+  g.room().phase = 'playing';
+  g.act(g.judge, 'complete_skill_collaboration', { requestId: request.id });
+  assert.equal(g.skill(request.id).executionConfirmed, true);
+
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[2] } });
+  const revised = g.skill(request.id);
+  assert.equal(revised.status, 'approved');
+  assert.equal(revised.executionConfirmed, undefined);
+  assert.equal(revised.executionStatus, 'awaiting_execution');
+  assert.deepEqual(revised.collaboration.acknowledgedPlayerIds, []);
+  assert.deepEqual(revised.collaboration.completedPlayerIds, []);
+  assert.deepEqual(runtimeSkillEffect(g.room(), revised).targetIds, [g.ids[2]]);
+  assert.deepEqual(g.room().current.notices.find(notice => notice.requestId === request.id).targetIds, [g.ids[2]]);
+  const before = structuredClone(g.engine.serialize());
+  assert.throws(() => g.act(g.players[1], 'acknowledge_skill_collaboration', { requestId: request.id }), error => error.status === 403);
+  assert.deepEqual(g.engine.serialize(), before);
+  assert.throws(() => g.act(g.judge, 'complete_skill_collaboration', { requestId: request.id }), error => error.status === 409);
+  g.act(g.players[2], 'acknowledge_skill_collaboration', { requestId: request.id });
+  g.act(g.judge, 'complete_skill_collaboration', { requestId: request.id });
+  assert.equal(g.skill(request.id).executionConfirmed, true);
+});
+
+test('playing 可更换白狼三个目标，已登记击杀按新目标重新派生，非法目标拒绝且原子', () => {
+  const g = fixture([17, 6, 4, 8, 9, 10, 11, 1]);
+  const request = g.request(g.players[0], { targetIds: g.ids.slice(1, 4) });
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.room().phase = 'playing';
+  g.room().current.rankings = [...g.ids];
+  g.room().current.combatEvents = [
+    { id: 'old-target', killerId: g.ids[0], victimId: g.ids[1], gameRound: 10, lethal: true },
+    { id: 'new-target', killerId: g.ids[0], victimId: g.ids[4], gameRound: 11, lethal: true },
+    { id: 'new-killer', killerId: g.ids[5], victimId: g.ids[0], gameRound: 12, lethal: true },
+  ];
+  const score = () => calcSettlement(g.room()).results.find(result => result.playerId === g.ids[0]);
+  assert.equal(score().skillScore, 2);
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetIds: [g.ids[4], g.ids[5], g.ids[7]] } });
+  assert.deepEqual(g.skill(request.id).targetIds, [g.ids[4], g.ids[5], g.ids[7]]);
+  assert.equal(score().skillScore, 0);
+  assert.deepEqual(score().trace.filter(entry => entry.roleId === 17).map(entry => entry.delta), [2, -2]);
+  for (const targetIds of [[g.ids[1], g.ids[1], g.ids[2]], [g.ids[0], g.ids[1], g.ids[2]], [g.ids[6], g.ids[1], g.ids[2]], [g.ids[1], g.ids[2], 'foreign-player']]) {
+    const before = structuredClone(g.engine.serialize());
+    assert.throws(() => g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetIds } }));
+    assert.deepEqual(g.engine.serialize(), before);
+  }
+});
+
+test('playing 修改竞猜两个目标后使用新申报结算', () => {
+  const g = fixture([14, 6, 4, 8, 9, 10, 2, 1]);
+  const request = g.request(g.players[0], { winnerId: g.ids[1], lastId: g.ids[6] });
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.room().phase = 'playing';
+  g.room().current.rankings = [...g.ids];
+  const score = () => calcSettlement(g.room()).results.find(result => result.playerId === g.ids[0]).skillScore;
+  assert.equal(score(), 0);
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { winnerId: g.ids[0], lastId: g.ids[7] } });
+  assert.deepEqual(g.skill(request.id).targetIds, [g.ids[0], g.ids[7]]);
+  assert.equal(score(), 3);
+});
+
+for (const identity of ['parrot', 'god', 'god-parrot']) test(`playing 修改 ${identity} 技能作用目标保留发动身份与复制角色`, () => {
+  const g = fixture(identity === 'parrot' ? [7, 16, 4, 8, 9, 10, 2, 1] : identity === 'god' ? [4, 6, 14, 8, 9, 10, 2, 1] : [16, 6, 4, 8, 9, 10, 2, 1]);
+  const god = identity.startsWith('god');
+  const copied = identity.endsWith('parrot');
+  const actor = god ? g.judge : g.players[0];
+  const type = god ? 'request_god_skill' : 'request_skill';
+  if (god) g.room().current.god.borrowedRoleId = copied ? 7 : 16;
+  if (copied) {
+    const copy = g.request(actor, { mode: 'copy', targetId: g.ids[god ? 0 : 1] }, type);
+    g.act(g.judge, 'resolve_skill', { requestId: copy.id, approved: true });
+  }
+  const request = g.request(actor, { ...(copied ? { mode: 'use' } : {}), targetId: g.ids[3] }, type);
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.act(g.players[3], 'acknowledge_skill_collaboration', { requestId: request.id });
+  const previous = structuredClone(g.skill(request.id));
+  g.room().phase = 'playing';
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[2] } });
+  const revised = g.skill(request.id);
+  for (const field of ['id', 'playerId', 'roleId', 'actorType', 'ownerId', 'kind', 'status', 'createdAt', 'resolvedAt']) assert.equal(revised[field], previous[field], field);
+  if (copied) assert.equal(revised.payload.copiedRoleId, 16);
+  assert.deepEqual(runtimeSkillEffect(g.room(), revised).targetIds, [g.ids[2]]);
+  assert.deepEqual(revised.collaboration.playerIds, [g.ids[2]]);
+  assert.deepEqual(revised.collaboration.acknowledgedPlayerIds, []);
+});
+
+test('playing 修订采用新目标派生积分，settlement 修订立即重算预览且不修改往局', () => {
+  const g = fixture([4, 6, 14, 8, 9, 10, 2, 1]);
+  const request = g.request(g.players[0], { targetId: g.ids[1] });
+  g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.room().phase = 'playing';
+  g.room().current.rankings = [...g.ids];
+  g.room().rounds = [{ number: 1, confirmedAt: 'old-round', skills: [{ id: 'old-request', status: 'approved', roleId: 4, playerId: g.ids[0], payload: { targetId: g.ids[1] } }] }];
+  const history = structuredClone(g.room().rounds);
+  const score = () => calcSettlement(g.room()).results.find(result => result.playerId === g.ids[0]).finalScore;
+  assert.equal(score(), 7);
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[2] } });
+  assert.equal(score(), 6);
+  g.room().phase = 'settlement';
+  g.engine.calculateSkills(g.room());
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[3] } });
+  assert.equal(g.room().current.skillResults.find(result => result.playerId === g.ids[0]).finalScore, 5);
+  assert.equal(g.engine.results(g.room()).find(result => result.playerId === g.ids[0]).finalScore, 5);
+  assert.deepEqual(g.room().rounds, history);
 });
 
 test('裁判修订仍执行熊免疫校验', () => {

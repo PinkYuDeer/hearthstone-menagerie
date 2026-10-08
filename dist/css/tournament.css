@@ -1074,9 +1074,10 @@ small { font-size: 12px; }
 .skill-choice { position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; min-width: 0; padding: 7px 9px; border-radius: 6px; background: #f2eff780; }
 .skill-choice > span { flex: 0 0 auto; max-width: 100%; color: #938697; font-size: 11px; overflow-wrap: anywhere; }
 .skill-choice > strong { min-width: 0; color: #564069; font-size: 14px; font-weight: 650; line-height: 1.55; overflow-wrap: anywhere; }
-.skill-choice-edit { margin-left: auto; border: 0; padding: 1px 4px; color: #8f789e; background: transparent; border-radius: 4px; font-size: 14px; line-height: 1; opacity: 0; transform: translateY(1px); transition: opacity .16s ease, background .16s ease, color .16s ease; cursor: pointer; }
+.skill-choice-edit { margin-left: auto; border: 0; padding: 2px 6px; color: #7b648b; background: transparent; border-radius: 4px; font-size: 11px; font-weight: 650; line-height: 1.4; opacity: 0; transform: translateY(1px); transition: opacity .16s ease, background .16s ease, color .16s ease; cursor: pointer; }
 .skill-choice:hover .skill-choice-edit, .skill-choice:focus-within .skill-choice-edit { opacity: 1; }
 .skill-choice-edit:hover, .skill-choice-edit:focus-visible { color: #6e4c83; background: #d9c8e955; outline: none; }
+@media (hover: none) { .skill-choice-edit { opacity: 1; } }
 .armor-status-feed { display: grid; gap: 7px; margin: 14px 0; }
 .armor-status-feed > .panel-heading { margin-bottom: 0; }
 .armor-status-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; }
@@ -1088,6 +1089,11 @@ small { font-size: 12px; }
 .skill-review-card .skill-choice.reflection-choice { background: #ede6f9c9; box-shadow: inset 3px 0 0 #a78bc6; }
 .skill-review-card .skill-choice.reflection-choice > span { color: #877097; }
 .skill-review-card .skill-choice.reflection-choice > strong { color: #5b3d79; }
+.judge-poison-hits { display: grid; gap: 11px; margin: 0; padding: 12px; border: 1px solid #d9d3e2; border-radius: 9px; }
+.judge-poison-hits legend { padding: 0 5px; color: var(--ink); font-size: 13px; font-weight: 650; }
+.judge-poison-hit { display: grid; gap: 7px; padding: 10px; border-radius: 7px; background: #f6f3f880; }
+.judge-poison-hit > strong { color: #695779; font-size: 12px; }
+.judge-poison-hit .field-label { margin: 0; }
 .notice-card.public-skill-record { border-left-color: #cfc7df; background: #fffdfef2; }
 .public-skill-record.is-own { border-color: #d5cfdf; border-left-color: #a599bd; }
 .public-skill-record .skill-review-heading { align-items: center; flex-wrap: nowrap; }

@@ -324,6 +324,9 @@
   html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice { background: #77519938; }
   html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice > span { color: #c6aedc; }
   html[data-theme="dark"] .skill-review-card .skill-choice.reflection-choice > strong { color: #efd3ff; }
+  html[data-theme="dark"] .judge-poison-hits { background: #211c2f; border-color: #8f79a94d; }
+  html[data-theme="dark"] .judge-poison-hits legend, html[data-theme="dark"] .judge-poison-hit > strong { color: #eee5f4; }
+  html[data-theme="dark"] .judge-poison-hit { background: #342b46; }
   html[data-theme="dark"] .notice-card.public-skill-record { background: #2b243bcc; }
   html[data-theme="dark"] :is(.completed-skills > summary, .public-skill-record .public-skill-animal, .public-skill-use-label) { color: #c4b2d5; }
   html[data-theme="dark"] .completed-skills > summary:hover { color: #eddaff; background: #7052841f; }
