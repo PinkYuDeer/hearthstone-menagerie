@@ -758,6 +758,16 @@ export async function createServer(options = {}) {
           const discussion = await queueMutation(() => discussionStore.toggleVote(topicId, actor), 'discussions');
           return json(response, 200, { discussion });
         }
+        const adoptRoute = /^\/api\/discussions\/([^/]+)\/adopt$/.exec(path);
+        if (adoptRoute) {
+          const [, topicId] = adoptRoute;
+          if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
+          if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const discussion = await queueMutation(() => discussionStore.adopt(topicId, actor, payload), 'discussions');
+          return json(response, 200, { discussion });
+        }
         const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);
         if (!discussionRoute) return json(response, 404, { error: '讨论不存在' });
         const [, topicId, commentId] = discussionRoute;
@@ -775,6 +785,7 @@ export async function createServer(options = {}) {
             };
             return json(response, 200, discussionStore.list({
               kind: url.searchParams.get('kind') ?? undefined,
+              status: url.searchParams.get('status') ?? undefined,
               animalId: numberParam('animalId'),
               newTopicId: url.searchParams.get('newTopicId') ?? undefined,
               query: url.searchParams.get('q') ?? undefined,

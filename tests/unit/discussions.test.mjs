@@ -20,8 +20,52 @@ test('creates a new-animal discussion and never exposes its token', () => {
   assert.deepEqual(result.author, { name: alice.name, role: alice.role });
   assert.equal(result.canEdit, true);
   assert.equal(result.revision, 1);
+  assert.equal(result.status, 'pending');
   assert.equal(result.commentCount, 0);
   assert.equal(JSON.stringify(result).includes(alice.token), false);
+});
+
+test('migrates legacy discussion tables and places existing topics in pending', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE discussion_topics (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('new', 'change')),
+    title TEXT NOT NULL,
+    animal_id INTEGER,
+    animal_name TEXT,
+    skill_name TEXT,
+    body TEXT NOT NULL,
+    author_token TEXT NOT NULL,
+    author_name TEXT NOT NULL,
+    author_role TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    edited_at TEXT
+  )`);
+  const s = new DiscussionStore(db);
+  assert.ok(db.prepare('PRAGMA table_info(discussion_topics)').all().some(column => column.name === 'status'));
+  const created = s.create(alice, topicPayload({ title: '迁移后的新议题' }));
+  assert.equal(created.status, 'pending');
+  assert.equal(s.list({ status: 'pending' }).total, 1);
+});
+
+test('adopts pending topics and exposes status categories', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload({ title: '等待采纳' }));
+  assert.equal(s.adopt(topic.id, bob, { revision: topic.revision }).status, 'accepted');
+  const accepted = s.get(topic.id, mallory);
+  assert.equal(accepted.status, 'accepted');
+  assert.equal(accepted.revision, 2);
+  assert.equal(s.list({ status: 'pending' }).total, 0);
+  assert.equal(s.list({ status: 'accepted' }).total, 1);
+  assert.equal(s.list({ status: 'applied' }).total, 0);
+  assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0 });
+  assert.equal(s.adopt(topic.id, mallory, { revision: 2 }).revision, 2, '重复点击采纳保持幂等');
+  throws(() => s.adopt(topic.id, null, { revision: 2 }), 403);
+  throws(() => s.list({ status: 'archived' }), 400);
+  s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
+  throws(() => s.adopt(topic.id, bob, { revision: 2 }), 409);
 });
 
 test('creates a change discussion with an authoritative animal id', () => {
