@@ -278,7 +278,6 @@
       state.page = 1;
       syncUrl();
       await loadTopics();
-      await loadTopic(id, false);
       flash('议题已采纳，已进入等待代码调整');
     } catch (error) { flash(error.message, true); }
   }
