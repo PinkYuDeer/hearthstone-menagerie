@@ -122,6 +122,6 @@ test('new skunk selects a protected target including self, while hedgehog is an 
   assert.match(html,/仅反转动物技能；基础名次积分与裁判调整保持原值/);assert.doesNotMatch(html,/反转后分数的一半|有效场内反转 \+0\.5/);
   assert.equal(f.context.isPassiveRole(12),false);assert.equal(f.context.isPassiveRole(21),true);
   assert.equal(f.context.isArmorRequest({roleId:12,status:'approved',payload:{targetId:'p8'}}),false);
-  assert.equal(f.context.isArmorRequest({roleId:12,status:'approved',payload:{}}),true);
+  assert.equal(f.context.isArmorRequest({roleId:12,status:'approved',payload:{}}),false);
   assert.equal(f.context.isArmorRequest({roleId:7,status:'approved',payload:{copiedRoleId:21}}),true);
 });

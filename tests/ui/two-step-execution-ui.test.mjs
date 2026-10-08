@@ -17,7 +17,10 @@ const functions=[
   'collaborationAcknowledgementMissing','executionSkillRequest','skillRequestComplete','canWithdrawSkill','skillWithdrawalMarkup','withdrawSkillRequest','skillReviewStatus',
   'skillChoiceMarkup','canNotifySkill','skillCollaborationMarkup','compactSkillRequestMarkup','repliesMarkup',
   'skillRequestMarkup','skillLogMarkup','receiveSkillRequest','confirmSkillRequest',
+  'skillTargetEffectRound','skillFields','readSkillPayload','openSkillNotificationDialog',
 ].map(definition).join('\n');
+const submitListener=source.slice(source.indexOf("document.addEventListener('submit'"),source.indexOf("\ndocument.addEventListener('toggle'"));
+const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("\ndocument.addEventListener('pointerdown'"));
 const rolesContext=createContext({window:{}});
 runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),rolesContext);
 const roles=rolesContext.window.ZOO_ROLES;
@@ -25,8 +28,27 @@ const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;'
 const plain=value=>JSON.parse(JSON.stringify(value));
 const buttons=html=>[...html.matchAll(/<button\b[^>]*data-action="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)].map(match=>({action:match[1],text:match[2],html:match[0]}));
 
+class SkillForm{
+  constructor(markup,request){
+    this.id='review-skill-form';
+    this.dataset={request:request.id,effectiveRole:'9',originalRole:String(request.roleId),actorType:request.actorType||'player'};
+    this.fields=Object.fromEntries([...markup.matchAll(/<input\b([^>]*)>/g)].map(([,tag])=>{
+      const attributes=Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(match=>[match[1],match[2]]));
+      return [attributes.name,{...attributes,value:attributes.value??'on',checked:/\bchecked\b/.test(tag),required:/\brequired\b/.test(tag)}];
+    }));
+    this.elements=this.fields;
+    this.classList={contains:()=>false};
+  }
+}
+class FormDataFixture{
+  constructor(form){this.entries=Object.values(form.fields).filter(field=>field.type!=='checkbox'||field.checked).map(field=>[field.name,field.value]);}
+  get(name){return this.entries.find(entry=>entry[0]===name)?.[1]??null;}
+  [Symbol.iterator](){return this.entries[Symbol.iterator]();}
+}
+
 function fixture({judge=true,phase='pregame',mine='target'}={}){
-  const calls=[],messages=[],sounds=[],classes=new Map(),dialogs=[],closed=[];
+  const calls=[],messages=[],sounds=[],classes=new Map(),dialogs=[],closed=[],listeners={};
+  const dialog={innerHTML:'',close(){closed.push(true);},showModal(){}};
   const room={id:'execution-room',roundNumber:1,phase,players:[{id:'source',name:'青禾'},{id:'target',name:'远山'},{id:'other',name:'知秋'}],
     current:{skills:[],rankings:[],picks:{source:15,target:3,other:6},god:{borrowedRoleId:15,boundPlayerId:null},postgamePreparation:{participants:[],waitingIds:[]}}};
   const scope=createContext({room,judge,mine,quietCollaborationReminders:new Set(),completedSkillsContext:'',completedSkillsExpanded:true,
@@ -39,7 +61,8 @@ function fixture({judge=true,phase='pregame',mine='target'}={}){
     app:{classList:{toggle(name,value){classes.set(name,value);}}},
     collaborationSound:{update(value){sounds.push(value);}},sessionStorage:{setItem(){}},
     render(){scope.syncCollaborationAlert();},toast:(message,error)=>messages.push({message,error}),
-    document:{getElementById:()=>({close(){closed.push(true);}})},
+    window:{},FormData:FormDataFixture,HTMLFormElement:SkillForm,busy:false,enhancePlayerPickers(){},
+    document:{getElementById:()=>dialog,addEventListener:(event,listener)=>listeners[event]=listener},
     openSkillDialog:id=>dialogs.push({type:'review',id}),openSkillNotificationDialog:id=>dialogs.push({type:'notification',id}),
     async act(type,payload,message){
       calls.push({type,payload:plain(payload),message});
@@ -54,7 +77,9 @@ function fixture({judge=true,phase='pregame',mine='target'}={}){
       return room;
     },
   });
-  runInContext(functions,scope);
+  runInContext(functions+submitListener+clickListener,scope);
+  const renderNotificationDialog=scope.openSkillNotificationDialog;
+  scope.openSkillNotificationDialog=id=>{dialogs.push({type:'notification',id});return renderNotificationDialog(id);};
   function request(roleId=15,extra={}){
     const result={id:`request-${room.current.skills.length+1}`,playerId:'source',roleId,status:'pending',kind:'use',visibility:'full',
       payload:{targetId:'target',gameRound:3,effectiveRound:4,canUpgrade:true},createdAt:'2026-10-04T10:00:00Z',replies:[],...extra};
@@ -65,7 +90,11 @@ function fixture({judge=true,phase='pregame',mine='target'}={}){
       collaboration:{mode:'two_step',playerIds:['target'],prompt:'请阅读升本要求；收到后由裁判确认实际执行。',
         notifiedAt:'2026-10-04T10:01:00Z',requireEvidence:false,acknowledgedPlayerIds:[],completedPlayerIds:[],completedAt:null},...extra});
   }
-  return {scope,room,request,accepted,calls,messages,sounds,classes,dialogs,closed};
+  function click(control){
+    const button={disabled:false,hasAttribute:()=>false,dataset:{action:control.action,request:control.html.match(/\bdata-request="([^"]+)"/)?.[1]}};
+    return listeners.click({target:{closest:()=>button}});
+  }
+  return {scope,room,request,accepted,calls,messages,sounds,classes,dialogs,closed,dialog,click,submit:form=>listeners.submit({target:form,preventDefault(){}})};
 }
 
 test('each pending execution ability offers only rejection and receipt, never an early activation or separate notification',()=>{
@@ -276,13 +305,92 @@ test('old quick-confirmation paths dispatch receipt rather than final approval f
   }
 });
 
-test('receipt preserves rabbit condition review and unknown-target selection instead of silently notifying an invalid target',async()=>{
-  const f=fixture(),request=f.request(9,{payload:{gameRound:3,effectiveRound:4}});
+test('receipt acknowledges global rabbit declarations without asking for a target or gold judgment',async()=>{
+  const f=fixture({phase:'playing'}),request=f.request(9,{payload:{gameRound:3,effectiveRound:4}});
   await f.scope.receiveSkillRequest(request.id);
-  assert.deepEqual(f.dialogs,[{type:'review',id:request.id}]);assert.equal(f.calls.length,0);
-  request.payload.canUpgrade=true;f.dialogs.length=0;
-  await f.scope.receiveSkillRequest(request.id);
-  assert.deepEqual(f.dialogs,[{type:'notification',id:request.id}]);assert.equal(f.calls.length,0);
+  assert.deepEqual(f.calls.map(call=>call.type),['acknowledge_skill']);
+  assert.deepEqual(f.calls[0].payload,{requestId:request.id});
+  assert.deepEqual(f.dialogs,[]);assert.equal(f.closed.length,1);
+});
+
+const rabbitOwners=[
+  {name:'native rabbit',roleId:9,actorType:'player'},
+  {name:'parrot using rabbit',roleId:7,actorType:'player'},
+  {name:'God borrowing rabbit',roleId:9,actorType:'god'},
+  {name:'God parrot using rabbit',roleId:7,actorType:'god'},
+];
+function rabbitRequest(f,owner,payload={}){
+  f.room.workflowVersion=2;
+  if(owner.actorType==='god'){
+    f.room.god={id:'god',name:'上帝本人'};
+    Object.assign(f.room.current.god,{borrowedRoleId:owner.roleId,boundPlayerId:'source'});
+  }else f.room.current.picks.source=owner.roleId;
+  return f.request(owner.roleId,{actorType:owner.actorType,...(owner.actorType==='god'?{ownerId:'god'}:{}),
+    payload:{gameRound:8,effectiveRound:9,...(owner.roleId===7?{mode:'use',copiedRoleId:9}:{}),...payload}});
+}
+
+for(const owner of rabbitOwners)test(`${owner.name} global declaration supports its receipt button and review form without individual conditions`,async()=>{
+  for(const via of ['button','review']){
+    const f=fixture({phase:'playing'}),request=rabbitRequest(f,owner);
+    assert.equal(Object.hasOwn(request.payload,'targetId'),false);
+    assert.equal(Object.hasOwn(request.payload,'canUpgrade'),false);
+    const fields=f.scope.skillFields(9,request.payload,true,request.playerId,owner.actorType==='god');
+    assert.match(fields,/全场必须升级酒馆/);
+    assert.doesNotMatch(fields,/name="(?:targetId|notificationTarget|canUpgrade)"/);
+    let submitted;
+    if(via==='button'){
+      const controls=buttons(f.scope.compactSkillRequestMarkup(request));
+      assert.deepEqual(controls.map(control=>control.action),['reject-skill','acknowledge-skill']);
+      await f.click(controls.find(control=>control.action==='acknowledge-skill'));
+    }else{
+      const form=new SkillForm(fields,request);
+      submitted=plain(f.scope.readSkillPayload(form));
+      assert.equal(Object.hasOwn(submitted,'targetId'),false);
+      assert.equal(Object.hasOwn(submitted,'canUpgrade'),false);
+      await f.submit(form);
+    }
+    assert.deepEqual(f.calls.map(call=>call.type),['acknowledge_skill'],via);
+    assert.deepEqual(f.calls[0].payload,{requestId:request.id,...(submitted?{payload:submitted}:{})});
+    assert.deepEqual(f.dialogs,[],via);assert.equal(f.closed.length,1,via);
+    assert.equal(Object.hasOwn(request.payload,'targetId'),false);
+    assert.equal(Object.hasOwn(request.payload,'canUpgrade'),false);
+  }
+});
+
+test('global rabbit notification forms do not turn native, copied or God declarations into directed effects',()=>{
+  for(const owner of rabbitOwners){
+    const f=fixture({phase:'playing'}),request=rabbitRequest(f,owner);
+    f.scope.openSkillNotificationDialog(request.id);
+    assert.match(f.dialog.innerHTML,/id="skill-notification-form"/);
+    assert.doesNotMatch(f.dialog.innerHTML,/name="(?:targetId|notificationTarget|canUpgrade)"|本次实际对手/);
+    assert.equal(f.calls.length,0);
+  }
+});
+
+for(const owner of rabbitOwners)test(`${owner.name} saved directed declaration still reviews both valid gold judgments`,async()=>{
+  for(const canUpgrade of [true,false]){
+    const f=fixture({phase:'playing'}),request=rabbitRequest(f,owner,{targetId:'target'});
+    await f.scope.receiveSkillRequest(request.id);
+    assert.deepEqual(f.dialogs,[{type:'review',id:request.id}]);assert.equal(f.calls.length,0);
+    const fields=f.scope.skillFields(9,request.payload,true,request.playerId,owner.actorType==='god');
+    assert.match(fields,/name="canUpgrade"/);
+    const form=new SkillForm(fields,request);
+    assert.equal(form.elements.canUpgrade.required,false,'a negative gold judgment must remain submittable');
+    form.elements.canUpgrade.checked=canUpgrade;
+    assert.equal(plain(f.scope.readSkillPayload(form)).canUpgrade,canUpgrade);
+    f.dialogs.length=0;
+    await f.submit(form);
+    assert.deepEqual(f.calls.map(call=>call.type),['acknowledge_skill']);
+    assert.equal(f.calls[0].payload.payload.canUpgrade,canUpgrade);
+    assert.equal(f.calls[0].payload.payload.effectiveRound,9);
+    assert.equal(request.payload.targetId,'target');
+    assert.deepEqual(f.dialogs,[]);assert.equal(f.closed.length,1);
+    const saved=fixture({phase:'playing'}),previous=rabbitRequest(saved,owner,{targetId:'target',canUpgrade});
+    await saved.scope.receiveSkillRequest(previous.id);
+    assert.deepEqual(saved.calls.map(call=>call.type),['acknowledge_skill']);
+    assert.deepEqual(saved.calls[0].payload,{requestId:previous.id});
+    assert.deepEqual(saved.dialogs,[]);assert.equal(previous.payload.canUpgrade,canUpgrade);
+  }
 });
 
 test('rabbit retargeting shows a new condition review and cannot be received with the removed prior gold judgment',async()=>{

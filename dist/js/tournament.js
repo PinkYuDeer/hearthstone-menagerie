@@ -1148,6 +1148,7 @@ function skillFields(roleId,payload={},review=false,actorId=null,god=false){cons
   if(roleId===19)content+='<p class="notice-card">双方仅平分初始名次积分，平均值保留小数；其他技能加减分与裁判修正各自计算。</p>';
   if(roleId===1)content+=`<label class="field-label" for="skill-gameRound">发动时的游戏回合</label><input id="skill-gameRound" name="gameRound" type="number" min="10" max="99" value="${payload.gameRound||10}" required><p class="field-help">裁判核实自己不是末名，目标是当前场上末名后确认裁决。</p>`;
   if([8,9,10].includes(roleId))content+=`${firstGod?`<label class="field-label" for="skill-announcementRound">发动时的游戏回合</label><input id="skill-announcementRound" name="gameRound" type="number" min="8" max="9" value="${payload.gameRound||Number(payload.effectiveRound||9)-1}" data-god-announcement required>`:''}<label class="field-label" for="skill-effectiveRound">下回合生效：游戏第几回合？</label><input id="skill-effectiveRound" name="effectiveRound" type="number" min="${firstGod?9:room.workflowVersion===2?2:1}" max="10" value="${payload.effectiveRound||9}" ${firstGod?'data-god-effective':''} required><p class="field-help">在生效前一回合的战斗阶段申报；${roleId===8?'下一回合全场禁止升级酒馆，包含自己。':roleId===9?'下一回合全场必须升级酒馆，包含自己。':'下一回合与你对位的实际对手最多上 6 个随从，目标可由裁判稍后确认。'}</p>`;
+  if(review&&roleId===9&&payload.targetId)content+=`<label class="checkbox-label"><input name="canUpgrade" type="checkbox" ${payload.canUpgrade===true?'checked':''}>已确认实际作用选手能够凑足升级酒馆所需金币</label><p class="field-help">未勾选表示无法升级，本次必升失效并消耗一次发动机会。</p>`;
   if(roleId===7)content+=targetField('targetId',payload.targetId||'',room.players.filter(p=>(!god&&p.id===mine)||room.current.picks[p.id]===7).map(p=>p.id),'复制哪名选手的动物技能？');
   if(roleId===11)content+='<p class="notice-card">巨型自动生效，免疫全部技能效果，也无法被选为技能作用目标。</p>';
   if(roleId===12)content+='<p class="notice-card">仅反转动物技能；基础名次积分与裁判调整保持原值。</p>';
@@ -1360,7 +1361,7 @@ api('/api/info').then(info=>{serverInfo={...serverInfo,...info};if(room)render()
 setInterval(refreshRooms,5000);
 
 // The staged workflow applies to new tournaments; running legacy games keep their flow.
-function isArmorRequest(request){const roleId=Number(request.payload?.copiedRoleId||request.roleId);return roleId===21||roleId===12&&request.status==='approved'&&!request.payload?.targetId;}
+function isArmorRequest(request){return Number(request.payload?.copiedRoleId||request.roleId)===21;}
 function isPassiveRole(roleId){return [2,5,11,20,21].includes(Number(roleId));}
 function skillStages(roleId){return [15].includes(Number(roleId))?[]:isPassiveRole(roleId)?[]:serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
 function skillPhase(){return {pregame:'pre',playing:'during',postgame:'post'}[room.phase]||'';}
@@ -1944,16 +1945,15 @@ function openReplyDialog(requestId){
 }
 function openSkillNotificationDialog(requestId){
   const request=room.current.skills.find(item=>item.id===requestId);if(!request||!canNotifySkill(request))return;
-  const effective=Number(request.payload?.copiedRoleId||request.roleId),unknown=effective===9&&!request.payload?.targetId;
+  const effective=Number(request.payload?.copiedRoleId||request.roleId);
   const dialog=document.getElementById('skill-dialog');
-  dialog.innerHTML=`<form id="skill-notification-form" data-request="${requestId}" data-receipt="${executionSkillRequest(request)}"><div class="dialog-heading"><div><p class="eyebrow muted">PLAYER COOPERATION</p><h2 id="skill-dialog-title">通知选手完成要求</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭通知窗口">×</button></div><div class="dialog-body"><p class="skill-rule">${escapeHTML(skillActorName(request))} · ${escapeHTML(roleById(effective)?.brief||'')}</p>${skillChoiceMarkup(request)}${unknown?targetField('notificationTarget','',[request.playerId],'本次实际对手',true,effective,request.payload):''}<label class="checkbox-label"><input name="requireEvidence" type="checkbox">需要选手截图或裁判观战截图</label><p class="field-help">通知仅发给相关选手；发起者会立即收到“裁判已收到”的反馈。目标确认收到后，进入对局再由裁判确认实际执行。</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>确认收到并通知</button></div></form>`;
+  dialog.innerHTML=`<form id="skill-notification-form" data-request="${requestId}" data-receipt="${executionSkillRequest(request)}"><div class="dialog-heading"><div><p class="eyebrow muted">PLAYER COOPERATION</p><h2 id="skill-dialog-title">通知选手完成要求</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭通知窗口">×</button></div><div class="dialog-body"><p class="skill-rule">${escapeHTML(skillActorName(request))} · ${escapeHTML(roleById(effective)?.brief||'')}</p>${skillChoiceMarkup(request)}<label class="checkbox-label"><input name="requireEvidence" type="checkbox">需要选手截图或裁判观战截图</label><p class="field-help">通知仅发给相关选手；发起者会立即收到“裁判已收到”的反馈。目标确认收到后，进入对局再由裁判确认实际执行。</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>确认收到并通知</button></div></form>`;
   enhancePlayerPickers(dialog);dialog.showModal();
 }
 async function receiveSkillRequest(requestId,payload){
   const request=room.current.skills.find(item=>item.id===requestId);if(!isJudge()||request?.status!=='pending')return;
-  const effective=Number(request.payload?.copiedRoleId||request.roleId);
-  if(effective===9&&typeof payload?.canUpgrade!=='boolean'&&typeof request.payload?.canUpgrade!=='boolean'){openSkillDialog(requestId);return;}
-  if(effective===9&&!request.payload?.targetId&&!payload?.targetId){openSkillNotificationDialog(requestId);return;}
+  const effective=Number(request.payload?.copiedRoleId||request.roleId),legacyRabbit=effective===9&&!!(payload?.targetId??request.payload?.targetId);
+  if(legacyRabbit&&typeof payload?.canUpgrade!=='boolean'&&typeof request.payload?.canUpgrade!=='boolean'){openSkillDialog(requestId);return;}
   const result=await act('acknowledge_skill',{requestId,...(payload?{payload}:{})});
   if(result){document.getElementById('skill-dialog').close();const updated=room.current.skills.find(item=>item.id===requestId);toast(updated?.collaboration?.playerIds?.length?'已确认收到，已自动通知相关选手':'已确认收到，选手会即时看到反馈');}
   return result;
@@ -1963,9 +1963,9 @@ async function confirmSkillRequest(requestId,payload,note=''){
   if(executionSkillRequest(request))return receiveSkillRequest(requestId,payload);
   const effective=Number(request.payload?.copiedRoleId||request.roleId),rank=room.current.rankings.indexOf(request.playerId)+1,copy=(request.kind??request.payload?.mode)==='copy';
   // Approving the copy itself must not be treated as approving the copied
-  // ability. A copied rabbit gets its own later declaration, where the
-  // upgrade condition is collected and reviewed.
-  if(!copy&&(effective===9&&typeof payload?.canUpgrade!=='boolean'||!payload&&effective===2&&!request.payload?.rank&&rank<4)){openSkillDialog(requestId);return;}
+  // ability. A copied rabbit gets its own later global declaration; only
+  // saved single-target declarations still need a gold-condition review.
+  if(!copy&&(effective===9&&(payload?.targetId??request.payload?.targetId)&&typeof payload?.canUpgrade!=='boolean'&&typeof request.payload?.canUpgrade!=='boolean'||!payload&&effective===2&&!request.payload?.rank&&rank<4)){openSkillDialog(requestId);return;}
   if(canNotifySkill(request)){
     if(payload){const revised={...payload};delete revised.canUpgrade;if(!await act('revise_skill',{requestId,payload:revised}))return;request=room.current.skills.find(item=>item.id===requestId);}
     if(!await act('notify_skill',{requestId,requireEvidence:false}))return;
