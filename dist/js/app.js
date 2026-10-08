@@ -136,6 +136,25 @@ document.addEventListener('click',event=>{
 addEventListener('scroll',hideTimingPreview,{passive:true});
 addEventListener('resize',()=>{hideTimingPreview();cancelReveal();},{passive:true});
 addEventListener('wheel',cancelReveal,{passive:true});
+function scrollRoleBack(event){
+  if(event.ctrlKey||!event.deltaY||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
+  // 3D hit testing can report the turn wrapper instead of the transformed
+  // back face when the pointer is over its heading. Resolve the card first
+  // so the heading receives the same scrolling behavior as the text body.
+  const card=event.target.closest?.('.role-card.is-flipped')||event.composedPath?.().find(node=>node?.matches?.('.role-card.is-flipped'));
+  const back=card?.querySelector('.platform-back');
+  if(!card||!back||back.inert)return;
+  const area=back.querySelector('.role-back-scroll');
+  if(!area||area.scrollHeight<=area.clientHeight+1)return;
+  // The heading and footer sit outside the scroll container. Route their
+  // wheel input to the same text area so the page does not jump underneath
+  // a flipped card when the pointer is over the animal name.
+  const unit=event.deltaMode===1?parseFloat(getComputedStyle(area).lineHeight)||16:event.deltaMode===2?area.clientHeight:1;
+  const next=Math.max(0,Math.min(area.scrollHeight-area.clientHeight,area.scrollTop+event.deltaY*unit));
+  event.preventDefault();
+  area.scrollTop=next;
+}
+document.addEventListener('wheel',scrollRoleBack,{capture:true,passive:false});
 addEventListener('touchstart',cancelReveal,{passive:true});
 document.addEventListener('pointerdown',()=>{if(pendingCard)cancelReveal();});
 document.addEventListener('keydown',event=>{

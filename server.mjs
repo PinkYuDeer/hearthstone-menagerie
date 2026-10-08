@@ -766,6 +766,7 @@ export async function createServer(options = {}) {
             return json(response, 200, discussionStore.list({
               kind: url.searchParams.get('kind') ?? undefined,
               animalId: numberParam('animalId'),
+              newTopicId: url.searchParams.get('newTopicId') ?? undefined,
               query: url.searchParams.get('q') ?? undefined,
               page: numberParam('page'),
               limit: numberParam('limit'),

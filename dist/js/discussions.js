@@ -16,12 +16,16 @@
     limit: 10,
     kind: '',
     animalId: null,
+    newTopicId: null,
+    animalFilters: [],
+    animalCount: 0,
     query: '',
     selectedId: null,
     selected: null,
     editingTopic: null,
     editingComment: null,
     deleting: null,
+    replyTarget: null,
     busy: false,
   };
 
@@ -44,6 +48,7 @@
     const params = new URLSearchParams();
     if (state.kind) params.set('kind', state.kind);
     if (state.animalId) params.set('animalId', state.animalId);
+    if (state.newTopicId) params.set('newTopic', state.newTopicId);
     if (state.query) params.set('q', state.query);
     if (state.selectedId) params.set('topic', state.selectedId);
     return params.toString();
@@ -74,16 +79,24 @@
   function requireIdentity() { if (state.session) return true; openIdentity(); return false; }
 
   function renderAnimalNav() {
-    const discussed = new Set(state.topics.filter(topic => topic.kind === 'change' && topic.animalId).map(topic => Number(topic.animalId)));
-    if (!discussed.size && !state.animalId) return '';
-    const visibleRoles = roles.filter(role => discussed.has(Number(role.id)) || Number(state.animalId) === Number(role.id));
-    return `<div class="form-section animal-nav"><h3>按动物查看</h3><div class="discussion-filters animal-filters"><button class="filter-button ${!state.animalId ? 'is-active' : ''}" type="button" data-animal-filter="">全部动物 <small>${state.total}</small></button>${visibleRoles.map(role => `<button class="filter-button ${Number(state.animalId) === Number(role.id) ? 'is-active' : ''}" type="button" data-animal-filter="${role.id}">${esc(role.name)}<small>›</small></button>`).join('')}</div></div>`;
+    const filters = state.animalFilters || [];
+    if (!filters.length) return '';
+    const isAllActive = !state.animalId && !state.newTopicId;
+    const items = filters.map(filter => {
+      if (filter.kind === 'new') {
+        const active = state.newTopicId === filter.topicId;
+        return `<button class="filter-button" type="button" data-new-animal-filter="${attr(filter.topicId)}" aria-pressed="${active}">${esc(filter.name)}<small>${Number(filter.voteCount || 0)} 票</small></button>`;
+      }
+      const active = Number(state.animalId) === Number(filter.animalId);
+      return `<button class="filter-button" type="button" data-animal-filter="${Number(filter.animalId)}" aria-pressed="${active}">${esc(animalName(filter.animalId))}<small>${Number(filter.voteCount || 0)} 票</small></button>`;
+    }).join('');
+    return `<div class="form-section animal-nav"><h3>按动物查看</h3><div class="discussion-filters animal-filters"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></div>`;
   }
   function renderShell() {
     app.innerHTML = `<div class="discussion-shell">
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提出一只新动物，也可以把现有技能打磨得更清楚。每条议题都由社区回应和投票，大家用自己的登录身份留下意见。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
-      <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${roles.length}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
-      <div class="discussion-layout"><aside class="discussion-sidebar"><h2>筛选</h2><div class="discussion-filters"><button class="filter-button ${!state.kind ? 'is-active' : ''}" type="button" data-kind-filter="">全部议题</button><button class="filter-button ${state.kind === 'new' ? 'is-active' : ''}" type="button" data-kind-filter="new">新动物 <small>＋</small></button><button class="filter-button ${state.kind === 'change' ? 'is-active' : ''}" type="button" data-kind-filter="change">修改意见 <small>↗</small></button></div><hr><label class="field-label" for="discussion-search">搜索议题</label><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="动物、技能或关键词"><p class="field-help">支持搜索标题、正文、动物名和技能名。</p>${renderAnimalNav()}</aside><section class="discussion-content"><header><div><h2>${state.animalId ? `${esc(animalName(state.animalId))} · 议题` : '最新议题'}</h2><p>${state.pageCount > 1 ? `第 ${state.page} / ${state.pageCount} 页` : '按最近参与时间排序'}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有相关议题</h2><p>从一条新动物提案或一次技能修改开始吧。</p><button class="button gold" type="button" data-action="new-topic">发起第一条议题</button></div>`}</div>${renderPagination()}</section></div></div>`;
+      <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
+      <div class="discussion-layout"><aside class="discussion-sidebar"><h2>筛选</h2><div class="discussion-filters"><button class="filter-button ${!state.kind ? 'is-active' : ''}" type="button" data-kind-filter="">全部议题</button><button class="filter-button ${state.kind === 'new' ? 'is-active' : ''}" type="button" data-kind-filter="new">新动物 <small>＋</small></button><button class="filter-button ${state.kind === 'change' ? 'is-active' : ''}" type="button" data-kind-filter="change">调整 <small>↗</small></button></div><hr><label class="field-label" for="discussion-search">搜索议题</label><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="动物、技能或关键词"><p class="field-help">支持搜索标题、正文、动物名和技能名。</p>${renderAnimalNav()}</aside><section class="discussion-content"><header><div><h2>${state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : '当前议题'}</h2><p>${state.pageCount > 1 ? `第 ${state.page} / ${state.pageCount} 页` : '按得票次数排序'}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有相关议题</h2><p>从一条新动物提案或一次技能修改开始吧。</p><button class="button gold" type="button" data-action="new-topic">发起第一条议题</button></div>`}</div>${renderPagination()}</section></div></div>`;
   }
   function renderTopic(topic) {
     const kind = topic.kind === 'new' ? 'new' : 'change';
@@ -92,7 +105,8 @@
     const voted = topic.votedByMe ? ' voted' : '';
     const meta = `<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span>${topic.commentCount || 0} 条留言</span>${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div>`;
     const voteButton = `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>`;
-    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${meta}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p>${meta}<span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span></div></div></article>`;
+    const kindLabel = kind === 'new' ? '新动物' : '调整';
+    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${meta}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p>${meta}<span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span></div></div></article>`;
   }
   function renderPagination() {
     if (state.pageCount <= 1) return '';
@@ -104,13 +118,26 @@
     const ref = kind === 'change' ? `<a class="animal-reference" href="?animalId=${topic.animalId}">${esc(topic.animalName || animalName(topic.animalId))}</a>` : `<span class="animal-reference"><strong>简介</strong> ${esc(topic.animalName || '暂未填写')}</span>`;
     const buttons = topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
     const voted = topic.votedByMe ? ' voted' : '';
-    return `<article class="topic-detail"><div class="topic-heading"><div><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span><h1>${esc(topic.title)}</h1></div><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}<button class="button subtle small" type="button" data-close-topic>返回列表</button></div></div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section aria-labelledby="comments-heading"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '欢迎补充具体例子和测试结果'}</p></div><ol class="comment-list">${(topic.comments || []).map(renderComment).join('') || '<li class="empty-state"><p>还没有留言，来说第一句吧。</p></li>'}</ol>${renderCommentForm(topic)}</section></article>`;
+    const comments = topic.comments || [];
+    const commentIds = new Set(comments.map(comment => comment.id));
+    const replies = new Map();
+    for (const comment of comments) {
+      if (!comment.parentId || !commentIds.has(comment.parentId)) continue;
+      if (!replies.has(comment.parentId)) replies.set(comment.parentId, []);
+      replies.get(comment.parentId).push(comment);
+    }
+    const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}<button class="topic-icon-button close" type="button" data-close-topic aria-label="关闭详情" title="关闭详情"><span aria-hidden="true">×</span></button></div></div><div class="topic-heading"><div><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '调整'}</span><h1>${esc(topic.title)}</h1></div></div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
-  function renderComment(comment) {
-    return `<li class="comment-card" data-comment-id="${attr(comment.id)}"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time></div><div class="comment-actions">${comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button><button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}</div></div><div class="comment-body">${esc(comment.body)}</div></li>`;
+  function renderComment(comment, replies) {
+    const children = replies.get(comment.id) || [];
+    const replyLabel = comment.parentAuthor ? `<p class="comment-reply-label">回复 ${esc(comment.parentAuthor.name)}：</p>` : '';
+    return `<li class="comment-thread" data-comment-id="${attr(comment.id)}"><article class="comment-card"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time></div><div class="comment-actions"><button class="button subtle small" type="button" data-reply-comment="${attr(comment.id)}">回复</button>${comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button><button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}</div></div>${replyLabel}<div class="comment-body">${esc(comment.body)}</div></article>${children.length ? `<ol class="comment-replies">${children.map(child => renderComment(child, replies)).join('')}</ol>` : ''}</li>`;
   }
   function renderCommentForm(topic) {
-    return state.session ? `<form class="comment-form" data-comment-form><h3>留下你的意见</h3><textarea name="body" maxlength="2000" required placeholder="说说你的测试结果、平衡建议或疑问…"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">发布留言</button></div></form>` : `<div class="comment-form"><h3>参与这条议题</h3><p class="field-help">选择身份后即可投票、留言和编辑自己的内容。</p><button class="button gold" type="button" data-action="identity">选择身份</button></div>`;
+    const replyTarget = state.replyTarget;
+    const replyPrompt = replyTarget ? `<div class="reply-target"><span>回复 ${esc(replyTarget.author?.name || '留言')}</span><button class="topic-icon-button mini" type="button" data-cancel-reply aria-label="取消回复" title="取消回复">×</button></div>` : '';
+    return state.session ? `<form class="comment-form" data-comment-form><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<textarea name="body" maxlength="2000" required placeholder="${replyTarget ? '写下你的回复…' : '说说你的测试结果、平衡建议或疑问…'}"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">${replyTarget ? '发布回复' : '发布留言'}</button></div></form>` : `<div class="comment-form"><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<p class="field-help">选择身份后即可留言、回复和编辑自己的内容。</p><button class="button gold" type="button" data-action="identity">选择身份</button></div>`;
   }
 
   function openIdentity() {
@@ -143,9 +170,12 @@
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
       if (state.kind) params.set('kind', state.kind);
       if (state.animalId) params.set('animalId', String(state.animalId));
+      if (state.newTopicId) params.set('newTopicId', state.newTopicId);
       if (state.query) params.set('q', state.query);
       const data = await request(`/api/discussions?${params}`);
       state.topics = data.items || [];
+      state.animalFilters = data.animalFilters || [];
+      state.animalCount = Number(data.animalCount || 0);
       state.total = Number(data.total || 0);
       state.page = Number(data.page || 1);
       state.pageCount = Math.max(1, Number(data.pageCount || 1));
@@ -190,7 +220,7 @@
   async function saveComment(form) {
     if (!requireIdentity() || !state.selectedId) return;
     const body = String(new FormData(form).get('body') || '').trim(); if (!body) return;
-    try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments`, { method: 'POST', body: { body } }); state.selected = discussion(data); form.reset(); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已发布'); }
+    try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments`, { method: 'POST', body: { body, parentId: state.replyTarget?.id || null } }); state.selected = discussion(data); state.replyTarget = null; form.reset(); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已发布'); }
     catch (error) { flash(error.message, true); }
   }
   async function saveEditedComment(comment) {
@@ -200,7 +230,7 @@
   }
   async function toggleVote(id) {
     if (!requireIdentity()) return;
-    try { const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: {} }); const item = discussion(data); state.topics = state.topics.map(topic => topic.id === item.id ? { ...topic, ...item } : topic); if (state.selected?.id === item.id) state.selected = item; renderShell(); if (state.selectedId) await loadTopic(state.selectedId, false); flash(item.votedByMe ? '已投票支持' : '已取消投票'); }
+    try { const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: {} }); const item = discussion(data); const message = item.votedByMe ? '已投票支持' : '已取消投票'; await loadTopics(); flash(message); }
     catch (error) { flash(error.message, true); }
   }
   async function confirmDelete() {
@@ -208,7 +238,7 @@
     try {
       if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
       else await request(`/api/discussions/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
-      deleteDialog.close(); state.deleting = null; if (target.type === 'comment') await refreshSelected(); else { state.selectedId = null; state.selected = null; await loadTopics(); } flash('已删除');
+      deleteDialog.close(); state.deleting = null; if (target.type === 'comment') { if (state.replyTarget?.id === target.id) state.replyTarget = null; await refreshSelected(); } else { state.selectedId = null; state.selected = null; state.replyTarget = null; await loadTopics(); } flash('已删除');
     } catch (error) { flash(error.message, true); }
   }
 
@@ -220,12 +250,15 @@
     if (target.matches('[data-action="new-topic"]')) return openTopic();
     if (target.matches('[data-action="identity"], #identity-button')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
-    if (target.matches('[data-kind-filter]')) { state.kind = target.dataset.kindFilter; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-animal-filter]')) { state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-kind-filter]')) { state.kind = target.dataset.kindFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-animal-filter]')) { state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-new-animal-filter]')) { state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
     if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen);
     if (target.matches('[data-vote]')) return void toggleVote(target.dataset.vote);
-    if (target.matches('[data-close-topic]')) { state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-close-topic]')) { state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-reply-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.replyComment); if (!comment) return; state.replyTarget = comment; if (!requireIdentity()) return; const content = app.querySelector('.discussion-content'); if (content) content.innerHTML = renderTopicDetail(state.selected); const form = app.querySelector('[data-comment-form] textarea'); form?.focus(); form?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (target.matches('[data-cancel-reply]')) { state.replyTarget = null; const content = app.querySelector('.discussion-content'); if (content && state.selected) content.innerHTML = renderTopicDetail(state.selected); return; }
     if (target.matches('[data-edit-topic]')) return openTopic(state.selected);
     if (target.matches('[data-delete-topic]')) return openDelete({ type: 'topic', id: state.selected.id, revision: state.selected.revision, title: state.selected.title });
     if (target.matches('[data-edit-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.editComment); if (comment) void saveEditedComment(comment); return; }
@@ -240,13 +273,14 @@
     target.closest('dialog')?.close();
   });
   let searchTimer;
-  app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); void loadTopics(); }, 320); });
+  app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); void loadTopics(); }, 320); });
   document.getElementById('identity-button')?.addEventListener('click', openIdentity);
 
   async function bootstrap() {
     const params = new URLSearchParams(location.search);
     state.kind = ['new', 'change'].includes(params.get('kind')) ? params.get('kind') : '';
     state.animalId = Number(params.get('animalId')) || null;
+    state.newTopicId = params.get('newTopic') || null;
     state.query = params.get('q') || '';
     state.selectedId = params.get('topic') || null;
     const remembered = readIdentity();
