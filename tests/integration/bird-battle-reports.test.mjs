@@ -11,9 +11,9 @@ import { postgamePreparation } from '../../lib/postgame.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { createServer } from '../../server.mjs';
 
-const declaration = (role, gameRounds = [6, 8, 10]) => role === 22 ? { gameRounds, tribe: '龙' } : { gameRound: 8 };
+const declaration = (role, gameRounds = [6, 8, 10], tribes = ['龙']) => role === 22 ? { gameRounds, tribes } : { gameRound: 8 };
 
-function game({ borrowedRole, godCopiedRole = 22, peacockRounds = [6, 8, 10], start = true, autoConfirmScoreSkills = false, engineOverride } = {}) {
+function game({ borrowedRole, godCopiedRole = 22, peacockRounds = [6, 8, 10], peacockTribes = ['龙'], start = true, autoConfirmScoreSkills = false, engineOverride } = {}) {
   const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, autoConfirmScoreSkills });
   const judge = engine.createSession({ name: '飞鸟裁判', role: 'judge' });
   const helper = engine.createSession({ name: '辅助飞鸟裁判', role: 'judge' });
@@ -34,15 +34,15 @@ function game({ borrowedRole, godCopiedRole = 22, peacockRounds = [6, 8, 10], st
     return room().current.skills.find(skill => !previous.has(skill.id) && skill.playerId === ids[index] && skill.actorType !== 'god' && skill.kind === (payload.mode ?? 'use'));
   };
   const approve = requestId => action(judge, 'resolve_skill', { requestId, approved: true });
-  const peacock = borrowedRole === 22 ? null : request(0, declaration(22, peacockRounds));
+  const peacock = borrowedRole === 22 ? null : request(0, declaration(22, peacockRounds, peacockTribes));
   const owl = borrowedRole === 23 ? null : request(1, declaration(23));
   for (const skill of [peacock, owl].filter(Boolean)) approve(skill.id);
   if (borrowedRole) {
     room().current.god.borrowedRoleId = borrowedRole;
-    action(judge, 'request_god_skill', { payload: borrowedRole === 7 ? { mode: 'copy', targetId: ids[godCopiedRole === 23 ? 1 : 0] } : declaration(borrowedRole, peacockRounds) });
+    action(judge, 'request_god_skill', { payload: borrowedRole === 7 ? { mode: 'copy', targetId: ids[godCopiedRole === 23 ? 1 : 0] } : declaration(borrowedRole, peacockRounds, peacockTribes) });
     approve(room().current.skills.find(skill => skill.actorType === 'god').id);
     if (borrowedRole === 7) {
-      action(judge, 'request_god_skill', { payload: { mode: 'use', ...declaration(godCopiedRole, peacockRounds) } });
+      action(judge, 'request_god_skill', { payload: { mode: 'use', ...declaration(godCopiedRole, peacockRounds, peacockTribes) } });
       approve(room().current.skills.filter(skill => skill.actorType === 'god').at(-1).id);
     }
   }
@@ -58,6 +58,32 @@ function game({ borrowedRole, godCopiedRole = 22, peacockRounds = [6, 8, 10], st
   const scores = () => Object.fromEntries(calcSettlement({ ...room(), current: { ...room().current, rankings: ids, eliminationRounds: Object.fromEntries(ids.slice(1).map(playerId => [playerId, 12])) } }).results.map(result => [result.playerId, result.skillScore]));
   return { engine, judge, helper, outsider, actors, ids, action, request, approve, reject, fields, report, view, scores, peacock, owl, get room() { return room(); } };
 }
+
+for (const actorType of ['native', 'parrot', 'god']) test(`two-tribe peacock declarations survive ${actorType} ownership, battle review and persistence`, () => {
+  const tribes = ['龙', '畸变怪'];
+  const g = game({ borrowedRole: actorType === 'god' ? 22 : undefined, peacockTribes: tribes, start: false, autoConfirmScoreSkills: true });
+  let skill = g.peacock, actor = g.actors[0];
+  if (actorType === 'parrot') {
+    g.request(2, { mode: 'copy', targetId: g.ids[0] });
+    skill = g.request(2, { mode: 'use', ...declaration(22, [6, 8, 10], tribes) });
+    actor = g.actors[2];
+  } else if (actorType === 'god') {
+    skill = g.room.current.skills.find(item => item.actorType === 'god');
+    actor = g.helper;
+  }
+  assert.deepEqual(skill.payload.tribes, tribes);assert.equal(skill.status, 'approved');
+  g.room.phase = 'playing';
+  if (actorType === 'god') g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
+  const report = g.report(actor, { skillRequestId: skill.id, gameRound: 10, opponentId: g.ids[4], selfCount: 2, opponentCount: 2 });
+  if (actorType !== 'god') {
+    assert.equal(report.status, 'pending');assert.equal(g.scores()[report.playerId], 0);
+    g.action(g.helper, 'resolve_skill_battle', { reportId: report.id, approved: true });
+  }
+  assert.equal(g.scores()[report.playerId], 1);assert.equal(g.scores()[g.ids[4]], 1);
+  assert.deepEqual(g.view(actor).current.skills.find(item => item.id === skill.id).payload.tribes, tribes);
+  const restored = new TournamentEngine(g.engine.serialize(), { godWorkflowVersion: 1 });
+  assert.deepEqual(restored.getPrivateRoom(g.room.id).current.skills.find(item => item.id === skill.id).payload.tribes, tribes);
+});
 
 test('bird battle reports require an approved owned use, valid opponent, declaration round and bounded facts', () => {
   const g = game();

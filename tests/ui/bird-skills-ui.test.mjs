@@ -11,15 +11,15 @@ function definition(name){
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
-  'skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'peacockTribes','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
   'skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
   'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit',async"),source.indexOf("document.addEventListener('toggle'"));
 const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("document.addEventListener('pointerdown'"));
 const plain=value=>JSON.parse(JSON.stringify(value));
-const options=html=>[...html.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]);
+const options=html=>[...html.matchAll(/<option value="([^"]*)"/g)].map(match=>match[1]);
 const card=(html,id)=>html.match(new RegExp(`<article[^>]+data-public-skill-player="${id}"[^>]*>[\\s\\S]*?</article>`))?.[0];
-const tribes=['野兽','恶魔','龙','元素','机械','鱼人','纳迦','海盗','野猪人','亡灵','中立'];
+const tribes=['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立'];
 
 class Form{
   constructor(values,{id='skill-battle-form-bird',role=22,original=role,actor='player',markup=''}={}){
@@ -30,11 +30,15 @@ class Form{
       const attributes=Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(match=>[match[1],match[2]]));
       const field=this.fields[attributes.name];if(field)Object.assign(field,attributes,{value:field.value,required:/\brequired\b/.test(tag)});
     }
+    for(const [,tag,body] of markup.matchAll(/<select\b([^>]+)>([\s\S]*?)<\/select>/g)){
+      const attributes=Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map(match=>[match[1],match[2]]));
+      const field=this.fields[attributes.name];if(field)Object.assign(field,attributes,{required:/\brequired\b/.test(tag),options:options(body).map(value=>({value,disabled:false}))});
+    }
     this.elements={namedItem:name=>this.fields[name]||null,...this.fields};
     this.classList={contains:className=>className==='skill-battle-form'&&this.id.startsWith('skill-battle-form-')};
     this.phase={textContent:''};this.scrolls=[];
   }
-  querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):[];}
+  querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):selector==='[data-peacock-tribe]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockTribe')):[];}
   querySelector(selector){return selector==='[data-battle-phase]'?this.phase:null;}
   reportValidity(){return Object.values(this.fields).every(field=>{
     if(field.validityMessage||field.required&&field.value==='')return false;
@@ -80,21 +84,23 @@ function fixture({judge=false,role=22,actor='player',subject='self'}={}){
 
 test('declaration controls use three separate rounds and the complete tribe menu, including neutral',()=>{
   const f=fixture(),html=f.scope.skillFields(22,{gameRounds:[7,9,11],tribe:'中立'});
-  assert.deepEqual(options(html),tribes);
+  const menus=[...html.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/g)].map(match=>match[1]);
+  assert.equal(menus.length,2);for(const menu of menus)assert.deepEqual(options(menu),['',...tribes]);
   assert.match(html,/name="peacockRound0"[^>]+value="7"/);assert.match(html,/name="peacockRound2"[^>]+value="11"/);
   assert.match(html,/任意选择三个不同的游戏回合/);assert.equal((html.match(/data-peacock-round[^>]+min="1"/g)||[]).length,3);
   assert.doesNotMatch(html,/第\s*5\s*回合之后|第\s*6\s*回合起/);
   assert.match(html,/<option value="中立" selected>/);assert.match(html,/不达标方 −1 分，达标方 0 分/);
+  assert.match(html,/选择 1–2 个/);assert.doesNotMatch(html,/纳迦|娜迦/);
   const owl=f.scope.skillFields(23,{gameRound:9});assert.match(owl,/昼夜分界回合 · 黄昏/);assert.match(owl,/min="6"[^>]+value="9"/);
   assert.match(owl,/分界回合为黄昏，不触发/);assert.match(owl,/平局不触发/);
 });
 
 test('actual declaration submit constructs numeric round arrays, supports copied birds and God, and closes after success',async()=>{
   for(const actor of ['player','god']){
-    const f=fixture({judge:actor==='god'}),form=new Form({peacockRound0:1,peacockRound1:2,peacockRound2:5,tribe:'龙'},
-      {id:'skill-form',role:22,original:7,actor,markup:f.scope.skillFields(22,{gameRounds:[1,2,5],tribe:'龙'})});
+    const f=fixture({judge:actor==='god'}),form=new Form({peacockRound0:1,peacockRound1:2,peacockRound2:5,peacockTribe0:'龙',peacockTribe1:'畸变怪'},
+      {id:'skill-form',role:22,original:7,actor,markup:f.scope.skillFields(22,{gameRounds:[1,2,5],tribes:['龙','畸变怪']})});
     await f.submit(form);
-    assert.deepEqual(f.calls[0].payload,{payload:{gameRounds:[1,2,5],tribe:'龙',mode:'use'}});
+    assert.deepEqual(f.calls[0].payload,{payload:{gameRounds:[1,2,5],tribes:['龙','畸变怪'],mode:'use'}});
     assert.equal(f.calls[0].type,actor==='god'?'request_god_skill':'request_skill');
   }
   const f=fixture({role:23}),form=new Form({gameRound:'8'},{id:'skill-form',role:23});await f.submit(form);
@@ -102,8 +108,8 @@ test('actual declaration submit constructs numeric round arrays, supports copied
 });
 
 test('peacock rounds 1, 2 and 5 submit through the actual handler, while zero fails the rendered form constraints',async()=>{
-  const f=fixture(),payload={gameRounds:[1,2,5],tribe:'龙'},markup=f.scope.skillFields(22,payload);
-  const form=new Form({peacockRound0:0,peacockRound1:2,peacockRound2:5,tribe:'龙'},{id:'skill-form',markup});
+  const f=fixture(),payload={gameRounds:[1,2,5],tribes:['龙']},markup=f.scope.skillFields(22,payload);
+  const form=new Form({peacockRound0:0,peacockRound1:2,peacockRound2:5,peacockTribe0:'龙',peacockTribe1:''},{id:'skill-form',markup});
   assert.equal(form.reportValidity(),false);await f.submit(form);assert.equal(f.calls.length,0);
   form.fields.peacockRound0.value='1';assert.equal(form.reportValidity(),true);await f.submit(form);
   assert.deepEqual(f.calls[0].payload,{payload});
@@ -115,6 +121,35 @@ test('duplicate peacock declaration rounds stop the actual submission and clear 
   const f=fixture(),form=new Form({peacockRound0:6,peacockRound1:6,peacockRound2:10,tribe:'龙'},{id:'skill-form'});
   await f.submit(form);assert.equal(f.calls.length,0);assert.match(form.fields.peacockRound0.validityMessage,/必须不同/);
   form.fields.peacockRound1.value='8';await f.submit(form);assert.equal(f.calls.length,1);assert.equal(form.fields.peacockRound0.validityMessage,'');
+});
+
+test('peacock declaration permits one or two tribes, blocks duplicate choices and reopens a released option',async()=>{
+  const f=fixture(),markup=f.scope.skillFields(22,{tribes:['龙']}),form=new Form({peacockRound0:6,peacockRound1:8,peacockRound2:10,peacockTribe0:'龙',peacockTribe1:'龙'},{id:'skill-form',markup});
+  await f.submit(form);assert.equal(f.calls.length,0);assert.match(form.fields.peacockTribe1.validityMessage,/种族必须不同/);
+  form.fields.peacockTribe1.value='畸变怪';await f.submit(form);
+  assert.deepEqual(f.calls[0].payload.payload.tribes,['龙','畸变怪']);
+  assert.equal(form.fields.peacockTribe0.options.find(option=>option.value==='畸变怪').disabled,true);
+  form.fields.peacockTribe1.value='';await f.submit(form);
+  assert.deepEqual(f.calls[1].payload.payload.tribes,['龙']);
+  assert.equal(form.fields.peacockTribe0.options.find(option=>option.value==='畸变怪').disabled,false);
+  form.fields.peacockTribe0.value='';await f.submit(form);assert.equal(f.calls.length,2,'at least one tribe is required');
+});
+
+test('current two-tribe choices and legacy Naga choices populate declaration selectors correctly',()=>{
+  const f=fixture();let html=f.scope.skillFields(22,{tribes:['畸变怪','中立']});
+  assert.match(html,/<option value="畸变怪" selected>/);assert.match(html,/<option value="中立" selected>/);
+  html=f.scope.skillFields(22,{tribe:'纳迦'});assert.match(html,/<option value="畸变怪" selected>/);
+  assert.doesNotMatch(html,/纳迦|娜迦/);
+});
+
+test('both declared tribes appear in battle counts, review details, ledger headings and public choices',()=>{
+  const f=fixture();f.skill.payload.tribes=['龙','畸变怪'];delete f.skill.payload.tribe;
+  const form=f.scope.skillBattleFormMarkup(f.skill);
+  assert.match(form,/主体 · 龙、畸变怪合计数/);assert.match(form,/对手 · 龙、畸变怪合计数/);
+  assert.match(form,/双种族随从只计一次/);assert.match(f.scope.skillBattleLedgerMarkup(),/龙、畸变怪/);
+  const detail=f.scope.skillBattleDetailsMarkup({skillRequestId:'bird',subjectId:'self',roleId:22,gameRound:6,opponentId:'opponent',selfCount:2,opponentCount:1},f.skill);
+  assert.match(detail,/龙、畸变怪合计/);assert.match(detail,/self 0 分；opponent -1 分/);
+  f.room.phase='settlement';assert.match(card(f.scope.publicSkillRecordsMarkup(),'self'),/<strong>龙、畸变怪<\/strong>/);
 });
 
 test('a peacock pending or approved round is occupied, a rejected round reopens, and factual opponents retain bears',()=>{

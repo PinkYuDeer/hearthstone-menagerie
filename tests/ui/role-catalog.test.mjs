@@ -63,7 +63,9 @@ test('new bird rules state the declaration, combat boundaries, and score-only re
   assert.equal(peacock.skill, '开屏');
   assert.match(peacock.rules, /任意三个不同的游戏回合数/);
   assert.match(peacock.rules, /中立独立算作一种种族/);
-  assert.match(peacock.rules, /双方均有至少两个.*双方各 \+1 分/);
+  assert.match(peacock.rules, /一至两个不同的随从种族/);
+  assert.match(peacock.rules, /随从均合计至少 2 个.*双方各 \+1 分/);
+  assert.match(peacock.rules, /双种族随从只计一次/);
   assert.match(peacock.rules, /未满足条件的一方 −1 分.*满足条件的一方为 0 分/);
   assert.equal(owl.emoji, '🦉');
   assert.equal(owl.title, '昼伏夜出');
@@ -77,7 +79,7 @@ test('new bird rules state the declaration, combat boundaries, and score-only re
     assert.match(role.note, /首局仅第 9 回合起/);
     assert.match(role.note, /仅逐条反转.*动物技能分/);
   }
-  assert.deepEqual(Array.from(window.ZOO_TRIBES), ['野兽','恶魔','龙','元素','机械','鱼人','纳迦','海盗','野猪人','亡灵','中立']);
+  assert.deepEqual(Array.from(window.ZOO_TRIBES), ['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立']);
 });
 
 test('skunk descriptions keep the shared reversal core while moving animal cases to the reference table', () => {

@@ -31,7 +31,7 @@ test('birds declare before play, enforce three distinct positive rounds and a va
   assert.throws(() => validateSkillRequest(r, { playerId: 'p2', payload: { gameRound: 5 } }), /分界回合/);
   const peacock = declare(r, 'p1', { gameRounds: ['5', '1', '2'], tribe: '中立', selfCount: 99 });
   const owl = declare(r, 'p2', { gameRound: '8', outcome: 'win' });
-  assert.deepEqual(peacock.payload, { gameRounds: [1, 2, 5], tribe: '中立' });
+  assert.deepEqual(peacock.payload, { gameRounds: [1, 2, 5], tribes: ['中立'] });
   assert.doesNotMatch(peacock.summary, /第 5 回合以后|第 6 回合起|至少第 6/);
   assert.deepEqual(owl.payload, { gameRound: 8 });
   assert.match(owl.summary, /黄昏/);
@@ -39,13 +39,35 @@ test('birds declare before play, enforce three distinct positive rounds and a va
   assert.deepEqual(skillNotices(r), [], 'score-only declarations do not notify targets or require game execution');
 });
 
-for (const [selfCount, opponentCount, deltas] of [[2, 2, [1, 1]], [2, 1, [0, -1]], [0, 2, [-1, 0]], [1, 0, [-1, -1]]]) {
-  test(`peacock counts ${selfCount}/${opponentCount}: each side scores according to its own formation`, () => {
-    const r = room({ p1: 22 }); const s = declare(r, 'p1', { gameRounds: [1, 2, 5], tribe: '龙' });
+test('peacock accepts one or two distinct current tribes and rejects missing, repeated or excessive choices', () => {
+  const r = room({ p1: 22 });
+  for (const tribes of [undefined, [], ['龙', '龙'], ['龙', '中立', '畸变怪'], ['纳迦'], ['娜迦'], ['无效种族'], '龙']) {
+    assert.throws(() => validateSkillRequest(r, { playerId: 'p1', payload: { gameRounds: [1, 2, 5], tribes } }), /种族/);
+  }
+  for (const tribes of [['畸变怪'], ['龙', '中立']]) {
+    const normalized = validateSkillRequest(r, { playerId: 'p1', payload: { gameRounds: [1, 2, 5], tribes } });
+    assert.deepEqual(normalized.payload, { gameRounds: [1, 2, 5], tribes });
+    assert.match(normalized.summary, new RegExp(tribes.join('、')));
+  }
+});
+
+test('legacy single-tribe declarations normalize to the current tribe list', () => {
+  const r = room({ p1: 22 });
+  for (const tribe of ['纳迦', '娜迦']) {
+    const normalized = validateSkillRequest(r, { playerId: 'p1', payload: { gameRounds: [1, 2, 5], tribe } });
+    assert.deepEqual(normalized.payload.tribes, ['畸变怪']);
+    assert.doesNotMatch(normalized.summary, /纳迦|娜迦/);
+  }
+});
+
+for (const tribes of [['龙'], ['龙', '畸变怪']]) for (const [selfCount, opponentCount, deltas] of [[2, 2, [1, 1]], [2, 1, [0, -1]], [0, 2, [-1, 0]], [1, 0, [-1, -1]]]) {
+  test(`peacock ${tribes.join('/')} counts ${selfCount}/${opponentCount}: each side scores according to its combined formation`, () => {
+    const r = room({ p1: 22 }); const s = declare(r, 'p1', { gameRounds: [1, 2, 5], tribes });
     const b = report(r, s, { gameRound: 1, opponentId: 'p2', selfCount, opponentCount });
     const result = scores(r);
     assert.deepEqual([result.p1.skillScore, result.p2.skillScore], deltas);
     assert.ok(result.p1.trace.every(x => x.battleReportId === b.id && x.effectRound === 1));
+    assert.ok(result.p1.trace.every(x => x.label.includes(tribes.join('、'))));
     assert.equal(r.current.combatEvents.length, 0, 'an ordinary combat is not a lethal event');
   });
 }
@@ -64,6 +86,16 @@ test('only approved valid reports score; pending/rejected/withdrawn rows and unr
   assert.equal(scores(r).p1.skillScore, 1);
   r.current.battleReports.push({ ...r.current.battleReports[0], id: 'duplicate' });
   assert.throws(() => calcSettlement(r), /一条已确认/);
+});
+
+test('persisted legacy single-tribe facts still settle with the current name and original counts', () => {
+  const r = room({ p1: 22 }); const s = declare(r, 'p1', { gameRounds: [1, 2, 5], tribe: '龙' });
+  s.payload = { gameRounds: [1, 2, 5], tribe: '纳迦' };
+  report(r, s, { gameRound: 1, opponentId: 'p2', selfCount: 2, opponentCount: 2 });
+  const result = scores(r);
+  assert.deepEqual([result.p1.skillScore, result.p2.skillScore], [1, 1]);
+  assert.match(result.p1.trace[0].label, /畸变怪随从合计/);
+  assert.doesNotMatch(result.p1.trace[0].label, /纳迦|娜迦|undefined/);
 });
 
 for (const [gameRound, outcome, expected] of [[7, 'loss', -0.5], [7, 'win', 0], [7, 'tie', 0], [9, 'win', 0.5], [9, 'loss', 0], [9, 'tie', 0]]) {

@@ -62,9 +62,11 @@ test('裁判可在 settlement 预览修改申报回合，已确认结算后的�
   g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
   g.room().phase = 'settlement';
   g.room().current.rankings = [...g.ids];
-  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { gameRounds: [7, 8, 11], tribe: '机械' } });
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { gameRounds: [7, 8, 11], tribes: ['机械', '畸变怪'] } });
   assert.deepEqual(g.skill(request.id).payload.gameRounds, [7, 8, 11]);
-  assert.equal(g.skill(request.id).payload.tribe, '机械');
+  assert.deepEqual(g.skill(request.id).payload.tribes, ['机械', '畸变怪']);
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { tribe: '龙' } });
+  assert.deepEqual(g.skill(request.id).payload.tribes, ['龙'], 'a legacy single-tribe correction replaces the previous two-tribe selection');
   g.room().phase = 'finished';
   const before = structuredClone(g.engine.serialize());
   assert.throws(() => g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { gameRounds: [6, 7, 8] } }), error => error.status === 409);
