@@ -623,30 +623,40 @@ test('God postgame timing correction clears stale inactivity, waits for the actu
   assert.equal(g.room.rounds[0].godResult.finalScore, 3);
 });
 
-test('judge-approved elephant timing fills the common register and later correction updates its original declaration without reactivation', () => {
+test('automatic elephant waits for real timing and recalculates its existing preview without reactivation', () => {
   const g = game(1, 2);
   firstBorrowedPregame(g, 2);
   g.action(g.judge, 'start_game');
+  const elephant = () => g.room.current.skills.find(request => request.actorType === 'god' && request.kind === 'use');
+  const requestId = elephant().id;
+  assert.equal(elephant().status, 'approved'); assert.equal(elephant().automaticReason, 'elimination_passive');
+  assert.equal(elephant().awaitingBinding, true);
   bindFirst(g);
   const host = g.room.current.god.boundPlayerId;
-  g.action(g.judge, 'rank', { playerId: host, rank: 8 });
-  g.action(g.judge, 'request_god_skill', { payload: { rank: 8 } });
-  const requestId = g.room.current.skills.at(-1).id;
-  reject(g, g.judge, 'resolve_skill', { requestId, approved: true }, 409);
-  g.action(g.judge, 'resolve_skill', { requestId, approved: true, payload: { gameRound: 8 } });
-  assert.equal(g.room.current.eliminationRounds[host], 8, 'the judge must not have to enter the same accepted fact twice');
-  assert.equal(g.room.current.skills.at(-1).effectStatus, 'ineffective');
+  for (const [index, playerId] of g.ids.entries()) g.action(g.judge, 'rank', { rank: index + 1, playerId });
+  for (const playerId of g.room.current.timingMissingPlayerIds.filter(id => id !== host)) g.action(g.judge, 'set_elimination_round', { playerId, gameRound: 20 - g.ids.indexOf(playerId) });
+  assert.deepEqual(g.room.current.timingMissingPlayerIds, [host]);
+  reject(g, g.judge, 'finish_game', {}, 409);
+  reject(g, g.judge, 'request_god_skill', { payload: { rank: 8 } }, 409);
+  g.action(g.judge, 'set_elimination_round', { playerId: host, gameRound: 8 });
+  assert.equal(elephant().effectStatus, 'ineffective');
+  g.action(g.judge, 'finish_game'); g.action(g.judge, 'prepare_settlement');
+  assert.equal(g.room.current.godResult.finalScore, 2, 'round-eight elephant is inactive while ordinary panda still grants one point');
   g.action(g.judge, 'set_elimination_round', { playerId: host, gameRound: 9 });
-  assert.equal(g.room.current.skills.at(-1).payload.gameRound, 9);
-  assert.equal(g.room.current.skills.at(-1).effectStatus, 'active');
-  assert.equal(g.room.current.skills.at(-1).id, requestId);
-  assert.equal(g.room.current.skills.at(-1).judgeUpdates.at(-1).kind, 'elimination_timing');
-  finish(g);
+  assert.equal(elephant().payload.gameRound, 9); assert.equal(elephant().effectStatus, 'active');
+  assert.equal(elephant().id, requestId);
   assert.equal(g.room.current.godResult.finalScore, 4, 'elephant promotion and automatic panda both affect the host');
+  g.action(g.judge, 'set_elimination_round', { playerId: host, gameRound: null });
+  assert.equal(elephant().payload.gameRound, undefined);
+  assert.deepEqual(g.room.current.timingMissingPlayerIds, [host]);
+  assert.deepEqual(g.room.current.skillResults, []); assert.equal(g.room.current.godResult, null);
+  reject(g, g.judge, 'confirm_settlement', {}, 409);
+  g.action(g.judge, 'set_elimination_round', { playerId: host, gameRound: 9 });
+  assert.equal(g.room.current.godResult.finalScore, 4); assert.equal(elephant().id, requestId);
   g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.rounds[0].eliminationRounds[host], 9);
   const restored = new TournamentEngine(g.engine.serialize()).getRoom(g.room.id);
-  assert.equal(restored.rounds[0].skills.at(-1).payload.gameRound, 9);
+  assert.equal(restored.rounds[0].skills.find(request => request.id === requestId).payload.gameRound, 9);
 });
 
 test('restoring an ongoing first game projects current God effect timing without rewriting saved declarations or historical scores', () => {

@@ -1144,7 +1144,7 @@ test('all twenty-one animals pass public request, judge approval, stage executio
   const groups = [
     { roles: [1, 2, 3, 4, 5, 6, 7, 8], scores: [-1, 2, -6, 3, 0, 1, 7, 6] },
     { roles: [9, 10, 11, 21, 13, 14, 15, 16], scores: [-1, 0, 0, 0, 0, 3, -2, 0] },
-    { roles: [17, 18, 19, 20, 1, 2, 3, 4], scores: [1, -2, 0, 0, 1, 1, 1, 1] },
+    { roles: [17, 18, 19, 20, 1, 2, 3, 4], scores: [1, -2, 0, 0, 1, 3, 1, 1] },
   ];
   for (const [groupIndex, group] of groups.entries()) {
     const h = await harness(t, { engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
@@ -1172,7 +1172,10 @@ test('all twenty-one animals pass public request, judge approval, stage executio
       assert.equal(copied.payload.copiedRoleId, 4);
       await game.action(game.judge, 'start_game');
       await use(0, { targetId: ids[7], gameRound: 10 });
-      await use(1, {}, { rank: 4 });
+      const elephant = game.room.current.skills.find(request => request.playerId === ids[1] && request.roleId === 2);
+      assert.equal(elephant.status, 'approved'); assert.equal(elephant.automatic, true);
+      assert.equal(elephant.payload.rank, undefined, 'unregistered placement cannot trigger promotion');
+      exercised.add(2);
       await use(7, { targetId: ids[5], effectiveRound: 6 });
       ranked = [ids[0], ids[2], ids[3], ids[1], ...ids.slice(4)];
       assert.deepEqual(game.room.current.notices.map((notice) => notice.roleId).sort((a, b) => a - b), [1, 8], '乌龟已改为积分被动，不产生英雄指挥通知');

@@ -88,27 +88,28 @@ for (const role of [1, 5, 8, 9, 10, 15, 16, 17, 18]) test(`execution or addition
   assert.equal(g.room.current.skills.find(item => item.id === request.id).status, 'approved');
 });
 
-test('elephant auto-confirms only an actually registered eligible rank, never the applicant claimed rank', () => {
+test('elephant needs no application and derives promotion only from its actual registered rank', () => {
   const g = game([2, 10, 17, 9, 8, 11, 20, 13]); g.action(g.judge, 'start_game');
-  const pending = g.request(0, { rank: 4 });
-  assert.equal(pending.status, 'pending'); assert.equal(pending.automatic, undefined);
-  g.reject(g.judge, 'notify_skill', { requestId: pending.id }, 409);
-  g.action(g.judge, 'resolve_skill', { requestId: pending.id, approved: false });
+  const auto = g.room.current.skills.find(request => request.playerId === g.ids[0]);
+  assert.equal(auto.status, 'approved'); assert.equal(auto.automaticReason, 'elimination_passive');
+  assert.equal(auto.payload.rank, undefined);
+  g.reject(g.actors[0], 'request_skill', { payload: { rank: 4 } }, 409);
+  g.reject(g.judge, 'notify_skill', { requestId: auto.id }, 409);
   g.action(g.judge, 'rank', { rank: 8, playerId: g.ids[0] });
-  const auto = g.request(0, {});
-  assert.equal(auto.status, 'approved'); assert.equal(auto.automaticReason, 'score_only');
-  g.reject(g.judge, 'resolve_skill', { requestId: auto.id, approved: true, payload: { rank: 4 } }, 409);
+  const updated = g.room.current.skills.find(request => request.id === auto.id);
+  assert.equal(updated.payload.rank, 8); assert.equal(updated.status, 'approved');
+  assert.equal(g.room.current.skills.filter(request => request.playerId === g.ids[0]).length, 1);
 });
 
-test('elephant first-game symbiosis timing still needs legal elimination evidence before automatic approval', () => {
+test('automatic elephant first-game symbiosis still requires real elimination timing for scoring', () => {
   const g = game([2, 10, 17, 9, 8, 19, 20, 13], 11);
   g.action(g.judge, 'start_game'); g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[0] });
   g.action(g.judge, 'rank', { rank: 8, playerId: g.ids[0] });
-  const pending = g.request(0, {});
-  assert.equal(pending.status, 'pending');
-  g.reject(g.judge, 'resolve_skill', { requestId: pending.id, approved: true }, 409);
-  g.action(g.judge, 'resolve_skill', { requestId: pending.id, approved: true, payload: { gameRound: 10 } });
-  assert.equal(g.room.current.skills.find(item => item.id === pending.id).payload.gameRound, 10);
+  const automatic = g.room.current.skills.find(request => request.actorType !== 'god' && request.playerId === g.ids[0]);
+  assert.equal(automatic.status, 'approved'); assert.equal(automatic.payload.gameRound, undefined);
+  assert.ok(g.room.current.timingMissingPlayerIds.includes(g.ids[0]));
+  g.action(g.judge, 'set_elimination_round', { playerId: g.ids[0], gameRound: 10 });
+  assert.equal(g.room.current.skills.find(item => item.id === automatic.id).payload.gameRound, 10);
 });
 
 test('auto-confirmed viper numbers still require judge target registration before finish and keep illegal target edits rejected', () => {

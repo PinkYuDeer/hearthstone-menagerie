@@ -474,26 +474,36 @@ test('God and parrot public execution status never exposes their private ability
   statusOnly(request(await g.read(owner), copyId));
 });
 
-function elephantState({ mode, phase, rank, approved = false }) {
+function elephantState({ mode, phase, rank, gameRound, roundNumber = 1, viewer }) {
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `player-${index + 1}` }));
   const god = { id: 'god-seat' };
   const subjectId = mode === 'god' ? players[4].id : players[0].id;
   const ownerId = mode === 'god' ? god.id : subjectId;
   const roleId = mode === 'parrot' ? 7 : 2;
-  const current = { picks: { [subjectId]: roleId }, god: { borrowedRoleId: mode === 'god' ? 2 : null, boundPlayerId: mode === 'god' ? subjectId : null }, skills: [], rankings: Array(8).fill(null) };
+  const current = { picks: { [subjectId]: mode === 'god' ? 1 : roleId }, god: { borrowedRoleId: mode === 'god' ? 2 : null, boundPlayerId: mode === 'god' ? subjectId : null }, skills: [], rankings: Array(8).fill(null), eliminationRounds: gameRound == null ? {} : { [subjectId]: gameRound } };
   if (rank != null) current.rankings[rank - 1] = subjectId;
   if (mode === 'parrot') current.skills.push({ id: 'copied-elephant', playerId: subjectId, roleId: 7, kind: 'copy', status: 'approved', payload: { copiedRoleId: 2, targetId: players[1].id } });
-  if (approved) current.skills.push({ id: 'used-elephant', playerId: subjectId, roleId, kind: 'use', status: 'approved', ...(mode === 'god' ? { actorType: 'god', ownerId } : {}) });
-  const room = projectRoom({ players, god, current, phase, rounds: [], roundNumber: 1 });
+  current.skills.push({ id: 'automatic-elephant', playerId: subjectId, roleId, kind: 'use', status: 'approved', automatic: true, automaticReason: 'elimination_passive', payload: mode === 'parrot' ? { mode: 'use', copiedRoleId: 2 } : {}, ...(mode === 'god' ? { actorType: 'god', ownerId } : {}) });
+  const room = projectRoom({ players, god, current, phase, rounds: [], roundNumber }, viewer ?? (mode === 'god' ? { isJudge: true } : { playerId: ownerId }));
   return room.current.skillStates[ownerId];
 }
 
 for (const mode of ['ordinary', 'parrot', 'god']) {
-  test(`${mode} elephant status uses its actual subject rank and preserves approved use`, () => {
+  test(`${mode} elephant status follows its actual subject rank and automatic timing`, () => {
     for (const phase of ['playing', 'postgame']) {
-      for (const rank of [1, 2, 3]) assert.deepEqual(elephantState({ mode, phase, rank }), { status: 'unnecessary', label: '无需发动' });
-      for (const rank of [4, 8, null]) assert.deepEqual(elephantState({ mode, phase, rank }), phase === 'playing' ? { status: 'unused', label: '未发动' } : { status: 'ready', label: '等待发动' });
-      assert.deepEqual(elephantState({ mode, phase, rank: 1, approved: true }), { status: 'approved', label: '已经发动' });
+      for (const rank of [1, 2, 3]) assert.deepEqual(elephantState({ mode, phase, rank }), { status: 'unnecessary', label: '前 3 名不生效' });
+      assert.deepEqual(elephantState({ mode, phase, rank: null }), { status: 'unnecessary', label: '淘汰时自动生效' });
+      for (const rank of [4, 8]) {
+        assert.deepEqual(elephantState({ mode, phase, rank, gameRound: 9 }), { status: 'approved', label: '已生效' });
+        assert.deepEqual(elephantState({ mode, phase, rank }), { status: 'approved', label: mode === 'god' ? '待登记淘汰回合' : '已生效' });
+        assert.deepEqual(elephantState({ mode, phase, rank, gameRound: 8 }), { status: 'approved', label: mode === 'god' ? '本局未生效' : '已生效' });
+        assert.deepEqual(elephantState({ mode, phase, rank, gameRound: 8, roundNumber: 2 }), { status: 'approved', label: '已生效' });
+      }
+    }
+  });
+  if (mode !== 'ordinary') test(`${mode} automatic elephant public status keeps its copied or borrowed ability private`, () => {
+    for (const rank of [1, 4, null]) {
+      assert.deepEqual(elephantState({ mode, phase: 'playing', rank, gameRound: 8, viewer: {} }), { status: 'approved', label: '已经发动' });
     }
   });
 }

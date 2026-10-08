@@ -58,7 +58,7 @@ test('no-trigger registration remains a real reviewable report without requiring
   assert.equal(report.status,'pending');assert.deepEqual(report.entries,[]);
   g.action(g.judge,'resolve_skunk_damage',{reportId:report.id,approved:true});
   g.rankings();const scores=g.scores();
-  assert.ok(Object.values(scores).every(result=>result.skillScore===0));
+  assert.ok(Object.values(scores).every(result=>result.trace.filter(entry=>entry.roleId===21).every(entry=>entry.delta===0)));
   assert.ok(scores[g.ids[0]].trace.some(entry=>entry.roleId===21&&entry.delta===0));
 });
 

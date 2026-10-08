@@ -76,14 +76,14 @@ test('parrot copying a during, post or passive ability completes its pregame dec
   for (const copiedRole of [1, 2, 6, 8, 9, 11, 21, 20]) {
     const state = room(7); state.current.picks.p2 = copiedRole;
     addSkill(state, { payload: { targetId: 'p2', copiedRoleId: copiedRole } });
-    if ([11, 21, 20].includes(copiedRole)) addSkill(state, { kind: 'use', status: 'pending', payload: {} });
+    if ([2, 11, 21, 20].includes(copiedRole)) addSkill(state, { kind: 'use', status: 'pending', payload: {} });
     assert.equal(participant(state).status, 'approved', `copied ${copiedRole}`);
     assert.equal(participant(state).required, true, 'copy remains part of completed pregame progress');
   }
 });
 
 test('native automatic passive pending records do not require a player declaration', () => {
-  for (const role of [11, 21, 20]) {
+  for (const role of [2, 11, 21, 20]) {
     const state = room(role); addSkill(state, { status: 'pending' });
     assert.equal(participant(state).status, 'unnecessary');
     assert.equal(pregamePreparation(state).pendingCount, 0);
@@ -157,7 +157,9 @@ test('only explicitly enabled new rooms enforce a judge-confirmed exact omission
   }
   const started = g.action(g.judge, 'start_game', { skipPregamePlayerIds: [...omitted].reverse() });
   assert.equal(started.phase, 'playing');
-  assert.equal(started.current.skills.filter(request => request.automatic).length, 2);
+  assert.equal(started.current.skills.filter(request => request.automatic).length, 3);
+  const elephant = started.current.skills.find(request => request.roleId === 2);
+  assert.equal(elephant.status, 'approved'); assert.equal(elephant.automaticReason, 'elimination_passive');
   const legacy = engineFixture({ strict: false });
   assert.equal(legacy.action(legacy.judge, 'start_game').phase, 'playing');
 });

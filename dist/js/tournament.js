@@ -673,6 +673,7 @@ function lineupSkillState(playerId,original){
   const postState=room.phase==='postgame'?room.current.postgamePreparation?.participants.find(person=>person.id===playerId):null;
   if(postState?.status==='waiting')return {status:'idle',label:'等待发动',effective,detail:privateView?effective?.when||'':'发动详情仅本人和裁判可见。'};
   if(postState?.status==='pending')return {status:'pending',label:'待裁判确认',effective,detail:privateView&&pending?requestSummary(pending):''};
+  if(Number(effective?.id)===2){const rank=room.current.rankings.indexOf(playerId)+1;return {status:rank>=4?'approved':'not-required',label:publicState?.label||(!rank?'淘汰时自动生效':rank<=3?'前 3 名不生效':'已生效'),effective,detail:privateView?effective?.brief||'':''};}
   if(isPassiveRole(effective?.id))return {status:['playing','postgame','settlement','finished'].includes(room.phase)?'approved':'not-required',label:['playing','postgame','settlement','finished'].includes(room.phase)?'已生效':'无需发动',effective,detail:'自动被动技能，进入游戏时生效，无需申报。'};
   if(!privateView&&publicState)return {...publicState,effective:original,detail:'发动详情仅本人和裁判可见。'};
   if(pending)return {status:'pending',label:'待裁判确认',effective,detail:privateView?requestSummary(pending):''};
@@ -883,7 +884,7 @@ function godPanelMarkup(){
   const allowed=!!effective&&godSkillAllowed(effective.id);
   const publicStatus=room.current.skillStates?.[room.god.id];
   const passive=isPassiveRole(effective?.id),awaitingReceipt=room.phase==='pregame'&&requests.some(request=>collaborationAcknowledgementMissing(request).length);
-  const status=passive?['playing','postgame','settlement','finished'].includes(room.phase)?state.boundPlayerId?'已生效':'等待第 8 回合绑定':'自动被动，无需发动':postPerson?.status==='unnecessary'?'无需发动':pending?'待裁判确认':awaitingReceipt?'等待目标确认收到':usage.approved?skillUsageLabel(usage):publicStatus?.label||(allowed?'等待发动':['pregame','postgame'].includes(room.phase)?'无需发动':'未发动');
+  const status=Number(effective?.id)===2?publicStatus?.label||'淘汰时自动生效':passive?['playing','postgame','settlement','finished'].includes(room.phase)?state.boundPlayerId?'已生效':'等待第 8 回合绑定':'自动被动，无需发动':postPerson?.status==='unnecessary'?'无需发动':pending?'待裁判确认':awaitingReceipt?'等待目标确认收到':usage.approved?skillUsageLabel(usage):publicStatus?.label||(allowed?'等待发动':['pregame','postgame'].includes(room.phase)?'无需发动':'未发动');
   const cue=pregameCueClass(status)||postgameCueClass(postPerson?.status);
   const firstRound=room.roundNumber===1;
   const firstRule=firstRound?`首局第 8 回合确认共生者，第 ${godEffectStartRound()} 回合起生效；前 8 回合的效果不生效。`:'第二局起赛前自动绑定累计总积分末位。';
@@ -911,7 +912,7 @@ function knownEliminationRound(playerId){
   if(recorded)return recorded;
   const skills=room.current.skills||[];
   const elephant=skills.find(skill=>{
-    if(skill.status!=='approved'||skill.playerId!==playerId||(skill.kind||skill.payload?.mode)==='copy'||skill.payload?.gameRound==null)return false;
+    if(skill.status!=='approved'||skill.automatic||skill.playerId!==playerId||(skill.kind||skill.payload?.mode)==='copy'||skill.payload?.gameRound==null)return false;
     const role=Number(skill.roleId??room.current.picks[playerId]);
     if(role!==7)return role===2;
     const copy=skills.find(candidate=>candidate.status==='approved'&&(candidate.kind||candidate.payload?.mode)==='copy'&&(isGodSkill(skill)?isGodSkill(candidate)&&candidate.ownerId===skill.ownerId:!isGodSkill(candidate)&&candidate.playerId===playerId));
@@ -1156,7 +1157,7 @@ function skillFields(roleId,payload={},review=false,actorId=null,god=false){cons
   if(roleId===13)content+=`<div class="two-fields"><label class="field-label">触发游戏回合<input name="gameRound" type="number" min="1" max="99" value="${payload.gameRound||10}" required></label><label class="field-label">该回合的第几名<input name="targetRank" type="number" min="1" max="8" value="${payload.targetRank||1}" required></label></div>${room.workflowVersion===2&&room.phase==='pregame'?'':targetField('targetId',payload.targetId||'',[],review?'该回合该名次对应的选手':'触发对象（可稍后由裁判记录）',review,roleId,targetPayload)}<p class="field-help">赛前声明回合与名次。${firstGod?'首局第 1–8 回合的毒液无效。':''}到该回合时，由裁判确认当时的玩家；通常目标 −2 分，若毒到技能主体本人则反转为 +2 分。</p>`;
   if(roleId===14)content+=`<div class="player-predictions">${targetField('winnerId',payload.winnerId||'',[],'你押谁吃鸡？')+targetField('lastId',payload.lastId||'',[],'你押谁速八？')}</div>`;
   if(roleId===20)content+='<p class="notice-card">名次低于熊猫的选手 +1 分；名次高于熊猫的选手 −1 分；熊猫自己第 1 名额外 +1 分。若与熊猫同回合淘汰，裁判可在局中、局后或结算时补充团宠裁定。</p>';
-  if(roleId===2){const knownRank=room.current.rankings.indexOf(mine)+1;const knownRound=payload.gameRound||room.current.eliminationRounds?.[mine]||(room.current.combatEvents||[]).filter(e=>e.victimId===mine&&e.lethal!==false).sort((a,b)=>a.gameRound-b.gameRound)[0]?.gameRound||'';content+=`<p class="notice-card">本局被淘汰时申请，名次积分上浮 2 位。前 3 名不可发动，网页会按最终名次校验。</p><label class="field-label" for="skill-rank">淘汰名次${knownRank?'（记分板已登记）':''}</label><input id="skill-rank" name="rank" type="number" min="4" max="8" value="${payload.rank||knownRank||''}" ${review&&!knownRank?'required':''}>${room.workflowVersion===2?`<label class="field-label" for="skill-eliminationRound">淘汰时的游戏回合</label><input id="skill-eliminationRound" name="gameRound" type="number" min="1" max="100" value="${knownRound}" required><p class="field-help">用于核对首局前 8 回合和巨型免疫的生效时点，按游戏实际淘汰回合填写。</p>`:''}<p class="field-help">裁判批准前，须先登记第 4–8 名，或在此确认淘汰名次。</p>`;}
+  if(roleId===2)content+='<p class="notice-card">第 4–8 名淘汰时自动采用上浮 2 位的初始名次积分，无需申请或确认，实际名次不变。名次与必要的淘汰回合在出局记录中更正。</p>';
   if(skillTargetEffectRound(roleId,targetPayload)!==null)content+='<p class="field-help">受到巨型免疫保护的选手不列为技能作用目标。</p>';
   return content;
 }
@@ -1360,7 +1361,7 @@ setInterval(refreshRooms,5000);
 
 // The staged workflow applies to new tournaments; running legacy games keep their flow.
 function isArmorRequest(request){const roleId=Number(request.payload?.copiedRoleId||request.roleId);return roleId===21||roleId===12&&request.status==='approved'&&!request.payload?.targetId;}
-function isPassiveRole(roleId){return [5,11,20,21].includes(Number(roleId));}
+function isPassiveRole(roleId){return [2,5,11,20,21].includes(Number(roleId));}
 function skillStages(roleId){return [15].includes(Number(roleId))?[]:isPassiveRole(roleId)?[]:serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
 function skillPhase(){return {pregame:'pre',playing:'during',postgame:'post'}[room.phase]||'';}
 function pendingSkills(){return [...(room.current.skills||[]),...(room.current.damageReports||[])].filter(r=>r.status==='pending');}
@@ -1762,13 +1763,14 @@ function publicSkillRecordsMarkup(){
     }
     const uses=requests.filter(request=>(request.kind||request.payload?.mode)!=='copy');
     const approved=uses.filter(request=>request.status==='approved'),active=approved.filter(request=>request.effectStatus!=='ineffective'&&request.executionStatus!=='missed_window');
-    const status=uses.some(request=>request.status==='pending')?'待裁判确认':active.length?isPassiveRole(effective?.id)?'已生效':`已经发动${active.length>1?' · '+active.length+' 次':''}`:approved.length?'本局未生效':copied?'已复制 · 未发动':'未发动';
+    const elephantRank=effective?.id===2?(room.current.rankings||[]).indexOf(god?room.current.god?.boundPlayerId:person.id)+1:0;
+    const status=effective?.id===2?elephantRank>=4&&active.length?'已生效':'本局未生效':uses.some(request=>request.status==='pending')?'待裁判确认':active.length?isPassiveRole(effective?.id)?'已生效':`已经发动${active.length>1?' · '+active.length+' 次':''}`:approved.length?'本局未生效':copied?'已复制 · 未发动':'未发动';
     const animal=original?.id===7&&effective?.id!==7?`鹦鹉 → ${effective.name}`:original?.name||'未选身份';
     const body=requests.map(request=>{
       const copy=(request.kind||request.payload?.mode)==='copy',index=uses.indexOf(request)+1;
       const choices=skillChoiceMarkup(request,{final:true});
       const label=copy?'复制选择':uses.length>1?`第 ${index} 次发动`:'';
-      const outcome=request.effectStatus==='ineffective'||request.executionStatus==='missed_window'?request.ineffectiveReason||'本次未满足生效条件':request.status==='pending'?'尚待裁判核对':request.automatic?(request.automaticReason==='score_only'?'结算技能自动确认':'被动自动生效'):'';
+      const outcome=request.effectStatus==='ineffective'||request.executionStatus==='missed_window'?request.ineffectiveReason||'本次未满足生效条件':effective?.id===2&&!copy?elephantRank>=4?'淘汰时自动生效':'前 3 名不生效':request.status==='pending'?'尚待裁判核对':request.automatic?(request.automaticReason==='score_only'?'结算技能自动确认':'被动自动生效'):'';
       return `<div class="public-skill-use">${label?`<span class="public-skill-use-label">${escapeHTML(label)}</span>`:''}${choices}${outcome?`<p class="skill-review-meta">${escapeHTML(outcome)}</p>`:''}${request.judgeNote?`<p class="skill-review-meta">裁定：${escapeHTML(request.judgeNote)}</p>`:''}</div>`;
     }).join('');
   const requestIds=new Set(requests.map(request=>request.id));
@@ -1790,7 +1792,7 @@ function skillCenterMarkup(){
   const mine=(room.current.skills||[]).filter(s=>!isGodSkill(s)&&s.playerId===player?.id);
   const pending=mine.some(s=>s.status==='pending'),usage=skillUsage(mine,effective?.id||original?.id),used=usage.exhausted;
   const requests=(room.current.skills||[]).filter(s=>isJudge()||s.visibility==='collaboration'||s.visibility==='full'&&(settlementRevealed()||!isGodSkill(s)&&s.playerId===player?.id));
-  return `<section class="panel skill-center" ${room.phase==='pregame'?'id="pregame-review" tabindex="-1"':room.phase==='postgame'?'id="postgame-review" tabindex="-1"':''}><div class="panel-heading"><div><p class="eyebrow muted">ANIMAL ABILITIES</p><h2>${settlementRevealed()?'本局技能公开记录':isJudge()?'裁判确认台':'我的技能与截图协作'}</h2></div><span class="tag">${(room.current.skills||[]).filter(s=>s.status==='approved').length} 项已发动</span></div>${original?`<div class="role-skill"><div><span class="eyebrow muted">我的本局身份</span><h3>${original.name} <span>「${effective?.skill||original.skill}」</span></h3><p>${effective?.brief||original.brief}</p><span class="skill-state ${state.status}">${state.label}</span></div><button class="button gold" data-action="open-skill" ${pending||used||!allowed?'disabled':''}>${isPassiveRole(effective?.id)?state.label==='已生效'?'自动被动 · 已生效':'进入游戏自动生效':pending?'待裁判确认':used?'技能次数已用完':allowed?(usage.approved?'再次发动技能':'发起技能'):state.label}</button></div>`:`<p class="panel-description">${settlementRevealed()?'本局所有技能、目标及裁判记录已公开，计分来源显示在上方结算表中。':isJudge()?'核对选手提交的目标与选择后确认。需要局中配合时，先确认收到并通知目标，执行完成后归入已完成。':'其他人的技能详情由裁判保密，进入结算后揭晓。'}</p>`}${original&&room.phase==='pregame'?'<p class="field-help">最终确认开局前，可以撤回自己的赛前声明并重新选择。</p>':''}${postgamePandaMarkup()}${skillLogMarkup(requests)}${armorRegistrationStatusMarkup()}${skunkDamageMarkup()}${skillBattleLedgerMarkup()}${room.phase==='pregame'?pregameStartMarkup('bottom'):''}</section>`;
+  return `<section class="panel skill-center" ${room.phase==='pregame'?'id="pregame-review" tabindex="-1"':room.phase==='postgame'?'id="postgame-review" tabindex="-1"':''}><div class="panel-heading"><div><p class="eyebrow muted">ANIMAL ABILITIES</p><h2>${settlementRevealed()?'本局技能公开记录':isJudge()?'裁判确认台':'我的技能与截图协作'}</h2></div><span class="tag">${(room.current.skills||[]).filter(s=>s.status==='approved').length} 项已发动</span></div>${original?`<div class="role-skill"><div><span class="eyebrow muted">我的本局身份</span><h3>${original.name} <span>「${effective?.skill||original.skill}」</span></h3><p>${effective?.brief||original.brief}</p><span class="skill-state ${state.status}">${state.label}</span></div><button class="button gold" data-action="open-skill" ${pending||used||!allowed?'disabled':''}>${Number(effective?.id)===2?state.label:isPassiveRole(effective?.id)?state.label==='已生效'?'自动被动 · 已生效':'进入游戏自动生效':pending?'待裁判确认':used?'技能次数已用完':allowed?(usage.approved?'再次发动技能':'发起技能'):state.label}</button></div>`:`<p class="panel-description">${settlementRevealed()?'本局所有技能、目标及裁判记录已公开，计分来源显示在上方结算表中。':isJudge()?'核对选手提交的目标与选择后确认。需要局中配合时，先确认收到并通知目标，执行完成后归入已完成。':'其他人的技能详情由裁判保密，进入结算后揭晓。'}</p>`}${original&&room.phase==='pregame'?'<p class="field-help">最终确认开局前，可以撤回自己的赛前声明并重新选择。</p>':''}${postgamePandaMarkup()}${skillLogMarkup(requests)}${armorRegistrationStatusMarkup()}${skunkDamageMarkup()}${skillBattleLedgerMarkup()}${room.phase==='pregame'?pregameStartMarkup('bottom'):''}</section>`;
 }
 function skillBattleDetailsMarkup(report,skill,{final=false}={}){
   const roleId=Number(skill?.payload?.copiedRoleId||skill?.roleId||report.roleId),subjectId=report.subjectId||report.playerId||skill?.playerId;

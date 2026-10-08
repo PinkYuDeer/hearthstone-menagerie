@@ -202,7 +202,7 @@ test('all field-effect roles emit their specific judge instruction while preserv
       assert.equal(notice, undefined, 'automatic turtle scoring needs no field instruction');
       assert.match(skill.summary, instruction);
       assert.deepEqual(skill.targetIds, []);
-      assert.ok(Object.values(scores(state)).every(item => item.skillScore === 0));
+      assert.ok(Object.values(scores(state)).every(item => item.trace.filter(entry => entry.roleId === 5).every(entry => entry.delta === 0)));
       continue;
     }
     assert.match(notice.summary, instruction, `role ${roleId}`);

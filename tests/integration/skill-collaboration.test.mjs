@@ -202,16 +202,14 @@ test('unresolved fox/viper targets and automatic God scoring cannot be notified 
 });
 
 test('no-target non-passive collaboration defaults to its actual skill subject and stays intact after restore', () => {
-  const g = fixture(undefined, [15, 10, 17, 9, 8, 11, 20, 2]);
-  g.action(g.judge, 'start_game');
-  g.action(g.judge, 'rank', { playerId: g.role(2).id, rank: 8 });
-  const id = g.request(2, { rank: 8 });
+  const g = fixture(undefined, [15, 10, 17, 9, 8, 11, 20, 22]);
+  const id = g.request(22, { gameRounds: [6, 8, 10], tribes: ['龙'] });
   g.action(g.judge, 'notify_skill', { requestId: id });
-  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.role(2).id]);
+  assert.deepEqual(g.skill(id).collaboration.playerIds, [g.role(22).id]);
   const restored = new TournamentEngine(g.engine.serialize(), { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false });
   let room = restored.getPrivateRoom(g.room.id);
   const snapshot = structuredClone(room.current.skills.find(item => item.id === id).collaboration);
-  room = restored.action(room.id, g.actorFor(g.role(2)).token, { type: 'complete_skill_collaboration', requestId: id, revision: room.revision });
+  room = restored.action(room.id, g.actorFor(g.role(22)).token, { type: 'complete_skill_collaboration', requestId: id, revision: room.revision });
   assert.equal(room.current.skills.find(item => item.id === id).collaboration.notifiedAt, snapshot.notifiedAt);
   assert.ok(room.current.skills.find(item => item.id === id).collaboration.completedAt);
 });

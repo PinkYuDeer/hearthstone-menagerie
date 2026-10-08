@@ -30,20 +30,21 @@ function entry(room, id = 'p1') { return postgamePreparation(room).participants.
 test('all twenty-three animals follow actual postgame stages and automatic passives never demand another use', () => {
   for (let roleId = 1; roleId <= 23; roleId++) {
     const room = state(roleId), progress = postgamePreparation(room);
-    const active = [2, 6].includes(roleId);
+    const active = roleId === 6;
     assert.equal(entry(room).required, active, `animal ${roleId}`);
     assert.equal(entry(room).status, active ? 'waiting' : 'unnecessary', `animal ${roleId}`);
     assert.equal(progress.hasPostgame, active, `animal ${roleId}`);
   }
 });
 
-test('elephant is actionable only for final positions four through eight, never for a missing position', () => {
+test('elephant never requires a postgame declaration, including eligible and unknown positions', () => {
   for (let rank = 0; rank <= 8; rank++) {
     const room = state(2);
     room.current.rankings = Array(8).fill(null);
     if (rank) room.current.rankings[rank - 1] = 'p1';
-    assert.equal(entry(room).required, rank >= 4, `position ${rank}`);
-    assert.equal(postgamePreparation(room).hasPostgame, rank >= 4, `position ${rank}`);
+    assert.equal(entry(room).required, false, `position ${rank}`);
+    assert.equal(postgamePreparation(room).hasPostgame, false, `position ${rank}`);
+    assert.deepEqual(postgamePreparation(room).waitingIds, []);
   }
 });
 
@@ -64,8 +65,8 @@ test('waiting, pending, approval, and rejection use separate progress without co
   const before = structuredClone(room); postgamePreparation(room); assert.deepEqual(room, before);
 });
 
-test('an elephant already used upon elimination has no second postgame allowance', () => {
-  const room = state(2); addSkill(room);
+test('an automatically registered elephant never reserves a postgame allowance', () => {
+  const room = state(2); Object.assign(addSkill(room), { automatic: true, automaticReason: 'elimination_passive' });
   assert.deepEqual(postgamePreparation(room).waitingIds, []);
   assert.equal(entry(room).status, 'approved');
   assert.equal(postgamePreparation(room).hasPostgame, false);
@@ -99,20 +100,14 @@ test('native, copied, and borrowed panda reviews stay optional and contain no sk
   assert.equal(entry(room, 'god').required, false);
 });
 
-test('first-game borrowed elephant before round nine is unavailable, while later elimination and later games remain actionable', () => {
-  const room = state(1, 2);
-  assert.equal(entry(room, 'god').required, true, 'unknown first-game timing does not invent an early elimination');
-  room.current.eliminationRounds.p5 = 8;
-  assert.equal(entry(room, 'god').required, false);
-  assert.equal(postgamePreparation(room).hasPostgame, false);
-  room.current.eliminationRounds.p5 = 9;
-  assert.equal(entry(room, 'god').required, true);
-  assert.deepEqual(postgamePreparation(room).waitingIds, ['god']);
-  room.current.eliminationRounds.p5 = 2; room.roundNumber = 2;
-  assert.equal(entry(room, 'god').required, true);
-  room.current.eliminationRounds = {};
-  room.roundNumber = 1;
-  assert.equal(entry(room, 'god').required, true, 'unknown timing never invents a missed window');
+test('borrowed elephant never requires postgame activation regardless of first-game timing', () => {
+  for (const roundNumber of [1, 2]) for (const gameRound of [undefined, 8, 9]) {
+    const room = state(1, 2); room.roundNumber = roundNumber;
+    if (gameRound != null) room.current.eliminationRounds.p5 = gameRound;
+    assert.equal(entry(room, 'god').required, false);
+    assert.equal(postgamePreparation(room).hasPostgame, false);
+    assert.deepEqual(postgamePreparation(room).waitingIds, []);
+  }
 });
 
 test('common postgame progress is identical across viewers and does not disclose private choices', () => {
@@ -189,22 +184,30 @@ test('no available postgame skill immediately calculates scoring and enters sett
   g.action(g.judge, 'confirm_settlement'); assert.equal(g.room.phase, 'finished');
 });
 
-test('unused eligible elephant stays postgame, but an already used elephant skips the empty postgame step', () => {
-  for (const used of [false, true]) {
-    const g = game({ roles: [1, 3, 4, 2, 8, 9, 10, 11] }); g.start(); g.rankings();
-    if (used) g.request(3, {});
+test('elephant automatically scores its actual eligible rank and skips the empty postgame step', () => {
+  const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
+  for (let rank = 1; rank <= 8; rank++) {
+    const g = game({ roles: [1, 3, 4, 2, 8, 9, 10, 11] }); g.start();
+    const elephant = g.room.current.skills.find(item => item.playerId === g.ids[3] && item.kind === 'use');
+    assert.equal(elephant.status, 'approved'); assert.equal(elephant.automaticReason, 'elimination_passive');
+    const order = g.ids.filter(id => id !== g.ids[3]); order.splice(rank - 1, 0, g.ids[3]);
+    g.rankings(order);
+    g.reject(g.actors[3], 'request_skill', { payload: {} });
     g.action(g.judge, 'finish_game');
-    assert.equal(g.room.phase, used ? 'settlement' : 'postgame');
-    if (!used) assert.deepEqual(g.room.current.postgamePreparation.waitingIds, [g.ids[3]]);
-    else assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[3]).finalScore, 7);
+    assert.equal(g.room.phase, 'settlement');
+    assert.deepEqual(postgamePreparation(g.room).waitingIds, []);
+    const result = g.room.current.skillResults.find(item => item.playerId === g.ids[3]);
+    assert.equal(result.rank, rank);
+    assert.equal(result.finalScore, baseScores[rank >= 4 ? rank - 3 : rank - 1]);
+    assert.equal(g.room.current.skills.filter(item => item.id === elephant.id).length, 1);
   }
 });
 
 test('new rooms require an exact explicit omission list, while old rooms retain their confirmed transition', () => {
   const g = game({ roles: [6, 1, 3, 2, 8, 9, 10, 11] }); g.start(); g.rankings(); g.action(g.judge, 'finish_game');
   assert.equal(g.room.settings.postgameConfirmationVersion, 1); assert.equal(g.room.settings.injected, undefined);
-  const omitted = g.room.current.postgamePreparation.waitingIds; assert.deepEqual(omitted, [g.ids[0], g.ids[3]]);
-  for (const skipPostgamePlayerIds of [undefined, null, [], omitted.slice(0, 1), [...omitted, omitted[0]], [...omitted, 'other'], 'bad']) g.reject(g.judge, 'prepare_settlement', { skipPostgamePlayerIds });
+  const omitted = g.room.current.postgamePreparation.waitingIds; assert.deepEqual(omitted, [g.ids[0]]);
+  for (const skipPostgamePlayerIds of [undefined, null, [], [...omitted, omitted[0]], [...omitted, 'other'], 'bad']) g.reject(g.judge, 'prepare_settlement', { skipPostgamePlayerIds });
   g.action(g.helper, 'prepare_settlement', { skipPostgamePlayerIds: [...omitted].reverse() }); assert.equal(g.room.phase, 'settlement');
   const legacy = game({ roles: [6, ...ordinary.slice(1)], strict: false }); legacy.start(); legacy.rankings(); legacy.action(legacy.judge, 'finish_game');
   assert.equal(legacy.room.settings.postgameConfirmationVersion, undefined);
@@ -311,14 +314,22 @@ test('confirmed omission cannot bypass pending kill registrations, damage report
   assert.equal(g.action(g.judge, 'prepare_settlement', { skipPostgamePlayerIds: skipped }).phase, 'settlement');
 });
 
-test('first-game borrowed elephant actually skips if its bound player leaves in round eight, and waits after round nine', () => {
+test('first-game borrowed elephant requires real timing and automatically scores at the round-nine boundary', () => {
   for (const gameRound of [8, 9]) {
-    const g = game({ borrowedRole: 2 }); g.start(); g.rankings();
+    const g = game({ roles: [1, 3, 4, 5, 8, 9, 10, 16], borrowedRole: 2 }); g.start(); g.rankings();
     const hostId = g.room.current.god.boundPlayerId;
+    const elephant = g.room.current.skills.find(item => item.actorType === 'god' && item.kind === 'use');
+    assert.equal(elephant.status, 'approved'); assert.equal(elephant.automaticReason, 'elimination_passive');
+    g.action(g.judge, 'set_elimination_round', { playerId: hostId, gameRound: null });
+    assert.deepEqual(g.room.current.timingMissingPlayerIds, [hostId]);
+    g.reject(g.judge, 'finish_game');
     g.action(g.judge, 'set_elimination_round', { playerId: hostId, gameRound });
     g.action(g.judge, 'finish_game');
-    assert.equal(g.room.phase, gameRound === 8 ? 'settlement' : 'postgame');
-    if (gameRound === 9) assert.deepEqual(g.room.current.postgamePreparation.waitingIds, [g.room.god.id]);
+    assert.equal(g.room.phase, 'settlement');
+    assert.deepEqual(postgamePreparation(g.room).waitingIds, []);
+    assert.equal(g.room.current.godResult.skillScore, gameRound === 8 ? 0 : 2);
+    assert.equal(g.room.current.godResult.finalScore, gameRound === 8 ? 1 : 3);
+    assert.equal(g.room.current.skillTrace.find(item => item.requestId === elephant.id).delta, gameRound === 8 ? 0 : 2);
   }
 });
 
