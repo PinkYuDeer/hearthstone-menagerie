@@ -156,7 +156,7 @@
     const name = kind === 'new' ? (topic.title || '未命名动物') : animalName(topic.animalId);
     const intro = kind === 'new' ? (topic.animalName || '暂未填写一句话介绍') : (topic.title || '修改建议');
     const voted = topic.votedByMe ? ' voted' : '';
-    const meta = `<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span>${topic.commentCount || 0} 条留言</span>${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div>`;
+    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span class="topic-comment-count">${topic.commentCount || 0} 条留言</span></div>`;
     const voteButton = `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>`;
     const kindLabel = kind === 'new' ? '新动物' : '调整';
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;

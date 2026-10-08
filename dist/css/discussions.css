@@ -150,7 +150,11 @@ html[data-theme="dark"] .discussion-body .discussion-header { background: #11162
 .discussion-body .topic-back-body { margin-top: 14px; color: var(--d-ink); font-size: 12px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-body .topic-back-hint { display: block; flex-shrink: 0; margin-top: 10px; color: var(--d-gold); font-size: 11px; }
 .discussion-body .topic-card-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--d-line); }
-.discussion-body .topic-card .topic-meta { min-width: 0; position: static; margin: 0; padding: 0; border: 0; gap: 4px 8px; font-size: 10px; }
+.discussion-body .topic-card .topic-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); min-width: 0; position: static; margin: 0; padding: 0; border: 0; gap: 6px 10px; font-size: 10px; }
+.discussion-body .topic-card-author { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; min-width: 0; }
+.discussion-body .topic-card-author .identity-chip { display: block; flex: 1; min-width: 0; }
+.discussion-body .topic-card-author .topic-owner { flex-shrink: 0; color: var(--d-faint); font-size: 9px; }
+.discussion-body .topic-card .topic-meta time, .discussion-body .topic-comment-count { white-space: nowrap; }
 .discussion-body .topic-card-front .topic-preview { margin-bottom: 17px; }
 .discussion-body .topic-card-back .topic-back-hint { margin-bottom: 17px; }
 .discussion-body .topic-card .topic-meta .identity-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -258,7 +262,7 @@ html[data-theme="dark"] .discussion-body .comment-vote-up.is-active { color: #9e
 .discussion-body .button.danger { color: var(--d-danger); border-color: #c16b7a38; background: var(--d-danger-soft); }
 .discussion-body .button.danger:hover:not(:disabled) { background: var(--d-danger-soft); border-color: var(--d-danger); }
 .discussion-body .button.small { min-height: 32px; padding: 5px 10px; font-size: 11px; }
-.discussion-body .button.topic-adopt-button { flex-shrink: 0; min-height: 56px; padding: 8px 20px; font-size: clamp(22px, 2.1vw, 30px); font-weight: 600; }
+.discussion-body .button.topic-adopt-button { flex-shrink: 0; min-height: 40px; padding: 6px 14px; border-radius: 5px; font-size: clamp(15.4px, 1.47vw, 21px); font-weight: 600; }
 .discussion-body .button.full { width: 100%; }
 .discussion-body .text-link { color: var(--d-blue); font-size: 13px; }
 .discussion-body .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
