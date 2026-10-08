@@ -93,6 +93,7 @@ const stages = ['lobby','draw','ban','pick','playing','settlement','finished'];
 const phaseLabels = {lobby:'入座',draw:'抽签',ban:'禁用',pick:'选角',playing:'对局',pregame:'赛前准备',postgame:'局后技能',settlement:'结算',finished:'完赛'};
 const cookieName = 'zoo_display_name';
 const roleCookieName = 'zoo_display_role';
+const identityStorageKey = 'zoo_tab_identity';
 let sessionRestorePending = false;
 let identityGeneration = 0;
 function render(){
@@ -111,8 +112,12 @@ function render(){
 function readCookie(name){const value=document.cookie.split('; ').find(p=>p.startsWith(name+'='));try{return value?decodeURIComponent(value.slice(name.length+1)):'';}catch{return '';}}
 function readNameCookie(){return readCookie(cookieName);}
 function saveNameCookie(name){document.cookie=`${cookieName}=${encodeURIComponent(name)}; Max-Age=31536000; Path=/; SameSite=Lax`;}
-function rememberedIdentity(){const name=readNameCookie().trim(),role=readCookie(roleCookieName);return name&&[...name].length<=24&&!/[\p{Cc}\p{Cf}]/u.test(name)&&['player','judge'].includes(role)?{name,role}:null;}
+function normalizeIdentity(identity){const name=String(identity?.name??'').trim(),role=identity?.role;return name&&[...name].length<=24&&!/[\p{Cc}\p{Cf}]/u.test(name)&&['player','judge'].includes(role)?{name,role}:null;}
+function readTabIdentity(){try{const raw=sessionStorage.getItem(identityStorageKey);return normalizeIdentity(raw?JSON.parse(raw):null);}catch{return null;}}
+function saveIdentitySession(identity){const normalized=normalizeIdentity(identity);if(!normalized)return;try{sessionStorage.setItem(identityStorageKey,JSON.stringify(normalized));}catch{}}
+function rememberedIdentity(){return readTabIdentity()||normalizeIdentity({name:readNameCookie(),role:readCookie(roleCookieName)});}
 function saveIdentityCookies(identity){saveNameCookie(identity.name);document.cookie=`${roleCookieName}=${encodeURIComponent(identity.role)}; Max-Age=31536000; Path=/; SameSite=Lax`;}
+function saveIdentity(identity){const normalized=normalizeIdentity(identity);if(!normalized)return;saveIdentitySession(normalized);saveIdentityCookies(normalized);}
 function toast(message, error=false){const region=document.getElementById('toast-region');const item=document.createElement('div');item.className='toast'+(error?' toast-error':'');item.textContent=message;region.append(item);setTimeout(()=>{item.classList.add('leaving');setTimeout(()=>item.remove(),250);},4800);}
 async function api(path,body,signal){const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;throw err;}return data;}
 function setBusy(value){if(busy===value)return;busy=value;document.querySelectorAll('[data-submit]').forEach(b=>{if(value){b.dataset.busyWasDisabled=b.disabled?'1':'0';b.disabled=true;}else if(b.dataset.busyWasDisabled!==undefined){b.disabled=b.dataset.busyWasDisabled==='1';delete b.dataset.busyWasDisabled;}});if(!value)refreshEvidenceDialog();}
@@ -151,7 +156,7 @@ function acceptRoom(next,force=false){
   if(next.phase==='draw'&&drawAssigned(next)&&!next.current.drawStartedAt&&before?.id===next.id&&drawResultKey(before)!==drawResultKey(next))drawFallbackStarts.set(drawResultKey(next),Date.now());
   room=next;
   const player=myPlayer();
-  if(player){ownedPlayerId=player.id;if(session.name!==player.name){session.name=player.name;saveNameCookie(player.name);}}
+  if(player){ownedPlayerId=player.id;if(session.name!==player.name){session.name=player.name;saveIdentitySession(session);saveNameCookie(player.name);}}
   notifySkills(before,next);notifyWorkflowEvents(before,next);render();animateDraftChanges(before,next);refreshEvidenceDialog();
   if(lostSeat)void stream?.recoverMembership?.();
   if(!before||before.phase!==next.phase||before.roundNumber!==next.roundNumber)window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -375,7 +380,7 @@ async function recoverOwnership(){
     if(room?.id!==id)return;
     const player=latest.players.find(candidate=>candidate.id===stableId);
     if(!isSeated(player)){acceptRoom(latest,true);if(room?.id===id){exitRoom();toast(player?.membership==='kicked'?'你已被移出房间，无法恢复操作权':'你已离场，无法恢复操作权',true);}return;}
-    session=await api('/api/session',{name:player.name,role:'player'});saveNameCookie(session.name);
+    session=await api('/api/session',{name:player.name,role:'player'});saveIdentity(session);
     if(room?.id!==id)return;
     if(await enterRoom(id)){if(myPlayer()?.id!==stableId){exitRoom();toast('这名选手的入场状态已改变，请重新进入房间',true);return;}needsOwnershipRecovery=false;document.getElementById('skill-dialog').close();render();toast('当前页操作权已恢复，请重试刚才的操作');}
   }catch(error){if(error.status===404&&room?.id===id){exitRoom();toast('房间已解散，无法恢复操作权',true);}else toast(error.message,true);}
@@ -483,7 +488,7 @@ async function initializeIdentity(){
   try{
     const restored=await api('/api/session',remembered,controller.signal);
     if(generation!==identityGeneration)return;
-    session=restored;saveIdentityCookies(session);await refreshRooms();
+    session=restored;saveIdentity(session);await refreshRooms();
     if(generation!==identityGeneration)return;
     sessionRestorePending=false;
     if(selectedRoomId)await enterRoom(selectedRoomId);else render();
@@ -492,7 +497,7 @@ async function initializeIdentity(){
     session=null;sessionRestorePending=false;render();toast(error.name==='AbortError'?'暂时无法沿用身份，请重新选择后进入。':error.message,true);
   }finally{clearTimeout(timeout);}
 }
-function identityMarkup(){return `<section class="entry-screen"><div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p><h1>每一局，<br>都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br>从选角到结算，在这里一起完成。</p><img class="entry-art" src="assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024"></div><div class="entry-card"><p class="eyebrow muted">WELCOME TO THE ZOO</p><h2>先认识一下。</h2><p class="form-intro">名字与身份都会记住，下次直接进入。</p><form id="identity-form"><label class="field-label" for="display-name">你的名字</label><input id="display-name" name="name" autocomplete="nickname" maxlength="24" required value="${escapeHTML(readNameCookie())}" placeholder="输入参赛昵称"><fieldset class="identity-options"><legend>本次以什么身份进入？</legend><label class="identity-option"><input type="radio" name="role" value="player" required><span><strong>选手</strong><small>入座、选角、发起技能</small></span><i aria-hidden="true"></i></label><label class="identity-option"><input type="radio" name="role" value="judge" required><span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span><i aria-hidden="true"></i></label></fieldset><button class="button gold full" data-submit type="submit">${hallView==='history'?'进入历史对局':'进入赛事大厅'}</button></form><p class="privacy-note">仅在此浏览器记住名字与身份；随时可在上方切换身份。</p></div></section>`;}
+function identityMarkup(){const remembered=rememberedIdentity();return `<section class="entry-screen"><div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p><h1>每一局，<br>都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br>从选角到结算，在这里一起完成。</p><img class="entry-art" src="assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024"></div><div class="entry-card"><p class="eyebrow muted">WELCOME TO THE ZOO</p><h2>先认识一下。</h2><p class="form-intro">名字与身份都会记住，下次直接进入。</p><form id="identity-form"><label class="field-label" for="display-name">你的名字</label><input id="display-name" name="name" autocomplete="nickname" maxlength="24" required value="${escapeHTML(remembered?.name||'')}" placeholder="输入参赛昵称"><fieldset class="identity-options"><legend>本次以什么身份进入？</legend><label class="identity-option"><input type="radio" name="role" value="player" required${remembered?.role==='player'?' checked':''}><span><strong>选手</strong><small>入座、选角、发起技能</small></span><i aria-hidden="true"></i></label><label class="identity-option"><input type="radio" name="role" value="judge" required${remembered?.role==='judge'?' checked':''}><span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span><i aria-hidden="true"></i></label></fieldset><button class="button gold full" data-submit type="submit">${hallView==='history'?'进入历史对局':'进入赛事大厅'}</button></form><p class="privacy-note">当前标签页优先恢复名字与身份；首次打开时使用浏览器记忆。</p></div></section>`;}
 function roomListMarkup(){
   const historical=hallView==='history';
   const visibleRooms=roomList.filter(item=>(item.phase==='finished')===historical);
@@ -1212,7 +1217,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='elimination-edit-form'){await reviseElimination(form);return;}
   if(form.id==='pregame-start-form'){await submitPregameStart(form);return;}
   if(form.id==='postgame-start-form'){await submitPostgameStart(form);return;}
-  if(form.id==='identity-form'){setBusy(true);try{session=await api('/api/session',{name:String(data.get('name')).trim(),role:data.get('role')});saveIdentityCookies(session);await refreshRooms();history.replaceState(null,'',selectedRoomId?roomURL(selectedRoomId):hallURL());render();if(selectedRoomId)await enterRoom(selectedRoomId);}catch(err){render();toast(err.message,true);}finally{setBusy(false);}return;}
+  if(form.id==='identity-form'){setBusy(true);try{session=await api('/api/session',{name:String(data.get('name')).trim(),role:data.get('role')});saveIdentity(session);await refreshRooms();history.replaceState(null,'',selectedRoomId?roomURL(selectedRoomId):hallURL());render();if(selectedRoomId)await enterRoom(selectedRoomId);}catch(err){render();toast(err.message,true);}finally{setBusy(false);}return;}
   if(form.id==='join-room-form'){await enterRoom(String(data.get('roomId')).trim());return;}
   if(form.id==='create-room-form'){setBusy(true);try{const result=await api('/api/rooms',{title:data.get('title'),plannedRounds:Number(data.get('plannedRounds')),baseScores:Array.from({length:8},(_,i)=>Number(data.get('score'+i))),orderBasis:'total',settings:{skunkDamageMode:'single',pregameConfirmationVersion:1,postgameConfirmationVersion:1}});await enterRoom(result.room.id);toast('房间已创建，等待八名选手入座');}catch(err){toast(err.message,true);}finally{setBusy(false);}return;}
   if(form.classList.contains('seat-edit-form')){if(await act('set_seat',{seat:Number(form.dataset.seat),name:String(data.get('name')).trim()},'座位名字已保存'))clearFormDraft(form);return;}
