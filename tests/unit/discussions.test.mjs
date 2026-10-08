@@ -1,0 +1,260 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { DiscussionStore } from '../../lib/discussions.mjs';
+
+const alice = { token: 'token-alice', name: '爱丽丝', role: 'player' };
+const bob = { token: 'token-bob', name: '鲍勃', role: 'judge' };
+const mallory = { token: 'token-mallory', name: '马洛里', role: 'player' };
+
+function store() { return new DiscussionStore(new DatabaseSync(':memory:')); }
+function topicPayload(overrides = {}) { return { kind: 'new', title: '建议长颈鹿', animalName: '长颈鹿', body: '希望加入长颈鹿。', ...overrides }; }
+function status(error, expected) { assert.equal(error?.status, expected, error?.message); return true; }
+function throws(fn, expected) { assert.throws(fn, (error) => status(error, expected)); }
+
+test('creates a new-animal discussion and never exposes its token', () => {
+  const s = store();
+  const result = s.create(alice, topicPayload({ skillName: '高瞻远瞩' }));
+  assert.equal(result.kind, 'new');
+  assert.equal(result.animalId, null);
+  assert.deepEqual(result.author, { name: alice.name, role: alice.role });
+  assert.equal(result.canEdit, true);
+  assert.equal(result.revision, 1);
+  assert.equal(result.commentCount, 0);
+  assert.equal(JSON.stringify(result).includes(alice.token), false);
+});
+
+test('creates a change discussion with an authoritative animal id', () => {
+  const s = store();
+  const result = s.create(alice, topicPayload({ kind: 'change', animalId: 7, animalName: '狮子' }));
+  assert.equal(result.kind, 'change');
+  assert.equal(result.animalId, 7);
+});
+
+test('validates topic kind, animal relation, required fields, and text lengths', () => {
+  const s = store();
+  throws(() => s.create(alice, topicPayload({ kind: 'wat' })), 400);
+  throws(() => s.create(alice, topicPayload({ kind: 'new', animalId: 1 })), 400);
+  throws(() => s.create(alice, topicPayload({ kind: 'new', animalName: '' })), 400);
+  throws(() => s.create(alice, topicPayload({ kind: 'change' })), 400);
+  throws(() => s.create(alice, topicPayload({ kind: 'change', animalId: 24 })), 400);
+  throws(() => s.create(alice, topicPayload({ title: 'x'.repeat(81) })), 400);
+  throws(() => s.create(alice, topicPayload({ animalName: 'x'.repeat(161) })), 400);
+  assert.equal(s.create(alice, topicPayload({ animalName: 'x'.repeat(160) })).animalName.length, 160);
+  throws(() => s.create(alice, topicPayload({ kind: 'change', animalId: 1, animalName: 'x'.repeat(25) })), 400);
+  throws(() => s.create(alice, topicPayload({ body: 'x'.repeat(5001) })), 400);
+  throws(() => s.create(alice, topicPayload({ body: 'bad\u0000text' })), 400);
+  throws(() => s.create(alice, topicPayload({ title: '标题\n换行' })), 400);
+});
+
+test('requires an authenticated actor for mutations', () => {
+  const s = store();
+  throws(() => s.create(null, topicPayload()), 403);
+  throws(() => s.addComment('none', {}, { body: 'x' }), 403);
+});
+
+test('gets a topic with comments and viewer-specific canEdit flags', () => {
+  const s = store();
+  const created = s.create(alice, topicPayload());
+  s.addComment(created.id, bob, { body: '支持这个提案。' });
+  const own = s.get(created.id, alice);
+  const other = s.get(created.id, mallory);
+  assert.equal(own.canEdit, true);
+  assert.equal(other.canEdit, false);
+  assert.equal(other.comments.length, 1);
+  assert.equal(other.comments[0].canEdit, false);
+  assert.equal(other.comments[0].author.name, bob.name);
+  assert.equal(JSON.stringify(other).includes(bob.token), false);
+});
+
+test('returns 404 for missing topics and comments', () => {
+  const s = store();
+  throws(() => s.get('missing'), 404);
+  throws(() => s.addComment('missing', alice, { body: 'x' }), 404);
+  throws(() => s.updateComment('missing', 'missing', alice, { body: 'x', revision: 1 }), 404);
+  throws(() => s.deleteComment('missing', 'missing', alice, { revision: 1 }), 404);
+});
+
+test('only the owner token can edit or delete a topic', () => {
+  const s = store();
+  const created = s.create(alice, topicPayload());
+  throws(() => s.update(created.id, bob, { ...topicPayload(), revision: 1 }), 403);
+  throws(() => s.delete(created.id, bob, { revision: 1 }), 403);
+  const updated = s.update(created.id, alice, { ...topicPayload({ title: '改后的标题' }), revision: 1 });
+  assert.equal(updated.title, '改后的标题');
+});
+
+test('ownership follows the session token even if a displayed name changes', () => {
+  const s = store();
+  const created = s.create(alice, topicPayload());
+  const recovered = { ...alice, name: '爱丽丝的新名字' };
+  assert.equal(s.get(created.id, recovered).canEdit, true);
+  assert.equal(s.update(created.id, recovered, { ...topicPayload({ title: '改名后编辑' }), revision: 1 }).title, '改名后编辑');
+  throws(() => s.update(created.id, { ...alice, token: 'token-alice-typo' }, { ...topicPayload(), revision: 2 }), 403);
+});
+
+test('the API may recover ownership for a remembered display identity', () => {
+  const s = store();
+  const created = s.create(alice, topicPayload());
+  const recovered = { token: 'fresh-session', name: alice.name, role: alice.role, allowNameOwnership: true };
+  assert.equal(s.get(created.id, recovered).canEdit, true);
+  assert.equal(s.update(created.id, recovered, { ...topicPayload({ title: '记忆身份可编辑' }), revision: 1 }).title, '记忆身份可编辑');
+});
+
+test('requires matching revisions and detects concurrent topic edits', () => {
+  const s = store();
+  const created = s.create(alice, topicPayload());
+  const updated = s.update(created.id, alice, { ...topicPayload({ title: '第一次' }), revision: created.revision });
+  assert.equal(updated.revision, 2);
+  throws(() => s.update(created.id, alice, { ...topicPayload({ title: '过期' }), revision: 1 }), 409);
+  throws(() => s.delete(created.id, alice, { revision: 1 }), 409);
+  throws(() => s.update(created.id, alice, { ...topicPayload(), revision: 0 }), 400);
+});
+
+test('comments persist, edit atomically, and require owner and revision', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const detail = s.addComment(topic.id, bob, { body: '第一条' });
+  const comment = detail.comments[0];
+  throws(() => s.updateComment(topic.id, comment.id, alice, { body: '越权', revision: 1 }), 403);
+  const edited = s.updateComment(topic.id, comment.id, bob, { body: '已修改', revision: 1 });
+  assert.equal(edited.comments[0].body, '已修改');
+  assert.equal(edited.comments[0].revision, 2);
+  throws(() => s.updateComment(topic.id, comment.id, bob, { body: '冲突', revision: 1 }), 409);
+  throws(() => s.deleteComment(topic.id, comment.id, bob, { revision: 1 }), 409);
+});
+
+test('a second store instance on the same database sees persisted topics', () => {
+  const db = new DatabaseSync(':memory:');
+  const first = new DiscussionStore(db);
+  const created = first.create(alice, topicPayload({ title: '持久化主题' }));
+  const second = new DiscussionStore(db);
+  assert.equal(second.get(created.id).title, '持久化主题');
+  assert.equal(second.list({}).total, 1);
+});
+
+test('deleting a comment updates count and deleting a topic cascades comments', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const detail = s.addComment(topic.id, bob, { body: '可删除' });
+  const comment = detail.comments[0];
+  const after = s.deleteComment(topic.id, comment.id, bob, { revision: 1 });
+  assert.equal(after.commentCount, 0);
+  const withComment = s.addComment(topic.id, bob, { body: '级联' });
+  assert.equal(withComment.commentCount, 1);
+  assert.deepEqual(s.delete(topic.id, alice, { revision: 1 }), { id: topic.id, deleted: true });
+  throws(() => s.get(topic.id), 404);
+  const raw = s.db.prepare('SELECT COUNT(*) AS n FROM discussion_comments WHERE topic_id = ?').get(topic.id);
+  assert.equal(Number(raw.n), 0);
+});
+
+test('comment deletion rejects another author and stale revisions', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '保留' }).comments[0];
+  throws(() => s.deleteComment(topic.id, comment.id, mallory, { revision: 1 }), 403);
+  const changed = s.updateComment(topic.id, comment.id, bob, { body: '更新', revision: 1 });
+  assert.equal(changed.commentCount, 1);
+  throws(() => s.deleteComment(topic.id, comment.id, bob, { revision: 1 }), 409);
+  assert.equal(s.get(topic.id).commentCount, 1);
+});
+
+test('topic edits keep existing comments and increment only the topic revision', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const withComment = s.addComment(topic.id, bob, { body: '已有评论' });
+  const edited = s.update(topic.id, alice, { ...topicPayload({ title: '编辑主题' }), revision: topic.revision });
+  assert.equal(edited.revision, 2);
+  assert.equal(edited.commentCount, 1);
+  assert.equal(edited.comments[0].revision, withComment.comments[0].revision);
+});
+
+test('list filters by kind, animal, and query and paginates by updated time', () => {
+  const s = store();
+  const first = s.create(alice, topicPayload({ title: '斑马技能', animalName: '斑马', kind: 'new' }));
+  const second = s.create(bob, topicPayload({ title: '狮子改动', kind: 'change', animalId: 3, animalName: '狮子' }));
+  s.addComment(first.id, bob, { body: '让它更快' });
+  const page = s.list({ page: 1, limit: 1 });
+  assert.equal(page.items.length, 1);
+  assert.equal(page.total, 2);
+  assert.ok(new Set([first.id, second.id]).has(page.items[0].id));
+  assert.equal(page.items[0].comments, undefined, 'list does not load full comments');
+  assert.equal(s.list({ kind: 'change' }).total, 1);
+  assert.equal(s.list({ kind: 'new', query: '斑马' }).total, 1);
+  assert.equal(s.list({ animalId: 3 }).total, 1);
+  throws(() => s.list({ limit: 51 }), 400);
+  throws(() => s.list({ page: 0 }), 400);
+});
+
+test('pagination reports page counts and empty pages without loading comments', () => {
+  const s = store();
+  s.create(alice, topicPayload({ title: '一' }));
+  s.create(alice, topicPayload({ title: '二' }));
+  s.create(alice, topicPayload({ title: '三' }));
+  const page = s.list({ page: 2, limit: 2 });
+  assert.equal(page.total, 3);
+  assert.equal(page.pageCount, 2);
+  assert.equal(page.items.length, 1);
+  assert.equal(s.list({ page: 9, limit: 2 }).items.length, 0);
+});
+
+test('comment limits protect detail queries', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  for (let i = 0; i < 201; i++) s.addComment(topic.id, bob, { body: `评论 ${i}` });
+  const detail = s.get(topic.id);
+  assert.equal(detail.comments.length, 200);
+  assert.equal(detail.commentsTruncated, true);
+  assert.equal(detail.commentLimit, 200);
+  assert.equal(detail.commentCount, 201);
+});
+
+test('comment text limit and public author metadata are enforced', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  throws(() => s.addComment(topic.id, bob, { body: 'x'.repeat(2001) }), 400);
+  const detail = s.addComment(topic.id, bob, { body: '  plain text  ' });
+  assert.equal(detail.comments[0].body, 'plain text');
+  assert.deepEqual(detail.comments[0].author, { name: bob.name, role: bob.role });
+});
+
+test('plain text bodies may contain normal line breaks but reject hidden controls', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload({ body: '第一行\n第二行\t缩进' }));
+  assert.equal(s.get(topic.id).body, '第一行\n第二行\t缩进');
+  throws(() => s.addComment(topic.id, bob, { body: '不可见\u000b字符' }), 400);
+});
+
+test('votes toggle once per session token and expose only aggregate state', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  assert.equal(topic.voteCount, 0);
+  assert.equal(topic.votedByMe, false);
+  const voted = s.toggleVote(topic.id, alice);
+  assert.equal(voted.voted, true);
+  assert.equal(voted.votedByMe, true);
+  assert.equal(voted.voteCount, 1);
+  const seenByBob = s.get(topic.id, bob);
+  assert.equal(seenByBob.voteCount, 1);
+  assert.equal(seenByBob.votedByMe, false);
+  const removed = s.toggleVote(topic.id, alice);
+  assert.equal(removed.voted, false);
+  assert.equal(removed.voteCount, 0);
+  assert.equal(JSON.stringify(removed).includes(alice.token), false);
+});
+
+test('vote uniqueness is token-based and votes cascade with topic deletion', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  s.toggleVote(topic.id, { ...alice, name: '改名身份' });
+  s.toggleVote(topic.id, bob);
+  assert.equal(s.get(topic.id).voteCount, 2);
+  s.delete(topic.id, alice, { revision: 1 });
+  assert.equal(Number(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_votes WHERE topic_id = ?').get(topic.id).n), 0);
+});
+
+test('voting requires login and returns 404 for missing topics', () => {
+  const s = store();
+  throws(() => s.toggleVote('missing', alice), 404);
+  throws(() => s.toggleVote('missing', null), 403);
+});

@@ -9,10 +9,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
 import { ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
+import { DiscussionStore } from './lib/discussions.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DISCUSSION_ID = UUID;
 const MAX_ATTACHMENT_SIZE = 6 * 1024 * 1024;
 const IMAGE_EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 
@@ -311,6 +313,16 @@ export async function createServer(options = {}) {
     if (store) persistFullState(store, engine.serialize());
     else await saveState(dataFile, engine.serialize());
   }
+  // Discussions live in SQLite alongside rooms and sessions. Legacy room
+  // persistence still gets a sidecar SQLite database so discussion writes do
+  // not fall back to the global JSON state file.
+  let discussionDb = store?.db ?? null;
+  if (!discussionDb) {
+    await mkdir(dirname(sqliteFile), { recursive: true });
+    discussionDb = new DatabaseSync(sqliteFile);
+  }
+  const discussionStore = new DiscussionStore(discussionDb);
+  const ownsDiscussionDb = discussionDb !== store?.db;
   const streams = new Map();
   // SSE projections are expensive because visibility is calculated over the
   // complete audit room. Keep one serialized projection per room revision and
@@ -331,6 +343,25 @@ export async function createServer(options = {}) {
 
   function actorForToken(token) {
     return token ? engine.session(token) : null;
+  }
+
+  function discussionActor(request, { required = true } = {}) {
+    const token = bearer(request);
+    if (!token) {
+      if (required) throw new TournamentError('请先选择身份登录', 401);
+      return null;
+    }
+    try {
+      return { ...engine.session(token), allowNameOwnership: true };
+    } catch (error) {
+      // Discussion endpoints expose an authentication boundary of 401 while
+      // the tournament engine historically reports missing sessions as 403.
+      if (error instanceof TournamentError && error.status === 403) {
+        if (!required) return null;
+        error.status = 401;
+      }
+      throw error;
+    }
   }
 
   function viewRoom(room, token) {
@@ -703,6 +734,107 @@ export async function createServer(options = {}) {
         return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, urls, localhost: `http://localhost:${port}` });
       }
 
+      // Animal discussions are intentionally kept separate from tournament
+      // room state. Reads are public (the optional bearer token only controls
+      // the canEdit/votedByMe projections); every mutation requires a valid
+      // identity session and is serialized with the room mutation queue.
+      if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
+        if (voteRoute) {
+          const [, topicId] = voteRoute;
+          if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
+          if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+          const actor = discussionActor(request);
+          const discussion = await queueMutation(() => discussionStore.toggleVote(topicId, actor), 'discussions');
+          return json(response, 200, { discussion });
+        }
+        const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);
+        if (!discussionRoute) return json(response, 404, { error: '讨论不存在' });
+        const [, topicId, commentId] = discussionRoute;
+        if ((topicId && !DISCUSSION_ID.test(topicId)) || (commentId && !DISCUSSION_ID.test(commentId))) throw new TournamentError('讨论编号无效', 404);
+
+        if (!topicId) {
+          if (request.method === 'GET') {
+            const actor = discussionActor(request, { required: false });
+            const numberParam = (name) => {
+              const raw = url.searchParams.get(name);
+              if (raw === null || raw === '') return undefined;
+              const value = Number(raw);
+              if (!Number.isSafeInteger(value)) throw new TournamentError(`${name}须为整数`);
+              return value;
+            };
+            return json(response, 200, discussionStore.list({
+              kind: url.searchParams.get('kind') ?? undefined,
+              animalId: numberParam('animalId'),
+              query: url.searchParams.get('q') ?? undefined,
+              page: numberParam('page'),
+              limit: numberParam('limit'),
+            }, actor));
+          }
+          if (request.method === 'POST') {
+            const actor = discussionActor(request);
+            const payload = await bodyJson(request);
+            const discussion = await queueMutation(() => {
+              // create() is a single INSERT today; keep it under the same
+              // explicit SQLite transaction boundary as the other writes so
+              // a follow-up detail read or future side effect rolls back
+              // together with the topic row.
+              discussionDb.exec('BEGIN IMMEDIATE');
+              try {
+                const result = discussionStore.create(actor, payload);
+                discussionDb.exec('COMMIT');
+                return result;
+              } catch (error) {
+                try { discussionDb.exec('ROLLBACK'); } catch { /* preserve original error */ }
+                throw error;
+              }
+            }, 'discussions');
+            return json(response, 201, { discussion });
+          }
+          return json(response, 405, { error: '请求方法不支持' });
+        }
+
+        if (commentId) {
+          if (request.method === 'PATCH') {
+            const actor = discussionActor(request);
+            const payload = await bodyJson(request);
+            const discussion = await queueMutation(() => discussionStore.updateComment(topicId, commentId, actor, payload), 'discussions');
+            return json(response, 200, { discussion });
+          }
+          if (request.method === 'DELETE') {
+            const actor = discussionActor(request);
+            const payload = await bodyJson(request);
+            const discussion = await queueMutation(() => discussionStore.deleteComment(topicId, commentId, actor, payload), 'discussions');
+            return json(response, 200, { discussion });
+          }
+          return json(response, 405, { error: '请求方法不支持' });
+        }
+
+        if (request.method === 'POST') {
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const discussion = await queueMutation(() => discussionStore.addComment(topicId, actor, payload), 'discussions');
+          return json(response, 201, { discussion });
+        }
+        if (request.method === 'GET') {
+          const actor = discussionActor(request, { required: false });
+          return json(response, 200, { discussion: discussionStore.get(topicId, actor) });
+        }
+        if (request.method === 'PATCH') {
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const discussion = await queueMutation(() => discussionStore.update(topicId, actor, payload), 'discussions');
+          return json(response, 200, { discussion });
+        }
+        if (request.method === 'DELETE') {
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const result = await queueMutation(() => discussionStore.delete(topicId, actor, payload), 'discussions');
+          return json(response, 200, result);
+        }
+        return json(response, 405, { error: '请求方法不支持' });
+      }
+
       if (path === '/api/session') {
         if (request.method === 'POST') {
           const payload = await bodyJson(request);
@@ -829,7 +961,7 @@ export async function createServer(options = {}) {
       if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
       if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
       let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path); }
+      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/discussions' ? '/discussions.html' : path); }
       catch { throw new TournamentError('路径无效'); }
       const file = resolve(staticDirectory, `.${pathname}`);
       const inside = relative(staticDirectory, file);
@@ -869,6 +1001,7 @@ export async function createServer(options = {}) {
     return closeServer.call(server, error => {
       const pending = [...mutationQueues.values()];
       void Promise.allSettled(pending).then(() => {
+        if (ownsDiscussionDb) discussionDb.close();
         store?.db.close();
         callback?.(error);
       });

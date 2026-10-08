@@ -1,0 +1,276 @@
+(() => {
+  'use strict';
+
+  const app = document.getElementById('discussion-app');
+  const status = document.getElementById('discussion-status');
+  const topicDialog = document.getElementById('topic-dialog');
+  const identityDialog = document.getElementById('identity-dialog');
+  const deleteDialog = document.getElementById('delete-dialog');
+  const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
+  const state = {
+    session: null,
+    topics: [],
+    total: 0,
+    page: 1,
+    pageCount: 1,
+    limit: 10,
+    kind: '',
+    animalId: null,
+    query: '',
+    selectedId: null,
+    selected: null,
+    editingTopic: null,
+    editingComment: null,
+    deleting: null,
+    busy: false,
+  };
+
+  const cookie = name => document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
+  const setCookie = (name, value) => { document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`; };
+  const unescapeCookie = value => { try { return decodeURIComponent(value); } catch { return value; } };
+  const readIdentity = () => {
+    const name = unescapeCookie(cookie('zoo_display_name')).trim();
+    const role = unescapeCookie(cookie('zoo_display_role'));
+    const token = unescapeCookie(cookie('zoo_discussion_token'));
+    return name && ['player', 'judge'].includes(role) ? { name, role, ...(token ? { token } : {}) } : null;
+  };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const attr = value => esc(value).replace(/`/g, '&#96;');
+  const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '';
+  const roleOf = author => `<span class="identity-chip"><strong>${esc(author?.name || '匿名')}</strong></span>`;
+  const animal = id => roles.find(item => Number(item.id) === Number(id));
+  const animalName = id => animal(id)?.name || `动物 ${id}`;
+  const queryString = () => {
+    const params = new URLSearchParams();
+    if (state.kind) params.set('kind', state.kind);
+    if (state.animalId) params.set('animalId', state.animalId);
+    if (state.query) params.set('q', state.query);
+    if (state.selectedId) params.set('topic', state.selectedId);
+    return params.toString();
+  };
+  const syncUrl = () => history.replaceState(null, '', `${location.pathname}${queryString() ? `?${queryString()}` : ''}`);
+
+  async function request(path, options = {}) {
+    const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.session?.token ? { Authorization: `Bearer ${state.session.token}` } : {}) };
+    const response = await fetch(path, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
+    let data = {};
+    try { data = await response.json(); } catch { /* preserve useful HTTP error */ }
+    if (!response.ok) { const error = new Error(data.error || '操作没有完成，请稍后再试'); error.status = response.status; throw error; }
+    return data;
+  }
+  const discussion = data => data?.discussion || data;
+  function flash(message, isError = false) {
+    status.textContent = message || '';
+    status.classList.toggle('error', !!isError);
+    if (message) window.setTimeout(() => { if (status.textContent === message) status.textContent = ''; }, 4500);
+  }
+  function identityLabel() {
+    const button = document.getElementById('identity-button');
+    const label = document.getElementById('session-identity-label');
+    if (!state.session) { if (button) button.textContent = '选择身份'; if (label) label.textContent = '尚未选择身份'; return; }
+    if (button) button.textContent = '切换身份';
+    if (label) label.textContent = state.session.name;
+  }
+  function requireIdentity() { if (state.session) return true; openIdentity(); return false; }
+
+  function renderAnimalNav() {
+    const discussed = new Set(state.topics.filter(topic => topic.kind === 'change' && topic.animalId).map(topic => Number(topic.animalId)));
+    if (!discussed.size && !state.animalId) return '';
+    const visibleRoles = roles.filter(role => discussed.has(Number(role.id)) || Number(state.animalId) === Number(role.id));
+    return `<div class="form-section animal-nav"><h3>按动物查看</h3><div class="discussion-filters animal-filters"><button class="filter-button ${!state.animalId ? 'is-active' : ''}" type="button" data-animal-filter="">全部动物 <small>${state.total}</small></button>${visibleRoles.map(role => `<button class="filter-button ${Number(state.animalId) === Number(role.id) ? 'is-active' : ''}" type="button" data-animal-filter="${role.id}">${esc(role.name)}<small>›</small></button>`).join('')}</div></div>`;
+  }
+  function renderShell() {
+    app.innerHTML = `<div class="discussion-shell">
+      <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提出一只新动物，也可以把现有技能打磨得更清楚。每条议题都由社区回应和投票，大家用自己的登录身份留下意见。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
+      <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${roles.length}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
+      <div class="discussion-layout"><aside class="discussion-sidebar"><h2>筛选</h2><div class="discussion-filters"><button class="filter-button ${!state.kind ? 'is-active' : ''}" type="button" data-kind-filter="">全部议题</button><button class="filter-button ${state.kind === 'new' ? 'is-active' : ''}" type="button" data-kind-filter="new">新动物 <small>＋</small></button><button class="filter-button ${state.kind === 'change' ? 'is-active' : ''}" type="button" data-kind-filter="change">修改意见 <small>↗</small></button></div><hr><label class="field-label" for="discussion-search">搜索议题</label><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="动物、技能或关键词"><p class="field-help">支持搜索标题、正文、动物名和技能名。</p>${renderAnimalNav()}</aside><section class="discussion-content"><header><div><h2>${state.animalId ? `${esc(animalName(state.animalId))} · 议题` : '最新议题'}</h2><p>${state.pageCount > 1 ? `第 ${state.page} / ${state.pageCount} 页` : '按最近参与时间排序'}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有相关议题</h2><p>从一条新动物提案或一次技能修改开始吧。</p><button class="button gold" type="button" data-action="new-topic">发起第一条议题</button></div>`}</div>${renderPagination()}</section></div></div>`;
+  }
+  function renderTopic(topic) {
+    const kind = topic.kind === 'new' ? 'new' : 'change';
+    const name = kind === 'new' ? (topic.title || '未命名动物') : animalName(topic.animalId);
+    const intro = kind === 'new' ? (topic.animalName || '暂未填写一句话介绍') : (topic.title || '修改建议');
+    const voted = topic.votedByMe ? ' voted' : '';
+    const meta = `<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span>${topic.commentCount || 0} 条留言</span>${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div>`;
+    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button></div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${meta}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span></div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p>${meta}<span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span></div></div></article>`;
+  }
+  function renderPagination() {
+    if (state.pageCount <= 1) return '';
+    return `<nav class="discussion-pagination" aria-label="议题分页"><button class="button subtle small" type="button" data-page="${state.page - 1}" ${state.page <= 1 ? 'disabled' : ''}>上一页</button><span>第 ${state.page} / ${state.pageCount} 页</span><button class="button subtle small" type="button" data-page="${state.page + 1}" ${state.page >= state.pageCount ? 'disabled' : ''}>下一页</button></nav>`;
+  }
+  function renderTopicDetail(topic) {
+    if (!topic) return '';
+    const kind = topic.kind === 'new' ? 'new' : 'change';
+    const ref = kind === 'change' ? `<a class="animal-reference" href="?animalId=${topic.animalId}">${esc(topic.animalName || animalName(topic.animalId))}</a>` : `<span class="animal-reference"><strong>简介</strong> ${esc(topic.animalName || '暂未填写')}</span>`;
+    const buttons = topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
+    const voted = topic.votedByMe ? ' voted' : '';
+    return `<article class="topic-detail"><div class="topic-heading"><div><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '修改意见'}</span><h1>${esc(topic.title)}</h1></div><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}<button class="button subtle small" type="button" data-close-topic>返回列表</button></div></div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section aria-labelledby="comments-heading"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '欢迎补充具体例子和测试结果'}</p></div><ol class="comment-list">${(topic.comments || []).map(renderComment).join('') || '<li class="empty-state"><p>还没有留言，来说第一句吧。</p></li>'}</ol>${renderCommentForm(topic)}</section></article>`;
+  }
+  function renderComment(comment) {
+    return `<li class="comment-card" data-comment-id="${attr(comment.id)}"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time></div><div class="comment-actions">${comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button><button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}</div></div><div class="comment-body">${esc(comment.body)}</div></li>`;
+  }
+  function renderCommentForm(topic) {
+    return state.session ? `<form class="comment-form" data-comment-form><h3>留下你的意见</h3><textarea name="body" maxlength="2000" required placeholder="说说你的测试结果、平衡建议或疑问…"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">发布留言</button></div></form>` : `<div class="comment-form"><h3>参与这条议题</h3><p class="field-help">选择身份后即可投票、留言和编辑自己的内容。</p><button class="button gold" type="button" data-action="identity">选择身份</button></div>`;
+  }
+
+  function openIdentity() {
+    const remembered = readIdentity();
+    identityDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="identity-dialog-title">进入动物议题</h2><p>沿用赛事入口记住的身份，只显示你的名字。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form><label class="field-label" for="identity-name">显示名称</label><input id="identity-name" name="name" maxlength="24" required value="${attr(state.session?.name || remembered?.name || '')}" placeholder="例如：PinkYuDeer#5929"><input type="hidden" name="role" value="${attr(state.session?.role || remembered?.role || 'player')}"><p class="field-help">身份沿用你在赛事入口的选择；只能编辑和删除自己发布的内容。</p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">进入动物议题</button></div></form>`;
+    identityDialog.showModal();
+    identityDialog.querySelector('#identity-name')?.focus();
+  }
+  function openTopic(topic = null) {
+    if (!requireIdentity()) return;
+    state.editingTopic = topic;
+    const change = topic?.kind === 'change';
+    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic ? '编辑议题' : '发起议题'}</h2><p>把想法写成一条其他人可以回应的提案。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><label class="field-label">议题类型</label><div class="field-grid"><label class="identity-choice"><input type="radio" name="kind" value="new" ${!change ? 'checked' : ''}> 新动物</label><label class="identity-choice"><input type="radio" name="kind" value="change" ${change ? 'checked' : ''}> 修改现有动物</label></div><div class="field-grid"><div><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || '')}" placeholder="例如：水獭"></div><div><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div><div class="full"><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic ? '保存修改' : '发布议题'}</button></div></form>`;
+    const form = topicDialog.querySelector('form');
+    const sync = () => { const kind = form.elements.kind.value; const isNew = kind === 'new'; form.querySelector('[data-new-animal-field]').hidden = !isNew; form.querySelector('[data-change-animal-field]').hidden = isNew; form.elements.animalName.required = isNew; form.querySelector('#topic-title-label').textContent = isNew ? '新动物名称' : '标题'; form.elements.title.placeholder = isNew ? '例如：水獭' : '一句话说清楚修改议题'; form.querySelector('#topic-animal-name-label').textContent = '一句话介绍'; };
+    form.addEventListener('change', event => { if (event.target.name === 'kind') sync(); });
+    sync();
+    topicDialog.showModal();
+    topicDialog.querySelector('#topic-title')?.focus();
+  }
+  function openDelete(target) {
+    state.deleting = target;
+    deleteDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="delete-dialog-title">删除${target.type === 'comment' ? '留言' : '议题'}？</h2><p>删除后无法恢复，相关投票和回复也会随议题移除。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><p>${target.type === 'comment' ? '确定删除这条留言吗？' : `确定删除「${esc(target.title)}」吗？`}</p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button danger" type="button" data-confirm-delete>确认删除</button></div>`;
+    deleteDialog.showModal();
+  }
+
+  async function loadTopics() {
+    state.busy = true;
+    try {
+      const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
+      if (state.kind) params.set('kind', state.kind);
+      if (state.animalId) params.set('animalId', String(state.animalId));
+      if (state.query) params.set('q', state.query);
+      const data = await request(`/api/discussions?${params}`);
+      state.topics = data.items || [];
+      state.total = Number(data.total || 0);
+      state.page = Number(data.page || 1);
+      state.pageCount = Math.max(1, Number(data.pageCount || 1));
+      renderShell();
+      if (state.selectedId) await loadTopic(state.selectedId, false); else syncUrl();
+    } catch (error) { renderShell(); flash(error.message, true); }
+    finally { state.busy = false; }
+  }
+  async function loadTopic(id, push = true) {
+    try {
+      const data = await request(`/api/discussions/${encodeURIComponent(id)}`);
+      state.selected = discussion(data);
+      state.selectedId = id;
+      const content = app.querySelector('.discussion-content');
+      if (content) content.innerHTML = renderTopicDetail(state.selected);
+      if (push) syncUrl();
+    } catch (error) { flash(error.message, true); state.selected = null; state.selectedId = null; syncUrl(); }
+  }
+  async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
+  async function setIdentity(form) {
+    const name = String(form.elements.name.value || '').trim();
+    const role = form.elements.role.value;
+    if (!name) return;
+    try {
+      const data = await request('/api/session', { method: 'POST', body: { name, role } });
+      state.session = data.session || data;
+      setCookie('zoo_display_name', state.session.name); setCookie('zoo_display_role', state.session.role); if (state.session.token) setCookie('zoo_discussion_token', state.session.token);
+      identityLabel(); identityDialog.close(); flash(`已切换为 ${state.session.name}`); await loadTopics();
+    } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
+  }
+  async function saveTopic(form) {
+    if (!requireIdentity()) return;
+    const payload = Object.fromEntries(new FormData(form).entries());
+    payload.kind = payload.kind === 'change' ? 'change' : 'new';
+    if (payload.kind === 'change') { payload.animalId = Number(payload.animalId); delete payload.animalName; }
+    else delete payload.animalId;
+    try {
+      const data = state.editingTopic ? await request(`/api/discussions/${encodeURIComponent(state.editingTopic.id)}`, { method: 'PATCH', body: { ...payload, revision: state.editingTopic.revision } }) : await request('/api/discussions', { method: 'POST', body: payload });
+      const item = discussion(data); topicDialog.close(); state.selectedId = item.id; state.selected = item; await loadTopics(); await loadTopic(item.id, true); flash(state.editingTopic ? '议题已更新' : '议题已发布');
+    } catch (error) { const target = form.querySelector('[data-form-error]'); target.hidden = false; target.textContent = error.message; }
+  }
+  async function saveComment(form) {
+    if (!requireIdentity() || !state.selectedId) return;
+    const body = String(new FormData(form).get('body') || '').trim(); if (!body) return;
+    try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments`, { method: 'POST', body: { body } }); state.selected = discussion(data); form.reset(); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已发布'); }
+    catch (error) { flash(error.message, true); }
+  }
+  async function saveEditedComment(comment) {
+    const body = window.prompt('编辑留言', comment.body); if (body === null || !body.trim()) return;
+    try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(comment.id)}`, { method: 'PATCH', body: { body: body.trim(), revision: comment.revision } }); state.selected = discussion(data); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已更新'); }
+    catch (error) { flash(error.message, true); }
+  }
+  async function toggleVote(id) {
+    if (!requireIdentity()) return;
+    try { const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: {} }); const item = discussion(data); state.topics = state.topics.map(topic => topic.id === item.id ? { ...topic, ...item } : topic); if (state.selected?.id === item.id) state.selected = item; renderShell(); if (state.selectedId) await loadTopic(state.selectedId, false); flash(item.votedByMe ? '已投票支持' : '已取消投票'); }
+    catch (error) { flash(error.message, true); }
+  }
+  async function confirmDelete() {
+    const target = state.deleting; if (!target) return;
+    try {
+      if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
+      else await request(`/api/discussions/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
+      deleteDialog.close(); state.deleting = null; if (target.type === 'comment') await refreshSelected(); else { state.selectedId = null; state.selected = null; await loadTopics(); } flash('已删除');
+    } catch (error) { flash(error.message, true); }
+  }
+
+  app.addEventListener('click', event => {
+    const card = event.target.closest('.topic-card[data-topic-open]');
+    const target = event.target.closest('button, a');
+    if (!target && card) return void loadTopic(card.dataset.topicOpen);
+    if (!target) return;
+    if (target.matches('[data-action="new-topic"]')) return openTopic();
+    if (target.matches('[data-action="identity"], #identity-button')) return openIdentity();
+    if (target.matches('[data-action="refresh"]')) return void loadTopics();
+    if (target.matches('[data-kind-filter]')) { state.kind = target.dataset.kindFilter; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-animal-filter]')) { state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
+    if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen);
+    if (target.matches('[data-vote]')) return void toggleVote(target.dataset.vote);
+    if (target.matches('[data-close-topic]')) { state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-edit-topic]')) return openTopic(state.selected);
+    if (target.matches('[data-delete-topic]')) return openDelete({ type: 'topic', id: state.selected.id, revision: state.selected.revision, title: state.selected.title });
+    if (target.matches('[data-edit-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.editComment); if (comment) void saveEditedComment(comment); return; }
+    if (target.matches('[data-delete-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.deleteComment); if (comment) openDelete({ type: 'comment', ...comment }); return; }
+  });
+  app.addEventListener('submit', event => { if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
+  app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
+  document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
+  document.addEventListener('click', event => {
+    const target = event.target.closest('[data-dialog-close], [data-confirm-delete]'); if (!target) return;
+    if (target.matches('[data-confirm-delete]')) return void confirmDelete();
+    target.closest('dialog')?.close();
+  });
+  let searchTimer;
+  app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); void loadTopics(); }, 320); });
+  document.getElementById('identity-button')?.addEventListener('click', openIdentity);
+
+  async function bootstrap() {
+    const params = new URLSearchParams(location.search);
+    state.kind = ['new', 'change'].includes(params.get('kind')) ? params.get('kind') : '';
+    state.animalId = Number(params.get('animalId')) || null;
+    state.query = params.get('q') || '';
+    state.selectedId = params.get('topic') || null;
+    const remembered = readIdentity();
+    if (remembered) {
+      try {
+        let data;
+        if (remembered.token) {
+          state.session = remembered;
+          data = await request('/api/session');
+          state.session = { ...remembered, ...data };
+        } else {
+          data = await request('/api/session', { method: 'POST', body: remembered });
+          state.session = data.session || data;
+        }
+        setCookie('zoo_display_name', state.session.name); setCookie('zoo_display_role', state.session.role); if (state.session.token) setCookie('zoo_discussion_token', state.session.token);
+      } catch {
+        state.session = null;
+        try {
+          const data = await request('/api/session', { method: 'POST', body: remembered });
+          state.session = data.session || data;
+          setCookie('zoo_discussion_token', state.session.token);
+        } catch { state.session = null; }
+      }
+    }
+    identityLabel(); renderShell(); await loadTopics();
+  }
+  bootstrap();
+})();
