@@ -199,7 +199,7 @@
     state.busy = true;
     try {
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
-      if (state.topicStatus !== 'pending') params.set('status', state.topicStatus);
+      params.set('status', state.topicStatus);
       if (state.kind) params.set('kind', state.kind);
       if (state.animalId) params.set('animalId', String(state.animalId));
       if (state.newTopicId) params.set('newTopicId', state.newTopicId);
