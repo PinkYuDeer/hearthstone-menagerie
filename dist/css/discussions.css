@@ -196,6 +196,16 @@ html[data-theme="dark"] .discussion-body a.animal-reference:hover { color: #f0e8
 .discussion-body .comment-reply-label { margin: 0 0 5px; color: var(--d-muted); font-size: 11px; }
 .discussion-body .comment-thread { min-width: 0; }
 .discussion-body .comment-actions { display: flex; align-items: center; gap: 7px; }
+.discussion-body .comment-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 15px; padding-top: 11px; border-top: 1px solid var(--d-line); }
+.discussion-body .comment-votes { display: inline-flex; align-items: center; gap: 5px; }
+.discussion-body .comment-vote { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 8px; border: 1px solid transparent; border-radius: 999px; color: var(--d-muted); background: transparent; font-size: 11px; line-height: 1; transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
+.discussion-body .comment-vote > span { font-size: 17px; line-height: .8; }
+.discussion-body .comment-vote > strong { font-weight: 500; }
+.discussion-body .comment-vote > small { min-width: 1.1em; color: var(--d-faint); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.discussion-body .comment-vote:hover { color: var(--d-strong); border-color: var(--d-line-strong); background: var(--d-hover); }
+.discussion-body .comment-vote-up.is-active { color: #4f9b76; border-color: #65ad8950; background: #65ad8914; }
+.discussion-body .comment-vote-down.is-active { color: var(--d-danger); border-color: #c16b7a50; background: var(--d-danger-soft); }
+html[data-theme="dark"] .discussion-body .comment-vote-up.is-active { color: #9edab8; border-color: #82cda35c; background: #5cae7d1b; }
 .discussion-body .comment-replies { display: grid; gap: 12px; margin: 15px 0 0 17px; padding: 0 0 0 17px; border-left: 2px solid var(--d-gold-line); list-style: none; }
 .discussion-body .comment-replies .comment-card { background: var(--d-inset); }
 .discussion-body .comments-section { margin-top: 29px; padding-top: 24px; border-top: 1px solid var(--d-line); }

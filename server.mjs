@@ -739,6 +739,16 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);
+        if (commentVoteRoute) {
+          const [, topicId, commentId] = commentVoteRoute;
+          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new TournamentError('讨论编号无效', 404);
+          if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const discussion = await queueMutation(() => discussionStore.toggleCommentVote(topicId, commentId, actor, payload?.direction), 'discussions');
+          return json(response, 200, { discussion });
+        }
         const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
         if (voteRoute) {
           const [, topicId] = voteRoute;
