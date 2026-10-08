@@ -746,7 +746,7 @@ export async function createServer(options = {}) {
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.toggleCommentVote(topicId, commentId, actor, payload?.direction), 'discussions');
+          const discussion = await queueMutation(() => discussionStore.setCommentVote(topicId, commentId, actor, payload?.direction), 'discussions');
           return json(response, 200, { discussion });
         }
         const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
@@ -755,7 +755,11 @@ export async function createServer(options = {}) {
           if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
-          const discussion = await queueMutation(() => discussionStore.toggleVote(topicId, actor), 'discussions');
+          const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
+          const payload = hasBody ? await bodyJson(request) : {};
+          const discussion = await queueMutation(() => Object.hasOwn(payload, 'voted')
+            ? discussionStore.setVote(topicId, actor, payload.voted)
+            : discussionStore.toggleVote(topicId, actor), 'discussions');
           return json(response, 200, { discussion });
         }
         const adoptRoute = /^\/api\/discussions\/([^/]+)\/adopt$/.exec(path);

@@ -28,14 +28,16 @@
     editingComment: null,
     deleting: null,
     replyTarget: null,
+    filtersOpen: false,
     busy: false,
   };
+  const voteRequests = new Set();
 
   const cookie = name => document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
   const setCookie = (name, value) => { document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`; };
   const unescapeCookie = value => { try { return decodeURIComponent(value); } catch { return value; } };
   const readIdentity = () => {
-    const name = unescapeCookie(cookie('zoo_display_name')).trim();
+    const name = unescapeCookie(cookie('zoo_display_name')).trim().normalize('NFC');
     const role = unescapeCookie(cookie('zoo_display_role'));
     const token = unescapeCookie(cookie('zoo_discussion_token'));
     return name && ['player', 'judge'].includes(role) ? { name, role, ...(token ? { token } : {}) } : null;
@@ -85,8 +87,46 @@
   }
   function requireIdentity() { if (state.session) return true; openIdentity(); return false; }
 
+  function rememberSession(session) {
+    state.session = session;
+    setCookie('zoo_display_name', session.name);
+    setCookie('zoo_display_role', session.role);
+    if (session.token) setCookie('zoo_discussion_token', session.token);
+  }
+  async function restoreIdentity(remembered) {
+    let session = null;
+    if (remembered.token) {
+      state.session = remembered;
+      try {
+        const data = await request('/api/session');
+        const saved = data.session || data;
+        if (String(saved.name || '').trim().normalize('NFC') === remembered.name && saved.role === remembered.role) session = { ...remembered, ...saved };
+      } catch { /* recover an expired session from the shared identity */ }
+    }
+    if (!session) {
+      state.session = null;
+      const data = await request('/api/session', { method: 'POST', body: { name: remembered.name, role: remembered.role } });
+      session = data.session || data;
+    }
+    rememberSession(session);
+  }
+  async function ensureVoteIdentity() {
+    const remembered = readIdentity();
+    if (!remembered) { state.session = null; identityLabel(); openIdentity(); return false; }
+    if (!state.session || String(state.session.name || '').trim().normalize('NFC') !== remembered.name || state.session.role !== remembered.role || remembered.token && state.session.token !== remembered.token) {
+      await restoreIdentity(remembered);
+      identityLabel();
+      await loadTopics();
+    }
+    return requireIdentity();
+  }
+
   function renderStatusNav() {
-    return `<div class="discussion-status-nav" role="tablist" aria-label="议题状态"><p class="filter-heading">议题分类</p>${Object.entries(topicStatusLabels).map(([value, label]) => `<button class="filter-button status-filter ${state.topicStatus === value ? 'is-active' : ''}" type="button" data-status-filter="${value}" aria-pressed="${state.topicStatus === value}"><span>${label}</span><small>${Number(state.statusCounts?.[value] || 0)}</small></button>`).join('')}</div>`;
+    return `<section class="filter-group discussion-status-nav"><h3 class="filter-heading">议题分类</h3><div class="discussion-filters" role="group" aria-label="议题分类">${Object.entries(topicStatusLabels).map(([value, label]) => `<button class="filter-button ${state.topicStatus === value ? 'is-active' : ''}" type="button" data-status-filter="${value}" aria-pressed="${state.topicStatus === value}"><span>${label}</span><small>${Number(state.statusCounts?.[value] || 0)}</small></button>`).join('')}</div></section>`;
+  }
+
+  function renderKindNav() {
+    return `<section class="filter-group kind-nav"><h3 class="filter-heading">议题类型</h3><div class="discussion-filters" role="group" aria-label="议题类型"><button class="filter-button" type="button" data-kind-filter="" aria-pressed="${!state.kind}">全部类型</button><button class="filter-button" type="button" data-kind-filter="new" aria-pressed="${state.kind === 'new'}">新动物 <small>＋</small></button><button class="filter-button" type="button" data-kind-filter="change" aria-pressed="${state.kind === 'change'}">调整 <small>↗</small></button></div></section>`;
   }
 
   function renderAnimalNav() {
@@ -101,14 +141,14 @@
       const active = Number(state.animalId) === Number(filter.animalId);
       return `<button class="filter-button" type="button" data-animal-filter="${Number(filter.animalId)}" aria-pressed="${active}">${esc(animalName(filter.animalId))}<small>${Number(filter.voteCount || 0)} 票</small></button>`;
     }).join('');
-    return `<div class="form-section animal-nav"><h3>按动物查看</h3><div class="discussion-filters animal-filters"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></div>`;
+    return `<section class="filter-group animal-nav"><h3 class="filter-heading">动物类型</h3><div class="discussion-filters animal-filters" role="group" aria-label="动物类型"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></section>`;
   }
   const discussionHeading = () => state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : topicStatusLabel(state.topicStatus);
   function renderShell() {
     app.innerHTML = `<div class="discussion-shell">
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提出一只新动物，也可以把现有技能打磨得更清楚。每条议题都由社区回应和投票，大家用自己的登录身份留下意见。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
       <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
-      <div class="discussion-layout"><aside class="discussion-sidebar"><h2>筛选</h2>${renderStatusNav()}<div class="form-section kind-nav"><h3>议题类型</h3><div class="discussion-filters"><button class="filter-button ${!state.kind ? 'is-active' : ''}" type="button" data-kind-filter="">全部类型</button><button class="filter-button ${state.kind === 'new' ? 'is-active' : ''}" type="button" data-kind-filter="new">新动物 <small>＋</small></button><button class="filter-button ${state.kind === 'change' ? 'is-active' : ''}" type="button" data-kind-filter="change">调整 <small>↗</small></button></div></div><hr><label class="field-label" for="discussion-search">搜索议题</label><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="动物、技能或关键词"><p class="field-help">支持搜索标题、正文、动物名和技能名。</p>${renderAnimalNav()}</aside><section class="discussion-content"><header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : ' · 按得票次数排序'}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${state.topicStatus === 'accepted' ? '已采纳议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : '从一条新动物提案或一次技能修改开始吧。'}</p><button class="button gold" type="button" data-action="new-topic">发起第一条议题</button></div>`}</div>${renderPagination()}</section></div></div>`;
+      <div class="discussion-layout"><aside class="discussion-sidebar"><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="搜索议题" aria-label="搜索议题"><details class="discussion-filter-panel"${state.filtersOpen ? ' open' : ''}><summary>筛选<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filter-groups">${renderStatusNav()}${renderKindNav()}${renderAnimalNav()}</div></details></aside><section class="discussion-content"><header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : ' · 按得票次数排序'}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${state.topicStatus === 'accepted' ? '已采纳议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : '从一条新动物提案或一次技能修改开始吧。'}</p><button class="button gold" type="button" data-action="new-topic">发起第一条议题</button></div>`}</div>${renderPagination()}</section></div></div>`;
   }
   function renderTopic(topic) {
     const kind = topic.kind === 'new' ? 'new' : 'change';
@@ -120,7 +160,8 @@
     const voteButton = `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>`;
     const kindLabel = kind === 'new' ? '新动物' : '调整';
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
-    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${statusBadge}${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${meta}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${statusBadge}${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p>${meta}<span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span></div></div></article>`;
+    const footer = `<div class="topic-card-footer">${meta}${statusBadge}</div>`;
+    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span>${footer}</div></div></article>`;
   }
   function renderPagination() {
     if (state.pageCount <= 1) return '';
@@ -142,7 +183,7 @@
     const currentStatus = topicStatus(topic.status);
     const ref = kind === 'change' ? `<a class="animal-reference" href="?animalId=${topic.animalId}">${esc(topic.animalName || animalName(topic.animalId))}</a>` : `<span class="animal-reference"><strong>简介</strong> ${esc(topic.animalName || '暂未填写')}</span>`;
     const buttons = topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
-    const statusAction = currentStatus === 'pending' ? `<button class="button gold small" type="button" data-adopt-topic="${attr(topic.id)}">采纳议题</button>` : `<span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}${currentStatus === 'accepted' ? ' · 等待代码调整' : ''}</span>`;
+    const statusAction = currentStatus === 'pending' ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}">采纳议题</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
     const voted = topic.votedByMe ? ' voted' : '';
     const comments = [...(topic.comments || [])].sort(compareComments);
     const commentIds = new Set(comments.map(comment => comment.id));
@@ -154,7 +195,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${statusAction}${buttons}<button class="topic-icon-button close" type="button" data-close-topic aria-label="关闭详情" title="关闭详情"><span aria-hidden="true">×</span></button></div></div><div class="topic-heading"><div><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '调整'}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span><h1>${esc(topic.title)}</h1></div></div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}<button class="topic-icon-button close" type="button" data-close-topic aria-label="关闭详情" title="关闭详情"><span aria-hidden="true">×</span></button></div></div><div class="topic-heading"><span class="topic-kind ${kind}">${kind === 'new' ? '新动物' : '调整'}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderComment(comment, replies) {
     const children = replies.get(comment.id) || [];
@@ -234,8 +275,7 @@
     if (!name) return;
     try {
       const data = await request('/api/session', { method: 'POST', body: { name, role } });
-      state.session = data.session || data;
-      setCookie('zoo_display_name', state.session.name); setCookie('zoo_display_role', state.session.role); if (state.session.token) setCookie('zoo_discussion_token', state.session.token);
+      rememberSession(data.session || data);
       identityLabel(); identityDialog.close(); flash(`已切换为 ${state.session.name}`); await loadTopics();
     } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
   }
@@ -262,9 +302,22 @@
     catch (error) { flash(error.message, true); }
   }
   async function toggleVote(id) {
-    if (!requireIdentity()) return;
-    try { const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: {} }); const item = discussion(data); const message = item.votedByMe ? '已投票支持' : '已取消投票'; await loadTopics(); flash(message); }
+    const key = `topic:${id}`;
+    if (voteRequests.has(key)) return;
+    voteRequests.add(key);
+    try {
+      if (!await ensureVoteIdentity()) return;
+      const topic = state.selected?.id === id ? state.selected : state.topics.find(item => item.id === id);
+      if (!topic) return;
+      const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: { voted: !topic.votedByMe } });
+      const item = discussion(data);
+      state.topics = state.topics.map(topic => topic.id === id ? item : topic);
+      if (state.selectedId === id) state.selected = item;
+      await loadTopics();
+      flash(item.votedByMe ? '已投票支持' : '已取消投票');
+    }
     catch (error) { flash(error.message, true); }
+    finally { voteRequests.delete(key); }
   }
   async function adoptTopic(id) {
     if (!requireIdentity() || !state.selected || state.selected.id !== id) return;
@@ -282,13 +335,23 @@
     } catch (error) { flash(error.message, true); }
   }
   async function toggleCommentVote(commentId, direction) {
-    if (!requireIdentity() || !state.selectedId) return;
+    const topicId = state.selectedId;
+    if (!topicId) return;
+    const key = `comment:${topicId}:${commentId}`;
+    if (voteRequests.has(key)) return;
+    voteRequests.add(key);
     try {
-      const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(commentId)}/vote`, { method: 'POST', body: { direction } });
+      if (!await ensureVoteIdentity() || state.selectedId !== topicId) return;
+      const comment = state.selected?.comments?.find(item => item.id === commentId);
+      if (!comment) return;
+      const selectedDirection = commentVoteDirection(comment) === direction ? null : direction;
+      const data = await request(`/api/discussions/${encodeURIComponent(topicId)}/comments/${encodeURIComponent(commentId)}/vote`, { method: 'POST', body: { direction: selectedDirection } });
+      if (state.selectedId !== topicId) return;
       state.selected = discussion(data);
       const content = app.querySelector('.discussion-content');
       if (content) content.innerHTML = renderTopicDetail(state.selected);
     } catch (error) { flash(error.message, true); }
+    finally { voteRequests.delete(key); }
   }
   async function confirmDelete() {
     const target = state.deleting; if (!target) return;
@@ -325,7 +388,8 @@
     if (target.matches('[data-delete-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.deleteComment); if (comment) openDelete({ type: 'comment', ...comment }); return; }
   });
   app.addEventListener('submit', event => { if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
-  app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
+  app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
+  app.addEventListener('toggle', event => { if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open; }, true);
   document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
   document.addEventListener('click', event => {
     const target = event.target.closest('[data-dialog-close], [data-confirm-delete]'); if (!target) return;
@@ -346,25 +410,8 @@
     state.selectedId = params.get('topic') || null;
     const remembered = readIdentity();
     if (remembered) {
-      try {
-        let data;
-        if (remembered.token) {
-          state.session = remembered;
-          data = await request('/api/session');
-          state.session = { ...remembered, ...data };
-        } else {
-          data = await request('/api/session', { method: 'POST', body: remembered });
-          state.session = data.session || data;
-        }
-        setCookie('zoo_display_name', state.session.name); setCookie('zoo_display_role', state.session.role); if (state.session.token) setCookie('zoo_discussion_token', state.session.token);
-      } catch {
-        state.session = null;
-        try {
-          const data = await request('/api/session', { method: 'POST', body: remembered });
-          state.session = data.session || data;
-          setCookie('zoo_discussion_token', state.session.token);
-        } catch { state.session = null; }
-      }
+      try { await restoreIdentity(remembered); }
+      catch { state.session = null; }
     }
     identityLabel(); renderShell(); await loadTopics();
   }

@@ -269,7 +269,7 @@ test('plain text bodies may contain normal line breaks but reject hidden control
   throws(() => s.addComment(topic.id, bob, { body: '不可见\u000b字符' }), 400);
 });
 
-test('votes toggle once per session token and expose only aggregate state', () => {
+test('votes toggle once per display identity and expose only aggregate state', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
   assert.equal(topic.voteCount, 0);
@@ -287,7 +287,7 @@ test('votes toggle once per session token and expose only aggregate state', () =
   assert.equal(JSON.stringify(removed).includes(alice.token), false);
 });
 
-test('vote uniqueness is token-based and votes cascade with topic deletion', () => {
+test('different display identities have separate votes that cascade with topic deletion', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
   s.toggleVote(topic.id, { ...alice, name: '改名身份' });
@@ -301,4 +301,117 @@ test('voting requires login and returns 404 for missing topics', () => {
   const s = store();
   throws(() => s.toggleVote('missing', alice), 404);
   throws(() => s.toggleVote('missing', null), 403);
+});
+
+test('topic voting recovers across sessions and roles using trimmed NFC names', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const first = { token: 'original-session', name: '  A\u030Angstro\u0308m#1  ', role: 'player' };
+  const recovered = { token: 'another-session', name: 'Ångström#1', role: 'judge' };
+  const other = { ...recovered, name: '另一位玩家' };
+  s.setVote(topic.id, first, true);
+  assert.equal(s.get(topic.id, recovered).votedByMe, true);
+  assert.equal(s.list({}, recovered).items[0].votedByMe, true);
+  assert.equal(s.get(topic.id, other).votedByMe, false);
+  assert.equal(s.setVote(topic.id, recovered, true).voteCount, 1);
+  assert.equal(s.setVote(topic.id, other, true).voteCount, 2, 'different names remain separate even with the same token');
+  assert.equal(s.setVote(topic.id, recovered, false).voteCount, 1);
+  assert.equal(s.get(topic.id, first).votedByMe, false);
+  assert.deepEqual({ ...s.db.prepare('SELECT voter_identity, voter_name FROM discussion_votes').get() }, {
+    voter_identity: other.name, voter_name: other.name,
+  });
+});
+
+test('explicit topic votes are idempotent and never count repeated requests twice', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const first = s.setVote(topic.id, alice, true);
+  const repeated = s.setVote(topic.id, { ...alice, token: 'rotated' }, true);
+  assert.equal(repeated.voteCount, 1);
+  assert.equal(repeated.votedByMe, true);
+  assert.equal(repeated.updatedAt, first.updatedAt);
+  const removed = s.setVote(topic.id, alice, false);
+  assert.equal(removed.voteCount, 0);
+  assert.equal(s.setVote(topic.id, alice, false).updatedAt, removed.updatedAt);
+  throws(() => s.setVote(topic.id, alice, 'true'), 400);
+  throws(() => s.setVote(topic.id, { token: 'unnamed' }, true), 403);
+  throws(() => s.setVote(topic.id, null, true), 403);
+});
+
+test('comment votes recover by display identity and switch direction without duplicate rows', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '欢迎投票' }).comments[0];
+  const recovered = { ...alice, token: 'second-session', role: 'judge' };
+  const vote = () => s.get(topic.id, recovered).comments[0];
+  s.setCommentVote(topic.id, comment.id, alice, 'up');
+  assert.equal(vote().votedDirection, 'up');
+  assert.equal(vote().upVoteCount, 1);
+  s.setCommentVote(topic.id, comment.id, recovered, 'up');
+  assert.equal(vote().upVoteCount, 1);
+  s.setCommentVote(topic.id, comment.id, recovered, 'down');
+  assert.equal(vote().upVoteCount, 0);
+  assert.equal(vote().downVoteCount, 1);
+  assert.equal(s.get(topic.id, alice).comments[0].votedDirection, 'down');
+  s.setCommentVote(topic.id, comment.id, bob, 'up');
+  assert.equal(vote().voteScore, 0);
+  s.setCommentVote(topic.id, comment.id, recovered, null);
+  s.setCommentVote(topic.id, comment.id, recovered, null);
+  assert.equal(vote().votedDirection, null);
+  assert.equal(vote().downVoteCount, 0);
+  assert.equal(vote().upVoteCount, 1);
+  throws(() => s.setCommentVote(topic.id, comment.id, null, 'up'), 403);
+  throws(() => s.setCommentVote(topic.id, comment.id, alice, 'sideways'), 400);
+  throws(() => s.setCommentVote(topic.id, comment.id, alice, undefined), 400);
+});
+
+test('legacy toggle comment votes retain their semantics across changed sessions', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '仍可切换' }).comments[0];
+  const recovered = { ...alice, token: 'second-session' };
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, alice, 'up').votedDirection, 'up');
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, recovered, 'up').votedDirection, null);
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, recovered, 'down').votedDirection, 'down');
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, alice, 'up').votedDirection, 'up');
+});
+
+test('legacy token-only votes are cleared once while topics, comments, and new identity votes persist', () => {
+  const db = new DatabaseSync(':memory:');
+  const before = new DiscussionStore(db);
+  const topic = before.create(alice, topicPayload());
+  const comment = before.addComment(topic.id, bob, { body: '保留评论' }).comments[0];
+  db.exec(`DROP TABLE discussion_votes; DROP TABLE discussion_comment_votes;
+    CREATE TABLE discussion_votes (
+      topic_id TEXT NOT NULL REFERENCES discussion_topics(id) ON DELETE CASCADE,
+      voter_token TEXT NOT NULL, created_at TEXT NOT NULL,
+      PRIMARY KEY (topic_id, voter_token)
+    );
+    CREATE TABLE discussion_comment_votes (
+      comment_id TEXT NOT NULL REFERENCES discussion_comments(id) ON DELETE CASCADE,
+      voter_token TEXT NOT NULL, direction INTEGER NOT NULL CHECK (direction IN (-1, 1)),
+      created_at TEXT NOT NULL, PRIMARY KEY (comment_id, voter_token)
+    )`);
+  db.prepare('INSERT INTO discussion_votes VALUES (?, ?, ?)').run(topic.id, 'unknown-old-token', topic.createdAt);
+  db.prepare('INSERT INTO discussion_comment_votes VALUES (?, ?, ?, ?)').run(comment.id, 'unknown-old-token', 1, topic.createdAt);
+  const migrated = new DiscussionStore(db);
+  const cleared = migrated.get(topic.id, alice);
+  assert.equal(cleared.title, topic.title);
+  assert.equal(cleared.comments[0].body, comment.body);
+  assert.equal(cleared.voteCount, 0);
+  assert.equal(cleared.comments[0].upVoteCount, 0);
+  migrated.setVote(topic.id, alice, true);
+  migrated.setCommentVote(topic.id, comment.id, alice, 'down');
+  const restarted = new DiscussionStore(db);
+  const retained = restarted.get(topic.id, { ...alice, token: 'restart-session', role: 'judge' });
+  assert.equal(retained.voteCount, 1);
+  assert.equal(retained.votedByMe, true);
+  assert.equal(retained.comments[0].downVoteCount, 1);
+  assert.equal(retained.comments[0].votedDirection, 'down');
+  for (const table of ['discussion_votes', 'discussion_comment_votes']) {
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+    assert.equal(columns.find(column => column.name === 'voter_identity').pk, 2);
+    assert.ok(columns.some(column => column.name === 'voter_name'));
+    assert.equal(columns.some(column => column.name === 'voter_token'), false);
+  }
 });
