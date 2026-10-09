@@ -53,6 +53,10 @@ test('migrates legacy discussion tables and places existing topics in pending', 
 test('adopts pending topics and exposes status categories', () => {
   const s = store();
   const topic = s.create(alice, topicPayload({ title: '等待采纳' }));
+  throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
+  for (let i = 0; i < 4; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true);
+  throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
+  s.setVote(topic.id, alice, true);
   assert.equal(s.adopt(topic.id, bob, { revision: topic.revision }).status, 'accepted');
   const accepted = s.get(topic.id, mallory);
   assert.equal(accepted.status, 'accepted');
