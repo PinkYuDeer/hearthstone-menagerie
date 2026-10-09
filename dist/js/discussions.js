@@ -184,7 +184,7 @@
     const ref = kind === 'change' ? `<a class="animal-reference" href="?animalId=${topic.animalId}">${esc(topic.animalName || animalName(topic.animalId))}</a>` : `<span class="animal-reference"><strong>简介</strong> ${esc(topic.animalName || '暂未填写')}</span>`;
     const buttons = topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
     const needsMoreVotes = Number(topic.voteCount || 0) < 5;
-    const statusAction = currentStatus === 'pending' ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}"${needsMoreVotes ? ' disabled title="获得至少 5 票后可采纳"' : ''}>采纳议题</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
+    const statusAction = currentStatus === 'pending' ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}"${needsMoreVotes ? ' disabled title="获得至少 5 票后可采纳"' : ''}>采纳议题</button>` : currentStatus === 'accepted' ? `<button class="button outline topic-adopt-button" type="button" data-withdraw-adoption="${attr(topic.id)}">撤回采纳</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
     const voted = topic.votedByMe ? ' voted' : '';
     const comments = [...(topic.comments || [])].sort(compareComments);
     const commentIds = new Set(comments.map(comment => comment.id));
@@ -320,19 +320,19 @@
     catch (error) { flash(error.message, true); }
     finally { voteRequests.delete(key); }
   }
-  async function adoptTopic(id) {
+  async function adoptTopic(id, withdraw = false) {
     if (!requireIdentity() || !state.selected || state.selected.id !== id) return;
     try {
-      const data = await request(`/api/discussions/${encodeURIComponent(id)}/adopt`, { method: 'POST', body: { revision: state.selected.revision } });
+      const data = await request(`/api/discussions/${encodeURIComponent(id)}/${withdraw ? 'withdraw-adoption' : 'adopt'}`, { method: 'POST', body: { revision: state.selected.revision } });
       state.selected = discussion(data);
-      state.topicStatus = 'accepted';
+      state.topicStatus = topicStatus(state.selected.status);
       state.kind = '';
       state.animalId = null;
       state.newTopicId = null;
       state.page = 1;
       syncUrl();
       await loadTopics();
-      flash('议题已采纳，已进入等待代码调整');
+      flash(withdraw ? '已撤回采纳，议题回到待定' : '议题已采纳，已进入等待代码调整');
     } catch (error) { flash(error.message, true); }
   }
   async function toggleCommentVote(commentId, direction) {
@@ -378,6 +378,7 @@
     if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
     if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen);
     if (target.matches('[data-adopt-topic]')) return void adoptTopic(target.dataset.adoptTopic);
+    if (target.matches('[data-withdraw-adoption]')) return void adoptTopic(target.dataset.withdrawAdoption, true);
     if (target.matches('[data-vote]')) return void toggleVote(target.dataset.vote);
     if (target.matches('[data-comment-vote]')) return void toggleCommentVote(target.dataset.commentId, target.dataset.commentVote);
     if (target.matches('[data-close-topic]')) { state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); return void loadTopics(); }

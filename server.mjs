@@ -770,14 +770,16 @@ export async function createServer(options = {}) {
             : discussionStore.toggleVote(topicId, actor), 'discussions');
           return json(response, 200, { discussion });
         }
-        const adoptRoute = /^\/api\/discussions\/([^/]+)\/adopt$/.exec(path);
+        const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
         if (adoptRoute) {
-          const [, topicId] = adoptRoute;
+          const [, topicId, action] = adoptRoute;
           if (!DISCUSSION_ID.test(topicId)) throw new TournamentError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.adopt(topicId, actor, payload), 'discussions');
+          const discussion = await queueMutation(() => action === 'adopt'
+            ? discussionStore.adopt(topicId, actor, payload)
+            : discussionStore.withdrawAdoption(topicId, actor, payload), 'discussions');
           return json(response, 200, { discussion });
         }
         const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);

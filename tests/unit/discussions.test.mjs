@@ -72,6 +72,29 @@ test('adopts pending topics and exposes status categories', () => {
   throws(() => s.adopt(topic.id, bob, { revision: 2 }), 409);
 });
 
+test('withdraws adoption without losing votes or comments and protects applied topics', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true);
+  s.addComment(topic.id, bob, { body: '继续完善。' });
+  const accepted = s.adopt(topic.id, bob, { revision: topic.revision });
+  throws(() => s.withdrawAdoption(topic.id, null, { revision: accepted.revision }), 403);
+  throws(() => s.withdrawAdoption(topic.id, alice, { revision: topic.revision }), 409);
+  const pending = s.withdrawAdoption(topic.id, alice, { revision: accepted.revision });
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.revision, accepted.revision + 1);
+  assert.equal(pending.voteCount, 5);
+  assert.equal(pending.commentCount, 1);
+  assert.equal(s.list({ status: 'accepted' }).total, 0);
+  assert.equal(s.list({ status: 'pending' }).total, 1);
+  assert.equal(s.withdrawAdoption(topic.id, bob, { revision: pending.revision }).revision, pending.revision);
+  assert.equal(s.adopt(topic.id, bob, { revision: pending.revision }).status, 'accepted');
+  s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
+  throws(() => s.withdrawAdoption(topic.id, alice, { revision: pending.revision + 1 }), 409);
+  throws(() => s.withdrawAdoption('missing', alice, { revision: 1 }), 404);
+  throws(() => s.withdrawAdoption(topic.id, alice, {}), 400);
+});
+
 test('creates a change discussion with an authoritative animal id', () => {
   const s = store();
   const result = s.create(alice, topicPayload({ kind: 'change', animalId: 7, animalName: '狮子' }));
