@@ -10,6 +10,7 @@ import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
 import { ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
+import { createMengSite } from './lib/meng-site.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
@@ -259,6 +260,12 @@ function persistFullState(store, state) {
 }
 
 export async function createServer(options = {}) {
+  let mengConfig = options.mengConfig;
+  if (mengConfig === undefined) {
+    try { mengConfig = JSON.parse(await readFile(resolve(ROOT, 'data/meng-local.json'), 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  const mengSite = createMengSite(mengConfig);
   const presenceGraceMs = options.presenceGraceMs ?? 10000;
   if (!Number.isSafeInteger(presenceGraceMs) || presenceGraceMs < 0) throw new Error('离席缓冲时间须为非负整数毫秒');
   const joinOrigin = normalizeJoinOrigin(options.joinOrigin ?? process.env.ZOO_JOIN_ORIGIN ?? 'https://web.pinkyudeer.asia');
@@ -718,6 +725,7 @@ export async function createServer(options = {}) {
 
   const server = httpCreateServer(async (request, response) => {
     try {
+      if (await mengSite(request, response)) return;
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
 
@@ -1012,6 +1020,7 @@ export async function createServer(options = {}) {
   server.tournamentEngine = engine;
   server.closeEventStreams = () => {
     stopping = true;
+    mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);
     presenceConnections.clear();
     for (const clients of streams.values()) for (const state of clients.values()) {
