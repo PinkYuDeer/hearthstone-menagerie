@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoRooms } from '../../lib/demo-rooms.mjs';
-import { ANIMAL_ROLE_COUNT, runtimeSkillEffect } from '../../lib/skills.mjs';
+import { ANIMAL_ROLE_COUNT, activatePassiveSkills, runtimeSkillEffect } from '../../lib/skills.mjs';
+import { postgamePreparation } from '../../lib/postgame.mjs';
 
 function setup(mode, seed = 29) {
   let now = 0, randomSeed = seed;
@@ -121,6 +122,34 @@ function finish(g, stopWhen = room => room.phase === 'finished') {
   }
   assert.fail(`demo stalled: ${JSON.stringify({ phase: room.phase, round: room.roundNumber, demo: room.demo })}`);
 }
+
+test('player and referee tutorials submit final Ren checks as their actual simulated identities', () => {
+  for (const mode of ['player', 'judge']) {
+    const g = setup(mode);
+    for (let count = 0; count < 8; count++) g.entry.controller.fillSeat(g.id, g.token);
+    const current = g.entry.engine.getPrivateRoom(g.id), ids = current.players.map(player => player.id);
+    current.phase = 'playing';
+    current.current.picks = Object.fromEntries(ids.map((id, index) => [id, [24, 5, 11, 2, 5, 11, 2, 5][index]]));
+    activatePassiveSkills(current);
+    current.current.rankings = [...ids];
+    current.current.eliminationRounds = Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index]));
+    current.phase = 'postgame';
+    g.entry.openingPlayerId = g.entry.viewerPlayerId = ids[0];
+    const check = postgamePreparation(current).combatChecks[0];
+    const room = g.action({ type: 'submit_postgame_combat_check', skillRequestId: check.skillRequestId,
+      noTrigger: true, revision: current.revision });
+    const saved = g.entry.engine.getPrivateRoom(g.id).current.postgameCombatChecks[0];
+    assert.equal(saved.submittedBy.role, mode);
+    assert.equal(saved.submittedBy.playerId, mode === 'player' ? ids[0] : null);
+    assert.equal(saved.status, mode === 'player' ? 'pending' : 'approved');
+    assert.equal(room.demo.error, '');
+    if (mode === 'player') {
+      assert.equal(room.demo.automation.payload.type, 'resolve_postgame_combat_check');
+      g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
+      assert.equal(postgamePreparation(g.entry.engine.getPrivateRoom(g.id)).combatReady, true);
+    }
+  }
+});
 
 test('player tutorial seat moves and swaps use the temporary player identity without changing the guide', () => {
   const g = setup('player');

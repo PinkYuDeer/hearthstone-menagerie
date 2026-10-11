@@ -141,7 +141,7 @@ test('postgame has the same three components and handles both omission and appro
       blockers:status==='pending'?['1 项技能或反甲登记等待裁判确认']:[]}).scope.postgameProgressMarkup();
     assert.equal((html.match(/stage-progress-main/g)||[]).length,3);
     assert.match(html,/局后技能/);assert.match(html,/裁判确认/);safe(html);
-    assert.match(html,status==='waiting'?/等待.*发动/:/等待裁判/);
+    assert.match(html,status==='waiting'?/等待.*申报或登记/:/等待裁判/);
   }
 });
 

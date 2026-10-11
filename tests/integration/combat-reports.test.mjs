@@ -123,11 +123,11 @@ test('pending combat reports gate finish and settlement, postgame submission wor
   g.rankings(); g.reject(g.judge, 'finish_game', {}, 409);
   g.action(g.judge, 'resolve_combat_report', { reportId: first, approved: false });
   g.action(g.judge, 'finish_game');
-  assert.equal(g.room.phase, 'settlement', 'no unused postgame skill skips directly to scoring');
-  g.action(g.judge, 'back_to_results');
+  assert.equal(g.room.phase, 'postgame', 'poison needs explicit final confirmation even when no kill was registered');
   const post = g.report(0, g.wolfId, g.fields(0, 4, 9));
   g.reject(g.judge, 'prepare_settlement', {}, 409);
   g.action(g.judge, 'resolve_combat_report', { reportId: post, approved: true });
+  g.action(g.judge, 'submit_postgame_combat_check', { skillRequestId: g.spiderId, noTrigger: true });
   g.action(g.judge, 'prepare_settlement');
   const saved = g.engine.serialize();
   saved.rooms[g.room.id].current.combatReports.push({ ...saved.rooms[g.room.id].current.combatReports[0], id: 'legacy-pending-report', status: 'pending' });

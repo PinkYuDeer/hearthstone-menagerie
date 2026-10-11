@@ -71,7 +71,7 @@ test('rooster five virtues describe champion, armor, bravery, living beneficiari
   assert.match(rooster.rules, /首戴冠者，文也；夺冠 \+2 分/);
   assert.match(rooster.rules, /足搏距者，武也；夺冠时仍有护甲，再 \+1 分/);
   assert.match(rooster.rules, /临敌不惧，勇也；战斗开始时.*生命值高于你（不含护甲）.*至少 10 点伤害.*每局限一次/);
-  assert.match(rooster.rules, /得食相呼，仁也；首次真正淘汰对手后.*仍存活.*各 \+1 分.*包含自己/);
+  assert.match(rooster.rules, /得食相呼，仁也；首次淘汰对手的回合结束后.*仍存活.*各 \+1 分.*含自己.*同回合出局者不计/);
   assert.match(rooster.rules, /报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分/);
   assert.match(rooster.note, /自动生效，无需申请/);
   assert.match(rooster.note, /所有五德分数均属动物技能分/);

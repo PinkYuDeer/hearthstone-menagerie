@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoRooms } from '../../lib/demo-rooms.mjs';
+import { postgamePreparation } from '../../lib/postgame.mjs';
+import { roleForSkill } from '../../lib/skills.mjs';
 
 function setup(mode, seed = 49, options = {}) {
   let now = 0;
@@ -153,6 +155,32 @@ test('automatic observation retains no full historical room states', () => {
   assert.equal(g.entry.observer.history.length, 0);
   assert.equal(g.entry.observer.historyBytes, 0);
   assert.equal(g.read().demo.observer.canPrevious, false);
+});
+
+test('test observation confirms native and copied Ren plus spider final checks before entering settlement', () => {
+  const g = setup('test');
+  let room = g.action({ type: 'demo_observer_page', direction: 1 });
+  const [rooster, parrot, spider] = room.players;
+  for (const [player, roleId] of [[rooster, 24], [parrot, 7], [spider, 18]]) {
+    room = g.action({ type: 'demo_observer_pick', playerId: player.id, roleId });
+  }
+  room = g.action({ type: 'demo_observer_page', direction: 1 });
+  assert.equal(room.phase, 'pregame');
+  room = g.action({ type: 'demo_observer_view', playerId: parrot.id });
+  room = g.action({ type: 'request_skill', payload: { mode: 'copy', targetId: rooster.id }, revision: room.revision });
+  const copyId = room.current.skills.find(request => request.playerId === parrot.id && request.kind === 'copy').id;
+  room = g.action({ type: 'demo_observer_view', playerId: 'judge' });
+  g.action({ type: 'resolve_skill', requestId: copyId, approved: true, revision: room.revision });
+  g.action({ type: 'demo_resume' });
+  const settled = reach(g, 'settlement');
+  const current = g.entry.engine.getPrivateRoom(g.id);
+  const checks = postgamePreparation(current).combatChecks;
+  assert.equal(checks.length, 3);
+  assert.ok(checks.every(check => check.status === 'approved'));
+  assert.equal(roleForSkill(current, current.current.skills.find(request => request.id === checks.find(check => check.playerId === parrot.id).skillRequestId)), 24);
+  assert.equal(settled.demo.error, '');
+  assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('登记局后战斗核对')));
+  assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('裁判确认局后战斗核对')));
 });
 
 test('test history enforces both count and serialized byte budgets and removes unavailable undo controls', () => {

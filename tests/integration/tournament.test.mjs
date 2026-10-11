@@ -133,8 +133,15 @@ async function rankAll(game, ids) {
   for (const [index, playerId] of ids.entries()) await game.action(game.players[index], 'rank', { rank: index + 1, playerId });
   await acknowledgeFoxKnowledge(game);
   if (game.room.workflowVersion === 2) await game.action(game.judge, 'finish_game');
+  await confirmPostgameCombat(game);
   await game.action(game.judge, 'prepare_settlement');
   assert.equal(game.room.phase, 'settlement');
+}
+
+async function confirmPostgameCombat(game) {
+  for (const check of game.room.current.postgamePreparation?.combatChecks ?? []) {
+    if (check.status === 'waiting') await game.action(game.judge, 'submit_postgame_combat_check', { skillRequestId: check.skillRequestId, noTrigger: !check.hasTrigger });
+  }
 }
 
 async function selectLaterRoles(game, roleIds) {
@@ -1216,6 +1223,7 @@ test('all twenty-one animals pass public request, judge approval, stage executio
     await acknowledgeFoxKnowledge(game);
     await game.action(game.judge, 'finish_game');
     if (groupIndex === 0) await use(5, { targetId: ids[0] });
+    await confirmPostgameCombat(game);
     await game.action(game.judge, 'prepare_settlement');
     assert.deepEqual(ids.map((id) => game.room.current.skillResults.find((result) => result.playerId === id).skillScore), group.scores, `animal group ${groupIndex + 1}`);
     await game.action(game.judge, 'confirm_settlement');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { DemoController, DemoTournamentEngine } from '../../lib/demo.mjs';
-import { ANIMAL_ROLE_COUNT, ROLE_NAMES, pendingViperTargets, roleForSkill } from '../../lib/skills.mjs';
+import { ANIMAL_ROLE_COUNT, ROLE_NAMES, activatePassiveSkills, pendingViperTargets, roleForSkill } from '../../lib/skills.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
 
@@ -44,6 +44,11 @@ function review(g) {
   for (const [collection, action] of [['damageReports', 'resolve_skunk_damage'], ['combatReports', 'resolve_combat_report'], ['battleReports', 'resolve_skill_battle']]) {
     const report = (g.room.current[collection] ?? []).find(item => item.status === 'pending');
     if (report) { g.act(action, { reportId: report.id, approved: true }); return true; }
+  }
+  const check = postgamePreparation(g.room).combatChecks?.find(item => item.status === 'pending');
+  if (check) {
+    g.act('resolve_postgame_combat_check', { skillRequestId: check.skillRequestId, approved: true });
+    return true;
   }
   if (g.room.phase === 'playing') {
     if (!g.room.current.god.boundPlayerId) {
@@ -286,4 +291,89 @@ test('room authorization is enforced and a driver never controls human seats', (
   for (let count = 0; count < 7; count++) g.controller.fillSeat(g.id, g.judge.token);
   assert.equal(g.controller.botToken(g.room, g.room.players.find(player => player.name === '真实游客').id), null);
   assert.equal(g.room.players.filter(player => g.controller.botToken(g.room, player.id)).length, 7);
+});
+
+function combatCheckFixture({ borrowedRooster = false } = {}) {
+  const g = fixture(29, 1);
+  fill(g);
+  const ids = g.room.players.map(player => player.id);
+  g.room.phase = 'pregame';
+  g.room.current.picks = Object.fromEntries(ids.map((id, index) => [id, (borrowedRooster
+    ? [2, 5, 11, 20, 5, 2, 5, 11] : [24, 7, 18, 11, 5, 2, 20, 5])[index]]));
+  if (borrowedRooster) g.room.current.god = { ...g.room.current.god, borrowedRoleId: 24,
+    boundPlayerId: ids[0], boundAtGameRound: 8, effectStartRound: 9 };
+  activatePassiveSkills(g.room, { enteringGame: true });
+  const playerAct = (index, payload) => g.controller.act(g.id, g.controller.botToken(g.room, ids[index]), payload);
+  if (!borrowedRooster) {
+    playerAct(1, { type: 'request_skill', payload: { mode: 'copy', targetId: ids[0] } });
+    const copied = g.room.current.skills.find(request => request.playerId === ids[1] && request.kind === 'copy');
+    g.act('resolve_skill', { requestId: copied.id, approved: true });
+    playerAct(2, { type: 'request_skill', payload: { targetId: ids[5] } });
+    const spider = g.room.current.skills.find(request => request.playerId === ids[2] && roleForSkill(g.room, request) === 18);
+    g.act('resolve_skill', { requestId: spider.id, approved: true });
+    g.room.phase = 'playing';
+    playerAct(2, { type: 'record_combat', skillRequestId: spider.id, killerId: ids[2], victimId: ids[5], gameRound: 12, damage: 15, lethal: true });
+    g.act('resolve_combat_report', { reportId: g.room.current.combatReports.at(-1).id, approved: true });
+    g.act('record_combat', { killerId: ids[0], victimId: ids[6], gameRound: 13, damage: 15, lethal: true });
+  }
+  g.room.current.rankings = [...ids];
+  g.room.current.eliminationRounds = Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index]));
+  if (!borrowedRooster) {
+    g.room.current.eliminationRounds[ids[5]] = 12;
+    g.room.current.eliminationRounds[ids[6]] = 13;
+  }
+  g.room.phase = 'postgame';
+  return { ...g, ids, get room() { return g.room; } };
+}
+
+test('demo bots register native and copied Ren plus spider facts only after play, then wait for referee confirmation', () => {
+  const g = combatCheckFixture();
+  const checks = postgamePreparation(g.room).combatChecks;
+  assert.equal(checks.length, 3);
+  assert.equal(checks.find(check => check.playerId === g.ids[0]).hasTrigger, true);
+  assert.equal(checks.find(check => check.playerId === g.ids[1]).hasTrigger, false);
+  assert.equal(checks.find(check => check.playerId === g.ids[2]).hasTrigger, true);
+  assert.equal(g.controller.combatCheckPlan({ ...g.room, phase: 'playing' }, g.judge.token), null);
+  for (const expected of checks) {
+    assert.equal(g.controller.stagePlan(g.room, g.judge.token), null, 'settlement waits for every check');
+    const submit = g.controller.plan(g.room, g.judge.token);
+    assert.equal(submit.payload.type, 'submit_postgame_combat_check');
+    assert.equal(submit.payload.skillRequestId, expected.skillRequestId);
+    assert.equal(submit.payload.noTrigger, !expected.hasTrigger);
+    assert.equal(submit.token, g.controller.botToken(g.room, expected.playerId));
+    g.controller.applyPlan(g.id, g.judge.token, submit);
+    assert.equal(postgamePreparation(g.room).combatChecks.find(check => check.skillRequestId === expected.skillRequestId).status, 'pending');
+    assert.match(g.controller.waiting(g.room), /等待裁判确认局后战斗核对/);
+    const approval = g.controller.judgePlan(g.room, g.judge.token);
+    assert.equal(approval.payload.type, 'resolve_postgame_combat_check');
+    assert.equal(approval.payload.skillRequestId, expected.skillRequestId);
+    g.controller.applyPlan(g.id, g.judge.token, approval);
+  }
+  assert.equal(postgamePreparation(g.room).combatReady, true);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'prepare_settlement');
+});
+
+test('a borrowed rooster final check uses the referee identity and reopens when combat facts change', () => {
+  const g = combatCheckFixture({ borrowedRooster: true });
+  const first = g.controller.plan(g.room, g.judge.token);
+  assert.equal(first.payload.type, 'submit_postgame_combat_check');
+  assert.equal(first.payload.noTrigger, true);
+  assert.equal(first.token, g.judge.token);
+  g.controller.applyPlan(g.id, g.judge.token, first);
+  assert.equal(postgamePreparation(g.room).combatChecks[0].status, 'approved');
+  g.room.current.eliminationRounds[g.ids[1]] = 19;
+  assert.equal(postgamePreparation(g.room).combatChecks[0].status, 'waiting');
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token), null);
+  g.controller.applyPlan(g.id, g.judge.token, g.controller.plan(g.room, g.judge.token));
+  assert.equal(postgamePreparation(g.room).combatReady, true);
+});
+
+test('legacy demo settlement completes missing final combat checks before confirming scores', () => {
+  const g = combatCheckFixture({ borrowedRooster: true });
+  g.room.phase = 'settlement';
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token), null);
+  const check = g.controller.plan(g.room, g.judge.token);
+  assert.equal(check.payload.type, 'submit_postgame_combat_check');
+  g.controller.applyPlan(g.id, g.judge.token, check);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'confirm_settlement');
 });

@@ -56,7 +56,8 @@ test('rooster is the twenty-fourth animal, separate from God, and activates with
   assert.equal(pregamePreparation(g.room).participants.find(item => item.id === g.ids[0]).required, false);
   assert.equal(g.view(g.actors[0]).current.skillStates[g.ids[0]].label, '无需发动');
   g.room.phase = 'postgame';
-  assert.equal(postgamePreparation(g.room).participants.find(item => item.id === g.ids[0]).required, false);
+  assert.equal(postgamePreparation(g.room).participants.find(item => item.id === g.ids[0]).required, true, 'automatic Five Virtues still needs its final Ren facts checked');
+  assert.equal(postgamePreparation(g.room).combatChecks.find(item => item.skillRequestId === g.skill().id).status, 'waiting');
 });
 
 test('Wen grants two points only to the winner, Xin subtracts each losing placement independently of base and adjustments', () => {
@@ -412,6 +413,7 @@ test('approved Five Virtues facts survive serialization and may be corrected unt
   assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[0]).skillScore, 3);
   g.act(g.judge, 'record_combat', { killerId: g.ids[0], victimId: g.ids[7], gameRound: 10, alivePlayerIds: [g.ids[0], g.ids[1]] });
   assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[0]).skillScore, 4);
+  g.act(g.judge, 'submit_postgame_combat_check', { skillRequestId: g.skill().id, noTrigger: false });
   g.act(g.judge, 'confirm_settlement');
   assert.equal(g.room.phase, 'finished');
   g.reject(g.judge, 'record_skill_battle', { skillRequestId: g.skill().id, metric: 'armored_win', gameRound: 20, armor: 2 }, 409);
