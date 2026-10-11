@@ -67,7 +67,7 @@ test('rooster five virtues describe champion, armor, bravery, living beneficiari
   const rooster = roles.find(role => role.id === 24);
   assert.equal(rooster.emoji, '🐓');
   assert.equal(rooster.skill, '五德');
-  assert.equal(rooster.effect, '夺冠加分，失冠受罚');
+  assert.equal(rooster.effect, '夺冠带甲，勇战首杀；失冠按名次扣分');
   assert.equal(rooster.rules.split('\n').length, 5);
   assert.match(rooster.rules, /首戴冠者，文也；夺冠 \+2 分/);
   assert.match(rooster.rules, /足搏距者，武也；夺冠时仍有护甲，再 \+1 分/);
