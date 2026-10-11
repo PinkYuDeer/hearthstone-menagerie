@@ -124,7 +124,7 @@ test('first God skunk is automatic before binding and only accepts sources in it
   assert.equal(g.scores()[g.ids[7]].skillScore,-1);
   assert.throws(()=>g.action(g.actors[1],'report_skunk_damage',{skillRequestId:skill.id,entries:[{killerId:g.ids[7]}]}),error=>error.status===403);
   const publicGod=projectRoom(g.room,{playerId:g.ids[1]}).current.skills.find(request=>request.id===skill.id);
-  assert.equal(publicGod.roleId,24);assert.equal(publicGod.payload,undefined);
+  assert.equal(publicGod.roleId,25);assert.equal(publicGod.payload,undefined);
 });
 
 test('God copying skunk shares its host but never shares the native reflection report or single-source limit',()=>{

@@ -1,9 +1,9 @@
-.nav-identity { display: inline-flex; align-items: center; gap: 13px; min-width: 0; }
-.nav-identity-label { display: block; max-width: 230px; min-height: 36px; padding: 7px 12px; border: 1px solid #ffffff30; border-radius: 6px; background: #ffffff08; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e8edf6; font-size: 13px; line-height: 20px; }
-.topbar nav .identity-link, .arena-header .nav-identity .identity-link { flex-shrink: 0; max-width: none; padding: 7px 0; min-height: 36px; border: 0; background: transparent; color: #c5cee1; white-space: nowrap; font-size: 14px; transition: color 180ms ease; }
-.topbar nav .identity-link:hover, .arena-header .nav-identity .identity-link:hover { background: transparent; color: #edcb70; }
+.nav-identity { display: inline-flex; align-items: center; min-width: 0; }
+.nav-identity > .nav-identity-label { display: block; max-width: 230px; min-height: 36px; padding: 7px 12px; border: 1px solid #ffffff30; border-radius: 6px; background: #ffffff08; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e8edf6; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 20px; text-decoration: none; text-align: center; cursor: pointer; touch-action: manipulation; transition: border-color 180ms ease, background 180ms ease, color 180ms ease; }
+.nav-identity > .nav-identity-label:hover { border-color: #edcb7060; background: #edcb7010; color: #edcb70; }
+.nav-identity > .nav-identity-label:focus-visible { outline: 2px solid #edcb70; outline-offset: 4px; }
 @media (max-width: 900px) {
-  .nav-identity-label { max-width: 160px; }
+  .nav-identity > .nav-identity-label { max-width: 190px; }
   .arena-header nav { gap: 18px; }
 }
 @media (max-width: 760px) {
@@ -14,21 +14,17 @@
   .arena-header { flex-wrap: wrap; gap: 12px; }
   .arena-header .arena-brand { flex-basis: 100%; justify-content: center; }
   .arena-header nav { width: 100%; justify-content: center; gap: 18px; flex-wrap: wrap; }
-  .arena-header .nav-identity { gap: 10px; }
-  .arena-header .nav-identity-label { max-width: min(29vw, 155px); }
+  .arena-header .nav-identity-label { max-width: min(48vw, 190px); }
   .history-hall-screen .panel-heading { align-items: flex-start; flex-wrap: wrap; gap: 18px; }
   .history-hall-actions { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 430px) {
-  .arena-header:has(.identity-link:not([hidden])) .arena-brand > span:last-child { max-width: none; }
-  .arena-header:has(.identity-link:not([hidden])) nav { gap: 12px; font-size: 13px; }
-  .arena-header .nav-identity-label { max-width: 110px; padding-inline: 8px; font-size: 12px; }
-  .arena-header .nav-identity { gap: 7px; }
-  .arena-header .nav-identity .identity-link { font-size: 12px; }
+  .arena-header nav { gap: 12px; font-size: 13px; }
+  .arena-header .nav-identity-label { max-width: min(48vw, 180px); padding-inline: 10px; font-size: 12px; }
   .topbar[data-scene-navigation] nav { gap: 17px; }
-  .topbar[data-scene-navigation] .nav-identity { gap: 9px; }
   .history-complete-tag { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .topbar[data-scene-navigation] { transition: none; transform: none; }
+  .nav-identity > .nav-identity-label { transition: none; }
 }

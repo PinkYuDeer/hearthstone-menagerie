@@ -27,8 +27,8 @@ function addSkill(state, { playerId = 'p1', roleId = state.current.picks[playerI
 
 function participant(state, id = 'p1') { return pregamePreparation(state).participants.find(p => p.id === id); }
 
-test('preparation follows all twenty-three actual declaration stages and excludes automatic passives', () => {
-  for (let role = 1; role <= 23; role++) {
+test('preparation follows all twenty-four actual declaration stages and excludes automatic passives', () => {
+  for (let role = 1; role <= 24; role++) {
     const state = room(role), result = pregamePreparation(state);
     const required = activePreRoles.includes(role);
     assert.equal(participant(state).required, required, `role ${role}`);

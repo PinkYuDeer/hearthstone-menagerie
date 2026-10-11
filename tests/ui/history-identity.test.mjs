@@ -13,7 +13,7 @@ const entryAnimation = await readFile(new URL('../../dist/js/arena-entry.js', im
 class Element {
   constructor(id = '') {
     this.id = id; this.listeners = new Map(); this.attributes = new Map(); this.dataset = {};
-    this.style = { setProperty() {} }; this.frames = []; this.open = false; this.hidden = false;
+    this.elements = { name: { setCustomValidity() {} } }; this.style = { setProperty() {} }; this.frames = []; this.open = false; this.hidden = false;
     const classes = new Set();
     this.classList = { add: (...names) => names.forEach(name => classes.add(name)), remove: (...names) => names.forEach(name => classes.delete(name)), contains: name => classes.has(name), toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name) };
   }
@@ -27,6 +27,7 @@ class Element {
   contains() { return false; }
   append() {}
   focus() {}
+  reportValidity() { return true; }
   close() { this.open = false; }
 }
 
@@ -39,7 +40,7 @@ function cookieJar(cookies = {}) {
   };
 }
 
-function harness({ cookies = {}, search = '', rooms = [], sessionResponse, roomResponse } = {}) {
+function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessionIdentityResponse, roomResponse } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const element = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
   const document = {
@@ -62,8 +63,9 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, roomR
       const body = options.body ? JSON.parse(options.body) : undefined;
       requests.push({ path, body, options });
       let payload, status = 200;
-      if (path === '/api/session') {
-        const response = sessionResponse ? await sessionResponse(body, options) : { name: body.name.trim(), role: body.role, token: 'ephemeral-session-token' };
+      if (path === '/api/session/identity') { payload = sessionIdentityResponse ? await sessionIdentityResponse(body, options) : { name: body.name.trim(), role: jar.values.get('zoo_display_role'), token: jar.values.get('zoo_discussion_token'), requiresBattleTag: false };
+      } else if (path === '/api/session') {
+        const response = sessionResponse ? await sessionResponse(body, options) : { name: body?.name?.trim() || jar.values.get('zoo_display_name'), role: body?.role || jar.values.get('zoo_display_role'), token: 'ephemeral-session-token' };
         if (response.error) { payload = { error: response.error }; status = response.status || 400; } else payload = response;
       } else if (path === '/api/rooms') payload = { rooms };
       else if (path === '/api/info') payload = {};
@@ -87,7 +89,7 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, roomR
   return { context, requests, navigations, jar, elements, listeners, element, ready: context.ZOO_ARENA_BOOTSTRAP, read: code => vm.runInContext(code, context) };
 }
 
-const remembered = (role = 'player') => ({ zoo_display_name: '云中选手', zoo_display_role: role });
+const remembered = (role = 'player') => ({ zoo_display_name: '云中选手#1234', zoo_display_role: role });
 const catalog = [
   { id: 'current-lobby', title: '新建赛事', phase: 'lobby', roundNumber: 1, plannedRounds: 3, occupied: 2 },
   { id: 'current-match', title: '比赛进行中', phase: 'playing', roundNumber: 2, plannedRounds: 3, occupied: 8 },
@@ -95,20 +97,21 @@ const catalog = [
   { id: 'past-match', title: '昨日冠军赛', phase: 'finished', roundNumber: 3, plannedRounds: 3, occupied: 0 },
 ];
 
-test('remembered name and player/judge role restore directly without displaying an identity form or persisting a token', async () => {
+test('remembered name and player/judge role restore directly without displaying an identity form and remember the shared session token', async () => {
   for (const role of ['player', 'judge']) {
     const h = harness({ cookies: remembered(role), rooms: catalog });
     await h.ready;
     assert.equal(h.read('session.role'), role);
-    assert.equal(h.read('session.name'), '云中选手');
+    assert.equal(h.read('session.name'), '云中选手#1234');
     assert.equal(h.requests.filter(request => request.path === '/api/session').length, 1);
     assert.ok(h.element('app').frames.every(markup => !markup.includes('id="identity-form"')));
     assert.match(h.element('app').innerHTML, /赛事房间/);
     assert.doesNotMatch(h.element('app').innerHTML, /昨日冠军赛/);
-    assert.equal(h.element('session-identity-label').textContent, `云中选手 · ${role === 'judge' ? '裁判' : '选手'}`);
+    assert.equal(h.element('session-identity-label').textContent, `云中选手#1234 · ${role === 'judge' ? '裁判' : '选手'}`);
     assert.equal(h.jar.values.get('zoo_display_role'), role);
-    assert.equal(h.jar.values.size, 2);
-    assert.ok(h.jar.writes.every(cookie => !cookie.includes('ephemeral-session-token')));
+    assert.equal(h.element('session-identity-label').title, '点击切换身份');
+    assert.equal(h.jar.values.size, 3);
+    assert.equal(h.jar.values.get('zoo_discussion_token'), 'ephemeral-session-token');
   }
 });
 
@@ -121,16 +124,57 @@ test('missing or invalid identity cookies require explicit identity selection', 
   }
 });
 
+test('an old nickname without a session token is prefilled for correction and never auto-logged in', async () => {
+  const h=harness({cookies:{zoo_display_name:'旧昵称',zoo_display_role:'player'}});
+  await h.ready;
+  assert.equal(h.read('session'),null);
+  assert.equal(h.requests.some(request=>request.path==='/api/session'),false);
+  assert.match(h.element('app').innerHTML,/value="旧昵称"/);
+  assert.match(h.element('app').innerHTML,/你的战网 ID/);
+});
+
+test('a logged-in legacy identity completes its BattleTag using the same token and role', async () => {
+  const h=harness({cookies:{zoo_display_name:'旧昵称',zoo_display_role:'player',zoo_discussion_token:'legacy-token'},sessionResponse:()=>({name:'旧昵称',role:'player',requiresBattleTag:true})});
+  await h.ready;
+  assert.equal(h.read('session.token'),'legacy-token');
+  assert.match(h.element('app').innerHTML,/补全战网 ID/);
+  assert.match(h.element('app').innerHTML,/fieldset class="identity-options" disabled/);
+  const form=new h.context.HTMLFormElement();form.id='identity-form';form.values={name:'旧昵称#1234',role:'player'};
+  for(const listener of h.listeners.get('submit'))await listener({target:form,preventDefault(){}});
+  assert.equal(h.read('session.name'),'旧昵称#1234');
+  assert.equal(h.read('session.token'),'legacy-token');
+  assert.equal(h.read('session.role'),'player');
+  assert.equal(h.requests.filter(request=>request.path==='/api/session/identity').length,1);
+  assert.equal(h.requests.filter(request=>request.path==='/api/session'&&request.options.method==='POST').length,0);
+});
+
+test('a saved valid token is checked with GET and follows an identity completed in another tab', async () => {
+  const h=harness({cookies:{zoo_display_name:'旧昵称',zoo_display_role:'judge',zoo_discussion_token:'existing-token'},sessionResponse:()=>({name:'新名字#4321',role:'judge',requiresBattleTag:false})});
+  await h.ready;
+  assert.equal(h.read('session.name'),'新名字#4321');
+  assert.equal(h.read('session.token'),'existing-token');
+  assert.equal(h.requests.filter(request=>request.path==='/api/session'&&request.options.method==='GET').length,1);
+  assert.ok(h.element('app').frames.every(markup=>!markup.includes('id="identity-form"')));
+});
+
+test('a token for a different valid BattleTag does not replace the selected identity', async () => {
+  const h=harness({cookies:{...remembered(),zoo_discussion_token:'someone-else'},sessionResponse:body=>body?{name:body.name,role:body.role,token:'correct-person'}:{name:'其他玩家#9876',role:'player',requiresBattleTag:false}});
+  await h.ready;
+  assert.equal(h.read('session.name'),'云中选手#1234');
+  assert.equal(h.read('session.token'),'correct-person');
+  assert.equal(h.requests.filter(request=>request.path==='/api/session').length,2);
+});
+
 test('explicit switch identity preserves the nickname and history destination, then saves the newly confirmed role', async () => {
   const h = harness({ cookies: remembered(), search: '?view=history&identity=choose', rooms: catalog });
   await h.ready;
   assert.equal(h.requests.some(request => request.path === '/api/session'), false);
-  assert.match(h.element('app').innerHTML, /value="云中选手"/);
+  assert.match(h.element('app').innerHTML, /value="云中选手#1234"/);
   assert.match(h.element('app').innerHTML, /进入历史对局/);
-  const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新的裁判', role: 'judge' };
+  const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新的裁判#2345', role: 'judge' };
   for (const listener of h.listeners.get('submit')) await listener({ target: form, preventDefault() {} });
   assert.equal(h.read('session.role'), 'judge');
-  assert.equal(h.jar.values.get('zoo_display_name'), '新的裁判');
+  assert.equal(h.jar.values.get('zoo_display_name'), '新的裁判#2345');
   assert.equal(h.jar.values.get('zoo_display_role'), 'judge');
   assert.equal(h.navigations.at(-1), '/arena?view=history');
   assert.match(h.element('app').innerHTML, /昨日冠军赛/);
@@ -143,7 +187,7 @@ test('a delayed or failed automatic identity request never flashes a preselected
   const h = harness({ cookies: remembered(), sessionResponse: () => deferred });
   assert.match(h.element('app').innerHTML, /正在回到云端/);
   assert.doesNotMatch(h.element('app').innerHTML, /id="identity-form"/);
-  resolve({ name: '云中选手', role: 'player', token: 'restored-token' });
+  resolve({ name: '云中选手#1234', role: 'player', token: 'restored-token' });
   await h.ready;
   assert.ok(h.element('app').frames.every(markup => !markup.includes('id="identity-form"')));
 
@@ -169,7 +213,7 @@ test('history and current-room lists are disjoint; settlement remains current un
 
 test('completed matches move into history and adding overtime brings the same saved match back to current rooms', async () => {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, randomInt: max => max - 1 });
-  const judge = engine.createSession({ name: '归档裁判', role: 'judge' });
+  const judge = engine.createSession({ name: '归档裁判#4567', role: 'judge' });
   let room = engine.createRoom(judge.token, { title: '加赛可继续的赛事', plannedRounds: 1 });
   const action = (token, type, payload = {}) => { room = engine.action(room.id, token, { type, ...payload, revision: room.revision }); };
   const actors=Array.from({length:8},(_,index)=>engine.createSession({ name: `归档选手${index}`, role: 'player' }));
@@ -194,7 +238,7 @@ test('completed matches move into history and adding overtime brings the same sa
 });
 
 test('a remembered player follows a completed-room deep link without taking over its old seat and returns to history', async () => {
-  const room = { id: 'archived-room', phase: 'finished', judges: [], players: [{ id: 'old-player', name: '云中选手', seat: 1, membership: 'active' }] };
+  const room = { id: 'archived-room', phase: 'finished', judges: [], players: [{ id: 'old-player', name: '云中选手#1234', seat: 1, membership: 'active' }] };
   const h = harness({ cookies: remembered(), search: '?room=archived-room', roomResponse: room });
   h.read('acceptRoom=next=>{room=next};connectRoomEvents=id=>{window.openedRoom=id};');
   await h.ready;
@@ -206,16 +250,30 @@ test('a remembered player follows a completed-room deep link without taking over
   assert.equal(h.navigations.at(-1), '/arena?view=history');
 });
 
-test('the explicit identity button closes old live state but remembers the original room as the return destination', async () => {
+test('clicking the BattleTag box closes old live state but remembers the original room as the return destination', async () => {
   const h = harness({ cookies: remembered('judge') }); await h.ready;
-  h.read("room={id:'original-room',phase:'playing'};stream={close(){window.streamClosed=true}};formDrafts.set('private-target','old-payload');chooseIdentity()");
+  h.read("room={id:'original-room',phase:'playing'};stream={close(){window.streamClosed=true}};formDrafts.set('private-target','old-payload')");
+  for (const click of h.element('session-identity-label').listeners.get('click')) click();
   assert.equal(h.context.streamClosed, true);
   assert.equal(h.read('session'), null);
   assert.equal(h.read('room'), null);
   assert.equal(h.read('formDrafts.size'), 0);
   assert.equal(h.navigations.at(-1), '/arena?room=original-room&identity=choose');
-  assert.match(h.element('app').innerHTML, /value="云中选手"/);
+  assert.match(h.element('app').innerHTML, /value="云中选手#1234"/);
   assert.equal(h.jar.values.get('zoo_display_role'), 'judge');
+  assert.equal(h.element('session-identity-label').title, '点击选择身份');
+  assert.equal(h.requests.some(request => request.path.endsWith('/actions')), false);
+});
+
+test('the unsigned BattleTag box opens identity selection and announces its action', async () => {
+  const h = harness(); await h.ready;
+  const label = h.element('session-identity-label');
+  assert.equal(label.textContent, '尚未选择身份');
+  assert.equal(label.title, '点击选择身份');
+  assert.equal(label.attributes.get('aria-label'), '尚未选择身份，点击选择身份');
+  for (const click of label.listeners.get('click')) click();
+  assert.equal(h.navigations.at(-1), '/arena?identity=choose');
+  assert.match(h.element('app').innerHTML, /id="identity-form"/);
 });
 
 test('short-code links restore identity, take precedence over old room parameters and stay short when switching identity', async () => {
@@ -237,7 +295,7 @@ test('a short-code visitor without remembered identity enters the same room afte
   h.read('acceptRoom=next=>{room=next};connectRoomEvents=id=>{window.openedRoom=id};');
   await h.ready;
   assert.match(h.element('app').innerHTML, /id="identity-form"/);
-  const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新选手', role: 'player' };
+  const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新选手#3456', role: 'player' };
   for (const listener of h.listeners.get('submit')) await listener({ target: form, preventDefault() {} });
   assert.equal(h.context.openedRoom, room.id);
   assert.equal(h.navigations.at(-1), '/arena?r=DEF456');
@@ -260,11 +318,16 @@ test('homepage identity uses the remembered name and role, and refreshes when re
   const document = { getElementById: () => label }; Object.defineProperty(document, 'cookie', { get: jar.get });
   const context = vm.createContext({ document, addEventListener: (name, callback) => listeners.set(name, callback) });
   vm.runInContext(homeNavigation, context);
-  assert.equal(label.textContent, '云中选手 · 选手');
+  assert.equal(label.textContent, '云中选手#1234 · 选手');
+  assert.equal(label.title, '点击切换身份');
+  assert.equal(label.attributes.get('aria-label'), '云中选手#1234 · 选手，点击切换身份');
   jar.values.set('zoo_display_name', '<名字>'); jar.values.set('zoo_display_role', 'judge'); listeners.get('pageshow')();
   assert.equal(label.textContent, '<名字> · 裁判');
+  assert.equal(label.attributes.get('aria-label'), '<名字> · 裁判，点击切换身份');
   jar.values.delete('zoo_display_role'); listeners.get('pageshow')();
   assert.equal(label.textContent, '尚未选择身份');
+  assert.equal(label.title, '点击选择身份');
+  assert.equal(label.attributes.get('aria-label'), '尚未选择身份，点击选择身份');
 });
 
 test('the forest entry waits for automatic identity restoration and plays for a direct lobby or room screen', async () => {

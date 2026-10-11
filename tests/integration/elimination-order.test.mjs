@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { createServer } from '../../server.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 
 function setup() {
   const engine = new TournamentEngine();
@@ -198,6 +199,7 @@ test('serialization preserves automatic-winner ownership and timing, while legac
 
 test('real HTTP concurrent registration, SSE exit order and automatic winner survive save and restart', async t => {
   const h = setup(), root = resolve(tmpdir());
+  prepareHttpBattleTags(h.engine, [h.judge, ...h.actors]);
   const directory = await mkdtemp(join(root, 'zoo-elimination-order-'));
   assert.equal(dirname(directory), root);
   const dataFile = join(directory, 'rooms.json');

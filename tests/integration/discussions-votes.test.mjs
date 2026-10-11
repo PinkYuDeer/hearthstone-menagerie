@@ -137,7 +137,7 @@ test('legacy body-free topic vote endpoint uses stable identity when toggling', 
   });
   const headers = { 'content-type': 'application/json' };
   async function identity(role) {
-    const response = await fetch(`${harness.base}/api/session`, { method: 'POST', headers, body: JSON.stringify({ name: '旧页面用户', role }) });
+    const response = await fetch(`${harness.base}/api/session`, { method: 'POST', headers, body: JSON.stringify({ name: '旧页面用户#1000', role }) });
     assert.equal(response.status, 201);
     return response.json();
   }

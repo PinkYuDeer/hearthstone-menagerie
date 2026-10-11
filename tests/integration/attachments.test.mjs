@@ -53,7 +53,7 @@ async function harness(t, { autoConfirmScoreSkills = true } = {}) {
 }
 
 async function fixture(h, title = '截图测试') {
-  const judge = await h.api('/api/session', { method: 'POST', body: { name: `${title}裁判`, role: 'judge' }, status: 201 });
+  const judge = await h.api('/api/session', { method: 'POST', body: { name: `${title}裁判#1000`, role: 'judge' }, status: 201 });
   const actors = [];
   let { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title, plannedRounds: 1 }, status: 201 });
   async function action(actor, type, payload = {}, status = 200) {
@@ -62,7 +62,7 @@ async function fixture(h, title = '截图测试') {
     return value;
   }
   for (let seat = 1; seat <= 8; seat++) {
-    const actor = await h.api('/api/session', { method: 'POST', body: { name: `${title}选手${seat}`, role: 'player' }, status: 201 });
+    const actor = await h.api('/api/session', { method: 'POST', body: { name: `${title}选手${seat}#1000`, role: 'player' }, status: 201 });
     actors.push(actor);
     await action(actor, 'join', { seat });
   }
@@ -128,7 +128,7 @@ test('only current request participants may upload and forged or borrowed attach
   const owner = game.actorFor(game.fox);
   const target = game.actorFor(game.target);
   const uninvolved = game.actors.find((actor) => ![owner.name, target.name].includes(actor.name));
-  const outsider = await h.api('/api/session', { method: 'POST', body: { name: '其他房间裁判', role: 'judge' }, status: 201 });
+  const outsider = await h.api('/api/session', { method: 'POST', body: { name: '其他房间裁判#1000', role: 'judge' }, status: 201 });
   await h.upload(game, null, game.requestId, { status: 403 });
   await h.upload(game, outsider, game.requestId, { status: 403 });
   await h.upload(game, uninvolved, game.requestId, { status: 403 });

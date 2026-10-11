@@ -95,6 +95,7 @@
 #role-21,[data-animal="21"]{--animal-bg:#efe9df;--animal-shadow:#c8b79c;--animal-accent:#968061}
 #role-22,[data-animal="22"]{--animal-bg:#def0ed;--animal-shadow:#98c8c0;--animal-accent:#337f82}
 #role-23,[data-animal="23"]{--animal-bg:#eee5ed;--animal-shadow:#bda3b9;--animal-accent:#8b668c}
+#role-24,[data-animal="24"]{--animal-bg:#f4e3df;--animal-shadow:#cba19a;--animal-accent:#a55b52}
 
 @container(max-width:225px){.role-card .role-name{font-size:25px}.role-card .role-effect{font-size:18px}.role-card .role-brief{font-size:14px}}
 .timing-role-preview{position:fixed;z-index:85;width:266px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(5px);transition:opacity 160ms ease,transform 180ms ease,visibility 180ms}

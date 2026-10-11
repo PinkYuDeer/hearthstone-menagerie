@@ -10,9 +10,9 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('23 animal IDs each have a local genuine photograph with attribution; God remains separate', () => {
-  assert.equal(roles.length, 23);
-  const expected = [21, 22, 23, 5, 8, 9, 10, 13, 15, 1, 2, 3, 4, 6, 7, 11, 12, 14, 16, 17, 18, 19, 20];
+test('24 animal IDs each have a local genuine photograph with attribution; God remains separate', () => {
+  assert.equal(roles.length, 24);
+  const expected = [21, 22, 23, 24, 5, 8, 9, 10, 13, 15, 1, 2, 3, 4, 6, 7, 11, 12, 14, 16, 17, 18, 19, 20];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
   assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: roles.length }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
@@ -35,6 +35,10 @@ test('23 animal IDs each have a local genuine photograph with attribution; God r
   assert.equal(owl.author, 'Rhododendrites');
   assert.equal(owl.license, 'CC BY-SA 4.0');
   assert.match(owl.source, /File:Eurasian_eagle-owl_\(44088\)\.jpg$/);
+  const rooster = photos.find(photo => photo.id === 24);
+  assert.equal(rooster.author, 'Clément Bardot');
+  assert.equal(rooster.license, 'CC BY-SA 4.0');
+  assert.match(rooster.source, /File:Rooster_portrait,_France\.jpg$/);
 });
 
 test('every animal appears once under its activation time; skunk and hedgehog use their new stages', () => {
@@ -54,6 +58,23 @@ test('every animal appears once under its activation time; skunk and hedgehog us
     assert.equal(roles.find(role => role.id === id).when, '赛前申报');
     assert.equal(roles.find(role => role.id === id).status, '新角色');
   }
+  assert.equal(roles.find(role => role.id === 24).when, '进入对局自动生效');
+  assert.equal(roles.find(role => role.id === 24).status, '新角色');
+});
+
+test('rooster five virtues describe champion, armor, bravery, living beneficiaries, and rank penalties precisely', () => {
+  const rooster = roles.find(role => role.id === 24);
+  assert.equal(rooster.emoji, '🐓');
+  assert.equal(rooster.skill, '五德');
+  assert.equal(rooster.effect, '夺冠加分，失冠受罚');
+  assert.equal(rooster.rules.split('\n').length, 5);
+  assert.match(rooster.rules, /首戴冠者，文也；夺冠 \+2 分/);
+  assert.match(rooster.rules, /足搏距者，武也；夺冠时仍有护甲，再 \+1 分/);
+  assert.match(rooster.rules, /临敌不惧，勇也；战斗开始时.*生命值高于你（不含护甲）.*至少 10 点伤害.*每局限一次/);
+  assert.match(rooster.rules, /得食相呼，仁也；首次真正淘汰对手后.*仍存活.*各 \+1 分.*包含自己/);
+  assert.match(rooster.rules, /报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分/);
+  assert.match(rooster.note, /自动生效，无需申请/);
+  assert.match(rooster.note, /所有五德分数均属动物技能分/);
 });
 
 test('new bird rules state the declaration, combat boundaries, and score-only reflection', () => {
@@ -98,7 +119,9 @@ test('homepage and manual agree on first-round random draw and subsequent 8, 7, 
   for (const filename of ['index.html', 'manual.html']) {
     const html = readFileSync(new URL(filename, dist), 'utf8');
     assert.match(html, new RegExp(`${roles.length} 位动物角色`));
-    assert.match(html, /二十三种可能/);
+    assert.match(html, /二十四种可能/);
+    assert.match(html, /1011 更新版/);
+    assert.match(html, /data-reflection-animal="24".*雄鸡/);
     assert.match(html, /首局不禁用，直接随机动物/);
     assert.match(html, /第 8 名先选 1 位、禁 1 位；第 7 名选 1 位、禁 2 位；第 6 名选 1 位、禁 3 位/);
     assert.match(html, /左键选择，右键禁用/);

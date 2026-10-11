@@ -7,6 +7,16 @@
   const identityDialog = document.getElementById('identity-dialog');
   const deleteDialog = document.getElementById('delete-dialog');
   const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
+  const battleTag = window.ZooBattleTag || {
+    isValid: value => {
+      if (typeof value !== 'string') return false;
+      const name = String(value ?? '').trim();
+      return [...name].length <= 24 && !/[\p{Cc}\p{Cf}]/u.test(name) && /^[^\s#](?:[^#]*[^\s#])?#[0-9]+$/u.test(name);
+    },
+    pattern: '[^\\s#](?:[^#]*[^\\s#])?#[0-9]+',
+    error: '请输入完整战网 ID（名字#数字），总长不超过 24 个字符。',
+  };
+  const hasValidIdentity = () => !!state.session && !state.session.requiresBattleTag && battleTag.isValid(state.session.name);
   const state = {
     session: null,
     topics: [],
@@ -69,7 +79,15 @@
     const response = await fetch(path, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
     let data = {};
     try { data = await response.json(); } catch { /* preserve useful HTTP error */ }
-    if (!response.ok) { const error = new Error(data.error || '操作没有完成，请稍后再试'); error.status = response.status; throw error; }
+    if (!response.ok) {
+      const error = new Error(data.error || '操作没有完成，请稍后再试');
+      error.status = response.status; error.code = data.code;
+      if (response.status === 428 && data.code === 'BATTLETAG_REQUIRED') {
+        if (state.session) state.session.requiresBattleTag = true;
+        identityLabel(); openIdentity();
+      }
+      throw error;
+    }
     return data;
   }
   const discussion = data => data?.discussion || data;
@@ -79,13 +97,13 @@
     if (message) window.setTimeout(() => { if (status.textContent === message) status.textContent = ''; }, 4500);
   }
   function identityLabel() {
-    const button = document.getElementById('identity-button');
     const label = document.getElementById('session-identity-label');
-    if (!state.session) { if (button) button.textContent = '选择身份'; if (label) label.textContent = '尚未选择身份'; return; }
-    if (button) button.textContent = '切换身份';
-    if (label) label.textContent = state.session.name;
+    if (!label) return;
+    label.textContent = state.session?.name || '尚未选择身份';
+    label.title = !state.session ? '点击选择身份' : hasValidIdentity() ? '点击切换身份' : '点击补全战网 ID';
+    label.setAttribute('aria-label', `${label.textContent}，${label.title}`);
   }
-  function requireIdentity() { if (state.session) return true; openIdentity(); return false; }
+  function requireIdentity() { if (hasValidIdentity()) return true; openIdentity(); return false; }
 
   function rememberSession(session) {
     state.session = session;
@@ -100,15 +118,20 @@
       try {
         const data = await request('/api/session');
         const saved = data.session || data;
-        if (String(saved.name || '').trim().normalize('NFC') === remembered.name && saved.role === remembered.role) session = { ...remembered, ...saved };
-      } catch { /* recover an expired session from the shared identity */ }
+        if (saved.role === remembered.role && (String(saved.name || '').trim().normalize('NFC') === remembered.name || !battleTag.isValid(remembered.name))) session = { ...remembered, ...saved, requiresBattleTag: !!(saved.requiresBattleTag || data.requiresBattleTag) };
+      } catch (error) {
+        if (!battleTag.isValid(remembered.name) && ![401, 403].includes(error.status)) session = { ...remembered, requiresBattleTag: true };
+      }
     }
     if (!session) {
       state.session = null;
+      if (!battleTag.isValid(remembered.name)) { openIdentity(); return false; }
       const data = await request('/api/session', { method: 'POST', body: { name: remembered.name, role: remembered.role } });
       session = data.session || data;
     }
     rememberSession(session);
+    if (!hasValidIdentity()) { openIdentity(); return false; }
+    return true;
   }
   async function ensureVoteIdentity() {
     const remembered = readIdentity();
@@ -210,13 +233,14 @@
   function renderCommentForm(topic) {
     const replyTarget = state.replyTarget;
     const replyPrompt = replyTarget ? `<div class="reply-target"><span>回复 ${esc(replyTarget.author?.name || '留言')}</span><button class="topic-icon-button mini" type="button" data-cancel-reply aria-label="取消回复" title="取消回复">×</button></div>` : '';
-    return state.session ? `<form class="comment-form" data-comment-form><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<textarea name="body" maxlength="2000" required placeholder="${replyTarget ? '写下你的回复…' : '说说你的测试结果、平衡建议或疑问…'}"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">${replyTarget ? '发布回复' : '发布留言'}</button></div></form>` : `<div class="comment-form"><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<p class="field-help">选择身份后即可留言、回复和编辑自己的内容。</p><button class="button gold" type="button" data-action="identity">选择身份</button></div>`;
+    return hasValidIdentity() ? `<form class="comment-form" data-comment-form><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<textarea name="body" maxlength="2000" required placeholder="${replyTarget ? '写下你的回复…' : '说说你的测试结果、平衡建议或疑问…'}"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">${replyTarget ? '发布回复' : '发布留言'}</button></div></form>` : `<div class="comment-form"><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<p class="field-help">${state.session ? '补全战网 ID 后即可留言、回复和编辑自己的内容。' : '使用战网 ID 登录后即可留言、回复和编辑自己的内容。'}</p><button class="button gold" type="button" data-action="identity">${state.session ? '补全战网 ID' : '选择身份'}</button></div>`;
   }
 
   function openIdentity() {
     const remembered = readIdentity();
-    identityDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="identity-dialog-title">进入动物议题</h2><p>沿用赛事入口记住的身份，只显示你的名字。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form><label class="field-label" for="identity-name">显示名称</label><input id="identity-name" name="name" maxlength="24" required value="${attr(state.session?.name || remembered?.name || '')}" placeholder="例如：PinkYuDeer#5929"><input type="hidden" name="role" value="${attr(state.session?.role || remembered?.role || 'player')}"><p class="field-help">身份沿用你在赛事入口的选择；只能编辑和删除自己发布的内容。</p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">进入动物议题</button></div></form>`;
-    identityDialog.showModal();
+    const completing = !!state.session?.token && !hasValidIdentity();
+    identityDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="identity-dialog-title">${completing ? '补全战网 ID' : '进入动物议题'}</h2><p>${completing ? '请补全原身份的战网 ID，已发布的内容和投票会保留。' : '沿用赛事入口的战网 ID。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form data-complete-identity="${completing}"><label class="field-label" for="identity-name">战网 ID</label><input id="identity-name" name="name" maxlength="24" pattern="${attr(battleTag.pattern)}" title="${attr(battleTag.error)}" required value="${attr(state.session?.name || remembered?.name || '')}" placeholder="例如：小鹿#5210" autocomplete="username"><input type="hidden" name="role" value="${attr(state.session?.role || remembered?.role || 'player')}"><p class="field-help">填写完整的名字#数字；只能编辑和删除自己发布的内容。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${completing ? '保存战网 ID' : '进入动物议题'}</button></div></form>`;
+    if (!identityDialog.open) identityDialog.showModal();
     identityDialog.querySelector('#identity-name')?.focus();
   }
   function openTopic(topic = null) {
@@ -273,11 +297,17 @@
   async function setIdentity(form) {
     const name = String(form.elements.name.value || '').trim();
     const role = form.elements.role.value;
-    if (!name) return;
+    if (!battleTag.isValid(name)) {
+      const target = form.querySelector('[data-form-error]');
+      if (target) { target.hidden = false; target.textContent = battleTag.error; }
+      else flash(battleTag.error, true);
+      form.elements.name.focus?.(); return;
+    }
     try {
-      const data = await request('/api/session', { method: 'POST', body: { name, role } });
-      rememberSession(data.session || data);
-      identityLabel(); identityDialog.close(); flash(`已切换为 ${state.session.name}`); await loadTopics();
+      const completing = form.dataset?.completeIdentity === 'true';
+      const data = await request(completing ? '/api/session/identity' : '/api/session', { method: 'POST', body: completing ? { name } : { name, role } });
+      rememberSession({ ...(completing ? state.session : {}), ...(data.session || data), requiresBattleTag: false });
+      identityLabel(); identityDialog.close(); flash(`${completing ? '已补全战网 ID：' : '已切换为 '}${state.session.name}`); await loadTopics();
     } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
   }
   async function saveTopic(form) {
@@ -298,6 +328,7 @@
     catch (error) { flash(error.message, true); }
   }
   async function saveEditedComment(comment) {
+    if (!requireIdentity()) return;
     const body = window.prompt('编辑留言', comment.body); if (body === null || !body.trim()) return;
     try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(comment.id)}`, { method: 'PATCH', body: { body: body.trim(), revision: comment.revision } }); state.selected = discussion(data); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已更新'); }
     catch (error) { flash(error.message, true); }
@@ -355,6 +386,7 @@
     finally { voteRequests.delete(key); }
   }
   async function confirmDelete() {
+    if (!requireIdentity()) return;
     const target = state.deleting; if (!target) return;
     try {
       if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
@@ -369,7 +401,7 @@
     if (!target && card) return void loadTopic(card.dataset.topicOpen);
     if (!target) return;
     if (target.matches('[data-action="new-topic"]')) return openTopic();
-    if (target.matches('[data-action="identity"], #identity-button')) return openIdentity();
+    if (target.matches('[data-action="identity"]')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
     if (target.matches('[data-status-filter]')) { state.topicStatus = topicStatus(target.dataset.statusFilter); state.kind = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-kind-filter]')) { state.kind = target.dataset.kindFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
@@ -400,7 +432,7 @@
   });
   let searchTimer;
   app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); void loadTopics(); }, 320); });
-  document.getElementById('identity-button')?.addEventListener('click', openIdentity);
+  document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
 
   async function bootstrap() {
     const params = new URLSearchParams(location.search);

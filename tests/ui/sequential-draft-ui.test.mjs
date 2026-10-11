@@ -10,7 +10,7 @@ function definition(name){
   const next=source.slice(start+1).search(/\n(?:async )?function \w+\(/);
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
-const functions=['stageProgressMarkup','draftProgressMarkup','sequentialDraft','sortedDraftAnimals','stageDraftAnimalMarkup','stageDraftPhaseMarkup','updateStageDraft','legacyDraftPhaseMarkup','draftAnimalMarkup','draftPhaseMarkup','stepperMarkup','seatPhaseMarkup','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','skillFields','playerOptions','isArmorRequest','isPassiveRole'].map(definition).join('\n');
+const functions=['stageProgressMarkup','draftProgressMarkup','sequentialDraft','sortedDraftAnimals','stageDraftAnimalMarkup','stageDraftPhaseMarkup','updateStageDraft','legacyDraftPhaseMarkup','draftAnimalMarkup','draftPhaseMarkup','stepperMarkup','seatPhaseMarkup','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','demoRabbitRoundBounds','skillFields','playerOptions','isArmorRequest','isPassiveRole'].map(definition).join('\n');
 const rolesScope=createContext({window:{}});runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),rolesScope);
 const roles=rolesScope.window.ZOO_ROLES;
 const escapeHTML=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -42,10 +42,15 @@ test('sequential draft shows visible mouse guidance, individual progress and a g
   assert.match(html,/aria-label="本局选禁顺序"/);assert.match(html,/class="crowd-step"/);assert.match(html,/众选/);assert.match(html,/其余五人同时选择/);
   assert.match(html,/等待第 8 名选禁/);assert.match(html,/身份 <strong>0<\/strong> \/ 1/);
   assert.match(html,/data-action="confirm-stage-draft"[^>]*disabled/);
+  assert.doesNotMatch(html,/draft-stage-phase is-draft-ready/);
   f.room.current.picks.p8=21;f.room.current.bans.p8=[11];
   html=f.context.stageDraftPhaseMarkup();
   assert.doesNotMatch(html,/data-action="confirm-stage-draft"[^>]*disabled/);
+  assert.match(html,/draft-stage-phase is-draft-ready/);
   assert.match(html,/选 1，禁 1/);assert.match(html,/交给第 7 名/);
+  f.room.current.bans.p8=[];
+  html=f.context.stageDraftPhaseMarkup();
+  assert.doesNotMatch(html,/draft-stage-phase is-draft-ready/);
 });
 
 test('later stages have two and three bans and spectators cannot select or confirm for another player',()=>{
@@ -54,6 +59,8 @@ test('later stages have two and three bans and spectators cannot select or confi
     const html=f.context.stageDraftPhaseMarkup();
     assert.match(html,new RegExp(`选 1，禁 ${bans}`));assert.match(html,new RegExp(`等待第 ${rank} 名选禁`));
     assert.doesNotMatch(html,/data-action="confirm-stage-draft"|data-action="stage-ban-role"/);
+    f.room.current.picks[id]=21;f.room.current.bans[id]=[1,2,3].slice(0,bans);
+    assert.doesNotMatch(f.context.stageDraftPhaseMarkup(),/draft-stage-phase is-draft-ready/,'spectators never get a confirmation cue');
   }
 });
 

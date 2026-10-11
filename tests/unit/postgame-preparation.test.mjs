@@ -27,8 +27,8 @@ function addSkill(room, { playerId = 'p1', roleId = room.current.picks[playerId]
 
 function entry(room, id = 'p1') { return postgamePreparation(room).participants.find(item => item.id === id); }
 
-test('all twenty-three animals follow actual postgame stages and automatic passives never demand another use', () => {
-  for (let roleId = 1; roleId <= 23; roleId++) {
+test('all twenty-four animals follow actual postgame stages and automatic passives never demand another use', () => {
+  for (let roleId = 1; roleId <= 24; roleId++) {
     const room = state(roleId), progress = postgamePreparation(room);
     const active = roleId === 6;
     assert.equal(entry(room).required, active, `animal ${roleId}`);
@@ -141,7 +141,7 @@ function game({ roles = ordinary, borrowedRole, strict = true, autoConfirm = tru
   };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge'); action(judge, 'begin_ban');
-  const all = Array.from({ length: 23 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
+  const all = Array.from({ length: 24 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);

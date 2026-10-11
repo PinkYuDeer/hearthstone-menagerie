@@ -10,9 +10,9 @@ function definition(name){
   const next=tournament.slice(start+1).search(/\n(?:(?:async )?function \w+\(|document\.addEventListener\()/);
   return next<0?tournament.slice(start):tournament.slice(start,start+next+1);
 }
-const helpers=['skillDescriptionMarkup','requestSummary','playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','skillFields',
+const helpers=['skillDescriptionMarkup','requestSummary','playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','demoRabbitRoundBounds','skillFields',
   'skillUsage','skillUsageLabel','lineupSkillState','nextEliminationRank','canRecordElimination',
-  'lineupBindingMarkup','lineupMarkup','ownEffectiveRole','godRequests','godEffectiveRole','godSkillAllowed','godEffectStartRound',
+  'lineupBindingMarkup','playerBattleTagCopyMarkup','playerBattleTagHintMarkup','lineupMarkup','ownEffectiveRole','godRequests','godEffectiveRole','godSkillAllowed','godEffectStartRound',
   'godPanelAvailable','availableGodRoles','godPanelMarkup','legacyOpenSkillDialog'].map(definition).join('\n');
 const roleScope={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const allRoles=roleScope.window.ZOO_ROLES;

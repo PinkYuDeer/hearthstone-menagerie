@@ -32,7 +32,7 @@ test('SQLite WAL persistence stores rooms independently and restores after resta
   const dataFile = join(directory, 'rooms.json');
   let harness = await start(dataFile);
   currentServer = harness.server;
-  const sessionResponse = await fetch(`${harness.base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'SQLite 裁判', role: 'judge' }) });
+  const sessionResponse = await fetch(`${harness.base}/api/session`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'SQLite 裁判#1000', role: 'judge' }) });
   assert.equal(sessionResponse.status, 201);
   const judge = await sessionResponse.json();
   const roomResponse = await fetch(`${harness.base}/api/rooms`, { method: 'POST', headers: { authorization: `Bearer ${judge.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ title: 'WAL 测试房间' }) });
@@ -80,22 +80,22 @@ test('SQLite seat edits persist the claimed player and session name together acr
     assert.equal(response.status, status, `${path}: ${JSON.stringify(value)}`);
     return value;
   }
-  const judge = await api('/api/session', null, { name: '改名裁判', role: 'judge' }, 201);
-  const player = await api('/api/session', null, { name: '原昵称', role: 'player' }, 201);
+  const judge = await api('/api/session', null, { name: '改名裁判#1000', role: 'judge' }, 201);
+  const player = await api('/api/session', null, { name: '原昵称#1000', role: 'player' }, 201);
   let { room } = await api('/api/rooms', judge.token, { title: '改名持久化房间' }, 201);
   ({ room } = await api(`/api/rooms/${room.id}/actions`, player.token, { type: 'join', seat: 1, revision: room.revision }));
   const playerId = room.players[0].id;
-  const renamed = '裁判修改后的昵称';
+  const renamed = '裁判修改后的昵称#1000';
   ({ room } = await api(`/api/rooms/${room.id}/actions`, judge.token, { type: 'set_seat', seat: 1, name: renamed, revision: room.revision }));
   assert.equal(room.players[0].id, playerId);
   assert.equal(room.players[0].name, renamed);
-  assert.deepEqual(await api('/api/session', player.token), { name: renamed, role: 'player' });
+  assert.deepEqual(await api('/api/session', player.token), { name: renamed, role: 'player', requiresBattleTag: false });
 
   await stop(harness.server);
   currentServer = null;
   harness = await start(dataFile);
   currentServer = harness.server;
-  assert.deepEqual(await api('/api/session', player.token), { name: renamed, role: 'player' });
+  assert.deepEqual(await api('/api/session', player.token), { name: renamed, role: 'player', requiresBattleTag: false });
   const restored = (await api(`/api/rooms/${room.id}`, judge.token)).room;
   const restoredPlayer = restored.players.find(item => item.id === playerId);
   assert.equal(restoredPlayer.name, renamed);

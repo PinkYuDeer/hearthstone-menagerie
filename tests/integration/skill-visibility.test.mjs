@@ -9,7 +9,7 @@ import { projectRoom, canSubmitSkillEvidence } from '../../lib/visibility.mjs';
 import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
-const PRIVATE_FIELDS = ['payload', 'targetIds', 'summary', 'judgeNote', 'replies', 'judgeUpdates', 'requiredEvidenceFromIds', 'ineffectiveReason', 'effectStatus', 'executionStatus', 'executionConfirmed', 'awaitingBinding', 'declarationPhase', 'declaredBeforeBinding', 'effectStartRound', 'consumed', 'evidenceRevision', 'runtimeEffect', 'runtimeEffectSignature'];
+const PRIVATE_FIELDS = ['payload', 'targetIds', 'summary', 'judgeNote', 'replies', 'judgeUpdates', 'requiredEvidenceFromIds', 'ineffectiveReason', 'effectStatus', 'executionStatus', 'executionConfirmed', 'awaitingBinding', 'declarationPhase', 'declaredBeforeBinding', 'effectStartRound', 'consumed', 'evidenceRevision', 'runtimeEffect', 'runtimeEffectSignature', 'notificationRoleId'];
 
 async function harness(t, { autoConfirmScoreSkills = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-skill-privacy-'));
@@ -31,7 +31,7 @@ async function harness(t, { autoConfirmScoreSkills = true } = {}) {
     assert.equal(response.status, status, `${path}: ${JSON.stringify(value)}`);
     return value;
   }
-  const session = (name, role = 'player') => api('/api/session', { method: 'POST', body: { name, role }, status: 201 });
+  const session = (name, role = 'player') => api('/api/session', { method: 'POST', body: { name: name.includes('#') ? name : `${name}#1000`, role }, status: 201 });
   async function events(id, actor) {
     const controller = new AbortController();
     controllers.push(controller);
@@ -230,6 +230,7 @@ test('explicit evidence collaboration exposes only the viewer reply and protects
   const collaboration = request(await stream.roomAt(g.room.revision), id);
   assert.equal(collaboration.visibility, 'collaboration');
   assert.deepEqual(collaboration.requiredEvidenceFromIds, [g.role(21).id]);
+  assert.equal(Object.hasOwn(collaboration, 'notificationRoleId'), false, 'an evidence request alone does not disclose the private ability');
   assert.equal(Object.hasOwn(collaboration, 'payload'), false);
   assert.equal(Object.hasOwn(collaboration, 'targetIds'), false);
   assert.equal(Object.hasOwn(collaboration, 'summary'), false);
@@ -490,7 +491,7 @@ test('God and parrot public execution status never exposes their private ability
   const godId = g.room.current.skills.at(-1).id;
   const hidden = request(await g.read(g.actorFor(cat)), godId);
   statusOnly(hidden);
-  assert.equal(hidden.roleId, 24);
+  assert.equal(hidden.roleId, 25);
   assert.equal(Object.hasOwn(hidden, 'playerId'), false);
   assert.equal(Object.hasOwn((await g.read()).current.god, 'borrowedRoleId'), false);
   assert.equal(Object.hasOwn((await g.read()).current.god, 'boundPlayerId'), false);
@@ -571,7 +572,7 @@ test('God public status hides borrowed copy type and every execution-detail fiel
   const publicRequest = request(projectRoom(room), skill.id);
   statusOnly(publicRequest);
   assert.equal(publicRequest.kind, 'use');
-  assert.equal(publicRequest.roleId, 24);
+  assert.equal(publicRequest.roleId, 25);
   assert.equal(Object.hasOwn(publicRequest, 'playerId'), false);
   const judgeRequest = request(projectRoom(room, { isJudge: true }), skill.id);
   assert.equal(judgeRequest.kind, 'copy');

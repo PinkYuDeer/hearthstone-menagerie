@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { createServer } from '../../server.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 
 function fixture(options = {}) {
   const engine = new TournamentEngine({}, { randomInt: max => max - 1, godWorkflowVersion: 1, ...options });
@@ -48,7 +49,7 @@ test('first game draws animals directly without any bans and includes the 21-ani
   assert.deepEqual(g.room.current.banOrder, []);
   assert.equal(Object.keys(g.room.current.picks).length, 8);
   assert.equal(new Set(Object.values(g.room.current.picks)).size, 8);
-  assert.ok(Object.values(g.room.current.picks).every(role => role >= 1 && role <= 23));
+  assert.ok(Object.values(g.room.current.picks).every(role => role >= 1 && role <= 24));
   const g2 = fixture({ randomInt: () => 0 });
   g2.act('begin_ban');
   assert.equal(g2.room.phase, 'draw', 'old start button also starts the direct draw');
@@ -87,7 +88,7 @@ test('later games lock eighth, seventh and sixth in that order with one, two and
 test('partial selection is editable; conflicting selections and bans never mutate the draft', () => {
   const g = fixture(); g.later();
   g.reject('stage_draft', { roleId: 21, roles: [21], confirmed: true }, g.byId(g.ids[7]));
-  g.reject('stage_draft', { roleId: 24, roles: [1], confirmed: true }, g.byId(g.ids[7]), 400);
+  g.reject('stage_draft', { roleId: 25, roles: [1], confirmed: true }, g.byId(g.ids[7]), 400);
   g.reject('stage_draft', { roleId: 21, roles: [1, 2], confirmed: false }, g.byId(g.ids[7]), 400);
   g.act('stage_draft', { roleId: 21, roles: [1], confirmed: false }, g.byId(g.ids[7]));
   g.act('stage_draft', { roleId: null, roles: [], confirmed: false }, g.byId(g.ids[7]));
@@ -182,6 +183,7 @@ test('an old saved lobby adopts the direct first-game draw; explicit old-workflo
 
 test('HTTP stage submissions expose the same locked selections and next turn to every seated player', async t => {
   const g = fixture(); g.later();
+  prepareHttpBattleTags(g.engine, [g.judge, ...g.actors]);
   const directory = await mkdtemp(join(tmpdir(), 'zoo-sequential-draft-'));
   const dataFile = join(directory, 'rooms.json');
   await writeFile(dataFile, JSON.stringify(g.engine.serialize()));

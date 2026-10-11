@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
+const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
   window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, toggleCommentVote, adoptTopic, setIdentity };
 })();`);
@@ -56,7 +57,7 @@ const topicFixture = (overrides = {}) => ({
   ...overrides,
 });
 
-function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, beforeResponse } = {}) {
+function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, sessionIdentity, beforeResponse } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const records = structuredClone(topics);
   const element = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
@@ -79,10 +80,13 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
       const body = options.body ? JSON.parse(options.body) : undefined;
       const request = { path, body, options };
       requests.push(request);
-      if (beforeResponse) await beforeResponse(request);
+      const override = beforeResponse ? await beforeResponse(request) : undefined;
       let payload;
       const url = new URL(path, location);
-      if (url.pathname === '/api/session') {
+      if (override) payload = override;
+      else if (url.pathname === '/api/session/identity') {
+        payload = typeof sessionIdentity === 'function' ? await sessionIdentity(request) : sessionIdentity || { name: body.name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token, requiresBattleTag: false };
+      } else if (url.pathname === '/api/session') {
         if (options.method === 'POST') payload = typeof sessionPost === 'function' ? await sessionPost(request) : sessionPost || { name: body.name, role: body.role, token: 'new-session-token' };
         else payload = typeof sessionGet === 'function' ? await sessionGet(request) : sessionGet || { name: cookies.zoo_display_name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token };
       } else if (url.pathname === '/api/discussions') {
@@ -111,6 +115,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
     },
   });
   context.window = context;
+  vm.runInContext(battleTagClient, context, { filename: 'battletag.js' });
   vm.runInContext(exposedClient, context, { filename: 'discussions.js' });
   return { api: context.__discussionTest, context, requests, navigations, jar, records, element };
 }
@@ -134,7 +139,7 @@ function markupBlocks(markup, className) {
   return blocks;
 }
 
-const remembered = (overrides = {}) => ({ zoo_display_name: '当前玩家', zoo_display_role: 'player', zoo_discussion_token: 'current-token', ...overrides });
+const remembered = (overrides = {}) => ({ zoo_display_name: '当前玩家#1001', zoo_display_role: 'player', zoo_discussion_token: 'current-token', ...overrides });
 const voteRequests = h => h.requests.filter(request => request.path.endsWith('/vote'));
 
 test('topic card status lives in both footers and leaves title rows for the animal, kind and vote', () => {
@@ -230,19 +235,115 @@ test('the filter disclosure preserves its state across list renders', () => {
 
 test('a token for a different name cannot overwrite the current arena identity', async () => {
   const h = harness({
-    cookies: remembered({ zoo_display_name: '新玩家', zoo_discussion_token: 'old-person-token' }),
-    sessionGet: { name: '旧玩家', role: 'player', token: 'old-person-token' },
-    sessionPost: { name: '新玩家', role: 'player', token: 'new-person-token' },
+    cookies: remembered({ zoo_display_name: '新玩家#1002', zoo_discussion_token: 'old-person-token' }),
+    sessionGet: { name: '旧玩家#1003', role: 'player', token: 'old-person-token' },
+    sessionPost: { name: '新玩家#1002', role: 'player', token: 'new-person-token' },
   });
   await h.api.bootstrap();
   const restored = h.requests.filter(request => request.path === '/api/session' && request.options.method === 'POST');
   assert.equal(restored.length, 1);
-  assert.equal(restored[0].body.name, '新玩家');
-  assert.equal(h.api.state.session.name, '新玩家');
-  assert.equal(h.jar.values.get('zoo_display_name'), '新玩家');
+  assert.equal(restored[0].body.name, '新玩家#1002');
+  assert.equal(h.api.state.session.name, '新玩家#1002');
+  assert.equal(h.jar.values.get('zoo_display_name'), '新玩家#1002');
   assert.equal(h.jar.values.get('zoo_discussion_token'), 'new-person-token');
-  assert.ok(h.jar.writes.every(value => !value.startsWith(`zoo_display_name=${encodeURIComponent('旧玩家')};`)));
-  assert.equal(h.element('session-identity-label').textContent, '新玩家');
+  assert.ok(h.jar.writes.every(value => !value.startsWith(`zoo_display_name=${encodeURIComponent('旧玩家#1003')};`)));
+  assert.equal(h.element('session-identity-label').textContent, '新玩家#1002');
+});
+
+test('clicking the discussion BattleTag box opens identity selection without showing a role', async () => {
+  for (const cookies of [{}, remembered(), remembered({ zoo_display_role: 'judge' })]) {
+    const h = harness({ cookies });
+    await h.api.bootstrap();
+    const label = h.element('session-identity-label');
+    assert.equal(label.textContent, cookies.zoo_display_name || '尚未选择身份');
+    assert.equal(label.title, cookies.zoo_display_name ? '点击切换身份' : '点击选择身份');
+    assert.equal(label.attributes.get('aria-label'), label.textContent + '，' + label.title);
+    for (const click of label.listeners.get('click')) click();
+    assert.equal(h.element('identity-dialog').open, true);
+    assert.match(h.element('identity-dialog').innerHTML, /data-identity-form/);
+    if (cookies.zoo_display_name) assert.ok(h.element('identity-dialog').innerHTML.includes('value="' + cookies.zoo_display_name + '"'));
+    assert.equal(h.jar.values.get('zoo_display_role'), cookies.zoo_display_role);
+  }
+});
+
+test('a legacy logged-in identity requires its BattleTag and keeps the existing token for completion', async () => {
+  const h = harness({
+    cookies: remembered({ zoo_display_name: '旧昵称' }), search: '?topic=topic-one',
+    sessionGet: { session: { name: '旧昵称', role: 'player', token: 'current-token' }, requiresBattleTag: true },
+  });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.session.token, 'current-token');
+  assert.equal(h.element('identity-dialog').open, true);
+  assert.match(h.element('identity-dialog').innerHTML, /data-complete-identity="true"/);
+  assert.match(h.element('identity-dialog').innerHTML, /战网 ID/);
+  assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-comment-form/);
+  await h.api.toggleVote('topic-one');
+  await h.api.toggleCommentVote('comment-one', 'up');
+  assert.equal(voteRequests(h).length, 0);
+  assert.equal(h.requests.filter(request => request.path === '/api/session' && request.options.method === 'POST').length, 0);
+
+  await h.api.setIdentity({ elements: { name: { value: '旧昵称#5558' }, role: { value: 'player' } }, dataset: { completeIdentity: 'true' } });
+  const completion = h.requests.find(request => request.path === '/api/session/identity');
+  assert.deepEqual(completion.body, { name: '旧昵称#5558' });
+  assert.equal(completion.options.headers.Authorization, 'Bearer current-token');
+  assert.equal(h.api.state.session.token, 'current-token');
+  assert.equal(h.jar.values.get('zoo_display_name'), '旧昵称#5558');
+  assert.equal(h.jar.values.get('zoo_discussion_token'), 'current-token');
+  assert.equal(h.element('identity-dialog').open, false);
+  assert.match(h.element('discussion-content').innerHTML, /data-comment-form/);
+});
+
+test('an invalid remembered identity without a token opens completion without posting a new session', async () => {
+  const h = harness({ cookies: remembered({ zoo_display_name: '旧昵称', zoo_discussion_token: '' }) });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.session, null);
+  assert.equal(h.element('identity-dialog').open, true);
+  assert.match(h.element('identity-dialog').innerHTML, /value="旧昵称"/);
+  assert.equal(h.requests.filter(request => request.path === '/api/session').length, 0);
+});
+
+test('an expired token with a legacy nickname opens fresh login instead of an unusable completion flow', async () => {
+  const h=harness({cookies:remembered({zoo_display_name:'旧昵称',zoo_discussion_token:'expired-token'}),sessionGet:{error:'请先选择身份登录',status:403}});
+  await h.api.bootstrap();
+  assert.equal(h.api.state.session,null);
+  assert.equal(h.element('identity-dialog').open,true);
+  assert.doesNotMatch(h.element('identity-dialog').innerHTML,/data-complete-identity="true"/);
+  assert.equal(h.requests.filter(request=>request.path==='/api/session'&&request.options.method==='POST').length,0);
+});
+
+test('a legacy cookie follows the same token when its BattleTag was completed in another page', async () => {
+  const h = harness({ cookies: remembered({ zoo_display_name: '旧昵称' }), sessionGet: { name: '旧昵称#5558', role: 'player', token: 'current-token' } });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.session.name, '旧昵称#5558');
+  assert.equal(h.jar.values.get('zoo_display_name'), '旧昵称#5558');
+  assert.equal(h.jar.values.get('zoo_discussion_token'), 'current-token');
+  assert.equal(h.element('identity-dialog').open, false);
+  assert.equal(h.requests.filter(request => request.path === '/api/session' && request.options.method === 'POST').length, 0);
+});
+
+test('discussion login rejects incomplete BattleTags before any API request', async () => {
+  const h = harness();
+  for (const name of ['没有数字', '#1234', '昵称#abc', '昵称 #1234', '昵称#１２３４', '昵称\n#1234', `${'名'.repeat(24)}#1`]) {
+    await h.api.setIdentity({ elements: { name: { value: name }, role: { value: 'player' } }, querySelector: () => null });
+    assert.match(h.element('discussion-status').textContent, /战网 ID/);
+  }
+  assert.equal(h.requests.length, 0);
+  await h.api.setIdentity({ elements: { name: { value: '  Pink Yu#1234  ' }, role: { value: 'player' } } });
+  assert.equal(h.requests.find(request => request.path === '/api/session').body.name, 'Pink Yu#1234');
+});
+
+test('BATTLETAG_REQUIRED on a write opens completion while preserving the logged-in token', async () => {
+  const h = harness({
+    cookies: remembered(),
+    beforeResponse: request => request.path.endsWith('/vote') ? { error: '请补全战网 ID', status: 428, code: 'BATTLETAG_REQUIRED' } : undefined,
+  });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one');
+  assert.equal(h.api.state.session.token, 'current-token');
+  assert.equal(h.api.state.session.requiresBattleTag, true);
+  assert.equal(h.element('identity-dialog').open, true);
+  assert.match(h.element('identity-dialog').innerHTML, /data-complete-identity="true"/);
+  assert.equal(h.element('session-identity-label').title, '点击补全战网 ID');
 });
 
 test('a refreshed token for the same person restores topic and comment votes returned by the server', async () => {
@@ -252,7 +353,7 @@ test('a refreshed token for the same person restores topic and comment votes ret
     cookies: remembered({ zoo_discussion_token: 'expired-token' }),
     search: '?topic=topic-one', topics: [topic],
     sessionGet: { error: '身份已过期', status: 401 },
-    sessionPost: { name: '当前玩家', role: 'player', token: 'refreshed-token' },
+    sessionPost: { name: '当前玩家#1001', role: 'player', token: 'refreshed-token' },
   });
   await h.api.bootstrap();
   assert.equal(h.api.state.session.token, 'refreshed-token');
@@ -283,15 +384,15 @@ test('anonymous topic and comment voting open identity selection without sending
 test('a shared-cookie identity switch is checked again before an already open topic is voted on', async () => {
   const h = harness({
     cookies: remembered(), search: '?topic=topic-one',
-    sessionGet: request => ({ name: '当前玩家', role: 'player', token: request.options.headers.Authorization.replace('Bearer ', '') }),
+    sessionGet: request => ({ name: '当前玩家#1001', role: 'player', token: request.options.headers.Authorization.replace('Bearer ', '') }),
     sessionPost: request => ({ name: request.body.name, role: request.body.role, token: 'different-person-token' }),
   });
   await h.api.bootstrap();
-  h.jar.values.set('zoo_display_name', '另一位玩家');
+  h.jar.values.set('zoo_display_name', '另一位玩家#1004');
   h.records[0].votedByMe = true;
   await h.api.toggleVote('topic-one');
-  assert.equal(h.api.state.session.name, '另一位玩家');
-  assert.equal(h.jar.values.get('zoo_display_name'), '另一位玩家');
+  assert.equal(h.api.state.session.name, '另一位玩家#1004');
+  assert.equal(h.jar.values.get('zoo_display_name'), '另一位玩家#1004');
   assert.equal(voteRequests(h)[0].options.headers.Authorization, 'Bearer different-person-token');
   assert.deepEqual(voteRequests(h)[0].body, { voted: false }, 'The new identity\'s restored vote state must determine the operation');
 });
@@ -299,7 +400,7 @@ test('a shared-cookie identity switch is checked again before an already open to
 test('a changed same-person token refreshes comment vote state before choosing the vote direction', async () => {
   const h = harness({
     cookies: remembered(), search: '?topic=topic-one',
-    sessionGet: request => ({ name: '当前玩家', role: 'player', token: request.options.headers.Authorization.replace('Bearer ', '') }),
+    sessionGet: request => ({ name: '当前玩家#1001', role: 'player', token: request.options.headers.Authorization.replace('Bearer ', '') }),
   });
   await h.api.bootstrap();
   h.jar.values.set('zoo_discussion_token', 'refreshed-current-token');

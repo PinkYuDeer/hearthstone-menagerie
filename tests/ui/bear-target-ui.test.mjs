@@ -11,7 +11,7 @@ function definition(name) {
   return next < 0 ? source.slice(start) : source.slice(start, start + next + 1);
 }
 const functions = ['playerOptions', 'skillTargetEffectRound', 'skillTargetPlayerOptions', 'skillTargetAttributes',
-  'syncSkillTargetChoices', 'targetField', 'skillFields'].map(definition).join('\n');
+  'syncSkillTargetChoices', 'targetField', 'demoRabbitRoundBounds', 'skillFields'].map(definition).join('\n');
 const values = html => [...html.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
 const selects = html => [...html.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/g)].map(match => match[1]);
 const escapeHTML = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -32,15 +32,19 @@ function fixture({ phase = 'pregame', projection = true } = {}) {
 test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
   for (const phase of ['pregame', 'playing']) {
     const f = fixture({ phase });
-    for (const roleId of [1, 3, 4, 6, 10, 12, 13, 16, 17, 18, 19]) {
+    for (const roleId of [1, 3, 4, 6, 10, 12, 16, 17, 18, 19]) {
       const fields = selects(f.context.skillFields(roleId, {}, true, 'self'));
-      assert.equal(fields.length, roleId === 13 && phase === 'pregame' ? 0 : roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
+      assert.equal(fields.length, roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
       for (const field of fields) {
         assert.ok(values(field).includes('a'));
         assert.ok(!values(field).includes('bear'), `role ${roleId} excludes native bear`);
         assert.ok(!values(field).includes('copied-bear'), `role ${roleId} excludes known copied bear`);
       }
     }
+    // 毒液补录的是“指定回合当时第几名”这一事实，候选名单保留受到免疫的选手。
+    const viper = selects(f.context.skillFields(13, {}, true, 'self'));
+    assert.equal(viper.length, phase === 'pregame' ? 0 : 1, 'role 13 actual target fields');
+    for (const field of viper) for (const id of ['a', 'bear', 'copied-bear']) assert.ok(values(field).includes(id), `role 13 keeps ${id}`);
   }
 });
 
@@ -57,20 +61,23 @@ test('first-game God bear protects from round nine without blocking an earlier e
     // The form displays round nine by default, so its initial options must match that value.
     assert.ok(!values(selects(f.context.skillFields(roleId))[0]).includes('god-host'));
   }
-  for (const roleId of [1, 13, 16, 17, 18]) {
+  for (const roleId of [1, 16, 17, 18]) {
     assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 8 })).includes('god-host'));
     assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 9 })).includes('god-host'));
   }
+  // 毒液只按名次补录事实，免疫窗口不能把候选人删掉。
+  for (const gameRound of [8, 9]) assert.ok(values(f.context.skillTargetPlayerOptions(13, { gameRound })).includes('god-host'), `viper keeps the protected player at round ${gameRound}`);
   for (const roleId of [3, 4, 6, 19]) assert.ok(!values(f.context.skillTargetPlayerOptions(roleId)).includes('god-host'));
 });
 
-test('each viper hit uses its own effect round for target confirmation', () => {
+test('viper target confirmation offers every seated player so the judge can record the real rank holder', () => {
   const f = fixture({ phase: 'playing' });
-  assert.ok(values(f.context.skillTargetPlayerOptions(13, { gameRound: 8 })).includes('god-host'));
-  assert.ok(!values(f.context.skillTargetPlayerOptions(13, { gameRound: 9 })).includes('god-host'));
-  assert.ok(!values(selects(f.context.skillFields(13, {}, true))[0]).includes('god-host'));
+  const all = ['self', 'bear', 'copied-bear', 'god-host', 'a', 'b', 'c', 'd'];
+  for (const gameRound of [1, 8, 9, 12]) assert.deepEqual(values(f.context.skillTargetPlayerOptions(13, { gameRound })), all, `round ${gameRound} keeps every player`);
+  assert.deepEqual(values(selects(f.context.skillFields(13, {}, true))[0]), all, 'the judge review picker keeps every player');
   const dialog = definition('openViperTargetDialog');
   assert.match(dialog, /skillTargetPlayerOptions\(13,hit,/);
+  assert.match(dialog, /候选名单包含全部在场选手/);
 });
 
 test('parrot copying, monkey predictions and generic fact recording retain bear choices', () => {

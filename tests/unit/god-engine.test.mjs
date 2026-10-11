@@ -40,7 +40,7 @@ function finish(g, rankings = g.ids) {
 }
 
 function laterPregame(g, roles = [1, 2, 3, 4, 5, 6, 7, 8], keepAvailable = []) {
-  const unused = Array.from({ length: 23 }, (_, index) => index + 1).filter((roleId) => !roles.includes(roleId) && !keepAvailable.includes(roleId));
+  const unused = Array.from({ length: 24 }, (_, index) => index + 1).filter((roleId) => !roles.includes(roleId) && !keepAvailable.includes(roleId));
   for (const [index, playerId] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId, roles: unused.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   const chosen = new Map(g.ids.map((playerId, index) => [playerId, roles[index]]));
@@ -61,7 +61,7 @@ function firstBorrowedPregame(g, roleId, keepAvailable = []) {
   const withheld = oldAvailable.indexOf(legacyRole);
   [oldAvailable[withheld], oldAvailable[oldAvailable.length - 1]] = [oldAvailable.at(-1), oldAvailable[withheld]];
   const banned = oldBanned.map(id => id === 12 ? 21 : id);
-  const available = Array.from({ length: 23 }, (_, index) => index + 1).filter(id => !banned.includes(id));
+  const available = Array.from({ length: 24 }, (_, index) => index + 1).filter(id => !banned.includes(id));
   const selected = oldAvailable.slice(0, 8).map(id => id === 12 ? 21 : id);
   const desired = [...selected, ...available.filter(id => !selected.includes(id) && id !== roleId), roleId];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
@@ -82,7 +82,7 @@ function reject(g, actor, type, payload, status) {
 
 test('God is a separate ninth scoring identity and old history remains unchanged on restore', () => {
   const g = game(2);
-  assert.deepEqual(g.room.god, { id: `god-${g.room.id}`, name: g.judge.name, roleId: 24 });
+  assert.deepEqual(g.room.god, { id: `god-${g.room.id}`, name: g.judge.name, roleId: 25 });
   assert.equal(g.room.players.length, 8);
   assert.equal(g.room.totals[g.room.god.id], 0);
   assert.equal(g.room.players.some((player) => player.id === g.room.god.id), false);
@@ -118,7 +118,7 @@ test('only the judge can choose an unused and unbanned God ability after the eig
   reject(g, g.players[0], 'choose_god_role', { roleId: 19 }, 403);
   reject(g, g.judge, 'choose_god_role', { roleId: 1 }, 409);
   reject(g, g.judge, 'choose_god_role', { roleId: g.room.current.picks[g.ids[0]] }, 409);
-  reject(g, g.judge, 'choose_god_role', { roleId: 24 }, 400);
+  reject(g, g.judge, 'choose_god_role', { roleId: 25 }, 400);
   choose(g, 19);
   assert.equal(g.room.current.god.borrowedRoleId, 19);
   choose(g, 20);
@@ -235,7 +235,7 @@ test('choosing an ability requires first-round binding before finish, while bind
   assert.equal(result.playerId, g.room.god.id);
   assert.equal(result.boundPlayerId, bound);
   assert.equal(result.borrowedRoleId, 19);
-  assert.equal(result.roleId, 24);
+  assert.equal(result.roleId, 25);
   for (const key of ['rank', 'baseScore', 'skillScore', 'adjustment', 'finalScore', 'note', 'trace']) assert.deepEqual(result[key], source[key]);
   g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.rounds[0].results.length, 8);

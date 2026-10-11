@@ -201,8 +201,8 @@ test('short and legacy sharing URLs both serve the tournament, including HEAD re
 
 test('short-code APIs preserve action permissions and share one UUID event stream', async t => {
   const h = await harness(t);
-  const judge = await h.api('/api/session', { method: 'POST', status: 201, body: { name: '链接裁判', role: 'judge' } });
-  const player = await h.api('/api/session', { method: 'POST', status: 201, body: { name: '链接选手', role: 'player' } });
+  const judge = await h.api('/api/session', { method: 'POST', status: 201, body: { name: '链接裁判#1000', role: 'judge' } });
+  const player = await h.api('/api/session', { method: 'POST', status: 201, body: { name: '链接选手#1000', role: 'player' } });
   const { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, status: 201, body: { title: '短码同步赛事' } });
   assert.match(room.joinCode, JOIN_CODE);
   const reference = room.joinCode.toLowerCase();

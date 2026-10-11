@@ -11,7 +11,8 @@
     const name = read('zoo_display_name').trim(), role = read('zoo_display_role');
     const valid = name && [...name].length <= 24 && !/[\p{Cc}\p{Cf}]/u.test(name) && ['player', 'judge'].includes(role);
     label.textContent = valid ? `${name} · ${role === 'judge' ? '裁判' : '选手'}` : '尚未选择身份';
-    label.title = valid ? label.textContent : '';
+    label.title = valid ? '点击切换身份' : '点击选择身份';
+    label.setAttribute('aria-label', `${label.textContent}，${label.title}`);
   }
   update();
   addEventListener('pageshow', update);

@@ -1,0 +1,289 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TournamentEngine } from '../../lib/tournament.mjs';
+import { DemoController, DemoTournamentEngine } from '../../lib/demo.mjs';
+import { ANIMAL_ROLE_COUNT, ROLE_NAMES, pendingViperTargets, roleForSkill } from '../../lib/skills.mjs';
+import { pregamePreparation } from '../../lib/pregame.mjs';
+import { postgamePreparation } from '../../lib/postgame.mjs';
+
+function fixture(seed = 29, plannedRounds = 3, Engine = TournamentEngine) {
+  let current = seed;
+  const random = () => {
+    current = Math.imul(current, 1664525) + 1013904223 >>> 0;
+    return current / 4294967296;
+  };
+  const engine = new Engine({}, { randomInt: max => Math.floor(random() * max) });
+  const judge = engine.createSession({ name: '演示裁判', role: 'judge' });
+  const created = engine.createRoom(judge.token, {
+    title: '游客流程演示', plannedRounds,
+    settings: { pregameConfirmationVersion: 1, postgameConfirmationVersion: 1 },
+  });
+  const controller = new DemoController(engine, { random });
+  const act = (type, payload = {}) => engine.action(created.id, judge.token, { type, ...payload, revision: engine.getPrivateRoom(created.id).revision });
+  return { engine, judge, id: created.id, controller, act, get room() { return engine.getPrivateRoom(created.id); } };
+}
+
+function fill(g) {
+  for (let count = 0; count < 8; count++) assert.equal(g.controller.fillSeat(g.id, g.judge.token).changed, true);
+}
+
+function drain(g) {
+  for (let count = 0; count < 250; count++) {
+    const result = g.controller.step(g.id, g.judge.token);
+    if (!result.more) return result;
+  }
+  assert.fail('demonstration driver did not stop for a manual confirmation');
+}
+
+function review(g) {
+  for (const request of g.room.current.skills) {
+    if (request.status !== 'pending') continue;
+    g.act('resolve_skill', { requestId: request.id, approved: true });
+    return true;
+  }
+  for (const [collection, action] of [['damageReports', 'resolve_skunk_damage'], ['combatReports', 'resolve_combat_report'], ['battleReports', 'resolve_skill_battle']]) {
+    const report = (g.room.current[collection] ?? []).find(item => item.status === 'pending');
+    if (report) { g.act(action, { reportId: report.id, approved: true }); return true; }
+  }
+  if (g.room.phase === 'playing') {
+    if (!g.room.current.god.boundPlayerId) {
+      g.act('bind_god', { gameRound: 8, playerId: g.room.players.at(-1).id });
+      return true;
+    }
+    const poison = pendingViperTargets(g.room)[0];
+    if (poison) {
+      g.act('confirm_viper_target', { requestId: poison.id, payload: { targetId: g.room.players[0].id } });
+      return true;
+    }
+    const execution = g.room.current.skills.find(request => request.status === 'approved' && request.collaboration?.mode === 'two_step'
+      && !request.collaboration.completedAt && request.collaboration.playerIds.every(id => request.collaboration.acknowledgedPlayerIds?.includes(id)));
+    if (execution) {
+      g.act('complete_skill_collaboration', { requestId: execution.id });
+      return true;
+    }
+  }
+  return false;
+}
+
+function play(g) {
+  fill(g);
+  let previousRound = 0;
+  for (let actionCount = 0; actionCount < 1000; actionCount++) {
+    const result = drain(g);
+    if (g.room.phase === 'finished') return;
+    if (review(g)) continue;
+    const phase = g.room.phase;
+    if (phase === 'lobby') g.act('draw');
+    else if (phase === 'draw' || phase === 'pick') g.act('advance');
+    else if (phase === 'pregame') {
+      assert.equal(pregamePreparation(g.room).ready, true, result.message);
+      g.act('start_game');
+    } else if (phase === 'playing') {
+      assert.equal(g.room.current.rankings.filter(Boolean).length, 8, result.message);
+      g.act('finish_game');
+    } else if (phase === 'postgame') {
+      assert.equal(postgamePreparation(g.room).ready, true, result.message);
+      g.act('prepare_settlement');
+    } else if (phase === 'settlement') {
+      assert.equal(g.room.rounds.length, previousRound);
+      g.act('confirm_settlement');
+      previousRound++;
+    } else assert.fail(`unhandled manual stop: ${phase}: ${result.message}`);
+  }
+  assert.fail('demonstration did not finish');
+}
+
+test('one-seat fill uses distinct real bot sessions and waits for manual draw', () => {
+  const g = fixture();
+  fill(g);
+  assert.equal(g.room.phase, 'lobby');
+  assert.equal(new Set(g.room.players.map(player => player.name)).size, 8);
+  assert.equal(new Set(g.room.players.map(player => player.seat)).size, 8);
+  for (const player of g.room.players) {
+    assert.match(player.name, /^[^#]+#[1-9]\d{3}$/u);
+    assert.equal(g.engine.session(player.sessionToken).role, 'player');
+    assert.equal(player.connected, true);
+  }
+  const before = g.engine.serialize();
+  const result = g.controller.fillSeat(g.id, g.judge.token);
+  assert.equal(result.changed, false);
+  assert.deepEqual(g.engine.serialize(), before);
+  assert.equal(g.controller.step(g.id, g.judge.token).more, false);
+  assert.deepEqual(g.engine.serialize(), before);
+});
+
+test('explicit demonstration seats respect occupancy and validation without creating spare bot identities', () => {
+  const g = fixture();
+  const joined = g.controller.fillSeat(g.id, g.judge.token, 7);
+  assert.equal(joined.changed, true);
+  assert.equal(g.room.players[0].seat, 7);
+  assert.equal(joined.playerId, g.room.players[0].id);
+  assert.match(joined.name, /^[^#]+#[1-9]\d{3}$/u);
+  const before = g.engine.serialize();
+  assert.throws(() => g.controller.fillSeat(g.id, g.judge.token, 7), { status: 409 });
+  for (const seat of [0, 9, 'invalid', null]) assert.throws(() => g.controller.fillSeat(g.id, g.judge.token, seat), { status: 400 });
+  assert.deepEqual(g.engine.serialize(), before);
+  assert.equal(g.controller.state(g.id).bots.size, 1);
+  for (let seat = 1; seat <= 8; seat++) if (seat !== 7) g.controller.fillSeat(g.id, g.judge.token, seat);
+  assert.equal(g.room.players.length, 8);
+  assert.equal(g.room.players.find(player => player.id === joined.playerId).seat, 7);
+  g.act('draw');
+  const drawn = g.engine.serialize();
+  assert.throws(() => g.controller.fillSeat(g.id, g.judge.token, 1), { status: 409 });
+  assert.deepEqual(g.engine.serialize(), drawn);
+});
+
+test('only the isolated demo engine keeps a manual visitor as number one without fixing the other drawn numbers', () => {
+  const assignments = new Set();
+  for (const seed of [1, 29, 97]) {
+    const g = fixture(seed, 3, DemoTournamentEngine);
+    const joined = g.controller.fillSeat(g.id, g.judge.token, 7);
+    g.engine.demoOpeningPlayerId = joined.playerId;
+    for (let seat = 1; seat <= 8; seat++) if (seat !== 7) g.controller.fillSeat(g.id, g.judge.token, seat);
+    for (let draw = 0; draw < 2; draw++) {
+      g.act('draw');
+      const me = g.room.players.find(player => player.id === joined.playerId);
+      assert.equal(me.number, 1);
+      assert.equal(me.seat, 7);
+      assert.equal(me.name, joined.name);
+      assert.equal(g.room.current.picks[me.id], 4);
+      assert.deepEqual([...g.room.players].sort((a, b) => a.number - b.number).map(player => g.room.current.picks[player.id]), [4, 9, 20, 6, 13, 14, 17, 15]);
+      assert.deepEqual(g.room.players.map(player => player.number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
+      assignments.add(g.room.players.filter(player => player.id !== me.id).map(player => player.number).join(','));
+      assert.equal(JSON.stringify(g.engine.serialize()).includes('demoOpeningPlayerId'), false, 'the tutorial marker never enters room storage');
+    }
+    const real = fixture(seed), ordinary = fixture(seed);
+    fill(real); fill(ordinary);
+    real.engine.demoOpeningPlayerId = real.room.players.find(player => player.seat === 7).id;
+    real.act('draw'); ordinary.act('draw');
+    assert.deepEqual(real.room.players.map(player => player.number), ordinary.room.players.map(player => player.number), 'real room draws ignore any tutorial marker');
+    assert.deepEqual(Object.values(real.room.current.picks), Object.values(ordinary.room.current.picks));
+  }
+  assert.ok(assignments.size > 1, 'the other seven numbers retain random order across draws');
+});
+
+test('only isolated demo engines fix all eight first-round examples while numbers and later rounds remain random', () => {
+  const expected = [4, 9, 20, 6, 13, 14, 17, 15];
+  assert.deepEqual(expected.map(roleId => ROLE_NAMES[roleId]), ['小鹿', '兔子', '熊猫', '黄鼠狼', '蝮蛇', '猴子', '白狼', '穿山甲']);
+  const assignments = [];
+  for (const seed of [1, 29, 97]) {
+    const g = fixture(seed, 3, DemoTournamentEngine);
+    fill(g);
+    for (let draw = 0; draw < 2; draw++) {
+      g.act('draw');
+      assert.deepEqual([...g.room.players].sort((a, b) => a.number - b.number).map(player => g.room.current.picks[player.id]), expected);
+      assignments.push(g.room.players.map(player => player.number).join(','));
+    }
+  }
+  assert.ok(new Set(assignments).size > 1, 'the final role examples do not fix the seat-to-number draw');
+  const real = fixture();
+  fill(real);
+  real.act('draw');
+  assert.notDeepEqual([...real.room.players].sort((a, b) => a.number - b.number).map(player => real.room.current.picks[player.id]), expected,
+    'the normal tournament engine keeps its ordinary random first draw');
+  const later = [];
+  for (const seed of [1, 97]) {
+    const g = fixture(seed, 3, DemoTournamentEngine);
+    play(g);
+    assert.deepEqual(Object.values(g.room.rounds[0].picks).sort((a, b) => a - b), [...expected].sort((a, b) => a - b));
+    const second = Object.values(g.room.rounds[1].picks).sort((a, b) => a - b);
+    assert.notDeepEqual(second, [...expected].sort((a, b) => a - b));
+    later.push(second);
+  }
+  assert.notDeepEqual(later[0], later[1], 'later draft choices still vary with the random demonstration');
+});
+
+test('all autonomous changes preserve phase confirmations and pending judge reviews', () => {
+  const g = fixture();
+  fill(g);
+  g.act('draw');
+  drain(g);
+  assert.equal(g.room.phase, 'draw');
+  g.act('advance');
+  drain(g);
+  assert.equal(g.room.phase, 'pregame');
+  assert.ok(g.room.current.skills.length);
+  assert.ok(g.room.current.skills.some(request => request.status === 'pending'));
+  const revision = g.room.revision;
+  for (let count = 0; count < 5; count++) assert.equal(g.controller.step(g.id, g.judge.token).changed, false);
+  assert.equal(g.room.revision, revision);
+});
+
+test('three real rounds demonstrate the full animal roster, skills, combat and score settlement', () => {
+  const g = fixture();
+  play(g);
+  assert.equal(g.room.phase, 'finished');
+  assert.equal(g.room.rounds.length, 3);
+  const animals = new Set(g.room.rounds.flatMap(round => [...Object.values(round.picks), round.god.borrowedRoleId]));
+  assert.equal(animals.size, ANIMAL_ROLE_COUNT);
+  const effects = new Set(g.room.rounds.flatMap(round => round.skills.filter(request => request.status === 'approved' && request.kind !== 'copy').map(request => roleForSkill({ ...g.room, current: round }, request))));
+  assert.deepEqual([...effects].sort((a, b) => a - b), Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => role !== 7));
+  assert.ok(g.room.rounds.some(round => round.battleReports.length));
+  assert.ok(g.room.rounds.some(round => round.damageReports.length));
+  assert.ok(g.room.rounds.some(round => round.combatReports.length));
+  assert.ok(g.room.rounds.some(round => round.skills.some(request => request.roleId === 7 && request.kind === 'copy')));
+  for (const round of g.room.rounds) {
+    assert.equal(new Set(round.rankings).size, 8);
+    assert.ok(round.results.every(result => Number.isFinite(result.finalScore)));
+    assert.ok(round.skills.filter(request => request.status === 'approved' && request.collaboration).every(request => request.collaboration.completedAt));
+  }
+  const before = g.engine.serialize();
+  assert.equal(g.controller.step(g.id, g.judge.token).changed, false);
+  assert.deepEqual(g.engine.serialize(), before);
+});
+
+test('only later player and judge tutorials exclude whole-table skills from random choices', () => {
+  for (const mode of [null, 'player', 'judge', 'auto', 'test']) {
+    for (const roundNumber of [1, 2, 3, 4]) {
+      const g = fixture();
+      g.controller.mode = mode;
+      const room = { ...g.room, roundNumber };
+      const restricted = ['player', 'judge'].includes(mode) && [2, 3].includes(roundNumber);
+      assert.equal([8, 9].includes(g.controller.chooseRole(room, [8, 9])), !restricted, `${mode}, round ${roundNumber}`);
+      if (restricted) {
+        assert.equal(g.controller.chooseRole(room, [8, 9]), null, 'an empty eligible pool never falls back to the excluded roles');
+        assert.equal(g.controller.chooseRole(room, [8, 9, 10]), 10);
+        g.controller.preferUnseen = false;
+        assert.equal(g.controller.chooseRole(room, [8, 9, 10]), 10, 'the policy also applies without the unseen-role preference');
+      }
+    }
+  }
+});
+
+test('the first-card draft example skips excluded random roles but can still ban them', () => {
+  const g = fixture();
+  fill(g);
+  const playerId = g.room.players[0].id;
+  const room = { ...g.room, roundNumber: 2, phase: 'ban', current: { ...g.room.current,
+    picks: {}, bans: { [playerId]: Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => ![8, 9, 10].includes(role)) },
+    draftTurnId: playerId, banOrder: [playerId] } };
+  g.controller.mode = 'player';
+  const plan = g.controller.draftPlan(room, g.judge.token, { firstChoice: true });
+  assert.equal(plan.payload.roleId, 10);
+  assert.equal(plan.payload.confirmed, true);
+  assert.equal(plan.payload.roles.length, 1);
+  assert.ok([8, 9].includes(plan.payload.roles[0]), 'excluded random animals remain legal ban targets');
+  assert.equal(g.controller.draftPlan({ ...room, current: { ...room.current,
+    bans: { [playerId]: [...room.current.bans[playerId], 10] } } }, g.judge.token, { firstChoice: true }), null);
+});
+
+test('random demonstrations complete across different copy, reflection and God combinations', () => {
+  for (const seed of [1, 2, 3, 4, 8, 16, 42, 97, 1007]) {
+    const g = fixture(seed);
+    play(g);
+    assert.equal(g.room.phase, 'finished', `seed ${seed}`);
+    assert.equal(g.room.rounds.length, 3, `seed ${seed}`);
+  }
+});
+
+test('room authorization is enforced and a driver never controls human seats', () => {
+  const g = fixture();
+  const otherJudge = g.engine.createSession({ name: '其他裁判', role: 'judge' });
+  assert.throws(() => g.controller.fillSeat(g.id, otherJudge.token), error => error.status === 403);
+  assert.throws(() => g.controller.step(g.id, otherJudge.token), error => error.status === 403);
+  const human = g.engine.createSession({ name: '真实游客', role: 'player' });
+  g.engine.action(g.id, human.token, { type: 'join', seat: 1, revision: g.room.revision });
+  for (let count = 0; count < 7; count++) g.controller.fillSeat(g.id, g.judge.token);
+  assert.equal(g.controller.botToken(g.room, g.room.players.find(player => player.name === '真实游客').id), null);
+  assert.equal(g.room.players.filter(player => g.controller.botToken(g.room, player.id)).length, 7);
+});

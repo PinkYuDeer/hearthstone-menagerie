@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/navigation.css">
   <link rel="stylesheet" href="css/discussions.css">
   <script src="js/roles.js" defer></script>
+  <script src="js/battletag.js" defer></script>
   <script src="js/discussions.js" defer></script>
 </head>
 <body class="discussion-body">
@@ -20,9 +21,9 @@
     <a href="/" class="discussion-brand arena-brand"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 动物议事厅</small></span></a>
     <nav aria-label="主要导航">
       <a href="/">角色图鉴</a>
-      <a href="/arena">赛事房间</a>
+      <a href="/arena">对战大厅</a>
       <a href="/discussions" aria-current="page">动物议事厅</a>
-      <span class="nav-identity"><button class="identity-link" id="identity-button" type="button">选择身份</button><span id="session-identity-label" class="nav-identity-label">尚未选择身份</span></span>
+      <span class="nav-identity"><button id="session-identity-label" class="nav-identity-label" type="button" title="点击选择身份" aria-label="尚未选择身份，点击选择身份">尚未选择身份</button></span>
     </nav>
   </header>
   <main id="discussion-app" tabindex="-1" aria-busy="true">

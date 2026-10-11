@@ -21,6 +21,7 @@ function setup({ judge = true, seated = true } = {}) {
   let beforeRead = null, beforeWrite = null;
   const scope = { room: engine.getRoom(roomId), busy: false, eliminationRecording: null, needsOwnershipRecovery: false, arenaPinnedFlips: new Set(), arenaHoveredFlips: new Set() };
   Object.assign(scope, {
+    demoClient: { active: false },
     isJudge: () => judge,
     myPlayer: () => !judge && seated ? scope.room.players[0] : undefined,
     playerById: id => scope.room?.players.find(player => player.id === id),
@@ -55,8 +56,23 @@ function setup({ judge = true, seated = true } = {}) {
 
 test('quick elimination fills 8 down to 2, atomically assigns the last survivor first, and cannot duplicate an existing result', async () => {
   const h = setup();
-  for (const player of h.players.slice(0, 7)) await h.record(player.id);
+  h.engine.getPrivateRoom(h.roomId).current.picks[h.players[7].id] = 8;
+  for (const player of h.players.slice(0, 6)) await h.record(player.id);
+  const winnerCard = () => [...h.scope.lineupMarkup().matchAll(/<article\b[\s\S]*?<\/article>/g)][7][0];
+  const front = markup => markup.match(/<div class="arena-card-face arena-card-front">([\s\S]*?)<div id="ability-/)[1];
+  const back = markup => markup.match(/<div id="ability-[\s\S]*?<\/div><\/div>/)[0];
+  const before = winnerCard();
+  assert.match(front(before), /lineup-animal-name">动物8/);
+  assert.doesNotMatch(front(before), /lineup-placement/);
+  await h.record(h.players[6].id);
   assert.equal(h.engine.getRoom(h.roomId).current.rankings[0], h.players[7].id, 'the last survivor is automatically first');
+  const winner = winnerCard();
+  assert.match(front(winner), /lineup-placement-number" aria-label="第 1 名">01<\/strong>/);
+  assert.match(front(winner), /lineup-placement-state">本局胜者/);
+  assert.doesNotMatch(front(winner), /已出局|lineup-animal-effect/);
+  assert.match(winner, /is-lineup-winner.*is-lineup-alive/);
+  assert.doesNotMatch(winner, /is-lineup-eliminated/);
+  assert.equal(back(winner), back(before), 'the auto winner retains the same skill back');
   const writesBefore = h.writes.length;
   await h.record(h.players[0].id);
   assert.equal(h.writes.length, writesBefore);
@@ -85,6 +101,9 @@ test('undoing through the correction dialog reopens the auto winner and shifts l
   assert.equal(h.writes.at(-1).type,'undo_elimination');assert.equal(h.scope.room.current.rankings[0],null);
   assert.equal(h.scope.room.current.rankings[1],null);assert.equal(h.scope.room.current.rankings[7],h.players[1].id);
   assert.equal(h.scope.room.current.rankings.includes(h.players[0].id),false);
+  const formerWinner = [...h.scope.lineupMarkup().matchAll(/<article\b[\s\S]*?<\/article>/g)][7][0];
+  assert.doesNotMatch(formerWinner, /lineup-placement|is-lineup-winner/);
+  assert.match(formerWinner, /lineup-animal-name/);
 });
 test('a correction refreshes the order and never overwrites a concurrent change',async()=>{
   const h=setup();for(const player of h.players.slice(0,3))await h.record(player.id);
@@ -110,16 +129,19 @@ test('correction cannot cross a room, round or game phase, or bypass the active-
   const visitor=setup({judge:false,seated:false});visitor.scope.openEliminationDialog(visitor.players[0].id);
   await visitor.scope.reviseElimination(editForm(visitor,visitor.players[0].id,8));assert.equal(visitor.reads.length,0);assert.equal(visitor.dialog.opened,0);
 });
-test('the playing progress counts eliminations separately from the survivor, and requests judge confirmation only when complete',()=>{
+test('the playing progress counts all eight placements including the survivor and offers judge confirmation only when complete',()=>{
   const h=setup();const start=uiSource.indexOf('function eliminationProgressMarkup('),end=uiSource.indexOf('function matchPhaseMarkup(',start);
   const progress=uiSource.slice(uiSource.indexOf('function stageProgressMarkup('),uiSource.indexOf('function draftProgressMarkup('));
   h.scope.postgameBlockers=()=>[];
   runInContext(progress+uiSource.slice(start,end),createContext(h.scope));
   assert.match(h.scope.eliminationProgressMarkup(),/aria-valuenow="0"/);
+  assert.match(h.scope.eliminationProgressMarkup(),/aria-valuemax="8"/);
+  assert.doesNotMatch(h.scope.eliminationProgressMarkup(),/data-action="finish_game"/);
   for(const [index,player] of h.players.slice(0,7).entries())h.scope.room.current.rankings[7-index]=player.id;
   assert.doesNotMatch(h.scope.eliminationProgressMarkup(),/等待裁判确认/);
   h.scope.room.current.rankings[0]=h.players[7].id;
-  assert.match(h.scope.eliminationProgressMarkup(),/aria-valuenow="7"/);assert.match(h.scope.eliminationProgressMarkup(),/等待裁判确认/);
+  assert.match(h.scope.eliminationProgressMarkup(),/aria-valuenow="8"/);assert.match(h.scope.eliminationProgressMarkup(),/等待裁判确认/);
+  assert.match(h.scope.eliminationProgressMarkup(),/stage-progress-actions.*data-action="finish_game"[^>]*>确认完赛/);
 });
 
 test('quick elimination preserves manually filled positions and uses the highest remaining empty place', async () => {
@@ -208,6 +230,34 @@ test('playing cards preserve binding badges and keep the winner colored and rais
   assert.doesNotMatch(h.scope.lineupMarkup(), /is-live-lineup|record-elimination|lineup-elimination-help/);
 });
 
+test('eliminated fronts show placement while the skill back and other stages retain their animal content', () => {
+  const h = setup();
+  const player = h.players[1];
+  h.scope.room.current.picks = Object.fromEntries(h.players.map((entry, index) => [entry.id, index + 1]));
+  const card = () => [...h.scope.lineupMarkup().matchAll(/<article\b[\s\S]*?<\/article>/g)][1][0];
+  const front = markup => markup.match(/<div class="arena-card-face arena-card-front">([\s\S]*?)<div id="ability-/)[1];
+  const back = markup => markup.match(/<div id="ability-[\s\S]*?<\/div><\/div>/)[0];
+  const before = card();
+  h.scope.room.current.rankings[7] = player.id;
+  const eliminated = card();
+  assert.match(front(eliminated), /lineup-placement-number" aria-label="第 8 名">08<\/strong>/);
+  assert.match(front(eliminated), /lineup-placement-state">已出局/);
+  assert.match(front(eliminated), /lineup-placement-animal">动物2/);
+  assert.doesNotMatch(front(eliminated), /lineup-animal-effect|lineup-animal-skill/);
+  assert.equal(back(eliminated), back(before), 'registering elimination must not alter the skill back');
+  for (const phase of ['pregame', 'postgame']) {
+    h.scope.room.phase = phase;
+    h.scope.postgamePreparationState = () => ({ participants: [] });
+    h.scope.postgameCueClass = () => '';
+    assert.doesNotMatch(front(card()), /lineup-placement/);
+    assert.match(front(card()), /lineup-animal-name/);
+  }
+  h.scope.room.phase = 'playing';
+  h.scope.room.current.rankings[7] = null;
+  assert.match(front(card()), /lineup-animal-name/);
+  assert.doesNotMatch(front(card()), /lineup-placement/);
+});
+
 test('elimination buttons rendered during a room refresh unlock when the pending action completes',()=>{
   const h=setup(),controls=[];
   h.scope.document.querySelectorAll=()=>controls;
@@ -263,6 +313,7 @@ function installFlipHarness(h) {
     renderedScene: `${h.scope.room.id}:${h.scope.room.roundNumber}:${h.scope.room.phase}`,
     auditRoundNumber: null, eliminationPointer: null,
     syncCollaborationAlert: () => {}, syncDrawPresentation: () => {}, scrollLineupSkill: () => {},
+    demoGuide: null,
     renderContents: () => {
       for (const entry of cards) entry.stage.isConnected = false;
       cards = [...h.scope.lineupMarkup().matchAll(/<article\b[\s\S]*?<\/article>/g)].map(match => makeCard(match[0], match[0].match(/data-arena-flip="([^"]+)"/)[1]));
@@ -274,7 +325,7 @@ function installFlipHarness(h) {
   runInContext(uiSource.slice(uiSource.indexOf('function render(){'), uiSource.indexOf('function readCookie(')), context);
   const buttonStart = uiSource.indexOf("document.addEventListener('click',async event=>{const button=");
   runInContext(uiSource.slice(buttonStart, uiSource.indexOf('  if(button.dataset.room)', buttonStart)) + '\n});', context);
-  runInContext(uiSource.slice(uiSource.indexOf("document.addEventListener('pointerdown',event=>{"), uiSource.indexOf("identityButton.addEventListener('click',chooseIdentity)")), context);
+  runInContext(uiSource.slice(uiSource.indexOf("let battleTagCopyPointer="), uiSource.indexOf("identityButton.addEventListener('click',chooseIdentity)")), context);
   const accept = h.scope.acceptRoom;
   h.scope.acceptRoom = next => { accept(next); h.scope.render(); };
   h.scope.render();

@@ -26,7 +26,7 @@
   const clamp = (v, mn = 0, mx = 1) => Math.max(mn, Math.min(mx, v));
   const lerp = (a,b,t) => a + (b-a)*t;
   const easeInOut = t => t < .5 ? 2*t*t : -1+(4-2*t)*t;
-  const roles = window.ZOO_ROLES || [];
+  const roles = [...(window.ZOO_ROLES || [])].sort((a, b) => a.id - b.id);
   const photos = new Map((window.ZOO_PHOTOS || []).map(photo => [photo.id, photo]));
   const creditList = document.getElementById('photo-credit-list');
   if (creditList) roles.forEach(role => {

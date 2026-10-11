@@ -206,5 +206,14 @@ window.ZOO_PHOTOS=[
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "position": "50% 40%"
+  },
+  {
+    "id": 24,
+    "src": "assets/animal-photos/24.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Rooster_portrait,_France.jpg",
+    "author": "Clément Bardot",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "position": "50% 42%"
   }
 ];

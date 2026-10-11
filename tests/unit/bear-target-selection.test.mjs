@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
-import { bearImmunityWindows, skillTargetImmunePlayerIds, calcSettlement, skillNotices, runtimeSkillEffect, activatePassiveSkills } from '../../lib/skills.mjs';
+import { bearImmunityWindows, skillTargetImmunePlayerIds, calcSettlement, skillNotices, runtimeSkillEffect, activatePassiveSkills, pendingViperTargets } from '../../lib/skills.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
 function fixture(roleId = 19) {
@@ -100,13 +100,22 @@ test('revise_skill and final approval cannot change a previously valid choice in
   }
 });
 
-test('viper target confirmation rejects an immune target but preserves historical approved target reads', () => {
+test('viper rank-holder records may name an immune player and score that hit as immune', () => {
   const g = fixture(13), request = g.request(g.actors[0], { gameRound: 12, targetRank: 2 });
   g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  activatePassiveSkills(g.room, { enteringGame: true });
   g.room.phase = 'playing';
-  g.reject(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: g.ids[1] } });
-  g.action(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: g.ids[3] } });
-  g.room.current.picks[g.ids[3]] = 11;
+  // 名次对应的是真实选手，巨型免疫只让这一击不产生分数变化，不能拦下补录。
+  g.action(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: g.ids[1] } });
+  const recorded = g.room.current.skills.find(skill => skill.id === request.id);
+  assert.equal(recorded.payload.targetId, g.ids[1]);
+  assert.equal(recorded.executionStatus, 'confirmed');
+  assert.deepEqual(pendingViperTargets(g.room), []);
+  g.room.current.rankings = [...g.ids];
+  const hit = calcSettlement(g.room).results.find(result => result.playerId === g.ids[1]).trace.find(entry => entry.roleId === 13);
+  assert.equal(hit.immune, true);
+  assert.equal(hit.delta, 0);
+  assert.equal(hit.attemptedDelta, -2);
   assert.doesNotThrow(() => skillNotices(g.room));
 });
 
@@ -114,7 +123,7 @@ test('God bear target eligibility respects first-game round nine and later-game 
   const g = fixture(8); g.room.current.picks[g.ids[1]] = 2;
   g.room.current.god = { borrowedRoleId: 11, boundPlayerId: g.ids[3], effectStartRound: 9 };
   assert.deepEqual(bearImmunityWindows(g.room), [{ playerId: g.ids[3], fromRound: 9, actorType: 'god', ownerId: g.room.god.id }]);
-  for (const [roleId, payload, blocked] of [[5, {}, false], [15, {}, false], [10, { effectiveRound: 8 }, false], [10, { effectiveRound: 9 }, true], [16, {}, false], [8, { effectiveRound: 8 }, false], [8, { effectiveRound: 9 }, false], [13, { gameRound: 8 }, false], [13, { gameRound: 9 }, true], [6, {}, true], [19, {}, true]]) {
+  for (const [roleId, payload, blocked] of [[5, {}, false], [15, {}, false], [10, { effectiveRound: 8 }, false], [10, { effectiveRound: 9 }, true], [16, {}, false], [8, { effectiveRound: 8 }, false], [8, { effectiveRound: 9 }, false], [13, { gameRound: 8 }, false], [13, { gameRound: 9 }, false], [6, {}, true], [19, {}, true]]) {
     assert.equal(skillTargetImmunePlayerIds(g.room, roleId, payload).includes(g.ids[3]), blocked, `role ${roleId} ${JSON.stringify(payload)}`);
   }
   g.room.phase = 'playing';

@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { createServer } from '../../server.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 
 // Legacy pending declarations remain manually reviewable after the new score-only auto-confirmation rule.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
@@ -26,7 +27,7 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge');
   action(judge, 'begin_ban');
-  const all = Array.from({ length: 23 }, (_, index) => index + 1);
+  const all = Array.from({ length: 24 }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, player] of room.players.entries()) action(actors[index], 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role));
@@ -226,7 +227,7 @@ test('God target notices expose the execution instruction without the borrowed a
   assert.equal(g.view(actor).current.skills.find(item => item.id === id).visibility, 'status');
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   const targetView = g.view(actor).current.skills.find(item => item.id === id);
-  assert.equal(targetView.visibility, 'collaboration'); assert.equal(targetView.roleId, 24); assert.equal(targetView.playerId, undefined);
+  assert.equal(targetView.visibility, 'collaboration'); assert.equal(targetView.roleId, 25); assert.equal(targetView.playerId, undefined);
   assert.equal(targetView.payload, undefined); assert.equal(targetView.targetIds, undefined); assert.equal(targetView.summary, undefined);
   assert.match(targetView.collaboration.prompt, /6 个随从/); assert.deepEqual(targetView.collaboration.playerIds, [target.id]);
   assert.match(targetView.collaboration.prompt, /第 9 回合/);
@@ -235,7 +236,7 @@ test('God target notices expose the execution instruction without the borrowed a
   assert.doesNotMatch(targetView.collaboration.prompt, /待裁判告知的共生者/);
   for (const other of g.actors.filter(item => item !== actor)) {
     const view = g.view(other).current.skills.find(item => item.id === id);
-    assert.equal(view.visibility, 'status'); assert.equal(view.roleId, 24); assert.equal(view.collaboration, undefined); assert.equal(view.acknowledgedAt, undefined);
+    assert.equal(view.visibility, 'status'); assert.equal(view.roleId, 25); assert.equal(view.collaboration, undefined); assert.equal(view.acknowledgedAt, undefined);
   }
   g.action(actor, 'acknowledge_skill_collaboration', { requestId: id });
   assert.ok(g.skill(id).collaboration.completedAt);
@@ -273,6 +274,8 @@ async function httpHarness(t, executionWorkflowVersion = 1) {
   await start();
   t.after(async () => { await stop(); await rm(directory, { recursive: true, force: true }); });
   const g = fixture(server.tournamentEngine);
+  prepareHttpBattleTags(server.tournamentEngine, [g.judge, g.helper, g.outsider, ...g.actors]);
+  Object.assign(g.room, server.tournamentEngine.getRoom(g.room.id));
   let revision = g.room.revision;
   async function api(path, actor, body, status = 200) {
     const response = await fetch(`${base}${path}`, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${actor.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -490,4 +493,10 @@ test('rabbit global upgrade requirement accepts per-player inability screenshots
   const verified = (await h.read(g.judge)).current.skills.find(item => item.id === id);
   assert.deepEqual(verified.collaboration.verifiedCannotUpgradePlayerIds, [target.id]);
   assert.equal(verified.collaboration.completedPlayerIds.includes(target.id), true);
+  const applicant = g.role(9), ownProof = await h.upload(owner, id);
+  await h.action(owner, 'reply_skill', { requestId: id, note: '发动者本人也无法升本。', attachments: [ownProof.id] });
+  await h.action(g.judge, 'complete_skill_collaboration', { requestId: id, playerId: applicant.id, cannotUpgrade: true });
+  const ownVerified = (await h.read(g.judge)).current.skills.find(item => item.id === id);
+  assert.deepEqual(ownVerified.collaboration.verifiedCannotUpgradePlayerIds, [target.id, applicant.id]);
+  assert.equal(ownVerified.collaboration.completedPlayerIds.includes(applicant.id), true, 'automatic applicant receipt still permits its screenshot exception to be reviewed');
 });

@@ -8,12 +8,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
 function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: !legacy });
   const judge = engine.createSession({ name: '自动结算裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `自动选手${index + 1}`, role: 'player' }));
+  if (engineOverride) prepareHttpBattleTags(engine, [judge, ...actors]);
   let room = engine.createRoom(judge.token, { title: '自动结算确认', plannedRounds: 1 });
   const rawAction = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, { type, ...payload, revision: room.revision }));
   const entryGame = { judge, actors, action: rawAction, get room() { return room; } };
@@ -30,7 +32,7 @@ function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(judge, 'begin_ban');
-  const all = Array.from({ length: 23 }, (_, index) => index + 1);
+  const all = Array.from({ length: 24 }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role));
@@ -124,6 +126,29 @@ test('auto-confirmed viper numbers still require judge target registration befor
   g.action(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: g.ids[2] } });
   g.action(g.judge, 'finish_game'); g.action(g.judge, 'prepare_settlement');
   assert.ok(g.room.current.skillTrace.some(entry => entry.requestId === request.id));
+});
+
+test('viper target registration accepts the giant immune rank holder and scores that hit as immune', () => {
+  // 复现 10 月 8 日晚间场：八人局里 vma 是熊（巨型），毒液声明的名次正好轮到它。
+  const g = game([13, 10, 17, 9, 8, 11, 20, 15]);
+  const request = g.request(0, { gameRound: 10, targetRank: 3 });
+  assert.equal(request.executionStatus, 'awaiting_target');
+  g.action(g.judge, 'start_game');
+  const bear = g.ids[5];
+  assert.equal(Number(g.room.current.picks[bear]), 11);
+  for (const [index, id] of g.ids.entries()) g.action(g.judge, 'rank', { rank: index + 1, playerId: id });
+  g.reject(g.judge, 'finish_game', {}, 409);
+  g.action(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: bear } });
+  const recorded = g.room.current.skills.find(item => item.id === request.id);
+  assert.equal(recorded.payload.targetId, bear);
+  assert.equal(recorded.executionStatus, 'confirmed');
+  // 免疫不拦补录，只把这一击的 −2 归零。
+  g.action(g.judge, 'finish_game'); g.action(g.judge, 'prepare_settlement');
+  const trace = g.room.current.skillTrace.find(entry => entry.requestId === request.id);
+  assert.equal(trace.playerId, bear);
+  assert.equal(trace.immune, true);
+  assert.equal(trace.delta, 0);
+  assert.equal(trace.attemptedDelta, -2);
 });
 
 for (const copiedRole of [3, 4, 6, 12, 13, 14, 19, 11, 20, 21, 10, 17, 18]) test(`parrot copying ${copiedRole} uses the server classified confirmation requirement`, () => {

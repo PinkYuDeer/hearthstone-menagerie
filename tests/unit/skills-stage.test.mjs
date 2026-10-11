@@ -19,17 +19,17 @@ function approve(state, playerId, payload) {
   return request;
 }
 
-test('all twenty-three roles distinguish declaration time from later scoring time', () => {
+test('all twenty-four roles distinguish declaration time from later scoring time', () => {
   const state = room();
   const expected = {
-    pre: [3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+    pre: [3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24],
     during: [1, 2, 8, 9, 10],
     post: [6],
   };
   for (const [stage, roles] of Object.entries(expected)) {
     for (const roleId of roles) assert.equal(skillStageFor(state, { roleId }), stage, `role ${roleId}`);
   }
-  assert.equal(Object.keys(ROLE_SKILL_STAGES).length, 23);
+  assert.equal(Object.keys(ROLE_SKILL_STAGES).length, 24);
   assert.deepEqual(skillStagesFor(state, { roleId: 2 }), ['during', 'post']);
   assert.deepEqual(skillStagesFor(state, { roleId: 3 }), ['pre'], 'mouse declares its target before play, even though the swap scores afterward');
   assert.deepEqual(skillStagesFor(state, { roleId: 4 }), ['pre'], 'deer declares its binding before play');
@@ -39,7 +39,7 @@ test('all twenty-three roles distinguish declaration time from later scoring tim
 test('every role accepts only its declared v2 stages, including late elephant reporting', () => {
   const phases = { pre: 'pregame', during: 'playing', post: 'postgame' };
   const state = room();
-  for (let roleId = 1; roleId <= 23; roleId++) {
+  for (let roleId = 1; roleId <= 24; roleId++) {
     for (const [stage, phase] of Object.entries(phases)) {
       state.phase = phase;
       if (ROLE_SKILL_STAGES[roleId].includes(stage)) assert.doesNotThrow(() => assertSkillPhase(state, { roleId }));

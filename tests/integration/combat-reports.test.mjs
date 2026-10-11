@@ -8,6 +8,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { calcSettlement, eliminationRoundFor } from '../../lib/skills.mjs';
 import { roomViewer, projectRoom } from '../../lib/visibility.mjs';
 import { createServer } from '../../server.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
 function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }), { roles = [17, 18, 7, 10, 15, 8, 9, 14], borrowedRole, start = true } = {}) {
@@ -20,7 +21,7 @@ function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWo
   const reject = (actor, type, payload, status) => { const before = engine.serialize(); assert.throws(() => action(actor, type, payload), error => error.status === status); assert.deepEqual(engine.serialize(), before); };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge'); action(judge, 'begin_ban');
-  const all = Array.from({ length: 23 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
+  const all = Array.from({ length: 24 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))], stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) { const next = available.indexOf(desired[index]); stream.push(next); [available[index], available[next]] = [available[next], available[index]]; }
@@ -194,7 +195,10 @@ test('HTTP/SSE player submissions, judge assistance, privacy and pending audit p
   async function stop() { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
   await start();
   t.after(async () => { controller.abort(); await stop(); await rm(directory, { recursive: true, force: true }); });
-  const g = game(server.tournamentEngine); let revision = g.room.revision;
+  const g = game(server.tournamentEngine);
+  prepareHttpBattleTags(server.tournamentEngine, [g.judge, g.helper, g.outsider, ...g.actors]);
+  Object.assign(g.room, server.tournamentEngine.getRoom(g.room.id));
+  let revision = g.room.revision;
   async function action(actor, type, payload, expectedStatus = 200) {
     const response = await fetch(`${base}/api/rooms/${g.room.id}/actions`, { method: 'POST', headers: { Authorization: `Bearer ${actor.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, revision, ...payload }) });
     const value = await response.json(); assert.equal(response.status, expectedStatus, JSON.stringify(value)); if (value.room) revision = value.room.revision; return value.room;

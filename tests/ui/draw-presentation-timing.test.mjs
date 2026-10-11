@@ -180,12 +180,13 @@ test('rebuilding the page restores current identities without restarting all rol
   assert.ok(f.animations.length>0&&f.animations.length<8,'only subsequent due cards should animate');
 });
 
-test('the real page renderer does not replay the whole panel entrance for each revealed card',()=>{
+test('the real page renderer does not replay the panel entrance when individual cards or the complete draw are revealed',()=>{
   const f=fixture(),panelAnimations=[];
   const renderSource=source.slice(source.indexOf('function render(){'),source.indexOf('function readCookie('));
   f.scope.sessionRestorePending=false;f.scope.session={role:'judge'};f.scope.hallView='active';
   f.scope.renderedScene='';f.scope.arenaPinnedFlips=new Set();f.scope.arenaHoveredFlips=new Set();f.scope.auditRoundNumber=null;
   f.scope.renderContents=f.rebuild;f.scope.syncCollaborationAlert=()=>{};f.scope.restoreArenaFlips=()=>{};
+  f.scope.demoGuide=null;
   f.scope.app.querySelectorAll=selector=>selector==='[data-draw-player]'?f.cards():[{animate(){panelAnimations.push(f.clock());}}];
   runInContext(renderSource,f.scope);
   f.scope.render();assert.equal(panelAnimations.length,1,'entering the draw page still gets its initial transition');
@@ -193,7 +194,11 @@ test('the real page renderer does not replay the whole panel entrance for each r
   const plan=f.scope.drawTimingPlan();f.runUntil(start+plan.players[plan.order[6]].revealAfter);
   assert.equal(f.reveals.length,7);assert.equal(panelAnimations.length,1,'partial reveal renders must leave the panel entrance alone');
   f.runUntil(start+plan.duration);
-  assert.equal(f.reveals.length,8);assert.equal(panelAnimations.length,2,'the final confirmed presentation may transition once');
+  assert.equal(f.reveals.length,8);assert.equal(panelAnimations.length,1,'the last reveal must not flash the complete panel');
+  for(let repeat=0;repeat<5;repeat++)f.scope.render();
+  assert.equal(panelAnimations.length,1,'updates after the draw must leave the revealed panel steady');
+  f.scope.room.phase='pregame';f.scope.render();
+  assert.equal(panelAnimations.length,2,'entering a different match phase still gets its initial transition');
 });
 
 test('the real scheduler reveals every result at its exact planned time across varied rooms',()=>{
@@ -270,5 +275,29 @@ test('a stale timer cannot continue animating after leaving the draw phase or re
     const f=fixture({clock:start+2000});f.scope.syncDrawPresentation();
     f.writes.length=0;f.animations.length=0;change(f);f.runUntil(start+5000);
     assert.equal(f.writes.length,0);assert.equal(f.animations.length,0);assert.equal(f.timers.size,0);
+  }
+});
+
+test('demo rendering waits for the last draw card without treating map indexes as room snapshots',()=>{
+  const guideSync=source.split(/\r?\n/).find(line=>line.includes('demoGuide?.sync(room,'));
+  assert.ok(guideSync);
+  for(const mode of ['player','judge']){
+    const f=fixture(),plan=f.scope.drawTimingPlan();
+    f.scope.room.demo={mode};
+    f.scope.demoClient={previousSession:null};
+    f.scope.rememberedIdentity=()=>null;
+    f.scope.skillStages=()=>[];
+    f.scope.openDemoPlayerSkill=()=>null;
+    f.scope.closeDemoPlayerSkill=()=>{};
+    let remaining;
+    f.scope.demoGuide={sync(room,env){assert.equal(room,f.scope.room);remaining=env.drawRemaining();}};
+    runInContext(guideSync,f.scope);
+    assert.equal(remaining,plan.duration);
+    f.setClock(start+2000);
+    runInContext(guideSync,f.scope);
+    assert.equal(remaining,plan.duration-2000);
+    f.setClock(start+plan.duration);
+    runInContext(guideSync,f.scope);
+    assert.equal(remaining,0);
   }
 });

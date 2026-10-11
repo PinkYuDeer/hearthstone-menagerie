@@ -246,6 +246,7 @@
   html[data-theme="dark"] #role-21, html[data-theme="dark"] [data-animal="21"] { --night-animal-pigment: #645735; }
   html[data-theme="dark"] #role-22, html[data-theme="dark"] [data-animal="22"] { --night-animal-pigment: #23686b; }
   html[data-theme="dark"] #role-23, html[data-theme="dark"] [data-animal="23"] { --night-animal-pigment: #66516f; }
+  html[data-theme="dark"] #role-24, html[data-theme="dark"] [data-animal="24"] { --night-animal-pigment: #7a4043; }
   html[data-theme="dark"] .sky-god-card { --night-animal-pigment: #796236; }
   /* State priority remains higher than animal identity after elimination/BAN. */
   html[data-theme="dark"] body.arena-body .animal-platform:is(.is-lineup-eliminated, .is-draft-banned, .is-postgame-lineup:not(.is-lineup-winner)) {
@@ -333,6 +334,7 @@
   html[data-theme="dark"] .public-skill-record .public-skill-own { color: #dec7ef; background: #5642674d; border-color: #a58bb73d; }
   html[data-theme="dark"] .collaboration-alert { color: #ffc0cc; background: #452738ed; border-color: #df7c985c; }
   html[data-theme="dark"] :is(.collaboration-alert p, .collaboration-sound-state) { color: #e4a6b6; }
+  html[data-theme="dark"] :is(.collaboration-alert, .collaboration-card) .skill-receipt-source { color: #ffe0e8; background: linear-gradient(115deg, #6a334bc9, #49334ec9); box-shadow: inset 3px 0 0 #ed8faa; }
   html[data-theme="dark"] .collaboration-alert .button { color: #ffc0cc; background: #5f3044; border-color: #d7849857; }
   html[data-theme="dark"] .collaboration-alert .button:hover { color: #ffdde4; background: #793d55; }
   html[data-theme="dark"] .collaboration-alert .collaboration-acknowledge { color: #fff3f6; background: #a94365; border-color: #d7869d; }

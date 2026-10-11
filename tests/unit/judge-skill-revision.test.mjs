@@ -121,7 +121,9 @@ test('playing 可更换白狼三个目标，已登记击杀按新目标重新派
   const request = g.request(g.players[0], { targetIds: g.ids.slice(1, 4) });
   g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
   g.room().phase = 'playing';
-  g.room().current.rankings = [...g.ids];
+  // The wolf is eliminated in the round-12 final; its round-10 and round-11
+  // victims finish below it, and the actual final killer is the champion.
+  g.room().current.rankings = [g.ids[5], g.ids[0], g.ids[4], g.ids[1], g.ids[2], g.ids[3], g.ids[6], g.ids[7]];
   g.room().current.combatEvents = [
     { id: 'old-target', killerId: g.ids[0], victimId: g.ids[1], gameRound: 10, lethal: true },
     { id: 'new-target', killerId: g.ids[0], victimId: g.ids[4], gameRound: 11, lethal: true },

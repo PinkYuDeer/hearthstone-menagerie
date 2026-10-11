@@ -4,9 +4,9 @@ import { validateSkillRequest, applySkill, activatePassiveSkills, assertSkillPha
 
 function state(roleId, roundNumber = 1) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
-  const picks = Array.from({ length: 23 }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
+  const picks = Array.from({ length: 24 }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
   const eliminationRounds = Object.fromEntries(players.slice(1).map((player, index) => [player.id, 18 - index]));
-  return { players, god: { id: 'god-room', name: '主裁', roleId: 24 }, workflowVersion: 2, roundNumber, rounds: [], phase: 'pregame', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { god: { borrowedRoleId: roleId, boundPlayerId: 'p4', boundAtGameRound: roundNumber === 1 ? 8 : 1, effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: players.map(p => p.id) }, eliminationRounds, picks: Object.fromEntries(players.map((p, i) => [p.id, picks[i]])), bans: {}, rankings: players.map(p => p.id), skills: [], combatEvents: [], adjustments: {} } };
+  return { players, god: { id: 'god-room', name: '主裁', roleId: 25 }, workflowVersion: 2, roundNumber, rounds: [], phase: 'pregame', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { god: { borrowedRoleId: roleId, boundPlayerId: 'p4', boundAtGameRound: roundNumber === 1 ? 8 : 1, effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: players.map(p => p.id) }, eliminationRounds, picks: Object.fromEntries(players.map((p, i) => [p.id, picks[i]])), bans: {}, rankings: players.map(p => p.id), skills: [], combatEvents: [], adjustments: {} } };
 }
 
 function godRequest(room, payload = {}, kind) {
@@ -33,8 +33,19 @@ const data = {
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 },
 };
 
-for (let roleId = 1; roleId <= 23; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
+for (let roleId = 1; roleId <= 24; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
   const room = state(roleId, [5, 15].includes(roleId) ? 2 : 1);
+  if (roleId === 24) {
+    room.phase = 'playing';
+    activatePassiveSkills(room);
+    const passive = room.current.skills.find(request => request.actorType === 'god');
+    assert.equal(passive.status, 'approved');
+    assert.equal(passive.automatic, true);
+    assert.equal(passive.playerId, 'p4');
+    assert.throws(() => godRequest(room, {}), /自动生效/);
+    assert.equal(scores(room).get('p4').skillScore, -4);
+    return;
+  }
   if ([1, 2, 8, 9, 10].includes(roleId)) room.phase = 'playing';
   if (roleId === 6) room.phase = 'postgame';
   const request = godRequest(room, data[roleId]);

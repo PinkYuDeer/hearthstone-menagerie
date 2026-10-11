@@ -12,6 +12,7 @@ const snapshot=(revision=4,players=[],phase='playing')=>({room:{id:'room-1234567
 function harness(responses,{role='player',rooms=[]}={}){
   const requests=[],events=[],errors=[],pending=[...responses];
   const context=vm.createContext({
+    demoClient:{active:false},
     session:{name:'回房选手',role,token:'new-browser-token'},roomList:rooms,
     room:{id:'previous-room'},seenSkills:new Set(['old-request']),membershipExpanded:true,
     hallView:'active',selectedRoomId:'',encodeURIComponent,

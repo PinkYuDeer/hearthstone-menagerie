@@ -21,7 +21,7 @@ function game(plannedRounds = 1, autoConfirmScoreSkills = true) {
 
 // Choose a deterministic Fisher-Yates stream, then use the real BAN/draw path.
 function pregame(g, roles, borrowedRole) {
-  const all = Array.from({ length: 23 }, (_, index) => index + 1);
+  const all = Array.from({ length: 24 }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   g.action(g.judge, 'begin_ban');
   for (const [index, id] of g.ids.entries()) g.action(g.actors[index], 'ban', { roles: [banned[index]] });
@@ -221,7 +221,7 @@ test('later God bear protects first-round events of that game, and both automati
   settle(g);
   g.action(g.judge, 'confirm_settlement');
   const roles = [20, 6, 10, 4, 21, 19, 14, 17];
-  const banned = Array.from({ length: 23 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 11).slice(0, 8);
+  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 11).slice(0, 8);
   for (const [index, id] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId: id, roles: banned.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   for (const [index, id] of g.ids.entries()) g.action(g.judge, 'pick', { playerId: id, roleId: roles[index] });
@@ -250,7 +250,7 @@ test('later automatic God panda includes eliminations in the first eight rounds 
   settle(g);
   g.action(g.judge, 'confirm_settlement');
   const roles = [17, 6, 10, 4, 21, 19, 14, 16];
-  const banned = Array.from({ length: 23 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 20).slice(0, 8);
+  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 20).slice(0, 8);
   for (const [index, id] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId: id, roles: banned.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   for (const [index, id] of g.ids.entries()) g.action(g.judge, 'pick', { playerId: id, roleId: roles[index] });
@@ -412,9 +412,9 @@ test('HTTP UUID white-wolf three-target declarations and automatic bear survive 
     assert.equal(response.status, status, JSON.stringify(result));
     return result;
   }
-  const judge = await api('/api/session', null, { name: 'API 裁判', role: 'judge' }, 201);
+  const judge = await api('/api/session', null, { name: 'API 裁判#1000', role: 'judge' }, 201);
   const actors = [];
-  for (let index = 0; index < 8; index++) actors.push(await api('/api/session', null, { name: `API 选手${index}`, role: 'player' }, 201));
+  for (let index = 0; index < 8; index++) actors.push(await api('/api/session', null, { name: `API 选手${index}#1000`, role: 'player' }, 201));
   let { room } = await api('/api/rooms', judge, { title: '白狼三目标与自动被动', plannedRounds: 1 }, 201);
   async function action(actor, type, payload = {}, status = 200) {
     const result = await api(`/api/rooms/${room.id}/actions`, actor, { type, revision: room.revision, ...payload }, status);

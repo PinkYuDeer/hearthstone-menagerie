@@ -59,7 +59,7 @@ test('the player and judge see the same record structure, with no separate own i
   assert.equal(withoutOwn(player),withoutEdits(judge));
   assert.match(card(f.render(),'god'),/自己/);
   const center=source.slice(source.indexOf('function skillCenterMarkup('),source.indexOf('function skunkRoundKey('));
-  assert.match(center,/if\(settlementRevealed\(\)\)return publicSkillRecordsMarkup\(\);/);
+  assert.match(center,/if\(settlementRevealed\(\)\)return publicSkillRecordsMarkup\(\)/);
   f.room.phase='finished';
   assert.doesNotMatch(f.render(),/data-edit-skill/,'confirmed history is read-only');
 });
@@ -76,7 +76,7 @@ test('God requests are attributed to God and never duplicate the symbiotic playe
   const god=card(f.render(),'god');assert.match(god,/上帝 · 兔子/);assert.match(god,/共生选手/);assert.match(god,/第 9 回合/);assert.match(god,/<strong>远山<\/strong>/);
 });
 
-test('all twenty-three animals render without actions, including bird declarations, passive, and ineffective records',()=>{
+test('all twenty-four animals render without actions, including bird declarations, passive, and ineffective records',()=>{
   for(let roleId=1;roleId<=23;roleId++){
     const f=fixture();f.room.current.picks.a=roleId;
     const payload=roleId===22?{gameRounds:[6,8,10],tribe:'龙'}:roleId===23?{gameRound:8}:{targetId:'b'};

@@ -35,7 +35,7 @@ async function harness(t, { presenceGraceMs = 100, engineOptions = {} } = {}) {
     assert.equal(response.status, status, `${method} ${path}: ${JSON.stringify(result)}`);
     return result;
   }
-  const session = (name, role = 'player') => api('/api/session', { method: 'POST', body: { name, role }, status: 201 });
+  const session = (name, role = 'player') => api('/api/session', { method: 'POST', body: { name: name.includes('#') ? name : `${name}#1000`, role }, status: 201 });
   const room = async id => (await api(`/api/rooms/${id}`)).room;
   async function action(id, actor, type, payload = {}) {
     const current = await room(id);
@@ -80,7 +80,7 @@ async function fixture(h, { manualSeats = 0 } = {}) {
   const judge = await h.session('在线裁判', 'judge');
   const player = await h.session('在线选手');
   const { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title: '在线状态测试', plannedRounds: 1 }, status: 201 });
-  for (let seat = 1; seat <= manualSeats; seat++) await h.action(room.id, judge, 'set_seat', { seat, name: seat === 1 ? player.name : `手动登记${seat}` });
+  for (let seat = 1; seat <= manualSeats; seat++) await h.action(room.id, judge, 'set_seat', { seat, name: seat === 1 ? player.name : `手动登记${seat}#1000` });
   await h.action(room.id, player, 'join', { seat: 1 });
   return { id: room.id, judge, player, playerId: (await h.room(room.id)).players.find(p => p.name === player.name).id };
 }
@@ -471,7 +471,7 @@ test('a claimed seat without a room stream times out while unconnected pre-regis
   const game = await fixture(h, { manualSeats: 2 });
   const current = await h.waitFor(game.id, room => !room.players.some(p => p.id === game.playerId));
   assert.equal(current.players.length, 1);
-  assert.equal(current.players[0].name, '手动登记2');
+  assert.equal(current.players[0].name, '手动登记2#1000');
   assert.equal(current.players[0].connected, false);
   await delay(h.presenceGraceMs * 2);
   assert.equal((await h.room(game.id)).players.length, 1);
@@ -589,13 +589,13 @@ test('renaming and moving the same player preserve older legitimately claimed ta
   const latestSession = await h.session(game.player.name);
   await h.action(game.id, latestSession, 'join', { seat: 1 });
   const latest = await h.events(game.id, latestSession);
-  await h.action(game.id, latestSession, 'rename', { name: '换名后的同一选手' });
+  await h.action(game.id, latestSession, 'rename', { name: '换名后的同一选手#1000' });
   await h.action(game.id, latestSession, 'move_seat', { seat: 2 });
   latest.close();
   await delay(h.presenceGraceMs * 2);
   const current = await h.room(game.id);
   assert.equal(current.players[0].id, game.playerId);
-  assert.equal(current.players[0].name, '换名后的同一选手');
+  assert.equal(current.players[0].name, '换名后的同一选手#1000');
   assert.equal(current.players[0].seat, 2);
   original.close();
   await h.waitFor(game.id, room => room.players.length === 0);

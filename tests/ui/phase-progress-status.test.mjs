@@ -22,8 +22,8 @@ function preparation(status='waiting'){
     confirmedCount:+(status==='approved'),pendingCount:+(status==='pending'),
     waitingIds:status==='waiting'?['private-player']:[],godMissing:false,ready:['approved','unnecessary'].includes(status)};
 }
-function fixture({judge=true,phase='playing',blockers=[],progress=preparation(),rankings=Array(8).fill(null)}={}){
-  const scope={room:{phase,roundNumber:1,players:[],current:{rankings,
+function fixture({judge=true,phase='playing',blockers=[],progress=preparation(),rankings=Array(8).fill(null),workflowVersion=2}={}){
+  const scope={room:{phase,roundNumber:1,workflowVersion,players:[],current:{rankings,
       skills:[{status:'approved',payload:{targetId:'secret-target'},summary:'保密技能对象'}],
       god:{borrowedRoleId:18,boundPlayerId:'secret-target'}}},
     escapeHTML,isJudge:()=>judge,postgameBlockers:()=>blockers,
@@ -171,20 +171,33 @@ test('settlement reports all recorded places and continues waiting for referee r
 test('elimination distinguishes live registration, missing winner and complete result confirmation',()=>{
   const f=fixture();
   const empty=f.scope.eliminationProgressMarkup();
-  assert.match(empty,/等待出局登记/);assert.match(empty,/aria-valuenow="0"/);safe(empty);
+  assert.match(empty,/等待出局登记/);assert.match(empty,/aria-valuenow="0"/);assert.match(empty,/aria-valuemax="8"/);safe(empty);
   f.room.current.rankings=[null,...Array.from({length:7},(_,i)=>`p${i+2}`)];
   const winner=f.scope.eliminationProgressMarkup();
   assert.match(winner,/等待登记胜者/);assert.match(winner,/aria-valuenow="7"/);
+  assert.doesNotMatch(winner,/data-action="finish_game"/);
   f.room.current.rankings[0]='p1';
   const complete=f.scope.eliminationProgressMarkup();
-  assert.match(complete,/等待裁判确认完赛/);safe(complete);
+  assert.match(complete,/等待裁判确认完赛/);assert.match(complete,/aria-valuenow="8"/);
+  assert.match(complete,/stage-progress-actions.*data-action="finish_game"[^>]*>确认完赛/);
+  assert.doesNotMatch(complete,/disabled/);safe(complete);
 });
 
 test('completed elimination remains honest about pending referee work and player privacy',()=>{
   const rankings=Array.from({length:8},(_,i)=>`p${i+1}`);
   const judge=fixture({rankings,blockers:['1 项毒液目标尚未确认']}).scope.eliminationProgressMarkup();
   assert.match(judge,/1 项毒液目标尚未确认/);assert.doesNotMatch(judge,/全部完成/);safe(judge);
+  assert.match(judge,/data-action="finish_game"[^>]*disabled/);
   const f=fixture({judge:false,rankings});f.scope.postgameBlockers=()=>{throw Error('private');};
   const player=f.scope.eliminationProgressMarkup();
   assert.match(player,/裁判核对登记与协作/);safe(player);
+  assert.doesNotMatch(player,/stage-progress-actions|data-action="finish_game"/);
+});
+
+test('legacy games retain their settlement action while showing all eight registered places',()=>{
+  const rankings=Array.from({length:8},(_,i)=>`p${i+1}`);
+  const html=fixture({workflowVersion:1,rankings}).scope.eliminationProgressMarkup();
+  assert.match(html,/aria-valuenow="8"/);assert.match(html,/aria-valuemax="8"/);
+  assert.match(html,/data-action="prepare_settlement"[^>]*>确认完赛/);
+  assert.doesNotMatch(html,/data-action="finish_game"/);
 });

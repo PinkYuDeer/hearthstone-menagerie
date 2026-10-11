@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { DiscussionStore } from '../../lib/discussions.mjs';
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 
 const alice = { token: 'token-alice', name: '爱丽丝', role: 'player' };
 const bob = { token: 'token-bob', name: '鲍勃', role: 'judge' };
@@ -108,7 +109,7 @@ test('validates topic kind, animal relation, required fields, and text lengths',
   throws(() => s.create(alice, topicPayload({ kind: 'new', animalId: 1 })), 400);
   throws(() => s.create(alice, topicPayload({ kind: 'new', animalName: '' })), 400);
   throws(() => s.create(alice, topicPayload({ kind: 'change' })), 400);
-  throws(() => s.create(alice, topicPayload({ kind: 'change', animalId: 24 })), 400);
+  throws(() => s.create(alice, topicPayload({ kind: 'change', animalId: ANIMAL_ROLE_COUNT + 1 })), 400);
   throws(() => s.create(alice, topicPayload({ title: 'x'.repeat(81) })), 400);
   throws(() => s.create(alice, topicPayload({ animalName: 'x'.repeat(161) })), 400);
   assert.equal(s.create(alice, topicPayload({ animalName: 'x'.repeat(160) })).animalName.length, 160);

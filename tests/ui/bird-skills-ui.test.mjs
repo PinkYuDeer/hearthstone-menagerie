@@ -11,8 +11,8 @@ function definition(name){
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
-  'peacockTribes','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
-  'skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
+  'peacockTribes','demoRabbitRoundBounds','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'roosterCombatFormMarkup','roosterBattleFormMarkup','syncRoosterBattleForm','roosterBattleDetailsMarkup','skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
   'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit',async"),source.indexOf("document.addEventListener('toggle'"));
 const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("document.addEventListener('pointerdown'"));
@@ -61,12 +61,12 @@ function fixture({judge=false,role=22,actor='player',subject='self'}={}){
     current:{picks:{self:role,opponent:14,bear:11,host:7},skills:[skill],battleReports:[],damageReports:[],combatReports:[],
       combatEvents:[],rankings:players.map(player=>player.id).concat(['e','f','g','h']),eliminationRounds:{},god:{borrowedRoleId:23,boundPlayerId:'host'}}};
   const calls=[],messages=[],cleared=[],listeners={},forms=new Map(),roles=[{id:7,name:'鹦鹉',skill:'模仿'},{id:11,name:'熊',skill:'巨型'},
-    {id:14,name:'猴子',skill:'竞猜'},{id:22,name:'孔雀',skill:'开屏'},{id:23,name:'猫头鹰',skill:'梦呓'}];
+    {id:14,name:'猴子',skill:'竞猜'},{id:22,name:'孔雀',skill:'开屏'},{id:23,name:'猫头鹰',skill:'梦呓'},{id:24,name:'雄鸡',skill:'五德'}];
   const scope={room,window:{ZOO_TRIBES:tribes},session:{role:judge?'judge':'player',name:judge?'辅助裁判':'self'},ownedPlayerId:null,
     isJudge:()=>scope.session.role==='judge',myPlayer:()=>scope.session.role==='player'?players.find(player=>player.name===scope.session.name):null,
     playerName:id=>players.find(player=>player.id===id)?.name||(id==='god'?'主裁判':id),
     isGodSkill:request=>request.actorType==='god',skillActorName:request=>request.actorType==='god'?'上帝 · 共生 '+scope.playerName(request.playerId):scope.playerName(request.playerId),
-    roleById:id=>roles.find(item=>item.id===Number(id)),isPassiveRole:id=>[11,20,21].includes(Number(id)),signed:n=>n>0?'+'+n:String(n||0),
+    roleById:id=>roles.find(item=>item.id===Number(id)),isPassiveRole:id=>[11,20,21,24].includes(Number(id)),signed:n=>n>0?'+'+n:String(n||0),
     competitivePeople:()=>[...players,{...room.god,kind:'god'}],settlementRevealed:()=>['settlement','finished'].includes(room.phase),
     escapeHTML:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
     FormData:FormDataFixture,HTMLFormElement:Form,busy:false,
@@ -238,4 +238,62 @@ test('new battle review notifications are private to judges and owners, includin
   f.scope.session={role:'player',name:'self'};f.scope.notifySkills(before,next);assert.match(f.messages[0].message,/退回/);
   f.messages.length=0;report.actorType='god';report.subjectId='host';f.scope.session={role:'player',name:'host'};f.scope.notifySkills(before,next);assert.equal(f.messages.length,0);
   f.scope.session={role:'judge',name:'主裁判'};f.scope.notifySkills(before,next);assert.match(f.messages[0].message,/退回/);
+});
+
+
+test('rooster offers distinct courage and armored-win registers and never asks for owl outcomes',()=>{
+  const f=fixture({role:24});let html=f.scope.skillBattleLedgerMarkup();
+  assert.match(html,/data-metric="courage"/);assert.match(html,/data-metric="armored_win"/);
+  assert.match(html,/name="selfHealth"/);assert.match(html,/name="opponentHealth"/);assert.match(html,/name="armor"/);
+  assert.doesNotMatch(html,/黄昏|name="outcome"|name="selfCount"/);
+  f.room.current.rankings[0]='opponent';html=f.scope.skillBattleLedgerMarkup();
+  assert.doesNotMatch(html,/data-metric="armored_win"/);assert.match(html,/登记第一名后/);
+  f.room.current.battleReports=[{id:'brave',skillRequestId:'bird',roleId:24,metric:'courage',gameRound:8,opponentId:'opponent',selfHealth:10,opponentHealth:20,damage:10,status:'pending'}];
+  html=f.scope.skillBattleLedgerMarkup();assert.match(html,/data-metric="courage"/);assert.match(html,/可登记多个回合，每局最多 \+1 分/);assert.match(html,/<select name="opponentId" data-no-player-random required>/);
+});
+
+test('rooster sends courage facts and armored victory through the existing audited report actions',async()=>{
+  const f=fixture({role:24}),markup=f.scope.skillBattleFormMarkup(f.skill);
+  const courage=new Form({gameRound:8,opponentId:'opponent',selfHealth:10,opponentHealth:20,damage:10},{id:'skill-battle-form-bird-courage',role:24,markup});
+  courage.dataset.metric='courage';
+  await f.submit(courage);
+  assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',opponentId:'opponent',gameRound:8,metric:'courage',selfHealth:10,opponentHealth:20,damage:10});
+  assert.equal(f.calls[0].type,'record_skill_battle');
+  const armed=new Form({gameRound:15,armor:3},{id:'skill-battle-form-bird-armored_win',role:24,markup});armed.dataset.metric='armored_win';
+  await f.submit(armed);assert.deepEqual(f.calls[1].payload,{skillRequestId:'bird',gameRound:15,metric:'armored_win',armor:3});
+  assert.equal(f.calls[1].type,'record_skill_battle');
+});
+
+test('rooster courage blocks lower opposing health and duplicate metrics without conflating metrics in the same round',async()=>{
+  const f=fixture({role:24}),form=new Form({gameRound:9,opponentId:'opponent',selfHealth:20,opponentHealth:20,damage:10},{role:24});form.dataset.metric='courage';
+  await f.submit(form);assert.equal(f.calls.length,0);assert.match(form.fields.opponentHealth.validityMessage,/生命必须高于自己/);
+  form.fields.opponentHealth.value='25';
+  f.room.current.battleReports=[{skillRequestId:'bird',metric:'armored_win',gameRound:9,status:'pending'}];
+  await f.submit(form);assert.equal(f.calls.length,1,'Courage and armored victory can occur in the same round');
+  f.room.current.battleReports.push({skillRequestId:'bird',metric:'courage',gameRound:9,status:'approved'});
+  await f.submit(form);assert.equal(f.calls.length,1);assert.match(form.fields.gameRound.validityMessage,/这一回合已登记/);
+});
+
+test('rooster remains correctable in settlement and displays actual reflected score details',()=>{
+  const f=fixture({judge:true,role:24});f.room.phase='settlement';
+  assert.match(f.scope.skillBattleLedgerMarkup(),/data-battle-skill="bird"/);
+  const report={id:'brave',roleId:24,metric:'courage',subjectId:'self',gameRound:8,opponentId:'opponent',selfHealth:10,opponentHealth:20,damage:10};
+  f.room.current.results=[{playerId:'self',trace:[{battleReportId:'brave',delta:-1,reflected:true}]}];
+  const html=f.scope.skillBattleDetailsMarkup(report,f.skill,{final:true});
+  assert.match(html,/勇 · opponent 生命 20/);assert.match(html,/结算积分：self -1 分 · 反弹后/);assert.doesNotMatch(html,/黄昏|白昼|黑夜/);
+  f.room.current.results=[];
+  assert.match(f.scope.skillBattleDetailsMarkup(report,f.skill,{final:true}),/结算积分：self 0 分/);
+  assert.match(f.scope.skillBattleDetailsMarkup(report,f.skill),/规则积分：达标 \+1 分，每局限一次/);
+  f.room.phase='finished';assert.equal(f.scope.skillBattleLedgerMarkup(),'');
+});
+
+test('rooster copied and God forms retain private owners and name the skill subject separately',()=>{
+  const f=fixture({role:24});
+  f.skill.roleId=7;f.skill.payload={copiedRoleId:24};
+  assert.match(f.scope.skillBattleLedgerMarkup(),/五德/);
+  f.skill.actorType='god';f.skill.ownerId='god';f.skill.playerId='host';
+  assert.equal(f.scope.skillBattleLedgerMarkup(),'');
+  f.scope.session={role:'judge',name:'辅助裁判'};
+  assert.match(f.scope.skillBattleLedgerMarkup(),/上帝 · 共生 host · 五德/);
+  assert.match(f.scope.roosterCombatFormMarkup(f.skill),/data-combat-subject="host"/);
 });

@@ -5,7 +5,7 @@ import { validateSkillRequest, applySkill, calcSettlement, validateSkillBattleRe
 function room(picks = {}, { godRole, roundNumber = 2 } = {}) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
   return { players, roundNumber, rounds: [], phase: 'pregame', workflowVersion: 2,
-    ...(godRole ? { god: { id: 'god', name: '裁判', roleId: 24 } } : {}),
+    ...(godRole ? { god: { id: 'god', name: '裁判', roleId: 25 } } : {}),
     current: { picks: Object.fromEntries(players.map(p => [p.id, picks[p.id] ?? 2])),
       rankings: players.map(p => p.id), skills: [], combatEvents: [], battleReports: [], adjustments: {},
       eliminationRounds: Object.fromEntries(players.slice(1).map(p => [p.id, 15])),

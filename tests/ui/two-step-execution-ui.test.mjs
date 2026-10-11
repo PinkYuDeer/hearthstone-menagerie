@@ -13,11 +13,11 @@ function definition(name){
 const functions=[
   'activeCollaborationRequests','collaborationReminderKey','collaborationKnown','collaborationSoundRequests',
   'collaborationAcknowledgementRequests','collaborationAcknowledgeMarkup','acknowledgeCollaborations',
-  'collaborationAlertMarkup','syncCollaborationAlert','postgamePreparationState','postgameAttention','postgameAttentionMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing',
+  'skillReceiptSourceMarkup','collaborationAlertMarkup','syncCollaborationAlert','postgamePreparationState','postgameAttention','postgameAttentionMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing',
   'collaborationAcknowledgementMissing','executionSkillRequest','skillRequestComplete','canWithdrawSkill','skillWithdrawalMarkup','withdrawSkillRequest','skillReviewStatus',
   'skillChoiceMarkup','canNotifySkill','skillCollaborationMarkup','compactSkillRequestMarkup','repliesMarkup',
   'skillRequestMarkup','skillLogMarkup','receiveSkillRequest','confirmSkillRequest',
-  'skillTargetEffectRound','skillFields','readSkillPayload','openSkillNotificationDialog',
+  'skillTargetEffectRound','demoRabbitRoundBounds','skillFields','readSkillPayload','openSkillNotificationDialog',
 ].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit'"),source.indexOf("\ndocument.addEventListener('toggle'"));
 const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("\ndocument.addEventListener('pointerdown'"));
@@ -233,6 +233,74 @@ test('during play one completion action appears only after every target acknowle
     assert.equal(controls.length,acknowledgements.length===2?1:0);
     if(controls.length){assert.match(controls[0].text,/^确认完成$/);assert.doesNotMatch(controls[0].html,/disabled/);}
   }
+});
+
+test('global cat, rabbit and pangolin receipt lists are visible to the source and judge before and after automatic completion',()=>{
+  for(const roleId of [8,9,15]){
+    const f=fixture({judge:false,phase:roleId===15?'pregame':'playing',mine:'source'}),request=f.accepted(roleId,{payload:{gameRound:3}});
+    Object.assign(request.collaboration,{autoCompleteOnAcknowledgement:true,playerIds:['target','other'],acknowledgedPlayerIds:['target']});
+    for(const judge of [false,true]){
+      f.scope.judge=judge;
+      const html=f.scope.skillRequestMarkup(request);
+      assert.match(html,/已通知相关选手，等待确认：<strong>知秋<\/strong><\/p><p class="skill-review-meta">已确认：<strong>远山<\/strong>/);
+      assert.doesNotMatch(html,/等待裁判确认实际执行|进入对局后由裁判确认|>确认完成<\/button>/);
+    }
+    request.collaboration.acknowledgedPlayerIds.push('other');
+    request.collaboration.completedPlayerIds=['target','other'];request.collaboration.completedAt='2026-10-11T10:05:00Z';
+    request.executionConfirmed=true;request.executionStatus='confirmed';
+    for(const judge of [false,true]){
+      f.scope.judge=judge;
+      const html=f.scope.skillRequestMarkup(request);
+      assert.match(html,/发动完成/);
+      assert.match(html,/已通知相关选手，等待确认：<strong>无<\/strong><\/p><p class="skill-review-meta">已确认：<strong>远山、知秋<\/strong>/);
+      assert.match(html,/通知已自动完成/);
+      assert.doesNotMatch(html,/>确认完成<\/button>|data-action="acknowledge-collaboration"/);
+    }
+  }
+});
+
+test('directed and knowledge-only notifications share confirmation wording without changing execution controls',()=>{
+  const f=fixture({judge:false,phase:'playing',mine:'source'}),request=f.accepted(16);
+  Object.assign(request.collaboration,{playerIds:['target','other'],acknowledgedPlayerIds:['target']});
+  let html=f.scope.skillRequestMarkup(request);
+  assert.match(html,/已通知相关选手，等待确认：<strong>知秋/);
+  assert.match(html,/已确认：<strong>远山/);
+  request.collaboration.acknowledgedPlayerIds.push('other');f.scope.judge=true;
+  html=f.scope.skillRequestMarkup(request);
+  assert.match(html,/等待裁判确认实际执行/);
+  assert.equal(buttons(html).filter(button=>button.action==='complete-skill-collaboration').length,1);
+  request.collaboration.mode='acknowledgement';request.collaboration.completedPlayerIds=['target'];
+  html=f.scope.skillRequestMarkup(request);
+  assert.match(html,/已通知相关选手，等待确认：<strong>知秋/);
+  assert.match(html,/已确认：<strong>远山/);
+  assert.equal(buttons(html).filter(button=>button.action==='complete-skill-collaboration').length,0);
+});
+
+test('recipient confirmation lists respect projected IDs and remain available after receipt completes',()=>{
+  const f=fixture({judge:false,phase:'playing'}),request=f.accepted(7,{visibility:'collaboration',notificationRoleId:8,payload:undefined});
+  Object.assign(request.collaboration,{autoCompleteOnAcknowledgement:true,playerIds:['target'],acknowledgedPlayerIds:['target'],completedPlayerIds:['target'],completedAt:'now'});
+  const html=f.scope.skillRequestMarkup(request);
+  assert.match(html,/等待确认：<strong>无<\/strong>/);
+  assert.match(html,/已确认：<strong>远山<\/strong>/);
+  assert.doesNotMatch(html,/知秋|等待裁判确认执行|data-action="complete-skill-collaboration"/);
+});
+
+test('global rabbit keeps screenshot exceptions available after notification has automatically completed',()=>{
+  const f=fixture({judge:false,phase:'playing'}),request=f.accepted(7,{visibility:'collaboration',notificationRoleId:9,payload:undefined});
+  Object.assign(request.collaboration,{autoCompleteOnAcknowledgement:true,playerIds:['target'],acknowledgedPlayerIds:['target'],completedPlayerIds:['target'],completedAt:'now'});
+  let html=f.scope.skillRequestMarkup(request);
+  assert.match(html,/上传无法升级酒馆截图/);
+  assert.doesNotMatch(html,/data-action="complete-skill-collaboration"/);
+  f.scope.judge=true;
+  request.replies.push({playerId:'target',attachments:[{url:'/rabbit-proof.png',name:'无法升本截图'}]});
+  html=f.scope.compactSkillRequestMarkup(request);
+  const controls=buttons(html).filter(button=>button.action==='complete-skill-collaboration');
+  assert.equal(controls.length,1);assert.match(controls[0].html,/data-cannot-upgrade="1"/);
+  assert.match(controls[0].text,/确认 远山 无法升级酒馆/);
+  request.collaboration.verifiedCannotUpgradePlayerIds=['target'];
+  html=f.scope.compactSkillRequestMarkup(request);
+  assert.match(html,/已核验无法升级酒馆：<strong>远山/);
+  assert.equal(buttons(html).filter(button=>button.action==='complete-skill-collaboration').length,0);
 });
 
 test('missing evidence disables final completion until player or judge spectator screenshots meet every requirement',()=>{

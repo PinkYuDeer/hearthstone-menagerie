@@ -36,7 +36,7 @@ async function harness(t, serverOptions = {}) {
     assert.equal(response.status, status, `${method} ${path}: ${JSON.stringify(value)}`);
     return value;
   }
-  const session = async (name, role) => api('/api/session', { method: 'POST', body: { name, role }, status: 201 });
+  const session = async (name, role) => api('/api/session', { method: 'POST', body: { name: name.includes('#') ? name : `${name}#1000`, role }, status: 201 });
   return { api, session, server, dataFile, directory, base };
 }
 
@@ -141,7 +141,7 @@ async function selectLaterRoles(game, roleIds) {
   const ids = game.room.players.map((player) => player.id);
   assert.equal(new Set(roleIds).size, 8);
   const selected = new Map(ids.map((id, index) => [id, roleIds[index]]));
-  const banned = Array.from({ length: 23 }, (_, index) => index + 1).filter((id) => !roleIds.includes(id)).slice(0, 8);
+  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter((id) => !roleIds.includes(id)).slice(0, 8);
   await game.action(game.judge, 'ban', { playerId: game.room.current.banOrder[0], roles: banned.slice(0, 4) });
   await game.action(game.judge, 'ban', { playerId: game.room.current.banOrder[1], roles: banned.slice(4) });
   await game.action(game.judge, 'advance');
@@ -174,9 +174,9 @@ test('complete BO3 lifecycle, cumulative order, revisions, negative corrections 
   const duplicate = await h.session('选手1', 'player');
   await game.action(duplicate, 'join', { seat: 3 }, 409);
   await game.action(game.players[0], 'rename', { playerId: ids[1], name: '冒名' }, 403);
-  await game.action(game.players[1], 'rename', { name: '选手1' }, 409);
-  await game.action(game.players[1], 'rename', { name: '新名字' });
-  assert.equal((await h.api('/api/session', { token: game.players[1].token })).name, '新名字');
+  await game.action(game.players[1], 'rename', { name: '选手1#1000' }, 409);
+  await game.action(game.players[1], 'rename', { name: '新名字#1000' });
+  assert.equal((await h.api('/api/session', { token: game.players[1].token })).name, '新名字#1000');
   const stale = game.room.revision - 1;
   await game.action(game.judge, 'draw', { revision: stale }, 409);
   await startFirstRound(game);
@@ -244,8 +244,8 @@ test('complete BO3 lifecycle, cumulative order, revisions, negative corrections 
   assert.deepEqual(Object.keys(game.room.current.skillStates).sort(), [...ids, game.room.god.id].sort());
   assert.equal(game.room.current.skillStates[game.room.players.find(player => game.room.current.picks[player.id] === 11).id].status, 'approved');
   assert.ok(Object.entries(game.room.current.skillStates).filter(([id]) => !game.room.current.skills.some(skill => skill.playerId === id)).every(([, state]) => state.status === 'unnecessary' && state.label === '无需发动'));
-  assert.equal(restored.session(game.players[0].token).name, '选手1');
-  const recoveredJudge = restored.createSession({ name: '裁判', role: 'judge' });
+  assert.equal(restored.session(game.players[0].token).name, '选手1#1000');
+  const recoveredJudge = restored.createSession({ name: '裁判#1000', role: 'judge' });
   assert.equal(restored.action(game.room.id, recoveredJudge.token, { type: 'add_overtime', revision: game.room.revision }).phase, 'ban');
 });
 
@@ -469,26 +469,26 @@ test('judge seat edits and renames preserve player identity and session ownershi
   await game.action(game.judge, 'set_seat', { seat: 1, name: original.name });
   assert.deepEqual(game.room.players[0], original);
   assert.equal((await h.api('/api/session', { token: owner.token })).name, original.name);
-  await game.action(game.judge, 'set_seat', { seat: 1, name: '裁判改昵称' });
+  await game.action(game.judge, 'set_seat', { seat: 1, name: '裁判改昵称#1000' });
   assert.equal(game.room.players[0].id, original.id);
   assert.equal(game.room.players[0].connected, true);
-  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判改昵称');
+  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判改昵称#1000');
   await game.action(owner, 'join', { seat: 1 });
-  await game.action(owner, 'rename', { name: '本人改昵称' });
-  await game.action(game.judge, 'rename', { playerId: original.id, name: '裁判再改昵称' });
-  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判再改昵称');
+  await game.action(owner, 'rename', { name: '本人改昵称#1000' });
+  await game.action(game.judge, 'rename', { playerId: original.id, name: '裁判再改昵称#1000' });
+  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判再改昵称#1000');
   await game.action(owner, 'join', { seat: 1 });
   assert.equal(game.room.players[0].id, original.id);
   await game.action(game.judge, 'rename', { playerId: original.id, name: game.room.players[1].name }, 409);
-  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判再改昵称');
+  assert.equal((await h.api('/api/session', { token: owner.token })).name, '裁判再改昵称#1000');
   await startFirstRound(game);
-  await game.action(game.judge, 'rename', { playerId: original.id, name: '对局新昵称' });
+  await game.action(game.judge, 'rename', { playerId: original.id, name: '对局新昵称#1000' });
   await game.action(owner, 'rank', { rank: 1, playerId: original.id });
-  assert.equal((await h.api('/api/session', { token: owner.token })).name, '对局新昵称');
+  assert.equal((await h.api('/api/session', { token: owner.token })).name, '对局新昵称#1000');
   const persisted = JSON.parse(await readFile(h.dataFile, 'utf8'));
   assert.equal(persisted.rooms[game.room.id].players[0].id, original.id);
   assert.equal(persisted.rooms[game.room.id].players[0].sessionToken, owner.token);
-  assert.equal(persisted.sessions[owner.token].name, '对局新昵称');
+  assert.equal(persisted.sessions[owner.token].name, '对局新昵称#1000');
 });
 
 test('seat moves swap occupied seats or fill an empty seat without changing player identity or game records', async (t) => {
@@ -506,7 +506,7 @@ test('seat moves swap occupied seats or fill an empty seat without changing play
   assert.equal(game.room.players.find((player) => player.id === ids[1]).seat, 1);
   assert.equal(game.room.lastMembershipChange.type, 'move_seat');
   assert.equal(game.room.lastMembershipChange.playerId, ids[0]);
-  await game.action(game.players[0], 'rename', { name: '换座后本人' });
+  await game.action(game.players[0], 'rename', { name: '换座后本人#1000' });
   await game.action(game.judge, 'draw');
   const numbers = Object.fromEntries(game.room.players.map((player) => [player.id, player.number]));
   const banOrder = [...game.room.current.banOrder];
@@ -550,7 +550,7 @@ test('pregame leave and kick delete the seat and totals, and draw departures res
   assert.equal(game.room.players.some((player) => player.id === ids[0]), false);
   assert.equal(Object.hasOwn(game.room.totals, ids[0]), false);
   assert.equal(game.room.lastMembershipChange.type, 'leave');
-  assert.equal(game.room.lastMembershipChange.name, '选手1');
+  assert.equal(game.room.lastMembershipChange.name, '选手1#1000');
   assert.equal((await h.api('/api/rooms')).rooms.find((room) => room.id === game.room.id).occupied, 7);
   await game.action(game.players[0], 'rename', { name: '已退场' }, 403);
   await game.action(game.players[0], 'join', { seat: 1 });

@@ -23,7 +23,7 @@ function connectionHarness(responses=[],{role='player'}={}){
     error(state=EventSource.CONNECTING){this.readyState=state;this.onerror();}
   }
   const context=vm.createContext({
-    session:{name:'断线选手',role,token:'retained-token'},room:state(),stream:null,needsOwnershipRecovery:false,
+    session:{name:'断线选手',role,token:'retained-token'},room:state(),stream:null,needsOwnershipRecovery:false,demoClient:{active:false},
     EventSource,document:{getElementById:()=>label},encodeURIComponent,
     setTimeout(callback,delay){const id=++nextTimer;timers.set(id,{callback,delay});return id;},
     clearTimeout(id){timers.delete(id);},

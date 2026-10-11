@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
-import { activatePassiveSkills } from '../../lib/skills.mjs';
+import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
+import { activatePassiveSkills, runtimeSkillEffect } from '../../lib/skills.mjs';
 
 function fixture(roleId = 15, options = {}, engineOverride) {
   const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, ...options });
@@ -40,7 +41,7 @@ function fixture(roleId = 15, options = {}, engineOverride) {
   return { engine, roomId, judge, helper, outsider, actors, ids, action, reject, request, skill, view, ranks, get room() { return room(); } };
 }
 
-for (const role of [5, 15, 16]) test(`pregame role ${role}: automatic passives skip execution, active restrictions require knowledge and judge completion`, () => {
+for (const role of [5, 15, 16]) test(`pregame role ${role}: passives skip execution, field-wide knowledge auto-completes, and directed restrictions keep judge completion`, () => {
   const g = fixture(role);
   if (role === 5) {
     g.reject(g.actors[0], 'request_skill', { payload: {} });
@@ -87,10 +88,15 @@ for (const role of [5, 15, 16]) test(`pregame role ${role}: automatic passives s
   for (const playerId of recipients.filter(playerId => playerId !== g.ids[5])) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
   preparation = pregamePreparation(g.room);
   assert.equal(preparation.awaitingAcknowledgementCount, 0); assert.equal(preparation.confirmedCount, 1); assert.equal(preparation.ready, true);
+  if (role === 15) {
+    assert.ok(g.skill(id).collaboration.completedAt, 'all opening-rule receipts complete the notification before play');
+    assert.equal(g.skill(id).executionConfirmed, true);
+    assert.equal(g.skill(id).collaboration.autoCompleteOnAcknowledgement, true);
+  }
   g.action(g.judge, 'start_game');
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[5] });
   g.ranks();
-  g.reject(g.judge, 'finish_game');
+  if (role === 16) g.reject(g.judge, 'finish_game');
   g.reject(g.actors[5], 'complete_skill_collaboration', { requestId: id }, 403);
   g.action(g.helper, 'complete_skill_collaboration', { requestId: id });
   const completed = structuredClone(g.skill(id));
@@ -143,7 +149,7 @@ test('target knowledge and execution remain separate after restart, with no targ
   assert.ok(room.current.skills.find(item => item.id === id).collaboration.completedAt);
 });
 
-for (const role of [1, 8, 9]) test(`in-game execution ${role} uses target receipt followed by judge completion`, () => {
+for (const role of [1, 8, 9]) test(`in-game execution ${role} auto-completes field-wide receipts but keeps directed judge completion`, () => {
   const g = fixture(role);
   g.action(g.judge, 'start_game');
   const id = g.request(role === 1 ? { targetId: g.ids[5], gameRound: 10 } : { effectiveRound: 3 });
@@ -153,9 +159,95 @@ for (const role of [1, 8, 9]) test(`in-game execution ${role} uses target receip
   const recipients = role === 1 ? [g.ids[5]] : g.ids.filter(playerId => playerId !== g.ids[1]);
   assert.deepEqual(g.skill(id).collaboration.playerIds, recipients);
   for (const playerId of recipients) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
-  assert.equal(g.skill(id).collaboration.completedAt, null);
-  g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  if (role === 1) {
+    assert.equal(g.skill(id).collaboration.completedAt, null);
+    g.action(g.judge, 'complete_skill_collaboration', { requestId: id });
+  } else {
+    assert.equal(g.skill(id).collaboration.autoCompleteOnAcknowledgement, true);
+    assert.equal(g.skill(id).executionConfirmed, true);
+    assert.equal(g.skill(id).executionStatus, 'confirmed');
+  }
   assert.ok(g.skill(id).collaboration.completedAt);
+});
+
+for (const copied of [false, true]) test(`${copied ? 'parrot-copied' : 'native'} global rabbit applicant already knows its declaration and all other receipts auto-complete the notification`, () => {
+  const g = fixture(copied ? 7 : 9);
+  if (copied) {
+    g.room.current.picks[g.ids[4]] = 9;
+    const copyId = g.request({ mode: 'copy', targetId: g.ids[4] });
+    g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
+    assert.equal(g.skill(copyId).status, 'approved');
+  }
+  g.action(g.judge, 'start_game');
+  const id = g.request({ ...(copied ? { mode: 'use' } : {}), effectiveRound: 3 });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  const own = g.view(g.actors[0]).current.skills.find(item => item.id === id);
+  assert.ok(runtimeSkillEffect(g.room, g.skill(id)).targetIds.includes(g.ids[0]), 'global effect continues to include the applicant');
+  assert.ok(own.collaboration.playerIds.includes(g.ids[0]), 'the applicant remains an affected player');
+  assert.ok(own.collaboration.evidencePlayerIds.includes(g.ids[0]), 'the applicant can still provide an inability screenshot');
+  assert.deepEqual(own.collaboration.acknowledgedPlayerIds, [g.ids[0]]);
+  assert.equal(own.collaboration.acknowledgements[0].reason, 'own_declaration');
+  const outstanding = own.collaboration.playerIds.filter(playerId => !own.collaboration.acknowledgedPlayerIds.includes(playerId));
+  assert.equal(outstanding.includes(g.ids[0]), false, 'the applicant has no pending receipt or sound reminder');
+  assert.equal(outstanding.includes(g.ids[5]), true, 'other affected players still receive the notice');
+  const recipient = g.view(g.actors[5]).current.skills.find(item => item.id === id);
+  assert.equal(recipient.collaboration.autoCompleteOnAcknowledgement, true);
+  assert.equal(recipient.notificationRoleId, 9, 'the received notice identifies rabbit even when it is copied');
+  assert.equal(Object.hasOwn(recipient, 'payload'), false, 'ability naming keeps the private declaration hidden');
+  assert.equal(Object.hasOwn(g.view(g.actors[1]).current.skills.find(item => item.id === id), 'notificationRoleId'), false, 'the immune bear receives no ability disclosure');
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+  for (const playerId of outstanding) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.ok(g.skill(id).collaboration.completedAt, 'the last receipt finishes the field-wide notification without another judge action');
+  assert.deepEqual([...g.skill(id).collaboration.completedPlayerIds].sort(), [...g.skill(id).collaboration.playerIds].sort());
+  const completed = structuredClone(g.skill(id));
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.deepEqual(g.skill(id), completed, 'a retried final receipt never changes completion audit');
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id, playerId: g.ids[0], cannotUpgrade: true });
+  g.action(g.judge, 'complete_skill_collaboration', { requestId: id, playerId: g.ids[0] });
+  assert.equal(g.skill(id).executionConfirmed, true);
+});
+
+for (const pending of [false, true]) test(`restoring ${pending ? 'pending notified' : 'approved'} rabbit requests silently repairs the applicant receipt without reopening other receipts or execution`, () => {
+  const g = fixture(9);
+  g.action(g.judge, 'start_game');
+  const id = g.request({ effectiveRound: 3 });
+  if (pending) g.action(g.judge, 'notify_skill', { requestId: id });
+  else g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  const state = g.engine.serialize();
+  const before = state.rooms[g.roomId].current.skills.find(item => item.id === id);
+  before.collaboration.acknowledgedPlayerIds = [g.ids[5]];
+  before.collaboration.acknowledgements = before.collaboration.acknowledgements.filter(item => item.playerId === g.ids[5]);
+  const restored = new TournamentEngine(state);
+  let room = restored.getPrivateRoom(g.roomId);
+  const repaired = room.current.skills.find(item => item.id === id);
+  assert.deepEqual(repaired.collaboration.acknowledgedPlayerIds, [g.ids[5], g.ids[0]]);
+  assert.deepEqual(repaired.collaboration.acknowledgements[0], before.collaboration.acknowledgements[0]);
+  for (const field of ['status', 'evidenceRevision', 'executionConfirmed', 'executionStatus']) assert.deepEqual(repaired[field], before[field]);
+  for (const field of ['notifiedAt', 'completedAt', 'completedPlayerIds', 'completions']) assert.deepEqual(repaired.collaboration[field], before.collaboration[field]);
+  // An unrelated action/refresh keeps the same repair rather than repeatedly
+  // creating receipts or clearing participants' previous acknowledgements.
+  const afterRepair = structuredClone(repaired);
+  room = restored.action(g.roomId, g.actors[5].token, { type: 'acknowledge_skill_collaboration', requestId: id, revision: room.revision });
+  assert.deepEqual(room.current.skills.find(item => item.id === id), afterRepair);
+});
+
+test('God borrowing rabbit still notifies the symbiotic player because the judge submitted that declaration', () => {
+  const g = fixture(1);
+  g.action(g.judge, 'choose_god_role', { roleId: 9 });
+  g.action(g.judge, 'start_game');
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[5] });
+  g.action(g.judge, 'request_god_skill', { payload: { effectiveRound: 9 } });
+  const id = g.room.current.skills.find(item => item.actorType === 'god' && item.roleId === 9).id;
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  const received = g.view(g.actors[5]).current.skills.find(item => item.id === id);
+  assert.equal(received.roleId, 25, 'God retains its public identity');
+  assert.equal(received.notificationRoleId, 9, 'its recipient can identify the actual borrowed ability');
+  assert.equal(Object.hasOwn(received, 'payload'), false);
+  assert.deepEqual(received.collaboration.playerIds, [g.ids[5]]);
+  assert.deepEqual(received.collaboration.acknowledgedPlayerIds, []);
+  g.action(g.actors[5], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, [g.ids[5]]);
 });
 
 for (const role of [5, 15]) test(`first-game God ${role} respects its passive or opening-only window without an impossible early notice`, () => {
@@ -293,6 +385,115 @@ for (const role of [5, 15, 16]) test(`parrot's copied role ${role} has independe
   assert.equal(g.skill(id).executionConfirmed, true);
 });
 
+for (const role of [8, 9, 15]) test(`global role ${role} with an explicit screenshot requirement still waits for judge evidence verification`, () => {
+  const g = fixture(role);
+  let id;
+  if (role === 15) {
+    activatePassiveSkills(g.room, { createId: () => 'evidence-pangolin' });
+    id = g.room.current.skills.find(request => request.playerId === g.ids[0]).id;
+  } else {
+    g.action(g.judge, 'start_game');
+    id = g.request({ effectiveRound: 3 });
+  }
+  g.action(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
+  const notified = structuredClone(g.skill(id).collaboration);
+  for (const playerId of notified.playerIds) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).collaboration.autoCompleteOnAcknowledgement, false);
+  assert.equal(g.skill(id).collaboration.completedAt, null);
+  assert.equal(g.skill(id).executionConfirmed, undefined);
+  if (role === 15) g.action(g.judge, 'start_game');
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+  assert.match(g.skill(id).collaboration.prompt, /实际生效后由裁判确认完成/);
+});
+
+for (const role of [8, 9, 15]) test(`later God borrowing global role ${role} automatically completes only its own actual recipients`, () => {
+  const g = fixture(1);
+  g.room.current.picks[g.ids[7]] = 2;
+  g.room.roundNumber = 2;
+  Object.assign(g.room.current.god, { boundPlayerId: g.ids[5], boundAtGameRound: 1, effectStartRound: 1 });
+  g.action(g.judge, 'choose_god_role', { roleId: role });
+  let id;
+  if (role === 15) id = g.room.current.skills.find(request => request.actorType === 'god' && request.roleId === role).id;
+  else {
+    g.action(g.judge, 'start_game');
+    g.action(g.judge, 'request_god_skill', { payload: { effectiveRound: 3 } });
+    id = g.room.current.skills.find(request => request.actorType === 'god' && request.roleId === role).id;
+  }
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  const recipients = g.skill(id).collaboration.playerIds;
+  assert.equal(recipients.includes(g.ids[1]), false, 'bear immunity is respected');
+  assert.equal(recipients.includes(g.ids[5]), role !== 15, 'only pangolin excludes its subject');
+  assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, [], 'God declarations do not assume the host already knows');
+  for (const playerId of recipients) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.ok(g.skill(id).collaboration.completedAt);
+  assert.equal(g.skill(id).executionConfirmed, true);
+  assert.equal(g.skill(id).collaboration.autoCompleteOnAcknowledgement, true);
+});
+
+for (const phase of ['playing', 'postgame', 'settlement']) for (const allReceived of [false, true]) test(`saved ${phase} field-wide notices with ${allReceived ? 'all' : 'partial'} receipts upgrade without losing receipts or reopening completed audit`, () => {
+  const g = fixture(8);
+  g.action(g.judge, 'start_game');
+  const id = g.request({ effectiveRound: 3 });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  const recipients = g.skill(id).collaboration.playerIds;
+  for (const playerId of allReceived ? recipients : [recipients[0]]) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  const saved = g.engine.serialize(), old = saved.rooms[g.roomId].current.skills.find(item => item.id === id);
+  saved.rooms[g.roomId].phase = phase;
+  delete old.collaboration.autoCompleteOnAcknowledgement;
+  old.collaboration.prompt = '请先确认收到；实际生效后由裁判确认完成。';
+  delete old.executionConfirmed;
+  old.executionStatus = 'awaiting_execution';
+  old.collaboration.completedPlayerIds = []; old.collaboration.completedAt = null; old.collaboration.completions = [];
+  const receipts = structuredClone(old.collaboration.acknowledgements), notifiedAt = old.collaboration.notifiedAt;
+  const restored = new TournamentEngine(saved);
+  let room = restored.getPrivateRoom(g.roomId), upgraded = room.current.skills.find(item => item.id === id);
+  assert.equal(upgraded.collaboration.autoCompleteOnAcknowledgement, true);
+  assert.match(upgraded.collaboration.prompt, /相关选手全部确认后，通知自动完成/);
+  assert.equal(upgraded.collaboration.prompt.includes('实际生效后由裁判确认完成'), false);
+  assert.deepEqual(upgraded.collaboration.acknowledgements, receipts);
+  assert.equal(upgraded.collaboration.notifiedAt, notifiedAt);
+  assert.equal(Boolean(upgraded.collaboration.completedAt), allReceived);
+  if (!allReceived) for (const playerId of recipients.slice(1)) room = restored.action(room.id, g.actors[g.ids.indexOf(playerId)].token, { type: 'acknowledge_skill_collaboration', requestId: id, revision: room.revision });
+  upgraded = room.current.skills.find(item => item.id === id);
+  assert.ok(upgraded.collaboration.completedAt);
+  assert.equal(upgraded.executionConfirmed, true);
+  assert.ok(upgraded.collaboration.completions.every(item => item.automatic && item.completedBy.playerId === item.playerId));
+  const again = new TournamentEngine(restored.serialize());
+  assert.deepEqual(again.getPrivateRoom(g.roomId).current.skills.find(item => item.id === id), upgraded, 'repeated restores preserve completion timestamps and audit');
+});
+
+test('a completed global rabbit notice still allows later inability evidence and independent judge verification', () => {
+  const g = fixture(9, { attachmentResolver: (room, actor, request, ids) => ids.map(id => ({ id, mimeType: 'image/png' })) });
+  g.action(g.judge, 'start_game');
+  const id = g.request({ effectiveRound: 3 });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  for (const playerId of g.skill(id).collaboration.playerIds) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  const completedAt = g.skill(id).collaboration.completedAt;
+  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id, playerId: g.ids[5], cannotUpgrade: true });
+  g.action(g.actors[5], 'reply_skill', { requestId: id, attachments: ['inability-proof'], note: '本回合无法升本。' });
+  g.reject(g.actors[5], 'complete_skill_collaboration', { requestId: id, cannotUpgrade: true }, 403);
+  g.action(g.helper, 'complete_skill_collaboration', { requestId: id, playerId: g.ids[5], cannotUpgrade: true });
+  assert.deepEqual(g.skill(id).collaboration.verifiedCannotUpgradePlayerIds, [g.ids[5]]);
+  assert.equal(g.skill(id).collaboration.completedAt, completedAt, 'reviewing the exception does not reopen or repeat the notification');
+});
+
+test('revising a completed global declaration clears old receipts and requires every affected player to acknowledge the new round', () => {
+  const g = fixture(8);
+  g.action(g.judge, 'start_game');
+  const id = g.request({ effectiveRound: 3 });
+  g.action(g.judge, 'acknowledge_skill', { requestId: id });
+  for (const playerId of g.skill(id).collaboration.playerIds) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).executionConfirmed, true);
+  g.action(g.judge, 'revise_skill', { requestId: id, payload: { gameRound: 3, effectiveRound: 4 } });
+  assert.equal(g.skill(id).collaboration.completedAt, null);
+  assert.deepEqual(g.skill(id).collaboration.acknowledgedPlayerIds, []);
+  assert.equal(g.skill(id).executionConfirmed, undefined);
+  assert.equal(g.skill(id).collaboration.autoCompleteOnAcknowledgement, true);
+  assert.match(g.skill(id).collaboration.prompt, /第 4 回合/);
+  for (const playerId of g.skill(id).collaboration.playerIds) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
+  assert.equal(g.skill(id).executionConfirmed, true);
+});
+
 test('HTTP receipt broadcasts a private target notice, target knowledge unlocks play, and restart preserves the pending judge execution', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-two-step-'));
   const controller = new AbortController();
@@ -305,7 +506,9 @@ test('HTTP receipt broadcasts a private target notice, target knowledge unlocks 
   const stop = async () => { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); };
   t.after(async () => { controller.abort(); await stop(); await rm(directory, { recursive: true, force: true }); });
   await start();
-  const g = fixture(16, {}, server.tournamentEngine), id = g.request();
+  const g = fixture(16, {}, server.tournamentEngine);
+  prepareHttpBattleTags(server.tournamentEngine, [g.judge, g.helper, g.outsider, ...g.actors]);
+  const id = g.request();
   revision = g.room.revision;
   const action = async (actor, type, payload = {}, status = 200) => {
     const response = await fetch(`${base}/api/rooms/${g.roomId}/actions`, { method: 'POST', headers: { Authorization: `Bearer ${actor.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, revision, ...payload }) });

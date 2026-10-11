@@ -7,10 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
+import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.mjs';
 import { ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
+import { DemoRooms } from './lib/demo-rooms.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
@@ -205,7 +207,7 @@ function openRoomStore(sqliteFile, legacyState) {
   return { db, state: { version: 1, rooms, sessions } };
 }
 
-function persistRoomTransition(store, roomId, before, after) {
+function persistRoomTransition(store, roomId, before, after, extra = () => {}) {
   store.db.exec('BEGIN IMMEDIATE');
   try {
     const beforeRooms = before?.rooms ?? {};
@@ -237,6 +239,7 @@ function persistRoomTransition(store, roomId, before, after) {
         else drop.run(token);
       }
     }
+    extra();
     store.db.exec('COMMIT');
   } catch (error) {
     store.db.exec('ROLLBACK');
@@ -346,6 +349,7 @@ export async function createServer(options = {}) {
   const judgePresenceTimers = new Map();
   const NO_MUTATION = Symbol('no-mutation');
   let stopping = false;
+  const demoRooms = new DemoRooms(options.demoOptions);
   const mutationQueues = new Map();
 
   function actorForToken(token) {
@@ -359,7 +363,9 @@ export async function createServer(options = {}) {
       return null;
     }
     try {
-      return { ...engine.session(token), allowNameOwnership: true };
+      const actor = engine.session(token);
+      if (required) requireBattleTag(actor);
+      return { ...actor, allowNameOwnership: true };
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while
       // the tournament engine historically reports missing sessions as 403.
@@ -376,21 +382,26 @@ export async function createServer(options = {}) {
   }
 
   function queueMutation(operation, key = 'global') {
-    const previous = mutationQueues.get(key) ?? Promise.resolve();
+    const keys = [...new Set(Array.isArray(key) ? key : [key])];
+    const previous = Promise.all(keys.map(key => mutationQueues.get(key) ?? Promise.resolve()));
     const task = previous.then(operation);
     const settled = task.catch(() => {});
-    mutationQueues.set(key, settled);
-    void settled.finally(() => { if (mutationQueues.get(key) === settled) mutationQueues.delete(key); });
+    for (const key of keys) mutationQueues.set(key, settled);
+    void settled.finally(() => {
+      for (const key of keys) if (mutationQueues.get(key) === settled) mutationQueues.delete(key);
+    });
     return task;
   }
 
-  function transaction(roomId, operation, committed = () => {}, { trackSessions = false, scope = 'auto' } = {}) {
+  function transaction(roomId, operation, committed = () => {}, { trackSessions = false, scope = 'auto', lockKeys = null, persistExtra = null } = {}) {
     if (typeof roomId === 'function') {
       committed = operation ?? (() => {});
       operation = roomId;
       roomId = null;
     }
-    const key = roomId ?? 'global';
+    // The legacy fallback still writes one shared JSON file, so room and
+    // session transitions must share its queue. SQLite keeps room queues.
+    const key = lockKeys ?? (store ? roomId ?? 'global' : 'global');
     const sessionOnly = !roomId && scope === 'sessions';
     return queueMutation(async () => {
       const before = roomId
@@ -402,8 +413,15 @@ export async function createServer(options = {}) {
         const after = roomId
           ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
           : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
-        if (store) persistRoomTransition(store, roomId, before, after);
-        else await saveState(dataFile, engine.serialize());
+        if (store) persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
+        else {
+          await saveState(dataFile, engine.serialize());
+          if (persistExtra) {
+            discussionDb.exec('BEGIN IMMEDIATE');
+            try { persistExtra(result); discussionDb.exec('COMMIT'); }
+            catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+          }
+        }
         committed(result);
         return result;
       } catch (error) {
@@ -413,9 +431,29 @@ export async function createServer(options = {}) {
           if (trackSessions) engine.sessions = before.sessions;
         } else if (sessionOnly) engine.sessions = before.sessions;
         else engine.restore(before);
+        if (!store && persistExtra) await saveState(dataFile, engine.serialize());
         throw error;
       }
     }, key);
+  }
+
+  function migrateDiscussionIdentity(previousName, nextName) {
+    if (previousName === nextName) return;
+    // Author tokens stay unchanged; update labels and name-based recovery for
+    // older tabs. Votes already use remembered names rather than tokens.
+    discussionDb.prepare('UPDATE discussion_topics SET author_name = ? WHERE author_name = ?').run(nextName, previousName);
+    discussionDb.prepare('UPDATE discussion_comments SET author_name = ? WHERE author_name = ?').run(nextName, previousName);
+    const previousIdentity = previousName.trim().normalize('NFC');
+    const nextIdentity = nextName.trim().normalize('NFC');
+    if (previousIdentity === nextIdentity) return;
+    discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, created_at)
+      SELECT topic_id, ?, ?, created_at FROM discussion_votes WHERE voter_identity = ?
+      ON CONFLICT(topic_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
+    discussionDb.prepare('DELETE FROM discussion_votes WHERE voter_identity = ?').run(previousIdentity);
+    discussionDb.prepare(`INSERT INTO discussion_comment_votes(comment_id, voter_identity, voter_name, direction, created_at)
+      SELECT comment_id, ?, ?, direction, created_at FROM discussion_comment_votes WHERE voter_identity = ?
+      ON CONFLICT(comment_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
+    discussionDb.prepare('DELETE FROM discussion_comment_votes WHERE voter_identity = ?').run(previousIdentity);
   }
 
   function attachmentParticipant(room, actor, skill) {
@@ -871,21 +909,76 @@ export async function createServer(options = {}) {
         return json(response, 405, { error: '请求方法不支持' });
       }
 
+      if (path === '/api/demo/rooms') {
+        if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+        return json(response, 201, demoRooms.create());
+      }
+      const demoAttachmentRoute = /^\/api\/demo\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
+      if (demoAttachmentRoute) {
+        const [, id, attachmentId] = demoAttachmentRoute;
+        if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new TournamentError('演示截图编号无效', 404);
+        const token = bearer(request) ?? url.searchParams.get('token');
+        if (!attachmentId && request.method === 'POST') {
+          const requestId = request.headers['x-skill-request'];
+          demoRooms.attachmentContext(id, token, requestId);
+          const name = attachmentName(request.headers['x-file-name']);
+          const mimeType = (request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+          if (!IMAGE_EXTENSIONS[mimeType]) throw new TournamentError('截图只支持 PNG、JPEG 或 WebP', 415);
+          const buffer = await imageBody(request);
+          if (imageType(buffer) !== mimeType) throw new TournamentError('截图内容与图片格式不符', 415);
+          return json(response, 201, { attachment: demoRooms.uploadAttachment(id, token, requestId, name, mimeType, buffer) });
+        }
+        if (attachmentId && ['GET', 'HEAD'].includes(request.method)) {
+          const { metadata, buffer } = demoRooms.readAttachment(id, token, attachmentId);
+          response.writeHead(200, { 'Content-Type': metadata.mimeType, 'Content-Length': buffer.length, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' });
+          return response.end(request.method === 'HEAD' ? undefined : buffer);
+        }
+        return json(response, 405, { error: '请求方法不支持' });
+      }
+      const demoRoute = /^\/api\/demo\/rooms\/([^/]+)(?:\/(actions))?$/.exec(path);
+      if (demoRoute) {
+        const [, id, action] = demoRoute;
+        if (!UUID.test(id)) throw new TournamentError('演示房间不存在', 404);
+        if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request)));
+        if (action && request.method === 'POST') return json(response, 200, demoRooms.action(id, bearer(request), await bodyJson(request)));
+        return json(response, 405, { error: '请求方法不支持' });
+      }
+
       if (path === '/api/session') {
         if (request.method === 'POST') {
           const payload = await bodyJson(request);
-          return json(response, 201, await transaction(null, () => engine.createSession(payload), () => {}, { scope: 'sessions' }));
+          const name = cleanBattleTag(payload?.name);
+          const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
+          return json(response, 201, { ...actor, requiresBattleTag: false });
         }
         if (request.method === 'GET') {
           const { name, role } = engine.session(bearer(request));
-          return json(response, 200, { name, role });
+          return json(response, 200, { name, role, requiresBattleTag: !isBattleTag(name) });
         }
         return json(response, 405, { error: '请求方法不支持' });
+      }
+
+      if (path === '/api/session/identity') {
+        if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+        const payload = await bodyJson(request);
+        const name = cleanBattleTag(payload?.name);
+        const result = await transaction(null, () => engine.updateSessionIdentity(bearer(request), { name }), result => {
+          for (const room of result.rooms) {
+            for (const connection of presenceConnections.get(room.id)?.values() ?? []) if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
+            synchronizePresence(room.id);
+            publish(room);
+          }
+        }, {
+          lockKeys: ['global', 'discussions', ...Object.keys(engine.rooms)],
+          persistExtra: result => migrateDiscussionIdentity(result.previousName, result.session.name),
+        });
+        return json(response, 200, result.session);
       }
 
       if (path === '/api/rooms') {
         if (request.method === 'GET') return json(response, 200, { rooms: engine.listRooms() });
         if (request.method === 'POST') {
+          requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
           const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
           return json(response, 201, { room: viewRoom(room, bearer(request)) });
@@ -899,6 +992,7 @@ export async function createServer(options = {}) {
         if (!UUID.test(roomId) || (attachmentId && !UUID.test(attachmentId))) throw new TournamentError('截图编号无效', 404);
         if (!attachmentId && request.method === 'POST') {
           const token = bearer(request);
+          requireBattleTag(engine.session(token));
           const requestId = request.headers['x-skill-request'];
           uploadContext(roomId, token, requestId);
           const name = attachmentName(request.headers['x-file-name']);
@@ -936,7 +1030,17 @@ export async function createServer(options = {}) {
         const id = engine.resolveRoomId(reference);
         if (!subroute && request.method === 'GET') return json(response, 200, { room: viewRoom(engine.getRoom(id), bearer(request) ?? url.searchParams.get('token')) });
         if (subroute === 'actions' && request.method === 'POST') {
+          requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
+          if (payload.type === 'rename' || payload.type === 'set_seat') {
+            const privateRoom = engine.getPrivateRoom(id);
+            const actor = engine.session(bearer(request));
+            const judge = engine.isJudge(privateRoom, actor);
+            const target = payload.type === 'set_seat'
+              ? judge && privateRoom.players.find(player => player.seat === payload.seat)
+              : judge ? privateRoom.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
+            if (target?.sessionToken && (judge || !payload.playerId || payload.playerId === target.id)) payload.name = cleanBattleTag(payload.name);
+          }
           if (payload.type === 'reply_skill') {
             const privateRoom = engine.getPrivateRoom(id);
             const actor = engine.session(bearer(request));
@@ -1013,7 +1117,7 @@ export async function createServer(options = {}) {
       stream.pipe(response);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
-      if (!response.headersSent) json(response, status, { error: status >= 500 ? '服务器保存或处理赛事失败，请重试' : error.message });
+      if (!response.headersSent) json(response, status, { error: status >= 500 ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : {}) });
       else response.end();
       if (status >= 500) console.error(error);
     }
@@ -1022,6 +1126,7 @@ export async function createServer(options = {}) {
   server.tournamentEngine = engine;
   server.closeEventStreams = () => {
     stopping = true;
+    demoRooms.close();
     mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);
     presenceConnections.clear();
