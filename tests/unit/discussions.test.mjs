@@ -73,6 +73,28 @@ test('adopts pending topics and exposes status categories', () => {
   throws(() => s.adopt(topic.id, bob, { revision: 2 }), 409);
 });
 
+test('records the discussion timeline milestones without clearing reached nodes', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload({ title: '时间轴议题' }));
+  assert.deepEqual(s.get(topic.id).timeline, {
+    proposedAt: topic.createdAt, supportReachedAt: null, acceptedAt: null, appliedAt: null,
+  });
+  for (let i = 0; i < 4; i++) {
+    const current = s.setVote(topic.id, { token: `timeline-${i}`, name: `时间轴支持者${i}`, role: 'player' }, true, '这个提议能让比赛更有趣且更加公平');
+    assert.equal(current.timeline.supportReachedAt, null);
+  }
+  const fifth = s.setVote(topic.id, { token: 'timeline-4', name: '时间轴支持者4', role: 'player' }, true, '这个提议能让比赛更有趣且更加公平');
+  assert.ok(fifth.timeline.supportReachedAt);
+  const accepted = s.adopt(topic.id, bob, { revision: topic.revision });
+  assert.ok(accepted.timeline.acceptedAt);
+  assert.equal(accepted.timeline.supportReachedAt, fifth.timeline.supportReachedAt);
+  s.db.prepare("UPDATE discussion_topics SET status = 'applied', applied_at = ? WHERE id = ?").run('2099-01-01T00:00:00.000Z', topic.id);
+  const applied = s.get(topic.id);
+  assert.equal(applied.timeline.proposedAt, topic.createdAt);
+  assert.equal(applied.timeline.appliedAt, '2099-01-01T00:00:00.000Z');
+  assert.equal(applied.timeline.acceptedAt, accepted.timeline.acceptedAt);
+});
+
 test('withdraws adoption without losing votes or comments and protects applied topics', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());

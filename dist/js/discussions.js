@@ -225,7 +225,22 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicTimeline(topic)}<div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+  }
+  function renderTopicTimeline(topic) {
+    const source = topic.timeline || {};
+    const nodes = [
+      ['proposedAt', '发起', topic.createdAt],
+      ['supportReachedAt', '5 人支持', null],
+      ['acceptedAt', '被采纳', null],
+      ['appliedAt', '被应用', null],
+    ];
+    const stats = topic.animalStats;
+    const statsMarkup = stats ? `<p class="topic-timeline-stats">至今：被选 <strong>${Number(stats.selectedCount || 0)}</strong> 次，被禁 <strong>${Number(stats.bannedCount || 0)}</strong> 次</p>` : '';
+    return `<section class="topic-timeline" aria-label="议题进度"><h2>议题进度</h2><ol>${nodes.map(([key, label, fallback]) => {
+      const value = source[key] || fallback;
+      return `<li class="${value ? 'is-complete' : 'is-pending'}"><span class="topic-timeline-dot" aria-hidden="true"></span><div><strong>${label}</strong>${value ? `<time datetime="${attr(value)}">${date(value)}</time>` : '<span class="topic-timeline-pending">待达成</span>'}</div></li>`;
+    }).join('')}</ol>${statsMarkup}</section>`;
   }
   function renderBoosts(boosts = []) {
     if (!boosts.length) return '';

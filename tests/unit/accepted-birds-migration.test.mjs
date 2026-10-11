@@ -41,7 +41,7 @@ test('implemented accepted flamingo and hawk topics become applied without losin
   const restarted = new DiscussionStore(db);
   for (const expected of ACCEPTED_BIRD_TOPICS) {
     const previous = before.get(expected.id);
-    assert.deepEqual(raw(db, expected.id), { ...previous, status: 'applied', revision: previous.revision + 1, updated_at: '2099-01-01T00:00:00.001Z' });
+    assert.deepEqual(raw(db, expected.id), { ...previous, status: 'applied', revision: previous.revision + 1, updated_at: '2099-01-01T00:00:00.001Z', applied_at: '2099-01-01T00:00:00.001Z' });
     const detail = restarted.get(expected.id, author);
     assert.equal(detail.voteCount, 5);
     assert.equal(detail.boosts.length, 5);
@@ -72,6 +72,12 @@ for (const expected of ACCEPTED_BIRD_TOPICS) {
     db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(variant.status, topic.id);
     const before = raw(db, topic.id);
     new DiscussionStore(db);
-    assert.deepEqual(raw(db, topic.id), before);
+    const expectedAfter = { ...before };
+    if (variant.status === 'accepted') expectedAfter.accepted_at = before.updated_at;
+    if (variant.status === 'applied') {
+      expectedAfter.accepted_at = before.updated_at;
+      expectedAfter.applied_at = before.updated_at;
+    }
+    assert.deepEqual(raw(db, topic.id), expectedAfter);
   });
 }

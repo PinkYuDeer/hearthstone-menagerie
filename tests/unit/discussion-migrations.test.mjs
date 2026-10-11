@@ -88,7 +88,7 @@ test('version 1011 marks only the implemented accepted rooster proposal applied 
   const commentVotesBefore = db.prepare('SELECT * FROM discussion_comment_votes').all();
   const restarted = new DiscussionStore(db);
   const after = rawTopic(db, roosterTopicId);
-  assert.deepEqual(after, { ...before, status: 'applied', revision: before.revision + 1, updated_at: '2099-01-01T00:00:00.001Z' });
+  assert.deepEqual(after, { ...before, status: 'applied', revision: before.revision + 1, updated_at: '2099-01-01T00:00:00.001Z', applied_at: '2099-01-01T00:00:00.001Z' });
   assert.equal(restarted.get(roosterTopicId, newAuthor).canEdit, true);
   assert.equal(restarted.list({ status: 'applied' }).total, 1);
   assert.equal(restarted.list({ status: 'accepted' }).total, 0);
@@ -116,7 +116,13 @@ test('version 1011 leaves unimplemented, unaccepted or mismatched proposals unch
     db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(variant.status, variant.id);
     const before = rawTopic(db, variant.id);
     new DiscussionStore(db);
-    assert.deepEqual(rawTopic(db, variant.id), before);
+    const expected = { ...before };
+    if (variant.status === 'accepted') expected.accepted_at = before.updated_at;
+    if (variant.status === 'applied') {
+      expected.accepted_at = before.updated_at;
+      expected.applied_at = before.updated_at;
+    }
+    assert.deepEqual(rawTopic(db, variant.id), expected);
   });
 });
 
@@ -157,7 +163,7 @@ test('expands a legacy animal CHECK without losing topics, threaded comments or 
     INSERT INTO discussion_comments VALUES ('reply','existing','comment','保留回复','owner','作者#1234','player',1,'${at}','${at}',NULL);
     INSERT INTO discussion_votes VALUES ('existing','投票人#1234','投票人#1234','${at}');
     INSERT INTO discussion_comment_votes VALUES ('reply','投票人#1234','投票人#1234',1,'${at}');`);
-  const topicBefore = rawTopic(db, 'existing');
+  const topicBefore = { ...rawTopic(db, 'existing'), support_reached_at: null, accepted_at: null, applied_at: null };
   const store = new DiscussionStore(db);
   assert.deepEqual(rawTopic(db, 'existing'), topicBefore);
   const detail = store.get('existing');

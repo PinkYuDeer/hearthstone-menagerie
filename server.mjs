@@ -8,7 +8,7 @@ import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
 import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.mjs';
-import { ROLE_SKILL_STAGES } from './lib/skills.mjs';
+import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
@@ -333,6 +333,44 @@ export async function createServer(options = {}) {
   }
   const discussionStore = new DiscussionStore(discussionDb);
   const ownsDiscussionDb = discussionDb !== store?.db;
+  const topicAnimalId = topic => {
+    if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
+    if (topic?.kind === 'new') {
+      const index = ROLE_NAMES.findIndex(name => name === topic.title);
+      return index > 0 ? index : null;
+    }
+    return null;
+  };
+  const discussionAnimalStats = topic => {
+    const roleId = topicAnimalId(topic);
+    const sinceValue = topic?.timeline?.appliedAt;
+    const since = Date.parse(sinceValue || '');
+    if (!roleId || !Number.isFinite(since)) return null;
+    const appliedTopics = discussionStore.list({ status: 'applied', limit: 50 }).items;
+    const next = appliedTopics
+      .filter(item => item.id !== topic.id && topicAnimalId(item) === roleId)
+      .map(item => Date.parse(item.timeline?.appliedAt || ''))
+      .filter(value => Number.isFinite(value) && value > since)
+      .sort((left, right) => left - right)[0] ?? Infinity;
+    let selectedCount = 0;
+    let bannedCount = 0;
+    const countDraft = draft => {
+      selectedCount += Object.values(draft?.picks ?? {}).filter(value => Number(value) === roleId).length;
+      bannedCount += Object.values(draft?.bans ?? {}).filter(roles => Array.isArray(roles) && roles.some(value => Number(value) === roleId)).length;
+    };
+    for (const room of Object.values(engine.rooms ?? {})) {
+      for (const round of room.rounds ?? []) {
+        const confirmed = Date.parse(round.confirmedAt || '');
+        if (Number.isFinite(confirmed) && confirmed >= since && confirmed < next) countDraft(round);
+      }
+      // Include an in-progress draft when its draw timestamp is available;
+      // settled rounds above remain the authoritative historical record.
+      const currentAt = Date.parse(room.current?.drawStartedAt || room.createdAt || '');
+      if (room.phase !== 'lobby' && Number.isFinite(currentAt) && currentAt >= since && currentAt < next) countDraft(room.current);
+    }
+    return { roleId, selectedCount, bannedCount, since: sinceValue };
+  };
+  const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
   const streams = new Map();
   // SSE projections are expensive because visibility is calculated over the
   // complete audit room. Keep one serialized projection per room revision and
@@ -835,7 +873,7 @@ export async function createServer(options = {}) {
               if (!Number.isSafeInteger(value)) throw new TournamentError(`${name}须为整数`);
               return value;
             };
-            return json(response, 200, discussionStore.list({
+            const result = discussionStore.list({
               kind: url.searchParams.get('kind') ?? undefined,
               status: url.searchParams.get('status') ?? undefined,
               animalId: numberParam('animalId'),
@@ -843,7 +881,8 @@ export async function createServer(options = {}) {
               query: url.searchParams.get('q') ?? undefined,
               page: numberParam('page'),
               limit: numberParam('limit'),
-            }, actor));
+            }, actor);
+            return json(response, 200, { ...result, items: result.items.map(decorateDiscussion) });
           }
           if (request.method === 'POST') {
             const actor = discussionActor(request);
@@ -892,7 +931,7 @@ export async function createServer(options = {}) {
         }
         if (request.method === 'GET') {
           const actor = discussionActor(request, { required: false });
-          return json(response, 200, { discussion: discussionStore.get(topicId, actor) });
+          return json(response, 200, { discussion: decorateDiscussion(discussionStore.get(topicId, actor)) });
         }
         if (request.method === 'PATCH') {
           const actor = discussionActor(request);
