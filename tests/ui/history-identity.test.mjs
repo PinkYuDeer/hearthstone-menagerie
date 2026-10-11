@@ -170,7 +170,7 @@ test('explicit switch identity preserves the nickname and history destination, t
   await h.ready;
   assert.equal(h.requests.some(request => request.path === '/api/session'), false);
   assert.match(h.element('app').innerHTML, /value="云中选手#1234"/);
-  assert.match(h.element('app').innerHTML, /进入历史对局/);
+  assert.match(h.element('app').innerHTML, /type="submit">登记身份<\/button>/);
   const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新的裁判#2345', role: 'judge' };
   for (const listener of h.listeners.get('submit')) await listener({ target: form, preventDefault() {} });
   assert.equal(h.read('session.role'), 'judge');
@@ -274,6 +274,28 @@ test('the unsigned BattleTag box opens identity selection and announces its acti
   for (const click of label.listeners.get('click')) click();
   assert.equal(h.navigations.at(-1), '/arena?identity=choose');
   assert.match(h.element('app').innerHTML, /id="identity-form"/);
+});
+
+test('registering a new identity inside a live room returns directly to that room for either role', async () => {
+  for (const previousRole of ['player', 'judge']) for (const nextRole of ['player', 'judge']) {
+    const currentRoom = { id: 'original-room', joinCode: 'ABC123', phase: 'playing', revision: 4, judges: [], players: [] };
+    const h = harness({ cookies: remembered(previousRole), roomResponse: currentRoom });
+    await h.ready;
+    h.context.currentRoom = currentRoom;
+    h.read("room=currentRoom;stream={close(){window.streamClosed=true}};chooseIdentity()");
+    const frameCount = h.element('app').frames.length, requestCount = h.requests.length;
+    h.read("render=()=>{app.innerHTML=room?'<section class=\"room-screen\"></section>':'<section class=\"hall-screen\"></section>'};acceptRoom=next=>{room=next;render()};connectRoomEvents=id=>{window.openedRoom=id}");
+    const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name: '新身份#3456', role: nextRole };
+    for (const listener of h.listeners.get('submit')) await listener({ target: form, preventDefault() {} });
+    assert.equal(h.read('session.role'), nextRole);
+    assert.equal(h.context.openedRoom, currentRoom.id);
+    assert.equal(h.navigations.at(-1), '/arena?r=ABC123');
+    assert.equal(h.context.streamClosed, true);
+    const requests = h.requests.slice(requestCount);
+    assert.equal(requests.some(request => request.path === '/api/rooms'), false, 'returning to a room does not depend on fetching the lobby');
+    assert.equal(requests.find(request => request.path.endsWith('/actions')).body.type, nextRole === 'judge' ? 'join_judge' : 'rejoin');
+    assert.ok(h.element('app').frames.slice(frameCount).every(markup => !markup.includes('hall-screen')), 'registration never displays the lobby before returning');
+  }
 });
 
 test('short-code links restore identity, take precedence over old room parameters and stay short when switching identity', async () => {
