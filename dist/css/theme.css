@@ -423,3 +423,10 @@
   html[data-theme="dark"] body.arena-body .room-screen :is(.results-table, .settlement-table, .history-table, .history-totals-table, .audit-table) > thead > tr > th { color: #c7b9d8; background: #2c253d; border-bottom-color: #a48bc52b; }
   html[data-theme="dark"] .room-screen .god-summary > div > .god-animal-tag { color: color-mix(in srgb, var(--animal-accent) 42%, #eedffa); }
 }
+
+@media screen {
+  html[data-theme="dark"] .draft-guide-banner { background: linear-gradient(110deg, #2d293c, #252136); border-color: #c7a66d55; }
+  html[data-theme="dark"] .draft-guide-banner p:last-child { color: var(--muted); }
+  html[data-theme="dark"] .round-path { color: #d7cce7; background: #201e31; border-color: #9a81b744; }
+  html[data-theme="dark"] .round-path li[aria-hidden] { color: #857a98; }
+}

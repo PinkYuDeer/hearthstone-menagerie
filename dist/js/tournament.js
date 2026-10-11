@@ -539,7 +539,7 @@ function chooseIdentity(){
   render();window.scrollTo({top:0,behavior:'smooth'});document.getElementById('display-name')?.focus({preventScroll:true});
 }
 function sessionLoadingMarkup(){return `<section class="session-loading-screen" role="status" aria-live="polite"><span class="session-loading-symbol" aria-hidden="true">✧</span><p class="eyebrow muted">WELCOME BACK</p><h1>正在回到云端。</h1><p>沿用上次的名字与身份。</p></section>`;}
-async function enterDemoRoom(id=null){
+async function enterDemoRoom(id=null,initialMode=null){
   if(creatingDemo)return;
   creatingDemo=true;identityGeneration++;sessionRestorePending=false;
   const previous=demoClient.active?demoClient.previousSession:session;
@@ -550,6 +550,7 @@ async function enterDemoRoom(id=null){
     session=result.session;room=null;seenSkills.clear();selectedRoomId=result.room.id;
     history.replaceState(null,'',`/arena?demo=${encodeURIComponent(result.room.id)}`);
     acceptRoom(result.room,true);connectRoomEvents(result.room.id);
+    if(initialMode)await act('demo_mode',{mode:initialMode});
     if(!result.room.demo?.guide&&!result.room.demo?.automation)window.scrollTo({top:0,behavior:'smooth'});
   }catch(error){if(demoClient.active)demoClient.leave();session=previous;room=null;selectedRoomId='';history.replaceState(null,'','/arena');toast(error.message,true);render();void refreshRooms();}
   finally{creatingDemo=false;}
@@ -706,8 +707,9 @@ function openDemoPlayerSkill(guide){
   return demoSkillPreview;
 }
 async function initializeIdentity(){
-  const demoId=new URLSearchParams(location.search).get('demo');
-  if(demoId){await enterDemoRoom(demoId);return;}
+  const demoParam=new URLSearchParams(location.search).get('demo');
+  const directDemoMode=['player','judge','auto','test'].includes(demoParam)?demoParam:null;
+  if(demoParam){await enterDemoRoom(directDemoMode?null:demoParam,directDemoMode);return;}
   const remembered=rememberedIdentity();
   if(new URLSearchParams(location.search).get('identity')==='choose'||!remembered){render();return;}
   if(!remembered.token&&!battleTagRules.isValid(remembered.name)){render();return;}

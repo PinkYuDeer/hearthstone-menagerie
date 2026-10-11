@@ -123,9 +123,9 @@ test('homepage and manual agree on first-round random draw and subsequent 8, 7, 
     assert.match(html, /二十五种可能/);
     assert.match(html, /1012 更新版/);
     assert.match(html, /data-reflection-animal="24".*雄鸡/);
-    assert.match(html, /首局不禁用，直接随机动物/);
-    assert.match(html, /第 8 名先选 1 位、禁 1 位；第 7 名选 1 位、禁 2 位；第 6 名选 1 位、禁 3 位/);
-    assert.match(html, /左键选择，右键禁用/);
+    assert.match(html, /首局不禁用，随机揭晓/);
+    assert.match(html, /第 8、7、6 名依次选禁/);
+    assert.match(html, /开始选手教程/);
     assert.match(html, /其余五人选择剩余动物/);
     assert.doesNotMatch(html, /20 BAN 8|各 BAN 4|先 BAN，再抽签|20 位动物|21 位动物|二十一种/);
   }
