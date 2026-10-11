@@ -24,7 +24,7 @@
     total: 0,
     page: 1,
     pageCount: 1,
-    limit: 10,
+    limit: 16,
     topicStatus: 'all',
     statusCounts: { pending: 0, accepted: 0, applied: 0 },
     kind: '',
