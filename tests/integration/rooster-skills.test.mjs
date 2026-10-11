@@ -74,7 +74,8 @@ test('Wen grants two points only to the winner, Xin subtracts each losing placem
 
 test('Wu requires the actual champion to retain armor at the final round, and can be withdrawn and corrected', () => {
   const g = game();
-  for (const fields of [{ armor: 0 }, { armor: -1 }, { gameRound: 19 }, { armor: 1.5 }]) {
+  g.room.phase = 'postgame';
+  for (const fields of [{ armor: -1 }, { gameRound: 19 }, { armor: 1.5 }]) {
     g.reject(g.judge, 'record_skill_battle', { skillRequestId: g.skill().id, metric: 'armored_win', gameRound: 20, armor: 1, ...fields }, fields.gameRound ? 409 : 400);
   }
   const report = g.report(g.helper, { metric: 'armored_win', gameRound: 20, armor: 3 });
@@ -414,6 +415,7 @@ test('approved Five Virtues facts survive serialization and may be corrected unt
   g.act(g.judge, 'record_combat', { killerId: g.ids[0], victimId: g.ids[7], gameRound: 10, alivePlayerIds: [g.ids[0], g.ids[1]] });
   assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[0]).skillScore, 4);
   g.act(g.judge, 'submit_postgame_combat_check', { skillRequestId: g.skill().id, noTrigger: false });
+  g.report(g.judge, { metric: 'armored_win', gameRound: 20, armor: 0 });
   g.act(g.judge, 'confirm_settlement');
   assert.equal(g.room.phase, 'finished');
   g.reject(g.judge, 'record_skill_battle', { skillRequestId: g.skill().id, metric: 'armored_win', gameRound: 20, armor: 2 }, 409);

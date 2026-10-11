@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoRooms } from '../../lib/demo-rooms.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
-import { roleForSkill } from '../../lib/skills.mjs';
+import { activatePassiveSkills, roleForSkill } from '../../lib/skills.mjs';
 
 function setup(mode, seed = 49, options = {}) {
   let now = 0;
@@ -181,6 +181,37 @@ test('test observation confirms native and copied Ren plus spider final checks b
   assert.equal(settled.demo.error, '');
   assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('登记局后战斗核对')));
   assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('裁判确认局后战斗核对')));
+});
+
+test('automatic and test observation register and confirm a champion with no remaining armor', () => {
+  for (const mode of ['auto', 'test']) {
+    const g = setup(mode);
+    for (let count = 0; count < 8; count++) g.entry.controller.fillSeat(g.id, g.token);
+    const room = g.entry.engine.getPrivateRoom(g.id), ids = room.players.map(player => player.id);
+    room.phase = 'playing';
+    room.current.picks = Object.fromEntries(ids.map((id, index) => [id, index === 0 ? 24 : 2]));
+    activatePassiveSkills(room);
+    room.current.rankings = [...ids];
+    room.current.eliminationRounds = Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index]));
+    room.phase = 'postgame';
+    g.entry.controller.random = () => 0;
+    g.entry.observer.pendingPlan = null;
+    g.entry.filling = false;
+    g.action({ type: 'demo_resume' });
+    const settled = reach(g, 'settlement');
+    const current = g.entry.engine.getPrivateRoom(g.id);
+    const check = postgamePreparation(current).armorChecks[0];
+    assert.equal(check.status, 'approved');
+    assert.equal(check.armor, 0);
+    assert.equal(check.gameRound, 20);
+    const report = current.current.battleReports.find(item => item.id === check.reportId);
+    assert.equal(report.submittedBy.playerId, ids[0], 'observers keep the simulated player as report author');
+    assert.equal(settled.demo.error, '');
+    if (mode === 'test') {
+      assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('登记夺冠护甲（有甲或无甲）')));
+      assert.ok(g.entry.observer.history.some(checkpoint => checkpoint.label.includes('裁判确认技能战斗')));
+    }
+  }
 });
 
 test('test history enforces both count and serialized byte budgets and removes unavailable undo controls', () => {

@@ -41,6 +41,9 @@ function game({ parrotRole = null, godCopy = false, legacy = false } = {}) {
   activatePassiveSkills(room());
   if (legacy) room().workflowVersion = 1;
   const skillId = (index = 0, god = false) => room().current.skills.find(request => request.kind !== 'copy' && request.playerId === ids[index] && (request.actorType === 'god') === god && roleForSkill(room(), request) === 24)?.id;
+  // Preserve an old already-confirmed armor report while focusing these fixtures on Ren/poison.
+  room().current.battleReports.push({ id: 'prior-armor', skillRequestId: skillId(), playerId: ids[0], subjectId: ids[0],
+    actorType: 'player', ownerId: ids[0], roleId: 24, metric: 'armored_win', gameRound: 20, armor: 0, status: 'approved' });
   const checks = () => postgameCombatChecks(room());
   const confirm = (requestId, noTrigger) => act(judge, 'submit_postgame_combat_check', { skillRequestId: requestId, noTrigger });
   const confirmAll = () => checks().forEach(check => { if (check.status !== 'approved') confirm(check.skillRequestId, !check.hasTrigger); });

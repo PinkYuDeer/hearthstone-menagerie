@@ -326,6 +326,28 @@ function combatCheckFixture({ borrowedRooster = false } = {}) {
   return { ...g, ids, get room() { return g.room; } };
 }
 
+function confirmDemoCombatChecks(g) {
+  for (const check of postgamePreparation(g.room).combatChecks) {
+    const submit = g.controller.combatCheckPlan(g.room, g.judge.token);
+    g.controller.applyPlan(g.id, g.judge.token, submit);
+    if (postgamePreparation(g.room).combatChecks.find(item => item.skillRequestId === check.skillRequestId).status === 'pending') {
+      g.controller.applyPlan(g.id, g.judge.token, g.controller.judgePlan(g.room, g.judge.token));
+    }
+  }
+}
+
+function confirmDemoArmor(g) {
+  const submit = g.controller.armorCheckPlan(g.room, g.judge.token);
+  assert.equal(submit.payload.type, 'record_skill_battle');
+  assert.equal(submit.payload.metric, 'armored_win');
+  g.controller.applyPlan(g.id, g.judge.token, submit);
+  if (!postgamePreparation(g.room).armorReady) {
+    g.controller.applyPlan(g.id, g.judge.token, g.controller.judgePlan(g.room, g.judge.token));
+  }
+  assert.equal(postgamePreparation(g.room).armorReady, true);
+  return submit;
+}
+
 test('demo bots register native and copied Ren plus spider facts only after play, then wait for referee confirmation', () => {
   const g = combatCheckFixture();
   const checks = postgamePreparation(g.room).combatChecks;
@@ -350,6 +372,8 @@ test('demo bots register native and copied Ren plus spider facts only after play
     g.controller.applyPlan(g.id, g.judge.token, approval);
   }
   assert.equal(postgamePreparation(g.room).combatReady, true);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token), null, 'the champion also reports their remaining armor');
+  confirmDemoArmor(g);
   assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'prepare_settlement');
 });
 
@@ -366,6 +390,7 @@ test('a borrowed rooster final check uses the referee identity and reopens when 
   assert.equal(g.controller.stagePlan(g.room, g.judge.token), null);
   g.controller.applyPlan(g.id, g.judge.token, g.controller.plan(g.room, g.judge.token));
   assert.equal(postgamePreparation(g.room).combatReady, true);
+  confirmDemoArmor(g);
 });
 
 test('legacy demo settlement completes missing final combat checks before confirming scores', () => {
@@ -375,5 +400,66 @@ test('legacy demo settlement completes missing final combat checks before confir
   const check = g.controller.plan(g.room, g.judge.token);
   assert.equal(check.payload.type, 'submit_postgame_combat_check');
   g.controller.applyPlan(g.id, g.judge.token, check);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token), null, 'legacy settlement also waits for champion armor');
+  confirmDemoArmor(g);
   assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'confirm_settlement');
+});
+
+test('a champion rooster bot explicitly reports no armor and waits for referee confirmation', () => {
+  const g = combatCheckFixture();
+  confirmDemoCombatChecks(g);
+  g.controller.random = () => 0;
+  const check = postgamePreparation(g.room).armorChecks[0];
+  assert.equal(check.playerId, g.ids[0]);
+  assert.equal(g.controller.armorCheckPlan({ ...g.room, phase: 'playing' }, g.judge.token), null);
+  const submit = g.controller.plan(g.room, g.judge.token);
+  assert.deepEqual(submit.payload, { type: 'record_skill_battle', skillRequestId: check.skillRequestId,
+    metric: 'armored_win', gameRound: check.gameRound, armor: 0 });
+  assert.equal(submit.token, g.controller.botToken(g.room, g.ids[0]));
+  g.controller.applyPlan(g.id, g.judge.token, submit);
+  assert.equal(postgamePreparation(g.room).armorChecks[0].status, 'pending');
+  assert.match(g.controller.waiting(g.room), /等待裁判确认夺冠护甲/);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token), null);
+  const approval = g.controller.judgePlan(g.room, g.judge.token);
+  assert.equal(approval.payload.type, 'resolve_skill_battle');
+  g.controller.applyPlan(g.id, g.judge.token, approval);
+  assert.equal(postgamePreparation(g.room).armorChecks[0].armor, 0);
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'prepare_settlement');
+});
+
+test('a champion parrot reports copied rooster armor as its own simulated identity', () => {
+  const g = combatCheckFixture();
+  [g.room.current.rankings[0], g.room.current.rankings[1]] = [g.ids[1], g.ids[0]];
+  delete g.room.current.eliminationRounds[g.ids[1]];
+  g.room.current.eliminationRounds[g.ids[0]] = 20;
+  confirmDemoCombatChecks(g);
+  const check = postgamePreparation(g.room).armorChecks[0];
+  assert.equal(check.playerId, g.ids[1]);
+  const submit = confirmDemoArmor(g);
+  assert.equal(submit.token, g.controller.botToken(g.room, g.ids[1]));
+  const report = g.room.current.battleReports.at(-1);
+  assert.equal(report.skillRequestId, check.skillRequestId);
+  assert.equal(report.submittedBy.playerId, g.ids[1]);
+  assert.equal(report.roleId, 24);
+});
+
+test('borrowed champion armor is re-registered after the final round changes', () => {
+  const g = combatCheckFixture({ borrowedRooster: true });
+  confirmDemoCombatChecks(g);
+  const submit = confirmDemoArmor(g);
+  assert.equal(submit.token, g.judge.token);
+  const oldReport = g.room.current.battleReports.at(-1);
+  g.room.current.eliminationRounds[g.ids[1]] = 21;
+  // Changed finals also invalidate the independent Ren check.
+  confirmDemoCombatChecks(g);
+  assert.equal(postgamePreparation(g.room).armorReady, false);
+  const withdraw = g.controller.plan(g.room, g.judge.token);
+  assert.deepEqual(withdraw.payload, { type: 'remove_skill_battle', reportId: oldReport.id });
+  assert.equal(withdraw.token, g.judge.token);
+  g.controller.applyPlan(g.id, g.judge.token, withdraw);
+  assert.equal(g.room.current.battleReports.find(report => report.id === oldReport.id).status, 'withdrawn');
+  const replacement = confirmDemoArmor(g);
+  assert.equal(replacement.payload.gameRound, 21);
+  assert.equal(g.room.current.battleReports.at(-1).status, 'approved');
+  assert.equal(g.controller.stagePlan(g.room, g.judge.token).payload.type, 'prepare_settlement');
 });

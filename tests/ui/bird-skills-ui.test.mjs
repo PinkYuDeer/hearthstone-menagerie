@@ -12,7 +12,7 @@ function definition(name){
 }
 const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
   'peacockTribes','demoRabbitRoundBounds','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
-  'roosterCombatFormMarkup','roosterBattleFormMarkup','syncRoosterBattleForm','roosterBattleDetailsMarkup','skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
+  'roosterPlayerLabel','roosterCombatFormMarkup','roosterBattleFormMarkup','syncRoosterBattleForm','roosterBattleDetailsMarkup','skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
   'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit',async"),source.indexOf("document.addEventListener('toggle'"));
 const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("document.addEventListener('pointerdown'"));
@@ -41,6 +41,7 @@ class Form{
   querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):selector==='[data-peacock-tribe]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockTribe')):[];}
   querySelector(selector){return selector==='[data-battle-phase]'?this.phase:null;}
   reportValidity(){return Object.values(this.fields).every(field=>{
+    if(field.disabled)return true;
     if(field.validityMessage||field.required&&field.value==='')return false;
     if(field.type!=='number'||field.value==='')return true;
     const value=Number(field.value),base=Number(field.min||0),step=field.step==='any'?null:Number(field.step||1);
@@ -243,23 +244,25 @@ test('new battle review notifications are private to judges and owners, includin
 
 test('rooster offers distinct courage and armored-win registers and never asks for owl outcomes',()=>{
   const f=fixture({role:24});let html=f.scope.skillBattleLedgerMarkup();
+  assert.doesNotMatch(html,/data-metric="armored_win"/,'armor is declared after the game');
+  f.room.phase='postgame';html=f.scope.skillBattleLedgerMarkup();
   assert.match(html,/data-metric="courage"/);assert.match(html,/data-metric="armored_win"/);
   assert.match(html,/name="selfHealth"/);assert.match(html,/name="opponentHealth"/);assert.match(html,/name="armor"/);
   assert.doesNotMatch(html,/黄昏|name="outcome"|name="selfCount"/);
   f.room.current.rankings[0]='opponent';html=f.scope.skillBattleLedgerMarkup();
-  assert.doesNotMatch(html,/data-metric="armored_win"/);assert.match(html,/登记第一名后/);
+  assert.doesNotMatch(html,/data-metric="armored_win"/);assert.match(html,/夺冠后在局后登记有甲或无甲/);
   f.room.current.battleReports=[{id:'brave',skillRequestId:'bird',roleId:24,metric:'courage',gameRound:8,opponentId:'opponent',selfHealth:10,opponentHealth:20,damage:10,status:'pending'}];
   html=f.scope.skillBattleLedgerMarkup();assert.match(html,/data-metric="courage"/);assert.match(html,/可登记多个回合，每局最多 \+1 分/);assert.match(html,/<select name="opponentId" data-no-player-random required>/);
 });
 
 test('rooster sends courage facts and armored victory through the existing audited report actions',async()=>{
-  const f=fixture({role:24}),markup=f.scope.skillBattleFormMarkup(f.skill);
+  const f=fixture({role:24});f.room.phase='postgame';const markup=f.scope.skillBattleFormMarkup(f.skill);
   const courage=new Form({gameRound:8,opponentId:'opponent',selfHealth:10,opponentHealth:20,damage:10},{id:'skill-battle-form-bird-courage',role:24,markup});
   courage.dataset.metric='courage';
   await f.submit(courage);
   assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',opponentId:'opponent',gameRound:8,metric:'courage',selfHealth:10,opponentHealth:20,damage:10});
   assert.equal(f.calls[0].type,'record_skill_battle');
-  const armed=new Form({gameRound:15,armor:3},{id:'skill-battle-form-bird-armored_win',role:24,markup});armed.dataset.metric='armored_win';
+  const armed=new Form({gameRound:15,armorStatus:'yes',armor:3},{id:'skill-battle-form-bird-armored_win',role:24,markup});armed.dataset.metric='armored_win';
   await f.submit(armed);assert.deepEqual(f.calls[1].payload,{skillRequestId:'bird',gameRound:15,metric:'armored_win',armor:3});
   assert.equal(f.calls[1].type,'record_skill_battle');
 });
@@ -296,4 +299,40 @@ test('rooster copied and God forms retain private owners and name the skill subj
   f.scope.session={role:'judge',name:'辅助裁判'};
   assert.match(f.scope.skillBattleLedgerMarkup(),/上帝 · 共生 host · 五德/);
   assert.match(f.scope.roosterCombatFormMarkup(f.skill),/data-combat-subject="host"/);
+});
+
+test('the champion explicitly declares armored or unarmored victory, including a zero-armor report',async()=>{
+  const f=fixture({role:24});f.room.phase='postgame';
+  f.room.current.postgamePreparation={armorChecks:[{skillRequestId:'bird',gameRound:15,status:'waiting'}]};
+  const markup=f.scope.skillBattleFormMarkup(f.skill);
+  assert.match(markup,/夺冠时是否带甲/);
+  assert.match(markup,/<option value="no">没有护甲/);
+  assert.match(markup,/两种状态都须登记并经裁判确认/);
+  const form=new Form({gameRound:15,armorStatus:'',armor:''},{id:'skill-battle-form-bird-armored_win',role:24,markup});
+  form.dataset.metric='armored_win';
+  await f.submit(form);assert.equal(f.calls.length,0,'a blank choice cannot imply no armor');
+  form.fields.armorStatus.value='no';await f.submit(form);
+  assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',gameRound:15,metric:'armored_win',armor:0});
+  assert.equal(form.fields.armor.disabled,true);
+  form.fields.armorStatus.value='yes';form.fields.armor.value='';await f.submit(form);
+  assert.equal(f.calls.length,1,'armor amount is required when armored');
+  form.fields.armor.value='2';await f.submit(form);assert.equal(f.calls[1].payload.armor,2);
+  const detail=f.scope.roosterBattleDetailsMarkup({metric:'armored_win',gameRound:15,armor:0,playerId:'self'},f.skill);
+  assert.match(detail,/夺冠时没有护甲/);assert.match(detail,/self 0 分/);assert.doesNotMatch(detail,/\+1 分/);
+});
+
+test('Ren survivor choices and their kill target menu show this round’s registered rank',()=>{
+  const f=fixture({role:24}),html=f.scope.roosterCombatFormMarkup(f.skill);
+  assert.match(html,/value="self" checked>self · 第 1 名/);
+  assert.match(html,/value="opponent" checked>opponent · 第 2 名/);
+  assert.match(html,/<option value="bear">bear · 第 3 名<\/option>/);
+  f.room.current.rankings[2]=null;
+  assert.match(f.scope.roosterCombatFormMarkup(f.skill),/bear · 名次未登记/);
+  const dialog={innerHTML:'',showModal(){}};f.forms.set('skill-dialog',dialog);
+  f.scope.session.role='judge';f.room.current.combatEvents=[{id:'kill',killerId:'self',victimId:'host',gameRound:10,alivePlayerIds:['self','opponent']}];
+  runInContext(definition('openRoosterSurvivors'),createContext(f.scope));
+  f.scope.openRoosterSurvivors('kill');
+  assert.match(dialog.innerHTML,/self · 第 1 名/);
+  assert.match(dialog.innerHTML,/opponent · 第 2 名/);
+  assert.match(dialog.innerHTML,/bear · 名次未登记/);
 });

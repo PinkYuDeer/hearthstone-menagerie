@@ -148,6 +148,21 @@ test('player and referee tutorials submit final Ren checks as their actual simul
       g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
       assert.equal(postgamePreparation(g.entry.engine.getPrivateRoom(g.id)).combatReady, true);
     }
+    const champion = g.entry.engine.getPrivateRoom(g.id);
+    const armorCheck = postgamePreparation(champion).armorChecks[0];
+    const armor = mode === 'player' ? 0 : 3;
+    const registered = g.action({ type: 'record_skill_battle', skillRequestId: armorCheck.skillRequestId,
+      metric: 'armored_win', gameRound: armorCheck.gameRound, armor, revision: champion.revision });
+    const armorReport = g.entry.engine.getPrivateRoom(g.id).current.battleReports.at(-1);
+    assert.equal(armorReport.submittedBy.role, mode);
+    assert.equal(armorReport.submittedBy.playerId, mode === 'player' ? ids[0] : null);
+    assert.equal(armorReport.armor, armor);
+    assert.equal(armorReport.status, mode === 'player' ? 'pending' : 'approved');
+    if (mode === 'player') {
+      assert.equal(registered.demo.automation.payload.type, 'resolve_skill_battle');
+      g.action({ type: 'demo_auto', automationKey: registered.demo.automation.key });
+    }
+    assert.equal(postgamePreparation(g.entry.engine.getPrivateRoom(g.id)).armorReady, true);
   }
 });
 

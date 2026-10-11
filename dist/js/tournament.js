@@ -1588,9 +1588,13 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(button.dataset.draft==='pick'){await act('pick',{playerId:button.dataset.player,roleId:Number(button.dataset.role)},'本局身份已选择');return;}
   if(button.dataset.editSkill){openJudgeSkillEditDialog(button.dataset.request);return;}
   const action=button.dataset.action;if(!action)return;
-  if(action==='view-postgame-combat'||action==='view-combat-registration'){
+  if(['view-postgame-combat','view-combat-registration','view-postgame-armor'].includes(action)){
     document.getElementById('skill-dialog').close();
-    const target=document.getElementById(action==='view-combat-registration'?'combat-skill-'+button.dataset.request:'postgame-combat-checks');
+    const mine=myPlayer()?.id,preparation=room.current.postgamePreparation;
+    const waitingCombat=(preparation?.combatChecks||[]).some(check=>check.required&&check.status!=='approved'&&(isJudge()||check.kind!=='god'&&check.playerId===mine));
+    const armor=(preparation?.armorChecks||[]).find(check=>check.required&&check.status!=='approved'&&(isJudge()||check.kind!=='god'&&check.playerId===mine));
+    const armorTarget=armor&&(document.getElementById('skill-battle-form-'+armor.skillRequestId+'-armored_win')||document.querySelector('[data-battle-skill="'+CSS.escape(armor.skillRequestId)+'"]'));
+    const target=action==='view-combat-registration'?document.getElementById('combat-skill-'+button.dataset.request):action==='view-postgame-armor'||!waitingCombat&&armor?armorTarget:document.getElementById('postgame-combat-checks');
     target?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});
     (target?.querySelector('select,input,button')||target)?.focus({preventScroll:true});
     return;
@@ -1839,8 +1843,10 @@ function postgameAttention(){
 }
 function postgameAttentionMarkup(){
   const person=postgameAttention();if(!person)return '';
-  const pending=person.status==='pending',registration=(room.current.postgamePreparation?.combatChecks||[]).some(check=>check.required&&check.participantId===person.id);
-  return `<div class="pregame-attention ${pending?'is-pending':''}" role="status"><span aria-hidden="true">${pending?'◷':'✦'}</span><div><strong>${registration?'你的局后登记':person.kind==='god'?'上帝共生技能':'你的局后技能'}${pending?'等待裁判确认':registration?'等待登记':'等待发动'}</strong><p>${pending?'申请已提交，等待核对完成后进入结算。':registration?'核对真实击杀结果；没有触发也需提交确认。':'在本局积分结算前完成最后一次技能声明。'}</p></div>${pending?'':`<button type="button" class="button small" data-action="${registration?'view-postgame-combat':person.kind==='god'?'open-god-skill':'open-skill'}">${registration?'前往登记结果':'前往发动技能'} ↗</button>`}</div>`;
+  const pending=person.status==='pending',preparation=room.current.postgamePreparation;
+  const combat=(preparation?.combatChecks||[]).some(check=>check.required&&check.participantId===person.id&&check.status!=='approved');
+  const armor=(preparation?.armorChecks||[]).some(check=>check.required&&check.participantId===person.id&&check.status!=='approved'),registration=combat||armor;
+  return `<div class="pregame-attention ${pending?'is-pending':''}" role="status"><span aria-hidden="true">${pending?'◷':'✦'}</span><div><strong>${registration?'你的局后登记':person.kind==='god'?'上帝共生技能':'你的局后技能'}${pending?'等待裁判确认':registration?'等待登记':'等待发动'}</strong><p>${pending?'申请已提交，等待核对完成后进入结算。':armor&&!combat?'登记夺冠时有甲或无甲；两种状态都需裁判确认。':registration?'核对真实击杀结果；没有触发也需提交确认。':'在本局积分结算前完成最后一次技能声明。'}</p></div>${pending?'':`<button type="button" class="button small" data-action="${armor&&!combat?'view-postgame-armor':registration?'view-postgame-combat':person.kind==='god'?'open-god-skill':'open-skill'}">${registration?'前往登记结果':'前往发动技能'} ↗</button>`}</div>`;
 }
 function postgameBlockers(){
   const blockers=[],pending=pendingSkills().length,combat=(room.current.combatReports||[]).filter(report=>report.status==='pending').length;
@@ -1848,6 +1854,8 @@ function postgameBlockers(){
   const waitingChecks=checks.filter(check=>check.required&&check.status==='waiting').length,pendingChecks=checks.filter(check=>check.required&&check.status==='pending').length;
   if(waitingChecks)blockers.push(`${waitingChecks} 项局后击杀结果尚未登记`);
   if(pendingChecks)blockers.push(`${pendingChecks} 项局后击杀结果等待裁判确认`);
+  const armorWaiting=(room.current.postgamePreparation?.armorChecks||[]).filter(check=>check.required&&check.status==='waiting').length;
+  if(armorWaiting)blockers.push(`${armorWaiting} 项夺冠护甲状态尚未登记`);
   const battles=(room.current.battleReports||[]).filter(report=>report.status==='pending').length;
   const collaboration=(room.current.skills||[]).filter(request=>collaborationMissing(request).length).length,targets=awaitingTargets().length,timings=missingEliminationPlayers().length;
   if(pending)blockers.push(`${pending} 项技能或反甲登记等待裁判确认`);
@@ -2207,9 +2215,11 @@ function skillCenterMarkup(){
   const mine=(room.current.skills||[]).filter(s=>!isGodSkill(s)&&s.playerId===player?.id);
   const pending=mine.some(s=>s.status==='pending'),usage=skillUsage(mine,effective?.id||original?.id),used=usage.exhausted;
   const requests=(room.current.skills||[]).filter(s=>isJudge()||s.visibility==='collaboration'||s.visibility==='full'&&(settlementRevealed()||!isGodSkill(s)&&s.playerId===player?.id));
-  const combatCheck=room.phase==='postgame'?(room.current.postgamePreparation?.combatChecks||[]).find(check=>check.required&&check.kind!=='god'&&check.playerId===player?.id):null;
-  const statusLabel=combatCheck?combatCheck.status==='waiting'?'等待局后结果登记':combatCheck.status==='pending'?'等待裁判确认':'局后结果已确认':state?.label;
-  return `<section class="panel skill-center" ${room.phase==='pregame'?'id="pregame-review" tabindex="-1"':room.phase==='postgame'?'id="postgame-review" tabindex="-1"':''}><div class="panel-heading"><div><p class="eyebrow muted">ANIMAL ABILITIES</p><h2>${settlementRevealed()?'本局技能公开记录':isJudge()?'裁判确认台':'我的技能与截图协作'}</h2></div><span class="tag">${(room.current.skills||[]).filter(s=>s.status==='approved').length} 项已发动</span></div>${original?`<div class="role-skill"><div><span class="eyebrow muted">我的本局身份</span><h3>${original.name} <span>「${effective?.skill||original.skill}」</span></h3><p>${effective?.brief||original.brief}</p><span class="skill-state ${combatCheck?.status||state.status}">${statusLabel}</span></div><button class="button gold" data-action="${combatCheck?'view-postgame-combat':'open-skill'}" ${!combatCheck&&(pending||used||!allowed)?'disabled':''}>${combatCheck?'查看局后结果核对':Number(effective?.id)===2?state.label:isPassiveRole(effective?.id)?state.label==='已生效'?'自动被动 · 已生效':'进入游戏自动生效':pending?'待裁判确认':used?'技能次数已用完':allowed?(usage.approved?'再次发动技能':'发起技能'):state.label}</button></div>`:`<p class="panel-description">${settlementRevealed()?'本局所有技能、目标及裁判记录已公开，计分来源显示在上方结算表中。':isJudge()?'核对选手提交的目标与选择后确认。需要局中配合时，先确认收到并通知目标，执行完成后归入已完成。':'其他人的技能详情由裁判保密，进入结算后揭晓。'}</p>`}${original&&room.phase==='pregame'?'<p class="field-help">最终确认开局前，可以撤回自己的赛前声明并重新选择。</p>':''}${postgameCombatChecksMarkup()}${postgamePandaMarkup()}${skillLogMarkup(requests)}${armorRegistrationStatusMarkup()}${skunkDamageMarkup()}${skillBattleLedgerMarkup()}${room.phase==='pregame'?pregameStartMarkup('bottom'):''}</section>`;
+  const postPerson=room.phase==='postgame'?room.current.postgamePreparation?.participants?.find(person=>person.id===player?.id):null;
+  const combatCheck=room.phase==='postgame'?[...(room.current.postgamePreparation?.combatChecks||[]),...(room.current.postgamePreparation?.armorChecks||[])].find(check=>check.required&&check.kind!=='god'&&check.playerId===player?.id):null;
+  const postStatus=postPerson?.status||combatCheck?.status;
+  const statusLabel=combatCheck?postStatus==='waiting'?'等待局后结果登记':postStatus==='pending'?'等待裁判确认':'局后结果已确认':state?.label;
+  return `<section class="panel skill-center" ${room.phase==='pregame'?'id="pregame-review" tabindex="-1"':room.phase==='postgame'?'id="postgame-review" tabindex="-1"':''}><div class="panel-heading"><div><p class="eyebrow muted">ANIMAL ABILITIES</p><h2>${settlementRevealed()?'本局技能公开记录':isJudge()?'裁判确认台':'我的技能与截图协作'}</h2></div><span class="tag">${(room.current.skills||[]).filter(s=>s.status==='approved').length} 项已发动</span></div>${original?`<div class="role-skill"><div><span class="eyebrow muted">我的本局身份</span><h3>${original.name} <span>「${effective?.skill||original.skill}」</span></h3><p>${effective?.brief||original.brief}</p><span class="skill-state ${combatCheck?postStatus:state.status}">${statusLabel}</span></div><button class="button gold" data-action="${combatCheck?'view-postgame-combat':'open-skill'}" ${!combatCheck&&(pending||used||!allowed)?'disabled':''}>${combatCheck?'查看局后结果核对':Number(effective?.id)===2?state.label:isPassiveRole(effective?.id)?state.label==='已生效'?'自动被动 · 已生效':'进入游戏自动生效':pending?'待裁判确认':used?'技能次数已用完':allowed?(usage.approved?'再次发动技能':'发起技能'):state.label}</button></div>`:`<p class="panel-description">${settlementRevealed()?'本局所有技能、目标及裁判记录已公开，计分来源显示在上方结算表中。':isJudge()?'核对选手提交的目标与选择后确认。需要局中配合时，先确认收到并通知目标，执行完成后归入已完成。':'其他人的技能详情由裁判保密，进入结算后揭晓。'}</p>`}${original&&room.phase==='pregame'?'<p class="field-help">最终确认开局前，可以撤回自己的赛前声明并重新选择。</p>':''}${postgameCombatChecksMarkup()}${postgamePandaMarkup()}${skillLogMarkup(requests)}${armorRegistrationStatusMarkup()}${skunkDamageMarkup()}${skillBattleLedgerMarkup()}${room.phase==='pregame'?pregameStartMarkup('bottom'):''}</section>`;
 }
 function syncRoosterCombatForm(form){
   const target=form.elements.namedItem('combatTargetId')?.value;
@@ -2220,8 +2230,12 @@ function syncRoosterCombatForm(form){
     field.closest('label').hidden=victim;
   }
 }
+function roosterPlayerLabel(player){
+  const rank=room.current.rankings?.indexOf(player.id)+1;
+  return player.name+' · '+(rank>0?'第 '+rank+' 名':'名次未登记');
+}
 function roosterCombatFormMarkup(skill){
-  return `<form class="player-combat-form combat-form" id="combat-skill-${escapeHTML(skill.id)}" data-skill="${escapeHTML(skill.id)}" data-effective-role="24" data-combat-subject="${escapeHTML(skill.playerId)}"><div class="combat-form-heading"><strong>五德 · 仁 · 首次击杀</strong><span>选手登记 · 裁判核对</span></div><label>被击杀选手<select name="combatTargetId" data-player-picker required>${playerOptions('',[skill.playerId],'选择实际被击杀者',false)}</select></label><label>击杀回合<input name="gameRound" type="number" min="1" max="100" step="1" required placeholder="实际游戏回合"></label><p class="field-help">首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计。局后登记首次击杀及实际存活名单，再提交裁判确认。</p><details class="rooster-survivor-choices"><summary>同回合多人出局 · 指定存活名单</summary><label class="checkbox-label"><input name="specifyAlivePlayers" type="checkbox">使用下面的实际存活名单</label><fieldset class="judge-evidence"><legend>该回合结束后仍存活（含自己）</legend>${room.players.map(player=>`<label class="checkbox-label"><input type="checkbox" name="alivePlayerIds" value="${escapeHTML(player.id)}" checked>${escapeHTML(player.name)}</label>`).join('')}</fieldset><p class="field-help">未指定时按最终名次与淘汰回合推算；同回合另有人出局，请去掉已出局者。裁判可在确认后更正。</p></details><button class="button outline" type="submit" data-submit>提交击杀记录</button></form>`;
+  return `<form class="player-combat-form combat-form" id="combat-skill-${escapeHTML(skill.id)}" data-skill="${escapeHTML(skill.id)}" data-effective-role="24" data-combat-subject="${escapeHTML(skill.playerId)}"><div class="combat-form-heading"><strong>五德 · 仁 · 首次击杀</strong><span>选手登记 · 裁判核对</span></div><label>被击杀选手<select name="combatTargetId" data-player-picker required>${'<option value="">选择实际被击杀者</option>'+room.players.filter(player=>player.name&&player.id!==skill.playerId).map(player=>`<option value="${escapeHTML(player.id)}">${escapeHTML(roosterPlayerLabel(player))}</option>`).join('')}</select></label><label>击杀回合<input name="gameRound" type="number" min="1" max="100" step="1" required placeholder="实际游戏回合"></label><p class="field-help">首次淘汰对手的回合结束后，仍存活的所有玩家各 +1 分（含自己）；同回合出局者不计，仍存活的技能主体自动计入。局后登记首次击杀及实际存活名单，再提交裁判确认。</p><details class="rooster-survivor-choices"><summary>同回合多人出局 · 指定存活名单</summary><label class="checkbox-label"><input name="specifyAlivePlayers" type="checkbox">使用下面的实际存活名单</label><fieldset class="judge-evidence"><legend>该回合结束后仍存活（含自己）</legend>${room.players.map(player=>`<label class="checkbox-label"><input type="checkbox" name="alivePlayerIds" value="${escapeHTML(player.id)}" checked>${escapeHTML(roosterPlayerLabel(player))}</label>`).join('')}</fieldset><p class="field-help">未指定时按最终名次与淘汰回合推算；同回合另有人出局，请去掉已出局者。裁判可在确认后更正。</p></details><button class="button outline" type="submit" data-submit>提交击杀记录</button></form>`;
 }
 function openRoosterSurvivors(eventId){
   if(!isJudge()||!['playing','postgame','settlement'].includes(room.phase))return;
@@ -2229,20 +2243,27 @@ function openRoosterSurvivors(eventId){
   if(!event||event.lethal===false)return;
   const rank=room.current.rankings?.indexOf(event.victimId),known=Array.isArray(event.alivePlayerIds)?event.alivePlayerIds:room.players.filter(player=>player.id!==event.victimId&&(player.id===event.killerId||rank<0||room.current.rankings.indexOf(player.id)<rank)&&!(Number(knownEliminationRound(player.id))>0&&Number(knownEliminationRound(player.id))<=Number(event.gameRound))).map(player=>player.id);
   const dialog=document.getElementById('skill-dialog');
-  dialog.innerHTML=`<form id="rooster-survivors-form" data-event="${escapeHTML(event.id)}"><div class="dialog-heading"><div><p class="eyebrow muted">五德 / 仁</p><h2 id="skill-dialog-title">该回合结束后仍存活的玩家</h2></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div><div class="dialog-body"><p class="field-help">第 ${event.gameRound} 回合，${escapeHTML(playerName(event.killerId))} 击杀 ${escapeHTML(playerName(event.victimId))}，核对该回合结束后的存活名单。同回合出局者不计入，包括击杀者本人。</p><fieldset class="judge-evidence"><legend>核对回合结束后的存活名单</legend>${room.players.filter(player=>player.id!==event.victimId).map(player=>`<label class="checkbox-label"><input type="checkbox" name="alivePlayerIds" value="${escapeHTML(player.id)}" ${known.includes(player.id)?'checked':''}>${escapeHTML(player.name)}</label>`).join('')}</fieldset></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>保存存活名单</button></div></form>`;
+  dialog.innerHTML=`<form id="rooster-survivors-form" data-event="${escapeHTML(event.id)}"><div class="dialog-heading"><div><p class="eyebrow muted">五德 / 仁</p><h2 id="skill-dialog-title">该回合结束后仍存活的玩家</h2></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div><div class="dialog-body"><p class="field-help">第 ${event.gameRound} 回合，${escapeHTML(playerName(event.killerId))} 击杀 ${escapeHTML(playerName(event.victimId))}，核对该回合结束后的存活名单。同回合出局者不计入，包括击杀者本人。</p><fieldset class="judge-evidence"><legend>核对回合结束后的存活名单</legend>${room.players.filter(player=>player.id!==event.victimId).map(player=>`<label class="checkbox-label"><input type="checkbox" name="alivePlayerIds" value="${escapeHTML(player.id)}" ${known.includes(player.id)?'checked':''}>${escapeHTML(roosterPlayerLabel(player))}</label>`).join('')}</fieldset></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>保存存活名单</button></div></form>`;
   dialog.showModal();
 }
 function roosterBattleFormMarkup(skill,reports=[]){
-  const prefix='skill-battle-form-'+escapeHTML(skill.id),registered=metric=>reports.some(report=>report.metric===metric),submit=isJudge()?'确认代记':'提交裁判核对';
+  const prefix='skill-battle-form-'+escapeHTML(skill.id),submit=isJudge()?'确认代记':'提交裁判核对';
   const round=`<label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" required placeholder="实际回合"></label>`;
   const courage=`<form id="${prefix}-courage" class="skill-battle-form" data-skill="${escapeHTML(skill.id)}" data-effective-role="24" data-metric="courage"><strong class="rooster-report-title">勇 · 达标伤害</strong>${round}<label>实际对手<select name="opponentId" data-no-player-random required>${playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label><label>战斗开始 · 自己生命<input name="selfHealth" type="number" min="1" max="100" step="1" required></label><label>战斗开始 · 对手生命<input name="opponentHealth" type="number" min="1" max="100" step="1" required></label><label>本次造成伤害<input name="damage" type="number" min="10" max="100" step="1" required></label><p class="field-help skill-battle-count-help">双方生命不含护甲。对手生命须更高，本次造成至少 10 点伤害。可登记多个回合，每局最多 +1 分。</p><button class="button ${isJudge()?'gold':'outline'} small" type="submit" data-submit>${submit}</button></form>`;
-  const armed=registered('armored_win')?'<p class="empty-compact">武 · 夺冠护甲已登记。</p>':room.current.rankings?.[0]===skill.playerId?`<form id="${prefix}-armored_win" class="skill-battle-form" data-skill="${escapeHTML(skill.id)}" data-effective-role="24" data-metric="armored_win"><strong class="rooster-report-title">武 · 带甲夺冠</strong><label>完赛回合<input name="gameRound" type="number" min="1" max="100" step="1" required placeholder="最终游戏回合"></label><label>夺冠时剩余护甲<input name="armor" type="number" min="1" max="100" step="1" required></label><p class="field-help skill-battle-count-help">夺冠时仍有护甲，再 +1 分；没有护甲无需登记。</p><button class="button ${isJudge()?'gold':'outline'} small" type="submit" data-submit>${submit}</button></form>`:'<p class="empty-compact">武 · 登记第一名后，可补录夺冠时剩余护甲。</p>';
+  const armorCheck=(room.current.postgamePreparation?.armorChecks||[]).find(check=>check.skillRequestId===skill.id);
+  const armorReport=reports.find(report=>report.metric==='armored_win');
+  const required=['postgame','settlement'].includes(room.phase)&&room.current.rankings?.[0]===skill.playerId;
+  const armed=!required?'<p class="empty-compact">武 · 夺冠后在局后登记有甲或无甲。</p>':armorReport?`<p class="empty-compact">${armorCheck?.stale?'完赛回合已调整，请先撤销旧护甲记录后重新登记。':armorReport.status==='pending'?'武 · 夺冠护甲状态等待裁判确认。':Number(armorReport.armor)>0?'武 · 已确认带甲夺冠。':'武 · 已确认无甲夺冠。'}</p>`:`<form id="${prefix}-armored_win" class="skill-battle-form" data-skill="${escapeHTML(skill.id)}" data-effective-role="24" data-metric="armored_win"><strong class="rooster-report-title">武 · 夺冠护甲确认</strong><label>完赛回合<input name="gameRound" type="number" min="1" max="100" step="1" required value="${escapeHTML(armorCheck?.gameRound??'')}" placeholder="最终游戏回合"></label><label>夺冠时是否带甲<select name="armorStatus" required><option value="">选择护甲状态</option><option value="yes">有护甲</option><option value="no">没有护甲</option></select></label><label data-rooster-armor-amount hidden>夺冠时剩余护甲<input name="armor" type="number" min="1" max="100" step="1" disabled></label><p class="field-help skill-battle-count-help">有甲额外 +1 分，无甲不加分；两种状态都须登记并经裁判确认。</p><button class="button ${isJudge()?'gold':'outline'} small" type="submit" data-submit>${submit}</button></form>`;
   return `<div class="rooster-report-forms"><p class="field-help">文 · 第一名 +2 分。信 · 第一名不扣，第 2–8 名分别 −2 至 −8 分；这两项按名次自动结算。仁 · 局后登记首次击杀和该回合结束后的存活名单，确认后结算。</p>${courage}${armed}</div>`;
 }
 function syncRoosterBattleForm(form,skill){
   const metric=form.dataset.metric,field=form.elements.namedItem('gameRound');
   const duplicate=(room.current.battleReports||[]).some(report=>report.skillRequestId===skill.id&&report.metric===metric&&(metric!=='courage'||Number(report.gameRound)===Number(field.value))&&['pending','approved'].includes(report.status));
   field.setCustomValidity(duplicate?metric==='courage'?'这一回合已登记，请先撤回后重填':'本项已登记，请先撤回后重填':metric==='armored_win'&&room.current.rankings?.[0]!==skill.playerId?'请先登记该选手为第一名':'');
+  if(metric==='armored_win'){
+    const choice=form.elements.namedItem('armorStatus'),armor=form.elements.namedItem('armor');
+    if(choice&&armor){const hasArmor=choice.value==='yes';armor.disabled=!hasArmor;armor.required=hasArmor;if(choice.value==='no')armor.value='0';else if(hasArmor&&armor.value==='0')armor.value='';const amount=form.querySelector('[data-rooster-armor-amount]');if(amount)amount.hidden=!hasArmor;}
+  }
   if(metric==='courage'){
     const own=form.elements.namedItem('selfHealth'),opponent=form.elements.namedItem('opponentHealth');
     opponent?.setCustomValidity(own?.value&&opponent.value&&Number(opponent.value)<=Number(own.value)?'对手战斗开始时的生命必须高于自己（不含护甲）':'');
@@ -2250,11 +2271,11 @@ function syncRoosterBattleForm(form,skill){
 }
 function roosterBattleDetailsMarkup(report,skill,{final=false}={}){
   const subjectId=report.subjectId||report.playerId||skill?.playerId,courage=report.metric==='courage';
-  const detail=courage?`勇 · ${playerName(report.opponentId)} 生命 ${report.opponentHealth} > ${playerName(subjectId)} ${report.selfHealth}（均不含护甲），造成 ${report.damage} 点伤害`:`武 · 夺冠时仍有 ${report.armor} 点护甲`;
+  const detail=courage?`勇 · ${playerName(report.opponentId)} 生命 ${report.opponentHealth} > ${playerName(subjectId)} ${report.selfHealth}（均不含护甲），造成 ${report.damage} 点伤害`:Number(report.armor)>0?`武 · 夺冠时仍有 ${report.armor} 点护甲`:'武 · 夺冠时没有护甲';
   const firstGod=isGodSkill(skill||report)&&room.roundNumber===1&&Number(report.gameRound)<9;
   const results=final?(typeof currentResults==='function'?currentResults():room.current.results||[]):[];
   const traces=results.filter(result=>result.kind!=='god').flatMap(result=>(result.trace||[]).filter(trace=>trace.battleReportId===report.id).map(trace=>({playerId:result.playerId,...trace})));
-  const effects=traces.length?traces.map(trace=>`${playerName(trace.playerId)} ${signed(trace.delta??0)} 分${trace.immune?' · 巨型免疫':''}${trace.reflected?' · 反弹后':''}`).join('；'):courage&&!final&&!firstGod?'达标 +1 分，每局限一次':`${playerName(subjectId)} ${signed(firstGod||final?0:1)} 分`;
+  const effects=traces.length?traces.map(trace=>`${playerName(trace.playerId)} ${signed(trace.delta??0)} 分${trace.immune?' · 巨型免疫':''}${trace.reflected?' · 反弹后':''}`).join('；'):courage&&!final&&!firstGod?'达标 +1 分，每局限一次':`${playerName(subjectId)} ${signed(firstGod||final||!courage&&Number(report.armor)===0?0:1)} 分`;
   return `<div class="skill-battle-facts"><span>第 ${escapeHTML(report.gameRound)} 回合</span><strong>${escapeHTML(detail)}</strong></div><p class="skill-battle-effect">${escapeHTML((final?'结算积分':'规则积分')+'：'+effects+(firstGod?' · 首局第 9 回合前不生效':!final?' · 最终积分见结算'+(courage?'，勇每局最多 +1 分':''):''))}</p>`;
 }
 function skillBattleDetailsMarkup(report,skill,{final=false}={}){
@@ -2313,7 +2334,7 @@ function syncSkillBattleForm(form){
 async function submitSkillBattle(form,data){
   syncSkillBattleForm(form);if(!form.reportValidity())return;
   const roleId=Number(form.dataset.effectiveRole),payload={skillRequestId:form.dataset.skill,opponentId:data.get('opponentId'),gameRound:Number(data.get('gameRound'))};
-  if(roleId===24){payload.metric=form.dataset.metric;delete payload.opponentId;if(payload.metric==='courage'){payload.opponentId=data.get('opponentId');for(const name of ['selfHealth','opponentHealth','damage'])payload[name]=Number(data.get(name));}else payload.armor=Number(data.get('armor'));}
+  if(roleId===24){payload.metric=form.dataset.metric;delete payload.opponentId;if(payload.metric==='courage'){payload.opponentId=data.get('opponentId');for(const name of ['selfHealth','opponentHealth','damage'])payload[name]=Number(data.get(name));}else payload.armor=data.get('armorStatus')==='no'?0:Number(data.get('armor'));}
   else if(roleId===22){payload.selfCount=Number(data.get('selfCount'));payload.opponentCount=Number(data.get('opponentCount'));}else payload.outcome=data.get('outcome');
   if(await act('record_skill_battle',payload,isJudge()?'技能战斗已确认，将参与结算':'战斗事实已提交，等待裁判核对'))clearFormDraft(form);
 }
@@ -2324,6 +2345,7 @@ function refillSkillBattleReport(reportId){
   const report=(room.current.battleReports||[]).find(item=>item.id===reportId),form=report&&document.getElementById('skill-battle-form-'+report.skillRequestId+(Number(report.roleId)===24?'-'+report.metric:''));
   if(!form){toast('此回合已有有效记录，请先撤回后重填',true);return;}
   for(const name of ['gameRound','opponentId','selfCount','opponentCount','outcome','selfHealth','opponentHealth','damage','armor']){const field=form.elements.namedItem(name);if(field&&report[name]!=null)field.value=String(report[name]);}
+  const armorStatus=form.elements.namedItem('armorStatus');if(armorStatus)armorStatus.value=Number(report.armor)>0?'yes':'no';
   syncSkillBattleForm(form);rememberFormDraft({target:form.elements.namedItem('gameRound')});form.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});form.elements.namedItem('gameRound').focus({preventScroll:true});
 }
 function armorRegistrationStatusMarkup(){

@@ -74,6 +74,16 @@ test('unregistered or pending final checks block the ordinary skip path in the r
   assert.match(f.scope.postgameAttentionMarkup(), /data-action="view-postgame-combat"/);
 });
 
+test('armor declaration keeps the champion waiting after Ren is confirmed and points to the armor form', () => {
+  const f = fixture({ checks: [check('native', { status: 'approved' })] });
+  f.room.current.rankings = Array.from({ length: 8 }, (_, i) => `p${i}`);
+  f.room.current.postgamePreparation.armorChecks = [{ skillRequestId: 'native', participantId: 'me', playerId: 'me', kind: 'player', required: true, status: 'waiting' }];
+  assert.deepEqual(Array.from(f.scope.postgameBlockers()), ['1 项夺冠护甲状态尚未登记']);
+  f.scope.postgameAttention = () => ({ id: 'me', kind: 'player', status: 'waiting', required: true });
+  assert.match(f.scope.postgameAttentionMarkup(), /有甲或无甲/);
+  assert.match(f.scope.postgameAttentionMarkup(), /data-action="view-postgame-armor"/);
+});
+
 test('final-check controls send the declared result and judge decision to their own skill', async () => {
   const calls = [], scope = createContext({ isJudge: () => false, async act(type, payload) { calls.push({ type, payload: JSON.parse(JSON.stringify(payload)) }); } });
   const start = source.indexOf("  if(action==='submit-postgame-combat-check')"), end = source.indexOf("  if(action==='demo_exit')", start);
