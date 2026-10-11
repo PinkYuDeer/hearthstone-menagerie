@@ -59,21 +59,28 @@ test('discussion votes authenticate session identity, recover across roles, and 
   const votePath = `/api/discussions/${topic.id}/vote`;
   const commentVotePath = `/api/discussions/${topic.id}/comments/${comment.id}/vote`;
   const forged = { name: original.name, token: original.token, voter_name: original.name, voter_identity: original.name };
-  await api(votePath, { body: { voted: true, ...forged }, expected: 401 });
+  await api(votePath, { body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平', ...forged }, expected: 401 });
   await api(commentVotePath, { body: { direction: 'up', ...forged }, expected: 401 });
-  await api(votePath, { token: 'missing-session', body: { voted: true }, expected: 401 });
+  await api(votePath, { token: 'missing-session', body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' }, expected: 401 });
   await api(commentVotePath, { token: 'missing-session', body: { direction: 'up' }, expected: 401 });
 
-  assert.equal((await api(votePath, { token: original.token, body: { voted: true } })).discussion.voteCount, 1);
+  for (const reason of [undefined, '太短', '十'.repeat(10), '理由'.repeat(1001)]) {
+    await api(votePath, { token: original.token, body: { voted: true, reason }, expected: 400 });
+  }
+  const unchanged = (await api(`/api/discussions/${topic.id}`, { token: original.token })).discussion;
+  assert.equal(unchanged.voteCount, 0);
+  assert.equal(unchanged.commentCount, 1, 'failed votes leave no explanation behind');
+  assert.equal((await api(votePath, { token: original.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 1);
   const retried = await Promise.all([original, recovered].map(identity => api(votePath, {
-    token: identity.token, body: { voted: true },
+    token: identity.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' },
   })));
   for (const result of retried) {
     assert.equal(result.discussion.voteCount, 1);
     assert.equal(result.discussion.votedByMe, true);
+    assert.equal(result.discussion.boosts.length, 1, 'parallel retries never duplicate the explanation');
   }
   await api(votePath, { token: original.token, body: { voted: 'yes' }, expected: 400 });
-  assert.equal((await api(votePath, { token: other.token, body: { voted: true, ...forged } })).discussion.voteCount, 2);
+  assert.equal((await api(votePath, { token: other.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平', ...forged } })).discussion.voteCount, 2);
 
   await api(commentVotePath, { token: original.token, body: { direction: 'up' } });
   const repeatedComment = (await api(commentVotePath, { token: recovered.token, body: { direction: 'up' } })).discussion.comments[0];
@@ -101,10 +108,14 @@ test('discussion votes authenticate session identity, recover across roles, and 
   const persisted = (await api(`/api/discussions/${topic.id}`, { token: newSession.token })).discussion;
   assert.equal(persisted.voteCount, 2);
   assert.equal(persisted.votedByMe, true);
+  const explanations = persisted.boosts.filter(item => item.body === '这个提议会让比赛更有趣也更加公平');
+  assert.equal(explanations.length, 2);
+  assert.deepEqual(explanations.map(item => item.author.name).sort(), [original.name, other.name].sort());
+  assert.equal(persisted.commentCount, 1);
   assert.equal(persisted.comments[0].upVoteCount, 1);
   assert.equal(persisted.comments[0].downVoteCount, 1);
   assert.equal(persisted.comments[0].votedDirection, 'down');
-  assert.equal((await api(votePath, { token: newSession.token, body: { voted: true } })).discussion.voteCount, 2);
+  assert.equal((await api(votePath, { token: newSession.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 2);
   assert.equal((await api(commentVotePath, { token: newSession.token, body: { direction: 'down' } })).discussion.comments[0].downVoteCount, 1);
   assert.equal((await api(votePath, { token: newSession.token, body: { voted: false } })).discussion.voteCount, 1);
   assert.equal((await api(`/api/discussions/${topic.id}`, { token: original.token })).discussion.votedByMe, false);
@@ -128,7 +139,7 @@ test('discussion votes authenticate session identity, recover across roles, and 
   }
 });
 
-test('legacy body-free topic vote endpoint uses stable identity when toggling', async t => {
+test('legacy vote endpoint requires a reason to support but allows body-free cancellation', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-discussion-legacy-vote-'));
   const harness = await start(join(directory, 'rooms.json'));
   t.after(async () => {
@@ -149,12 +160,13 @@ test('legacy body-free topic vote endpoint uses stable identity when toggling', 
   });
   assert.equal(response.status, 201);
   const { discussion } = await response.json();
-  async function toggle(token) {
-    const result = await fetch(`${harness.base}/api/discussions/${discussion.id}/vote`, { method: 'POST', headers: { authorization: `Bearer ${token}` } });
-    assert.equal(result.status, 200);
+  async function toggle(token, reason, expected = 200) {
+    const result = await fetch(`${harness.base}/api/discussions/${discussion.id}/vote`, { method: 'POST', headers: { ...headers, authorization: `Bearer ${token}` }, ...(reason ? { body: JSON.stringify({ reason }) } : {}) });
+    assert.equal(result.status, expected);
     return (await result.json()).discussion;
   }
-  assert.equal((await toggle(original.token)).voteCount, 1);
+  await toggle(original.token, undefined, 400);
+  assert.equal((await toggle(original.token, '这个动物让玩法更有趣而且丰富选择')).voteCount, 1);
   assert.equal((await toggle(recovered.token)).voteCount, 0);
 });
 
@@ -186,7 +198,7 @@ test('mechanism topics support authenticated API edits, votes, replies and resta
   assert.equal(edited.title, '抽签流程');
   const { discussion: withComment } = await api(path, { token: identity.token, body: { body: '赞同改进' }, expected: 201 });
   await api(path, { token: identity.token, body: { body: '补充意见', parentId: withComment.comments[0].id }, expected: 201 });
-  await api(`${path}/vote`, { token: identity.token, body: { voted: true } });
+  await api(`${path}/vote`, { token: identity.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } });
   const list = await api('/api/discussions?kind=mechanism');
   assert.equal(list.total, 1);
   assert.equal(list.animalCount, 0);
@@ -199,6 +211,7 @@ test('mechanism topics support authenticated API edits, votes, replies and resta
   assert.equal(restored.canEdit, true);
   assert.equal(restored.voteCount, 1);
   assert.equal(restored.comments.length, 2);
+  assert.equal(restored.boosts.length, 1);
   assert.equal(restored.comments.filter(comment => comment.parentId).length, 1);
   await api(path, { token: recovered.token, method: 'DELETE', body: { revision: restored.revision } });
   await api(path, { expected: 404 });

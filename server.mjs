@@ -804,8 +804,8 @@ export async function createServer(options = {}) {
           const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
           const payload = hasBody ? await bodyJson(request) : {};
           const discussion = await queueMutation(() => Object.hasOwn(payload, 'voted')
-            ? discussionStore.setVote(topicId, actor, payload.voted)
-            : discussionStore.toggleVote(topicId, actor), 'discussions');
+            ? discussionStore.setVote(topicId, actor, payload.voted, payload.reason)
+            : discussionStore.toggleVote(topicId, actor, payload.reason), 'discussions');
           return json(response, 200, { discussion });
         }
         const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);

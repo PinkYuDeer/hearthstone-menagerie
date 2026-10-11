@@ -6,6 +6,7 @@
   const topicDialog = document.getElementById('topic-dialog');
   const identityDialog = document.getElementById('identity-dialog');
   const deleteDialog = document.getElementById('delete-dialog');
+  const voteReasonDialog = document.getElementById('vote-reason-dialog');
   const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
   const battleTag = window.ZooBattleTag || {
     isValid: value => {
@@ -38,6 +39,7 @@
     editingComment: null,
     deleting: null,
     replyTarget: null,
+    pendingVote: null,
     filtersOpen: false,
     busy: false,
   };
@@ -223,7 +225,11 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div><section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div><div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+  }
+  function renderBoosts(boosts = []) {
+    if (!boosts.length) return '';
+    return `<section class="topic-boosts" aria-label="支持理由"><div class="boost-heading"><span aria-hidden="true">↑</span> Boost <small>${boosts.length}</small></div><ul class="boost-list">${boosts.map(boost => `<li class="boost-chip" tabindex="0" title="${attr(`来自 ${boost.author?.name || '匿名'}`)}" aria-label="${attr(`${boost.body}，来自 ${boost.author?.name || '匿名'}`)}">${esc(boost.body)}</li>`).join('')}</ul></section>`;
   }
   function renderComment(comment, replies) {
     const children = replies.get(comment.id) || [];
@@ -369,16 +375,57 @@
       if (!await ensureVoteIdentity()) return;
       const topic = state.selected?.id === id ? state.selected : state.topics.find(item => item.id === id);
       if (!topic) return;
-      const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: { voted: !topic.votedByMe } });
-      const item = discussion(data);
-      state.topics = state.topics.map(topic => topic.id === id ? item : topic);
-      if (state.selectedId === id) state.selected = item;
-      await loadTopics();
-      flash(item.votedByMe ? '已投票支持' : '已取消投票');
+      if (!topic.votedByMe) {
+        if (voteReasonDialog.open) return;
+        state.pendingVote = { id, name: state.session.name };
+        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required placeholder="为什么支持这条议题？"></textarea><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
+        voteReasonDialog.showModal();
+        voteReasonDialog.querySelector('textarea')?.focus();
+        return;
+      }
+      await writeTopicVote(id, { voted: false });
     }
     catch (error) { flash(error.message, true); }
     finally { voteRequests.delete(key); }
   }
+  async function writeTopicVote(id, payload) {
+    const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: payload });
+    const item = discussion(data);
+    state.topics = state.topics.map(topic => topic.id === id ? item : topic);
+    if (state.selectedId === id) state.selected = item;
+    await loadTopics();
+    flash(item.votedByMe ? '已支持，Boost 已发布' : '已取消支持');
+  }
+  async function submitVoteReason(form) {
+    const pending = state.pendingVote;
+    if (!pending || !voteReasonDialog.open) return;
+    const key = `topic:${pending.id}`;
+    if (voteRequests.has(key)) return;
+    const reason = String(form.elements.reason.value || '').trim();
+    const errorTarget = form.querySelector('[data-form-error]');
+    const showError = message => { errorTarget.hidden = false; errorTarget.textContent = message; };
+    if ([...reason].length <= 10 || [...reason].length > 2000) {
+      showError('请填写超过 10 个字、最多 2000 字的支持理由。');
+      form.elements.reason.focus();
+      return;
+    }
+    voteRequests.add(key);
+    const button = form.querySelector('[type="submit"]');
+    if (button) button.disabled = true;
+    errorTarget.hidden = true;
+    try {
+      if (!await ensureVoteIdentity()) return;
+      if (state.pendingVote !== pending || !voteReasonDialog.open) return;
+      if (state.session.name !== pending.name) {
+        showError('登录身份已改变，请关闭此窗口后重新点击支持。');
+        return;
+      }
+      await writeTopicVote(pending.id, { voted: true, reason });
+      if (state.pendingVote === pending) voteReasonDialog.close();
+    } catch (error) { showError(error.message); }
+    finally { voteRequests.delete(key); if (button) button.disabled = false; }
+  }
+  voteReasonDialog.addEventListener('close', () => { state.pendingVote = null; });
   async function adoptTopic(id, withdraw = false) {
     if (!requireIdentity() || !state.selected || state.selected.id !== id) return;
     try {
@@ -453,6 +500,7 @@
   app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
   app.addEventListener('toggle', event => { if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open; }, true);
   document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
+  document.addEventListener('submit', event => { if (event.target.matches('[data-vote-reason-form]')) { event.preventDefault(); void submitVoteReason(event.target); } });
   document.addEventListener('click', event => {
     const target = event.target.closest('[data-dialog-close], [data-confirm-delete]'); if (!target) return;
     if (target.matches('[data-confirm-delete]')) return void confirmDelete();

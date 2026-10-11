@@ -27,7 +27,7 @@ test('migrates only the two requested legacy proposal authors and restores Battl
   for (const [index, id] of targetIds.entries()) {
     existingTopic(original, id, legacyAuthor, index ? '杜鹃' : '河豚');
     original.addComment(id, voter, { body: '保留评论' });
-    original.setVote(id, voter, true);
+    original.setVote(id, voter, true, '这个提议会让比赛更有趣也更加公平');
     const comment = original.get(id).comments[0];
     original.setCommentVote(id, comment.id, legacyAuthor, 'up');
     expected.set(id, { ...rawTopic(db, id), author_name: newAuthor.name });
@@ -74,7 +74,7 @@ test('version 1011 marks only the implemented accepted rooster proposal applied 
   const original = new DiscussionStore(db);
   existingTopic(original, roosterTopicId, newAuthor, '雄鸡');
   for (let index = 0; index < 5; index++) {
-    original.setVote(roosterTopicId, { ...voter, name: `投票人${index}#1234`, token: `voter-${index}` }, true);
+    original.setVote(roosterTopicId, { ...voter, name: `投票人${index}#1234`, token: `voter-${index}` }, true, '这个提议会让比赛更有趣也更加公平');
   }
   original.addComment(roosterTopicId, voter, { body: '保留采纳后的留言' });
   const comment = original.get(roosterTopicId).comments[0];
@@ -188,7 +188,7 @@ test('adds mechanism kind to a current-range deployed CHECK while preserving all
   original.addComment(topic.id, newAuthor, { body: '原有回复', parentId: comment.id });
   const reply = original.get(topic.id).comments.find(item => item.parentId === comment.id);
   original.setCommentVote(topic.id, reply.id, voter, 'down');
-  for (let index = 0; index < 5; index++) original.setVote(topic.id, { ...voter, name: `投票人${index}#1234` }, true);
+  for (let index = 0; index < 5; index++) original.setVote(topic.id, { ...voter, name: `投票人${index}#1234` }, true, '这个提议会让比赛更有趣也更加公平');
   original.adopt(topic.id, voter, { revision: 1 });
   // Reconstruct the deployed schema with the current animal range but the
   // older two-kind CHECK, preserving all child foreign-key names and rows.

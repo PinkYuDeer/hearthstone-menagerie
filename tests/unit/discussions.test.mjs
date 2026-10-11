@@ -55,9 +55,9 @@ test('adopts pending topics and exposes status categories', () => {
   const s = store();
   const topic = s.create(alice, topicPayload({ title: '等待采纳' }));
   throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
-  for (let i = 0; i < 4; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true);
+  for (let i = 0; i < 4; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
   throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
-  s.setVote(topic.id, alice, true);
+  s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
   assert.equal(s.adopt(topic.id, bob, { revision: topic.revision }).status, 'accepted');
   const accepted = s.get(topic.id, mallory);
   assert.equal(accepted.status, 'accepted');
@@ -76,7 +76,7 @@ test('adopts pending topics and exposes status categories', () => {
 test('withdraws adoption without losing votes or comments and protects applied topics', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
-  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true);
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
   s.addComment(topic.id, bob, { body: '继续完善。' });
   const accepted = s.adopt(topic.id, bob, { revision: topic.revision });
   throws(() => s.withdrawAdoption(topic.id, null, { revision: accepted.revision }), 403);
@@ -86,6 +86,7 @@ test('withdraws adoption without losing votes or comments and protects applied t
   assert.equal(pending.revision, accepted.revision + 1);
   assert.equal(pending.voteCount, 5);
   assert.equal(pending.commentCount, 1);
+  assert.equal(pending.boosts.length, 5);
   assert.equal(s.list({ status: 'accepted' }).total, 0);
   assert.equal(s.list({ status: 'pending' }).total, 1);
   assert.equal(s.withdrawAdoption(topic.id, bob, { revision: pending.revision }).revision, pending.revision);
@@ -347,14 +348,14 @@ test('votes toggle once per display identity and expose only aggregate state', (
   const topic = s.create(alice, topicPayload());
   assert.equal(topic.voteCount, 0);
   assert.equal(topic.votedByMe, false);
-  const voted = s.toggleVote(topic.id, alice);
+  const voted = s.toggleVote(topic.id, alice, '这个提议会让比赛更有趣也更加公平');
   assert.equal(voted.voted, true);
   assert.equal(voted.votedByMe, true);
   assert.equal(voted.voteCount, 1);
   const seenByBob = s.get(topic.id, bob);
   assert.equal(seenByBob.voteCount, 1);
   assert.equal(seenByBob.votedByMe, false);
-  const removed = s.toggleVote(topic.id, alice);
+  const removed = s.toggleVote(topic.id, alice, '这个提议会让比赛更有趣也更加公平');
   assert.equal(removed.voted, false);
   assert.equal(removed.voteCount, 0);
   assert.equal(JSON.stringify(removed).includes(alice.token), false);
@@ -363,8 +364,8 @@ test('votes toggle once per display identity and expose only aggregate state', (
 test('different display identities have separate votes that cascade with topic deletion', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
-  s.toggleVote(topic.id, { ...alice, name: '改名身份' });
-  s.toggleVote(topic.id, bob);
+  s.toggleVote(topic.id, { ...alice, name: '改名身份' }, '这个提议会让比赛更有趣也更加公平');
+  s.toggleVote(topic.id, bob, '这个提议会让比赛更有趣也更加公平');
   assert.equal(s.get(topic.id).voteCount, 2);
   s.delete(topic.id, alice, { revision: 1 });
   assert.equal(Number(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_votes WHERE topic_id = ?').get(topic.id).n), 0);
@@ -372,8 +373,8 @@ test('different display identities have separate votes that cascade with topic d
 
 test('voting requires login and returns 404 for missing topics', () => {
   const s = store();
-  throws(() => s.toggleVote('missing', alice), 404);
-  throws(() => s.toggleVote('missing', null), 403);
+  throws(() => s.toggleVote('missing', alice, '这个提议会让比赛更有趣也更加公平'), 404);
+  throws(() => s.toggleVote('missing', null, '这个提议会让比赛更有趣也更加公平'), 403);
 });
 
 test('topic voting recovers across sessions and roles using trimmed NFC names', () => {
@@ -382,12 +383,12 @@ test('topic voting recovers across sessions and roles using trimmed NFC names', 
   const first = { token: 'original-session', name: '  A\u030Angstro\u0308m#1  ', role: 'player' };
   const recovered = { token: 'another-session', name: 'Ångström#1', role: 'judge' };
   const other = { ...recovered, name: '另一位玩家' };
-  s.setVote(topic.id, first, true);
+  s.setVote(topic.id, first, true, '这个提议会让比赛更有趣也更加公平');
   assert.equal(s.get(topic.id, recovered).votedByMe, true);
   assert.equal(s.list({}, recovered).items[0].votedByMe, true);
   assert.equal(s.get(topic.id, other).votedByMe, false);
-  assert.equal(s.setVote(topic.id, recovered, true).voteCount, 1);
-  assert.equal(s.setVote(topic.id, other, true).voteCount, 2, 'different names remain separate even with the same token');
+  assert.equal(s.setVote(topic.id, recovered, true, '这个提议会让比赛更有趣也更加公平').voteCount, 1);
+  assert.equal(s.setVote(topic.id, other, true, '这个提议会让比赛更有趣也更加公平').voteCount, 2, 'different names remain separate even with the same token');
   assert.equal(s.setVote(topic.id, recovered, false).voteCount, 1);
   assert.equal(s.get(topic.id, first).votedByMe, false);
   assert.deepEqual({ ...s.db.prepare('SELECT voter_identity, voter_name FROM discussion_votes').get() }, {
@@ -398,17 +399,113 @@ test('topic voting recovers across sessions and roles using trimmed NFC names', 
 test('explicit topic votes are idempotent and never count repeated requests twice', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
-  const first = s.setVote(topic.id, alice, true);
-  const repeated = s.setVote(topic.id, { ...alice, token: 'rotated' }, true);
+  const first = s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
+  const repeated = s.setVote(topic.id, { ...alice, token: 'rotated' }, true, '这个提议会让比赛更有趣也更加公平');
   assert.equal(repeated.voteCount, 1);
   assert.equal(repeated.votedByMe, true);
   assert.equal(repeated.updatedAt, first.updatedAt);
+  assert.equal(first.boosts.length, 1);
+  assert.equal(repeated.boosts.length, 1);
   const removed = s.setVote(topic.id, alice, false);
   assert.equal(removed.voteCount, 0);
   assert.equal(s.setVote(topic.id, alice, false).updatedAt, removed.updatedAt);
   throws(() => s.setVote(topic.id, alice, 'true'), 400);
-  throws(() => s.setVote(topic.id, { token: 'unnamed' }, true), 403);
-  throws(() => s.setVote(topic.id, null, true), 403);
+  throws(() => s.setVote(topic.id, { token: 'unnamed' }, true, '这个提议会让比赛更有趣也更加公平'), 403);
+  throws(() => s.setVote(topic.id, null, true, '这个提议会让比赛更有趣也更加公平'), 403);
+});
+
+test('every topic kind requires more than ten Unicode characters before a new support vote', () => {
+  const s = store();
+  for (const payload of [topicPayload(), topicPayload({ kind: 'change', animalId: 1 }), topicPayload({ kind: 'mechanism', title: '抽签流程' })]) {
+    const topic = s.create(alice, payload);
+    for (const reason of [undefined, null, 123, '', '          ', '十'.repeat(10), `  ${'十'.repeat(10)}  `, '😀'.repeat(10), '理'.repeat(2001), '这个动物很有趣\u000b值得加入游戏']) {
+      throws(() => s.setVote(topic.id, bob, true, reason), 400);
+      const unchanged = s.get(topic.id);
+      assert.equal(unchanged.voteCount, 0);
+      assert.equal(unchanged.commentCount, 0);
+      assert.equal(unchanged.updatedAt, topic.updatedAt);
+    }
+    const detail = s.setVote(topic.id, bob, true, `  ${'😀'.repeat(11)}  `);
+    assert.equal(detail.voteCount, 1);
+    assert.equal(detail.commentCount, 0);
+    assert.equal(detail.boosts.length, 1);
+    assert.equal(detail.boosts[0].body, '😀'.repeat(11));
+    assert.deepEqual(detail.boosts[0].author, { name: bob.name });
+    assert.equal(detail.comments.length, 0);
+    assert.equal(JSON.stringify(detail).includes(bob.token), false);
+  }
+});
+
+test('a maximum-length support explanation persists as a boost without adding a comment', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const body = '理'.repeat(2000);
+  const voted = s.setVote(topic.id, bob, true, body);
+  assert.equal(voted.boosts[0].body, body);
+  assert.equal(voted.commentCount, 0);
+  assert.equal(new DiscussionStore(s.db).get(topic.id).boosts[0].body, body);
+  assert.equal(voted.voteCount, 1);
+});
+
+test('support vote and explanation roll back together when boost persistence fails', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  s.db.exec("CREATE TRIGGER fail_support_comment BEFORE INSERT ON discussion_boosts BEGIN SELECT RAISE(ABORT, 'test insertion failed'); END");
+  assert.throws(() => s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平'), /test insertion failed/);
+  assert.equal(s.get(topic.id).voteCount, 0);
+  assert.equal(s.get(topic.id).commentCount, 0);
+  assert.equal(s.get(topic.id).updatedAt, topic.updatedAt);
+  s.db.exec('DROP TRIGGER fail_support_comment');
+  assert.equal(s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平').boosts.length, 1);
+});
+
+test('support explanations remain as boosts after cancellation and disappear with the topic', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const voted = s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平');
+  const boost = voted.boosts[0];
+  throws(() => s.updateComment(topic.id, boost.id, bob, { body: '更改理由', revision: 1 }), 404);
+  const recovered = { ...bob, token: 'new-session', role: 'player', allowNameOwnership: true };
+  assert.equal(s.setVote(topic.id, recovered, true).boosts.length, 1);
+  assert.equal(s.setVote(topic.id, recovered, false).boosts.length, 1);
+  throws(() => s.setVote(topic.id, recovered, true), 400);
+  const revoted = s.setVote(topic.id, recovered, true, '经过进一步考虑依然支持加入这个动物');
+  assert.equal(revoted.boosts.length, 2);
+  assert.equal(revoted.commentCount, 0);
+  assert.equal(revoted.voteCount, 1);
+  s.delete(topic.id, alice, { revision: topic.revision });
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts').get().n, 0);
+});
+
+test('existing support votes remain valid without creating a reason on restart or idempotent retry', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  s.db.prepare('INSERT INTO discussion_votes VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
+  const restarted = new DiscussionStore(s.db);
+  const retained = restarted.setVote(topic.id, bob, true);
+  assert.equal(retained.voteCount, 1);
+  assert.equal(retained.commentCount, 0);
+  assert.equal(retained.updatedAt, topic.updatedAt);
+  assert.equal(restarted.setVote(topic.id, bob, false).voteCount, 0);
+  throws(() => restarted.toggleVote(topic.id, bob), 400);
+});
+
+test('startup adds the boost table to an existing database while retaining topics, votes and comments', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  s.addComment(topic.id, bob, { body: '之前的留言继续保留' });
+  s.db.prepare('INSERT INTO discussion_votes VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
+  s.db.exec('DROP TABLE discussion_boosts');
+  const migrated = new DiscussionStore(s.db);
+  const retained = migrated.get(topic.id, bob);
+  assert.equal(retained.voteCount, 1);
+  assert.equal(retained.comments[0].body, '之前的留言继续保留');
+  assert.deepEqual(retained.boosts, []);
+  migrated.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
+  const restarted = new DiscussionStore(s.db).get(topic.id);
+  assert.equal(restarted.boosts.length, 1);
+  assert.equal(restarted.commentCount, 1);
+  assert.deepEqual(s.db.prepare('PRAGMA foreign_key_check').all(), []);
 });
 
 test('comment votes recover by display identity and switch direction without duplicate rows', () => {
@@ -473,7 +570,7 @@ test('legacy token-only votes are cleared once while topics, comments, and new i
   assert.equal(cleared.comments[0].body, comment.body);
   assert.equal(cleared.voteCount, 0);
   assert.equal(cleared.comments[0].upVoteCount, 0);
-  migrated.setVote(topic.id, alice, true);
+  migrated.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
   migrated.setCommentVote(topic.id, comment.id, alice, 'down');
   const restarted = new DiscussionStore(db);
   const retained = restarted.get(topic.id, { ...alice, token: 'restart-session', role: 'judge' });

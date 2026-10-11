@@ -159,7 +159,7 @@ test('completion preserves discussion ownership and migrates topic and comment v
   const h = await harness(t, { seed: { ...fixture, discussions(store) {
     topic = store.create(fixture.player, { kind: 'new', title: '测试动物', animalName: '简介', body: '原帖保留' });
     const comment = store.addComment(topic.id, fixture.player, { body: '原评论保留' }).comments[0];
-    store.setVote(topic.id, fixture.player, true);
+    store.setVote(topic.id, fixture.player, true, '这个动物能让比赛更有趣也更加公平');
     store.setCommentVote(topic.id, comment.id, fixture.player, 'up');
   } } });
   const corrected = await h.api('/api/session/identity', { token: fixture.player.token, body: { name: '新选手#5558' } });

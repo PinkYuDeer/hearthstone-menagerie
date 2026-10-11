@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, toggleCommentVote, adoptTopic, setIdentity, syncTopicForm, validateTopicTitle };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, setIdentity, syncTopicForm, validateTopicTitle };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -30,7 +30,7 @@ class Element {
   querySelector() { return null; }
   focus() {}
   showModal() { this.open = true; }
-  close() { this.open = false; }
+  close() { this.open = false; for (const listener of this.listeners.get('close') || []) listener(); }
 }
 
 function cookieJar(cookies) {
@@ -150,6 +150,10 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
         if (match[2] === 'vote') {
+          if (body.voted && !item.votedByMe) {
+            item.boosts ||= [];
+            item.boosts.push({ id: 'support-reason', author: { name: context.__discussionTest.state.session.name }, body: body.reason, createdAt: '2026-10-11T12:00:00.000Z' });
+          }
           item.voteCount += Number(body.voted) - Number(item.votedByMe);
           item.votedByMe = body.voted;
         } else if (match[2] === 'adopt') { item.status = 'accepted'; item.revision += 1; }
@@ -193,6 +197,14 @@ function markupBlocks(markup, className) {
 
 const remembered = (overrides = {}) => ({ zoo_display_name: '当前玩家#1001', zoo_display_role: 'player', zoo_discussion_token: 'current-token', ...overrides });
 const voteRequests = h => h.requests.filter(request => request.path.endsWith('/vote'));
+const supportReason = '这个提议能让比赛更有趣且公平';
+function reasonForm(reason = supportReason) {
+  const error = new Element(), button = new Element();
+  return {
+    elements: { reason: { value: reason, focus() {} } }, error, button,
+    querySelector: selector => selector === '[data-form-error]' ? error : button,
+  };
+}
 
 test('topic card status lives in both footers and leaves title rows for the animal, kind and vote', () => {
   const h = harness();
@@ -403,6 +415,7 @@ test('BATTLETAG_REQUIRED on a write opens completion while preserving the logged
   });
   await h.api.bootstrap();
   await h.api.toggleVote('topic-one');
+  await h.api.submitVoteReason(reasonForm());
   assert.equal(h.api.state.session.token, 'current-token');
   assert.equal(h.api.state.session.requiresBattleTag, true);
   assert.equal(h.element('identity-dialog').open, true);
@@ -490,11 +503,91 @@ test('topic voting sends the desired state explicitly for support and cancellati
   const h = harness({ cookies: remembered() });
   await h.api.bootstrap();
   await h.api.toggleVote('topic-one');
-  assert.deepEqual(voteRequests(h)[0].body, { voted: true });
+  assert.equal(voteRequests(h).length, 0);
+  assert.equal(h.element('vote-reason-dialog').open, true);
+  await h.api.submitVoteReason(reasonForm());
+  assert.deepEqual(voteRequests(h)[0].body, { voted: true, reason: supportReason });
   assert.equal(h.api.state.topics[0].votedByMe, true);
   await h.api.toggleVote('topic-one');
   assert.deepEqual(voteRequests(h)[1].body, { voted: false });
   assert.equal(h.api.state.topics[0].votedByMe, false);
+});
+
+test('all topic kinds ask for a reason and closing the dialog never sends a vote', async () => {
+  for (const kind of ['new', 'change', 'mechanism']) {
+    const h = harness({ cookies: remembered(), topics: [topicFixture({ kind })] });
+    await h.api.bootstrap();
+    await h.api.toggleVote('topic-one');
+    assert.equal(h.element('vote-reason-dialog').open, true);
+    assert.match(h.element('vote-reason-dialog').innerHTML, /超过 10 个字/);
+    assert.equal(voteRequests(h).length, 0);
+    h.element('vote-reason-dialog').close();
+    await h.api.submitVoteReason(reasonForm());
+    assert.equal(voteRequests(h).length, 0);
+  }
+});
+
+test('reason length counts Unicode characters after trimming and successful support refreshes the boost', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one' });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one');
+  for (const reason of ['  十个字十个字十个字十  ', '🦚'.repeat(10), '字'.repeat(2001)]) {
+    const form = reasonForm(reason);
+    await h.api.submitVoteReason(form);
+    assert.equal(voteRequests(h).length, 0);
+    assert.equal(form.error.hidden, false);
+  }
+  const reason = '🦚'.repeat(11);
+  await h.api.submitVoteReason(reasonForm(`  ${reason}  `));
+  assert.equal(voteRequests(h)[0].body.reason, reason);
+  assert.equal(h.element('vote-reason-dialog').open, false);
+  assert.equal(h.api.state.selected.boosts.at(-1).body, reason);
+  assert.ok(h.element('discussion-content').innerHTML.includes(reason));
+  await h.api.toggleVote('topic-one');
+  assert.equal(h.api.state.selected.boosts.length, 1, 'Cancelling support keeps the public reason');
+  assert.equal(h.api.state.selected.commentCount, 1, 'Boosts do not count as comments');
+});
+
+test('boosts appear under the topic body as full-text chips with author tooltips and no avatars', () => {
+  const h = harness();
+  const topic = topicFixture({ boosts: [{ id: 'boost', body: '<支持理由>可以让玩法更丰富', author: { name: '支持者#1234' } }] });
+  const markup = h.api.renderTopicDetail(topic);
+  assert.ok(markup.indexOf('class="topic-body"') < markup.indexOf('class="topic-boosts"'));
+  assert.ok(markup.indexOf('class="topic-boosts"') < markup.indexOf('class="comments-section"'));
+  const [section] = markupBlocks(markup, 'topic-boosts');
+  assert.match(section, /title="来自 支持者#1234"/);
+  assert.match(section, /&lt;支持理由&gt;可以让玩法更丰富/);
+  assert.doesNotMatch(section, /<img|avatar|comment-card|identity-chip/);
+  assert.equal(markupBlocks(h.api.renderTopicDetail(topicFixture()), 'topic-boosts').length, 0);
+});
+
+test('failed support keeps the reason draft and allows retrying', async () => {
+  let fail = true;
+  const h = harness({ cookies: remembered(), beforeResponse: request => request.path.endsWith('/vote') && fail ? { error: '暂时无法保存', status: 500 } : undefined });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one');
+  const form = reasonForm();
+  await h.api.submitVoteReason(form);
+  assert.equal(form.elements.reason.value, supportReason);
+  assert.equal(h.element('vote-reason-dialog').open, true);
+  assert.equal(form.error.textContent, '暂时无法保存');
+  assert.equal(form.button.disabled, false);
+  fail = false;
+  await h.api.submitVoteReason(form);
+  assert.equal(h.api.state.topics[0].votedByMe, true);
+  assert.equal(h.element('vote-reason-dialog').open, false);
+});
+
+test('changing identity while writing a reason cannot submit it as another person', async () => {
+  const h = harness({ cookies: remembered(), sessionPost: request => ({ name: request.body.name, role: request.body.role, token: 'other-person' }) });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one');
+  h.jar.values.set('zoo_display_name', '另一位玩家#1004');
+  const form = reasonForm();
+  await h.api.submitVoteReason(form);
+  assert.equal(voteRequests(h).length, 0);
+  assert.match(form.error.textContent, /登录身份已改变/);
+  assert.equal(h.element('vote-reason-dialog').open, true);
 });
 
 test('comment voting cancels the current direction and sends a different direction explicitly', async () => {
@@ -506,13 +599,15 @@ test('comment voting cancels the current direction and sends a different directi
   ]);
 });
 
-test('a second topic click while its vote is pending cannot send another request', async () => {
+test('a second support submission while its vote is pending cannot send another request', async () => {
   let resolve;
   const waiting = new Promise(done => { resolve = done; });
   const h = harness({ cookies: remembered(), beforeResponse: request => request.path.endsWith('/vote') ? waiting : undefined });
   await h.api.bootstrap();
-  const first = h.api.toggleVote('topic-one');
-  const second = h.api.toggleVote('topic-one');
+  await h.api.toggleVote('topic-one');
+  const form = reasonForm();
+  const first = h.api.submitVoteReason(form);
+  const second = h.api.submitVoteReason(form);
   try {
     await new Promise(done => setImmediate(done));
     assert.equal(voteRequests(h).length, 1);
