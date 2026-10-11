@@ -88,7 +88,9 @@ test('God selection documents only the selected-skunk exception and always exclu
   assert.match(reference, /仅臭鼬反弹可与选手同选，其余须未被选手使用/);
   for (const page of pages) {
     const god = page.match(/<article class="god-guide-card">([\s\S]*?)<\/article>/)?.[1];
-    assert.match(god, /未被 BAN.*仅臭鼬反弹可与选手同选，其余须未被选手使用/);
+    assert.match(god, /第九人局外计分/);
+    assert.match(page, /id="god-rules"/);
+    assert.match(page, /未被 BAN.*仅臭鼬反弹可与选手同选，其余须未被选手使用/);
     assert.match(page, /上帝仅可重复借用臭鼬反弹，且臭鼬不能被 BAN；其余动物仍须未被选用、未被 BAN/);
     assert.doesNotMatch(god, /一项未被选手使用、且未被 BAN/);
   }
