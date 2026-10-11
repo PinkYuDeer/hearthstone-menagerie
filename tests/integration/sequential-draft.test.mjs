@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
@@ -49,7 +50,7 @@ test('first game draws animals directly without any bans and includes the 21-ani
   assert.deepEqual(g.room.current.banOrder, []);
   assert.equal(Object.keys(g.room.current.picks).length, 8);
   assert.equal(new Set(Object.values(g.room.current.picks)).size, 8);
-  assert.ok(Object.values(g.room.current.picks).every(role => role >= 1 && role <= 24));
+  assert.ok(Object.values(g.room.current.picks).every(role => role >= 1 && role <= ANIMAL_ROLE_COUNT));
   const g2 = fixture({ randomInt: () => 0 });
   g2.act('begin_ban');
   assert.equal(g2.room.phase, 'draw', 'old start button also starts the direct draw');
@@ -88,7 +89,7 @@ test('later games lock eighth, seventh and sixth in that order with one, two and
 test('partial selection is editable; conflicting selections and bans never mutate the draft', () => {
   const g = fixture(); g.later();
   g.reject('stage_draft', { roleId: 21, roles: [21], confirmed: true }, g.byId(g.ids[7]));
-  g.reject('stage_draft', { roleId: 25, roles: [1], confirmed: true }, g.byId(g.ids[7]), 400);
+  g.reject('stage_draft', { roleId: GOD_ROLE_ID, roles: [1], confirmed: true }, g.byId(g.ids[7]), 400);
   g.reject('stage_draft', { roleId: 21, roles: [1, 2], confirmed: false }, g.byId(g.ids[7]), 400);
   g.act('stage_draft', { roleId: 21, roles: [1], confirmed: false }, g.byId(g.ids[7]));
   g.act('stage_draft', { roleId: null, roles: [], confirmed: false }, g.byId(g.ids[7]));

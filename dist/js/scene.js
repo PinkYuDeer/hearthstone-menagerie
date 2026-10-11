@@ -59,13 +59,18 @@
     index.className = 'sky-card-index';
     index.textContent = String(role.id).padStart(2, '0');
     const photo = photos.get(role.id);
-    const portrait = document.createElement('img');
-    portrait.className = 'sky-portrait';
-    portrait.alt = '';
-    portrait.src = photo?.src || `assets/animal-photos/${String(role.id).padStart(2,'0')}.webp`;
-    portrait.width = portrait.height = 112;
-    portrait.decoding = 'async';
-    if (photo?.position) portrait.style.objectPosition = photo.position;
+    const portrait = document.createElement(photo ? 'img' : 'span');
+    portrait.className = photo ? 'sky-portrait' : 'sky-portrait sky-portrait-emoji';
+    if (photo) {
+      portrait.alt = '';
+      portrait.src = photo.src;
+      portrait.width = portrait.height = 112;
+      portrait.decoding = 'async';
+      if (photo.position) portrait.style.objectPosition = photo.position;
+    } else {
+      portrait.textContent = role.emoji || '✦';
+      portrait.setAttribute('aria-hidden', 'true');
+    }
     const turn = document.createElement('span');
     turn.className = 'sky-turn';
     turn.setAttribute('aria-hidden','true');

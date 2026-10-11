@@ -55,7 +55,7 @@ test('seven specified field skills reverse their direction and award +0.5 while 
   assert.match(byAnimal.乌龟[2], /先反转再按玄甲/);
   assert.match(byAnimal.乌龟[3], /乌龟 \+½、臭鼬 \+½/);
   assert.match(byAnimal.苍鹰[2], /发动鹰眼者.*本局至多使用两次黑暗之赐/);
-  assert.match(window.ZOO_ROLES.find(role => role.id === 16).rules, /至多两次黑赐/);
+  assert.match(window.ZOO_ROLES.find(role => role.id === 16).rules, /初始护甲严格高于.*至多使用两次黑赐/);
   assert.doesNotMatch(reference, /最左侧/);
   assert.match(byAnimal.熊[2], /不能被选为反弹对象/);
   assert.equal(byAnimal.熊[3], '0');

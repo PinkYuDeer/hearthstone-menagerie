@@ -1,3 +1,5 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -17,7 +19,7 @@ function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `自动选手${index + 1}`, role: 'player' }));
   if (engineOverride) prepareHttpBattleTags(engine, [judge, ...actors]);
   let room = engine.createRoom(judge.token, { title: '自动结算确认', plannedRounds: 1 });
-  const rawAction = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, { type, ...payload, revision: room.revision }));
+  const rawAction = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, hawkArmorAction(room, actor, { type, ...payload, revision: room.revision })));
   const entryGame = { judge, actors, action: rawAction, get room() { return room; } };
   const action = (actor, type, payload = {}) => {
     if (type === 'start_game') prepareEntryNotices(entryGame);
@@ -32,7 +34,7 @@ function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(judge, 'begin_ban');
-  const all = Array.from({ length: 24 }, (_, index) => index + 1);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role));

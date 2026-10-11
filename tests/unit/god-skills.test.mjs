@@ -1,12 +1,13 @@
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSkillRequest, applySkill, activatePassiveSkills, assertSkillPhase, calcSettlement, skillNotices, revisePendingSkill, confirmViperTarget, bindGodDeclarations, requiredEliminationTimingIds, pendingViperTargets } from '../../lib/skills.mjs';
 
 function state(roleId, roundNumber = 1) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
-  const picks = Array.from({ length: 24 }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
+  const picks = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
   const eliminationRounds = Object.fromEntries(players.slice(1).map((player, index) => [player.id, 18 - index]));
-  return { players, god: { id: 'god-room', name: '主裁', roleId: 25 }, workflowVersion: 2, roundNumber, rounds: [], phase: 'pregame', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { god: { borrowedRoleId: roleId, boundPlayerId: 'p4', boundAtGameRound: roundNumber === 1 ? 8 : 1, effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: players.map(p => p.id) }, eliminationRounds, picks: Object.fromEntries(players.map((p, i) => [p.id, picks[i]])), bans: {}, rankings: players.map(p => p.id), skills: [], combatEvents: [], adjustments: {} } };
+  return { players, god: { id: 'god-room', name: '主裁', roleId: GOD_ROLE_ID }, workflowVersion: 2, roundNumber, rounds: [], phase: 'pregame', baseScores: [9, 7, 6, 5, 4, 3, 2, 1], current: { god: { borrowedRoleId: roleId, boundPlayerId: 'p4', boundAtGameRound: roundNumber === 1 ? 8 : 1, effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: players.map(p => p.id) }, eliminationRounds, picks: Object.fromEntries(players.map((p, i) => [p.id, picks[i]])), bans: {}, rankings: players.map(p => p.id), skills: [], combatEvents: [], adjustments: {} } };
 }
 
 function godRequest(room, payload = {}, kind) {
@@ -30,10 +31,10 @@ const data = {
   14: { winnerId: 'p1', lastId: 'p8' }, 15: { targetId: 'p2' },
   16: { targetId: 'p2' }, 17: { targetIds: ['p2', 'p3', 'p5'] }, 18: { targetId: 'p2' },
   19: { targetId: 'p2' }, 20: {}, 21: {},
-  22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 },
+  22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
 };
 
-for (let roleId = 1; roleId <= 24; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
+for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
   const room = state(roleId, [5, 15].includes(roleId) ? 2 : 1);
   if (roleId === 24) {
     room.phase = 'playing';

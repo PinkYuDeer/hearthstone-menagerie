@@ -300,7 +300,6 @@ test('回归：仍然受限的指向型角色对免疫目标一律 409 免疫保
     { roleId: 6, phase: 'postgame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 10, phase: 'playing', payload: target => ({ targetId: target, effectiveRound: 4 }), control: ids => ({ targetId: ids[2], effectiveRound: 4 }) },
     { roleId: 12, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
-    { roleId: 16, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 17, phase: 'pregame', payload: (target, ids) => ({ targetIds: [target, ids[3], ids[4]] }), control: ids => ({ targetIds: [ids[2], ids[3], ids[4]] }) },
     { roleId: 18, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 19, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },

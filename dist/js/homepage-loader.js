@@ -130,7 +130,7 @@
       const style = getComputedStyle(node);
       return style.font || `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     }))];
-    const text = '动物园里有什么？穿过密林，一场对战，二十四种可能。';
+    const text = '动物园里有什么？穿过密林，一场对战，二十五种可能。';
     await Promise.all(specs.map(font => document.fonts.load(font, text)));
     await document.fonts.ready;
     if (!specs.every(font => document.fonts.check(font, text))) throw new Error('文字尚未就绪');

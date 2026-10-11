@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -21,7 +22,7 @@ function game(plannedRounds = 1, autoConfirmScoreSkills = true) {
 
 // Choose a deterministic Fisher-Yates stream, then use the real BAN/draw path.
 function pregame(g, roles, borrowedRole) {
-  const all = Array.from({ length: 24 }, (_, index) => index + 1);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   g.action(g.judge, 'begin_ban');
   for (const [index, id] of g.ids.entries()) g.action(g.actors[index], 'ban', { roles: [banned[index]] });
@@ -221,7 +222,7 @@ test('later God bear protects first-round events of that game, and both automati
   settle(g);
   g.action(g.judge, 'confirm_settlement');
   const roles = [20, 6, 10, 4, 21, 19, 14, 17];
-  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 11).slice(0, 8);
+  const banned = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 11).slice(0, 8);
   for (const [index, id] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId: id, roles: banned.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   for (const [index, id] of g.ids.entries()) g.action(g.judge, 'pick', { playerId: id, roleId: roles[index] });
@@ -250,7 +251,7 @@ test('later automatic God panda includes eliminations in the first eight rounds 
   settle(g);
   g.action(g.judge, 'confirm_settlement');
   const roles = [17, 6, 10, 4, 21, 19, 14, 16];
-  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 20).slice(0, 8);
+  const banned = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 20).slice(0, 8);
   for (const [index, id] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId: id, roles: banned.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   for (const [index, id] of g.ids.entries()) g.action(g.judge, 'pick', { playerId: id, roleId: roles[index] });

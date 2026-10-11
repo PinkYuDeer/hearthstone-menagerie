@@ -1,3 +1,4 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -11,7 +12,7 @@ function fixture(roleId = 16, { first = false } = {}) {
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `反弹执行选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '反弹实际执行', settings: { pregameConfirmationVersion: 1 } }).id;
   const room = () => engine.getPrivateRoom(roomId);
-  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, revision: room().revision, ...payload });
+  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(room(), actor, { type, revision: room().revision, ...payload }));
   actors.forEach((actor, index) => act(actor, 'join', { seat: index + 1 }));
   const ids = room().players.map(player => player.id);
   room().phase = 'pregame'; room().roundNumber = first ? 1 : 2;
@@ -44,7 +45,7 @@ for (const roleId of [16]) test(`reflected pregame ability ${roleId} notifies it
   const id = g.request(g.actors[0], { targetId: g.ids[5] });
   g.act(g.judge, 'acknowledge_skill', { requestId: id });
   const request = g.skill(id);
-  assert.deepEqual(request.targetIds, [g.ids[5]], 'the declaration still preserves the original choice');
+  assert.deepEqual(roleId === 16 ? runtimeSkillEffect(g.room, request).originalTargetIds : request.targetIds, [g.ids[5]], 'the declaration still preserves the original eligible player');
   assert.deepEqual(request.collaboration.playerIds, [g.ids[0]]);
   g.reject(g.actors[6], 'acknowledge_skill_collaboration', { requestId: id }, 403);
   g.reject(g.judge, 'start_game', { skipPregamePlayerIds: pregamePreparation(g.room).waitingIds });
@@ -224,8 +225,9 @@ test('first-game God reflection moves a continuous hawk requirement only from ro
   g.act(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
   assert.deepEqual(g.skill(id).collaboration.playerIds, [g.ids[0]]);
   assert.equal(g.skill(id).collaboration.completedAt, null);
-  assert.match(g.skill(id).collaboration.prompt, /第 9 回合起/);
-  assert.match(g.skill(id).collaboration.prompt, /此前仍按原声明执行/);
+  assert.equal(runtimeSkillEffect(g.room, g.skill(id)).effectiveFromRound, 9);
+  assert.match(g.skill(id).collaboration.prompt, /第 9 回合/);
+  assert.match(g.skill(id).collaboration.prompt, /仍按原声明执行/);
   g.act(g.actors[0], 'acknowledge_skill_collaboration', { requestId: id });
   g.act(g.judge, 'complete_skill_collaboration', { requestId: id });
   assert.equal(g.skill(id).executionConfirmed, true);
@@ -364,7 +366,7 @@ function normalSecondGame(roleId = 5, { banSkunk = false } = {}) {
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `三层反弹选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '正常选角三层反弹', plannedRounds: 2, settings: { pregameConfirmationVersion: 1 } }).id;
   const room = () => engine.getPrivateRoom(roomId);
-  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, revision: room().revision, ...payload });
+  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(room(), actor, { type, revision: room().revision, ...payload }));
   actors.forEach((actor, index) => act(actor, 'join', { seat: index + 1 }));
   const ids = room().players.map(player => player.id);
   const reject = (actor, type, payload = {}, status = 409) => {

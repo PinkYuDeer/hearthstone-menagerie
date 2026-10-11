@@ -1,10 +1,11 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
-const activePreRoles = [3, 4, 7, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23];
+const activePreRoles = [3, 4, 7, 12, 13, 14, 15, 16, 17, 18, 19, 22, 23, 25];
 
 function room(roleId = 3, borrowedRoleId) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, seat: i + 1 }));
@@ -27,8 +28,8 @@ function addSkill(state, { playerId = 'p1', roleId = state.current.picks[playerI
 
 function participant(state, id = 'p1') { return pregamePreparation(state).participants.find(p => p.id === id); }
 
-test('preparation follows all twenty-four actual declaration stages and excludes automatic passives', () => {
-  for (let role = 1; role <= 24; role++) {
+test('preparation follows all actual declaration stages and excludes automatic passives', () => {
+  for (let role = 1; role <= ANIMAL_ROLE_COUNT; role++) {
     const state = room(role), result = pregamePreparation(state);
     const required = activePreRoles.includes(role);
     assert.equal(participant(state).required, required, `role ${role}`);

@@ -1,7 +1,8 @@
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
-import { activatePassiveSkills, applySkill, calcSettlement, roleForSkill, validateSkillRequest, ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
+import { activatePassiveSkills, applySkill, calcSettlement, roleForSkill, validateSkillRequest } from '../../lib/skills.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
@@ -46,8 +47,8 @@ const entries = (g, label) => g.trace().filter(entry => entry.label.includes(lab
 
 test('rooster is the twenty-fourth animal, separate from God, and activates without a declaration', () => {
   const g = game();
-  assert.equal(ANIMAL_ROLE_COUNT, 24);
-  assert.equal(GOD_ROLE_ID, 25);
+  assert.equal(ANIMAL_ROLE_COUNT, 25);
+  assert.equal(GOD_ROLE_ID, ANIMAL_ROLE_COUNT + 1);
   assert.equal(g.room.god.roleId, GOD_ROLE_ID);
   assert.equal(g.skill().automatic, true);
   assert.equal(g.skill().roleId, 24);

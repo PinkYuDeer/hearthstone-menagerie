@@ -1,3 +1,5 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -27,8 +29,8 @@ function addSkill(room, { playerId = 'p1', roleId = room.current.picks[playerId]
 
 function entry(room, id = 'p1') { return postgamePreparation(room).participants.find(item => item.id === id); }
 
-test('all twenty-four animals follow actual postgame stages and automatic passives never demand another use', () => {
-  for (let roleId = 1; roleId <= 24; roleId++) {
+test('all animals follow actual postgame stages and automatic passives never demand another use', () => {
+  for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) {
     const room = state(roleId), progress = postgamePreparation(room);
     const active = roleId === 6;
     assert.equal(entry(room).required, active, `animal ${roleId}`);
@@ -133,7 +135,7 @@ function game({ roles = ordinary, borrowedRole, strict = true, autoConfirm = tru
   const outsider = engine.createSession({ name: '外部裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `局后选手${index + 1}`, role: 'player' }));
   let room = engine.createRoom(judge.token, { title: '局后阶段验证', plannedRounds: 1, settings: { ...(strict ? { postgameConfirmationVersion: 1 } : {}), injected: true } });
-  const action = (actor, type, payload = {}, revision = room.revision) => (room = engine.action(room.id, actor.token, { type, ...payload, revision }));
+  const action = (actor, type, payload = {}, revision = room.revision) => (room = engine.action(room.id, actor.token, hawkArmorAction(room, actor, { type, ...payload, revision })));
   const reject = (actor, type, payload = {}, status = 409, revision = room.revision) => {
     const before = engine.serialize();
     assert.throws(() => action(actor, type, payload, revision), error => error.status === status);
@@ -141,7 +143,7 @@ function game({ roles = ordinary, borrowedRole, strict = true, autoConfirm = tru
   };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge'); action(judge, 'begin_ban');
-  const all = Array.from({ length: 24 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);

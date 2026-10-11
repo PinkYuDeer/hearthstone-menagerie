@@ -1,3 +1,4 @@
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSkillRequest, applySkill, calcSettlement, runtimeSkillEffect, skillNotices, reflectionLayerLedger, reflectionScoreLedger } from '../../lib/skills.mjs';
@@ -6,7 +7,7 @@ import { projectRoom } from '../../lib/visibility.mjs';
 function room(picks = {}, { roundNumber = 2, godRole, godHost = 'p6' } = {}) {
   const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1, seat: i + 1 }));
   return { players, roundNumber, rounds: [], phase: 'playing', baseScores: [9, 7, 6, 5, 4, 3, 2, 1],
-    ...(godRole ? { god: { id: 'god-room', name: '上帝', roleId: 25 } } : {}),
+    ...(godRole ? { god: { id: 'god-room', name: '上帝', roleId: GOD_ROLE_ID } } : {}),
     current: { picks: Object.fromEntries(players.map(player => [player.id, picks[player.id] ?? 2])), rankings: players.map(player => player.id), skills: [], combatEvents: [], adjustments: {},
       ...(godRole ? { god: { borrowedRoleId: godRole, boundPlayerId: godHost, boundAtGameRound: roundNumber === 1 ? 8 : 1, effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: players.map(player => player.id) } } : {}),
       eliminationRounds: Object.fromEntries(players.slice(1).map((player, index) => [player.id, 18 - index])),
@@ -331,7 +332,7 @@ test('bear protection prevents both original-target and redirected-source effect
   const back = declare(redirected, 'p2', { targetId: 'p3' });
   declare(redirected, 'p1', { targetId: 'p4' }, { kind: 'copy' });
   const cat = declare(redirected, 'p1', { targetId: 'p3', effectiveRound: 10 }, { kind: 'use', completed: true });
-  redirected.god = { id: 'god-room', roleId: 25 };
+  redirected.god = { id: 'god-room', roleId: GOD_ROLE_ID };
   redirected.current.god = { borrowedRoleId: 11, boundPlayerId: 'p1', effectStartRound: 1 };
   declare(redirected, 'p1', {}, { god: true });
   assert.deepEqual(runtimeSkillEffect(redirected, cat).targetIds, ['p1']);

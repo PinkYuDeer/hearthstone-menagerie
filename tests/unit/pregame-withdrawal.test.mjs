@@ -1,3 +1,4 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -13,7 +14,7 @@ function fixture(roleId = 16, options = {}) {
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `撤回选手${index + 1}`, role: 'player' }));
   const id = engine.createRoom(god.token, { title: '赛前可重新选择', settings: { pregameConfirmationVersion: 1 } }).id;
   const room = () => engine.getPrivateRoom(id);
-  const action = (actor, type, payload = {}) => engine.action(id, actor.token, { type, revision: room().revision, ...payload });
+  const action = (actor, type, payload = {}) => engine.action(id, actor.token, hawkArmorAction(room(), actor, { type, revision: room().revision, ...payload }));
   const reject = (actor, type, payload = {}, status = 409) => {
     const before = engine.serialize();
     assert.throws(() => action(actor, type, payload), error => error.status === status);
@@ -45,12 +46,12 @@ test('a player withdraws a pending pregame declaration and submits a fresh targe
   assert.ok(withdrawn.withdrawnAt);
   assert.deepEqual(withdrawn.withdrawnBy, { name: g.actors[0].name, role: 'player', playerId: g.ids[0] });
   assert.equal(withdrawn.withdrawalReason, 'self');
-  assert.equal(withdrawn.payload.targetId, g.ids[5], 'the old choice remains in its private audit');
+  assert.equal(withdrawn.payload.initialArmorByPlayer[g.ids[5]], 10, 'the old armor declaration remains in its private audit');
   assert.equal(pregamePreparation(g.room).participants.find(item => item.id === g.ids[0]).status, 'waiting');
   const newId = g.request(g.actors[0], { targetId: g.ids[6] });
   assert.notEqual(newId, oldId);
   assert.equal(g.skill(newId).status, 'pending');
-  assert.equal(g.skill(newId).payload.targetId, g.ids[6]);
+  assert.equal(g.skill(newId).payload.initialArmorByPlayer[g.ids[6]], 10);
   g.reject(g.god, 'resolve_skill', { requestId: oldId, approved: true });
   g.reject(g.god, 'acknowledge_skill', { requestId: oldId });
   g.reject(g.actors[0], 'withdraw_skill', { requestId: oldId });

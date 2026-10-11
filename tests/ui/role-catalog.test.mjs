@@ -10,14 +10,15 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('24 animal IDs each have a local genuine photograph with attribution; God remains separate', () => {
-  assert.equal(roles.length, 24);
-  const expected = [21, 22, 23, 24, 5, 8, 9, 10, 13, 15, 1, 2, 3, 4, 6, 7, 11, 12, 14, 16, 17, 18, 19, 20];
+test('25 animal IDs have attributed photographs or a deliberate emoji display; God remains separate', () => {
+  assert.equal(roles.length, 25);
+  const expected = [21, 22, 23, 24, 25, 5, 8, 9, 10, 13, 15, 16, 1, 2, 3, 4, 6, 7, 11, 12, 14, 17, 18, 19, 20];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: roles.length }, (_, index) => index + 1));
+  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 24 }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
   for (const role of roles) {
     const photo = photos.find(item => item.id === role.id);
+    if(role.id===25){assert.equal(role.emoji,'🦩');assert.equal(photo,undefined);continue;}
     assert.ok(existsSync(new URL(photo.src, dist)), `${role.name} is missing its photograph`);
     const bytes = readFileSync(new URL(photo.src, dist));
     assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
@@ -119,8 +120,8 @@ test('homepage and manual agree on first-round random draw and subsequent 8, 7, 
   for (const filename of ['index.html', 'manual.html']) {
     const html = readFileSync(new URL(filename, dist), 'utf8');
     assert.match(html, new RegExp(`${roles.length} 位动物角色`));
-    assert.match(html, /二十四种可能/);
-    assert.match(html, /1011 更新版/);
+    assert.match(html, /二十五种可能/);
+    assert.match(html, /1012 更新版/);
     assert.match(html, /data-reflection-animal="24".*雄鸡/);
     assert.match(html, /首局不禁用，直接随机动物/);
     assert.match(html, /第 8 名先选 1 位、禁 1 位；第 7 名选 1 位、禁 2 位；第 6 名选 1 位、禁 3 位/);

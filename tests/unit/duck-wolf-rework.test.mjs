@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applySkill, assertSkillPhase, bindGodDeclarations, calcSettlement, skillNotices, validateSkillRequest } from '../../lib/skills.mjs';
@@ -19,7 +20,7 @@ function approve(state, playerId, payload = {}, metadata = {}) {
 
 const scores = state => Object.fromEntries(calcSettlement(state).results.map(result => [result.playerId, result]));
 function godRoom(roleId, roundNumber = 1) {
-  const available = Array.from({ length: 24 }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
+  const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, i) => i + 1).filter(id => id !== roleId).slice(0, 8);
   const state = room(Object.fromEntries(available.map((id, i) => [`p${i + 1}`, id])), roundNumber);
   state.god = { id: 'god-seat', name: '上帝' };
   state.current.god = { borrowedRoleId: roleId, boundPlayerId: roundNumber === 1 ? null : 'p4', effectStartRound: roundNumber === 1 ? 9 : 1 };

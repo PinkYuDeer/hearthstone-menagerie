@@ -1,3 +1,5 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -45,7 +47,7 @@ async function populatedRoom(h, plannedRounds = 3, title = '八人 BO3') {
   const players = await Promise.all(Array.from({ length: 8 }, (_, index) => h.session(`选手${index + 1}`, 'player')));
   let { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title, plannedRounds }, status: 201 });
   const rawAction = async (actor, type, payload = {}, status = 200) => {
-    const result = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: { type, revision: room.revision, ...payload }, status });
+    const result = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: hawkArmorAction(room, actor, { type, revision: room.revision, ...payload }), status });
     // Keep the fixture's audit assertions on the authorized judge view. The
     // action result itself remains the submitting actor's HTTP projection.
     if (result.room) ({ room } = await h.api(`/api/rooms/${room.id}`, { token: judge.token }));
@@ -148,7 +150,7 @@ async function selectLaterRoles(game, roleIds) {
   const ids = game.room.players.map((player) => player.id);
   assert.equal(new Set(roleIds).size, 8);
   const selected = new Map(ids.map((id, index) => [id, roleIds[index]]));
-  const banned = Array.from({ length: 24 }, (_, index) => index + 1).filter((id) => !roleIds.includes(id)).slice(0, 8);
+  const banned = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter((id) => !roleIds.includes(id)).slice(0, 8);
   await game.action(game.judge, 'ban', { playerId: game.room.current.banOrder[0], roles: banned.slice(0, 4) });
   await game.action(game.judge, 'ban', { playerId: game.room.current.banOrder[1], roles: banned.slice(4) });
   await game.action(game.judge, 'advance');
@@ -303,7 +305,7 @@ test('HTTP BAN choices submit automatically: eight concurrent first-game choices
   const game = await populatedRoom(h, 2);
   let room = game.room;
   async function action(actor, type, payload = {}, status = 200) {
-    const result = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: { type, revision: room.revision, ...payload }, status });
+    const result = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: hawkArmorAction(room, actor, { type, revision: room.revision, ...payload }), status });
     if (result.room) ({ room } = await h.api(`/api/rooms/${room.id}`, { token: game.judge.token }));
     return result;
   }
@@ -1049,7 +1051,7 @@ test('direct engine replies require applicant ownership or explicit screenshot c
   const targetId = ids[targetIndex];
   const targetActor = game.players[targetIndex];
   const hostActor = game.players[7];
-  const direct = (actor, type, payload = {}) => engine.action(roomId, actor.token, { ...payload, type, revision: engine.getPrivateRoom(roomId).revision });
+  const direct = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(engine.getPrivateRoom(roomId), actor, { ...payload, type, revision: engine.getPrivateRoom(roomId).revision }));
   const denied = (actor, requestId) => {
     const before = engine.serialize();
     assert.throws(() => direct(actor, 'reply_skill', { requestId, note: '不能绕过 HTTP 回复权限' }), (error) => error.status === 403 && error.message === '只有技能申请人、被要求协作提交截图的选手或本房间裁判可以回复');

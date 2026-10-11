@@ -1,3 +1,5 @@
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -19,7 +21,7 @@ function fixture(roleId = 15, options = {}, engineOverride) {
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `执行选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '先知晓，再执行', settings: { pregameConfirmationVersion: 1 } }).id;
   const room = () => engine.getPrivateRoom(roomId);
-  const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, ...payload, revision: room().revision });
+  const action = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(room(), actor, { type, ...payload, revision: room().revision }));
   const reject = (actor, type, payload = {}, status = 409) => {
     const before = engine.serialize();
     assert.throws(() => action(actor, type, payload), error => error.status === status);
@@ -241,7 +243,7 @@ test('God borrowing rabbit still notifies the symbiotic player because the judge
   const id = g.room.current.skills.find(item => item.actorType === 'god' && item.roleId === 9).id;
   g.action(g.judge, 'acknowledge_skill', { requestId: id });
   const received = g.view(g.actors[5]).current.skills.find(item => item.id === id);
-  assert.equal(received.roleId, 25, 'God retains its public identity');
+  assert.equal(received.roleId, GOD_ROLE_ID, 'God retains its public identity');
   assert.equal(received.notificationRoleId, 9, 'its recipient can identify the actual borrowed ability');
   assert.equal(Object.hasOwn(received, 'payload'), false);
   assert.deepEqual(received.collaboration.playerIds, [g.ids[5]]);

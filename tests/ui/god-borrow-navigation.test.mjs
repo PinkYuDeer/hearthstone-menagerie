@@ -61,3 +61,16 @@ test('skill reviews never redirect to borrowing even when a God animal has not b
   f.scope.openSkillDialog('request',true);
   assert.equal(f.scrolls.length,0);assert.equal(f.opened.length,1);assert.equal(f.opened[0].requestId,'request');
 });
+
+test('a reflected hawk review opens its execution choices without depending on the separate armor-registration panel',()=>{
+  const f=fixture({borrowed:16}),insertions=[],button={textContent:''};
+  f.scope.room.phase='playing';
+  f.scope.room.current.skills.push({id:'hawk',roleId:16,kind:'use',hawkArmorSubmittedAt:'submitted',payload:{initialArmorByPlayer:{source:0,target:10}},runtimeEffect:{reflectionCount:1}});
+  const review={querySelector:selector=>selector==='button[type="submit"]'?button:null};
+  const dialog={querySelector:selector=>['.dialog-body','.skill-rule'].includes(selector)?{insertAdjacentHTML:(position,html)=>insertions.push({position,html})}:null};
+  f.scope.document.getElementById=id=>id==='skill-dialog'?dialog:id==='review-skill-form'?review:null;
+  f.scope.skillChoiceMarkup=()=>'<p>实际执行名单</p>';f.scope.repliesMarkup=()=>'';f.scope.refreshEvidenceDialog=()=>{};
+  f.scope.openSkillDialog('hawk');
+  assert.equal(f.opened[0].requestId,'hawk');assert.equal(button.textContent,'确认收到并通知');
+  assert.equal(insertions[0].position,'afterend');assert.match(insertions[0].html,/实际执行名单/);
+});

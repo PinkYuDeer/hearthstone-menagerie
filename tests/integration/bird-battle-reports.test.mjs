@@ -1,3 +1,4 @@
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -180,8 +181,8 @@ for (const role of [22, 23]) test(`God bird ${role} uses its actual host and rem
   assert.equal(early.subjectId, g.ids[7]); assert.equal(early.ownerId, g.room.god.id);
   assert.equal(g.scores()[g.ids[7]], 0, 'first-game pre-nine facts do not give God points');
   assert.equal(g.view(g.actors[7]).current.battleReports.length, 0);
-  assert.equal(g.view(g.actors[7]).current.skills.find(skill => skill.id === request.id).roleId, 25);
-  assert.equal(g.room.god.roleId, 25);
+  assert.equal(g.view(g.actors[7]).current.skills.find(skill => skill.id === request.id).roleId, GOD_ROLE_ID);
+  assert.equal(g.room.god.roleId, GOD_ROLE_ID);
   const late = g.report(g.helper, { ...facts, gameRound: 10 });
   assert.equal(late.subjectId, g.ids[7]);
   assert.equal(g.view(g.helper).current.battleReports.length, 2);
@@ -224,7 +225,7 @@ test('pending battle facts gate finish and settlement, private audit persists an
   g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.rounds[0].battleReports.length, 2);
   assert.deepEqual(g.room.rounds[0].combatEvents, []);
-  assert.equal(g.room.rounds[0].godResult.roleId, 25);
+  assert.equal(g.room.rounds[0].godResult.roleId, GOD_ROLE_ID);
   assert.equal(g.view(g.actors[3]).rounds[0].battleReports.length, 2);
 });
 
@@ -251,7 +252,7 @@ test('old saved rooms gain an empty battle ledger, old God history keeps its ide
   const restored = new TournamentEngine(saved, { godWorkflowVersion: 1, autoConfirmScoreSkills: false });
   const room = restored.getPrivateRoom(g.room.id);
   assert.deepEqual(room.current.battleReports, []);
-  assert.equal(room.god.roleId, 25); assert.equal(room.current.godResult.roleId, 25); assert.equal(room.rounds[0].godResult.roleId, 22);
+  assert.equal(room.god.roleId, GOD_ROLE_ID); assert.equal(room.current.godResult.roleId, GOD_ROLE_ID); assert.equal(room.rounds[0].godResult.roleId, 22);
 });
 
 for (const role of [22, 23]) test(`bird ${role} declarations auto-confirm for native, copied and God owners while facts await judge review`, () => {
@@ -352,7 +353,7 @@ test('HTTP and SSE preserve battle ownership, pending confirmation and the indep
   assert.deepEqual(restored.current.combatEvents, []); assert.deepEqual(restored.current.combatReports, []);
 });
 
-test('draft and God animal ranges include twenty-four animals and exclude God metadata twenty-five', () => {
+test('draft and God animal ranges include all animals and exclude the separate God identity', () => {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
   const judge = engine.createSession({ name: '动物范围裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `范围选手${index + 1}`, role: 'player' }));
@@ -364,14 +365,17 @@ test('draft and God animal ranges include twenty-four animals and exclude God me
   action(actors[0], 'ban', { roles: [22] });
   action(actors[1], 'ban', { roles: [23] });
   action(actors[2], 'ban', { roles: [24] });
-  assert.throws(() => action(actors[3], 'ban', { roles: [25] }), error => error.status === 400);
+  action(actors[3], 'ban', { roles: [25] });
+  assert.throws(() => action(actors[4], 'ban', { roles: [GOD_ROLE_ID] }), error => error.status === 400);
   const ids = room().players.map(player => player.id);
   room().phase = 'pregame'; room().current.bans = {};
   room().current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, index + 1]));
   action(judge, 'choose_god_role', { roleId: 23 });
   assert.equal(room().current.god.borrowedRoleId, 23);
-  assert.throws(() => action(judge, 'choose_god_role', { roleId: 25 }), error => error.status === 400);
+  assert.throws(() => action(judge, 'choose_god_role', { roleId: GOD_ROLE_ID }), error => error.status === 400);
   action(judge, 'choose_god_role', { roleId: 24 });
   assert.equal(room().current.god.borrowedRoleId, 24);
-  assert.equal(room().god.roleId, 25);
+  action(judge, 'choose_god_role', { roleId: 25 });
+  assert.equal(room().current.god.borrowedRoleId, 25);
+  assert.equal(room().god.roleId, GOD_ROLE_ID);
 });

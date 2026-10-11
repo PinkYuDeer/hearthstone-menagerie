@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -134,7 +135,7 @@ test('judge BAN confirmation atomically draws eight unique numbers and unbanned 
   assert.equal(g.room.phase, 'draw');
   assert.deepEqual(g.room.players.map(player => player.number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.equal(new Set(Object.values(g.room.current.picks)).size, 8);
-  assert.ok(Object.values(g.room.current.picks).every(roleId => roleId >= 9 && roleId <= 24));
+  assert.ok(Object.values(g.room.current.picks).every(roleId => roleId >= 9 && roleId <= ANIMAL_ROLE_COUNT));
   assert.ok(Number.isFinite(Date.parse(g.room.current.drawStartedAt)));
   const saved = g.engine.serialize();
   const firstView = g.engine.getRoom(g.room.id), secondView = g.engine.getRoom(g.room.id);

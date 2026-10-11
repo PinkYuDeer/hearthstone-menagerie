@@ -1,3 +1,4 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
@@ -9,7 +10,7 @@ function fixture(picks = [16, 6, 4, 8, 9, 10, 2, 1]) {
   const players = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `修订选手${index + 1}`, role: 'player' }));
   const roomId = engine.createRoom(judge.token, { title: '裁判技能修订' }).id;
   const room = () => engine.getPrivateRoom(roomId);
-  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, { type, revision: room().revision, ...payload });
+  const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(room(), actor, { type, revision: room().revision, ...payload }));
   players.forEach((actor, index) => act(actor, 'join', { seat: index + 1 }));
   const ids = room().players.map(player => player.id);
   room().phase = 'pregame';
@@ -38,7 +39,7 @@ test('裁判可在结算预览前修改已确认目标，并重置旧协作确�
   g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[2] }, note: '改正实际作用人' });
   const revised = g.skill(request.id);
   assert.equal(revised.status, 'approved');
-  assert.deepEqual(revised.targetIds, [g.ids[2]]);
+  assert.deepEqual(runtimeSkillEffect(g.room(), revised).targetIds, [g.ids[2]]);
   assert.deepEqual(revised.collaboration.playerIds, [g.ids[2]]);
   assert.deepEqual(revised.collaboration.acknowledgedPlayerIds, []);
   assert.equal(revised.evidenceRevision, 1);
@@ -200,13 +201,16 @@ test('playing 修订采用新目标派生积分，settlement 修订立即重算�
   assert.deepEqual(g.room().rounds, history);
 });
 
-test('裁判修订仍执行熊免疫校验', () => {
+test('裁判修订苍鹰护甲时过滤熊免疫，不生成不可能完成的协作要求', () => {
   const g = fixture([16, 11, 4, 8, 9, 10, 2, 1]);
   const request = g.request(g.players[0], { targetId: g.ids[2] });
   g.act(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
-  const before = structuredClone(g.engine.serialize());
-  assert.throws(() => g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[1] } }), error => error.status === 409);
-  assert.deepEqual(g.engine.serialize(), before);
+  g.act(g.judge, 'revise_skill', { requestId: request.id, payload: { targetId: g.ids[1] } });
+  const runtime = runtimeSkillEffect(g.room(), g.skill(request.id));
+  assert.equal(runtime.immune, true);
+  assert.deepEqual(runtime.targetIds, []);
+  assert.equal(g.skill(request.id).collaboration.waivedReason, 'immune');
+  assert.ok(g.skill(request.id).collaboration.completedAt);
 });
 
 test('蝮蛇更正单组 hits 同步旧别名，非法结构返回校验错误且不修改房间', () => {

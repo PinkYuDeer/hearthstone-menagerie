@@ -247,6 +247,7 @@
   html[data-theme="dark"] #role-22, html[data-theme="dark"] [data-animal="22"] { --night-animal-pigment: #23686b; }
   html[data-theme="dark"] #role-23, html[data-theme="dark"] [data-animal="23"] { --night-animal-pigment: #66516f; }
   html[data-theme="dark"] #role-24, html[data-theme="dark"] [data-animal="24"] { --night-animal-pigment: #7a4043; }
+  html[data-theme="dark"] #role-25, html[data-theme="dark"] [data-animal="25"] { --night-animal-pigment: #754667; }
   html[data-theme="dark"] .sky-god-card { --night-animal-pigment: #796236; }
   /* State priority remains higher than animal identity after elimination/BAN. */
   html[data-theme="dark"] body.arena-body .animal-platform:is(.is-lineup-eliminated, .is-draft-banned, .is-postgame-lineup:not(.is-lineup-winner)) {

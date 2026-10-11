@@ -1,3 +1,5 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -18,7 +20,7 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   const outsider = engine.createSession({ name: '未入房裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `协作选手${index + 1}`, role: 'player' }));
   let room = engine.createRoom(judge.token, { title: '技能执行协作', plannedRounds: 1 });
-  const action = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, { type, ...payload, revision: room.revision }));
+  const action = (actor, type, payload = {}) => (room = engine.action(room.id, actor.token, hawkArmorAction(room, actor, { type, ...payload, revision: room.revision })));
   const reject = (actor, type, payload, status) => {
     const before = engine.serialize();
     assert.throws(() => action(actor, type, payload), error => error.status === status);
@@ -27,7 +29,7 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge');
   action(judge, 'begin_ban');
-  const all = Array.from({ length: 24 }, (_, index) => index + 1);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, player] of room.players.entries()) action(actors[index], 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role));
@@ -154,7 +156,7 @@ test('judge revisions of pending notified targets replace collaboration and keep
   const id = g.request(16, { targetId: g.role(10).id });
   g.action(g.judge, 'notify_skill', { requestId: id });
   g.action(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(17).id } });
-  assert.equal(g.skill(id).payload.targetId, g.role(17).id);
+  assert.equal(g.skill(id).payload.initialArmorByPlayer[g.role(17).id], 10);
   assert.equal(g.view(g.actorFor(g.role(10))).current.skills.find(item => item.id === id).collaboration, undefined);
   assert.deepEqual(g.skill(id).collaboration.playerIds, [g.role(17).id]);
   assert.deepEqual(g.skill(id).collaboration.completedPlayerIds, []);
@@ -227,7 +229,7 @@ test('God target notices expose the execution instruction without the borrowed a
   assert.equal(g.view(actor).current.skills.find(item => item.id === id).visibility, 'status');
   g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
   const targetView = g.view(actor).current.skills.find(item => item.id === id);
-  assert.equal(targetView.visibility, 'collaboration'); assert.equal(targetView.roleId, 25); assert.equal(targetView.playerId, undefined);
+  assert.equal(targetView.visibility, 'collaboration'); assert.equal(targetView.roleId, GOD_ROLE_ID); assert.equal(targetView.playerId, undefined);
   assert.equal(targetView.payload, undefined); assert.equal(targetView.targetIds, undefined); assert.equal(targetView.summary, undefined);
   assert.match(targetView.collaboration.prompt, /6 个随从/); assert.deepEqual(targetView.collaboration.playerIds, [target.id]);
   assert.match(targetView.collaboration.prompt, /第 9 回合/);
@@ -236,7 +238,7 @@ test('God target notices expose the execution instruction without the borrowed a
   assert.doesNotMatch(targetView.collaboration.prompt, /待裁判告知的共生者/);
   for (const other of g.actors.filter(item => item !== actor)) {
     const view = g.view(other).current.skills.find(item => item.id === id);
-    assert.equal(view.visibility, 'status'); assert.equal(view.roleId, 25); assert.equal(view.collaboration, undefined); assert.equal(view.acknowledgedAt, undefined);
+    assert.equal(view.visibility, 'status'); assert.equal(view.roleId, GOD_ROLE_ID); assert.equal(view.collaboration, undefined); assert.equal(view.acknowledgedAt, undefined);
   }
   g.action(actor, 'acknowledge_skill_collaboration', { requestId: id });
   assert.ok(g.skill(id).collaboration.completedAt);

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { createServer } from '../../server.mjs';
 import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 const JPEG = Buffer.from([255, 216, 255, 224, 0, 4, 255, 217]);
@@ -57,7 +58,7 @@ async function fixture(h, title = '截图测试') {
   const actors = [];
   let { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title, plannedRounds: 1 }, status: 201 });
   async function action(actor, type, payload = {}, status = 200) {
-    const value = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: { type, revision: room.revision, ...payload }, status });
+    const value = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', token: actor.token, body: hawkArmorAction(room, actor, { type, revision: room.revision, ...payload }), status });
     if (value.room) room = (await h.api(`/api/rooms/${room.id}`, { token: judge.token })).room;
     return value;
   }

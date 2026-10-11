@@ -11,7 +11,8 @@ function definition(name){
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
-  'peacockTribes','demoRabbitRoundBounds','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'peacockTribes','demoRabbitRoundBounds','eagleArmorFields','hawkArmorTaskMarkup','openHawkArmorDialog','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'flamingoCombatFormMarkup','playerCombatFormMarkup','combatMarkup',
   'roosterPlayerLabel','roosterCombatFormMarkup','roosterBattleFormMarkup','syncRoosterBattleForm','roosterBattleDetailsMarkup','skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
   'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit',async"),source.indexOf("document.addEventListener('toggle'"));
@@ -35,11 +36,11 @@ class Form{
       const field=this.fields[attributes.name];if(field)Object.assign(field,attributes,{required:/\brequired\b/.test(tag),options:options(body).map(value=>({value,disabled:false}))});
     }
     this.elements={namedItem:name=>this.fields[name]||null,...this.fields};
-    this.classList={contains:className=>className==='skill-battle-form'&&this.id.startsWith('skill-battle-form-')};
+    this.classList={contains:className=>className==='skill-battle-form'&&this.id.startsWith('skill-battle-form-')||className==='player-combat-form'&&this.id.startsWith('combat-skill-')};
     this.phase={textContent:''};this.scrolls=[];
   }
   querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):selector==='[data-peacock-tribe]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockTribe')):[];}
-  querySelector(selector){return selector==='[data-battle-phase]'?this.phase:null;}
+  querySelector(selector){return selector==='[data-battle-phase]'?this.phase:selector==='[data-eagle-armor]'?Object.values(this.fields).find(field=>field.name.startsWith('initialArmor:')):null;}
   reportValidity(){return Object.values(this.fields).every(field=>{
     if(field.disabled)return true;
     if(field.validityMessage||field.required&&field.value==='')return false;
@@ -62,7 +63,7 @@ function fixture({judge=false,role=22,actor='player',subject='self'}={}){
     current:{picks:{self:role,opponent:14,bear:11,host:7},skills:[skill],battleReports:[],damageReports:[],combatReports:[],
       combatEvents:[],rankings:players.map(player=>player.id).concat(['e','f','g','h']),eliminationRounds:{},god:{borrowedRoleId:23,boundPlayerId:'host'}}};
   const calls=[],messages=[],cleared=[],listeners={},forms=new Map(),roles=[{id:7,name:'鹦鹉',skill:'模仿'},{id:11,name:'熊',skill:'巨型'},
-    {id:14,name:'猴子',skill:'竞猜'},{id:22,name:'孔雀',skill:'开屏'},{id:23,name:'猫头鹰',skill:'梦呓'},{id:24,name:'雄鸡',skill:'五德'}];
+    {id:14,name:'猴子',skill:'竞猜'},{id:16,name:'苍鹰',skill:'鹰眼'},{id:22,name:'孔雀',skill:'开屏'},{id:23,name:'猫头鹰',skill:'梦呓'},{id:24,name:'雄鸡',skill:'五德'},{id:25,name:'火烈鸟',skill:'操纵'}];
   const scope={room,window:{ZOO_TRIBES:tribes},session:{role:judge?'judge':'player',name:judge?'辅助裁判':'self'},ownedPlayerId:null,
     isJudge:()=>scope.session.role==='judge',myPlayer:()=>scope.session.role==='player'?players.find(player=>player.name===scope.session.name):null,
     playerName:id=>players.find(player=>player.id===id)?.name||(id==='god'?'主裁判':id),
@@ -94,6 +95,74 @@ test('declaration controls use three separate rounds and the complete tribe menu
   assert.match(html,/选择 1–2 个/);assert.doesNotMatch(html,/纳迦|娜迦/);
   const owl=f.scope.skillFields(23,{gameRound:9});assert.match(owl,/昼夜分界回合 · 黄昏/);assert.match(owl,/min="6"[^>]+value="9"/);
   assert.match(owl,/分界回合为黄昏，不触发/);assert.match(owl,/平局不触发/);
+});
+
+test('hawk declarations collect all eight initial armor values and submit the same map for native, copied and God skills',async()=>{
+  for(const actor of ['player','god','copy']){
+    const f=fixture({judge:actor==='god',role:16});
+    f.room.players.push(...['e','f','g','h'].map(id=>({id,name:id})));
+    const armor=Object.fromEntries(f.room.players.map((player,index)=>[player.id,index*2]));
+    const markup=f.scope.skillFields(16,{initialArmorByPlayer:armor});
+    assert.equal((markup.match(/data-eagle-armor/g)||[]).length,8);
+    assert.doesNotMatch(markup,/name="targetId"/);
+    assert.match(markup,/严格高于技能主体初始护甲/);
+    const form=new Form(Object.fromEntries(Object.entries(armor).map(([id,value])=>['initialArmor:'+id,value])),
+      {id:'skill-form',role:16,original:actor==='copy'?7:16,actor:actor==='god'?'god':'player',markup});
+    form.fields['initialArmor:self'].value='';
+    await f.submit(form);assert.equal(f.calls.length,0,'every player needs an initial armor value');
+    form.fields['initialArmor:self'].value='0';
+    await f.submit(form);
+    assert.deepEqual(f.calls[0].payload.payload,{armorBased:true,initialArmorByPlayer:armor,...(actor==='copy'?{mode:'use'}:{})});
+    assert.equal(f.calls[0].type,actor==='god'?'request_god_skill':'request_skill');
+  }
+});
+
+test('hawk pregame declares activation without armor, then its owner or judge submits the complete in-game armor form',async()=>{
+  const f=fixture({role:16});f.room.phase='pregame';
+  const markup=f.scope.skillFields(16,{});
+  assert.doesNotMatch(markup,/data-eagle-armor/);assert.match(markup,/赛前仅确认发动/);
+  const declaration=new Form({},{id:'skill-form',role:16,markup});await f.submit(declaration);
+  assert.deepEqual(f.calls[0].payload.payload,{armorBased:true,awaitingArmor:true});
+  f.skill.payload={armorBased:true,awaitingArmor:true};
+  assert.equal(f.scope.hawkArmorTaskMarkup(f.skill),'');
+  f.room.phase='playing';assert.match(f.scope.hawkArmorTaskMarkup(f.skill),/登记全员初始护甲/);
+  f.scope.session={role:'player',name:'opponent'};assert.equal(f.scope.hawkArmorTaskMarkup(f.skill),'');
+  f.scope.session={role:'judge',name:'辅助裁判'};assert.match(f.scope.hawkArmorTaskMarkup(f.skill),/登记全员初始护甲/);
+  const dialog={innerHTML:'',showModal(){this.open=true;},close(){this.open=false;}};f.forms.set('skill-dialog',dialog);
+  f.scope.openHawkArmorDialog('bird');assert.equal(dialog.open,true);assert.match(dialog.innerHTML,/id="hawk-armor-form"/);
+  const armor=Object.fromEntries(f.room.players.map((player,index)=>[player.id,index*2]));
+  const form=new Form(Object.fromEntries(Object.entries(armor).map(([id,value])=>['initialArmor:'+id,value])),{id:'hawk-armor-form',role:16,markup:dialog.innerHTML});
+  form.dataset.request='bird';
+  await f.submit(form);assert.equal(f.calls[1].type,'declare_hawk_armor');
+  assert.deepEqual(f.calls[1].payload,{requestId:'bird',payload:{armorBased:true,initialArmorByPlayer:armor}});
+  assert.equal(dialog.open,false);
+  f.skill.payload={armorBased:true,initialArmorByPlayer:armor};assert.equal(f.scope.hawkArmorTaskMarkup(f.skill),'');
+});
+
+test('flamingo kill form submits the secret target as killer for both owner and judge, without allowing self-kills',async()=>{
+  for(const judge of [false,true]){
+    const f=fixture({judge,role:25});f.skill.payload={targetId:'opponent'};
+    const markup=f.scope.playerCombatFormMarkup(f.skill);
+    assert.match(markup,/仅技能主体和裁判可见/);
+    assert.ok(!options(markup).includes('opponent'));
+    assert.ok(options(markup).includes('self'),'the target may kill the flamingo');
+    const form=new Form({combatTargetId:'self',gameRound:9},{id:'combat-skill-bird',role:25,markup});
+    form.dataset.combatSubject='opponent';
+    await f.submit(form);
+    assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',killerId:'opponent',victimId:'self',gameRound:9,lethal:true,damage:null});
+    assert.deepEqual(f.cleared,['combat-skill-bird']);
+  }
+});
+
+test('flamingo combat tools remain private until settlement and permit corrections for the judge in settlement',()=>{
+  const f=fixture({role:25});f.skill.payload={targetId:'opponent'};
+  assert.match(f.scope.combatMarkup(),/data-effective-role="25"/);
+  f.scope.session={role:'player',name:'opponent'};
+  assert.doesNotMatch(f.scope.combatMarkup(),/data-effective-role="25"/);
+  f.scope.session={role:'judge',name:'辅助裁判'};f.room.phase='settlement';
+  f.room.current.combatEvents=[{id:'kill',killerId:'opponent',victimId:'self',gameRound:9,lethal:true}];
+  const markup=f.scope.combatMarkup();assert.match(markup,/data-effective-role="25"/);
+  assert.match(markup,/data-action="remove-combat"/);
 });
 
 test('actual declaration submit constructs numeric round arrays, supports copied birds and God, and closes after success',async()=>{

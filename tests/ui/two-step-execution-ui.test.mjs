@@ -39,6 +39,7 @@ class SkillForm{
     this.elements=this.fields;
     this.classList={contains:()=>false};
   }
+  reportValidity(){return Object.values(this.fields).every(field=>!field.required||field.type==='checkbox'? !field.required||field.checked:field.value!=='');}
 }
 class FormDataFixture{
   constructor(form){this.entries=Object.values(form.fields).filter(field=>field.type!=='checkbox'||field.checked).map(field=>[field.name,field.value]);}

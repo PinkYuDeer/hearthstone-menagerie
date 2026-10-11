@@ -379,9 +379,10 @@ test('native test actions use the selected identity and preserve skill choices, 
   assert.equal(room.phase, 'pregame');
   g.action({ type: 'demo_observer_view', playerId: source.id });
   assert.throws(() => native({ type: 'request_skill', playerId: target.id, payload: { targetId: source.id } }), { status: 403 });
-  room = native({ type: 'request_skill', payload: { targetId: target.id } });
+  const initialArmorByPlayer = Object.fromEntries(room.players.map(player => [player.id, player.id === target.id ? 10 : 0]));
+  room = native({ type: 'request_skill', payload: { armorBased: true, initialArmorByPlayer } });
   const request = room.current.skills.find(item => item.playerId === source.id && item.status === 'pending');
-  assert.equal(request.payload.targetId, target.id);
+  assert.deepEqual(request.payload.initialArmorByPlayer, initialArmorByPlayer);
   assert.equal(room.demo.paused, true);
   const submitted = g.entry.engine.serialize();
   g.action({ type: 'demo_observer_step', direction: -1 });

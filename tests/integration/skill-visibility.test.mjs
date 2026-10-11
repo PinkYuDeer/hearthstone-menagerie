@@ -1,3 +1,5 @@
+import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -82,7 +84,7 @@ async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8] } = {}) {
   let { room } = await h.api('/api/rooms', { method: 'POST', actor: judge, body: { title: '技能隐私', plannedRounds: 1 }, status: 201 });
   const read = async actor => (await h.api(`/api/rooms/${room.id}`, { actor })).room;
   async function rawAction(actor, type, payload = {}, status = 200) {
-    const value = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', actor, body: { type, revision: room.revision, ...payload }, status });
+    const value = await h.api(`/api/rooms/${room.id}/actions`, { method: 'POST', actor, body: hawkArmorAction(room, actor, { type, revision: room.revision, ...payload }), status });
     if (value.room) room = await read(judge);
     return value.room;
   }
@@ -169,7 +171,7 @@ test('GET, action responses and every initial/broadcast SSE view use the room id
   const id = g.room.current.skills.at(-1).id;
   const unclaimedSameName = await h.session(owner.name);
   assert.equal(request(ownResponse, id).visibility, 'full');
-  assert.equal(request(ownResponse, id).payload.targetId, g.role(21).id);
+  assert.equal(request(ownResponse, id).payload.initialArmorByPlayer[g.role(21).id], 10);
   for (const actor of [null, target, g.visitor, g.outsider, unclaimedSameName]) {
     const room = await g.read(actor);
     statusOnly(request(room, id));
@@ -491,7 +493,7 @@ test('God and parrot public execution status never exposes their private ability
   const godId = g.room.current.skills.at(-1).id;
   const hidden = request(await g.read(g.actorFor(cat)), godId);
   statusOnly(hidden);
-  assert.equal(hidden.roleId, 25);
+  assert.equal(hidden.roleId, GOD_ROLE_ID);
   assert.equal(Object.hasOwn(hidden, 'playerId'), false);
   assert.equal(Object.hasOwn((await g.read()).current.god, 'borrowedRoleId'), false);
   assert.equal(Object.hasOwn((await g.read()).current.god, 'boundPlayerId'), false);
@@ -572,7 +574,7 @@ test('God public status hides borrowed copy type and every execution-detail fiel
   const publicRequest = request(projectRoom(room), skill.id);
   statusOnly(publicRequest);
   assert.equal(publicRequest.kind, 'use');
-  assert.equal(publicRequest.roleId, 25);
+  assert.equal(publicRequest.roleId, GOD_ROLE_ID);
   assert.equal(Object.hasOwn(publicRequest, 'playerId'), false);
   const judgeRequest = request(projectRoom(room, { isJudge: true }), skill.id);
   assert.equal(judgeRequest.kind, 'copy');

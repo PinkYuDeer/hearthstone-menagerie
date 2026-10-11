@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -28,7 +29,7 @@ function fixture({ engine = new TournamentEngine({}, { godWorkflowVersion: 1, dr
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge');
   action(judge, 'begin_ban');
-  const all = Array.from({ length: 24 }, (_, index) => index + 1);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role));
@@ -175,7 +176,7 @@ test('first-round God fox declares during play after binding and requests knowle
   g.approve(id);
   assertKnowledge(g.skill(id), target);
   const targetView = privateSkill(g, g.actorFor(target), id);
-  assert.equal(targetView.roleId, 25);
+  assert.equal(targetView.roleId, GOD_ROLE_ID);
   assert.equal(targetView.playerId, undefined);
   assert.match(targetView.collaboration.prompt, /第 9 回合/);
   assert.ok(targetView.collaboration.prompt.includes(host.name));
@@ -210,7 +211,7 @@ test('a later-round God fox declares the next round during play with the automat
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.role(3).id });
   g.rankings(); g.action(g.judge, 'finish_game'); g.action(g.judge, 'prepare_settlement'); g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.phase, 'ban');
-  const excluded = Array.from({ length: 24 }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 10);
+  const excluded = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => !roles.includes(role) && role !== 10);
   for (const [index, playerId] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId, roles: excluded.slice(index * 4, index * 4 + 4) });
   g.action(g.judge, 'advance');
   const selected = new Map(g.room.players.map((player, index) => [player.id, roles[index]]));

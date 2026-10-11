@@ -11,7 +11,7 @@ function definition(name) {
   return next < 0 ? source.slice(start) : source.slice(start, start + next + 1);
 }
 const functions = ['playerOptions', 'skillTargetEffectRound', 'skillTargetPlayerOptions', 'skillTargetAttributes',
-  'syncSkillTargetChoices', 'targetField', 'demoRabbitRoundBounds', 'skillFields'].map(definition).join('\n');
+  'syncSkillTargetChoices', 'targetField', 'eagleArmorFields', 'demoRabbitRoundBounds', 'skillFields'].map(definition).join('\n');
 const values = html => [...html.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
 const selects = html => [...html.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/g)].map(match => match[1]);
 const escapeHTML = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
@@ -32,7 +32,7 @@ function fixture({ phase = 'pregame', projection = true } = {}) {
 test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
   for (const phase of ['pregame', 'playing']) {
     const f = fixture({ phase });
-    for (const roleId of [1, 3, 4, 6, 10, 12, 16, 17, 18, 19]) {
+    for (const roleId of [1, 3, 4, 6, 10, 12, 17, 18, 19, 25]) {
       const fields = selects(f.context.skillFields(roleId, {}, true, 'self'));
       assert.equal(fields.length, roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
       for (const field of fields) {
@@ -50,7 +50,7 @@ test('every directed animal target picker excludes native and known copied bears
 
 test('global upgrade effects and automatic turtle/pangolin effects do not offer individual targets', () => {
   const f = fixture();
-  for (const roleId of [5, 8, 9, 15]) assert.equal(selects(f.context.skillFields(roleId)).length, 0, `role ${roleId} has no individual target picker`);
+  for (const roleId of [5, 8, 9, 15, 16]) assert.equal(selects(f.context.skillFields(roleId)).length, 0, `role ${roleId} has no individual target picker`);
 });
 
 test('first-game God bear protects from round nine without blocking an earlier effect', () => {

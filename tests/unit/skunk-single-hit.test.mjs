@@ -1,3 +1,4 @@
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateSkillRequest, applySkill, calcSettlement, assertSkillPhase, activatePassiveSkills, isArmorSkill, PASSIVE_ROLE_IDS } from '../../lib/skills.mjs';
@@ -9,7 +10,7 @@ function room(picks = {}) {
 
 function addGod(state, borrowedRoleId, roundNumber = 1) {
   state.roundNumber = roundNumber;
-  state.god = { id: 'god-room', name: '反甲裁判', roleId: 25 };
+  state.god = { id: 'god-room', name: '反甲裁判', roleId: GOD_ROLE_ID };
   state.current.god = { borrowedRoleId, boundPlayerId: 'p4', effectStartRound: roundNumber === 1 ? 9 : 1, alivePlayerIds: state.players.map(player => player.id) };
   for (const [id, roleId] of Object.entries(state.current.picks)) if (roleId === borrowedRoleId) state.current.picks[id] = 20;
   return state;

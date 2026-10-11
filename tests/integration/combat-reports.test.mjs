@@ -1,3 +1,4 @@
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -21,7 +22,7 @@ function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWo
   const reject = (actor, type, payload, status) => { const before = engine.serialize(); assert.throws(() => action(actor, type, payload), error => error.status === status); assert.deepEqual(engine.serialize(), before); };
   for (const [index, actor] of actors.entries()) action(actor, 'join', { seat: index + 1 });
   action(helper, 'join_judge'); action(judge, 'begin_ban');
-  const all = Array.from({ length: 24 }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
+  const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
   const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))], stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) { const next = available.indexOf(desired[index]); stream.push(next); [available[index], available[next]] = [available[next], available[index]]; }
