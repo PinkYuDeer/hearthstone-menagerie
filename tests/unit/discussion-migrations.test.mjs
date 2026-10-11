@@ -217,6 +217,8 @@ test('adds mechanism kind to a current-range deployed CHECK while preserving all
   const restarted = new DiscussionStore(db);
   assert.equal(restarted.get(mechanism.id).kind, 'mechanism');
   assert.deepEqual(tables.slice(1).map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()), before.slice(1));
-  restarted.delete(topic.id, newAuthor, { revision: 2 });
+  const pending = restarted.withdrawAdoption(topic.id, newAuthor, { revision: 2 });
+  assert.equal(pending.status, 'pending');
+  restarted.delete(topic.id, newAuthor, { revision: pending.revision });
   for (const table of tables.slice(1)) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, `${table} still cascades`);
 });

@@ -119,6 +119,23 @@ test('withdraws adoption without losing votes or comments and protects applied t
   throws(() => s.withdrawAdoption(topic.id, alice, {}), 400);
 });
 
+test('accepted and applied topics freeze community interactions', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const reason = '这个提议会让比赛更有趣也更加公平';
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `freeze-voter-${i}`, name: `冻结支持者${i}`, role: 'player' }, true, reason);
+  const comment = s.addComment(topic.id, bob, { body: '采纳前的留言。' }).comments[0];
+  const accepted = s.adopt(topic.id, alice, { revision: topic.revision });
+  throws(() => s.setVote(topic.id, mallory, true, reason), 409);
+  throws(() => s.addComment(topic.id, mallory, { body: '采纳后留言。' }), 409);
+  throws(() => s.toggleCommentVote(topic.id, comment.id, mallory, 'up'), 409);
+  throws(() => s.updateComment(topic.id, comment.id, bob, { body: '修改', revision: comment.revision }), 409);
+  throws(() => s.deleteComment(topic.id, comment.id, bob, { revision: comment.revision }), 409);
+  s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
+  throws(() => s.setVote(topic.id, mallory, true, reason), 409);
+  throws(() => s.addComment(topic.id, mallory, { body: '应用后留言。' }), 409);
+});
+
 test('creates a change discussion with an authoritative animal id', () => {
   const s = store();
   const result = s.create(alice, topicPayload({ kind: 'change', animalId: 7, animalName: '狮子' }));

@@ -63,6 +63,7 @@
   const topicStatusLabels = { pending: '待定议题', accepted: '已采纳议题', applied: '已应用议题' };
   const topicStatusNote = { all: '查看所有状态的议题', pending: '等待社区讨论', accepted: '等待代码调整', applied: '已应用到规则' };
   const topicStatus = value => Object.hasOwn(topicStatusLabels, value) ? value : 'pending';
+  const topicIsFrozen = topic => ['accepted', 'applied'].includes(topicStatus(topic?.status));
   const topicStatusLabel = value => value === 'all' ? '全部议题' : topicStatusLabels[topicStatus(value)];
   const topicFilterStatus = value => value === 'all' || Object.hasOwn(topicStatusLabels, value) ? value : 'all';
   const queryString = () => {
@@ -186,11 +187,17 @@
     const intro = kind === 'change' ? (topic.title || '修改建议') : (topic.animalName || '暂未填写一句话介绍');
     const voted = topic.votedByMe ? ' voted' : '';
     const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span class="topic-comment-count">${topic.commentCount || 0} 条留言</span></div>`;
-    const voteButton = `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>`;
+    const voteButton = renderTopicVote(topic);
     const kindLabel = topicKindLabels[kind];
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
     const footer = `<div class="topic-card-footer">${meta}${statusBadge}</div>`;
     return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row"><h3>${esc(name)}</h3><span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span>${footer}</div></div></article>`;
+  }
+  function renderTopicVote(topic) {
+    const voted = topic.votedByMe ? ' voted' : '';
+    const count = Number(topic.voteCount || 0);
+    if (topicIsFrozen(topic)) return `<span class="vote-button vote-button-static${voted}" title="${attr(`${topicStatusLabel(topic.status)}，投票已结束`)}" aria-label="${attr(`得票 ${count}，投票已结束`)}"><span aria-hidden="true">↑</span><strong>${count}</strong></span>`;
+    return `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${count}</strong></button>`;
   }
   function renderPagination() {
     if (state.pageCount <= 1) return '';
@@ -211,10 +218,10 @@
     const kind = topicKind(topic);
     const currentStatus = topicStatus(topic.status);
     const ref = kind === 'change' ? `<a class="animal-reference" href="?animalId=${topic.animalId}">${esc(topic.animalName || animalName(topic.animalId))}</a>` : `<span class="animal-reference"><strong>简介</strong> ${esc(topic.animalName || '暂未填写')}</span>`;
-    const buttons = topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
+    const frozen = topicIsFrozen(topic);
+    const buttons = !frozen && topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button><button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : '';
     const needsMoreVotes = Number(topic.voteCount || 0) < 5;
     const statusAction = currentStatus === 'pending' ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}"${needsMoreVotes ? ' disabled title="获得至少 5 票后可采纳"' : ''}>采纳议题</button>` : currentStatus === 'accepted' ? `<button class="button outline topic-adopt-button" type="button" data-withdraw-adoption="${attr(topic.id)}">撤回采纳</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
-    const voted = topic.votedByMe ? ' voted' : '';
     const comments = [...(topic.comments || [])].sort(compareComments);
     const commentIds = new Set(comments.map(comment => comment.id));
     const replies = new Map();
@@ -225,7 +232,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions"><button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${Number(topic.voteCount || 0)}</strong></button>${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicTimeline(topic)}<div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies)).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions">${renderTopicVote(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabels[kind]}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicTimeline(topic)}<div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -234,28 +241,34 @@
       ['supportReachedAt', '5 人支持', null],
       ['acceptedAt', '被采纳', null],
       ['appliedAt', '被应用', null],
+      ['appliedAt', '至今', null],
     ];
     const stats = topic.animalStats;
-    const statsMarkup = stats ? `<p class="topic-timeline-stats">至今：被选 <strong>${Number(stats.selectedCount || 0)}</strong> 次，被禁 <strong>${Number(stats.bannedCount || 0)}</strong> 次</p>` : '';
     return `<section class="topic-timeline" aria-label="议题进度"><h2>议题进度</h2><ol>${nodes.map(([key, label, fallback]) => {
       const value = source[key] || fallback;
-      return `<li class="${value ? 'is-complete' : 'is-pending'}"><span class="topic-timeline-dot" aria-hidden="true"></span><div><strong>${label}</strong>${value ? `<time datetime="${attr(value)}">${date(value)}</time>` : '<span class="topic-timeline-pending">待达成</span>'}</div></li>`;
-    }).join('')}</ol>${statsMarkup}</section>`;
+      const isCurrent = label === '至今';
+      const content = isCurrent && value && stats
+        ? `<span class="topic-timeline-stat-line">被选 <strong>${Number(stats.selectedCount || 0)}</strong> 次</span><span class="topic-timeline-stat-line">被禁 <strong>${Number(stats.bannedCount || 0)}</strong> 次</span>`
+        : value ? `<time datetime="${attr(value)}">${date(value)}</time>` : '<span class="topic-timeline-pending">待达成</span>';
+      return `<li class="${value ? 'is-complete' : 'is-pending'}${isCurrent ? ' is-current' : ''}"><span class="topic-timeline-dot" aria-hidden="true"></span><div><strong>${label}</strong>${content}</div></li>`;
+    }).join('')}</ol></section>`;
   }
   function renderBoosts(boosts = []) {
     if (!boosts.length) return '';
     return `<section class="topic-boosts" aria-label="支持理由"><div class="boost-heading"><span aria-hidden="true">↑</span> Boost <small>${boosts.length}</small></div><ul class="boost-list">${boosts.map(boost => `<li class="boost-chip" tabindex="0" title="${attr(`来自 ${boost.author?.name || '匿名'}`)}" aria-label="${attr(`${boost.body}，来自 ${boost.author?.name || '匿名'}`)}">${esc(boost.body)}</li>`).join('')}</ul></section>`;
   }
-  function renderComment(comment, replies) {
+  function renderComment(comment, replies, { interactive = true } = {}) {
     const children = replies.get(comment.id) || [];
     const replyLabel = comment.parentAuthor ? `<p class="comment-reply-label">回复 ${esc(comment.parentAuthor.name)}：</p>` : '';
     const direction = commentVoteDirection(comment);
     const support = commentSupportCount(comment);
     const oppose = commentOpposeCount(comment);
-    const votes = `<div class="comment-votes" role="group" aria-label="评论投票"><button class="comment-vote comment-vote-up${direction === 'up' || direction === 'support' ? ' is-active' : ''}" type="button" data-comment-vote="up" data-comment-id="${attr(comment.id)}" aria-label="支持这条留言（${support}）" aria-pressed="${direction === 'up' || direction === 'support' ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>支持</strong><small>${support}</small></button><button class="comment-vote comment-vote-down${direction === 'down' || direction === 'oppose' ? ' is-active' : ''}" type="button" data-comment-vote="down" data-comment-id="${attr(comment.id)}" aria-label="反对这条留言（${oppose}）" aria-pressed="${direction === 'down' || direction === 'oppose' ? 'true' : 'false'}"><span aria-hidden="true">↓</span><strong>反对</strong><small>${oppose}</small></button></div>`;
-    return `<li class="comment-thread" data-comment-id="${attr(comment.id)}"><article class="comment-card"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time></div><div class="comment-actions"><button class="button subtle small" type="button" data-reply-comment="${attr(comment.id)}">回复</button>${comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button><button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}</div></div>${replyLabel}<div class="comment-body">${esc(comment.body)}</div><div class="comment-footer">${votes}</div></article>${children.length ? `<ol class="comment-replies">${children.map(child => renderComment(child, replies)).join('')}</ol>` : ''}</li>`;
+    const votes = interactive ? `<div class="comment-votes" role="group" aria-label="评论投票"><button class="comment-vote comment-vote-up${direction === 'up' || direction === 'support' ? ' is-active' : ''}" type="button" data-comment-vote="up" data-comment-id="${attr(comment.id)}" aria-label="支持这条留言（${support}）" aria-pressed="${direction === 'up' || direction === 'support' ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>支持</strong><small>${support}</small></button><button class="comment-vote comment-vote-down${direction === 'down' || direction === 'oppose' ? ' is-active' : ''}" type="button" data-comment-vote="down" data-comment-id="${attr(comment.id)}" aria-label="反对这条留言（${oppose}）" aria-pressed="${direction === 'down' || direction === 'oppose' ? 'true' : 'false'}"><span aria-hidden="true">↓</span><strong>反对</strong><small>${oppose}</small></button></div>` : '';
+    const actions = interactive ? `<div class="comment-actions"><button class="button subtle small" type="button" data-reply-comment="${attr(comment.id)}">回复</button>${comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button><button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}</div>` : '';
+    return `<li class="comment-thread" data-comment-id="${attr(comment.id)}"><article class="comment-card"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time></div>${actions}</div>${replyLabel}<div class="comment-body">${esc(comment.body)}</div><div class="comment-footer">${votes}</div></article>${children.length ? `<ol class="comment-replies">${children.map(child => renderComment(child, replies, { interactive })).join('')}</ol>` : ''}</li>`;
   }
   function renderCommentForm(topic) {
+    if (topicIsFrozen(topic)) return `<div class="discussion-locked-note" role="note">${topicStatusLabel(topic.status)}已停止投票和留言。</div>`;
     const replyTarget = state.replyTarget;
     const replyPrompt = replyTarget ? `<div class="reply-target"><span>回复 ${esc(replyTarget.author?.name || '留言')}</span><button class="topic-icon-button mini" type="button" data-cancel-reply aria-label="取消回复" title="取消回复">×</button></div>` : '';
     return hasValidIdentity() ? `<form class="comment-form" data-comment-form><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<textarea name="body" maxlength="2000" required placeholder="${replyTarget ? '写下你的回复…' : '说说你的测试结果、平衡建议或疑问…'}"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">${replyTarget ? '发布回复' : '发布留言'}</button></div></form>` : `<div class="comment-form"><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<p class="field-help">${state.session ? '补全战网 ID 后即可留言、回复和编辑自己的内容。' : '使用战网 ID 登录后即可留言、回复和编辑自己的内容。'}</p><button class="button gold" type="button" data-action="identity">${state.session ? '补全战网 ID' : '选择身份'}</button></div>`;
@@ -269,6 +282,7 @@
     identityDialog.querySelector('#identity-name')?.focus();
   }
   function openTopic(topic = null) {
+    if (topic && topicIsFrozen(topic)) { flash('已采纳或已应用的议题不能编辑。', true); return; }
     if (!requireIdentity()) return;
     state.editingTopic = topic;
     const kind = topic ? topicKind(topic) : 'new', change = kind === 'change';
@@ -371,12 +385,14 @@
     } catch (error) { const target = form.querySelector('[data-form-error]'); target.hidden = false; target.textContent = error.message; }
   }
   async function saveComment(form) {
+    if (topicIsFrozen(state.selected)) { flash('已采纳或已应用的议题不能留言。', true); return; }
     if (!requireIdentity() || !state.selectedId) return;
     const body = String(new FormData(form).get('body') || '').trim(); if (!body) return;
     try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments`, { method: 'POST', body: { body, parentId: state.replyTarget?.id || null } }); state.selected = discussion(data); state.replyTarget = null; form.reset(); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已发布'); }
     catch (error) { flash(error.message, true); }
   }
   async function saveEditedComment(comment) {
+    if (topicIsFrozen(state.selected)) { flash('已采纳或已应用的议题不能编辑留言。', true); return; }
     if (!requireIdentity()) return;
     const body = window.prompt('编辑留言', comment.body); if (body === null || !body.trim()) return;
     try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(comment.id)}`, { method: 'PATCH', body: { body: body.trim(), revision: comment.revision } }); state.selected = discussion(data); app.querySelector('.discussion-content').innerHTML = renderTopicDetail(state.selected); flash('留言已更新'); }
@@ -390,6 +406,7 @@
       if (!await ensureVoteIdentity()) return;
       const topic = state.selected?.id === id ? state.selected : state.topics.find(item => item.id === id);
       if (!topic) return;
+      if (topicIsFrozen(topic)) { flash('已采纳或已应用的议题已停止投票。', true); return; }
       if (!topic.votedByMe) {
         if (voteReasonDialog.open) return;
         state.pendingVote = { id, name: state.session.name };
@@ -459,6 +476,7 @@
   async function toggleCommentVote(commentId, direction) {
     const topicId = state.selectedId;
     if (!topicId) return;
+    if (topicIsFrozen(state.selected)) { flash('已采纳或已应用的议题已停止评论投票。', true); return; }
     const key = `comment:${topicId}:${commentId}`;
     if (voteRequests.has(key)) return;
     voteRequests.add(key);
@@ -478,6 +496,7 @@
   async function confirmDelete() {
     if (!requireIdentity()) return;
     const target = state.deleting; if (!target) return;
+    if (topicIsFrozen(state.selected) || (target.type === 'topic' && topicIsFrozen(target))) { flash('已采纳或已应用的议题不能删除。', true); return; }
     try {
       if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });
       else await request(`/api/discussions/${encodeURIComponent(target.id)}`, { method: 'DELETE', body: { revision: target.revision } });

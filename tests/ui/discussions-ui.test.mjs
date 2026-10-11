@@ -251,7 +251,22 @@ test('topic detail shows completed timeline nodes and the applied animal usage t
   assert.match(markup, /5 人支持/);
   assert.match(markup, /被采纳/);
   assert.match(markup, /被应用/);
-  assert.match(markup, /至今：被选 <strong>12<\/strong> 次，被禁 <strong>3<\/strong> 次/);
+  assert.match(markup, /<strong>至今<\/strong>/);
+  assert.match(markup, /被选 <strong>12<\/strong> 次/);
+  assert.match(markup, /被禁 <strong>3<\/strong> 次/);
+  assert.ok(markup.indexOf('<strong>至今<\/strong>') > markup.indexOf('<strong>被应用<\/strong>'));
+});
+
+test('accepted and applied topics render as read-only discussions', () => {
+  const h = harness();
+  for (const status of ['accepted', 'applied']) {
+    const markup = h.api.renderTopicDetail(topicFixture({ status, canEdit: true }));
+    assert.doesNotMatch(markup, /data-vote=/);
+    assert.match(markup, /vote-button-static/);
+    assert.doesNotMatch(markup, /data-comment-form/);
+    assert.doesNotMatch(markup, /data-reply-comment/);
+    assert.match(markup, /已采纳议题已停止投票和留言|已应用议题已停止投票和留言/);
+  }
 });
 
 test('opening the discussion hall defaults to all topics with the full count and all first', async () => {
