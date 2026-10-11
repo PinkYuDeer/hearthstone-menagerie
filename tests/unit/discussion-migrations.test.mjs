@@ -177,3 +177,40 @@ test('expands a legacy animal CHECK without losing topics, threaded comments or 
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_votes').get().n, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_comment_votes').get().n, 0);
 });
+
+test('adds mechanism kind to a current-range deployed CHECK while preserving all discussion records', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const original = new DiscussionStore(db);
+  const topic = original.create(newAuthor, { ...proposal, kind: 'change', animalId: ANIMAL_ROLE_COUNT });
+  original.addComment(topic.id, voter, { body: '原有评论' });
+  const comment = original.get(topic.id).comments[0];
+  original.addComment(topic.id, newAuthor, { body: '原有回复', parentId: comment.id });
+  const reply = original.get(topic.id).comments.find(item => item.parentId === comment.id);
+  original.setCommentVote(topic.id, reply.id, voter, 'down');
+  for (let index = 0; index < 5; index++) original.setVote(topic.id, { ...voter, name: `投票人${index}#1234` }, true);
+  original.adopt(topic.id, voter, { revision: 1 });
+  // Reconstruct the deployed schema with the current animal range but the
+  // older two-kind CHECK, preserving all child foreign-key names and rows.
+  const oldSchema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'discussion_topics'").get().sql
+    .replace("'new', 'change', 'mechanism'", "'new', 'change'")
+    .replace("kind IN ('new', 'mechanism')", "kind = 'new'")
+    .replace('CREATE TABLE discussion_topics', 'CREATE TABLE legacy_topics');
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec(`${oldSchema}; INSERT INTO legacy_topics SELECT * FROM discussion_topics;
+    DROP TABLE discussion_topics; ALTER TABLE legacy_topics RENAME TO discussion_topics;`);
+  db.exec('PRAGMA foreign_keys = ON');
+  const tables = ['discussion_topics', 'discussion_comments', 'discussion_votes', 'discussion_comment_votes'];
+  const before = tables.map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all());
+  const migrated = new DiscussionStore(db);
+  assert.deepEqual(tables.map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()), before);
+  assert.equal(migrated.get(topic.id, newAuthor).status, 'accepted');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+  const mechanism = migrated.create(newAuthor, { kind: 'mechanism', title: '抽签流程', animalName: '调整第一局抽签方式', body: '完整建议' });
+  const restarted = new DiscussionStore(db);
+  assert.equal(restarted.get(mechanism.id).kind, 'mechanism');
+  assert.deepEqual(tables.slice(1).map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()), before.slice(1));
+  restarted.delete(topic.id, newAuthor, { revision: 2 });
+  for (const table of tables.slice(1)) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, `${table} still cascades`);
+});

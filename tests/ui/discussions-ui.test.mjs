@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, toggleCommentVote, adoptTopic, setIdentity };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, toggleCommentVote, adoptTopic, setIdentity, syncTopicForm, validateTopicTitle };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -57,6 +57,57 @@ const topicFixture = (overrides = {}) => ({
   ...overrides,
 });
 
+test('mechanism cards and details display custom titles and descriptions with the shared interactions', () => {
+  const h = harness();
+  const topic = topicFixture({ kind: 'mechanism', title: '选角流程', animalId: null, animalName: '缩短多人选角的等待时间', canEdit: true });
+  const card = h.api.renderTopic(topic);
+  assert.match(card, /topic-kind mechanism">机制/);
+  assert.equal((card.match(/<h3>选角流程<\/h3>/g) || []).length, 2);
+  assert.equal((card.match(/缩短多人选角的等待时间/g) || []).length, 2);
+  assert.equal((card.match(/data-vote="topic-one"/g) || []).length, 2);
+  assert.doesNotMatch(card, /动物 null|topic-kind change/);
+  const detail = h.api.renderTopicDetail(topic);
+  assert.match(detail, /<h1>选角流程<\/h1>/);
+  assert.match(detail, /<strong>简介<\/strong> 缩短多人选角的等待时间/);
+  assert.match(detail, /data-edit-topic="topic-one"/);
+  assert.doesNotMatch(detail, /href="\?animalId=/);
+});
+
+test('mechanism form switches fields and validates five Unicode characters without restricting animal titles', () => {
+  const h = harness(), nodes = new Map();
+  const form = {
+    elements: { kind: { value: 'mechanism' }, title: { value: '选角新流程', setCustomValidity(message) { this.error = message; } }, animalName: {}, animalId: {}, skillName: {}, body: {} },
+    querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); },
+  };
+  h.api.syncTopicForm(form);
+  assert.equal(form.querySelector('#topic-title-label').textContent, '标题（5 字以内）');
+  assert.equal(form.querySelector('[data-topic-skill-field]').hidden, true);
+  assert.equal(form.elements.skillName.disabled, true);
+  assert.equal(form.elements.animalName.required, true);
+  assert.equal(form.elements.animalId.disabled, true);
+  assert.equal(form.elements.title.error, '');
+  form.elements.title.value = '六个字的标题';
+  assert.equal(h.api.validateTopicTitle(form), false);
+  form.elements.title.value = '🐓🐢🦉🦚🐱';
+  assert.equal(h.api.validateTopicTitle(form), true);
+  form.elements.kind.value = 'change';
+  form.elements.title.value = '更加详细的动物调整标题';
+  h.api.syncTopicForm(form);
+  assert.equal(form.elements.title.error, '');
+  assert.equal(form.elements.title.maxLength, 80);
+  assert.equal(form.elements.skillName.disabled, false);
+  assert.equal(form.elements.animalName.disabled, true);
+  assert.equal(form.elements.animalId.disabled, false);
+});
+
+test('mechanism filter is restored from the URL and sent to the topics API', async () => {
+  const h = harness({ search: '?kind=mechanism', topics: [topicFixture({ kind: 'mechanism' })] });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.kind, 'mechanism');
+  assert.ok(h.requests.some(request => request.path.startsWith('/api/discussions?') && new URL(request.path, 'http://localhost').searchParams.get('kind') === 'mechanism'));
+  assert.match(h.element('discussion-app').innerHTML, /data-kind-filter="mechanism" aria-pressed="true"/);
+});
+
 function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, sessionIdentity, beforeResponse } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const records = structuredClone(topics);
@@ -90,7 +141,8 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         if (options.method === 'POST') payload = typeof sessionPost === 'function' ? await sessionPost(request) : sessionPost || { name: body.name, role: body.role, token: 'new-session-token' };
         else payload = typeof sessionGet === 'function' ? await sessionGet(request) : sessionGet || { name: cookies.zoo_display_name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token };
       } else if (url.pathname === '/api/discussions') {
-        const items = records.filter(item => item.status === url.searchParams.get('status'));
+        const filter = url.searchParams.get('status');
+        const items = records.filter(item => !filter || item.status === filter);
         payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
         const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt)|\/comments\/([^/]+)\/vote)?$/.exec(url.pathname);
@@ -171,19 +223,21 @@ test('adopt action shares the animal title line and is absent from the toolbar',
   }
 });
 
-test('opening the discussion hall defaults to pending topics and keeps pending first', async () => {
-  const h = harness();
+test('opening the discussion hall defaults to all topics with the full count and all first', async () => {
+  const h = harness({ topics: [topicFixture(), topicFixture({ id: 'accepted', status: 'accepted' }), topicFixture({ id: 'applied', status: 'applied' })] });
   await h.api.bootstrap();
   const list = h.requests.find(request => request.path.startsWith('/api/discussions?'));
-  assert.equal(new URL(list.path, 'http://localhost').searchParams.get('status'), 'pending');
-  assert.equal(h.api.state.topicStatus, 'pending');
+  assert.equal(new URL(list.path, 'http://localhost').searchParams.get('status'), null);
+  assert.equal(h.api.state.topicStatus, 'all');
+  assert.equal(h.api.state.topics.length, 3);
   const nav = markupBlocks(h.element('discussion-app').innerHTML, 'discussion-sidebar')[0];
   assert.ok(nav.indexOf('data-status-filter="pending"') < nav.indexOf('data-status-filter="accepted"'));
-  assert.match(nav, /data-status-filter="pending"[^>]*aria-pressed="true"/);
+  assert.ok(nav.indexOf('data-status-filter="all"') < nav.indexOf('data-status-filter="pending"'));
+  assert.match(nav, /data-status-filter="all"[^>]*aria-pressed="true"[^>]*><span>全部议题<\/span><small>3<\/small>/);
 });
 
 test('adopting a pending topic moves its detail and list into accepted topics', async () => {
-  const h = harness({ cookies: remembered(), search: '?topic=topic-one' });
+  const h = harness({ cookies: remembered(), search: '?status=pending&topic=topic-one' });
   await h.api.bootstrap();
   await h.api.adoptTopic('topic-one');
   const adoption = h.requests.find(request => request.path.endsWith('/adopt'));
@@ -195,6 +249,16 @@ test('adopting a pending topic moves its detail and list into accepted topics', 
   assert.ok(h.requests.some(request => request.path.startsWith('/api/discussions?') && new URL(request.path, 'http://localhost').searchParams.get('status') === 'accepted'));
   assert.match(h.element('discussion-content').innerHTML, /已采纳议题|等待代码调整/);
   assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-adopt-topic/);
+});
+
+test('adopting a topic while viewing all preserves the all filter across refresh', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one' });
+  await h.api.bootstrap();
+  await h.api.adoptTopic('topic-one');
+  assert.equal(h.api.state.topicStatus, 'all');
+  assert.equal(h.api.state.topics[0].status, 'accepted');
+  assert.equal(new URL(h.navigations.at(-1), 'http://localhost').searchParams.get('status'), null);
+  assert.ok(h.requests.filter(request => request.path.startsWith('/api/discussions?')).every(request => !new URL(request.path, 'http://localhost').searchParams.has('status')));
 });
 
 test('sidebar puts search first and defaults to one collapsed panel with consistent filter groups', () => {

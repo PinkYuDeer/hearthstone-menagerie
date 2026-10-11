@@ -103,6 +103,51 @@ test('creates a change discussion with an authoritative animal id', () => {
   assert.equal(result.animalId, 7);
 });
 
+test('mechanism discussions use a five-character title, description and body without an animal relation', () => {
+  const s = store();
+  const payload = { kind: 'mechanism', title: '积分规则', animalName: '让比赛积分更清楚', body: '第一行\n第二行' };
+  const created = s.create(alice, payload);
+  assert.equal(created.kind, 'mechanism');
+  assert.equal(created.animalId, null);
+  assert.equal(created.skillName, null);
+  assert.equal(created.animalName, payload.animalName);
+  assert.equal(created.body, payload.body);
+  const edited = s.update(created.id, alice, { ...payload, title: '抽签流程', skillName: '旧分类残留', revision: 1 });
+  assert.equal(edited.title, '抽签流程');
+  assert.equal(edited.skillName, null);
+  throws(() => s.update(created.id, bob, { ...payload, revision: 2 }), 403);
+  throws(() => s.update(created.id, alice, { ...payload, revision: 1 }), 409);
+});
+
+test('mechanism discussions enforce Unicode title length and single-line description limits', () => {
+  const s = store();
+  const payload = { kind: 'mechanism', title: '积分规则', animalName: '一句话介绍', body: '正文' };
+  assert.equal(s.create(alice, { ...payload, title: '🦚新积分制' }).title, '🦚新积分制');
+  assert.equal(s.create(alice, { ...payload, animalName: '字'.repeat(160), body: '字'.repeat(5000) }).animalName.length, 160);
+  for (const overrides of [
+    { title: '六个字的标题' }, { title: '' }, { title: '标题\n换行' },
+    { animalId: 1 }, { animalName: '' }, { animalName: '字'.repeat(161) },
+    { animalName: '介绍\n换行' }, { body: '' }, { body: '字'.repeat(5001) },
+  ]) throws(() => s.create(alice, { ...payload, ...overrides }), 400);
+  const existing = s.create(alice, payload);
+  throws(() => s.update(existing.id, alice, { ...payload, title: '标题超过五字', revision: 1 }), 400);
+});
+
+test('mechanism discussions filter and search normally without increasing animal counts', () => {
+  const s = store();
+  s.create(alice, topicPayload());
+  s.create(alice, topicPayload({ kind: 'change', animalId: 1 }));
+  const mechanism = s.create(alice, { kind: 'mechanism', title: '积分规则', animalName: '基础名次积分的调整', body: '具体规则' });
+  const filtered = s.list({ kind: 'mechanism' });
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.items[0].id, mechanism.id);
+  assert.equal(filtered.animalCount, 2);
+  assert.equal(filtered.animalFilters.some(filter => filter.kind === 'mechanism'), false);
+  assert.equal(s.list({ query: '基础名次' }).items[0].id, mechanism.id);
+  assert.equal(s.list({ animalId: 1, kind: 'mechanism' }).total, 0);
+  assert.equal(s.list().statusCounts.pending, 3);
+});
+
 test('validates topic kind, animal relation, required fields, and text lengths', () => {
   const s = store();
   throws(() => s.create(alice, topicPayload({ kind: 'wat' })), 400);

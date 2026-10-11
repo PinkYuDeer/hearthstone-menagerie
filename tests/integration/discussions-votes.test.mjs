@@ -157,3 +157,49 @@ test('legacy body-free topic vote endpoint uses stable identity when toggling', 
   assert.equal((await toggle(original.token)).voteCount, 1);
   assert.equal((await toggle(recovered.token)).voteCount, 0);
 });
+
+test('mechanism topics support authenticated API edits, votes, replies and restart persistence', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zoo-discussion-mechanism-'));
+  const dataFile = join(directory, 'rooms.json');
+  let harness = await start(dataFile);
+  t.after(async () => {
+    await stop(harness.server);
+    await rm(directory, { recursive: true, force: true });
+  });
+  async function api(path, { token, body, method = body === undefined ? 'GET' : 'POST', expected = 200 } = {}) {
+    const response = await fetch(`${harness.base}${path}`, {
+      method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const result = await response.json();
+    assert.equal(response.status, expected, JSON.stringify(result));
+    return result;
+  }
+  const identity = await api('/api/session', { body: { name: '机制提议人#1000', role: 'player' }, expected: 201 });
+  const payload = { kind: 'mechanism', title: '积分规则', animalName: '调整基础积分', body: '完整建议\n以及补充说明' };
+  await api('/api/discussions', { body: payload, expected: 401 });
+  await api('/api/discussions', { token: identity.token, body: { ...payload, title: '超过五字标题' }, expected: 400 });
+  const { discussion: created } = await api('/api/discussions', { token: identity.token, body: payload, expected: 201 });
+  const path = `/api/discussions/${created.id}`;
+  assert.equal(created.animalId, null);
+  const { discussion: edited } = await api(path, { token: identity.token, method: 'PATCH', body: { ...payload, title: '抽签流程', revision: 1 } });
+  assert.equal(edited.title, '抽签流程');
+  const { discussion: withComment } = await api(path, { token: identity.token, body: { body: '赞同改进' }, expected: 201 });
+  await api(path, { token: identity.token, body: { body: '补充意见', parentId: withComment.comments[0].id }, expected: 201 });
+  await api(`${path}/vote`, { token: identity.token, body: { voted: true } });
+  const list = await api('/api/discussions?kind=mechanism');
+  assert.equal(list.total, 1);
+  assert.equal(list.animalCount, 0);
+  assert.deepEqual(list.animalFilters, []);
+  await stop(harness.server);
+  harness = await start(dataFile);
+  const recovered = await api('/api/session', { body: { name: '机制提议人#1000', role: 'judge' }, expected: 201 });
+  const { discussion: restored } = await api(path, { token: recovered.token });
+  assert.equal(restored.kind, 'mechanism');
+  assert.equal(restored.canEdit, true);
+  assert.equal(restored.voteCount, 1);
+  assert.equal(restored.comments.length, 2);
+  assert.equal(restored.comments.filter(comment => comment.parentId).length, 1);
+  await api(path, { token: recovered.token, method: 'DELETE', body: { revision: restored.revision } });
+  await api(path, { expected: 404 });
+});
