@@ -429,4 +429,8 @@
   html[data-theme="dark"] .draft-guide-banner p:last-child { color: var(--muted); }
   html[data-theme="dark"] .round-path { color: #d7cce7; background: #201e31; border-color: #9a81b744; }
   html[data-theme="dark"] .round-path li[aria-hidden] { color: #857a98; }
+  html[data-theme="dark"] .overview-lead { background: var(--night-surface-glass); border-color: var(--night-border); }
+  html[data-theme="dark"] .overview-lead h3 { color: #eeeaf7; }
+  html[data-theme="dark"] .overview-pillars li { background: #201e31; border-color: #9a81b744; }
+  html[data-theme="dark"] .overview-pillars strong { color: #e4d9f1; }
 }
