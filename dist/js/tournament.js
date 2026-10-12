@@ -33,6 +33,8 @@ let completedSkillsExpanded = true;
 let completedSkillsContext = '';
 const quietCollaborationReminders = new Set();
 try { for(const key of JSON.parse(sessionStorage.getItem('zoo_quiet_collaboration_reminders')||'[]'))quietCollaborationReminders.add(key); } catch {}
+const quietJudgeWorkReminders = new Set();
+try { for(const key of JSON.parse(sessionStorage.getItem('zoo_quiet_judge_work_reminders')||'[]'))if(typeof key==='string')quietJudgeWorkReminders.add(key); } catch {}
 const collaborationSound = window.createZooReminderAudio({onState:refreshCollaborationSoundControls});
 let replyPreviewUrls = [];
 let replySubmission = null;
@@ -402,7 +404,43 @@ function judgePendingWork(){
   const hawkArmorPending=(room.current.skills||[]).some(request=>request.status==='approved'&&request.payload?.awaitingArmor&&request.effectStatus!=='ineffective');
   const readyFinish=room.workflowVersion===2&&completeResults&&!pending.length&&!unresolvedTargets.length&&!missingTimings.length&&!unbound&&!hawkArmorPending;
   const total=skills.length+collaboration.length+combatReports.length+postgameChecks.length+battleReports.length+reports.length+targets.length+Number(!!binding)+eliminations.length+Number(readyFinish&&!combatReports.length&&!battleReports.length&&!collaboration.length);
-  return total?{skills,collaboration,combatReports,postgameChecks,battleReports,reports,waitingEvidence,readyEvidence,readySkills,targets,binding,eliminations,readyFinish:readyFinish&&!collaboration.length&&!combatReports.length&&!battleReports.length,total}:null;
+  return total?{skills,collaboration,combatReports,postgameChecks,battleReports,reports,waitingEvidence,readyEvidence,readySkills,targets,binding,eliminations,readyFinish:readyFinish&&!collaboration.length&&!combatReports.length&&!battleReports.length,total,knownRound}:null;
+}
+function judgeWorkReminderKeys(work){
+  if(!work||!room||!session?.name)return [];
+  const context=[room.id,room.roundNumber,session.name.trim().normalize('NFC')];
+  const keys=[];
+  const add=(kind,details)=>keys.push(JSON.stringify([...context,kind,...details]));
+  for(const kind of ['skills','collaboration','combatReports','postgameChecks','battleReports','reports','targets'])for(const item of work[kind]||[]){
+    const update=item.judgeUpdates?.at(-1);
+    const reply=(item.replies||[]).filter(reply=>(reply.evidenceRevision??0)===(item.evidenceRevision??0)).at(-1);
+    const details=[item.id||item.skillRequestId,item.createdAt||'',item.evidenceRevision??0,update?.id||update?.createdAt||'',reply?.id||reply?.createdAt||'',item.collaboration?.notifiedAt||'',item.collaboration?.mode==='two_step'&&collaborationAcknowledgementMissing(item).length===0];
+    if(kind==='targets'){
+      const fromRound=isGodSkill(item)?item.effectStartRound||godEffectStartRound():1;
+      for(const hit of item.payload?.hits||[item.payload||{}])if(!hit.targetId&&Number(hit.gameRound)>=fromRound&&Number(hit.gameRound)<=work.knownRound)add(kind,[...details,Number(hit.gameRound)]);
+    }else add(kind,details);
+  }
+  if(work.binding)add('binding',[room.current.god?.borrowedRoleId]);
+  for(const playerId of work.eliminations||[])add('elimination',[playerId,room.current.rankings.indexOf(playerId)]);
+  if(work.readyFinish)add('finish',[...room.current.rankings]);
+  return keys;
+}
+function judgeWorkKnown(work){
+  const keys=judgeWorkReminderKeys(work);
+  return keys.length>0&&keys.every(key=>quietJudgeWorkReminders.has(key));
+}
+function acknowledgeJudgeWork(){
+  if(!isJudge()||room?.demo?.observer)return;
+  const keys=judgeWorkReminderKeys(judgePendingWork());
+  if(!keys.length)return;
+  for(const key of keys){quietJudgeWorkReminders.delete(key);quietJudgeWorkReminders.add(key);}
+  const retained=[...quietJudgeWorkReminders].slice(-Math.max(512,keys.length));
+  quietJudgeWorkReminders.clear();
+  for(const key of retained)quietJudgeWorkReminders.add(key);
+  try { sessionStorage.setItem('zoo_quiet_judge_work_reminders',JSON.stringify(retained)); } catch {}
+  syncCollaborationAlert();
+  render();
+  toast('当前事项提醒已停止');
 }
 function skillReceiptSourceMarkup(request){
   const original=roleById(request.roleId),effective=roleById(request.notificationRoleId||request.payload?.copiedRoleId||request.roleId);
@@ -413,11 +451,12 @@ function collaborationAlertMarkup(){
   if(room?.demo?.mode==='player'&&room.roundNumber>=2)return '';
   const work=judgePendingWork();
   if(work){
+    const quiet=judgeWorkKnown(work);
     const details=[work.postgameChecks?.length?`${work.postgameChecks.length} 项局后击杀结果待核对`:'',work.readySkills.length?`${work.readySkills.length} 项技能待核对`:'',work.readyEvidence.length?`${work.readyEvidence.length} 项截图已齐待核对`:'',work.waitingEvidence.length?`${work.waitingEvidence.length} 项等待截图协作`:'',work.collaboration.some(request=>request.collaboration?.mode==='acknowledgement')?`${work.collaboration.filter(request=>request.collaboration?.mode==='acknowledgement').length} 项等待目标知晓`:'',work.collaboration.some(request=>request.collaboration?.mode!=='acknowledgement')?`${work.collaboration.filter(request=>request.collaboration?.mode!=='acknowledgement').length} 项等待执行确认`:'',work.combatReports.length?`${work.combatReports.length} 条击杀登记待核对`:'',work.battleReports.length?`${work.battleReports.length} 条技能战斗待核对`:'',work.reports.length?`${work.reports.length} 份反甲登记待确认`:'',work.targets.length?`${work.targets.length} 项毒液目标已到确认回合`:'',work.binding?'第 8 回合共生者待绑定':'',work.eliminations.length?`所需淘汰回合待确认：${work.eliminations.map(playerName).join('、')}`:'',work.readyFinish?'八人成绩已齐，待确认完赛':''].filter(Boolean);
     const review=[...work.readySkills,...work.readyEvidence,...work.waitingEvidence,...work.collaboration][0];
     const report=work.reports[0],reportSkill=report?.skillRequestId||(room.current.skills||[]).find(skill=>skill.status==='approved'&&skill.playerId===report?.playerId&&isArmorRequest(skill))?.id;
     const action=work.postgameChecks?.length?`<a class="button small" href="#postgame-combat-${escapeHTML(work.postgameChecks[0].skillRequestId)}">核对局后结果</a>`:review?`<a class="button small" href="#skill-request-${review.id}">${collaborationMissing(review).length||evidenceMissing(review).length?'查看协作':'前往核对'}</a>`:work.combatReports.length?`<a class="button small" href="#combat-report-${work.combatReports[0].id}">核对击杀登记</a>`:work.battleReports.length?`<a class="button small" href="#skill-battle-report-${work.battleReports[0].id}">核对技能战斗</a>`:work.targets.length?`<button class="button small" data-action="confirm-viper-target" data-request="${work.targets[0].id}">确认毒液目标</button>`:reportSkill?`<a class="button small" href="#skunk-damage-${reportSkill}">查看登记</a>`:work.binding?'<a class="button small" href="#god-bind-form">确认共生者</a>':work.eliminations.length?`<a class="button small" href="#rank-${room.current.rankings.indexOf(work.eliminations[0])+1}">补充淘汰回合</a>`:work.readyFinish?'<button class="button small" data-action="finish_game" data-submit>确认完赛</button>':'';
-    return `<div class="collaboration-alert judge-work-alert" role="alert"><span class="collaboration-alert-icon" aria-hidden="true">!</span><div><strong>裁判有待处理事项 · ${work.total} 项</strong><p>${escapeHTML(details.join('；'))}。</p><p>${work.waitingEvidence.length?'所需截图尚未齐全，请等待选手回复或上传观战截图，齐全后再确认。':'请核对并完成上述事项，处理完成后提醒自动停止。'}</p></div>${action}</div>`;
+    return `<div class="collaboration-alert judge-work-alert${quiet?' is-acknowledged':''}" role="${quiet?'status':'alert'}"><span class="collaboration-alert-icon" aria-hidden="true">!</span><div><strong>裁判有待处理事项 · ${work.total} 项${quiet?'':'<span class="collaboration-sound-state" data-collaboration-sound-state></span>'}</strong><p>${escapeHTML(details.join('；'))}。</p><p>${quiet?'提醒已停止，仍可继续核对。':work.waitingEvidence.length?'所需截图尚未齐全，请等待选手回复或上传观战截图，齐全后再确认。':'请核对上述事项；点击已处理可停止当前提醒。'}</p></div><div class="collaboration-alert-actions">${action}<button type="button" class="button small collaboration-acknowledge" data-action="acknowledge-judge-work" title="停止当前事项的闪烁与声音提醒" ${quiet?'disabled':''}>已处理</button>${quiet?'':'<button type="button" class="button small enable-sound" data-action="enable-collaboration-sound" hidden>开启声音提醒</button>'}</div></div>`;
   }
   const requests=activeCollaborationRequests();if(!requests.length)return pregameAttentionMarkup()||postgameAttentionMarkup();
   const audible=collaborationSoundRequests(),acknowledgements=collaborationAcknowledgementRequests(),knowledgeOnly=requests.every(request=>['acknowledgement','two_step'].includes(request.collaboration?.mode)),twoStep=requests.some(request=>request.collaboration?.mode==='two_step');
@@ -442,7 +481,7 @@ function pregameAttentionMarkup(){
   const description=waitingReceipt?'裁判已收到声明，相关选手确认收到后即可完成这项赛前准备。':pending?need.judgeReview?'核对下方申请，完成后再确认开局。':'赛前声明已提交，正在等待裁判核对。':'开局前完成声明，交由裁判确认目标与安排。';
   return `<div class="pregame-attention ${pending?'is-pending':''}" role="status"><span aria-hidden="true">${pending?'◷':'✦'}</span><div><strong>${heading}</strong><p>${description}</p></div>${pending?need.judgeReview?'<a class="button small" href="#pregame-review">前往确认台 ↘</a>':'':`<button class="button small" data-action="${need.god?'open-god-skill':'open-skill'}">前往发动技能 ↗</button>`}</div>`;
 }
-function syncCollaborationAlert(){const judge=!!judgePendingWork(),collaboration=judge||activeCollaborationRequests().length>0,pre=pregameAttention(),post=postgameAttention();app.classList.toggle('needs-collaboration',collaboration);app.classList.toggle('needs-judge-action',judge);app.classList.toggle('needs-pregame-action',!collaboration&&pre?.status==='waiting');app.classList.toggle('needs-pregame-confirmation',!collaboration&&pre?.status==='pending');app.classList.toggle('needs-postgame-action',!collaboration&&post?.status==='waiting');collaborationSound.update(!!room&&collaborationSoundRequests().length>0);refreshCollaborationSoundControls();}
+function syncCollaborationAlert(){const work=judgePendingWork(),judge=!!work&&!judgeWorkKnown(work),collaboration=judge||activeCollaborationRequests().length>0,pre=pregameAttention(),post=postgameAttention();app.classList.toggle('needs-collaboration',collaboration);app.classList.toggle('needs-judge-action',judge);app.classList.toggle('needs-pregame-action',!collaboration&&pre?.status==='waiting');app.classList.toggle('needs-pregame-confirmation',!collaboration&&pre?.status==='pending');app.classList.toggle('needs-postgame-action',!collaboration&&post?.status==='waiting');collaborationSound.update(!!room&&!room.demo?.observer&&(judge||collaborationSoundRequests().length>0));refreshCollaborationSoundControls();}
 async function recoverOwnership(){
   if(!needsOwnershipRecovery||session?.role!=='player'||!room||!ownedPlayerId)return;
   const id=room.id;const stableId=ownedPlayerId;
@@ -1682,6 +1721,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!busy&&playerId===room.current.draftTurnId)await act('stage_draft',{playerId,roleId:room.current.picks[playerId]||null,roles:room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
   if(['random-player','random-wolf-targets','random-skunk-targets','random-predictions','random-player-checkboxes'].includes(action)){randomizePlayerControl(button);return;}
   if(action==='enable-collaboration-sound'){collaborationSound.unlock();return;}
+  if(action==='acknowledge-judge-work'){acknowledgeJudgeWork();return;}
   if(action==='acknowledge-collaboration'){const requests=button.dataset.request?activeCollaborationRequests().filter(request=>request.id===button.dataset.request):collaborationAcknowledgementRequests();await acknowledgeCollaborations(requests);return;}
   if(action==='record-elimination'){await recordElimination(button.dataset.player);return;}
   if(action==='edit-elimination'){openEliminationDialog(button.dataset.player);return;}
