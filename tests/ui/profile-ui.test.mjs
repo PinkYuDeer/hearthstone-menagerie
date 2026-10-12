@@ -118,9 +118,18 @@ test('achievements keep simultaneous identities and distinguish earned tutorial 
   await settle();
   assert.match(h.get('account-tutorial-achievements').innerHTML,/回顾教程/);
   assert.match(h.get('account-tutorial-achievements').innerHTML,/demo=judge/);
-  assert.match(h.get('account-tutorial-achievements').innerHTML,/毕业后解锁裁判身份/);
+  assert.match(h.get('account-tutorial-achievements').innerHTML,/完成至少 3 局真实选手比赛与裁判教程/);
   assert.match(h.get('account-identity-achievements').innerHTML,/小酒馆管理/);
   assert.match(h.get('account-identity-achievements').innerHTML,/赞助者/);
+});
+
+test('locked referee certification displays confirmed player-round progress without showing a passed stamp', async () => {
+  const h = harness({ hash: '#achievements', currentAccount: { ...account,
+    judgeCertification: { requiredPlayerRounds: 3, completedPlayerRounds: 2 } } });
+  await settle();
+  assert.match(h.get('account-tutorial-achievements').innerHTML, /选手比赛 2 \/ 3 局/);
+  assert.doesNotMatch(h.get('account-tutorial-achievements').innerHTML, /account-cert-stamp|is-earned/);
+  assert.deepEqual(h.requests, ['/api/account']);
 });
 
 test('all tournament rows retain tournament rank and total labels after animal details are split out', async () => {

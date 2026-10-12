@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountAnimals, accountStats } from '../../lib/account-stats.mjs';
+import { accountAnimals, accountPlayerRounds, accountStats } from '../../lib/account-stats.mjs';
 import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 
 const ownName = '小鹿#5210';
@@ -29,6 +29,65 @@ function room(extra = {}) {
   };
 }
 const engineFor = (...rooms) => ({ rooms: Object.fromEntries(rooms.map(item => [item.id, item])) });
+
+test('referee prerequisite counts only confirmed player games across real tournaments', () => {
+  const first = room({ id: 'first', phase: 'playing', rounds: [
+    round(1, [0, 7]), round(2, [-2, 6]), round(3, [9, 7], { confirmedAt: null }),
+  ] });
+  const second = room({ id: 'second', rounds: [round(1, [9, 7])], roundNumber: 1 });
+  const engine = engineFor(first, second);
+  assert.equal(accountPlayerRounds(engine, ownName), 3);
+  assert.equal(accountPlayerRounds(engine, '不存在#5678'), 0);
+  assert.equal(accountPlayerRounds(engine, ''), 0);
+  assert.equal(accountPlayerRounds({}, ownName), 0);
+  assert.equal(accountPlayerRounds(null, ownName), 0);
+  assert.equal(accountPlayerRounds(engine, '小鹿'), 0, 'a nickname alone is not the account identity');
+});
+
+test('referee prerequisite excludes God, auxiliary judges, tutorials, and nonfinite results', () => {
+  const god = room({ id: 'god-only' });
+  god.players[0].name = otherName;
+  god.god.name = ownName;
+  god.rounds.forEach(item => { item.godResult = result('god', 1, 15, { kind: 'god', judgeName: ownName }); });
+  const judge = room({ id: 'judge-only', judges: [{ name: ownName }], judgeName: ownName });
+  judge.players[0].name = otherName;
+  const invalid = room({ id: 'invalid', rounds: [round(1, [Infinity, 7]), round(2, [NaN, 7])] });
+  const misplacedGod = room({ id: 'misplaced-god', rounds: [
+    round(1, [9, 7], { results: [result('p1', 1, 9, { kind: 'god' })] }),
+    round(2, [9, 7], { picks: { p1: GOD_ROLE_ID } }),
+  ] });
+  assert.equal(accountPlayerRounds(engineFor(god, judge, invalid, misplacedGod), ownName), 0);
+  assert.equal(accountPlayerRounds({ ...engineFor(room()), tutorialExamples: true }, ownName), 0);
+  assert.equal(accountPlayerRounds({ ...engineFor(room()), tutorialExamples: false }, ownName), 0);
+  assert.equal(accountPlayerRounds(engineFor(room({ demo: { mode: 'player' } })), ownName), 0);
+});
+
+test('referee prerequisite deduplicates round archives and duplicate seats for the same account', () => {
+  const match = room({ rounds: [round(1, [9, 7]), round(1, [9, 7]), round(2, [5, 6])] });
+  match.players[1].name = ownName;
+  const before = structuredClone(match);
+  assert.equal(accountPlayerRounds(engineFor(match), ` ${ownName} `), 2);
+  assert.deepEqual(match, before, 'counting cannot change saved tournament data');
+  match.players[0].name = 'Cafe\u0301#1234';
+  match.players[1].name = 'Café#1234';
+  assert.equal(accountPlayerRounds(engineFor(match), 'Café#1234'), 2);
+});
+
+test('referee prerequisite includes legacy finished current only once and excludes live previews', () => {
+  const legacy = room({ rounds: [round(1, [9, 7])], current: { results: [result('p1', 1, 11)] } });
+  assert.equal(accountPlayerRounds(engineFor(legacy), ownName), 2);
+  legacy.rounds.push(round(2, [5, 6]));
+  assert.equal(accountPlayerRounds(engineFor(legacy), ownName), 2);
+  legacy.rounds.pop();
+  legacy.phase = 'settlement';
+  assert.equal(accountPlayerRounds(engineFor(legacy), ownName), 1);
+  legacy.phase = 'finished';
+  legacy.current = { skillResults: [result('p1', 1, 11)] };
+  const engine = { ...engineFor(legacy), results: () => [result('p1', 1, 11)] };
+  assert.equal(accountPlayerRounds(engine, ownName), 2);
+  engine.results = () => { throw new Error('未完成的旧房间'); };
+  assert.equal(accountPlayerRounds(engine, ownName), 1);
+});
 
 test('account with no participation returns a complete empty state', () => {
   const empty = { summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, animals: [], matches: [] };

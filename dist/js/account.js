@@ -99,11 +99,13 @@
     const achievements = Array.isArray(account.achievements) ? account.achievements : [];
     const tutorials = [
       { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
-      { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', caption:'练习技能确认、推进赛程与结算，毕业后解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
+      { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', caption:'完成至少 3 局真实选手比赛与裁判教程，解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
     ];
     $('account-tutorial-achievements').innerHTML = tutorials.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : '<span class="account-muted">完成教程后自动认证</span>'}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
+      const progress = item.mode === 'judge' && !earned && account.judgeCertification
+        ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
+      return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
     $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : '<p class="account-empty">还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。</p>';

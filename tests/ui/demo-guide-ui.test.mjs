@@ -553,6 +553,15 @@ test('test forward controls stay available from empty seats to the final settlem
   }
 });
 
+test('referee tutorial completion explains the unmet real-player requirement without claiming certification', () => {
+  const h = harness(), complete = viewRoom(null, 'judge', null, { phase: 'finished', roundNumber: 3 });
+  complete.demo.graduation = { id: 'judge_tutorial', pending: true, completedPlayerRounds: 2,
+    message: '领取裁判认证前须完成至少 3 局真实选手比赛，当前 2/3 局。' };
+  h.instance.sync(complete, h.env);
+  assert.match(h.instance.panel.innerHTML, /当前 2\/3 局/);
+  assert.doesNotMatch(h.instance.panel.innerHTML, /毕业认证已保存|现在可以选择裁判身份|查看成就/);
+});
+
 for (const mode of ['player', 'judge']) test(`persisted ${mode} graduation is shown separately from an uncertified completed tutorial`, () => {
   const h=harness(),complete=viewRoom(null,mode,null,{phase:'finished',roundNumber:3});
   complete.demo.graduation={id:`${mode}_tutorial`,title:`${mode==='judge'?'裁判':'选手'}教程毕业认证`,earnedAt:'2026-10-12T06:00:00.000Z'};

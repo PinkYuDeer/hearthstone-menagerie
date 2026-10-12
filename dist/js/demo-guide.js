@@ -89,7 +89,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const graduation=room.demo.graduation;
       const certified=graduation?.id===(mode==='judge'?'judge_tutorial':'player_tutorial')&&!!graduation.earnedAt;
       const title=certified?graduation.title:mode==='judge'?'裁判教程已完成':'选手教程已完成';
-      const copy=certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':'本次教程结束，可进入大厅或重新回顾。';
+      const copy=certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':graduation?.pending?this.escape(graduation.message):'本次教程结束，可进入大厅或重新回顾。';
       this.setPanel(`<p class="eyebrow muted">${certified?'毕业认证':'教程完成'}</p><h3>${this.escape(title)}</h3><p class="demo-guide-copy">${copy}</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button>${certified?'<a class="button outline small" href="/profile#achievements">查看成就</a>':''}<button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>`);
       return;
     }

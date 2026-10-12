@@ -15,7 +15,7 @@ import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
-import { accountAnimals, accountStats } from './lib/account-stats.mjs';
+import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 
@@ -384,6 +384,7 @@ export async function createServer(options = {}) {
     },
     stats: (name, options) => accountStats(accountHistory(), name, options),
     animals: name => accountAnimals(accountHistory(), name),
+    judgeCertification: name => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), name) }),
   });
   const ownsDiscussionDb = discussionDb !== store?.db;
   const topicAnimalId = topic => {
@@ -442,6 +443,13 @@ export async function createServer(options = {}) {
   let stopping = false;
   const demoRooms = new DemoRooms({ ...options.demoOptions,
     onGraduate: authEnabled ? (accountId, mode) => {
+      const account = accounts.profile(accountId);
+      if (mode === 'judge' && !account.canJudge) {
+        const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
+        if (completedPlayerRounds < 3) return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
+          requiredPlayerRounds: 3, completedPlayerRounds,
+          message: `领取裁判认证前须完成至少 3 局真实选手比赛，当前 ${completedPlayerRounds}/3 局。` };
+      }
       discussionDb.exec('BEGIN IMMEDIATE');
       try {
         const graduation = accounts.grantTutorialAchievement(accountId, mode);

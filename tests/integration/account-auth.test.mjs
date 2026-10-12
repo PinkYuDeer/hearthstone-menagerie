@@ -166,6 +166,25 @@ test('complete player and referee tutorials persist separate graduation certific
   assert.ok(account.achievements.some(item => item.id === 'player_tutorial'));
   const judge = await completeTutorial(h, dev, 'judge', advance);
   assert.equal(judge.room.rounds.length, 3);
+  assert.equal(judge.room.demo.graduation.pending, true, 'tutorial games do not satisfy the real player game requirement');
+  assert.equal(judge.room.demo.graduation.completedPlayerRounds, 0);
+  const history = {
+    id: 'certification-player-history', phase: 'settlement', title: '真实选手比赛', roundNumber: 3,
+    players: [{ id: 'certification-player', name: dev.data.account.name }],
+    rounds: [1, 2].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { 'certification-player': 1 },
+      results: [{ playerId: 'certification-player', rank: 4, finalScore: 0 }] })),
+  };
+  h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  let pending = (await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room.demo.graduation;
+  assert.equal(pending.pending, true);
+  assert.equal(pending.completedPlayerRounds, 2);
+  assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
+  assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } })).status, 403);
+  const progress = (await h.request('/api/account', { cookie: dev.cookie })).data.account.judgeCertification;
+  assert.deepEqual(progress, { requiredPlayerRounds: 3, completedPlayerRounds: 2 });
+  history.rounds.push({ ...history.rounds[0], number: 3 });
+  h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(history), history.id);
+  judge.room = (await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room;
   assert.equal(judge.room.demo.graduation.id, 'judge_tutorial');
   assert.equal(judge.room.demo.graduation.title, '裁判教程毕业认证');
   const original = judge.room.demo.graduation;
@@ -173,6 +192,8 @@ test('complete player and referee tutorials persist separate graduation certific
   assert.deepEqual((await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room.demo.graduation, original);
   account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
   assert.equal(account.canJudge, true);
+  h.server.accounts.db.prepare('DELETE FROM account_match_history WHERE room_id = ?').run(history.id);
+  assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, true, 'existing certification is retained without recalculating the requirement');
   assert.equal(account.achievements.filter(item => item.id.endsWith('_tutorial')).length, 2);
   const actor = await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } });
   assert.equal(actor.status, 201);
