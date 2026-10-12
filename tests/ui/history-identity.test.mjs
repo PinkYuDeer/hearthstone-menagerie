@@ -100,8 +100,9 @@ test('authenticated role selection displays the account as text, locks unqualifi
   assert.match(markup,/<strong>当前账户#1234<\/strong>/);
   assert.doesNotMatch(markup,/name="name"|readonly/);
   assert.match(markup,/name="role" value="player" required checked/);
-  assert.match(markup,/name="role" value="judge" required disabled/);
-  assert.match(markup,/href="\/arena\?demo=judge"/);
+  assert.doesNotMatch(markup,/name="role" value="judge"/);
+  assert.match(markup,/<a class="identity-option identity-option-locked" href="\/arena\?demo=judge" title="开始裁判教程"/);
+  assert.equal((markup.match(/href="\/arena\?demo=judge"/g)||[]).length,1,'the locked referee card is the only tutorial entry');
   assert.match(markup,/auth\?switch=1/);
   assert.equal(h.requests.some(request=>request.path==='/api/session'),false);
   assert.equal(h.read('selectedRoomId'),'ABC123');

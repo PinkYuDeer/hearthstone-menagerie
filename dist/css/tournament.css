@@ -103,7 +103,7 @@ small { font-size: 12px; }
 .identity-options { margin: 22px 0 23px; }
 .identity-options legend { margin-bottom: 10px; }
 .identity-option { position: relative; display: flex; align-items: center; gap: 13px; padding: 13px 15px; margin-top: 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; transition: border-color 180ms var(--ease), background 180ms var(--ease), box-shadow 180ms var(--ease); }
-.identity-option:first-of-type { margin-top: 0; }
+.identity-options > legend + .identity-option { margin-top: 0; }
 .identity-option:hover { border-color: #9eacc1; }
 .identity-option:has(input:checked) { border-color: #b99a4e; background: #fffaf0; box-shadow: inset 0 0 0 1px #edcb7045; }
 .identity-option strong { display: block; font-size: 16px; font-weight: 650; }
@@ -111,7 +111,9 @@ small { font-size: 12px; }
 .identity-option i { width: 6px; height: 6px; border-radius: 50%; background: #bdc8d9; margin-left: auto; }
 .identity-option:has(input:checked) i { background: #b28f37; }
 .identity-account-name { margin: 6px 0 0; font-size: 18px; overflow-wrap: anywhere; }
-.identity-option-locked { opacity: .65; cursor: default; }
+.identity-option-locked { opacity: .65; color: inherit; text-decoration: none; }
+.identity-option-locked:is(:hover, :focus-visible) { opacity: .85; }
+.identity-role-indicator { width: 18px; height: 18px; flex: 0 0 18px; border: 1px solid currentColor; border-radius: 50%; opacity: .5; }
 .entry-card .button.full { font-size: 16px; min-height: 48px; }
 .privacy-note { margin-top: 15px; text-align: center; color: #7a8598; font-size: 12px; }
 
