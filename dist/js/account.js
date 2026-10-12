@@ -13,8 +13,8 @@
     { id:'divine_five_virtues_rooster', title:'神·五德鸡', description:'真伪皆通：曾获得真·五德鸡与伪·五德鸡，合为此成就。' },
   ];
   const publicGameplayAchievements = [
-    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', description:'与绑定对象分列第 7、8 名，触发苦命鸳鸯。每次触发时，鸳鸯二人各自 +1 分。双方均可获得，复制或借用同样有效。' },
-    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', description:'与鸳鸯绑定对象同局分列第 1、2 名。双方均可获得，复制或借用同样有效；仅为成就，不额外加分。' },
+    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', descriptionLines:['触发条件：与绑定对象分列第 7、8 名。','复制/借用：同样有效，双方均可获得。','加分：鸳鸯二人各自 +1 分。'] },
+    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', descriptionLines:['触发条件：与实际绑定对象同局分列第 1、2 名。','复制/借用：同样有效，双方均可获得。','仅为成就，不额外加分。'] },
   ];
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -25,6 +25,7 @@
   const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => [...roosterAchievements, ...publicGameplayAchievements].some(item => item.id === id);
   const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' ? tierLabels.beta : '') || item.title || item.label || tierLabels[item.id] || item.id;
+  const achievementDescription = item => Array.isArray(item.descriptionLines) ? item.descriptionLines.join('\n') : (item.description || '');
   const identityOrder = ['founder','developer','management','sponsor','co_creator','beta'];
   const identityRank = id => { const index = identityOrder.indexOf(id); return index < 0 ? identityOrder.length : index; };
   const medalRank = id => tutorialIcons[id] ? (id === 'player_tutorial' ? 6 : 7) : isGameplayAchievement(id) ? 8 : identityRank(id);
@@ -151,7 +152,7 @@
   function achievementInspection(item, id) {
     if (item.id === 'founder') { const founderId = id.replace('co-creator', 'founder'); return {attributes:` title="开天辟地" tabindex="0" aria-describedby="${founderId}"`,tooltip:`<span class="account-quota-tooltip" id="${founderId}" role="tooltip">开天辟地</span>`}; }
     const gameplay = [...roosterAchievements, ...publicGameplayAchievements].find(achievement => achievement.id === item.id);
-    if (gameplay) return { attributes:` title="${escape(gameplay.description)}"`, tooltip:'' };
+    if (gameplay) return { attributes:` title="${escape(achievementDescription(gameplay))}"`, tooltip:'' };
     if (item.id !== 'co_creator') return {attributes:'',tooltip:''};
     return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
   }
@@ -273,7 +274,7 @@
     $('account-gameplay-achievements').hidden = hideGameplay;
     $('account-gameplay-achievements').innerHTML = gameplay.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
+      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
     for (const item of identityOpportunities) if (!identities.some(earned => earned.id === item.id)) identities.push({...item,locked:true});
