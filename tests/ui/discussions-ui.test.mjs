@@ -421,6 +421,19 @@ test('topic adoption and withdrawal buttons require the corresponding server per
   assert.match(h.api.renderTopicDetail(h.api.state.selected), /data-withdraw-adoption="topic-one"/);
 });
 
+test('developer adoption button is enabled even before five supporters', async () => {
+  for (const voteCount of [0, 4, 5]) {
+    const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topicFixture({ voteCount, canAdopt: true })] });
+    await h.api.bootstrap();
+    const markup = h.api.renderTopicDetail(h.api.state.selected);
+    const button = markup.match(/<button\b[^>]*data-adopt-topic="topic-one"[^>]*>/)?.[0];
+    assert.ok(button);
+    assert.doesNotMatch(button, /disabled|至少 5/);
+    await h.api.adoptTopic('topic-one');
+    assert.equal(h.requests.filter(request => request.path.endsWith('/adopt')).length, 1);
+  }
+});
+
 test('comment adoption is exposed by server permission for roots and replies and accepted comments stay readable', () => {
   const h = harness();
   const topic = topicFixture();

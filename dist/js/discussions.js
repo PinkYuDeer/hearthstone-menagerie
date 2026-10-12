@@ -254,8 +254,7 @@
     const frozen = topicIsFrozen(topic);
     const canModerate = topic.canModerate === true;
     const buttons = `${!frozen && topic.canEdit ? `<button class="button subtle small" type="button" data-edit-topic="${attr(topic.id)}">编辑</button>` : ''}${canModerate ? `<button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}" data-moderation-delete>管理删除</button>` : !frozen && topic.canEdit ? `<button class="button danger small" type="button" data-delete-topic="${attr(topic.id)}">删除</button>` : ''}`;
-    const needsMoreVotes = Number(topic.voteCount || 0) < 5;
-    const statusAction = currentStatus === 'pending' && topic.canAdopt ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}"${needsMoreVotes ? ' disabled title="获得至少 5 票后可采纳"' : ''}>采纳议题</button>` : currentStatus === 'accepted' && topic.canWithdrawAdoption ? `<button class="button outline topic-adopt-button" type="button" data-withdraw-adoption="${attr(topic.id)}">撤回采纳</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
+    const statusAction = currentStatus === 'pending' && topic.canAdopt ? `<button class="button gold topic-adopt-button" type="button" data-adopt-topic="${attr(topic.id)}">采纳议题</button>` : currentStatus === 'accepted' && topic.canWithdrawAdoption ? `<button class="button outline topic-adopt-button" type="button" data-withdraw-adoption="${attr(topic.id)}">撤回采纳</button>` : `<span class="topic-stage-note">${topicStatusNote[currentStatus]}</span>`;
     const comments = [...(topic.comments || [])].sort(compareComments);
     const commentIds = new Set(comments.map(comment => comment.id));
     const replies = new Map();

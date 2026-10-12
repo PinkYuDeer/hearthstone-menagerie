@@ -356,17 +356,18 @@ test('migrates legacy discussion tables and places existing topics in pending', 
   assert.equal(s.list({ status: 'pending' }).total, 1);
 });
 
-test('adopts pending topics and exposes status categories', () => {
+for (const votes of [0, 4, 5]) test(`developer adopts pending topics with ${votes} votes and exposes status categories`, () => {
   const s = store();
   const topic = s.create(alice, topicPayload({ title: '等待采纳' }));
-  throws(() => s.adopt(topic.id, developer, { revision: topic.revision }), 409);
-  for (let i = 0; i < 4; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
-  throws(() => s.adopt(topic.id, developer, { revision: topic.revision }), 409);
-  s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
+  for (let i = 0; i < votes; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
+  throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 403);
+  throws(() => s.adopt(topic.id, developer, { revision: topic.revision + 1 }), 409);
   assert.equal(s.adopt(topic.id, developer, { revision: topic.revision }).status, 'accepted');
   const accepted = s.get(topic.id, mallory);
   assert.equal(accepted.status, 'accepted');
   assert.equal(accepted.revision, 2);
+  assert.equal(accepted.voteCount, votes);
+  assert.equal(Boolean(accepted.timeline.supportReachedAt), votes >= 5, '采纳不应补造尚未达到的五人支持节点');
   assert.equal(s.list({ status: 'pending' }).total, 0);
   assert.equal(s.list({ status: 'accepted' }).total, 1);
   assert.equal(s.list({ status: 'applied' }).total, 0);

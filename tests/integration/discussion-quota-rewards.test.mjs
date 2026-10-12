@@ -55,6 +55,26 @@ async function fixture(t) {
   };
 }
 
+test('only developers can adopt a topic with zero supporters, retaining revision checks and author rewards', async t => {
+  const h = await fixture(t);
+  const owner = await h.ordinary('零票议题作者#1201');
+  const manager = await h.register('管理账户#1202', h.server.accounts.createInvite(h.dev.account.id, { tier: 'management' }).code);
+  const topic = (await h.api('/api/discussions', { user: owner, body: { kind: 'mechanism', title: '提前采纳', animalName: '不等待票数也可采纳', body: '用于验证开发者能直接采纳尚无支持者的议题。' }, expected: 201 })).data.discussion;
+  const path = `/api/discussions/${topic.id}`;
+  assert.equal(topic.voteCount, 0);
+  for (const user of [owner, manager]) await h.api(`${path}/adopt`, { user, body: { revision: topic.revision, canAdoptTopics: true }, expected: 403 });
+  await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision + 1 }, expected: 409 });
+  const accepted = (await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } })).data.discussion;
+  assert.equal(accepted.status, 'accepted');
+  assert.equal(accepted.voteCount, 0);
+  assert.equal(accepted.timeline.supportReachedAt, null);
+  assert.ok(accepted.timeline.acceptedAt);
+  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(owner).collaborationStats.supportAdoptionCount, 0);
+  await h.api(`${path}/adopt`, { user: h.dev, body: { revision: accepted.revision } });
+  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+});
+
 test('topic support and own adopted comments combine every three times, with author-only comment adoption and durable quota', async t => {
   const h = await fixture(t);
   const owner = await h.ordinary('议题作者#1001');
