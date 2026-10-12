@@ -201,8 +201,8 @@ test('adds mechanism kind to a current-range deployed CHECK while preserving all
   // Reconstruct the deployed schema with the current animal range but the
   // older two-kind CHECK, preserving all child foreign-key names and rows.
   const oldSchema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'discussion_topics'").get().sql
-    .replace("'new', 'change', 'mechanism', 'website'", "'new', 'change'")
-    .replace("kind IN ('new', 'mechanism', 'website')", "kind = 'new'")
+    .replace("'new', 'change', 'mechanism', 'website', 'achievement'", "'new', 'change'")
+    .replace("kind IN ('new', 'mechanism', 'website', 'achievement')", "kind = 'new'")
     .replace('CREATE TABLE discussion_topics', 'CREATE TABLE legacy_topics');
   db.exec('PRAGMA foreign_keys = OFF');
   db.exec(`${oldSchema}; INSERT INTO legacy_topics SELECT * FROM discussion_topics;

@@ -30,7 +30,7 @@ test('website requests create and edit both subtypes without animal or skill ass
   const changedKind = store.update(topic.id, author, {
     kind: 'mechanism', title: '加赛机制', animalName: '完善加赛流程', body: '建议支持更多轮次。', revision: edited.revision,
   });
-  assert.equal(changedKind.requestType, null);
+  assert.equal(changedKind.requestType, 'change');
   assert.equal(store.create(author, payload({ requestType: 'change' })).requestType, 'change');
   store.db.close();
 });
@@ -111,8 +111,9 @@ test('upgrades the three-kind schema without losing votes, boosts, replies or mi
   const currentSql = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'discussion_topics'").get().sql;
   const legacySql = currentSql.replace(/CREATE TABLE (?:"discussion_topics"|discussion_topics)/, 'CREATE TABLE discussion_topics_legacy')
     .replaceAll(", 'website'", '')
+    .replaceAll(", 'achievement'", '')
     .replace(/\s*request_type TEXT,/, '')
-    .replace(/,\s*CHECK \(\(kind = 'website'[\s\S]*?request_type IS NULL\)\)/, '');
+    .replace(/,\s*CHECK \(\(kind IN \('website'[\s\S]*?request_type IS NULL\)\)/, '');
   const columns = db.prepare('PRAGMA table_info(discussion_topics)').all().map(column => column.name).filter(column => column !== 'request_type').join(', ');
   db.exec(`PRAGMA foreign_keys = OFF;
     ${legacySql};

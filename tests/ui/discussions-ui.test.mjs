@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -301,8 +301,6 @@ test('website form requires its subtype and description but hides skill and anim
     querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); },
   };
   h.api.syncTopicForm(form);
-  assert.equal(form.querySelector('[data-website-request-field]').hidden, false);
-  assert.equal(form.elements.requestType.disabled, false);
   assert.equal(form.elements.requestType.value, 'new');
   assert.equal(form.elements.skillName.disabled, true);
   assert.equal(form.elements.animalId.disabled, true);
@@ -312,9 +310,101 @@ test('website form requires its subtype and description but hides skill and anim
   assert.equal(form.querySelector('#topic-title-label').textContent, '标题');
   form.elements.kind.value = 'new';
   h.api.syncTopicForm(form);
-  assert.equal(form.querySelector('[data-website-request-field]').hidden, true);
-  assert.equal(form.elements.requestType.disabled, true);
+  assert.equal(form.elements.requestType.value, 'new', 'animals share the same new/change radio choice');
   assert.equal(form.elements.skillName.disabled, false);
+});
+
+test('achievement and mechanism subtypes appear on both card faces and filter independently', async () => {
+  for (const kind of ['achievement', 'mechanism']) {
+    const topics = ['new', 'change'].map(requestType => topicFixture({ id: requestType, kind, requestType, title: '绝境翻盘', animalName: '保留比赛中的高光时刻', animalId: null }));
+    const h = harness({ search: `?kind=${kind}&requestType=new`, topics });
+    await h.api.bootstrap();
+    assert.equal(h.api.state.requestType, 'new');
+    assert.equal(h.api.state.topics.length, 1);
+    assert.equal(h.api.state.topics[0].id, 'new');
+    const list = h.requests.find(request => request.path.startsWith('/api/discussions?'));
+    assert.equal(new URL(list.path, 'http://localhost').searchParams.get('requestType'), 'new');
+    assert.match(h.element('discussion-app').innerHTML, new RegExp(`data-kind-filter="${kind}" aria-pressed="true"`));
+    for (const topic of topics) {
+      const label = `${kind === 'achievement' ? '成就' : '机制'} · ${topic.requestType === 'new' ? '新增' : '调整'}`;
+      assert.equal((h.api.renderTopic(topic).match(new RegExp(`topic-kind ${kind}">${label}`, 'g')) || []).length, 2);
+      assert.match(h.api.renderTopicDetail(topic), new RegExp(`topic-kind ${kind}">${label}`));
+      assert.doesNotMatch(h.api.renderTopicDetail(topic), /href="\?animalId=/);
+    }
+    const button = { dataset: { requestTypeFilter: 'change' }, matches: selector => selector === '[data-request-type-filter]' };
+    const event = { target: { closest: selector => selector === 'button, a' ? button : null } };
+    for (const handler of h.element('discussion-app').listeners.get('click')) handler(event);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.api.state.kind, kind, 'subtype switches cannot change the category to website');
+    assert.equal(h.api.state.requestType, 'change');
+    assert.equal(h.api.state.topics[0].id, 'change');
+  }
+});
+
+function topicForm(category = 'animal', requestType = 'new') {
+  const nodes = new Map();
+  const title = new Element();
+  title.value = '绝境翻盘'; title.setCustomValidity = message => { title.error = message; }; title.reportValidity = () => !title.error;
+  return {
+    elements: { category: { value: category }, kind: { value: 'new' }, requestType: { value: requestType }, title, animalName: { value: '保留比赛中的高光时刻' }, animalId: { value: '1' }, skillName: { value: '技能' }, body: { value: '说明具体的解锁条件与设计目的。' } },
+    querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); },
+    addEventListener() {},
+  };
+}
+
+test('topic forms merge animal choices and use new/change radios for every category', async () => {
+  for (const category of ['animal', 'achievement', 'mechanism', 'website']) {
+    for (const requestType of ['new', 'change']) {
+      const h = harness({ cookies: remembered() });
+      await h.api.bootstrap();
+      const form = topicForm(category, requestType);
+      h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
+      h.api.openTopic();
+      const markup = h.element('topic-dialog').innerHTML;
+      assert.equal((markup.match(/type="radio" name="category"/g) || []).length, 4);
+      assert.equal((markup.match(/type="radio" name="requestType"/g) || []).length, 2);
+      assert.match(markup, /name="category" value="animal"/);
+      assert.doesNotMatch(markup, /type="radio" name="kind"|<select[^>]*name="requestType"/);
+      assert.equal(form.elements.kind.value, category === 'animal' ? requestType : category);
+      const animalChange = category === 'animal' && requestType === 'change';
+      assert.equal(form.elements.animalId.disabled, !animalChange);
+      assert.equal(form.elements.animalName.disabled, animalChange);
+      assert.equal(form.elements.skillName.disabled, category !== 'animal');
+      if (category === 'achievement') {
+        assert.equal(form.querySelector('#topic-title-label').textContent, '成就名称');
+        assert.match(form.elements.body.placeholder, /解锁条件/);
+      }
+      h.context.FormData = class { constructor(form) { this.form = form; } *entries() { for (const [key, field] of Object.entries(this.form.elements)) if (!field.disabled) yield [key, field.value]; } };
+      await h.api.saveTopic(form);
+      const created = h.requests.find(request => request.path === '/api/discussions' && request.options.method === 'POST');
+      assert.ok(created, `${category}/${requestType} submits successfully`);
+      assert.equal(created.body.kind, category === 'animal' ? requestType : category);
+      assert.equal(created.body.requestType, category === 'animal' ? undefined : requestType);
+      assert.equal(created.body.category, undefined, 'the presentation category is not stored as a topic field');
+      assert.equal(created.body.animalId, animalChange ? 1 : undefined);
+      assert.equal(created.body.skillName, category === 'animal' ? '技能' : undefined);
+      assert.equal(h.element('topic-dialog').open, false);
+    }
+  }
+});
+
+test('editing an animal adjustment or an achievement preserves its category and subtype', async () => {
+  for (const topic of [topicFixture({ kind: 'change', animalId: 1, canEdit: true }), topicFixture({ kind: 'achievement', requestType: 'change', canEdit: true })]) {
+    const h = harness({ cookies: remembered() });
+    await h.api.bootstrap();
+    const form = topicForm(topic.kind === 'change' ? 'animal' : 'achievement', 'change');
+    h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
+    h.api.openTopic(topic);
+    const markup = h.element('topic-dialog').innerHTML;
+    assert.match(markup, /name="requestType" value="change" checked/);
+    assert.match(markup, new RegExp(`name="category" value="${form.elements.category.value}" checked`));
+    h.context.FormData = class { constructor(form) { this.form = form; } *entries() { for (const [key, field] of Object.entries(this.form.elements)) if (!field.disabled) yield [key, field.value]; } };
+    await h.api.saveTopic(form);
+    const edited = h.requests.find(request => request.options.method === 'PATCH');
+    assert.equal(edited.body.kind, topic.kind);
+    assert.equal(edited.body.requestType, topic.requestType);
+    assert.equal(edited.body.revision, topic.revision);
+  }
 });
 
 test('website subtype filter is restored from the URL and sent to the topics API', async () => {
@@ -359,16 +449,23 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
       } else if (url.pathname === '/api/session') {
         if (options.method === 'POST') payload = typeof sessionPost === 'function' ? await sessionPost(request) : sessionPost || { name: account?.name || body.name, role: body.role, token: 'new-session-token' };
         else payload = typeof sessionGet === 'function' ? await sessionGet(request) : sessionGet || { name: cookies.zoo_display_name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token };
+      } else if (url.pathname === '/api/discussions' && options.method === 'POST') {
+        const item = topicFixture({ ...body, id: `created-topic-${records.length}`, author: { name: context.__discussionTest.state.session.name }, canEdit: true, commentCount: 0, comments: [], voteCount: 0 });
+        records.push(item);
+        payload = { discussion: structuredClone(item) };
       } else if (url.pathname === '/api/discussions') {
         const filter = url.searchParams.get('status');
-        const items = records.filter(item => !filter || item.status === filter);
+        const kind = url.searchParams.get('kind'), requestType = url.searchParams.get('requestType');
+        const items = records.filter(item => (!filter || item.status === filter) && (!kind || item.kind === kind) && (!requestType || item.requestType === requestType));
         payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
         const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt|withdraw-adoption)|\/(comments|boosts)\/([^/]+)(?:\/(vote|adopt|withdraw-adoption))?)?$/.exec(url.pathname);
         assert.ok(match, `Unexpected request: ${path}`);
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
-        if (match[2] === 'vote') {
+        if (!match[2] && !match[3] && options.method === 'PATCH') {
+          Object.assign(item, body, { revision: item.revision + 1 });
+        } else if (match[2] === 'vote') {
           const voter = context.__discussionTest.state.session.name;
           if (body.voted && !item.votedByMe) {
             item.boosts = (item.boosts || []).filter(boost => boost.author.name !== voter);
