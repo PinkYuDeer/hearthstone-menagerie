@@ -252,10 +252,10 @@
     const scores = details.map(detail => detail.finalScore).filter(value => typeof value === 'number' && Number.isFinite(value));
     const dimensions = [
       [god ? '共生名次' : '名次积分', score(sum('baseScore'))],
-      [god ? '共生技能' : '技能积分', signedScore(sum('skillScore'))],
-      ['裁判修正', signedScore(sum('adjustment'))],
+      ['技能奖惩', signedScore(sum('skillScore') + sum('adjustment'))],
       ['平均 / 局', scores.length ? score(sum('finalScore') / scores.length) : '—'],
       ['单局最高', scores.length ? score(Math.max(...scores)) : '—'],
+      ['单局最低', scores.length ? score(Math.min(...scores)) : '—'],
     ];
     const metrics = !judge && details.length ? `<dl class="account-match-metrics">${dimensions.map(([label,value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>` : '';
     const roleBadge = `<span class="account-match-role${god ? ' is-god' : ''}">${god ? '<span aria-hidden="true">✦</span> 上帝 · 共生' : role}</span>`;

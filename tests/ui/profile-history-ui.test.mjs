@@ -43,15 +43,16 @@ function harness({matches = [match()],search = '',handler} = {}) {
   return {get,requests,async click(id) { await get(id).listeners.get('click')({}); await settle(); },async change(id,value) { get(id).value = value; await get(id).listeners.get('change')({target:get(id)}); await settle(); }};
 }
 
-test('collapsed history shows score components, average and highest game from confirmed round details', async () => {
-  const h = harness(); await settle();
+test('collapsed history combines skill and extra points and shows the average, highest and lowest confirmed game', async () => {
+  const h = harness({matches:[match(1,{totalScore:8,details:[{...details[0],adjustment:-2,finalScore:9},details[1]]})]}); await settle();
   const html = h.get('account-matches').innerHTML;
   const summary = html.slice(0,html.indexOf('</summary>'));
-  for (const [label,value] of [['名次积分','11'],['技能积分','-2'],['裁判修正','0'],['平均 / 局','4.5'],['单局最高','10']]) {
+  for (const [label,value] of [['名次积分','11'],['技能奖惩','-3'],['平均 / 局','4'],['单局最高','9'],['单局最低','-1']]) {
     assert.ok(summary.includes(`<dt>${label}</dt><dd>${value}</dd>`),label);
   }
   assert.match(summary,/总排名第 3 名/);
-  assert.match(summary,/<strong>9<\/strong><span>累计积分/);
+  assert.match(summary,/<strong>8<\/strong><span>累计积分/);
+  assert.doesNotMatch(summary,/<dt>技能积分<\/dt>|<dt>裁判修正<\/dt>/);
   assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
   assert.match(html,/查看对局/);
 });
@@ -64,7 +65,8 @@ test('God has a distinct row and score attribution while auxiliary judges show n
   assert.match(html,/class="account-match account-match-god"/);
   assert.match(html,/上帝 · 共生/);
   assert.match(html,/<dt>共生名次<\/dt><dd>11<\/dd>/);
-  assert.match(html,/<dt>共生技能<\/dt><dd>-2<\/dd>/);
+  assert.match(html,/<dt>技能奖惩<\/dt><dd>-2<\/dd>/);
+  assert.match(html,/<dt>单局最低<\/dt><dd>-1<\/dd>/);
   assert.match(html,/<strong>9<\/strong><span>共生积分/);
   assert.match(html,/共生者第 1 名/);
   assert.match(html,/借用动物：狮子、兔子/);
