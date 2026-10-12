@@ -90,6 +90,19 @@ test('registration hashes passwords and management secrets and exposes only safe
   assert.equal(JSON.stringify(account.account).includes(account.invite.code), false);
 });
 
+test('accepts pasted invitation messages with a prefix, line breaks and invite links', async () => {
+  const f = fixture();
+  const bootstrap = f.accounts.bootstrapInvite();
+  const copiedBootstrap = `网站开发者专属邀请码：${bootstrap.code}\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=${bootstrap.code}`;
+  const dev = await f.accounts.register({ name: '粘贴开发者#1000', password: PASSWORD, inviteCode: copiedBootstrap });
+  const ordinary = f.accounts.createInvite(dev.account.id);
+  const copiedOrdinary = `普通玩家专属邀请码：${ordinary.code}\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=${ordinary.code}`;
+  const player = await f.accounts.register({ name: '粘贴选手#1001', password: PASSWORD, inviteCode: copiedOrdinary });
+  const management = f.accounts.createInvite(dev.account.id, { tier: 'management' });
+  const upgraded = await f.accounts.redeemInvite(player.account.id, `小酒馆管理专属邀请码：${management.code}\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=${management.code}`);
+  assert.equal(upgraded.inviteTier, 'management');
+});
+
 test('single-use invitation and duplicate name are protected against concurrent registration', async () => {
   const f = fixture();
   const dev = await developer(f);
