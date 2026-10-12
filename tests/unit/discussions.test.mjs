@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { DiscussionStore } from '../../lib/discussions.mjs';
+import { NotificationStore } from '../../lib/notifications.mjs';
 import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 
 const alice = { token: 'token-alice', name: '爱丽丝', role: 'player' };
@@ -13,6 +14,26 @@ function store() { return new DiscussionStore(new DatabaseSync(':memory:')); }
 function topicPayload(overrides = {}) { return { kind: 'new', title: '建议长颈鹿', animalName: '长颈鹿', body: '希望加入长颈鹿。', ...overrides }; }
 function status(error, expected) { assert.equal(error?.status, expected, error?.message); return true; }
 function throws(fn, expected) { assert.throws(fn, (error) => status(error, expected)); }
+
+function notificationProbe(db, registered = null) {
+  db.exec(`CREATE TABLE adoption_notifications (
+    recipient_name TEXT, event_key TEXT, kind TEXT, title TEXT, url TEXT,
+    UNIQUE (recipient_name, event_key)
+  )`);
+  const probe = {
+    registered, failAfter: 0, written: 0,
+    create(event) {
+      if (this.registered && !this.registered.has(event.recipientName)) return;
+      if (event.dedupePrefix && db.prepare(`SELECT 1 FROM adoption_notifications
+        WHERE recipient_name = ? AND substr(event_key, 1, length(?)) = ?`).get(event.recipientName, event.dedupePrefix, event.dedupePrefix)) return;
+      const result = db.prepare(`INSERT INTO adoption_notifications (recipient_name, event_key, kind, title, url)
+        VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`).run(event.recipientName, event.eventKey, event.kind, event.title, event.url);
+      if (result.changes && this.failAfter && ++this.written === this.failAfter) throw new Error('历史通知写入失败');
+    },
+    list() { return db.prepare('SELECT * FROM adoption_notifications ORDER BY rowid').all(); },
+  };
+  return probe;
+}
 
 test('new comments notify the topic owner and replies notify both authors without self-notifications or duplicates', () => {
   const events = [];
@@ -63,6 +84,7 @@ test('topic adoption status changes and comment adoption notify authors once per
   const acceptedComment = s.adoptComment(topic.id, comment.id, alice, { revision: comment.revision }).comments[0];
   s.adoptComment(topic.id, comment.id, alice, { revision: acceptedComment.revision });
   assert.equal(events.length, 1);
+  assert.equal(events[0].kind, 'system');
   assert.equal(events[0].recipientName, bob.name);
   assert.equal(events[0].url, `/discussions?topic=${topic.id}#comment-${comment.id}`);
   const accepted = s.adopt(topic.id, developer, { revision: 1 });
@@ -70,9 +92,207 @@ test('topic adoption status changes and comment adoption notify authors once per
   const pending = s.withdrawAdoption(topic.id, developer, { revision: accepted.revision });
   s.withdrawAdoption(topic.id, developer, { revision: pending.revision });
   s.adopt(topic.id, developer, { revision: pending.revision });
-  assert.deepEqual(events.slice(1).map(event => event.kind), ['discussion_adopted', 'discussion_adoption_withdrawn', 'discussion_adopted']);
-  assert.ok(events.slice(1).every(event => event.recipientName === alice.name));
-  assert.equal(new Set(events.map(event => event.eventKey)).size, 4);
+  assert.deepEqual(events.slice(1).map(event => [event.kind, event.recipientName]), [
+    ['system', alice.name], ['system', bob.name],
+    ['discussion_adoption_withdrawn', alice.name],
+    ['system', alice.name], ['system', bob.name],
+  ]);
+  assert.equal(new Set(events.map(event => event.eventKey)).size, 6);
+});
+
+test('topic adoption notifies each normalized participant at their first comment or reply and avoids duplicating the author', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const author = { ...alice, name: 'Café#1234' };
+  const participant = { ...bob, name: 'Léon#4321' };
+  const topic = s.create(author, topicPayload());
+  s.addComment(topic.id, { ...author, name: 'Cafe\u0301#1234' }, { body: '作者自己的补充' });
+  const first = s.addComment(topic.id, participant, { body: '参与者第一次留言' }).comments.find(item => item.body === '参与者第一次留言');
+  s.addComment(topic.id, { ...participant, name: 'Le\u0301on#4321' }, { body: '同一个参与者的另一条留言' });
+  const reply = s.addComment(topic.id, mallory, { body: '只参与回复的人', parentId: first.id }).comments.find(item => item.body === '只参与回复的人');
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `participant-vote-${i}`, name: `未留言的支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  events.length = 0;
+  const accepted = s.adopt(topic.id, developer, { revision: 1 });
+  s.adopt(topic.id, developer, { revision: accepted.revision });
+  assert.deepEqual(events.map(event => [event.kind, event.recipientName, event.url]), [
+    ['system', author.name, `/discussions?topic=${topic.id}`],
+    ['system', participant.name, `/discussions?topic=${topic.id}#comment-${first.id}`],
+    ['system', mallory.name, `/discussions?topic=${topic.id}#comment-${reply.id}`],
+  ]);
+  assert.equal(events[0].title, '议题已被采纳');
+  assert.ok(events.slice(1).every(event => event.title === '你参与留言的议题已被采纳'));
+});
+
+test('self-adopted topics and comments still notify their author and an adopting participant receives a milestone', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const topic = s.create(developer, topicPayload());
+  const ownComment = s.addComment(topic.id, developer, { body: '自己的可采纳方案' }).comments[0];
+  const acceptedComment = s.adoptComment(topic.id, ownComment.id, developer, { revision: 1 }).comments[0];
+  s.adoptComment(topic.id, ownComment.id, developer, { revision: acceptedComment.revision });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].recipientName, developer.name);
+  assert.equal(events[0].kind, 'system');
+  assert.equal(events[0].title, '留言已被采纳');
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `self-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  s.adopt(topic.id, developer, { revision: 1 });
+  assert.equal(events.length, 2, '作者自己的留言不会额外产生参与者通知');
+  assert.equal(events[1].recipientName, developer.name);
+  assert.equal(events[1].title, '议题已被采纳');
+  const other = s.create(alice, topicPayload({ title: '另一个议题' }));
+  const participantComment = s.addComment(other.id, developer, { body: '开发者也参与留言' }).comments[0];
+  for (let i = 0; i < 5; i++) s.setVote(other.id, { token: `adopter-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  events.length = 0;
+  s.adopt(other.id, developer, { revision: 1 });
+  assert.deepEqual(events.map(event => event.recipientName), [alice.name, developer.name]);
+  assert.equal(events[1].url, `/discussions?topic=${other.id}#comment-${participantComment.id}`);
+});
+
+test('failed adoption notification writes roll back status, reward snapshot and already-written notifications', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE adoption_notify_probe (event_key TEXT)');
+  let failing = false;
+  let count = 0;
+  const s = new DiscussionStore(db, { onNotify: event => {
+    if (!failing) return;
+    db.prepare('INSERT INTO adoption_notify_probe (event_key) VALUES (?)').run(event.eventKey);
+    if (++count === 2) throw new Error('采纳通知写入失败');
+  } });
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '会收到参与通知' }).comments[0];
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `rollback-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  const before = s.get(topic.id);
+  failing = true;
+  assert.throws(() => s.adopt(topic.id, developer, { revision: 1 }), /采纳通知写入失败/);
+  assert.deepEqual(s.get(topic.id), before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM adoption_notify_probe').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 0);
+  count = 1;
+  assert.throws(() => s.adoptComment(topic.id, comment.id, alice, { revision: 1 }), /采纳通知写入失败/);
+  assert.deepEqual(s.get(topic.id), before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM adoption_notify_probe').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 0);
+});
+
+test('historical adoption notifications cover accepted and applied topics and accepted comments on withdrawn topics once', () => {
+  const db = new DatabaseSync(':memory:');
+  const probe = notificationProbe(db);
+  const s = new DiscussionStore(db, { onNotify: event => probe.create(event) });
+  const accepted = s.create(alice, topicPayload());
+  s.addComment(accepted.id, alice, { body: '作者补充，不重复通知' });
+  const first = s.addComment(accepted.id, bob, { body: '第一条参与留言' }).comments.find(item => item.body === '第一条参与留言');
+  s.addComment(accepted.id, bob, { body: '第二条参与留言' });
+  const reply = s.addComment(accepted.id, mallory, { body: '只留下回复', parentId: first.id }).comments.find(item => item.body === '只留下回复');
+  const applied = s.create(bob, topicPayload({ title: '已应用议题' }));
+  s.addComment(applied.id, mallory, { body: '参与已应用议题' });
+  const withdrawn = s.create(mallory, topicPayload({ title: '已撤回采纳的议题' }));
+  const adoptedComment = s.addComment(withdrawn.id, alice, { body: '此前已采纳留言' }).comments[0];
+  const pending = s.create(developer, topicPayload({ title: '未采纳议题' }));
+  s.addComment(pending.id, alice, { body: '未采纳议题的留言' });
+  db.prepare("UPDATE discussion_topics SET status = 'accepted', accepted_at = ?, revision = 2 WHERE id = ?").run('2026-10-10T00:00:00.000Z', accepted.id);
+  db.prepare("UPDATE discussion_topics SET status = 'applied', accepted_at = ?, applied_at = ?, revision = 9 WHERE id = ?").run('2026-10-10T00:00:00.000Z', '2026-10-11T00:00:00.000Z', applied.id);
+  db.prepare('UPDATE discussion_topics SET accepted_at = ? WHERE id = ?').run('2026-10-10T00:00:00.000Z', withdrawn.id);
+  for (const id of [first.id, adoptedComment.id]) db.prepare('UPDATE discussion_comments SET accepted_at = ?, revision = 2 WHERE id = ?').run('2026-10-10T00:00:00.000Z', id);
+  db.exec('DELETE FROM adoption_notifications');
+  assert.equal(s.reconcileAdoptionNotifications(), 7);
+  const events = probe.list();
+  assert.equal(events.length, 7);
+  assert.ok(events.every(event => event.kind === 'system'));
+  assert.equal(events.filter(event => event.url === `/discussions?topic=${accepted.id}` && event.recipient_name === alice.name).length, 1);
+  assert.equal(events.filter(event => event.url === `/discussions?topic=${accepted.id}#comment-${first.id}` && event.recipient_name === bob.name).length, 2, '采纳留言与参与议题采纳分别通知');
+  assert.equal(events.filter(event => event.url === `/discussions?topic=${accepted.id}#comment-${reply.id}` && event.recipient_name === mallory.name).length, 1);
+  assert.equal(events.filter(event => event.url === `/discussions?topic=${applied.id}` && event.recipient_name === bob.name).length, 1);
+  assert.equal(events.filter(event => event.url === `/discussions?topic=${withdrawn.id}#comment-${adoptedComment.id}` && event.recipient_name === alice.name).length, 1);
+  assert.ok(events.every(event => event.url !== `/discussions?topic=${withdrawn.id}` && !event.url.includes(pending.id)));
+  s.reconcileAdoptionNotifications();
+  assert.equal(probe.list().length, 7);
+  db.prepare("UPDATE discussion_topics SET status = 'applied', revision = revision + 3 WHERE id = ?").run(accepted.id);
+  s.reconcileAdoptionNotifications();
+  assert.equal(probe.list().length, 7, '应用导致版本变更不重复补发采纳通知');
+});
+
+test('reconciliation keeps live adoption notifications and filters later-bound recipients by NFC name', () => {
+  const db = new DatabaseSync(':memory:');
+  const laterName = 'Café#1234';
+  const later = { ...mallory, name: 'Cafe\u0301#1234' };
+  const registered = new Set([alice.name, bob.name]);
+  const probe = notificationProbe(db, registered);
+  const s = new DiscussionStore(db, { onNotify: event => probe.create(event) });
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '已经注册的参与人' }).comments[0];
+  const reply = s.addComment(topic.id, later, { body: '以后绑定的回复人', parentId: comment.id }).comments.find(item => item.body === '以后绑定的回复人');
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `reconcile-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  s.adoptComment(topic.id, reply.id, alice, { revision: 1 });
+  s.adopt(topic.id, developer, { revision: 1 });
+  const before = probe.list();
+  s.reconcileAdoptionNotifications();
+  assert.deepEqual(probe.list(), before, '已发送实时采纳通知不重复补发');
+  registered.add(laterName);
+  assert.equal(s.reconcileAdoptionNotifications(later.name), 2);
+  const added = probe.list().slice(before.length);
+  assert.equal(added.length, 2);
+  assert.ok(added.every(event => event.recipient_name === laterName && event.url === `/discussions?topic=${topic.id}#comment-${reply.id}`));
+  assert.deepEqual(added.map(event => event.title).sort(), ['你参与留言的议题已被采纳', '留言已被采纳'].sort());
+  s.reconcileAdoptionNotifications(laterName);
+  s.reconcileAdoptionNotifications();
+  assert.equal(probe.list().length, before.length + 2);
+  assert.equal(s.reconcileAdoptionNotifications('没有参与#1234'), 0);
+});
+
+test('a failed historical notification rolls back every earlier backfill write and can be retried', () => {
+  const db = new DatabaseSync(':memory:');
+  const probe = notificationProbe(db);
+  const s = new DiscussionStore(db, { onNotify: event => probe.create(event) });
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '参与回复' }).comments[0];
+  db.prepare("UPDATE discussion_topics SET status = 'accepted', revision = 2 WHERE id = ?").run(topic.id);
+  db.prepare('UPDATE discussion_comments SET accepted_at = ?, revision = 2 WHERE id = ?').run('2026-10-10T00:00:00.000Z', comment.id);
+  db.exec('DELETE FROM adoption_notifications');
+  const before = s.get(topic.id);
+  probe.failAfter = 2;
+  assert.throws(() => s.reconcileAdoptionNotifications(), /历史通知写入失败/);
+  assert.equal(probe.list().length, 0);
+  assert.deepEqual(s.get(topic.id), before);
+  probe.failAfter = 0;
+  s.reconcileAdoptionNotifications();
+  assert.equal(probe.list().length, 3);
+});
+
+test('real notification storage preserves live milestone identities and lets newly invited participants collect historical adoption notices', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`PRAGMA foreign_keys = ON;
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT UNIQUE, redeemed_invite_id TEXT)`);
+  const author = { ...alice, name: '爱丽丝#1001' };
+  const participant = { ...bob, name: '鲍勃#1002' };
+  const later = { ...mallory, name: 'Cafe\u0301#1003' };
+  const insert = db.prepare('INSERT INTO accounts VALUES (?, ?, ?)');
+  insert.run('author', author.name, 'invite-author');
+  insert.run('participant', participant.name, 'invite-participant');
+  insert.run('later', 'Café#1003', null);
+  const notifications = new NotificationStore(db);
+  const s = new DiscussionStore(db, { onNotify: event => notifications.create(event) });
+  const topic = s.create(author, topicPayload());
+  const parent = s.addComment(topic.id, participant, { body: '已登录的参与者' }).comments[0];
+  const reply = s.addComment(topic.id, later, { body: '未绑定邀请码的参与者', parentId: parent.id }).comments.find(item => item.body === '未绑定邀请码的参与者');
+  db.exec('DELETE FROM account_notifications');
+  s.adoptComment(topic.id, reply.id, author, { revision: 1 });
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `storage-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  s.adopt(topic.id, developer, { revision: 1 });
+  const before = db.prepare('SELECT * FROM account_notifications ORDER BY id').all();
+  assert.equal(before.length, 2);
+  notifications.markRead('author', { all: true });
+  db.prepare("UPDATE discussion_topics SET status = 'applied', revision = revision + 3 WHERE id = ?").run(topic.id);
+  s.reconcileAdoptionNotifications();
+  assert.deepEqual(db.prepare('SELECT id FROM account_notifications ORDER BY id').all().map(row => row.id), before.map(row => row.id));
+  assert.equal(notifications.summary('author').unreadCount, 0, '已经读过的实时通知不变为新未读通知');
+  db.prepare('UPDATE accounts SET redeemed_invite_id = ? WHERE id = ?').run('invite-later', 'later');
+  s.reconcileAdoptionNotifications(later.name);
+  const added = notifications.list('later').items;
+  assert.equal(added.length, 2);
+  assert.ok(added.every(event => event.kind === 'system' && event.url === `/discussions?topic=${topic.id}#comment-${reply.id}`));
+  s.reconcileAdoptionNotifications();
+  assert.equal(notifications.list('later').items.length, 2);
+  db.close();
 });
 
 test('failed notification persistence rolls back the comment, parent update and partial notification writes', () => {
@@ -281,7 +501,9 @@ test('only topic owners can adopt comments including replies, recording the comm
   assert.deepEqual(batches[0], [{ kind: 'comment_author', sourceId: reply.id, topicId: topic.id, title: topic.title, name: mallory.name }]);
   s.adoptComment(topic.id, reply.id, owner, { revision: accepted.revision });
   assert.equal(batches.length, 1);
-  throws(() => s.setCommentVote(topic.id, reply.id, bob, 'up'), 409);
+  const votedAfterAdoption = s.setCommentVote(topic.id, reply.id, bob, 'up').comments.find(item => item.id === reply.id);
+  assert.equal(votedAfterAdoption.upVoteCount, 2);
+  assert.equal(votedAfterAdoption.downVoteCount, 0);
   throws(() => s.updateComment(topic.id, reply.id, mallory, { body: '修改', revision: accepted.revision }), 409);
   throws(() => s.deleteComment(topic.id, reply.id, mallory, { revision: accepted.revision }), 409);
   throws(() => s.deleteComment(topic.id, parent.id, bob, { revision: parent.revision }), 409);
@@ -316,6 +538,123 @@ test('pending comments cannot be adopted once their topic is accepted', () => {
   s.db.prepare("UPDATE discussion_topics SET status = 'accepted' WHERE id = ?").run(topic.id);
   assert.equal(s.get(topic.id, alice).comments[0].canAdopt, false);
   throws(() => s.adoptComment(topic.id, comment.id, alice, { revision: comment.revision }), 409);
+});
+
+test('only topic owners withdraw comment adoption, checking revisions and keeping rewards on subsequent adoption', () => {
+  const events = [];
+  const rewards = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event), onAdopt: batch => rewards.push(batch) });
+  const topic = s.create(alice, topicPayload());
+  const parent = s.addComment(topic.id, bob, { body: '原留言' }).comments[0];
+  const reply = s.addComment(topic.id, mallory, { body: '采纳这条回复', parentId: parent.id }).comments.find(item => item.parentId);
+  const accepted = s.adoptComment(topic.id, reply.id, alice, { revision: 1 }).comments.find(item => item.id === reply.id);
+  assert.equal(accepted.canWithdrawAdoption, true);
+  for (const other of [bob, mallory, developer, { ...alice, token: 'forged' }]) {
+    assert.equal(s.get(topic.id, other).comments.find(item => item.id === reply.id).canWithdrawAdoption, false);
+    throws(() => s.withdrawCommentAdoption(topic.id, reply.id, other, { revision: 2 }), 403);
+  }
+  throws(() => s.withdrawCommentAdoption(topic.id, reply.id, null, { revision: 2 }), 403);
+  for (const options of [{}, { revision: 0 }, { revision: 1.5 }, { revision: '2' }, []]) throws(() => s.withdrawCommentAdoption(topic.id, reply.id, alice, options), 400);
+  throws(() => s.withdrawCommentAdoption(topic.id, reply.id, alice, { revision: 1 }), 409);
+  throws(() => s.withdrawCommentAdoption('missing', reply.id, alice, { revision: 2 }), 404);
+  throws(() => s.withdrawCommentAdoption(topic.id, 'missing', alice, { revision: 2 }), 404);
+  const unrelated = s.create(alice, topicPayload({ title: '另一个议题' }));
+  throws(() => s.withdrawCommentAdoption(unrelated.id, reply.id, alice, { revision: 2 }), 404);
+  events.length = 0;
+  const owner = { ...alice, token: 'new-session', allowNameOwnership: true };
+  const withdrawn = s.withdrawCommentAdoption(topic.id, reply.id, owner, { revision: 2 }).comments.find(item => item.id === reply.id);
+  assert.equal(withdrawn.acceptedAt, null);
+  assert.equal(withdrawn.revision, 3);
+  assert.equal(withdrawn.canWithdrawAdoption, false);
+  assert.equal(withdrawn.canAdopt, true);
+  assert.equal(s.get(topic.id, mallory).comments.find(item => item.id === reply.id).canEdit, true);
+  assert.ok(withdrawn.updatedAt > accepted.updatedAt);
+  assert.deepEqual(events.map(event => [event.kind, event.recipientName, event.title, event.url, event.eventKey]), [
+    ['system', mallory.name, '留言采纳已撤回', `/discussions?topic=${topic.id}#comment-${reply.id}`, `comment:${reply.id}:withdrawn:3:${mallory.name}`],
+  ]);
+  s.withdrawCommentAdoption(topic.id, reply.id, owner, { revision: 2 });
+  assert.equal(events.length, 1, '重复撤回请求幂等，不重复通知');
+  assert.equal(rewards.length, 1);
+  const readopted = s.adoptComment(topic.id, reply.id, owner, { revision: 3 }).comments.find(item => item.id === reply.id);
+  assert.ok(readopted.acceptedAt);
+  assert.equal(readopted.revision, 4);
+  assert.equal(events[1].eventKey, `comment:${reply.id}:adopted:4:${mallory.name}`);
+  assert.equal(rewards.length, 1, '重新采纳不会重复发放奖励');
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 1);
+});
+
+test('comment adoption can be withdrawn on frozen topics and its author may still support or oppose the accepted comment', () => {
+  for (const status of ['pending', 'accepted', 'applied']) {
+    const events = [];
+    const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+    const topic = s.create(alice, topicPayload());
+    const comment = s.addComment(topic.id, alice, { body: '自己的方案' }).comments[0];
+    s.adoptComment(topic.id, comment.id, alice, { revision: 1 });
+    s.db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(status, topic.id);
+    assert.equal(s.get(topic.id, alice).comments[0].canWithdrawAdoption, true);
+    assert.equal(s.setCommentVote(topic.id, comment.id, alice, 'up').comments[0].upVoteCount, 1);
+    assert.equal(s.setCommentVote(topic.id, comment.id, alice, 'down').comments[0].downVoteCount, 1);
+    assert.equal(s.setCommentVote(topic.id, comment.id, alice, null).comments[0].voteScore, 0);
+    events.length = 0;
+    const withdrawn = s.withdrawCommentAdoption(topic.id, comment.id, alice, { revision: 2 });
+    assert.equal(withdrawn.status, status);
+    assert.equal(withdrawn.comments[0].acceptedAt, null);
+    assert.equal(withdrawn.comments[0].canAdopt, status === 'pending');
+    assert.equal(withdrawn.comments[0].canWithdrawAdoption, false);
+    assert.equal(events.length, 1, '撤回本人留言的采纳也收到系统通知');
+    assert.equal(events[0].recipientName, alice.name);
+    assert.equal(events[0].kind, 'system');
+    assert.equal(events[0].title, '留言采纳已撤回');
+    if (status !== 'pending') throws(() => s.adoptComment(topic.id, comment.id, alice, { revision: 3 }), 409);
+  }
+});
+
+test('failed withdrawal notification atomically restores comment adoption and the topic update', () => {
+  const db = new DatabaseSync(':memory:');
+  const probe = notificationProbe(db);
+  const s = new DiscussionStore(db, { onNotify: event => probe.create(event) });
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '仍被采纳的方案' }).comments[0];
+  s.adoptComment(topic.id, comment.id, alice, { revision: 1 });
+  const before = s.get(topic.id);
+  const beforeNotifications = probe.list();
+  probe.failAfter = 1;
+  assert.throws(() => s.withdrawCommentAdoption(topic.id, comment.id, alice, { revision: 2 }), /历史通知写入失败/);
+  assert.deepEqual(s.get(topic.id), before);
+  assert.deepEqual(probe.list(), beforeNotifications);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 1);
+  probe.failAfter = 0;
+  assert.equal(s.withdrawCommentAdoption(topic.id, comment.id, alice, { revision: 2 }).comments[0].acceptedAt, null);
+});
+
+test('withdrawn comments are excluded from historical adoption backfill and later live adoption still sends a new milestone', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE accounts (id TEXT PRIMARY KEY, name TEXT UNIQUE, redeemed_invite_id TEXT)`);
+  const author = { ...alice, name: '爱丽丝#1001' };
+  const commenter = { ...bob, name: '鲍勃#1002' };
+  db.prepare('INSERT INTO accounts VALUES (?, ?, ?)').run('author', author.name, 'invite-author');
+  db.prepare('INSERT INTO accounts VALUES (?, ?, ?)').run('commenter', commenter.name, 'invite-commenter');
+  const notifications = new NotificationStore(db);
+  const rewards = [];
+  const s = new DiscussionStore(db, { onNotify: event => notifications.create(event), onAdopt: events => rewards.push(events) });
+  const topic = s.create(author, topicPayload());
+  const comment = s.addComment(topic.id, commenter, { body: '反复完善的建议' }).comments[0];
+  s.adoptComment(topic.id, comment.id, author, { revision: 1 });
+  s.withdrawCommentAdoption(topic.id, comment.id, author, { revision: 2 });
+  assert.equal(notifications.list('commenter').items.length, 2);
+  db.prepare('DELETE FROM account_notifications WHERE account_id = ?').run('commenter');
+  s.reconcileAdoptionNotifications();
+  assert.equal(notifications.list('commenter').items.length, 0, '当前已撤回的评论不补发采纳');
+  s.adoptComment(topic.id, comment.id, author, { revision: 3 });
+  assert.equal(notifications.list('commenter').items.length, 1);
+  s.withdrawCommentAdoption(topic.id, comment.id, author, { revision: 4 });
+  s.adoptComment(topic.id, comment.id, author, { revision: 5 });
+  const milestones = notifications.list('commenter').items;
+  assert.equal(milestones.length, 3);
+  assert.equal(milestones.filter(event => event.title === '留言已被采纳').length, 2, '已有前缀不阻挡后来真实采纳');
+  s.reconcileAdoptionNotifications();
+  assert.equal(notifications.list('commenter').items.length, 3);
+  assert.equal(rewards.length, 1);
 });
 
 test('creates a new-animal discussion and never exposes its token', () => {
@@ -425,7 +764,7 @@ test('withdraws adoption without losing votes or comments and protects applied t
   throws(() => s.withdrawAdoption(topic.id, developer, {}), 400);
 });
 
-test('accepted and applied topics freeze community interactions', () => {
+test('accepted and applied topics freeze topic interactions while comment voting stays open', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
   const reason = '这个提议会让比赛更有趣也更加公平';
@@ -434,12 +773,16 @@ test('accepted and applied topics freeze community interactions', () => {
   const accepted = s.adopt(topic.id, developer, { revision: topic.revision });
   throws(() => s.setVote(topic.id, mallory, true, reason), 409);
   throws(() => s.addComment(topic.id, mallory, { body: '采纳后留言。' }), 409);
-  throws(() => s.toggleCommentVote(topic.id, comment.id, mallory, 'up'), 409);
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, mallory, 'up').votedDirection, 'up');
   throws(() => s.updateComment(topic.id, comment.id, bob, { body: '修改', revision: comment.revision }), 409);
   throws(() => s.deleteComment(topic.id, comment.id, bob, { revision: comment.revision }), 409);
   s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
   throws(() => s.setVote(topic.id, mallory, true, reason), 409);
   throws(() => s.addComment(topic.id, mallory, { body: '应用后留言。' }), 409);
+  const down = s.setCommentVote(topic.id, comment.id, mallory, 'down');
+  assert.equal(down.votedDirection, 'down');
+  assert.equal(down.comments[0].downVoteCount, 1);
+  assert.equal(s.toggleCommentVote(topic.id, comment.id, mallory, 'down').votedDirection, null);
 });
 
 test('creates a change discussion with an authoritative animal id', () => {

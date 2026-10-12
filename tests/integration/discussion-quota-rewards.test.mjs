@@ -125,7 +125,7 @@ test('topic support and own adopted comments combine every three times, with aut
   assert.equal(h.profile(collaborator).inviteLimit, 1, 'two adopted own comments plus one adopted support produce one invitation');
   await h.api(replyAdopt, { user: owner, body: { revision: reply.revision + 1 } });
   assert.equal(h.profile(collaborator).inviteLimit, 1, 'repeat adoption cannot count twice');
-  await h.api(`${topicPath}/comments/${parent.id}/vote`, { user: third, body: { direction: 'down' }, expected: 409 });
+  await h.api(`${topicPath}/comments/${parent.id}/vote`, { user: third, body: { direction: 'down' } });
   await h.api(`${topicPath}/comments/${parent.id}`, { user: collaborator, method: 'DELETE', body: { revision: parentAccepted.revision }, expected: 409 });
   await h.api(`${topicPath}/vote`, { user: owner, body: { voted: true, reason: REASON } });
   await h.api(`${topicPath}/adopt`, { user: h.dev, body: { revision: pending.revision } });

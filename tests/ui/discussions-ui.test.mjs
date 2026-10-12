@@ -309,7 +309,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const items = records.filter(item => !filter || item.status === filter);
         payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
-        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt)|\/comments\/([^/]+)\/(vote|adopt))?$/.exec(url.pathname);
+        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt|withdraw-adoption)|\/comments\/([^/]+)\/(vote|adopt|withdraw-adoption))?$/.exec(url.pathname);
         assert.ok(match, `Unexpected request: ${path}`);
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
@@ -321,6 +321,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
           item.voteCount += Number(body.voted) - Number(item.votedByMe);
           item.votedByMe = body.voted;
         } else if (match[2] === 'adopt') { item.status = 'accepted'; item.revision += 1; }
+        else if (match[2] === 'withdraw-adoption') { item.status = 'pending'; item.revision += 1; }
         else if (match[3]) {
           const comment = item.comments.find(record => record.id === match[3]);
           assert.ok(comment, `Unknown comment: ${match[3]}`);
@@ -329,6 +330,13 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
             comment.revision += 1;
             comment.canAdopt = false;
             comment.canEdit = false;
+            comment.canWithdrawAdoption = true;
+          } else if (match[4] === 'withdraw-adoption') {
+            comment.acceptedAt = null;
+            comment.revision += 1;
+            comment.canWithdrawAdoption = false;
+            comment.canAdopt = item.status === 'pending';
+            comment.canEdit = item.status === 'pending';
           } else {
             comment.supportCount += Number(body.direction === 'up') - Number(comment.votedDirection === 'up');
             comment.opposeCount += Number(body.direction === 'down') - Number(comment.votedDirection === 'down');
@@ -441,9 +449,10 @@ test('comment adoption is exposed by server permission for roots and replies and
   topic.comments.push({ ...topic.comments[0], id: 'reply', parentId: 'comment-one', acceptedAt: '2026-10-12T12:00:00.000Z', canEdit: true, canAdopt: true });
   let markup = h.api.renderTopicDetail(topic);
   assert.match(markup, /data-adopt-comment="comment-one"/);
-  assert.doesNotMatch(markup, /data-adopt-comment="reply"|data-edit-comment="reply"|data-delete-comment="reply"|data-comment-vote="[^"]+" data-comment-id="reply"/);
+  assert.doesNotMatch(markup, /data-adopt-comment="reply"|data-edit-comment="reply"|data-delete-comment="reply"/);
   assert.match(markup, /✓ 已采纳/);
-  assert.match(markup, /comment-votes-static[^>]*aria-label="支持 2，反对 1"/);
+  assert.match(markup, /data-comment-vote="up" data-comment-id="reply"[^>]*aria-label="支持这条留言（2）"/);
+  assert.match(markup, /data-comment-vote="down" data-comment-id="reply"[^>]*aria-label="反对这条留言（1）"/);
   assert.match(markup, /data-reply-comment="reply"/);
   topic.comments[0].canAdopt = false;
   markup = h.api.renderTopicDetail(topic);
@@ -453,7 +462,7 @@ test('comment adoption is exposed by server permission for roots and replies and
   assert.doesNotMatch(h.api.renderTopicDetail(topic), /data-adopt-comment/);
 });
 
-test('adopting a comment sends its revision, updates its badge and refuses repeat adoption or voting', async () => {
+test('adopting a comment sends its revision, updates its badge, refuses repeat adoption and allows voting', async () => {
   const topic = topicFixture();
   topic.comments[0].canAdopt = true;
   const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
@@ -467,7 +476,8 @@ test('adopting a comment sends its revision, updates its badge and refuses repea
   await h.api.adoptComment('comment-one');
   await h.api.toggleCommentVote('comment-one', 'up');
   assert.equal(h.requests.filter(request => request.path.endsWith('/comments/comment-one/adopt')).length, 1);
-  assert.equal(voteRequests(h).length, 0);
+  assert.equal(voteRequests(h).length, 1);
+  assert.equal(h.api.state.selected.comments[0].supportCount, 3);
 });
 
 test('failed comment adoption preserves eligibility for retry and never freezes the displayed comment', async () => {
@@ -482,6 +492,100 @@ test('failed comment adoption preserves eligibility for retry and never freezes 
   failed = false;
   await h.api.adoptComment('comment-one');
   assert.ok(h.api.state.selected.comments[0].acceptedAt);
+});
+
+test('comment withdrawal requires the exact server permission rather than comment ownership or tournament role', async () => {
+  for (const permission of [undefined, false, 'true']) {
+    const topic = topicFixture();
+    Object.assign(topic.comments[0], { acceptedAt: '2026-10-12T12:00:00.000Z', canWithdrawAdoption: permission, canEdit: true });
+    const h = harness({ cookies: remembered({ zoo_display_role: 'judge' }), search: '?topic=topic-one', topics: [topic] });
+    await h.api.bootstrap();
+    assert.doesNotMatch(h.api.renderTopicDetail(h.api.state.selected), /data-withdraw-comment-adoption/);
+    await h.api.adoptComment('comment-one', true);
+    assert.equal(h.requests.filter(request => request.path.endsWith('/comments/comment-one/withdraw-adoption')).length, 0);
+  }
+});
+
+test('withdrawing accepted roots and replies sends the latest revision even when their topic is frozen', async () => {
+  for (const status of ['pending', 'accepted', 'applied']) {
+    const topic = topicFixture({ status });
+    topic.comments.push({ ...topic.comments[0], id: 'reply', parentId: 'comment-one' });
+    for (const comment of topic.comments) Object.assign(comment, { acceptedAt: '2026-10-12T12:00:00.000Z', revision: 4, canWithdrawAdoption: true, canEdit: false, canAdopt: false });
+    const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
+    await h.api.bootstrap();
+    let markup = h.api.renderTopicDetail(h.api.state.selected);
+    assert.match(markup, /data-withdraw-comment-adoption="comment-one"/);
+    assert.match(markup, /data-withdraw-comment-adoption="reply"/);
+    for (const id of ['comment-one', 'reply']) {
+      await h.api.adoptComment(id, true);
+      const request = h.requests.find(request => request.path.endsWith(`/comments/${id}/withdraw-adoption`));
+      assert.deepEqual(request.body, { revision: 4 });
+      const comment = h.api.state.selected.comments.find(item => item.id === id);
+      assert.equal(comment.acceptedAt, null);
+      assert.equal(comment.revision, 5);
+      assert.equal(comment.canWithdrawAdoption, false);
+      await h.api.adoptComment(id, true);
+      assert.equal(h.requests.filter(request => request.path.endsWith(`/comments/${id}/withdraw-adoption`)).length, 1);
+    }
+    markup = h.element('discussion-content').innerHTML;
+    assert.doesNotMatch(markup, /✓ 已采纳|data-withdraw-comment-adoption/);
+    if (status === 'pending') {
+      assert.match(markup, /data-edit-comment="comment-one"/);
+      assert.match(markup, /data-adopt-comment="comment-one"/);
+    } else {
+      assert.doesNotMatch(markup, /data-edit-comment|data-adopt-comment|data-reply-comment|data-comment-form/);
+    }
+    assert.match(markup, /data-comment-vote="up" data-comment-id="reply"/);
+    assert.match(h.element('discussion-status').textContent, /已撤回留言采纳/);
+  }
+});
+
+test('comment withdrawal keeps accepted state after failure, suppresses duplicate requests and permits retry', async () => {
+  let resolve;
+  const waiting = new Promise(done => { resolve = done; });
+  const topic = topicFixture();
+  Object.assign(topic.comments[0], { acceptedAt: '2026-10-12T12:00:00.000Z', canWithdrawAdoption: true });
+  let attempt = 0;
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic], beforeResponse: request => {
+    if (request.path.endsWith('/comments/comment-one/withdraw-adoption') && ++attempt === 1) return waiting;
+  } });
+  await h.api.bootstrap();
+  const first = h.api.adoptComment('comment-one', true);
+  const second = h.api.adoptComment('comment-one', true);
+  try {
+    await new Promise(done => setImmediate(done));
+    assert.equal(attempt, 1);
+    assert.ok(h.api.state.selected.comments[0].acceptedAt);
+  } finally { resolve({ error: '留言已变更，请刷新', status: 409 }); }
+  await Promise.all([first, second]);
+  assert.ok(h.api.state.selected.comments[0].acceptedAt);
+  assert.equal(h.api.state.selected.comments[0].canWithdrawAdoption, true);
+  assert.match(h.element('discussion-content').innerHTML, /✓ 已采纳/);
+  assert.match(h.element('discussion-status').textContent, /留言已变更，请刷新/);
+  await h.api.adoptComment('comment-one', true);
+  assert.equal(attempt, 2);
+  assert.equal(h.api.state.selected.comments[0].acceptedAt, null);
+});
+
+test('accepted comments in accepted and applied topics continue to support, oppose and cancel votes', async () => {
+  for (const status of ['accepted', 'applied']) {
+    const topic = topicFixture({ status });
+    topic.comments[0].acceptedAt = '2026-10-12T12:00:00.000Z';
+    const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
+    await h.api.bootstrap();
+    await h.api.toggleCommentVote('comment-one', 'up');
+    assert.equal(h.api.state.selected.comments[0].supportCount, 3);
+    assert.equal(h.api.state.selected.comments[0].votedDirection, 'up');
+    await h.api.toggleCommentVote('comment-one', 'down');
+    assert.equal(h.api.state.selected.comments[0].supportCount, 2);
+    assert.equal(h.api.state.selected.comments[0].opposeCount, 2);
+    await h.api.toggleCommentVote('comment-one', 'down');
+    assert.equal(h.api.state.selected.comments[0].votedDirection, null);
+    assert.equal(h.api.state.selected.comments[0].opposeCount, 1);
+    assert.ok(h.api.state.selected.comments[0].acceptedAt);
+    assert.equal(voteRequests(h).length, 3);
+    assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-vote=|data-comment-form|data-reply-comment/);
+  }
 });
 
 test('topic detail shows completed timeline nodes and the applied animal usage totals', () => {
@@ -506,7 +610,7 @@ test('topic detail shows completed timeline nodes and the applied animal usage t
   assert.ok(markup.indexOf('<strong>至今<\/strong>') > markup.indexOf('<strong>被应用<\/strong>'));
 });
 
-test('accepted and applied topics render as read-only discussions', () => {
+test('accepted and applied topics freeze their topic vote and new replies but keep comment votes available', () => {
   const h = harness();
   for (const status of ['accepted', 'applied']) {
     const markup = h.api.renderTopicDetail(topicFixture({ status, canEdit: true }));
@@ -514,7 +618,9 @@ test('accepted and applied topics render as read-only discussions', () => {
     assert.match(markup, /vote-button-static/);
     assert.doesNotMatch(markup, /data-comment-form/);
     assert.doesNotMatch(markup, /data-reply-comment/);
-    assert.match(markup, /投票和留言已结束/);
+    assert.match(markup, /议题投票和新增留言已结束，仍可支持或反对现有留言/);
+    assert.match(markup, /data-comment-vote="up" data-comment-id="comment-one"/);
+    assert.match(markup, /data-comment-vote="down" data-comment-id="comment-one"/);
   }
 });
 

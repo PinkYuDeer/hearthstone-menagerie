@@ -336,7 +336,16 @@ export async function createServer(options = {}) {
     discussionDb = new DatabaseSync(sqliteFile);
   }
   const authEnabled = options.authEnabled !== false;
-  const accounts = new AccountStore(discussionDb);
+  const accounts = new AccountStore(discussionDb, {
+    onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
+      recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
+      body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
+        : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
+        : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
+        : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
+      url: '/profile#achievements', eventKey, dedupePrefix,
+    }),
+  });
   const notifications = new NotificationStore(discussionDb);
   const discussionStore = new DiscussionStore(discussionDb, {
     onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
@@ -356,6 +365,10 @@ export async function createServer(options = {}) {
     await accounts.migrateLegacySessions(Object.values(engine.sessions));
   }
   discussionStore.reconcileQuotaRewards();
+  if (authEnabled) {
+    discussionStore.reconcileAdoptionNotifications();
+    accounts.reconcileAchievementNotifications();
+  }
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
   const accountHistory = () => {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
@@ -363,7 +376,11 @@ export async function createServer(options = {}) {
   };
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications,
-    afterRegistration: () => discussionStore.reconcileQuotaRewards(),
+    afterRegistration: account => {
+      discussionStore.reconcileQuotaRewards();
+      discussionStore.reconcileAdoptionNotifications(account.name);
+      accounts.reconcileAchievementNotifications(account.id);
+    },
     stats: (name, options) => accountStats(accountHistory(), name, options),
     animals: name => accountAnimals(accountHistory(), name),
   });
@@ -427,9 +444,6 @@ export async function createServer(options = {}) {
       discussionDb.exec('BEGIN IMMEDIATE');
       try {
         const graduation = accounts.grantTutorialAchievement(accountId, mode);
-        notifications.create({ recipientName: accounts.profile(accountId).name, kind: 'system',
-          title: graduation.title, body: mode === 'judge' ? '你已完成裁判教程，裁判身份已解锁。' : '你已完成选手教程，毕业认证已保存。',
-          url: '/profile#achievements', eventKey: `tutorial:${graduation.id}` });
         discussionDb.exec('COMMIT');
         return graduation;
       } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
@@ -873,14 +887,16 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
-        const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/adopt$/.exec(path);
+        const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
         if (commentAdoptRoute) {
-          const [, topicId, commentId] = commentAdoptRoute;
+          const [, topicId, commentId, action] = commentAdoptRoute;
           if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new TournamentError('讨论编号无效', 404);
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.adoptComment(topicId, commentId, actor, payload), 'discussions');
+          const discussion = await queueMutation(() => action === 'adopt'
+            ? discussionStore.adoptComment(topicId, commentId, actor, payload)
+            : discussionStore.withdrawCommentAdoption(topicId, commentId, actor, payload), 'discussions');
           return json(response, 200, { discussion });
         }
         const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);

@@ -130,6 +130,74 @@ test('management removal requires a reason, prevents forged rights and notifies 
   assert.equal(logs.length, 3); assert.ok(logs.every(row => JSON.stringify(row).includes(manager.name)));
 });
 
+test('adoption system notices include participants and achievement links, and comment withdrawal restores controls without repeating rewards', async t => {
+  const h = await fixture(t), owner = await h.user('提议者#4001'), writer = await h.user('留言者#4002'), replier = await h.user('回复者#4003');
+  const topic = (await h.request('/api/discussions', { user: owner, body: { kind: 'new', title: '小海豹', animalName: '一个提议', body: '技能内容' } })).data.discussion;
+  const path = `/api/discussions/${topic.id}`;
+  const comment = (await h.request(path, { user: writer, body: { body: '完善意见' } })).data.discussion.comments[0];
+  await h.request(path, { user: writer, body: { body: '更多意见' } });
+  await h.request(path, { user: replier, body: { body: '补充回复', parentId: comment.id } });
+  const adoptPath = `${path}/comments/${comment.id}/adopt`, withdrawPath = `${path}/comments/${comment.id}/withdraw-adoption`;
+  let accepted = (await h.request(adoptPath, { user: owner, body: { revision: comment.revision } })).data.discussion.comments.find(item => item.id === comment.id);
+  assert.ok(accepted.acceptedAt); assert.equal(accepted.canWithdrawAdoption, true);
+  const notice = (await h.request('/api/account/notifications', { user: writer })).data.items.find(item => item.title === '留言已被采纳');
+  assert.equal(notice.kind, 'system'); assert.equal(notice.url, `/discussions?topic=${topic.id}#comment-${comment.id}`);
+  assert.equal((await h.request(`${path}/comments/${comment.id}/vote`, { user: replier, body: { direction: 'up' } })).status, 200);
+  assert.equal((await h.request(withdrawPath, { user: writer, body: { revision: accepted.revision, canWithdrawAdoption: true } })).status, 403);
+  assert.equal((await h.request(withdrawPath, { user: owner, body: { revision: accepted.revision + 1 } })).status, 409);
+  let withdrawn = (await h.request(withdrawPath, { user: owner, body: { revision: accepted.revision } })).data.discussion.comments.find(item => item.id === comment.id);
+  assert.equal(withdrawn.acceptedAt, null); assert.equal(withdrawn.canAdopt, true);
+  assert.equal((await h.request(`${path}/comments/${comment.id}`, { user: writer, body: { revision: withdrawn.revision, body: '修订意见' }, method: 'PATCH' })).status, 200);
+  withdrawn = (await h.request(path, { user: owner })).data.discussion.comments.find(item => item.id === comment.id);
+  accepted = (await h.request(adoptPath, { user: owner, body: { revision: withdrawn.revision } })).data.discussion.comments.find(item => item.id === comment.id);
+  const db = h.server.notificationStore.db;
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM account_invite_rewards WHERE account_id=? AND kind='comment_author'").get(writer.id).n, 1);
+  assert.equal((await h.request(`/api/discussions/${topic.id}/adopt`, { user: h.dev, body: { revision: topic.revision } })).status, 200);
+  const ownerNotes = (await h.request('/api/account/notifications', { user: owner })).data.items;
+  assert.ok(ownerNotes.some(item => item.title === '议题已被采纳' && item.kind === 'system' && item.url === `/discussions?topic=${topic.id}`));
+  assert.ok(ownerNotes.some(item => item.title.includes('共同创作者') && item.url === '/profile#achievements'));
+  for (const user of [writer, replier]) {
+    const notices = (await h.request('/api/account/notifications', { user })).data.items;
+    assert.equal(notices.filter(item => item.title === '你参与留言的议题已被采纳').length, 1);
+  }
+  assert.equal((await h.request(`${path}/comments/${comment.id}/vote`, { user: replier, body: { direction: 'down' } })).status, 200);
+  assert.equal((await h.request(withdrawPath, { user: owner, body: { revision: accepted.revision } })).status, 200);
+  const writerNotes = (await h.request('/api/account/notifications', { user: writer })).data.items;
+  assert.equal(writerNotes.filter(item => item.title === '留言采纳已撤回').length, 2);
+  await h.restart();
+  assert.equal((await h.request('/api/account/notifications', { user: writer })).data.items.length, writerNotes.length);
+});
+
+test('startup backfills historical adoption and certifications while preserving live notices and read state', async t => {
+  const h = await fixture(t), owner = await h.user('历史作者#5001', 'beta'), writer = await h.user('历史留言#5002');
+  const topic = (await h.request('/api/discussions', { user: owner, body: { kind: 'new', title: '旧动物', animalName: '旧提议', body: '技能内容' } })).data.discussion;
+  const comment = (await h.request(`/api/discussions/${topic.id}`, { user: writer, body: { body: '旧建议' } })).data.discussion.comments[0];
+  const db = h.server.notificationStore.db;
+  const at = '2026-10-01T12:00:00.000Z';
+  db.prepare("UPDATE discussion_topics SET status='applied', accepted_at=?, revision=42 WHERE id=?").run(at, topic.id);
+  db.prepare('UPDATE discussion_comments SET accepted_at=? WHERE id=?').run(at, comment.id);
+  h.server.accounts.grantTutorialAchievement(owner.id, 'player');
+  h.server.accounts.grantTutorialAchievement(owner.id, 'judge');
+  // Simulate the old service, where these records existed before notifications.
+  db.prepare('DELETE FROM account_notifications WHERE account_id=?').run(owner.id);
+  const developerNotice = (await h.request('/api/account/notifications', { user: h.dev })).data.items[0];
+  await h.request('/api/account/notifications/read', { user: h.dev, body: { all: true } });
+  await h.restart();
+  const notes = (await h.request('/api/account/notifications', { user: owner })).data.items;
+  assert.equal(notes.length, 5);
+  assert.ok(notes.every(item => item.kind === 'system'));
+  assert.equal(notes.filter(item => item.url === '/profile#achievements').length, 4);
+  const writerNotes = (await h.request('/api/account/notifications', { user: writer })).data.items;
+  assert.equal(writerNotes.length, 2);
+  assert.ok(writerNotes.every(item => item.kind === 'system' && item.url.endsWith(`#comment-${comment.id}`)));
+  const devNotes = (await h.request('/api/account/notifications', { user: h.dev })).data.items;
+  assert.equal(devNotes.length, 1); assert.equal(devNotes[0].id, developerNotice.id); assert.ok(devNotes[0].readAt);
+  await h.request('/api/account/notifications/read', { user: owner, body: { all: true } });
+  await h.restart();
+  assert.equal((await h.request('/api/account/notifications', { user: owner })).data.items.length, notes.length);
+  assert.equal((await h.request('/api/account/notifications/summary', { user: owner })).data.unreadCount, 0);
+});
+
 test('only administrators can search invited recipients and send atomic deduplicated multi-recipient notifications', async t => {
   const h = await fixture(t), manager = await h.user('管理员#4001', 'management'), ordinary = await h.user('玩家甲#4002'), other = await h.user('玩家乙#4003');
   const recipients = '/api/account/notifications/recipients';
