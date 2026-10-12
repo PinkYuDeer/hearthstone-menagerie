@@ -824,9 +824,9 @@ test('revoking a redeemed identity preserves every other grant, tutorial, accoun
   f.accounts.revokeInvite(dev.account.id, sponsor.id);
   const profile = f.accounts.profile(member.account.id);
   assert.equal(profile.inviteTier, 'management');
-  assert.equal(profile.inviteLimit, 13, '8 management + 2 beta + 3 topic reward');
+  assert.equal(profile.inviteLimit, 11, '8 management + 2 beta + 1 topic reward');
   assert.equal(profile.issued, 1);
-  assert.equal(profile.remaining, 12);
+  assert.equal(profile.remaining, 10);
   assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(['management', 'beta', 'judge_tutorial', 'co_creator']));
   assert.equal(profile.canJudge, true);
   assert.deepEqual(f.db.prepare('SELECT password_hash,redeemed_invite_id FROM accounts WHERE id = ?').get(member.account.id), previous);
@@ -836,7 +836,7 @@ test('revoking a redeemed identity preserves every other grant, tutorial, accoun
   assert.ok((await f.accounts.login({ name: member.account.name, password: PASSWORD })).token);
   f.accounts.revokeInvite(dev.account.id, member.invite.id);
   assert.equal(f.accounts.profile(member.account.id).inviteTier, 'beta');
-  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 5);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
   assert.ok((await f.accounts.recover({ name: member.account.name, inviteCode: member.invite.code, password: SECOND_PASSWORD })).token);
   assert.equal(f.accounts.profile(child.account.id).recoveryInviteBound, true);
 });
@@ -933,30 +933,32 @@ test('discussion rewards stack with invitations, expose source counts and remain
     { kind: 'comment_author', sourceId: 'comment-2', topicId: 'topic-1', title: '新动物', name: member.account.name },
   ];
   const awarded = f.accounts.recordDiscussionRewards(rewards);
-  assert.deepEqual(awarded.map(item => item.amount), [3, 1, 1, 1]);
+  assert.deepEqual(awarded.map(item => item.amount), [1, 1, 1, 1]);
   assert.deepEqual(f.accounts.recordDiscussionRewards(rewards), []);
   const restarted = new AccountStore(f.db, { now: f.time });
   assert.deepEqual(restarted.recordDiscussionRewards(rewards), []);
   let profile = restarted.profile(member.account.id);
-  assert.equal(profile.discussionRewardQuota, 4);
-  assert.equal(profile.inviteLimit, 6);
+  assert.equal(profile.discussionRewardQuota, 1);
+  assert.equal(profile.inviteLimit, 3);
   assert.deepEqual(profile.quotaSources, [
     { id: 'beta', label: '最初内测玩家', amount: 2 },
-    { id: 'topic_author', label: '发起的议题获采纳', count: 1, amount: 3 },
-    { id: 'planning_support', label: '议事厅采纳奖励', count: 3, amount: 1 },
+    { id: 'topic_author', label: '发起的议题获采纳', count: 1, amount: 1 },
+    { id: 'topic_support', label: '支持的议题获采纳', count: 1, amount: 0 },
+    { id: 'comment_author', label: '留言获议题主采纳', count: 2, amount: 0 },
   ]);
   assert.deepEqual(profile.collaborationStats, { topicAdoptionCount: 1, commentAdoptionCount: 2, supportAdoptionCount: 1,
-    planningAdoptionCount: 3, planningQuota: 1, planningProgress: 0 });
+    planningAdoptionCount: 3, planningQuota: 0, planningProgress: 2,
+    topicQuota: 1, supportQuota: 0, commentQuota: 0, supportProgress: 1, commentProgress: 2 });
   assert.deepEqual(profile.achievements.find(item => item.id === 'co_creator'), { id: 'co_creator', title: '共同创作者',
     earnedAt: new Date(f.time()).toISOString(), topicAdoptionCount: 1, commentAdoptionCount: 2 });
-  for (let count = 0; count < 6; count += 1) restarted.createInvite(member.account.id);
+  for (let count = 0; count < 3; count += 1) restarted.createInvite(member.account.id);
   assert.equal(restarted.profile(member.account.id).remaining, 0);
   assert.throws(() => restarted.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
   restarted.revokeInvite(dev.account.id, member.invite.id);
   profile = restarted.profile(member.account.id);
   assert.equal(profile.inviteTier, 'ordinary');
-  assert.equal(profile.discussionRewardQuota, 4);
-  assert.equal(profile.inviteLimit, 4);
+  assert.equal(profile.discussionRewardQuota, 1);
+  assert.equal(profile.inviteLimit, 1);
   assert.deepEqual(profile.achievements.map(item => item.id), ['co_creator']);
 });
 
@@ -969,8 +971,9 @@ test('historical self-support awards stay in the audit ledger but do not count t
   ]);
   let profile = f.accounts.profile(member.account.id);
   assert.equal(profile.collaborationStats.supportAdoptionCount, 2);
-  assert.equal(profile.collaborationStats.planningProgress, 2);
-  assert.equal(profile.discussionRewardQuota, 3, 'the authored topic still grants its original reward');
+  assert.equal(profile.collaborationStats.supportProgress, 2);
+  assert.equal(profile.collaborationStats.planningProgress, 0);
+  assert.equal(profile.discussionRewardQuota, 1, 'the authored topic grants one invitation');
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM account_invite_rewards WHERE account_id = ? AND kind = 'topic_support'").get(member.account.id).n, 3, 'the historical audit records are preserved');
   const restarted = new AccountStore(f.db, { now: f.time });
   restarted.recordDiscussionRewards([reward('topic_author', 'own-topic'), reward('topic_support', 'own-topic')]);
@@ -978,15 +981,15 @@ test('historical self-support awards stay in the audit ledger but do not count t
   restarted.recordDiscussionRewards([reward('comment_author', 'own-comment')]);
   profile = restarted.profile(member.account.id);
   assert.equal(profile.collaborationStats.planningAdoptionCount, 3);
-  assert.equal(profile.discussionRewardQuota, 4, 'two other-topic supports and an adopted comment earn one invitation');
+  assert.equal(profile.discussionRewardQuota, 1, 'two other-topic supports and one adopted comment do not combine');
 });
 
 test('ordinary accounts can issue reward quota while developers retain visible sources and unlimited issuance', async () => {
   const f = fixture(), dev = await developer(f), member = await invited(f, dev);
   f.accounts.recordDiscussionRewards([{ kind: 'topic_author', sourceId: 'topic-ordinary', topicId: 'topic-ordinary', title: '自建议题', name: member.account.name, amount: 999 }]);
-  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 1);
   assert.deepEqual(f.accounts.profile(member.account.id).achievements.map(item => item.id), ['co_creator']);
-  for (let count = 0; count < 3; count += 1) f.accounts.createInvite(member.account.id);
+  f.accounts.createInvite(member.account.id);
   assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
   assert.throws(() => f.accounts.createInvite(member.account.id, { tier: 'beta' }), { code: 'INVITE_FORBIDDEN' });
   f.accounts.recordDiscussionRewards([{ kind: 'topic_support', sourceId: 'topic-developer', topicId: 'topic-developer', title: '支持议题', name: dev.account.name }]);
@@ -994,8 +997,8 @@ test('ordinary accounts can issue reward quota while developers retain visible s
   assert.equal(profile.inviteLimit, null);
   assert.equal(profile.discussionRewardQuota, 0);
   assert.equal(profile.quotaSources.find(item => item.id === 'developer').amount, null);
-  assert.equal(profile.quotaSources.find(item => item.id === 'planning_support').amount, 0);
-  assert.equal(profile.quotaSources.find(item => item.id === 'planning_support').count, 1);
+  assert.equal(profile.quotaSources.find(item => item.id === 'topic_support').amount, 0);
+  assert.equal(profile.quotaSources.find(item => item.id === 'topic_support').count, 1);
 });
 
 test('discussion rewards participate in caller transactions and roll back with failed adoption', async () => {
@@ -1003,7 +1006,7 @@ test('discussion rewards participate in caller transactions and roll back with f
   const rewards = [{ kind: 'topic_author', sourceId: 'rollback-topic', topicId: 'rollback-topic', title: '失败采纳', name: member.account.name }];
   f.db.exec('BEGIN IMMEDIATE');
   assert.equal(f.accounts.recordDiscussionRewards(rewards).length, 1);
-  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 1);
   f.db.exec('ROLLBACK');
   assert.equal(f.accounts.profile(member.account.id).inviteLimit, 0);
   assert.equal(f.accounts.recordDiscussionRewards(rewards).length, 1);
@@ -1022,40 +1025,60 @@ test('missing-account rewards can be retried after registration without losing o
   assert.throws(() => f.accounts.recordDiscussionRewards([{ ...reward, kind: 'invalid' }]), TypeError);
 });
 
-test('two supported topics and one own accepted comment jointly award one invitation, six events award two', async () => {
+test('support, adopted comments and authored topics earn independent quotas at five, three and one events', async () => {
   const f = fixture(), dev = await developer(f), member = await invited(f, dev);
   const event = (kind, sourceId) => ({ kind, sourceId, topicId: 'planning-topic', title: '共同策划', name: member.account.name });
-  f.accounts.recordDiscussionRewards([event('topic_support', 'support-1'), event('topic_support', 'support-2')]);
+  f.accounts.recordDiscussionRewards([
+    ...Array.from({ length: 4 }, (_, index) => event('topic_support', `support-${index + 1}`)),
+    event('comment_author', 'comment-1'), event('comment_author', 'comment-2'),
+  ]);
   let profile = f.accounts.profile(member.account.id);
   assert.equal(profile.inviteLimit, 0);
+  assert.equal(profile.collaborationStats.supportProgress, 4);
+  assert.equal(profile.collaborationStats.commentProgress, 2);
   assert.equal(profile.collaborationStats.planningProgress, 2);
-  assert.equal(profile.achievements.some(item => item.id === 'co_creator'), false);
-  f.accounts.recordDiscussionRewards([event('comment_author', 'comment-1')]);
-  profile = f.accounts.profile(member.account.id);
-  assert.equal(profile.inviteLimit, 1);
-  assert.equal(profile.collaborationStats.commentAdoptionCount, 1);
-  assert.equal(profile.collaborationStats.supportAdoptionCount, 2);
-  assert.equal(profile.collaborationStats.planningAdoptionCount, 3);
-  assert.equal(profile.collaborationStats.planningProgress, 0);
-  f.accounts.createInvite(member.account.id);
-  f.accounts.recordDiscussionRewards([event('topic_support', 'support-3'), event('comment_author', 'comment-2'), event('comment_author', 'comment-3')]);
+  assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+  f.accounts.recordDiscussionRewards([event('topic_support', 'support-5'), event('comment_author', 'comment-3')]);
   profile = f.accounts.profile(member.account.id);
   assert.equal(profile.discussionRewardQuota, 2);
-  assert.equal(profile.remaining, 1);
-  assert.equal(profile.collaborationStats.planningAdoptionCount, 6);
+  assert.equal(profile.remaining, 2);
+  assert.equal(profile.collaborationStats.supportAdoptionCount, 5);
+  assert.equal(profile.collaborationStats.commentAdoptionCount, 3);
+  assert.equal(profile.collaborationStats.supportQuota, 1);
+  assert.equal(profile.collaborationStats.commentQuota, 1);
+  assert.equal(profile.collaborationStats.supportProgress, 0);
+  assert.equal(profile.collaborationStats.commentProgress, 0);
+  assert.equal(profile.collaborationStats.planningAdoptionCount, 8);
   assert.equal(profile.collaborationStats.planningQuota, 2);
   f.accounts.recordDiscussionRewards([event('topic_author', 'own-topic')]);
   const firstCreator = f.accounts.profile(member.account.id).achievements.find(item => item.id === 'co_creator');
-  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 5);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
   assert.equal(firstCreator.topicAdoptionCount, 1);
   assert.equal(firstCreator.commentAdoptionCount, 3);
   f.advance(DAY);
   f.accounts.recordDiscussionRewards([event('topic_author', 'own-topic'), event('topic_author', 'own-topic-2')]);
   profile = new AccountStore(f.db, { now: f.time }).profile(member.account.id);
-  assert.equal(profile.discussionRewardQuota, 8);
+  assert.equal(profile.discussionRewardQuota, 4);
   assert.equal(profile.achievements.find(item => item.id === 'co_creator').earnedAt, firstCreator.earnedAt);
   assert.equal(profile.achievements.find(item => item.id === 'co_creator').topicAdoptionCount, 2);
   assert.throws(() => f.accounts.recordDiscussionRewards([event('comment_support', 'comment-vote')]), TypeError);
+});
+
+test('startup migrates historical three-unit author rewards to one without changing invitations or multiplying on restart', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  const reward = { kind: 'topic_author', sourceId: 'historic-author', topicId: 'historic-author', title: '历史自建议题', name: member.account.name };
+  f.accounts.recordDiscussionRewards([reward]);
+  f.db.prepare("UPDATE account_invite_rewards SET amount = 3 WHERE account_id = ? AND kind = 'topic_author'").run(member.account.id);
+  const issued = f.accounts.createInvite(dev.account.id);
+  for (let index = 0; index < 2; index += 1) {
+    const accounts = new AccountStore(f.db, { now: f.time });
+    assert.equal(f.db.prepare("SELECT amount FROM account_invite_rewards WHERE account_id = ? AND kind = 'topic_author'").get(member.account.id).amount, 1);
+    assert.equal(accounts.profile(member.account.id).discussionRewardQuota, 1);
+    assert.equal(accounts.profile(member.account.id).collaborationStats.topicAdoptionCount, 1);
+    assert.deepEqual(accounts.recordDiscussionRewards([reward]), []);
+    assert.equal(accounts.listInvites(dev.account.id).find(item => item.id === issued.id).status, 'active');
+    assert.ok(accounts.authenticate(member.token));
+  }
 });
 
 test('revocation preserves legacy identities without grant records and other active grants of the same identity', async () => {

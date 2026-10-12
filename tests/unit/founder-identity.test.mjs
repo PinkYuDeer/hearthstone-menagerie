@@ -148,6 +148,7 @@ for (const friendship of [true, false]) {
     for (const name of names) {
       const rows = db.prepare(`SELECT * FROM ${name}`).all();
       if (!friendship && name === 'account_invites') rows.forEach(row => { delete row.grant_tier; });
+      if (name === 'account_invite_rewards') before[name].forEach(row => { row.amount = 1; });
       assert.deepEqual(rows, before[name], name);
     }
     assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
@@ -163,7 +164,7 @@ for (const friendship of [true, false]) {
     const invitation = store.createInvite(dev.account.id, { tier: 'founder' });
     const upgraded = await store.redeemInvite('existing-id', invitation.code);
     assert.equal(upgraded.inviteTier, 'founder');
-    assert.equal(upgraded.inviteLimit, 511);
+    assert.equal(upgraded.inviteLimit, 509);
     new AccountStore(db, { now: () => NOW });
     assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   });

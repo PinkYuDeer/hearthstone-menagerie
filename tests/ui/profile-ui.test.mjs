@@ -426,8 +426,11 @@ test('quota help opens a modal and closes by button, backdrop or Escape while co
   const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
   assert.match(html,/<dialog[^>]+id="account-quota-dialog"[^>]+aria-labelledby="account-quota-title"/);
   assert.match(html,/自己的议题被采纳/);
-  assert.match(html,/支持的议题获采纳，或自己的留言获议题作者采纳/);
-  assert.match(html,/每 3 次 \+1/);
+  assert.match(html,/支持的议题被采纳/);
+  assert.match(html,/\+1额度\/5次/);
+  assert.match(html,/\+1额度\/三次/);
+  assert.match(html,/1额度\/次/);
+  assert.match(html,/参与留言的议题被采纳不算留言采纳/);
   assert.match(html,/每枚邀请码只能兑换一次/);
 });
 
@@ -479,16 +482,25 @@ test('cancelling invite revocation sends no mutation and copying retains the fri
   assert.deepEqual(h.copied,['小鹿友谊专属邀请码：FRIEND','小鹿友谊专属邀请码：FRIEND\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=FRIEND']);
 });
 
-test('planning reward combines supported adopted topics and own adopted comments into one three-event progress', async () => {
-  for (const [topics,comments,quota,next] of [[1,1,0,1],[1,3,1,2],[2,4,2,3]]) {
-    const total = topics + comments;
-    const h = harness({hash:'#invites',currentAccount:{...account,inviteLimit:quota,remaining:quota,canInvite:quota>0,quotaSources:[{id:'planning_support',label:'议事厅采纳奖励',amount:quota,count:total}],collaborationStats:{topicAdoptionCount:4,supportAdoptionCount:topics,commentAdoptionCount:comments,planningAdoptionCount:total}}});
+test('support, comment and authored topic rewards show separate thresholds and progress', async () => {
+  for (const [topics,comments] of [[0,0],[4,2],[5,3],[9,5],[10,6]]) {
+    const supportQuota = Math.floor(topics / 5), commentQuota = Math.floor(comments / 3), quota = supportQuota + commentQuota + 1;
+    const h = harness({hash:'#invites',currentAccount:{...account,inviteLimit:quota,remaining:quota,canInvite:true,quotaSources:[
+      {id:'topic_author',label:'发起的议题获采纳',amount:1,count:1},
+      {id:'topic_support',label:'支持的议题获采纳',amount:supportQuota,count:topics},
+      {id:'comment_author',label:'留言获议题主采纳',amount:commentQuota,count:comments},
+    ],collaborationStats:{topicAdoptionCount:1,supportAdoptionCount:topics,commentAdoptionCount:comments}}});
     await settle();
-    assert.match(h.get('account-quota-sources').textContent,new RegExp(`议事厅采纳奖励：${quota} 枚（每满 3 次 \\+1）`));
-    assert.match(h.get('account-quota-sources').textContent,new RegExp(`已累计 ${total} 次，距下一枚还需 ${next} 次`));
-    assert.equal(h.get('account-planning-progress').textContent,`支持的议题被采纳 ${topics} 次 · 自己的留言被采纳 ${comments} 次 · 已累计 ${total} 次 · 距下一枚还需 ${next} 次`);
-    assert.match(h.get('account-quota-sources').textContent,new RegExp(`支持的议题被采纳 ${topics} 次 · 自己的留言被采纳 ${comments} 次`));
-    assert.equal(h.get('account-planning-progress').hidden,false);
+    const text = h.get('account-quota-sources').textContent;
+    assert.ok(text.includes(`自己的议题被采纳：1 额度（1额度/次）`));
+    assert.ok(text.includes(`支持的议题被采纳：${supportQuota} 额度（+1额度/5次）`));
+    assert.ok(text.includes(`留言被议题主采纳：${commentQuota} 额度（+1额度/三次）`));
+    assert.equal(h.get('account-topic-progress').textContent,'已采纳 1 次 · 已获 1 额度');
+    assert.equal(h.get('account-support-progress').textContent,`已采纳 ${topics} 次 · 已获 ${supportQuota} 额度 · 距下一额度还需 ${5 - topics % 5} 次`);
+    assert.equal(h.get('account-comment-progress').textContent,`已采纳 ${comments} 次 · 已获 ${commentQuota} 额度 · 距下一额度还需 ${3 - comments % 3} 次`);
+    assert.equal(h.get('account-support-progress').hidden,false);
+    assert.equal(h.get('account-comment-progress').hidden,false);
+    assert.doesNotMatch(text,/议事厅采纳奖励|已累计/);
   }
 });
 

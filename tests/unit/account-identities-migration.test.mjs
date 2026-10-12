@@ -144,14 +144,14 @@ test('identity merging preserves planning quota and rewrites adoption recipients
   migrateAccountIdentities(db, {'旧策划':'策划#1234'});
   const accounts = new AccountStore(db);
   const profile = accounts.profile('target');
-  assert.equal(profile.discussionRewardQuota, 4);
-  assert.equal(profile.inviteLimit, 4);
+  assert.equal(profile.discussionRewardQuota, 1);
+  assert.equal(profile.inviteLimit, 1);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_invite_rewards').get().count, 4);
   const rewritten = JSON.parse(db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots').get().recipients_json);
   assert.equal(rewritten[0].name, '策划#1234');
   assert.equal(rewritten[0].title, '旧策划的原文标题');
   accounts.recordDiscussionRewards(rewritten);
-  assert.equal(accounts.profile('target').discussionRewardQuota, 4);
+  assert.equal(accounts.profile('target').discussionRewardQuota, 1);
   assert.equal(migrateAccountIdentities(db, {'旧策划':'策划#1234'}).changedRows, 0);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

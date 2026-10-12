@@ -96,19 +96,28 @@
     $('account-invites-title').textContent = allowed ? '邀请下一位同伴' : '兑换你的专属邀请';
     $('account-invite-quota').textContent = developer ? '不限量分发' : allowed ? `剩余 ${score(remaining)} / ${score(account.inviteLimit)} 枚` : '普通账户';
     const sources = Array.isArray(account.quotaSources) ? account.quotaSources : [];
-    const planningBreakdown = account.collaborationStats
-      ? `支持的议题被采纳 ${score(account.collaborationStats.supportAdoptionCount || 0)} 次 · 自己的留言被采纳 ${score(account.collaborationStats.commentAdoptionCount || 0)} 次`
-      : '';
+    const contributionRules = {
+      topic_author: { label:'自己的议题被采纳', rate:'1额度/次', threshold:1 },
+      topic_support: { label:'支持的议题被采纳', rate:'+1额度/5次', threshold:5 },
+      comment_author: { label:'留言被议题主采纳', rate:'+1额度/三次', threshold:3 },
+    };
     $('account-quota-sources').textContent = '额度来源\n' + (sources.length ? sources.map(source => {
-      if (source.id === 'planning_support') {
-        const count = Math.max(0, Number(account.collaborationStats?.planningAdoptionCount ?? source.count) || 0);
-        return `议事厅采纳奖励：${score(source.amount)} 枚（每满 3 次 +1）\n${planningBreakdown ? planningBreakdown + '\n' : ''}已累计 ${score(count)} 次，距下一枚还需 ${score(3 - count % 3)} 次`;
+      const rule = contributionRules[source.id];
+      if (rule) {
+        const count = Math.max(0, Number(source.count) || 0);
+        return `${rule.label}：${score(source.amount)} 额度（${rule.rate}）\n已采纳 ${score(count)} 次${rule.threshold > 1 ? `，距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
       }
       return `${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}：${source.amount === null ? '不限量' : score(source.amount) + ' 枚'}`;
     }).join('\n') : developer ? '网站开发者：不限量' : Number(account.inviteLimit) > 0 ? `总额度：${score(account.inviteLimit)} 枚` : '尚无分发额度') + `\n已分发 ${score(account.issued || 0)} 枚`;
-    const planningCount = account.collaborationStats?.planningAdoptionCount ?? sources.find(source => source.id === 'planning_support')?.count;
-    $('account-planning-progress').hidden = planningCount === undefined;
-    if (planningCount !== undefined) { const count = Math.max(0, Number(planningCount) || 0); $('account-planning-progress').textContent = `${planningBreakdown ? planningBreakdown + ' · ' : ''}已累计 ${score(count)} 次 · 距下一枚还需 ${score(3 - count % 3)} 次`; }
+    for (const [id, sourceId, field] of [['account-topic-progress','topic_author','topicAdoptionCount'],['account-support-progress','topic_support','supportAdoptionCount'],['account-comment-progress','comment_author','commentAdoptionCount']]) {
+      const source = sources.find(item => item.id === sourceId), rule = contributionRules[sourceId];
+      const value = account.collaborationStats?.[field] ?? source?.count;
+      $(id).hidden = value === undefined;
+      if (value !== undefined) {
+        const count = Math.max(0, Number(value) || 0);
+        $(id).textContent = `已采纳 ${score(count)} 次 · 已获 ${score(Math.floor(count / rule.threshold))} 额度${rule.threshold > 1 ? ` · 距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
+      }
+    }
     $('account-invite-create').hidden = !allowed || remaining === 0;
     const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
     const availableTiers = developer ? ['ordinary','beta','sponsor','management','founder','developer'] : ['ordinary'];

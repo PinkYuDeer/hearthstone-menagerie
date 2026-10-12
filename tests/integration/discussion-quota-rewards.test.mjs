@@ -87,7 +87,7 @@ test('self-votes remain cancellable across sessions but do not count toward five
   await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } });
   assert.equal(h.profile(owner).collaborationStats.topicAdoptionCount, 1);
   assert.equal(h.profile(owner).collaborationStats.supportAdoptionCount, 0);
-  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(owner).discussionRewardQuota, 1);
   assert.equal(h.profile(fifth).collaborationStats.supportAdoptionCount, 1);
 });
 
@@ -105,10 +105,10 @@ test('only developers can adopt a topic with zero supporters, retaining revision
   assert.equal(accepted.voteCount, 0);
   assert.equal(accepted.timeline.supportReachedAt, null);
   assert.ok(accepted.timeline.acceptedAt);
-  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(owner).discussionRewardQuota, 1);
   assert.equal(h.profile(owner).collaborationStats.supportAdoptionCount, 0);
   await h.api(`${path}/adopt`, { user: h.dev, body: { revision: accepted.revision } });
-  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(owner).discussionRewardQuota, 1);
 });
 
 test('accepted topics allow continuing support and Boosts without adding adoption rewards across retries or restart', async t => {
@@ -125,7 +125,7 @@ test('accepted topics allow continuing support and Boosts without adding adoptio
   const accepted = (await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } })).data.discussion;
   assert.equal(accepted.status, 'accepted');
   assert.equal(h.profile(early).collaborationStats.supportAdoptionCount, 1);
-  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(owner).discussionRewardQuota, 1);
   const snapshot = () => h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('topic', topic.id).recipients_json;
   const ledger = () => h.server.accounts.db.prepare('SELECT * FROM account_invite_rewards WHERE topic_id=? ORDER BY account_id,kind,source_id').all(topic.id);
   const originalSnapshot = snapshot();
@@ -249,7 +249,7 @@ test('accepted topics allow new comments and replies plus author edits while pre
   }
 });
 
-test('topic support and own adopted comments combine every three times, with author-only comment adoption and durable quota', async t => {
+test('only explicit author comment adoption earns comment quota independently from topic supports and author rewards', async t => {
   const h = await fixture(t);
   const owner = await h.ordinary('议题作者#1001');
   const collaborator = await h.ordinary('协作者#1002');
@@ -291,25 +291,31 @@ test('topic support and own adopted comments combine every three times, with aut
   h.server.accounts.revokeInvite(h.dev.account.id, developerInvite.id);
   assert.equal((await h.api(topicPath, { user: retiredDeveloper })).data.discussion.canWithdrawAdoption, false);
   await h.api(`${topicPath}/withdraw-adoption`, { user: retiredDeveloper, body: { revision: topicAccepted.revision }, expected: 403 });
-  assert.equal(h.profile(owner).inviteLimit, 3);
-  assert.equal(h.profile(collaborator).inviteLimit, 0, 'one topic support and one adopted own comment total only two');
+  assert.equal(h.profile(owner).inviteLimit, 1);
+  assert.equal(h.profile(collaborator).inviteLimit, 0, 'one adopted comment and one support do not combine');
+  assert.equal(h.profile(collaborator).collaborationStats.commentAdoptionCount, 1, 'the unadopted reply does not count when its topic is adopted');
   const pending = (await h.api(`${topicPath}/withdraw-adoption`, { user: h.dev, body: { revision: topicAccepted.revision } })).data.discussion;
   const replyAdopt = `${topicPath}/comments/${reply.id}/adopt`;
   await h.api(replyAdopt, { user: owner, body: { revision: reply.revision } });
-  assert.equal(h.profile(collaborator).inviteLimit, 1, 'two adopted own comments plus one adopted support produce one invitation');
+  assert.equal(h.profile(collaborator).inviteLimit, 0, 'two adopted comments and one support still do not combine');
   await h.api(replyAdopt, { user: owner, body: { revision: reply.revision + 1 } });
-  assert.equal(h.profile(collaborator).inviteLimit, 1, 'repeat adoption cannot count twice');
+  assert.equal(h.profile(collaborator).inviteLimit, 0, 'repeat adoption cannot count twice');
+  const thirdComment = (await h.api(`${topicPath}/comments`, { user: collaborator, body: { body: '第三条被作者主动采纳的完善意见' }, expected: 201 })).data.discussion.comments.find(comment => comment.id !== parent.id && comment.id !== reply.id);
+  await h.api(`${topicPath}/comments/${thirdComment.id}/adopt`, { user: owner, body: { revision: thirdComment.revision } });
+  assert.equal(h.profile(collaborator).inviteLimit, 1, 'three explicitly adopted comments earn quota while their topic is pending');
+  assert.equal(h.profile(collaborator).collaborationStats.commentAdoptionCount, 3);
+  assert.equal(h.profile(collaborator).collaborationStats.supportAdoptionCount, 1);
   await h.api(`${topicPath}/comments/${parent.id}/vote`, { user: third, body: { direction: 'down' } });
   await h.api(`${topicPath}/comments/${parent.id}`, { user: collaborator, method: 'DELETE', body: { revision: parentAccepted.revision }, expected: 409 });
   await h.api(`${topicPath}/vote`, { user: owner, body: { voted: true, reason: REASON } });
   await h.api(`${topicPath}/adopt`, { user: h.dev, body: { revision: pending.revision } });
-  assert.equal(h.profile(owner).inviteLimit, 3, 'withdrawal and a late self-support cannot add another reward');
+  assert.equal(h.profile(owner).inviteLimit, 1, 'withdrawal and a late self-support cannot add another reward');
   const invitation = (await h.api('/api/account/invites', { user: collaborator, body: {}, expected: 201 })).data.invite;
   assert.equal(invitation.tier, 'ordinary');
   assert.equal(h.profile(collaborator).remaining, 0);
   await h.api('/api/account/invites', { user: collaborator, body: {}, expected: 403 });
   await h.restart();
-  assert.equal(h.profile(owner).inviteLimit, 3);
+  assert.equal(h.profile(owner).inviteLimit, 1);
   assert.equal(h.profile(collaborator).inviteLimit, 1);
   assert.equal(h.profile(collaborator).remaining, 0);
   const final = (await h.api(topicPath, { user: owner })).data.discussion;
@@ -323,7 +329,7 @@ test('startup backfills historical accepted and applied topics and later registr
   const ownerName = '历史策划#2003';
   const owner = { token: 'historic-owner', name: ownerName, role: 'player' };
   const supporters = [collaborator.account.name, h.dev.account.name, '支持一#3001', '支持二#3002', '支持三#3003'];
-  for (let index = 0; index < 3; index++) {
+  for (let index = 0; index < 5; index++) {
     const topic = existing.create(owner, { kind: 'mechanism', title: `历史${index}`, animalName: '历史采纳的规则', body: '补发此前的共同策划奖励。' });
     for (const name of supporters) existing.setVote(topic.id, { token: `historic-${name}`, name, role: 'player' }, true, REASON);
     h.server.accounts.db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(index === 1 ? 'applied' : 'accepted', topic.id);
@@ -335,8 +341,8 @@ test('startup backfills historical accepted and applied topics and later registr
   await h.restart();
   assert.equal(h.server.accounts.db.prepare('SELECT COUNT(*) AS count FROM account_invite_rewards').get().count, oldLedgerCount);
   const lateOwner = await h.ordinary(ownerName);
-  assert.equal(lateOwner.account.inviteLimit, 9, 'new authentication immediately claims historical author rewards');
-  assert.equal(h.profile(lateOwner).inviteLimit, 9);
+  assert.equal(lateOwner.account.inviteLimit, 5, 'new authentication immediately claims one quota per historical authored topic');
+  assert.equal(h.profile(lateOwner).inviteLimit, 5);
   const achievements = h.profile(lateOwner).achievements;
   assert.ok(achievements.some(item => item.id === 'co_creator'));
 });
