@@ -343,6 +343,29 @@ test('list filters by kind, animal, and query and paginates by updated time', ()
   throws(() => s.list({ page: 0 }), 400);
 });
 
+test('all discussions group pending, accepted and applied before sorting votes and paginating', () => {
+  const s = store();
+  const fixtures = [
+    { status: 'applied', votes: 7 },
+    { status: 'accepted', votes: 5 },
+    { status: 'pending', votes: 0 },
+    { status: 'applied', votes: 8 },
+    { status: 'accepted', votes: 6 },
+    { status: 'pending', votes: 2 },
+  ].map(({ status, votes }, index) => {
+    const topic = s.create(alice, topicPayload({ title: `排序议题${index}` }));
+    for (let i = 0; i < votes; i++) s.setVote(topic.id, { ...bob, name: `排序支持者${i}` }, true, '这个提议会让比赛更有趣也更加公平');
+    s.db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(status, topic.id);
+    return { ...topic, status, votes };
+  });
+  const expected = [fixtures[5], fixtures[2], fixtures[4], fixtures[1], fixtures[3], fixtures[0]].map(topic => topic.id);
+  assert.deepEqual(s.list().items.map(topic => topic.id), expected);
+  assert.deepEqual(s.list({ page: 1, limit: 3 }).items.map(topic => topic.id), expected.slice(0, 3));
+  assert.deepEqual(s.list({ page: 2, limit: 3 }).items.map(topic => topic.id), expected.slice(3));
+  assert.deepEqual(s.list({ status: 'accepted' }).items.map(topic => topic.id), [fixtures[4].id, fixtures[1].id]);
+  assert.deepEqual(s.list({ query: '排序议题', kind: 'new' }).items.map(topic => topic.id), expected);
+});
+
 test('pagination reports page counts and empty pages without loading comments', () => {
   const s = store();
   s.create(alice, topicPayload({ title: '一' }));

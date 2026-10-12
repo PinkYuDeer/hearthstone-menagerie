@@ -216,9 +216,9 @@ test('topic card status lives in both footers and leaves title rows for the anim
   for (const row of titleRows) {
     assert.match(row, /<h3>火烈鸟<\/h3>/);
     assert.match(row, /data-vote="topic-one"/);
-    assert.doesNotMatch(row, /topic-status|待定议题/);
+    assert.doesNotMatch(row, /topic-status|待应用议题/);
   }
-  for (const footer of footers) assert.match(footer, /topic-status pending[^>]*>待定议题<\/span>/);
+  for (const footer of footers) assert.match(footer, /topic-status pending[^>]*>待应用议题<\/span>/);
 });
 
 test('adopt action shares the animal title line and is absent from the toolbar', () => {
@@ -265,7 +265,7 @@ test('accepted and applied topics render as read-only discussions', () => {
     assert.match(markup, /vote-button-static/);
     assert.doesNotMatch(markup, /data-comment-form/);
     assert.doesNotMatch(markup, /data-reply-comment/);
-    assert.match(markup, /已采纳议题已停止投票和留言|已应用议题已停止投票和留言/);
+    assert.match(markup, /投票和留言已结束/);
   }
 });
 
@@ -280,6 +280,12 @@ test('opening the discussion hall defaults to all topics with the full count and
   assert.ok(nav.indexOf('data-status-filter="pending"') < nav.indexOf('data-status-filter="accepted"'));
   assert.ok(nav.indexOf('data-status-filter="all"') < nav.indexOf('data-status-filter="pending"'));
   assert.match(nav, /data-status-filter="all"[^>]*aria-pressed="true"[^>]*><span>全部议题<\/span><small>3<\/small>/);
+  assert.match(nav, /data-status-filter="pending"[^>]*><span>待应用议题<\/span>/);
+  assert.match(nav, /data-status-filter="applied"[^>]*><span>已应用<\/span>/);
+  assert.match(h.element('discussion-app').innerHTML, /按状态、得票数排序/);
+  const applied = topicFixture({ status: 'applied' });
+  assert.doesNotMatch(h.api.renderTopic(applied), /已应用议题/);
+  assert.doesNotMatch(h.api.renderTopicDetail(applied), /已应用议题/);
 });
 
 test('adopting a pending topic moves its detail and list into accepted topics', async () => {
