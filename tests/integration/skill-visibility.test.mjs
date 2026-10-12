@@ -75,7 +75,7 @@ async function harness(t, { autoConfirmScoreSkills = true } = {}) {
   return { api, session, events, upload, base, server };
 }
 
-async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8] } = {}) {
+async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8], roles } = {}) {
   const judge = await h.session('主裁判', 'judge');
   const helper = await h.session('辅助裁判', 'judge');
   const outsider = await h.session('未入房裁判', 'judge');
@@ -100,6 +100,7 @@ async function fixture(h, { bans = [1, 2, 3, 4, 5, 6, 7, 8] } = {}) {
   // This privacy fixture retains the old armor participant, now hedgehog 21.
   const privateRoom = h.server.tournamentEngine.getPrivateRoom(room.id);
   for (const [id, roleId] of Object.entries(privateRoom.current.picks)) if (roleId === 12) privateRoom.current.picks[id] = 21;
+  if (roles) privateRoom.current.picks = Object.fromEntries(privateRoom.players.map((player, index) => [player.id, roles[index]]));
   await action(judge, 'advance');
   const role = roleId => room.players.find(player => room.current.picks[player.id] === roleId);
   const actorFor = player => actors.find(actor => actor.name === player.name);
@@ -475,7 +476,7 @@ test('multiple required evidence providers cannot see each other or each other\'
   assert.equal(secondView.evidenceSubmitted, true);
 });
 
-test('God and parrot public execution status never exposes their private ability or subject', async t => {
+test('approved native parrot copies disclose the animal while God and actual skill details stay private', async t => {
   const h = await harness(t);
   const g = await fixture(h, { bans: [1, 2, 3, 4, 5, 18, 19, 20] });
   const parrot = g.role(7);
@@ -486,6 +487,7 @@ test('God and parrot public execution status never exposes their private ability
   await g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
   const before = await g.read(g.actorFor(cat));
   statusOnly(request(before, copyId));
+  assert.equal(request(before, copyId).copiedRoleId, 8);
   assert.equal(before.current.skillStates[parrot.id].label, '无需发动');
   // God can borrow the unpicked, unbanned monkey before play.
   await g.action(g.judge, 'choose_god_role', { roleId: 17 });
@@ -518,6 +520,153 @@ test('God and parrot public execution status never exposes their private ability
   const revoked = await stream.roomAt(g.room.revision);
   statusOnly(request(revoked, useId));
   statusOnly(request(await g.read(owner), copyId));
+  assert.equal(request(await g.read(owner), copyId).copiedRoleId, 8, 'losing ownership does not hide the publicly approved animal');
+});
+
+test('HTTP and SSE publish only an approved copied animal and hide a copied flamingo declaration until settlement', async t => {
+  const h = await harness(t, { autoConfirmScoreSkills: false });
+  const g = await fixture(h, { roles: [7, 25, 4, 8, 9, 10, 11, 16] });
+  const parrot = g.role(7), flamingo = g.role(25), target = g.role(4);
+  const owner = g.actorFor(parrot), targetActor = g.actorFor(target);
+  const anonymousStream = await h.events(g.room.id);
+  const targetStream = await h.events(g.room.id, targetActor);
+  await anonymousStream.roomAt(g.room.revision);
+  await targetStream.roomAt(g.room.revision);
+  const hiddenCopy = value => {
+    statusOnly(value);
+    assert.equal(Object.hasOwn(value, 'copiedRoleId'), false);
+  };
+
+  const pendingResponse = await g.action(owner, 'request_skill', { payload: { mode: 'copy', targetId: flamingo.id } });
+  const rejectedId = g.room.current.skills.at(-1).id;
+  assert.equal(request(pendingResponse, rejectedId).payload.copiedRoleId, 25);
+  hiddenCopy(request(await g.read(), rejectedId));
+  hiddenCopy(request(await anonymousStream.roomAt(g.room.revision), rejectedId));
+  await g.action(g.judge, 'resolve_skill', { requestId: rejectedId, approved: false, note: '私密退回说明' });
+  hiddenCopy(request(await g.read(targetActor), rejectedId));
+  hiddenCopy(request(await targetStream.roomAt(g.room.revision), rejectedId));
+
+  await g.action(owner, 'request_skill', { payload: { mode: 'copy', targetId: flamingo.id } });
+  const copyId = g.room.current.skills.at(-1).id;
+  await g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true, note: '复制裁定私密备注' });
+  for (const actor of [null, targetActor, g.actorFor(flamingo), g.visitor, g.outsider]) {
+    const value = request(await g.read(actor), copyId);
+    statusOnly(value);
+    assert.equal(value.copiedRoleId, 25);
+    assert.equal(value.targetIds, undefined);
+    assert.equal(value.payload, undefined);
+    assert.equal(value.judgeNote, undefined);
+  }
+  for (const stream of [anonymousStream, targetStream]) assert.equal(request(await stream.roomAt(g.room.revision), copyId).copiedRoleId, 25);
+  const actionResponse = await g.action(targetActor, 'rename', { name: targetActor.name });
+  assert.equal(request(actionResponse, copyId).copiedRoleId, 25, 'another player action response includes the same public animal');
+  const initialStream = await h.events(g.room.id, g.visitor);
+  assert.equal(request(await initialStream.roomAt(g.room.revision), copyId).copiedRoleId, 25);
+  for (const actor of [owner, g.judge]) {
+    const full = request(await g.read(actor), copyId);
+    assert.equal(full.visibility, 'full');
+    assert.equal(full.copiedRoleId, 25);
+    assert.equal(full.payload.targetId, flamingo.id);
+    assert.equal(full.judgeNote, '复制裁定私密备注');
+  }
+
+  await g.action(owner, 'request_skill', { payload: { mode: 'use', targetId: target.id } });
+  const useId = g.room.current.skills.at(-1).id;
+  const image = await h.upload(g.room.id, owner, useId, '复制火烈鸟私人证据.png');
+  await g.action(owner, 'reply_skill', { requestId: useId, note: '复制火烈鸟私人留言', attachments: [image.id] });
+  await g.action(g.judge, 'resolve_skill', { requestId: useId, approved: true, note: '复制火烈鸟私人裁定' });
+  const assertSecretUse = value => {
+    statusOnly(value);
+    assert.equal(value.collaboration, undefined, 'copying flamingo does not notify its secret target');
+    for (const secret of [target.id, image.id, '复制火烈鸟私人留言', '复制火烈鸟私人裁定']) assert.equal(JSON.stringify(value).includes(secret), false);
+  };
+  for (const actor of [null, targetActor, g.actorFor(flamingo), g.visitor, g.outsider]) assertSecretUse(request(await g.read(actor), useId));
+  for (const stream of [anonymousStream, targetStream]) {
+    const view = await stream.roomAt(g.room.revision);
+    assert.equal(request(view, copyId).copiedRoleId, 25);
+    assertSecretUse(request(view, useId));
+  }
+  for (const actor of [owner, g.judge]) {
+    const full = request(await g.read(actor), useId);
+    assert.equal(full.visibility, 'full');
+    assert.equal(full.payload.copiedRoleId, 25);
+    assert.equal(full.payload.targetId, target.id);
+    assert.equal(full.replies[0].note, '复制火烈鸟私人留言');
+  }
+  const rawImagePath = new URL(image.url, h.base).pathname;
+  assert.equal((await fetch(`${h.base}${rawImagePath}?token=${targetActor.token}`)).status, 403);
+  await g.action(owner, 'withdraw_skill', { requestId: copyId });
+  for (const view of [await g.read(), await anonymousStream.roomAt(g.room.revision), await targetStream.roomAt(g.room.revision)]) {
+    assert.equal(request(view, copyId).status, 'rejected');
+    hiddenCopy(request(view, copyId));
+    assert.equal(request(view, useId).status, 'rejected');
+    assertSecretUse(request(view, useId));
+  }
+});
+
+test('a public copied hawk uses the native hawk recipient and private-evidence permissions over HTTP and SSE', async t => {
+  const h = await harness(t, { autoConfirmScoreSkills: false });
+  const g = await fixture(h, { roles: [7, 25, 4, 8, 9, 10, 11, 16] });
+  const parrot = g.role(7), hawk = g.role(16), target = g.role(4), otherTarget = g.role(8);
+  const owner = g.actorFor(parrot), targetActor = g.actorFor(target), otherActor = g.actorFor(otherTarget);
+  await g.action(owner, 'request_skill', { payload: { mode: 'copy', targetId: hawk.id } });
+  const copyId = g.room.current.skills.at(-1).id;
+  await g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
+  const armor = Object.fromEntries(g.room.players.map(player => [player.id, [target.id, otherTarget.id].includes(player.id) ? 20 : 10]));
+  await g.action(g.actorFor(hawk), 'request_skill', { payload: { armorBased: true, initialArmorByPlayer: armor } });
+  const nativeId = g.room.current.skills.at(-1).id;
+  await g.action(owner, 'request_skill', { payload: { mode: 'use', armorBased: true, initialArmorByPlayer: armor } });
+  const useId = g.room.current.skills.at(-1).id;
+  const targetStream = await h.events(g.room.id, targetActor);
+  statusOnly(request(await targetStream.roomAt(g.room.revision), useId));
+  for (const id of [nativeId, useId]) await g.action(g.judge, 'require_skill_evidence', { requestId: id, required: true });
+  for (const id of [nativeId, useId]) await g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+  const native = request(await g.read(targetActor), nativeId);
+  const copied = request(await targetStream.roomAt(g.room.revision), useId);
+  for (const value of [native, copied]) {
+    assert.equal(value.visibility, 'collaboration');
+    assert.equal(value.notificationRoleId, 16);
+    assert.deepEqual(value.collaboration.playerIds, [target.id]);
+    assert.deepEqual(value.collaboration.acknowledgedPlayerIds, []);
+    assert.equal(value.payload, undefined);
+    assert.equal(value.targetIds, undefined);
+    assert.equal(JSON.stringify(value).includes(otherTarget.id), false, 'recipients do not see the other notified player');
+  }
+  const targetImage = await h.upload(g.room.id, targetActor, useId, '本人协作截图.png');
+  const otherImage = await h.upload(g.room.id, otherActor, useId, '另一协作者截图.png');
+  await g.action(targetActor, 'reply_skill', { requestId: useId, note: '本人回复', attachments: [targetImage.id] });
+  await g.action(otherActor, 'reply_skill', { requestId: useId, note: '另一协作者私密回复', attachments: [otherImage.id] });
+  const next = request(await targetStream.roomAt(g.room.revision), useId);
+  assert.deepEqual(next.requiredEvidenceFromIds, [target.id]);
+  assert.deepEqual(next.replies.map(reply => reply.note), ['本人回复']);
+  assert.equal(next.evidenceSubmitted, true);
+  assert.equal(JSON.stringify(next).includes(otherImage.id), false);
+  assert.equal(request(await g.read(targetActor), copyId).copiedRoleId, 16);
+  const unrelated = request(await g.read(g.actorFor(g.role(9))), useId);
+  statusOnly(unrelated);
+  assert.equal(unrelated.collaboration, undefined);
+  for (const actor of [owner, g.judge]) assert.equal(request(await g.read(actor), useId).replies.length, 2);
+});
+
+test('an approved public bear copy exposes its immunity and withdrawing it removes the target restriction', async t => {
+  const h = await harness(t, { autoConfirmScoreSkills: false });
+  const g = await fixture(h, { roles: [7, 25, 4, 8, 9, 10, 11, 16] });
+  const parrot = g.role(7), owner = g.actorFor(parrot), bear = g.role(11);
+  const stream = await h.events(g.room.id);
+  await stream.roomAt(g.room.revision);
+  await g.action(owner, 'request_skill', { payload: { mode: 'copy', targetId: bear.id } });
+  const copyId = g.room.current.skills.at(-1).id;
+  assert.equal((await g.read()).current.skillTargetImmunity.some(window => window.playerId === parrot.id), false);
+  await g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
+  for (const view of [await g.read(), await stream.roomAt(g.room.revision)]) {
+    assert.equal(request(view, copyId).copiedRoleId, 11);
+    assert.deepEqual(view.current.skillTargetImmunity.find(window => window.playerId === parrot.id), { playerId: parrot.id, fromRound: 1 });
+  }
+  await g.action(owner, 'withdraw_skill', { requestId: copyId });
+  for (const view of [await g.read(), await stream.roomAt(g.room.revision)]) {
+    assert.equal(request(view, copyId).copiedRoleId, undefined);
+    assert.equal(view.current.skillTargetImmunity.some(window => window.playerId === parrot.id), false);
+  }
 });
 
 function elephantState({ mode, phase, rank, gameRound, roundNumber = 1, viewer }) {
@@ -547,7 +696,12 @@ for (const mode of ['ordinary', 'parrot', 'god']) {
       }
     }
   });
-  if (mode !== 'ordinary') test(`${mode} automatic elephant public status keeps its copied or borrowed ability private`, () => {
+  if (mode === 'parrot') test('approved copied elephant public status matches its publicly known animal and actual rank', () => {
+    assert.deepEqual(elephantState({ mode, phase: 'playing', rank: null, gameRound: 8, viewer: {} }), { status: 'unnecessary', label: '淘汰时自动生效' });
+    assert.deepEqual(elephantState({ mode, phase: 'playing', rank: 1, gameRound: 8, viewer: {} }), { status: 'unnecessary', label: '前 3 名不生效' });
+    assert.deepEqual(elephantState({ mode, phase: 'playing', rank: 4, gameRound: 8, viewer: {} }), { status: 'approved', label: '已生效' });
+  });
+  if (mode === 'god') test(`${mode} automatic elephant public status keeps its borrowed ability private`, () => {
     for (const rank of [1, 4, null]) {
       assert.deepEqual(elephantState({ mode, phase: 'playing', rank, gameRound: 8, viewer: {} }), { status: 'approved', label: '已经发动' });
     }
@@ -576,6 +730,7 @@ test('God public status hides borrowed copy type and every execution-detail fiel
   assert.equal(publicRequest.kind, 'use');
   assert.equal(publicRequest.roleId, GOD_ROLE_ID);
   assert.equal(Object.hasOwn(publicRequest, 'playerId'), false);
+  assert.equal(Object.hasOwn(publicRequest, 'copiedRoleId'), false);
   const judgeRequest = request(projectRoom(room, { isJudge: true }), skill.id);
   assert.equal(judgeRequest.kind, 'copy');
   assert.equal(judgeRequest.executionStatus, 'awaiting_target');

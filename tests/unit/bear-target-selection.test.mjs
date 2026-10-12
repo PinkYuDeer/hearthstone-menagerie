@@ -164,13 +164,13 @@ test('a previously approved pairing remains readable and the later copied bear b
   assert.equal(blocked.attemptedDelta, 1.5);
 });
 
-test('immunity projection exposes native bear and only viewer-known copied or God protection windows', () => {
+test('immunity projection exposes native and publicly copied bear while God protection remains private', () => {
   const g = fixture(), copy = g.request(g.actors[2], { mode: 'copy', targetId: g.ids[1] });
   g.action(g.judge, 'resolve_skill', { requestId: copy.id, approved: true });
   g.room.current.god = { borrowedRoleId: 11, boundPlayerId: g.ids[3], effectStartRound: 9 };
   const native = { playerId: g.ids[1], fromRound: 1 }, copied = { playerId: g.ids[2], fromRound: 1 }, god = { playerId: g.ids[3], fromRound: 9 };
-  assert.deepEqual(projectRoom(g.room).current.skillTargetImmunity, [native]);
-  assert.deepEqual(projectRoom(g.room, { playerId: g.ids[0] }).current.skillTargetImmunity, [native]);
+  assert.deepEqual(projectRoom(g.room).current.skillTargetImmunity, [native, copied]);
+  assert.deepEqual(projectRoom(g.room, { playerId: g.ids[0] }).current.skillTargetImmunity, [native, copied]);
   assert.deepEqual(projectRoom(g.room, { playerId: g.ids[2] }).current.skillTargetImmunity, [native, copied]);
   assert.deepEqual(projectRoom(g.room, { isJudge: true }).current.skillTargetImmunity, [native, copied, god]);
   g.room.phase = 'settlement';

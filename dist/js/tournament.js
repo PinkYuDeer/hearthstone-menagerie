@@ -831,8 +831,8 @@ function roundAnimalInfo(round,playerId){
   }
   const role=roleById(round?.picks?.[playerId]);if(!role)return null;
   const copy=role.id===7?(round.skills||[]).find(s=>!isGodSkill(s)&&s.playerId===playerId&&s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
-  const copied=copy?roleById(copy.payload?.copiedRoleId||round.picks?.[copy.payload?.targetId]):null;
-  if(copy&&copy.visibility!=='full'&&round.current)return {parrot:true,label:'鹦鹉',title:'鹦鹉 · 本局复制详情结算后揭晓'};
+  const copied=copy?roleById(copy.copiedRoleId||copy.payload?.copiedRoleId||round.picks?.[copy.payload?.targetId]):null;
+  if(copy&&!copied)return {parrot:true,label:'鹦鹉 · 已复制',title:'鹦鹉 · 等待同步复制动物'};
   return {parrot:role.id===7,label:copied?`鹦鹉 → ${copied.name}`:role.id===7?'鹦鹉 · 未复制':role.name,title:copied?`鹦鹉复制 ${copied.name} · ${copied.skill}`:`${role.name} · ${role.skill}${role.id===7?'（未确认复制）':''}`};
 }
 function animalHistoryMarkup(playerId){
@@ -976,7 +976,8 @@ function lineupSkillState(playerId,original){
   const requests=(room.current.skills||[]).filter(s=>!isGodSkill(s)&&s.playerId===playerId);
   const pending=requests.find(s=>s.status==='pending'), used=requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)!=='copy');
   const copied=original?.id===7?requests.find(s=>s.status==='approved'&&(s.kind||s.payload?.mode)==='copy'):null;
-  const effective=copied?.payload?.copiedRoleId?roleById(copied.payload.copiedRoleId)||original:original;
+  const copiedRoleId=copied?.copiedRoleId||copied?.payload?.copiedRoleId;
+  const effective=copiedRoleId?roleById(copiedRoleId)||original:original;
   const privateView=isJudge()||myPlayer()?.id===playerId;
   const publicState=room.current.skillStates?.[playerId];
   const postState=room.phase==='postgame'?room.current.postgamePreparation?.participants.find(person=>person.id===playerId):null;
@@ -984,7 +985,7 @@ function lineupSkillState(playerId,original){
   if(postState?.status==='pending')return {status:'pending',label:'待裁判确认',effective,detail:privateView&&pending?requestSummary(pending):''};
   if(Number(effective?.id)===2){const rank=room.current.rankings.indexOf(playerId)+1;return {status:rank>=4?'approved':'not-required',label:publicState?.label||(!rank?'淘汰时自动生效':rank<=3?'前 3 名不生效':'已生效'),effective,detail:privateView?effective?.brief||'':''};}
   if(isPassiveRole(effective?.id))return {status:['playing','postgame','settlement','finished'].includes(room.phase)?'approved':'not-required',label:['playing','postgame','settlement','finished'].includes(room.phase)?'已生效':'无需发动',effective,detail:'自动被动技能，进入游戏时生效，无需申报。'};
-  if(!privateView&&publicState)return {...publicState,effective:original,detail:'发动详情仅本人和裁判可见。'};
+  if(!privateView&&publicState)return {...publicState,effective,detail:'发动详情仅本人和裁判可见。'};
   if(pending)return {status:'pending',label:'待裁判确认',effective,detail:privateView?requestSummary(pending):''};
   if(room.phase==='pregame'&&requests.some(request=>collaborationAcknowledgementMissing(request).length))return {status:'pending',label:'等待目标确认收到',effective,detail:privateView?'裁判已收到申请，等待相关选手确认通知。':''};
   if(used){const usage=skillUsage(requests,effective?.id);return {status:'approved',label:privateView?skillUsageLabel(usage):'已经发动',effective,detail:privateView?requests.filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy').map(requestSummary).join('；'):''};}

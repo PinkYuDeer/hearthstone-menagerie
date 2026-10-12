@@ -373,7 +373,7 @@ test('restored God panda settlement discards stale cached scores until its new t
   assert.equal(finished.totals[finished.god.id], 10);
 });
 
-test('passive status labels distinguish timing for authorized viewers without revealing copied or God abilities to other players', () => {
+test('passive status labels reflect public copied animals while God abilities remain private', () => {
   const g = game();
   pregame(g, [7, 20, 6, 17, 10, 4, 21, 19], 11);
   const publicPre = projectRoom(g.room);
@@ -386,7 +386,8 @@ test('passive status labels distinguish timing for authorized viewers without re
   const own = projectRoom(g.room, { playerId: g.ids[0] });
   assert.equal(own.current.skillStates[g.ids[0]].label, '已生效');
   const outsider = projectRoom(g.room, { playerId: g.ids[3] });
-  assert.deepEqual(outsider.current.skillStates[g.ids[0]], { status: 'approved', label: '已经发动' });
+  assert.deepEqual(outsider.current.skillStates[g.ids[0]], { status: 'approved', label: '已生效' });
+  assert.equal(outsider.current.skills.find(skill => skill.playerId === g.ids[0] && skill.kind === 'copy').copiedRoleId, 20);
   assert.deepEqual(outsider.current.skillStates[g.ids[1]], { status: 'approved', label: '已生效' });
   assert.equal(outsider.current.skills.find(skill => skill.playerId === g.ids[0] && skill.kind === 'use').payload, undefined);
   g.action(g.judge, 'bind_god', { playerId: g.ids[2], gameRound: 8 });
