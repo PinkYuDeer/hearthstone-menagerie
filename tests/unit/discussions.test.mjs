@@ -1124,14 +1124,16 @@ test('explicit topic votes are idempotent and never count repeated requests twic
   const s = store();
   const topic = s.create(alice, topicPayload());
   const first = s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
-  const repeated = s.setVote(topic.id, { ...alice, token: 'rotated' }, true, '这个提议会让比赛更有趣也更加公平');
+  const repeated = s.setVote(topic.id, { ...alice, token: 'rotated', role: 'judge' }, true, '这是重复请求中的新理由不能替换已发布理由');
   assert.equal(repeated.voteCount, 0);
   assert.equal(repeated.votedByMe, true);
   assert.equal(repeated.updatedAt, first.updatedAt);
   assert.equal(first.boosts.length, 1);
   assert.equal(repeated.boosts.length, 1);
+  assert.deepEqual(repeated.boosts, first.boosts, 'retries do not replace the existing reason, ID or timestamp');
   const removed = s.setVote(topic.id, alice, false);
   assert.equal(removed.voteCount, 0);
+  assert.deepEqual(removed.boosts, []);
   assert.equal(s.setVote(topic.id, alice, false).updatedAt, removed.updatedAt);
   throws(() => s.setVote(topic.id, alice, 'true'), 400);
   throws(() => s.setVote(topic.id, { token: 'unnamed' }, true, '这个提议会让比赛更有趣也更加公平'), 403);
@@ -1183,22 +1185,45 @@ test('support vote and explanation roll back together when boost persistence fai
   assert.equal(s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平').boosts.length, 1);
 });
 
-test('support explanations remain as boosts after cancellation and disappear with the topic', () => {
+test('support has one current boost per person, withdrawal removes it, and renewed support publishes a fresh reason', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
   const voted = s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平');
   const boost = voted.boosts[0];
   throws(() => s.updateComment(topic.id, boost.id, bob, { body: '更改理由', revision: 1 }), 404);
   const recovered = { ...bob, token: 'new-session', role: 'player', allowNameOwnership: true };
-  assert.equal(s.setVote(topic.id, recovered, true).boosts.length, 1);
-  assert.equal(s.setVote(topic.id, recovered, false).boosts.length, 1);
+  assert.deepEqual(s.setVote(topic.id, recovered, true).boosts, [boost]);
+  assert.deepEqual(s.setVote(topic.id, recovered, false).boosts, []);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id = ?').get(topic.id).n, 0);
+  assert.deepEqual(new DiscussionStore(s.db).get(topic.id).boosts, []);
   throws(() => s.setVote(topic.id, recovered, true), 400);
-  const revoted = s.setVote(topic.id, recovered, true, '经过进一步考虑依然支持加入这个动物');
-  assert.equal(revoted.boosts.length, 2);
+  const newReason = '经过进一步考虑依然支持加入这个动物';
+  const revoted = s.setVote(topic.id, recovered, true, newReason);
+  assert.equal(revoted.boosts.length, 1);
+  assert.equal(revoted.boosts[0].body, newReason);
+  assert.notEqual(revoted.boosts[0].id, boost.id);
+  assert.ok(revoted.boosts[0].createdAt > boost.createdAt, 'renewed support is newly published');
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id = ?').get(topic.id).n, 1);
   assert.equal(revoted.commentCount, 0);
   assert.equal(revoted.voteCount, 1);
   s.delete(topic.id, alice, { revision: topic.revision });
   assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts').get().n, 0);
+});
+
+test('a failed boost removal rolls back withdrawal and keeps the original support and reason', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const supported = s.setVote(topic.id, bob, true, '这个提议会让比赛更有趣也更加公平');
+  s.db.exec("CREATE TRIGGER fail_boost_removal BEFORE DELETE ON discussion_boosts BEGIN SELECT RAISE(ABORT, 'test removal failed'); END");
+  assert.throws(() => s.setVote(topic.id, { ...bob, token: 'new-session', role: 'player' }, false), /test removal failed/);
+  const retained = s.get(topic.id, bob);
+  assert.equal(retained.voteCount, 1);
+  assert.equal(retained.votedByMe, true);
+  assert.equal(retained.updatedAt, supported.updatedAt);
+  assert.deepEqual(retained.boosts, supported.boosts);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_votes WHERE topic_id = ?').get(topic.id).n, 1);
+  s.db.exec('DROP TRIGGER fail_boost_removal');
+  assert.deepEqual(s.setVote(topic.id, bob, false).boosts, []);
 });
 
 test('existing support votes remain valid without creating a reason on restart or idempotent retry', () => {

@@ -326,10 +326,12 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
         if (match[2] === 'vote') {
+          const voter = context.__discussionTest.state.session.name;
           if (body.voted && !item.votedByMe) {
-            item.boosts ||= [];
-            item.boosts.push({ id: 'support-reason', author: { name: context.__discussionTest.state.session.name }, body: body.reason, createdAt: '2026-10-11T12:00:00.000Z' });
+            item.boosts = (item.boosts || []).filter(boost => boost.author.name !== voter);
+            item.boosts.push({ id: `support-reason-${requests.length}`, author: { name: voter }, body: body.reason, createdAt: '2026-10-11T12:00:00.000Z' });
           }
+          if (!body.voted) item.boosts = (item.boosts || []).filter(boost => boost.author.name !== voter);
           item.voteCount += Number(body.voted) - Number(item.votedByMe);
           item.votedByMe = body.voted;
         } else if (match[2] === 'adopt') { item.status = 'accepted'; item.revision += 1; }
@@ -950,8 +952,18 @@ test('reason length counts Unicode characters after trimming and successful supp
   assert.equal(h.element('vote-reason-dialog').open, false);
   assert.equal(h.api.state.selected.boosts.at(-1).body, reason);
   assert.ok(h.element('discussion-content').innerHTML.includes(reason));
+  const originalBoost = h.api.state.selected.boosts[0];
   await h.api.toggleVote('topic-one');
-  assert.equal(h.api.state.selected.boosts.length, 1, 'Cancelling support keeps the public reason');
+  assert.equal(h.api.state.selected.boosts.length, 0, 'Cancelling support removes its Boost');
+  assert.ok(!h.element('discussion-content').innerHTML.includes(reason));
+  await h.api.toggleVote('topic-one');
+  const newReason = '再次支持时使用新的理由并只展示一条';
+  await h.api.submitVoteReason(reasonForm(newReason));
+  assert.equal(h.api.state.selected.boosts.length, 1);
+  assert.equal(h.api.state.selected.boosts[0].body, newReason);
+  assert.notEqual(h.api.state.selected.boosts[0].id, originalBoost.id);
+  assert.ok(h.element('discussion-content').innerHTML.includes(newReason));
+  assert.ok(!h.element('discussion-content').innerHTML.includes(reason));
   assert.equal(h.api.state.selected.commentCount, 1, 'Boosts do not count as comments');
 });
 

@@ -117,7 +117,9 @@ test('discussion votes authenticate session identity, recover across roles, and 
   assert.equal(persisted.comments[0].votedDirection, 'down');
   assert.equal((await api(votePath, { token: newSession.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 1);
   assert.equal((await api(commentVotePath, { token: newSession.token, body: { direction: 'down' } })).discussion.comments[0].downVoteCount, 1);
-  assert.equal((await api(votePath, { token: newSession.token, body: { voted: false } })).discussion.voteCount, 1);
+  const withdrawnSupport = (await api(votePath, { token: newSession.token, body: { voted: false } })).discussion;
+  assert.equal(withdrawnSupport.voteCount, 1);
+  assert.deepEqual(withdrawnSupport.boosts.map(boost => boost.author.name), [other.name], 'only the still-supported reason remains');
   assert.equal((await api(`/api/discussions/${topic.id}`, { token: original.token })).discussion.votedByMe, false);
   await api(commentVotePath, { token: newSession.token, body: { direction: null } });
   const cancelled = (await api(commentVotePath, { token: recovered.token, body: { direction: null } })).discussion.comments[0];
@@ -131,6 +133,7 @@ test('discussion votes authenticate session identity, recover across roles, and 
     assert.deepEqual({ ...db.prepare('SELECT voter_identity, voter_name FROM discussion_votes').get() }, {
       voter_identity: other.name, voter_name: other.name,
     });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts').get().n, 1);
     assert.deepEqual({ ...db.prepare('SELECT voter_identity, voter_name, direction FROM discussion_comment_votes').get() }, {
       voter_identity: other.name, voter_name: other.name, direction: 1,
     });
@@ -180,13 +183,25 @@ test('legacy vote retries keep support and its Boost until explicitly cancelled'
     assert.equal(retried.voteCount, 1, 'requests without voted cannot withdraw existing support');
     assert.equal(retried.votedByMe, true);
     assert.equal(retried.boosts.length, 1, 'legacy retries do not duplicate the Boost');
+    assert.deepEqual(retried.boosts, supported.boosts, 'legacy retries preserve the current reason, ID and publication time');
     assert.equal(retried.updatedAt, supported.updatedAt, 'retries are idempotent');
   }
   const cancelled = await vote(recovered.token, { voted: false });
   assert.equal(cancelled.voteCount, 0);
   assert.equal(cancelled.votedByMe, false);
-  assert.equal(cancelled.boosts.length, 1, 'explicit withdrawal preserves the original explanation');
+  assert.deepEqual(cancelled.boosts, [], 'explicit withdrawal removes the current explanation');
   await vote(original.token, undefined, 400);
+  const newReason = '再次考虑后这个动物能让阵容选择更加丰富';
+  const renewed = await vote(original.token, { voted: true, reason: newReason });
+  assert.equal(renewed.voteCount, 1);
+  assert.equal(renewed.boosts.length, 1);
+  assert.equal(renewed.boosts[0].body, newReason);
+  assert.notEqual(renewed.boosts[0].id, supported.boosts[0].id);
+  assert.ok(renewed.boosts[0].createdAt > supported.boosts[0].createdAt);
+  const repeated = await vote(recovered.token, { voted: true, reason: '重复请求的新理由不应替换已经发布的理由' });
+  assert.deepEqual(repeated.boosts, renewed.boosts);
+  assert.deepEqual((await vote(recovered.token, { voted: false })).boosts, []);
+  assert.deepEqual((await vote(original.token, { voted: false })).boosts, []);
 });
 
 test('mechanism topics support authenticated API edits, votes, replies and restart persistence', async t => {

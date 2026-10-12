@@ -27,9 +27,11 @@ test('vote history records actual support and withdrawal across sessions without
   ]);
   assert.ok(events()[0].created_at < events()[1].created_at);
   assert.ok(!JSON.stringify(events()).includes(supporter.token));
-  assert.equal(store.get(topic.id).boosts.length, 1);
+  assert.deepEqual(store.get(topic.id).boosts, []);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id=?').get(topic.id).n, 0);
   const restarted = new DiscussionStore(db);
   assert.equal(restarted.get(topic.id).voteCount, 0);
+  assert.deepEqual(restarted.get(topic.id).boosts, []);
   assert.equal(events().length, 2);
 });
 
@@ -37,6 +39,7 @@ test('internal legacy toggles and author self-votes record their source while ke
   const { store, topic, events } = fixture(t);
   store.toggleVote(topic.id, author, reason);
   store.toggleVote(topic.id, author);
+  assert.deepEqual(store.get(topic.id).boosts, []);
   assert.deepEqual(events().map(({ created_at, ...row }) => row), [
     { voter_identity: author.name, action: 'support', request_mode: 'toggle', support_count: 0 },
     { voter_identity: author.name, action: 'withdraw', request_mode: 'toggle', support_count: 0 },
@@ -52,11 +55,13 @@ test('audit failures roll back support, Boost, milestone and withdrawal atomical
   assert.equal(store.get(topic.id).timeline.supportReachedAt, null);
   assert.deepEqual(events(), []);
   db.exec('DROP TRIGGER fail_vote_audit');
-  store.setVote(topic.id, supporter, true, reason);
+  const supported = store.setVote(topic.id, supporter, true, reason);
   db.exec("CREATE TRIGGER fail_vote_audit BEFORE INSERT ON discussion_vote_events BEGIN SELECT RAISE(ABORT,'audit failure'); END");
   assert.throws(() => store.setVote(topic.id, supporter, false), /audit failure/);
   assert.equal(store.get(topic.id).voteCount, 1);
   assert.equal(store.get(topic.id, supporter).votedByMe, true);
+  assert.deepEqual(store.get(topic.id).boosts, supported.boosts, 'failed withdrawal restores the exact existing Boost');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id=?').get(topic.id).n, 1);
   assert.equal(events().length, 1);
 });
 

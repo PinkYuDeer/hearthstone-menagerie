@@ -71,6 +71,7 @@ test('migrates live rooms, sessions, archived God history and discussion ownersh
   db.prepare('INSERT INTO sessions VALUES(?,?)').run('unchanged-token', JSON.stringify({ name: '旧名', token: 'unchanged-token' }));
   db.prepare('INSERT INTO account_match_history VALUES(?,?)').run('archive', JSON.stringify(room));
   topic(db);
+  db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)').run('topic', '旧名', '旧名', '2026-10-01');
   const result = migrateAccountIdentities(db, { 旧名: '新的#1234', 另名: '另位#1234' });
   assert.equal(result.tables.rooms, 1);
   assert.equal(result.tables.sessions, 1);
@@ -186,6 +187,53 @@ test('aliases casting duplicate topic votes become one vote; newest conflicting 
   assert.equal(db.prepare('SELECT direction FROM discussion_comment_votes').get().direction, -1);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM discussion_comment_votes').get().n, 1);
   assert.equal(db.prepare('SELECT body FROM discussion_boosts').get().body, '旧名支持正文');
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+});
+
+test('merging identities with unique Boost rows retains the latest active reason and removes withdrawn reasons', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧名');
+  account(db, 'target', '新的#1234', { setup: 0, invite: 'bound', legacy: 0 });
+  topic(db);
+  db.exec(`ALTER TABLE discussion_boosts ADD COLUMN created_at TEXT NOT NULL DEFAULT '2026-10-01';
+    CREATE UNIQUE INDEX discussion_boosts_author_idx ON discussion_boosts(topic_id,author_name)`);
+  const addBoost = db.prepare('INSERT INTO discussion_boosts(id,topic_id,author_name,body,created_at) VALUES(?,?,?,?,?)');
+  addBoost.run('z-old-id', 'topic', '新的#1234', '较旧的支持理由', '2026-10-02');
+  addBoost.run('a-latest-id', 'topic', '别名', '别名的最新支持理由保留全文', '2026-10-03');
+  addBoost.run('withdrawn', 'topic', '已撤回#3456', '已经撤回的支持理由', '2026-10-04');
+  const addVote = db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)');
+  addVote.run('topic', '旧名', '旧名', '2026-10-01');
+  addVote.run('topic', '新的#1234', '新的#1234', '2026-10-02');
+  addVote.run('topic', '别名', '别名', '2026-10-03');
+  const mapping = { 旧名: '新的#1234', 别名: '新的#1234' };
+
+  const result = migrateAccountIdentities(db, mapping);
+  assert.equal(result.accountsMerged, 1);
+  assert.equal(result.votesMerged, 2);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM discussion_votes').get().count, 1);
+  assert.deepEqual({ ...db.prepare('SELECT * FROM discussion_boosts').get() }, {
+    id: 'a-latest-id', topic_id: 'topic', author_name: '新的#1234',
+    body: '别名的最新支持理由保留全文', created_at: '2026-10-03',
+  });
+  assert.equal(result.tables.discussion_boosts, 4);
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('legacy Boost rows without timestamps merge deterministically under a uniqueness constraint', t => {
+  const db = fixture(t);
+  topic(db);
+  db.prepare('INSERT INTO discussion_boosts VALUES(?,?,?,?)').run('z-boost', 'topic', '别名', '无时间戳的另一支持理由');
+  db.exec('CREATE UNIQUE INDEX discussion_boosts_author_idx ON discussion_boosts(topic_id,author_name)');
+  const addVote = db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)');
+  addVote.run('topic', '旧名', '旧名', '2026-10-01');
+  addVote.run('topic', '别名', '别名', '2026-10-02');
+  const mapping = { 旧名: '新的#1234', 别名: '新的#1234' };
+
+  migrateAccountIdentities(db, mapping);
+  assert.deepEqual({ ...db.prepare('SELECT * FROM discussion_boosts').get() }, {
+    id: 'z-boost', topic_id: 'topic', author_name: '新的#1234', body: '无时间戳的另一支持理由',
+  });
   assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
 });
 

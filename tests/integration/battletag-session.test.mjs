@@ -168,6 +168,9 @@ test('completion preserves discussion ownership and migrates topic and comment v
   assert.equal(view.author.name, corrected.name);
   assert.equal(view.votedByMe, true);
   assert.equal(view.voteCount, 0);
+  assert.equal(view.boosts.length, 1);
+  assert.equal(view.boosts[0].author.name, corrected.name);
+  assert.equal(view.boosts[0].body, '这个动物能让比赛更有趣也更加公平');
   assert.equal(view.comments[0].canEdit, true);
   assert.equal(view.comments[0].votedDirection, 'up');
   assert.equal(view.comments[0].upVoteCount, 1);
@@ -178,7 +181,44 @@ test('completion preserves discussion ownership and migrates topic and comment v
   assert.equal(view.canEdit, true);
   assert.equal(view.votedByMe, true);
   assert.equal(view.voteCount, 0);
+  assert.equal(view.boosts.length, 1);
+  assert.equal(view.boosts[0].author.name, corrected.name);
   assert.equal(view.comments[0].votedDirection, 'up');
+});
+
+test('completion merges both names into one Boost using the latest reason and keeps cancellation aligned', async t => {
+  const fixture = legacyFixture();
+  const nextName = '新选手#5558';
+  let topic;
+  const h = await harness(t, { seed: { ...fixture, discussions(store) {
+    topic = store.create(fixture.judge, { kind: 'new', title: '另一动物', animalName: '简介', body: '支持这个议题' });
+    store.setVote(topic.id, { ...fixture.player, name: nextName, token: 'existing-name-token' }, true, '这是较旧但也有效的另一身份支持理由');
+    store.db.prepare('UPDATE discussion_boosts SET created_at = ? WHERE topic_id = ? AND author_name = ?')
+      .run('2026-10-01T01:00:00.000Z', topic.id, nextName);
+    store.setVote(topic.id, fixture.player, true, '这是旧名字留下的最新支持理由需要保留');
+    store.db.prepare('UPDATE discussion_boosts SET created_at = ? WHERE topic_id = ? AND author_name = ?')
+      .run('2026-10-02T01:00:00.000Z', topic.id, fixture.player.name);
+  } } });
+
+  const corrected = await h.api('/api/session/identity', { token: fixture.player.token, body: { name: nextName } });
+  let view = (await h.api(`/api/discussions/${topic.id}`, { token: corrected.token })).discussion;
+  assert.equal(view.voteCount, 1);
+  assert.equal(view.votedByMe, true);
+  assert.equal(view.boosts.length, 1);
+  assert.equal(view.boosts[0].author.name, nextName);
+  assert.equal(view.boosts[0].body, '这是旧名字留下的最新支持理由需要保留');
+  await h.stop();
+  await h.start();
+  view = (await h.api(`/api/discussions/${topic.id}`, { token: corrected.token })).discussion;
+  assert.equal(view.boosts.length, 1);
+  assert.equal(view.boosts[0].author.name, nextName);
+
+  view = (await h.api(`/api/discussions/${topic.id}/vote`, {
+    token: corrected.token, body: { voted: false },
+  })).discussion;
+  assert.equal(view.voteCount, 0);
+  assert.equal(view.votedByMe, false);
+  assert.equal(view.boosts.length, 0);
 });
 
 test('offline judge-entered names remain usable while renaming a logged-in identity requires a BattleTag', async t => {

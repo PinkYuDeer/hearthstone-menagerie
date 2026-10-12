@@ -20,8 +20,8 @@ function fixture(t, options = {}) {
   return { db, store, clock, events };
 }
 
-test('author votes remain cancellable and keep their boost, but normalized names exclude self-support across sessions and roles', t => {
-  const { db, store } = fixture(t);
+test('author votes stay out of support counts while their single boost follows support and withdrawal across sessions and roles', t => {
+  const { db, store, clock } = fixture(t);
   const owner = { ...author, name: ' Cafe\u0301#1234 ' };
   const topic = store.create(owner, payload);
   const rotated = { token: 'new-judge-session', name: 'Café#1234', role: 'judge', allowNameOwnership: true };
@@ -40,7 +40,20 @@ test('author votes remain cancellable and keep their boost, but normalized names
   const cancelled = store.toggleVote(topic.id, { ...rotated, token: 'another-session', role: 'player' });
   assert.equal(cancelled.voteCount, 0);
   assert.equal(cancelled.votedByMe, false);
-  assert.equal(cancelled.boosts.length, 1, 'public reasons are retained after withdrawing a vote');
+  assert.deepEqual(cancelled.boosts, [], 'withdrawing a self-vote removes its public reason too');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id = ?').get(topic.id).n, 0);
+  assert.throws(() => store.setVote(topic.id, rotated, true), error => error.status === 400);
+  clock.value += 1000;
+  const newReason = '重新考虑后这个技能可以带来不同的比赛体验';
+  const renewed = store.setVote(topic.id, { ...rotated, token: 'renewed-session', role: 'player' }, true, newReason);
+  assert.equal(renewed.voteCount, 0);
+  assert.equal(renewed.votedByMe, true);
+  assert.equal(renewed.boosts.length, 1);
+  assert.equal(renewed.boosts[0].body, newReason);
+  assert.notEqual(renewed.boosts[0].id, voted.boosts[0].id);
+  assert.ok(renewed.boosts[0].createdAt > voted.boosts[0].createdAt);
+  assert.deepEqual(store.setVote(topic.id, rotated, true, reason).boosts, renewed.boosts);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_boosts WHERE topic_id = ?').get(topic.id).n, 1);
 });
 
 test('an author plus four others does not reach five supports or prevent fourteen-day expiry', t => {

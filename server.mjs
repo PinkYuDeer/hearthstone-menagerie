@@ -11,6 +11,7 @@ import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.m
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
+import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
@@ -544,15 +545,17 @@ export async function createServer(options = {}) {
     discussionDb.prepare('UPDATE discussion_comments SET author_name = ? WHERE author_name = ?').run(nextName, previousName);
     const previousIdentity = previousName.trim().normalize('NFC');
     const nextIdentity = nextName.trim().normalize('NFC');
-    if (previousIdentity === nextIdentity) return;
-    discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, created_at)
-      SELECT topic_id, ?, ?, created_at FROM discussion_votes WHERE voter_identity = ?
-      ON CONFLICT(topic_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
-    discussionDb.prepare('DELETE FROM discussion_votes WHERE voter_identity = ?').run(previousIdentity);
-    discussionDb.prepare(`INSERT INTO discussion_comment_votes(comment_id, voter_identity, voter_name, direction, created_at)
-      SELECT comment_id, ?, ?, direction, created_at FROM discussion_comment_votes WHERE voter_identity = ?
-      ON CONFLICT(comment_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
-    discussionDb.prepare('DELETE FROM discussion_comment_votes WHERE voter_identity = ?').run(previousIdentity);
+    if (previousIdentity !== nextIdentity) {
+      discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, created_at)
+        SELECT topic_id, ?, ?, created_at FROM discussion_votes WHERE voter_identity = ?
+        ON CONFLICT(topic_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
+      discussionDb.prepare('DELETE FROM discussion_votes WHERE voter_identity = ?').run(previousIdentity);
+      discussionDb.prepare(`INSERT INTO discussion_comment_votes(comment_id, voter_identity, voter_name, direction, created_at)
+        SELECT comment_id, ?, ?, direction, created_at FROM discussion_comment_votes WHERE voter_identity = ?
+        ON CONFLICT(comment_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
+      discussionDb.prepare('DELETE FROM discussion_comment_votes WHERE voter_identity = ?').run(previousIdentity);
+    }
+    reconcileDiscussionBoosts(discussionDb, value => value.trim().normalize('NFC') === previousIdentity ? nextIdentity : value);
   }
 
   function attachmentParticipant(room, actor, skill) {

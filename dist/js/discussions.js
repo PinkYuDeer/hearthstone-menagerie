@@ -546,7 +546,7 @@
     state.topics = state.topics.map(topic => topic.id === id ? item : topic);
     if (state.selectedId === id) state.selected = item;
     await loadTopics();
-    flash(item.votedByMe ? '已支持，Boost 已发布' : '已取消支持');
+    flash(item.votedByMe ? '已支持，Boost 已发布' : '已取消支持，Boost 已撤回');
   }
   async function submitVoteReason(form) {
     const pending = state.pendingVote;
