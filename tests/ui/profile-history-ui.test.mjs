@@ -40,7 +40,7 @@ function harness({matches = [match()],search = '',handler} = {}) {
     },
   });
   vm.runInContext(client,context,{filename:'account.js'});
-  return {get,requests,async click(id) { await get(id).listeners.get('click')({}); await settle(); }};
+  return {get,requests,async click(id) { await get(id).listeners.get('click')({}); await settle(); },async change(id,value) { get(id).value = value; await get(id).listeners.get('change')({target:get(id)}); await settle(); }};
 }
 
 test('collapsed history shows score components, average and highest game from confirmed round details', async () => {
@@ -58,6 +58,8 @@ test('collapsed history shows score components, average and highest game from co
 
 test('God has a distinct row and score attribution while auxiliary judges show no personal points', async () => {
   const h = harness({matches:[match(1,{role:'god'}),match(2,{role:'judge',rounds:0,details:[],totalScore:0,place:null})]}); await settle();
+  assert.doesNotMatch(h.get('account-matches').innerHTML,/赛事执裁/);
+  await h.change('account-match-scope','all');
   const html = h.get('account-matches').innerHTML;
   assert.match(html,/class="account-match account-match-god"/);
   assert.match(html,/上帝 · 共生/);
@@ -152,8 +154,68 @@ test('empty histories and public profiles keep pagination hidden', async () => {
   assert.match(empty.get('account-matches').innerHTML,/还没有赛事记录/);
   const publicPage = harness({search:'?name='+encodeURIComponent(name)}); await settle();
   assert.equal(publicPage.get('account-match-pagination').hidden,true);
+  assert.equal(publicPage.get('account-match-filters').hidden,true);
   const before = publicPage.requests.length;
   await publicPage.click('account-match-next');
   assert.equal(publicPage.requests.length,before);
   assert.equal(publicPage.get('account-matches').innerHTML,'');
+});
+
+test('default history hides unscored participation and role filters preserve zero and negative games', async () => {
+  const zero = match(2,{title:'零分比赛',totalScore:0,rounds:1,details:[{...details[0],finalScore:0}]}), negative = match(3,{title:'负分上帝',role:'god',totalScore:-2});
+  const h = harness({matches:[match(1,{title:'未结算',rounds:0,details:[],totalScore:0}),zero,negative,match(4,{title:'执裁比赛',role:'judge',rounds:0,details:[],totalScore:0})]});
+  await settle();
+  assert.equal(h.get('account-match-scope').value,'scored');
+  assert.match(h.get('account-matches').innerHTML,/零分比赛/);
+  assert.match(h.get('account-matches').innerHTML,/负分上帝/);
+  assert.doesNotMatch(h.get('account-matches').innerHTML,/未结算|执裁比赛/);
+  const summary = h.get('account-stats-summary').innerHTML;
+  await h.change('account-match-role','player');
+  assert.equal(h.requests.at(-1),'/api/account/stats?role=player');
+  assert.match(h.get('account-matches').innerHTML,/零分比赛/);
+  assert.doesNotMatch(h.get('account-matches').innerHTML,/负分上帝/);
+  await h.change('account-match-role','god');
+  assert.equal(h.requests.at(-1),'/api/account/stats?role=god');
+  assert.match(h.get('account-matches').innerHTML,/负分上帝/);
+  assert.doesNotMatch(h.get('account-matches').innerHTML,/零分比赛/);
+  await h.change('account-match-scope','all');
+  assert.equal(h.requests.at(-1),'/api/account/stats?score=all&role=god');
+  await h.change('account-match-role','all');
+  assert.equal(h.requests.at(-1),'/api/account/stats?score=all');
+  assert.match(h.get('account-matches').innerHTML,/未结算/);
+  assert.match(h.get('account-matches').innerHTML,/执裁比赛/);
+  assert.equal(h.get('account-stats-summary').innerHTML,summary);
+});
+
+test('filter changes start at page one and subsequent paging and refreshing preserve the filters', async () => {
+  const h = harness({handler:path=>{
+    if (!path.includes('/stats')) return null;
+    const query = new URL(path,'http://localhost').searchParams, page = Number(query.get('page') || 1), role = query.get('role') || 'player';
+    return {ok:true,status:200,json:async()=>({summary:{tournaments:30},matches:Array.from({length:10},(_,index)=>match((page-1)*10+index+1,{role})),pagination:{page,pageSize:10,total:30,pageCount:3}})};
+  }}); await settle();
+  await h.click('account-match-next');
+  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 3 页');
+  await h.change('account-match-role','god');
+  assert.equal(h.requests.at(-1),'/api/account/stats?role=god');
+  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 3 页');
+  await h.change('account-match-scope','all');
+  await h.click('account-match-next');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&score=all&role=god');
+  await h.click('account-stats-refresh');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&score=all&role=god');
+});
+
+test('failed filter changes restore the previous controls, page and records for retry', async () => {
+  let fail = true;
+  const h = harness({handler:path=>path.includes('role=god') && fail ? {ok:false,status:503,json:async()=>({error:'筛选暂不可用'})} : null});
+  await settle();
+  const original = h.get('account-matches').innerHTML;
+  await h.change('account-match-role','god');
+  assert.equal(h.get('account-match-role').value,'all');
+  assert.equal(h.get('account-match-role').disabled,false);
+  assert.equal(h.get('account-matches').innerHTML,original);
+  fail = false; await h.change('account-match-role','god');
+  assert.equal(h.get('account-match-role').value,'god');
+  assert.match(h.get('account-matches').innerHTML,/暂无上帝已计分比赛/);
+  assert.equal(h.get('account-match-pagination').hidden,true);
 });

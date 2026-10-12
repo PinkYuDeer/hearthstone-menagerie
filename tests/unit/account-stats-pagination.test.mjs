@@ -19,6 +19,32 @@ function history(count = 23) {
   return { rooms: Object.fromEntries(rooms.map(room => [room.id, room])) };
 }
 
+function mixedHistory() {
+  const engine = history();
+  engine.rooms['match-01'].rounds[0].results[0].finalScore = 0;
+  engine.rooms['match-02'].rounds[0].results[0].finalScore = -2;
+  const additions = [
+    { id: 'player-pending', players: [{ id: 'player', name: accountName }] },
+    { id: 'god-pending', god: { id: 'god', name: accountName } },
+    { id: 'judge-only', judges: [{ name: accountName }] },
+    { id: 'god-zero', god: { id: 'god', name: accountName }, rounds: [{
+      number: 1, confirmedAt: '2026-10-23T13:00:00Z', results: [],
+      godResult: { playerId: 'god', judgeName: accountName, finalScore: 0, borrowedRoleId: 21 },
+    }] },
+    { id: 'god-positive', god: { id: 'god', name: accountName }, rounds: [{
+      number: 1, confirmedAt: '2026-10-23T13:00:00Z', results: [],
+      godResult: { playerId: 'god', judgeName: accountName, finalScore: 3, borrowedRoleId: 12 },
+    }] },
+  ];
+  for (const [index, addition] of additions.entries()) {
+    engine.rooms[addition.id] = {
+      title: addition.id, phase: 'playing', roundNumber: 1, players: [], rounds: [],
+      createdAt: `2026-10-${24 + index}T12:00:00Z`, ...addition,
+    };
+  }
+  return engine;
+}
+
 test('history pages retain full summary and animal totals while returning ten newest matches', () => {
   const engine = history();
   const full = accountStats(engine, accountName);
@@ -70,8 +96,7 @@ test('direct callers may request a different page size with stable date and ID o
   }
 });
 
-function httpFixture() {
-  const engine = history();
+function httpFixture(engine = history()) {
   let statsCalls = 0;
   const http = createAccountHttp({
     accounts: { publicProfile: name => name === accountName ? { name: accountName } : null },
@@ -117,4 +142,72 @@ test('public profile stats remain summary-only even when a page number is suppli
   assert.equal(response.data.summary.rounds, 23);
   assert.equal(Object.hasOwn(response.data, 'matches'), false);
   assert.equal(Object.hasOwn(response.data, 'pagination'), false);
+});
+
+test('score filters keep zero and negative confirmed results and exclude pending games and pure referee participation', () => {
+  const engine = mixedHistory();
+  const full = accountStats(engine, accountName);
+  const scored = accountStats(engine, accountName, { score: 'scored' });
+  assert.equal(full.matches.length, 28, 'direct callers keep all participation by default');
+  assert.equal(scored.matches.length, 25);
+  assert.deepEqual(scored.summary, full.summary);
+  assert.deepEqual(scored.animals, full.animals);
+  assert.deepEqual(scored.matches, full.matches.filter(match => match.details.length));
+  for (const id of ['match-01', 'match-02', 'god-zero', 'god-positive']) {
+    assert.ok(scored.matches.some(match => match.roomId === id), id);
+  }
+  for (const id of ['player-pending', 'god-pending', 'judge-only']) {
+    assert.equal(scored.matches.some(match => match.roomId === id), false, id);
+  }
+});
+
+test('role filters combine with score filters before pagination and preserve all-history summary and animal aggregates', () => {
+  const engine = mixedHistory();
+  const full = accountStats(engine, accountName);
+  const players = accountStats(engine, accountName, { score: 'scored', role: 'player', page: 999 });
+  assert.deepEqual(players.pagination, { page: 3, pageSize: 10, total: 23, pageCount: 3 });
+  assert.deepEqual(players.matches.map(match => match.roomId), ['match-03', 'match-02', 'match-01']);
+  const gods = accountStats(engine, accountName, { score: 'scored', role: 'god', page: 999 });
+  assert.deepEqual(gods.pagination, { page: 1, pageSize: 10, total: 2, pageCount: 1 });
+  assert.deepEqual(gods.matches.map(match => match.roomId), ['god-positive', 'god-zero']);
+  const allGods = accountStats(engine, accountName, { score: 'all', role: 'god', page: 1 });
+  assert.equal(allGods.pagination.total, 3);
+  assert.ok(allGods.matches.some(match => match.roomId === 'god-pending'));
+  const allPlayers = accountStats(engine, accountName, { role: 'player', page: 1 });
+  assert.equal(allPlayers.pagination.total, 24);
+  assert.ok(allPlayers.matches.some(match => match.roomId === 'player-pending'));
+  for (const result of [players, gods, allGods, allPlayers]) {
+    assert.deepEqual(result.summary, full.summary);
+    assert.deepEqual(result.animals, full.animals);
+  }
+  for (const options of [{ score: '' }, { score: 'pending' }, { role: 'judge' }, { role: 'PLAYER' }]) {
+    assert.throws(() => accountStats(engine, accountName, options), RangeError);
+  }
+});
+
+test('HTTP defaults to scored participation and supports all participation and combined role filtering', async () => {
+  const fixture = httpFixture(mixedHistory());
+  const first = await fixture.request('/api/account/stats');
+  assert.deepEqual(first.data.pagination, { page: 1, pageSize: 10, total: 25, pageCount: 3 });
+  assert.equal(first.data.summary.tournaments, 28);
+  assert.ok(first.data.matches.every(match => match.details.length > 0));
+  const all = await fixture.request('/api/account/stats?score=all');
+  assert.equal(all.data.pagination.total, 28);
+  for (const id of ['player-pending', 'god-pending', 'judge-only']) {
+    assert.ok(all.data.matches.some(match => match.roomId === id), id);
+  }
+  const gods = await fixture.request('/api/account/stats?score=scored&role=god&page=2');
+  assert.deepEqual(gods.data.pagination, { page: 1, pageSize: 10, total: 2, pageCount: 1 });
+  assert.ok(gods.data.matches.every(match => match.role === 'god'));
+  const players = await fixture.request('/api/account/stats?role=player&page=3');
+  assert.equal(players.data.matches.length, 3);
+  assert.ok(players.data.matches.every(match => match.role === 'player'));
+  for (const data of [all.data, gods.data, players.data]) assert.deepEqual(data.summary, first.data.summary);
+  const before = fixture.calls();
+  for (const query of ['score=', 'score=positive', 'role=', 'role=judge', 'role=Player', 'score=%20all%20']) {
+    await assert.rejects(fixture.request('/api/account/stats?' + query), { status: 400 }, query);
+  }
+  assert.equal(fixture.calls(), before);
+  const publicStats = await fixture.request(`/api/profile/stats?name=${encodeURIComponent(accountName)}&score=scored&role=god&page=2`);
+  assert.deepEqual(publicStats.data, { summary: first.data.summary });
 });

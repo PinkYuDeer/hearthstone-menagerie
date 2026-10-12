@@ -33,6 +33,11 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-match-pagination .account-button{padding:8px 14px}
 #account-match-page-number{border-radius:4px;white-space:nowrap}
 #account-match-heading{scroll-margin-top:24px}
+.account-match-filters{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px}
+.account-match-filters label{display:flex;align-items:center;gap:10px;color:var(--account-muted);font-size:12px}
+.account-match-filters select{min-width:118px;padding:7px 10px;border:1px solid var(--account-line);border-radius:8px;background:var(--account-surface);color:var(--account-ink);font-size:12px;cursor:pointer}
+.account-match-filters select:disabled{opacity:.55;cursor:wait}
+@media(max-width:480px){.account-match-filters{gap:10px}.account-match-filters label{flex:1;min-width:0;display:grid;gap:5px}.account-match-filters select{width:100%;min-width:0}}
 html[data-theme="dark"] .account-match-god{background:radial-gradient(ellipse at 5% 0,#d9b86e12,transparent 55%),linear-gradient(115deg,#282336,#211e31);border-color:#c9ac7042;box-shadow:inset 0 1px 0 #e1cc9520}
 html[data-theme="dark"] .account-match-god .account-match-role{background:#d9b86e0b;border-color:#c9ac7040}
 @media(max-width:1000px){

@@ -504,7 +504,11 @@ test('dissolving a room archives personal confirmed results and excludes private
   assert.equal(nonparticipant.status, 200);
   assert.equal(nonparticipant.data.summary.rounds, 0);
   assert.equal(nonparticipant.data.summary.totalScore, 0);
-  assert.deepEqual(nonparticipant.data.matches[0].details, []);
+  assert.deepEqual(nonparticipant.data.matches, [], 'unscored referee participation is hidden by default');
+  const allParticipation = await h.request('/api/account/stats?score=all', { cookie: dev.cookie });
+  assert.equal(allParticipation.status, 200);
+  assert.deepEqual(allParticipation.data.summary, nonparticipant.data.summary);
+  assert.deepEqual(allParticipation.data.matches[0].details, []);
   const noAnimals = await h.request('/api/account/animals?name=统计选手%235678', { cookie: dev.cookie });
   assert.equal(noAnimals.status, 200);
   assert.deepEqual(noAnimals.data, { animals: [] });
