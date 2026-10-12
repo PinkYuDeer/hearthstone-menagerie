@@ -128,7 +128,7 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .account-gameplay-date{display:block;border-top:1px solid var(--account-line);margin-top:20px;padding-top:15px;font-size:11px}
 .account-gameplay-card.is-earned{background:var(--account-glass);border-color:var(--account-gold);color:var(--account-gold)}
 .account-gameplay-card.is-earned .account-cert-status{color:var(--account-gold);padding-right:40px}
-.account-gameplay-card.account-tutorial-card.is-earned .account-muted{color:var(--account-muted)}
+.account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}
 .account-gameplay-card.is-earned .account-gameplay-icon{opacity:1}
 .account-gameplay-card.is-divine.is-earned{background:linear-gradient(135deg,var(--account-soft),var(--account-surface));box-shadow:inset 0 1px 0 #d6b37225}
 @media(max-width:680px){.account-gameplay-achievements{grid-template-columns:1fr}.account-gameplay-card p{min-height:0}}
@@ -138,7 +138,7 @@ html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"]
 .account-tutorial-icon{display:grid;place-items:center;width:50px;height:50px;color:var(--account-muted)}
 .account-tutorial-icon svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
 .account-tutorial-card.is-earned .account-tutorial-icon{color:var(--cert-ink)}
-.is-earned .account-muted{color:var(--cert-muted)}
+.account-tutorial-card.is-earned .account-muted{color:var(--cert-muted)}
 .account-tutorial-card.is-earned .account-tutorial-footer{border-color:var(--cert-line)}
 .account-tutorial-card.is-earned .account-button{background:transparent;border-color:var(--cert-line);color:var(--cert-ink)}
 .account-cert-stamp{position:absolute;right:22px;top:18px;transform:rotate(12deg);border:3px double var(--cert-line);border-radius:4px;padding:2px 9px;color:var(--cert-ink);font-size:12px;font-weight:750;font-style:italic;letter-spacing:2px;line-height:1.5;pointer-events:none}
@@ -176,6 +176,23 @@ html[data-theme="dark"]{--account-event-ink:#c3b0e6;--account-event-line:#b59ad4
 .account-identity-achievement[class*="account-prestige-"]>span[aria-hidden=true]{color:inherit}
 .account-prestige-founder .account-identity-rarity{color:var(--prestige-founder-ink);font-weight:650}
 .account-identity-achievement.account-prestige-founder{min-height:112px}
+/* Keep navigation above content even when its sky backdrop creates a stacking context. */
+.account-header{position:relative;z-index:100}
+.account-prestige-founder{background:radial-gradient(ellipse at 18% 0,#ffe8a45c,transparent 55%),var(--prestige-founder-fill);border-color:#c59a40;box-shadow:inset 0 0 0 3px var(--prestige-base),inset 0 0 0 4px #d5ae626b,0 0 22px #c69a4326}
+.account-prestige-management{--prestige-management-fill:linear-gradient(115deg,#d5f4ed,#e5d5f9 35%,#f5dfea 65%,#fae7be);background-size:150% 150%,150% 150%;animation:account-prism-flow 12s ease-in-out infinite alternate;box-shadow:inset 0 1px 0 #ffffff24,0 0 18px #af8ad523}
+.account-prestige-contributor{background:radial-gradient(ellipse at 0 0,#b98beb33,transparent 65%),var(--prestige-violet-fill);border-color:#ab7edb99;box-shadow:inset 0 1px 0 #e1c5ff30,0 0 14px #a87bce1c}
+.account-prestige-sponsor{background:radial-gradient(ellipse at 100% 0,#ffd57738,transparent 65%),var(--prestige-amber-fill);border-color:#c29953a8;box-shadow:inset 0 1px 0 #f5dba047,0 0 15px #d0a6571c}
+.account-prestige-beta{background:radial-gradient(ellipse at 0 0,#61e0ba26,transparent 65%),var(--prestige-teal-fill);border-color:#62b9a67d;box-shadow:inset 0 1px 0 #a0ecd033}
+.account-prestige-developer{position:relative;isolation:isolate;color:#b9ffd2;border-color:#4ce38b94;background:linear-gradient(135deg,#071a12,#0b241b 60%,#07130d);box-shadow:inset 0 0 0 1px #2cc87018,0 0 19px #23bc6824}
+.account-prestige-developer .account-achievement-content,.account-prestige-developer .account-identity-icon,.account-prestige-developer h3{color:#cbffdb;text-shadow:0 1px 3px #001908,0 0 9px #6dff9f66}
+.account-prestige-developer .account-muted,.account-prestige-developer .account-identity-rarity{color:#97c6a7;text-shadow:0 1px 3px #001908}
+.account-matrix-code{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;mask-image:linear-gradient(90deg,#000c,transparent 40%,#0007);-webkit-mask-image:linear-gradient(90deg,#000c,transparent 40%,#0007)}
+.account-matrix-code>span{position:absolute;top:0;left:calc(5% + var(--matrix-column) * 12%);color:#55ff99;font:9px/12px ui-monospace,Consolas,monospace;white-space:pre;opacity:.48;text-shadow:0 0 5px #22fa77;animation:account-matrix-fall var(--matrix-duration) linear var(--matrix-delay) infinite}
+html[data-theme="dark"] .account-prestige-founder{border-color:#e0bd74b8;box-shadow:inset 0 0 0 3px var(--prestige-base),inset 0 0 0 4px #e8c37157,0 0 26px #e4b85729}
+html[data-theme="dark"] .account-prestige-management{--prestige-management-fill:linear-gradient(115deg,#17483f,#453058 35%,#533144 65%,#574326)}
+@keyframes account-matrix-fall{from{transform:translateY(-50%)}to{transform:translateY(0)}}
+@keyframes account-prism-flow{from{background-position:0% 30%,0% 30%}to{background-position:100% 70%,100% 70%}}
+@media(prefers-reduced-motion:reduce){.account-prestige-management,.account-matrix-code>span{animation:none}.account-matrix-code>span{transform:translateY(-25%)}}
 @media(max-width:680px){.account-achievements{max-width:none}.account-achievement-group{justify-content:flex-start;gap:10px}.account-achievement-group-label{padding-top:9px;font-size:9px}.account-achievement-badges{justify-content:flex-start;gap:7px}}
 @media(prefers-reduced-motion:reduce){.account-animal-entry,.account-animal-select{transition:none}.account-animal-entry:hover,.account-animal-select:hover{transform:none}}
 @media(max-width:980px){.account-header{padding:18px 24px;flex-wrap:wrap}.account-header nav{gap:17px}.account-animals{grid-template-columns:repeat(3,minmax(0,1fr))}.account-invite-create,.account-redeem{align-items:start;flex-direction:column}.account-invite-create>div,.account-redeem>div{max-width:none}.account-tutorial-card{padding:24px;gap:15px}.account-identity-achievements{grid-template-columns:repeat(2,minmax(0,1fr))}}
