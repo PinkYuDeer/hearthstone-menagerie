@@ -173,7 +173,7 @@ function duckFixture({ copied = false, god = false, reflected = false, immune = 
 }
 
 test('苦命鸳鸯 is a public achievement and canonical native and copied skills award both bound players', () => {
-  assert.equal(GAMEPLAY_ACHIEVEMENTS.unlucky_mandarin_ducks.description, '与绑定对象分列第 7、8 名，触发苦命鸳鸯。');
+  assert.equal(GAMEPLAY_ACHIEVEMENTS.unlucky_mandarin_ducks.description, '与绑定对象分列第 7、8 名，触发苦命鸳鸯。每次触发时，鸳鸯二人各自 +1 分。');
   for (const copied of [false, true]) {
     const room = duckFixture({ copied }), before = structuredClone(room);
     assert.deepEqual(gameplayAchievements(room), duckAwards());
