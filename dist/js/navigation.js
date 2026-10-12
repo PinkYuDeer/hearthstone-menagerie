@@ -18,9 +18,18 @@
   if (label.id !== 'session-identity-label') update();
   addEventListener('pageshow', update);
   if (typeof fetch !== 'function') return;
+  function loadNotifications(account) {
+    if (!account || document.getElementById('zoo-notifications-script')) return;
+    const script = document.createElement('script');
+    script.id = 'zoo-notifications-script';
+    script.src = '/js/notifications.js';
+    script.defer = true;
+    document.head.append(script);
+  }
   globalThis.ZooAccountReady = fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
     if (!enabled || !account) return null;
     globalThis.ZooAccount = { account };
+    loadNotifications(account);
     const wrapper = label.closest('.nav-identity');
     if (!wrapper) return account;
     const menu = document.createElement('div');

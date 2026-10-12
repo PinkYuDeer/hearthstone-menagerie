@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -29,6 +29,7 @@ class Element {
   querySelectorAll() { return []; }
   querySelector() { return null; }
   focus() {}
+  scrollIntoView(options) { this.scrolls ||= []; this.scrolls.push(options); }
   showModal() { this.open = true; }
   close() { this.open = false; for (const listener of this.listeners.get('close') || []) listener(); }
 }
@@ -55,6 +56,72 @@ const topicFixture = (overrides = {}) => ({
   voteCount: 6, votedByMe: false, commentCount: 1, canEdit: false, canAdopt: true, canWithdrawAdoption: true,
   comments: [{ id: 'comment-one', author: { name: '留言人' }, body: '建议保留触发次数上限。', createdAt: '2026-10-08T13:00:00.000Z', revision: 1, supportCount: 2, opposeCount: 1, votedDirection: null }],
   ...overrides,
+});
+
+test('moderation deletion is exposed only by the server capability for pending and frozen topic comments', () => {
+  const h = harness();
+  for (const status of ['pending', 'accepted', 'applied']) {
+    const topic = topicFixture({ status, canEdit: false, canModerate: true });
+    topic.comments[0] = { ...topic.comments[0], canModerate: true, acceptedAt: '2026-10-12T12:00:00.000Z' };
+    const markup = h.api.renderTopicDetail(topic);
+    assert.match(markup, /data-delete-topic="topic-one" data-moderation-delete>管理删除/);
+    assert.match(markup, /data-delete-comment="comment-one" data-moderation-delete>管理删除/);
+    assert.doesNotMatch(markup, /data-edit-topic|data-edit-comment/);
+    assert.equal((markup.match(/管理删除/g) || []).length, 2);
+    topic.canModerate = 'true';
+    topic.comments[0].canModerate = 'true';
+    assert.doesNotMatch(h.api.renderTopicDetail(topic), /data-moderation-delete|管理删除/);
+  }
+  const self = topicFixture({ canEdit: true, canModerate: true });
+  assert.equal((h.api.renderTopicDetail(self).match(/data-delete-topic=/g) || []).length, 1, 'moderators do not get a reasonless self-delete bypass');
+});
+
+test('moderation deletion requires a reason before sending it and preserves the draft after API failure', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', beforeResponse: request => request.options.method === 'DELETE' ? { error: '保存失败', status: 500 } : undefined });
+  await h.api.bootstrap();
+  const reason = { value: ' ', focus() {} };
+  const error = new Element();
+  h.element('delete-dialog').querySelector = selector => selector === '[name="reason"]' ? reason : selector === '[data-delete-error]' ? error : null;
+  h.api.openDelete({ type: 'topic', id: 'topic-one', revision: 1, title: '火烈鸟', canModerate: true });
+  assert.match(h.element('delete-dialog').innerHTML, /name="reason" maxlength="1000" required/);
+  assert.match(h.element('delete-dialog').innerHTML, /理由会通知内容作者/);
+  await h.api.confirmDelete();
+  assert.equal(h.requests.filter(request => request.options.method === 'DELETE').length, 0);
+  assert.equal(error.hidden, false);
+  reason.value = '  内容含不当攻击  ';
+  h.api.state.selected.status = 'applied';
+  await h.api.confirmDelete();
+  const deleted = h.requests.find(request => request.options.method === 'DELETE');
+  assert.deepEqual(deleted.body, { revision: 1, reason: '内容含不当攻击' });
+  assert.equal(h.element('delete-dialog').open, true);
+  assert.equal(reason.value, '  内容含不当攻击  ');
+  assert.match(h.element('discussion-status').textContent, /保存失败/);
+});
+
+test('ordinary author deletion keeps its existing confirmation and sends no moderation reason', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', beforeResponse: request => request.options.method === 'DELETE' ? { deleted: true } : undefined });
+  await h.api.bootstrap();
+  h.api.openDelete({ type: 'topic', id: 'topic-one', revision: 1, title: '火烈鸟', canModerate: false });
+  assert.doesNotMatch(h.element('delete-dialog').innerHTML, /name="reason"|管理删除/);
+  await h.api.confirmDelete();
+  assert.deepEqual(h.requests.find(request => request.options.method === 'DELETE').body, { revision: 1 });
+  assert.equal(h.element('delete-dialog').open, false);
+});
+
+test('notification comment links preserve the hash and scroll only once across topic refreshes', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one#comment-comment-one' });
+  await h.api.bootstrap();
+  const target = h.element('comment-comment-one');
+  assert.equal(target.scrolls.length, 1);
+  assert.match(h.element('discussion-content').innerHTML, /id="comment-comment-one"/);
+  await h.api.loadTopic('topic-one');
+  assert.equal(h.context.location.hash, '#comment-comment-one');
+  assert.equal(target.scrolls.length, 1, 'refreshing votes or posting should not keep pulling the reader back to the notified comment');
+  await h.api.loadTopics();
+  assert.equal(target.scrolls.length, 1);
+  h.api.state.selectedId = null;
+  await h.api.loadTopics();
+  assert.equal(h.context.location.hash, '', 'returning to the list removes the obsolete comment anchor');
 });
 
 test('authenticated discussion identity uses account text and guards judge selection without trusting hidden names or roles', async () => {

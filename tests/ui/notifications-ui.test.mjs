@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const client = readFileSync(new URL('../../dist/js/notifications.js', import.meta.url),'utf8');
+const navigation = readFileSync(new URL('../../dist/js/navigation.js', import.meta.url),'utf8');
+class Element {
+  constructor() { this.listeners = new Map(); this.attributes = new Map(); this.dataset = {}; this.hidden = false; this.disabled = false; this.style = {}; this.innerHTML = ''; this.textContent = ''; this.value = ''; this.isConnected = true; this.children = []; this.queries = new Map(); }
+  addEventListener(name,callback) { this.listeners.set(name,callback); }
+  setAttribute(name,value) { this.attributes.set(name,value); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  querySelector(selector) { if (!this.queries.has(selector)) this.queries.set(selector,new Element()); return this.queries.get(selector); }
+  append(node) { this.children.push(node); }
+  before(node) { this.beforeNode = node; }
+  contains(target) { return this === target || this.children.includes(target); }
+  getBoundingClientRect() { return {right:600,bottom:65}; }
+  focus() { this.focused = true; }
+  scrollIntoView() {}
+  remove() { this.isConnected = false; }
+}
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const entry = (id = 8, extra = {}) => ({id,kind:'reply',title:'有人回复你的留言',body:'新的意见',url:'/discussions?topic=one#comment-two',createdAt:'2026-10-12T00:00:00Z',readAt:null,...extra});
+function harness({account = {name:'测试#1234'},handler,hidden = false,confirmation = true,ready} = {}) {
+  const identity = new Element(), host = new Element(), panel = new Element(), form = panel.querySelector('[data-notification-form]');
+  form.elements = Object.fromEntries(['target','title','body','recipientName'].map(key=>[key,new Element()])); form.elements.target.value = 'person';
+  form.hidden = true;
+  const events = new Map(), intervals = [], cleared = [], requests = [], assigned = [], confirmations = [], body = new Element();
+  let created = 0;
+  const document = {visibilityState:hidden ? 'hidden':'visible',body,querySelector:()=>identity,getElementById:()=>null,createElement:()=>created++ ? panel : host,addEventListener:(name,fn)=>events.set(name,fn)};
+  const context = vm.createContext({document,location:{origin:'https://test.local',assign:path=>assigned.push(path)},URL,Intl,Date,innerWidth:1280,innerHeight:900,
+    ZooAccountReady:ready || Promise.resolve(account),ZooAccount:account ? {account} : undefined,
+    setInterval(fn,ms){intervals.push({fn,ms});return intervals.length;},clearInterval:id=>cleared.push(id),addEventListener:(name,fn)=>events.set('window:'+name,fn),confirm:message=>{confirmations.push(message);return confirmation;},
+    async fetch(path,options={}) {
+      const body = options.body ? JSON.parse(options.body) : undefined; requests.push({path,options,body});
+      const custom = handler && await handler(path,body,options);
+      const payload = custom?.data || (path.endsWith('/summary') ? {unreadCount:3,canPublish:false} : path.endsWith('/read') ? {unreadCount:body?.all ? 0 : 2} : path.endsWith('/system') ? {sent:1} : {items:[entry()],unreadCount:3,hasMore:false});
+      const status = custom?.status || 200; return {ok:status<400,status,json:async()=>payload};
+    },
+  });
+  vm.runInContext(client,context,{filename:'notifications.js'});
+  const find = selector=>panel.querySelector(selector);
+  return {identity,host,panel,form,find,events,intervals,cleared,requests,assigned,confirmations,context,document,bell:()=>host.querySelector('button'),async click(selector,event={}){await find(selector).listeners.get('click')({currentTarget:find(selector),target:{closest:()=>null},...event});await settle();},async open(){await host.querySelector('button').listeners.get('click')();await settle();}};
+}
+
+test('notification script and API wait for account authentication and no module is loaded for signed-out users',async()=>{
+  for (const account of [null,{name:'已加入#1234'}]) {
+    const label = new Element(), wrapper = new Element(), head = new Element(), scripts = [];
+    label.id='session-identity-label';label.closest=()=>wrapper;
+    const document={getElementById:id=>id.includes('identity-label') ? label : null,cookie:'',createElement:()=>{const node=new Element();scripts.push(node);return node;},head};
+    const context=vm.createContext({document,location:{pathname:'/profile',search:'',hash:''},addEventListener(){},fetch:async()=>({json:async()=>({enabled:true,account})})});
+    vm.runInContext(navigation,context);await settle();
+    assert.equal(head.children.length,account ? 1 : 0);
+    if(account)assert.equal(head.children[0].src,'/js/notifications.js');
+  }
+  const h=harness({account:null});await settle();assert.equal(h.requests.length,0);assert.equal(h.intervals.length,0);
+});
+
+test('authenticated navigation gets only the unread summary until the bell is opened',async()=>{
+  const h=harness();await settle();
+  assert.deepEqual(h.requests.map(item=>item.path),['/api/account/notifications/summary']);
+  assert.equal(h.panel.hidden,true);assert.equal(h.host.querySelector('.notification-badge').textContent,'3');
+  assert.equal(h.bell().attributes.get('aria-label'),'通知，3 条未读');
+  await h.open();assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=20');
+  assert.equal(h.panel.hidden,false);assert.match(h.find('[data-notification-list]').innerHTML,/有人回复你的留言/);
+  assert.equal(h.bell().attributes.get('aria-expanded'),'true');
+});
+
+test('only visible pages poll every minute and reopening requests a current list',async()=>{
+  const h=harness();await settle();assert.equal(h.intervals[0].ms,60000);
+  const before=h.requests.length;h.document.visibilityState='hidden';await h.intervals[0].fn();assert.equal(h.requests.length,before);
+  h.document.visibilityState='visible';await h.intervals[0].fn();assert.equal(h.requests.length,before+1);
+  await h.open();await h.open();assert.equal(h.panel.hidden,true);await h.open();
+  assert.equal(h.requests.filter(item=>item.path==='/api/account/notifications?limit=20').length,2);
+});
+
+test('a page opened in a background tab waits until becoming visible before fetching its first summary',async()=>{
+  const h=harness({hidden:true});await settle();assert.equal(h.requests.length,0);
+  h.document.visibilityState='visible';await h.events.get('visibilitychange')();assert.equal(h.requests.length,1);assert.equal(h.requests[0].path,'/api/account/notifications/summary');
+});
+
+test('pagination sends the server cursor and keeps previously loaded notifications without duplicates',async()=>{
+  const h=harness({handler:path=>path.includes('before=') ? {data:{items:[entry(8),entry(7)],unreadCount:2,hasMore:false}} : path.includes('?limit=') ? {data:{items:[entry(8)],unreadCount:3,hasMore:true,nextCursor:8}} : null});
+  await settle();await h.open();assert.equal(h.find('[data-notification-more]').hidden,false);
+  await h.click('[data-notification-more]');assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=20&before=8');
+  const html=h.find('[data-notification-list]').innerHTML;assert.equal((html.match(/data-notification-id="8"/g)||[]).length,1);assert.match(html,/data-notification-id="7"/);assert.equal(h.find('[data-notification-more]').hidden,true);
+});
+
+test('notification rendering escapes all content and rejects external or executable destinations',async()=>{
+  const h=harness({handler:path=>path.includes('?limit=') ? {data:{items:[entry(1,{title:'<img onerror=bad>',body:'<script>bad</script>',url:'javascript:alert(1)'}),entry(2,{url:'//evil.test/x'}),entry(3,{url:'/discussions?topic=%22#comment-safe'})],unreadCount:3}} : null});
+  await settle();await h.open();const html=h.find('[data-notification-list]').innerHTML;
+  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<script>|<img|javascript:|evil.test/);assert.equal((html.match(/data-notification-open=/g)||[]).length,1);
+});
+
+test('individual read actions persist the ID and update both list and badge',async()=>{
+  const h=harness();await settle();await h.open();const button=new Element();button.dataset.notificationRead='8';
+  await h.click('[data-notification-list]',{target:{closest:selector=>selector==='[data-notification-read]' ? button : null}});
+  assert.deepEqual(h.requests.at(-1).body,{ids:[8]});assert.equal(h.requests.at(-1).path,'/api/account/notifications/read');
+  assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/is-unread|data-notification-read/);assert.equal(h.host.querySelector('.notification-badge').textContent,'2');
+});
+
+test('all-read actions hide the badge and preserve list content',async()=>{
+  const h=harness();await settle();await h.open();await h.click('[data-notification-all]');
+  assert.deepEqual(h.requests.at(-1).body,{all:true});assert.equal(h.host.querySelector('.notification-badge').hidden,true);assert.equal(h.find('[data-notification-all]').disabled,true);assert.match(h.find('[data-notification-list]').innerHTML,/有人回复/);
+});
+
+test('following a reply saves read state and retains the exact comment deep link',async()=>{
+  const h=harness();await settle();await h.open();const link=new Element();link.dataset.notificationOpen='8';let prevented=false;
+  await h.click('[data-notification-list]',{preventDefault(){prevented=true;},target:{closest:selector=>selector==='[data-notification-open]' ? link : null}});
+  assert.equal(prevented,true);assert.deepEqual(h.requests.at(-1).body,{ids:[8]});assert.deepEqual(h.assigned,['/discussions?topic=one#comment-two']);
+  assert.equal(h.panel.hidden,true);assert.equal(h.bell().attributes.get('aria-expanded'),'false');
+});
+
+test('modified notification link clicks retain normal browser navigation without an API call',async()=>{
+  const h=harness();await settle();await h.open();const link=new Element();link.dataset.notificationOpen='8';const before=h.requests.length;
+  await h.click('[data-notification-list]',{ctrlKey:true,target:{closest:selector=>selector==='[data-notification-open]' ? link : null}});assert.equal(h.requests.length,before);assert.equal(h.assigned.length,0);
+});
+
+test('Escape restores bell focus and outside clicks close while inside clicks stay open',async()=>{
+  const h=harness();await settle();await h.open();h.events.get('pointerdown')({target:h.panel});assert.equal(h.panel.hidden,false);
+  h.events.get('keydown')({key:'Escape',preventDefault(){}});assert.equal(h.panel.hidden,true);assert.equal(h.bell().focused,true);
+  await h.open();h.events.get('pointerdown')({target:new Element()});assert.equal(h.panel.hidden,true);
+});
+
+test('failed list requests preserve a retry and mark-read failures keep notifications unread',async()=>{
+  let failure=true;
+  const h=harness({handler:path=>failure && path.includes('?limit=') ? {status:503,data:{error:'<img>网络错误'}} : path.endsWith('/read') ? {status:500,data:{error:'保存失败'}} : null});
+  await settle();await h.open();assert.equal(h.find('[data-notification-message]').textContent,'<img>网络错误');assert.match(h.find('[data-notification-list]').innerHTML,/点击刷新重试/);
+  failure=false;await h.click('[data-notification-refresh]');await h.click('[data-notification-all]');assert.match(h.find('[data-notification-list]').innerHTML,/is-unread/);assert.equal(h.find('[data-notification-all]').disabled,false);
+});
+
+test('publisher permissions come from the server and personal system notifications submit trimmed text',async()=>{
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:0,canPublish:true}} : null});
+  await settle();assert.equal(h.find('[data-notification-compose]').hidden,false);await h.click('[data-notification-compose]');assert.equal(h.form.hidden,false);
+  h.form.elements.title.value='  系统更新  ';h.form.elements.body.value='  正文  ';h.form.elements.recipientName.value='  收件人#1234  ';
+  await h.form.listeners.get('submit')({preventDefault(){}});const post=h.requests.find(item=>item.path.endsWith('/system'));
+  assert.deepEqual(post.body,{title:'系统更新',body:'正文',recipientName:'收件人#1234'});assert.equal(h.confirmations.length,0);assert.match(h.find('[data-notification-message]').textContent,/已发送给 1 个账户/);
+  const normal=harness();await settle();assert.equal(normal.find('[data-notification-compose]').hidden,true);await normal.click('[data-notification-compose]');assert.equal(normal.form.hidden,true);
+});
+
+test('broadcast target disables the account field and requires a single explicit confirmation',async()=>{
+  for(const confirmation of [true,false]){
+    const h=harness({confirmation,handler:path=>path.endsWith('/summary') ? {data:{unreadCount:0,canPublish:true}} : null});await settle();
+    h.form.elements.target.value='all';h.form.elements.target.listeners.get('change')();assert.equal(h.form.elements.recipientName.disabled,true);assert.equal(h.form.elements.recipientName.required,false);
+    h.form.elements.title.value='更新';h.form.elements.body.value='通知正文';await h.form.listeners.get('submit')({preventDefault(){}});
+    assert.equal(h.confirmations.length,1);const post=h.requests.find(item=>item.path.endsWith('/system'));assert.equal(Boolean(post),confirmation);if(post)assert.deepEqual(post.body,{title:'更新',body:'通知正文'});
+  }
+});
+
+test('an expired session removes the bell and stops future polling',async()=>{
+  const h=harness({handler:()=>({status:401,data:{error:'expired'}})});await settle();assert.equal(h.host.isConnected,false);assert.deepEqual(h.cleared,[1]);const before=h.requests.length;await h.intervals[0].fn();assert.equal(h.requests.length,before);
+});
+
+test('a delayed unread summary cannot restore badges after the user marks everything read',async()=>{
+  let calls=0,release;
+  const h=harness({handler:path=>path.endsWith('/summary') && calls++ ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();await h.open();const pending=h.intervals[0].fn();await settle();await h.click('[data-notification-all]');
+  release({data:{unreadCount:3,canPublish:false}});await pending;
+  assert.equal(h.host.querySelector('.notification-badge').hidden,true);assert.equal(h.find('[data-notification-all]').disabled,true);
+});
+
+test('a list already loading when all-read completes cannot resurrect unread rows',async()=>{
+  let release;
+  const h=harness({handler:path=>path.includes('?limit=') ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();await h.open();await h.click('[data-notification-all]');
+  release({data:{items:[entry()],unreadCount:3,hasMore:false}});await settle();
+  assert.match(h.find('[data-notification-list]').innerHTML,/有人回复/);assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/is-unread/);assert.equal(h.host.querySelector('.notification-badge').hidden,true);
+});

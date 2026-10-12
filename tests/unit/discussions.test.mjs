@@ -14,6 +14,176 @@ function topicPayload(overrides = {}) { return { kind: 'new', title: '建议长�
 function status(error, expected) { assert.equal(error?.status, expected, error?.message); return true; }
 function throws(fn, expected) { assert.throws(fn, (error) => status(error, expected)); }
 
+test('new comments notify the topic owner and replies notify both authors without self-notifications or duplicates', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const topic = s.create(alice, topicPayload());
+  s.addComment(topic.id, alice, { body: '自己的补充' });
+  assert.equal(events.length, 0);
+  const parent = s.addComment(topic.id, bob, { body: '第三方留言' }).comments.find(comment => comment.author.name === bob.name);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], {
+    kind: 'discussion_comment', recipientName: alice.name, title: '议题有新留言',
+    body: `${bob.name}在「${topic.title}」留言：第三方留言`,
+    url: `/discussions?topic=${topic.id}#comment-${parent.id}`, eventKey: `comment:${parent.id}:${alice.name}`,
+  });
+  const reply = s.addComment(topic.id, mallory, { body: '第三方回复', parentId: parent.id }).comments.find(comment => comment.parentId === parent.id);
+  assert.deepEqual(events.slice(1).map(event => [event.kind, event.recipientName, event.eventKey]), [
+    ['discussion_reply', alice.name, `comment:${reply.id}:${alice.name}`],
+    ['discussion_reply', bob.name, `comment:${reply.id}:${bob.name}`],
+  ]);
+  const ownParent = s.addComment(topic.id, alice, { body: '另一条自述' }).comments.find(comment => comment.body === '另一条自述');
+  s.addComment(topic.id, bob, { body: '回复作者自己的留言', parentId: ownParent.id });
+  assert.equal(events.length, 4, 'the topic owner and parent author are the same recipient');
+  s.addComment(topic.id, bob, { body: '回复自己的留言', parentId: parent.id });
+  assert.equal(events.length, 5, 'the replier receives no notification for their own parent comment');
+  assert.equal(events.at(-1).recipientName, alice.name);
+});
+
+test('reply recipient identities normalize Unicode and notification previews remain bounded', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const topic = s.create({ ...alice, name: 'Café#1234' }, topicPayload());
+  const parent = s.addComment(topic.id, { ...bob, name: 'Cafe\u0301#1234' }, { body: '同一个人的旧格式' }).comments[0];
+  assert.equal(events.length, 0);
+  s.addComment(topic.id, mallory, { body: '🦚'.repeat(1000), parentId: parent.id });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].recipientName, 'Café#1234');
+  assert.equal([...events[0].body].length, 500);
+  assert.ok(events[0].body.endsWith('🦚…'));
+});
+
+test('topic adoption status changes and comment adoption notify authors once per actual transition', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const topic = s.create(alice, topicPayload());
+  for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `notify-vote-${i}`, name: `支持者${i}`, role: 'player' }, true, '支持这个议题，能使玩法更有趣');
+  const comment = s.addComment(topic.id, bob, { body: '更具体的方案' }).comments[0];
+  events.length = 0;
+  const acceptedComment = s.adoptComment(topic.id, comment.id, alice, { revision: comment.revision }).comments[0];
+  s.adoptComment(topic.id, comment.id, alice, { revision: acceptedComment.revision });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].recipientName, bob.name);
+  assert.equal(events[0].url, `/discussions?topic=${topic.id}#comment-${comment.id}`);
+  const accepted = s.adopt(topic.id, developer, { revision: 1 });
+  s.adopt(topic.id, developer, { revision: accepted.revision });
+  const pending = s.withdrawAdoption(topic.id, developer, { revision: accepted.revision });
+  s.withdrawAdoption(topic.id, developer, { revision: pending.revision });
+  s.adopt(topic.id, developer, { revision: pending.revision });
+  assert.deepEqual(events.slice(1).map(event => event.kind), ['discussion_adopted', 'discussion_adoption_withdrawn', 'discussion_adopted']);
+  assert.ok(events.slice(1).every(event => event.recipientName === alice.name));
+  assert.equal(new Set(events.map(event => event.eventKey)).size, 4);
+});
+
+test('failed notification persistence rolls back the comment, parent update and partial notification writes', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE notify_probe (name TEXT)');
+  const s = new DiscussionStore(db, { onNotify: event => {
+    db.prepare('INSERT INTO notify_probe (name) VALUES (?)').run(event.recipientName);
+    throw new Error('通知写入失败');
+  } });
+  const topic = s.create(alice, topicPayload());
+  assert.throws(() => s.addComment(topic.id, bob, { body: '未保存的留言' }), /通知写入失败/);
+  assert.equal(s.get(topic.id).commentCount, 0);
+  assert.equal(s.get(topic.id).updatedAt, topic.updatedAt);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM notify_probe').get().n, 0);
+});
+
+test('moderation requires a server-granted capability and a nonempty bounded deletion reason', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, alice, { body: '待处理留言' }).comments[0];
+  for (const actor of [bob, { ...bob, role: 'developer' }, { ...bob, inviteTier: 'management' }, { ...bob, canModerateDiscussions: 'true' }]) {
+    assert.equal(s.get(topic.id, actor).canModerate, false);
+    assert.equal(s.get(topic.id, actor).comments[0].canModerate, false);
+    throws(() => s.delete(topic.id, actor, { revision: 1, canModerateDiscussions: true, reason: '伪造管理删除' }), 403);
+    throws(() => s.deleteComment(topic.id, comment.id, actor, { revision: 1, reason: '伪造管理删除' }), 403);
+  }
+  const manager = { ...bob, canModerateDiscussions: true };
+  assert.equal(s.list({}, manager).items[0].canModerate, true);
+  assert.equal(s.get(topic.id, manager).comments[0].canModerate, true);
+  for (const reason of [undefined, '', ' \n ', 123, '字'.repeat(1001), '隐藏\u0000字符']) {
+    throws(() => s.delete(topic.id, manager, { revision: 1, reason }), 400);
+    throws(() => s.deleteComment(topic.id, comment.id, manager, { revision: 1, reason }), 400);
+  }
+  throws(() => s.delete(topic.id, { ...alice, canModerateDiscussions: true }, { revision: 1 }), 400);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_moderation_logs').get().n, 0);
+});
+
+test('moderators can remove applied topics and all replies while retaining audit and fixed reward snapshots', () => {
+  const events = [];
+  const db = new DatabaseSync(':memory:');
+  const s = new DiscussionStore(db, { onNotify: event => events.push(event) });
+  const topic = s.create(alice, topicPayload());
+  const parent = s.addComment(topic.id, bob, { body: '原始留言正文' }).comments[0];
+  s.addComment(topic.id, bob, { body: '同一作者回复', parentId: parent.id });
+  s.addComment(topic.id, mallory, { body: '第三人回复', parentId: parent.id });
+  s.adoptComment(topic.id, parent.id, alice, { revision: 1 });
+  db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
+  events.length = 0;
+  const manager = { ...bob, canModerateDiscussions: true };
+  assert.deepEqual(s.delete(topic.id, manager, { revision: 1, reason: ' 含不当内容，移除处理 ' }), { id: topic.id, deleted: true });
+  throws(() => s.get(topic.id), 404);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_comments').get().n, 0);
+  const logs = db.prepare('SELECT * FROM discussion_moderation_logs ORDER BY object_type DESC').all();
+  assert.equal(logs.length, 4);
+  assert.equal(new Set(logs.map(row => row.action_id)).size, 1);
+  assert.ok(logs.every(row => row.actor_name === bob.name && row.original_title === topic.title && row.reason === '含不当内容，移除处理' && row.created_at));
+  assert.equal(logs[0].object_type, 'topic');
+  assert.equal(logs[0].original_body, topic.body);
+  assert.equal(logs[0].original_author, alice.name);
+  assert.equal(logs.find(row => row.object_id === parent.id).original_body, '原始留言正文');
+  assert.deepEqual(events.map(event => event.recipientName).sort(), [alice.name, mallory.name].sort());
+  assert.ok(events.every(event => event.kind === 'moderation' && event.body.includes('含不当内容，移除处理') && event.url === '/discussions'));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 1);
+  new DiscussionStore(db);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_moderation_logs').get().n, 4, 'audit records survive restart and deleted-topic foreign keys');
+});
+
+test('moderated comment deletion cascades accepted replies and preserves other comments', () => {
+  const events = [];
+  const s = new DiscussionStore(new DatabaseSync(':memory:'), { onNotify: event => events.push(event) });
+  const topic = s.create(alice, topicPayload());
+  const parent = s.addComment(topic.id, bob, { body: '删除这一串' }).comments[0];
+  const reply = s.addComment(topic.id, mallory, { body: '回复', parentId: parent.id }).comments.find(comment => comment.parentId);
+  const other = s.addComment(topic.id, alice, { body: '保留这一条' }).comments.find(comment => comment.body === '保留这一条');
+  s.adoptComment(topic.id, reply.id, alice, { revision: 1 });
+  s.db.prepare("UPDATE discussion_topics SET status = 'accepted' WHERE id = ?").run(topic.id);
+  events.length = 0;
+  const manager = { ...developer, canModerateDiscussions: true };
+  throws(() => s.deleteComment(topic.id, parent.id, manager, { revision: 99, reason: '管理员理由' }), 409);
+  assert.equal(events.length, 0);
+  const result = s.deleteComment(topic.id, parent.id, manager, { revision: 1, reason: '管理员理由' });
+  assert.deepEqual(result.comments.map(comment => comment.id), [other.id]);
+  assert.equal(result.status, 'accepted');
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_moderation_logs').get().n, 2);
+  assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 1);
+  assert.deepEqual(events.map(event => event.recipientName).sort(), [bob.name, mallory.name].sort());
+  assert.ok(events.every(event => event.url === `/discussions?topic=${topic.id}`));
+});
+
+test('failed moderation notifications atomically restore deleted content, audit logs and partial notification writes', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE notify_probe (name TEXT)');
+  let failing = false;
+  const s = new DiscussionStore(db, { onNotify: event => {
+    if (!failing) return;
+    db.prepare('INSERT INTO notify_probe (name) VALUES (?)').run(event.recipientName);
+    throw new Error('通知写入失败');
+  } });
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '不能丢失的留言' }).comments[0];
+  const before = s.get(topic.id);
+  failing = true;
+  const manager = { ...developer, canModerateDiscussions: true };
+  assert.throws(() => s.deleteComment(topic.id, comment.id, manager, { revision: 1, reason: '管理员理由' }), /通知写入失败/);
+  assert.deepEqual(s.get(topic.id), before);
+  assert.throws(() => s.delete(topic.id, manager, { revision: 1, reason: '管理员理由' }), /通知写入失败/);
+  assert.deepEqual(s.get(topic.id), before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_moderation_logs').get().n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM notify_probe').get().n, 0);
+});
+
 test('only the server-granted developer capability may adopt or withdraw topics, independently of role or author', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());

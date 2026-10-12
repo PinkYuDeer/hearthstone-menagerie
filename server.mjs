@@ -12,6 +12,7 @@ import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { AccountStore } from './lib/accounts.mjs';
+import { NotificationStore } from './lib/notifications.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountStats } from './lib/account-stats.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
@@ -336,7 +337,11 @@ export async function createServer(options = {}) {
   }
   const authEnabled = options.authEnabled !== false;
   const accounts = new AccountStore(discussionDb);
-  const discussionStore = new DiscussionStore(discussionDb, { onAdopt: rewards => accounts.recordDiscussionRewards(rewards) });
+  const notifications = new NotificationStore(discussionDb);
+  const discussionStore = new DiscussionStore(discussionDb, {
+    onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
+    onNotify: event => notifications.create(event),
+  });
   if (authEnabled) {
     const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
     if (bootstrap) {
@@ -357,7 +362,7 @@ export async function createServer(options = {}) {
     return { rooms: { ...archived, ...engine.rooms } };
   };
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled,
+    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications,
     afterRegistration: () => discussionStore.reconcileQuotaRewards(),
     stats: (name, options) => accountStats(accountHistory(), name, options),
     animals: name => accountAnimals(accountHistory(), name),
@@ -418,7 +423,17 @@ export async function createServer(options = {}) {
   const NO_MUTATION = Symbol('no-mutation');
   let stopping = false;
   const demoRooms = new DemoRooms({ ...options.demoOptions,
-    onGraduate: authEnabled ? (accountId, mode) => accounts.grantTutorialAchievement(accountId, mode) : null });
+    onGraduate: authEnabled ? (accountId, mode) => {
+      discussionDb.exec('BEGIN IMMEDIATE');
+      try {
+        const graduation = accounts.grantTutorialAchievement(accountId, mode);
+        notifications.create({ recipientName: accounts.profile(accountId).name, kind: 'system',
+          title: graduation.title, body: mode === 'judge' ? '你已完成裁判教程，裁判身份已解锁。' : '你已完成选手教程，毕业认证已保存。',
+          url: '/profile#achievements', eventKey: `tutorial:${graduation.id}` });
+        discussionDb.exec('COMMIT');
+        return graduation;
+      } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+    } : null });
   const mutationQueues = new Map();
 
   function actorForToken(token) {
@@ -434,7 +449,8 @@ export async function createServer(options = {}) {
     try {
       const actor = engine.session(token);
       if (required) requireBattleTag(actor);
-      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer' };
+      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer',
+        canModerateDiscussions: !!request.account && notifications.canPublish(request.account.id) };
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while
       // the tournament engine historically reports missing sessions as 403.
@@ -1226,6 +1242,7 @@ export async function createServer(options = {}) {
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.notificationStore = notifications;
   server.closeEventStreams = () => {
     stopping = true;
     demoRooms.close();
