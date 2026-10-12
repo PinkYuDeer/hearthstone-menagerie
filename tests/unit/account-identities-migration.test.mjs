@@ -1,0 +1,240 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { AccountStore } from '../../lib/accounts.mjs';
+import { migrateAccountIdentities, migrateIdentityState } from '../../lib/migrations/account-identities.mjs';
+
+function fixture(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec('PRAGMA foreign_keys = ON');
+  new AccountStore(db);
+  db.exec(`
+    CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL);
+    CREATE TABLE sessions(token TEXT PRIMARY KEY,state TEXT NOT NULL);
+    CREATE TABLE account_match_history(room_id TEXT PRIMARY KEY,state TEXT NOT NULL);
+    CREATE TABLE discussion_topics(id TEXT PRIMARY KEY,author_name TEXT NOT NULL,author_token TEXT NOT NULL,body TEXT NOT NULL,title TEXT NOT NULL);
+    CREATE TABLE discussion_comments(id TEXT PRIMARY KEY,topic_id TEXT REFERENCES discussion_topics(id),author_name TEXT NOT NULL,body TEXT NOT NULL);
+    CREATE TABLE discussion_boosts(id TEXT PRIMARY KEY,topic_id TEXT REFERENCES discussion_topics(id),author_name TEXT NOT NULL,body TEXT NOT NULL);
+    CREATE TABLE discussion_votes(topic_id TEXT REFERENCES discussion_topics(id),voter_identity TEXT NOT NULL,voter_name TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(topic_id,voter_identity));
+    CREATE TABLE discussion_comment_votes(comment_id TEXT REFERENCES discussion_comments(id),voter_identity TEXT NOT NULL,voter_name TEXT NOT NULL,direction INTEGER NOT NULL CHECK(direction IN(-1,1)),created_at TEXT NOT NULL,PRIMARY KEY(comment_id,voter_identity));
+  `);
+  return db;
+}
+
+function account(db, id, name, fields = {}) {
+  const values = { password: 'test-password-hash', management: 'test-management-hash', setup: 1, tier: 'ordinary', issued: 0, invite: null, legacy: 1, ...fields };
+  db.prepare(`INSERT INTO accounts(id,name,password_hash,management_password_hash,password_setup_required,invite_tier,issued_count,redeemed_invite_id,is_legacy,created_at,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, name, values.password, values.management, values.setup, values.tier, values.issued, values.invite, values.legacy, '2026-10-01', '2026-10-01');
+}
+
+function topic(db) {
+  db.prepare('INSERT INTO discussion_topics VALUES(?,?,?,?,?)').run('topic', '旧名', 'secret-token', '旧名说 VMABAW 可行。', '旧名的新动物');
+  db.prepare('INSERT INTO discussion_comments VALUES(?,?,?,?)').run('comment', 'topic', '旧名', '旧名评论正文');
+  db.prepare('INSERT INTO discussion_boosts VALUES(?,?,?,?)').run('boost', 'topic', '旧名', '旧名支持正文');
+}
+
+test('state identity metadata changes while free text, IDs, tokens and input remain intact', () => {
+  const old = {
+    title: '旧名的赛事', judgeName: '旧名', players: [{ id: '旧名', name: '旧名', sessionToken: '旧名' }],
+    current: { submissions: [{ submittedBy: { name: '旧名' }, body: '旧名', summary: '旧名确认' }] },
+    rounds: [{ godResult: { judgeName: '旧名', detail: '旧名的结果' } }],
+    notes: '旧名', rule: '旧名', authorName: '旧名', playerName: '旧名',
+  };
+  const next = migrateIdentityState(old, { 旧名: '选手#1234' });
+  assert.equal(next.judgeName, '选手#1234');
+  assert.equal(next.players[0].name, '选手#1234');
+  assert.equal(next.rounds[0].godResult.judgeName, '选手#1234');
+  assert.equal(next.current.submissions[0].submittedBy.name, '选手#1234');
+  assert.equal(next.authorName, '选手#1234');
+  assert.equal(next.playerName, '选手#1234');
+  assert.equal(next.players[0].id, '旧名');
+  assert.equal(next.players[0].sessionToken, '旧名');
+  assert.equal(next.title, old.title);
+  assert.equal(next.notes, old.notes);
+  assert.equal(next.current.submissions[0].body, '旧名');
+  assert.equal(next.current.submissions[0].summary, '旧名确认');
+  assert.equal(old.judgeName, '旧名');
+});
+
+test('explicit aliases are case sensitive and normalize Unicode keys and targets', () => {
+  const next = migrateIdentityState({ actors: [{ name: 'vmabaw#5959' }, { name: 'VMABAW#5959' }, { name: 'VmaBAW#5959' }, { name: 'e\u0301' }] },
+    new Map([['vmabaw#5959', 'VMABAW#5959'], ['é', 'e\u0301#1234']]));
+  assert.deepEqual(next.actors.map(row => row.name), ['VMABAW#5959', 'VMABAW#5959', 'VmaBAW#5959', 'é#1234']);
+  assert.throws(() => migrateIdentityState({}, new Map([['é', '甲#1'], ['e\u0301', '乙#2']])), { code: 'IDENTITY_MIGRATION_CONFLICT' });
+});
+
+test('migrates live rooms, sessions, archived God history and discussion ownership without changing content', t => {
+  const db = fixture(t);
+  const room = { judgeName: '旧名', players: [{ id: 'p1', name: '另名' }], rounds: [{ godResult: { judgeName: '旧名' } }], current: { recordedBy: { name: '旧名' } } };
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('room', JSON.stringify(room));
+  db.prepare('INSERT INTO sessions VALUES(?,?)').run('unchanged-token', JSON.stringify({ name: '旧名', token: 'unchanged-token' }));
+  db.prepare('INSERT INTO account_match_history VALUES(?,?)').run('archive', JSON.stringify(room));
+  topic(db);
+  const result = migrateAccountIdentities(db, { 旧名: '新的#1234', 另名: '另位#1234' });
+  assert.equal(result.tables.rooms, 1);
+  assert.equal(result.tables.sessions, 1);
+  assert.equal(result.tables.account_match_history, 1);
+  assert.equal(result.tables.discussion_topics, 1);
+  assert.equal(JSON.parse(db.prepare('SELECT state FROM account_match_history').get().state).rounds[0].godResult.judgeName, '新的#1234');
+  assert.deepEqual(JSON.parse(db.prepare('SELECT state FROM sessions').get().state), { name: '新的#1234', token: 'unchanged-token' });
+  assert.equal(db.prepare('SELECT author_name FROM discussion_comments').get().author_name, '新的#1234');
+  assert.equal(db.prepare('SELECT author_name FROM discussion_boosts').get().author_name, '新的#1234');
+  assert.equal(db.prepare('SELECT body FROM discussion_topics').get().body, '旧名说 VMABAW 可行。');
+  assert.equal(db.prepare('SELECT title FROM discussion_topics').get().title, '旧名的新动物');
+  assert.equal(db.prepare('SELECT author_token FROM discussion_topics').get().author_token, 'secret-token');
+  assert.equal(migrateAccountIdentities(db, { 旧名: '新的#1234', 另名: '另位#1234' }).changedRows, 0);
+});
+
+test('merges unbound legacy accounts into the existing BattleTag and preserves target credentials and valid sessions', t => {
+  const db = fixture(t);
+  account(db, 'source', 'vmabaw#5959', { setup: 0, tier: 'beta', issued: 1, password: 'legacy-source-password' });
+  account(db, 'target', 'VMABAW#5959', { setup: 0, tier: 'sponsor', issued: 2, invite: 'bound', legacy: 0, password: 'target-authenticated-password' });
+  db.prepare('INSERT INTO account_invites VALUES(?,?,?,?,?,?,?,?,?,?)').run('bound', 'BOUND', 'hash-bound', 'sponsor', null, null, '2026-10-01', 'target', '2026-10-01', null);
+  db.prepare('INSERT INTO account_invites VALUES(?,?,?,?,?,?,?,?,?,?)').run('issued', 'ISSUED', 'hash-issued', 'ordinary', 'source', null, '2026-10-01', 'source', '2026-10-01', null);
+  db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run('source-token-hash', 'source', '2026-10-01', '2099-01-01');
+  db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run('target-token-hash', 'target', '2026-10-01', '2099-01-01');
+  db.prepare('INSERT INTO account_legacy_tokens VALUES(?,?)').run('legacy-token-hash', 'source');
+  db.prepare('INSERT INTO account_achievements VALUES(?,?,?)').run('source', 'beta', '2026-10-01');
+  db.prepare('INSERT INTO account_achievements VALUES(?,?,?)').run('source', 'sponsor', '2026-09-01');
+  db.prepare('INSERT INTO account_achievements VALUES(?,?,?)').run('target', 'sponsor', '2026-10-01');
+  db.prepare('INSERT INTO account_meta VALUES(?,?)').run('developer_bootstrap', 'issued');
+  const result = migrateAccountIdentities(db, { 'vmabaw#5959': 'VMABAW#5959' });
+  assert.equal(result.accountsMerged, 1);
+  assert.equal(result.revokedSessions, 1);
+  assert.equal(result.revokedLegacyTokens, 1);
+  const target = db.prepare('SELECT * FROM accounts').get();
+  assert.equal(target.id, 'target');
+  assert.equal(target.name, 'VMABAW#5959');
+  assert.equal(target.password_hash, 'target-authenticated-password');
+  assert.equal(target.redeemed_invite_id, 'bound');
+  assert.equal(target.issued_count, 3);
+  assert.equal(target.invite_tier, 'sponsor');
+  assert.equal(db.prepare('SELECT account_id FROM account_sessions').get().account_id, 'target');
+  assert.equal(db.prepare("SELECT issuer_id,redeemed_by FROM account_invites WHERE id='issued'").get().issuer_id, 'target');
+  assert.equal(db.prepare("SELECT issuer_id,redeemed_by FROM account_invites WHERE id='issued'").get().redeemed_by, 'target');
+  assert.equal(db.prepare("SELECT earned_at FROM account_achievements WHERE tier='sponsor'").get().earned_at, '2026-09-01');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM account_achievements').get().n, 2);
+  assert.equal(db.prepare('SELECT value FROM account_meta').get().value, 'issued');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(migrateAccountIdentities(db, { 'vmabaw#5959': 'VMABAW#5959' }).changedRows, 0);
+  assert.equal(Object.hasOwn(result, 'password_hash'), false);
+});
+
+test('renames a single account while keeping its ID, invitation, and password and revoking old authentication', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧名', { setup: 0, invite: 'bound', legacy: 0 });
+  db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run('source-session', 'source', '2026-10-01', '2099-01-01');
+  const result = migrateAccountIdentities(db, { 旧名: '新的#1234' });
+  assert.equal(result.accountsRenamed, 1);
+  assert.equal(result.accountsMerged, 0);
+  assert.equal(result.revokedSessions, 1);
+  assert.equal(db.prepare('SELECT name FROM accounts').get().name, '新的#1234');
+  assert.equal(db.prepare('SELECT id FROM accounts').get().id, 'source');
+  assert.equal(db.prepare('SELECT redeemed_invite_id FROM accounts').get().redeemed_invite_id, 'bound');
+});
+
+test('aliases casting duplicate topic votes become one vote; newest conflicting comment vote wins', t => {
+  const db = fixture(t);
+  topic(db);
+  const topicVote = db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)');
+  topicVote.run('topic', '旧名', '旧名', '2026-10-01');
+  topicVote.run('topic', '别名', '别名', '2026-10-03');
+  topicVote.run('topic', '新的#1234', '新的#1234', '2026-10-02');
+  const commentVote = db.prepare('INSERT INTO discussion_comment_votes VALUES(?,?,?,?,?)');
+  commentVote.run('comment', '旧名', '旧名', 1, '2026-10-01');
+  commentVote.run('comment', '别名', '别名', -1, '2026-10-03');
+  commentVote.run('comment', '新的#1234', '新的#1234', 1, '2026-10-02');
+  const mapping = { 旧名: '新的#1234', 别名: '新的#1234' };
+  const result = migrateAccountIdentities(db, mapping);
+  assert.equal(result.votesMerged, 4);
+  assert.deepEqual({ ...db.prepare('SELECT * FROM discussion_votes').get() }, { topic_id: 'topic', voter_identity: '新的#1234', voter_name: '新的#1234', created_at: '2026-10-03' });
+  assert.equal(db.prepare('SELECT direction FROM discussion_comment_votes').get().direction, -1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM discussion_comment_votes').get().n, 1);
+  assert.equal(db.prepare('SELECT body FROM discussion_boosts').get().body, '旧名支持正文');
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+});
+
+test('dry run returns actual counts while rolling back account, room and vote changes', t => {
+  const db = fixture(t);
+  account(db, 'legacy', '旧名');
+  topic(db);
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('r', JSON.stringify({ players: [{ name: '旧名' }] }));
+  const mapping = { 旧名: '新的#1234' };
+  const trial = migrateAccountIdentities(db, mapping, { dryRun: true });
+  assert.equal(trial.dryRun, true);
+  assert.ok(trial.changedRows > 0);
+  assert.equal(db.prepare('SELECT name FROM accounts').get().name, '旧名');
+  assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms').get().state).players[0].name, '旧名');
+  assert.equal(db.prepare('SELECT author_name FROM discussion_topics').get().author_name, '旧名');
+  const applied = migrateAccountIdentities(db, mapping);
+  assert.equal(applied.changedRows, trial.changedRows);
+});
+
+test('two occupied room seats mapping to one BattleTag reject the entire migration', t => {
+  const db = fixture(t);
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('ok-first', JSON.stringify({ judgeName: '旧名', players: [] }));
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('conflict', JSON.stringify({ players: [{ id: 'a', name: '旧名' }, { id: 'b', name: '别名' }] }));
+  assert.throws(() => migrateAccountIdentities(db, { 旧名: '同人#1234', 别名: '同人#1234' }), error => error.code === 'IDENTITY_MIGRATION_CONFLICT' && error.details.roomId === 'conflict');
+  assert.equal(JSON.parse(db.prepare("SELECT state FROM rooms WHERE id='ok-first'").get().state).judgeName, '旧名');
+});
+
+test('bound source account conflict rolls back earlier state migration and keeps both authenticated credentials', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧名', { setup: 0, invite: 'invite-source', password: 'source-authenticated', legacy: 0 });
+  account(db, 'target', '新的#1234', { setup: 0, invite: 'invite-target', password: 'target-authenticated', legacy: 0 });
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('room', JSON.stringify({ judgeName: '旧名' }));
+  assert.throws(() => migrateAccountIdentities(db, { 旧名: '新的#1234' }), { code: 'IDENTITY_MIGRATION_CONFLICT' });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM accounts').get().n, 2);
+  assert.equal(db.prepare("SELECT password_hash FROM accounts WHERE id='source'").get().password_hash, 'source-authenticated');
+  assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms').get().state).judgeName, '旧名');
+});
+
+test('invalid JSON and invalid BattleTags leave all data unchanged', t => {
+  const db = fixture(t);
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('first', JSON.stringify({ judgeName: '旧名' }));
+  db.prepare('INSERT INTO rooms VALUES(?,?)').run('invalid', '{bad json');
+  assert.throws(() => migrateAccountIdentities(db, { 旧名: '新的#1234' }), /无效 JSON/);
+  assert.equal(JSON.parse(db.prepare("SELECT state FROM rooms WHERE id='first'").get().state).judgeName, '旧名');
+  assert.throws(() => migrateAccountIdentities(db, { 旧名: '未附编号' }), { code: 'BATTLETAG_INVALID' });
+});
+
+test('chain and cyclic identity mappings are rejected before writing, preserving repeatability', t => {
+  const db = fixture(t);
+  account(db, 'a', '甲#1');
+  account(db, 'b', '乙#2');
+  topic(db);
+  db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)').run('topic', '甲#1', '甲#1', '2026-10-01');
+  db.prepare('INSERT INTO discussion_votes VALUES(?,?,?,?)').run('topic', '乙#2', '乙#2', '2026-10-02');
+  assert.throws(() => migrateAccountIdentities(db, { '甲#1': '乙#2', '乙#2': '甲#1' }), { code: 'IDENTITY_MIGRATION_CONFLICT' });
+  assert.throws(() => migrateAccountIdentities(db, { '甲#1': '乙#2', '乙#2': '丙#3' }), { code: 'IDENTITY_MIGRATION_CONFLICT' });
+  assert.equal(db.prepare("SELECT name FROM accounts WHERE id='a'").get().name, '甲#1');
+  assert.equal(db.prepare("SELECT created_at FROM discussion_votes WHERE voter_identity='甲#1'").get().created_at, '2026-10-01');
+  migrateAccountIdentities(db, { '甲#1': '甲#1', '乙#2': '乙#2' });
+  assert.equal(db.prepare("SELECT created_at FROM discussion_votes WHERE voter_identity='乙#2'").get().created_at, '2026-10-02');
+});
+
+test('standalone old rooms.json state also rejects alias collisions across seats', () => {
+  const state = { rooms: { room: { players: [{ id: 'a', name: '旧名' }, { id: 'b', name: '别名' }] } } };
+  assert.throws(() => migrateIdentityState(state, { 旧名: '同人#1234', 别名: '同人#1234' }), error => error.code === 'IDENTITY_MIGRATION_CONFLICT' && error.details.roomId === 'room');
+});
+
+test('unbound legacy merging keeps the strongest distribution tier and adds consumed quotas', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧名', { tier: 'management', issued: 5 });
+  account(db, 'target', '新的#1234', { tier: 'beta', issued: 1 });
+  const result = migrateAccountIdentities(db, { 旧名: '新的#1234' });
+  assert.equal(result.accountsMerged, 1);
+  const target = db.prepare('SELECT * FROM accounts').get();
+  assert.equal(target.invite_tier, 'management');
+  assert.equal(target.issued_count, 6);
+  assert.equal(target.id, 'target');
+});
+
+test('empty mapping leaves unrelated Unicode account aliases unchanged', t => {
+  const db = fixture(t);
+  account(db, 'nfc', 'é#1234');
+  account(db, 'nfd', 'e\u0301#1234');
+  assert.equal(migrateAccountIdentities(db, {}).changedRows, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM accounts').get().n, 2);
+});
