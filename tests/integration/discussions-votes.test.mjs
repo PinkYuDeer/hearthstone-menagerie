@@ -139,7 +139,7 @@ test('discussion votes authenticate session identity, recover across roles, and 
   }
 });
 
-test('legacy vote endpoint requires a reason to support but allows body-free cancellation', async t => {
+test('legacy vote retries keep support and its Boost until explicitly cancelled', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-discussion-legacy-vote-'));
   const harness = await start(join(directory, 'rooms.json'));
   t.after(async () => {
@@ -147,27 +147,46 @@ test('legacy vote endpoint requires a reason to support but allows body-free can
     await rm(directory, { recursive: true, force: true });
   });
   const headers = { 'content-type': 'application/json' };
-  async function identity(role) {
-    const response = await fetch(`${harness.base}/api/session`, { method: 'POST', headers, body: JSON.stringify({ name: '旧页面用户#1000', role }) });
+  async function identity(name, role) {
+    const response = await fetch(`${harness.base}/api/session`, { method: 'POST', headers, body: JSON.stringify({ name, role }) });
     assert.equal(response.status, 201);
     return response.json();
   }
-  const original = await identity('player');
-  const recovered = await identity('judge');
+  const owner = await identity('议题作者#2000', 'player');
+  const original = await identity('旧页面用户#1000', 'player');
+  const recovered = await identity('旧页面用户#1000', 'judge');
   const response = await fetch(`${harness.base}/api/discussions`, {
-    method: 'POST', headers: { ...headers, authorization: `Bearer ${original.token}` },
+    method: 'POST', headers: { ...headers, authorization: `Bearer ${owner.token}` },
     body: JSON.stringify({ kind: 'new', title: '斑马', animalName: '黑白分明', body: '支持旧页面' }),
   });
   assert.equal(response.status, 201);
   const { discussion } = await response.json();
-  async function toggle(token, reason, expected = 200) {
-    const result = await fetch(`${harness.base}/api/discussions/${discussion.id}/vote`, { method: 'POST', headers: { ...headers, authorization: `Bearer ${token}` }, ...(reason ? { body: JSON.stringify({ reason }) } : {}) });
+  async function vote(token, payload, expected = 200) {
+    const result = await fetch(`${harness.base}/api/discussions/${discussion.id}/vote`, { method: 'POST', headers: { ...headers, authorization: `Bearer ${token}` }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
     assert.equal(result.status, expected);
     return (await result.json()).discussion;
   }
-  await toggle(original.token, undefined, 400);
-  assert.equal((await toggle(original.token, '这个动物让玩法更有趣而且丰富选择')).voteCount, 0);
-  assert.equal((await toggle(recovered.token)).voteCount, 0);
+  await vote(original.token, undefined, 400);
+  const supported = await vote(original.token, { reason: '这个动物让玩法更有趣而且丰富选择' });
+  assert.equal(supported.voteCount, 1);
+  assert.equal(supported.votedByMe, true);
+  assert.equal(supported.boosts.length, 1);
+  const retries = await Promise.all([
+    vote(original.token, { reason: '这个动物让玩法更有趣而且丰富选择' }),
+    vote(recovered.token),
+    vote(original.token, {}),
+  ]);
+  for (const retried of retries) {
+    assert.equal(retried.voteCount, 1, 'requests without voted cannot withdraw existing support');
+    assert.equal(retried.votedByMe, true);
+    assert.equal(retried.boosts.length, 1, 'legacy retries do not duplicate the Boost');
+    assert.equal(retried.updatedAt, supported.updatedAt, 'retries are idempotent');
+  }
+  const cancelled = await vote(recovered.token, { voted: false });
+  assert.equal(cancelled.voteCount, 0);
+  assert.equal(cancelled.votedByMe, false);
+  assert.equal(cancelled.boosts.length, 1, 'explicit withdrawal preserves the original explanation');
+  await vote(original.token, undefined, 400);
 });
 
 test('mechanism topics support authenticated API edits, votes, replies and restart persistence', async t => {
