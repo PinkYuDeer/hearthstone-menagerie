@@ -560,6 +560,14 @@ test('cancelling invite revocation sends no mutation and copying retains the fri
   assert.deepEqual(h.copied,['小鹿友谊专属邀请码：FRIEND','小鹿友谊专属邀请码：FRIEND\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=FRIEND']);
 });
 
+test('copying an ordinary invite uses the beta prefix and short invitation link', async () => {
+  const invite = {id:'ordinary',tier:'ordinary',status:'active',code:'ORDINARY',canRevoke:true};
+  const h = harness({hash:'#invites',currentInvites:[invite]}); await settle();
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteCopy:'ordinary'},disabled:false} : null});
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteLink:'ordinary'},disabled:false} : null});
+  assert.deepEqual(h.copied,['内测专属邀请码：ORDINARY','内测专属邀请码：ORDINARY\n点击链接直达：\nhttps://web.pinkyudeer.asia/i?=ORDINARY']);
+});
+
 test('support, comment and authored topic rewards show separate thresholds and progress', async () => {
   for (const [topics,comments] of [[0,0],[4,2],[5,3],[9,5],[10,6]]) {
     const supportQuota = Math.floor(topics / 5), commentQuota = Math.floor(comments / 3), quota = supportQuota + commentQuota + 1;

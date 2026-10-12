@@ -115,6 +115,17 @@ test('default service gates all pages, APIs and static assets before loading the
   assert.match(auth.headers.get('content-security-policy'), /default-src 'none'/);
 });
 
+test('short invitation links redirect to the authentication flow with the pasted code', async t => {
+  const h = await fixture(t);
+  const response = await h.request('/i?=ABC123');
+  assert.equal(response.status, 303);
+  assert.equal(response.headers.get('location'), '/auth?redeem=1#invite=ABC123');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const missing = await h.request('/i');
+  assert.equal(missing.status, 303);
+  assert.equal(missing.headers.get('location'), '/auth?redeem=1');
+});
+
 test('a registered identity uses its account name and cannot referee through a legacy bearer without tutorial certification', async t => {
   const h = await fixture(t), dev = await developer(h);
   const player = await h.request('/api/session', { cookie: dev.cookie, body: { role: 'player' } });
