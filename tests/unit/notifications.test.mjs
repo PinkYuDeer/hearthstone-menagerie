@@ -251,3 +251,69 @@ test('a failed broadcast rolls back every recipient and leaves the connection us
   assert.deepEqual(f.store.publish({ id: 'developer' }, { title: '再次发布', body: '事务已恢复' }), { sent: 4 });
   f.db.close();
 });
+
+test('recipient search requires publisher rights, supports one character and excludes uninvited accounts', () => {
+  const f = fixture();
+  throwsStatus(() => f.store.searchRecipients(null, '选'), 401);
+  for (const id of ['alice', 'legacy', 'does-not-exist']) {
+    throwsStatus(() => f.store.searchRecipients({ id, inviteTier: 'developer' }, '选'), 403);
+  }
+  assert.deepEqual(f.store.searchRecipients({ id: 'manager' }, '甲'), { recipients: [{ name: '甲选手#1001' }] });
+  assert.deepEqual(f.store.searchRecipients({ id: 'developer' }, '未'), { recipients: [] });
+  assert.deepEqual(f.store.searchRecipients({ id: 'developer' }, '1002'), { recipients: [{ name: '乙选手#1002' }] });
+  for (const query of ['', ' ', null, {}, 'a'.repeat(101), 'a\nb']) {
+    throwsStatus(() => f.store.searchRecipients({ id: 'developer' }, query));
+  }
+  f.db.close();
+});
+
+test('recipient search treats SQL wildcards literally, normalizes Unicode and caps results at ten names', () => {
+  const f = fixture();
+  f.db.prepare('UPDATE accounts SET name=? WHERE id=?').run('百分%_\\号#1001', 'alice');
+  for (const query of ['%', '_', '\\']) {
+    assert.deepEqual(f.store.searchRecipients({ id: 'developer' }, query), { recipients: [{ name: '百分%_\\号#1001' }] });
+  }
+  f.db.prepare('UPDATE accounts SET name=? WHERE id=?').run('Café#1001', 'alice');
+  assert.deepEqual(f.store.searchRecipients({ id: 'developer' }, 'Cafe\u0301'), { recipients: [{ name: 'Café#1001' }] });
+  const insert = f.db.prepare(`INSERT INTO accounts(id,name,password_hash,management_password_hash,
+    invite_tier,redeemed_invite_id,is_legacy,created_at,updated_at)
+    SELECT ?,?,password_hash,management_password_hash,invite_tier,?,is_legacy,created_at,updated_at
+    FROM accounts WHERE id='alice'`);
+  for (let index = 1; index <= 12; index++) insert.run(`search-${index}`, `匹配选手#${1000 + index}`, `search-invite-${index}`);
+  const result = f.store.searchRecipients({ id: 'manager' }, '匹配').recipients;
+  assert.equal(result.length, 10);
+  assert.ok(result.every(row => Object.keys(row).join(',') === 'name'));
+  f.db.close();
+});
+
+test('multi-recipient publishing normalizes and deduplicates recipients without notifying unrelated accounts', () => {
+  const f = fixture();
+  f.db.prepare('UPDATE accounts SET name=? WHERE id=?').run('Café#1001', 'alice');
+  assert.deepEqual(f.store.publish({ id: 'manager' }, {
+    title: '定向通知', body: '给两位选手。', recipientNames: [' Café#1001 ', 'Cafe\u0301#1001', '乙选手#1002'],
+  }), { sent: 2 });
+  for (const id of ['alice', 'bob']) assert.equal(f.store.list(id).items.length, 1);
+  for (const id of ['manager', 'developer', 'legacy']) assert.equal(f.store.list(id).items.length, 0);
+  f.db.close();
+});
+
+test('invalid recipient arrays never broadcast or partially send and targeted insert failures roll back', () => {
+  const f = fixture();
+  const payload = { title: '多选通知', body: '所有收件人必须有效。' };
+  for (const recipientNames of [[], null, '甲选手#1001', {}, [null], ['没有标签'], Array(101).fill('甲选手#1001')]) {
+    throwsStatus(() => f.store.publish({ id: 'manager' }, { ...payload, recipientNames }));
+  }
+  throwsStatus(() => f.store.publish({ id: 'manager' }, { ...payload, recipientNames: ['甲选手#1001'], recipientName: null }));
+  for (const name of ['不存在#1006', '未邀请#1005']) {
+    throwsStatus(() => f.store.publish({ id: 'manager' }, { ...payload, recipientNames: ['甲选手#1001', name] }), 404);
+  }
+  throwsStatus(() => f.store.publish({ id: 'alice', inviteTier: 'developer' }, { ...payload, recipientNames: ['乙选手#1002'] }), 403);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM account_notifications').get().n, 0);
+  f.db.exec(`CREATE TRIGGER fail_one_notification BEFORE INSERT ON account_notifications
+    WHEN NEW.account_id = 'bob' BEGIN SELECT RAISE(ABORT, 'simulated recipient failure'); END`);
+  assert.throws(() => f.store.publish({ id: 'developer' }, { ...payload, recipientNames: ['甲选手#1001', '乙选手#1002'] }), /simulated recipient failure/);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM account_notifications').get().n, 0);
+  f.db.exec('DROP TRIGGER fail_one_notification');
+  assert.deepEqual(f.store.publish({ id: 'developer' }, { ...payload, recipientNames: ['甲选手#1001'] }), { sent: 1 });
+  f.db.close();
+});

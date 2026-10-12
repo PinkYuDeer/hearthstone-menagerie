@@ -79,6 +79,22 @@
 .notification-compose :is(input,textarea)::placeholder { color: var(--notification-muted); opacity: .7; }
 .notification-compose select option { background: #282235; color: var(--notification-ink); }
 .notification-compose textarea { resize: vertical; max-height: 190px; }
+.notification-recipient-field { margin-bottom: 13px; }
+.notification-recipient-field > label { margin-bottom: 5px; }
+.notification-recipient-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px; border: 1px solid var(--notification-line); border-radius: 8px; background: #17142065; }
+.notification-recipient-editor:focus-within { border-color: var(--notification-gold); }
+.notification-recipient-chips { display: contents; }
+.notification-recipient-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 5px 3px 10px; border: 1px solid var(--notification-line); border-radius: 20px; color: var(--notification-ink); background: var(--notification-soft); font-size: 12px; }
+.notification-recipient-chip > span { overflow-wrap: anywhere; }
+.notification-recipient-chip button { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--notification-muted); }
+.notification-recipient-chip button:hover { color: var(--notification-ink); background: var(--notification-line); }
+.notification-recipient-chip svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+#notification-panel .notification-recipient-editor input { flex: 1 1 160px; width: 160px; min-width: 0; margin: 0; padding: 6px 4px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; }
+.notification-recipient-results { max-height: 170px; overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; border: 1px solid var(--notification-line); border-radius: 8px; background: var(--notification-soft); }
+.notification-recipient-results button { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 0; background: transparent; color: var(--notification-ink); text-align: left; overflow-wrap: anywhere; }
+.notification-recipient-results button:hover, .notification-recipient-results button[aria-selected="true"] { color: var(--notification-gold); background: var(--notification-soft); }
+.notification-recipient-results p { margin: 0; padding: 10px 12px; color: var(--notification-muted); font-size: 11px; }
+html[data-theme="light"] .notification-recipient-editor { background: #fff; }
 .notification-compose-actions { display: flex; justify-content: flex-end; gap: 9px; }
 .notification-compose-actions button { padding: 8px 13px; border: 1px solid var(--notification-line); border-radius: 8px; background: transparent; color: var(--notification-ink); font-size: 11px; }
 .notification-compose-actions .notification-primary { color: var(--notification-gold-ink); background: var(--notification-gold); border-color: var(--notification-gold); font-weight: 600; }

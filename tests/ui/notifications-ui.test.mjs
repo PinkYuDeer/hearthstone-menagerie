@@ -25,12 +25,13 @@ function harness({account = {name:'测试#1234'},handler,hidden = false,confirma
   const identity = new Element(), host = new Element(), panel = new Element(), form = panel.querySelector('[data-notification-form]');
   form.elements = Object.fromEntries(['target','title','body','recipientName'].map(key=>[key,new Element()])); form.elements.target.value = 'person';
   form.hidden = true;
-  const events = new Map(), intervals = [], cleared = [], requests = [], assigned = [], confirmations = [], body = new Element();
+  const events = new Map(), intervals = [], cleared = [], requests = [], assigned = [], confirmations = [], body = new Element(), timeouts = new Map(); let timeoutId = 0;
   let created = 0;
   const document = {visibilityState:hidden ? 'hidden':'visible',body,querySelector:()=>identity,getElementById:()=>null,createElement:()=>created++ ? panel : host,addEventListener:(name,fn)=>events.set(name,fn)};
   const context = vm.createContext({document,location:{origin:'https://test.local',assign:path=>assigned.push(path)},URL,Intl,Date,innerWidth:1280,innerHeight:900,
     ZooAccountReady:ready || Promise.resolve(account),ZooAccount:account ? {account} : undefined,
     setInterval(fn,ms){intervals.push({fn,ms});return intervals.length;},clearInterval:id=>cleared.push(id),addEventListener:(name,fn)=>events.set('window:'+name,fn),confirm:message=>{confirmations.push(message);return confirmation;},
+    setTimeout(fn){timeouts.set(++timeoutId,fn);return timeoutId;},clearTimeout(id){timeouts.delete(id);},
     async fetch(path,options={}) {
       const body = options.body ? JSON.parse(options.body) : undefined; requests.push({path,options,body});
       const custom = handler && await handler(path,body,options);
@@ -40,7 +41,7 @@ function harness({account = {name:'测试#1234'},handler,hidden = false,confirma
   });
   vm.runInContext(client,context,{filename:'notifications.js'});
   const find = selector=>panel.querySelector(selector);
-  return {identity,host,panel,form,find,events,intervals,cleared,requests,assigned,confirmations,context,document,bell:()=>host.querySelector('button'),async click(selector,event={}){await find(selector).listeners.get('click')({currentTarget:find(selector),target:{closest:()=>null},...event});await settle();},async open(){await host.querySelector('button').listeners.get('click')();await settle();}};
+  return {identity,host,panel,form,find,events,intervals,cleared,requests,assigned,confirmations,context,document,timeouts,bell:()=>host.querySelector('button'),async click(selector,event={}){await find(selector).listeners.get('click')({currentTarget:find(selector),target:{closest:()=>null},...event});await settle();},async open(){await host.querySelector('button').listeners.get('click')();await settle();},async search(query){form.elements.recipientName.value=query;form.elements.recipientName.listeners.get('input')({});const fn=[...timeouts.values()].at(-1);timeouts.clear();if(fn)await fn();await settle();},async choose(index=0){const option=new Element();option.dataset.recipientSelect=String(index);await this.click('[data-recipient-results]',{target:{closest:()=>option}});}};
 }
 
 test('notification script and API wait for account authentication and no module is loaded for signed-out users',async()=>{
@@ -130,18 +131,19 @@ test('failed list requests preserve a retry and mark-read failures keep notifica
 });
 
 test('publisher permissions come from the server and personal system notifications submit trimmed text',async()=>{
-  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:0,canPublish:true}} : null});
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:0,canPublish:true}} : path.includes('/recipients?') ? {data:{recipients:[{name:'收件人#1234'}]}} : null});
   await settle();assert.equal(h.find('[data-notification-compose]').hidden,false);await h.click('[data-notification-compose]');assert.equal(h.form.hidden,false);
   h.form.elements.title.value='  系统更新  ';h.form.elements.body.value='  正文  ';h.form.elements.recipientName.value='  收件人#1234  ';
+  await h.search('收');await h.choose();
   await h.form.listeners.get('submit')({preventDefault(){}});const post=h.requests.find(item=>item.path.endsWith('/system'));
-  assert.deepEqual(post.body,{title:'系统更新',body:'正文',recipientName:'收件人#1234'});assert.equal(h.confirmations.length,0);assert.match(h.find('[data-notification-message]').textContent,/已发送给 1 个账户/);
+  assert.deepEqual(post.body,{title:'系统更新',body:'正文',recipientNames:['收件人#1234']});assert.equal(h.confirmations.length,0);assert.match(h.find('[data-notification-message]').textContent,/已发送给 1 个账户/);
   const normal=harness();await settle();assert.equal(normal.find('[data-notification-compose]').hidden,true);await normal.click('[data-notification-compose]');assert.equal(normal.form.hidden,true);
 });
 
 test('broadcast target disables the account field and requires a single explicit confirmation',async()=>{
   for(const confirmation of [true,false]){
     const h=harness({confirmation,handler:path=>path.endsWith('/summary') ? {data:{unreadCount:0,canPublish:true}} : null});await settle();
-    h.form.elements.target.value='all';h.form.elements.target.listeners.get('change')();assert.equal(h.form.elements.recipientName.disabled,true);assert.equal(h.form.elements.recipientName.required,false);
+    h.form.elements.target.value='all';h.form.elements.target.listeners.get('change')();assert.equal(h.form.elements.recipientName.disabled,true);assert.equal(Boolean(h.form.elements.recipientName.required),false);
     h.form.elements.title.value='更新';h.form.elements.body.value='通知正文';await h.form.listeners.get('submit')({preventDefault(){}});
     assert.equal(h.confirmations.length,1);const post=h.requests.find(item=>item.path.endsWith('/system'));assert.equal(Boolean(post),confirmation);if(post)assert.deepEqual(post.body,{title:'更新',body:'通知正文'});
   }
@@ -149,6 +151,58 @@ test('broadcast target disables the account field and requires a single explicit
 
 test('an expired session removes the bell and stops future polling',async()=>{
   const h=harness({handler:()=>({status:401,data:{error:'expired'}})});await settle();assert.equal(h.host.isConnected,false);assert.deepEqual(h.cleared,[1]);const before=h.requests.length;await h.intervals[0].fn();assert.equal(h.requests.length,before);
+});
+
+test('recipient autocomplete starts at one character, selects multiple chips and removes them without exposing duplicate choices',async()=>{
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{canPublish:true,unreadCount:0}} : path.includes('/recipients?') ? {data:{recipients:[{name:'小鹿#5210'},{name:'小猫#1234'}]}} : null});
+  await settle();await h.click('[data-notification-compose]');
+  assert.equal(h.requests.some(item=>item.path.includes('/recipients')),false);
+  await h.search('小');assert.equal(h.requests.at(-1).path,'/api/account/notifications/recipients?q=%E5%B0%8F');
+  await h.choose();assert.match(h.find('[data-recipient-chips]').innerHTML,/小鹿#5210/);assert.equal(h.form.elements.recipientName.value,'');
+  await h.search('小');assert.doesNotMatch(h.find('[data-recipient-results]').innerHTML,/小鹿#5210/);await h.choose();
+  assert.match(h.find('[data-recipient-chips]').innerHTML,/小猫#1234/);
+  const remove=new Element();remove.dataset.recipientRemove='小鹿#5210';
+  await h.click('[data-recipient-chips]',{target:{closest:()=>remove}});assert.doesNotMatch(h.find('[data-recipient-chips]').innerHTML,/小鹿#5210/);
+  h.form.elements.title.value='标题';h.form.elements.body.value='正文';await h.form.listeners.get('submit')({preventDefault(){}});
+  assert.deepEqual(h.requests.find(item=>item.path.endsWith('/system')).body.recipientNames,['小猫#1234']);
+  assert.equal(h.find('[data-recipient-chips]').innerHTML,'');
+});
+
+test('autocomplete debounces typing, waits for composition and ignores responses for earlier queries',async()=>{
+  let resolveOld;
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{canPublish:true}} : path.endsWith('q=old') ? new Promise(resolve=>{resolveOld=resolve;}) : path.includes('/recipients?') ? {data:{recipients:[{name:'新账户#1234'}]}} : null});
+  await settle();await h.click('[data-notification-compose]');const input=h.form.elements.recipientName;
+  input.value='小';input.listeners.get('input')({isComposing:true});assert.equal(h.timeouts.size,0);
+  input.listeners.get('compositionend')({});input.value='小鹿';input.listeners.get('input')({});assert.equal(h.timeouts.size,1);
+  const pending=h.search('old');await settle();await h.search('new');resolveOld({data:{recipients:[{name:'旧账户#4321'}]}});await pending;
+  assert.match(h.find('[data-recipient-results]').innerHTML,/新账户#1234/);assert.doesNotMatch(h.find('[data-recipient-results]').innerHTML,/旧账户/);
+  await h.search('');assert.equal(h.find('[data-recipient-results]').hidden,true);
+});
+
+test('recipient keyboard selection works and unfinished text never falls through to a broadcast',async()=>{
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{canPublish:true}} : path.includes('/recipients?') ? {data:{recipients:[{name:'小鹿#5210'},{name:'小猫#1234'}]}} : null});
+  await settle();await h.click('[data-notification-compose]');await h.search('小');const input=h.form.elements.recipientName;
+  const key=key=>input.listeners.get('keydown')({key,preventDefault(){},stopPropagation(){}});
+  key('ArrowDown');key('Enter');assert.match(h.find('[data-recipient-chips]').innerHTML,/小鹿#5210/);
+  h.form.elements.title.value='标题';h.form.elements.body.value='正文';input.value='未选择';await h.form.listeners.get('submit')({preventDefault(){}});
+  assert.equal(h.requests.some(item=>item.path.endsWith('/system')),false);assert.match(h.find('[data-notification-message]').textContent,/选中正在输入/);
+  input.value='';key('Backspace');assert.equal(h.find('[data-recipient-chips]').innerHTML,'');await h.form.listeners.get('submit')({preventDefault(){}});
+  assert.equal(h.requests.some(item=>item.path.endsWith('/system')),false);
+});
+
+test('nonadministrators and cancelled composer drafts never issue recipient search requests',async()=>{
+  const normal=harness();await settle();await normal.search('小');assert.equal(normal.requests.some(item=>item.path.includes('/recipients?')),false);
+  let release;const h=harness({handler:path=>path.endsWith('/summary') ? {data:{canPublish:true}} : path.includes('/recipients?') ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();await h.click('[data-notification-compose]');const pending=h.search('小');await settle();await h.click('[data-notification-cancel]');release({data:{recipients:[{name:'小鹿#5210'}]}});await pending;
+  assert.equal(h.find('[data-recipient-results]').hidden,true);
+});
+
+test('a pending multi-recipient send cannot be duplicated and failed sends retain selected recipients',async()=>{
+  let release;const h=harness({handler:path=>path.endsWith('/summary') ? {data:{canPublish:true}} : path.includes('/recipients?') ? {data:{recipients:[{name:'小鹿#5210'}]}} : path.endsWith('/system') ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();await h.click('[data-notification-compose]');await h.search('小');await h.choose();h.form.elements.title.value='标题';h.form.elements.body.value='正文';
+  const submit=h.form.listeners.get('submit'), pending=submit({preventDefault(){}});await settle();await submit({preventDefault(){}});
+  assert.equal(h.requests.filter(item=>item.path.endsWith('/system')).length,1);release({status:503,data:{error:'暂时失败'}});await pending;
+  assert.equal(h.form.hidden,false);assert.match(h.find('[data-recipient-chips]').innerHTML,/小鹿#5210/);assert.equal(h.form.elements.title.value,'标题');
 });
 
 test('a delayed unread summary cannot restore badges after the user marks everything read',async()=>{

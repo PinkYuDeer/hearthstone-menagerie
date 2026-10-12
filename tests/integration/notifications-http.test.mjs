@@ -89,12 +89,12 @@ test('system messages are restricted to developers and managers and delivered on
   assert.equal((await h.request('/api/account/notifications/summary', { user: manager })).data.canPublish, true);
   assert.equal((await h.request(system, { user: manager, body: { title: '测试通知', body: '只给一个人', recipientName: ordinary.name } })).data.sent, 1);
   assert.equal((await h.request('/api/account/notifications', { user: ordinary })).data.items[0].body, '只给一个人');
-  assert.equal((await h.request('/api/account/notifications', { user: sponsor })).data.items.length, 0);
+  assert.equal((await h.request('/api/account/notifications', { user: sponsor })).data.items.filter(item => item.title === '测试通知').length, 0);
   assert.equal((await h.request(system, { user: h.dev, body: { title: '全站', body: '系统维护说明' } })).data.sent, 4);
   assert.equal((await h.request(system, { user: manager, body: { title: '不存在', body: '不能发送', recipientName: '不存在#12345' } })).status, 404);
   assert.equal((await h.request(system, { user: manager, body: { title: '', body: '必须有标题' } })).status, 400);
   const own = (await h.request('/api/account/notifications', { user: manager })).data;
-  assert.equal(own.items.length, 1);
+  assert.equal(own.items.filter(item => item.title === '全站').length, 1);
 });
 
 test('management removal requires a reason, prevents forged rights and notifies authors including replies to removed comments', async t => {
@@ -128,4 +128,31 @@ test('management removal requires a reason, prevents forged rights and notifies 
   assert.ok(notices.some(item => item.kind === 'moderation' && item.body.includes('议题不当')));
   const logs = h.server.notificationStore.db.prepare('SELECT * FROM discussion_moderation_logs').all();
   assert.equal(logs.length, 3); assert.ok(logs.every(row => JSON.stringify(row).includes(manager.name)));
+});
+
+test('only administrators can search invited recipients and send atomic deduplicated multi-recipient notifications', async t => {
+  const h = await fixture(t), manager = await h.user('管理员#4001', 'management'), ordinary = await h.user('玩家甲#4002'), other = await h.user('玩家乙#4003');
+  const recipients = '/api/account/notifications/recipients';
+  const system = '/api/account/notifications/system';
+  assert.equal((await h.request(recipients + '?q=玩')).status, 401);
+  assert.equal((await h.request(recipients + '?q=玩', { user: ordinary })).status, 403);
+  assert.equal((await h.request(recipients + '?q=玩', { user: manager, body: {} })).status, 405);
+  assert.equal((await h.request(recipients + '?q=', { user: manager })).status, 400);
+  const lookup = await h.request(recipients + '?q=' + encodeURIComponent('玩'), { user: manager });
+  assert.equal(lookup.status, 200);
+  assert.deepEqual(lookup.data.recipients.map(row => row.name).sort(), [ordinary.name, other.name].sort());
+  assert.ok(lookup.data.recipients.every(row => Object.keys(row).join(',') === 'name'));
+  assert.deepEqual((await h.request(recipients + '?q=%25', { user: h.dev })).data.recipients, []);
+  const payload = { title: '多选通知', body: '只给选中的两个人', recipientNames: [ordinary.name, other.name, ordinary.name] };
+  assert.equal((await h.request(system, { user: ordinary, body: { ...payload, canPublish: true } })).status, 403);
+  const result = await h.request(system, { user: manager, body: payload });
+  assert.equal(result.status, 200); assert.equal(result.data.sent, 2);
+  for (const user of [ordinary, other]) assert.equal((await h.request('/api/account/notifications', { user })).data.items.length, 1);
+  assert.equal((await h.request('/api/account/notifications', { user: h.dev })).data.items.filter(item => item.title === payload.title).length, 0);
+  for (const recipientNames of [[], [ordinary.name, '不存在#4999']]) {
+    const failed = await h.request(system, { user: h.dev, body: { ...payload, recipientNames } });
+    assert.equal(failed.status, recipientNames.length ? 404 : 400);
+  }
+  assert.equal((await h.request(system, { user: h.dev, body: { ...payload, recipientName: ordinary.name } })).status, 400);
+  for (const user of [ordinary, other]) assert.equal((await h.request('/api/account/notifications', { user })).data.items.length, 1);
 });
