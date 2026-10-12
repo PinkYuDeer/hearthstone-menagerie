@@ -156,7 +156,7 @@ async function ducksNotices(h, user) {
   return (await h.request('/api/account/notifications', { user })).data.items.filter(item => item.title === '获得成就 · 苦命鸳鸯');
 }
 
-function completedDucksGame(h, sourceName, partnerName, { partnerRank = 8 } = {}) {
+function completedDucksGame(h, sourceName, partnerName, { sourceRank = 7, partnerRank = 8 } = {}) {
   const engine = h.server.tournamentEngine;
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({
     name: index === 6 ? sourceName : index === 7 ? partnerName : `鸳鸯陪练${index}#6000`, role: 'player',
@@ -172,14 +172,17 @@ function completedDucksGame(h, sourceName, partnerName, { partnerRank = 8 } = {}
   const request = room().current.skills.find(item => item.playerId === sourceId && item.roleId === 19);
   assert.equal(request.status, 'approved', 'real scoring declaration is automatically confirmed');
   room().phase = 'playing';
-  const rankings = [...ids];
-  if (partnerRank !== 8) [rankings[partnerRank - 1], rankings[7]] = [rankings[7], rankings[partnerRank - 1]];
+  const rankings = Array(8).fill(null);
+  rankings[sourceRank - 1] = sourceId;
+  rankings[partnerRank - 1] = partnerId;
+  const others = ids.filter(playerId => playerId !== sourceId && playerId !== partnerId);
+  for (let index = 0; index < rankings.length; index++) if (!rankings[index]) rankings[index] = others.shift();
   room().current.rankings = rankings;
   room().current.eliminationRounds = Object.fromEntries(rankings.slice(1).map((playerId, index) => [playerId, 20 - index]));
   act('finish_game');
   act('prepare_settlement', { skipPostgamePlayerIds: postgamePreparation(room()).waitingIds });
   const duckBonus = calcSettlement(room()).trace.filter(entry => entry.roleId === 19 && entry.label.includes('苦命鸳鸯：'));
-  if (partnerRank === 8) {
+  if (Math.min(sourceRank, partnerRank) === 7 && Math.max(sourceRank, partnerRank) === 8) {
     assert.equal(duckBonus.length, 2);
     assert.deepEqual(new Set(duckBonus.map(entry => entry.playerId)), new Set([sourceId, partnerId]));
     assert.ok(duckBonus.every(entry => entry.delta === 1));
@@ -233,4 +236,59 @@ test('Ducks archived settlements backfill both partners, inherit exact BattleTag
   }
   await h.restart();
   for (const user of [source, partner]) assert.equal((await ducksNotices(h, user)).length, 1);
+});
+
+const FLYING_ID = 'flying_together_mandarin_ducks';
+const flyingAchievement = account => account.achievements.find(item => item.id === FLYING_ID);
+async function flyingNotices(h, user) {
+  return (await h.request('/api/account/notifications', { user })).data.items.filter(item => item.title === '获得成就 · 比翼双飞');
+}
+
+test('比翼双飞 awards both first/second partners after confirmation without adding points to the game', async t => {
+  const h = await fixture(t), source = await h.register('双飞鸳鸯#6300'), partner = await h.register('双飞对象#6301');
+  const g = completedDucksGame(h, source.name, partner.name, { sourceRank:1, partnerRank:2 });
+  const before = calcSettlement(g.room);
+  const pair = before.results.filter(result => [g.sourceId, g.partnerId].includes(result.playerId));
+  const average = pair.reduce((sum, result) => sum + result.baseScore, 0) / 2;
+  assert.ok(pair.every(result => result.finalScore === average), 'the existing averaged base is the entire score');
+  assert.ok(before.trace.every(entry => !entry.label.includes('比翼双飞')), 'no in-game achievement bonus');
+  for (const user of [source, partner]) assert.equal(flyingAchievement(await h.profile(user)), undefined);
+  assert.equal((await confirm(h, g)).status, 200);
+  const scoring = results => results.map(({ playerId, rank, baseScore, skillScore, adjustment, finalScore, trace }) =>
+    ({ playerId, rank, baseScore, skillScore, adjustment, finalScore, trace })).sort((a, b) => a.playerId.localeCompare(b.playerId));
+  assert.deepEqual(scoring(g.room.rounds[0].results), scoring(before.results), 'award does not mutate settled scores');
+  const earnedAt = g.room.rounds[0].confirmedAt;
+  assert.equal((await confirm(h, g)).status, 409);
+  assert.equal((await confirm(h, completedDucksGame(h, source.name, partner.name, { sourceRank:2, partnerRank:1 }))).status, 200);
+  await h.restart();
+  for (const user of [source, partner]) {
+    const profile = await h.profile(user);
+    assert.equal(flyingAchievement(profile).earnedAt, earnedAt);
+    assert.equal(ducksAchievement(profile), undefined);
+    assert.equal((await flyingNotices(h, user)).length, 1);
+  }
+  assert.equal(flyingAchievement(await h.profile(h.judge)), undefined);
+  const wrongSource = await h.register('亚季鸳鸯#6302'), wrongPartner = await h.register('亚季对象#6303');
+  assert.equal((await confirm(h, completedDucksGame(h, wrongSource.name, wrongPartner.name, { sourceRank:2, partnerRank:3 }))).status, 200);
+  for (const user of [wrongSource, wrongPartner]) assert.equal(flyingAchievement(await h.profile(user)), undefined);
+});
+
+test('比翼双飞 backfills archived first/second bindings and later registration inherits the exact BattleTag', async t => {
+  const h = await fixture(t), source = await h.register('历史双飞#6400');
+  const snapshot = archive(h, completedDucksGame(h, source.name, '后来双飞#6401', { sourceRank:2, partnerRank:1 }));
+  const unconfirmed = archive(h, completedDucksGame(h, '未确认双飞#6402', '未确认伴侣#6403', { sourceRank:1, partnerRank:2 }));
+  delete unconfirmed.rounds[0].confirmedAt;
+  h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(unconfirmed), unconfirmed.id);
+  assert.equal(flyingAchievement(await h.profile(source)), undefined);
+  await h.restart();
+  assert.equal(flyingAchievement(await h.profile(source)).earnedAt, snapshot.rounds[0].confirmedAt);
+  const partner = await h.register('后来双飞#6401');
+  assert.equal(flyingAchievement(partner).earnedAt, snapshot.rounds[0].confirmedAt);
+  for (const name of ['后来双飞#6499', '未确认双飞#6402', '未确认伴侣#6403']) {
+    const user = await h.register(name);
+    assert.equal(flyingAchievement(user), undefined);
+    assert.deepEqual(await flyingNotices(h, user), []);
+  }
+  await h.restart();
+  for (const user of [source, partner]) assert.equal((await flyingNotices(h, user)).length, 1);
 });

@@ -14,6 +14,7 @@
   ];
   const publicGameplayAchievements = [
     { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', description:'与绑定对象分列第 7、8 名，触发苦命鸳鸯。双方均可获得，复制或借用同样有效。' },
+    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', description:'与鸳鸯绑定对象同局分列第 1、2 名。双方均可获得，复制或借用同样有效；仅为成就，不额外加分。' },
   ];
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',

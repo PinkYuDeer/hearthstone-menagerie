@@ -239,3 +239,95 @@ test('a player name containing 苦命鸳鸯 cannot turn an averaging trace into 
   }
   assert.deepEqual(gameplayAchievements(room), []);
 });
+
+const FLYING = { id:'flying_together_mandarin_ducks', title:'比翼双飞', earnedAt:stamp };
+const flyingAwards = () => duckAwards().map(({ name }) => ({ ...FLYING, name }));
+const firstTwoRanks = ['p7', 'p8', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+function flyingFixture(options = {}) { return duckFixture({ ranks:firstTwoRanks, ...options }); }
+function resettleArchived(room) {
+  const { results, trace } = calcSettlement(room);
+  Object.assign(room.rounds[0], { results, skillTrace:trace });
+  return room;
+}
+
+test('比翼双飞 canonical first/second linked native and copied ducks earn both partners without extra scoring', () => {
+  assert.equal(GAMEPLAY_ACHIEVEMENTS.flying_together_mandarin_ducks.title, '比翼双飞');
+  for (const copied of [false, true]) for (const reversed of [false, true]) {
+    const ranks = [...firstTwoRanks];
+    if (reversed) [ranks[0], ranks[1]] = [ranks[1], ranks[0]];
+    const room = flyingFixture({ copied, ranks }), before = structuredClone(room);
+    assert.deepEqual(gameplayAchievements(room), flyingAwards());
+    assert.deepEqual(room, before, 'achievement detection never changes settlement points');
+    for (const playerId of ['p7', 'p8']) {
+      const result = room.rounds[0].results.find(item => item.playerId === playerId);
+      assert.equal(result.finalScore, 8);
+      assert.equal(result.trace.length, 1, 'only original averaging is scored');
+      assert.equal(result.trace.some(entry => entry.label.includes('比翼双飞')), false);
+    }
+  }
+});
+
+test('God direct or parrot-copy duck 比翼双飞 belongs to both players and the archived judge', () => {
+  for (const copied of [false, true]) {
+    const room = flyingFixture({ god:true, copied });
+    room.god.name = '后来裁判#2345'; room.judgeName = room.god.name;
+    assert.deepEqual(gameplayAchievements(room), [...flyingAwards(), { ...FLYING, name:'历史裁判#1234' }]);
+    delete room.rounds[0].godResult.judgeName;
+    assert.deepEqual(gameplayAchievements(room), flyingAwards());
+  }
+});
+
+test('zero-point averaging and reflected points still count as actual 比翼双飞 bindings', () => {
+  const zero = flyingFixture(); zero.baseScores = [8, 8, 6, 5, 4, 3, 2, 1]; resettleArchived(zero);
+  assert.ok(zero.rounds[0].skillTrace.every(entry => entry.delta === 0));
+  assert.deepEqual(gameplayAchievements(zero), flyingAwards());
+  const reflected = flyingFixture({ reflected:true });
+  assert.equal(reflected.rounds[0].results.find(result => result.playerId === 'p8').trace.find(entry => entry.roleId === 19).delta, -1);
+  assert.deepEqual(gameplayAchievements(reflected), flyingAwards());
+});
+
+test('unbound, rejected, ineffective and wrong-ranked ducks cannot earn 比翼双飞 from current picks', () => {
+  for (const modify of [
+    room => { room.current.skills = []; },
+    room => { room.current.skills.forEach(skill => { skill.status = 'rejected'; }); },
+    room => { room.current.skills.forEach(skill => { skill.effectStatus = 'ineffective'; skill.ineffectiveReason = '本局未生效'; }); },
+    room => { room.current.skills.forEach(skill => { skill.awaitingBinding = true; }); },
+  ]) {
+    const room = flyingFixture(); modify(room); resettleArchived(room);
+    assert.deepEqual(gameplayAchievements(room), []);
+  }
+  const beforeGodWindow = flyingFixture({ god:true });
+  beforeGodWindow.roundNumber = 1;
+  beforeGodWindow.current.god.effectStartRound = 30; resettleArchived(beforeGodWindow);
+  assert.deepEqual(gameplayAchievements(beforeGodWindow), []);
+  assert.deepEqual(gameplayAchievements(flyingFixture({ ranks:['p7','p1','p8','p2','p3','p4','p5','p6'] })), []);
+  const pending = flyingFixture(); pending.current.results = pending.rounds[0].results; delete pending.rounds[0].confirmedAt;
+  assert.deepEqual(gameplayAchievements(pending), []);
+  assert.deepEqual(gameplayAchievements({ ...flyingFixture(), demo:true }), []);
+  assert.deepEqual(gameplayAchievements({ ...flyingFixture(), tutorial:true }), []);
+});
+
+test('比翼双飞 requires both sides of one real averaging request rather than stale labels or mismatched requests', () => {
+  for (const modify of [
+    entry => { entry.label = '鸳鸯·连锁：与 比翼双飞#1234 的同一绑定已平均初始名次积分，不重复平均'; },
+    entry => { entry.roleId = 4; },
+    entry => { if (entry.playerId === 'p8') entry.requestId = 'other-request'; },
+    entry => { if (entry.playerId === 'p8') entry.actorType = 'god'; },
+    entry => { if (entry.playerId === 'p8') entry.sourceId = 'p8'; },
+  ]) {
+    const room = flyingFixture();
+    for (const result of room.rounds[0].results) for (const entry of result.trace) modify(entry);
+    for (const entry of room.rounds[0].skillTrace) modify(entry);
+    assert.deepEqual(gameplayAchievements(room), []);
+  }
+});
+
+test('比翼双飞 legacy shared trace, earliest-date deduplication and separate 苦命鸳鸯 awards remain compatible', () => {
+  const room = flyingFixture();
+  for (const result of room.rounds[0].results) delete result.trace;
+  const later = structuredClone(room.rounds[0]); later.number = 3; later.confirmedAt = '2026-10-13T12:00:00.000Z';
+  room.rounds.unshift(later);
+  assert.deepEqual(gameplayAchievements(room), flyingAwards());
+  const unlucky = duckFixture().rounds[0]; unlucky.number = 4; unlucky.confirmedAt = '2026-10-14T12:00:00.000Z'; room.rounds.push(unlucky);
+  assert.deepEqual(gameplayAchievements(room), [...flyingAwards(), ...duckAwards().map(item => ({ ...item, earnedAt:unlucky.confirmedAt }))]);
+});
