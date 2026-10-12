@@ -59,6 +59,9 @@ test('visiting another player requests only their public profile and summary, hi
   assert.equal(h.get('account-tabs').hidden,true);
   assert.equal(h.get('account-panel-stats').hidden,false);
   assert.equal(h.get('account-panel-achievements').hidden,false);
+  assert.equal(h.get('account-gameplay-heading').hidden,true);
+  assert.equal(h.get('account-gameplay-achievements').hidden,true);
+  assert.equal(h.get('account-gameplay-achievements').innerHTML,'');
   for (const tab of ['account','invites']) assert.equal(h.tabs.find(link=>link.dataset.accountTab===tab).hidden,true);
   assert.equal(h.get('account-panel-account').hidden,true);
   assert.equal(h.get('account-panel-invites').hidden,true);
@@ -235,6 +238,8 @@ test('locked referee certification displays confirmed player-round progress with
 
 test('gameplay milestones show rooster requirements and replace true/faux badges with the divine upgrade', async () => {
   const locked = harness({ hash: '#achievements' }); await settle();
+  assert.equal(locked.get('account-gameplay-heading').hidden, false);
+  assert.equal(locked.get('account-gameplay-achievements').hidden, false);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /真·五德鸡/);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡/);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /同一局触发文、武、勇、仁加分/);
@@ -247,6 +252,15 @@ test('gameplay milestones show rooster requirements and replace true/faux badges
   assert.match(html, /is-earned is-divine/);
   assert.match(upgraded.get('account-achievements').innerHTML, /神·五德鸡/);
   assert.doesNotMatch(upgraded.get('account-identity-achievements').innerHTML, /神·五德鸡/);
+  const shared = harness({ search: '?name=' + encodeURIComponent(account.name), currentAccount: { ...account,
+    achievements: [{ id: 'true_five_virtues_rooster', title: '真·五德鸡', earnedAt: '2026-10-12T00:00:00Z' }] } });
+  await settle();
+  const publicHtml = shared.get('account-gameplay-achievements').innerHTML;
+  assert.equal(shared.get('account-gameplay-heading').hidden, false);
+  assert.equal(shared.get('account-gameplay-achievements').hidden, false);
+  assert.equal((publicHtml.match(/<article /g) || []).length, 1);
+  assert.match(publicHtml, /真·五德鸡/);
+  assert.doesNotMatch(publicHtml, /伪·五德鸡|神·五德鸡|待解锁|结算确认后自动解锁/);
 });
 
 test('all tournament rows retain tournament rank and total labels after animal details are split out', async () => {

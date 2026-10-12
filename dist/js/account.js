@@ -131,7 +131,11 @@
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
     const divine = achievements.some(item => item.id === 'divine_five_virtues_rooster');
-    $('account-gameplay-achievements').innerHTML = roosterAchievements.filter(item => !divine || item.id === 'divine_five_virtues_rooster').map(item => {
+    const gameplay = roosterAchievements.filter(item => (!divine || item.id === 'divine_five_virtues_rooster') && (!publicProfile || achievements.some(earned => earned.id === item.id)));
+    const hideGameplay = publicProfile && gameplay.length === 0;
+    $('account-gameplay-heading').hidden = hideGameplay;
+    $('account-gameplay-achievements').hidden = hideGameplay;
+    $('account-gameplay-achievements').innerHTML = gameplay.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
       return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓'}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
     }).join('');
