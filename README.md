@@ -6,6 +6,8 @@
 
 [进入在线赛事大厅](https://web.pinkyudeer.asia/arena) · [打开角色图鉴](https://web.pinkyudeer.asia/) · [阅读完整规则](https://web.pinkyudeer.asia/manual.html)
 
+凭邀请码注册，以战网 ID 登录。个人主页可查看赛事成绩、动物出场记录与成就；拥有邀请权限的玩家也可以分发邀请码。
+
 ![夜空主题下的赛事入口](docs/screenshots/guide-night.png)
 
 ## 比赛流程

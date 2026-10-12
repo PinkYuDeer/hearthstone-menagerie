@@ -14,7 +14,7 @@ async function harness(t, { presenceGraceMs = 100, engineOptions = {} } = {}) {
   let base;
   const controllers = new Set();
   async function start() {
-    server = await createServer({ dataFile, persistenceMode: 'legacy', presenceGraceMs, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, ...engineOptions } });
+    server = await createServer({ authEnabled: false, dataFile, persistenceMode: 'legacy', presenceGraceMs, engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, draftWorkflowVersion: 2, ...engineOptions } });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;
@@ -709,5 +709,5 @@ test('shutting down closes streams and cancels departures without persisting a p
 });
 
 test('invalid presence grace values are rejected before a service starts', async () => {
-  for (const presenceGraceMs of [-1, 1.5, Number.NaN, Infinity]) await assert.rejects(createServer({ presenceGraceMs }), /离席缓冲时间/);
+  for (const presenceGraceMs of [-1, 1.5, Number.NaN, Infinity]) await assert.rejects(createServer({ authEnabled: false, presenceGraceMs }), /离席缓冲时间/);
 });

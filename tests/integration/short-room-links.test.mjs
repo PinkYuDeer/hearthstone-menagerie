@@ -107,7 +107,7 @@ async function harness(t, initialState) {
   let base;
   const controllers = new Set();
   async function start() {
-    server = await createServer({ dataFile, persistenceMode: 'legacy', presenceGraceMs: 10000 });
+    server = await createServer({ authEnabled: false, dataFile, persistenceMode: 'legacy', presenceGraceMs: 10000 });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;

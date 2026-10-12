@@ -207,7 +207,7 @@ test('real HTTP concurrent registration, SSE exit order and automatic winner sur
   let server, base, revision = h.engine.getRoom(h.id).revision;
   const controller = new AbortController();
   async function start() {
-    server = await createServer({ dataFile, persistenceMode: 'legacy', presenceGraceMs: 1000000 });
+    server = await createServer({ authEnabled: false, dataFile, persistenceMode: 'legacy', presenceGraceMs: 1000000 });
     server.listen(0, '127.0.0.1'); await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;
   }

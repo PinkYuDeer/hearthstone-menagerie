@@ -1,0 +1,203 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { accountStats } from '../../lib/account-stats.mjs';
+import { GOD_ROLE_ID } from '../../lib/skills.mjs';
+
+const ownName = '小鹿#5210';
+const otherName = '其他选手#1234';
+function result(playerId, rank, finalScore, extra = {}) {
+  return { playerId, rank, baseScore: finalScore, skillScore: 0, adjustment: 0, finalScore, trace: [], ...extra };
+}
+function round(number, scores, extra = {}) {
+  return {
+    number, confirmedAt: `2026-10-12T12:${String(number).padStart(2, '0')}:00Z`,
+    picks: { p1: 21, p2: 22 },
+    results: [result('p1', scores[0] >= scores[1] ? 1 : 2, scores[0]), result('p2', scores[0] >= scores[1] ? 2 : 1, scores[1])],
+    ...extra,
+  };
+}
+function room(extra = {}) {
+  return {
+    id: 'room1', joinCode: 'ABC234', title: '动物园大乱斗', phase: 'finished',
+    createdAt: '2026-10-12T12:00:00Z', roundNumber: 2,
+    players: [{ id: 'p1', name: ownName, number: 1, sessionToken: 'secret-player-token' }, { id: 'p2', name: otherName, number: 2 }],
+    god: { id: 'god', name: '上帝#1234' }, judges: [{ id: 'j1', name: '上帝#1234' }], judgeName: '上帝#1234',
+    totals: { p1: 123456, p2: 123456, god: 0 },
+    rounds: [round(1, [9, 7]), round(2, [5, 6])],
+    current: { picks: { p1: 12, p2: 25 }, skills: [{ payload: { targetId: 'private-target' } }], skillResults: [] },
+    ...extra,
+  };
+}
+const engineFor = (...rooms) => ({ rooms: Object.fromEntries(rooms.map(item => [item.id, item])) });
+
+test('account with no participation returns a complete empty state', () => {
+  const empty = { summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, animals: [], matches: [] };
+  assert.deepEqual(accountStats(engineFor(room()), '不存在#5678'), empty);
+  assert.deepEqual(accountStats(engineFor(room()), ''), empty);
+  assert.deepEqual(accountStats({}, ownName), empty);
+});
+
+test('confirmed per-player history aggregates rounds, animal use, and personal score details', () => {
+  const first = round(1, [9, 7], {
+    picks: { p1: { roleId: 21 }, p2: 22 },
+    results: [result('p1', 1, 10, { baseScore: 9, skillScore: 2, adjustment: -1, trace: [
+      { playerId: 'p1', roleId: 21, label: '刺猬·反甲', delta: 2, effectRound: 10, requestId: 'private-request', payload: { token: 'secret' } },
+      { playerId: 'p2', roleId: 12, label: '另一人的反弹', delta: 5 },
+    ] }), result('p2', 2, 7)],
+  });
+  const second = round(2, [4, 6], { picks: { p1: 23, p2: 22 } });
+  const stats = accountStats(engineFor(room({ rounds: [first, second] })), ownName);
+  assert.deepEqual(stats.summary, { tournaments: 1, rounds: 2, wins: 1, totalScore: 14, averageScore: 7 });
+  assert.deepEqual(stats.animals, [
+    { roleId: 21, name: '刺猬', uses: 1, wins: 1, totalScore: 10, averageScore: 10 },
+    { roleId: 23, name: '猫头鹰', uses: 1, wins: 0, totalScore: 4, averageScore: 4 },
+  ]);
+  assert.deepEqual(stats.matches[0].details[0], {
+    round: 1, roleId: 21, animal: '刺猬', rank: 1, baseScore: 9, skillScore: 2, adjustment: -1, finalScore: 10,
+    skillDetails: [{ roleId: 21, label: '刺猬·反甲', delta: 2, effectRound: 10 }],
+  });
+  assert.deepEqual(stats.matches[0].animals, [{ roleId: 21, name: '刺猬' }, { roleId: 23, name: '猫头鹰' }]);
+});
+
+test('live settlement previews, unconfirmed archives, picks, and session credentials never appear', () => {
+  const live = room({ phase: 'settlement', rounds: [round(1, [9, 7]), round(2, [999, 1], { confirmedAt: null })] });
+  live.current = { picks: { p1: 12 }, skills: [{ summary: 'secret-skill', payload: { targetId: 'secret-target' } }], results: [result('p1', 1, 999)], godResult: { finalScore: 999 }, privateToken: 'secret-current-token' };
+  const stats = accountStats(engineFor(live), ownName);
+  assert.equal(stats.summary.rounds, 1);
+  assert.equal(stats.summary.totalScore, 9);
+  const output = JSON.stringify(stats);
+  for (const secret of ['secret-player-token', 'secret-skill', 'secret-target', 'secret-current-token', '999', otherName]) assert.equal(output.includes(secret), false, secret);
+});
+
+test('finished current settlement is counted only when its round has not been archived', () => {
+  const current = { picks: { p1: 24 }, results: [result('p1', 1, 11), result('p2', 2, 7)] };
+  const legacy = room({ rounds: [round(1, [9, 7])], current });
+  assert.equal(accountStats(engineFor(legacy), ownName).summary.totalScore, 20);
+  assert.equal(accountStats(engineFor(legacy), ownName).matches[0].details[1].animal, '雄鸡');
+  legacy.rounds.push(round(2, [5, 6]));
+  assert.equal(accountStats(engineFor(legacy), ownName).summary.totalScore, 14);
+  assert.equal(accountStats(engineFor(legacy), ownName).summary.rounds, 2);
+});
+
+test('legacy finished room uses engine result calculation rather than obsolete skill-result totals', () => {
+  const legacy = room({ rounds: [], roundNumber: 1, current: { picks: { p1: 21 }, skillResults: [result('p1', 1, 999)] } });
+  const engine = { ...engineFor(legacy), results: selected => { assert.equal(selected, legacy); return [result('p1', 1, 10)]; } };
+  assert.equal(accountStats(engine, ownName).summary.totalScore, 10);
+  engine.results = () => { throw new Error('未完成的旧房间'); };
+  assert.equal(accountStats(engine, ownName).summary.rounds, 0);
+});
+
+test('zero and negative settled scores remain valid, but nonfinite results are excluded', () => {
+  const match = room({ rounds: [round(1, [0, 7]), round(2, [-2.5, 6]), round(3, [Infinity, 2]), round(4, [NaN, 2])] });
+  const stats = accountStats(engineFor(match), ownName);
+  assert.equal(stats.summary.rounds, 2);
+  assert.equal(stats.summary.totalScore, -2.5);
+  assert.equal(stats.summary.averageScore, -1.25);
+  assert.equal(stats.animals[0].uses, 2);
+});
+
+test('ranking follows total, highest game, then complete reverse-round history and preserves exact ties', () => {
+  const cases = [
+    { scores: [[8, 7], [0, 2]], place: 2 },
+    { scores: [[10, 6], [0, 4]], place: 1 },
+    { scores: [[8, 2], [2, 8], [4, 4]], place: 2 },
+    { scores: [[8, 8], [2, 2], [4, 4]], place: 1 },
+  ];
+  for (const { scores, place } of cases) {
+    const match = room({ rounds: scores.map((values, index) => round(index + 1, values)), roundNumber: scores.length });
+    assert.equal(accountStats(engineFor(match), ownName).matches[0].place, place, JSON.stringify(scores));
+  }
+});
+
+test('same battle tag uses stable player IDs across rounds after a judge changes the roster name', () => {
+  const match = room();
+  match.players[0].name = '更正姓名#5210';
+  const stats = accountStats(engineFor(match), '更正姓名#5210');
+  assert.equal(stats.summary.totalScore, 14);
+  assert.equal(accountStats(engineFor(match), ownName).summary.tournaments, 0);
+  assert.equal(accountStats(engineFor(match), '更正姓名').summary.tournaments, 0, 'a nickname is not an account ID');
+});
+
+test('canonically equivalent NFC/NFD battle tags preserve player statistics without altering archived names', () => {
+  const nfc = 'Café#1234', nfd = 'Cafe\u0301#1234';
+  const match = room();
+  match.players[0].name = nfd;
+  const before = structuredClone(match);
+  const stats = accountStats(engineFor(match), nfc);
+  assert.equal(stats.summary.totalScore, 14);
+  assert.equal(stats.summary.rounds, 2);
+  assert.deepEqual(stats, accountStats(engineFor(match), nfd));
+  assert.equal(accountStats(engineFor(match), 'Cafe#1234').summary.tournaments, 0, 'normalization does not remove accents');
+  assert.deepEqual(match, before);
+});
+
+test('NFC/NFD God identities match both current seats and archived round attribution', () => {
+  const nfc = 'Café#1234', nfd = 'Cafe\u0301#1234';
+  const match = room();
+  match.god.name = nfd;
+  match.rounds[0].godResult = result('god', 1, 12, { kind: 'god', judgeName: nfd, borrowedRoleId: 12 });
+  match.rounds[1].godResult = result('god', 2, 6, { kind: 'god', judgeName: nfc, borrowedRoleId: 5 });
+  const stats = accountStats(engineFor(match), nfc);
+  assert.equal(stats.matches[0].role, 'god');
+  assert.equal(stats.summary.totalScore, 18);
+  assert.equal(stats.summary.rounds, 2);
+  assert.equal(stats.matches[0].place, 1);
+  assert.deepEqual(stats, accountStats(engineFor(match), nfd));
+  const currentOnly = room({ god: { id: 'god', name: nfd }, rounds: [] });
+  assert.equal(accountStats(engineFor(currentOnly), nfc).matches[0].role, 'god');
+});
+
+test('NFC/NFD auxiliary and creator judge names retain participation without inheriting God scores', () => {
+  const nfc = 'Café#1234', nfd = 'Cafe\u0301#1234';
+  const helper = room({ judges: [{ id: 'helper', name: nfd }] });
+  const creator = room({ id: 'creator', judges: [], judgeName: nfd });
+  const stats = accountStats(engineFor(helper, creator), nfc);
+  assert.equal(stats.summary.tournaments, 2);
+  assert.equal(stats.summary.rounds, 0);
+  assert.ok(stats.matches.every(match => match.role === 'judge'));
+  assert.deepEqual(stats, accountStats(engineFor(helper, creator), nfd));
+});
+
+test('God uses archived judge attribution and borrowed animals, including only its own score trace', () => {
+  const match = room();
+  match.rounds[0].godResult = result('god', 1, 12, {
+    kind: 'god', roleId: GOD_ROLE_ID, judgeName: ownName, borrowedRoleId: 12, boundPlayerId: 'p2',
+    trace: [{ playerId: 'p2', roleId: 12, label: '共生者积分变化', delta: 2 }, { playerId: 'p1', roleId: 21, label: '别人的变化', delta: 1 }],
+  });
+  match.rounds[1].godResult = result('god', 2, 6, { kind: 'god', judgeName: '新裁判#1234', borrowedRoleId: 5 });
+  match.players[0].name = '其他账号#5678';
+  match.god.name = '新裁判#1234';
+  const oldStats = accountStats(engineFor(match), ownName);
+  assert.equal(oldStats.matches[0].role, 'god');
+  assert.equal(oldStats.summary.totalScore, 12);
+  assert.equal(oldStats.summary.rounds, 1);
+  assert.equal(oldStats.matches[0].place, null, 'a partial transferred-seat history has no individual final place');
+  assert.equal(oldStats.animals[0].name, '臭鼬');
+  assert.deepEqual(oldStats.matches[0].details[0].skillDetails, [{ roleId: 12, label: '共生者积分变化', delta: 2 }]);
+  assert.equal(accountStats(engineFor(match), '新裁判#1234').summary.totalScore, 6);
+});
+
+test('auxiliary judge participation has no God/player score or animal uses', () => {
+  const match = room({ judges: [{ name: '上帝#1234' }, { name: ownName }] });
+  match.players[0].name = '另一账号#8888';
+  const stats = accountStats(engineFor(match), ownName);
+  assert.deepEqual(stats.summary, { tournaments: 1, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 });
+  assert.deepEqual(stats.animals, []);
+  assert.equal(stats.matches[0].role, 'judge');
+  assert.equal(stats.matches[0].place, null);
+  assert.deepEqual(stats.matches[0].details, []);
+});
+
+test('history sorts newest first and returned values cannot mutate engine records', () => {
+  const first = room({ id: 'old', createdAt: '2026-09-01T12:00:00Z' });
+  const second = room({ id: 'new', createdAt: '2026-10-12T12:00:00Z' });
+  const before = structuredClone(first);
+  const engine = engineFor(first, second);
+  const stats = accountStats(engine, ownName);
+  assert.deepEqual(stats.matches.map(match => match.roomId), ['new', 'old']);
+  assert.equal(stats.summary.tournaments, 2);
+  assert.equal(stats.summary.rounds, 4);
+  stats.matches[1].details[0].finalScore = 999;
+  stats.matches[1].animals[0].name = '更改返回值';
+  assert.deepEqual(first, before);
+});

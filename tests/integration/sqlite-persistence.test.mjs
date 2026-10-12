@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
 
 async function start(dataFile) {
-  const server = await createServer({ dataFile });
+  const server = await createServer({ authEnabled: false, dataFile });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return { server, base: `http://127.0.0.1:${server.address().port}` };

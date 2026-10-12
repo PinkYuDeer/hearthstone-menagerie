@@ -30,7 +30,7 @@ async function harness(t, { seed = null, persistenceMode = 'sqlite' } = {}) {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   };
   const start = async () => {
-    server = await createServer({ dataFile, persistenceMode, presenceGraceMs: 60000 });
+    server = await createServer({ authEnabled: false, dataFile, persistenceMode, presenceGraceMs: 60000 });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     base = `http://127.0.0.1:${server.address().port}`;

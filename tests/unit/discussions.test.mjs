@@ -258,6 +258,19 @@ test('the API may recover ownership for a remembered display identity', () => {
   assert.equal(s.update(created.id, recovered, { ...topicPayload({ title: '记忆身份可编辑' }), revision: 1 }).title, '记忆身份可编辑');
 });
 
+test('authenticated BattleTag ownership also retains topics and comments across Unicode normalization', () => {
+  const s = store();
+  const original = { token: 'legacy-unicode', name: 'A\u030Angstro\u0308m#1234', role: 'player' };
+  const current = { token: 'new-account-session', name: 'Ångström#1234', role: 'judge', allowNameOwnership: true };
+  const topic = s.create(original, topicPayload());
+  const comment = s.addComment(topic.id, original, { body: '原先的意见' }).comments[0];
+  assert.equal(s.get(topic.id, current).canEdit, true);
+  assert.equal(s.get(topic.id, current).comments[0].canEdit, true);
+  assert.equal(s.update(topic.id, current, { ...topicPayload({ title: '登录后继续编辑' }), revision: 1 }).title, '登录后继续编辑');
+  assert.equal(s.updateComment(topic.id, comment.id, current, { body: '登录后的意见', revision: 1 }).comments[0].body, '登录后的意见');
+  assert.equal(s.get(topic.id, { ...current, token: 'another-account', name: '别人#1234' }).canEdit, false);
+});
+
 test('requires matching revisions and detects concurrent topic edits', () => {
   const s = store();
   const created = s.create(alice, topicPayload());

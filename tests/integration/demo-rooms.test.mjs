@@ -12,7 +12,7 @@ import { createServer } from '../../server.mjs';
 async function start(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-demo-rooms-'));
   const dataFile = join(directory, 'rooms.json');
-  const server = await createServer({ dataFile, mengConfig: null, ...options });
+  const server = await createServer({ authEnabled: false, dataFile, mengConfig: null, ...options });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {

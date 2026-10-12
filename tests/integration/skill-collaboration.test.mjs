@@ -269,7 +269,7 @@ async function httpHarness(t, executionWorkflowVersion = 1) {
   let server, base;
   const controllers = [];
   async function start() {
-    server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false, executionWorkflowVersion } });
+    server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false, executionWorkflowVersion } });
     server.listen(0, '127.0.0.1'); await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`;
   }
   async function stop() { for (const controller of controllers) controller.abort(); server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

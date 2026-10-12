@@ -10,7 +10,7 @@ const project = process.env.ZOO_MENG_TEST_PROJECT;
 
 test('local tavern works on the tournament port with cookies, room codes and CSRF protection', { skip: !project }, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-meng-'));
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), mengConfig: { project, database: join(directory, 'tavern.db') } });
+  const server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), mengConfig: { project, database: join(directory, 'tavern.db') } });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {

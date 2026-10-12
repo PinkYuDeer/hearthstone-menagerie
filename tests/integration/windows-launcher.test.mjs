@@ -67,7 +67,7 @@ async function fixture(t) {
     for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
   });
   // server.mjs resolves data relative to itself; the copy keeps real data isolated.
-  await Promise.all(['启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'dist/index.html'].map(name =>
+  await Promise.all(['启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'dist/index.html', 'dist/auth.html'].map(name =>
     cp(join(root, name), join(directory, name), { recursive: true })));
   return { directory, children };
 }
@@ -127,18 +127,24 @@ async function conflictPrompt(launcher, occupied) {
 }
 
 async function startedServer(launcher, port) {
-  const info = await until(async () => {
+  const identity = await until(async () => {
     if (launcher.result) assert.fail(`Launcher exited before the server started: ${JSON.stringify(launcher.result)}\n${launcher.output()}`);
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/api/info`, { signal: AbortSignal.timeout(1_000) });
-      if (response.status === 200) return await response.json();
+      const response = await fetch(`http://127.0.0.1:${port}/api/auth/me`, { signal: AbortSignal.timeout(1_000) });
+      if (response.status === 200) {
+        assert.equal(Number(new URL(response.url).port), port, 'The cmd entry must forward the custom port');
+        return await response.json();
+      }
     } catch {}
     return null;
-  }, 'Launched server did not return HTTP 200', launcher);
-  assert.equal(info.port, port, 'The cmd entry must forward the custom port to PowerShell and server.mjs');
+  }, 'Launched server did not return the authentication status', launcher);
+  assert.equal(identity.enabled, true, 'The launcher must keep authentication enabled');
+  assert.equal(identity.account, null);
   const home = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2_000) });
   assert.equal(home.status, 200);
-  await home.arrayBuffer();
+  assert.equal(new URL(home.url).pathname, '/auth');
+  assert.match(await home.text(), /身份认证/);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/info`)).status, 401);
 }
 
 test('Windows cmd launcher starts on a custom free port without conflict', windowsOnly, async t => {

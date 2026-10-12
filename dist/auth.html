@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#141321">
+  <meta name="referrer" content="same-origin">
+  <title>身份认证 · 动物园里有什么？</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1732'/%3E%3Cpath d='M7 11h18v4L13 23h12v4H7v-4l12-8H7z' fill='%23edcb70'/%3E%3C/svg%3E">
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem('zoo_theme')==='light'?'light':'dark'}catch{}</script>
+  <style>
+    :root{color-scheme:dark;--paper:#141321;--surface:#201d2d;--surface-soft:#262232;--ink:#eeeaf5;--muted:#aaa5bd;--line:#cdbfeb24;--gold:#e7d29b;--gold-ink:#29232e;--input:#171522;--error:#f4a6af;--shadow:0 28px 100px #0003}
+    html[data-theme=light]{color-scheme:light;--paper:#f3f1ec;--surface:#fffffff2;--surface-soft:#f6f3eb;--ink:#272739;--muted:#79778a;--line:#30264520;--gold:#9c742c;--gold-ink:#fff;--input:#fff;--error:#a4354c;--shadow:0 24px 90px #43314513}
+    *{box-sizing:border-box}body{margin:0;min-height:100svh;color:var(--ink);background:var(--paper);font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}body:before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 15% 20%,#77639717,transparent 48%),radial-gradient(ellipse at 80% 80%,#bc935b12,transparent 45%)}button,input{font:inherit}button{cursor:pointer}button:disabled{cursor:wait;opacity:.55}a{color:inherit}button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:4px}[hidden]{display:none!important}.auth-shell{max-width:1050px;min-height:calc(100svh - 72px);margin:auto;padding:68px 36px 48px;display:grid;grid-template-columns:1fr 1fr;gap:90px;align-items:center}.auth-intro{padding:22px 0}.auth-mark{display:grid;place-items:center;width:40px;height:40px;background:#edcb70;color:#0b1732;font-size:27px;font-weight:800;border-radius:7px;letter-spacing:-2px;line-height:1.4}.auth-eyebrow{font-size:11px;letter-spacing:3px;color:var(--gold);margin:36px 0 15px}.auth-intro h1{font-size:clamp(30px,4vw,43px);line-height:1.35;font-weight:650;letter-spacing:-1px;margin:0}.auth-intro h1 span{display:block;font-size:clamp(16px,2vw,22px);font-weight:500;letter-spacing:0;line-height:1.65;margin-top:12px}.auth-intro>p:last-child{max-width:24em;margin:20px 0 0;color:var(--muted);font-size:15px}.auth-card{border:1px solid var(--line);border-radius:25px;background:var(--surface);padding:34px;box-shadow:var(--shadow)}.auth-card h2{font-size:24px;letter-spacing:-.4px;margin:0 0 7px}.auth-caption{margin:0 0 24px;font-size:13px;color:var(--muted)}.auth-tabs{display:flex;gap:6px;background:var(--input);border:1px solid var(--line);border-radius:12px;padding:5px;margin-bottom:24px}.auth-tabs button{flex:1;border:0;border-radius:8px;color:var(--muted);background:transparent;padding:9px 8px;font-size:13px}.auth-tabs button[aria-selected=true]{background:var(--surface-soft);color:var(--ink)}.auth-field{display:block;margin-bottom:17px}.auth-field>span{display:block;font-size:13px;margin:0 0 7px}.auth-field input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--input);color:var(--ink);outline:0;min-width:0}.auth-field input:focus{border-color:var(--gold);box-shadow:0 0 0 3px #baa16e18}.auth-field input::placeholder{color:var(--muted);opacity:.7}.auth-hint{font-size:12px;color:var(--muted);margin:-4px 0 18px}.auth-primary{display:block;width:100%;margin-top:24px;border:1px solid var(--gold);border-radius:11px;padding:12px;color:var(--gold-ink);background:var(--gold);font-weight:650}.auth-message{font-size:13px;min-height:1.6em;margin:17px 0 0;color:var(--error)}.auth-message[data-kind=success]{color:var(--gold)}.auth-continue{display:block;text-align:center;margin-top:15px;color:var(--gold);font-size:13px}.auth-theme{position:fixed;top:22px;right:26px;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--muted);padding:7px 15px;font-size:12px}.auth-footer{position:relative;text-align:center;padding:0 24px 24px;color:var(--muted);font-size:11px;line-height:1.8}.auth-footer span{display:block}.auth-welcome{margin:0 0 18px;padding:12px 15px;border:1px solid var(--line);border-radius:10px;color:var(--gold);font-size:13px;background:var(--surface-soft)}
+    @media(max-width:760px){.auth-shell{max-width:480px;display:block;padding:74px 24px 32px;min-height:calc(100svh - 84px)}.auth-intro{padding:0 4px 30px}.auth-mark{width:34px;height:34px;font-size:23px}.auth-eyebrow{margin:22px 0 10px}.auth-intro h1{font-size:30px}.auth-intro h1 span{font-size:18px;margin-top:9px}.auth-intro>p:last-child{font-size:13px;margin-top:13px}.auth-card{padding:26px 24px;border-radius:20px}.auth-theme{right:24px;top:20px}.auth-footer{font-size:10px}}
+  </style>
+</head>
+<body>
+  <button class="auth-theme" id="auth-theme" type="button" aria-label="切换主题">亮色</button>
+  <main class="auth-shell">
+    <section class="auth-intro" aria-labelledby="auth-brand-title"><span class="auth-mark" aria-hidden="true">Z.</span><p class="auth-eyebrow">THE ZOO / YOUR IDENTITY</p><h1 id="auth-brand-title">动物园里有什么？<span>炉石酒馆战旗趣味身份积分玩法。</span></h1><p>使用战网 ID 登录，加入动物园大乱斗。<br>首次加入需要一枚邀请码。</p></section>
+    <section class="auth-card" aria-labelledby="auth-title">
+      <h2 id="auth-title">欢迎回来</h2><p class="auth-caption" id="auth-caption">输入战网 ID 与密码，继续访问网站。</p>
+      <div class="auth-tabs" role="tablist" aria-label="身份认证方式"><button id="auth-tab-login" type="button" role="tab" data-mode="login" aria-selected="true" aria-controls="auth-form">登录</button><button id="auth-tab-register" type="button" role="tab" data-mode="register" aria-selected="false" aria-controls="auth-form" tabindex="-1">邀请加入</button><button id="auth-tab-recover" type="button" role="tab" data-mode="recover" aria-selected="false" aria-controls="auth-form" tabindex="-1">找回密码</button></div>
+      <p class="auth-welcome" id="auth-welcome" hidden></p>
+      <form id="auth-form" role="tabpanel" aria-labelledby="auth-tab-login">
+        <label class="auth-field"><span>战网 ID</span><input name="name" id="auth-name" type="text" autocomplete="username" placeholder="小鹿#5210" maxlength="64" required autocapitalize="off" spellcheck="false"></label>
+        <label class="auth-field" id="auth-invite-field" hidden><span>邀请码</span><input name="inviteCode" id="auth-invite" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100" placeholder="填写收到的邀请码" disabled></label>
+        <p class="auth-hint" id="auth-legacy-hint" hidden>旧账号用同一战网 ID 凭邀请加入，保留原议题和赛事记录。</p>
+        <p class="auth-hint" id="auth-recover-hint" hidden>使用最近一次兑换的邀请码验证身份，并设置新密码。</p>
+        <label class="auth-field"><span id="auth-password-label">密码</span><input name="password" id="auth-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label class="auth-field" id="auth-confirm-field" hidden><span>再次输入密码</span><input id="auth-confirm" type="password" autocomplete="new-password" maxlength="128" disabled></label>
+        <p class="auth-hint" id="auth-password-hint" hidden>至少 10 位，建议组合大小写字母、数字与符号。</p>
+        <button class="auth-primary" id="auth-submit" type="submit">登录并继续</button>
+      </form>
+      <p class="auth-message" id="auth-message" role="status" aria-live="polite"></p><a class="auth-continue" id="auth-continue" hidden>继续进入网站 →</a>
+    </section>
+  </main>
+  <footer class="auth-footer"><span>© 2026 PinkYuDeer.</span>网站开发与所有权归 PinkYuDeer 所有。All Rights Reserved（保留所有权利）。</footer>
+  <noscript><p style="text-align:center">请启用 JavaScript 后登录。</p></noscript>
+  <script>
+  (() => {
+    'use strict';
+    const $ = id => document.getElementById(id);
+    let mode = 'login', busy = false;
+    const params = new URLSearchParams(location.search), switching = params.has('switch');
+    const rawReturn = params.get('returnTo');
+    function safeReturn(value) {
+      if (!value || !value.startsWith('/') || value.startsWith('//') || /[\\\u0000-\u0020]/.test(value)) return '/';
+      try { const target = new URL(value, location.origin); return target.origin === location.origin && !/^\/(?:auth)(?:[/.?]|$)/.test(target.pathname) ? target.pathname + target.search + target.hash : '/'; } catch { return '/'; }
+    }
+    const invitation = new URLSearchParams(location.hash.slice(1)).get('invite');
+    const returnTo = safeReturn(rawReturn && !rawReturn.includes('#') && !invitation ? rawReturn + location.hash : rawReturn);
+    if (invitation) { $('auth-invite').value = invitation.slice(0, 100); history.replaceState(null, '', location.pathname + location.search); }
+    function message(text, kind = 'error') { $('auth-message').textContent = text; $('auth-message').dataset.kind = kind; }
+    function switchMode(next) {
+      if (busy) return;
+      mode = next;
+      const adding = mode !== 'login';
+      $('auth-title').textContent = mode === 'login' ? '欢迎回来' : mode === 'register' ? '凭邀请，加入动物园' : '找回你的账户';
+      $('auth-caption').textContent = mode === 'login' ? '输入战网 ID 与密码，继续访问网站。' : mode === 'register' ? '兑换邀请码，使用你的战网 ID 加入。' : '验证对应邀请码后，重新设置账户密码。';
+      $('auth-password-label').textContent = mode === 'recover' ? '新密码' : '密码';
+      $('auth-invite-field').hidden = !adding; $('auth-invite').disabled = !adding; $('auth-invite').required = adding;
+      $('auth-legacy-hint').hidden = mode !== 'register';
+      $('auth-confirm-field').hidden = !adding; $('auth-confirm').disabled = !adding; $('auth-confirm').required = adding;
+      $('auth-password-hint').hidden = !adding; $('auth-recover-hint').hidden = mode !== 'recover';
+      $('auth-password').autocomplete = adding ? 'new-password' : 'current-password';
+      $('auth-password').minLength = adding ? 10 : 1;
+      $('auth-password').value = ''; $('auth-confirm').value = '';
+      $('auth-submit').textContent = mode === 'login' ? '登录并继续' : mode === 'register' ? '兑换邀请并加入' : '重设密码并继续';
+      $('auth-form').setAttribute('aria-labelledby', 'auth-tab-' + mode);
+      document.querySelectorAll('[data-mode]').forEach(button => { const selected = button.dataset.mode === mode; button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1; });
+      $('auth-welcome').hidden = true; $('auth-continue').hidden = true; message('');
+    }
+    function updateThemeButton() { $('auth-theme').textContent = document.documentElement.dataset.theme === 'dark' ? '亮色' : '暗色'; }
+    $('auth-theme').addEventListener('click', () => { const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = theme; try { localStorage.setItem('zoo_theme', theme); } catch {} updateThemeButton(); });
+    updateThemeButton();
+    document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => switchMode(button.dataset.mode)));
+    document.querySelector('.auth-tabs').addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; event.preventDefault(); const modes = ['login', 'register', 'recover'], index = modes.indexOf(mode); const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3; switchMode(modes[next]); $('auth-tab-' + modes[next]).focus(); });
+    if (invitation) switchMode('register');
+    $('auth-form').addEventListener('submit', async event => {
+      event.preventDefault(); if (busy) return;
+      const name = $('auth-name').value.trim(), password = $('auth-password').value;
+      if (!/^.+#[0-9]+$/.test(name) || /[\p{Cc}\p{Cf}]/u.test(name)) { message('请输入完整战网 ID，例如 小鹿#5210。'); $('auth-name').focus(); return; }
+      if (mode !== 'login' && password !== $('auth-confirm').value) { message('两次输入的密码不一致。'); $('auth-confirm').focus(); return; }
+      busy = true; $('auth-submit').disabled = true; message('正在验证…', 'success');
+      try {
+        const body = { name, password }; if (mode !== 'login') body.inviteCode = $('auth-invite').value.trim();
+        const response = await fetch('/api/auth/' + mode, { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || data.message || '验证失败，请稍后再试。');
+        $('auth-password').value = ''; $('auth-confirm').value = ''; $('auth-invite').value = '';
+        if (mode === 'register' || data.welcome) {
+          const tierLabels = {management:'小酒馆管理', sponsor:'赞助伙伴', beta:'最初内测玩家', developer:'网站开发者'};
+          const title = tierLabels[data.account?.inviteTier]; $('auth-welcome').textContent = title ? '欢迎加入，' + title + '。专属成就已收录在你的个人主页。' : '身份认证完成，欢迎加入动物园。'; $('auth-welcome').hidden = false;
+          message('身份认证完成。', 'success'); $('auth-form').hidden = true; document.querySelector('.auth-tabs').hidden = true;
+          $('auth-continue').href = returnTo; $('auth-continue').hidden = false; $('auth-continue').focus();
+        } else { location.replace(returnTo); }
+      } catch (error) { message(error.message || '连接暂时中断，请重试。'); }
+      finally { busy = false; $('auth-submit').disabled = false; }
+    });
+    if (switching) { $('auth-title').textContent = '切换账户'; $('auth-caption').textContent = '验证另一位用户的账户，完成后返回当前页面。'; }
+    else fetch('/api/auth/me', { credentials:'same-origin', cache:'no-store' }).then(response => response.ok ? response.json() : null).then(data => {
+      if (!data?.account) return;
+      if (invitation) {
+        try { sessionStorage.setItem('zoo_pending_invite', invitation.slice(0,100)); location.replace('/profile#invites'); }
+        catch { $('auth-form').hidden = true; document.querySelector('.auth-tabs').hidden = true; message('你已登录，请在个人主页兑换此邀请码。', 'success'); $('auth-continue').href = '/profile#invites'; $('auth-continue').textContent = '前往兑换邀请码 →'; $('auth-continue').hidden = false; }
+      } else location.replace(returnTo);
+    }).catch(() => {});
+  })();
+  </script>
+</body>
+</html>

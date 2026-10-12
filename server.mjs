@@ -11,6 +11,9 @@ import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.m
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
+import { AccountStore } from './lib/accounts.mjs';
+import { createAccountHttp } from './lib/account-http.mjs';
+import { accountStats } from './lib/account-stats.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 
@@ -332,6 +335,26 @@ export async function createServer(options = {}) {
     discussionDb = new DatabaseSync(sqliteFile);
   }
   const discussionStore = new DiscussionStore(discussionDb);
+  const authEnabled = options.authEnabled !== false;
+  const accounts = new AccountStore(discussionDb);
+  if (authEnabled) {
+    const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
+    if (bootstrap) {
+      const bootstrapPath = resolve(dirname(dataFile), 'developer-invite.json');
+      await mkdir(dirname(bootstrapPath), { recursive: true });
+      const bootstrapTemp = `${bootstrapPath}.${randomUUID()}.tmp`;
+      try {
+        await writeFile(bootstrapTemp, JSON.stringify({ ...bootstrap, notice: '仅供网站所有者首次兑换开发者身份，请勿公开或提交版本管理。' }, null, 2), { mode: 0o600 });
+        await rename(bootstrapTemp, bootstrapPath);
+      } catch (error) { await unlink(bootstrapTemp).catch(() => {}); throw error; }
+    }
+    await accounts.migrateLegacySessions(Object.values(engine.sessions));
+  }
+  discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+  const accountHttp = createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, stats: name => {
+    const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
+    return accountStats({ rooms: { ...archived, ...engine.rooms } }, name);
+  } });
   const ownsDiscussionDb = discussionDb !== store?.db;
   const topicAnimalId = topic => {
     if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
@@ -801,9 +824,11 @@ export async function createServer(options = {}) {
 
   const server = httpCreateServer(async (request, response) => {
     try {
-      if (await mengSite(request, response)) return;
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      await accountHttp.authenticate(request, response);
+      if (await accountHttp.handle(request, response, url)) return;
+      if (await mengSite(request, response)) return;
 
       if (path === '/api/info' && request.method === 'GET') {
         const port = server.address()?.port ?? options.port ?? 4173;
@@ -987,7 +1012,11 @@ export async function createServer(options = {}) {
       if (path === '/api/session') {
         if (request.method === 'POST') {
           const payload = await bodyJson(request);
-          const name = cleanBattleTag(payload?.name);
+          const requestedName = cleanBattleTag(payload?.name);
+          // Older seats can have a decomposed Unicode BattleTag. Keep their
+          // existing spelling for name-based reconnects; new accounts use NFC.
+          const name = authEnabled ? Object.values(engine.sessions).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
+          if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('战网 ID 必须与当前账户一致', 403);
           const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
           return json(response, 201, { ...actor, requiresBattleTag: false });
         }
@@ -1002,6 +1031,7 @@ export async function createServer(options = {}) {
         if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
         const payload = await bodyJson(request);
         const name = cleanBattleTag(payload?.name);
+        if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('账户战网 ID 不能在赛事身份中更改', 403);
         const result = await transaction(null, () => engine.updateSessionIdentity(bearer(request), { name }), result => {
           for (const room of result.rooms) {
             for (const connection of presenceConnections.get(room.id)?.values() ?? []) if (connection.judgeName === result.previousName) connection.judgeName = result.session.name;
@@ -1080,6 +1110,7 @@ export async function createServer(options = {}) {
               ? judge && privateRoom.players.find(player => player.seat === payload.seat)
               : judge ? privateRoom.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
             if (target?.sessionToken && (judge || !payload.playerId || payload.playerId === target.id)) payload.name = cleanBattleTag(payload.name);
+            if (authEnabled && target && accounts.findByName(target.name) && payload.name && payload.name !== target.name) throw new TournamentError('已认证账户的战网 ID 不能由裁判更名', 403);
           }
           if (payload.type === 'reply_skill') {
             const privateRoom = engine.getPrivateRoom(id);
@@ -1087,10 +1118,16 @@ export async function createServer(options = {}) {
             const skill = privateRoom.current.skills.find(item => item.id === payload.requestId);
             if (skill && !canSubmitSkillEvidence(skill, roomViewer(engine, privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
+          const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
           const result = await transaction(id, () => engine.action(id, bearer(request), payload), result => {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
-          }, { trackSessions: ['rename', 'set_seat'].includes(payload.type) });
+          }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
+            if (archive && result.deleted) {
+              archive.phase = 'disbanded';
+              discussionDb.prepare('INSERT INTO account_match_history(room_id, state) VALUES(?, ?) ON CONFLICT(room_id) DO UPDATE SET state=excluded.state').run(id, JSON.stringify(archive));
+            }
+          } });
           return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)) });
         }
         if (subroute === 'events' && request.method === 'GET') {
@@ -1114,6 +1151,7 @@ export async function createServer(options = {}) {
           } else writeStreamUpdate(streamState, streamState.latestRoom);
           const heartbeat = setInterval(() => {
             if (streamState.closed || response.destroyed || response.writableEnded) return;
+            if (!accountHttp.live(request)) return dropStream(id, response);
             if (streamState.slow || response.writableLength > maxSseBufferBytes) return dropStream(id, response);
             if (!response.write(': keep-alive\n\n')) {
               streamState.slow = true;
@@ -1141,7 +1179,7 @@ export async function createServer(options = {}) {
       if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
       if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
       let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/discussions' ? '/discussions.html' : path); }
+      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path); }
       catch { throw new TournamentError('路径无效'); }
       const file = resolve(staticDirectory, `.${pathname}`);
       const inside = relative(staticDirectory, file);
@@ -1150,7 +1188,7 @@ export async function createServer(options = {}) {
       try { fileStat = await stat(file); }
       catch (error) { if (error.code === 'ENOENT') return json(response, 404, { error: '文件不存在' }); throw error; }
       if (!fileStat.isFile()) return json(response, 404, { error: '文件不存在' });
-      response.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': fileStat.size, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+      response.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': fileStat.size, 'Cache-Control': authEnabled ? 'private, no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       if (request.method === 'HEAD') return response.end();
       const stream = createReadStream(file);
       stream.on('error', () => response.destroy());
@@ -1164,6 +1202,7 @@ export async function createServer(options = {}) {
   });
 
   server.tournamentEngine = engine;
+  server.accounts = accounts;
   server.closeEventStreams = () => {
     stopping = true;
     demoRooms.close();

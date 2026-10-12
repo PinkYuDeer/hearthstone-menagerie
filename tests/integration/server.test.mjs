@@ -8,7 +8,7 @@ import { createServer } from '../../server.mjs';
 
 async function infoServer(t, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-server-info-'));
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', ...options });
+  const server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', ...options });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
@@ -53,7 +53,7 @@ test('joining origin can be changed by environment and overridden by server opti
 
 test('invalid sharing origins fail before starting a service', async () => {
   for (const joinOrigin of ['not a url', 'ftp://event.example', 'https://user:password@event.example', 'https://event.example/path', 'https://event.example/?room=old', 'https://event.example/#old']) {
-    await assert.rejects(createServer({ joinOrigin }), /加入链接地址/);
+    await assert.rejects(createServer({ authEnabled: false, joinOrigin }), /加入链接地址/);
   }
 });
 

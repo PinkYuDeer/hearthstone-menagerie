@@ -88,6 +88,7 @@
     if (!response.ok) {
       const error = new Error(data.error || '操作没有完成，请稍后再试');
       error.status = response.status; error.code = data.code;
+      if(data.code==='ACCOUNT_REQUIRED')location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));
       if (response.status === 428 && data.code === 'BATTLETAG_REQUIRED') {
         if (state.session) state.session.requiresBattleTag = true;
         identityLabel(); openIdentity();
@@ -108,6 +109,7 @@
     label.textContent = state.session?.name || '尚未选择身份';
     label.title = !state.session ? '点击选择身份' : hasValidIdentity() ? '点击切换身份' : '点击补全战网 ID';
     label.setAttribute('aria-label', `${label.textContent}，${label.title}`);
+    globalThis.ZooAccountNavigation?.refresh();
   }
   function requireIdentity() { if (hasValidIdentity()) return true; openIdentity(); return false; }
 
@@ -140,7 +142,8 @@
     return true;
   }
   async function ensureVoteIdentity() {
-    const remembered = readIdentity();
+    let remembered = readIdentity();
+    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
     if (!remembered) { state.session = null; identityLabel(); openIdentity(); return false; }
     if (!state.session || String(state.session.name || '').trim().normalize('NFC') !== remembered.name || state.session.role !== remembered.role || remembered.token && state.session.token !== remembered.token) {
       await restoreIdentity(remembered);
@@ -279,9 +282,11 @@
   }
 
   function openIdentity() {
-    const remembered = readIdentity();
+    let remembered = readIdentity();
+    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
     const completing = !!state.session?.token && !hasValidIdentity();
     identityDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="identity-dialog-title">${completing ? '补全战网 ID' : '进入动物议题'}</h2><p>${completing ? '请补全原身份的战网 ID，已发布的内容和投票会保留。' : '沿用赛事入口的战网 ID。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form data-complete-identity="${completing}"><label class="field-label" for="identity-name">战网 ID</label><input id="identity-name" name="name" maxlength="24" pattern="${attr(battleTag.pattern)}" title="${attr(battleTag.error)}" required value="${attr(state.session?.name || remembered?.name || '')}" placeholder="例如：小鹿#5210" autocomplete="username"><input type="hidden" name="role" value="${attr(state.session?.role || remembered?.role || 'player')}"><p class="field-help">填写完整的名字#数字；只能编辑和删除自己发布的内容。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${completing ? '保存战网 ID' : '进入动物议题'}</button></div></form>`;
+    if(globalThis.ZooAccount?.account){const field=identityDialog.querySelector('#identity-name');if(field){field.value=globalThis.ZooAccount.account.name;field.readOnly=true;}}
     if (!identityDialog.open) identityDialog.showModal();
     identityDialog.querySelector('#identity-name')?.focus();
   }
@@ -553,7 +558,9 @@
   app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); void loadTopics(); }, 320); });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
 
+  globalThis.ZooChooseIdentity=openIdentity;
   async function bootstrap() {
+    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
     const params = new URLSearchParams(location.search);
     state.topicStatus = topicFilterStatus(params.get('status'));
     state.kind = Object.hasOwn(topicKindLabels, params.get('kind')) ? params.get('kind') : '';
@@ -562,7 +569,8 @@
     state.newTopicId = params.get('newTopic') || null;
     state.query = params.get('q') || '';
     state.selectedId = params.get('topic') || null;
-    const remembered = readIdentity();
+    let remembered = readIdentity();
+    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
     if (remembered) {
       try { await restoreIdentity(remembered); }
       catch { state.session = null; }

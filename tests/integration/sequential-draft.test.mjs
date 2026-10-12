@@ -188,7 +188,7 @@ test('HTTP stage submissions expose the same locked selections and next turn to 
   const directory = await mkdtemp(join(tmpdir(), 'zoo-sequential-draft-'));
   const dataFile = join(directory, 'rooms.json');
   await writeFile(dataFile, JSON.stringify(g.engine.serialize()));
-  const server = await createServer({ dataFile, persistenceMode: 'legacy', presenceGraceMs: 3600000 });
+  const server = await createServer({ authEnabled: false, dataFile, persistenceMode: 'legacy', presenceGraceMs: 3600000 });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {
