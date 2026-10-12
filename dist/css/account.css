@@ -334,8 +334,9 @@ html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg
 .account-shift-stars{position:absolute;inset:0;overflow:hidden}
 .account-shift-stars>i{transition:left .42s cubic-bezier(.22,.68,.12,1),top .42s cubic-bezier(.22,.68,.12,1)}
 .account-star-chain{color:#dcbaff;filter:hue-rotate(var(--chain-hue,0deg));animation:none}
-.account-star-chain svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.2;filter:drop-shadow(0 0 3px #b986ff99);animation:account-chain-cycle var(--chain-duration,12s) linear infinite}
-.account-chain-shift-clock{position:absolute;width:0;height:0;opacity:0;animation:account-chain-shift var(--chain-duration) linear calc(var(--chain-duration) * -.16) infinite}
+.account-star-chain svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.2;filter:drop-shadow(0 0 3px #b986ff99);animation:var(--chain-cycle,account-chain-cycle) var(--chain-duration,12s) linear infinite}
+.account-star-chain[data-random-chain="co_creator"]{--chain-cycle:account-contributor-chain-cycle}
+.account-chain-shift-clock{position:absolute;width:0;height:0;opacity:0;animation:account-chain-shift var(--chain-duration) linear calc(var(--chain-duration) * -.08) infinite}
 .account-star-chain path{opacity:0;stroke-dasharray:1;stroke-dashoffset:1;animation:account-chain-draw var(--segment-duration) linear var(--segment-delay) both}
 .account-star-chain circle{fill:currentColor;stroke:none;opacity:0;transform-box:fill-box;transform-origin:center;animation:account-chain-point .5s ease-out var(--vertex-delay) both}
 .account-achievement-content,.account-identity-achievement>.account-identity-icon,.account-identity-achievement>div{position:relative;z-index:1}
@@ -346,6 +347,7 @@ html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg
 @keyframes account-metal-scan{0%,12%{transform:translateX(-42%);opacity:0}38%,62%{opacity:.4}88%,100%{transform:translateX(42%);opacity:0}}
 @keyframes account-star-fade{0%,12%{opacity:0;scale:.62}42%,68%{opacity:1;scale:1}100%{opacity:0;scale:.62}}
 @keyframes account-chain-cycle{0%,4%{opacity:0}7%,70%{opacity:1}84%,100%{opacity:0}}
+@keyframes account-contributor-chain-cycle{0%,1%{opacity:0}4%,76%{opacity:1}92%,100%{opacity:0}}
 @keyframes account-chain-shift{from,to{opacity:0}}
 @keyframes account-chain-draw{0%{opacity:0;stroke-dashoffset:1}1%{opacity:.8}100%{opacity:.8;stroke-dashoffset:0}}
 @keyframes account-chain-point{0%{opacity:0;scale:.6}45%{opacity:1;scale:1.35}100%{opacity:.8;scale:1}}

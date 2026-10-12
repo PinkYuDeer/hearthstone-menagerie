@@ -44,7 +44,7 @@
   ];
   const matrixAlphabet = [...'012345789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾗﾘﾙﾚﾛ'];
   const starNodes = (color, count = 5) => Array.from({length:count},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-color:${color}"></i>`).join('');
-  const chainDuration = kind => kind === 'co_creator' ? 9 : 12;
+  const chainDuration = kind => kind === 'co_creator' ? 7.5 : 12;
   function starChainMarkup(kind) {
     const bends = kind === 'co_creator' ? 2 + Math.floor(Math.random() * 5) : 1 + Math.floor(Math.random() * 3);
     const count = bends + 2, phase = Math.floor(Math.random() * 2), step = 380 / (count - 1);
@@ -52,8 +52,8 @@
       x:10 + index * step + (index > 0 && index < count - 1 ? (Math.random() - .5) * step * .32 : 0),
       y:(index + phase) % 2 ? 72 + Math.random() * 28 : 20 + Math.random() * 28,
     }));
-    const vertexStart = chainDuration(kind) * .06, lineStart = vertexStart + .3;
-    const segmentTime = (chainDuration(kind) * .64 - lineStart) / (count - 1);
+    const vertexStart = chainDuration(kind) * (kind === 'co_creator' ? .02 : .06), lineStart = vertexStart + .3;
+    const segmentTime = (chainDuration(kind) * (kind === 'co_creator' ? .72 : .64) - lineStart) / (count - 1);
     const lines = points.slice(1).map((point,index) => `<path d="M${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)}L${point.x.toFixed(1)} ${point.y.toFixed(1)}" pathLength="1" style="--segment-delay:${(lineStart + index * segmentTime).toFixed(2)}s;--segment-duration:${segmentTime.toFixed(2)}s"/>`).join('');
     const vertices = points.map((point,index) => `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="${index === 0 || index === count - 1 ? '2.8' : '2.2'}" style="--vertex-delay:${(index === 0 ? vertexStart : lineStart + index * segmentTime).toFixed(2)}s"/>`).join('');
     return lines + vertices;
@@ -123,7 +123,8 @@
     });
     document.querySelectorAll('[data-random-chain]').forEach(chain => {
       const svg = chain.querySelector('svg');
-      if (svg) bindIteration(svg, 'account-chain-cycle', () => {
+      const cycleName = chain.dataset.randomChain === 'co_creator' ? 'account-contributor-chain-cycle' : 'account-chain-cycle';
+      if (svg) bindIteration(svg, cycleName, () => {
         svg.innerHTML = starChainMarkup(chain.dataset.randomChain);
         chain.style.setProperty('--chain-hue', (-12 + Math.random() * 28).toFixed(1) + 'deg');
       });
