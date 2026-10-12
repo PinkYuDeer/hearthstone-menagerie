@@ -277,7 +277,7 @@ test('missing obtainable identities remain locked in own and public profiles wit
       assert.match(detail,new RegExp(`data-identity-icon="${id}"`));
     }
     assert.match(detail,/account-prestige-management/); assert.match(detail,/account-gold-sweep/);
-    assert.match(detail,/account-prestige-sponsor/); assert.match(detail,/account-static-stars/);
+    assert.match(detail,/account-prestige-sponsor/); assert.match(detail,/data-material="liquid-gold"/);
     assert.match(detail,/account-prestige-contributor/); assert.match(detail,/account-star-chain/);
     assert.equal(h.get('account-achievements').innerHTML,'');
   }
@@ -301,14 +301,58 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   titles.forEach((title,index) => assert.ok(priority[index].includes(title),title));
   ['founder','developer','management','sponsor','co_creator','beta'].forEach((id,index) => assert.match(priority[index],new RegExp(`data-identity-icon="${id}"`)));
   assert.doesNotMatch(detail,/最初内测玩家|未解锁/);
-  assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/); assert.match(detail,/account-static-stars/);
+  assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/);
   const sponsor = detail.match(/data-identity="sponsor"[\s\S]*?<\/article>/)[0];
   const beta = detail.match(/data-identity="beta"[\s\S]*?<\/article>/)[0];
   const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/article>/)[0];
-  assert.equal((sponsor.match(/<i style=/g) || []).length,10);
+  assert.match(sponsor,/data-material="liquid-gold"/);
+  assert.doesNotMatch(sponsor,/<i style=|data-random-stars|account-static-stars/);
+  assert.doesNotMatch(header,/data-random-stars|account-static-stars/);
   assert.doesNotMatch(beta,/<i style=/);
   assert.ok((beta.match(/<circle/g) || []).length <= 5);
   assert.ok((creator.match(/<circle/g) || []).length >= 4 && (creator.match(/<circle/g) || []).length <= 8);
+});
+
+test('both founder honors display distinct plush materials and icons ahead of other identities and certificates', async () => {
+  const achievements = [
+    {id:'judge_tutorial',title:'裁判教程毕业认证'}, {id:'beta',title:'初创玩家'},
+    {id:'tavern_founder'}, {id:'developer',title:'网站开发者'},
+    {id:'sponsor',title:'赞助伙伴'}, {id:'player_tutorial',title:'选手教程毕业认证'},
+    {id:'co_creator',title:'共同创作者'}, {id:'founder',title:'动物园玩法创始人'},
+    {id:'management',title:'小酒馆管理'},
+  ].map(item => ({...item,earnedAt:'2026-10-12'}));
+  const identities = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
+  const titles = ['动物园玩法创始人','萌友小酒馆创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创玩家','选手证','裁判证'];
+  for (const search of ['', '?name=' + encodeURIComponent(account.name)]) {
+    const profileAchievements = search ? achievements.map(item => item.id === 'tavern_founder' ? {...item,title:item.id} : item) : achievements;
+    const h = harness({hash:'#achievements',search,currentAccount:{...account,achievements:profileAchievements}});
+    await settle();
+    const detail = h.get('account-identity-achievements').innerHTML;
+    const medals = headerMedals(h.get('account-achievements').innerHTML).sort((a,b) => Number(a.match(/data-medal-index="(\d+)"/)[1]) - Number(b.match(/data-medal-index="(\d+)"/)[1]));
+    assert.deepEqual([...detail.matchAll(/data-identity="([^"]+)"/g)].map(match => match[1]),identities);
+    assert.equal(medals.length,titles.length);
+    titles.forEach((title,index) => assert.ok(medals[index].includes(title),title));
+    medals.forEach((medal,index) => assert.match(medal,new RegExp(`data-achievement-category="${index < identities.length ? 'identity' : 'certificates'}"`)));
+    const founders = [
+      {id:'founder',material:'plush-iridescent',title:titles[0]},
+      {id:'tavern_founder',material:'plush-champagne',title:titles[1]},
+    ];
+    const icons = [];
+    for (const [index,{id,material,title}] of founders.entries()) {
+      const card = detail.match(new RegExp(`data-identity="${id}"[\\s\\S]*?<\\/article>`))[0];
+      for (const markup of [card,medals[index]]) {
+        assert.match(markup,new RegExp(title));
+        assert.match(markup,new RegExp(`data-identity-icon="${id}"`));
+        assert.match(markup,/account-plush-surface/);
+        assert.match(markup,new RegExp(`class="account-material-canvas" data-material="${material}"`));
+        assert.doesNotMatch(markup,/data-material="(?:liquid-gold|brushed-gold)"/);
+      }
+      icons.push(card.match(new RegExp(`<svg[^>]*data-identity-icon="${id}"[^>]*>([\\s\\S]*?)<\\/svg>`))[1]);
+    }
+    assert.notEqual(icons[0],icons[1],'the two founder honors must have their own icon');
+    assert.equal(h.get('account-tier').textContent,'普通玩家','a founder honor must not change the account invitation tier');
+    assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
+  }
 });
 
 test('header limits displayed earned medals to fifteen while keeping complete achievement cards', async () => {

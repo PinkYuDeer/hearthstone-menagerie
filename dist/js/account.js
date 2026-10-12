@@ -30,10 +30,10 @@
     beta:'<path d="M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"/>',
   };
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', tavern_founder:'founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
+  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
   const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => [...roosterAchievements, ...publicGameplayAchievements].some(item => item.id === id);
-  const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' ? tierLabels.beta : '') || item.title || item.label || tierLabels[item.id] || item.id;
+  const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || item.id;
   const achievementDescription = item => Array.isArray(item.descriptionLines) ? item.descriptionLines.join('\n') : (item.description || '');
   const identityOrder = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
   const identityRank = id => { const index = identityOrder.indexOf(id); return index < 0 ? identityOrder.length : index; };
@@ -44,7 +44,7 @@
     {id:'co_creator',title:'共同创作者',hint:'在动物议事厅参与策划，自己的议题被采纳后即可获得'},
   ];
   const matrixAlphabet = [...'012345789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾗﾘﾙﾚﾛ'];
-  const starNodes = (color, count = 5) => Array.from({length:count},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-color:${color}"></i>`).join('');
+  const starNodes = (color, count = 5) => Array.from({length:count},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-brightness:${(.35 + Math.random() * .65).toFixed(2)};--star-color:${color}"></i>`).join('');
   const chainDuration = kind => kind === 'co_creator' ? 7.5 : 12;
   function starChainMarkup(kind) {
     const bends = kind === 'co_creator' ? 2 + Math.floor(Math.random() * 5) : 1 + Math.floor(Math.random() * 3);
@@ -53,22 +53,22 @@
       x:10 + index * step + (index > 0 && index < count - 1 ? (Math.random() - .5) * step * .32 : 0),
       y:(index + phase) % 2 ? 72 + Math.random() * 28 : 20 + Math.random() * 28,
     }));
-    const vertexStart = chainDuration(kind) * (kind === 'co_creator' ? .02 : .06), lineStart = vertexStart + .3;
+    const vertexStart = kind === 'co_creator' ? 0 : chainDuration(kind) * .06, lineStart = vertexStart + .3;
     const segmentTime = (chainDuration(kind) * (kind === 'co_creator' ? .72 : .64) - lineStart) / (count - 1);
     const lines = points.slice(1).map((point,index) => `<path d="M${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)}L${point.x.toFixed(1)} ${point.y.toFixed(1)}" pathLength="1" style="--segment-delay:${(lineStart + index * segmentTime).toFixed(2)}s;--segment-duration:${segmentTime.toFixed(2)}s"/>`).join('');
     const vertices = points.map((point,index) => `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="${index === 0 || index === count - 1 ? '2.8' : '2.2'}" style="--vertex-delay:${(index === 0 ? vertexStart : lineStart + index * segmentTime).toFixed(2)}s"/>`).join('');
     return lines + vertices;
   }
-  const starChainDecoration = kind => `<span class="account-prestige-effect account-star-chain" data-random-chain="${kind}" style="--chain-duration:${chainDuration(kind)}s" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none">${starChainMarkup(kind)}</svg>${kind === 'co_creator' ? `<span class="account-shift-stars">${starNodes('#e1bcff')}</span><b class="account-chain-shift-clock"></b>` : ''}</span>`;
+  const starChainDecoration = kind => `<span class="account-prestige-effect account-star-chain" data-random-chain="${kind}" style="--chain-duration:${chainDuration(kind)}s" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none">${starChainMarkup(kind)}</svg>${kind === 'co_creator' ? `<span class="account-shift-stars">${starNodes('#e1bcff')}</span>` : ''}</span>`;
   const achievementDecoration = id => {
     if (id === 'developer') return `<span class="account-matrix-code" aria-hidden="true">${Array.from({length:28},(_,index) => {
       const stream = Array.from({length:18 + Math.floor(Math.random() * 39)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
       return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-85 + Math.random() * 60).toFixed(1)}%;--matrix-duration:${(2.8 + Math.random() * 5.2).toFixed(2)}s;--matrix-delay:${(-Math.random() * 16).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 8).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .55).toFixed(2)}">${stream.repeat(2)}</span>`;
     }).join('')}</span>`;
-    if (id === 'founder') return '<span class="account-prestige-effect account-liquid-surface" aria-hidden="true"><span></span><span></span></span>';
-    if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep account-liquid-surface" aria-hidden="true"><span></span><span></span><b class="account-metal-highlight"></b></span>';
+    if (id === 'founder' || id === 'tavern_founder') return `<span class="account-prestige-effect account-material-surface account-plush-surface" aria-hidden="true"><span class="account-plush-fallback"></span><canvas class="account-material-canvas" data-material="${id === 'founder' ? 'plush-iridescent' : 'plush-champagne'}"></canvas></span>`;
+    if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep account-material-surface account-rigid-surface" aria-hidden="true"><b class="account-metal-highlight"></b><canvas class="account-material-canvas" data-material="brushed-gold"></canvas></span>';
     if (id === 'co_creator') return starChainDecoration('co_creator');
-    if (id === 'sponsor') return `<span class="account-prestige-effect account-static-stars" data-random-stars="true" aria-hidden="true">${starNodes('#f8d88f', 10)}</span>`;
+    if (id === 'sponsor') return '<span class="account-prestige-effect account-liquid-surface account-material-surface" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span>';
     if (id === 'beta') return starChainDecoration('beta');
     return '';
   };
@@ -97,10 +97,20 @@
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
-  function placePrestigeStar(star, resize = true) {
+  function placePrestigeStar(star, shiftOnly = false) {
+    const teleport = !shiftOnly || Number(globalThis.getComputedStyle?.(star).opacity || 0) < .05;
+    if (teleport) star.style.transition = 'none';
     star.style.setProperty('--star-left', (8 + Math.random() * 84).toFixed(1) + '%');
     star.style.setProperty('--star-top', (14 + Math.random() * 70).toFixed(1) + '%');
-    if (resize) star.style.setProperty('--star-size', (2 + Math.random() * 2.4).toFixed(1) + 'px');
+    if (!shiftOnly) {
+      star.style.setProperty('--star-size', (2 + Math.random() * 2.4).toFixed(1) + 'px');
+      star.style.setProperty('--star-brightness', (.35 + Math.random() * .65).toFixed(2));
+    }
+    if (teleport) {
+      // Commit the hidden position before restoring movement for the next chain cycle.
+      void star.offsetWidth;
+      star.style.removeProperty('transition');
+    }
   }
   function stopPrestigeMatrixMotion() {
     prestigeMatrixAnimations.forEach((animation,stream) => {
@@ -113,13 +123,14 @@
   }
   function schedulePrestigeMotion() {
     stopPrestigeMatrixMotion();
+    globalThis.ZooPrestigeMaterials?.mount(document.querySelectorAll?.('.account-material-canvas') || []);
     if (typeof document?.querySelectorAll !== 'function' || prestigeMotionPreference?.matches || document.hidden) return;
     const bindIteration = (element, animationName, callback) => {
       if (element.dataset.prestigeMotionBound) return;
       element.dataset.prestigeMotionBound = 'true';
       element.addEventListener('animationiteration', event => { if (event.animationName === animationName && event.target === element) callback(); });
     };
-    document.querySelectorAll('[data-random-stars] i').forEach(star => {
+    document.querySelectorAll('[data-random-stars] i, .account-shift-stars i').forEach(star => {
       bindIteration(star, 'account-star-fade', () => placePrestigeStar(star));
     });
     document.querySelectorAll('[data-random-chain]').forEach(chain => {
@@ -128,10 +139,7 @@
       if (svg) bindIteration(svg, cycleName, () => {
         svg.innerHTML = starChainMarkup(chain.dataset.randomChain);
         chain.style.setProperty('--chain-hue', (-12 + Math.random() * 28).toFixed(1) + 'deg');
-      });
-      const clock = chain.querySelector('.account-chain-shift-clock');
-      if (clock) bindIteration(clock, 'account-chain-shift', () => {
-        chain.querySelectorAll('.account-shift-stars i').forEach(star => placePrestigeStar(star, false));
+        chain.querySelectorAll('.account-shift-stars i').forEach(star => placePrestigeStar(star, true));
       });
     });
     document.querySelectorAll('.account-matrix-code>span').forEach(stream => {

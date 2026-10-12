@@ -301,33 +301,38 @@ html[data-theme="dark"] .account-identity-locked::after{background:repeating-lin
 .invite-code-copy .invite-table-code{font-size:11px;letter-spacing:.3px}
 
 /* Prestige motion stays inside each badge; no light sweep is attached to the page or the whole achievement region. */
-.account-prestige-founder{
-  --liquid-ink:#513763;--liquid-fill:linear-gradient(135deg,#eee0f8,#d7e9ff 50%,#f7ddea);--liquid-a:#b575ee88;--liquid-b:#53bff080;--liquid-c:#f181c488;--liquid-d:#a080ff66;
-  position:relative;isolation:isolate;color:var(--liquid-ink);border:2px solid transparent;
-  background:var(--liquid-fill) border-box;animation:none;
-  box-shadow:0 0 22px #a77fe338;
-}
-.account-prestige-founder::before{content:"";position:absolute;inset:-2px;padding:2px;border-radius:inherit;z-index:2;pointer-events:none;background:conic-gradient(from 15deg,#d090ff,#ffafd2,#75deff,#c19aff,#d090ff);background-size:180% 180%;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;-webkit-mask-composite:xor;animation:account-founder-frame 8s ease-in-out infinite}
-html[data-theme="dark"] .account-prestige-founder{--liquid-ink:#fff0ff;--liquid-fill:linear-gradient(135deg,#39234e,#263e67 50%,#4b2749);--liquid-a:#c86cf0b0;--liquid-b:#49c9ffa6;--liquid-c:#ff79c5b0;--liquid-d:#aa7aff88}
-.account-prestige-founder .account-identity-rarity{color:var(--liquid-ink);font-weight:650}
+.account-prestige-founder,.account-prestige-tavern-founder{position:relative;isolation:isolate;color:#44324f;border:1px solid transparent;background:linear-gradient(105deg,#c5b3dc,#b6d0dd 50%,#e6b8ce) border-box;animation:none;box-shadow:0 3px 18px #aa79b52e}
+.account-prestige-founder::before{content:none}
+.account-prestige-tavern-founder{color:#5b3c30;background:linear-gradient(105deg,#d8c8aa,#e7d2bc 55%,#e9c6c2) border-box;box-shadow:0 3px 18px #c59d7029}
+html[data-theme="dark"] .account-prestige-founder{color:#fff5ff;background:linear-gradient(105deg,#67478e,#487e93 50%,#995a7d) border-box}
+html[data-theme="dark"] .account-prestige-tavern-founder{color:#fff0dd;background:linear-gradient(105deg,#4e3a29,#6a5040 55%,#6c4442) border-box}
+.account-prestige-founder .account-identity-rarity,.account-prestige-tavern-founder .account-identity-rarity{color:inherit;font-weight:650}
+.account-prestige-founder .account-achievement-content,.account-prestige-founder .account-identity-icon,.account-prestige-founder h3{text-shadow:0 1px 3px #24132c55}
+.account-prestige-founder .account-muted,.account-prestige-tavern-founder .account-muted{color:inherit;opacity:.82}
+.account-plush-surface{--plush-fringe:7px;z-index:0;overflow:visible}
+.account-hero .account-plush-surface{--plush-fringe:3px}
+.account-plush-fallback{position:absolute;inset:0;border-radius:inherit;opacity:.5;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.4' stroke-width='.5'%3E%3Cpath d='M1 1q2 2 1 5m3-4q2 3 1 6m4-5q1 3 0 6M2 9q1 2 0 5m6-3q2 2 1 4m4-3q1 2 0 4'/%3E%3C/g%3E%3C/svg%3E");box-shadow:0 0 3px 2px #ccb3d439;animation:account-plush-breathe 5s ease-in-out infinite}
 .account-prestige-management{
-  --liquid-ink:#573c1c;--liquid-fill:linear-gradient(135deg,#dac9a4,#ab9062 52%,#d4c3a0);--liquid-a:#f4dfb15c;--liquid-b:#b7894059;--liquid-c:#69491c66;--liquid-d:#fff1c95c;
-  position:relative;isolation:isolate;color:var(--liquid-ink);border:1px solid transparent;
-  background:var(--liquid-fill) padding-box,linear-gradient(115deg,#9d723a,#ffe7ab,#b68c46,#fff0b5,#9d723a) border-box;
-  background-size:100% 100%,180% 180%;animation:account-spectrum-border 10s ease-in-out infinite;
-  box-shadow:inset 0 1px 0 #fff5,0 0 18px #d3a34b2c;
+  position:relative;isolation:isolate;color:#f4dfb1;border:1px solid #9e814d;
+  background:repeating-linear-gradient(0deg,#ffffff03 0 .5px,transparent .5px 2px),linear-gradient(90deg,#3d3321,#56442a 52%,#332b1e);animation:none;
+  box-shadow:inset 0 1px 0 #ecd5a344,inset 0 -1px 0 #090805cc,0 3px 12px #40311124;
 }
-html[data-theme="dark"] .account-prestige-management{--liquid-ink:#f7e6be;--liquid-fill:linear-gradient(135deg,#302416,#564124 52%,#2b2117);--liquid-a:#dbbb715c;--liquid-b:#b2803559;--liquid-c:#241a1180;--liquid-d:#efd29759}
-.account-prestige-management .account-identity-rarity{color:var(--liquid-ink);font-weight:650}
+html[data-theme="dark"] .account-prestige-management{color:#f4dfb1;border-color:#907647;background-color:#2b251b}
+.account-prestige-management .account-identity-rarity{color:#e2c897;font-weight:650}
+.account-prestige-management .account-muted{color:#c7b58d}
+.account-rigid-surface{z-index:0}
 .account-liquid-surface{z-index:0}
 .account-liquid-surface>span{position:absolute;inset:-65%;border-radius:44% 56% 61% 39%;background:radial-gradient(ellipse at 26% 39%,var(--liquid-a) 0 9%,transparent 40%),radial-gradient(ellipse at 65% 68%,var(--liquid-b) 0 12%,transparent 42%);filter:blur(7px);animation:account-liquid-a 7s ease-in-out infinite}
 .account-liquid-surface>span:nth-child(2){background:radial-gradient(ellipse at 68% 32%,var(--liquid-c) 0 13%,transparent 43%),radial-gradient(ellipse at 30% 66%,var(--liquid-d) 0 10%,transparent 39%);animation:account-liquid-b 9s ease-in-out infinite}
-.account-gold-sweep>span{filter:blur(5px);animation-duration:5.5s}
-.account-gold-sweep>span:nth-child(2){animation-duration:7s}
-.account-metal-highlight{position:absolute;inset:-65% -45%;background:linear-gradient(108deg,transparent 47%,#f2e0b414 48.5%,#fff9df80 49.7%,#fff9df26 50.4%,#8b713214 52%,transparent 53%);mix-blend-mode:soft-light;filter:blur(.4px);animation:account-metal-scan 7.5s ease-in-out infinite}
-.account-gold-sweep::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#fff1 0 .5px,transparent .5px 2.5px);opacity:.18;pointer-events:none}
+.account-metal-highlight{position:absolute;inset:-60%;background:linear-gradient(106deg,transparent 38%,#e0d0a509 43%,#e0d0a542 49%,#fff0c966 50%,#c9b6840e 52%,transparent 58%);animation:account-metal-scan 7s ease-in-out infinite}
+.account-material-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0}
+.account-material-surface[data-material-ready="true"]>.account-material-canvas{opacity:1}
+.account-material-surface[data-material-ready="true"]>span,.account-material-surface[data-material-ready="true"]>.account-metal-highlight{display:none}
+.account-plush-surface>.account-material-canvas{inset:calc(-1 * var(--plush-fringe));width:calc(100% + 2 * var(--plush-fringe));height:calc(100% + 2 * var(--plush-fringe))}
 .account-prestige-contributor{position:relative;isolation:isolate;background:radial-gradient(ellipse at 0 0,#c485f345,transparent 60%),var(--prestige-violet-fill);animation:none}
-.account-prestige-sponsor{position:relative;isolation:isolate;background:radial-gradient(ellipse at 100% 0,#ffd57738,transparent 65%),var(--prestige-amber-fill);animation:none}
+.account-prestige-sponsor{--liquid-a:#f4dfb15c;--liquid-b:#b7894059;--liquid-c:#69491c66;--liquid-d:#fff1c95c;position:relative;isolation:isolate;color:#39260e;background:linear-gradient(135deg,#dac9a4,#ab9062 52%,#d4c3a0);border-color:#c29953a8;animation:none;box-shadow:inset 0 1px 0 #f5dba047,0 0 15px #d0a6571c}
+html[data-theme="dark"] .account-prestige-sponsor{--liquid-a:#dbbb715c;--liquid-b:#b2803559;--liquid-c:#241a1180;--liquid-d:#efd29759;color:#f7e6be;background:linear-gradient(135deg,#302416,#564124 52%,#2b2117)}
+.account-prestige-sponsor .account-identity-rarity{color:inherit;font-weight:650}
 .account-prestige-beta{position:relative;isolation:isolate;background:linear-gradient(135deg,#e0eef1,#dde7f5 48%,#eee4f5);animation:none}
 html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg,#183e46,#284a5c 48%,#202d48)}
 .account-static-stars>i,.account-shift-stars>i{position:absolute;left:var(--star-left);top:var(--star-top);width:var(--star-size);height:var(--star-size);border-radius:50%;background:var(--star-color);box-shadow:0 0 7px 2px color-mix(in srgb,var(--star-color),transparent 35%);translate:none;animation:account-star-fade var(--star-duration,3.6s) ease-in-out var(--star-delay,0s) infinite}
@@ -336,19 +341,17 @@ html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg
 .account-star-chain{color:#dcbaff;filter:hue-rotate(var(--chain-hue,0deg));animation:none}
 .account-star-chain svg{width:100%;height:100%;display:block;fill:none;stroke:currentColor;stroke-width:1.2;filter:drop-shadow(0 0 3px #b986ff99);animation:var(--chain-cycle,account-chain-cycle) var(--chain-duration,12s) linear infinite}
 .account-star-chain[data-random-chain="co_creator"]{--chain-cycle:account-contributor-chain-cycle}
-.account-chain-shift-clock{position:absolute;width:0;height:0;opacity:0;animation:account-chain-shift var(--chain-duration) linear calc(var(--chain-duration) * -.08) infinite}
 .account-star-chain path{opacity:0;stroke-dasharray:1;stroke-dashoffset:1;animation:account-chain-draw var(--segment-duration) linear var(--segment-delay) both}
 .account-star-chain circle{fill:currentColor;stroke:none;opacity:0;transform-box:fill-box;transform-origin:center;animation:account-chain-point .5s ease-out var(--vertex-delay) both}
 .account-achievement-content,.account-identity-achievement>.account-identity-icon,.account-identity-achievement>div{position:relative;z-index:1}
 @keyframes account-spectrum-border{0%,100%{background-position:0 0,0% 20%}33%{background-position:0 0,100% 60%}66%{background-position:0 0,40% 100%}}
-@keyframes account-founder-frame{0%,100%{background-position:0% 20%}33%{background-position:100% 60%}66%{background-position:40% 100%}}
+@keyframes account-plush-breathe{0%,100%{opacity:.38}50%{opacity:.62}}
 @keyframes account-liquid-a{0%,100%{transform:translate(-10%,-8%) rotate(-12deg) scale(.92,1.06)}33%{transform:translate(9%,5%) rotate(17deg) scale(1.1,.9)}66%{transform:translate(-3%,10%) rotate(-3deg) scale(.94,1.15)}}
 @keyframes account-liquid-b{0%,100%{transform:translate(8%,4%) rotate(15deg) scale(1.05,.92)}35%{transform:translate(-11%,7%) rotate(-11deg) scale(.9,1.13)}70%{transform:translate(2%,-10%) rotate(4deg) scale(1.13,.94)}}
-@keyframes account-metal-scan{0%,12%{transform:translateX(-42%);opacity:0}38%,62%{opacity:.4}88%,100%{transform:translateX(42%);opacity:0}}
-@keyframes account-star-fade{0%,12%{opacity:0;scale:.62}42%,68%{opacity:1;scale:1}100%{opacity:0;scale:.62}}
+@keyframes account-metal-scan{0%{transform:translateX(-42%);opacity:0}3%,19%{opacity:.7}23%,48%{transform:translateX(42%);opacity:0}52%,68%{opacity:.7}71%,100%{transform:translateX(-42%);opacity:0}}
+@keyframes account-star-fade{0%,12%{opacity:0;scale:.62}42%,68%{opacity:var(--star-brightness,1);scale:1}100%{opacity:0;scale:.62}}
 @keyframes account-chain-cycle{0%,4%{opacity:0}7%,70%{opacity:1}84%,100%{opacity:0}}
-@keyframes account-contributor-chain-cycle{0%,1%{opacity:0}4%,76%{opacity:1}92%,100%{opacity:0}}
-@keyframes account-chain-shift{from,to{opacity:0}}
+@keyframes account-contributor-chain-cycle{0%{opacity:0}4%,76%{opacity:1}100%{opacity:0}}
 @keyframes account-chain-draw{0%{opacity:0;stroke-dashoffset:1}1%{opacity:.8}100%{opacity:.8;stroke-dashoffset:0}}
 @keyframes account-chain-point{0%{opacity:0;scale:.6}45%{opacity:1;scale:1.35}100%{opacity:.8;scale:1}}
 
@@ -361,8 +364,15 @@ html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg
 .account-hero .account-achievement-content>svg{width:13px;height:13px;margin-right:4px}
 .account-hero .account-quota-tooltip{text-align:left}
 .account-achievement-inspect:is(:hover,:focus-within){z-index:5}
-.account-identity-achievement.account-identity-locked{color:var(--account-muted);border:1px dashed var(--account-line);background-clip:padding-box;box-shadow:none}
+.account-body .account-identity-achievement.account-identity-locked{color:var(--account-muted);border:1px dashed var(--account-line);background:var(--account-soft);background-clip:padding-box;box-shadow:none}
+.account-body .account-identity-locked.account-prestige-management{border-color:#806c45}
+.account-body .account-identity-locked.account-prestige-sponsor{border-color:#ad883f}
+.account-body .account-identity-locked.account-prestige-contributor{border-color:#9e78b8}
+html[data-theme="dark"] .account-identity-locked.account-prestige-management{border-color:#8b744e}
+html[data-theme="dark"] .account-identity-locked.account-prestige-sponsor{border-color:#b89b61}
+html[data-theme="dark"] .account-identity-locked.account-prestige-contributor{border-color:#ac8aca}
 .account-identity-locked .account-identity-rarity{color:var(--account-muted)}
+.account-identity-locked .account-muted{color:var(--account-muted)}
 .account-identity-locked>.account-prestige-effect{filter:grayscale(1);opacity:.5}
 .account-identity-icon>svg{display:block;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .account-identity-lockmark{width:10px;height:10px;margin-right:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:1.5}
@@ -374,4 +384,4 @@ html[data-theme="dark"] .account-prestige-beta{background:linear-gradient(135deg
 #account-panel-achievements[data-has-identity="false"] #account-identity-achievements{order:4}
 @media(max-width:980px) and (min-width:681px){.account-hero{align-items:flex-start}.account-hero .account-achievement{font-size:10px;padding:9px 7px}}
 @media(max-width:680px){.account-hero>div:first-child{max-width:100%}.account-hero .account-achievements{width:100%;gap:5px}.account-medal-row{gap:6px;min-height:33px}.account-hero .account-achievement{font-size:9px;padding:8px 6px;border-radius:9px}.account-hero .account-achievement-content>svg{display:inline-block;width:11px;height:11px;margin-right:3px}.account-hero .account-achievement .account-quota-tooltip{left:auto;right:0}}
-@media(prefers-reduced-motion:reduce){.account-prestige-founder::before,.account-prestige-management,.account-liquid-surface>span,.account-metal-highlight,.account-static-stars>i,.account-shift-stars>i,.account-star-chain svg,.account-chain-shift-clock,.account-star-chain path,.account-star-chain circle{animation:none}.account-star-chain path{stroke-dashoffset:0;opacity:.8}.account-star-chain circle{opacity:.8}.account-prestige-effect>i,.account-shift-stars>i{transition:none}}
+@media(prefers-reduced-motion:reduce){.account-prestige-founder::before,.account-prestige-management,.account-liquid-surface>span,.account-plush-fallback,.account-metal-highlight,.account-static-stars>i,.account-shift-stars>i,.account-star-chain svg,.account-star-chain path,.account-star-chain circle{animation:none}.account-star-chain path{stroke-dashoffset:0;opacity:.8}.account-star-chain circle{opacity:.8}.account-prestige-effect>i,.account-shift-stars>i{transition:none}}
