@@ -102,7 +102,7 @@
     else fetch('/api/auth/me', { credentials:'same-origin', cache:'no-store' }).then(response => response.ok ? response.json() : null).then(data => {
       if (!data?.account) return;
       if (invitation) {
-        try { sessionStorage.setItem('zoo_pending_invite', invitation.slice(0,100)); location.replace('/profile#invites'); }
+        try { sessionStorage.setItem('zoo_pending_invite', invitation.slice(0,1000)); location.replace('/profile#invites'); }
         catch { $('auth-form').hidden = true; document.querySelector('.auth-tabs').hidden = true; message('你已登录，请在个人主页兑换此邀请码。', 'success'); $('auth-continue').href = '/profile#invites'; $('auth-continue').textContent = '前往兑换邀请码 →'; $('auth-continue').hidden = false; }
       } else location.replace(returnTo);
     }).catch(() => {});
