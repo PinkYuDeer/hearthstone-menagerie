@@ -565,7 +565,7 @@ test('copying an ordinary invite uses the beta prefix and short invitation link'
   const h = harness({hash:'#invites',currentInvites:[invite]}); await settle();
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteCopy:'ordinary'},disabled:false} : null});
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteLink:'ordinary'},disabled:false} : null});
-  assert.deepEqual(h.copied,['内测专属邀请码：ORDINARY','内测专属邀请码：ORDINARY\n点击链接直达：\nhttps://web.pinkyudeer.asia/i?=ORDINARY']);
+  assert.deepEqual(h.copied,['内测专属邀请码：ORDINARY','内测专属邀请码：ORDINARY\n点击链接直达：\nweb.pinkyudeer.asia/i?=ORDINARY']);
 });
 
 test('support, comment and authored topic rewards show separate thresholds and progress', async () => {
