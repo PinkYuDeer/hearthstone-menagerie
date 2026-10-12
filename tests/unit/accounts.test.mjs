@@ -230,7 +230,7 @@ test('developers can issue every tier with custom expiry without quota exhaustio
     assert.equal(f.accounts.createInvite(dev.account.id, { tier, expiresAt }).expiresAt, expiresAt);
   }
   for (let i = 0; i < 20; i += 1) f.accounts.createInvite(dev.account.id, { expiresAt: null });
-  assert.equal(f.accounts.profile(dev.account.id).issued, 25);
+  assert.equal(f.accounts.profile(dev.account.id).issued, Object.keys(INVITE_TIERS).length + 20);
   assert.equal(f.accounts.profile(dev.account.id).remaining, null);
   assert.equal(f.accounts.profile(dev.account.id).canInvite, true);
   assert.throws(() => f.accounts.createInvite(dev.account.id, { tier: 'admin' }), AccountError);

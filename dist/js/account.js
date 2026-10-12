@@ -2,8 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', developer:'网站开发者', friendship:'友情' };
-  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
+  const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', developer:'网站开发者', friendship:'友情' };
+  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     judge_tutorial:'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>',
@@ -39,6 +39,7 @@
     return `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
   }
   function achievementInspection(item, id) {
+    if (item.id === 'founder') { const founderId = id.replace('co-creator', 'founder'); return {attributes:` title="开天辟地" tabindex="0" aria-describedby="${founderId}"`,tooltip:`<span class="account-quota-tooltip" id="${founderId}" role="tooltip">开天辟地</span>`}; }
     if (item.id !== 'co_creator') return {attributes:'',tooltip:''};
     return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
   }
@@ -53,6 +54,7 @@
     if (!account) return;
     $('account-name').textContent = account.name || '个人主页';
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
+    $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
     $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
     renderAchievements();
@@ -79,7 +81,7 @@
     if (planningCount !== undefined) { const count = Math.max(0, Number(planningCount) || 0); $('account-planning-progress').textContent = `已累计 ${score(count)} 次 · 距下一枚还需 ${score(3 - count % 3)} 次`; }
     $('account-invite-create').hidden = !allowed || remaining === 0;
     const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
-    const availableTiers = developer ? ['ordinary','beta','sponsor','management','developer'] : ['ordinary'];
+    const availableTiers = developer ? ['ordinary','beta','sponsor','management','founder','developer'] : ['ordinary'];
     if (friendshipIssuer) availableTiers.splice(1, 0, 'friendship');
     tierSelect.innerHTML = availableTiers.map(tier => `<option value="${tier}">${tierLabels[tier]} · ${tierQuotaLabels[tier]}</option>`).join('');
     tierSelect.value = availableTiers.includes(selectedTier) ? selectedTier : 'ordinary';

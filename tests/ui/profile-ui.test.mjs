@@ -317,3 +317,19 @@ test('co-creator can read own adoption statistics from server collaboration summ
   assert.match(h.get('account-achievements').innerHTML,/议题被采纳：1 次\n评论被采纳：3 次/);
   assert.deepEqual(h.requests,['/api/account']);
 });
+
+
+test('founder identity shows its name and hover epithet with 500 ordinary invitations', async () => {
+  const h = harness({hash:'#invites',currentAccount:{...account,inviteTier:'founder',inviteLabel:'动物园玩法创始人',inviteLimit:500,remaining:500,canInvite:true,achievements:[{id:'founder',title:'动物园玩法创始人',earnedAt:'2026-10-12'}]}});
+  await settle();
+  assert.equal(h.get('account-tier').textContent,'动物园玩法创始人');
+  assert.equal(h.get('account-tier').title,'开天辟地');
+  for (const id of ['account-achievements','account-identity-achievements']) {
+    assert.match(h.get(id).innerHTML,/动物园玩法创始人/);
+    assert.match(h.get(id).innerHTML,/title="开天辟地"/);
+    assert.match(h.get(id).innerHTML,/role="tooltip">开天辟地/);
+  }
+  assert.equal(h.get('account-invite-quota').textContent,'剩余 500 / 500 枚');
+  assert.equal(h.get('account-invite-scope-field').hidden,true);
+  assert.doesNotMatch(h.get('account-invite-form').elements.tier.innerHTML,/value="(developer|founder)"/);
+});
