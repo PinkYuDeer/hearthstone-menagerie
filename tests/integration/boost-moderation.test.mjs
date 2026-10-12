@@ -184,3 +184,58 @@ test('support reasons reject consecutive punctuation before creating either a vo
   assert.equal(valid.voteCount, 1);
   assert.equal(valid.boosts.length, 1);
 });
+
+test('Boost moderation removes a five-supporter milestone only below five and re-support creates a fresh milestone', async t => {
+  const h = await fixture(t);
+  const owner = await h.user('节点作者#8501');
+  const manager = await h.user('节点管理#8502', 'management');
+  const supporters = [];
+  for (let index = 0; index < 6; index++) supporters.push(await h.user(`节点支持${index}#850${index + 3}`));
+  for (const status of ['pending', 'accepted', 'applied']) {
+    const topic = await h.topic(owner, `${status === 'pending' ? '待应用' : status === 'accepted' ? '已采纳' : '已应用'}节点`);
+    const path = `/api/discussions/${topic.id}`;
+    for (const user of supporters) await h.api(`${path}/vote`, { user, body: { voted: true, reason: REASON } });
+    if (status !== 'pending') await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } });
+    if (status === 'applied') h.server.accounts.db.prepare("UPDATE discussion_topics SET status='applied', applied_at=? WHERE id=?").run(new Date().toISOString(), topic.id);
+    const original = (await h.api(path, { user: manager })).data.discussion;
+    const publishedExpiry = h.server.accounts.db.prepare('SELECT expires_at FROM discussion_topics WHERE id=?').get(topic.id).expires_at;
+    assert.equal(original.voteCount, 6);
+    assert.ok(original.timeline.supportReachedAt);
+    const snapshot = status === 'pending' ? null : h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('topic', topic.id).recipients_json;
+    const rewardCounts = supporters.map(user => h.server.accounts.profile(user.id).collaborationStats.supportAdoptionCount);
+    const first = original.boosts.find(boost => boost.author.name === supporters[0].name);
+    const five = (await h.api(`${path}/boosts/${first.id}`, { user: manager, method: 'DELETE', body: { reason: DELETION_REASON } })).data.discussion;
+    assert.equal(five.voteCount, 5);
+    assert.equal(five.timeline.supportReachedAt, original.timeline.supportReachedAt, 'six to five retains the original milestone');
+    const second = five.boosts.find(boost => boost.author.name === supporters[1].name);
+    const four = (await h.api(`${path}/boosts/${second.id}`, { user: manager, method: 'DELETE', body: { reason: DELETION_REASON } })).data.discussion;
+    assert.equal(four.voteCount, 4);
+    assert.equal(four.timeline.supportReachedAt, null, 'five to four removes the milestone');
+    assert.equal(four.status, status);
+    assert.equal(four.timeline.acceptedAt, original.timeline.acceptedAt);
+    assert.equal(four.timeline.appliedAt, original.timeline.appliedAt);
+    assert.equal(four.revision, original.revision);
+    assert.deepEqual(supporters.map(user => h.server.accounts.profile(user.id).collaborationStats.supportAdoptionCount), rewardCounts);
+    if (status === 'pending') {
+      assert.equal((await h.api(path, { user: owner })).data.discussion.expiresAt, publishedExpiry, 'the original publication deadline resumes');
+      const restored = (await h.api(`${path}/vote`, { user: supporters[1], body: { voted: true, reason: '重新支持是因为我补充了这个规则的实际作用和体验依据' } })).data.discussion;
+      assert.equal(restored.voteCount, 5);
+      assert.ok(restored.timeline.supportReachedAt > original.timeline.supportReachedAt, 'new support establishes a later milestone');
+      assert.equal(restored.expiresAt, null);
+    } else {
+      assert.equal(h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('topic', topic.id).recipients_json, snapshot);
+    }
+  }
+
+  const oldTopic = await h.topic(owner, '到期节点');
+  const oldPath = `/api/discussions/${oldTopic.id}`;
+  for (const user of supporters.slice(0, 5)) await h.api(`${oldPath}/vote`, { user, body: { voted: true, reason: REASON } });
+  const oldSupported = (await h.api(oldPath, { user: manager })).data.discussion;
+  const expiredAt = new Date(Date.now() - 1000).toISOString();
+  h.server.accounts.db.prepare('UPDATE discussion_topics SET expires_at=? WHERE id=?').run(expiredAt, oldTopic.id);
+  const expired = (await h.api(`${oldPath}/boosts/${oldSupported.boosts[0].id}`, { user: manager, method: 'DELETE', body: { reason: DELETION_REASON } })).data.discussion;
+  assert.equal(expired.voteCount, 4);
+  assert.equal(expired.timeline.supportReachedAt, null);
+  assert.equal(expired.status, 'expired');
+  assert.equal(expired.expiredAt, expiredAt);
+});

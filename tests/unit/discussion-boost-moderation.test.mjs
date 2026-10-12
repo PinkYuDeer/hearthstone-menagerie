@@ -132,12 +132,12 @@ test('moderating author self-support leaves the external count intact', t => {
   assert.equal(events().at(-1).support_count, 1);
 });
 
-test('frozen Boost moderation preserves the achieved milestone and adoption rewards', t => {
+test('frozen Boost moderation retracts the support milestone while preserving adoption rewards', t => {
   const awards = [];
   const { db, store, topic } = fixture(t, { onAdopt: records => awards.push(...records) });
   const boosts = [];
   for (let i = 0; i < 5; i++) boosts.push(store.setVote(topic.id, { token: `support-${i}`, name: `支持者${i}#1234` }, true, reason).boosts.at(-1));
-  const reached = store.get(topic.id).timeline.supportReachedAt;
+  assert.ok(store.get(topic.id).timeline.supportReachedAt);
   const adopted = store.adopt(topic.id, developer, { revision: store.get(topic.id).revision });
   const snapshots = db.prepare('SELECT * FROM discussion_adoption_reward_snapshots').all();
   const awardCount = awards.length;
@@ -145,15 +145,136 @@ test('frozen Boost moderation preserves the achieved milestone and adoption rewa
   const result = store.deleteBoost(topic.id, boosts[0].id, moderator, { reason: removalReason });
   assert.equal(result.status, 'accepted');
   assert.equal(result.voteCount, 4);
-  assert.equal(result.timeline.supportReachedAt, reached);
+  assert.equal(result.timeline.supportReachedAt, null);
+  assert.equal(result.timeline.acceptedAt, adopted.timeline.acceptedAt);
   assert.deepEqual(db.prepare('SELECT * FROM discussion_adoption_reward_snapshots').all(), snapshots);
   assert.equal(awards.length, awardCount);
   db.prepare("UPDATE discussion_topics SET status='applied' WHERE id=?").run(topic.id);
   const applied = store.deleteBoost(topic.id, result.boosts[0].id, developer, { reason: removalReason });
   assert.equal(applied.status, 'applied');
   assert.equal(applied.voteCount, 3);
-  assert.equal(applied.timeline.supportReachedAt, reached);
+  assert.equal(applied.timeline.supportReachedAt, null);
   assert.deepEqual(db.prepare('SELECT * FROM discussion_adoption_reward_snapshots').all(), snapshots);
+});
+
+test('moderation preserves the milestone at five supports and retracts it below five until a new threshold is reached', t => {
+  let now = Date.parse('2026-10-01T00:00:00Z');
+  const { db, store, topic } = fixture(t, { now: () => now });
+  const voters = Array.from({ length: 6 }, (_, i) => ({ token: `threshold-${i}`, name: `支持者${i}#1234` }));
+  for (const voter of voters) store.setVote(topic.id, voter, true, reason);
+  const initial = store.get(topic.id, author), reached = initial.timeline.supportReachedAt;
+  assert.ok(reached);
+  // An author's own Boost does not contribute to or reset five external votes.
+  const own = store.setVote(topic.id, author, true, reason).boosts.find(boost => boost.author.name === author.name);
+  now += 86400000;
+  const ownRemoved = store.deleteBoost(topic.id, own.id, moderator, { reason: removalReason });
+  assert.equal(ownRemoved.voteCount, 6);
+  assert.equal(ownRemoved.timeline.supportReachedAt, reached);
+  const boostOf = name => store.get(topic.id).boosts.find(boost => boost.author.name === name);
+  const five = store.deleteBoost(topic.id, boostOf(voters[0].name).id, moderator, { reason: removalReason });
+  assert.equal(five.voteCount, 5);
+  assert.equal(five.timeline.supportReachedAt, reached);
+  const four = store.deleteBoost(topic.id, boostOf(voters[1].name).id, moderator, { reason: removalReason });
+  assert.equal(four.voteCount, 4);
+  assert.equal(four.timeline.supportReachedAt, null);
+  assert.equal(four.status, 'pending');
+  assert.equal(store.get(topic.id, author).expiresAt, topic.expiresAt);
+  assert.equal(new DiscussionStore(db, { now: () => now }).get(topic.id).timeline.supportReachedAt, null, 'restart must not restore the deleted milestone');
+  now += 86400000;
+  const supportedAgain = store.setVote(topic.id, voters[0], true, '经过重新思考我认为这个技能值得继续完善');
+  assert.equal(supportedAgain.voteCount, 5);
+  assert.ok(Date.parse(supportedAgain.timeline.supportReachedAt) > Date.parse(reached));
+  assert.equal(store.get(topic.id, author).expiresAt, null);
+});
+
+test('losing five supports after the original deadline expires pending topics immediately but never expires adopted topics', t => {
+  let now = Date.parse('2026-10-01T00:00:00Z');
+  const { db, store, topic } = fixture(t, { now: () => now });
+  const topics = [topic, store.create(author, { ...input, title: '已采纳动物' })];
+  for (const item of topics) {
+    for (let i = 0; i < 5; i++) store.setVote(item.id, { token: `deadline-${i}`, name: `支持者${i}#1234` }, true, reason);
+  }
+  store.adopt(topics[1].id, developer, { revision: topics[1].revision });
+  now += 15 * 86400000;
+  for (const [index, item] of topics.entries()) {
+    const before = store.get(item.id);
+    const result = store.deleteBoost(item.id, before.boosts[0].id, moderator, { reason: removalReason });
+    assert.equal(result.voteCount, 4);
+    assert.equal(result.timeline.supportReachedAt, null);
+    assert.equal(result.status, index === 0 ? 'expired' : 'accepted');
+    const row = db.prepare('SELECT * FROM discussion_topics WHERE id=?').get(item.id);
+    assert.equal(row.expires_at, topic.expiresAt);
+    assert.equal(row.expired_at, index === 0 ? topic.expiresAt : null);
+  }
+});
+
+test('failed moderation rolls back the removed milestone and its restored expiry', t => {
+  let now = Date.parse('2026-10-01T00:00:00Z');
+  const { db, store, topic, notifications } = fixture(t, { now: () => now });
+  for (let i = 0; i < 5; i++) store.setVote(topic.id, { token: `rollback-${i}`, name: `支持者${i}#1234` }, true, reason);
+  now += 15 * 86400000;
+  const before = store.get(topic.id);
+  db.exec("CREATE TRIGGER fail_threshold_expiry BEFORE UPDATE OF status ON discussion_topics WHEN NEW.status='expired' BEGIN SELECT RAISE(ABORT,'expiry failure'); END");
+  assert.throws(() => store.deleteBoost(topic.id, before.boosts[0].id, moderator, { reason: removalReason }), /expiry failure/);
+  const after = store.get(topic.id);
+  assert.equal(after.voteCount, 5);
+  assert.equal(after.timeline.supportReachedAt, before.timeline.supportReachedAt);
+  assert.equal(after.status, 'pending');
+  assert.deepEqual(after.boosts, before.boosts);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_moderation_logs').get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM discussion_vote_events WHERE request_mode='moderation'").get().n, 0);
+  assert.equal(notifications.filter(event => event.kind === 'moderation').length, 0);
+});
+
+test('upgrade retracts legacy milestones invalidated by logged moderation without erasing ordinary withdrawal history', t => {
+  let now = Date.parse('2026-10-01T00:00:00Z');
+  const { db, store, topic } = fixture(t, { now: () => now });
+  const ordinary = store.create(author, { ...input, title: '正常撤票' });
+  const voters = Array.from({ length: 5 }, (_, i) => ({ token: `legacy-${i}`, name: `支持者${i}#1234` }));
+  for (const item of [topic, ordinary]) for (const voter of voters) store.setVote(item.id, voter, true, reason);
+  const reached = store.get(topic.id).timeline.supportReachedAt;
+  const ordinaryReached = store.get(ordinary.id).timeline.supportReachedAt;
+  now += 86400000;
+  store.deleteBoost(topic.id, store.get(topic.id).boosts[0].id, moderator, { reason: removalReason });
+  // Reproduce the former implementation's retained timestamp after moderation.
+  db.prepare('UPDATE discussion_topics SET support_reached_at=? WHERE id=?').run(reached, topic.id);
+  store.setVote(ordinary.id, voters[0], false);
+  now += 15 * 86400000;
+  const upgraded = new DiscussionStore(db, { now: () => now });
+  assert.equal(upgraded.get(topic.id).timeline.supportReachedAt, null);
+  assert.equal(upgraded.get(topic.id).status, 'expired');
+  assert.equal(upgraded.get(ordinary.id).timeline.supportReachedAt, ordinaryReached);
+  assert.equal(upgraded.get(ordinary.id).status, 'pending');
+  assert.equal(new DiscussionStore(db, { now: () => now }).get(topic.id).timeline.supportReachedAt, null);
+});
+
+test('legacy milestone reconciliation respects re-support after moderation and the most recent invalidation', t => {
+  for (const finalWithdrawal of ['ordinary', 'moderation']) {
+    let now = Date.parse('2026-10-01T00:00:00Z');
+    const { db, store, topic } = fixture(t, { now: () => now });
+    const voters = Array.from({ length: 5 }, (_, i) => ({ token: `restored-${i}`, name: `支持者${i}#1234` }));
+    for (const voter of voters) store.setVote(topic.id, voter, true, reason);
+    const original = store.get(topic.id).timeline.supportReachedAt;
+    now += 86400000;
+    store.deleteBoost(topic.id, store.get(topic.id).boosts.find(boost => boost.author.name === voters[0].name).id, moderator, { reason: removalReason });
+    db.prepare('UPDATE discussion_topics SET support_reached_at=? WHERE id=?').run(original, topic.id);
+    now += 86400000;
+    store.setVote(topic.id, voters[0], true, reason);
+    const restoredAt = db.prepare("SELECT created_at FROM discussion_vote_events WHERE topic_id=? AND action='support' ORDER BY created_at DESC LIMIT 1").get(topic.id).created_at;
+    assert.ok(restoredAt > original);
+    now += 86400000;
+    if (finalWithdrawal === 'ordinary') store.setVote(topic.id, voters[1], false);
+    else {
+      store.deleteBoost(topic.id, store.get(topic.id).boosts.find(boost => boost.author.name === voters[1].name).id, moderator, { reason: removalReason });
+      db.prepare('UPDATE discussion_topics SET support_reached_at=? WHERE id=?').run(original, topic.id);
+    }
+    now += 15 * 86400000;
+    const upgraded = new DiscussionStore(db, { now: () => now });
+    assert.equal(upgraded.get(topic.id).voteCount, 4);
+    assert.equal(upgraded.get(topic.id).timeline.supportReachedAt, finalWithdrawal === 'ordinary' ? restoredAt : null);
+    assert.equal(upgraded.get(topic.id).status, finalWithdrawal === 'ordinary' ? 'pending' : 'expired');
+    assert.equal(new DiscussionStore(db, { now: () => now }).get(topic.id).timeline.supportReachedAt, finalWithdrawal === 'ordinary' ? restoredAt : null);
+  }
 });
 
 test('expired topics permit Boost moderation without reopening the topic', t => {
