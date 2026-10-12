@@ -1259,8 +1259,16 @@ export async function createServer(options = {}) {
   server.tournamentEngine = engine;
   server.accounts = accounts;
   server.notificationStore = notifications;
+  const discussionExpiryTimer = setInterval(() => {
+    if (stopping) return;
+    void queueMutation(() => {
+      if (!stopping) discussionStore.expireTopics();
+    }, 'discussions').catch(error => console.error('议题过期处理失败', error));
+  }, 60_000);
+  discussionExpiryTimer.unref();
   server.closeEventStreams = () => {
     stopping = true;
+    clearInterval(discussionExpiryTimer);
     demoRooms.close();
     mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);

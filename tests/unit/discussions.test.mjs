@@ -710,7 +710,7 @@ for (const votes of [0, 4, 5]) test(`developer adopts pending topics with ${vote
   assert.equal(s.list({ status: 'pending' }).total, 0);
   assert.equal(s.list({ status: 'accepted' }).total, 1);
   assert.equal(s.list({ status: 'applied' }).total, 0);
-  assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0 });
+  assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0, expired: 0 });
   assert.equal(s.adopt(topic.id, developer, { revision: 2 }).revision, 2, '重复点击采纳保持幂等');
   throws(() => s.adopt(topic.id, null, { revision: 2 }), 403);
   throws(() => s.list({ status: 'archived' }), 400);

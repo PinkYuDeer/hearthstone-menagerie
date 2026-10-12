@@ -164,8 +164,9 @@ test('expands a legacy animal CHECK without losing topics, threaded comments or 
     INSERT INTO discussion_comments VALUES ('reply','existing','comment','保留回复','owner','作者#1234','player',1,'${at}','${at}',NULL);
     INSERT INTO discussion_votes VALUES ('existing','投票人#1234','投票人#1234','${at}');
     INSERT INTO discussion_comment_votes VALUES ('reply','投票人#1234','投票人#1234',1,'${at}');`);
-  const topicBefore = { ...rawTopic(db, 'existing'), request_type: null, support_reached_at: null, accepted_at: null, applied_at: null };
-  const store = new DiscussionStore(db);
+  const topicBefore = { ...rawTopic(db, 'existing'), request_type: null, support_reached_at: null, accepted_at: null, applied_at: null,
+    published_at: at, expires_at: '2026-10-22T12:20:28.406Z', expired_at: null };
+  const store = new DiscussionStore(db, { now: () => Date.parse(at) });
   assert.deepEqual(rawTopic(db, 'existing'), topicBefore);
   const detail = store.get('existing');
   assert.equal(detail.voteCount, 1);
@@ -177,7 +178,7 @@ test('expands a legacy animal CHECK without losing topics, threaded comments or 
   const added = store.create(newAuthor, { kind: 'change', title: '新动物调整', animalId: ANIMAL_ROLE_COUNT, body: '针对新动物的意见' });
   assert.equal(added.animalId, ANIMAL_ROLE_COUNT);
   assert.equal(store.list({ animalId: ANIMAL_ROLE_COUNT }).total, 1);
-  new DiscussionStore(db);
+  new DiscussionStore(db, { now: () => Date.parse(at) });
   assert.equal(store.get(added.id).animalId, ANIMAL_ROLE_COUNT);
   store.delete('existing', { token: 'owner', name: '作者#1234', role: 'player' }, { revision: 1 });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM discussion_comments').get().n, 0, 'child cascades still work');

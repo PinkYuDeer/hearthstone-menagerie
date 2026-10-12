@@ -174,6 +174,7 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .topic-kind.mechanism::before { content: "⚙"; font-size: 12px; line-height: 1; }
 .discussion-body .topic-status { display: inline-flex; align-items: center; width: fit-content; max-width: 100%; padding: 2px 6px; border: 1px solid var(--d-line-strong); border-radius: 5px; color: var(--d-muted); background: var(--d-inset); font-size: 10px; line-height: 1.75; font-weight: 550; white-space: nowrap; }
 .discussion-body .topic-status.accepted { color: var(--d-gold); border-color: var(--d-gold-line); background: var(--d-gold-soft); }
+.discussion-body .topic-status.expired { color: var(--d-faint); border-color: var(--d-line); background: var(--d-inset); }
 .discussion-body .topic-status.applied { color: #438968; border-color: #6caf8b66; background: #6caf8b16; }
 html[data-theme="dark"] .discussion-body .topic-status.applied { color: #9edab8; border-color: #82cda35c; background: #5cae7d1b; }
 .discussion-body .topic-card-footer .topic-status { justify-self: end; }
@@ -225,6 +226,11 @@ html[data-theme="dark"] .discussion-body .topic-status.applied { color: #9edab8;
 .discussion-body .topic-timeline .topic-timeline-stat-line { display: block; margin-top: 3px; color: var(--d-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .discussion-body .topic-timeline .topic-timeline-stat-line strong { display: inline; color: var(--d-strong); font-variant-numeric: tabular-nums; }
 .discussion-body .discussion-locked-note { margin: 21px 0 18px; padding: 12px 14px; border: 1px solid var(--d-line); border-radius: 8px; color: var(--d-muted); background: var(--d-inset); font-size: 13px; }
+.discussion-body .topic-expiry-note { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 18px; margin: -7px 0 24px; padding: 12px 15px; border: 1px solid var(--d-gold-line); border-radius: 8px; color: var(--d-ink); background: var(--d-gold-soft); font-size: 12px; line-height: 1.8; }
+.discussion-body .topic-expiry-note strong { color: var(--d-gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+.discussion-body .topic-expiry-note small { color: var(--d-muted); font-size: 11px; }
+.discussion-body .topic-expiry-note.is-expired { justify-content: flex-start; border-color: var(--d-line); background: var(--d-inset); color: var(--d-muted); }
+.discussion-body .topic-expiry-note.is-expired strong { color: var(--d-muted); }
 .discussion-body .topic-body { padding-top: 23px; margin-top: 22px; border-top: 1px solid var(--d-line); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.95; font-size: 14px; }
 .discussion-body .topic-boosts { margin-top: 24px; }
 .discussion-body .boost-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: var(--d-gold); font-size: 12px; letter-spacing: .04em; }
