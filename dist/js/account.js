@@ -156,17 +156,17 @@
     $('account-invite-quota').textContent = developer ? '不限量分发' : allowed ? `剩余 ${score(remaining)} / ${score(account.inviteLimit)} 枚` : '普通账户';
     const sources = Array.isArray(account.quotaSources) ? account.quotaSources : [];
     const contributionRules = {
-      topic_author: { label:'自己的议题被采纳', rate:'1额度/次', threshold:1 },
-      topic_support: { label:'支持的议题被采纳', rate:'+1额度/5次', threshold:5 },
-      comment_author: { label:'留言被议题主采纳', rate:'+1额度/三次', threshold:3 },
+      topic_author: { label:'自己的议题被采纳', rate:'+1 枚 / 1 次', threshold:1 },
+      topic_support: { label:'支持的议题被采纳', rate:'+1 枚 / 5 次', threshold:5 },
+      comment_author: { label:'留言被议题主采纳', rate:'+1 枚 / 3 次', threshold:3 },
     };
     $('account-quota-sources').textContent = '额度来源\n' + (sources.length ? sources.map(source => {
       const rule = contributionRules[source.id];
       if (rule) {
         const count = Math.max(0, Number(source.count) || 0);
-        return `${rule.label}：${score(source.amount)} 额度（${rule.rate}）\n已采纳 ${score(count)} 次${rule.threshold > 1 ? `，距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
+        return `${rule.label}：+${score(source.amount)} 枚（${rule.rate}）\n已采纳 ${score(count)} 次${rule.threshold > 1 ? `，距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
       }
-      return `${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}：${source.amount === null ? '不限量' : score(source.amount) + ' 枚'}`;
+      return `${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}：${source.amount === null ? '不限量' : '+' + score(source.amount) + ' 枚'}`;
     }).join('\n') : developer ? '网站开发者：不限量' : Number(account.inviteLimit) > 0 ? `总额度：${score(account.inviteLimit)} 枚` : '尚无分发额度') + `\n已分发 ${score(account.issued || 0)} 枚`;
     for (const [id, sourceId, field] of [['account-topic-progress','topic_author','topicAdoptionCount'],['account-support-progress','topic_support','supportAdoptionCount'],['account-comment-progress','comment_author','commentAdoptionCount']]) {
       const source = sources.find(item => item.id === sourceId), rule = contributionRules[sourceId];
