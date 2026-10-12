@@ -90,8 +90,10 @@ test('merges unbound legacy accounts into the existing BattleTag and preserves t
   const db = fixture(t);
   account(db, 'source', 'vmabaw#5959', { setup: 0, tier: 'beta', issued: 1, password: 'legacy-source-password' });
   account(db, 'target', 'VMABAW#5959', { setup: 0, tier: 'sponsor', issued: 2, invite: 'bound', legacy: 0, password: 'target-authenticated-password' });
-  db.prepare('INSERT INTO account_invites VALUES(?,?,?,?,?,?,?,?,?,?)').run('bound', 'BOUND', 'hash-bound', 'sponsor', null, null, '2026-10-01', 'target', '2026-10-01', null);
-  db.prepare('INSERT INTO account_invites VALUES(?,?,?,?,?,?,?,?,?,?)').run('issued', 'ISSUED', 'hash-issued', 'ordinary', 'source', null, '2026-10-01', 'source', '2026-10-01', null);
+  const insertInvite = db.prepare('INSERT INTO account_invites(id,code,code_digest,tier,issuer_id,expires_at,created_at,redeemed_by,redeemed_at,revoked_at) VALUES(?,?,?,?,?,?,?,?,?,?)');
+  insertInvite.run('bound', 'BOUND', 'hash-bound', 'sponsor', null, null, '2026-10-01', 'target', '2026-10-01', null);
+  insertInvite.run('issued', 'ISSUED', 'hash-issued', 'ordinary', 'source', null, '2026-10-01', 'source', '2026-10-01', null);
+  db.prepare("UPDATE account_invites SET grant_tier = 'friendship' WHERE id = 'issued'").run();
   db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run('source-token-hash', 'source', '2026-10-01', '2099-01-01');
   db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?)').run('target-token-hash', 'target', '2026-10-01', '2099-01-01');
   db.prepare('INSERT INTO account_legacy_tokens VALUES(?,?)').run('legacy-token-hash', 'source');
@@ -115,6 +117,10 @@ test('merges unbound legacy accounts into the existing BattleTag and preserves t
   assert.equal(db.prepare("SELECT issuer_id,redeemed_by FROM account_invites WHERE id='issued'").get().redeemed_by, 'target');
   assert.equal(db.prepare("SELECT earned_at FROM account_achievements WHERE tier='sponsor'").get().earned_at, '2026-09-01');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM account_achievements').get().n, 2);
+  const profile = new AccountStore(db).profile('target');
+  assert.equal(profile.hasFriendshipInvite, true);
+  assert.equal(profile.inviteLimit, 12);
+  assert.equal(profile.remaining, 9);
   assert.equal(db.prepare('SELECT value FROM account_meta').get().value, 'issued');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal(migrateAccountIdentities(db, { 'vmabaw#5959': 'VMABAW#5959' }).changedRows, 0);

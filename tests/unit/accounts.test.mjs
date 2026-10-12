@@ -360,7 +360,8 @@ test('ordinary accounts may upgrade with a higher-tier invitation while preservi
   const sponsor = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
   f.advance(1000);
   const sponsorProfile = await f.accounts.redeemInvite(player.account.id, sponsor.code);
-  assert.equal(sponsorProfile.remaining, 3);
+  assert.equal(sponsorProfile.inviteLimit, 7);
+  assert.equal(sponsorProfile.remaining, 5);
   assert.equal(sponsorProfile.issued, 2);
   assert.deepEqual(sponsorProfile.achievements.map(item => item.id), ['beta', 'sponsor']);
   await rejectsStatus(f.accounts.recover({ name: player.account.name, inviteCode: player.invite.code, password: SECOND_PASSWORD }), 403);
@@ -389,13 +390,279 @@ test('multiple identity achievements retain the strongest distribution permissio
   const profile = await f.accounts.redeemInvite(manager.account.id, sponsor.code);
   assert.equal(profile.inviteTier, 'management');
   assert.equal(profile.issued, 1);
-  assert.equal(profile.remaining, 7);
+  assert.equal(profile.inviteLimit, 13);
+  assert.equal(profile.remaining, 12);
   assert.deepEqual(profile.achievements.map(item => item.id), ['management', 'sponsor']);
   assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === sponsor.id).status, 'redeemed');
   await rejectsStatus(f.accounts.recover({ name: manager.account.name, inviteCode: sponsor.code, password: SECOND_PASSWORD }), 403);
   assert.ok((await f.accounts.recover({ name: manager.account.name, inviteCode: manager.invite.code, password: SECOND_PASSWORD })).token);
   const duplicate = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
   await rejectsStatus(f.accounts.redeemInvite(manager.account.id, duplicate.code), 409);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === duplicate.id).status, 'active');
+});
+
+test('finite identity quotas stack once in every redemption order and enforce their combined issue limit after restart', async t => {
+  const orders = [
+    ['management', 'sponsor', 'beta'], ['management', 'beta', 'sponsor'],
+    ['sponsor', 'management', 'beta'], ['sponsor', 'beta', 'management'],
+    ['beta', 'management', 'sponsor'], ['beta', 'sponsor', 'management'],
+  ];
+  for (const order of orders) await t.test(order.join(' -> '), async () => {
+    const f = fixture(), dev = await developer(f), member = await invited(f, dev, order[0]);
+    let limit = 0, issued = 0;
+    for (const [index, tier] of order.entries()) {
+      if (index > 0) {
+        const invitation = f.accounts.createInvite(dev.account.id, { tier });
+        await f.accounts.redeemInvite(member.account.id, invitation.code);
+      }
+      limit += INVITE_TIERS[tier].limit;
+      const profile = f.accounts.profile(member.account.id);
+      assert.equal(profile.inviteLimit, limit);
+      assert.equal(profile.issued, issued);
+      assert.equal(profile.remaining, limit - issued);
+      f.accounts.createInvite(member.account.id);
+      issued += 1;
+    }
+    assert.equal(limit, 15);
+    const profile = f.accounts.profile(member.account.id);
+    assert.equal(profile.inviteTier, 'management');
+    assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(order));
+    for (const tier of order) {
+      const duplicate = f.accounts.createInvite(dev.account.id, { tier });
+      await rejectsStatus(f.accounts.redeemInvite(member.account.id, duplicate.code), 409);
+      assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === duplicate.id).status, 'active');
+    }
+    const restarted = new AccountStore(f.db, { now: f.time });
+    assert.equal(restarted.profile(member.account.id).inviteLimit, 15);
+    assert.equal(restarted.profile(member.account.id).remaining, 12);
+    for (; issued < limit; issued += 1) restarted.createInvite(member.account.id);
+    const exhausted = restarted.profile(member.account.id);
+    assert.equal(exhausted.issued, 15);
+    assert.equal(exhausted.remaining, 0);
+    assert.equal(exhausted.canInvite, false);
+    assert.throws(() => restarted.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+    assert.throws(() => restarted.createInvite(member.account.id, { tier: 'beta' }), { code: 'INVITE_FORBIDDEN' });
+  });
+});
+
+test('developer identity remains unlimited and retains all other identities whether acquired first or last', async t => {
+  for (const order of [
+    ['developer', 'management', 'sponsor', 'beta'],
+    ['management', 'sponsor', 'beta', 'developer'],
+  ]) await t.test(order.join(' -> '), async () => {
+    const f = fixture(), dev = await developer(f), member = await invited(f, dev, order[0]);
+    f.accounts.createInvite(member.account.id);
+    for (const tier of order.slice(1)) {
+      const invitation = f.accounts.createInvite(dev.account.id, { tier });
+      await f.accounts.redeemInvite(member.account.id, invitation.code);
+    }
+    const restarted = new AccountStore(f.db, { now: f.time });
+    for (let count = 0; count < 20; count += 1) restarted.createInvite(member.account.id);
+    assert.equal(restarted.createInvite(member.account.id, { tier: 'management', expiresAt: null }).expiresAt, null);
+    const profile = restarted.profile(member.account.id);
+    assert.equal(profile.inviteTier, 'developer');
+    assert.equal(profile.inviteLimit, null);
+    assert.equal(profile.remaining, null);
+    assert.equal(profile.issued, 22);
+    assert.equal(profile.canInvite, true);
+    assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(order));
+    const duplicate = f.accounts.createInvite(dev.account.id, { tier: 'developer' });
+    await rejectsStatus(restarted.redeemInvite(member.account.id, duplicate.code), 409);
+    assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === duplicate.id).status, 'active');
+  });
+});
+
+test('older accounts without achievement records retain their quota and previous identity through upgrades', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'beta');
+  f.db.prepare('DELETE FROM account_achievements WHERE account_id = ?').run(member.account.id);
+  const restarted = new AccountStore(f.db, { now: f.time });
+  assert.equal(restarted.profile(member.account.id).inviteLimit, 2);
+  const duplicate = f.accounts.createInvite(dev.account.id, { tier: 'beta' });
+  await rejectsStatus(restarted.redeemInvite(member.account.id, duplicate.code), 409);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === duplicate.id).status, 'active');
+  restarted.createInvite(member.account.id);
+  const sponsor = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  const profile = await restarted.redeemInvite(member.account.id, sponsor.code);
+  assert.equal(profile.inviteLimit, 7);
+  assert.equal(profile.remaining, 6);
+  assert.equal(profile.issued, 1);
+  assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(['beta', 'sponsor']));
+  f.db.prepare('DELETE FROM account_achievements WHERE account_id = ? AND tier = ?').run(member.account.id, 'sponsor');
+  const manager = f.accounts.createInvite(dev.account.id, { tier: 'management' });
+  assert.equal((await restarted.redeemInvite(member.account.id, manager.code)).inviteLimit, 15);
+  assert.equal(new AccountStore(f.db).profile(member.account.id).remaining, 14);
+});
+
+test('tutorial achievements never add invitation quota to finite or ordinary identities', async () => {
+  const f = fixture(), dev = await developer(f);
+  for (const tier of ['beta', 'ordinary']) {
+    const member = await invited(f, dev, tier, `${tier}#2000`);
+    f.accounts.grantTutorialAchievement(member.account.id, 'player');
+    f.accounts.grantTutorialAchievement(member.account.id, 'judge');
+    const profile = f.accounts.profile(member.account.id);
+    assert.equal(profile.inviteLimit, INVITE_TIERS[tier].limit);
+    assert.equal(profile.remaining, INVITE_TIERS[tier].limit);
+    assert.equal(profile.canJudge, true);
+    if (tier === 'ordinary') assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+  }
+});
+
+test('only the designated BattleTag can issue friendship invitations, using the issuer quota and ordinary expiry rules', async () => {
+  const f = fixture(), dev = await developer(f);
+  const issuer = await invited(f, dev, 'management', 'PinkYuDeer#5929');
+  const manager = await invited(f, dev, 'management', '其他管理#5929');
+  const differentCase = await invited(f, dev, 'management', 'pinkyudeer#5929');
+  for (const account of [dev.account, manager.account, differentCase.account]) {
+    assert.equal(account.canIssueFriendship, false);
+    const issued = f.accounts.profile(account.id).issued;
+    assert.throws(() => f.accounts.createInvite(account.id, { tier: 'friendship' }), { code: 'INVITE_FORBIDDEN' });
+    assert.equal(f.accounts.profile(account.id).issued, issued);
+  }
+  assert.equal(issuer.account.canIssueFriendship, true);
+  const invitation = f.accounts.createInvite(issuer.account.id, { tier: 'friendship', expiresAt: null });
+  assert.equal(invitation.tier, 'friendship');
+  assert.equal(invitation.label, '友情');
+  assert.equal(Date.parse(invitation.expiresAt) - f.time(), 7 * DAY);
+  const stored = f.db.prepare('SELECT tier,grant_tier FROM account_invites WHERE id = ?').get(invitation.id);
+  assert.deepEqual({ ...stored }, { tier: 'ordinary', grant_tier: 'friendship' });
+  assert.equal(f.accounts.listInvites(issuer.account.id).find(item => item.id === invitation.id).tier, 'friendship');
+  assert.equal(f.accounts.profile(issuer.account.id).issued, 1);
+  for (let count = 1; count < 8; count += 1) f.accounts.createInvite(issuer.account.id);
+  assert.throws(() => f.accounts.createInvite(issuer.account.id, { tier: 'friendship' }), { code: 'INVITE_QUOTA' });
+});
+
+test('each distinct friendship invitation adds five ordinary invitations without achievements and survives restart', async () => {
+  const f = fixture(), dev = await developer(f), issuer = await invited(f, dev, 'management', 'PinkYuDeer#5929');
+  const friend = await invited(f, issuer, 'friendship', '友情玩家#1000');
+  assert.equal(friend.account.inviteTier, 'ordinary');
+  assert.equal(friend.account.inviteLimit, 5);
+  assert.equal(friend.account.remaining, 5);
+  assert.equal(friend.account.hasFriendshipInvite, true);
+  assert.equal(friend.account.friendshipInviteCount, 1);
+  assert.equal(friend.account.canIssueFriendship, false);
+  assert.deepEqual(friend.account.achievements, []);
+  assert.equal(friend.welcome, undefined);
+  const restarted = new AccountStore(f.db, { now: f.time });
+  assert.equal(restarted.profile(friend.account.id).inviteLimit, 5);
+  assert.equal(restarted.authenticate(friend.token).hasFriendshipInvite, true);
+  assert.throws(() => restarted.createInvite(friend.account.id, { tier: 'friendship' }), { code: 'INVITE_FORBIDDEN' });
+  const childInvite = restarted.createInvite(friend.account.id);
+  const child = await restarted.register({ name: '普通子玩家#1234', password: PASSWORD, inviteCode: childInvite.code });
+  assert.equal(childInvite.tier, 'ordinary');
+  assert.equal(child.account.inviteLimit, 0);
+  assert.equal(child.account.hasFriendshipInvite, false);
+  assert.equal(child.account.friendshipInviteCount, 0);
+  for (let count = 1; count < 5; count += 1) restarted.createInvite(friend.account.id);
+  assert.equal(restarted.profile(friend.account.id).remaining, 0);
+  assert.throws(() => restarted.createInvite(friend.account.id), { code: 'INVITE_QUOTA' });
+  const second = f.accounts.createInvite(issuer.account.id, { tier: 'friendship' });
+  const added = await restarted.redeemInvite(friend.account.id, second.code);
+  assert.equal(added.inviteLimit, 10);
+  assert.equal(added.remaining, 5);
+  assert.equal(added.issued, 5);
+  assert.equal(added.friendshipInviteCount, 2);
+  assert.equal(restarted.listInvites(issuer.account.id).find(item => item.id === second.id).status, 'redeemed');
+  for (const code of [friend.invite.code, second.code]) await rejectsStatus(restarted.redeemInvite(friend.account.id, code), 400);
+  const again = new AccountStore(f.db, { now: f.time });
+  assert.equal(again.profile(friend.account.id).inviteLimit, 10);
+  assert.equal(again.profile(friend.account.id).friendshipInviteCount, 2);
+  for (let count = 0; count < 5; count += 1) again.createInvite(friend.account.id);
+  assert.equal(again.profile(friend.account.id).remaining, 0);
+  assert.throws(() => again.createInvite(friend.account.id), { code: 'INVITE_QUOTA' });
+  await rejectsStatus(restarted.recover({ name: friend.account.name, inviteCode: second.code, password: SECOND_PASSWORD }), 403);
+  assert.ok((await restarted.recover({ name: friend.account.name, inviteCode: friend.invite.code, password: SECOND_PASSWORD })).token);
+  assert.deepEqual(restarted.profile(friend.account.id).achievements, []);
+});
+
+test('friendship quota stacks with all finite identities in either order without changing the current recovery invitation', async t => {
+  for (const friendshipFirst of [true, false]) await t.test(friendshipFirst ? 'friendship first' : 'friendship last', async () => {
+    const f = fixture(), dev = await developer(f), issuer = await invited(f, dev, 'management', 'PinkYuDeer#5929');
+    const firstTier = friendshipFirst ? 'friendship' : 'management';
+    const member = await invited(f, friendshipFirst ? issuer : dev, firstTier, '叠加友情#1234');
+    f.accounts.createInvite(member.account.id);
+    let recoveryCode = member.invite.code;
+    const tiers = friendshipFirst ? ['beta', 'sponsor', 'management'] : ['beta', 'sponsor', 'friendship'];
+    let friendshipCode = friendshipFirst ? member.invite.code : null;
+    for (const tier of tiers) {
+      const invitation = f.accounts.createInvite(tier === 'friendship' ? issuer.account.id : dev.account.id, { tier });
+      const before = f.accounts.profile(member.account.id);
+      await f.accounts.redeemInvite(member.account.id, invitation.code);
+      if (tier === 'friendship') friendshipCode = invitation.code;
+      else if (INVITE_TIERS[tier].limit > INVITE_TIERS[before.inviteTier].limit) recoveryCode = invitation.code;
+    }
+    const profile = new AccountStore(f.db, { now: f.time }).profile(member.account.id);
+    assert.equal(profile.inviteLimit, 20);
+    assert.equal(profile.remaining, 19);
+    assert.equal(profile.issued, 1);
+    assert.equal(profile.inviteTier, 'management');
+    assert.equal(profile.hasFriendshipInvite, true);
+    assert.equal(profile.friendshipInviteCount, 1);
+    assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(['management', 'sponsor', 'beta']));
+    await rejectsStatus(f.accounts.recover({ name: member.account.name, inviteCode: friendshipCode, password: SECOND_PASSWORD }), 403);
+    assert.ok((await f.accounts.recover({ name: member.account.name, inviteCode: recoveryCode, password: SECOND_PASSWORD })).token);
+    for (let count = 1; count < 20; count += 1) f.accounts.createInvite(member.account.id);
+    assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+    const another = f.accounts.createInvite(issuer.account.id, { tier: 'friendship' });
+    const augmented = await f.accounts.redeemInvite(member.account.id, another.code);
+    assert.equal(augmented.inviteLimit, 25);
+    assert.equal(augmented.remaining, 5);
+    assert.equal(augmented.friendshipInviteCount, 2);
+    assert.deepEqual(new Set(augmented.achievements.map(item => item.id)), new Set(['management', 'sponsor', 'beta']));
+  });
+});
+
+test('friendship does not downgrade developer identity or add a visible achievement', async () => {
+  const f = fixture(), dev = await developer(f), issuer = await invited(f, dev, 'developer', 'PinkYuDeer#5929');
+  const invitation = f.accounts.createInvite(issuer.account.id, { tier: 'friendship', expiresAt: null });
+  assert.equal(invitation.expiresAt, null);
+  const profile = await f.accounts.redeemInvite(dev.account.id, invitation.code);
+  assert.equal(profile.inviteTier, 'developer');
+  assert.equal(profile.inviteLimit, null);
+  assert.equal(profile.remaining, null);
+  assert.equal(profile.hasFriendshipInvite, true);
+  assert.equal(profile.friendshipInviteCount, 1);
+  assert.deepEqual(profile.achievements.map(item => item.id), ['developer']);
+  const another = f.accounts.createInvite(issuer.account.id, { tier: 'friendship' });
+  const added = await f.accounts.redeemInvite(dev.account.id, another.code);
+  assert.equal(added.inviteTier, 'developer');
+  assert.equal(added.inviteLimit, null);
+  assert.equal(added.remaining, null);
+  assert.equal(added.friendshipInviteCount, 2);
+  assert.deepEqual(added.achievements.map(item => item.id), ['developer']);
+  await rejectsStatus(f.accounts.redeemInvite(dev.account.id, another.code), 400);
+  assert.equal(f.accounts.profile(dev.account.id).friendshipInviteCount, 2);
+  assert.ok((await f.accounts.recover({ name: dev.account.name, inviteCode: dev.invite.code, password: SECOND_PASSWORD })).token);
+});
+
+test('old invitation schemas automatically gain a friendship grant column and index without rebuilding tier constraints', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec(`CREATE TABLE account_invites (
+    id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,code_digest TEXT NOT NULL UNIQUE,
+    tier TEXT NOT NULL CHECK(tier IN ('management','sponsor','beta','ordinary','developer')),
+    issuer_id TEXT REFERENCES accounts(id),expires_at TEXT,created_at TEXT NOT NULL,
+    redeemed_by TEXT REFERENCES accounts(id),redeemed_at TEXT,revoked_at TEXT
+  )`);
+  const now = Date.parse('2026-10-12T12:00:00.000Z');
+  const existingCode = randomBytes(15).toString('hex').toUpperCase();
+  db.prepare('INSERT INTO account_invites(id,code,code_digest,tier,created_at) VALUES(?,?,?,?,?)')
+    .run('existing-ordinary', existingCode, hash(existingCode), 'ordinary', new Date(now).toISOString());
+  const accounts = new AccountStore(db, { now: () => now });
+  db.exec('PRAGMA foreign_keys = ON');
+  assert.equal(db.prepare('PRAGMA table_info(account_invites)').all().filter(column => column.name === 'grant_tier').length, 1);
+  assert.equal(db.prepare('PRAGMA index_list(account_invites)').all().some(index => index.name === 'account_invites_grants_idx'), true);
+  assert.equal(db.prepare('SELECT grant_tier FROM account_invites WHERE id = ?').get('existing-ordinary').grant_tier, null);
+  const original = await accounts.register({ name: '原邀请码#1234', password: PASSWORD, inviteCode: existingCode });
+  assert.equal(original.account.inviteLimit, 0);
+  assert.equal(original.account.hasFriendshipInvite, false);
+  const initial = accounts.bootstrapInvite();
+  const issuer = await accounts.register({ name: 'PinkYuDeer#5929', password: PASSWORD, inviteCode: initial.code });
+  const invitation = accounts.createInvite(issuer.account.id, { tier: 'friendship' });
+  const friend = await accounts.register({ name: '旧库友情#1234', password: PASSWORD, inviteCode: invitation.code });
+  assert.equal(friend.account.inviteLimit, 5);
+  assert.equal(new AccountStore(db).profile(friend.account.id).inviteLimit, 5);
+  assert.equal(accounts.listInvites(issuer.account.id).find(item => item.id === invitation.id).tier, 'friendship');
+  assert.equal(db.prepare('PRAGMA table_info(account_invites)').all().filter(column => column.name === 'grant_tier').length, 1);
 });
 
 test('tutorial achievements persist independently from identities and only referee graduation authorizes refereeing', async () => {

@@ -32,9 +32,9 @@ function harness({ hash = '', currentAccount = account, handler } = {}) {
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
     location, sessionStorage:{getItem(){return null;}}, Intl, Date, matchMedia:()=>({matches:true}),
     navigator:{},
-    async fetch(path) {
+    async fetch(path, options) {
       requests.push(path);
-      const response = handler && await handler(path);
+      const response = handler && await handler(path, options);
       if (response) return response;
       const data = path === '/api/account' ? {account:currentAccount,invites:[]} : path === '/api/account/stats' ? {summary:{rounds:2},matches:[]} : {animals:[animal]};
       return {ok:true,status:200,json:async()=>data};
@@ -128,4 +128,66 @@ test('all tournament rows retain tournament rank and total labels after animal d
   assert.match(markup,/总排名第 1 名/);
   assert.match(markup,/总排名第 2 名/);
   assert.doesNotMatch(markup,/该动物积分/);
+});
+
+test('friendship invitation choices follow server permission and recipients get quota without an achievement', async () => {
+  for (const [currentAccount, friendship, privileged] of [
+    [{...account,inviteTier:'developer',inviteLimit:null,remaining:null,canIssueFriendship:true}, true, true],
+    [{...account,inviteTier:'developer',inviteLimit:null,remaining:null}, false, true],
+    [{...account,inviteLimit:5,remaining:5,canInvite:true,canIssueFriendship:true}, true, false],
+    [{...account,inviteLimit:5,remaining:5,canInvite:true,hasFriendshipInvite:true}, false, false],
+  ]) {
+    const h = harness({hash:'#invites',currentAccount}); await settle();
+    const select = h.get('account-invite-form').elements.tier;
+    assert.equal(select.innerHTML.includes('value="friendship"'), friendship);
+    assert.equal(select.innerHTML.includes('value="management"'), privileged);
+    assert.equal(h.get('account-invite-tier-field').hidden, !friendship && !privileged);
+    assert.equal(h.get('account-invite-create').hidden, false);
+    assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /友情/);
+    if (!privileged) assert.equal(h.get('account-invite-quota').textContent, '剩余 5 / 5 枚');
+  }
+});
+
+test('friendship issuers submit the chosen invite type and keep that selection after refreshing the list', async () => {
+  let submitted;
+  const h = harness({hash:'#invites',currentAccount:{...account,inviteLimit:5,remaining:5,canInvite:true,canIssueFriendship:true},handler:(path,options)=>{
+    if (path === '/api/account/invites') {
+      submitted = JSON.parse(options.body);
+      return {ok:true,status:201,json:async()=>({invite:{id:'friend',tier:'friendship',label:'友情',status:'active',code:'FRIENDSHIP-CODE'}})};
+    }
+  }});
+  await settle();
+  const form = h.get('account-invite-form'), button = {disabled:false};
+  form.querySelector = () => button;
+  form.elements.tier.value = 'friendship';
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.deepEqual(submitted, {tier:'friendship'});
+  assert.equal(form.elements.tier.value, 'friendship');
+  assert.match(h.get('account-invite-list').innerHTML, /友情/);
+  assert.equal(button.disabled, false);
+});
+
+test('redeeming another friendship code refreshes quota and reports friendship without granting an identity achievement', async () => {
+  let currentAccount = {...account,hasFriendshipInvite:true,friendshipInviteCount:1,inviteLimit:5,remaining:0,issued:5};
+  const h = harness({hash:'#invites',handler:(path,options)=>{
+    if (path === '/api/account/redeem') {
+      assert.deepEqual(JSON.parse(options.body), {inviteCode:'SECOND-FRIENDSHIP-CODE'});
+      currentAccount = {...currentAccount,friendshipInviteCount:2,inviteLimit:10,remaining:5,canInvite:true};
+      return {ok:true,status:200,json:async()=>({account:currentAccount})};
+    }
+    if (path === '/api/account') return {ok:true,status:200,json:async()=>({account:currentAccount,invites:[]})};
+  }});
+  await settle();
+  assert.equal(h.get('account-invite-create').hidden, true);
+  const form = h.get('account-redeem-form'), button = {disabled:false};
+  form.elements.inviteCode.value = 'SECOND-FRIENDSHIP-CODE';
+  form.querySelector = () => button;
+  form.reset = () => { form.elements.inviteCode.value = ''; };
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.equal(h.get('account-message').textContent, '友情邀请已兑换。');
+  assert.equal(h.get('account-message').dataset.kind, 'success');
+  assert.equal(h.get('account-invite-quota').textContent, '剩余 5 / 10 枚');
+  assert.equal(h.get('account-invite-create').hidden, false);
+  assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /友情/);
+  assert.equal(button.disabled, false);
 });

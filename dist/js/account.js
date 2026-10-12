@@ -2,7 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', developer:'网站开发者' };
+  const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', developer:'网站开发者', friendship:'友情' };
+  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
@@ -38,15 +39,20 @@
     $('account-current-field').hidden = setup; current.disabled = setup; current.required = !setup;
     $('account-password-title').textContent = setup ? '设置你的登录密码' : '修改密码';
     $('account-password-caption').textContent = setup ? '首次使用账户，请设置只有你知道的密码。' : '更新密码后，使用新密码登录。';
-    const developer = account.inviteTier === 'developer', allowed = developer || account.canInvite || Number(account.inviteLimit) > 0;
+    const developer = account.inviteTier === 'developer', friendshipIssuer = Boolean(account.canIssueFriendship), allowed = developer || account.canInvite || Number(account.inviteLimit) > 0;
     const remaining = developer ? Infinity : Math.max(0, Number(account.remaining) || 0);
     const tab = document.querySelector('[data-account-tab="invites"]'); tab.textContent = allowed ? '邀请码分发' : '邀请码';
     $('account-invites-title').textContent = allowed ? '邀请下一位同伴' : '兑换你的专属邀请';
     $('account-invite-quota').textContent = developer ? '不限量分发' : allowed ? `剩余 ${score(remaining)} / ${score(account.inviteLimit)} 枚` : '普通账户';
     $('account-invite-create').hidden = !allowed || remaining === 0;
-    $('account-invite-tier-field').hidden = !developer; $('account-invite-form').elements.tier.disabled = !developer;
+    const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
+    const availableTiers = developer ? ['ordinary','beta','sponsor','management','developer'] : ['ordinary'];
+    if (friendshipIssuer) availableTiers.splice(1, 0, 'friendship');
+    tierSelect.innerHTML = availableTiers.map(tier => `<option value="${tier}">${tierLabels[tier]} · ${tierQuotaLabels[tier]}</option>`).join('');
+    tierSelect.value = availableTiers.includes(selectedTier) ? selectedTier : 'ordinary';
+    $('account-invite-tier-field').hidden = !developer && !friendshipIssuer; tierSelect.disabled = !developer && !friendshipIssuer;
     $('account-invite-expiry-field').hidden = !developer; $('account-invite-form').elements.expiresAt.disabled = !developer;
-    $('account-invite-note').textContent = developer ? '为不同身份创建邀请，自定义兑换截止时间。' : '普通邀请码 7 天内有效，每枚可兑换一个账户；接收者不再获得分发次数。';
+    $('account-invite-note').textContent = (developer ? '为不同身份创建邀请，自定义兑换截止时间。' : friendshipIssuer ? '邀请码 7 天内有效。' : '普通邀请码 7 天内有效，每枚可兑换一个账户；接收者不再获得分发次数。') + (friendshipIssuer ? '友情邀请可让对方分发 5 枚普通子邀请码，不授予成就。' : '');
     const expiry = $('account-invite-form').elements.expiresAt;
     if (developer && !expiry.value) { const next = new Date(Date.now() + 7 * 86400000); const local = new Date(next.getTime() - next.getTimezoneOffset() * 60000); expiry.value = local.toISOString().slice(0,16); }
     $('account-invite-list-heading').hidden = !allowed && invites.length === 0;
@@ -157,7 +163,7 @@
   $('account-logout').addEventListener('click', async event => { const button = event.currentTarget; button.disabled = true; try { await post('/api/auth/logout'); location.replace('/auth?returnTo=' + encodeURIComponent('/profile')); } catch (error) { notify(error.message); button.disabled = false; } });
   $('account-invite-form').addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget, button = form.querySelector('button[type=submit]'); if (button.disabled) return;
-    const developer = account?.inviteTier === 'developer', body = {tier:developer ? form.elements.tier.value : 'ordinary'};
+    const developer = account?.inviteTier === 'developer', body = {tier:developer || account?.canIssueFriendship ? form.elements.tier.value : 'ordinary'};
     if (developer) { const expiry = new Date(form.elements.expiresAt.value); if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) { notify('兑换截止时间应晚于现在。'); return; } body.expiresAt = expiry.toISOString(); }
     button.disabled = true; notify('');
     try { const data = await post('/api/account/invites', body); await refreshAccount(); if (data.invite && !invites.some(item => item.id === data.invite.id)) { invites.unshift(data.invite); renderInvites(); } notify('邀请码已生成。复制邀请码或邀请链接，发给下一位同伴。', 'success'); }
@@ -165,7 +171,7 @@
   });
   $('account-redeem-form').addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget, button = form.querySelector('button[type=submit]'); if (button.disabled) return; button.disabled = true; notify('');
-    try { const previous = new Set((account.achievements || []).map(item => item.id)); const data = await post('/api/account/redeem', {inviteCode:form.elements.inviteCode.value.trim()}); form.reset(); if (data.account) account = data.account; await refreshAccount(); const gained = (account.achievements || []).filter(item => !previous.has(item.id)).map(item => item.title || tierLabels[item.id]).filter(Boolean); notify('欢迎，' + (gained.join('、') || tierLabels[account.inviteTier] || '动物园伙伴') + '。专属身份已记录。', 'success'); }
+    try { const previous = new Set((account.achievements || []).map(item => item.id)), friendshipCount = Number(account.friendshipInviteCount) || 0; const data = await post('/api/account/redeem', {inviteCode:form.elements.inviteCode.value.trim()}); form.reset(); if (data.account) account = data.account; await refreshAccount(); const gained = (account.achievements || []).filter(item => !previous.has(item.id)).map(item => item.title || tierLabels[item.id]).filter(Boolean); notify(Number(account.friendshipInviteCount) > friendshipCount ? '友情邀请已兑换。' : '欢迎，' + (gained.join('、') || tierLabels[account.inviteTier] || '动物园伙伴') + '。专属身份已记录。', 'success'); }
     catch (error) { notify(error.message); } finally { button.disabled = false; }
   });
   $('account-invite-list').addEventListener('click', async event => {
@@ -173,7 +179,7 @@
     const id = button.dataset.inviteCopy || button.dataset.inviteLink || button.dataset.inviteRevoke, invite = invites.find(item => item.id === id); if (!invite) return;
     if (button.dataset.inviteRevoke && !confirm('撤回这枚尚未兑换的邀请码？撤回后将无法使用。')) return;
     button.disabled = true;
-    try { if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回。', 'success'); } else { const invitation = (invite.label || tierLabels[invite.tier] || '普通玩家') + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
+    try { if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回。', 'success'); } else { const label = invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
     catch (error) { notify(error.message); } finally { button.disabled = false; }
   });
   $('account-stats-refresh').addEventListener('click', () => loadStats());

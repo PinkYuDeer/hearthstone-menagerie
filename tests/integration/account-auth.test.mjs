@@ -223,6 +223,108 @@ test('ordinary accounts can redeem permission upgrades; children cannot distribu
   assert.equal((await h.request('/api/auth/register', { body: { name: '重复兑换#1234', password: PASSWORD, inviteCode: invite.code } })).status, 400);
 });
 
+test('management accounts redeem sponsor and beta identities through their existing cookie and spend the combined quota', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  const invitation = async tier => {
+    const result = await h.request('/api/account/invites', { cookie: dev.cookie, body: { tier } });
+    assert.equal(result.status, 201);
+    return result.data.invite;
+  };
+  const management = await invitation('management');
+  const member = await h.request('/api/auth/register', { body: { name: '多重身份#1234', password: PASSWORD, inviteCode: management.code } });
+  assert.equal(member.status, 201);
+  for (let count = 0; count < 8; count++) {
+    assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: {} })).status, 201);
+  }
+  assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: {} })).status, 403);
+  for (const [tier, limit] of [['sponsor', 13], ['beta', 15]]) {
+    const invite = await invitation(tier);
+    const redeemed = await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: invite.code } });
+    assert.equal(redeemed.status, 200);
+    assert.equal(redeemed.data.account.inviteTier, 'management');
+    assert.equal(redeemed.data.account.inviteLimit, limit);
+    assert.equal(redeemed.data.account.issued, 8);
+    assert.equal(redeemed.data.account.remaining, limit - 8);
+  }
+  const profile = await h.request('/api/account', { cookie: member.cookie });
+  assert.equal(profile.status, 200);
+  assert.equal(profile.data.account.inviteLimit, 15);
+  assert.deepEqual(new Set(profile.data.account.achievements.map(item => item.id)), new Set(['management', 'sponsor', 'beta']));
+  const duplicate = await invitation('sponsor');
+  const rejected = await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: duplicate.code } });
+  assert.equal(rejected.status, 409);
+  const issued = await h.request('/api/account', { cookie: dev.cookie });
+  assert.equal(issued.data.invites.find(item => item.id === duplicate.id).status, 'active');
+  for (let count = 8; count < 15; count++) {
+    assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: {} })).status, 201);
+  }
+  assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: {} })).status, 403);
+  const developerInvite = await invitation('developer');
+  const upgraded = await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: developerInvite.code } });
+  assert.equal(upgraded.status, 200);
+  assert.equal(upgraded.data.account.inviteTier, 'developer');
+  assert.equal(upgraded.data.account.inviteLimit, null);
+  assert.equal(upgraded.data.account.remaining, null);
+  assert.equal(upgraded.data.account.issued, 15);
+  assert.deepEqual(new Set(upgraded.data.account.achievements.map(item => item.id)), new Set(['management', 'sponsor', 'beta', 'developer']));
+  assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: { tier: 'management' } })).status, 201);
+});
+
+test('friendship invitations are exclusive to their issuer, grant five child invites and stack without an achievement', async t => {
+  const h = await fixture(t);
+  const owner = await h.request('/api/auth/register', { body: { name: 'PinkYuDeer#5929', password: PASSWORD, inviteCode: h.invite.code } });
+  assert.equal(owner.status, 201);
+  assert.equal(owner.data.account.canIssueFriendship, true);
+  const invitation = async tier => {
+    const result = await h.request('/api/account/invites', { cookie: owner.cookie, body: { tier } });
+    assert.equal(result.status, 201);
+    return result.data.invite;
+  };
+  const otherDevInvite = await invitation('developer');
+  const otherDev = await h.request('/api/auth/register', { body: { name: '其他开发者#1234', password: PASSWORD, inviteCode: otherDevInvite.code } });
+  assert.equal(otherDev.status, 201);
+  assert.equal(otherDev.data.account.canIssueFriendship, false);
+  assert.equal((await h.request('/api/account/invites', { cookie: otherDev.cookie, body: { tier: 'friendship' } })).status, 403);
+  const friendship = await invitation('friendship');
+  assert.equal(friendship.tier, 'friendship');
+  assert.equal(friendship.label, '友情');
+  const member = await h.request('/api/auth/register', { body: { name: '友情玩家#1234', password: PASSWORD, inviteCode: friendship.code } });
+  assert.equal(member.status, 201);
+  assert.equal(member.data.account.inviteTier, 'ordinary');
+  assert.equal(member.data.account.inviteLimit, 5);
+  assert.equal(member.data.account.hasFriendshipInvite, true);
+  assert.deepEqual(member.data.account.achievements, []);
+  assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: { tier: 'friendship' } })).status, 403);
+  let child;
+  for (let count = 0; count < 5; count++) {
+    const result = await h.request('/api/account/invites', { cookie: member.cookie, body: {} });
+    assert.equal(result.status, 201);
+    assert.equal(result.data.invite.tier, 'ordinary');
+    child = result.data.invite;
+  }
+  assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: {} })).status, 403);
+  const childUser = await h.request('/api/auth/register', { body: { name: '友情子玩家#1234', password: PASSWORD, inviteCode: child.code } });
+  assert.equal(childUser.status, 201);
+  assert.equal(childUser.data.account.inviteLimit, 0);
+  assert.equal(childUser.data.account.hasFriendshipInvite, false);
+  const additional = await invitation('friendship');
+  const increased = await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: additional.code } });
+  assert.equal(increased.status, 200);
+  assert.equal(increased.data.account.inviteLimit, 10);
+  assert.equal(increased.data.account.remaining, 5);
+  assert.equal(increased.data.account.friendshipInviteCount, 2);
+  assert.deepEqual(increased.data.account.achievements, []);
+  assert.equal((await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: additional.code } })).status, 400);
+  const ownerProfile = await h.request('/api/account', { cookie: owner.cookie });
+  assert.equal(ownerProfile.data.invites.find(item => item.id === additional.id).status, 'redeemed');
+  const beta = await invitation('beta');
+  const stacked = await h.request('/api/account/redeem', { cookie: member.cookie, body: { inviteCode: beta.code } });
+  assert.equal(stacked.status, 200);
+  assert.equal(stacked.data.account.inviteLimit, 12);
+  assert.equal(stacked.data.account.remaining, 7);
+  assert.deepEqual(stacked.data.account.achievements.map(item => item.id), ['beta']);
+});
+
 test('authenticated accounts cannot forge another tournament identity, use another bearer or mutate through a foreign origin', async t => {
   const h = await fixture(t), dev = await developer(h, { judge: true });
   const own = await h.request('/api/session', { cookie: dev.cookie, body: { name: dev.data.account.name, role: 'judge' } });
