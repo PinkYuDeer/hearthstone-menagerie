@@ -12,6 +12,7 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-back-link{display:inline-flex;align-items:center;gap:10px;color:var(--account-muted)!important;font-size:12px;margin-bottom:22px}
 .account-back-link:hover{color:var(--account-gold)!important}
 #account-panel-animals .account-section-heading .account-muted,#account-panel-achievements .account-section-heading .account-muted{margin-top:7px}
+.account-main[data-public-profile=true] #account-panel-achievements{margin-top:44px;padding-top:32px;border-top:1px solid var(--account-line)}
 .account-animal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}
 .account-animal-sort{display:flex;align-items:center;gap:10px;color:var(--account-muted);font-size:12px}
 .account-animal-sort select{color:var(--account-ink);border:1px solid var(--account-line);border-radius:9px;background:var(--account-surface);padding:8px 11px}

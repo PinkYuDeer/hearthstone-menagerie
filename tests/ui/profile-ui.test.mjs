@@ -56,6 +56,9 @@ test('visiting another player requests only their public profile and summary, hi
   await settle();
   assert.deepEqual(h.requests, ['/api/profile' + query,'/api/profile/stats' + query]);
   assert.equal(h.get('account-name').textContent,name);
+  assert.equal(h.get('account-tabs').hidden,true);
+  assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.equal(h.get('account-panel-achievements').hidden,false);
   for (const tab of ['account','invites']) assert.equal(h.tabs.find(link=>link.dataset.accountTab===tab).hidden,true);
   assert.equal(h.get('account-panel-account').hidden,true);
   assert.equal(h.get('account-panel-invites').hidden,true);
@@ -67,6 +70,7 @@ test('visiting another player requests only their public profile and summary, hi
   assert.deepEqual(h.storageReads,[]);
   await h.open('animals');
   assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.equal(h.get('account-panel-achievements').hidden,false);
   assert.equal(h.get('account-panel-animals').hidden,true);
   await h.click('account-animals-refresh');
   assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
@@ -81,6 +85,8 @@ test('public profile ignores private tabs and offers no tutorial actions or acco
   assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
   await h.open('account'); assert.equal(h.get('account-panel-account').hidden,true);
   await h.open('achievements');
+  assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.equal(h.get('account-panel-achievements').hidden,false);
   const markup = h.get('account-tutorial-achievements').innerHTML;
   assert.match(markup,/已通过/); assert.match(markup,/尚未获得/);
   assert.doesNotMatch(markup,/href=|开始教程|回顾教程|你的/);
@@ -88,6 +94,22 @@ test('public profile ignores private tabs and offers no tutorial actions or acco
   await h.click('account-logout');
   assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
   assert.deepEqual(h.redirects,[]);
+});
+
+test('public profile keeps statistics and achievements together for every fragment without extra requests', async () => {
+  const query = '?name=' + encodeURIComponent('同行选手#5678');
+  const h = harness({search:query,hash:'#achievements'});
+  await settle();
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.equal(h.get('account-tabs').hidden,true);
+  assert.equal(h.get('account-main').dataset.publicProfile,'true');
+  for (const hash of ['stats','achievements','account','invites','animals','unknown']) {
+    await h.open(hash);
+    assert.equal(h.get('account-panel-stats').hidden,false);
+    assert.equal(h.get('account-panel-achievements').hidden,false);
+    for (const panel of ['account','invites','animals']) assert.equal(h.get('account-panel-' + panel).hidden,true);
+  }
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
 });
 
 test('missing public profiles show a clear error without falling back to the signed-in account', async () => {
@@ -127,6 +149,8 @@ test('public summaries tolerate summary-only responses without showing a history
 
 test('profile opens stats by default and only requests animal data after its entry is activated', async () => {
   const h = harness(); await settle();
+  assert.equal(h.get('account-tabs').hidden,false);
+  assert.equal(h.get('account-panel-achievements').hidden,true);
   assert.deepEqual(h.requests, ['/api/account','/api/account/stats']);
   assert.equal(h.get('account-panel-stats').hidden, false);
   assert.equal(h.get('account-panel-account').hidden, true);

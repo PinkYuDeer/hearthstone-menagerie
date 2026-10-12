@@ -258,6 +258,9 @@ html[data-theme="dark"] .discussion-body a.animal-reference:hover { color: #f0e8
 .discussion-body .animal-reference img { width: 27px; height: 27px; object-fit: cover; border-radius: 6px; }
 .discussion-body .identity-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; border: 1px solid var(--d-line); border-radius: 5px; color: var(--d-ink); background: var(--d-inset); font-size: 12px; overflow-wrap: anywhere; }
 .discussion-body .identity-chip strong { color: var(--d-strong); font-weight: 500; }
+.discussion-body .discussion-profile-link { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: .22em; transition: text-decoration-color 160ms ease; }
+.discussion-body .discussion-profile-link:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+.discussion-body .discussion-profile-link:focus-visible { outline: 2px solid var(--d-gold); outline-offset: 3px; border-radius: 3px; }
 
 .discussion-body .comment-list { display: grid; gap: 13px; margin-top: 20px; padding: 0; list-style: none; }
 .discussion-body .comment-card { min-width: 0; padding: 20px 23px; border: 1px solid var(--d-line); border-radius: 11px; background: var(--d-panel); }

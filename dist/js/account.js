@@ -57,7 +57,14 @@
     return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
   }
   function setTab() {
-    const raw = location.hash.slice(1), allowed = publicProfile ? ['stats','achievements'] : ['account','invites','stats','animals','achievements'];
+    $('account-tabs').hidden = publicProfile;
+    if (publicProfile) {
+      document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
+      ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
+      if (account && !statsLoaded) loadStats();
+      return;
+    }
+    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements'];
     const tab = allowed.includes(raw) ? raw : 'stats';
     document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = publicProfile && ['account','invites'].includes(link.dataset.accountTab); if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
     ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
@@ -337,6 +344,7 @@
     $('account-animal-history').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
   });
   if (publicProfile) {
+    $('account-main').dataset.publicProfile = 'true';
     $('account-name').textContent = profileName || '个人主页';
     $('account-eyebrow').textContent = 'PLAYER PROFILE';
     $('account-stats-eyebrow').textContent = '01 / GAMES';

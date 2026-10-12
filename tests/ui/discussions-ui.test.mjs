@@ -58,6 +58,49 @@ const topicFixture = (overrides = {}) => ({
   ...overrides,
 });
 
+test('topic authors on both card faces, comments and reply recipients link to their public profiles', () => {
+  const h = harness();
+  const topic = topicFixture({ author: { name: '提议人#1234' } });
+  topic.comments[0].author.name = '留言人#5678';
+  topic.comments.push({ ...topic.comments[0], id: 'reply-one', parentId: 'comment-one', parentAuthor: topic.comments[0].author, author: { name: '回复人#9999' } });
+  const profileUrl = name => `/profile?name=${encodeURIComponent(name)}`;
+  const card = h.api.renderTopic(topic);
+  assert.equal(card.split(`href="${profileUrl(topic.author.name)}"`).length - 1, 2, 'the front and back authors both open their own profile');
+  const detail = h.api.renderTopicDetail(topic);
+  for (const name of ['提议人#1234', '留言人#5678', '回复人#9999']) assert.ok(detail.includes(`href="${profileUrl(name)}"`), name);
+  assert.ok(detail.match(/<p class="comment-reply-label">.*?<\/p>/)[0].includes(`href="${profileUrl('留言人#5678')}"`));
+  assert.match(detail, /target="_blank" rel="noopener"/, 'reading profiles does not discard the current discussion or drafts');
+  h.api.state.replyTarget = topic.comments[0];
+  assert.ok(h.api.renderTopicDetail(topic).match(/<div class="reply-target">.*?<\/div>/)[0].includes(`href="${profileUrl('留言人#5678')}"`));
+  const legacy = h.api.renderTopic(topicFixture({ author: { name: '旧昵称' } }));
+  assert.doesNotMatch(legacy, /data-profile-link/);
+  const unsafeName = '作者"<鹿>#1234';
+  const escaped = h.api.renderTopic(topicFixture({ author: { name: unsafeName } }));
+  assert.ok(escaped.includes(`href="${profileUrl(unsafeName)}"`));
+  assert.match(escaped, /作者&quot;&lt;鹿&gt;#1234/);
+  assert.doesNotMatch(escaped, /<鹿>/);
+});
+
+test('clicking or keyboard-activating a profile link on either topic face preserves native navigation', () => {
+  const h = harness();
+  const card = { dataset: { topicOpen: 'topic-one' } };
+  const link = { dataset: {}, matches: selector => selector === '[data-profile-link]' };
+  for (const face of ['front', 'back']) {
+    const child = { face, closest(selector) {
+      if (selector === '.topic-card[data-topic-open]') return card;
+      return selector.split(',').some(part => part.trim() === 'a') ? link : null;
+    } };
+    for (const [type, key] of [['click', undefined], ['keydown', 'Enter'], ['keydown', ' ']]) {
+      const event = { target: child, key, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      for (const handler of h.element('discussion-app').listeners.get(type)) handler(event);
+      assert.equal(event.defaultPrevented, false);
+    }
+  }
+  assert.equal(h.requests.length, 0, 'profile navigation cannot open, vote on, or modify the enclosing topic');
+  assert.equal(h.api.state.selectedId, null);
+  assert.equal(h.element('identity-dialog').open, false);
+});
+
 test('moderation deletion is exposed only by the server capability for pending and frozen topic comments', () => {
   const h = harness();
   for (const status of ['pending', 'accepted', 'applied']) {
@@ -358,7 +401,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
             comment.revision += 1;
             comment.canWithdrawAdoption = false;
             comment.canAdopt = item.status === 'pending';
-            comment.canEdit = item.status === 'pending';
+            comment.canEdit = ['pending', 'accepted'].includes(item.status);
           } else {
             comment.supportCount += Number(body.direction === 'up') - Number(comment.votedDirection === 'up');
             comment.opposeCount += Number(body.direction === 'down') - Number(comment.votedDirection === 'down');
@@ -574,14 +617,14 @@ test('inline editor prevents concurrent saves and does not render a late respons
   assert.equal(h.api.state.selected.title, '第二议题');
 });
 
-test('inline editing respects accepted content, frozen topics and a changed identity', async () => {
+test('inline editing respects accepted comments, applied topics and a changed identity', async () => {
   const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()] });
   await h.api.bootstrap();
   const comment = h.api.state.selected.comments[0];
   for (const blocked of [{ ...comment, canEdit: false }, { ...comment, canEdit: 'true' }, { ...comment, acceptedAt: '2026-10-12T12:00:00.000Z' }]) {
     h.api.openCommentEditor(blocked); assert.equal(h.api.state.editingComment, null);
   }
-  h.api.state.selected.status = 'accepted';
+  h.api.state.selected.status = 'applied';
   h.api.openCommentEditor(comment); assert.equal(h.api.state.editingComment, null);
   h.api.state.selected.status = 'pending';
   h.api.openCommentEditor(comment);
@@ -806,6 +849,11 @@ test('withdrawing accepted roots and replies sends the latest revision even when
     if (status === 'pending') {
       assert.match(markup, /data-edit-comment="comment-one"/);
       assert.match(markup, /data-adopt-comment="comment-one"/);
+    } else if (status === 'accepted') {
+      assert.match(markup, /data-edit-comment="comment-one"/);
+      assert.match(markup, /data-reply-comment/);
+      assert.match(markup, /data-comment-form/);
+      assert.doesNotMatch(markup, /data-adopt-comment/);
     } else {
       assert.doesNotMatch(markup, /data-edit-comment|data-adopt-comment|data-reply-comment|data-comment-form/);
     }
@@ -858,7 +906,12 @@ test('accepted comments in accepted and applied topics continue to support, oppo
     assert.equal(h.api.state.selected.comments[0].opposeCount, 1);
     assert.ok(h.api.state.selected.comments[0].acceptedAt);
     assert.equal(voteRequests(h).length, 3);
-    assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-vote=|data-comment-form|data-reply-comment/);
+    if (status === 'applied') assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-vote=|data-comment-form|data-reply-comment/);
+    else {
+      assert.match(h.element('discussion-content').innerHTML, /data-vote=/);
+      assert.match(h.element('discussion-content').innerHTML, /data-comment-form/);
+      assert.match(h.element('discussion-content').innerHTML, /data-reply-comment/);
+    }
   }
 });
 
@@ -884,18 +937,65 @@ test('topic detail shows completed timeline nodes and the applied animal usage t
   assert.ok(markup.indexOf('<strong>至今<\/strong>') > markup.indexOf('<strong>被应用<\/strong>'));
 });
 
-test('accepted and applied topics freeze their topic vote and new replies but keep comment votes available', () => {
+test('accepted topics allow support and replies while applied topics stop both', async () => {
   const h = harness();
-  for (const status of ['accepted', 'applied']) {
-    const markup = h.api.renderTopicDetail(topicFixture({ status, canEdit: true }));
+  for (const status of ['applied', 'expired']) {
+    const topic = topicFixture({ status, canEdit: true });
+    const markup = h.api.renderTopicDetail(topic);
     assert.doesNotMatch(markup, /data-vote=/);
     assert.match(markup, /vote-button-static/);
     assert.doesNotMatch(markup, /data-comment-form/);
     assert.doesNotMatch(markup, /data-reply-comment/);
-    assert.match(markup, /议题投票和新增留言已结束，仍可支持或反对现有留言/);
-    assert.match(markup, /data-comment-vote="up" data-comment-id="comment-one"/);
-    assert.match(markup, /data-comment-vote="down" data-comment-id="comment-one"/);
+    if (status === 'applied') {
+      assert.match(markup, /议题投票和新增留言已结束，仍可支持或反对现有留言/);
+      assert.match(markup, /data-comment-vote="up" data-comment-id="comment-one"/);
+      assert.match(markup, /data-comment-vote="down" data-comment-id="comment-one"/);
+    }
+    const closed = harness({ cookies: remembered(), topics: [topic] });
+    await closed.api.bootstrap();
+    await closed.api.toggleVote('topic-one');
+    assert.equal(voteRequests(closed).length, 0);
+    assert.equal(closed.element('vote-reason-dialog').open, false);
   }
+  const open = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topicFixture({ status: 'accepted', canEdit: true })] });
+  await open.api.bootstrap();
+  const markup = open.api.renderTopicDetail(open.api.state.selected);
+  assert.match(markup, /data-vote="topic-one"/);
+  assert.match(markup, /data-comment-form/);
+  assert.match(markup, /data-reply-comment/);
+  assert.match(markup, /采纳后的支持不计入邀请奖励/);
+  assert.doesNotMatch(markup, /data-edit-topic|data-adopt-comment|vote-button-static|新增留言已结束/);
+  assert.equal((open.api.renderTopic(open.api.state.selected).match(/data-vote="topic-one"/g) || []).length, 2, 'support is available on both card faces');
+  await open.api.toggleVote('topic-one');
+  assert.match(open.element('vote-reason-dialog').innerHTML, /此次支持不计入邀请奖励/);
+  await open.api.submitVoteReason(reasonForm());
+  assert.equal(open.api.state.selected.status, 'accepted');
+  assert.equal(open.api.state.selected.voteCount, 7);
+  assert.equal(open.api.state.selected.boosts.length, 1);
+  await open.api.toggleVote('topic-one');
+  assert.equal(open.api.state.selected.voteCount, 6);
+  assert.equal(open.api.state.selected.boosts.length, 0);
+  await open.api.toggleVote('topic-one');
+  await open.api.submitVoteReason(reasonForm('重新支持，因为这个玩法可以让更多人参与决策'));
+  assert.equal(open.api.state.selected.boosts.length, 1);
+});
+
+test('accepted topics keep own unadopted roots and replies editable inline', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic({ status: 'accepted' })] });
+  await h.api.bootstrap();
+  for (const id of ['comment-one', 'reply-one']) {
+    h.api.openCommentEditor(h.api.state.selected.comments.find(item => item.id === id));
+    assert.match(h.element('discussion-content').innerHTML, new RegExp(`data-comment-edit-form data-comment-id="${id}"`));
+    h.api.state.editingComment.body = '采纳后仍能修改自己的留言或回复';
+    await h.api.loadTopic('topic-one', false);
+    assert.equal(h.api.state.editingComment.body, '采纳后仍能修改自己的留言或回复');
+    await h.api.saveEditedComment(editForm(h.api.state.editingComment.body, id));
+    assert.equal(h.api.state.selected.comments.find(item => item.id === id).body, '采纳后仍能修改自己的留言或回复');
+    assert.equal(h.api.state.editingComment, null);
+  }
+  h.api.state.selected.comments[0].acceptedAt = '2026-10-13T00:00:00.000Z';
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  assert.equal(h.api.state.editingComment, null, 'an adopted comment keeps its original text protected');
 });
 
 test('opening the discussion hall defaults to all topics with the full count and all first', async () => {
