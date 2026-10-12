@@ -241,7 +241,8 @@ test('gameplay milestones show rooster requirements and replace true/faux badges
   assert.equal(locked.get('account-gameplay-heading').hidden, false);
   assert.equal(locked.get('account-gameplay-achievements').hidden, false);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /真·五德鸡/);
-  assert.match(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡/);
+  assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡|神·五德鸡/);
+  assert.equal((locked.get('account-gameplay-achievements').innerHTML.match(/<article /g) || []).length, 1);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /同一局触发文、武、勇、仁加分/);
   assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /is-earned/);
   const upgraded = harness({ hash: '#achievements', currentAccount: { ...account,
@@ -261,6 +262,20 @@ test('gameplay milestones show rooster requirements and replace true/faux badges
   assert.equal((publicHtml.match(/<article /g) || []).length, 1);
   assert.match(publicHtml, /真·五德鸡/);
   assert.doesNotMatch(publicHtml, /伪·五德鸡|神·五德鸡|待解锁|结算确认后自动解锁/);
+});
+
+for (const [id, title, hiddenTitles] of [
+  ['true_five_virtues_rooster', '真·五德鸡', /伪·五德鸡|神·五德鸡/],
+  ['faux_five_virtues_rooster', '伪·五德鸡', /真·五德鸡|神·五德鸡/],
+]) test(`the single rooster milestone reveals only the earned ${title} variant`, async () => {
+  const h = harness({ hash: '#achievements', currentAccount: { ...account,
+    achievements: [{ id, title, earnedAt: '2026-10-13T00:00:00Z' }] } });
+  await settle();
+  const html = h.get('account-gameplay-achievements').innerHTML;
+  assert.equal((html.match(/<article /g) || []).length, 1);
+  assert.match(html, new RegExp(title));
+  assert.match(html, /is-earned/);
+  assert.doesNotMatch(html, hiddenTitles);
 });
 
 test('all tournament rows retain tournament rank and total labels after animal details are split out', async () => {

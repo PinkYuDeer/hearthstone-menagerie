@@ -130,8 +130,8 @@
         ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
-    const divine = achievements.some(item => item.id === 'divine_five_virtues_rooster');
-    const gameplay = roosterAchievements.filter(item => (!divine || item.id === 'divine_five_virtues_rooster') && (!publicProfile || achievements.some(earned => earned.id === item.id)));
+    const rooster = [...roosterAchievements].reverse().find(item => achievements.some(earned => earned.id === item.id)) || roosterAchievements[0];
+    const gameplay = !publicProfile || achievements.some(earned => earned.id === rooster.id) ? [rooster] : [];
     const hideGameplay = publicProfile && gameplay.length === 0;
     $('account-gameplay-heading').hidden = hideGameplay;
     $('account-gameplay-achievements').hidden = hideGameplay;
