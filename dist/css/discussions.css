@@ -86,7 +86,8 @@ html[data-theme="dark"] .discussion-body::before {
 .discussion-body .discussion-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 88px; padding: 17px max(28px, calc((100vw - 1260px) / 2)); color: var(--d-strong); background: #f7f9fbb8; border-bottom: 1px solid var(--d-line); backdrop-filter: blur(18px); }
 html[data-theme="dark"] .discussion-body .discussion-header { background: #111626b8; }
 .discussion-body .discussion-brand { display: flex; align-items: center; gap: 13px; font-size: 16px; font-weight: 600; line-height: 1.45; flex-shrink: 0; }
-.discussion-body .brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--d-gold-line); border-radius: 10px; background: var(--d-gold-soft); color: var(--d-gold); font-size: 28px; font-weight: 650; letter-spacing: -2px; }
+.discussion-body .brand-mark { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 7px; background: #edcb70; color: #0b1732; font-family: Inter,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; font-size: 27px; font-weight: 800; line-height: 1.4; letter-spacing: -2px; }
+html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; color: #241e2c; }
 .discussion-body .discussion-brand small { display: block; margin-top: 3px; color: var(--d-muted); font-size: 11px; letter-spacing: 1px; font-weight: 400; }
 .discussion-body .discussion-header nav { display: flex; align-items: center; gap: 25px; min-width: 0; font-size: 13px; }
 .discussion-body .discussion-header nav > a { padding: 9px 0; white-space: nowrap; color: var(--d-muted); transition: color 160ms ease; }
