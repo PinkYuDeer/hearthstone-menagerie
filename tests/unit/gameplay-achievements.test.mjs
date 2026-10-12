@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gameplayAchievements } from '../../lib/gameplay-achievements.mjs';
-import { activatePassiveSkills, calcSettlement, validateSkillBattleReport } from '../../lib/skills.mjs';
+import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievements } from '../../lib/gameplay-achievements.mjs';
+import { activatePassiveSkills, applySkill, calcSettlement, validateSkillBattleReport, validateSkillRequest } from '../../lib/skills.mjs';
 
 const stamp = '2026-10-12T12:00:00.000Z';
 const TRUE = { name: '五德鸡#1234', id: 'true_five_virtues_rooster', title: '真·五德鸡', earnedAt: stamp };
@@ -135,4 +135,107 @@ test('canonical scoring output detects the complete native Five Virtues game', (
   assert.equal(results[0].skillScore, 5);
   room.rounds.push({ number: 2, confirmedAt: stamp, picks: structuredClone(room.current.picks), results, skillTrace: trace });
   assert.deepEqual(gameplayAchievements(room), [TRUE]);
+});
+
+const DUCK = { id: 'unlucky_mandarin_ducks', title: '苦命鸳鸯', earnedAt: stamp };
+const duckAwards = () => ['选手7#1234', '选手8#1234'].map(name => ({ ...DUCK, name }));
+function duckFixture({ copied = false, god = false, reflected = false, immune = false, ranks } = {}) {
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}#1234`, number: i + 1 }));
+  const room = { players, roundNumber: 2, workflowVersion: 2, phase: 'pregame', rounds: [],
+    current: { picks: Object.fromEntries(players.map(p => [p.id, 20])),
+      rankings: ranks ?? players.map(p => p.id), skills: [], combatEvents: [], adjustments: {},
+      eliminationRounds: { p2: 20, p3: 19, p4: 18, p5: 17, p6: 16, p7: 15, p8: 14 } } };
+  const use = (playerId, payload, metadata = {}) => {
+    const draft = { id: `skill-${room.current.skills.length}`, playerId, payload, ...metadata };
+    const skill = { ...draft, ...validateSkillRequest(room, draft), status: 'approved' };
+    room.current.skills.push(skill); applySkill(room, skill);
+  };
+  if (god) {
+    room.god = { id: 'god-seat', name: '历史裁判#1234' };
+    room.current.god = { borrowedRoleId: copied ? 7 : 19, boundPlayerId: 'p7', effectStartRound: 1 };
+    const metadata = { actorType: 'god', ownerId: room.god.id, roleId: copied ? 7 : 19 };
+    if (copied) { room.current.picks.p1 = 19; use('p7', { mode: 'copy', targetId: 'p1' }, metadata); }
+    use('p7', { ...(copied ? { mode: 'use' } : {}), targetId: 'p8' }, metadata);
+  } else {
+    room.current.picks.p7 = copied ? 7 : 19;
+    if (copied) {
+      room.current.picks.p1 = 19;
+      use('p7', { mode: 'copy', targetId: 'p1' });
+    }
+    use('p7', { ...(copied ? { mode: 'use' } : {}), targetId: 'p8' });
+  }
+  if (reflected) { room.current.picks.p2 = 12; use('p2', { targetId: 'p8' }); }
+  if (immune) { room.current.picks.p8 = 11; use('p8', {}); }
+  const { results, trace } = calcSettlement(room);
+  room.rounds.push({ number: 2, confirmedAt: stamp, picks: structuredClone(room.current.picks), results, skillTrace: trace,
+    ...(god ? { god: structuredClone(room.current.god), godResult: { playerId: room.god.id, borrowedRoleId: room.current.god.borrowedRoleId, boundPlayerId: 'p7', judgeName: room.god.name } } : {}) });
+  return room;
+}
+
+test('苦命鸳鸯 is a public achievement and canonical native and copied skills award both bound players', () => {
+  assert.equal(GAMEPLAY_ACHIEVEMENTS.unlucky_mandarin_ducks.description, '与绑定对象分列第 7、8 名，触发苦命鸳鸯。');
+  for (const copied of [false, true]) {
+    const room = duckFixture({ copied }), before = structuredClone(room);
+    assert.deepEqual(gameplayAchievements(room), duckAwards());
+    assert.deepEqual(room, before);
+  }
+});
+
+test('God borrowing 鸳鸯 awards both bound players and the archived skill owner, never the later judge', () => {
+  for (const copied of [false, true]) {
+    const room = duckFixture({ god: true, copied });
+    room.god.name = '后来裁判#2345'; room.judgeName = room.god.name;
+    assert.deepEqual(gameplayAchievements(room), [...duckAwards(), { ...DUCK, name: '历史裁判#1234' }]);
+    delete room.rounds[0].godResult.judgeName;
+    assert.deepEqual(gameplayAchievements(room), duckAwards(), 'unknown historical owner must not fall back to the current judge');
+  }
+});
+
+test('reflection and immunity modify the 苦命鸳鸯 points but preserve the triggered achievement', () => {
+  for (const fields of [{ reflected: true }, { god: true, immune: true }]) {
+    const room = duckFixture(fields);
+    const entry = room.rounds[0].results.find(r => r.playerId === 'p8').trace.find(e => e.label.includes('苦命鸳鸯'));
+    assert.equal(entry.delta, fields.reflected ? -1 : 0);
+    assert.deepEqual(gameplayAchievements(room).filter(a => a.name.startsWith('选手')), duckAwards());
+  }
+});
+
+test('averaging alone, mismatched ranks, unrelated roles and unconfirmed/demo/tutorial games do not award 苦命鸳鸯', () => {
+  const otherRanks = ['p1', 'p2', 'p3', 'p4', 'p5', 'p7', 'p6', 'p8'];
+  assert.deepEqual(gameplayAchievements(duckFixture({ ranks: otherRanks })), []);
+  const onlyAverage = duckFixture();
+  for (const result of onlyAverage.rounds[0].results) result.trace = result.trace.filter(e => !e.label.includes('苦命鸳鸯'));
+  onlyAverage.rounds[0].skillTrace = onlyAverage.rounds[0].skillTrace.filter(e => !e.label.includes('苦命鸳鸯'));
+  assert.deepEqual(gameplayAchievements(onlyAverage), []);
+  for (const roleId of [7, 20]) {
+    const room = duckFixture();
+    for (const entry of room.rounds[0].skillTrace) entry.roleId = roleId;
+    for (const result of room.rounds[0].results) for (const entry of result.trace) entry.roleId = roleId;
+    assert.deepEqual(gameplayAchievements(room), []);
+  }
+  const badRanks = duckFixture(); badRanks.rounds[0].results.find(r => r.playerId === 'p7').rank = 6;
+  assert.deepEqual(gameplayAchievements(badRanks), []);
+  const pending = duckFixture(); pending.current.results = pending.rounds[0].results; pending.rounds[0].confirmedAt = null;
+  assert.deepEqual(gameplayAchievements(pending), []);
+  assert.deepEqual(gameplayAchievements({ ...duckFixture(), demo: true }), []);
+  assert.deepEqual(gameplayAchievements({ ...duckFixture(), tutorial: true }), []);
+});
+
+test('legacy shared traces and repeated historical 苦命鸳鸯 awards retain the earliest confirmed date', () => {
+  const room = duckFixture();
+  for (const result of room.rounds[0].results) delete result.trace;
+  const later = structuredClone(room.rounds[0]); later.number = 3; later.confirmedAt = '2026-10-13T12:00:00.000Z';
+  room.rounds.unshift(later);
+  assert.deepEqual(gameplayAchievements(room), duckAwards());
+  assert.deepEqual(gameplayAchievements(room), duckAwards(), 'repeated backfill remains deterministic');
+});
+
+test('a player name containing 苦命鸳鸯 cannot turn an averaging trace into a triggered award', () => {
+  const room = duckFixture();
+  for (const result of room.rounds[0].results) result.trace = result.trace.filter(entry => !entry.label.includes('苦命鸳鸯：'));
+  room.rounds[0].skillTrace = room.rounds[0].skillTrace.filter(entry => !entry.label.includes('苦命鸳鸯：'));
+  for (const result of room.rounds[0].results) for (const entry of result.trace) {
+    entry.label = '鸳鸯·连锁：与 苦命鸳鸯#6100 平均初始名次积分';
+  }
+  assert.deepEqual(gameplayAchievements(room), []);
 });

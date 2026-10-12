@@ -149,3 +149,88 @@ test('later registration inherits historical True by exact BattleTag; borrowed F
   assert.deepEqual(gameplayIds(await h.profile(bound)), []);
   assert.equal((await h.notices(h.judge)).length, 1);
 });
+
+const DUCKS_ID = 'unlucky_mandarin_ducks';
+const ducksAchievement = account => account.achievements.find(item => item.id === DUCKS_ID);
+async function ducksNotices(h, user) {
+  return (await h.request('/api/account/notifications', { user })).data.items.filter(item => item.title === '获得成就 · 苦命鸳鸯');
+}
+
+function completedDucksGame(h, sourceName, partnerName, { partnerRank = 8 } = {}) {
+  const engine = h.server.tournamentEngine;
+  const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({
+    name: index === 6 ? sourceName : index === 7 ? partnerName : `鸳鸯陪练${index}#6000`, role: 'player',
+  }));
+  const id = engine.createRoom(h.judge.token, { title: '苦命鸳鸯实战成就', plannedRounds: 1, settings: { postgameConfirmationVersion: 1 } }).id;
+  const room = () => engine.getPrivateRoom(id);
+  const act = (type, payload = {}, actor = h.judge) => engine.action(id, actor.token, { type, revision: room().revision, ...payload });
+  actors.forEach((actor, index) => act('join', { seat: index + 1 }, actor));
+  const ids = room().players.map(player => player.id), sourceId = ids[6], partnerId = ids[7];
+  room().phase = 'pregame';
+  room().current.picks = Object.fromEntries(ids.map(playerId => [playerId, playerId === sourceId ? 19 : 2]));
+  act('request_skill', { payload: { targetId: partnerId } }, actors[6]);
+  const request = room().current.skills.find(item => item.playerId === sourceId && item.roleId === 19);
+  assert.equal(request.status, 'approved', 'real scoring declaration is automatically confirmed');
+  room().phase = 'playing';
+  const rankings = [...ids];
+  if (partnerRank !== 8) [rankings[partnerRank - 1], rankings[7]] = [rankings[7], rankings[partnerRank - 1]];
+  room().current.rankings = rankings;
+  room().current.eliminationRounds = Object.fromEntries(rankings.slice(1).map((playerId, index) => [playerId, 20 - index]));
+  act('finish_game');
+  act('prepare_settlement', { skipPostgamePlayerIds: postgamePreparation(room()).waitingIds });
+  const duckBonus = calcSettlement(room()).trace.filter(entry => entry.roleId === 19 && entry.label.includes('苦命鸳鸯：'));
+  if (partnerRank === 8) {
+    assert.equal(duckBonus.length, 2);
+    assert.deepEqual(new Set(duckBonus.map(entry => entry.playerId)), new Set([sourceId, partnerId]));
+    assert.ok(duckBonus.every(entry => entry.delta === 1));
+  } else assert.deepEqual(duckBonus, []);
+  return { id, act, sourceId, partnerId, get room() { return room(); } };
+}
+
+test('real seventh/eighth Ducks settlement awards both partners only after confirmation and never duplicates notifications', async t => {
+  const h = await fixture(t), source = await h.register('苦命鸳鸯#6100'), partner = await h.register('绑定对象#6101');
+  const g = completedDucksGame(h, source.name, partner.name);
+  for (const user of [source, partner]) {
+    assert.equal(ducksAchievement(await h.profile(user)), undefined, 'settlement preview cannot award badges');
+    assert.deepEqual(await ducksNotices(h, user), []);
+  }
+  assert.equal((await confirm(h, g)).status, 200);
+  const earnedAt = g.room.rounds[0].confirmedAt;
+  for (const user of [source, partner]) {
+    assert.equal(ducksAchievement(await h.profile(user)).earnedAt, earnedAt);
+    assert.equal((await ducksNotices(h, user)).length, 1);
+  }
+  assert.equal(ducksAchievement(await h.profile(h.judge)), undefined, 'ordinary referee is not a bound player');
+  assert.equal((await confirm(h, g)).status, 409);
+  assert.equal((await confirm(h, completedDucksGame(h, source.name, partner.name))).status, 200);
+  await h.restart();
+  for (const user of [source, partner]) {
+    assert.equal(ducksAchievement(await h.profile(user)).earnedAt, earnedAt);
+    assert.equal((await ducksNotices(h, user)).length, 1);
+  }
+  const wrongSource = await h.register('第七另配#6102'), wrongPartner = await h.register('第六对象#6103');
+  assert.equal((await confirm(h, completedDucksGame(h, wrongSource.name, wrongPartner.name, { partnerRank: 6 }))).status, 200);
+  for (const user of [wrongSource, wrongPartner]) assert.equal(ducksAchievement(await h.profile(user)), undefined);
+});
+
+test('Ducks archived settlements backfill both partners, inherit exact BattleTags on later registration and exclude unconfirmed history', async t => {
+  const h = await fixture(t), source = await h.register('历史鸳鸯#6200');
+  const snapshot = archive(h, completedDucksGame(h, source.name, '后来对象#6201'));
+  const unconfirmed = archive(h, completedDucksGame(h, '未确认鸳鸯#6202', '未确认对象#6203'));
+  delete unconfirmed.rounds[0].confirmedAt;
+  h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(unconfirmed), unconfirmed.id);
+  assert.equal(ducksAchievement(await h.profile(source)), undefined);
+  await h.restart();
+  assert.equal(ducksAchievement(await h.profile(source)).earnedAt, snapshot.rounds[0].confirmedAt);
+  assert.equal((await ducksNotices(h, source)).length, 1);
+  const partner = await h.register('后来对象#6201');
+  assert.equal(ducksAchievement(partner).earnedAt, snapshot.rounds[0].confirmedAt);
+  assert.equal((await ducksNotices(h, partner)).length, 1);
+  for (const name of ['后来对象#6299', '未确认鸳鸯#6202', '未确认对象#6203']) {
+    const user = await h.register(name);
+    assert.equal(ducksAchievement(user), undefined);
+    assert.deepEqual(await ducksNotices(h, user), []);
+  }
+  await h.restart();
+  for (const user of [source, partner]) assert.equal((await ducksNotices(h, user)).length, 1);
+});

@@ -83,3 +83,30 @@ test('historical unmapped nicknames and unregistered players are skipped without
   f.db.exec('COMMIT');
   assert.equal(added.length, 1); assert.deepEqual(roosterIds(f), [trueId]);
 });
+
+test('苦命鸳鸯 awards once independently of rooster upgrades and preserves the first unlock date', async t => {
+  const f = await fixture(t), id = 'unlucky_mandarin_ducks';
+  grant(f, trueId); grant(f, fauxId);
+  assert.equal(grant(f, id, '2026-10-13T10:00:00Z')[0].id, id);
+  assert.deepEqual(roosterIds(f), [divineId]);
+  assert.deepEqual(grant(f, id, '2026-10-14T10:00:00Z'), []);
+  f.accounts.reconcileAchievementNotifications();
+  const achievement = f.accounts.publicProfile(f.user.account.name).achievements.find(item => item.id === id);
+  assert.equal(achievement.title, '苦命鸳鸯');
+  assert.equal(achievement.earnedAt, '2026-10-13T10:00:00.000Z');
+  assert.equal(f.notifications.list(f.user.account.id).items.filter(item => item.title === '苦命鸳鸯').length, 1);
+});
+
+test('苦命鸳鸯 grants no invitation quota or referee permission and failed notification rolls back', async t => {
+  const f = await fixture(t), id = 'unlucky_mandarin_ducks';
+  const invite = f.accounts.createInvite(f.user.account.id, {});
+  f.user = await f.accounts.register({ name:'苦命选手#4567', password:'Unlucky-Ducks!2026', inviteCode:invite.code });
+  const before = f.notifications.list(f.user.account.id).items.length;
+  f.fail(true); assert.throws(() => grant(f, id), /通知失败/);
+  assert.equal(f.accounts.profile(f.user.account.id).achievements.some(item => item.id === id), false);
+  assert.equal(f.notifications.list(f.user.account.id).items.length, before);
+  f.fail(false); grant(f, id);
+  const profile = f.accounts.profile(f.user.account.id);
+  assert.equal(profile.canJudge, false); assert.equal(profile.canInvite, false); assert.equal(profile.inviteLimit, 0);
+  assert.deepEqual(roosterIds(f), []);
+});

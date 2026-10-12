@@ -12,6 +12,9 @@
     { id:'faux_five_virtues_rooster', title:'伪·五德鸡', description:'以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。' },
     { id:'divine_five_virtues_rooster', title:'神·五德鸡', description:'真伪皆通：曾获得真·五德鸡与伪·五德鸡，合为此成就。' },
   ];
+  const publicGameplayAchievements = [
+    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', description:'与绑定对象分列第 7、8 名，触发苦命鸳鸯。双方均可获得，复制或借用同样有效。' },
+  ];
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     judge_tutorial:'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>',
@@ -51,8 +54,8 @@
   }
   function achievementInspection(item, id) {
     if (item.id === 'founder') { const founderId = id.replace('co-creator', 'founder'); return {attributes:` title="开天辟地" tabindex="0" aria-describedby="${founderId}"`,tooltip:`<span class="account-quota-tooltip" id="${founderId}" role="tooltip">开天辟地</span>`}; }
-    const rooster = roosterAchievements.find(achievement => achievement.id === item.id);
-    if (rooster) return { attributes:` title="${escape(rooster.description)}"`, tooltip:'' };
+    const gameplay = [...roosterAchievements, ...publicGameplayAchievements].find(achievement => achievement.id === item.id);
+    if (gameplay) return { attributes:` title="${escape(gameplay.description)}"`, tooltip:'' };
     if (item.id !== 'co_creator') return {attributes:'',tooltip:''};
     return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
   }
@@ -131,13 +134,13 @@
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
     const rooster = [...roosterAchievements].reverse().find(item => achievements.some(earned => earned.id === item.id)) || roosterAchievements[0];
-    const gameplay = !publicProfile || achievements.some(earned => earned.id === rooster.id) ? [rooster] : [];
+    const gameplay = [rooster, ...publicGameplayAchievements].filter(item => !publicProfile || achievements.some(earned => earned.id === item.id));
     const hideGameplay = publicProfile && gameplay.length === 0;
     $('account-gameplay-heading').hidden = hideGameplay;
     $('account-gameplay-achievements').hidden = hideGameplay;
     $('account-gameplay-achievements').innerHTML = gameplay.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓'}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
+      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
     $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : `<p class="account-empty">${publicProfile ? '还没有身份与贡献成就。' : '还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。'}</p>`;
