@@ -103,6 +103,22 @@ const roleCookieName = 'zoo_display_role';
 const identityStorageKey = 'zoo_tab_identity';
 let sessionRestorePending = false;
 let identityGeneration = 0;
+let identityNotice = '';
+const currentAccount = () => globalThis.ZooAccount?.account || null;
+const judgeIdentityAllowed = () => !currentAccount() || currentAccount().canJudge === true;
+async function refreshTutorialAccount(state){
+  if(!currentAccount()||!state?.demo?.graduation)return;
+  const id=state.demo.graduation.id;
+  if(!['player_tutorial','judge_tutorial'].includes(id)||currentAccount().achievements?.some(item=>item.id===id))return;
+  if(refreshTutorialAccount.pending)return;
+  refreshTutorialAccount.pending=true;
+  try{
+    const response=await fetch('/api/auth/me',{credentials:'same-origin'});
+    if(!response.ok)return;
+    const data=await response.json();
+    if(data.account){globalThis.ZooAccount={account:data.account};globalThis.ZooAccountNavigation?.refresh();if(!room?.demo)render();}
+  }catch{}finally{refreshTutorialAccount.pending=false;}
+}
 function render(){
   const scene=sessionRestorePending?'restoring':!session?'identity':!room?`hall:${hallView}`:`${room.id}:${room.roundNumber}:${room.phase}:${room.demo?.observer?.view||''}`;
   const changed=scene!==renderedScene;renderedScene=scene;
@@ -129,7 +145,7 @@ function saveIdentityCookies(identity){saveNameCookie(identity.name);document.co
 function saveIdentity(identity){const normalized=normalizeIdentity(identity);if(!normalized)return;saveIdentitySession(identity);saveIdentityCookies(identity);}
 function requestBattleTagRepair(){if(!session||room?.demo)return;selectedRoomId=room?.id||selectedRoomId;const dialog=document.getElementById('skill-dialog');if(dialog.open)dialog.close();render();document.getElementById('display-name')?.focus({preventScroll:true});}
 function toast(message, error=false){const region=document.getElementById('toast-region');const item=document.createElement('div');item.className='toast'+(error?' toast-error':'');item.textContent=message;region.append(item);setTimeout(()=>{item.classList.add('leaving');setTimeout(()=>item.remove(),250);},4800);}
-async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
+async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice='完成裁判教程后即可使用裁判身份。';if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
 function setBusy(value){if(busy===value)return;busy=value;document.querySelectorAll('[data-submit]').forEach(b=>{if(value){b.dataset.busyWasDisabled=b.disabled?'1':'0';b.disabled=true;}else if(b.dataset.busyWasDisabled!==undefined){b.disabled=b.dataset.busyWasDisabled==='1';delete b.dataset.busyWasDisabled;}});if(!value)refreshEvidenceDialog();}
 // Deduplicate action responses and live events so a transition can finish.
 function act(type,payload={},message){
@@ -192,6 +208,7 @@ function acceptRoom(next,force=false){
   // only when their result changes, never on a refresh of a settled draw.
   if(next.phase==='draw'&&drawAssigned(next)&&!next.current.drawStartedAt&&before?.id===next.id&&drawResultKey(before)!==drawResultKey(next))drawFallbackStarts.set(drawResultKey(next),Date.now());
   room=next;
+  if(typeof refreshTutorialAccount==='function')void refreshTutorialAccount(next);
   const player=myPlayer();
   if(player&&!room.demo){ownedPlayerId=player.id;if(session.name!==player.name){session.name=player.name;saveIdentitySession(session);saveNameCookie(player.name);}}
   notifySkills(before,next);notifyWorkflowEvents(before,next);render();animateDraftChanges(before,next);refreshEvidenceDialog();
@@ -530,9 +547,9 @@ function navigateHall(view){
   document.getElementById('connection-status').textContent=hallView==='history'?'历史对局 · 已连接':'赛事大厅 · 已连接';
   render();window.scrollTo({top:0,behavior:'smooth'});void refreshRooms();
 }
-function chooseIdentity(){
+function chooseIdentity({force=false}={}){
   if(demoClient.active){exitRoom();return;}
-  if(busy||replySubmission){toast('正在完成当前操作，请稍候');return;}
+  if(!force&&(busy||replySubmission)){toast('正在完成当前操作，请稍候');return;}
   const destination=room||selectedRoomId?roomURL(room||selectedRoomId):hallURL();
   identityGeneration++;sessionRestorePending=false;selectedRoomId=room?.id||selectedRoomId;clearRoomView();session=null;
   const url=new URL(destination,location.origin);url.searchParams.set('identity','choose');history.replaceState(null,'',url.pathname+url.search);
@@ -707,12 +724,17 @@ function openDemoPlayerSkill(guide){
   return demoSkillPreview;
 }
 async function initializeIdentity(){
-  const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+  const readyAccount=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+  const account=currentAccount()||readyAccount;
   const demoParam=new URLSearchParams(location.search).get('demo');
   const directDemoMode=['player','judge','auto','test'].includes(demoParam)?demoParam:null;
   if(demoParam){await enterDemoRoom(directDemoMode?null:demoParam,directDemoMode);return;}
   let remembered=rememberedIdentity();
   if(account&&remembered?.name!==account.name){remembered={name:account.name,role:'player'};saveIdentity(remembered);try{sessionStorage.removeItem(identityStorageKey);}catch{}}
+  if(account&&remembered?.role==='judge'&&!judgeIdentityAllowed()){
+    identityNotice='完成裁判教程后即可使用裁判身份。';
+    remembered={name:account.name,role:'player'};saveIdentity(remembered);session=null;render();return;
+  }
   if(new URLSearchParams(location.search).get('identity')==='choose'||!remembered){render();return;}
   if(!remembered.token&&!battleTagRules.isValid(remembered.name)){render();return;}
   const generation=++identityGeneration,controller=new AbortController();
@@ -724,7 +746,8 @@ async function initializeIdentity(){
       try{const current=await api('/api/session',null,controller.signal);if(current.role===remembered.role&&(String(current.name||'').trim().normalize('NFC')===remembered.name.normalize('NFC')||!battleTagRules.isValid(remembered.name)))restored={...current,token:remembered.token};}catch(error){if(error.name==='AbortError')throw error;}
       if(!restored)session=null;
     }
-    if(!restored){if(!battleTagRules.isValid(remembered.name)){sessionRestorePending=false;render();return;}restored=await api('/api/session',{name:remembered.name,role:remembered.role},controller.signal);}
+    if(generation!==identityGeneration)return;
+    if(!restored){if(!battleTagRules.isValid(remembered.name)){sessionRestorePending=false;render();return;}restored=await api('/api/session',account?{role:remembered.role}:{name:remembered.name,role:remembered.role},controller.signal);}
     if(generation!==identityGeneration)return;
     session=restored;saveIdentity(session);
     if(identityNeedsBattleTag()){sessionRestorePending=false;requestBattleTagRepair();return;}
@@ -737,7 +760,12 @@ async function initializeIdentity(){
     session=null;sessionRestorePending=false;render();toast(error.name==='AbortError'?'暂时无法沿用身份，请重新选择后进入。':error.message,true);
   }finally{clearTimeout(timeout);}
 }
-function identityMarkup(){const repair=identityNeedsBattleTag(),remembered=repair?session:rememberedIdentity();return `<section class="entry-screen"><div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p><h1>每一局，<br>都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br>从选角到结算，在这里一起完成。</p><img class="entry-art" src="assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024"></div><div class="entry-card"><p class="eyebrow muted">WELCOME TO THE ZOO</p><h2>${repair?'补全战网 ID。':'先认识一下。'}</h2><p class="form-intro">${repair?'请输入完整战网 ID，席位和参赛记录会继续保留。':'战网 ID 与身份都会记住，下次直接进入。'}</p><form id="identity-form"><label class="field-label" for="display-name">你的战网 ID</label><input id="display-name" name="name" autocomplete="nickname" maxlength="24" pattern="${escapeHTML(battleTagRules.pattern)}" title="${escapeHTML(battleTagRules.error)}" aria-describedby="battletag-help" required ${globalThis.ZooAccount?.account?'readonly':''} value="${escapeHTML(globalThis.ZooAccount?.account?.name||remembered?.name||'')}" placeholder="例如：小鹿#5210"><p class="field-help" id="battletag-help">完整 ID 为 名字#数字，选手与裁判都需要填写。</p><fieldset class="identity-options" ${repair?'disabled':''}><legend>本次以什么身份进入？</legend><label class="identity-option"><input type="radio" name="role" value="player" required${remembered?.role==='player'?' checked':''}><span><strong>选手</strong><small>入座、选角、发起技能</small></span><i aria-hidden="true"></i></label><label class="identity-option"><input type="radio" name="role" value="judge" required${remembered?.role==='judge'?' checked':''}><span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span><i aria-hidden="true"></i></label></fieldset>${repair?`<input type="hidden" name="role" value="${session.role}">`:''}<button class="button gold full" data-submit type="submit">登记身份</button></form><div class="demo-entry"><button type="button" class="button outline full" data-action="create-demo">体验演示房间</button><p>带模拟选手走一遍完整赛事。</p></div><p class="privacy-note">当前标签页优先恢复名字与身份；首次打开时使用浏览器记忆。</p></div></section>`;}
+function identityMarkup(){
+  const account=currentAccount(),repair=!account&&identityNeedsBattleTag(),remembered=repair?session:rememberedIdentity();
+  const judgeAllowed=judgeIdentityAllowed(),selectedRole=remembered?.role==='judge'&&judgeAllowed?'judge':'player';
+  const accountMarkup=account?`<p class="field-label">当前账户</p><p class="identity-account-name"><strong>${escapeHTML(account.name)}</strong></p><p class="field-help">这里只切换参赛身份。<a href="/auth?switch=1&returnTo=${encodeURIComponent(location.pathname+location.search+location.hash)}">切换账户</a></p>`:`<label class="field-label" for="display-name">你的战网 ID</label><input id="display-name" name="name" autocomplete="nickname" maxlength="24" pattern="${escapeHTML(battleTagRules.pattern)}" title="${escapeHTML(battleTagRules.error)}" aria-describedby="battletag-help" required value="${escapeHTML(remembered?.name||'')}" placeholder="例如：小鹿#5210"><p class="field-help" id="battletag-help">完整 ID 为 名字#数字，选手与裁判都需要填写。</p>`;
+  return `<section class="entry-screen"><div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p><h1>每一局，<br>都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br>从选角到结算，在这里一起完成。</p><img class="entry-art" src="assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024"></div><div class="entry-card"><p class="eyebrow muted">WELCOME TO THE ZOO</p><h2>${repair?'补全战网 ID。':account?'登记本次身份。':'先认识一下。'}</h2><p class="form-intro">${repair?'请输入完整战网 ID，席位和参赛记录会继续保留。':account?'选择选手或裁判，返回当前赛事。':'战网 ID 与身份都会记住，下次直接进入。'}</p>${identityNotice?`<p class="field-help" role="status">${escapeHTML(identityNotice)}</p>`:''}<form id="identity-form">${accountMarkup}<fieldset class="identity-options" ${repair?'disabled':''}><legend>本次以什么身份进入？</legend><label class="identity-option"><input type="radio" name="role" value="player" required${selectedRole==='player'?' checked':''}><span><strong>选手</strong><small>入座、选角、发起技能</small></span><i aria-hidden="true"></i></label><label class="identity-option${judgeAllowed?'':' identity-option-locked'}"><input type="radio" name="role" value="judge" required${judgeAllowed?'':' disabled'}${selectedRole==='judge'?' checked':''}><span><strong>裁判</strong><small>${judgeAllowed?'创建赛事、确认执行与结算':'完成裁判教程后解锁'}</small></span><i aria-hidden="true"></i></label></fieldset>${!judgeAllowed?'<p class="field-help"><a class="button outline small" href="/arena?demo=judge">开始裁判教程 ↗</a></p>':''}${repair?`<input type="hidden" name="role" value="${session.role}">`:''}<button class="button gold full" data-submit type="submit">登记身份</button></form><div class="demo-entry"><button type="button" class="button outline full" data-action="create-demo">体验演示房间</button><p>带模拟选手走一遍完整赛事。</p></div><p class="privacy-note">${account?'账户保持不变，身份可随时切换。':'当前标签页优先恢复名字与身份；首次打开时使用浏览器记忆。'}</p></div></section>`;
+}
 function roomListMarkup(){
   const historical=hallView==='history';
   const visibleRooms=roomList.filter(item=>(item.phase==='finished')===historical);
@@ -1583,7 +1611,15 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='elimination-edit-form'){await reviseElimination(form);return;}
   if(form.id==='pregame-start-form'){await submitPregameStart(form);return;}
   if(form.id==='postgame-start-form'){await submitPostgameStart(form);return;}
-  if(form.id==='identity-form'){const name=String(data.get('name')||'').trim(),field=form.elements.name;field.setCustomValidity(battleTagRules.isValid(name)?'':battleTagRules.error);if(!form.reportValidity())return;setBusy(true);try{session=await api(identityNeedsBattleTag()?'/api/session/identity':'/api/session',identityNeedsBattleTag()?{name}:{name,role:data.get('role')});saveIdentity(session);history.replaceState(null,'',selectedRoomId?roomURL(selectedRoomId):hallURL());if(selectedRoomId)await enterRoom(selectedRoomId);else{await refreshRooms();render();}}catch(err){render();toast(err.message,true);}finally{setBusy(false);}return;}
+  if(form.id==='identity-form'){
+    const account=currentAccount(),name=account?.name||String(data.get('name')||'').trim(),role=data.get('role');
+    if(!account){const field=form.elements.name;field.setCustomValidity(battleTagRules.isValid(name)?'':battleTagRules.error);}
+    if(role==='judge'&&!judgeIdentityAllowed()){identityNotice='完成裁判教程后即可使用裁判身份。';render();return;}
+    if(!form.reportValidity())return;
+    setBusy(true);
+    try{const repair=!account&&identityNeedsBattleTag();session=await api(repair?'/api/session/identity':'/api/session',repair?{name}:account?{role}:{name,role});saveIdentity(session);identityNotice='';history.replaceState(null,'',selectedRoomId?roomURL(selectedRoomId):hallURL());if(selectedRoomId)await enterRoom(selectedRoomId);else{await refreshRooms();render();}}
+    catch(err){render();toast(err.message,true);}finally{setBusy(false);}return;
+  }
   if(form.id==='join-room-form'){await enterRoom(String(data.get('roomId')).trim());return;}
   if(form.id==='create-room-form'){setBusy(true);try{const result=await api('/api/rooms',{title:data.get('title'),plannedRounds:Number(data.get('plannedRounds')),baseScores:Array.from({length:8},(_,i)=>Number(data.get('score'+i))),orderBasis:'total',settings:{skunkDamageMode:'single',pregameConfirmationVersion:1,postgameConfirmationVersion:1}});await enterRoom(result.room.id);toast('房间已创建，等待八名选手入座');}catch(err){toast(err.message,true);}finally{setBusy(false);}return;}
   if(form.classList.contains('seat-edit-form')){if(await act('set_seat',{seat:Number(form.dataset.seat),name:String(data.get('name')).trim()},'座位名字已保存'))clearFormDraft(form);return;}

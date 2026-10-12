@@ -13,7 +13,7 @@ import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, pro
 import { DiscussionStore } from './lib/discussions.mjs';
 import { AccountStore } from './lib/accounts.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
-import { accountStats } from './lib/account-stats.mjs';
+import { accountAnimals, accountStats } from './lib/account-stats.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 
@@ -351,10 +351,15 @@ export async function createServer(options = {}) {
     await accounts.migrateLegacySessions(Object.values(engine.sessions));
   }
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
-  const accountHttp = createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, stats: name => {
+  const accountHistory = () => {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
-    return accountStats({ rooms: { ...archived, ...engine.rooms } }, name);
-  } });
+    return { rooms: { ...archived, ...engine.rooms } };
+  };
+  const accountHttp = createAccountHttp({
+    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled,
+    stats: (name, options) => accountStats(accountHistory(), name, options),
+    animals: name => accountAnimals(accountHistory(), name),
+  });
   const ownsDiscussionDb = discussionDb !== store?.db;
   const topicAnimalId = topic => {
     if (topic?.kind === 'change') return Number.isInteger(Number(topic.animalId)) ? Number(topic.animalId) : null;
@@ -410,7 +415,8 @@ export async function createServer(options = {}) {
   const judgePresenceTimers = new Map();
   const NO_MUTATION = Symbol('no-mutation');
   let stopping = false;
-  const demoRooms = new DemoRooms(options.demoOptions);
+  const demoRooms = new DemoRooms({ ...options.demoOptions,
+    onGraduate: authEnabled ? (accountId, mode) => accounts.grantTutorialAchievement(accountId, mode) : null });
   const mutationQueues = new Map();
 
   function actorForToken(token) {
@@ -599,6 +605,7 @@ export async function createServer(options = {}) {
 
   function writeStreamUpdate(state, room) {
     if (!state || state.closed || state.response.destroyed || state.response.writableEnded) return;
+    if (state.authorized && !state.authorized()) return dropStream(state.roomId, state.response);
     state.latestRoom = room;
     if (!state.slow && state.lastRevision === room.revision) return;
     if (state.slow) {
@@ -976,13 +983,14 @@ export async function createServer(options = {}) {
 
       if (path === '/api/demo/rooms') {
         if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
-        return json(response, 201, demoRooms.create());
+        return json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null }));
       }
       const demoAttachmentRoute = /^\/api\/demo\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
       if (demoAttachmentRoute) {
         const [, id, attachmentId] = demoAttachmentRoute;
         if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new TournamentError('演示截图编号无效', 404);
         const token = bearer(request) ?? url.searchParams.get('token');
+        demoRooms.owned(id, token, request.account?.id ?? null);
         if (!attachmentId && request.method === 'POST') {
           const requestId = request.headers['x-skill-request'];
           demoRooms.attachmentContext(id, token, requestId);
@@ -1004,19 +1012,22 @@ export async function createServer(options = {}) {
       if (demoRoute) {
         const [, id, action] = demoRoute;
         if (!UUID.test(id)) throw new TournamentError('演示房间不存在', 404);
-        if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request)));
-        if (action && request.method === 'POST') return json(response, 200, demoRooms.action(id, bearer(request), await bodyJson(request)));
+        if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request), request.account?.id ?? null));
+        if (action && request.method === 'POST') return json(response, 200, demoRooms.action(id, bearer(request), await bodyJson(request), request.account?.id ?? null));
         return json(response, 405, { error: '请求方法不支持' });
       }
 
       if (path === '/api/session') {
         if (request.method === 'POST') {
           const payload = await bodyJson(request);
-          const requestedName = cleanBattleTag(payload?.name);
+          const requestedName = cleanBattleTag(authEnabled ? payload?.name ?? request.account.name : payload?.name);
           // Older seats can have a decomposed Unicode BattleTag. Keep their
           // existing spelling for name-based reconnects; new accounts use NFC.
           const name = authEnabled ? Object.values(engine.sessions).find(actor => actor.name.normalize('NFC') === requestedName.normalize('NFC'))?.name ?? requestedName.normalize('NFC') : requestedName;
           if (authEnabled && name.normalize('NFC') !== request.account.name.normalize('NFC')) throw new TournamentError('战网 ID 必须与当前账户一致', 403);
+          if (authEnabled && payload?.role === 'judge' && !request.account.canJudge) {
+            throw Object.assign(new TournamentError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
+          }
           const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
           return json(response, 201, { ...actor, requiresBattleTag: false });
         }
@@ -1136,7 +1147,7 @@ export async function createServer(options = {}) {
           response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
           response.flushHeaders();
           if (!streams.has(id)) streams.set(id, new Map());
-          const streamState = { roomId: id, response, token, slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
+          const streamState = { roomId: id, response, token, authorized: () => accountHttp.live(request), slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
           streams.get(id).set(response, streamState);
           if (actor) connected(id, actor, response);
           // Reuse the same visibility projection as subsequent broadcasts.
@@ -1195,7 +1206,7 @@ export async function createServer(options = {}) {
       stream.pipe(response);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
-      if (!response.headersSent) json(response, status, { error: status >= 500 ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : {}) });
+      if (!response.headersSent) json(response, status, { error: status >= 500 ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : error.code === 'JUDGE_TUTORIAL_REQUIRED' ? { code: error.code } : {}) });
       else response.end();
       if (status >= 500) console.error(error);
     }

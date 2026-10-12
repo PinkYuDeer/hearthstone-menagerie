@@ -8,13 +8,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { DiscussionStore } from '../../lib/discussions.mjs';
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 
 const PASSWORD = 'Only-A-Test!2026';
-async function fixture(t, state) {
+async function fixture(t, state, options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-account-http-'));
   const dataFile = join(directory, 'rooms.json');
   if (state) await writeFile(dataFile, JSON.stringify(state));
-  const server = await createServer({ dataFile, mengConfig: null, presenceGraceMs: 3600000 });
+  const server = await createServer({ dataFile, mengConfig: null, presenceGraceMs: 3600000, ...options });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); await rm(directory, { recursive: true, force: true }); });
@@ -27,9 +28,74 @@ async function fixture(t, state) {
   const invite = JSON.parse(await readFile(join(directory, 'developer-invite.json'), 'utf8'));
   return { server, origin, request, invite, dataFile };
 }
-async function developer(h) {
+async function developer(h, { judge = false } = {}) {
   const result = await h.request('/api/auth/register', { body: { name: '开发者#1234', password: PASSWORD, inviteCode: h.invite.code } });
-  assert.equal(result.status, 201); return result;
+  assert.equal(result.status, 201);
+  // Seed unrelated room/archive fixtures with a previously earned certificate.
+  // Graduation itself is exercised through the complete demo HTTP flow below.
+  if (judge) h.server.accounts.grantTutorialAchievement(result.data.account.id, 'judge');
+  return result;
+}
+
+function draftSelection(room, playerId) {
+  const unavailable = new Set([
+    ...Object.entries(room.current.picks).filter(([id]) => id !== playerId).map(([, role]) => role),
+    ...Object.entries(room.current.bans).filter(([id]) => id !== playerId).flatMap(([, roles]) => roles),
+  ]);
+  const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => !unavailable.has(role));
+  const roles = [...(room.current.bans[playerId] ?? [])];
+  const roleId = room.current.picks[playerId] ?? available.find(role => ![8, 9].includes(role) && !roles.includes(role));
+  const count = room.current.banOrder.indexOf(playerId) + 1;
+  for (const role of available) {
+    if (roles.length === count) break;
+    if (role !== roleId && !roles.includes(role)) roles.push(role);
+  }
+  return { roleId, roles };
+}
+
+async function completeTutorial(h, user, mode, advance) {
+  const created = await h.request('/api/demo/rooms', { cookie: user.cookie, body: {} });
+  assert.equal(created.status, 201);
+  const path = `/api/demo/rooms/${created.data.room.id}`;
+  const headers = { Authorization: `Bearer ${created.data.session.token}` };
+  let room = created.data.room;
+  const act = async payload => {
+    const result = await h.request(`${path}/actions`, { cookie: user.cookie, headers, body: payload });
+    assert.equal(result.status, 200, `${mode} ${room.phase}: ${JSON.stringify(result.data)}`);
+    return room = result.data.room;
+  };
+  await act({ type: 'demo_mode', mode });
+  if (room.demo.observer && room.demo.paused) await act({ type: 'demo_resume' });
+  for (let step = 0; step < 1400; step++) {
+    assert.equal(room.demo.error, '', `${mode}: ${room.phase}`);
+    if (room.phase === 'finished') return { room, path, headers };
+    const operation = room.demo.automation, guide = room.demo.guide;
+    if (operation) {
+      if (!operation.manual) await act({ type: 'demo_auto', automationKey: operation.key });
+      else if (guide?.manualDraft && guide.step === 'operate') {
+        await act({ type: 'stage_draft', playerId: guide.playerId, ...draftSelection(room, guide.playerId), confirmed: true, revision: room.revision });
+      } else if (guide?.manualPick && guide.step === 'operate') {
+        const unavailable = new Set([...Object.values(room.current.picks), ...Object.values(room.current.bans).flat()]);
+        const roleId = guide.targetRoleId ?? room.current.picks[guide.playerId]
+          ?? Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).find(role => ![8, 9].includes(role) && !unavailable.has(role));
+        await act({ type: 'pick', playerId: guide.playerId, roleId, revision: room.revision });
+      } else if (guide?.kind === 'orientation' && guide.step === 'seats') await act({ type: 'join', seat: 7, revision: room.revision });
+      else if (guide?.kind === 'orientation' && guide.step === 'fill') await act({ type: 'demo_fill' });
+      else if (mode === 'judge' && guide?.kind === 'orientation' && guide.step === 'room-setup') await act({ type: 'draw', revision: room.revision });
+      else if (mode === 'judge' && guide?.kind === 'god' && guide.step === 'operate' && room.phase === 'draw') {
+        await act({ type: 'choose_god_role', roleId: guide.payload.roleId, revision: room.revision });
+      } else if (mode === 'judge' && guide?.kind === 'orientation' && guide.step === 'identities-confirm') await act({ type: 'advance', revision: room.revision });
+      else if (guide?.kind === 'settlement' && guide.step === 'adjustment') {
+        await act({ type: 'adjust', playerId: guide.playerId, value: -5, note: '教程裁判修正练习', revision: room.revision });
+      } else if (['guide', 'bot'].includes(operation.kind)) await act({ type: 'demo_next', guideKey: operation.guideKey || operation.key });
+      else await act({ ...operation.payload, revision: room.revision });
+    }
+    advance(2500);
+    const polled = await h.request(path, { cookie: user.cookie, headers });
+    assert.equal(polled.status, 200);
+    room = polled.data.room;
+  }
+  assert.fail(`${mode} tutorial stalled: ${JSON.stringify({ phase: room.phase, demo: room.demo })}`);
 }
 
 test('default service gates all pages, APIs and static assets before loading the inline authentication document', async t => {
@@ -40,13 +106,90 @@ test('default service gates all pages, APIs and static assets before loading the
     assert.equal(redirect.pathname, '/auth'); assert.ok(redirect.searchParams.get('returnTo').startsWith('/'));
     assert.equal(response.headers.get('cache-control'), 'no-store');
   }
-  for (const path of ['/assets/forest-entry/loader-poster.webp', '/css/styles.css', '/js/roles.js', '/manual.pdf', '/api/info', '/api/rooms', '/api/discussions', '/api/demo/rooms', '/favicon.ico']) assert.equal((await h.request(path)).status, 401, path);
+  for (const path of ['/assets/forest-entry/loader-poster.webp', '/css/styles.css', '/js/roles.js', '/manual.pdf', '/api/info', '/api/rooms', '/api/discussions', '/api/demo/rooms', '/api/account/stats', '/api/account/animals', '/favicon.ico']) assert.equal((await h.request(path)).status, 401, path);
   const auth = await h.request('/auth?returnTo=%2Farena%3Fr%3DABC123');
   assert.equal(auth.status, 200); assert.match(auth.data, /身份认证/); assert.match(auth.data, /All Rights Reserved/);
   assert.doesNotMatch(auth.data, /<(?:script|img|iframe)\b[^>]*\bsrc\s*=/i);
   assert.doesNotMatch(auth.data, /<link\b[^>]*href\s*=\s*["'](?!data:)/i);
   assert.doesNotMatch(auth.data, /@import|url\(\s*["']?https?:/i);
   assert.match(auth.headers.get('content-security-policy'), /default-src 'none'/);
+});
+
+test('a registered identity uses its account name and cannot referee through a legacy bearer without tutorial certification', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  const player = await h.request('/api/session', { cookie: dev.cookie, body: { role: 'player' } });
+  assert.equal(player.status, 201);
+  assert.equal(player.data.name, dev.data.account.name);
+  assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } })).data.code, 'JUDGE_TUTORIAL_REQUIRED');
+  assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { role: 'player', name: '冒充他人#4321' } })).status, 403);
+  const legacy = h.server.tournamentEngine.createSession({ name: dev.data.account.name, role: 'judge' });
+  const legacyRoom = h.server.tournamentEngine.createRoom(legacy.token, { title: '旧裁判房间' });
+  const headers = { Authorization: `Bearer ${legacy.token}` };
+  for (const path of ['/api/session', '/api/rooms', `/api/rooms/${legacyRoom.id}`, `/api/rooms/${legacyRoom.id}/events`]) {
+    const blocked = await h.request(path, { cookie: dev.cookie, headers });
+    assert.equal(blocked.status, 403, path);
+    assert.equal(blocked.data.code, 'JUDGE_TUTORIAL_REQUIRED');
+  }
+  assert.equal((await h.request('/api/rooms', { cookie: dev.cookie, headers, body: { title: '越权赛事' } })).status, 403);
+  assert.equal((await h.request(`/api/rooms/${legacyRoom.id}/actions`, { cookie: dev.cookie, headers, body: { type: 'dissolve_room', revision: legacyRoom.revision } })).status, 403);
+  const switched = await h.request('/api/session', { cookie: dev.cookie, headers, body: { role: 'player' } });
+  assert.equal(switched.status, 201, 'an uncertified legacy referee can still register as a player');
+});
+
+test('tutorial rooms bind their creating account and cannot switch modes or finish early to claim certification', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  const invite = await h.request('/api/account/invites', { cookie: dev.cookie, body: {} });
+  const second = await h.request('/api/auth/register', { body: { name: '另一账户#5566', password: PASSWORD, inviteCode: invite.data.invite.code } });
+  const created = await h.request('/api/demo/rooms', { cookie: dev.cookie, body: {} });
+  const path = `/api/demo/rooms/${created.data.room.id}`, headers = { Authorization: `Bearer ${created.data.session.token}` };
+  assert.equal((await h.request(path, { cookie: second.cookie, headers })).status, 403);
+  assert.equal((await h.request(`${path}/actions`, { cookie: second.cookie, headers, body: { type: 'demo_mode', mode: 'judge' } })).status, 403);
+  const mode = await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type: 'demo_mode', mode: 'player' } });
+  assert.equal(mode.status, 200);
+  for (const type of ['settle_match', 'add_overtime']) {
+    assert.equal((await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type, revision: mode.data.room.revision } })).status, 409);
+  }
+  assert.equal((await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type: 'demo_mode', mode: 'judge' } })).status, 409);
+  assert.equal((await h.request('/api/account/achievements', { cookie: dev.cookie, body: { id: 'judge_tutorial' } })).status, 404);
+  assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
+});
+
+test('complete player and referee tutorials persist separate graduation certificates and unlock referee identity', async t => {
+  let now = 0;
+  const h = await fixture(t, null, { demoOptions: { now: () => now, random: () => 0 } }), dev = await developer(h);
+  const advance = ms => { now += ms; };
+  const player = await completeTutorial(h, dev, 'player', advance);
+  assert.equal(player.room.rounds.length, 3);
+  assert.equal(player.room.demo.graduation.id, 'player_tutorial');
+  let account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
+  assert.equal(account.canJudge, false);
+  assert.ok(account.achievements.some(item => item.id === 'player_tutorial'));
+  const judge = await completeTutorial(h, dev, 'judge', advance);
+  assert.equal(judge.room.rounds.length, 3);
+  assert.equal(judge.room.demo.graduation.id, 'judge_tutorial');
+  assert.equal(judge.room.demo.graduation.title, '裁判教程毕业认证');
+  const original = judge.room.demo.graduation;
+  advance(5000);
+  assert.deepEqual((await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room.demo.graduation, original);
+  account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
+  assert.equal(account.canJudge, true);
+  assert.equal(account.achievements.filter(item => item.id.endsWith('_tutorial')).length, 2);
+  const actor = await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } });
+  assert.equal(actor.status, 201);
+  const room = await h.request('/api/rooms', { cookie: dev.cookie, headers: { Authorization: `Bearer ${actor.data.token}` }, body: { title: '毕业后的赛事' } });
+  assert.equal(room.status, 201);
+});
+
+test('automatic and test observation complete without awarding tutorial certificates', async t => {
+  let now = 0;
+  const h = await fixture(t, null, { demoOptions: { now: () => now, random: () => 0 } }), dev = await developer(h);
+  for (const mode of ['auto', 'test']) {
+    const complete = await completeTutorial(h, dev, mode, ms => { now += ms; });
+    assert.equal(complete.room.demo.graduation, null);
+  }
+  const account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
+  assert.equal(account.canJudge, false);
+  assert.equal(account.achievements.some(item => item.id.endsWith('_tutorial')), false);
 });
 
 test('invite registration, passwords and HttpOnly session unlock pages and preserve the room destination', async t => {
@@ -81,7 +224,7 @@ test('ordinary accounts can redeem permission upgrades; children cannot distribu
 });
 
 test('authenticated accounts cannot forge another tournament identity, use another bearer or mutate through a foreign origin', async t => {
-  const h = await fixture(t), dev = await developer(h);
+  const h = await fixture(t), dev = await developer(h, { judge: true });
   const own = await h.request('/api/session', { cookie: dev.cookie, body: { name: dev.data.account.name, role: 'judge' } });
   assert.equal(own.status, 201);
   assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { name: '其他选手#1234', role: 'judge' } })).status, 403);
@@ -153,7 +296,7 @@ test('legacy cookies cannot log in; invitation registration with the same Battle
   const updatedComment = await h.request(`/api/discussions/${topic.id}/comments/${comment.id}`, { cookie: claimed.cookie, headers: actorHeaders, method: 'PATCH', body: { body: '通过邀请码重新认证后更新原有评论。', revision: comment.revision } });
   assert.equal(updatedComment.status, 200);
   assert.equal(updatedComment.data.discussion.comments[0].body, '通过邀请码重新认证后更新原有评论。');
-  const outsider = await h.request('/api/session', { cookie: dev.cookie, body: { name: dev.data.account.name, role: 'judge' } });
+  const outsider = await h.request('/api/session', { cookie: dev.cookie, body: { role: 'player' } });
   assert.equal(outsider.status, 201);
   assert.equal((await h.request(`/api/discussions/${topic.id}`, { cookie: dev.cookie, headers: { Authorization: `Bearer ${outsider.data.token}` }, method: 'PATCH', body: { ...topicPayload, revision: updated.data.discussion.revision } })).status, 403);
   assert.equal((await h.request('/profile', { cookie: legacyCookie })).status, 303);
@@ -164,7 +307,7 @@ test('legacy cookies cannot log in; invitation registration with the same Battle
 });
 
 test('dissolving a room archives personal confirmed results and excludes private unfinished gameplay', async t => {
-  const h = await fixture(t), dev = await developer(h);
+  const h = await fixture(t), dev = await developer(h, { judge: true });
   const judge = await h.request('/api/session', { cookie: dev.cookie, body: { name: dev.data.account.name, role: 'judge' } });
   assert.equal(judge.status, 201);
   const judgeHeaders = { Authorization: `Bearer ${judge.data.token}` };
@@ -200,7 +343,22 @@ test('dissolving a room archives personal confirmed results and excludes private
   const before = await h.request('/api/account/stats', { cookie: user.cookie });
   assert.equal(before.status, 200);
   assert.deepEqual(before.data.summary, { tournaments: 1, rounds: 2, wins: 1, totalScore: 16, averageScore: 8 });
-  assert.deepEqual(before.data.animals.map(animal => animal.name), ['刺猬', '猫头鹰']);
+  assert.equal(Object.hasOwn(before.data, 'animals'), false);
+  assert.deepEqual(before.data.matches[0].animals.map(animal => animal.name), ['刺猬', '猫头鹰']);
+  const animalBefore = await h.request('/api/account/animals?name=他人%239999', { cookie: user.cookie });
+  assert.equal(animalBefore.status, 200);
+  assert.deepEqual(animalBefore.data.animals.map(animal => ({ name: animal.name, uses: animal.uses, wins: animal.wins, totalScore: animal.totalScore, averageScore: animal.averageScore })), [
+    { name: '刺猬', uses: 1, wins: 1, totalScore: 10.5, averageScore: 10.5 },
+    { name: '猫头鹰', uses: 1, wins: 0, totalScore: 5.5, averageScore: 5.5 },
+  ]);
+  for (const animal of animalBefore.data.animals) {
+    const match = animal.matches[0];
+    assert.equal(match.roomId, roomId);
+    assert.equal(match.rounds, 1);
+    assert.equal(match.totalScore, animal.totalScore);
+    assert.deepEqual(match.animals, [{ roleId: animal.roleId, name: animal.name }]);
+    assert.ok(match.details.every(detail => detail.roleId === animal.roleId));
+  }
   const dissolved = await h.request(`/api/rooms/${roomId}/actions`, { cookie: dev.cookie, headers: judgeHeaders, body: { type: 'dissolve_room', revision: liveRoom.revision } });
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId });
@@ -209,16 +367,22 @@ test('dissolving a room archives personal confirmed results and excludes private
   const after = await h.request('/api/account/stats', { cookie: user.cookie });
   assert.equal(after.status, 200);
   assert.deepEqual(after.data.summary, before.data.summary);
-  assert.deepEqual(after.data.animals, before.data.animals);
+  assert.equal(Object.hasOwn(after.data, 'animals'), false);
   assert.deepEqual(after.data.matches[0], { ...before.data.matches[0], status: 'disbanded' });
   assert.equal(after.data.matches[0].joinCode, created.data.room.joinCode);
   assert.deepEqual(after.data.matches[0].details.map(detail => detail.finalScore), [10.5, 5.5]);
   assert.deepEqual(after.data.matches[0].details[0].skillDetails, [{ roleId: 21, label: '刺猬·反甲', delta: 2, effectRound: 7 }]);
   const serialized = JSON.stringify(after.data);
   for (const secret of ['private-current-skill', '当前局尚未揭晓的秘密', 'private-other-session', '他人反弹私有明细', '另一人的积分明细', '999']) assert.equal(serialized.includes(secret), false, secret);
+  const animalAfter = await h.request('/api/account/animals', { cookie: user.cookie });
+  assert.deepEqual(animalAfter.data.animals, animalBefore.data.animals.map(animal => ({ ...animal, matches: animal.matches.map(match => ({ ...match, status: 'disbanded' })) })));
+  for (const secret of ['private-current-skill', '当前局尚未揭晓的秘密', 'private-other-session', '他人反弹私有明细', '另一人的积分明细', '999']) assert.equal(JSON.stringify(animalAfter.data).includes(secret), false, secret);
   const nonparticipant = await h.request('/api/account/stats', { cookie: dev.cookie });
   assert.equal(nonparticipant.status, 200);
   assert.equal(nonparticipant.data.summary.rounds, 0);
   assert.equal(nonparticipant.data.summary.totalScore, 0);
   assert.deepEqual(nonparticipant.data.matches[0].details, []);
+  const noAnimals = await h.request('/api/account/animals?name=统计选手%235678', { cookie: dev.cookie });
+  assert.equal(noAnimals.status, 200);
+  assert.deepEqual(noAnimals.data, { animals: [] });
 });

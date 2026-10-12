@@ -110,6 +110,8 @@ small { font-size: 12px; }
 .identity-option small { display: block; color: var(--muted); font-size: 14px; margin-top: 1px; }
 .identity-option i { width: 6px; height: 6px; border-radius: 50%; background: #bdc8d9; margin-left: auto; }
 .identity-option:has(input:checked) i { background: #b28f37; }
+.identity-account-name { margin: 6px 0 0; font-size: 18px; overflow-wrap: anywhere; }
+.identity-option-locked { opacity: .65; cursor: default; }
 .entry-card .button.full { font-size: 16px; min-height: 48px; }
 .privacy-note { margin-top: 15px; text-align: center; color: #7a8598; font-size: 12px; }
 

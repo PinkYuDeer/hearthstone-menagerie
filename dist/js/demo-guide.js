@@ -86,7 +86,11 @@ window.ZooDemoGuide = class ZooDemoGuide {
       this.panel.hidden = false;
       this.panel.classList.remove('demo-guide-left');
       this.panel.classList.remove('demo-guide-overview');
-      this.setPanel('<p class="eyebrow muted">教程完成</p><h3>本次教程结束，你已经成为正式动物园选手啦！</h3><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button><button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>');
+      const graduation=room.demo.graduation;
+      const certified=graduation?.id===(mode==='judge'?'judge_tutorial':'player_tutorial')&&!!graduation.earnedAt;
+      const title=certified?graduation.title:mode==='judge'?'裁判教程已完成':'选手教程已完成';
+      const copy=certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':'本次教程结束，可进入大厅或重新回顾。';
+      this.setPanel(`<p class="eyebrow muted">${certified?'毕业认证':'教程完成'}</p><h3>${this.escape(title)}</h3><p class="demo-guide-copy">${copy}</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button>${certified?'<a class="button outline small" href="/profile#achievements">查看成就</a>':''}<button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>`);
       return;
     }
     if (mode === null) { this.clear(); return; }
@@ -235,7 +239,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       html += '<p class="demo-guide-copy">辅助裁判视角 · 每局动物随机产生</p>';
       if (!finished) html += `<button type="button" class="button gold small" data-demo-observer-pause${disabled}>${paused ? '恢复演示' : '暂停'}</button>`;
     }
-    if (finished) html += '<p class="demo-guide-copy">本次教程结束，你已经成为正式动物园选手啦！</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button><button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>';
+    if (finished) html += '<p class="demo-guide-copy">本次演示结束。</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button><button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>';
     if (this.observerError) html += `<p class="demo-observer-error" role="alert">${this.escape(this.observerError)}</p>`;
     return html;
   }

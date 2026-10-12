@@ -368,17 +368,55 @@ test('ordinary accounts may upgrade with a higher-tier invitation while preservi
   assert.ok((await f.accounts.recover({ name: player.account.name, inviteCode: sponsor.code, password: SECOND_PASSWORD })).token);
 });
 
-test('same-tier and downgrade invitations stay unspent and cannot replenish a quota', async () => {
+test('existing identities and ordinary invitations stay unspent and cannot replenish a quota', async () => {
   const f = fixture();
   const dev = await developer(f);
   const sponsor = await invited(f, dev, 'sponsor');
   f.accounts.createInvite(sponsor.account.id);
-  for (const tier of ['ordinary', 'beta', 'sponsor']) {
+  for (const tier of ['ordinary', 'sponsor']) {
     const invitation = f.accounts.createInvite(dev.account.id, { tier });
     await rejectsStatus(f.accounts.redeemInvite(sponsor.account.id, invitation.code), 409);
     assert.equal(f.accounts.listInvites(dev.account.id).find(row => row.id === invitation.id).status, 'active');
   }
   assert.equal(f.accounts.profile(sponsor.account.id).remaining, 4);
+});
+
+test('multiple identity achievements retain the strongest distribution permission and recovery invitation', async () => {
+  const f = fixture(), dev = await developer(f), manager = await invited(f, dev, 'management');
+  f.accounts.createInvite(manager.account.id);
+  const sponsor = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  f.advance(1000);
+  const profile = await f.accounts.redeemInvite(manager.account.id, sponsor.code);
+  assert.equal(profile.inviteTier, 'management');
+  assert.equal(profile.issued, 1);
+  assert.equal(profile.remaining, 7);
+  assert.deepEqual(profile.achievements.map(item => item.id), ['management', 'sponsor']);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === sponsor.id).status, 'redeemed');
+  await rejectsStatus(f.accounts.recover({ name: manager.account.name, inviteCode: sponsor.code, password: SECOND_PASSWORD }), 403);
+  assert.ok((await f.accounts.recover({ name: manager.account.name, inviteCode: manager.invite.code, password: SECOND_PASSWORD })).token);
+  const duplicate = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  await rejectsStatus(f.accounts.redeemInvite(manager.account.id, duplicate.code), 409);
+});
+
+test('tutorial achievements persist independently from identities and only referee graduation authorizes refereeing', async () => {
+  const f = fixture(), dev = await developer(f);
+  assert.equal(dev.account.canJudge, false, 'developer identity does not replace tutorial graduation');
+  const player = f.accounts.grantTutorialAchievement(dev.account.id, 'player');
+  assert.equal(player.id, 'player_tutorial');
+  assert.equal(player.title, '选手教程毕业认证');
+  assert.equal(f.accounts.profile(dev.account.id).canJudge, false);
+  f.advance(1000);
+  const judge = f.accounts.grantTutorialAchievement(dev.account.id, 'judge');
+  assert.equal(judge.title, '裁判教程毕业认证');
+  assert.equal(f.accounts.profile(dev.account.id).canJudge, true);
+  f.advance(1000);
+  assert.deepEqual(f.accounts.grantTutorialAchievement(dev.account.id, 'judge'), judge);
+  assert.equal(new AccountStore(f.db).profile(dev.account.id).achievements.length, 3);
+  assert.equal(f.accounts.authenticate(dev.token).canJudge, true);
+  assert.throws(() => f.accounts.grantTutorialAchievement(dev.account.id, 'auto'), { status: 400 });
+  assert.throws(() => f.accounts.grantTutorialAchievement(dev.account.id, 'test'), { status: 400 });
+  await f.accounts.bindLegacy('未认证#1234', ['legacy-test-token']);
+  assert.throws(() => f.accounts.grantTutorialAchievement(f.accounts.findByName('未认证#1234').id, 'judge'), { status: 403 });
 });
 
 test('legacy accounts may bind their first ordinary recovery invitation or upgrade to developer', async () => {

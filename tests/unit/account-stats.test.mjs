@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountStats } from '../../lib/account-stats.mjs';
+import { accountAnimals, accountStats } from '../../lib/account-stats.mjs';
 import { GOD_ROLE_ID } from '../../lib/skills.mjs';
 
 const ownName = '小鹿#5210';
@@ -200,4 +200,59 @@ test('history sorts newest first and returned values cannot mutate engine record
   stats.matches[1].details[0].finalScore = 999;
   stats.matches[1].animals[0].name = '更改返回值';
   assert.deepEqual(first, before);
+});
+
+test('statistics can omit animal aggregates while preserving the complete match history', () => {
+  const engine = engineFor(room());
+  const full = accountStats(engine, ownName);
+  const overview = accountStats(engine, ownName, { includeAnimals: false });
+  assert.deepEqual(overview, { summary: full.summary, matches: full.matches });
+  assert.equal(Object.hasOwn(overview, 'animals'), false);
+  assert.deepEqual(accountStats(engine, '', { includeAnimals: false }), {
+    summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, matches: [],
+  });
+});
+
+test('animal history groups only matching confirmed rounds and totals within each tournament', () => {
+  const older = room({ id: 'old', createdAt: '2026-09-01T12:00:00Z', rounds: [round(1, [9, 7])] });
+  const newer = room({ id: 'new', rounds: [
+    round(1, [4, 7], { picks: { p1: 23, p2: 22 } }),
+    round(2, [0, 7]),
+    round(3, [-2.5, 6]),
+  ], roundNumber: 3 });
+  const before = structuredClone(newer);
+  const { animals } = accountAnimals(engineFor(older, newer), ownName);
+  assert.deepEqual(animals.map(({ roleId, uses, wins, totalScore, averageScore }) => ({ roleId, uses, wins, totalScore, averageScore })), [
+    { roleId: 21, uses: 3, wins: 1, totalScore: 6.5, averageScore: 2.17 },
+    { roleId: 23, uses: 1, wins: 0, totalScore: 4, averageScore: 4 },
+  ]);
+  const matches = animals[0].matches;
+  assert.deepEqual(matches.map(match => match.roomId), ['new', 'old']);
+  assert.equal(matches[0].title, newer.title);
+  assert.equal(matches[0].joinCode, newer.joinCode);
+  assert.equal(matches[0].role, 'player');
+  assert.equal(matches[0].status, 'finished');
+  assert.equal(matches[0].rounds, 2);
+  assert.equal(matches[0].totalScore, -2.5);
+  assert.deepEqual(matches[0].details.map(detail => detail.round), [2, 3]);
+  assert.deepEqual(matches[0].animals, [{ roleId: 21, name: '刺猬' }]);
+  assert.deepEqual(animals[1].matches[0].details.map(detail => detail.round), [1]);
+  animals[0].matches[0].details[0].finalScore = 999;
+  assert.deepEqual(newer, before);
+});
+
+test('animal history excludes unconfirmed and other-account data and retains attributed God history', () => {
+  const match = room({ phase: 'playing', rounds: [round(1, [9, 7]), round(2, [999, 1], { confirmedAt: null })] });
+  match.rounds[0].godResult = result('god', 2, 6, { kind: 'god', judgeName: '上帝#1234', borrowedRoleId: 12 });
+  const own = accountAnimals(engineFor(match), ownName);
+  assert.equal(own.animals[0].uses, 1);
+  assert.equal(own.animals[0].totalScore, 9);
+  for (const secret of ['secret-player-token', 'private-target', otherName, '999']) assert.equal(JSON.stringify(own).includes(secret), false, secret);
+  assert.deepEqual(accountAnimals(engineFor(match), '不存在#5678'), { animals: [] });
+  const god = accountAnimals(engineFor(match), '上帝#1234');
+  assert.equal(god.animals[0].roleId, 12);
+  assert.equal(god.animals[0].totalScore, 6);
+  assert.equal(god.animals[0].matches[0].role, 'god');
+  assert.equal(god.animals[0].matches[0].details.length, 1);
+  assert.deepEqual(accountAnimals({}, ownName), { animals: [] });
 });

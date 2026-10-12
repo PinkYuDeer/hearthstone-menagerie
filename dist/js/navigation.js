@@ -29,9 +29,10 @@
     menu.innerHTML = '<a href="/profile">个人主页</a><button type="button" data-account-role>切换身份</button><a data-account-switch>切换账户</a><button type="button" data-account-logout>退出登录</button>';
     wrapper.append(menu);
     function refresh() {
-      label.textContent = account.name;
+      const activeAccount = globalThis.ZooAccount?.account || account;
+      label.textContent = activeAccount.name;
       label.title = '点击进入个人主页，悬浮展开账户菜单';
-      label.setAttribute('aria-label', `${account.name}，个人主页`);
+      label.setAttribute('aria-label', `${activeAccount.name}，个人主页`);
       if (label.tagName === 'A') label.href = '/profile';
       const destination = location.pathname + location.search + location.hash;
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;

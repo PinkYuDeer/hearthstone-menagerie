@@ -57,6 +57,28 @@ const topicFixture = (overrides = {}) => ({
   ...overrides,
 });
 
+test('authenticated discussion identity uses account text and guards judge selection without trusting hidden names or roles', async () => {
+  const account={name:'当前账户#1234',canJudge:false,achievements:[]};
+  const h=harness({account,cookies:{zoo_display_name:account.name,zoo_display_role:'judge',zoo_discussion_token:'old-judge'}});
+  await h.api.bootstrap();
+  const post=h.requests.find(request=>request.path==='/api/session'&&request.options.method==='POST');
+  assert.deepEqual(post.body,{role:'player'});
+  assert.equal(post.options.headers.Authorization,undefined);
+  for(const click of h.element('session-identity-label').listeners.get('click'))click();
+  const markup=h.element('identity-dialog').innerHTML;
+  assert.match(markup,/<strong>当前账户#1234<\/strong>/);
+  assert.doesNotMatch(markup,/name="name"|readonly/);
+  assert.match(markup,/type="hidden" name="role" value="player"/);
+  assert.doesNotMatch(markup,/本次身份|裁判|选手/);
+  const requests=h.requests.length;
+  await h.api.setIdentity({elements:{name:{value:'其他玩家#9999'},role:{value:'judge'}},dataset:{}});
+  assert.equal(h.requests.length,requests);
+  await h.api.setIdentity({elements:{role:{value:'player'}},dataset:{}});
+  const current=h.requests.filter(request=>request.path==='/api/session'&&request.options.method==='POST').at(-1);
+  assert.deepEqual(current.body,{role:'player'});
+  assert.equal(h.api.state.session.name,account.name);
+});
+
 test('mechanism cards and details display custom titles and descriptions with the shared interactions', () => {
   const h = harness();
   const topic = topicFixture({ kind: 'mechanism', title: '选角流程', animalId: null, animalName: '缩短多人选角的等待时间', canEdit: true });
@@ -155,7 +177,7 @@ test('website subtype filter is restored from the URL and sent to the topics API
   assert.match(h.element('discussion-app').innerHTML, /data-request-type-filter="new" aria-pressed="true"/);
 });
 
-function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, sessionIdentity, beforeResponse } = {}) {
+function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, sessionIdentity, beforeResponse, account } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const records = structuredClone(topics);
   const element = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
@@ -185,7 +207,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
       else if (url.pathname === '/api/session/identity') {
         payload = typeof sessionIdentity === 'function' ? await sessionIdentity(request) : sessionIdentity || { name: body.name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token, requiresBattleTag: false };
       } else if (url.pathname === '/api/session') {
-        if (options.method === 'POST') payload = typeof sessionPost === 'function' ? await sessionPost(request) : sessionPost || { name: body.name, role: body.role, token: 'new-session-token' };
+        if (options.method === 'POST') payload = typeof sessionPost === 'function' ? await sessionPost(request) : sessionPost || { name: account?.name || body.name, role: body.role, token: 'new-session-token' };
         else payload = typeof sessionGet === 'function' ? await sessionGet(request) : sessionGet || { name: cookies.zoo_display_name, role: cookies.zoo_display_role, token: cookies.zoo_discussion_token };
       } else if (url.pathname === '/api/discussions') {
         const filter = url.searchParams.get('status');
@@ -218,6 +240,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
     },
   });
   context.window = context;
+  if(account){context.ZooAccount={account};context.ZooAccountReady=Promise.resolve(account);}
   vm.runInContext(battleTagClient, context, { filename: 'battletag.js' });
   vm.runInContext(exposedClient, context, { filename: 'discussions.js' });
   return { api: context.__discussionTest, context, requests, navigations, jar, records, element };

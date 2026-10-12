@@ -458,7 +458,7 @@ for (const mode of ['auto', 'test']) test(`${mode} observers stay visible from s
     assert.deepEqual(h.requests, []);
     assert.deepEqual(h.autoRequests, []);
   }
-  assert.match(h.instance.panel.innerHTML, /本次教程结束/);
+  assert.match(h.instance.panel.innerHTML, /本次演示结束/);
   assert.match(h.instance.panel.innerHTML, /进入大厅/);
 });
 
@@ -553,13 +553,28 @@ test('test forward controls stay available from empty seats to the final settlem
   }
 });
 
+for (const mode of ['player', 'judge']) test(`persisted ${mode} graduation is shown separately from an uncertified completed tutorial`, () => {
+  const h=harness(),complete=viewRoom(null,mode,null,{phase:'finished',roundNumber:3});
+  complete.demo.graduation={id:`${mode}_tutorial`,title:`${mode==='judge'?'裁判':'选手'}教程毕业认证`,earnedAt:'2026-10-12T06:00:00.000Z'};
+  h.instance.sync(complete,h.env);
+  assert.match(h.instance.panel.innerHTML,new RegExp(`${mode==='judge'?'裁判':'选手'}教程毕业认证`));
+  assert.match(h.instance.panel.innerHTML,/毕业认证已保存/);
+  assert.match(h.instance.panel.innerHTML,/href="\/profile#achievements"/);
+  if(mode==='judge')assert.match(h.instance.panel.innerHTML,/现在可以选择裁判身份/);
+  for(const observer of ['auto','test']){
+    h.instance.sync({...complete,demo:{...complete.demo,mode:observer}},h.env);
+    assert.doesNotMatch(h.instance.panel.innerHTML,/毕业认证|查看成就/);
+  }
+});
+
 for (const mode of ['player', 'judge']) test(`finished ${mode} tutorials retain the completion panel and offer hall or review without more automation`, async () => {
   const h = harness();
   h.instance.sync(viewRoom(guide(), mode, { key: 'old:auto', kind: 'guide', manual: false, fast: true }), h.env);
   const complete = viewRoom(null, mode, null, { phase: 'finished', roundNumber: 3 });
   h.instance.sync(complete, h.env);
   assert.equal(h.instance.panel.hidden, false);
-  assert.match(h.instance.panel.innerHTML, /本次教程结束，你已经成为正式动物园选手啦！/);
+  assert.match(h.instance.panel.innerHTML, new RegExp(`${mode==='judge'?'裁判':'选手'}教程已完成`));
+  assert.doesNotMatch(h.instance.panel.innerHTML, /毕业认证已保存|查看成就/);
   assert.match(h.instance.panel.innerHTML, /data-demo-exit[^>]*>进入大厅/);
   assert.match(h.instance.panel.innerHTML, /data-demo-restart[^>]*>重新回顾/);
   assert.doesNotMatch(h.instance.panel.innerHTML, /data-demo-next|暂停演示|继续模拟/);

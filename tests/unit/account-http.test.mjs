@@ -42,3 +42,21 @@ test('password work has per-IP and global concurrency ceilings and releases fail
   pending.pop()(Object.assign(new Error('invalid'), { status: 401 }));
   await checked;
 });
+
+test('live room streams revalidate account ownership and referee tutorial certification after opening', async () => {
+  let account = { name: '裁判#1234', canJudge: true };
+  let actor = { name: account.name, role: 'judge' };
+  const http = createAccountHttp({ accounts: { authenticate: () => account }, engine: { session: () => actor }, json() {} });
+  const req = { method: 'GET', headers: { authorization: 'Bearer room-token' }, accountToken: 'cookie-token', account };
+  const url = new URL('http://localhost/api/rooms/a/events');
+  assert.equal(await http.handle(req, response, url), false);
+  assert.equal(http.live(req), true);
+  account = { ...account, canJudge: false };
+  assert.equal(http.live(req), false, 'a revoked certificate stops an already-open referee stream');
+  actor = { ...actor, role: 'player' };
+  assert.equal(http.live(req), true, 'player access does not require the referee certificate');
+  actor = { ...actor, name: '他人#4321' };
+  assert.equal(http.live(req), false);
+  account = null;
+  assert.equal(http.live(req), false, 'logout also stops the room stream');
+});

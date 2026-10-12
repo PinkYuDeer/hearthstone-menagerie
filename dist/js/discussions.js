@@ -18,6 +18,13 @@
     error: '请输入完整战网 ID（名字#数字），总长不超过 24 个字符。',
   };
   const hasValidIdentity = () => !!state.session && !state.session.requiresBattleTag && battleTag.isValid(state.session.name);
+  const currentAccount = () => globalThis.ZooAccount?.account || null;
+  const judgeAllowed = () => !currentAccount() || currentAccount().canJudge === true;
+  function accountIdentity(remembered){
+    const account=currentAccount();
+    if(!account)return remembered;
+    return remembered?.name===account.name&&(remembered.role!=='judge'||judgeAllowed())?remembered:{name:account.name,role:'player'};
+  }
   const state = {
     session: null,
     topics: [],
@@ -81,13 +88,14 @@
   const syncUrl = () => history.replaceState(null, '', `${location.pathname}${queryString() ? `?${queryString()}` : ''}`);
 
   async function request(path, options = {}) {
-    const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.session?.token ? { Authorization: `Bearer ${state.session.token}` } : {}) };
+    const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.session?.token && !(currentAccount()&&path==='/api/session'&&options.method==='POST') ? { Authorization: `Bearer ${state.session.token}` } : {}) };
     const response = await fetch(path, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
     let data = {};
     try { data = await response.json(); } catch { /* preserve useful HTTP error */ }
     if (!response.ok) {
       const error = new Error(data.error || '操作没有完成，请稍后再试');
       error.status = response.status; error.code = data.code;
+      if(data.code==='JUDGE_TUTORIAL_REQUIRED'){if(currentAccount())currentAccount().canJudge=false;state.session=null;openIdentity();}
       if(data.code==='ACCOUNT_REQUIRED')location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));
       if (response.status === 428 && data.code === 'BATTLETAG_REQUIRED') {
         if (state.session) state.session.requiresBattleTag = true;
@@ -134,7 +142,7 @@
     if (!session) {
       state.session = null;
       if (!battleTag.isValid(remembered.name)) { openIdentity(); return false; }
-      const data = await request('/api/session', { method: 'POST', body: { name: remembered.name, role: remembered.role } });
+      const data = await request('/api/session', { method: 'POST', body: currentAccount()?{role:remembered.role}:{name:remembered.name,role:remembered.role} });
       session = data.session || data;
     }
     rememberSession(session);
@@ -143,7 +151,7 @@
   }
   async function ensureVoteIdentity() {
     let remembered = readIdentity();
-    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
+    remembered=accountIdentity(remembered);
     if (!remembered) { state.session = null; identityLabel(); openIdentity(); return false; }
     if (!state.session || String(state.session.name || '').trim().normalize('NFC') !== remembered.name || state.session.role !== remembered.role || remembered.token && state.session.token !== remembered.token) {
       await restoreIdentity(remembered);
@@ -282,14 +290,15 @@
   }
 
   function openIdentity() {
-    let remembered = readIdentity();
-    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
-    const completing = !!state.session?.token && !hasValidIdentity();
-    identityDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="identity-dialog-title">${completing ? '补全战网 ID' : '进入动物议题'}</h2><p>${completing ? '请补全原身份的战网 ID，已发布的内容和投票会保留。' : '沿用赛事入口的战网 ID。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form data-complete-identity="${completing}"><label class="field-label" for="identity-name">战网 ID</label><input id="identity-name" name="name" maxlength="24" pattern="${attr(battleTag.pattern)}" title="${attr(battleTag.error)}" required value="${attr(state.session?.name || remembered?.name || '')}" placeholder="例如：小鹿#5210" autocomplete="username"><input type="hidden" name="role" value="${attr(state.session?.role || remembered?.role || 'player')}"><p class="field-help">填写完整的名字#数字；只能编辑和删除自己发布的内容。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${completing ? '保存战网 ID' : '进入动物议题'}</button></div></form>`;
-    if(globalThis.ZooAccount?.account){const field=identityDialog.querySelector('#identity-name');if(field){field.value=globalThis.ZooAccount.account.name;field.readOnly=true;}}
-    if (!identityDialog.open) identityDialog.showModal();
-    identityDialog.querySelector('#identity-name')?.focus();
+    const account=currentAccount(),remembered=accountIdentity(readIdentity());
+    const completing=!account&&!!state.session?.token&&!hasValidIdentity();
+    const role=(state.session?.role||remembered?.role)==='judge'&&judgeAllowed()?'judge':'player';
+    const accountFields=account?`<p class="field-label">当前账户</p><p class="identity-chip"><strong>${esc(account.name)}</strong></p><input type="hidden" name="role" value="${role}"><p class="field-help">使用当前账户发布议题和留言。<a href="/auth?switch=1&returnTo=${encodeURIComponent(location.pathname+location.search+location.hash)}">切换账户</a></p>`:`<label class="field-label" for="identity-name">战网 ID</label><input id="identity-name" name="name" maxlength="24" pattern="${attr(battleTag.pattern)}" title="${attr(battleTag.error)}" required value="${attr(state.session?.name||remembered?.name||'')}" placeholder="例如：小鹿#5210" autocomplete="username"><input type="hidden" name="role" value="${attr(role)}"><p class="field-help">填写完整的名字#数字；只能编辑和删除自己发布的内容。</p>`;
+    identityDialog.innerHTML=`<div class="dialog-heading"><div><h2 id="identity-dialog-title">${completing?'补全战网 ID':account?'使用当前账户':'进入动物议题'}</h2><p>${completing?'请补全原身份的战网 ID，已发布的内容和投票会保留。':account?'账户与议题归属保持不变。':'沿用赛事入口的战网 ID。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-identity-form data-complete-identity="${completing}">${accountFields}<p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${completing?'保存战网 ID':account?'使用当前账户':'进入动物议题'}</button></div></form>`;
+    if(!identityDialog.open)identityDialog.showModal();
+    identityDialog.querySelector(account?'button[type="submit"]': '#identity-name')?.focus();
   }
+
   function openTopic(topic = null) {
     if (topic && topicIsFrozen(topic)) { flash('已采纳或已应用的议题不能编辑。', true); return; }
     if (!requireIdentity()) return;
@@ -369,8 +378,9 @@
   }
   async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
   async function setIdentity(form) {
-    const name = String(form.elements.name.value || '').trim();
-    const role = form.elements.role.value;
+    const account=currentAccount(),name=account?.name||String(form.elements.name.value||'').trim();
+    const role=form.elements.role.value;
+    if(role==='judge'&&!judgeAllowed()){openIdentity();flash('完成裁判教程后即可使用裁判身份。',true);return;}
     if (!battleTag.isValid(name)) {
       const target = form.querySelector('[data-form-error]');
       if (target) { target.hidden = false; target.textContent = battleTag.error; }
@@ -378,8 +388,8 @@
       form.elements.name.focus?.(); return;
     }
     try {
-      const completing = form.dataset?.completeIdentity === 'true';
-      const data = await request(completing ? '/api/session/identity' : '/api/session', { method: 'POST', body: completing ? { name } : { name, role } });
+      const completing = !account&&form.dataset?.completeIdentity === 'true';
+      const data = await request(completing ? '/api/session/identity' : '/api/session', { method: 'POST', body: completing ? { name } : account?{role}:{name,role} });
       rememberSession({ ...(completing ? state.session : {}), ...(data.session || data), requiresBattleTag: false });
       identityLabel(); identityDialog.close(); flash(`${completing ? '已补全战网 ID：' : '已切换为 '}${state.session.name}`); await loadTopics();
     } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
@@ -558,7 +568,7 @@
   app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); void loadTopics(); }, 320); });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
 
-  globalThis.ZooChooseIdentity=openIdentity;
+  globalThis.ZooChooseIdentity=()=>{if(currentAccount())location.assign('/arena?identity=choose');else openIdentity();};
   async function bootstrap() {
     const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
     const params = new URLSearchParams(location.search);
@@ -570,7 +580,7 @@
     state.query = params.get('q') || '';
     state.selectedId = params.get('topic') || null;
     let remembered = readIdentity();
-    if(globalThis.ZooAccount?.account&&remembered?.name!==globalThis.ZooAccount.account.name)remembered={name:globalThis.ZooAccount.account.name,role:'player'};
+    remembered=accountIdentity(remembered);
     if (remembered) {
       try { await restoreIdentity(remembered); }
       catch { state.session = null; }

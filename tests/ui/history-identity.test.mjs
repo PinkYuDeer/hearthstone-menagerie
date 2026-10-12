@@ -40,7 +40,7 @@ function cookieJar(cookies = {}) {
   };
 }
 
-function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessionIdentityResponse, roomResponse } = {}) {
+function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessionIdentityResponse, roomResponse, account } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const element = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
   const document = {
@@ -65,8 +65,8 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
       let payload, status = 200;
       if (path === '/api/session/identity') { payload = sessionIdentityResponse ? await sessionIdentityResponse(body, options) : { name: body.name.trim(), role: jar.values.get('zoo_display_role'), token: jar.values.get('zoo_discussion_token'), requiresBattleTag: false };
       } else if (path === '/api/session') {
-        const response = sessionResponse ? await sessionResponse(body, options) : { name: body?.name?.trim() || jar.values.get('zoo_display_name'), role: body?.role || jar.values.get('zoo_display_role'), token: 'ephemeral-session-token' };
-        if (response.error) { payload = { error: response.error }; status = response.status || 400; } else payload = response;
+        const response = sessionResponse ? await sessionResponse(body, options) : { name: account?.name || body?.name?.trim() || jar.values.get('zoo_display_name'), role: body?.role || jar.values.get('zoo_display_role'), token: 'ephemeral-session-token' };
+        if (response.error) { payload = { error: response.error, code:response.code }; status = response.status || 400; } else payload = response;
       } else if (path === '/api/rooms') payload = { rooms };
       else if (path === '/api/info') payload = {};
       else if (path.startsWith('/api/rooms/') && roomResponse) payload = { room: roomResponse };
@@ -80,6 +80,7 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
     },
   });
   context.window = context;
+  if(account){context.ZooAccount={account};context.ZooAccountReady=Promise.resolve(account);}
   context.addEventListener = (name, listener) => {
     const key = `window:${name}`, list = listeners.get(key) || [];
     list.push(listener); listeners.set(key, list);
@@ -90,6 +91,63 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
 }
 
 const remembered = (role = 'player') => ({ zoo_display_name: '云中选手#1234', zoo_display_role: role });
+
+test('authenticated role selection displays the account as text, locks unqualified referees and keeps the room destination', async () => {
+  const account={name:'当前账户#1234',canJudge:false,achievements:[]};
+  const h=harness({cookies:{zoo_display_name:account.name,zoo_display_role:'judge'},search:'?r=ABC123',account});
+  await h.ready;
+  const markup=h.element('app').innerHTML;
+  assert.match(markup,/<strong>当前账户#1234<\/strong>/);
+  assert.doesNotMatch(markup,/name="name"|readonly/);
+  assert.match(markup,/name="role" value="player" required checked/);
+  assert.match(markup,/name="role" value="judge" required disabled/);
+  assert.match(markup,/href="\/arena\?demo=judge"/);
+  assert.match(markup,/auth\?switch=1/);
+  assert.equal(h.requests.some(request=>request.path==='/api/session'),false);
+  assert.equal(h.read('selectedRoomId'),'ABC123');
+  const form=new h.context.HTMLFormElement();form.id='identity-form';form.values={name:'伪造账户#9999',role:'judge'};
+  for(const submit of h.listeners.get('submit'))await submit({target:form,preventDefault(){}});
+  assert.equal(h.requests.some(request=>request.path==='/api/session'),false,'a forged judge selection is blocked before posting');
+});
+
+test('authenticated identity changes submit only the chosen role and return to the original room', async () => {
+  const account={name:'当前账户#1234',canJudge:true};
+  const target={id:'target-room',joinCode:'ABC123',phase:'finished',players:[],judges:[]};
+  const h=harness({account,search:'?r=ABC123&identity=choose',roomResponse:target});
+  await h.ready;
+  h.read('acceptRoom=next=>{room=next};connectRoomEvents=id=>{window.openedRoom=id}');
+  const form=new h.context.HTMLFormElement();form.id='identity-form';form.values={name:'伪造账户#9999',role:'player'};
+  for(const submit of h.listeners.get('submit'))await submit({target:form,preventDefault(){}});
+  const post=h.requests.find(request=>request.path==='/api/session'&&request.options.method==='POST');
+  assert.deepEqual(post.body,{role:'player'});
+  assert.equal(post.options.headers.Authorization,undefined);
+  assert.equal(h.read('session.name'),account.name);
+  assert.equal(h.context.openedRoom,target.id);
+  assert.equal(h.navigations.at(-1),'/arena?r=ABC123');
+});
+
+test('a stale referee rejection returns to role selection once and preserves the room', async () => {
+  const account={name:'当前账户#1234',canJudge:true};
+  const h=harness({account,cookies:{zoo_display_name:account.name,zoo_display_role:'judge',zoo_discussion_token:'old-referee'},search:'?r=ABC123',sessionResponse:()=>({error:'请先完成裁判教程',code:'JUDGE_TUTORIAL_REQUIRED',status:403})});
+  await h.ready;
+  assert.equal(h.read('session'),null);
+  assert.equal(h.read('selectedRoomId'),'ABC123');
+  assert.match(h.element('app').innerHTML,/完成裁判教程后解锁/);
+  assert.equal(h.requests.filter(request=>request.path==='/api/session').length,1);
+  assert.equal(h.navigations.at(-1),'/arena?r=ABC123&identity=choose');
+});
+
+test('persisted tutorial graduation refreshes account permissions once without changing the game identity', async () => {
+  const account={name:'当前账户#1234',canJudge:false,achievements:[]};
+  const h=harness({account,search:'?identity=choose'});await h.ready;
+  h.context.fetch=async path=>{assert.equal(path,'/api/auth/me');h.context.accountRefreshes=(h.context.accountRefreshes||0)+1;return {ok:true,json:async()=>({account:{...account,canJudge:true,achievements:[{id:'judge_tutorial'}]}})};};
+  h.read("session={name:'演示裁判',role:'judge',token:'demo'}");
+  await h.read("refreshTutorialAccount({demo:{graduation:{id:'judge_tutorial'}}})");
+  await h.read("refreshTutorialAccount({demo:{graduation:{id:'judge_tutorial'}}})");
+  assert.equal(h.context.accountRefreshes,1);
+  assert.equal(h.context.ZooAccount.account.canJudge,true);
+  assert.equal(h.read('session.name'),'演示裁判');
+});
 const catalog = [
   { id: 'current-lobby', title: '新建赛事', phase: 'lobby', roundNumber: 1, plannedRounds: 3, occupied: 2 },
   { id: 'current-match', title: '比赛进行中', phase: 'playing', roundNumber: 2, plannedRounds: 3, occupied: 8 },
