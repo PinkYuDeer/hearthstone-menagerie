@@ -35,6 +35,7 @@
   const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '普通玩家';
   const inviteCollator = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' });
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
+  const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; }
   async function api(path, options = {}) {
@@ -232,25 +233,62 @@
     const statuses = {settlement:'已结算',finished:'已结束',completed:'已结束',ended:'已结束',playing:'进行中',postgame:'局后技能',preparation:'赛前准备',draft:'选角中',seating:'入座中',disbanded:'已解散'};
     const role = match.role === 'judge' ? '裁判' : match.role === 'god' ? '上帝' : '选手';
     const details = Array.isArray(match.details) ? match.details : [];
+    const god = match.role === 'god', judge = match.role === 'judge';
+    const sum = key => details.reduce((total, detail) => total + (Number.isFinite(Number(detail[key])) ? Number(detail[key]) : 0), 0);
+    const scores = details.map(detail => detail.finalScore).filter(value => typeof value === 'number' && Number.isFinite(value));
+    const dimensions = [
+      [god ? '共生名次' : '名次积分', score(sum('baseScore'))],
+      [god ? '共生技能' : '技能积分', signedScore(sum('skillScore'))],
+      ['裁判修正', signedScore(sum('adjustment'))],
+      ['平均 / 局', scores.length ? score(sum('finalScore') / scores.length) : '—'],
+      ['单局最高', scores.length ? score(Math.max(...scores)) : '—'],
+    ];
+    const metrics = !judge && details.length ? `<dl class="account-match-metrics">${dimensions.map(([label,value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>` : '';
+    const roleBadge = `<span class="account-match-role${god ? ' is-god' : ''}">${god ? '<span aria-hidden="true">✦</span> 上帝 · 共生' : role}</span>`;
     const animals = (Array.isArray(match.animals) ? match.animals : []).map(item => typeof item === 'string' ? item : item.name || item.animal || item.roleId).filter(Boolean).join('、');
     const url = match.joinCode ? '/arena?r=' + encodeURIComponent(match.joinCode) : '/arena?view=history';
-    return `<details class="account-match"><summary><div class="account-match-title"><strong>${escape(match.title || '动物园大乱斗')}</strong><small>${escape(statuses[match.status] || match.status || '赛事记录')} · ${role} · ${escape(score(match.rounds))} 局${!animalOnly && match.place ? ' · 总排名第 ' + escape(match.place) + ' 名' : ''}</small></div><div class="account-match-score"><strong>${escape(score(match.totalScore))}</strong><span>${animalOnly ? '该动物积分' : '累计积分'}</span></div></summary><div class="account-match-content"><div class="account-match-actions">${match.status !== 'disbanded' ? `<a class="account-button" href="${escape(url)}">查看对局</a>` : ''}${animals ? `<span class="account-muted">使用动物：${escape(animals)}</span>` : ''}</div><div class="account-rounds">${details.length ? details.map(detail => `<details class="account-round"><summary><strong>第 ${escape(detail.round)} 局</strong><span>${escape(detail.animal || detail.roleId || '—')}</span><span>${detail.rank ? '第 ' + escape(detail.rank) + ' 名' : '名次未登记'}</span><strong class="account-round-score">${escape(score(detail.finalScore))} 分</strong></summary><div class="account-round-content"><dl class="account-score-breakdown"><div><dt>名次积分</dt><dd>${escape(score(detail.baseScore))}</dd></div><div><dt>技能积分</dt><dd>${escape(signedScore(detail.skillScore))}</dd></div><div><dt>裁判修正</dt><dd>${escape(signedScore(detail.adjustment))}</dd></div></dl>${skillMarkup(detail)}</div></details>`).join('') : '<p class="account-empty">这场比赛暂时没有已结算的单局记录。</p>'}</div></div></details>`;
+    return `<details class="account-match${god ? ' account-match-god' : ''}${metrics ? '' : ' account-match-no-scores'}"><summary><div class="account-match-title"><div class="account-match-name">${roleBadge}<strong>${escape(match.title || '动物园大乱斗')}</strong></div><small>${escape(statuses[match.status] || match.status || '赛事记录')} · ${escape(score(match.rounds))} 局${!animalOnly && match.place ? ' · 总排名第 ' + escape(match.place) + ' 名' : ''}</small></div>${metrics}<div class="account-match-score"><strong>${judge ? '—' : escape(score(match.totalScore))}</strong><span>${judge ? '赛事执裁' : animalOnly ? '该动物积分' : god ? '共生积分' : '累计积分'}</span></div></summary><div class="account-match-content"><div class="account-match-actions">${match.status !== 'disbanded' ? `<a class="account-button" href="${escape(url)}">查看对局</a>` : ''}${animals ? `<span class="account-muted">${god ? '借用动物' : '使用动物'}：${escape(animals)}</span>` : ''}</div><div class="account-rounds">${details.length ? details.map(detail => `<details class="account-round"><summary><strong>第 ${escape(detail.round)} 局</strong><span>${escape(detail.animal || detail.roleId || '—')}</span><span>${detail.rank ? (god ? '共生者第 ' : '第 ') + escape(detail.rank) + ' 名' : '名次未登记'}</span><strong class="account-round-score">${escape(score(detail.finalScore))} 分</strong></summary><div class="account-round-content"><dl class="account-score-breakdown"><div><dt>${god ? '共生名次积分' : '名次积分'}</dt><dd>${escape(score(detail.baseScore))}</dd></div><div><dt>${god ? '共生技能积分' : '技能积分'}</dt><dd>${escape(signedScore(detail.skillScore))}</dd></div><div><dt>裁判修正</dt><dd>${escape(signedScore(detail.adjustment))}</dd></div></dl>${skillMarkup(detail)}</div></details>`).join('') : '<p class="account-empty">这场比赛暂时没有已结算的单局记录。</p>'}</div></div></details>`;
   }
-  async function loadStats() {
+  function renderMatchHistory() {
+    const {page,pageSize,total,pageCount} = matchHistory;
+    const matches = matchHistory.allMatches ? matchHistory.allMatches.slice((page - 1) * pageSize, page * pageSize) : matchHistory.matches;
+    $('account-matches').innerHTML = matches.length ? matches.map(match => matchMarkup(match)).join('') : '<p class="account-empty">还没有赛事记录。到对战大厅，开始你的第一场比赛。</p>';
+    $('account-match-pagination').hidden = publicProfile || pageCount <= 1;
+    $('account-match-page-status').textContent = total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} / ${total} 场` : '';
+    $('account-match-page-number').textContent = `第 ${page} / ${pageCount} 页`;
+    $('account-match-prev').disabled = statsLoading || page <= 1;
+    $('account-match-next').disabled = statsLoading || page >= pageCount;
+  }
+  async function changeMatchPage(page) {
+    if (publicProfile || statsLoading || !Number.isSafeInteger(page) || page < 1 || page > matchHistory.pageCount || page === matchHistory.page) return;
+    if (matchHistory.allMatches) { matchHistory.page = page; renderMatchHistory(); }
+    else if (!await loadStats(page)) return;
+    $('account-match-heading').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
+    $('account-match-page-number').focus({ preventScroll:true });
+  }
+  async function loadStats(page = matchHistory.page) {
     if (!account || statsLoading) return; statsLoading = true; $('account-stats-refresh').disabled = true;
+    $('account-match-prev').disabled = $('account-match-next').disabled = true;
     $('account-panel-stats').setAttribute('aria-busy','true');
     try {
-      const data = await api(profileApi('stats')), summary = data.summary || {};
+      const path = profileApi('stats') + (!publicProfile && page > 1 ? '?page=' + page : '');
+      const data = await api(path), summary = data.summary || {};
       const values = [['tournaments','参加比赛'],['rounds','完成局数'],['wins','单局夺冠'],['totalScore','累计积分'],['averageScore','平均单局积分']];
       $('account-stats-summary').innerHTML = values.map(([key,label]) => `<div class="account-stat"><strong>${escape(score(summary[key] ?? 0))}</strong><span>${label}</span></div>`).join('');
       if (!publicProfile) {
         const matches = Array.isArray(data.matches) ? data.matches : [];
-        $('account-matches').innerHTML = matches.length ? matches.map(match => matchMarkup(match)).join('') : '<p class="account-empty">还没有赛事记录。到对战大厅，开始你的第一场比赛。</p>';
+        if (data.pagination) Object.assign(matchHistory, data.pagination, {matches,allMatches:null});
+        else {
+          const pageCount = Math.max(1, Math.ceil(matches.length / 10));
+          Object.assign(matchHistory, {matches,allMatches:matches,total:matches.length,pageCount,page:Math.min(page,pageCount)});
+        }
       }
       statsLoaded = true;
       animalsLoaded = false;
-    } catch (error) { notify(error.message); $('account-matches').innerHTML = '<p class="account-empty">暂时无法读取赛事记录，请点击刷新统计重试。</p>'; }
-    finally { statsLoading = false; $('account-stats-refresh').disabled = false; $('account-panel-stats').setAttribute('aria-busy','false'); }
+      notify('');
+      return true;
+    } catch (error) { notify(error.message); if (!statsLoaded) $('account-matches').innerHTML = '<p class="account-empty">暂时无法读取赛事记录，请点击刷新统计重试。</p>'; return false; }
+    finally { statsLoading = false; $('account-stats-refresh').disabled = false; if (!publicProfile && statsLoaded) renderMatchHistory(); $('account-panel-stats').setAttribute('aria-busy','false'); }
   }
   function renderAnimals() {
     const key = $('account-animal-sort').value;
@@ -335,6 +373,8 @@
     $('account-invite-search').value = ''; $('account-invite-status-filter').value = 'all'; $('account-invite-tier-filter').value = 'all'; $('account-invite-page-size').value = '25'; renderInvites();
   });
   $('account-stats-refresh').addEventListener('click', () => loadStats());
+  $('account-match-prev').addEventListener('click', () => changeMatchPage(matchHistory.page - 1));
+  $('account-match-next').addEventListener('click', () => changeMatchPage(matchHistory.page + 1));
   const quotaDialog = $('account-quota-dialog');
   $('account-quota-help').addEventListener('click', () => { if (!quotaDialog.open) quotaDialog.showModal(); });
   $('account-quota-close').addEventListener('click', () => quotaDialog.close());
@@ -356,7 +396,7 @@
     $('account-eyebrow').textContent = 'PLAYER PROFILE';
     $('account-stats-eyebrow').textContent = '01 / GAMES';
     $('account-stats-title').textContent = '比赛总结';
-    ['account-animal-entry','account-match-heading','account-matches'].forEach(id => { $(id).hidden = true; });
+    ['account-animal-entry','account-match-heading','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
     $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
     $('account-achievements-title').textContent = '成就与认证';
     $('account-achievements-caption').textContent = '记录教程认证、赛场成就与身份贡献。';
