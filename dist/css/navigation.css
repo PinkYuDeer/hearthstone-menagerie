@@ -52,6 +52,14 @@
 .notification-tools button { padding: 0; margin: 0; border: 0; border-radius: 0; background: none; color: var(--notification-muted); font-size: 11px; white-space: nowrap; }
 .notification-tools button:hover:not(:disabled) { color: var(--notification-gold); }
 .notification-tools [data-notification-compose] { margin-left: auto; color: var(--notification-gold); }
+.notification-filters { display: flex; gap: 6px; padding: 0 22px 15px; }
+.notification-filters button { padding: 5px 13px; border: 1px solid transparent; border-radius: 20px; background: transparent; color: var(--notification-muted); font-size: 12px; }
+.notification-filters button[aria-pressed="true"] { border-color: var(--notification-line); background: var(--notification-soft); color: var(--notification-gold); }
+.notification-pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 14px 16px 18px; color: var(--notification-muted); font-size: 11px; }
+.notification-pagination button { padding: 6px 12px; border: 1px solid var(--notification-line); border-radius: 20px; background: transparent; color: var(--notification-ink); }
+.notification-pagination button:hover:not(:disabled) { border-color: var(--notification-gold); color: var(--notification-gold); }
+.notification-heading, .notification-filters, .notification-tools, .notification-pagination { flex: none; }
+.notification-pagination { border-top: 1px solid var(--notification-line); }
 .notification-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--notification-line) transparent; }
 .notification-item { display: flex; align-items: flex-start; position: relative; border-bottom: 1px solid var(--notification-line); background: transparent; }
 .notification-item.is-unread { background: linear-gradient(100deg,#dec38c0a,transparent 90%); }

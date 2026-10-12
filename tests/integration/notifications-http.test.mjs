@@ -97,6 +97,42 @@ test('system messages are restricted to developers and managers and delivered on
   assert.equal(own.items.filter(item => item.title === '全站').length, 1);
 });
 
+test('notification status filters paginate five unread items without mixing read items or other accounts', async t => {
+  const h = await fixture(t), owner = await h.user('分页选手#6001'), other = await h.user('旁观选手#6002');
+  const notify = name => h.server.notificationStore.create({
+    recipientName: name, kind: 'system', title: '分页通知', body: '验证未读通知筛选。',
+  });
+  const ids = Array.from({ length: 11 }, () => notify(owner.name).id);
+  const readIds = ids.filter((_, index) => index % 3 === 0);
+  await h.request('/api/account/notifications/read', { user: owner, body: { ids: readIds } });
+  const otherNotice = notify(other.name);
+  const unreadIds = ids.filter(id => !readIds.includes(id)).reverse();
+  const first = await h.request('/api/account/notifications?status=unread&limit=5', { user: owner });
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.data.items.map(row => row.id), unreadIds.slice(0, 5));
+  assert.ok(first.data.items.every(row => row.readAt === null));
+  assert.equal(first.data.unreadCount, 7);
+  assert.equal(first.data.hasMore, true);
+  const second = await h.request(`/api/account/notifications?status=unread&limit=5&before=${first.data.nextCursor}`, { user: owner });
+  assert.deepEqual(second.data.items.map(row => row.id), unreadIds.slice(5));
+  assert.equal(second.data.hasMore, false);
+  assert.equal(second.data.nextCursor, null);
+  const history = await h.request('/api/account/notifications?status=all', { user: owner });
+  assert.deepEqual(history.data, (await h.request('/api/account/notifications', { user: owner })).data);
+  assert.equal(history.data.items.length, 11);
+  assert.equal(history.data.items.filter(row => row.readAt).length, readIds.length);
+  const isolated = await h.request(`/api/account/notifications?status=unread&limit=5&accountId=${owner.id}`, { user: other });
+  assert.deepEqual(isolated.data.items.map(row => row.id), [otherNotice.id]);
+  for (const status of ['', 'read', 'UNREAD', "unread' OR 1=1"]) {
+    assert.equal((await h.request('/api/account/notifications?status=' + encodeURIComponent(status), { user: owner })).status, 400);
+  }
+  await h.request('/api/account/notifications/read', { user: owner, body: { all: true } });
+  assert.deepEqual((await h.request('/api/account/notifications?status=unread&limit=5', { user: owner })).data, {
+    items: [], unreadCount: 0, hasMore: false, nextCursor: null,
+  });
+  assert.equal((await h.request('/api/account/notifications?status=all', { user: owner })).data.items.length, 11);
+});
+
 test('management removal requires a reason, prevents forged rights and notifies authors including replies to removed comments', async t => {
   const h = await fixture(t), manager = await h.user('管理员#3001', 'management'), author = await h.user('作者#3002'), commenter = await h.user('评论者#3003'), replier = await h.user('回复者#3004');
   const created = await h.request('/api/discussions', { user: author, body: { kind: 'new', title: '不当议题', animalName: '测试', body: '测试内容' } });

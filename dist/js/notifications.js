@@ -19,12 +19,14 @@
     const panel = document.createElement('section');
     panel.id = 'notification-panel'; panel.className = 'notification-panel'; panel.hidden = true;
     panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','通知'); panel.setAttribute('aria-modal','false');
-    panel.innerHTML = `<header class="notification-heading"><div><span class="notification-eyebrow">动物园 · 消息</span><h2>通知 <span data-notification-total></span></h2></div><button class="notification-icon-button" type="button" data-notification-close title="关闭通知" aria-label="关闭通知">${closeIcon}</button></header><div class="notification-tools"><button type="button" data-notification-all>全部已读</button><button type="button" data-notification-refresh>刷新</button><button type="button" data-notification-compose hidden>发布通知</button></div><p class="notification-message" data-notification-message role="status" hidden></p><div class="notification-scroll"><div data-notification-list aria-busy="false"></div><button class="notification-more" type="button" data-notification-more hidden>加载更多</button><form class="notification-compose" data-notification-form hidden><h3>发布系统通知</h3><label>发送范围<select name="target"><option value="person">指定账户</option><option value="all">所有已加入账户</option></select></label><div class="notification-recipient-field" data-recipient-field><label for="notification-recipient-input">收件人</label><div class="notification-recipient-editor"><span class="notification-recipient-chips" data-recipient-chips></span><input id="notification-recipient-input" name="recipientName" placeholder="输入名字或战网 ID 搜索" maxlength="24" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="notification-recipient-results"></div><div id="notification-recipient-results" class="notification-recipient-results" data-recipient-results role="listbox" aria-label="匹配账户" hidden></div></div><label>标题<input name="title" maxlength="80" required placeholder="简要说明通知内容"></label><label>内容<textarea name="body" maxlength="2000" rows="4" required></textarea></label><div class="notification-compose-actions"><button type="button" data-notification-cancel>取消</button><button class="notification-primary" type="submit">发送通知</button></div></form></div>`;
+    panel.innerHTML = `<header class="notification-heading"><div><span class="notification-eyebrow">动物园 · 消息</span><h2>通知 <span data-notification-total></span></h2></div><button class="notification-icon-button" type="button" data-notification-close title="关闭通知" aria-label="关闭通知">${closeIcon}</button></header><div class="notification-filters" role="group" aria-label="通知范围"><button type="button" data-notification-filter="unread" aria-pressed="true">未读通知</button><button type="button" data-notification-filter="all" aria-pressed="false">全部通知</button></div><div class="notification-tools"><button type="button" data-notification-all>全部已读</button><button type="button" data-notification-refresh>刷新</button><button type="button" data-notification-compose hidden>发布通知</button></div><p class="notification-message" data-notification-message role="status" hidden></p><div class="notification-scroll"><div data-notification-list aria-busy="false"></div><form class="notification-compose" data-notification-form hidden><h3>发布系统通知</h3><label>发送范围<select name="target"><option value="person">指定账户</option><option value="all">所有已加入账户</option></select></label><div class="notification-recipient-field" data-recipient-field><label for="notification-recipient-input">收件人</label><div class="notification-recipient-editor"><span class="notification-recipient-chips" data-recipient-chips></span><input id="notification-recipient-input" name="recipientName" placeholder="输入名字或战网 ID 搜索" maxlength="24" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="notification-recipient-results"></div><div id="notification-recipient-results" class="notification-recipient-results" data-recipient-results role="listbox" aria-label="匹配账户" hidden></div></div><label>标题<input name="title" maxlength="80" required placeholder="简要说明通知内容"></label><label>内容<textarea name="body" maxlength="2000" rows="4" required></textarea></label><div class="notification-compose-actions"><button type="button" data-notification-cancel>取消</button><button class="notification-primary" type="submit">发送通知</button></div></form></div><nav class="notification-pagination" data-notification-pagination aria-label="通知翻页" hidden><button type="button" data-notification-prev disabled>上一页</button><span data-notification-page>第 1 页</span><button type="button" data-notification-more disabled>下一页</button></nav>`;
     document.body.append(panel);
     const $ = selector => panel.querySelector(selector);
     const bell = host.querySelector('button'), badge = host.querySelector('.notification-badge');
     const list = $('[data-notification-list]'), more = $('[data-notification-more]'), form = $('[data-notification-form]');
+    const pagination = $('[data-notification-pagination]'), previous = $('[data-notification-prev]');
     let unread = 0, items = [], cursor = null, hasMore = false, loading = false, summaryLoading = false, stopped = false, canPublish = false, readGeneration = 0, allReadGeneration = 0;
+    let status = 'unread', pageCursors = [null], page = 0, listGeneration = 0;
     const readIds = new Set();
     const recipientInput = form.elements.recipientName, recipientChips = $('[data-recipient-chips]'), recipientResults = $('[data-recipient-results]');
     let recipients = [], suggestions = [], activeRecipient = -1, searchGeneration = 0, searchTimer = null, publishing = false;
@@ -98,11 +100,16 @@
       $('[data-notification-all]').disabled = !unread;
     }
     function render() {
-      list.innerHTML = items.length ? items.map(item => {
+      const visibleItems = status === 'unread' ? items.filter(item => !item.readAt) : items;
+      list.innerHTML = visibleItems.length ? visibleItems.map(item => {
         const url = safeUrl(item.url), kind = ['system','discussion_adopted','discussion_adoption_withdrawn'].includes(item.kind) ? '系统通知' : item.kind === 'moderation' ? '内容处理' : '议事厅';
         return `<article class="notification-item${item.readAt ? '' : ' is-unread'}" data-notification-id="${Number(item.id)}"><div class="notification-item-content">${url ? `<a class="notification-link" href="${escape(url)}" data-notification-open="${Number(item.id)}">` : '<div class="notification-text">'}<span class="notification-kind">${kind}</span><strong>${escape(item.title)}</strong><p>${escape(item.body)}</p><time datetime="${escape(item.createdAt)}">${escape(date(item.createdAt))}</time>${url ? '</a>' : '</div>'}</div>${!item.readAt ? `<button class="notification-read" type="button" data-notification-read="${Number(item.id)}" title="标为已读" aria-label="将 ${escape(item.title)} 标为已读"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>` : ''}</article>`;
-      }).join('') : '<p class="notification-empty">暂时没有通知<br><span>议事厅回复与系统消息会出现在这里。</span></p>';
-      more.hidden = !hasMore || !form.hidden; more.disabled = loading;
+      }).join('') : `<p class="notification-empty">${status === 'unread' ? '暂无未读通知' : '暂时没有通知'}<br><span>${status === 'unread' ? '可切换到全部通知查看历史消息。' : '议事厅回复与系统消息会出现在这里。'}</span></p>`;
+      pagination.hidden = !form.hidden || (!hasMore && page === 0);
+      previous.disabled = loading || page === 0; more.disabled = loading || !hasMore;
+      $('[data-notification-page]').textContent = `第 ${page + 1} 页`;
+      $('[data-notification-filter="unread"]').setAttribute('aria-pressed',String(status === 'unread'));
+      $('[data-notification-filter="all"]').setAttribute('aria-pressed',String(status === 'all'));
     }
     function place() {
       if (panel.hidden) return;
@@ -113,20 +120,25 @@
       panel.style.top = top + 'px'; panel.style.maxHeight = Math.max(150, innerHeight - top - 16) + 'px';
     }
     function close(restoreFocus = false) { clearSearch(); panel.hidden = true; bell.setAttribute('aria-expanded','false'); if (restoreFocus) bell.focus(); }
-    function showComposer(visible) { clearSearch(); form.hidden = !visible; list.hidden = visible; more.hidden = visible || !hasMore; if (visible) { message(); $('.notification-scroll').scrollTop = 0; } }
-    async function load(append = false) {
-      if (loading || stopped || (append && !hasMore)) return;
+    function showComposer(visible) { clearSearch(); form.hidden = !visible; list.hidden = visible; pagination.hidden = visible || (!hasMore && page === 0); if (visible) { message(); $('.notification-scroll').scrollTop = 0; } }
+    async function load(targetPage = 0) {
+      if (stopped) return;
       const generation = readGeneration;
-      loading = true; message(); list.setAttribute('aria-busy','true'); more.disabled = true; $('[data-notification-refresh]').disabled = true;
-      if (!append && !items.length) list.innerHTML = '<p class="notification-empty">正在加载通知…</p>';
+      const requestGeneration = ++listGeneration, requestStatus = status;
+      const before = targetPage === 0 ? null : pageCursors[targetPage];
+      loading = true; message(); list.setAttribute('aria-busy','true'); more.disabled = true; previous.disabled = true; $('[data-notification-refresh]').disabled = true;
+      if (!items.length) list.innerHTML = '<p class="notification-empty">正在加载通知…</p>';
       try {
-        const data = await api(`?limit=20${append && cursor ? '&before=' + encodeURIComponent(cursor) : ''}`);
+        const data = await api(`?limit=5&status=${requestStatus}${before ? '&before=' + encodeURIComponent(before) : ''}`);
+        if (requestGeneration !== listGeneration || stopped) return;
         const incoming = (Array.isArray(data.items) ? data.items : []).map(item => ({...item,readAt:item.readAt || ((readIds.has(item.id) || allReadGeneration > generation) ? new Date().toISOString() : null)}));
-        const seen = new Set(append ? items.map(item => item.id) : []);
-        items = [...(append ? items : []),...incoming.filter(item => Number.isSafeInteger(item.id) && !seen.has(item.id))];
+        const seen = new Set();
+        items = incoming.filter(item => Number.isSafeInteger(item.id) && !seen.has(item.id) && seen.add(item.id)).slice(0,5);
+        page = targetPage; if (!page) pageCursors = [null];
         hasMore = Boolean(data.hasMore); cursor = data.nextCursor; if (generation === readGeneration) updateCount(data.unreadCount); render();
-      } catch (error) { if (!stopped) { message(error.message); if (!items.length) list.innerHTML = '<p class="notification-empty">通知暂时无法加载，请点击刷新重试。</p>'; } }
-      finally { loading = false; list.setAttribute('aria-busy','false'); more.disabled = false; $('[data-notification-refresh]').disabled = false; }
+        $('.notification-scroll').scrollTop = 0;
+      } catch (error) { if (!stopped && requestGeneration === listGeneration) { message(error.message); if (!items.length) list.innerHTML = '<p class="notification-empty">通知暂时无法加载，请点击刷新重试。</p>'; } }
+      finally { if (requestGeneration === listGeneration) { loading = false; list.setAttribute('aria-busy','false'); previous.disabled = page === 0; more.disabled = !hasMore; $('[data-notification-refresh]').disabled = false; } }
     }
     async function summary() {
       if (summaryLoading || stopped || document.visibilityState === 'hidden') return;
@@ -146,14 +158,25 @@
         if (all) allReadGeneration = readGeneration;
         else ids.forEach(id => readIds.add(id));
         for (const item of items) if (all || ids.includes(item.id)) item.readAt ||= new Date().toISOString();
-        updateCount(data.unreadCount); render(); return true;
+        updateCount(data.unreadCount);
+        if (status === 'unread') {
+          items = items.filter(item => !item.readAt);
+          if (all) { listGeneration++; loading = false; items = []; hasMore = false; cursor = null; page = 0; pageCursors = [null]; list.setAttribute('aria-busy','false'); $('[data-notification-refresh]').disabled = false; }
+        }
+        render(); return true;
       } catch (error) { if (!stopped) message(error.message); return false; }
       finally { pendingReads.delete(key); }
     }
-    bell.addEventListener('click', () => { if (!panel.hidden) { close(); return; } panel.hidden = false; bell.setAttribute('aria-expanded','true'); place(); $('[data-notification-close]').focus(); load(); });
+    bell.addEventListener('click', () => { if (!panel.hidden) { close(); return; } status = 'unread'; items = []; page = 0; pageCursors = [null]; showComposer(false); render(); panel.hidden = false; bell.setAttribute('aria-expanded','true'); place(); $('[data-notification-close]').focus(); load(); });
     $('[data-notification-close]').addEventListener('click', () => close(true));
     $('[data-notification-refresh]').addEventListener('click', () => load());
-    more.addEventListener('click', () => load(true));
+    more.addEventListener('click', () => { if (loading || !hasMore || !cursor) return; pageCursors[page + 1] = cursor; load(page + 1); });
+    previous.addEventListener('click', () => { if (!loading && page > 0) load(page - 1); });
+    for (const filter of ['unread','all']) $('[data-notification-filter="' + filter + '"]').addEventListener('click', () => {
+      if (status === filter && form.hidden) return;
+      status = filter; page = 0; pageCursors = [null]; items = []; hasMore = false; cursor = null;
+      showComposer(false); render(); load();
+    });
     $('[data-notification-all]').addEventListener('click', async event => { const button = event.currentTarget; button.disabled = true; await markRead([],true); if (!stopped) button.disabled = !unread; });
     list.addEventListener('click', async event => {
       const read = event.target.closest('[data-notification-read]');

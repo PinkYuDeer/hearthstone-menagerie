@@ -62,7 +62,7 @@ test('authenticated navigation gets only the unread summary until the bell is op
   assert.deepEqual(h.requests.map(item=>item.path),['/api/account/notifications/summary']);
   assert.equal(h.panel.hidden,true);assert.equal(h.host.querySelector('.notification-badge').textContent,'3');
   assert.equal(h.bell().attributes.get('aria-label'),'通知，3 条未读');
-  await h.open();assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=20');
+  await h.open();assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=unread');
   assert.equal(h.panel.hidden,false);assert.match(h.find('[data-notification-list]').innerHTML,/有人回复你的留言/);
   assert.equal(h.bell().attributes.get('aria-expanded'),'true');
 });
@@ -72,7 +72,7 @@ test('only visible pages poll every minute and reopening requests a current list
   const before=h.requests.length;h.document.visibilityState='hidden';await h.intervals[0].fn();assert.equal(h.requests.length,before);
   h.document.visibilityState='visible';await h.intervals[0].fn();assert.equal(h.requests.length,before+1);
   await h.open();await h.open();assert.equal(h.panel.hidden,true);await h.open();
-  assert.equal(h.requests.filter(item=>item.path==='/api/account/notifications?limit=20').length,2);
+  assert.equal(h.requests.filter(item=>item.path==='/api/account/notifications?limit=5&status=unread').length,2);
 });
 
 test('a page opened in a background tab waits until becoming visible before fetching its first summary',async()=>{
@@ -80,11 +80,11 @@ test('a page opened in a background tab waits until becoming visible before fetc
   h.document.visibilityState='visible';await h.events.get('visibilitychange')();assert.equal(h.requests.length,1);assert.equal(h.requests[0].path,'/api/account/notifications/summary');
 });
 
-test('pagination sends the server cursor and keeps previously loaded notifications without duplicates',async()=>{
+test('pagination replaces each page and supports returning to the first page',async()=>{
   const h=harness({handler:path=>path.includes('before=') ? {data:{items:[entry(8),entry(7)],unreadCount:2,hasMore:false}} : path.includes('?limit=') ? {data:{items:[entry(8)],unreadCount:3,hasMore:true,nextCursor:8}} : null});
-  await settle();await h.open();assert.equal(h.find('[data-notification-more]').hidden,false);
-  await h.click('[data-notification-more]');assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=20&before=8');
-  const html=h.find('[data-notification-list]').innerHTML;assert.equal((html.match(/data-notification-id="8"/g)||[]).length,1);assert.match(html,/data-notification-id="7"/);assert.equal(h.find('[data-notification-more]').hidden,true);
+  await settle();await h.open();assert.equal(h.find('[data-notification-more]').disabled,false);
+  await h.click('[data-notification-more]');assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=unread&before=8');
+  const html=h.find('[data-notification-list]').innerHTML;assert.equal((html.match(/data-notification-id="8"/g)||[]).length,1);assert.match(html,/data-notification-id="7"/);assert.equal(h.find('[data-notification-more]').disabled,true);assert.equal(h.find('[data-notification-page]').textContent,'第 2 页');await h.click('[data-notification-prev]');assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=unread');assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/data-notification-id="7"/);
 });
 
 test('notification rendering escapes all content and rejects external or executable destinations',async()=>{
@@ -100,9 +100,9 @@ test('individual read actions persist the ID and update both list and badge',asy
   assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/is-unread|data-notification-read/);assert.equal(h.host.querySelector('.notification-badge').textContent,'2');
 });
 
-test('all-read actions hide the badge and preserve list content',async()=>{
+test('all-read actions hide the badge and empty the unread list',async()=>{
   const h=harness();await settle();await h.open();await h.click('[data-notification-all]');
-  assert.deepEqual(h.requests.at(-1).body,{all:true});assert.equal(h.host.querySelector('.notification-badge').hidden,true);assert.equal(h.find('[data-notification-all]').disabled,true);assert.match(h.find('[data-notification-list]').innerHTML,/有人回复/);
+  assert.deepEqual(h.requests.at(-1).body,{all:true});assert.equal(h.host.querySelector('.notification-badge').hidden,true);assert.equal(h.find('[data-notification-all]').disabled,true);assert.match(h.find('[data-notification-list]').innerHTML,/暂无未读通知/);
 });
 
 test('following a reply saves read state and retains the exact comment deep link',async()=>{
@@ -218,5 +218,21 @@ test('a list already loading when all-read completes cannot resurrect unread row
   const h=harness({handler:path=>path.includes('?limit=') ? new Promise(resolve=>{release=resolve;}) : null});
   await settle();await h.open();await h.click('[data-notification-all]');
   release({data:{items:[entry()],unreadCount:3,hasMore:false}});await settle();
-  assert.match(h.find('[data-notification-list]').innerHTML,/有人回复/);assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/is-unread/);assert.equal(h.host.querySelector('.notification-badge').hidden,true);
+  assert.match(h.find('[data-notification-list]').innerHTML,/暂无未读通知/);assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/is-unread/);assert.equal(h.host.querySelector('.notification-badge').hidden,true);
+});
+
+test('notifications default to unread, switch to all and reopen in unread with at most five rows per page',async()=>{
+  const h=harness({handler:path=>path.includes('?limit=') ? {data:{items:Array.from({length:5},(_,i)=>entry(i+1,{readAt:path.includes('status=all') ? '2026-10-12T00:00:00Z' : null})),unreadCount:5,hasMore:true,nextCursor:1}} : null});
+  await settle();await h.open();assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=unread');
+  await h.click('[data-notification-filter="all"]');assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=all');
+  assert.equal(h.find('[data-notification-filter="all"]').attributes.get('aria-pressed'),'true');assert.equal((h.find('[data-notification-list]').innerHTML.match(/data-notification-id=/g)||[]).length,5);
+  await h.click('[data-notification-all]');assert.equal((h.find('[data-notification-list]').innerHTML.match(/data-notification-id=/g)||[]).length,5);
+  await h.open();await h.open();assert.equal(h.requests.at(-1).path,'/api/account/notifications?limit=5&status=unread');assert.equal(h.find('[data-notification-page]').textContent,'第 1 页');
+});
+
+test('switching notification filters ignores a delayed response from the previous filter',async()=>{
+  let release;const h=harness({handler:path=>path.includes('status=unread') ? new Promise(resolve=>{release=resolve;}) : path.includes('status=all') ? {data:{items:[entry(5,{title:'全部历史',readAt:'2026-10-12T00:00:00Z'})],unreadCount:0,hasMore:false}} : null});
+  await settle();await h.open();await h.click('[data-notification-filter="all"]');
+  release({data:{items:[entry(8,{title:'迟到未读'})],unreadCount:3,hasMore:true,nextCursor:8}});await settle();
+  assert.match(h.find('[data-notification-list]').innerHTML,/全部历史/);assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/迟到未读/);assert.equal(h.find('[data-notification-more]').disabled,true);
 });

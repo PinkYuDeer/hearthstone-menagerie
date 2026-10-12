@@ -127,10 +127,40 @@ test('only marks owned IDs read, preserves the first read timestamp, and support
   f.db.close();
 });
 
+test('unread filtering fills five-item pages before pagination and keeps all-history compatibility', () => {
+  const f = fixture();
+  const ids = Array.from({ length: 11 }, () => notify(f).id);
+  const readIds = ids.filter((_, index) => index % 3 === 0);
+  f.store.markRead('alice', { ids: readIds });
+  const other = notify(f, { recipientName: '乙选手#1002' });
+  const unreadIds = ids.filter(id => !readIds.includes(id)).reverse();
+  const first = f.store.list('alice', { status: 'unread', limit: 5 });
+  assert.deepEqual(first.items.map(row => row.id), unreadIds.slice(0, 5));
+  assert.equal(first.hasMore, true);
+  assert.equal(first.nextCursor, unreadIds[4]);
+  assert.equal(first.unreadCount, 7);
+  assert.ok(first.items.every(row => row.readAt === null));
+  const second = f.store.list('alice', { status: 'unread', limit: 5, before: first.nextCursor });
+  assert.deepEqual(second.items.map(row => row.id), unreadIds.slice(5));
+  assert.equal(second.hasMore, false);
+  assert.equal(second.nextCursor, null);
+  assert.deepEqual(f.store.list('alice'), f.store.list('alice', { status: 'all' }));
+  assert.equal(f.store.list('alice').items.length, 11);
+  assert.deepEqual(f.store.list('bob', { status: 'unread' }).items.map(row => row.id), [other.id]);
+  f.store.markRead('alice', { all: true });
+  assert.deepEqual(f.store.list('alice', { status: 'unread', limit: 5 }), {
+    items: [], unreadCount: 0, hasMore: false, nextCursor: null,
+  });
+  assert.equal(f.store.list('alice', { status: 'all' }).items.length, 11);
+  assert.equal(f.store.list('bob', { status: 'unread' }).items.length, 1);
+  f.db.close();
+});
+
 test('rejects invalid pagination and read requests before mutating anything', () => {
   const f = fixture();
   const created = notify(f);
-  for (const payload of [{ limit: 0 }, { limit: 101 }, { limit: 1.5 }, { before: 0 }, { before: '1' }, { before: Number.MAX_SAFE_INTEGER + 1 }]) {
+  for (const payload of [{ limit: 0 }, { limit: 101 }, { limit: 1.5 }, { before: 0 }, { before: '1' }, { before: Number.MAX_SAFE_INTEGER + 1 },
+    { status: 'read' }, { status: '' }, { status: null }, { status: ['unread'] }, { status: "unread' OR 1=1" }]) {
     throwsStatus(() => f.store.list('alice', payload));
   }
   for (const payload of [null, [], {}, { all: true, ids: [] }, { all: 'true' }, { ids: [0] },
