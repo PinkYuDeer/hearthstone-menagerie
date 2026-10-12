@@ -600,12 +600,12 @@ test('only topic owners withdraw comment adoption, checking revisions and keepin
   ]);
   s.withdrawCommentAdoption(topic.id, reply.id, owner, { revision: 2 });
   assert.equal(events.length, 1, '重复撤回请求幂等，不重复通知');
-  assert.equal(rewards.length, 1);
+  assert.equal(rewards.length, 2, '撤回通知奖励控制器重新核对有效留言');
   const readopted = s.adoptComment(topic.id, reply.id, owner, { revision: 3 }).comments.find(item => item.id === reply.id);
   assert.ok(readopted.acceptedAt);
   assert.equal(readopted.revision, 4);
   assert.equal(events[1].eventKey, `comment:${reply.id}:adopted:4:${mallory.name}`);
-  assert.equal(rewards.length, 1, '重新采纳不会重复发放奖励');
+  assert.equal(rewards.length, 3, '重新采纳回放原始快照，由奖励账本幂等恢复');
   assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM discussion_adoption_reward_snapshots').get().n, 1);
 });
 
@@ -680,7 +680,8 @@ test('withdrawn comments are excluded from historical adoption backfill and late
   assert.equal(milestones.filter(event => event.title === '留言已被采纳').length, 2, '已有前缀不阻挡后来真实采纳');
   s.reconcileAdoptionNotifications();
   assert.equal(notifications.list('commenter').items.length, 3);
-  assert.equal(rewards.length, 1);
+  assert.equal(rewards.length, 5);
+  assert.deepEqual(rewards.filter(events => events.length === 0), [[], []]);
 });
 
 test('creates a new-animal discussion and never exposes its token', () => {

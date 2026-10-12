@@ -408,7 +408,7 @@ test('quota help opens a modal and closes by button, backdrop or Escape while co
   const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
   assert.match(html,/<dialog[^>]+id="account-quota-dialog"[^>]+aria-labelledby="account-quota-title"/);
   assert.match(html,/自己的议题被采纳/);
-  assert.match(html,/支持的议题或自己的评论被采纳/);
+  assert.match(html,/支持的议题获采纳，或自己的留言获议题作者采纳/);
   assert.match(html,/每 3 次 \+1/);
   assert.match(html,/每枚邀请码只能兑换一次/);
 });
@@ -468,7 +468,8 @@ test('planning reward combines supported adopted topics and own adopted comments
     await settle();
     assert.match(h.get('account-quota-sources').textContent,new RegExp(`议事厅采纳奖励：${quota} 枚（每满 3 次 \\+1）`));
     assert.match(h.get('account-quota-sources').textContent,new RegExp(`已累计 ${total} 次，距下一枚还需 ${next} 次`));
-    assert.equal(h.get('account-planning-progress').textContent,`已累计 ${total} 次 · 距下一枚还需 ${next} 次`);
+    assert.equal(h.get('account-planning-progress').textContent,`支持的议题被采纳 ${topics} 次 · 自己的留言被采纳 ${comments} 次 · 已累计 ${total} 次 · 距下一枚还需 ${next} 次`);
+    assert.match(h.get('account-quota-sources').textContent,new RegExp(`支持的议题被采纳 ${topics} 次 · 自己的留言被采纳 ${comments} 次`));
     assert.equal(h.get('account-planning-progress').hidden,false);
   }
 });
