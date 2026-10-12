@@ -20,6 +20,11 @@
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
     judge_tutorial:'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>',
   };
+  const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
+  const prestige = { founder:'founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
+  const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
+  const isGameplayAchievement = id => [...roosterAchievements, ...publicGameplayAchievements].some(item => item.id === id);
+  const achievementTitle = item => certificateTitles[item.id] || item.title || item.label || tierLabels[item.id] || item.id;
   const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${tutorialIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
@@ -83,7 +88,12 @@
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
-    $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
+    const achievements = Array.isArray(account.achievements) ? account.achievements : [];
+    $('account-achievements').innerHTML = [['identity','身份成就'], ['gameplay','赛事成就']].map(([category,label]) => {
+      const items = achievements.filter(item => isGameplayAchievement(item.id) === (category === 'gameplay'));
+      if (!items.length) return '';
+      return `<div class="account-achievement-group" data-achievement-category="${category}"><span class="account-achievement-group-label">${label}</span><div class="account-achievement-badges">${items.map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(achievementTitle(item))}${inspection.tooltip}</span>`; }).join('')}</div></div>`;
+    }).join('');
     renderAchievements();
     if (publicProfile) return;
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
@@ -155,10 +165,11 @@
     $('account-gameplay-achievements').hidden = hideGameplay;
     $('account-gameplay-achievements').innerHTML = gameplay.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
+      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
-    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : `<p class="account-empty">${publicProfile ? '还没有身份与贡献成就。' : '还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。'}</p>`;
+    identities.sort((a,b) => (a.id === 'founder' ? -1 : b.id === 'founder' ? 1 : 0));
+    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${achievementStyle(item.id)}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">${item.id === 'founder' ? '♛' : '✦'}</span><div><span class="account-identity-rarity">${item.id === 'founder' ? '最稀有 · 开天辟地' : '身份成就'}</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : `<p class="account-empty">${publicProfile ? '还没有身份与贡献成就。' : '还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。'}</p>`;
   }
   function visibleInvites() {
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
@@ -449,7 +460,7 @@
     ['account-animal-entry','account-match-heading','account-match-filters','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
     $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
     $('account-achievements-title').textContent = '成就与认证';
-    $('account-achievements-caption').textContent = '记录教程认证、赛场成就与身份贡献。';
+    $('account-achievements-caption').textContent = '记录参赛证书、身份成就与赛事成就。';
   } else {
     try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
   }

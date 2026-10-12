@@ -109,7 +109,7 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .account-gameplay-date{display:block;border-top:1px solid var(--account-line);margin-top:20px;padding-top:15px;font-size:11px}
 .account-gameplay-card.is-earned{background:var(--account-glass);border-color:var(--account-gold);color:var(--account-gold)}
 .account-gameplay-card.is-earned .account-cert-status{color:var(--account-gold);padding-right:40px}
-.account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}
+.account-gameplay-card.account-tutorial-card.is-earned .account-muted{color:var(--account-muted)}
 .account-gameplay-card.is-earned .account-gameplay-icon{opacity:1}
 .account-gameplay-card.is-divine.is-earned{background:linear-gradient(135deg,var(--account-soft),var(--account-surface));box-shadow:inset 0 1px 0 #d6b37225}
 @media(max-width:680px){.account-gameplay-achievements{grid-template-columns:1fr}.account-gameplay-card p{min-height:0}}
@@ -118,10 +118,10 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"] .account-achievement-certified{--cert-ink:#a5ddbd;--cert-muted:#88b49c;--cert-line:#89cfaa38;background:linear-gradient(125deg,#20392f,#1b2b28)}
 .account-tutorial-icon{display:grid;place-items:center;width:50px;height:50px;color:var(--account-muted)}
 .account-tutorial-icon svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
-.is-earned .account-tutorial-icon{color:var(--cert-ink)}
+.account-tutorial-card.is-earned .account-tutorial-icon{color:var(--cert-ink)}
 .is-earned .account-muted{color:var(--cert-muted)}
-.is-earned .account-tutorial-footer{border-color:var(--cert-line)}
-.is-earned .account-button{background:transparent;border-color:var(--cert-line);color:var(--cert-ink)}
+.account-tutorial-card.is-earned .account-tutorial-footer{border-color:var(--cert-line)}
+.account-tutorial-card.is-earned .account-button{background:transparent;border-color:var(--cert-line);color:var(--cert-ink)}
 .account-cert-stamp{position:absolute;right:22px;top:18px;transform:rotate(12deg);border:3px double var(--cert-line);border-radius:4px;padding:2px 9px;color:var(--cert-ink);font-size:12px;font-weight:750;font-style:italic;letter-spacing:2px;line-height:1.5;pointer-events:none}
 .is-earned .account-cert-status{padding-right:75px}
 .account-cert-status{display:block;color:var(--account-muted);font-size:10px;margin-bottom:8px}
@@ -135,6 +135,29 @@ html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"]
 .account-identity-achievement>span[aria-hidden=true]{color:var(--account-gold);font-size:28px}
 .account-identity-achievement h3{font-size:14px;font-weight:600}
 .account-identity-achievement .account-muted{font-size:10px;margin-top:4px}
+.account-achievements{max-width:540px;gap:14px}
+.account-achievement-group{display:flex;align-items:flex-start;justify-content:flex-end;gap:14px;width:100%;min-width:0}
+.account-achievement-group-label{flex:none;padding-top:11px;color:var(--account-muted);font-size:10px;letter-spacing:1px}
+.account-achievement-badges{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;min-width:0}
+.account-achievement-gameplay{border-radius:24px;color:var(--account-event-ink);border-color:var(--account-event-line);background:var(--account-event-surface)}
+.account-gameplay-card.is-earned:not(.account-prestige-rooster):not(.account-prestige-divine){color:var(--account-event-ink);border-color:var(--account-event-line);background:var(--account-event-surface)}
+.account-gameplay-card.is-earned:not(.account-prestige-rooster):not(.account-prestige-divine) .account-cert-status{color:var(--account-event-ink)}
+.account-identity-rarity{display:block;font-size:9px;letter-spacing:1.1px;margin-bottom:5px;color:var(--account-muted)}
+:root{--account-event-ink:#74629a;--account-event-line:#9881ba50;--account-event-surface:linear-gradient(135deg,#f1edf8,#fcfaff);--prestige-base:#fffdf9;--prestige-founder-ink:#88601f;--prestige-founder-border:#bc964d;--prestige-founder-fill:radial-gradient(ellipse at 0 0,#ead69c55,transparent 65%),linear-gradient(125deg,#fff9e8,#f6edda 55%,#fffcf4);--prestige-management-ink:#5d5477;--prestige-management-fill:linear-gradient(120deg,#e7f3f1,#eee6f5 48%,#faf0df);--prestige-management-border:linear-gradient(115deg,#70b8b0,#b9a1d7 40%,#d9af77 72%,#9fa6d5);--prestige-violet:#76609a;--prestige-violet-fill:linear-gradient(135deg,#f0eafa,#faf6ff);--prestige-amber:#947037;--prestige-amber-fill:linear-gradient(135deg,#faf0db,#fffaf2);--prestige-teal:#4c7d78;--prestige-teal-fill:linear-gradient(135deg,#e7f3ef,#f7fbf9)}
+html[data-theme="dark"]{--account-event-ink:#c3b0e6;--account-event-line:#b59ad44a;--account-event-surface:linear-gradient(135deg,#30283f,#252132);--prestige-base:#282331;--prestige-founder-ink:#f0d491;--prestige-founder-border:#cfac63a3;--prestige-founder-fill:radial-gradient(ellipse at 0 0,#b7924c2b,transparent 65%),linear-gradient(125deg,#423725,#312b25 55%,#2c2731);--prestige-management-ink:#e2d7ed;--prestige-management-fill:linear-gradient(120deg,#253a3c,#3a2f49 48%,#443829);--prestige-management-border:linear-gradient(115deg,#78b8b0a6,#b39cd5ba 40%,#d3ac78bb 72%,#a6a9d4b3);--prestige-violet:#c4ade6;--prestige-violet-fill:linear-gradient(135deg,#372b48,#292332);--prestige-amber:#dfc190;--prestige-amber-fill:linear-gradient(135deg,#403424,#2d282a);--prestige-teal:#a0cdc3;--prestige-teal-fill:linear-gradient(135deg,#263c36,#252d30)}
+.account-prestige-founder{color:var(--prestige-founder-ink);border:1px solid var(--prestige-founder-border);background:var(--prestige-founder-fill);box-shadow:inset 0 0 0 3px var(--prestige-base),inset 0 0 0 4px #c4a36638,0 5px 24px #be954817}
+.account-prestige-management{color:var(--prestige-management-ink);border:1px solid transparent;background:var(--prestige-management-fill) padding-box,var(--prestige-management-border) border-box;box-shadow:inset 0 1px 0 #ffffff12}
+.account-prestige-developer,.account-prestige-contributor{color:var(--prestige-violet);border-color:#aa8acd55;background:var(--prestige-violet-fill)}
+.account-prestige-sponsor,.account-prestige-rooster{color:var(--prestige-amber);border-color:#bb965855;background:var(--prestige-amber-fill)}
+.account-prestige-beta{color:var(--prestige-teal);border-color:#75a39755;background:var(--prestige-teal-fill)}
+.account-prestige-divine,.account-gameplay-card.is-divine.is-earned{color:var(--prestige-founder-ink);border-color:var(--prestige-founder-border);background:var(--prestige-founder-fill);box-shadow:inset 0 1px 0 #d6b37225}
+.account-gameplay-card.is-earned.account-prestige-rooster{color:var(--prestige-amber);border-color:#bb965855;background:var(--prestige-amber-fill)}
+.account-gameplay-card.is-earned.account-prestige-rooster .account-cert-status{color:var(--prestige-amber)}
+.account-gameplay-card.is-earned.account-prestige-divine .account-cert-status{color:var(--prestige-founder-ink)}
+.account-identity-achievement[class*="account-prestige-"]>span[aria-hidden=true]{color:inherit}
+.account-prestige-founder .account-identity-rarity{color:var(--prestige-founder-ink);font-weight:650}
+.account-identity-achievement.account-prestige-founder{min-height:112px}
+@media(max-width:680px){.account-achievements{max-width:none}.account-achievement-group{justify-content:flex-start;gap:10px}.account-achievement-group-label{padding-top:9px;font-size:9px}.account-achievement-badges{justify-content:flex-start;gap:7px}}
 @media(prefers-reduced-motion:reduce){.account-animal-entry,.account-animal-select{transition:none}.account-animal-entry:hover,.account-animal-select:hover{transform:none}}
 @media(max-width:980px){.account-header{padding:18px 24px;flex-wrap:wrap}.account-header nav{gap:17px}.account-animals{grid-template-columns:repeat(3,minmax(0,1fr))}.account-invite-create,.account-redeem{align-items:start;flex-direction:column}.account-invite-create>div,.account-redeem>div{max-width:none}.account-tutorial-card{padding:24px;gap:15px}.account-identity-achievements{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.account-header{gap:18px}.account-header nav{width:100%;flex-wrap:wrap;gap:11px 18px;font-size:11px}.account-header .nav-identity{margin-left:auto}.account-main{padding:34px 20px 48px}.account-hero{display:block;margin-bottom:23px}.account-hero h1{font-size:27px}.account-achievements{justify-content:flex-start;margin-top:19px;gap:7px;max-width:none}.account-achievement{padding:8px 12px;font-size:11px}.account-tabs{gap:25px;margin-bottom:27px}.account-tabs a{font-size:13px}.account-section-heading h2{font-size:20px}.account-section-heading{gap:10px;align-items:start}.account-tier{padding:6px 10px;font-size:10px}.account-settings-grid{grid-template-columns:1fr;gap:16px}.account-card{padding:23px 22px;border-radius:14px}.account-section-subheading{align-items:start}.account-section-subheading .account-muted{max-width:50%;text-align:right;font-size:11px}.account-invite-create form,.account-redeem form{width:100%;gap:10px}.account-redeem .account-field{flex:1;min-width:0}.account-invite{grid-template-columns:1fr;padding:19px 20px;gap:14px}.account-invite-actions{justify-content:flex-start}.account-stats-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.account-stat{padding:17px 19px}.account-stat:last-child{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.account-stat strong{font-size:25px}.account-animals{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.account-animal{padding:17px}.account-animal h4{font-size:13px;margin-bottom:12px}.account-animal h4 span{font-size:22px}.account-match>summary{padding:18px 20px;gap:14px}.account-match-title strong{font-size:13px}.account-match-title small{font-size:10px}.account-match-score strong{font-size:20px}.account-match-content{padding:0 18px 18px}.account-round>summary{gap:10px;padding:12px}.account-score-breakdown{gap:10px 14px}.account-round-content{padding:0 12px 14px}.account-match-actions .account-muted{margin-left:0;width:100%}}

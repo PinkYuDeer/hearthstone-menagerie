@@ -236,6 +236,31 @@ test('locked referee certification displays confirmed player-round progress with
   assert.deepEqual(h.requests, ['/api/account']);
 });
 
+test('profile medals separate identity and competition achievements, with certificate short names only in the header', async () => {
+  const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[
+    {id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'},
+    {id:'judge_tutorial',title:'裁判教程毕业认证',earnedAt:'2026-10-12'},
+    {id:'management',title:'小酒馆管理',earnedAt:'2026-10-12'},
+    {id:'founder',title:'动物园玩法创始人',earnedAt:'2026-10-12'},
+    {id:'sponsor',title:'赞助伙伴',earnedAt:'2026-10-12'},
+    {id:'true_five_virtues_rooster',title:'真·五德鸡',earnedAt:'2026-10-12'},
+  ]}});
+  await settle();
+  const header = h.get('account-achievements').innerHTML;
+  const identity = header.split('data-achievement-category="identity"')[1].split('data-achievement-category="gameplay"')[0];
+  const gameplay = header.split('data-achievement-category="gameplay"')[1];
+  assert.match(identity,/身份成就/); assert.match(identity,/选手证/); assert.match(identity,/裁判证/);
+  assert.doesNotMatch(identity,/教程毕业认证|五德鸡/);
+  assert.match(identity,/account-prestige-management/); assert.match(identity,/account-prestige-founder/); assert.match(identity,/account-prestige-sponsor/);
+  assert.match(gameplay,/赛事成就/); assert.match(gameplay,/account-achievement-gameplay account-prestige-rooster/);
+  assert.doesNotMatch(gameplay,/小酒馆管理|玩法创始人|选手证/);
+  const tutorials = h.get('account-tutorial-achievements').innerHTML;
+  assert.match(tutorials,/<h3>选手教程毕业认证<\/h3>/); assert.match(tutorials,/<h3>裁判教程毕业认证<\/h3>/);
+  const identities = h.get('account-identity-achievements').innerHTML;
+  assert.match(identities,/account-prestige-founder/); assert.match(identities,/最稀有 · 开天辟地/);
+  assert.ok(identities.indexOf('玩法创始人') < identities.indexOf('小酒馆管理'));
+});
+
 test('gameplay milestones show rooster requirements and replace true/faux badges with the divine upgrade', async () => {
   const locked = harness({ hash: '#achievements' }); await settle();
   assert.equal(locked.get('account-gameplay-heading').hidden, false);
