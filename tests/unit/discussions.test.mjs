@@ -1005,7 +1005,7 @@ test('list filters by kind, animal, and query and paginates by updated time', ()
   throws(() => s.list({ page: 0 }), 400);
 });
 
-test('all discussions group pending, accepted and applied before sorting votes and paginating', () => {
+test('all discussions group accepted, pending and applied before sorting votes and paginating', () => {
   const s = store();
   const fixtures = [
     { status: 'applied', votes: 7 },
@@ -1020,7 +1020,7 @@ test('all discussions group pending, accepted and applied before sorting votes a
     s.db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(status, topic.id);
     return { ...topic, status, votes };
   });
-  const expected = [fixtures[5], fixtures[2], fixtures[4], fixtures[1], fixtures[3], fixtures[0]].map(topic => topic.id);
+  const expected = [fixtures[4], fixtures[1], fixtures[5], fixtures[2], fixtures[3], fixtures[0]].map(topic => topic.id);
   assert.deepEqual(s.list().items.map(topic => topic.id), expected);
   assert.deepEqual(s.list({ page: 1, limit: 3 }).items.map(topic => topic.id), expected.slice(0, 3));
   assert.deepEqual(s.list({ page: 2, limit: 3 }).items.map(topic => topic.id), expected.slice(3));

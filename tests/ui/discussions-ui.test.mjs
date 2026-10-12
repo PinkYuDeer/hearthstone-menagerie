@@ -646,8 +646,9 @@ test('opening the discussion hall defaults to all topics with the full count and
   assert.equal(h.api.state.topicStatus, 'all');
   assert.equal(h.api.state.topics.length, 3);
   const nav = markupBlocks(h.element('discussion-app').innerHTML, 'discussion-sidebar')[0];
-  assert.ok(nav.indexOf('data-status-filter="pending"') < nav.indexOf('data-status-filter="accepted"'));
-  assert.ok(nav.indexOf('data-status-filter="all"') < nav.indexOf('data-status-filter="pending"'));
+  assert.ok(nav.indexOf('data-status-filter="accepted"') < nav.indexOf('data-status-filter="pending"'));
+  assert.ok(nav.indexOf('data-status-filter="pending"') < nav.indexOf('data-status-filter="applied"'));
+  assert.ok(nav.indexOf('data-status-filter="all"') < nav.indexOf('data-status-filter="accepted"'));
   assert.match(nav, /data-status-filter="all"[^>]*aria-pressed="true"[^>]*><span>全部议题<\/span><small>3<\/small>/);
   assert.match(nav, /data-status-filter="pending"[^>]*><span>待应用议题<\/span>/);
   assert.match(nav, /data-status-filter="applied"[^>]*><span>已应用<\/span>/);

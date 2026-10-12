@@ -69,7 +69,7 @@
   const roleOf = author => `<span class="identity-chip"><strong>${esc(author?.name || '匿名')}</strong></span>`;
   const animal = id => roles.find(item => Number(item.id) === Number(id));
   const animalName = id => animal(id)?.name || `动物 ${id}`;
-  const topicStatusLabels = { pending: '待应用议题', accepted: '已采纳议题', applied: '已应用', expired: '已过期' };
+  const topicStatusLabels = { accepted: '已采纳议题', pending: '待应用议题', applied: '已应用', expired: '已过期' };
   const topicStatusNote = { all: '查看当前议题', pending: '等待社区讨论', accepted: '等待代码调整', applied: '已应用到规则', expired: '14 天内未达到 5 人支持，作者可编辑后重新发布' };
   const topicStatus = value => Object.hasOwn(topicStatusLabels, value) ? value : 'pending';
   const topicIsFrozen = topic => ['accepted', 'applied', 'expired'].includes(topicStatus(topic?.status));
