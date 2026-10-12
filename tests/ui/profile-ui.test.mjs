@@ -467,8 +467,10 @@ test('quota source tooltip preserves stacked identity, friendship and discussion
   ]}});
   await settle();
   assert.equal(h.get('account-invite-quota').textContent,'剩余 26 / 29 枚');
-  assert.equal(h.get('account-quota-sources').textContent,'额度来源\n小酒馆管理：+8 枚\n赛事赞助：+5 枚\n最初内测：+2 枚\n友情邀请（2 次）：+10 枚\n议事厅参与 <img onerror=bad>：+4 枚\n已分发 3 枚');
-  assert.equal(h.get('account-quota-sources').innerHTML,'');
+  assert.equal(h.get('account-quota-sources').textContent,'额度来源\n小酒馆管理：+ 8 枚\n赛事赞助：+ 5 枚\n最初内测：+ 2 枚\n友情邀请（2 次）：+ 10 枚\n议事厅参与 <img onerror=bad>：+ 4 枚\n已分发 3 枚');
+  assert.match(h.get('account-quota-sources').innerHTML,/account-quota-tooltip-row/);
+  assert.match(h.get('account-quota-sources').innerHTML,/议事厅参与 &lt;img onerror=bad&gt;/);
+  assert.doesNotMatch(h.get('account-quota-sources').innerHTML,/<img onerror=bad>/);
   const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
   assert.match(html,/id="account-invite-quota"[^>]+tabindex="0"[^>]+aria-describedby="account-quota-sources"/);
   assert.match(html,/id="account-quota-sources"[^>]+role="tooltip"/);
@@ -478,7 +480,7 @@ test('developer quota tooltip remains unlimited when finite sources are also pre
   const h = harness({hash:'#invites',currentAccount:{...account,inviteTier:'developer',inviteLimit:null,remaining:null,quotaSources:[{id:'developer',label:'网站开发者',amount:null},{id:'management',label:'小酒馆管理',amount:8}]}});
   await settle();
   assert.equal(h.get('account-invite-quota').textContent,'不限量分发');
-  assert.match(h.get('account-quota-sources').textContent,/网站开发者：不限量\n小酒馆管理：\+8 枚/);
+  assert.match(h.get('account-quota-sources').textContent,/网站开发者：不限量\n小酒馆管理：\+ 8 枚/);
 });
 
 test('quota help opens a modal and closes by button, backdrop or Escape while content clicks remain open', async () => {
@@ -496,9 +498,9 @@ test('quota help opens a modal and closes by button, backdrop or Escape while co
   assert.match(html,/<dialog[^>]+id="account-quota-dialog"[^>]+aria-labelledby="account-quota-title"/);
   assert.match(html,/自己的议题被采纳/);
   assert.match(html,/支持的议题被采纳/);
-  assert.match(html,/\+1 枚 \/ 5 次/);
-  assert.match(html,/\+1 枚 \/ 3 次/);
-  assert.match(html,/\+1 枚 \/ 1 次/);
+  assert.match(html,/\+ 1 枚 \/ 5 次/);
+  assert.match(html,/\+ 1 枚 \/ 3 次/);
+  assert.match(html,/\+ 1 枚 \/ 1 次/);
   assert.match(html,/参与留言的议题被采纳不算留言采纳/);
   assert.match(html,/每枚邀请码只能兑换一次/);
 });
@@ -561,9 +563,9 @@ test('support, comment and authored topic rewards show separate thresholds and p
     ],collaborationStats:{topicAdoptionCount:1,supportAdoptionCount:topics,commentAdoptionCount:comments}}});
     await settle();
     const text = h.get('account-quota-sources').textContent;
-    assert.ok(text.includes(`自己的议题被采纳：+1 枚（+1 枚 / 1 次）`));
-    assert.ok(text.includes(`支持的议题被采纳：+${supportQuota} 枚（+1 枚 / 5 次）`));
-    assert.ok(text.includes(`留言被议题主采纳：+${commentQuota} 枚（+1 枚 / 3 次）`));
+    assert.ok(text.includes(`自己的议题被采纳：+ ${1} 枚\n（+ 1 枚 / 1 次）`));
+    assert.ok(text.includes(`支持的议题被采纳：+ ${supportQuota} 枚\n（+ 1 枚 / 5 次）`));
+    assert.ok(text.includes(`留言被议题主采纳：+ ${commentQuota} 枚\n（+ 1 枚 / 3 次）`));
     assert.equal(h.get('account-topic-progress').textContent,'已采纳 1 次 · 已获 1 额度');
     assert.equal(h.get('account-support-progress').textContent,`已采纳 ${topics} 次 · 已获 ${supportQuota} 额度 · 距下一额度还需 ${5 - topics % 5} 次`);
     assert.equal(h.get('account-comment-progress').textContent,`已采纳 ${comments} 次 · 已获 ${commentQuota} 额度 · 距下一额度还需 ${3 - comments % 3} 次`);

@@ -156,18 +156,29 @@
     $('account-invite-quota').textContent = developer ? '不限量分发' : allowed ? `剩余 ${score(remaining)} / ${score(account.inviteLimit)} 枚` : '普通账户';
     const sources = Array.isArray(account.quotaSources) ? account.quotaSources : [];
     const contributionRules = {
-      topic_author: { label:'自己的议题被采纳', rate:'+1 枚 / 1 次', threshold:1 },
-      topic_support: { label:'支持的议题被采纳', rate:'+1 枚 / 5 次', threshold:5 },
-      comment_author: { label:'留言被议题主采纳', rate:'+1 枚 / 3 次', threshold:3 },
+      topic_author: { label:'自己的议题被采纳', rate:'+ 1 枚 / 1 次', threshold:1 },
+      topic_support: { label:'支持的议题被采纳', rate:'+ 1 枚 / 5 次', threshold:5 },
+      comment_author: { label:'留言被议题主采纳', rate:'+ 1 枚 / 3 次', threshold:3 },
     };
-    $('account-quota-sources').textContent = '额度来源\n' + (sources.length ? sources.map(source => {
+    const quotaRows = sources.length ? sources.map(source => {
       const rule = contributionRules[source.id];
       if (rule) {
         const count = Math.max(0, Number(source.count) || 0);
-        return `${rule.label}：+${score(source.amount)} 枚（${rule.rate}）\n已采纳 ${score(count)} 次${rule.threshold > 1 ? `，距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
+        const amount = `+ ${score(source.amount)} 枚`;
+        const detail = `（${rule.rate}） · 已采纳 ${score(count)} 次${rule.threshold > 1 ? `，距下一额度还需 ${score(rule.threshold - count % rule.threshold)} 次` : ''}`;
+        return { label:rule.label, amount, detail };
       }
-      return `${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}：${source.amount === null ? '不限量' : '+' + score(source.amount) + ' 枚'}`;
-    }).join('\n') : developer ? '网站开发者：不限量' : Number(account.inviteLimit) > 0 ? `总额度：${score(account.inviteLimit)} 枚` : '尚无分发额度') + `\n已分发 ${score(account.issued || 0)} 枚`;
+      return {
+        label:`${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}`,
+        amount:source.amount === null ? '不限量' : `+ ${score(source.amount)} 枚`,
+        detail:''
+      };
+    }) : [{label:developer ? '网站开发者' : Number(account.inviteLimit) > 0 ? '总额度' : '尚无分发额度', amount:developer ? '不限量' : Number(account.inviteLimit) > 0 ? `${score(account.inviteLimit)} 枚` : '—', detail:''}];
+    const quotaPlainRows = quotaRows.map(row => `${row.label}：${row.amount}${row.detail ? `\n${row.detail}` : ''}`);
+    const quotaMarkup = `<strong class="account-quota-tooltip-heading">额度来源</strong>${quotaRows.map(row => `<div class="account-quota-tooltip-row"><span class="account-quota-tooltip-label">${escape(row.label)}</span><span class="account-quota-tooltip-amount">${escape(row.amount)}</span>${row.detail ? `<small class="account-quota-tooltip-detail">${escape(row.detail)}</small>` : ''}</div>`).join('')}<small class="account-quota-tooltip-footer">已分发 ${score(account.issued || 0)} 枚</small>`;
+    const quotaSources = $('account-quota-sources');
+    quotaSources.textContent = ['额度来源', ...quotaPlainRows, `已分发 ${score(account.issued || 0)} 枚`].join('\n');
+    quotaSources.innerHTML = quotaMarkup;
     for (const [id, sourceId, field] of [['account-topic-progress','topic_author','topicAdoptionCount'],['account-support-progress','topic_support','supportAdoptionCount'],['account-comment-progress','comment_author','commentAdoptionCount']]) {
       const source = sources.find(item => item.id === sourceId), rule = contributionRules[sourceId];
       const value = account.collaborationStats?.[field] ?? source?.count;
