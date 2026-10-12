@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createServer } from '../../server.mjs';
+import { activatePassiveSkills, applySkill, calcSettlement, roleForSkill } from '../../lib/skills.mjs';
+import { postgameCombatChecks, postgamePreparation } from '../../lib/postgame.mjs';
+
+const PASSWORD = 'Five-Virtues-Test!2026';
+const gameplayIds = account => account.achievements.map(item => item.id).filter(id => id.includes('five_virtues_rooster'));
+
+async function fixture(t) {
+  const directory = await mkdtemp(join(tmpdir(), 'zoo-five-virtues-http-'));
+  const dataFile = join(directory, 'rooms.json');
+  let server;
+  async function start() {
+    server = await createServer({ dataFile, mengConfig: null, presenceGraceMs: 3600000 });
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  }
+  async function stop() { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  await start();
+  t.after(async () => { await stop(); await rm(directory, { recursive: true, force: true }); });
+  async function request(path, { user, body } = {}) {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...(user ? { Cookie: user.cookie } : {}), ...(user?.token ? { Authorization: `Bearer ${user.token}` } : {}),
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, data: await response.json(),
+      cookie: response.headers.getSetCookie().find(value => value.startsWith('zoo_account='))?.split(';')[0] };
+  }
+  async function register(name, inviteCode) {
+    const result = await request('/api/auth/register', { body: { name, password: PASSWORD, inviteCode } });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    return { ...result.data.account, cookie: result.cookie };
+  }
+  const bootstrap = JSON.parse(await readFile(join(directory, 'developer-invite.json'), 'utf8'));
+  const judge = await register('五德裁判#1000', bootstrap.code);
+  server.accounts.grantTutorialAchievement(judge.id, 'judge');
+  const identity = await request('/api/session', { user: judge, body: { role: 'judge' } });
+  assert.equal(identity.status, 201); judge.token = identity.data.token;
+  return { request, judge, get server() { return server; },
+    register: name => register(name, server.accounts.createInvite(judge.id, { tier: 'ordinary' }).code),
+    profile: async user => (await request('/api/auth/me', { user })).data.account,
+    notices: async user => (await request('/api/account/notifications', { user })).data.items.filter(item => item.title.startsWith('获得成就 ·') && item.title.includes('五德鸡')),
+    async restart() { await stop(); await start(); } };
+}
+
+// Build actual Five Virtues reports and run the production settlement calculator;
+// only seating/draft are abbreviated because they are unrelated to earning badges.
+function completedGame(h, name, { copied = false, borrowed = false, missingCourage = false } = {}) {
+  const engine = h.server.tournamentEngine;
+  const owner = engine.createSession({ name, role: 'player' });
+  const actors = [owner, ...Array.from({ length: 7 }, (_, index) => engine.createSession({ name: `五德陪练${index}#2000`, role: 'player' }))];
+  const id = engine.createRoom(h.judge.token, { title: '五德实战成就', plannedRounds: 1, settings: { postgameConfirmationVersion: 1 } }).id;
+  const room = () => engine.getPrivateRoom(id);
+  const act = (type, payload = {}) => engine.action(id, h.judge.token, { type, revision: room().revision, ...payload });
+  actors.forEach((actor, index) => engine.action(id, actor.token, { type: 'join', seat: index + 1, revision: room().revision }));
+  const ids = room().players.map(player => player.id);
+  room().phase = 'playing';
+  room().current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, index === 0 ? borrowed ? 2 : copied ? 7 : 24 : copied && index === 1 ? 24 : 2]));
+  room().current.rankings = ids;
+  room().current.eliminationRounds = Object.fromEntries(ids.slice(1).map((playerId, index) => [playerId, 20 - index]));
+  room().current.eliminationRounds[ids[7]] = 10;
+  if (copied) {
+    const request = { id: `copy-${id}`, playerId: ids[0], roleId: 7, kind: 'copy', status: 'approved', payload: { mode: 'copy', targetId: ids[1], copiedRoleId: 24 } };
+    room().current.skills.push(request); applySkill(room(), request);
+  }
+  if (borrowed) room().current.god = { ...room().current.god, borrowedRoleId: 24, boundPlayerId: ids[0], boundAtGameRound: 8, effectStartRound: 9, alivePlayerIds: ids };
+  activatePassiveSkills(room());
+  const skill = room().current.skills.find(request => request.status === 'approved' && request.kind !== 'copy' && request.playerId === ids[0] && roleForSkill(room(), request) === 24 && (request.actorType === 'god') === borrowed);
+  assert.ok(skill);
+  act('record_combat', { killerId: ids[0], victimId: ids[7], gameRound: 10, alivePlayerIds: ids.slice(0, 7) });
+  if (!missingCourage) act('record_skill_battle', { skillRequestId: skill.id, metric: 'courage', gameRound: 9, opponentId: ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
+  act('finish_game');
+  for (const check of postgameCombatChecks(room())) act('submit_postgame_combat_check', { skillRequestId: check.skillRequestId, noTrigger: !check.hasTrigger });
+  act('record_skill_battle', { skillRequestId: skill.id, metric: 'armored_win', gameRound: 20, armor: 1 });
+  act('prepare_settlement', { skipPostgamePlayerIds: postgamePreparation(room()).waitingIds });
+  const trace = calcSettlement(room()).trace.filter(entry => entry.requestId === skill.id && entry.playerId === ids[0]);
+  for (const virtue of missingCourage ? ['文', '武', '仁'] : ['文', '武', '勇', '仁']) assert.ok(trace.some(entry => entry.label.includes(`五德·${virtue}`) && entry.delta > 0));
+  return { id, owner, act, get room() { return room(); } };
+}
+
+async function confirm(h, g, type = 'confirm_settlement') {
+  return h.request(`/api/rooms/${g.id}/actions`, { user: h.judge, body: { type, revision: g.room.revision } });
+}
+function archive(h, g) {
+  g.act('confirm_settlement');
+  const snapshot = structuredClone(g.room);
+  snapshot.phase = 'disbanded';
+  h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(g.id, JSON.stringify(snapshot));
+  delete h.server.tournamentEngine.rooms[g.id];
+  return snapshot;
+}
+
+test('HTTP confirmed real Five Virtues grants True once; preview, incomplete virtues and repeat confirmation cannot grant', async t => {
+  const h = await fixture(t), player = await h.register('真鸡选手#3000');
+  const g = completedGame(h, player.name);
+  assert.deepEqual(gameplayIds(await h.profile(player)), []);
+  assert.equal((await confirm(h, g)).status, 200);
+  assert.deepEqual(gameplayIds(await h.profile(player)), ['true_five_virtues_rooster']);
+  assert.equal((await h.notices(player)).length, 1);
+  assert.equal((await confirm(h, g)).status, 409);
+  await h.restart();
+  assert.deepEqual(gameplayIds(await h.profile(player)), ['true_five_virtues_rooster']);
+  assert.equal((await h.notices(player)).length, 1);
+  const incomplete = await h.register('差勇选手#3001');
+  assert.equal((await confirm(h, completedGame(h, incomplete.name, { missingCourage: true }))).status, 200);
+  assert.deepEqual(gameplayIds(await h.profile(incomplete)), []);
+});
+
+test('startup archives backfill Parrot Faux and upgrade True to Divine without duplicate achievement notices', async t => {
+  const h = await fixture(t), player = await h.register('双鸡选手#4000');
+  assert.equal((await confirm(h, completedGame(h, player.name))).status, 200);
+  archive(h, completedGame(h, player.name, { copied: true }));
+  assert.deepEqual(gameplayIds(await h.profile(player)), ['true_five_virtues_rooster']);
+  await h.restart();
+  assert.deepEqual(gameplayIds(await h.profile(player)), ['divine_five_virtues_rooster']);
+  const notices = await h.notices(player);
+  assert.deepEqual(notices.map(item => item.title).sort(), ['获得成就 · 真·五德鸡', '获得成就 · 神·五德鸡'].sort());
+  const ids = notices.map(item => item.id);
+  await h.request('/api/account/notifications/read', { user: player, body: { ids } });
+  await h.restart();
+  assert.deepEqual((await h.notices(player)).map(item => item.id), ids);
+  assert.ok((await h.notices(player)).every(item => item.readAt));
+});
+
+test('later registration inherits historical True by exact BattleTag; borrowed Faux belongs to the judge and overtime confirms achievements', async t => {
+  const h = await fixture(t);
+  archive(h, completedGame(h, '后来加入#5000'));
+  const unconfirmed = archive(h, completedGame(h, '未确认历史#5003'));
+  unconfirmed.rounds[0].confirmedAt = null;
+  h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(unconfirmed), unconfirmed.id);
+  await h.restart();
+  const newcomer = await h.register('后来加入#5000');
+  assert.deepEqual(gameplayIds(newcomer), ['true_five_virtues_rooster']);
+  assert.equal((await h.notices(newcomer)).length, 1);
+  const other = await h.register('后来加入#5001');
+  assert.deepEqual(gameplayIds(other), []);
+  const unconfirmedOwner = await h.register('未确认历史#5003');
+  assert.deepEqual(gameplayIds(unconfirmedOwner), []);
+  const bound = await h.register('共生选手#5002');
+  const borrowed = completedGame(h, bound.name, { borrowed: true });
+  assert.equal((await confirm(h, borrowed, 'add_overtime')).status, 200);
+  assert.deepEqual(gameplayIds(await h.profile(h.judge)), ['faux_five_virtues_rooster']);
+  assert.deepEqual(gameplayIds(await h.profile(bound)), []);
+  assert.equal((await h.notices(h.judge)).length, 1);
+});

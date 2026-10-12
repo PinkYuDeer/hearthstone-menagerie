@@ -58,6 +58,18 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 @media(max-width:680px){.account-quota-controls{gap:7px}.account-quota-help{flex-basis:26px;width:26px;height:26px}.account-quota-dialog-content{padding:25px 22px}.account-quota-dialog .account-section-heading h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.account-quota-tooltip{transition:none}}
 .account-tutorial-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.account-gameplay-achievements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.account-gameplay-card{position:relative;padding:24px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
+.account-gameplay-icon{position:absolute;right:24px;top:18px;font-size:27px;opacity:.45}
+.account-gameplay-card h3{font-size:17px;margin-bottom:10px}
+.account-gameplay-card p{min-height:3.4em;padding-right:6px;line-height:1.7}
+.account-gameplay-date{display:block;border-top:1px solid var(--account-line);margin-top:20px;padding-top:15px;font-size:11px}
+.account-gameplay-card.is-earned{background:var(--account-glass);border-color:var(--account-gold);color:var(--account-gold)}
+.account-gameplay-card.is-earned .account-cert-status{color:var(--account-gold);padding-right:40px}
+.account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}
+.account-gameplay-card.is-earned .account-gameplay-icon{opacity:1}
+.account-gameplay-card.is-divine.is-earned{background:linear-gradient(135deg,var(--account-soft),var(--account-surface));box-shadow:inset 0 1px 0 #d6b37225}
+@media(max-width:680px){.account-gameplay-achievements{grid-template-columns:1fr}.account-gameplay-card p{min-height:0}}
 .account-tutorial-card{position:relative;display:grid;grid-template-columns:auto 1fr;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
 .account-tutorial-card.is-earned,.account-achievement-certified{--cert-ink:#28694f;--cert-muted:#587c6c;--cert-line:#3f8b6740;background:linear-gradient(125deg,#e4f1e9,#f2f8f3);border-color:var(--cert-line);color:var(--cert-ink)}
 html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"] .account-achievement-certified{--cert-ink:#a5ddbd;--cert-muted:#88b49c;--cert-line:#89cfaa38;background:linear-gradient(125deg,#20392f,#1b2b28)}

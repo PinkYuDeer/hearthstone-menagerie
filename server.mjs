@@ -16,6 +16,7 @@ import { AccountStore } from './lib/accounts.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
+import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievements } from './lib/gameplay-achievements.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 
@@ -342,6 +343,7 @@ export async function createServer(options = {}) {
       recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
       body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
         : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
+        : GAMEPLAY_ACHIEVEMENTS[achievement.id] ? GAMEPLAY_ACHIEVEMENTS[achievement.id].description
         : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
         : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
       url: '/profile#achievements', eventKey, dedupePrefix,
@@ -375,9 +377,19 @@ export async function createServer(options = {}) {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
     return { rooms: { ...archived, ...engine.rooms } };
   };
+  const reconcileGameplayAchievements = (name = null) => {
+    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievements(room))
+      .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
+      .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
+    discussionDb.exec('BEGIN IMMEDIATE');
+    try { accounts.grantGameplayAchievements(candidates); discussionDb.exec('COMMIT'); }
+    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+  };
+  if (authEnabled) reconcileGameplayAchievements();
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications,
     afterRegistration: account => {
+      reconcileGameplayAchievements(account.name);
       discussionStore.reconcileQuotaRewards();
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
@@ -1200,6 +1212,9 @@ export async function createServer(options = {}) {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
           }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
+            if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'add_overtime'].includes(payload.type)) {
+              accounts.grantGameplayAchievements(gameplayAchievements(engine.getPrivateRoom(id)));
+            }
             if (archive && result.deleted) {
               archive.phase = 'disbanded';
               discussionDb.prepare('INSERT INTO account_match_history(room_id, state) VALUES(?, ?) ON CONFLICT(room_id) DO UPDATE SET state=excluded.state').run(id, JSON.stringify(archive));

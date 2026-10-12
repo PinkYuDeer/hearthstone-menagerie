@@ -132,6 +132,22 @@ test('locked referee certification displays confirmed player-round progress with
   assert.deepEqual(h.requests, ['/api/account']);
 });
 
+test('gameplay milestones show rooster requirements and replace true/faux badges with the divine upgrade', async () => {
+  const locked = harness({ hash: '#achievements' }); await settle();
+  assert.match(locked.get('account-gameplay-achievements').innerHTML, /真·五德鸡/);
+  assert.match(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡/);
+  assert.match(locked.get('account-gameplay-achievements').innerHTML, /同一局触发文、武、勇、仁加分/);
+  assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /is-earned/);
+  const upgraded = harness({ hash: '#achievements', currentAccount: { ...account,
+    achievements: [{ id: 'divine_five_virtues_rooster', title: '神·五德鸡', earnedAt: '2026-10-12T00:00:00Z' }] } });
+  await settle();
+  const html = upgraded.get('account-gameplay-achievements').innerHTML;
+  assert.equal((html.match(/<article /g) || []).length, 1);
+  assert.match(html, /is-earned is-divine/);
+  assert.match(upgraded.get('account-achievements').innerHTML, /神·五德鸡/);
+  assert.doesNotMatch(upgraded.get('account-identity-achievements').innerHTML, /神·五德鸡/);
+});
+
 test('all tournament rows retain tournament rank and total labels after animal details are split out', async () => {
   const matches = [1,2].map(place=>({title:'赛事'+place,place,totalScore:9,rounds:1,status:'finished',details:[]}));
   const h = harness({handler:path=>path==='/api/account/stats' ? {ok:true,status:200,json:async()=>({summary:{},matches})} : null});

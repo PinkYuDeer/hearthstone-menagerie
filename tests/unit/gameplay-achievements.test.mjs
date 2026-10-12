@@ -1,0 +1,138 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gameplayAchievements } from '../../lib/gameplay-achievements.mjs';
+import { activatePassiveSkills, calcSettlement, validateSkillBattleReport } from '../../lib/skills.mjs';
+
+const stamp = '2026-10-12T12:00:00.000Z';
+const TRUE = { name: '五德鸡#1234', id: 'true_five_virtues_rooster', title: '真·五德鸡', earnedAt: stamp };
+const FAUX = { ...TRUE, id: 'faux_five_virtues_rooster', title: '伪·五德鸡' };
+function fixture({ pick = 24, god = false } = {}) {
+  const trace = ['文', '武', '勇', '仁'].map((virtue, i) => ({
+    playerId: 'p1', sourceId: 'p1', requestId: 'rooster', roleId: 24,
+    label: `${god ? '上帝共生 · ' : ''}雄鸡·五德·${virtue}：实际生效`, delta: i ? 1 : 2,
+    ...(god ? { actorType: 'god', ownerId: 'god' } : {}),
+  }));
+  const round = { number: 1, confirmedAt: stamp, picks: { p1: pick }, results: [{ playerId: 'p1', rank: 1, trace }] };
+  if (god) Object.assign(round, { god: { boundPlayerId: 'p1', borrowedRoleId: 24 },
+    godResult: { playerId: 'god', boundPlayerId: 'p1', borrowedRoleId: 24, judgeName: '历史裁判#1234', rank: 1, trace: structuredClone(trace) } });
+  return { players: [{ id: 'p1', name: TRUE.name }], god: { id: 'god', name: '新裁判#2345' }, rounds: [round] };
+}
+
+test('all four self-triggered positive virtues in a confirmed winner settlement earn the true rooster', () => {
+  const room = fixture(), before = structuredClone(room);
+  assert.deepEqual(gameplayAchievements(room), [TRUE]);
+  assert.deepEqual(room, before, 'detection must not mutate stored settlements');
+});
+
+for (const index of [0, 1, 2, 3]) {
+  test(`missing or zero/negative/invalid virtue ${index} does not grant the achievement`, () => {
+    for (const delta of [0, -1, NaN, Infinity, '1', undefined]) {
+      const room = fixture(); room.rounds[0].results[0].trace[index].delta = delta;
+      assert.deepEqual(gameplayAchievements(room), []);
+    }
+    const room = fixture(); room.rounds[0].results[0].trace.splice(index, 1);
+    assert.deepEqual(gameplayAchievements(room), []);
+  });
+}
+
+test('reflected positive virtues qualify only when the final applied deltas remain positive', () => {
+  const room = fixture();
+  Object.assign(room.rounds[0].results[0].trace[1], { originalDelta: 1, reflected: true, delta: -1 });
+  assert.deepEqual(gameplayAchievements(room), []);
+  room.rounds[0].results[0].trace[1].delta = 1;
+  assert.deepEqual(gameplayAchievements(room), [TRUE]);
+});
+
+test('Xin immunity, reflection, or manually adjusted totals cannot qualify a nonwinner', () => {
+  for (const delta of [-2, 0, 2]) {
+    const room = fixture(), result = room.rounds[0].results[0];
+    result.rank = 2; result.finalScore = 99; result.adjustment = 99;
+    result.trace.push({ ...result.trace[0], label: '雄鸡·五德·信', delta });
+    assert.deepEqual(gameplayAchievements(room), []);
+  }
+  const room = fixture(), result = room.rounds[0].results[0];
+  result.trace.push({ ...result.trace[0], label: '雄鸡·五德·信', delta: -1 });
+  assert.deepEqual(gameplayAchievements(room), []);
+});
+
+test('Ren from another rooster and entries for another player never count as self-triggered', () => {
+  for (const fields of [{ sourceId: 'p2' }, { playerId: 'p2' }, { roleId: 12 }, { requestId: null }]) {
+    const room = fixture(); Object.assign(room.rounds[0].results[0].trace[3], fields);
+    assert.deepEqual(gameplayAchievements(room), []);
+  }
+});
+
+test('virtues cannot be assembled across requests or across games', () => {
+  const requests = fixture(); requests.rounds[0].results[0].trace[3].requestId = 'another-request';
+  assert.deepEqual(gameplayAchievements(requests), []);
+  const games = fixture(), second = structuredClone(games.rounds[0]);
+  second.number = 2; second.results[0].trace = second.results[0].trace.slice(2);
+  games.rounds[0].results[0].trace = games.rounds[0].results[0].trace.slice(0, 2);
+  games.rounds.push(second);
+  assert.deepEqual(gameplayAchievements(games), []);
+});
+
+test('unconfirmed current settlements, demo rooms, and tutorials do not grant gameplay achievements', () => {
+  const room = fixture(); room.current = structuredClone(room.rounds[0]); room.phase = 'finished';
+  room.rounds[0].confirmedAt = null;
+  assert.deepEqual(gameplayAchievements(room), []);
+  room.rounds = []; assert.deepEqual(gameplayAchievements(room), []);
+  assert.deepEqual(gameplayAchievements({ ...fixture(), demo: { mode: 'player' } }), []);
+  assert.deepEqual(gameplayAchievements({ ...fixture(), tutorial: true }), []);
+  assert.deepEqual(gameplayAchievements(null), []);
+});
+
+test('a parrot copying the complete Five Virtues receives the faux achievement', () => {
+  assert.deepEqual(gameplayAchievements(fixture({ pick: 7 })), [FAUX]);
+  assert.deepEqual(gameplayAchievements(fixture({ pick: 2 })), []);
+});
+
+test('God complete Five Virtues belongs to the archived judge, never the bound player', () => {
+  const room = fixture({ pick: 2, god: true });
+  assert.deepEqual(gameplayAchievements(room), [{ ...FAUX, name: '历史裁判#1234' }]);
+  room.rounds[0].godResult.borrowedRoleId = 2;
+  assert.deepEqual(gameplayAchievements(room), []);
+});
+
+test('God and player entries cannot be combined even if a request id collides', () => {
+  const room = fixture(); room.rounds[0].results[0].trace[3].actorType = 'god';
+  assert.deepEqual(gameplayAchievements(room), []);
+});
+
+test('repeat awards retain their first confirmed date and preserve distinct true/faux history', () => {
+  const room = fixture(), later = structuredClone(room.rounds[0]);
+  later.confirmedAt = '2026-10-13T12:00:00.000Z'; later.number = 2;
+  room.rounds.unshift(later);
+  assert.deepEqual(gameplayAchievements(room), [TRUE]);
+  const copied = structuredClone(later); copied.number = 3; copied.picks.p1 = 7; room.rounds.push(copied);
+  assert.deepEqual(gameplayAchievements(room), [TRUE, { ...FAUX, earnedAt: later.confirmedAt }]);
+});
+
+test('legacy shared skillTrace supports detection without counting another player’s entries', () => {
+  const room = fixture(), round = room.rounds[0];
+  round.skillTrace = round.results[0].trace; delete round.results[0].trace;
+  round.skillTrace.push({ ...round.skillTrace[3], playerId: 'p2', sourceId: 'p2' });
+  assert.deepEqual(gameplayAchievements(room), [TRUE]);
+  round.skillTrace = round.skillTrace.filter(entry => entry.playerId !== 'p1' || !entry.label.includes('五德·仁'));
+  assert.deepEqual(gameplayAchievements(room), []);
+});
+
+test('canonical scoring output detects the complete native Five Virtues game', () => {
+  const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: i ? `玩家${i}#1234` : TRUE.name, number: i + 1 }));
+  const room = { players, roundNumber: 2, rounds: [], phase: 'postgame', workflowVersion: 2,
+    current: { picks: Object.fromEntries(players.map((player, i) => [player.id, i ? 2 : 24])),
+      rankings: players.map(player => player.id), skills: [], battleReports: [], adjustments: {},
+      eliminationRounds: Object.fromEntries(players.slice(1).map(player => [player.id, player.id === 'p8' ? 10 : 20])),
+      combatEvents: [{ id: 'first-kill', killerId: 'p1', victimId: 'p8', gameRound: 10, lethal: true }],
+    } };
+  activatePassiveSkills(room);
+  const skill = room.current.skills.find(request => request.playerId === 'p1');
+  for (const raw of [{ metric: 'courage', gameRound: 10, opponentId: 'p8', selfHealth: 10, opponentHealth: 20, damage: 10 },
+    { metric: 'armored_win', gameRound: 20, armor: 3 }]) {
+    room.current.battleReports.push({ id: raw.metric, ...validateSkillBattleReport(room, skill, raw), status: 'approved' });
+  }
+  const { results, trace } = calcSettlement(room);
+  assert.equal(results[0].skillScore, 5);
+  room.rounds.push({ number: 2, confirmedAt: stamp, picks: structuredClone(room.current.picks), results, skillTrace: trace });
+  assert.deepEqual(gameplayAchievements(room), [TRUE]);
+});
