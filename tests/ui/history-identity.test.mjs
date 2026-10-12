@@ -133,7 +133,7 @@ test('a stale referee rejection returns to role selection once and preserves the
   await h.ready;
   assert.equal(h.read('session'),null);
   assert.equal(h.read('selectedRoomId'),'ABC123');
-  assert.match(h.element('app').innerHTML,/完成裁判教程后解锁/);
+  assert.match(h.element('app').innerHTML,/完成 3 局选手比赛及裁判教程后解锁/);
   assert.equal(h.requests.filter(request=>request.path==='/api/session').length,1);
   assert.equal(h.navigations.at(-1),'/arena?r=ABC123&identity=choose');
 });
