@@ -528,6 +528,8 @@ small { font-size: 12px; }
 .skill-rule-reference { margin-top: 9px; }
 .skill-rules-link { display: inline-block; max-width: 100%; color: var(--animal-accent,var(--ink)); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .skill-rules-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
+.animal-interaction-link { display: inline-block; max-width: 100%; color: var(--animal-accent,var(--ink)); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.animal-interaction-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
 .form-error:empty { display: none; }
 
 @keyframes phase-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }

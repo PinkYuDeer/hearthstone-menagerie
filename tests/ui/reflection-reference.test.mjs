@@ -78,13 +78,13 @@ test('both rule examples distinguish independent signed half scores from field r
   }
   const role = window.ZOO_ROLES.find(item => item.id === 12);
   assert.match(role.rules, /每次有效场内反转则 \+0\.5 分/);
-  assert.match(role.note, /具体顺序与各动物交互/);
+  assert.match(role.interactions.join(' '), /各动物具体反转效果以.*逐动物规则表/);
   assert.doesNotMatch(role.rules + role.note, /狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层/);
 });
 
 test('God selection documents only the selected-skunk exception and always excludes banned animals', () => {
   assert.match(window.ZOO_GOD.brief, /未被 BAN.*仅臭鼬反弹可与选手同选.*其余须未被选用/);
-  assert.match(window.ZOO_GOD.rules, /未被 BAN.*仅臭鼬的反弹可与选手同选.*其余动物须未被选用/);
+  assert.match(window.ZOO_GOD.interactions.join(' '), /未被 BAN.*仅臭鼬反弹可与选手同选.*其余动物须未被选用/);
   assert.match(reference, /仅臭鼬反弹可与选手同选，其余须未被选手使用/);
   for (const page of pages) {
     const god = page.match(/<article class="god-guide-card">([\s\S]*?)<\/article>/)?.[1];

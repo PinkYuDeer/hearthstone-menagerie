@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { activatePassiveSkills, calcSettlement, runtimeSkillEffect, skillNotices, skillUseLimit, validateSkillBattleReport, validateSkillRequest } from '../../lib/skills.mjs';
 
 const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}`, number: i + 1 }));
@@ -19,6 +21,28 @@ function approve(state, id, playerId, roleId, payload = {}) {
   state.current.skills.push(request);
   return request;
 }
+
+test('animal card backs keep skill details while cross-animal cases live in the supplement data', () => {
+  const scope = { window: {} };
+  runInNewContext(readFileSync(new URL('../../dist/js/roles.js', import.meta.url), 'utf8'), scope);
+  const roles = scope.window.ZOO_ROLES;
+  for (const role of roles) {
+    assert.ok(Array.isArray(role.interactions) && role.interactions.length > 0, `${role.name} has supplemental rules`);
+    assert.ok(role.interactions.every(detail => typeof detail === 'string' && detail.trim()), `${role.name} has readable supplements`);
+    for (const other of roles.filter(other => other.id !== role.id)) {
+      assert.ok(!(role.rules + (role.note ?? '')).includes(other.name), `${role.name} back excludes ${other.name} cases`);
+    }
+  }
+  const byId = id => roles.find(role => role.id === id);
+  assert.match(byId(5).interactions.join(' '), /先反转正负再按玄甲/);
+  assert.match(byId(7).interactions.join(' '), /目标仅按原生鼠鼠互换结算/);
+  assert.match(byId(9).note, /无法升级者可上传截图.*逐人核验.*其他玩家仍须/);
+  assert.match(byId(10).interactions.join(' '), /限制发动魅惑者本人最多上 6 个/);
+  assert.match(byId(12).interactions.join(' '), /臭鼬 → 复制反弹的鹦鹉 → 上帝/);
+  assert.match(byId(24).interactions.join(' '), /首次击杀若发生在第 9 回合前.*不改用后一次击杀/);
+  assert.ok(Array.isArray(scope.window.ZOO_GOD.interactions));
+  assert.doesNotMatch(scope.window.ZOO_GOD.rules + scope.window.ZOO_GOD.note, /鼠鼠|小鹿|臭鼬|鹦鹉/);
+});
 
 test('1007 cat and rabbit are global declarations, include self, exclude bear, and keep two uses', () => {
   const state = room({ p1: 8, p2: 9, p8: 11 });

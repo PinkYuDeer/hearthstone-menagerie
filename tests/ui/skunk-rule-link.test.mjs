@@ -53,7 +53,7 @@ test('skunk match descriptions contain the concise scoring core and one safe rul
   assert.equal((html.match(/skill-rules-link/g)||[]).length,1);link(html);
   assert.doesNotMatch(html,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层|臭鼬 →|积分层独立|不再递归/);
   assert.doesNotMatch(skunk.rules + skunk.note,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|臭鼬 →|逐层处理|偶数层/);
-  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.note,/具体顺序与各动物交互/);
+  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.interactions.join(' '),/各动物具体反转效果以.*逐动物规则表/);
 });
 
 test('native and approved copied skunk lineup cards use the same concise linked description',()=>{
@@ -130,6 +130,16 @@ test('other animals retain their complete rules and notes in lineups, with the e
   assert.doesNotMatch(f.dialog.innerHTML,/额外说明|skill-rules-link/);
 });
 
+test('every animal match description points to its supplement without repeating interaction paragraphs',()=>{
+  const f=fixture();
+  for(const role of f.roles){
+    const html=f.scope.skillDescriptionMarkup(role);
+    if(role.id===12)link(html);
+    else assert.match(html,new RegExp(`href="/manual.html#animal-interaction-${role.id}" target="_blank" rel="noopener"`));
+    for(const detail of role.interactions)assert.ok(!html.includes(escapeHTML(detail)),`${role.name} only links its interaction detail`);
+  }
+});
+
 test('description helper escapes arbitrary rules, notes and classes while handling missing roles and hidden notes',()=>{
   const f=fixture(),role={id:14,rules:'<script>alert("rule")</script>',note:'<img src=x onerror="bad()">'};
   const html=f.scope.skillDescriptionMarkup(role,{className:'" onmouseover="bad()'});
@@ -148,7 +158,7 @@ function guideFixture({hash='#reflection-rules',loading=false,reduced=false,miss
   const reference={open:false,scrollIntoView:options=>scrolls.push({open:reference.open,...plain(options)})};
   const location={hash},scope={location,guideMotion:{matches:reduced},
     cancelReveal:()=>changes.push('cancel'),hideTimingPreview:()=>changes.push('hide'),revealRole:hash=>revealed.push(hash),
-    document:{documentElement:{classList:{contains:name=>classes.has(name)}},getElementById:id=>{lookups.push(id);return id==='reflection-rules'&&!missing?reference:null;}},
+    document:{addEventListener(){},documentElement:{classList:{contains:name=>classes.has(name)}},getElementById:id=>{lookups.push(id);return id==='reflection-rules'&&!missing?reference:null;}},
     window:{addEventListener:(type,handler,options)=>listeners.set(type,[...(listeners.get(type)||[]),{handler,once:!!options?.once}])},
   };
   runInContext(hashController,createContext(scope));

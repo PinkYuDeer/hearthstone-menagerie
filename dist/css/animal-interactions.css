@@ -1,0 +1,23 @@
+.animal-interactions{scroll-margin-top:130px;margin-bottom:16px}
+.interaction-common{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 28px;margin-bottom:26px}
+.interaction-common h3{font-size:14px;margin:0 0 6px;color:var(--ink)}
+.interaction-common p{font-size:13px;line-height:1.9;color:var(--muted);margin:0}
+.animal-interactions a{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.animal-interaction-list{border-top:1px solid var(--line)}
+.animal-interaction-item{border-bottom:1px solid var(--line);scroll-margin-top:130px}
+.animal-interactions .animal-interaction-item>summary{padding:17px 0;gap:18px}
+.animal-interactions .interaction-identity{display:flex;align-items:center;gap:14px;max-width:none;text-align:left;color:var(--ink)}
+.animal-interactions .interaction-index{min-width:30px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.animal-interactions .interaction-identity strong{font-size:16px;font-weight:650}
+.animal-interactions .interaction-skill{font-size:12px;color:var(--muted)}
+.animal-interactions .interaction-toggle{font-size:20px;color:var(--muted);flex:none}
+.animal-interaction-item[open] .interaction-toggle{font-size:0}
+.animal-interaction-item[open] .interaction-toggle:after{content:'−';font-size:20px}
+.interaction-body{padding:0 0 20px 44px}
+.interaction-body ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.9}
+.interaction-body li+li{margin-top:8px}
+.interaction-links{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:14px;font-size:12px}
+.role-card .animal-interaction-link{display:inline-block;color:var(--animal-accent,var(--accent,#6c5ce7));font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.animal-interaction-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:2px}
+@media(max-width:600px){.interaction-common{grid-template-columns:1fr;gap:18px}.interaction-body{padding-left:0}.animal-interactions .interaction-identity{gap:10px}}
+@media print{.animal-interactions{break-inside:auto}.animal-interaction-item{break-inside:avoid}.interaction-common{grid-template-columns:1fr 1fr}.interaction-links{display:none}}

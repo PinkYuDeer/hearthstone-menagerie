@@ -75,7 +75,7 @@ test('rooster five virtues describe champion, armor, bravery, living beneficiari
   assert.match(rooster.rules, /得食相呼，仁也；首次淘汰对手的回合结束后.*仍存活.*各 \+1 分.*含自己.*同回合出局者不计/);
   assert.match(rooster.rules, /报晓不失，信也；第 1 名不扣分；第 2–8 名扣除与名次数值相同的积分/);
   assert.match(rooster.note, /自动生效，无需申请/);
-  assert.match(rooster.note, /所有五德分数均属动物技能分/);
+  assert.match(rooster.interactions.join(' '), /所有五德分数均属动物技能分/);
 });
 
 test('new bird rules state the declaration, combat boundaries, and score-only reflection', () => {
@@ -98,8 +98,8 @@ test('new bird rules state the declaration, combat boundaries, and score-only re
   for (const role of [peacock, owl]) {
     assert.match(role.note, /赛前声明提交后自动确认/);
     assert.match(role.note, /局中登记.*裁判核对/);
-    assert.match(role.note, /首局仅第 9 回合起/);
-    assert.match(role.note, /仅逐条反转.*动物技能分/);
+    assert.match(role.interactions.join(' '), /首局上帝借用仅第 9 回合起/);
+    assert.match(role.interactions.join(' '), /技能分独立处理.*免疫.*玄甲.*反弹/);
   }
   assert.deepEqual(Array.from(window.ZOO_TRIBES), ['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立']);
 });
@@ -109,7 +109,7 @@ test('skunk descriptions keep the shared reversal core while moving animal cases
   assert.match(skunk.rules, /可选择自己/);
   assert.match(skunk.rules, /反转后积分变化的一半/);
   assert.match(skunk.rules, /正分就加分.*负分就扣分/);
-  assert.match(skunk.note, /具体顺序与各动物交互/);
+  assert.match(skunk.interactions.join(' '), /各动物具体反转效果以.*逐动物规则表/);
   assert.match(skunk.note, /给自己时无额外积分/);
   assert.doesNotMatch(skunk.rules + skunk.note, /狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层/);
   assert.doesNotMatch(skunk.brief + skunk.rules + skunk.note, /每条有效积分反转[^；。]*固定[^；。]*0\.5/);
