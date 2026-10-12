@@ -1169,7 +1169,7 @@ test('adopting a topic while viewing all preserves the all filter across refresh
   assert.ok(h.requests.filter(request => request.path.startsWith('/api/discussions?')).every(request => !new URL(request.path, 'http://localhost').searchParams.has('status')));
 });
 
-test('sidebar puts search first and defaults to one collapsed panel with consistent filter groups', () => {
+test('sidebar defaults to visible status filters with topic and animal options individually collapsed', () => {
   const h = harness();
   h.api.state.animalFilters = [{ kind: 'change', animalId: 1, voteCount: 2 }];
   h.api.state.animalCount = 1;
@@ -1177,15 +1177,46 @@ test('sidebar puts search first and defaults to one collapsed panel with consist
   const sidebar = markupBlocks(h.element('discussion-app').innerHTML, 'discussion-sidebar')[0];
   const panels = markupBlocks(sidebar, 'discussion-filter-panel');
   assert.equal(panels.length, 1);
-  assert.ok(sidebar.indexOf('id="discussion-search"') < sidebar.indexOf('<details'), 'Search should be visible above the collapsed filters');
+  assert.ok(sidebar.indexOf('id="discussion-search"') < sidebar.indexOf('<details'), 'Search should be visible above the filters');
   assert.match(sidebar, /id="discussion-search"[^>]*placeholder="搜索议题"/);
   assert.doesNotMatch(sidebar, /field-help|支持搜索标题、正文/);
-  assert.doesNotMatch(panels[0].slice(0, panels[0].indexOf('>')), /\bopen\b/);
+  assert.match(panels[0].slice(0, panels[0].indexOf('>')), /\bopen\b/);
   const groups = markupBlocks(panels[0], 'filter-group');
   assert.equal(groups.length, 3);
   for (const [index, title] of ['议题分类', '议题类型', '动物类型'].entries()) {
     assert.match(groups[index], new RegExp(`class="filter-heading"[^>]*>${title}<`));
     assert.match(groups[index], /class="discussion-filters(?:\s|"|$)/);
+  }
+  assert.match(groups[0], /^<section/);
+  for (const group of groups.slice(1)) {
+    assert.match(group, /^<details/);
+    assert.match(group, /<summary class="filter-heading">/);
+    assert.doesNotMatch(group.slice(0, group.indexOf('>')), /\bopen\b/);
+  }
+});
+
+test('topic and animal disclosure changes remain independent across list refreshes', async () => {
+  const h = harness({ beforeResponse: request => request.path.startsWith('/api/discussions?') ? {
+    items: [], total: 0, page: 1, pageCount: 1, animalCount: 1,
+    animalFilters: [{ kind: 'change', animalId: 1, voteCount: 2 }],
+  } : undefined });
+  await h.api.bootstrap();
+  const toggles = h.element('discussion-app').listeners.get('toggle');
+  for (const [kind, animal] of [[true, false], [true, true], [false, true], [false, false]]) {
+    for (const [filterGroup, open] of [['kind', kind], ['animal', animal]]) {
+      const group = new Element();
+      group.dataset = { filterGroup };
+      group.matches = selector => selector === '[data-filter-group]';
+      group.open = open;
+      for (const toggle of toggles) toggle({ target: group });
+    }
+    await h.api.loadTopics();
+    assert.equal(h.api.state.filtersOpen, true, 'Child disclosures cannot close the main filter panel');
+    for (const [className, open] of [['kind-nav', kind], ['animal-nav', animal]]) {
+      const rendered = markupBlocks(h.element('discussion-app').innerHTML, className)[0];
+      assert.ok(rendered, className);
+      assert.equal(/\bopen\b/.test(rendered.slice(0, rendered.indexOf('>'))), open, className);
+    }
   }
 });
 

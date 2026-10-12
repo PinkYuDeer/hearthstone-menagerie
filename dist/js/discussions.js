@@ -49,7 +49,8 @@
     deleting: null,
     replyTarget: null,
     pendingVote: null,
-    filtersOpen: false,
+    filtersOpen: true,
+    filterGroupsOpen: { kind: false, animal: false },
     busy: false,
   };
   const voteRequests = new Set();
@@ -269,7 +270,7 @@
   const topicKindLabel = topic => hasRequestType(topicKind(topic)) ? `${topicKindLabels[topicKind(topic)]} · ${requestTypeLabels[topic.requestType] || '调整'}` : topicKindLabels[topicKind(topic)];
 
   function renderKindNav() {
-    return `<section class="filter-group kind-nav"><h3 class="filter-heading">议题类型</h3><div class="discussion-filters" role="group" aria-label="议题类型"><button class="filter-button" type="button" data-kind-filter="" aria-pressed="${!state.kind}">全部类型</button><button class="filter-button" type="button" data-kind-filter="new" aria-pressed="${state.kind === 'new'}">新动物 <small>＋</small></button><button class="filter-button" type="button" data-kind-filter="change" aria-pressed="${state.kind === 'change'}">调整 <small>↗</small></button><button class="filter-button" type="button" data-kind-filter="achievement" aria-pressed="${state.kind === 'achievement'}">成就 <small>✧</small></button><button class="filter-button" type="button" data-kind-filter="mechanism" aria-pressed="${state.kind === 'mechanism'}">游戏机制 <small>⚙</small></button><button class="filter-button" type="button" data-kind-filter="website" aria-pressed="${state.kind === 'website'}">网站功能请求 <small>⌘</small></button></div>${hasRequestType(state.kind) ? `<div class="discussion-filters website-request-filters" role="group" aria-label="${topicCategoryLabels[state.kind]}提议类型"><button class="filter-button" type="button" data-request-type-filter="" aria-pressed="${!state.requestType}">全部提议</button>${Object.entries(requestTypeLabels).map(([value, label]) => `<button class="filter-button" type="button" data-request-type-filter="${value}" aria-pressed="${state.requestType === value}">${label}</button>`).join('')}</div>` : ''}</section>`;
+    return `<details class="filter-group filter-disclosure kind-nav" data-filter-group="kind"${state.filterGroupsOpen.kind ? ' open' : ''}><summary class="filter-heading">议题类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters" role="group" aria-label="议题类型"><button class="filter-button" type="button" data-kind-filter="" aria-pressed="${!state.kind}">全部类型</button><button class="filter-button" type="button" data-kind-filter="new" aria-pressed="${state.kind === 'new'}">新动物 <small>＋</small></button><button class="filter-button" type="button" data-kind-filter="change" aria-pressed="${state.kind === 'change'}">调整 <small>↗</small></button><button class="filter-button" type="button" data-kind-filter="achievement" aria-pressed="${state.kind === 'achievement'}">成就 <small>✧</small></button><button class="filter-button" type="button" data-kind-filter="mechanism" aria-pressed="${state.kind === 'mechanism'}">游戏机制 <small>⚙</small></button><button class="filter-button" type="button" data-kind-filter="website" aria-pressed="${state.kind === 'website'}">网站功能请求 <small>⌘</small></button></div>${hasRequestType(state.kind) ? `<div class="discussion-filters website-request-filters" role="group" aria-label="${topicCategoryLabels[state.kind]}提议类型"><button class="filter-button" type="button" data-request-type-filter="" aria-pressed="${!state.requestType}">全部提议</button>${Object.entries(requestTypeLabels).map(([value, label]) => `<button class="filter-button" type="button" data-request-type-filter="${value}" aria-pressed="${state.requestType === value}">${label}</button>`).join('')}</div>` : ''}</details>`;
   }
 
   function renderAnimalNav() {
@@ -284,7 +285,7 @@
       const active = Number(state.animalId) === Number(filter.animalId);
       return `<button class="filter-button" type="button" data-animal-filter="${Number(filter.animalId)}" aria-pressed="${active}">${esc(animalName(filter.animalId))}<small>${Number(filter.voteCount || 0)} 票</small></button>`;
     }).join('');
-    return `<section class="filter-group animal-nav"><h3 class="filter-heading">动物类型</h3><div class="discussion-filters animal-filters" role="group" aria-label="动物类型"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></section>`;
+    return `<details class="filter-group filter-disclosure animal-nav" data-filter-group="animal"${state.filterGroupsOpen.animal ? ' open' : ''}><summary class="filter-heading">动物类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters animal-filters" role="group" aria-label="动物类型"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></details>`;
   }
   const discussionHeading = () => state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : topicStatusLabel(state.topicStatus);
   function renderShell() {
@@ -793,7 +794,10 @@
   });
   app.addEventListener('submit', event => { if (event.target.matches('[data-comment-edit-form]')) { event.preventDefault(); void saveEditedComment(event.target); } else if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
   app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
-  app.addEventListener('toggle', event => { if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open; }, true);
+  app.addEventListener('toggle', event => {
+    if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open;
+    else if (event.target.matches('[data-filter-group]') && Object.hasOwn(state.filterGroupsOpen, event.target.dataset.filterGroup)) state.filterGroupsOpen[event.target.dataset.filterGroup] = event.target.open;
+  }, true);
   document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
   document.addEventListener('submit', event => { if (event.target.matches('[data-vote-reason-form]')) { event.preventDefault(); void submitVoteReason(event.target); } });
   document.addEventListener('submit', event => { if (event.target.matches('[data-delete-form]')) { event.preventDefault(); void confirmDelete(); } });
