@@ -146,6 +146,18 @@ test('authenticated discussion identity uses account text and guards judge selec
   assert.equal(h.api.state.session.name,account.name);
 });
 
+test('authors can explain their own proposal while the vote control clearly states that it does not count as support', async () => {
+  const own = topicFixture({ canEdit: true, voteCount: 0 });
+  const h = harness({ topics: [own], cookies: remembered(), search: '?topic=topic-one' });
+  assert.equal((h.api.renderTopic(own).match(/title="自己的投票不计入支持人数"/g) || []).length, 2);
+  assert.match(h.api.renderTopicDetail(own), /title="自己的投票不计入支持人数"/);
+  assert.doesNotMatch(h.api.renderTopic(topicFixture({ canEdit: false })), /自己的投票不计入支持人数/);
+  await h.api.bootstrap();
+  await h.api.toggleVote(own.id);
+  assert.equal(h.element('vote-reason-dialog').open, true);
+  assert.match(h.element('vote-reason-dialog').innerHTML, /自己的投票不计入支持人数。/);
+});
+
 test('mechanism cards and details display custom titles and descriptions with the shared interactions', () => {
   const h = harness();
   const topic = topicFixture({ kind: 'mechanism', title: '选角流程', animalId: null, animalName: '缩短多人选角的等待时间', canEdit: true });

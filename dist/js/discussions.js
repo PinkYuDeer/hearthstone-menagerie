@@ -297,7 +297,7 @@
     const voted = topic.votedByMe ? ' voted' : '';
     const count = Number(topic.voteCount || 0);
     if (topicIsFrozen(topic)) return `<span class="vote-button vote-button-static${voted}" title="${attr(`${topicStatusLabel(topic.status)}，投票已结束`)}" aria-label="${attr(`得票 ${count}，投票已结束`)}"><span aria-hidden="true">↑</span><strong>${count}</strong></span>`;
-    return `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>${count}</strong></button>`;
+    return `<button class="vote-button${voted}" type="button" data-vote="${attr(topic.id)}" aria-label="${topic.votedByMe ? '取消投票' : '投票支持'}" aria-pressed="${topic.votedByMe ? 'true' : 'false'}"${topic.canEdit === true ? ' title="自己的投票不计入支持人数"' : ''}><span aria-hidden="true">↑</span><strong>${count}</strong></button>`;
   }
   function renderPagination() {
     if (state.pageCount <= 1) return '';
@@ -530,7 +530,7 @@
       if (!topic.votedByMe) {
         if (voteReasonDialog.open) return;
         state.pendingVote = { id, name: state.session.name };
-        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required placeholder="为什么支持这条议题？"></textarea><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
+        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。${topic.canEdit === true ? '自己的投票不计入支持人数。' : ''}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required placeholder="为什么支持这条议题？"></textarea><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
         voteReasonDialog.showModal();
         voteReasonDialog.querySelector('textarea')?.focus();
         return;

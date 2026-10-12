@@ -928,7 +928,7 @@ test('discussion rewards stack with invitations, expose source counts and remain
   const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'beta');
   const rewards = [
     { kind: 'topic_author', sourceId: 'topic-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
-    { kind: 'topic_support', sourceId: 'topic-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
+    { kind: 'topic_support', sourceId: 'topic-2', topicId: 'topic-2', title: '他人的动物', name: member.account.name },
     { kind: 'comment_author', sourceId: 'comment-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
     { kind: 'comment_author', sourceId: 'comment-2', topicId: 'topic-1', title: '新动物', name: member.account.name },
   ];
@@ -958,6 +958,27 @@ test('discussion rewards stack with invitations, expose source counts and remain
   assert.equal(profile.discussionRewardQuota, 4);
   assert.equal(profile.inviteLimit, 4);
   assert.deepEqual(profile.achievements.map(item => item.id), ['co_creator']);
+});
+
+test('historical self-support awards stay in the audit ledger but do not count toward support rewards', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  const reward = (kind, sourceId) => ({ kind, sourceId, topicId: sourceId, title: '历史议题', name: member.account.name });
+  f.accounts.recordDiscussionRewards([
+    reward('topic_author', 'own-topic'), reward('topic_support', 'own-topic'),
+    reward('topic_support', 'other-topic-1'), reward('topic_support', 'other-topic-2'),
+  ]);
+  let profile = f.accounts.profile(member.account.id);
+  assert.equal(profile.collaborationStats.supportAdoptionCount, 2);
+  assert.equal(profile.collaborationStats.planningProgress, 2);
+  assert.equal(profile.discussionRewardQuota, 3, 'the authored topic still grants its original reward');
+  assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM account_invite_rewards WHERE account_id = ? AND kind = 'topic_support'").get(member.account.id).n, 3, 'the historical audit records are preserved');
+  const restarted = new AccountStore(f.db, { now: f.time });
+  restarted.recordDiscussionRewards([reward('topic_author', 'own-topic'), reward('topic_support', 'own-topic')]);
+  assert.equal(restarted.profile(member.account.id).collaborationStats.supportAdoptionCount, 2);
+  restarted.recordDiscussionRewards([reward('comment_author', 'own-comment')]);
+  profile = restarted.profile(member.account.id);
+  assert.equal(profile.collaborationStats.planningAdoptionCount, 3);
+  assert.equal(profile.discussionRewardQuota, 4, 'two other-topic supports and an adopted comment earn one invitation');
 });
 
 test('ordinary accounts can issue reward quota while developers retain visible sources and unlimited issuance', async () => {

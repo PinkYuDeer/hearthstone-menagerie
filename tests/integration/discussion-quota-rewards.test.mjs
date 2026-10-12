@@ -55,6 +55,42 @@ async function fixture(t) {
   };
 }
 
+test('self-votes remain cancellable across sessions but do not count toward five supporters or adoption rewards', async t => {
+  const h = await fixture(t);
+  const owner = await h.ordinary('自投作者#9400');
+  const topic = (await h.api('/api/discussions', { user: owner, body: { kind: 'mechanism', title: '其他支持', animalName: '支持人数只统计其他玩家', body: '用于验证自投与真正支持者的计数保持一致。' }, expected: 201 })).data.discussion;
+  const path = `/api/discussions/${topic.id}`;
+  const ownVote = (await h.api(`${path}/vote`, { user: owner, body: { voted: true, reason: REASON } })).data.discussion;
+  assert.equal(ownVote.voteCount, 0);
+  assert.equal(ownVote.votedByMe, true);
+  assert.equal(ownVote.boosts.length, 1);
+  assert.equal((await h.api('/api/discussions', { user: owner })).data.items[0].voteCount, 0);
+  const rotated = { ...owner, token: (await h.api('/api/session', { user: owner, body: { role: 'player' }, expected: 201 })).data.token };
+  assert.equal((await h.api(`${path}/vote`, { user: rotated, body: { voted: true } })).data.discussion.voteCount, 0);
+  const supporters = [h.dev];
+  for (let i = 1; i <= 3; i++) supporters.push(await h.ordinary(`真实支持#940${i}`));
+  for (const user of supporters) await h.api(`${path}/vote`, { user, body: { voted: true, reason: REASON } });
+  const four = (await h.api(path, { user: owner })).data.discussion;
+  assert.equal(four.voteCount, 4);
+  assert.equal(four.timeline.supportReachedAt, null);
+  assert.ok(four.expiresAt);
+  const fifth = await h.ordinary('真实支持#9404');
+  await h.api(`${path}/vote`, { user: fifth, body: { voted: true, reason: REASON } });
+  const reached = (await h.api(path, { user: owner })).data.discussion;
+  assert.equal(reached.voteCount, 5);
+  assert.ok(reached.timeline.supportReachedAt);
+  assert.equal(reached.expiresAt, null);
+  const cancelled = (await h.api(`${path}/vote`, { user: rotated, body: { voted: false } })).data.discussion;
+  assert.equal(cancelled.voteCount, 5);
+  assert.equal(cancelled.votedByMe, false);
+  await h.api(`${path}/vote`, { user: owner, body: { voted: true, reason: REASON } });
+  await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } });
+  assert.equal(h.profile(owner).collaborationStats.topicAdoptionCount, 1);
+  assert.equal(h.profile(owner).collaborationStats.supportAdoptionCount, 0);
+  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  assert.equal(h.profile(fifth).collaborationStats.supportAdoptionCount, 1);
+});
+
 test('only developers can adopt a topic with zero supporters, retaining revision checks and author rewards', async t => {
   const h = await fixture(t);
   const owner = await h.ordinary('零票议题作者#1201');

@@ -70,17 +70,17 @@ test('discussion votes authenticate session identity, recover across roles, and 
   const unchanged = (await api(`/api/discussions/${topic.id}`, { token: original.token })).discussion;
   assert.equal(unchanged.voteCount, 0);
   assert.equal(unchanged.commentCount, 1, 'failed votes leave no explanation behind');
-  assert.equal((await api(votePath, { token: original.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 1);
+  assert.equal((await api(votePath, { token: original.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 0);
   const retried = await Promise.all([original, recovered].map(identity => api(votePath, {
     token: identity.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' },
   })));
   for (const result of retried) {
-    assert.equal(result.discussion.voteCount, 1);
+    assert.equal(result.discussion.voteCount, 0);
     assert.equal(result.discussion.votedByMe, true);
     assert.equal(result.discussion.boosts.length, 1, 'parallel retries never duplicate the explanation');
   }
   await api(votePath, { token: original.token, body: { voted: 'yes' }, expected: 400 });
-  assert.equal((await api(votePath, { token: other.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平', ...forged } })).discussion.voteCount, 2);
+  assert.equal((await api(votePath, { token: other.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平', ...forged } })).discussion.voteCount, 1);
 
   await api(commentVotePath, { token: original.token, body: { direction: 'up' } });
   const repeatedComment = (await api(commentVotePath, { token: recovered.token, body: { direction: 'up' } })).discussion.comments[0];
@@ -106,7 +106,7 @@ test('discussion votes authenticate session identity, recover across roles, and 
   currentServer = harness.server;
   const newSession = await session('投票玩家#1000', 'player');
   const persisted = (await api(`/api/discussions/${topic.id}`, { token: newSession.token })).discussion;
-  assert.equal(persisted.voteCount, 2);
+  assert.equal(persisted.voteCount, 1);
   assert.equal(persisted.votedByMe, true);
   const explanations = persisted.boosts.filter(item => item.body === '这个提议会让比赛更有趣也更加公平');
   assert.equal(explanations.length, 2);
@@ -115,7 +115,7 @@ test('discussion votes authenticate session identity, recover across roles, and 
   assert.equal(persisted.comments[0].upVoteCount, 1);
   assert.equal(persisted.comments[0].downVoteCount, 1);
   assert.equal(persisted.comments[0].votedDirection, 'down');
-  assert.equal((await api(votePath, { token: newSession.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 2);
+  assert.equal((await api(votePath, { token: newSession.token, body: { voted: true, reason: '这个提议会让比赛更有趣也更加公平' } })).discussion.voteCount, 1);
   assert.equal((await api(commentVotePath, { token: newSession.token, body: { direction: 'down' } })).discussion.comments[0].downVoteCount, 1);
   assert.equal((await api(votePath, { token: newSession.token, body: { voted: false } })).discussion.voteCount, 1);
   assert.equal((await api(`/api/discussions/${topic.id}`, { token: original.token })).discussion.votedByMe, false);
@@ -166,7 +166,7 @@ test('legacy vote endpoint requires a reason to support but allows body-free can
     return (await result.json()).discussion;
   }
   await toggle(original.token, undefined, 400);
-  assert.equal((await toggle(original.token, '这个动物让玩法更有趣而且丰富选择')).voteCount, 1);
+  assert.equal((await toggle(original.token, '这个动物让玩法更有趣而且丰富选择')).voteCount, 0);
   assert.equal((await toggle(recovered.token)).voteCount, 0);
 });
 
@@ -209,7 +209,7 @@ test('mechanism topics support authenticated API edits, votes, replies and resta
   const { discussion: restored } = await api(path, { token: recovered.token });
   assert.equal(restored.kind, 'mechanism');
   assert.equal(restored.canEdit, true);
-  assert.equal(restored.voteCount, 1);
+  assert.equal(restored.voteCount, 0);
   assert.equal(restored.comments.length, 2);
   assert.equal(restored.boosts.length, 1);
   assert.equal(restored.comments.filter(comment => comment.parentId).length, 1);

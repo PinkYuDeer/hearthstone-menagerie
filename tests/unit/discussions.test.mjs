@@ -1075,9 +1075,9 @@ test('votes toggle once per display identity and expose only aggregate state', (
   const voted = s.toggleVote(topic.id, alice, '这个提议会让比赛更有趣也更加公平');
   assert.equal(voted.voted, true);
   assert.equal(voted.votedByMe, true);
-  assert.equal(voted.voteCount, 1);
+  assert.equal(voted.voteCount, 0, 'the author vote is recorded without adding support');
   const seenByBob = s.get(topic.id, bob);
-  assert.equal(seenByBob.voteCount, 1);
+  assert.equal(seenByBob.voteCount, 0);
   assert.equal(seenByBob.votedByMe, false);
   const removed = s.toggleVote(topic.id, alice, '这个提议会让比赛更有趣也更加公平');
   assert.equal(removed.voted, false);
@@ -1125,7 +1125,7 @@ test('explicit topic votes are idempotent and never count repeated requests twic
   const topic = s.create(alice, topicPayload());
   const first = s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
   const repeated = s.setVote(topic.id, { ...alice, token: 'rotated' }, true, '这个提议会让比赛更有趣也更加公平');
-  assert.equal(repeated.voteCount, 1);
+  assert.equal(repeated.voteCount, 0);
   assert.equal(repeated.votedByMe, true);
   assert.equal(repeated.updatedAt, first.updatedAt);
   assert.equal(first.boosts.length, 1);
@@ -1298,7 +1298,7 @@ test('legacy token-only votes are cleared once while topics, comments, and new i
   migrated.setCommentVote(topic.id, comment.id, alice, 'down');
   const restarted = new DiscussionStore(db);
   const retained = restarted.get(topic.id, { ...alice, token: 'restart-session', role: 'judge' });
-  assert.equal(retained.voteCount, 1);
+  assert.equal(retained.voteCount, 0);
   assert.equal(retained.votedByMe, true);
   assert.equal(retained.comments[0].downVoteCount, 1);
   assert.equal(retained.comments[0].votedDirection, 'down');

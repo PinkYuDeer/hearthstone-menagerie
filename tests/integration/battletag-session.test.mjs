@@ -167,7 +167,7 @@ test('completion preserves discussion ownership and migrates topic and comment v
   assert.equal(view.canEdit, true);
   assert.equal(view.author.name, corrected.name);
   assert.equal(view.votedByMe, true);
-  assert.equal(view.voteCount, 1);
+  assert.equal(view.voteCount, 0);
   assert.equal(view.comments[0].canEdit, true);
   assert.equal(view.comments[0].votedDirection, 'up');
   assert.equal(view.comments[0].upVoteCount, 1);
@@ -177,6 +177,7 @@ test('completion preserves discussion ownership and migrates topic and comment v
   view = (await h.api(`/api/discussions/${topic.id}`, { token: corrected.token })).discussion;
   assert.equal(view.canEdit, true);
   assert.equal(view.votedByMe, true);
+  assert.equal(view.voteCount, 0);
   assert.equal(view.comments[0].votedDirection, 'up');
 });
 
