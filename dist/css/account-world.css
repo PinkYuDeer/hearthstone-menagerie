@@ -1,0 +1,84 @@
+/* The profile shares the atlas sky while keeping its records easy to read. */
+html:has(> .account-body) {
+  background: #eeeaf4;
+  overflow-x: clip;
+}
+body.account-body {
+  --account-pointer-x: 0;
+  --account-pointer-y: 0;
+  --account-world-image: url('../assets/backgrounds/cloud-reference-expanded-v3.webp');
+  --account-world-veil: linear-gradient(180deg, #f8f6f0d9, #f4f1f6d1 48%, #f2eff5ba);
+  --account-world-clouds: url('../assets/backgrounds/cloud-foreground-dream-v2.webp');
+  --account-cloud-brightness: 1;
+  --account-cloud-saturation: .88;
+  --account-cloud-opacity: .78;
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  background: #eeeaf4;
+}
+body.account-body::before {
+  content: '';
+  position: fixed;
+  inset: -12px;
+  z-index: -2;
+  pointer-events: none;
+  background-image: var(--account-world-veil), var(--account-world-image);
+  background-size: cover;
+  background-position: center, 50% 42%;
+  background-repeat: no-repeat;
+  translate: calc(var(--account-pointer-x) * -5px) calc(var(--account-pointer-y) * -3px);
+}
+.account-world-foreground {
+  position: fixed;
+  inset: auto -12px -100px;
+  z-index: -1;
+  height: clamp(260px, 56vw, 840px);
+  pointer-events: none;
+  background-image: var(--account-world-clouds);
+  background-position: center bottom;
+  background-size: 100% auto;
+  background-repeat: no-repeat;
+  opacity: var(--account-cloud-opacity);
+  filter: brightness(var(--account-cloud-brightness)) saturate(var(--account-cloud-saturation));
+  mask-image: linear-gradient(to bottom, transparent 24%, #0009 52%, #000 78%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 24%, #0009 52%, #000 78%);
+  translate: calc(var(--account-pointer-x) * -10px) calc(var(--account-pointer-y) * -5px);
+}
+body.account-body .account-header {
+  background: #fffdf8d9;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+body.account-body .account-footer {
+  background: #f8f6f2c9;
+}
+/* The white veil softens the day sky; at night a dark veil preserves the stars
+   and the cloud texture without a coloured overlay or blur. */
+html[data-theme='dark']:has(> .account-body) { background: #101321; }
+html[data-theme='dark'] body.account-body {
+  --account-world-image: url('../assets/night-sky/nebula.webp');
+  --account-world-veil: linear-gradient(180deg, #0c1023b8, #111321c9 48%, #151321bf);
+  --account-world-clouds: url('../assets/night-sky/clouds.webp');
+  --account-cloud-brightness: .58;
+  --account-cloud-saturation: .83;
+  --account-cloud-opacity: .86;
+  background: #101321;
+}
+html[data-theme='dark'] body.account-body .account-header {
+  background: #141421de;
+}
+html[data-theme='dark'] body.account-body .account-footer {
+  background: #141421d9;
+}
+@media (max-width: 680px) {
+  body.account-body::before { background-position: center, 46% 42%; }
+  .account-world-foreground { bottom: -42px; height: 290px; }
+}
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  body.account-body::before, .account-world-foreground { translate: none; }
+}
+@media print {
+  body.account-body { background: var(--account-paper); }
+  body.account-body::before, .account-world-foreground { display: none; }
+}

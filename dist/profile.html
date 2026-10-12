@@ -10,11 +10,14 @@
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/navigation.css">
   <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/account-world.css">
   <link rel="stylesheet" href="/css/theme-controls.css">
   <script src="/js/navigation.js" defer></script>
   <script src="/js/account.js" defer></script>
+  <script src="/js/account-world.js" defer></script>
 </head>
 <body class="account-body">
+  <div class="account-world-foreground" aria-hidden="true"></div>
   <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 大乱斗赛事</small></span></a><nav aria-label="赛事导航"><a href="/">角色图鉴</a><a href="/arena">对战大厅</a><a href="/arena?view=history">历史对局</a><a href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
   <main class="account-main" id="account-main" aria-busy="true">
     <section class="account-hero" aria-labelledby="account-name"><div><p id="account-eyebrow" class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取个人资料…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
@@ -22,7 +25,15 @@
     <p id="account-message" class="account-message" role="status" aria-live="polite" hidden></p>
     <section id="account-panel-account" class="account-panel" aria-labelledby="account-section-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">03 / ACCOUNT</p><h2 id="account-section-title">账户与安全</h2></div><span id="account-tier" class="account-tier"></span></div>
-      <div class="account-settings-grid"><article class="account-card"><h3>我的账户</h3><dl class="account-facts" id="account-facts"></dl><button class="account-button account-subtle" type="button" id="account-logout">退出登录</button></article><article class="account-card"><h3 id="account-password-title">修改密码</h3><p class="account-muted" id="account-password-caption">更新密码后，使用新密码登录。</p><form id="account-password-form"><label class="account-field" id="account-current-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="account-field"><span>新密码</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="account-field"><span>再次输入新密码</span><input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="account-form-hint">至少 10 位，建议组合大小写字母、数字与符号。</p><button class="account-button account-primary" type="submit">保存密码</button><p id="account-password-message" class="account-inline-message" role="status" aria-live="polite"></p></form></article></div>
+      <div class="account-settings-grid">
+        <article class="account-card"><h3>我的账户</h3><dl class="account-facts" id="account-facts"></dl><button class="account-button account-subtle" type="button" id="account-logout">退出登录</button></article>
+        <article class="account-card account-privacy-card"><h3>隐私设置</h3><p class="account-muted" id="account-privacy-caption">控制他人查看你的个人主页。你仍可查看自己的完整记录。</p><form id="account-privacy-form" aria-describedby="account-privacy-caption">
+          <label class="account-privacy-option"><span><strong>隐藏赛事统计</strong><small>不向他人展示比赛总结与积分统计</small></span><input id="account-privacy-stats" name="hideStats" type="checkbox" role="switch"></label>
+          <label class="account-privacy-option"><span><strong>隐藏成就</strong><small>不向他人展示成就、证书与身份徽章</small></span><input id="account-privacy-achievements" name="hideAchievements" type="checkbox" role="switch"></label>
+          <button class="account-button account-primary" id="account-privacy-save" type="submit">保存隐私设置</button><p id="account-privacy-message" class="account-inline-message" role="status" aria-live="polite"></p>
+        </form></article>
+        <article class="account-card account-password-card"><div class="account-security-heading"><div><h3 id="account-password-title">修改密码</h3><p class="account-muted" id="account-password-caption">更新密码后，使用新密码登录。</p></div><button class="account-button account-subtle" id="account-password-toggle" type="button" aria-expanded="false" aria-controls="account-password-panel">修改密码</button></div><div id="account-password-panel" hidden><form id="account-password-form"><label class="account-field" id="account-current-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="account-field"><span>新密码</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="account-field"><span>再次输入新密码</span><input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="account-form-hint">至少 10 位，建议组合大小写字母、数字与符号。</p><button class="account-button account-primary" type="submit">保存密码</button></form></div><p id="account-password-message" class="account-inline-message" role="status" aria-live="polite" hidden></p></article>
+      </div>
     </section>
     <section id="account-panel-invites" class="account-panel" aria-labelledby="account-invites-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">04 / INVITATIONS</p><h2 id="account-invites-title">邀请下一位同伴</h2></div><div class="account-quota-controls"><div class="account-quota-source"><span id="account-invite-quota" class="account-tier" tabindex="0" aria-describedby="account-quota-sources"></span><div id="account-quota-sources" class="account-quota-tooltip" role="tooltip"></div></div><button class="account-quota-help" id="account-quota-help" type="button" aria-label="邀请码额度介绍" aria-haspopup="dialog" aria-controls="account-quota-dialog" title="邀请码额度介绍"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.7 8a3.3 3.3 0 0 1 6.4 1.2c0 2.2-3.1 2.6-3.1 4.7"/><circle cx="12" cy="18" r=".7"/></svg></button></div></div>
@@ -41,6 +52,7 @@
     <section id="account-panel-stats" class="account-panel" aria-labelledby="account-stats-title">
       <div class="account-section-heading"><div><p id="account-stats-eyebrow" class="account-eyebrow">01 / YOUR GAMES</p><h2 id="account-stats-title">每一局，都有迹可循</h2></div><button class="account-button account-subtle" id="account-stats-refresh" type="button">刷新统计</button></div>
       <div id="account-stats-summary" class="account-stats-summary"></div>
+      <p id="account-stats-private" class="account-empty" hidden>该玩家已隐藏赛事统计。</p>
       <a id="account-animal-entry" class="account-animal-entry" href="#animals"><span class="account-animal-entry-art" aria-hidden="true">🦁<span>🦚</span></span><span class="account-animal-entry-copy"><strong>使用过的动物</strong><span>回看每种动物的出场、积分与战绩</span></span><span class="account-entry-action">查看动物<span aria-hidden="true"> ↗</span></span></a>
       <div id="account-match-heading" class="account-section-subheading"><h3>历次比赛</h3><span class="account-muted">展开查看每局与小分明细</span></div>
       <div id="account-match-filters" class="account-match-filters"><label><span>比赛范围</span><select id="account-match-scope" aria-controls="account-matches"><option value="scored">已计分比赛</option><option value="all">全部比赛</option></select></label><label><span>参赛身份</span><select id="account-match-role" aria-controls="account-matches"><option value="all">全部身份</option><option value="player">选手</option><option value="god">上帝</option></select></label></div>
@@ -56,9 +68,10 @@
     </section>
     <section id="account-panel-achievements" class="account-panel" aria-labelledby="account-achievements-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">02 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p id="account-achievements-caption" class="account-muted">参赛证书、身份成就与赛事成就，各有自己的印记。</p></div></div>
-      <div class="account-section-subheading"><h3>身份成就</h3><span class="account-muted">记录支持与贡献</span></div>
+      <p id="account-achievements-private" class="account-empty" hidden>该玩家已隐藏成就。</p>
+      <div id="account-identity-heading" class="account-section-subheading"><h3>身份成就</h3><span class="account-muted">记录支持与贡献</span></div>
       <div id="account-identity-achievements" class="account-identity-achievements"></div>
-      <div class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>
+      <div id="account-tutorial-heading" class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>
       <div id="account-tutorial-achievements" class="account-tutorial-achievements"></div>
       <div id="account-gameplay-heading" class="account-section-subheading"><h3>赛事成就</h3><span class="account-muted">在真实比赛中达成</span></div>
       <div id="account-gameplay-achievements" class="account-gameplay-achievements"></div>

@@ -43,8 +43,34 @@
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
+  let privacySaving = false;
+  const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
+  const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
-  function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; }
+  function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
+  function setPasswordPanel(open, clear = true) {
+    $('account-password-panel').hidden = !open;
+    $('account-password-toggle').setAttribute('aria-expanded', String(open));
+    $('account-password-toggle').textContent = open ? '收起' : account?.passwordSetupRequired ? '设置密码' : '修改密码';
+    if (!open) $('account-password-form').reset();
+    if (clear) inlineMessage('');
+  }
+  function renderPrivacy() {
+    $('account-privacy-stats').checked = account?.privacy?.hideStats === true;
+    $('account-privacy-achievements').checked = account?.privacy?.hideAchievements === true;
+  }
+  function renderPublicPrivacy() {
+    const statsHidden = hiddenStats();
+    $('account-stats-private').hidden = !statsHidden;
+    $('account-stats-summary').hidden = statsHidden;
+    $('account-stats-refresh').hidden = statsHidden;
+    if (statsHidden) $('account-stats-summary').innerHTML = '';
+    const achievementsHidden = hiddenAchievements();
+    $('account-achievements-private').hidden = !achievementsHidden;
+    $('account-achievements-caption').hidden = achievementsHidden;
+    $('account-achievements').hidden = achievementsHidden;
+    for (const id of ['account-identity-heading','account-identity-achievements','account-tutorial-heading','account-tutorial-achievements']) $(id).hidden = achievementsHidden;
+  }
   async function api(path, options = {}) {
     const response = await fetch(path, { credentials:'same-origin', cache:'no-store', ...options, headers:{ 'Content-Type':'application/json', ...options.headers } });
     if (response.status === 401) { location.replace('/auth?returnTo=' + encodeURIComponent(location.pathname + location.search + location.hash)); throw new Error('请重新登录。'); }
@@ -72,7 +98,7 @@
     if (publicProfile) {
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
       ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
-      if (account && !statsLoaded) loadStats();
+      if (account) { renderPublicPrivacy(); if (!statsLoaded && !hiddenStats()) loadStats(); }
       return;
     }
     const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements'];
@@ -88,19 +114,21 @@
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
-    const achievements = Array.isArray(account.achievements) ? account.achievements : [];
+    const achievements = hiddenAchievements() ? [] : Array.isArray(account.achievements) ? account.achievements : [];
     $('account-achievements').innerHTML = [['identity','身份成就'], ['gameplay','赛事成就']].map(([category,label]) => {
       const items = achievements.filter(item => isGameplayAchievement(item.id) === (category === 'gameplay'));
       if (!items.length) return '';
       return `<div class="account-achievement-group" data-achievement-category="${category}"><span class="account-achievement-group-label">${label}</span><div class="account-achievement-badges">${items.map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(achievementTitle(item))}${inspection.tooltip}</span>`; }).join('')}</div></div>`;
     }).join('');
     renderAchievements();
-    if (publicProfile) return;
+    if (publicProfile) { renderPublicPrivacy(); return; }
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
     $('account-current-field').hidden = setup; current.disabled = setup; current.required = !setup;
     $('account-password-title').textContent = setup ? '设置你的登录密码' : '修改密码';
     $('account-password-caption').textContent = setup ? '首次使用账户，请设置只有你知道的密码。' : '更新密码后，使用新密码登录。';
+    if ($('account-password-panel').hidden) $('account-password-toggle').textContent = setup ? '设置密码' : '修改密码';
+    renderPrivacy();
     const developer = account.inviteTier === 'developer', friendshipIssuer = Boolean(account.canIssueFriendship), allowed = developer || account.canInvite || Number(account.inviteLimit) > 0;
     const remaining = developer ? Infinity : Math.max(0, Number(account.remaining) || 0);
     const tab = document.querySelector('[data-account-tab="invites"]'); tab.textContent = allowed ? '邀请码分发' : '邀请码';
@@ -146,6 +174,11 @@
     if (setup) notify('请先在账户页设置登录密码。', 'success');
   }
   function renderAchievements() {
+    if (hiddenAchievements()) {
+      for (const id of ['account-tutorial-achievements','account-identity-achievements','account-gameplay-achievements']) $(id).innerHTML = '';
+      $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = true;
+      return;
+    }
     const achievements = Array.isArray(account.achievements) ? account.achievements : [];
     const tutorials = [
       { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
@@ -311,7 +344,7 @@
     $('account-match-page-number').focus({ preventScroll:true });
   }
   async function loadStats(page = matchHistory.page, filters = matchFilters) {
-    if (!account || statsLoading) return; statsLoading = true; $('account-stats-refresh').disabled = true;
+    if (!account || statsLoading || hiddenStats()) return; statsLoading = true; $('account-stats-refresh').disabled = true;
     $('account-match-prev').disabled = $('account-match-next').disabled = true;
     $('account-match-scope').disabled = $('account-match-role').disabled = true;
     $('account-panel-stats').setAttribute('aria-busy','true');
@@ -325,6 +358,10 @@
       }
       const path = profileApi('stats') + (query.size ? '?' + query : '');
       const data = await api(path), summary = data.summary || {};
+      if (publicProfile && data.hidden) {
+        account.privacy = {...account.privacy, hideStats:true};
+        statsLoaded = true; renderPublicPrivacy(); notify(''); return true;
+      }
       const values = [['tournaments','参加比赛'],['rounds','完成局数'],['wins','单局夺冠'],['totalScore','累计积分'],['averageScore','平均单局积分']];
       $('account-stats-summary').innerHTML = values.map(([key,label]) => `<div class="account-stat"><strong>${escape(score(summary[key] ?? 0))}</strong><span>${label}</span></div>`).join('');
       if (!publicProfile) {
@@ -382,13 +419,34 @@
       $('account-panel-animals').setAttribute('aria-busy','false');
     }
   }
+  $('account-password-panel').hidden = true;
+  $('account-password-toggle').addEventListener('click', () => {
+    if (publicProfile || !account || $('account-password-toggle').disabled) return;
+    const open = $('account-password-panel').hidden;
+    setPasswordPanel(open);
+    if (open) $('account-password-form').elements[account.passwordSetupRequired ? 'password' : 'currentPassword'].focus();
+  });
+  $('account-privacy-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (publicProfile || !account || privacySaving) return;
+    const settings = {hideStats:$('account-privacy-stats').checked,hideAchievements:$('account-privacy-achievements').checked};
+    privacySaving = true;
+    for (const id of ['account-privacy-stats','account-privacy-achievements','account-privacy-save']) $(id).disabled = true;
+    const message = $('account-privacy-message'); message.textContent = '正在保存…'; message.dataset.kind = 'success';
+    try {
+      const data = await post('/api/account/privacy', settings);
+      account.privacy = data.account?.privacy || settings;
+      renderPrivacy(); message.textContent = '隐私设置已保存。';
+    } catch (error) { renderPrivacy(); message.textContent = error.message; message.dataset.kind = 'error'; }
+    finally { privacySaving = false; for (const id of ['account-privacy-stats','account-privacy-achievements','account-privacy-save']) $(id).disabled = false; }
+  });
   $('account-password-form').addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget, button = form.querySelector('button[type=submit]');
-    if (button.disabled) return;
+    if (publicProfile || !account || button.disabled) return;
     if (form.elements.password.value !== form.elements.confirmation.value) { inlineMessage('两次输入的密码不一致。'); form.elements.confirmation.focus(); return; }
-    button.disabled = true; inlineMessage('正在保存…', 'success');
-    try { const data = await post('/api/account/password', {currentPassword:account?.passwordSetupRequired ? '' : form.elements.currentPassword.value, password:form.elements.password.value}); if (data.account) account = data.account; else account.passwordSetupRequired = false; form.reset(); notify(''); updateAccount(); inlineMessage('密码已更新。', 'success'); }
-    catch (error) { inlineMessage(error.message); } finally { button.disabled = false; }
+    button.disabled = true; $('account-password-toggle').disabled = true; inlineMessage('正在保存…', 'success');
+    try { const data = await post('/api/account/password', {currentPassword:account?.passwordSetupRequired ? '' : form.elements.currentPassword.value, password:form.elements.password.value}); if (data.account) account = data.account; else account.passwordSetupRequired = false; setPasswordPanel(false); notify(''); updateAccount(); inlineMessage('密码已更新。', 'success'); }
+    catch (error) { inlineMessage(error.message); } finally { button.disabled = false; $('account-password-toggle').disabled = false; }
   });
   $('account-logout').addEventListener('click', async event => { const button = event.currentTarget; button.disabled = true; try { await post('/api/auth/logout'); location.replace('/auth?returnTo=' + encodeURIComponent('/profile')); } catch (error) { notify(error.message); button.disabled = false; } });
   $('account-invite-form').addEventListener('submit', async event => {
