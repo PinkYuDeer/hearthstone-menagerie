@@ -8,13 +8,13 @@
   const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const roosterAchievements = [
-    { id:'true_five_virtues_rooster', title:'真·五德鸡', description:'以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。' },
-    { id:'faux_five_virtues_rooster', title:'伪·五德鸡', description:'以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。' },
-    { id:'divine_five_virtues_rooster', title:'神·五德鸡', description:'真伪皆通：曾获得真·五德鸡与伪·五德鸡，合为此成就。' },
+    { id:'true_five_virtues_rooster', title:'真·五德鸡', descriptionLines:['触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。'] },
+    { id:'faux_five_virtues_rooster', title:'伪·五德鸡', descriptionLines:['触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。'] },
+    { id:'divine_five_virtues_rooster', title:'神·五德鸡', descriptionLines:['触发条件：真·五德鸡与伪·五德鸡均已达成。'] },
   ];
   const publicGameplayAchievements = [
-    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', descriptionLines:['触发条件：与绑定对象分列第 7、8 名。','复制/借用：同样有效，双方均可获得。','加分：鸳鸯二人各自 +1 分。'] },
-    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', descriptionLines:['触发条件：与实际绑定对象同局分列第 1、2 名。','复制/借用：同样有效，双方均可获得。','仅为成就，不额外加分。'] },
+    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', descriptionLines:['触发条件：与绑定对象分列第 7、8 名。','双方均可获得，比赛时鸳鸯二人各自 +1 分。'] },
+    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', descriptionLines:['触发条件：与实际绑定对象同局分列第 1、2 名。','双方均可获得，仅为成就，不额外加分。'] },
   ];
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
