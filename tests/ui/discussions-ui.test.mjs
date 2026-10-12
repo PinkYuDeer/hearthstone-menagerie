@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -321,7 +321,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const items = records.filter(item => !filter || item.status === filter);
         payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
-        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt|withdraw-adoption)|\/comments\/([^/]+)\/(vote|adopt|withdraw-adoption))?$/.exec(url.pathname);
+        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt|withdraw-adoption)|\/(comments|boosts)\/([^/]+)(?:\/(vote|adopt|withdraw-adoption))?)?$/.exec(url.pathname);
         assert.ok(match, `Unexpected request: ${path}`);
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
@@ -336,16 +336,24 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
           item.votedByMe = body.voted;
         } else if (match[2] === 'adopt') { item.status = 'accepted'; item.revision += 1; }
         else if (match[2] === 'withdraw-adoption') { item.status = 'pending'; item.revision += 1; }
-        else if (match[3]) {
-          const comment = item.comments.find(record => record.id === match[3]);
-          assert.ok(comment, `Unknown comment: ${match[3]}`);
-          if (match[4] === 'adopt') {
+        else if (match[3] === 'boosts') {
+          assert.equal(options.method, 'DELETE');
+          item.boosts = item.boosts.filter(boost => boost.id !== match[4]);
+          item.voteCount -= 1;
+        } else if (match[3] === 'comments') {
+          const comment = item.comments.find(record => record.id === match[4]);
+          assert.ok(comment, `Unknown comment: ${match[4]}`);
+          if (options.method === 'PATCH') {
+            assert.equal(comment.revision, body.revision);
+            comment.body = body.body; comment.revision += 1;
+            comment.editedAt = '2026-10-12T12:00:00.000Z';
+          } else if (match[5] === 'adopt') {
             comment.acceptedAt = '2026-10-12T12:00:00.000Z';
             comment.revision += 1;
             comment.canAdopt = false;
             comment.canEdit = false;
             comment.canWithdrawAdoption = true;
-          } else if (match[4] === 'withdraw-adoption') {
+          } else if (match[5] === 'withdraw-adoption') {
             comment.acceptedAt = null;
             comment.revision += 1;
             comment.canWithdrawAdoption = false;
@@ -399,6 +407,258 @@ function reasonForm(reason = supportReason) {
     querySelector: selector => selector === '[data-form-error]' ? error : button,
   };
 }
+
+function editableTopic(overrides = {}) {
+  const topic = topicFixture(overrides);
+  topic.comments[0] = { ...topic.comments[0], canEdit: true, author: { name: '当前玩家#1001' } };
+  topic.comments.push({ ...topic.comments[0], id: 'reply-one', parentId: 'comment-one', parentAuthor: topic.comments[0].author, body: '这是我对原留言的补充建议' });
+  return topic;
+}
+const editForm = (body, id = 'comment-one') => ({ dataset: { commentId: id }, elements: { body: { value: body } } });
+const patches = h => h.requests.filter(request => request.options.method === 'PATCH');
+
+test('support dialog highlights personal thinking and rejects adjacent punctuation without losing reasons', async () => {
+  for (const punctuation of ['！！', '，!', ',.', '， \n。', '…']) {
+    const h = harness({ cookies: remembered() });
+    await h.api.bootstrap(); await h.api.toggleVote('topic-one');
+    const markup = h.element('vote-reason-dialog').innerHTML;
+    assert.match(markup, /support-reason-notice/);
+    assert.match(markup, /请写下你自己的思考/);
+    assert.match(markup, /无意义灌水支持可能被管理人员删除/);
+    assert.match(markup, /aria-describedby="support-reason-notice support-reason-format"/);
+    const reason = `我认为这个技能能够增加对局中的选择${punctuation}让大家认真决策`;
+    const form = reasonForm(reason);
+    await h.api.submitVoteReason(form);
+    if (punctuation === '…') {
+      assert.equal(voteRequests(h).length, 1, 'a single punctuation character is permitted');
+    } else {
+      assert.equal(voteRequests(h).length, 0);
+      assert.equal(form.error.hidden, false);
+      assert.match(form.error.textContent, /连续标点/);
+      assert.equal(form.elements.reason.value, reason);
+      assert.equal(h.element('vote-reason-dialog').open, true);
+    }
+  }
+});
+
+test('Boost moderation cross requires a boolean server capability even on frozen topics and escapes content', () => {
+  const h = harness();
+  for (const status of ['pending', 'accepted', 'applied', 'expired']) {
+    const topic = topicFixture({ status, boosts: [{ id: 'boost-one', body: '<script>理由</script>', author: { name: '作者"#1234' }, canModerate: true }] });
+    assert.match(h.api.renderTopicDetail(topic), /data-delete-boost="boost-one"/);
+    assert.match(h.api.renderTopicDetail(topic), /&lt;script&gt;理由&lt;\/script&gt;/);
+    for (const value of [false, 'true', 1, undefined]) {
+      topic.boosts[0].canModerate = value;
+      assert.doesNotMatch(h.api.renderTopicDetail(topic), /data-delete-boost/);
+    }
+  }
+});
+
+test('Boost removal requires a reason, sends only that reason, updates counts and keeps the detail open', async () => {
+  const topic = topicFixture({ boosts: [{ id: 'boost-one', body: supportReason, author: { name: '支持人#1234' }, canModerate: true }] });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
+  await h.api.bootstrap();
+  const reason = { value: ' ', focus() {} }, error = new Element();
+  h.element('delete-dialog').querySelector = selector => selector === '[name="reason"]' ? reason : selector === '[data-delete-error]' ? error : null;
+  h.api.openDelete({ type: 'boost', ...h.api.state.selected.boosts[0] });
+  assert.match(h.element('delete-dialog').innerHTML, /对应的支持票也将一同撤回/);
+  await h.api.confirmDelete();
+  assert.equal(h.requests.filter(request => request.options.method === 'DELETE').length, 0);
+  reason.value = '  无意义灌水支持  ';
+  await h.api.confirmDelete();
+  const removed = h.requests.find(request => request.options.method === 'DELETE');
+  assert.equal(removed.path, '/api/discussions/topic-one/boosts/boost-one');
+  assert.deepEqual(removed.body, { reason: '无意义灌水支持' });
+  assert.equal(h.api.state.selectedId, 'topic-one');
+  assert.equal(h.api.state.selected.boosts.length, 0);
+  assert.equal(h.api.state.selected.voteCount, 5);
+  assert.equal(h.api.state.topics[0].voteCount, 5);
+});
+
+test('Boost deletion failure retains the explanation and only one pending deletion is sent', async () => {
+  let resolve;
+  const waiting = new Promise(done => { resolve = done; });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', beforeResponse: async request => {
+    if (request.options.method === 'DELETE') { await waiting; return { error: '暂时不能保存', status: 500 }; }
+  } });
+  await h.api.bootstrap();
+  const reason = { value: '这是需要保留的删除说明', focus() {} }, error = new Element();
+  h.element('delete-dialog').querySelector = selector => selector === '[name="reason"]' ? reason : selector === '[data-delete-error]' ? error : null;
+  h.api.openDelete({ type: 'boost', id: 'boost-one', canModerate: true, body: supportReason });
+  const first = h.api.confirmDelete(), second = h.api.confirmDelete();
+  resolve(); await Promise.all([first, second]);
+  assert.equal(h.requests.filter(request => request.options.method === 'DELETE').length, 1);
+  assert.equal(h.element('delete-dialog').open, true);
+  assert.equal(reason.value, '这是需要保留的删除说明');
+  assert.match(error.textContent, /暂时不能保存/);
+});
+
+test('own comments and replies edit in their original thread with escaped text and cancel without an API request', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()] });
+  await h.api.bootstrap();
+  h.context.prompt = () => { throw new Error('native prompt must not be used'); };
+  h.api.openCommentEditor(h.api.state.selected.comments[1]);
+  let markup = h.element('discussion-content').innerHTML;
+  const replies = markupBlocks(markup, 'comment-replies');
+  assert.match(replies[0], /data-comment-edit-form data-comment-id="reply-one"/);
+  assert.match(replies[0], /编辑回复/);
+  assert.match(markup, /class="comment-body">建议保留触发次数上限/);
+  h.api.state.editingComment.body = '</textarea><img src=x onerror=alert(1)>';
+  await h.api.loadTopics();
+  markup = h.element('discussion-content').innerHTML;
+  assert.match(markup, /&lt;\/textarea&gt;&lt;img/);
+  h.api.cancelCommentEdit('reply-one');
+  assert.equal(h.api.state.editingComment, null);
+  assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-comment-edit-form/);
+  assert.match(h.element('discussion-content').innerHTML, /这是我对原留言的补充建议/);
+  assert.equal(patches(h).length, 0);
+});
+
+test('inline editor remembers input across vote rerenders and saves exactly the comment revision', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()] });
+  await h.api.bootstrap();
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  const form = editForm('  新的留言草稿包含完整思考  ');
+  for (const listener of h.element('discussion-app').listeners.get('input')) listener({ target: { name: 'body', value: form.elements.body.value, closest: () => form } });
+  await h.api.toggleCommentVote('reply-one', 'up');
+  assert.equal(h.api.state.editingComment.body, form.elements.body.value);
+  assert.match(h.element('discussion-content').innerHTML, /新的留言草稿包含完整思考/);
+  await h.api.saveEditedComment(form);
+  assert.deepEqual(patches(h)[0].body, { body: '新的留言草稿包含完整思考', revision: 1 });
+  assert.equal(patches(h)[0].path, '/api/discussions/topic-one/comments/comment-one');
+  assert.equal(h.api.state.editingComment, null);
+  assert.equal(h.api.state.selected.comments[0].body, '新的留言草稿包含完整思考');
+  assert.match(h.element('discussion-content').innerHTML, /已编辑/);
+});
+
+test('failed inline save keeps the draft and conflict refresh explicitly updates its base revision', async () => {
+  let conflict = true;
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()], beforeResponse: request => request.options.method === 'PATCH' && conflict ? { error: '其他页面已修改，请刷新版本', status: 409 } : undefined });
+  await h.api.bootstrap();
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  const form = editForm('  我原地输入的回复不应丢失  ');
+  await h.api.saveEditedComment(form);
+  assert.equal(h.api.state.editingComment.body, form.elements.body.value);
+  assert.equal(h.api.state.editingComment.revision, 1);
+  assert.match(h.element('discussion-content').innerHTML, /刷新版本，保留草稿/);
+  assert.match(h.element('discussion-content').innerHTML, /其他页面已修改/);
+  h.records[0].comments[0].revision = 2;
+  h.records[0].comments[0].body = '来自其他页面的修改';
+  await h.api.refreshCommentEdit('comment-one');
+  assert.equal(h.api.state.editingComment.body, form.elements.body.value);
+  assert.equal(h.api.state.editingComment.revision, 2);
+  conflict = false;
+  await h.api.saveEditedComment(form);
+  assert.equal(patches(h).at(-1).body.revision, 2);
+  assert.equal(h.api.state.selected.comments[0].body, '我原地输入的回复不应丢失');
+});
+
+test('inline editor prevents concurrent saves and does not render a late response into another topic', async () => {
+  let resolve;
+  const waiting = new Promise(done => { resolve = done; });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic(), topicFixture({ id: 'topic-two', title: '第二议题' })], beforeResponse: request => request.options.method === 'PATCH' ? waiting : undefined });
+  await h.api.bootstrap();
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  const first = h.api.saveEditedComment(editForm('正在保存的新留言'));
+  const second = h.api.saveEditedComment(editForm('重复保存不应发送'));
+  try {
+    await new Promise(done => setImmediate(done));
+    assert.equal(patches(h).length, 1);
+    h.api.cancelCommentEdit('comment-one');
+    assert.equal(h.api.state.editingComment.saving, true);
+    await h.api.loadTopic('topic-two');
+    assert.equal(h.api.state.editingComment, null);
+  } finally { resolve(); }
+  await Promise.all([first, second]);
+  assert.equal(h.api.state.selectedId, 'topic-two');
+  assert.equal(h.api.state.selected.title, '第二议题');
+});
+
+test('inline editing respects accepted content, frozen topics and a changed identity', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()] });
+  await h.api.bootstrap();
+  const comment = h.api.state.selected.comments[0];
+  for (const blocked of [{ ...comment, canEdit: false }, { ...comment, canEdit: 'true' }, { ...comment, acceptedAt: '2026-10-12T12:00:00.000Z' }]) {
+    h.api.openCommentEditor(blocked); assert.equal(h.api.state.editingComment, null);
+  }
+  h.api.state.selected.status = 'accepted';
+  h.api.openCommentEditor(comment); assert.equal(h.api.state.editingComment, null);
+  h.api.state.selected.status = 'pending';
+  h.api.openCommentEditor(comment);
+  h.jar.values.set('zoo_display_name', '其他玩家#1004');
+  await h.api.saveEditedComment(editForm('身份改变后不应该提交'));
+  assert.equal(patches(h).length, 0);
+  assert.equal(h.api.state.editingComment, null);
+});
+
+test('a late detail refresh cannot reopen an old topic or discard the current inline draft', async () => {
+  let resolve, delay = false;
+  const waiting = new Promise(done => { resolve = done; });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic(), editableTopic({ id: 'topic-two' })], beforeResponse: request => delay && request.path === '/api/discussions/topic-one' ? waiting : undefined });
+  await h.api.bootstrap();
+  delay = true;
+  const stale = h.api.loadTopic('topic-one', false);
+  await h.api.loadTopic('topic-two');
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  h.api.state.editingComment.body = '第二条议题的未保存草稿';
+  resolve(); await stale;
+  assert.equal(h.api.state.selectedId, 'topic-two');
+  assert.equal(h.api.state.editingComment.body, '第二条议题的未保存草稿');
+});
+
+test('a late detail failure cannot close a newer topic or clear its editor', async () => {
+  let resolve, delay = false;
+  const waiting = new Promise(done => { resolve = done; });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic(), editableTopic({ id: 'topic-two' })], beforeResponse: async request => {
+    if (delay && request.path === '/api/discussions/topic-one') { await waiting; return { error: '旧刷新失败', status: 500 }; }
+  } });
+  await h.api.bootstrap(); delay = true;
+  const stale = h.api.loadTopic('topic-one', false);
+  await h.api.loadTopic('topic-two');
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  resolve(); await stale;
+  assert.equal(h.api.state.selectedId, 'topic-two');
+  assert.notEqual(h.api.state.editingComment, null);
+  assert.doesNotMatch(h.element('discussion-status').textContent || '', /旧刷新失败/);
+});
+
+test('a late list response from a previous identity cannot restore its permissions or discard a new draft', async () => {
+  let resolve, delayed = false;
+  const waiting = new Promise(done => { resolve = done; });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [editableTopic()], beforeResponse: async request => {
+    if (delayed && request.path.startsWith('/api/discussions?')) { delayed = false; await waiting; return { items: [topicFixture({ canModerate: true, title: '旧身份结果' })] }; }
+  } });
+  await h.api.bootstrap(); delayed = true;
+  const stale = h.api.loadTopics();
+  await h.api.setIdentity({ elements: { name: { value: '其他玩家#1004' }, role: { value: 'player' } }, querySelector: () => null });
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  h.api.state.editingComment.body = '新身份下仍在编辑的草稿';
+  resolve(); await stale;
+  assert.equal(h.api.state.topics[0].title, '火烈鸟');
+  assert.equal(h.api.state.topics[0].canModerate, undefined);
+  assert.equal(h.api.state.editingComment.body, '新身份下仍在编辑的草稿');
+});
+
+test('Boost deletion refresh cannot supersede a navigation whose destination is still loading', async () => {
+  let deleteDone, navigationDone;
+  const deleting = new Promise(done => { deleteDone = done; });
+  const navigating = new Promise(done => { navigationDone = done; });
+  const first = editableTopic({ boosts: [{ id: 'boost-one', body: supportReason, author: { name: '支持人#9999' }, canModerate: true }] });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [first, editableTopic({ id: 'topic-two' })], beforeResponse: request => request.options.method === 'DELETE' ? deleting : request.path === '/api/discussions/topic-two' ? navigating : undefined });
+  await h.api.bootstrap();
+  h.element('delete-dialog').querySelector = selector => selector === '[name="reason"]' ? { value: '无意义的支持理由', focus() {} } : null;
+  h.api.openDelete({ type: 'boost', ...h.api.state.selected.boosts[0] });
+  const removed = h.api.confirmDelete();
+  h.element('delete-dialog').close();
+  const entered = h.api.loadTopic('topic-two');
+  assert.equal(h.api.state.selectedId, 'topic-two', 'record navigation intent before waiting for its response');
+  deleteDone(); await removed;
+  assert.equal(h.requests.filter(request => request.path === '/api/discussions/topic-one').length, 1, 'automatic refresh must not read the previous topic again');
+  navigationDone(); await entered;
+  assert.equal(h.api.state.selectedId, 'topic-two');
+  h.api.openCommentEditor(h.api.state.selected.comments[0]);
+  assert.equal(h.api.state.editingComment.topicId, 'topic-two');
+});
 
 test('topic card status lives in both footers and leaves title rows for the animal, kind and vote', () => {
   const h = harness();

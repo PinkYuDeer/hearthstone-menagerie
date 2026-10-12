@@ -53,6 +53,8 @@
     busy: false,
   };
   const voteRequests = new Set();
+  let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
+  const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
   const cookie = name => document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
   const setCookie = (name, value) => { document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=31536000; Path=/; SameSite=Lax`; };
@@ -122,20 +124,28 @@
     }
     tick();
   }
-  function renderSelectedTopic() {
+  function renderSelectedTopic(anchorCommentId = null) {
+    const editor = state.editingComment;
+    const comment = state.selected?.comments?.find(item => item.id === editor?.id);
+    if (editor && (editor.topicId !== state.selectedId || editor.name !== state.session?.name || topicIsFrozen(state.selected) || comment?.canEdit !== true || comment.acceptedAt)) state.editingComment = null;
+    const anchorId = anchorCommentId ? `comment-${anchorCommentId}` : null;
+    const before = anchorId ? document.getElementById(anchorId)?.getBoundingClientRect?.().top : null;
     const content = app.querySelector('.discussion-content');
-    if (content) content.innerHTML = renderTopicDetail(state.selected);
+    if (content) content.innerHTML = state.selected ? renderTopicDetail(state.selected) : '<p class="field-help" role="status">正在读取议题…</p>';
+    const after = anchorId ? document.getElementById(anchorId)?.getBoundingClientRect?.().top : null;
+    if (Number.isFinite(before) && Number.isFinite(after)) window.scrollBy?.(0, after - before);
     syncExpiryCountdown();
   }
   async function refreshTopicExpiry(id, deadline) {
+    const navigation = navigationVersion, identity = readIdentityKey();
     try {
       const data = await request(`/api/discussions/${encodeURIComponent(id)}`);
-      if (state.selectedId !== id || topicExpiryDeadline(state.selected) !== deadline) return;
+      if (navigation !== navigationVersion || identity !== readIdentityKey() || state.selectedId !== id || topicExpiryDeadline(state.selected) !== deadline) return;
       state.selected = discussion(data);
       renderSelectedTopic();
       await loadTopics({ reloadSelected: false });
     } catch (error) {
-      if (state.selectedId !== id) return;
+      if (navigation !== navigationVersion || identity !== readIdentityKey() || state.selectedId !== id) return;
       flash(error.message, true);
       syncExpiryCountdown();
     }
@@ -202,6 +212,8 @@
   function requireIdentity() { if (hasValidIdentity()) return true; openIdentity(); return false; }
 
   function rememberSession(session) {
+    if (state.session?.name !== session.name) state.editingComment = null;
+    if (state.session?.name !== session.name || state.session?.token !== session.token || state.session?.role !== session.role) navigationVersion++;
     state.session = session;
     setCookie('zoo_display_name', session.name);
     setCookie('zoo_display_role', session.role);
@@ -270,6 +282,7 @@
   }
   const discussionHeading = () => state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : topicStatusLabel(state.topicStatus);
   function renderShell() {
+    if (!state.selectedId) state.editingComment = null;
     stopExpiryCountdown();
     const emptyDescription = state.topicStatus === 'accepted' ? '已采纳议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : state.topicStatus === 'expired' ? '过期的议题会保留在这里，作者可修改内容后重新发布。' : '从动物、游戏机制或网站功能的想法开始吧。';
     app.innerHTML = `<div class="discussion-shell">
@@ -355,7 +368,12 @@
   }
   function renderBoosts(boosts = []) {
     if (!boosts.length) return '';
-    return `<section class="topic-boosts" aria-label="支持理由"><div class="boost-heading"><span aria-hidden="true">↑</span> Boost <small>${boosts.length}</small></div><ul class="boost-list">${boosts.map(boost => `<li class="boost-chip" tabindex="0" title="${attr(`来自 ${boost.author?.name || '匿名'}`)}" aria-label="${attr(`${boost.body}，来自 ${boost.author?.name || '匿名'}`)}">${esc(boost.body)}</li>`).join('')}</ul></section>`;
+    return `<section class="topic-boosts" aria-label="支持理由"><div class="boost-heading"><span aria-hidden="true">↑</span> Boost <small>${boosts.length}</small></div><ul class="boost-list">${boosts.map(boost => `<li class="boost-chip" tabindex="0" title="${attr(`来自 ${boost.author?.name || '匿名'}`)}" aria-label="${attr(`${boost.body}，来自 ${boost.author?.name || '匿名'}`)}"><span class="boost-body">${esc(boost.body)}</span>${boost.canModerate === true ? `<button class="boost-delete" type="button" data-delete-boost="${attr(boost.id)}" aria-label="删除这条 Boost" title="管理删除支持理由"><span aria-hidden="true">×</span></button>` : ''}</li>`).join('')}</ul></section>`;
+  }
+  function renderCommentEditor(comment) {
+    const editor = state.editingComment;
+    const disabled = editor.saving ? ' disabled' : '';
+    return `<form class="comment-editor" data-comment-edit-form data-comment-id="${attr(comment.id)}"><label class="field-label" for="comment-edit-${attr(comment.id)}">${comment.parentId ? '编辑回复' : '编辑留言'}</label><textarea id="comment-edit-${attr(comment.id)}" name="body" rows="4" maxlength="2000" required${disabled}>${esc(editor.body)}</textarea><p class="form-error" data-form-error role="alert"${editor.error ? '' : ' hidden'}>${esc(editor.error)}</p><div class="comment-editor-actions"><button class="button gold small" type="submit"${disabled}>${editor.saving ? '保存中…' : '保存修改'}</button><button class="button outline small" type="button" data-cancel-comment-edit="${attr(comment.id)}"${disabled}>取消</button>${editor.conflict ? `<button class="button subtle small" type="button" data-refresh-comment-edit="${attr(comment.id)}"${disabled}>刷新版本，保留草稿</button>` : ''}</div></form>`;
   }
   function renderComment(comment, replies, { interactive = true, allowVotes = true } = {}) {
     const children = replies.get(comment.id) || [];
@@ -365,14 +383,15 @@
     const oppose = commentOpposeCount(comment);
     const accepted = Boolean(comment.acceptedAt);
     const mutable = interactive && !accepted;
+    const editing = mutable && comment.canEdit === true && state.editingComment?.id === comment.id && state.editingComment.topicId === state.selectedId && state.editingComment.name === state.session?.name;
     const votes = `<div class="comment-votes" role="group" aria-label="评论投票"><button class="comment-vote comment-vote-up${direction === 'up' || direction === 'support' ? ' is-active' : ''}" type="button" ${allowVotes ? 'data-comment-vote="up"' : 'disabled'} data-comment-id="${attr(comment.id)}" aria-label="支持这条留言（${support}）" aria-pressed="${direction === 'up' || direction === 'support' ? 'true' : 'false'}"><span aria-hidden="true">↑</span><strong>支持</strong><small>${support}</small></button><button class="comment-vote comment-vote-down${direction === 'down' || direction === 'oppose' ? ' is-active' : ''}" type="button" ${allowVotes ? 'data-comment-vote="down"' : 'disabled'} data-comment-id="${attr(comment.id)}" aria-label="反对这条留言（${oppose}）" aria-pressed="${direction === 'down' || direction === 'oppose' ? 'true' : 'false'}"><span aria-hidden="true">↓</span><strong>反对</strong><small>${oppose}</small></button></div>`;
     const adoption = accepted ? `<span class="comment-adopted" title="${attr(`采纳于 ${date(comment.acceptedAt)}`)}">✓ 已采纳</span>` : '';
     const canModerate = comment.canModerate === true;
-    const normalActions = interactive ? `<button class="button subtle small" type="button" data-reply-comment="${attr(comment.id)}">回复</button>${mutable && comment.canAdopt ? `<button class="button gold small" type="button" data-adopt-comment="${attr(comment.id)}" title="将这条留言标记为已采纳">采纳留言</button>` : ''}${mutable && comment.canEdit ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button>${!canModerate ? `<button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}` : ''}` : '';
+    const normalActions = interactive ? `<button class="button subtle small" type="button" data-reply-comment="${attr(comment.id)}">回复</button>${mutable && comment.canAdopt ? `<button class="button gold small" type="button" data-adopt-comment="${attr(comment.id)}" title="将这条留言标记为已采纳">采纳留言</button>` : ''}${mutable && comment.canEdit && !editing ? `<button class="button subtle small" type="button" data-edit-comment="${attr(comment.id)}">编辑</button>${!canModerate ? `<button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}">删除</button>` : ''}` : ''}` : '';
     const withdrawalAction = accepted && comment.canWithdrawAdoption === true ? `<button class="button outline small" type="button" data-withdraw-comment-adoption="${attr(comment.id)}" title="撤回这条留言的采纳">撤回采纳</button>` : '';
     const moderationAction = canModerate ? `<button class="button danger small" type="button" data-delete-comment="${attr(comment.id)}" data-moderation-delete>管理删除</button>` : '';
     const actions = normalActions || withdrawalAction || moderationAction ? `<div class="comment-actions">${normalActions}${withdrawalAction}${moderationAction}</div>` : '';
-    return `<li id="comment-${attr(comment.id)}" class="comment-thread" data-comment-id="${attr(comment.id)}"><article class="comment-card${accepted ? ' is-adopted' : ''}"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time>${adoption}</div>${actions}</div>${replyLabel}<div class="comment-body">${esc(comment.body)}</div><div class="comment-footer">${votes}</div></article>${children.length ? `<ol class="comment-replies">${children.map(child => renderComment(child, replies, { interactive, allowVotes })).join('')}</ol>` : ''}</li>`;
+    return `<li id="comment-${attr(comment.id)}" class="comment-thread" data-comment-id="${attr(comment.id)}"><article class="comment-card${accepted ? ' is-adopted' : ''}"><div class="comment-heading"><div>${roleOf(comment.author)}<time datetime="${attr(comment.createdAt)}">${date(comment.createdAt)}${comment.editedAt ? ' · 已编辑' : ''}</time>${adoption}</div>${actions}</div>${replyLabel}${editing ? renderCommentEditor(comment) : `<div class="comment-body">${esc(comment.body)}</div>`}<div class="comment-footer">${votes}</div></article>${children.length ? `<ol class="comment-replies">${children.map(child => renderComment(child, replies, { interactive, allowVotes })).join('')}</ol>` : ''}</li>`;
   }
   function renderCommentForm(topic) {
     if (topicStatus(topic.status) === 'expired') return '<div class="discussion-locked-note" role="note">议题已过期，暂不接受投票和新增留言。</div>';
@@ -431,14 +450,19 @@
     validateTopicTitle(form);
   }
   function openDelete(target) {
-    state.deleting = target;
+    if (target.type === 'boost' && target.canModerate !== true) return;
+    state.deleting = { ...target, topicId: state.selectedId };
     const moderating = target.canModerate === true;
-    deleteDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="delete-dialog-title">${moderating ? '管理' : ''}删除${target.type === 'comment' ? '留言' : '议题'}？</h2><p>${target.type === 'comment' ? '相关回复和投票也将移除。' : '相关留言、回复和投票也将移除。'}${moderating ? '理由会通知内容作者，并保留管理记录。' : ''}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-delete-form><p>${target.type === 'comment' ? '确定删除这条留言吗？' : `确定删除「${esc(target.title)}」吗？`}</p>${moderating ? '<label class="field-label" for="moderation-delete-reason">删除理由</label><textarea id="moderation-delete-reason" name="reason" maxlength="1000" required placeholder="说明不当内容及删除原因…"></textarea>' : ''}<p class="form-error" data-delete-error hidden role="alert"></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button danger" type="submit">确认删除</button></div></form>`;
+    const label = target.type === 'boost' ? 'Boost 支持理由' : target.type === 'comment' ? '留言' : '议题';
+    const note = target.type === 'boost' ? '对应的支持票也将一同撤回。' : target.type === 'comment' ? '相关回复和投票也将移除。' : '相关留言、回复和投票也将移除。';
+    deleteDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="delete-dialog-title">${moderating ? '管理' : ''}删除${label}？</h2><p>${note}${moderating ? '理由会通知内容作者，并保留管理记录。' : ''}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-delete-form><p>${target.type === 'topic' ? `确定删除「${esc(target.title)}」吗？` : target.type === 'boost' ? `确定删除这条支持理由吗？<span class="delete-boost-preview">${esc(target.body)}</span>` : '确定删除这条留言吗？'}</p>${moderating ? '<label class="field-label" for="moderation-delete-reason">删除理由</label><textarea id="moderation-delete-reason" name="reason" maxlength="1000" required placeholder="说明不当内容及删除原因…"></textarea>' : ''}<p class="form-error" data-delete-error hidden role="alert"></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button danger" type="submit">确认删除</button></div></form>`;
     deleteDialog.showModal();
     if (moderating) deleteDialog.querySelector('[name="reason"]')?.focus();
   }
 
   async function loadTopics({ reloadSelected = true } = {}) {
+    const version = ++listReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    const stillCurrent = () => version === listReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     state.busy = true;
     try {
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
@@ -449,6 +473,7 @@
       if (state.newTopicId) params.set('newTopicId', state.newTopicId);
       if (state.query) params.set('q', state.query);
       const data = await request(`/api/discussions?${params}`);
+      if (!stillCurrent()) return;
       state.topics = data.items || [];
       state.animalFilters = data.animalFilters || [];
       state.animalCount = Number(data.animalCount || 0);
@@ -458,18 +483,31 @@
       state.pageCount = Math.max(1, Number(data.pageCount || 1));
       renderShell();
       if (state.selectedId) { if (reloadSelected) await loadTopic(state.selectedId, false); else renderSelectedTopic(); } else syncUrl();
-    } catch (error) { renderShell(); if (state.selectedId && state.selected) renderSelectedTopic(); flash(error.message, true); }
-    finally { state.busy = false; }
+    } catch (error) { if (stillCurrent()) { renderShell(); if (state.selectedId && state.selected) renderSelectedTopic(); flash(error.message, true); } }
+    finally { if (version === listReadVersion) state.busy = false; }
   }
   async function loadTopic(id, push = true) {
+    if (state.selectedId !== id) state.editingComment = null;
+    if (push) {
+      navigationVersion++;
+      // Record the user's destination before waiting, so a mutation's automatic
+      // refresh cannot reopen the topic the user is already leaving.
+      if (state.selectedId !== id) {
+        state.selectedId = id; state.selected = null; state.replyTarget = null;
+        renderSelectedTopic();
+      }
+    }
+    const version = ++detailReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    const stillCurrent = () => version === detailReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     try {
       const data = await request(`/api/discussions/${encodeURIComponent(id)}`);
+      if (!stillCurrent()) return;
       state.selected = discussion(data);
       state.selectedId = id;
       renderSelectedTopic();
       if (push) syncUrl();
       focusLinkedComment();
-    } catch (error) { stopExpiryCountdown(); flash(error.message, true); state.selected = null; state.selectedId = null; syncUrl(); }
+    } catch (error) { if (stillCurrent()) { stopExpiryCountdown(); flash(error.message, true); state.selected = null; state.selectedId = null; state.editingComment = null; syncUrl(); } }
   }
   async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
   async function setIdentity(form) {
@@ -511,12 +549,51 @@
     try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments`, { method: 'POST', body: { body, parentId: state.replyTarget?.id || null } }); state.selected = discussion(data); state.replyTarget = null; form.reset(); renderSelectedTopic(); flash('留言已发布'); }
     catch (error) { flash(error.message, true); }
   }
-  async function saveEditedComment(comment) {
+  function openCommentEditor(comment) {
     if (topicIsFrozen(state.selected)) { flash('当前议题不能编辑留言。', true); return; }
-    if (!requireIdentity()) return;
-    const body = window.prompt('编辑留言', comment.body); if (body === null || !body.trim()) return;
-    try { const data = await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(comment.id)}`, { method: 'PATCH', body: { body: body.trim(), revision: comment.revision } }); state.selected = discussion(data); renderSelectedTopic(); flash('留言已更新'); }
-    catch (error) { flash(error.message, true); }
+    if (!requireIdentity() || comment.canEdit !== true || comment.acceptedAt || state.editingComment?.saving) return;
+    state.editingComment = { id: comment.id, topicId: state.selectedId, name: state.session.name, revision: comment.revision, body: comment.body, saving: false, error: '', conflict: false };
+    renderSelectedTopic(comment.id);
+    app.querySelector('[data-comment-edit-form] textarea')?.focus({ preventScroll: true });
+  }
+  function cancelCommentEdit(id) {
+    if (state.editingComment?.id !== id || state.editingComment.saving) return;
+    state.editingComment = null;
+    renderSelectedTopic(id);
+  }
+  async function refreshCommentEdit(id) {
+    const editor = state.editingComment;
+    if (editor?.id !== id || editor.saving) return;
+    editor.saving = true;
+    renderSelectedTopic(id);
+    try {
+      const data = await request(`/api/discussions/${encodeURIComponent(editor.topicId)}`);
+      if (state.editingComment !== editor || state.selectedId !== editor.topicId || state.session?.name !== editor.name) return;
+      state.selected = discussion(data);
+      const comment = state.selected.comments?.find(item => item.id === id);
+      editor.revision = comment?.revision;
+      editor.error = ''; editor.conflict = false;
+    } catch (error) { editor.error = error.message; }
+    finally { editor.saving = false; if (state.editingComment === editor) renderSelectedTopic(id); }
+  }
+  async function saveEditedComment(form) {
+    const editor = state.editingComment;
+    if (!editor || editor.saving || form.dataset.commentId !== editor.id || editor.topicId !== state.selectedId || topicIsFrozen(state.selected)) return;
+    editor.body = String(form.elements.body.value || '');
+    const body = editor.body.trim();
+    if (!body || [...body].length > 2000) {
+      editor.error = '请填写 1–2000 字的留言。'; renderSelectedTopic(editor.id); return;
+    }
+    editor.saving = true; editor.error = '';
+    renderSelectedTopic(editor.id);
+    try {
+      if (!await ensureVoteIdentity() || state.editingComment !== editor || state.session.name !== editor.name || state.selectedId !== editor.topicId) return;
+      const data = await request(`/api/discussions/${encodeURIComponent(editor.topicId)}/comments/${encodeURIComponent(editor.id)}`, { method: 'PATCH', body: { body, revision: editor.revision } });
+      if (state.editingComment !== editor || state.selectedId !== editor.topicId || state.session?.name !== editor.name) return;
+      state.selected = discussion(data); state.editingComment = null;
+      renderSelectedTopic(editor.id); flash('留言已更新');
+    } catch (error) { editor.error = error.message; editor.conflict = error.status === 409; }
+    finally { editor.saving = false; if (state.editingComment === editor) renderSelectedTopic(editor.id); }
   }
   async function toggleVote(id) {
     const key = `topic:${id}`;
@@ -530,7 +607,7 @@
       if (!topic.votedByMe) {
         if (voteReasonDialog.open) return;
         state.pendingVote = { id, name: state.session.name };
-        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。${topic.canEdit === true ? '自己的投票不计入支持人数。' : ''}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required placeholder="为什么支持这条议题？"></textarea><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
+        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。${topic.canEdit === true ? '自己的投票不计入支持人数。' : ''}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><aside class="support-reason-notice" id="support-reason-notice"><strong>请写下你自己的思考</strong><p>说明你为什么支持、认为会带来什么变化。无意义灌水支持可能被管理人员删除。</p></aside><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required aria-describedby="support-reason-notice support-reason-format" placeholder="为什么支持这条议题？"></textarea><p class="field-help" id="support-reason-format">请勿连续输入标点符号，标点之间加空格或换行也不允许。</p><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
         voteReasonDialog.showModal();
         voteReasonDialog.querySelector('textarea')?.focus();
         return;
@@ -560,6 +637,10 @@
       showError('请填写超过 10 个字、最多 2000 字的支持理由。');
       form.elements.reason.focus();
       return;
+    }
+    if (/\p{P}\s*\p{P}/u.test(reason)) {
+      showError('支持理由不能包含连续标点符号，标点之间加空格或换行也不允许。');
+      form.elements.reason.focus(); return;
     }
     voteRequests.add(key);
     const button = form.querySelector('[type="submit"]');
@@ -633,6 +714,7 @@
     if (!requireIdentity()) return;
     const target = state.deleting; if (!target) return;
     const moderating = target.canModerate === true;
+    if (target.type === 'boost' && !moderating) return;
     if (!moderating && (target.type === 'topic' ? ['accepted', 'applied'].includes(topicStatus(state.selected?.status)) : topicIsFrozen(state.selected))) { flash('当前内容不能删除。', true); return; }
     const reasonField = deleteDialog.querySelector('[name="reason"]');
     const reason = moderating ? String(reasonField?.value || '').trim() : null;
@@ -641,12 +723,25 @@
       if (error) { error.textContent = '请填写 1–1000 字的删除理由。'; error.hidden = false; }
       reasonField?.focus(); return;
     }
-    const body = { revision: target.revision, ...(moderating ? { reason } : {}) };
+    const body = target.type === 'boost' ? { reason } : { revision: target.revision, ...(moderating ? { reason } : {}) };
+    const key = `delete:${target.type}:${target.topicId}:${target.id}`;
+    if (voteRequests.has(key)) return;
+    voteRequests.add(key);
+    const button = deleteDialog.querySelector('[type="submit"]');
+    if (button) button.disabled = true;
     try {
-      if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(state.selectedId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body });
+      if (target.type === 'boost') await request(`/api/discussions/${encodeURIComponent(target.topicId)}/boosts/${encodeURIComponent(target.id)}`, { method: 'DELETE', body });
+      else if (target.type === 'comment') await request(`/api/discussions/${encodeURIComponent(target.topicId)}/comments/${encodeURIComponent(target.id)}`, { method: 'DELETE', body });
       else await request(`/api/discussions/${encodeURIComponent(target.id)}`, { method: 'DELETE', body });
-      deleteDialog.close(); state.deleting = null; if (target.type === 'comment') { if (state.replyTarget?.id === target.id) state.replyTarget = null; await refreshSelected(); } else { state.selectedId = null; state.selected = null; state.replyTarget = null; await loadTopics(); } flash('已删除');
-    } catch (error) { flash(error.message, true); }
+      if (state.deleting === target) { deleteDialog.close(); state.deleting = null; }
+      if (target.type === 'boost') await loadTopics({ reloadSelected: state.selectedId === target.topicId });
+      else if (target.type === 'comment') { if (state.replyTarget?.id === target.id) state.replyTarget = null; if (state.selectedId === target.topicId) await refreshSelected(); }
+      else { if (state.selectedId === target.id) { state.selectedId = null; state.selected = null; state.replyTarget = null; state.editingComment = null; } await loadTopics(); }
+      flash(target.type === 'boost' ? 'Boost 已删除，对应支持已撤回' : '已删除');
+    } catch (error) {
+      if (state.deleting === target) { const field = deleteDialog.querySelector('[data-delete-error]'); if (field) { field.hidden = false; field.textContent = error.message; } }
+      flash(error.message, true);
+    } finally { voteRequests.delete(key); if (button) button.disabled = false; }
   }
 
   app.addEventListener('click', event => {
@@ -657,11 +752,11 @@
     if (target.matches('[data-action="new-topic"]')) return openTopic();
     if (target.matches('[data-action="identity"]')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
-    if (target.matches('[data-status-filter]')) { state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.kind = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-request-type-filter]')) { state.kind = 'website'; state.requestType = target.dataset.requestTypeFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-kind-filter]')) { state.kind = target.dataset.kindFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-animal-filter]')) { state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-new-animal-filter]')) { state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-status-filter]')) { navigationVersion++; state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.kind = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-request-type-filter]')) { navigationVersion++; state.kind = 'website'; state.requestType = target.dataset.requestTypeFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-kind-filter]')) { navigationVersion++; state.kind = target.dataset.kindFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-animal-filter]')) { navigationVersion++; state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-new-animal-filter]')) { navigationVersion++; state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
     if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen);
     if (target.matches('[data-adopt-topic]')) return void adoptTopic(target.dataset.adoptTopic);
@@ -670,15 +765,18 @@
     if (target.matches('[data-comment-vote]')) return void toggleCommentVote(target.dataset.commentId, target.dataset.commentVote);
     if (target.matches('[data-adopt-comment]')) return void adoptComment(target.dataset.adoptComment);
     if (target.matches('[data-withdraw-comment-adoption]')) return void adoptComment(target.dataset.withdrawCommentAdoption, true);
-    if (target.matches('[data-close-topic]')) { state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-close-topic]')) { navigationVersion++; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-reply-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.replyComment); if (!comment) return; state.replyTarget = comment; if (!requireIdentity()) return; renderSelectedTopic(); const form = app.querySelector('[data-comment-form] textarea'); form?.focus(); form?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (target.matches('[data-cancel-reply]')) { state.replyTarget = null; if (state.selected) renderSelectedTopic(); return; }
     if (target.matches('[data-edit-topic]')) return openTopic(state.selected);
     if (target.matches('[data-delete-topic]')) return openDelete({ type: 'topic', id: state.selected.id, revision: state.selected.revision, title: state.selected.title, canModerate: state.selected.canModerate === true });
-    if (target.matches('[data-edit-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.editComment); if (comment) void saveEditedComment(comment); return; }
+    if (target.matches('[data-edit-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.editComment); if (comment) openCommentEditor(comment); return; }
+    if (target.matches('[data-cancel-comment-edit]')) return cancelCommentEdit(target.dataset.cancelCommentEdit);
+    if (target.matches('[data-refresh-comment-edit]')) return void refreshCommentEdit(target.dataset.refreshCommentEdit);
+    if (target.matches('[data-delete-boost]')) { const boost = state.selected?.boosts?.find(item => item.id === target.dataset.deleteBoost); if (boost?.canModerate === true) openDelete({ type: 'boost', ...boost }); return; }
     if (target.matches('[data-delete-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.deleteComment); if (comment) openDelete({ type: 'comment', ...comment }); return; }
   });
-  app.addEventListener('submit', event => { if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
+  app.addEventListener('submit', event => { if (event.target.matches('[data-comment-edit-form]')) { event.preventDefault(); void saveEditedComment(event.target); } else if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
   app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
   app.addEventListener('toggle', event => { if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open; }, true);
   document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
@@ -690,7 +788,15 @@
     target.closest('dialog')?.close();
   });
   let searchTimer;
-  app.addEventListener('input', event => { if (event.target.id !== 'discussion-search') return; window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); void loadTopics(); }, 320); });
+  app.addEventListener('input', event => {
+    if (event.target.name === 'body') {
+      const form = event.target.closest('[data-comment-edit-form]');
+      if (form && state.editingComment?.id === form.dataset.commentId && !state.editingComment.saving) state.editingComment.body = event.target.value;
+      return;
+    }
+    if (event.target.id !== 'discussion-search') return;
+    window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { navigationVersion++; state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; state.editingComment = null; syncUrl(); void loadTopics(); }, 320);
+  });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
   window.addEventListener?.('hashchange', focusLinkedComment);
   window.addEventListener?.('pagehide', stopExpiryCountdown);

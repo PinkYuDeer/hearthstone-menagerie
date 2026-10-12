@@ -30,7 +30,7 @@ test('startup keeps only the newest current Boost per normalized identity and do
   const detail = upgraded.get(topic.id, voter);
   assert.equal(detail.voteCount, 1);
   assert.equal(detail.votedByMe, true);
-  assert.deepEqual(detail.boosts, [{ id: 'latest', body: '这是目前最新的支持理由', author: { name: voter.name }, createdAt: '2026-02-01T00:00:00.000Z' }]);
+  assert.deepEqual(detail.boosts, [{ id: 'latest', body: '这是目前最新的支持理由', author: { name: voter.name }, createdAt: '2026-02-01T00:00:00.000Z', canModerate: false }]);
   assert.deepEqual(db.prepare('SELECT * FROM discussion_votes').all(), votesBefore);
   assert.deepEqual(db.prepare('SELECT * FROM discussion_vote_events').all(), eventsBefore);
   assert.throws(() => insert.run('duplicate', topic.id, reason, voter.name, oldTime), /UNIQUE constraint failed/);
