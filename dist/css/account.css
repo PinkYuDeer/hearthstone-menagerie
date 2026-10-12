@@ -58,12 +58,19 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 @media(max-width:680px){.account-quota-controls{gap:7px}.account-quota-help{flex-basis:26px;width:26px;height:26px}.account-quota-dialog-content{padding:25px 22px}.account-quota-dialog .account-section-heading h2{font-size:20px}}
 @media(prefers-reduced-motion:reduce){.account-quota-tooltip{transition:none}}
 .account-tutorial-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.account-tutorial-card{display:grid;grid-template-columns:auto 1fr;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
-.account-tutorial-card.is-earned{background:var(--account-glass)}
-.account-tutorial-icon{display:grid;place-items:center;width:50px;height:50px;border:1px solid var(--account-line);border-radius:50%;font:24px Georgia,serif;color:var(--account-muted)}
-.is-earned .account-tutorial-icon{color:var(--account-gold);border-color:var(--account-gold)}
+.account-tutorial-card{position:relative;display:grid;grid-template-columns:auto 1fr;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
+.account-tutorial-card.is-earned,.account-achievement-certified{--cert-ink:#28694f;--cert-muted:#587c6c;--cert-line:#3f8b6740;background:linear-gradient(125deg,#e4f1e9,#f2f8f3);border-color:var(--cert-line);color:var(--cert-ink)}
+html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"] .account-achievement-certified{--cert-ink:#a5ddbd;--cert-muted:#88b49c;--cert-line:#89cfaa38;background:linear-gradient(125deg,#20392f,#1b2b28)}
+.account-tutorial-icon{display:grid;place-items:center;width:50px;height:50px;color:var(--account-muted)}
+.account-tutorial-icon svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.is-earned .account-tutorial-icon{color:var(--cert-ink)}
+.is-earned .account-muted{color:var(--cert-muted)}
+.is-earned .account-tutorial-footer{border-color:var(--cert-line)}
+.is-earned .account-button{background:transparent;border-color:var(--cert-line);color:var(--cert-ink)}
+.account-cert-stamp{position:absolute;right:22px;top:18px;transform:rotate(12deg);border:3px double var(--cert-line);border-radius:4px;padding:2px 9px;color:var(--cert-ink);font-size:12px;font-weight:750;font-style:italic;letter-spacing:2px;line-height:1.5;pointer-events:none}
+.is-earned .account-cert-status{padding-right:75px}
 .account-cert-status{display:block;color:var(--account-muted);font-size:10px;margin-bottom:8px}
-.is-earned .account-cert-status{color:var(--account-good)}
+.is-earned .account-cert-status{color:var(--cert-muted)}
 .account-tutorial-card h3{font-size:17px;font-weight:600;margin-bottom:8px}
 .account-tutorial-card .account-muted{font-size:12px}
 .account-tutorial-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--account-line);padding-top:20px;margin-top:4px}

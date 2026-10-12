@@ -4,6 +4,11 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
+  const tutorialIcons = {
+    player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+    judge_tutorial:'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>',
+  };
+  const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${tutorialIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
@@ -49,7 +54,7 @@
     $('account-name').textContent = account.name || '个人主页';
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
-    $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/></svg>${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
+    $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
     renderAchievements();
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
@@ -91,12 +96,12 @@
   function renderAchievements() {
     const achievements = Array.isArray(account.achievements) ? account.achievements : [];
     const tutorials = [
-      { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', icon:'↗', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
-      { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', icon:'✓', caption:'练习技能确认、推进赛程与结算，毕业后解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
+      { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
+      { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', caption:'练习技能确认、推进赛程与结算，毕业后解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
     ];
     $('account-tutorial-achievements').innerHTML = tutorials.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}"><span class="account-tutorial-icon" aria-hidden="true">${item.icon}</span><div><span class="account-cert-status">${earned ? '已获得' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : '<span class="account-muted">完成教程后自动认证</span>'}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
+      return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : '<span class="account-muted">完成教程后自动认证</span>'}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
     $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : '<p class="account-empty">还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。</p>';
