@@ -8,6 +8,7 @@ const targetIds = ['df6e8795-55f0-49b5-8753-0328c1f75dd7', '1bd33b1f-a133-4644-b
 const legacyAuthor = { token: 'old-author-token', name: '隐蔽之裤', role: 'judge' };
 const newAuthor = { token: 'new-author-token', name: '隐蔽之裤#566925', role: 'player', allowNameOwnership: true };
 const voter = { token: 'voter-token', name: '投票人#1234', role: 'player' };
+const developer = { token: 'developer-token', name: '开发者#5678', role: 'player', canAdoptTopics: true };
 const proposal = { kind: 'new', title: '河豚', animalName: '对河豚造成伤害会失分', body: '保留正文', skillName: '毒素' };
 const roosterTopicId = 'a8e18536-e7a4-4003-ac43-bcc5a7ec077a';
 
@@ -79,7 +80,7 @@ test('version 1011 marks only the implemented accepted rooster proposal applied 
   original.addComment(roosterTopicId, voter, { body: '保留采纳后的留言' });
   const comment = original.get(roosterTopicId).comments[0];
   original.setCommentVote(roosterTopicId, comment.id, newAuthor, 'up');
-  original.adopt(roosterTopicId, voter, { revision: 1 });
+  original.adopt(roosterTopicId, developer, { revision: 1 });
   // Migration timestamps stay monotonic even if the stored clock is ahead.
   db.prepare('UPDATE discussion_topics SET updated_at = ? WHERE id = ?').run('2099-01-01T00:00:00.000Z', roosterTopicId);
   const before = rawTopic(db, roosterTopicId);
@@ -195,7 +196,7 @@ test('adds mechanism kind to a current-range deployed CHECK while preserving all
   const reply = original.get(topic.id).comments.find(item => item.parentId === comment.id);
   original.setCommentVote(topic.id, reply.id, voter, 'down');
   for (let index = 0; index < 5; index++) original.setVote(topic.id, { ...voter, name: `投票人${index}#1234` }, true, '这个提议会让比赛更有趣也更加公平');
-  original.adopt(topic.id, voter, { revision: 1 });
+  original.adopt(topic.id, developer, { revision: 1 });
   // Reconstruct the deployed schema with the current animal range but the
   // older two-kind CHECK, preserving all child foreign-key names and rows.
   const oldSchema = db.prepare("SELECT sql FROM sqlite_schema WHERE name = 'discussion_topics'").get().sql
@@ -217,7 +218,7 @@ test('adds mechanism kind to a current-range deployed CHECK while preserving all
   const restarted = new DiscussionStore(db);
   assert.equal(restarted.get(mechanism.id).kind, 'mechanism');
   assert.deepEqual(tables.slice(1).map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()), before.slice(1));
-  const pending = restarted.withdrawAdoption(topic.id, newAuthor, { revision: 2 });
+  const pending = restarted.withdrawAdoption(topic.id, developer, { revision: 2 });
   assert.equal(pending.status, 'pending');
   restarted.delete(topic.id, newAuthor, { revision: pending.revision });
   for (const table of tables.slice(1)) assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0, `${table} still cascades`);

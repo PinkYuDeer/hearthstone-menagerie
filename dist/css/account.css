@@ -30,6 +30,33 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-animal-history{scroll-margin-top:30px;margin-top:32px}
 .account-empty .account-button{display:inline-block;margin-top:16px}
 .account-body a.account-primary{color:var(--account-gold-ink)}
+.account-quota-controls{display:flex;align-items:center;gap:10px;flex:none}
+.account-quota-source{position:relative}
+.account-quota-source .account-tier{display:block;cursor:help}
+.account-quota-help{display:grid;place-items:center;flex:0 0 28px;width:28px;height:28px;padding:0;border:1px solid var(--account-line);border-radius:50%;background:transparent;color:var(--account-muted);line-height:1}
+.account-quota-help:hover{border-color:var(--account-gold);color:var(--account-gold);background:var(--account-soft)}
+.account-quota-help svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.account-quota-help circle{fill:currentColor;stroke:none}
+.account-quota-tooltip{position:absolute;right:0;top:calc(100% + 10px);z-index:30;width:max-content;min-width:180px;max-width:min(300px,calc(100vw - 70px));padding:14px 18px;border:1px solid var(--account-line);border-radius:12px;box-shadow:0 12px 35px #0002;background:var(--account-surface);color:var(--account-ink);font-size:12px;line-height:1.9;white-space:pre-line;overflow-wrap:anywhere;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(4px);transition:opacity .15s,transform .15s,visibility .15s}
+.account-quota-source:hover .account-quota-tooltip,.account-quota-source:focus-within .account-quota-tooltip{opacity:1;visibility:visible;transform:translateY(0)}
+.account-achievement-inspect{position:relative;cursor:help}
+.account-achievement-inspect:hover .account-quota-tooltip,.account-achievement-inspect:focus-within .account-quota-tooltip{opacity:1;visibility:visible;transform:translateY(0)}
+.account-quota-dialog{width:min(540px,calc(100vw - 40px));max-height:calc(100svh - 40px);padding:0;border:1px solid var(--account-line);border-radius:20px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 30px 100px #0004;overscroll-behavior:contain}
+.account-quota-dialog::backdrop{background:#11102088;backdrop-filter:blur(5px)}
+.account-quota-dialog-content{padding:30px 32px}
+.account-quota-dialog .account-section-heading{margin-bottom:10px;align-items:center}
+.account-quota-dialog .account-section-heading h2{font-size:23px}
+.account-quota-close{flex-basis:30px;width:30px;height:30px}
+.account-quota-guide{margin:23px 0}
+.account-quota-guide>div{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid var(--account-line)}
+.account-quota-guide>div:last-child{border-bottom:0}
+.account-quota-guide dt{font-size:13px}
+.account-quota-guide dt small{display:block;color:var(--account-muted);font-size:11px;margin-top:3px}
+.account-quota-guide dd{margin:0;color:var(--account-gold);font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.account-quota-rules{border-top:1px solid var(--account-line);padding-top:18px;display:grid;gap:10px;color:var(--account-muted);font-size:11px;line-height:1.8}
+html:has(.account-quota-dialog[open]){overflow:hidden}
+@media(max-width:680px){.account-quota-controls{gap:7px}.account-quota-help{flex-basis:26px;width:26px;height:26px}.account-quota-dialog-content{padding:25px 22px}.account-quota-dialog .account-section-heading h2{font-size:20px}}
+@media(prefers-reduced-motion:reduce){.account-quota-tooltip{transition:none}}
 .account-tutorial-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .account-tutorial-card{display:grid;grid-template-columns:auto 1fr;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
 .account-tutorial-card.is-earned{background:var(--account-glass)}
@@ -43,7 +70,7 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-tutorial-footer .account-muted{font-size:11px}
 .account-identity-achievements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .account-identity-achievement{display:flex;align-items:center;gap:18px;border:1px solid var(--account-line);border-radius:14px;padding:23px;background:var(--account-glass)}
-.account-identity-achievement>span{color:var(--account-gold);font-size:28px}
+.account-identity-achievement>span[aria-hidden=true]{color:var(--account-gold);font-size:28px}
 .account-identity-achievement h3{font-size:14px;font-weight:600}
 .account-identity-achievement .account-muted{font-size:10px;margin-top:4px}
 @media(prefers-reduced-motion:reduce){.account-animal-entry,.account-animal-select{transition:none}.account-animal-entry:hover,.account-animal-select:hover{transform:none}}
@@ -52,6 +79,7 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-tabs{gap:28px;overflow-x:auto;overflow-y:hidden;white-space:nowrap}
 .account-tabs a{flex:none}
 @media(max-width:680px){
+  .account-achievement-inspect .account-quota-tooltip{right:auto;left:0}
   .account-tabs{gap:24px}
   .account-animal-entry{padding:21px 18px;gap:16px;flex-wrap:wrap}
   .account-animal-entry-art{width:52px;height:52px;font-size:32px}

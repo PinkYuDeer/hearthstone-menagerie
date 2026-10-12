@@ -127,6 +127,34 @@ test('merges unbound legacy accounts into the existing BattleTag and preserves t
   assert.equal(Object.hasOwn(result, 'password_hash'), false);
 });
 
+test('identity merging preserves planning quota and rewrites adoption recipients without duplicating rewards on replay', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧策划', { issued: 0 });
+  account(db, 'target', '策划#1234', { setup: 0, invite: 'bound', legacy: 0 });
+  const reward = db.prepare('INSERT INTO account_invite_rewards(account_id,kind,source_id,topic_id,title,amount,earned_at) VALUES(?,?,?,?,?,?,?)');
+  reward.run('source', 'topic_author', 'topic-1', 'topic-1', '旧策划的原文标题', 3, '2026-10-01');
+  reward.run('source', 'topic_support', 'topic-2', 'topic-2', '第二条议题', 1, '2026-10-01');
+  reward.run('target', 'topic_support', 'topic-2', 'topic-2', '第二条议题', 1, '2026-10-02');
+  reward.run('source', 'comment_author', 'comment-1', 'topic-2', '第二条议题', 1, '2026-10-01');
+  reward.run('target', 'topic_support', 'topic-3', 'topic-3', '第三条议题', 1, '2026-10-02');
+  db.exec(`CREATE TABLE discussion_adoption_reward_snapshots(kind TEXT,source_id TEXT,recipients_json TEXT,created_at TEXT,PRIMARY KEY(kind,source_id))`);
+  const recipients = [{kind:'topic_author',sourceId:'topic-1',topicId:'topic-1',title:'旧策划的原文标题',name:'旧策划'}];
+  db.prepare('INSERT INTO discussion_adoption_reward_snapshots VALUES(?,?,?,?)').run('topic', 'topic-1', JSON.stringify(recipients), '2026-10-01');
+  migrateAccountIdentities(db, {'旧策划':'策划#1234'});
+  const accounts = new AccountStore(db);
+  const profile = accounts.profile('target');
+  assert.equal(profile.discussionRewardQuota, 4);
+  assert.equal(profile.inviteLimit, 4);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_invite_rewards').get().count, 4);
+  const rewritten = JSON.parse(db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots').get().recipients_json);
+  assert.equal(rewritten[0].name, '策划#1234');
+  assert.equal(rewritten[0].title, '旧策划的原文标题');
+  accounts.recordDiscussionRewards(rewritten);
+  assert.equal(accounts.profile('target').discussionRewardQuota, 4);
+  assert.equal(migrateAccountIdentities(db, {'旧策划':'策划#1234'}).changedRows, 0);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
 test('renames a single account while keeping its ID, invitation, and password and revoking old authentication', t => {
   const db = fixture(t);
   account(db, 'source', '旧名', { setup: 0, invite: 'bound', legacy: 0 });

@@ -6,6 +6,7 @@ import { ACCEPTED_BIRD_TOPICS } from '../../lib/migrations/accepted-birds.mjs';
 
 const author = { token: 'bird-author', name: '提议人#1234', role: 'player' };
 const voter = { token: 'bird-voter', name: '支持者#1234', role: 'player' };
+const developer = { token: 'bird-developer', name: '开发者#5678', role: 'player', canAdoptTopics: true };
 const snapshot = (db, table) => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all();
 const raw = (db, id) => ({ ...db.prepare('SELECT * FROM discussion_topics WHERE id = ?').get(id) });
 
@@ -32,7 +33,7 @@ test('implemented accepted flamingo and hawk topics become applied without losin
     store.addComment(expected.id, author, { body: '作者回复', parentId: comment.id });
     const reply = store.get(expected.id).comments.find(item => item.parentId === comment.id);
     store.setCommentVote(expected.id, reply.id, voter, 'up');
-    store.adopt(expected.id, voter, { revision: 1 });
+    store.adopt(expected.id, developer, { revision: 1 });
     db.prepare('UPDATE discussion_topics SET updated_at = ? WHERE id = ?').run('2099-01-01T00:00:00.000Z', expected.id);
     before.set(expected.id, raw(db, expected.id));
   }

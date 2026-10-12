@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, setIdentity, syncTopicForm, validateTopicTitle };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -52,7 +52,7 @@ const topicFixture = (overrides = {}) => ({
   id: 'topic-one', kind: 'new', title: '火烈鸟', animalName: '开局挑选一名动物', skillName: '开屏',
   body: '完整的技能提议正文。', status: 'pending', revision: 1,
   author: { name: '提议人' }, createdAt: '2026-10-08T12:00:00.000Z', updatedAt: '2026-10-08T12:00:00.000Z',
-  voteCount: 6, votedByMe: false, commentCount: 1, canEdit: false,
+  voteCount: 6, votedByMe: false, commentCount: 1, canEdit: false, canAdopt: true, canWithdrawAdoption: true,
   comments: [{ id: 'comment-one', author: { name: '留言人' }, body: '建议保留触发次数上限。', createdAt: '2026-10-08T13:00:00.000Z', revision: 1, supportCount: 2, opposeCount: 1, votedDirection: null }],
   ...overrides,
 });
@@ -144,6 +144,34 @@ test('website requests show their subtype on both card faces and detail without 
   }
 });
 
+test('card titles use five visible characters on both faces, preserve complete hover titles and leave details unchanged', () => {
+  const h = harness();
+  for (const [kind, title, expected] of [
+    ['website', '新增前台页面互动反馈面板', '新增前台页…'],
+    ['new', '特别可爱的狐狸', '特别可爱的…'],
+    ['mechanism', '回合计分排序', '回合计分排…'],
+  ]) {
+    const topic = topicFixture({ kind, title, requestType: kind === 'website' ? 'change' : null });
+    const card = h.api.renderTopic(topic);
+    const headings = [...card.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)];
+    assert.deepEqual(headings.map(match => match[1]), [expected, expected]);
+    for (const heading of headings) assert.ok(heading[0].includes(`title="${title}"`));
+    assert.ok(h.api.renderTopicDetail(topic).includes(`<h1>${title}</h1>`));
+    assert.equal(topic.title, title, 'rendering must not rewrite the stored title');
+    assert.ok(card.includes(`aria-label="查看 ${title} 议题详情"`));
+  }
+  h.context.ZOO_ROLES.push({ id: 2, name: '特别可爱的狐狸' });
+  const animalCard = h.api.renderTopic(topicFixture({ kind: 'change', animalId: 2, title: '技能调整' }));
+  assert.equal((animalCard.match(/<h3 title="特别可爱的狐狸">特别可爱的…<\/h3>/g) || []).length, 2);
+  for (const title of ['五字内标题', '🦚🦉🐢🐓🦊']) {
+    const card = h.api.renderTopic(topicFixture({ title }));
+    assert.equal((card.match(/<h3>/g) || []).length, 2);
+    assert.equal([...card.matchAll(/<h3>([^<]*)<\/h3>/g)].every(match => match[1] === title), true);
+  }
+  const emojiCard = h.api.renderTopic(topicFixture({ title: '🦚🦉🐢🐓🦊🦔' }));
+  assert.equal([...emojiCard.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)].every(match => match[1] === '🦚🦉🐢🐓🦊…'), true);
+});
+
 test('website form requires its subtype and description but hides skill and animal selection', () => {
   const h = harness(), nodes = new Map();
   const form = {
@@ -214,7 +242,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const items = records.filter(item => !filter || item.status === filter);
         payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
-        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt)|\/comments\/([^/]+)\/vote)?$/.exec(url.pathname);
+        const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt)|\/comments\/([^/]+)\/(vote|adopt))?$/.exec(url.pathname);
         assert.ok(match, `Unexpected request: ${path}`);
         const item = records.find(record => record.id === match[1]);
         assert.ok(item, `Unknown topic: ${match[1]}`);
@@ -229,9 +257,16 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         else if (match[3]) {
           const comment = item.comments.find(record => record.id === match[3]);
           assert.ok(comment, `Unknown comment: ${match[3]}`);
-          comment.supportCount += Number(body.direction === 'up') - Number(comment.votedDirection === 'up');
-          comment.opposeCount += Number(body.direction === 'down') - Number(comment.votedDirection === 'down');
-          comment.votedDirection = body.direction;
+          if (match[4] === 'adopt') {
+            comment.acceptedAt = '2026-10-12T12:00:00.000Z';
+            comment.revision += 1;
+            comment.canAdopt = false;
+            comment.canEdit = false;
+          } else {
+            comment.supportCount += Number(body.direction === 'up') - Number(comment.votedDirection === 'up');
+            comment.opposeCount += Number(body.direction === 'down') - Number(comment.votedDirection === 'down');
+            comment.votedDirection = body.direction;
+          }
         }
         payload = { discussion: structuredClone(item) };
       }
@@ -303,6 +338,70 @@ test('adopt action shares the animal title line and is absent from the toolbar',
     const finalMarkup = h.api.renderTopicDetail(topicFixture({ status }));
     assert.doesNotMatch(finalMarkup, /data-adopt-topic/);
   }
+});
+
+test('topic adoption and withdrawal buttons require the corresponding server permission, without using tournament roles', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topicFixture({ canAdopt: false, canWithdrawAdoption: false, canEdit: true })] });
+  await h.api.bootstrap();
+  assert.doesNotMatch(h.api.renderTopicDetail(h.api.state.selected), /data-adopt-topic/);
+  await h.api.adoptTopic('topic-one');
+  assert.equal(h.requests.filter(request => request.path.endsWith('/adopt')).length, 0);
+  h.api.state.selected.status = 'accepted';
+  assert.doesNotMatch(h.api.renderTopicDetail(h.api.state.selected), /data-withdraw-adoption/);
+  await h.api.adoptTopic('topic-one', true);
+  assert.equal(h.requests.filter(request => request.path.endsWith('/withdraw-adoption')).length, 0);
+  h.api.state.selected.canWithdrawAdoption = true;
+  assert.match(h.api.renderTopicDetail(h.api.state.selected), /data-withdraw-adoption="topic-one"/);
+});
+
+test('comment adoption is exposed by server permission for roots and replies and accepted comments stay readable', () => {
+  const h = harness();
+  const topic = topicFixture();
+  topic.comments[0].canAdopt = true;
+  topic.comments.push({ ...topic.comments[0], id: 'reply', parentId: 'comment-one', acceptedAt: '2026-10-12T12:00:00.000Z', canEdit: true, canAdopt: true });
+  let markup = h.api.renderTopicDetail(topic);
+  assert.match(markup, /data-adopt-comment="comment-one"/);
+  assert.doesNotMatch(markup, /data-adopt-comment="reply"|data-edit-comment="reply"|data-delete-comment="reply"|data-comment-vote="[^"]+" data-comment-id="reply"/);
+  assert.match(markup, /✓ 已采纳/);
+  assert.match(markup, /comment-votes-static[^>]*aria-label="支持 2，反对 1"/);
+  assert.match(markup, /data-reply-comment="reply"/);
+  topic.comments[0].canAdopt = false;
+  markup = h.api.renderTopicDetail(topic);
+  assert.doesNotMatch(markup, /data-adopt-comment/);
+  topic.status = 'accepted';
+  topic.comments[0].canAdopt = true;
+  assert.doesNotMatch(h.api.renderTopicDetail(topic), /data-adopt-comment/);
+});
+
+test('adopting a comment sends its revision, updates its badge and refuses repeat adoption or voting', async () => {
+  const topic = topicFixture();
+  topic.comments[0].canAdopt = true;
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
+  await h.api.bootstrap();
+  await h.api.adoptComment('comment-one');
+  const adoption = h.requests.find(request => request.path.endsWith('/comments/comment-one/adopt'));
+  assert.deepEqual(adoption.body, { revision: 1 });
+  assert.ok(h.api.state.selected.comments[0].acceptedAt);
+  assert.match(h.element('discussion-content').innerHTML, /✓ 已采纳/);
+  assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-adopt-comment="comment-one"/);
+  await h.api.adoptComment('comment-one');
+  await h.api.toggleCommentVote('comment-one', 'up');
+  assert.equal(h.requests.filter(request => request.path.endsWith('/comments/comment-one/adopt')).length, 1);
+  assert.equal(voteRequests(h).length, 0);
+});
+
+test('failed comment adoption preserves eligibility for retry and never freezes the displayed comment', async () => {
+  let failed = true;
+  const topic = topicFixture();
+  topic.comments[0].canAdopt = true;
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic], beforeResponse: request => request.path.endsWith('/comments/comment-one/adopt') && failed ? { error: '暂时无法保存', status: 500 } : undefined });
+  await h.api.bootstrap();
+  await h.api.adoptComment('comment-one');
+  assert.equal(h.api.state.selected.comments[0].acceptedAt, undefined);
+  assert.equal(h.api.state.selected.comments[0].canAdopt, true);
+  failed = false;
+  await h.api.adoptComment('comment-one');
+  assert.ok(h.api.state.selected.comments[0].acceptedAt);
 });
 
 test('topic detail shows completed timeline nodes and the applied animal usage totals', () => {

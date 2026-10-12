@@ -238,7 +238,7 @@ test('developers can issue every tier with custom expiry without quota exhaustio
   assert.throws(() => f.accounts.createInvite(dev.account.id, { expiresAt: new Date(f.time()).toISOString() }), AccountError);
 });
 
-test('invitation revocation is owner or developer only and never refunds quota', async () => {
+test('invitation revocation is owner or developer only and refunds once, including redeemed invitations', async () => {
   const f = fixture();
   const dev = await developer(f);
   const beta = await invited(f, dev, 'beta');
@@ -246,13 +246,21 @@ test('invitation revocation is owner or developer only and never refunds quota',
   const invitation = f.accounts.createInvite(beta.account.id);
   assert.throws(() => f.accounts.revokeInvite(other.account.id, invitation.id), error => error.status === 404);
   assert.equal(f.accounts.revokeInvite(beta.account.id, invitation.id).status, 'revoked');
-  assert.equal(f.accounts.profile(beta.account.id).remaining, 1);
+  assert.equal(f.accounts.profile(beta.account.id).remaining, 2);
   f.accounts.revokeInvite(beta.account.id, invitation.id);
+  assert.equal(f.accounts.profile(beta.account.id).issued, 0);
+  assert.equal(f.accounts.profile(beta.account.id).remaining, 2);
   const second = f.accounts.createInvite(beta.account.id);
-  assert.equal(f.accounts.profile(beta.account.id).remaining, 0);
+  assert.equal(f.accounts.profile(beta.account.id).remaining, 1);
   f.accounts.revokeInvite(dev.account.id, second.id);
+  assert.equal(f.accounts.profile(beta.account.id).remaining, 2);
+  f.accounts.createInvite(beta.account.id);
+  f.accounts.createInvite(beta.account.id);
   assert.throws(() => f.accounts.createInvite(beta.account.id), error => error.code === 'INVITE_QUOTA');
-  assert.throws(() => f.accounts.revokeInvite(dev.account.id, beta.invite.id), error => error.code === 'INVITE_REDEEMED');
+  assert.equal(f.accounts.revokeInvite(dev.account.id, beta.invite.id).status, 'revoked');
+  assert.equal(f.accounts.profile(beta.account.id).inviteTier, 'ordinary');
+  assert.equal(f.accounts.profile(beta.account.id).inviteLimit, 0);
+  assert.ok(f.accounts.authenticate(beta.token));
 });
 
 test('invitation listings include only issued invitations and track used, revoked and expired state', async () => {
@@ -799,4 +807,252 @@ test('failed synchronous credential persistence rolls back managed reset and ret
   assert.ok((await f.accounts.login({ name: dev.account.name, password: PASSWORD })).token);
   await assert.rejects(f.accounts.resetManagedPassword(dev.account.id, { persistPassword: async () => {} }), /synchronous/);
   assert.deepEqual(f.db.prepare('SELECT password_hash,management_password_hash FROM accounts WHERE id = ?').get(dev.account.id), before);
+});
+
+test('revoking a redeemed identity preserves every other grant, tutorial, account and session', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'management');
+  const sponsor = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  const beta = f.accounts.createInvite(dev.account.id, { tier: 'beta' });
+  await f.accounts.redeemInvite(member.account.id, sponsor.code);
+  await f.accounts.redeemInvite(member.account.id, beta.code);
+  f.accounts.grantTutorialAchievement(member.account.id, 'judge');
+  f.accounts.recordDiscussionRewards([{ kind: 'topic_author', sourceId: 'accepted-topic', topicId: 'accepted-topic', title: '好动物', name: member.account.name }]);
+  const child = await invited(f, member, 'ordinary', '仍在房间#222');
+  const previous = f.db.prepare('SELECT password_hash,redeemed_invite_id FROM accounts WHERE id = ?').get(member.account.id);
+  const developerBefore = f.accounts.profile(dev.account.id).issued;
+  assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === sponsor.id).canRevoke, true);
+  f.accounts.revokeInvite(dev.account.id, sponsor.id);
+  const profile = f.accounts.profile(member.account.id);
+  assert.equal(profile.inviteTier, 'management');
+  assert.equal(profile.inviteLimit, 13, '8 management + 2 beta + 3 topic reward');
+  assert.equal(profile.issued, 1);
+  assert.equal(profile.remaining, 12);
+  assert.deepEqual(new Set(profile.achievements.map(item => item.id)), new Set(['management', 'beta', 'judge_tutorial', 'co_creator']));
+  assert.equal(profile.canJudge, true);
+  assert.deepEqual(f.db.prepare('SELECT password_hash,redeemed_invite_id FROM accounts WHERE id = ?').get(member.account.id), previous);
+  assert.equal(f.accounts.profile(dev.account.id).issued, developerBefore - 1);
+  assert.ok(f.accounts.authenticate(member.token));
+  assert.ok(f.accounts.authenticate(child.token));
+  assert.ok((await f.accounts.login({ name: member.account.name, password: PASSWORD })).token);
+  f.accounts.revokeInvite(dev.account.id, member.invite.id);
+  assert.equal(f.accounts.profile(member.account.id).inviteTier, 'beta');
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 5);
+  assert.ok((await f.accounts.recover({ name: member.account.name, inviteCode: member.invite.code, password: SECOND_PASSWORD })).token);
+  assert.equal(f.accounts.profile(child.account.id).recoveryInviteBound, true);
+});
+
+test('a revoked identity can be restored once with a new code without duplicating its quota', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'sponsor');
+  f.accounts.revokeInvite(dev.account.id, member.invite.id);
+  const replacement = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  const restored = await f.accounts.redeemInvite(member.account.id, replacement.code);
+  assert.equal(restored.inviteLimit, 5);
+  assert.equal(restored.achievements.filter(item => item.id === 'sponsor').length, 1);
+  const duplicate = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  await rejectsStatus(f.accounts.redeemInvite(member.account.id, duplicate.code), 409);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(item => item.id === duplicate.id).status, 'active');
+  f.accounts.revokeInvite(dev.account.id, member.invite.id);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 5, 'repeated old revoke leaves replacement intact');
+});
+
+test('revoking a developer grant removes unlimited issuance while retaining finite identities', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'management');
+  const upgrade = f.accounts.createInvite(dev.account.id, { tier: 'developer' });
+  await f.accounts.redeemInvite(member.account.id, upgrade.code);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, null);
+  f.accounts.revokeInvite(dev.account.id, upgrade.id);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 8);
+  assert.equal(f.accounts.authenticate(member.token).inviteTier, 'management');
+  assert.throws(() => f.accounts.createInvite(member.account.id, { tier: 'developer' }), { code: 'INVITE_FORBIDDEN' });
+  assert.throws(() => f.accounts.revokeInvite(member.account.id, dev.invite.id), { code: 'INVITE_NOT_FOUND' });
+});
+
+test('revoking one friendship code removes only its five quota and refunds its issuer exactly once', async () => {
+  const f = fixture(), dev = await developer(f), issuer = await invited(f, dev, 'management', 'PinkYuDeer#5929');
+  const member = await invited(f, issuer, 'friendship', '友情撤回#1234');
+  const second = f.accounts.createInvite(issuer.account.id, { tier: 'friendship' });
+  await f.accounts.redeemInvite(member.account.id, second.code);
+  const child = await invited(f, member, 'ordinary', '独立子玩家#1234');
+  const before = f.accounts.profile(issuer.account.id);
+  f.accounts.revokeInvite(issuer.account.id, member.invite.id);
+  f.accounts.revokeInvite(issuer.account.id, member.invite.id);
+  const profile = new AccountStore(f.db, { now: f.time }).profile(member.account.id);
+  assert.equal(profile.friendshipInviteCount, 1);
+  assert.equal(profile.inviteLimit, 5);
+  assert.equal(profile.remaining, 4);
+  assert.deepEqual(profile.achievements, []);
+  assert.equal(f.accounts.profile(issuer.account.id).remaining, before.remaining + 1);
+  assert.equal(f.accounts.profile(issuer.account.id).issued, before.issued - 1);
+  assert.ok(f.accounts.authenticate(member.token));
+  assert.ok(f.accounts.authenticate(child.token));
+  f.accounts.revokeInvite(issuer.account.id, second.id);
+  assert.equal(f.accounts.profile(member.account.id).hasFriendshipInvite, false);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 0);
+  assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+});
+
+test('revoking a redeemed ordinary invitation preserves login and password recovery and does not reuse its code', async () => {
+  const f = fixture(), dev = await developer(f), issuer = await invited(f, dev, 'beta');
+  const member = await invited(f, issuer, 'ordinary', '普通撤回#1234');
+  f.accounts.revokeInvite(issuer.account.id, member.invite.id);
+  assert.equal(f.accounts.profile(issuer.account.id).remaining, 2);
+  assert.ok(f.accounts.authenticate(member.token));
+  assert.ok((await f.accounts.login({ name: member.account.name, password: PASSWORD })).token);
+  assert.ok((await f.accounts.recover({ name: member.account.name, inviteCode: member.invite.code, password: SECOND_PASSWORD })).token);
+  await rejectsStatus(f.accounts.register({ name: '复用失效#1234', password: PASSWORD, inviteCode: member.invite.code }), 400);
+});
+
+test('historical revoked invitations automatically refund quota and no longer grant stale identities', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'beta');
+  const first = f.accounts.createInvite(member.account.id);
+  f.accounts.createInvite(member.account.id);
+  f.db.prepare('UPDATE account_invites SET revoked_at = ? WHERE id = ?').run(new Date(f.time()).toISOString(), first.id);
+  const restarted = new AccountStore(f.db, { now: f.time });
+  assert.equal(restarted.profile(member.account.id).issued, 1);
+  assert.equal(restarted.profile(member.account.id).remaining, 1);
+  restarted.createInvite(member.account.id);
+  assert.throws(() => restarted.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+  f.db.prepare('UPDATE account_invites SET revoked_at = ? WHERE id = ?').run(new Date(f.time()).toISOString(), member.invite.id);
+  assert.equal(restarted.profile(member.account.id).inviteTier, 'ordinary');
+  assert.equal(restarted.profile(member.account.id).inviteLimit, 0);
+  assert.deepEqual(restarted.profile(member.account.id).achievements, []);
+  assert.ok(restarted.authenticate(member.token));
+  const replacement = restarted.createInvite(dev.account.id, { tier: 'beta' });
+  const restored = await restarted.redeemInvite(member.account.id, replacement.code);
+  assert.equal(restored.inviteTier, 'beta');
+  assert.equal(restored.inviteLimit, 2);
+  assert.equal(restored.remaining, 0, 'restoring identity preserves previously issued invitations');
+});
+
+test('discussion rewards stack with invitations, expose source counts and remain idempotent after restart', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev, 'beta');
+  const rewards = [
+    { kind: 'topic_author', sourceId: 'topic-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
+    { kind: 'topic_support', sourceId: 'topic-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
+    { kind: 'comment_author', sourceId: 'comment-1', topicId: 'topic-1', title: '新动物', name: member.account.name },
+    { kind: 'comment_author', sourceId: 'comment-2', topicId: 'topic-1', title: '新动物', name: member.account.name },
+  ];
+  const awarded = f.accounts.recordDiscussionRewards(rewards);
+  assert.deepEqual(awarded.map(item => item.amount), [3, 1, 1, 1]);
+  assert.deepEqual(f.accounts.recordDiscussionRewards(rewards), []);
+  const restarted = new AccountStore(f.db, { now: f.time });
+  assert.deepEqual(restarted.recordDiscussionRewards(rewards), []);
+  let profile = restarted.profile(member.account.id);
+  assert.equal(profile.discussionRewardQuota, 4);
+  assert.equal(profile.inviteLimit, 6);
+  assert.deepEqual(profile.quotaSources, [
+    { id: 'beta', label: '最初内测玩家', amount: 2 },
+    { id: 'topic_author', label: '发起的议题获采纳', count: 1, amount: 3 },
+    { id: 'planning_support', label: '议事厅采纳奖励', count: 3, amount: 1 },
+  ]);
+  assert.deepEqual(profile.collaborationStats, { topicAdoptionCount: 1, commentAdoptionCount: 2, supportAdoptionCount: 1,
+    planningAdoptionCount: 3, planningQuota: 1, planningProgress: 0 });
+  assert.deepEqual(profile.achievements.find(item => item.id === 'co_creator'), { id: 'co_creator', title: '共同创作者',
+    earnedAt: new Date(f.time()).toISOString(), topicAdoptionCount: 1, commentAdoptionCount: 2 });
+  for (let count = 0; count < 6; count += 1) restarted.createInvite(member.account.id);
+  assert.equal(restarted.profile(member.account.id).remaining, 0);
+  assert.throws(() => restarted.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+  restarted.revokeInvite(dev.account.id, member.invite.id);
+  profile = restarted.profile(member.account.id);
+  assert.equal(profile.inviteTier, 'ordinary');
+  assert.equal(profile.discussionRewardQuota, 4);
+  assert.equal(profile.inviteLimit, 4);
+  assert.deepEqual(profile.achievements.map(item => item.id), ['co_creator']);
+});
+
+test('ordinary accounts can issue reward quota while developers retain visible sources and unlimited issuance', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  f.accounts.recordDiscussionRewards([{ kind: 'topic_author', sourceId: 'topic-ordinary', topicId: 'topic-ordinary', title: '自建议题', name: member.account.name, amount: 999 }]);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
+  assert.deepEqual(f.accounts.profile(member.account.id).achievements.map(item => item.id), ['co_creator']);
+  for (let count = 0; count < 3; count += 1) f.accounts.createInvite(member.account.id);
+  assert.throws(() => f.accounts.createInvite(member.account.id), { code: 'INVITE_QUOTA' });
+  assert.throws(() => f.accounts.createInvite(member.account.id, { tier: 'beta' }), { code: 'INVITE_FORBIDDEN' });
+  f.accounts.recordDiscussionRewards([{ kind: 'topic_support', sourceId: 'topic-developer', topicId: 'topic-developer', title: '支持议题', name: dev.account.name }]);
+  const profile = f.accounts.profile(dev.account.id);
+  assert.equal(profile.inviteLimit, null);
+  assert.equal(profile.discussionRewardQuota, 0);
+  assert.equal(profile.quotaSources.find(item => item.id === 'developer').amount, null);
+  assert.equal(profile.quotaSources.find(item => item.id === 'planning_support').amount, 0);
+  assert.equal(profile.quotaSources.find(item => item.id === 'planning_support').count, 1);
+});
+
+test('discussion rewards participate in caller transactions and roll back with failed adoption', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  const rewards = [{ kind: 'topic_author', sourceId: 'rollback-topic', topicId: 'rollback-topic', title: '失败采纳', name: member.account.name }];
+  f.db.exec('BEGIN IMMEDIATE');
+  assert.equal(f.accounts.recordDiscussionRewards(rewards).length, 1);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 3);
+  f.db.exec('ROLLBACK');
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 0);
+  assert.equal(f.accounts.recordDiscussionRewards(rewards).length, 1);
+});
+
+test('missing-account rewards can be retried after registration without losing or duplicating grants', async () => {
+  const f = fixture(), dev = await developer(f);
+  const reward = { kind: 'topic_support', sourceId: 'legacy-topic', topicId: 'legacy-topic', title: '历史采纳', name: '迟到玩家#1234' };
+  assert.deepEqual(f.accounts.recordDiscussionRewards([reward]), []);
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM account_invite_rewards').get().count, 0);
+  const member = await invited(f, dev, 'ordinary', reward.name);
+  assert.equal(f.accounts.recordDiscussionRewards([reward]).length, 1);
+  assert.deepEqual(f.accounts.recordDiscussionRewards([reward]), []);
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 0);
+  assert.equal(f.accounts.profile(member.account.id).collaborationStats.planningAdoptionCount, 1);
+  assert.throws(() => f.accounts.recordDiscussionRewards([{ ...reward, kind: 'invalid' }]), TypeError);
+});
+
+test('two supported topics and one own accepted comment jointly award one invitation, six events award two', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  const event = (kind, sourceId) => ({ kind, sourceId, topicId: 'planning-topic', title: '共同策划', name: member.account.name });
+  f.accounts.recordDiscussionRewards([event('topic_support', 'support-1'), event('topic_support', 'support-2')]);
+  let profile = f.accounts.profile(member.account.id);
+  assert.equal(profile.inviteLimit, 0);
+  assert.equal(profile.collaborationStats.planningProgress, 2);
+  assert.equal(profile.achievements.some(item => item.id === 'co_creator'), false);
+  f.accounts.recordDiscussionRewards([event('comment_author', 'comment-1')]);
+  profile = f.accounts.profile(member.account.id);
+  assert.equal(profile.inviteLimit, 1);
+  assert.equal(profile.collaborationStats.commentAdoptionCount, 1);
+  assert.equal(profile.collaborationStats.supportAdoptionCount, 2);
+  assert.equal(profile.collaborationStats.planningAdoptionCount, 3);
+  assert.equal(profile.collaborationStats.planningProgress, 0);
+  f.accounts.createInvite(member.account.id);
+  f.accounts.recordDiscussionRewards([event('topic_support', 'support-3'), event('comment_author', 'comment-2'), event('comment_author', 'comment-3')]);
+  profile = f.accounts.profile(member.account.id);
+  assert.equal(profile.discussionRewardQuota, 2);
+  assert.equal(profile.remaining, 1);
+  assert.equal(profile.collaborationStats.planningAdoptionCount, 6);
+  assert.equal(profile.collaborationStats.planningQuota, 2);
+  f.accounts.recordDiscussionRewards([event('topic_author', 'own-topic')]);
+  const firstCreator = f.accounts.profile(member.account.id).achievements.find(item => item.id === 'co_creator');
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 5);
+  assert.equal(firstCreator.topicAdoptionCount, 1);
+  assert.equal(firstCreator.commentAdoptionCount, 3);
+  f.advance(DAY);
+  f.accounts.recordDiscussionRewards([event('topic_author', 'own-topic'), event('topic_author', 'own-topic-2')]);
+  profile = new AccountStore(f.db, { now: f.time }).profile(member.account.id);
+  assert.equal(profile.discussionRewardQuota, 8);
+  assert.equal(profile.achievements.find(item => item.id === 'co_creator').earnedAt, firstCreator.earnedAt);
+  assert.equal(profile.achievements.find(item => item.id === 'co_creator').topicAdoptionCount, 2);
+  assert.throws(() => f.accounts.recordDiscussionRewards([event('comment_support', 'comment-vote')]), TypeError);
+});
+
+test('revocation preserves legacy identities without grant records and other active grants of the same identity', async () => {
+  const f = fixture(), dev = await developer(f), member = await invited(f, dev);
+  f.db.prepare("UPDATE accounts SET invite_tier = 'beta' WHERE id = ?").run(member.account.id);
+  const sponsor = f.accounts.createInvite(dev.account.id, { tier: 'sponsor' });
+  await f.accounts.redeemInvite(member.account.id, sponsor.code);
+  f.accounts.revokeInvite(dev.account.id, sponsor.id);
+  assert.equal(f.accounts.profile(member.account.id).inviteTier, 'beta');
+  assert.equal(f.accounts.profile(member.account.id).inviteLimit, 2);
+  const manager = await invited(f, dev, 'management', '旧多重身份#1234');
+  const historical = f.accounts.createInvite(dev.account.id, { tier: 'management' });
+  f.db.prepare('UPDATE account_invites SET redeemed_by = ?,redeemed_at = ? WHERE id = ?')
+    .run(manager.account.id, new Date(f.time()).toISOString(), historical.id);
+  f.accounts.revokeInvite(dev.account.id, manager.invite.id);
+  assert.equal(f.accounts.profile(manager.account.id).inviteLimit, 8);
+  assert.equal(f.accounts.profile(manager.account.id).achievements.filter(item => item.id === 'management').length, 1);
+  f.accounts.revokeInvite(dev.account.id, historical.id);
+  assert.equal(f.accounts.profile(manager.account.id).inviteLimit, 0);
+  assert.ok(f.accounts.authenticate(manager.token));
 });

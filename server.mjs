@@ -334,9 +334,9 @@ export async function createServer(options = {}) {
     await mkdir(dirname(sqliteFile), { recursive: true });
     discussionDb = new DatabaseSync(sqliteFile);
   }
-  const discussionStore = new DiscussionStore(discussionDb);
   const authEnabled = options.authEnabled !== false;
   const accounts = new AccountStore(discussionDb);
+  const discussionStore = new DiscussionStore(discussionDb, { onAdopt: rewards => accounts.recordDiscussionRewards(rewards) });
   if (authEnabled) {
     const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
     if (bootstrap) {
@@ -350,6 +350,7 @@ export async function createServer(options = {}) {
     }
     await accounts.migrateLegacySessions(Object.values(engine.sessions));
   }
+  discussionStore.reconcileQuotaRewards();
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
   const accountHistory = () => {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
@@ -357,6 +358,7 @@ export async function createServer(options = {}) {
   };
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled,
+    afterRegistration: () => discussionStore.reconcileQuotaRewards(),
     stats: (name, options) => accountStats(accountHistory(), name, options),
     animals: name => accountAnimals(accountHistory(), name),
   });
@@ -432,7 +434,7 @@ export async function createServer(options = {}) {
     try {
       const actor = engine.session(token);
       if (required) requireBattleTag(actor);
-      return { ...actor, allowNameOwnership: true };
+      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer' };
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while
       // the tournament engine historically reports missing sessions as 403.
@@ -855,6 +857,16 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/adopt$/.exec(path);
+        if (commentAdoptRoute) {
+          const [, topicId, commentId] = commentAdoptRoute;
+          if (!DISCUSSION_ID.test(topicId) || !DISCUSSION_ID.test(commentId)) throw new TournamentError('讨论编号无效', 404);
+          if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+          const actor = discussionActor(request);
+          const payload = await bodyJson(request);
+          const discussion = await queueMutation(() => discussionStore.adoptComment(topicId, commentId, actor, payload), 'discussions');
+          return json(response, 200, { discussion });
+        }
         const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);
         if (commentVoteRoute) {
           const [, topicId, commentId] = commentVoteRoute;

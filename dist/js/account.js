@@ -26,6 +26,14 @@
     return data;
   }
   function post(path, body = {}) { return api(path, { method:'POST', body:JSON.stringify(body) }); }
+  function coCreatorSummary(item) {
+    const stats = account.collaborationStats || {};
+    return `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
+  }
+  function achievementInspection(item, id) {
+    if (item.id !== 'co_creator') return {attributes:'',tooltip:''};
+    return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
+  }
   function setTab() {
     const raw = location.hash.slice(1), tab = ['account','invites','stats','animals','achievements'].includes(raw) ? raw : 'stats';
     document.querySelectorAll('[data-account-tab]').forEach(link => { if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
@@ -38,7 +46,7 @@
     $('account-name').textContent = account.name || '个人主页';
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
-    $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => `<span class="account-achievement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/></svg>${escape(item.title || item.label || tierLabels[item.id] || item.id)}</span>`).join('');
+    $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/></svg>${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
     renderAchievements();
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
@@ -50,6 +58,17 @@
     const tab = document.querySelector('[data-account-tab="invites"]'); tab.textContent = allowed ? '邀请码分发' : '邀请码';
     $('account-invites-title').textContent = allowed ? '邀请下一位同伴' : '兑换你的专属邀请';
     $('account-invite-quota').textContent = developer ? '不限量分发' : allowed ? `剩余 ${score(remaining)} / ${score(account.inviteLimit)} 枚` : '普通账户';
+    const sources = Array.isArray(account.quotaSources) ? account.quotaSources : [];
+    $('account-quota-sources').textContent = '额度来源\n' + (sources.length ? sources.map(source => {
+      if (source.id === 'planning_support') {
+        const count = Math.max(0, Number(account.collaborationStats?.planningAdoptionCount ?? source.count) || 0);
+        return `议事厅采纳奖励：${score(source.amount)} 枚（每满 3 次 +1）\n已累计 ${score(count)} 次，距下一枚还需 ${score(3 - count % 3)} 次`;
+      }
+      return `${source.label || tierLabels[source.id] || '参与贡献'}${Number(source.count) > 1 ? `（${score(source.count)} 次）` : ''}：${source.amount === null ? '不限量' : score(source.amount) + ' 枚'}`;
+    }).join('\n') : developer ? '网站开发者：不限量' : Number(account.inviteLimit) > 0 ? `总额度：${score(account.inviteLimit)} 枚` : '尚无分发额度') + `\n已分发 ${score(account.issued || 0)} 枚`;
+    const planningCount = account.collaborationStats?.planningAdoptionCount ?? sources.find(source => source.id === 'planning_support')?.count;
+    $('account-planning-progress').hidden = planningCount === undefined;
+    if (planningCount !== undefined) { const count = Math.max(0, Number(planningCount) || 0); $('account-planning-progress').textContent = `已累计 ${score(count)} 次 · 距下一枚还需 ${score(3 - count % 3)} 次`; }
     $('account-invite-create').hidden = !allowed || remaining === 0;
     const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
     const availableTiers = developer ? ['ordinary','beta','sponsor','management','developer'] : ['ordinary'];
@@ -76,8 +95,8 @@
       const earned = achievements.find(achievement => achievement.id === item.id);
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}"><span class="account-tutorial-icon" aria-hidden="true">${item.icon}</span><div><span class="account-cert-status">${earned ? '已获得' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : '<span class="account-muted">完成教程后自动认证</span>'}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
-    const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id));
-    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => `<article class="account-identity-achievement"><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id])}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div></article>`).join('') : '<p class="account-empty">还没有身份成就。兑换专属邀请后，身份印记会留在这里。</p>';
+    const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
+    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : '<p class="account-empty">还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。</p>';
   }
   function visibleInvites() {
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
@@ -218,9 +237,9 @@
     if (pageButton?.dataset.invitePage) { if (!pageButton.disabled) { inviteView.page = Number(pageButton.dataset.invitePage) || 1; renderInvites(); } return; }
     const button = event.target.closest('[data-invite-copy],[data-invite-link],[data-invite-revoke]'); if (!button || button.disabled) return;
     const id = button.dataset.inviteCopy || button.dataset.inviteLink || button.dataset.inviteRevoke, invite = invites.find(item => item.id === id); if (!invite) return;
-    if (button.dataset.inviteRevoke && !confirm('撤回这枚尚未兑换的邀请码？撤回后将无法使用。')) return;
+    if (button.dataset.inviteRevoke && !confirm((invite.status === 'used' || invite.status === 'redeemed') ? '撤回这枚已兑换的邀请码？仅取消接收者由此获得的身份与额度，保留账户及其他权限，并返还你的分发额度。' : '撤回这枚邀请码？撤回后无法兑换，并返还你的分发额度。')) return;
     button.disabled = true;
-    try { if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回。', 'success'); } else { const label = invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
+    try { if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回，分发额度已返还。', 'success'); } else { const label = invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
     catch (error) { notify(error.message); } finally { button.disabled = false; }
   });
   $('account-invite-search').addEventListener('input', event => { inviteView.query = event.target.value; inviteView.page = 1; renderInvites(); });
@@ -232,6 +251,11 @@
     $('account-invite-search').value = ''; $('account-invite-status-filter').value = 'all'; $('account-invite-tier-filter').value = 'all'; $('account-invite-page-size').value = '25'; renderInvites();
   });
   $('account-stats-refresh').addEventListener('click', () => loadStats());
+  const quotaDialog = $('account-quota-dialog');
+  $('account-quota-help').addEventListener('click', () => { if (!quotaDialog.open) quotaDialog.showModal(); });
+  $('account-quota-close').addEventListener('click', () => quotaDialog.close());
+  quotaDialog.addEventListener('click', event => { if (event.target === quotaDialog) quotaDialog.close(); });
+  quotaDialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); quotaDialog.close(); } });
   $('account-animals-refresh').addEventListener('click', () => loadAnimals());
   $('account-animal-sort').addEventListener('change', renderAnimals);
   $('account-animals').addEventListener('click', event => {

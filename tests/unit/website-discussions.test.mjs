@@ -5,6 +5,7 @@ import { DiscussionStore } from '../../lib/discussions.mjs';
 
 const author = { token: 'website-author', name: '功能提议者#1234', role: 'player' };
 const reviewer = { token: 'website-reviewer', name: '功能支持者#5678', role: 'judge' };
+const developer = { token: 'website-developer', name: '开发者#9012', role: 'player', canAdoptTopics: true };
 const reason = '这个功能会让我们的使用体验更加方便';
 const payload = (overrides = {}) => ({
   kind: 'website', requestType: 'new', title: '加入快捷搜索功能',
@@ -69,7 +70,7 @@ test('website requests use the same boosts, replies, timeline and adoption freez
   const comment = store.addComment(topic.id, reviewer, { body: '希望一起考虑手机端使用。' }).comments[0];
   store.addComment(topic.id, author, { body: '可以加入移动端快捷入口。', parentId: comment.id });
   for (let index = 0; index < 5; index++) store.setVote(topic.id, { ...reviewer, token: `support-${index}`, name: `支持者#${1000 + index}` }, true, reason);
-  const accepted = store.adopt(topic.id, reviewer, { revision: topic.revision });
+  const accepted = store.adopt(topic.id, developer, { revision: topic.revision });
   assert.equal(accepted.boosts.length, 5);
   assert.equal(accepted.comments.length, 2);
   assert.ok(accepted.timeline.supportReachedAt);
@@ -92,7 +93,7 @@ test('upgrades the three-kind schema without losing votes, boosts, replies or mi
     initial.addComment(topic.id, reviewer, { body: '保留原有回复。', parentId: parent.id });
     initial.setCommentVote(topic.id, parent.id, reviewer, 'up');
     for (let index = 0; index < 5; index++) initial.setVote(topic.id, { ...reviewer, token: `vote-${index}`, name: `旧支持者#${2000 + index}` }, true, reason);
-    initial.adopt(topic.id, reviewer, { revision: topic.revision });
+    initial.adopt(topic.id, developer, { revision: topic.revision });
   }
   db.prepare("UPDATE discussion_topics SET status = 'applied', applied_at = ? WHERE id = ?").run('2026-10-12T01:02:03.000Z', topics[0].id);
   const before = topics.map(topic => initial.get(topic.id, reviewer));

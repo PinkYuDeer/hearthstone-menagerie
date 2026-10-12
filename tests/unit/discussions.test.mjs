@@ -7,11 +7,146 @@ import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 const alice = { token: 'token-alice', name: '爱丽丝', role: 'player' };
 const bob = { token: 'token-bob', name: '鲍勃', role: 'judge' };
 const mallory = { token: 'token-mallory', name: '马洛里', role: 'player' };
+const developer = { token: 'token-developer', name: '网站开发者', role: 'player', canAdoptTopics: true };
 
 function store() { return new DiscussionStore(new DatabaseSync(':memory:')); }
 function topicPayload(overrides = {}) { return { kind: 'new', title: '建议长颈鹿', animalName: '长颈鹿', body: '希望加入长颈鹿。', ...overrides }; }
 function status(error, expected) { assert.equal(error?.status, expected, error?.message); return true; }
 function throws(fn, expected) { assert.throws(fn, (error) => status(error, expected)); }
+
+test('only the server-granted developer capability may adopt or withdraw topics, independently of role or author', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  for (let index = 0; index < 5; index++) s.setVote(topic.id, { token: `permission-${index}`, name: `支持者${index}`, role: 'player' }, true, '这个提议会让比赛更加公平有趣');
+  for (const actor of [alice, bob, mallory, { ...bob, role: 'developer' }, { ...alice, inviteTier: 'management' }]) {
+    assert.equal(s.get(topic.id, actor).canAdopt, false);
+    assert.equal(s.list({}, actor).items[0].canAdopt, false);
+    throws(() => s.adopt(topic.id, actor, { revision: topic.revision, canAdoptTopics: true, role: 'developer' }), 403);
+  }
+  assert.equal(s.get(topic.id, developer).canAdopt, true);
+  assert.equal(s.get(topic.id, developer).canWithdrawAdoption, false);
+  const adopted = s.adopt(topic.id, developer, { revision: topic.revision });
+  assert.equal(adopted.canAdopt, false);
+  assert.equal(adopted.canWithdrawAdoption, true);
+  for (const actor of [alice, bob, mallory]) {
+    assert.equal(s.get(topic.id, actor).canWithdrawAdoption, false);
+    throws(() => s.adopt(topic.id, actor, { revision: adopted.revision }), 403);
+    throws(() => s.withdrawAdoption(topic.id, actor, { revision: adopted.revision, canAdoptTopics: true }), 403);
+  }
+  assert.equal(s.withdrawAdoption(topic.id, developer, { revision: adopted.revision }).status, 'pending');
+});
+
+test('first topic adoption snapshots author and current supporters and never adds later supporters', () => {
+  const batches = [];
+  const db = new DatabaseSync(':memory:');
+  const s = new DiscussionStore(db, { onAdopt: events => batches.push(events) });
+  const topic = s.create(alice, topicPayload());
+  const voters = Array.from({ length: 6 }, (_, index) => ({ token: `reward-${index}`, name: `支持者${index}#1234`, role: 'player' }));
+  for (const voter of voters) s.setVote(topic.id, voter, true, '支持这个方案，因为它让比赛更加公平');
+  s.setVote(topic.id, voters[5], false);
+  throws(() => s.adopt(topic.id, developer, { revision: 999 }), 409);
+  assert.equal(batches.length, 0);
+  const adopted = s.adopt(topic.id, developer, { revision: topic.revision });
+  assert.deepEqual(batches[0].map(event => [event.kind, event.name]), [
+    ['topic_author', alice.name], ...voters.slice(0, 5).map(voter => ['topic_support', voter.name]),
+  ]);
+  assert.ok(batches[0].every(event => event.sourceId === topic.id && event.topicId === topic.id && event.title === topic.title));
+  s.adopt(topic.id, developer, { revision: adopted.revision });
+  assert.equal(batches.length, 1);
+  const pending = s.withdrawAdoption(topic.id, developer, { revision: adopted.revision });
+  s.setVote(topic.id, voters[5], true, '现在支持这项调整，因为玩法更加公平');
+  s.adopt(topic.id, developer, { revision: pending.revision });
+  assert.equal(batches.length, 1, 'reaccepting cannot add recipients or issue another reward event');
+  const restarted = new DiscussionStore(db, { onAdopt: events => batches.push(events) });
+  restarted.reconcileQuotaRewards();
+  assert.deepEqual(batches[1], batches[0], 'startup replays only the fixed initial snapshot');
+  db.close();
+});
+
+test('historical accepted and applied topics backfill fixed reward snapshots but pending topics do not', () => {
+  const db = new DatabaseSync(':memory:');
+  const old = new DiscussionStore(db);
+  const topics = ['accepted', 'applied', 'pending'].map(statusValue => {
+    const topic = old.create(alice, topicPayload({ title: statusValue }));
+    old.setVote(topic.id, bob, true, '我支持这个提议，能增加比赛趣味');
+    db.prepare('UPDATE discussion_topics SET status = ? WHERE id = ?').run(statusValue, topic.id);
+    return topic;
+  });
+  const batches = [];
+  const s = new DiscussionStore(db, { onAdopt: events => batches.push(events) });
+  assert.equal(s.reconcileQuotaRewards(), 4);
+  assert.deepEqual(new Set(batches[0].map(event => event.topicId)), new Set(topics.slice(0, 2).map(topic => topic.id)));
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM discussion_adoption_reward_snapshots').get().count, 2);
+  db.prepare('DELETE FROM discussion_votes').run();
+  s.reconcileQuotaRewards();
+  assert.deepEqual(batches[1], batches[0], 'backfilled supporters remain stable after later data changes');
+  db.close();
+});
+
+test('only topic owners can adopt comments including replies, recording the comment author rather than voters', () => {
+  const batches = [];
+  const db = new DatabaseSync(':memory:');
+  const s = new DiscussionStore(db, { onAdopt: events => batches.push(events) });
+  const topic = s.create(alice, topicPayload());
+  const parent = s.addComment(topic.id, bob, { body: '第一条意见' }).comments[0];
+  const reply = s.addComment(topic.id, mallory, { body: '回复补充细节', parentId: parent.id }).comments.find(item => item.parentId);
+  assert.equal(s.get(topic.id, alice).comments.find(item => item.id === reply.id).canAdopt, true);
+  assert.equal(s.get(topic.id, mallory).comments.find(item => item.id === reply.id).canAdopt, false);
+  s.setCommentVote(topic.id, reply.id, alice, 'up');
+  s.setCommentVote(topic.id, reply.id, bob, 'up');
+  s.setCommentVote(topic.id, reply.id, bob, 'down');
+  s.setCommentVote(topic.id, reply.id, mallory, 'up');
+  s.setCommentVote(topic.id, reply.id, mallory, null);
+  throws(() => s.adoptComment(topic.id, reply.id, mallory, { revision: reply.revision }), 403);
+  throws(() => s.adoptComment(topic.id, reply.id, { token: 'forged', name: alice.name }, { revision: reply.revision }), 403);
+  throws(() => s.adoptComment(topic.id, reply.id, alice, { revision: 999 }), 409);
+  throws(() => s.adoptComment(topic.id, reply.id, alice, {}), 400);
+  throws(() => s.adoptComment(topic.id, 'missing', alice, { revision: 1 }), 404);
+  const owner = { ...alice, token: 'new-session', allowNameOwnership: true };
+  const accepted = s.adoptComment(topic.id, reply.id, owner, { revision: reply.revision }).comments.find(item => item.id === reply.id);
+  assert.ok(accepted.acceptedAt);
+  assert.equal(accepted.revision, 2);
+  assert.equal(accepted.canAdopt, false);
+  assert.equal(accepted.canEdit, false);
+  assert.deepEqual(batches[0], [{ kind: 'comment_author', sourceId: reply.id, topicId: topic.id, title: topic.title, name: mallory.name }]);
+  s.adoptComment(topic.id, reply.id, owner, { revision: accepted.revision });
+  assert.equal(batches.length, 1);
+  throws(() => s.setCommentVote(topic.id, reply.id, bob, 'up'), 409);
+  throws(() => s.updateComment(topic.id, reply.id, mallory, { body: '修改', revision: accepted.revision }), 409);
+  throws(() => s.deleteComment(topic.id, reply.id, mallory, { revision: accepted.revision }), 409);
+  throws(() => s.deleteComment(topic.id, parent.id, bob, { revision: parent.revision }), 409);
+  throws(() => s.delete(topic.id, alice, { revision: topic.revision }), 409);
+  const restarted = new DiscussionStore(db);
+  assert.equal(restarted.get(topic.id, owner).comments.find(item => item.id === reply.id).acceptedAt, accepted.acceptedAt);
+  db.close();
+});
+
+test('topic and comment adoption roll back their milestone and reward snapshot when reward writes fail', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE reward_probe (name TEXT)');
+  const s = new DiscussionStore(db, { onAdopt: () => { db.prepare('INSERT INTO reward_probe (name) VALUES (?)').run('partial-reward'); throw new Error('奖励写入失败'); } });
+  const topic = s.create(alice, topicPayload());
+  for (let index = 0; index < 5; index++) s.setVote(topic.id, { token: `rollback-${index}`, name: `支持者${index}`, role: 'player' }, true, '这个提议会让比赛更加公平有趣');
+  const comment = s.addComment(topic.id, bob, { body: '意见' }).comments[0];
+  assert.throws(() => s.adopt(topic.id, developer, { revision: topic.revision }), /奖励写入失败/);
+  assert.equal(s.get(topic.id).status, 'pending');
+  assert.equal(s.get(topic.id).timeline.acceptedAt, null);
+  assert.throws(() => s.adoptComment(topic.id, comment.id, alice, { revision: comment.revision }), /奖励写入失败/);
+  assert.equal(s.get(topic.id).comments[0].acceptedAt, null);
+  assert.equal(s.get(topic.id).comments[0].revision, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM discussion_adoption_reward_snapshots').get().count, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM reward_probe').get().count, 0, 'partial callback writes roll back in the same SQLite transaction');
+  db.close();
+});
+
+test('pending comments cannot be adopted once their topic is accepted', () => {
+  const s = store();
+  const topic = s.create(alice, topicPayload());
+  const comment = s.addComment(topic.id, bob, { body: '意见' }).comments[0];
+  s.db.prepare("UPDATE discussion_topics SET status = 'accepted' WHERE id = ?").run(topic.id);
+  assert.equal(s.get(topic.id, alice).comments[0].canAdopt, false);
+  throws(() => s.adoptComment(topic.id, comment.id, alice, { revision: comment.revision }), 409);
+});
 
 test('creates a new-animal discussion and never exposes its token', () => {
   const s = store();
@@ -54,11 +189,11 @@ test('migrates legacy discussion tables and places existing topics in pending', 
 test('adopts pending topics and exposes status categories', () => {
   const s = store();
   const topic = s.create(alice, topicPayload({ title: '等待采纳' }));
-  throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
+  throws(() => s.adopt(topic.id, developer, { revision: topic.revision }), 409);
   for (let i = 0; i < 4; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
-  throws(() => s.adopt(topic.id, bob, { revision: topic.revision }), 409);
+  throws(() => s.adopt(topic.id, developer, { revision: topic.revision }), 409);
   s.setVote(topic.id, alice, true, '这个提议会让比赛更有趣也更加公平');
-  assert.equal(s.adopt(topic.id, bob, { revision: topic.revision }).status, 'accepted');
+  assert.equal(s.adopt(topic.id, developer, { revision: topic.revision }).status, 'accepted');
   const accepted = s.get(topic.id, mallory);
   assert.equal(accepted.status, 'accepted');
   assert.equal(accepted.revision, 2);
@@ -66,11 +201,11 @@ test('adopts pending topics and exposes status categories', () => {
   assert.equal(s.list({ status: 'accepted' }).total, 1);
   assert.equal(s.list({ status: 'applied' }).total, 0);
   assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0 });
-  assert.equal(s.adopt(topic.id, mallory, { revision: 2 }).revision, 2, '重复点击采纳保持幂等');
+  assert.equal(s.adopt(topic.id, developer, { revision: 2 }).revision, 2, '重复点击采纳保持幂等');
   throws(() => s.adopt(topic.id, null, { revision: 2 }), 403);
   throws(() => s.list({ status: 'archived' }), 400);
   s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
-  throws(() => s.adopt(topic.id, bob, { revision: 2 }), 409);
+  throws(() => s.adopt(topic.id, developer, { revision: 2 }), 409);
 });
 
 test('records the discussion timeline milestones without clearing reached nodes', () => {
@@ -85,7 +220,7 @@ test('records the discussion timeline milestones without clearing reached nodes'
   }
   const fifth = s.setVote(topic.id, { token: 'timeline-4', name: '时间轴支持者4', role: 'player' }, true, '这个提议能让比赛更有趣且更加公平');
   assert.ok(fifth.timeline.supportReachedAt);
-  const accepted = s.adopt(topic.id, bob, { revision: topic.revision });
+  const accepted = s.adopt(topic.id, developer, { revision: topic.revision });
   assert.ok(accepted.timeline.acceptedAt);
   assert.equal(accepted.timeline.supportReachedAt, fifth.timeline.supportReachedAt);
   s.db.prepare("UPDATE discussion_topics SET status = 'applied', applied_at = ? WHERE id = ?").run('2099-01-01T00:00:00.000Z', topic.id);
@@ -100,10 +235,10 @@ test('withdraws adoption without losing votes or comments and protects applied t
   const topic = s.create(alice, topicPayload());
   for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `voter-${i}`, name: `投票人${i}`, role: 'player' }, true, '这个提议会让比赛更有趣也更加公平');
   s.addComment(topic.id, bob, { body: '继续完善。' });
-  const accepted = s.adopt(topic.id, bob, { revision: topic.revision });
+  const accepted = s.adopt(topic.id, developer, { revision: topic.revision });
   throws(() => s.withdrawAdoption(topic.id, null, { revision: accepted.revision }), 403);
-  throws(() => s.withdrawAdoption(topic.id, alice, { revision: topic.revision }), 409);
-  const pending = s.withdrawAdoption(topic.id, alice, { revision: accepted.revision });
+  throws(() => s.withdrawAdoption(topic.id, developer, { revision: topic.revision }), 409);
+  const pending = s.withdrawAdoption(topic.id, developer, { revision: accepted.revision });
   assert.equal(pending.status, 'pending');
   assert.equal(pending.revision, accepted.revision + 1);
   assert.equal(pending.voteCount, 5);
@@ -111,12 +246,12 @@ test('withdraws adoption without losing votes or comments and protects applied t
   assert.equal(pending.boosts.length, 5);
   assert.equal(s.list({ status: 'accepted' }).total, 0);
   assert.equal(s.list({ status: 'pending' }).total, 1);
-  assert.equal(s.withdrawAdoption(topic.id, bob, { revision: pending.revision }).revision, pending.revision);
-  assert.equal(s.adopt(topic.id, bob, { revision: pending.revision }).status, 'accepted');
+  assert.equal(s.withdrawAdoption(topic.id, developer, { revision: pending.revision }).revision, pending.revision);
+  assert.equal(s.adopt(topic.id, developer, { revision: pending.revision }).status, 'accepted');
   s.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
-  throws(() => s.withdrawAdoption(topic.id, alice, { revision: pending.revision + 1 }), 409);
-  throws(() => s.withdrawAdoption('missing', alice, { revision: 1 }), 404);
-  throws(() => s.withdrawAdoption(topic.id, alice, {}), 400);
+  throws(() => s.withdrawAdoption(topic.id, developer, { revision: pending.revision + 1 }), 409);
+  throws(() => s.withdrawAdoption('missing', developer, { revision: 1 }), 404);
+  throws(() => s.withdrawAdoption(topic.id, developer, {}), 400);
 });
 
 test('accepted and applied topics freeze community interactions', () => {
@@ -125,7 +260,7 @@ test('accepted and applied topics freeze community interactions', () => {
   const reason = '这个提议会让比赛更有趣也更加公平';
   for (let i = 0; i < 5; i++) s.setVote(topic.id, { token: `freeze-voter-${i}`, name: `冻结支持者${i}`, role: 'player' }, true, reason);
   const comment = s.addComment(topic.id, bob, { body: '采纳前的留言。' }).comments[0];
-  const accepted = s.adopt(topic.id, alice, { revision: topic.revision });
+  const accepted = s.adopt(topic.id, developer, { revision: topic.revision });
   throws(() => s.setVote(topic.id, mallory, true, reason), 409);
   throws(() => s.addComment(topic.id, mallory, { body: '采纳后留言。' }), 409);
   throws(() => s.toggleCommentVote(topic.id, comment.id, mallory, 'up'), 409);

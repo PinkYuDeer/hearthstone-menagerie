@@ -142,7 +142,7 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .topic-card:hover .topic-card-face.topic-card-back, .discussion-body .topic-card:focus-visible .topic-card-face.topic-card-back { pointer-events: auto; }
 .discussion-body .topic-card:hover .topic-card-face, .discussion-body .topic-card:focus-visible .topic-card-face { border-color: var(--d-line-strong); }
 .discussion-body .topic-card-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.discussion-body .topic-card .topic-card-title-row h3 { min-width: 0; margin: 0; color: var(--d-strong); font-size: 18px; letter-spacing: -.25px; line-height: 1.35; overflow-wrap: anywhere; }
+.discussion-body .topic-card .topic-card-title-row h3 { min-width: 0; margin: 0; color: var(--d-strong); font-size: 18px; letter-spacing: -.25px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .discussion-body .topic-card-title-row .topic-kind { flex-shrink: 0; padding-inline: 5px; gap: 2px; font-size: 10px; }
 .discussion-body .topic-card-title-row .vote-button { flex-shrink: 0; min-width: 46px; margin-left: auto; padding-inline: 8px; gap: 4px; }
 .discussion-body .topic-intro { display: block; margin-top: 14px; color: var(--d-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
@@ -249,7 +249,10 @@ html[data-theme="dark"] .discussion-body a.animal-reference:hover { color: #f0e8
 .discussion-body .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.9; }
 .discussion-body .comment-reply-label { margin: 0 0 5px; color: var(--d-muted); font-size: 11px; }
 .discussion-body .comment-thread { min-width: 0; }
-.discussion-body .comment-actions { display: flex; align-items: center; gap: 7px; }
+.discussion-body .comment-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.discussion-body .comment-adopted { color: var(--d-gold); font-size: 11px; white-space: nowrap; }
+.discussion-body .comment-card.is-adopted { border-color: var(--d-gold-line); }
+.discussion-body .comment-votes-static { gap: 14px; color: var(--d-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .discussion-body .comment-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 15px; padding-top: 11px; border-top: 1px solid var(--d-line); }
 .discussion-body .comment-votes { display: inline-flex; align-items: center; gap: 5px; }
 .discussion-body .comment-vote { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 4px 8px; border: 1px solid transparent; border-radius: 999px; color: var(--d-muted); background: transparent; font-size: 11px; line-height: 1; transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }

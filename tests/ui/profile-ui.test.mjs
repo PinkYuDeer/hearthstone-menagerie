@@ -7,7 +7,7 @@ const client = readFileSync(new URL('../../dist/js/account.js', import.meta.url)
 class Element {
   constructor(id = '') {
     this.id = id; this.hidden = false; this.disabled = false; this.value = ''; this.dataset = {};
-    this.listeners = new Map(); this.attributes = new Map(); this.innerHTML = ''; this.textContent = '';
+    this.listeners = new Map(); this.attributes = new Map(); this.innerHTML = ''; this.textContent = ''; this.open = false;
     this.elements = Object.fromEntries(['currentPassword','password','confirmation','tier','expiresAt','inviteCode'].map(name => [name, new Field()]));
   }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
@@ -16,6 +16,8 @@ class Element {
   querySelector() { return null; }
   focus() {}
   scrollIntoView() { this.scrolled = true; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
 }
 class Field { constructor() { this.value = ''; } }
 
@@ -23,26 +25,27 @@ const account = { name:'测试选手#1234', inviteTier:'ordinary', remaining:0, 
 const animal = { roleId:1, name:'狮子', uses:2, wins:1, totalScore:14, averageScore:7, matches:[{ title:'狮子的比赛', status:'finished', rounds:2, totalScore:14, animals:[{name:'狮子'}], details:[] }] };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ hash = '', currentAccount = account, handler } = {}) {
-  const elements = new Map(), events = new Map(), requests = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
+function harness({ hash = '', currentAccount = account, currentInvites = [], handler, confirmResult = true } = {}) {
+  const elements = new Map(), events = new Map(), requests = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-animal-sort').value = 'uses';
-  const location = { hash, pathname:'/profile', search:'', replace() {} };
+  const location = { hash, pathname:'/profile', search:'', origin:'https://web.pinkyudeer.asia', replace() {} };
   const context = vm.createContext({
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
     location, sessionStorage:{getItem(){return null;}}, Intl, Date, matchMedia:()=>({matches:true}),
-    navigator:{},
+    navigator:{clipboard:{async writeText(value) { copied.push(value); }}},
+    confirm(message) { confirmations.push(message); return confirmResult; },
     async fetch(path, options) {
       requests.push(path);
       const response = handler && await handler(path, options);
       if (response) return response;
-      const data = path === '/api/account' ? {account:currentAccount,invites:[]} : path === '/api/account/stats' ? {summary:{rounds:2},matches:[]} : {animals:[animal]};
+      const data = path === '/api/account' ? {account:currentAccount,invites:currentInvites} : path === '/api/account/stats' ? {summary:{rounds:2},matches:[]} : {animals:[animal]};
       return {ok:true,status:200,json:async()=>data};
     },
   });
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,tabs,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { get(id).listeners.get('click')({target:target || {closest:()=>null}}); await settle(); }};
+  return {get,requests,tabs,confirmations,copied,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { await get(id).listeners.get('click')({target:target || {closest:()=>null}}); await settle(); }};
 }
 
 test('profile opens stats by default and only requests animal data after its entry is activated', async () => {
@@ -190,4 +193,127 @@ test('redeeming another friendship code refreshes quota and reports friendship w
   assert.equal(h.get('account-invite-create').hidden, false);
   assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /友情/);
   assert.equal(button.disabled, false);
+});
+
+test('quota source tooltip preserves stacked identity, friendship and discussion contribution totals as text', async () => {
+  const h = harness({hash:'#invites',currentAccount:{...account,inviteTier:'management',inviteLimit:29,remaining:26,issued:3,canInvite:true,quotaSources:[
+    {id:'management',label:'小酒馆管理',amount:8},
+    {id:'sponsor',label:'赛事赞助',amount:5},
+    {id:'beta',label:'最初内测',amount:2},
+    {id:'friendship',label:'友情邀请',amount:10,count:2},
+    {id:'discussion',label:'议事厅参与 <img onerror=bad>',amount:4},
+  ]}});
+  await settle();
+  assert.equal(h.get('account-invite-quota').textContent,'剩余 26 / 29 枚');
+  assert.equal(h.get('account-quota-sources').textContent,'额度来源\n小酒馆管理：8 枚\n赛事赞助：5 枚\n最初内测：2 枚\n友情邀请（2 次）：10 枚\n议事厅参与 <img onerror=bad>：4 枚\n已分发 3 枚');
+  assert.equal(h.get('account-quota-sources').innerHTML,'');
+  const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
+  assert.match(html,/id="account-invite-quota"[^>]+tabindex="0"[^>]+aria-describedby="account-quota-sources"/);
+  assert.match(html,/id="account-quota-sources"[^>]+role="tooltip"/);
+});
+
+test('developer quota tooltip remains unlimited when finite sources are also present', async () => {
+  const h = harness({hash:'#invites',currentAccount:{...account,inviteTier:'developer',inviteLimit:null,remaining:null,quotaSources:[{id:'developer',label:'网站开发者',amount:null},{id:'management',label:'小酒馆管理',amount:8}]}});
+  await settle();
+  assert.equal(h.get('account-invite-quota').textContent,'不限量分发');
+  assert.match(h.get('account-quota-sources').textContent,/网站开发者：不限量\n小酒馆管理：8 枚/);
+});
+
+test('quota help opens a modal and closes by button, backdrop or Escape while content clicks remain open', async () => {
+  const h = harness(); await settle();
+  const dialog = h.get('account-quota-dialog');
+  for (const close of [()=>h.click('account-quota-close'),()=>h.click('account-quota-dialog',dialog),()=>dialog.listeners.get('keydown')({key:'Escape',preventDefault(){}})]) {
+    await h.click('account-quota-help');
+    assert.equal(dialog.open,true);
+    await h.click('account-quota-dialog',new Element());
+    assert.equal(dialog.open,true);
+    await close();
+    assert.equal(dialog.open,false);
+  }
+  const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
+  assert.match(html,/<dialog[^>]+id="account-quota-dialog"[^>]+aria-labelledby="account-quota-title"/);
+  assert.match(html,/自己的议题被采纳/);
+  assert.match(html,/支持的议题或自己的评论被采纳/);
+  assert.match(html,/每 3 次 \+1/);
+  assert.match(html,/每枚邀请码只能兑换一次/);
+});
+
+test('invite list offers permitted redeemed and expired revocations while copy controls remain active-only', async () => {
+  const h = harness({hash:'#invites',currentInvites:[
+    {id:'active',status:'active',code:'ACTIVE',canRevoke:true},
+    {id:'used',status:'redeemed',code:'USED',canRevoke:true,redeemedBy:{name:'已兑选手#1234'}},
+    {id:'expired',status:'expired',code:'EXPIRED',canRevoke:true},
+    {id:'revoked',status:'revoked',code:'REVOKED',canRevoke:true},
+    {id:'forbidden',status:'used',code:'FORBIDDEN',canRevoke:false},
+  ]});
+  await settle();
+  const markup = h.get('account-invite-list').innerHTML;
+  for (const id of ['active','used','expired']) assert.match(markup,new RegExp('data-invite-revoke="' + id + '"'));
+  for (const id of ['revoked','forbidden']) assert.doesNotMatch(markup,new RegExp('data-invite-revoke="' + id + '"'));
+  assert.match(markup,/data-invite-copy="active"/);
+  assert.doesNotMatch(markup,/data-invite-copy="(?:used|expired|revoked|forbidden)"/);
+});
+
+test('revoking an already redeemed invite confirms only its grant is removed and refreshes refunded issuer quota', async () => {
+  let currentAccount = {...account,inviteTier:'management',inviteLimit:8,remaining:7,issued:1,canInvite:true};
+  let invite = {id:'used',tier:'sponsor',status:'redeemed',code:'USED',canRevoke:true};
+  const h = harness({hash:'#invites',handler:path=> {
+    if (path === '/api/account/invites/used/revoke') {
+      currentAccount = {...currentAccount,remaining:8,issued:0};
+      invite = {...invite,status:'revoked',canRevoke:false};
+      return {ok:true,status:200,json:async()=>({account:currentAccount,invite})};
+    }
+    if (path === '/api/account') return {ok:true,status:200,json:async()=>({account:currentAccount,invites:[invite]})};
+  }});
+  await settle();
+  const button = {dataset:{inviteRevoke:'used'},disabled:false};
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? button : null});
+  assert.equal(h.confirmations.length,1);
+  assert.match(h.confirmations[0],/仅取消接收者由此获得的身份与额度，保留账户及其他权限/);
+  assert.equal(h.get('account-invite-quota').textContent,'剩余 8 / 8 枚');
+  assert.equal(h.get('account-message').textContent,'邀请码已撤回，分发额度已返还。');
+  assert.doesNotMatch(h.get('account-invite-list').innerHTML,/data-invite-revoke="used"/);
+  assert.equal(button.disabled,false);
+});
+
+test('cancelling invite revocation sends no mutation and copying retains the friendship-specific invitation prefix', async () => {
+  const invite = {id:'friend',tier:'friendship',label:'友情',status:'active',code:'FRIEND',canRevoke:true};
+  const h = harness({hash:'#invites',currentInvites:[invite],confirmResult:false}); await settle();
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteRevoke:'friend'},disabled:false} : null});
+  assert.deepEqual(h.requests,['/api/account']);
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteCopy:'friend'},disabled:false} : null});
+  await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteLink:'friend'},disabled:false} : null});
+  assert.deepEqual(h.copied,['小鹿友谊专属邀请码：FRIEND','小鹿友谊专属邀请码：FRIEND\n点击链接直达：\nhttps://web.pinkyudeer.asia/auth?redeem=1#invite=FRIEND']);
+});
+
+test('planning reward combines supported adopted topics and own adopted comments into one three-event progress', async () => {
+  for (const [topics,comments,quota,next] of [[1,1,0,1],[1,3,1,2],[2,4,2,3]]) {
+    const total = topics + comments;
+    const h = harness({hash:'#invites',currentAccount:{...account,inviteLimit:quota,remaining:quota,canInvite:quota>0,quotaSources:[{id:'planning_support',label:'议事厅采纳奖励',amount:quota,count:total}],collaborationStats:{topicAdoptionCount:4,supportAdoptionCount:topics,commentAdoptionCount:comments,planningAdoptionCount:total}}});
+    await settle();
+    assert.match(h.get('account-quota-sources').textContent,new RegExp(`议事厅采纳奖励：${quota} 枚（每满 3 次 \\+1）`));
+    assert.match(h.get('account-quota-sources').textContent,new RegExp(`已累计 ${total} 次，距下一枚还需 ${next} 次`));
+    assert.equal(h.get('account-planning-progress').textContent,`已累计 ${total} 次 · 距下一枚还需 ${next} 次`);
+    assert.equal(h.get('account-planning-progress').hidden,false);
+  }
+});
+
+test('co-creator appears on profile and achievement page with focusable own adoption statistics', async () => {
+  const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[{id:'co_creator',title:'共同创作者',earnedAt:'2026-10-12',topicAdoptionCount:2,commentAdoptionCount:5}]}});
+  await settle();
+  const header = h.get('account-achievements').innerHTML, detail = h.get('account-identity-achievements').innerHTML;
+  for (const markup of [header,detail]) {
+    assert.match(markup,/共同创作者/);
+    assert.match(markup,/tabindex="0" aria-describedby="account-co-creator/);
+    assert.match(markup,/role="tooltip">议题被采纳：2 次\n评论被采纳：5 次/);
+  }
+  assert.match(header,/id="account-co-creator-tooltip"/);
+  assert.match(detail,/id="account-co-creator-detail-tooltip"/);
+});
+
+test('co-creator can read own adoption statistics from server collaboration summary without another request', async () => {
+  const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[{id:'co_creator',title:'共同创作者',earnedAt:'2026-10-12'}],collaborationStats:{topicAdoptionCount:1,commentAdoptionCount:3,supportAdoptionCount:4,planningAdoptionCount:7}}});
+  await settle();
+  assert.match(h.get('account-achievements').innerHTML,/议题被采纳：1 次\n评论被采纳：3 次/);
+  assert.deepEqual(h.requests,['/api/account']);
 });
