@@ -10,15 +10,14 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('25 animal IDs have attributed photographs or a deliberate emoji display; God remains separate', () => {
+test('25 animal IDs have attributed photographs; God remains separate', () => {
   assert.equal(roles.length, 25);
   const expected = [21, 22, 23, 24, 25, 5, 8, 9, 10, 13, 15, 16, 1, 2, 3, 4, 6, 7, 11, 12, 14, 17, 18, 19, 20];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 24 }, (_, index) => index + 1));
+  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 25 }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
   for (const role of roles) {
     const photo = photos.find(item => item.id === role.id);
-    if(role.id===25){assert.equal(role.emoji,'🦩');assert.equal(photo,undefined);continue;}
     assert.ok(existsSync(new URL(photo.src, dist)), `${role.name} is missing its photograph`);
     const bytes = readFileSync(new URL(photo.src, dist));
     assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
@@ -40,6 +39,10 @@ test('25 animal IDs have attributed photographs or a deliberate emoji display; G
   assert.equal(rooster.author, 'Clément Bardot');
   assert.equal(rooster.license, 'CC BY-SA 4.0');
   assert.match(rooster.source, /File:Rooster_portrait,_France\.jpg$/);
+  const flamingo = photos.find(photo => photo.id === 25);
+  assert.equal(flamingo.author, 'Photograph by Chris Down');
+  assert.equal(flamingo.license, 'CC BY 4.0');
+  assert.match(flamingo.source, /File:Greater_flamingo,_Camargue\.jpg$/);
 });
 
 test('every animal appears once under its activation time; skunk and hedgehog use their new stages', () => {

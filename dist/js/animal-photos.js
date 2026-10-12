@@ -215,5 +215,14 @@ window.ZOO_PHOTOS=[
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "position": "50% 42%"
+  },
+  {
+    "id": 25,
+    "src": "assets/animal-photos/25.webp",
+    "source": "https://commons.wikimedia.org/wiki/File:Greater_flamingo,_Camargue.jpg",
+    "author": "Photograph by Chris Down",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "position": "50% 12%"
   }
 ];
