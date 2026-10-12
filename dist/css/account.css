@@ -195,8 +195,8 @@ html[data-theme="dark"]{--account-event-ink:#c3b0e6;--account-event-line:#b59ad4
 .account-prestige-developer .account-achievement-content,.account-prestige-developer .account-identity-icon,.account-prestige-developer h3{color:#cbffdb;text-shadow:0 1px 3px #001908,0 0 9px #6dff9f66}
 .account-prestige-developer .account-muted,.account-prestige-developer .account-identity-rarity{color:#97c6a7;text-shadow:0 1px 3px #001908}
 .account-matrix-code{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none;mask-image:linear-gradient(90deg,#000c,transparent 40%,#0007);-webkit-mask-image:linear-gradient(90deg,#000c,transparent 40%,#0007)}
-.account-matrix-code>span{position:absolute;top:var(--matrix-top);left:var(--matrix-left);color:#55ff99;font:var(--matrix-size)/12px ui-monospace,Consolas,monospace;white-space:pre;opacity:var(--matrix-opacity);text-shadow:0 0 5px #22fa77;rotate:var(--matrix-rotate);animation:account-matrix-fall var(--matrix-duration) linear var(--matrix-delay) infinite}
-.account-prestige-beta,.account-prestige-sponsor,.account-prestige-contributor{position:relative;isolation:isolate}
+.account-matrix-code>span{position:absolute;top:var(--matrix-top);left:var(--matrix-left);color:#55ff99;font:var(--matrix-size)/12px ui-monospace,Consolas,monospace;white-space:pre;opacity:var(--matrix-opacity);text-shadow:0 0 7px #22fa77;animation:account-matrix-fall var(--matrix-duration) linear var(--matrix-delay) infinite}
+.account-prestige-founder,.account-prestige-management,.account-prestige-beta,.account-prestige-sponsor,.account-prestige-contributor{position:relative;isolation:isolate}
 .account-prestige-effect{position:absolute;inset:0;z-index:-1;display:block;overflow:hidden;border-radius:inherit;pointer-events:none}
 .account-star-links svg{width:100%;height:100%;display:block;fill:#ddb6ff;stroke:#ddb6ff;stroke-width:1.2;opacity:.84;filter:drop-shadow(0 0 5px #c69aff99)}
 .account-star-links path{fill:none;stroke-dasharray:12 6;animation:account-star-trace 7s linear infinite}
@@ -213,9 +213,9 @@ html[data-theme="dark"]{--account-event-ink:#c3b0e6;--account-event-line:#b59ad4
 .account-identity-locked h3{color:var(--account-muted)}
 .account-identity-locked .account-identity-rarity{letter-spacing:1.6px}
 .account-identity-achievement>span.account-prestige-effect[aria-hidden=true]{font-size:initial}
-@keyframes account-star-trace{to{stroke-dashoffset:-100}}
+@keyframes account-star-trace{0%,100%{stroke-dashoffset:0;opacity:.72}50%{stroke-dashoffset:-100;opacity:1}}
 @keyframes account-star-twinkle{from{opacity:.2;scale:.65}to{opacity:1;scale:1.3}}
-@keyframes account-star-drift{from{opacity:.25;scale:.65;translate:0 0}to{opacity:1;scale:1.25;translate:var(--star-dx) var(--star-dy)}}
+@keyframes account-star-drift{from{opacity:.2;scale:.55;translate:0 0}to{opacity:1;scale:1.35;translate:var(--star-dx) var(--star-dy)}}
 @keyframes account-founder-sweep{0%{background-position:0% 0%,0% 0%}50%{background-position:100% 60%,75% 40%}100%{background-position:0% 100%,0% 100%}}
 @keyframes account-contributor-glow{from{background-position:0% 0%,0% 0%;filter:saturate(1)}to{background-position:100% 100%,100% 70%;filter:saturate(1.35) brightness(1.08)}}
 @keyframes account-gold-pass{0%,12%{transform:translateX(-40%);opacity:0}35%,65%{opacity:1}88%,100%{transform:translateX(40%);opacity:0}}
@@ -223,7 +223,7 @@ html[data-theme="dark"]{--account-event-ink:#c3b0e6;--account-event-line:#b59ad4
 @media(prefers-reduced-motion:reduce){.account-prestige-founder,.account-prestige-management,.account-prestige-contributor,.account-star-links path,.account-star-links circle,.account-prestige-effect>span,.account-prestige-effect>i{animation:none}}
 html[data-theme="dark"] .account-prestige-founder{border-color:#e0bd74b8;box-shadow:inset 0 0 0 3px var(--prestige-base),inset 0 0 0 4px #e8c37157,0 0 26px #e4b85729}
 html[data-theme="dark"] .account-prestige-management{--prestige-management-fill:linear-gradient(115deg,#17483f,#453058 35%,#533144 65%,#574326)}
-@keyframes account-matrix-fall{from{transform:translateY(-45%)}to{transform:translateY(105%)}}
+@keyframes account-matrix-fall{0%{opacity:0;transform:translateY(-100%)}12%{opacity:var(--matrix-opacity)}78%{opacity:var(--matrix-opacity)}100%{opacity:0;transform:translateY(110%)}}
 @keyframes account-prism-flow{from{background-position:0% 30%,0% 30%}to{background-position:100% 70%,100% 70%}}
 @media(prefers-reduced-motion:reduce){.account-prestige-management,.account-matrix-code>span{animation:none}.account-matrix-code>span{transform:translateY(-25%)}}
 @media(max-width:680px){.account-achievements{max-width:none}.account-achievement-group{justify-content:flex-start;gap:10px}.account-achievement-group-label{padding-top:9px;font-size:9px}.account-achievement-badges{justify-content:flex-start;gap:7px}}
@@ -301,16 +301,37 @@ html[data-theme="dark"] .account-prestige-management{--prestige-management-fill:
 .invite-code-copy:hover{color:var(--account-gold);border-bottom-color:var(--account-gold)}
 .invite-code-copy .invite-table-code{font-size:11px;letter-spacing:.3px}
 
-/* A compact fifteen-medal display; clipping is limited to the label, not its tooltip. */
-.account-hero .account-achievements{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:8px;width:min(720px,68%);max-width:none;flex:none;align-self:center}
-.account-hero .account-achievement-group{display:flex;justify-content:flex-end;min-width:0}
-.account-hero .account-achievement-badges{display:flex;justify-content:flex-end;gap:8px;min-width:0;width:100%}
+/* Prestige motion: each loop returns to its starting frame, so no gradient or
+   highlight snaps when the animation repeats. */
+.account-prestige-founder{color:#eadbff;border-color:#c09aed;background:linear-gradient(120deg,#30214f,#7353a1 33%,#d16eae 59%,#496fb5 82%,#2b385f) padding-box,linear-gradient(110deg,#9d70dd,#f19aca 45%,#7bc9ff 80%,#9d70dd) border-box;background-size:220% 220%,220% 220%;animation:account-prism-flow 12s ease-in-out infinite;box-shadow:inset 0 1px 0 #fff5,0 0 26px #ad7ae650}
+.account-prestige-founder .account-identity-rarity{color:#e5cbff;font-weight:650}
+.account-prestige-management{color:var(--prestige-founder-ink);border-color:transparent;background:var(--prestige-founder-fill) padding-box,linear-gradient(110deg,#9a6d29,#ffe29a 42%,#c58b35 68%,#fff0b7 86%,#9a6d29) border-box;background-size:220% 220%,260% 100%;animation:account-management-gold 10s ease-in-out infinite;box-shadow:inset 0 1px 0 #fff5,0 0 21px #d3a34b40}
+.account-prestige-management .account-identity-rarity{color:var(--prestige-founder-ink);font-weight:650}
+.account-founder-prism{opacity:.8;filter:blur(.1px)}
+.account-founder-prism>span{position:absolute;inset:-90% -40%;background:linear-gradient(115deg,transparent 28%,#eab5ff08 36%,#f5b9ff65 46%,#83dcff45 53%,transparent 64%);animation:account-prism-flare 8s ease-in-out infinite}
+.account-founder-prism>span:nth-child(2){animation-delay:-4s;animation-direction:alternate-reverse;opacity:.7}
+.account-gold-sweep>span{animation:account-gold-pass 7s ease-in-out infinite}
+.account-star-links svg{animation:account-star-glow 3.4s ease-in-out infinite}
+.account-prestige-effect>i{transition:left 1.15s ease,top 1.15s ease,width .7s ease,height .7s ease}
+@keyframes account-prism-flow{0%,100%{background-position:0% 22%,0% 22%}50%{background-position:100% 78%,100% 78%}}
+@keyframes account-management-gold{0%,100%{background-position:0% 15%,0% 0%}50%{background-position:100% 85%,100% 0%}}
+@keyframes account-prism-flare{0%,100%{transform:translateX(-32%) rotate(-7deg);opacity:.18}50%{transform:translateX(32%) rotate(7deg);opacity:.9}}
+@keyframes account-gold-pass{0%,100%{transform:translateX(-46%);opacity:0}50%{transform:translateX(46%);opacity:1}}
+@keyframes account-star-glow{0%,100%{opacity:.55;filter:drop-shadow(0 0 3px #c69aff66)}50%{opacity:1;filter:drop-shadow(0 0 10px #efc9ffdd)}}
+
+/* A compact fifteen-medal display; fill the rightmost column from middle to
+   bottom to top, then repeat in the next column. Clipping is limited to the
+   label, not its tooltip. */
+.account-hero .account-achievements{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,auto));align-items:stretch;justify-items:end;gap:8px;width:min(720px,68%);max-width:none;flex:none;align-self:center}
+.account-hero .account-achievement-group,.account-hero .account-achievement-badges{display:contents}
 .account-hero .account-achievement-group-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.account-hero .account-achievement{display:block;min-width:0;max-width:20%;padding:10px 7px;font-size:11px;text-align:right}
+.account-hero .account-achievement{grid-column:var(--medal-column);grid-row:var(--medal-row);display:block;min-width:0;max-width:100%;padding:10px 7px;font-size:11px;text-align:right}
 .account-achievement-content{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-hero .account-achievement svg{width:13px;height:13px;margin-right:4px}
 .account-hero .account-quota-tooltip{text-align:left}
 .account-hero .account-achievement-inspect{position:static}
+.account-hero .account-achievement-inspect.account-prestige-founder,.account-hero .account-achievement-inspect.account-prestige-management{position:relative;isolation:isolate}
 .account-identity-achievement.account-achievement-inspect:is(:hover,:focus-within){z-index:2}
 @media(max-width:980px) and (min-width:681px){.account-hero{align-items:flex-start}.account-hero .account-achievements{width:65%}.account-hero .account-achievement{font-size:10px;padding:9px 5px}.account-hero .account-achievement-content>svg{display:none}}
-@media(max-width:680px){.account-hero .account-achievements{width:100%;gap:5px}.account-hero .account-achievement{font-size:9px;padding:8px 3px;border-radius:9px}.account-hero .account-achievement-content>svg{display:none}.account-hero .account-achievement .account-quota-tooltip{left:auto;right:0}}
+@media(max-width:680px){.account-hero .account-achievements{display:flex;flex-direction:column;width:100%;gap:5px}.account-hero .account-achievement-group{display:flex;justify-content:flex-start}.account-hero .account-achievement-badges{display:flex;justify-content:flex-start;gap:7px;width:100%}.account-hero .account-achievement{grid-column:auto;grid-row:auto;max-width:100%;font-size:9px;padding:8px 3px;border-radius:9px}.account-hero .account-achievement-content>svg{display:none}.account-hero .account-achievement .account-quota-tooltip{left:auto;right:0}}
+@media(prefers-reduced-motion:reduce){.account-prestige-founder,.account-prestige-management,.account-founder-prism>span,.account-gold-sweep>span,.account-star-links svg,.account-prestige-effect>i{animation:none}.account-prestige-effect>i{transition:none}}

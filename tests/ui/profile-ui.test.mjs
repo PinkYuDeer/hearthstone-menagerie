@@ -258,7 +258,7 @@ test('profile medals separate identity and competition achievements, with certif
   const tutorials = h.get('account-tutorial-achievements').innerHTML;
   assert.match(tutorials,/<h3>选手教程毕业认证<\/h3>/); assert.match(tutorials,/<h3>裁判教程毕业认证<\/h3>/);
   const identities = h.get('account-identity-achievements').innerHTML;
-  assert.match(identities,/account-prestige-founder/); assert.match(identities,/最稀有 · 开天辟地/);
+  assert.doesNotMatch(identities,/最稀有/); assert.match(identities,/account-prestige-founder/);
   assert.ok(identities.indexOf('玩法创始人') < identities.indexOf('小酒馆管理'));
 });
 
@@ -303,6 +303,13 @@ test('header limits displayed earned medals to fifteen while keeping complete ac
   assert.equal((header.match(/class="account-achievement"/g)||[]).length,15);
   assert.match(header,/未来身份14/);assert.doesNotMatch(header,/未来身份15/);
   assert.equal((h.get('account-identity-achievements').innerHTML.match(/account-identity-locked/g)||[]).length,3);
+});
+
+test('header medals fill the right column middle, bottom, top before moving left', async () => {
+  const achievements=Array.from({length:9},(_,index)=>({id:'future_identity_'+index,title:'未来身份'+index,earnedAt:'2026-10-12'}));
+  const h=harness({hash:'#achievements',currentAccount:{...account,achievements}});await settle();
+  const slots=[...h.get('account-achievements').innerHTML.matchAll(/style="--medal-column:(\d+);--medal-row:(\d+)"/g)].map(match=>[Number(match[1]),Number(match[2])]);
+  assert.deepEqual(slots,[[5,2],[5,3],[5,1],[4,2],[4,3],[4,1],[3,2],[3,3],[3,1]]);
 });
 
 test('gameplay milestones show rooster requirements and replace true/faux badges with the divine upgrade', async () => {

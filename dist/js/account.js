@@ -37,12 +37,14 @@
   const starNodes = color => Array.from({length:5},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-dx:${(-9 + Math.random() * 18).toFixed(1)}px;--star-dy:${(-7 + Math.random() * 14).toFixed(1)}px;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-color:${color}"></i>`).join('');
   const achievementDecoration = id => {
     if (id === 'developer') return `<span class="account-matrix-code" aria-hidden="true">${Array.from({length:28},(_,index) => {
-      const stream = Array.from({length:24 + Math.floor(Math.random() * 18)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
-      return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-30 + Math.random() * 24).toFixed(1)}%;--matrix-duration:${(2.4 + Math.random() * 5.6).toFixed(2)}s;--matrix-delay:${(-Math.random() * 20).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 3).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .45).toFixed(2)};--matrix-rotate:${(-3 + Math.random() * 6).toFixed(1)}deg">${stream.repeat(2)}</span>`;
+      const stream = Array.from({length:18 + Math.floor(Math.random() * 39)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
+      return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-85 + Math.random() * 60).toFixed(1)}%;--matrix-duration:${(2.8 + Math.random() * 5.2).toFixed(2)}s;--matrix-delay:${(-Math.random() * 16).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 8).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .55).toFixed(2)}">${stream.repeat(2)}</span>`;
     }).join('')}</span>`;
+    if (id === 'founder') return '<span class="account-prestige-effect account-founder-prism" aria-hidden="true"><span></span><span></span></span>';
+    if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep" aria-hidden="true"><span></span></span>';
     if (id === 'co_creator') return '<span class="account-prestige-effect account-star-links" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="m12 90 72-58 62 50 92-64 68 69 82-54"/><g><circle cx="12" cy="90" r="2"/><circle cx="84" cy="32" r="3"/><circle cx="146" cy="82" r="2"/><circle cx="238" cy="18" r="3"/><circle cx="306" cy="87" r="2"/><circle cx="388" cy="33" r="3"/></g></svg></span>';
-    if (id === 'sponsor') return `<span class="account-prestige-effect account-gold-sweep" aria-hidden="true"><span></span>${starNodes('#f8d88f')}</span>`;
-    if (id === 'beta') return `<span class="account-prestige-effect account-founding-aurora" aria-hidden="true"><span></span><span></span>${starNodes('#bcffed')}</span>`;
+    if (id === 'sponsor') return `<span class="account-prestige-effect account-gold-sweep" data-random-stars="true" aria-hidden="true"><span></span>${starNodes('#f8d88f')}</span>`;
+    if (id === 'beta') return `<span class="account-prestige-effect account-founding-aurora" data-random-stars="true" aria-hidden="true"><span></span><span></span>${starNodes('#bcffed')}</span>`;
     return '';
   };
   const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${tutorialIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
@@ -63,11 +65,29 @@
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
+  let prestigeMotionTimer = null;
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
+  function randomizePrestigeStars() {
+    if (typeof document?.querySelectorAll !== 'function') return;
+    document.querySelectorAll('[data-random-stars] i').forEach(star => {
+      star.style.setProperty('--star-left', (8 + Math.random() * 84).toFixed(1) + '%');
+      star.style.setProperty('--star-top', (14 + Math.random() * 70).toFixed(1) + '%');
+      star.style.setProperty('--star-dx', (-9 + Math.random() * 18).toFixed(1) + 'px');
+      star.style.setProperty('--star-dy', (-7 + Math.random() * 14).toFixed(1) + 'px');
+      star.style.setProperty('--star-duration', (2.5 + Math.random() * 3.5).toFixed(2) + 's');
+      star.style.setProperty('--star-size', (2 + Math.random() * 2.4).toFixed(1) + 'px');
+    });
+  }
+  function schedulePrestigeMotion() {
+    if (prestigeMotionTimer !== null && typeof clearInterval === 'function') clearInterval(prestigeMotionTimer);
+    if (typeof globalThis.setInterval !== 'function' || typeof document?.querySelector !== 'function' || !document.querySelector('[data-random-stars] i')) return;
+    randomizePrestigeStars();
+    prestigeMotionTimer = globalThis.setInterval(randomizePrestigeStars, 3600);
+  }
   function setPasswordPanel(open, clear = true) {
     $('account-password-panel').hidden = !open;
     $('account-password-toggle').setAttribute('aria-expanded', String(open));
@@ -135,12 +155,14 @@
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
     const achievements = (hiddenAchievements() ? [] : Array.isArray(account.achievements) ? [...account.achievements] : []).sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
+    const medalIndex = new Map(achievements.map((item,index) => [item,index]));
     $('account-achievements').innerHTML = [['identity','身份成就'], ['certificates','参赛证书'], ['gameplay','赛事成就']].map(([category,label]) => {
       const items = achievements.filter(item => (tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity') === category);
       if (!items.length) return '';
-      return `<div class="account-achievement-group" data-achievement-category="${category}"><span class="account-achievement-group-label">${label}</span><div class="account-achievement-badges">${items.map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes || ` title="${escape(achievementTitle(item))}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(achievementTitle(item))}</span>${inspection.tooltip}</span>`; }).join('')}</div></div>`;
+      return `<div class="account-achievement-group" data-achievement-category="${category}"><span class="account-achievement-group-label">${label}</span><div class="account-achievement-badges">${items.map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'), index = medalIndex.get(item) ?? 0, row = [2,3,1][index % 3], column = 5 - Math.floor(index / 3); return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" style="--medal-column:${column};--medal-row:${row}"${inspection.attributes || ` title="${escape(achievementTitle(item))}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(achievementTitle(item))}</span>${inspection.tooltip}</span>`; }).join('')}</div></div>`;
     }).join('');
     renderAchievements();
+    schedulePrestigeMotion();
     if (publicProfile) { renderPublicPrivacy(); return; }
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
@@ -240,7 +262,7 @@
         return `<article class="account-identity-achievement account-identity-locked account-achievement-inspect" data-identity="${item.id}" tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}"><span class="account-identity-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span><div><span class="account-identity-rarity">未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p></div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
       }
       const inspection = achievementInspection(item,'account-co-creator-detail-tooltip');
-      return `<article class="account-identity-achievement${achievementStyle(item.id)}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-identity="${item.id}"${inspection.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${item.id === 'founder' ? '♛' : '✦'}</span><div><span class="account-identity-rarity">${item.id === 'founder' ? '最稀有 · 开天辟地' : '身份成就'}</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`;
+      return `<article class="account-identity-achievement${achievementStyle(item.id)}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-identity="${item.id}"${inspection.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${item.id === 'founder' ? '♛' : '✦'}</span><div><span class="account-identity-rarity">${'身份成就'}</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`;
     }).join('');
   }
   function visibleInvites() {
