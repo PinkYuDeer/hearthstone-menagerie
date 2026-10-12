@@ -111,6 +111,144 @@ test('only developers can adopt a topic with zero supporters, retaining revision
   assert.equal(h.profile(owner).discussionRewardQuota, 3);
 });
 
+test('accepted topics allow continuing support and Boosts without adding adoption rewards across retries or restart', async t => {
+  const h = await fixture(t);
+  const owner = await h.ordinary('后续作者#1301');
+  const early = await h.ordinary('采纳前支持#1302');
+  const late = await h.ordinary('采纳后支持#1303');
+  const afterWithdrawal = await h.ordinary('撤回后支持#1304');
+  const topic = (await h.api('/api/discussions', { user: owner, body: {
+    kind: 'mechanism', title: '继续支持', animalName: '采纳以后仍可表达支持', body: '后续支持保留公开理由，但首次采纳的奖励记录不发生变化。',
+  }, expected: 201 })).data.discussion;
+  const path = `/api/discussions/${topic.id}`;
+  await h.api(`${path}/vote`, { user: early, body: { voted: true, reason: REASON } });
+  const accepted = (await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } })).data.discussion;
+  assert.equal(accepted.status, 'accepted');
+  assert.equal(h.profile(early).collaborationStats.supportAdoptionCount, 1);
+  assert.equal(h.profile(owner).discussionRewardQuota, 3);
+  const snapshot = () => h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('topic', topic.id).recipients_json;
+  const ledger = () => h.server.accounts.db.prepare('SELECT * FROM account_invite_rewards WHERE topic_id=? ORDER BY account_id,kind,source_id').all(topic.id);
+  const originalSnapshot = snapshot();
+  const originalLedger = ledger();
+  const rewardSummary = user => {
+    const profile = h.profile(user);
+    return {
+      supportAdoptionCount: profile.collaborationStats.supportAdoptionCount,
+      discussionRewardQuota: profile.discussionRewardQuota,
+      inviteLimit: profile.inviteLimit,
+    };
+  };
+  const originalRewards = [owner, early, late, afterWithdrawal].map(rewardSummary);
+  const assertRewardsUnchanged = () => {
+    assert.equal(snapshot(), originalSnapshot);
+    assert.deepEqual(ledger(), originalLedger);
+    assert.deepEqual([owner, early, late, afterWithdrawal].map(rewardSummary), originalRewards);
+  };
+
+  const supported = (await h.api(`${path}/vote`, { user: late, body: { voted: true, reason: '我在采纳后看到这个规则的价值，愿意继续支持它的实现' } })).data.discussion;
+  assert.equal(supported.status, 'accepted');
+  assert.equal(supported.voteCount, 2);
+  assert.equal(supported.votedByMe, true);
+  assert.equal(supported.boosts.filter(boost => boost.author.name === late.account.name).length, 1);
+  const lateBoost = supported.boosts.find(boost => boost.author.name === late.account.name);
+  assertRewardsUnchanged();
+  const retried = (await h.api(`${path}/vote`, { user: late, body: { voted: true } })).data.discussion;
+  assert.equal(retried.voteCount, 2);
+  assert.equal(retried.boosts.find(boost => boost.author.name === late.account.name).id, lateBoost.id);
+  assertRewardsUnchanged();
+  const cancelled = (await h.api(`${path}/vote`, { user: late, body: { voted: false } })).data.discussion;
+  assert.equal(cancelled.status, 'accepted');
+  assert.equal(cancelled.voteCount, 1);
+  assert.equal(cancelled.votedByMe, false);
+  assert.equal(cancelled.boosts.some(boost => boost.author.name === late.account.name), false);
+  assertRewardsUnchanged();
+  const resupported = (await h.api(`${path}/vote`, { user: late, body: { voted: true, reason: '我补充思考了这个规则的实际应用，因此再次支持实现' } })).data.discussion;
+  assert.equal(resupported.voteCount, 2);
+  assert.notEqual(resupported.boosts.find(boost => boost.author.name === late.account.name).id, lateBoost.id);
+  assertRewardsUnchanged();
+
+  const pending = (await h.api(`${path}/withdraw-adoption`, { user: h.dev, body: { revision: accepted.revision } })).data.discussion;
+  assert.equal(pending.status, 'pending');
+  await h.api(`${path}/vote`, { user: afterWithdrawal, body: { voted: true, reason: REASON } });
+  const readopted = (await h.api(`${path}/adopt`, { user: h.dev, body: { revision: pending.revision } })).data.discussion;
+  assert.equal(readopted.status, 'accepted');
+  assert.equal(readopted.voteCount, 3);
+  assertRewardsUnchanged();
+  await h.restart();
+  const restored = (await h.api(path, { user: late })).data.discussion;
+  assert.equal(restored.status, 'accepted');
+  assert.equal(restored.voteCount, 3);
+  assert.equal(restored.votedByMe, true);
+  assert.equal(restored.boosts.filter(boost => boost.author.name === late.account.name).length, 1);
+  assertRewardsUnchanged();
+
+  for (const status of ['applied', 'expired']) {
+    h.server.accounts.db.prepare('UPDATE discussion_topics SET status=? WHERE id=?').run(status, topic.id);
+    for (const [user, voted] of [[h.dev, true], [late, false]]) {
+      await h.api(`${path}/vote`, { user, body: { voted, reason: REASON }, expected: 409 });
+    }
+    assert.equal((await h.api(path, { user: late })).data.discussion.voteCount, 3);
+    assertRewardsUnchanged();
+  }
+});
+
+test('accepted topics allow new comments and replies plus author edits while preserving adopted comment protections', async t => {
+  const h = await fixture(t);
+  const owner = await h.ordinary('留言议题作者#1401');
+  const writer = await h.ordinary('后续留言作者#1402');
+  const other = await h.ordinary('后续回复作者#1403');
+  const topic = (await h.api('/api/discussions', { user: owner, body: {
+    kind: 'mechanism', title: '继续留言', animalName: '采纳以后继续交流想法', body: '允许保留后续反馈，并维护已经采纳的留言原文。',
+  }, expected: 201 })).data.discussion;
+  const path = `/api/discussions/${topic.id}`;
+  const original = (await h.api(`${path}/comments`, { user: writer, body: { body: '采纳前已确认的完善意见' }, expected: 201 })).data.discussion.comments[0];
+  const adopted = (await h.api(`${path}/comments/${original.id}/adopt`, { user: owner, body: { revision: original.revision } })).data.discussion.comments.find(comment => comment.id === original.id);
+  assert.ok(adopted.acceptedAt);
+  await h.api(`${path}/adopt`, { user: h.dev, body: { revision: topic.revision } });
+  const commentSnapshot = h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('comment', original.id).recipients_json;
+  const writerReward = h.profile(writer).collaborationStats.commentAdoptionCount;
+  for (const method of ['PATCH', 'DELETE']) {
+    await h.api(`${path}/comments/${original.id}`, { user: writer, method, body: { revision: adopted.revision, body: '修改已采纳的原文' }, expected: 409 });
+  }
+
+  const added = (await h.api(`${path}/comments`, { user: writer, body: { body: '采纳后补充的实际体验与建议' }, expected: 201 })).data.discussion;
+  assert.equal(added.status, 'accepted');
+  const parent = added.comments.find(comment => comment.id !== original.id);
+  assert.ok(parent);
+  assert.equal(parent.canEdit, true);
+  assert.equal(parent.canAdopt, false);
+  const replied = (await h.api(`${path}/comments`, { user: other, body: { body: '我对此提出进一步的回复', parentId: parent.id }, expected: 201 })).data.discussion;
+  const reply = replied.comments.find(comment => comment.parentId === parent.id);
+  assert.ok(reply);
+  assert.equal(reply.canEdit, true);
+  await h.api(`${path}/comments/${parent.id}/adopt`, { user: owner, body: { revision: parent.revision }, expected: 409 });
+  await h.api(`${path}/comments/${parent.id}`, { user: other, method: 'PATCH', body: { revision: parent.revision, body: '尝试修改别人的留言' }, expected: 403 });
+  const edited = (await h.api(`${path}/comments/${parent.id}`, { user: writer, method: 'PATCH', body: { revision: parent.revision, body: '采纳后补充经过修改的实际反馈' } })).data.discussion.comments.find(comment => comment.id === parent.id);
+  assert.equal(edited.body, '采纳后补充经过修改的实际反馈');
+  assert.equal(edited.revision, parent.revision + 1);
+  await h.api(`${path}/comments/${parent.id}`, { user: writer, method: 'PATCH', body: { revision: parent.revision, body: '旧修订不能覆盖新内容' }, expected: 409 });
+  const replyEdited = (await h.api(`${path}/comments/${reply.id}`, { user: other, method: 'PATCH', body: { revision: reply.revision, body: '我把回复说明得更加具体' } })).data.discussion.comments.find(comment => comment.id === reply.id);
+  await h.api(`${path}/comments/${reply.id}`, { user: other, method: 'DELETE', body: { revision: replyEdited.revision } });
+  const removed = (await h.api(`${path}/comments/${parent.id}`, { user: writer, method: 'DELETE', body: { revision: edited.revision } })).data.discussion;
+  assert.equal(removed.status, 'accepted');
+  assert.deepEqual(removed.comments.map(comment => comment.id), [original.id]);
+  assert.equal(removed.comments[0].body, original.body);
+  assert.equal(removed.comments[0].acceptedAt, adopted.acceptedAt);
+  assert.equal(h.profile(writer).collaborationStats.commentAdoptionCount, writerReward);
+  assert.equal(h.profile(other).collaborationStats.commentAdoptionCount, 0);
+  assert.equal(h.server.accounts.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind=? AND source_id=?').get('comment', original.id).recipients_json, commentSnapshot);
+
+  const remaining = (await h.api(`${path}/comments`, { user: writer, body: { body: '保留一条尚未采纳的新留言' }, expected: 201 })).data.discussion.comments.find(comment => comment.id !== original.id);
+  for (const status of ['applied', 'expired']) {
+    h.server.accounts.db.prepare('UPDATE discussion_topics SET status=? WHERE id=?').run(status, topic.id);
+    await h.api(`${path}/comments`, { user: writer, body: { body: '冻结以后不能新增留言' }, expected: 409 });
+    await h.api(`${path}/comments`, { user: other, body: { body: '冻结以后不能新增回复', parentId: remaining.id }, expected: 409 });
+    await h.api(`${path}/comments/${remaining.id}`, { user: writer, method: 'PATCH', body: { revision: remaining.revision, body: '冻结以后不能修改留言' }, expected: 409 });
+    await h.api(`${path}/comments/${remaining.id}`, { user: writer, method: 'DELETE', body: { revision: remaining.revision }, expected: 409 });
+    assert.equal((await h.api(path, { user: writer })).data.discussion.commentCount, 2);
+  }
+});
+
 test('topic support and own adopted comments combine every three times, with author-only comment adoption and durable quota', async t => {
   const h = await fixture(t);
   const owner = await h.ordinary('议题作者#1001');

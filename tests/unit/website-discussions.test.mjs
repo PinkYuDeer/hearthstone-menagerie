@@ -64,7 +64,7 @@ test('website filters isolate requested subtypes and do not add animal sidebar e
   store.db.close();
 });
 
-test('website requests use the same boosts, replies, timeline and adoption freeze rules', () => {
+test('website requests allow post-adoption participation while protecting adoption rewards', () => {
   const store = makeStore();
   const topic = store.create(author, payload());
   const comment = store.addComment(topic.id, reviewer, { body: '希望一起考虑手机端使用。' }).comments[0];
@@ -75,8 +75,17 @@ test('website requests use the same boosts, replies, timeline and adoption freez
   assert.equal(accepted.comments.length, 2);
   assert.ok(accepted.timeline.supportReachedAt);
   assert.ok(accepted.timeline.acceptedAt);
+  const snapshot = store.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE source_id = ?').get(topic.id).recipients_json;
+  const supported = store.setVote(topic.id, reviewer, true, reason);
+  assert.equal(supported.status, 'accepted');
+  assert.equal(supported.voteCount, 6);
+  assert.equal(supported.boosts.length, 6);
+  const feedback = store.addComment(topic.id, author, { body: '新增留言' });
+  assert.equal(feedback.comments.length, 3);
+  assert.equal(store.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE source_id = ?').get(topic.id).recipients_json, snapshot);
+  store.db.prepare("UPDATE discussion_topics SET status = 'applied' WHERE id = ?").run(topic.id);
   assert.throws(() => store.setVote(topic.id, author, true, reason), error => error.status === 409);
-  assert.throws(() => store.addComment(topic.id, author, { body: '新增留言' }), error => error.status === 409);
+  assert.throws(() => store.addComment(topic.id, author, { body: '应用后留言' }), error => error.status === 409);
   store.db.close();
 });
 

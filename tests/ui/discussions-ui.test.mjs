@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -978,6 +978,35 @@ test('accepted topics allow support and replies while applied topics stop both',
   await open.api.toggleVote('topic-one');
   await open.api.submitVoteReason(reasonForm('重新支持，因为这个玩法可以让更多人参与决策'));
   assert.equal(open.api.state.selected.boosts.length, 1);
+});
+
+test('accepted topic composers submit comments and replies while applied and expired composers reject them', async () => {
+  const topic = topicFixture({ status: 'accepted' });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic], beforeResponse: request => {
+    if (request.path !== '/api/discussions/topic-one/comments') return;
+    topic.comments.push({ id: `new-comment-${topic.comments.length}`, body: request.body.body, parentId: request.body.parentId, author: { name: '当前玩家#1001' }, revision: 1 });
+    topic.commentCount = topic.comments.length;
+    return { discussion: structuredClone(topic) };
+  } });
+  h.context.FormData = class { constructor(form) { this.form = form; } get(name) { return this.form.elements[name].value; } };
+  await h.api.bootstrap();
+  let resets = 0;
+  const form = { elements: { body: { value: '采纳后补充实际比赛中发现的问题' } }, reset() { resets++; } };
+  await h.api.saveComment(form);
+  const comments = () => h.requests.filter(request => request.path.endsWith('/comments') && request.options.method === 'POST');
+  assert.deepEqual(comments()[0].body, { body: form.elements.body.value, parentId: null });
+  assert.equal(h.api.state.selected.status, 'accepted');
+  h.api.state.replyTarget = h.api.state.selected.comments[0];
+  await h.api.saveComment(form);
+  assert.equal(comments()[1].body.parentId, 'comment-one');
+  assert.equal(h.api.state.replyTarget, null);
+  assert.equal(resets, 2);
+  for (const status of ['applied', 'expired']) {
+    h.api.state.selected.status = status;
+    await h.api.saveComment(form);
+    assert.equal(comments().length, 2);
+    assert.equal(resets, 2);
+  }
 });
 
 test('accepted topics keep own unadopted roots and replies editable inline', async () => {
