@@ -167,6 +167,26 @@ small { font-size: 12px; }
 .room-number { display: block; color: #7b889e; font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
 .room-list-item h3 { margin-top: 4px; }
 .room-list-item p { font-size: 14px; color: var(--muted); margin-top: 5px; }
+.history-room-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.room-list-item.historical-room-item { flex-direction: column; align-items: stretch; gap: 18px; padding: 20px; }
+.historical-room-item h3 { font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.historical-room-item .history-card-heading { flex: 0 0 auto; }
+.historical-room-item .history-card-winners { display: grid; align-content: start; gap: 8px; padding-top: 15px; border-top: 1px solid var(--line); }
+.history-winner-label { color: var(--muted); font-size: 12px; letter-spacing: 1px; }
+.history-winner-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.history-winner-name { min-width: 0; color: var(--ink); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.history-winner-score { flex-shrink: 0; color: #987022; font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.history-winner-score small { font-size: 12px; font-weight: 400; }
+.history-winner-pending { color: var(--muted); font-size: 14px; }
+.historical-room-item .history-card-footer { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; gap: 8px; padding-top: 6px; }
+.historical-room-item .text-link { font-size: 12px; }
+.history-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 18px; }
+.history-page-summary, .history-page-number { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.history-page-controls { display: flex; align-items: center; gap: 16px; }
+.history-pagination button:disabled { opacity: .4; cursor: default; }
+html[data-theme="dark"] .history-winner-score { color: #e5c785; }
+@media (max-width: 1100px) { .history-room-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .history-room-grid { grid-template-columns: minmax(0, 1fr); }.history-hall-actions { flex-wrap: wrap; gap: 8px; }.history-pagination { justify-content: center; }.history-page-summary { width: 100%; text-align: center; } }
 .room-occupancy { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .room-occupancy strong { color: var(--ink); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .create-panel .field-label:first-of-type { margin-top: 0; }

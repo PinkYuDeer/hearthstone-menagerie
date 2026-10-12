@@ -16,6 +16,8 @@ let ownedPlayerId = null;
 let stream = null;
 let roomList = [];
 let hallView = new URLSearchParams(location.search).get('view') === 'history' ? 'history' : 'active';
+let historyPage = 1;
+const historyPageSize = 40;
 let serverInfo = {joinOrigin:'https://web.pinkyudeer.asia',urls:[],port:4173};
 let selectedRoomId = new URLSearchParams(location.search).get('r') || new URLSearchParams(location.search).get('room') || '';
 let editingPlayerId = null;
@@ -809,6 +811,19 @@ function identityMarkup(){
 function roomListMarkup(){
   const historical=hallView==='history';
   const visibleRooms=roomList.filter(item=>(item.phase==='finished')===historical);
+  if(historical){
+    const pages=Math.max(1,Math.ceil(visibleRooms.length/historyPageSize));
+    historyPage=Math.min(Math.max(1,historyPage),pages);
+    if(visibleRooms.length){
+      const start=(historyPage-1)*historyPageSize;
+      const cards=visibleRooms.slice(start,start+historyPageSize).map(r=>{
+        const winners=Array.isArray(r.winners)?r.winners:[];
+        const winnerMarkup=winners.length?winners.map(w=>`<span class="history-winner-row"><span class="history-winner-name">${escapeHTML(w.name)}</span><strong class="history-winner-score">${escapeHTML(w.score)}<small> 分</small></strong></span>`).join(''):'<span class="history-winner-pending">获胜者待同步</span>';
+        return `<button class="room-list-item historical-room-item" data-room="${escapeHTML(r.id)}"><div class="history-card-heading"><span class="room-number">${escapeHTML(r.joinCode||r.id.slice(0,8).toUpperCase())}</span><h3>${escapeHTML(r.title)}</h3><p>已完赛 · ${r.roundNumber||r.plannedRounds} 局已结算</p></div><div class="history-card-winners"><span class="history-winner-label">${winners.length>1?'并列获胜':'最终获胜者'}</span>${winnerMarkup}</div><div class="history-card-footer"><span class="tag history-complete-tag">完整履历</span><span class="text-link">查看履历 →</span></div></button>`;
+      }).join('');
+      return `<div class="history-room-grid">${cards}</div><nav class="history-pagination" aria-label="历史对局分页"><span class="history-page-summary" role="status">共 ${visibleRooms.length} 场 · ${start+1}–${Math.min(start+historyPageSize,visibleRooms.length)} 场</span><div class="history-page-controls"><button type="button" class="button outline small" data-action="history-page" data-page="${historyPage-1}"${historyPage===1?' disabled':''} aria-label="上一页历史对局">上一页</button><span class="history-page-number">${historyPage} / ${pages}</span><button type="button" class="button outline small" data-action="history-page" data-page="${historyPage+1}"${historyPage===pages?' disabled':''} aria-label="下一页历史对局">下一页</button></div></nav>`;
+    }
+  }
   if(!visibleRooms.length)return `<div class="empty-state"><span class="empty-symbol">${historical?'∑':'08'}</span><h3>${historical?'好局的故事，留在这里。':'等一个房间，等一场好局。'}</h3><p>${historical?'赛事完赛后自动收录，可回看历局动物与每一项计分。':session?.role==='judge'?'创建赛事后，八名选手即可加入。':'等待裁判创建赛事，或输入房间号加入。'}</p></div>`;
   return visibleRooms.map(r=>`<button class="room-list-item ${historical?'historical-room-item':''}" data-room="${escapeHTML(r.id)}"><div><span class="room-number">${escapeHTML(r.joinCode||r.id.slice(0,8).toUpperCase())}</span><h3>${escapeHTML(r.title)}</h3><p>${historical?'已完赛 · '+(r.roundNumber||r.plannedRounds)+' 局已结算':(phaseLabels[r.phase]||r.phase)+' · 第 '+(r.roundNumber||1)+' 局 / '+r.plannedRounds+' 局'}</p></div>${historical?'<span class="tag history-complete-tag">完整履历</span>':`<span class="room-occupancy"><strong>${r.occupied}</strong> / 8 入座</span>`}<span class="text-link">${historical?'查看履历':'进入房间'}</span></button>`).join('');
 }
@@ -1745,6 +1760,14 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='cancel-name'){const nameForm=document.getElementById(`rename-${nameEditor?.context}-${nameEditor?.id}`);if(nameForm)formDrafts.delete(formDraftKey(nameForm));nameEditor=null;render();return;}
   if(action==='close-dialog'){if(replySubmission){toast('截图正在发送，请稍候');return;}document.getElementById('skill-dialog').close();return;}
   if(action==='refresh-rooms'){await refreshRooms();return;}
+  if(action==='history-page'){
+    const page=Number(button.dataset.page);
+    if(room||hallView!=='history'||button.disabled||!Number.isInteger(page))return;
+    historyPage=page;
+    const list=document.getElementById('room-list');
+    if(list){list.innerHTML=roomListMarkup();list.scrollIntoView({behavior:'instant',block:'start'});list.querySelector(`[data-page="${historyPage+(page>1?-1:1)}"]:not(:disabled)`)?.focus({preventScroll:true});}
+    return;
+  }
   if(action==='join-seat'){await act('join',{seat:Number(button.dataset.seat)},'入座成功');return;}
   if(action==='open-skill'){openSkillDialog();return;}
   if(action==='withdraw-skill'){await withdrawSkillRequest(button.dataset.request);return;}
