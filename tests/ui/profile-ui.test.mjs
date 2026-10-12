@@ -24,6 +24,7 @@ class Field { constructor() { this.value = ''; } }
 const account = { name:'测试选手#1234', inviteTier:'ordinary', remaining:0, inviteLimit:0, achievements:[], createdAt:'2026-10-12T00:00:00Z' };
 const animal = { roleId:1, name:'狮子', uses:2, wins:1, totalScore:14, averageScore:7, matches:[{ title:'狮子的比赛', status:'finished', rounds:2, totalScore:14, animals:[{name:'狮子'}], details:[] }] };
 const settle = () => new Promise(resolve => setImmediate(resolve));
+const headerMedals = markup => markup.split(/(?=<span class="account-achievement(?: |"))/).filter(part => /^<span class="account-achievement(?: |")/.test(part));
 
 function harness({ hash = '', search = '', currentAccount = account, currentInvites = [], handler, confirmResult = true } = {}) {
   const elements = new Map(), events = new Map(), requests = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
@@ -247,9 +248,9 @@ test('profile medals separate identity and competition achievements, with certif
   ]}});
   await settle();
   const header = h.get('account-achievements').innerHTML;
-  const identity = header.split('data-achievement-category="identity"')[1].split('data-achievement-category="certificates"')[0];
-  const certificates = header.split('data-achievement-category="certificates"')[1].split('data-achievement-category="gameplay"')[0];
-  const gameplay = header.split('data-achievement-category="gameplay"')[1];
+  const medals = headerMedals(header);
+  const category = name => medals.filter(medal => medal.includes('data-achievement-category="' + name + '"')).join('');
+  const identity = category('identity'), certificates = category('certificates'), gameplay = category('gameplay');
   assert.match(identity,/身份成就/); assert.match(certificates,/选手证/); assert.match(certificates,/裁判证/);
   assert.doesNotMatch(identity,/教程毕业认证|五德鸡|选手证|裁判证/);
   assert.match(identity,/account-prestige-management/); assert.match(identity,/account-prestige-founder/); assert.match(identity,/account-prestige-sponsor/);
@@ -266,14 +267,18 @@ test('missing obtainable identities remain locked in own and public profiles wit
   for (const search of ['', '?name=' + encodeURIComponent(account.name)]) {
     const h = harness({hash:'#achievements',search}); await settle();
     const detail = h.get('account-identity-achievements').innerHTML;
+    assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'false');
     assert.equal((detail.match(/account-identity-locked/g) || []).length,3);
     assert.match(detail,/只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可/);
     assert.match(detail,/联系动物园管理员表明想要举办什么自定义赛事沟通即可/);
     assert.match(detail,/自己的议题被采纳后即可获得/);
     for (const id of ['management','sponsor','co_creator']) {
       assert.match(detail,new RegExp(`data-identity="${id}" tabindex="0" aria-describedby="account-unlock-${id}"`));
+      assert.match(detail,new RegExp(`data-identity-icon="${id}"`));
     }
-    assert.doesNotMatch(detail,/account-prestige-management|account-gold-sweep|account-star-links/);
+    assert.match(detail,/account-prestige-management/); assert.match(detail,/account-gold-sweep/);
+    assert.match(detail,/account-prestige-sponsor/); assert.match(detail,/account-static-stars/);
+    assert.match(detail,/account-prestige-contributor/); assert.match(detail,/account-star-chain/);
     assert.equal(h.get('account-achievements').innerHTML,'');
   }
 });
@@ -288,12 +293,22 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   ].map(item=>({...item,earnedAt:'2026-10-12'}));
   const h = harness({hash:'#achievements',currentAccount:{...account,achievements:items}}); await settle();
   const detail = h.get('account-identity-achievements').innerHTML, header = h.get('account-achievements').innerHTML;
+  assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
   assert.deepEqual([...detail.matchAll(/data-identity="([^"]+)"/g)].map(match=>match[1]),['founder','developer','management','sponsor','co_creator','beta']);
+  assert.deepEqual([...detail.matchAll(/data-identity-icon="([^"]+)"/g)].map(match=>match[1]),['founder','developer','management','sponsor','co_creator','beta']);
   const titles = ['动物园玩法创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创玩家','选手证','裁判证','苦命鸳鸯'];
-  let cursor=-1;
-  for (const title of titles) { const next=header.indexOf(title,cursor+1); assert.ok(next>cursor,title);cursor=next; }
+  const priority = headerMedals(header).sort((a,b) => Number(a.match(/data-medal-index="(\d+)"/)[1]) - Number(b.match(/data-medal-index="(\d+)"/)[1]));
+  titles.forEach((title,index) => assert.ok(priority[index].includes(title),title));
+  ['founder','developer','management','sponsor','co_creator','beta'].forEach((id,index) => assert.match(priority[index],new RegExp(`data-identity-icon="${id}"`)));
   assert.doesNotMatch(detail,/最初内测玩家|未解锁/);
   assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/); assert.match(detail,/account-static-stars/);
+  const sponsor = detail.match(/data-identity="sponsor"[\s\S]*?<\/article>/)[0];
+  const beta = detail.match(/data-identity="beta"[\s\S]*?<\/article>/)[0];
+  const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/article>/)[0];
+  assert.equal((sponsor.match(/<i style=/g) || []).length,10);
+  assert.doesNotMatch(beta,/<i style=/);
+  assert.ok((beta.match(/<circle/g) || []).length <= 5);
+  assert.ok((creator.match(/<circle/g) || []).length >= 4 && (creator.match(/<circle/g) || []).length <= 8);
 });
 
 test('header limits displayed earned medals to fifteen while keeping complete achievement cards', async () => {
@@ -305,11 +320,11 @@ test('header limits displayed earned medals to fifteen while keeping complete ac
   assert.equal((h.get('account-identity-achievements').innerHTML.match(/account-identity-locked/g)||[]).length,3);
 });
 
-test('header medals fill the right column middle, bottom, top before moving left', async () => {
+test('header medals fill rightmost middle, bottom, top using three independent rows', async () => {
   const achievements=Array.from({length:9},(_,index)=>({id:'future_identity_'+index,title:'未来身份'+index,earnedAt:'2026-10-12'}));
   const h=harness({hash:'#achievements',currentAccount:{...account,achievements}});await settle();
-  const slots=[...h.get('account-achievements').innerHTML.matchAll(/style="--medal-column:(\d+);--medal-row:(\d+)"/g)].map(match=>[Number(match[1]),Number(match[2])]);
-  assert.deepEqual(slots,[[5,2],[5,3],[5,1],[4,2],[4,3],[4,1],[3,2],[3,3],[3,1]]);
+  const rows=[...h.get('account-achievements').innerHTML.matchAll(/data-medal-row="(\d+)">([\s\S]*?)<\/div>/g)].map(match=>[Number(match[1]),headerMedals(match[2]).map(medal=>Number(medal.match(/data-medal-index="(\d+)"/)[1]))]);
+  assert.deepEqual(rows,[[1,[8,5,2]],[2,[6,3,0]],[3,[7,4,1]]]);
 });
 
 test('gameplay milestones show rooster requirements and replace true/faux badges with the divine upgrade', async () => {
@@ -599,7 +614,7 @@ test('co-creator appears on profile and achievement page with focusable own adop
     assert.match(markup,/tabindex="0" aria-describedby="account-co-creator/);
     assert.match(markup,/role="tooltip">议题被采纳：2 次\n评论被采纳：5 次/);
   }
-  assert.match(header,/id="account-co-creator-tooltip"/);
+  assert.match(header,/id="account-co-creator-tooltip-\d+"/);
   assert.match(detail,/id="account-co-creator-detail-tooltip"/);
 });
 
