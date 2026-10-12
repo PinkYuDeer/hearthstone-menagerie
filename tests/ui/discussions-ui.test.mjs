@@ -108,6 +108,53 @@ test('mechanism filter is restored from the URL and sent to the topics API', asy
   assert.match(h.element('discussion-app').innerHTML, /data-kind-filter="mechanism" aria-pressed="true"/);
 });
 
+test('website requests show their subtype on both card faces and detail without animal references', () => {
+  const h = harness();
+  for (const [requestType, label] of [['change', '调整'], ['new', '新增']]) {
+    const topic = topicFixture({ kind: 'website', requestType, title: '对局搜索', animalName: '按名称查找历史对局', animalId: null });
+    const card = h.api.renderTopic(topic);
+    assert.equal((card.match(new RegExp(`topic-kind website">网站 · ${label}`, 'g')) || []).length, 2);
+    assert.equal((card.match(/<h3>对局搜索<\/h3>/g) || []).length, 2);
+    const detail = h.api.renderTopicDetail(topic);
+    assert.match(detail, new RegExp(`topic-kind website">网站 · ${label}`));
+    assert.match(detail, /按名称查找历史对局/);
+    assert.doesNotMatch(detail, /href="\?animalId=/);
+  }
+});
+
+test('website form requires its subtype and description but hides skill and animal selection', () => {
+  const h = harness(), nodes = new Map();
+  const form = {
+    elements: { kind: { value: 'website' }, requestType: { value: 'new' }, title: { value: '增加历史对局搜索功能', setCustomValidity(message) { this.error = message; } }, animalName: {}, animalId: {}, skillName: {}, body: {} },
+    querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); },
+  };
+  h.api.syncTopicForm(form);
+  assert.equal(form.querySelector('[data-website-request-field]').hidden, false);
+  assert.equal(form.elements.requestType.disabled, false);
+  assert.equal(form.elements.requestType.value, 'new');
+  assert.equal(form.elements.skillName.disabled, true);
+  assert.equal(form.elements.animalId.disabled, true);
+  assert.equal(form.elements.animalName.required, true);
+  assert.equal(form.elements.title.maxLength, 80);
+  assert.equal(form.elements.title.error, '');
+  assert.equal(form.querySelector('#topic-title-label').textContent, '标题');
+  form.elements.kind.value = 'new';
+  h.api.syncTopicForm(form);
+  assert.equal(form.querySelector('[data-website-request-field]').hidden, true);
+  assert.equal(form.elements.requestType.disabled, true);
+  assert.equal(form.elements.skillName.disabled, false);
+});
+
+test('website subtype filter is restored from the URL and sent to the topics API', async () => {
+  const h = harness({ search: '?kind=website&requestType=new', topics: [topicFixture({ kind: 'website', requestType: 'new' })] });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.kind, 'website');
+  assert.equal(h.api.state.requestType, 'new');
+  assert.ok(h.requests.some(request => request.path.startsWith('/api/discussions?') && new URL(request.path, 'http://localhost').searchParams.get('requestType') === 'new'));
+  assert.match(h.element('discussion-app').innerHTML, /data-kind-filter="website" aria-pressed="true"/);
+  assert.match(h.element('discussion-app').innerHTML, /data-request-type-filter="new" aria-pressed="true"/);
+});
+
 function harness({ cookies = {}, search = '', topics = [topicFixture()], sessionGet, sessionPost, sessionIdentity, beforeResponse } = {}) {
   const jar = cookieJar(cookies), elements = new Map(), listeners = new Map(), requests = [], navigations = [];
   const records = structuredClone(topics);
@@ -554,7 +601,7 @@ test('topic voting sends the desired state explicitly for support and cancellati
 });
 
 test('all topic kinds ask for a reason and closing the dialog never sends a vote', async () => {
-  for (const kind of ['new', 'change', 'mechanism']) {
+  for (const kind of ['new', 'change', 'mechanism', 'website']) {
     const h = harness({ cookies: remembered(), topics: [topicFixture({ kind })] });
     await h.api.bootstrap();
     await h.api.toggleVote('topic-one');

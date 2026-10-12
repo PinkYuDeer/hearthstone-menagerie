@@ -875,6 +875,7 @@ export async function createServer(options = {}) {
             };
             const result = discussionStore.list({
               kind: url.searchParams.get('kind') ?? undefined,
+              requestType: url.searchParams.get('requestType') ?? undefined,
               status: url.searchParams.get('status') ?? undefined,
               animalId: numberParam('animalId'),
               newTopicId: url.searchParams.get('newTopicId') ?? undefined,

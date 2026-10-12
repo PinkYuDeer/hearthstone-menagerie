@@ -168,6 +168,8 @@ html[data-theme="dark"] .discussion-body .discussion-header { background: #11162
 .discussion-body .topic-kind.change { color: var(--d-blue); background: var(--d-blue-soft); border-color: #889bd33b; }
 .discussion-body .topic-kind.change::before { content: "↗"; margin-right: -2px; font-size: 12px; line-height: 1; }
 .discussion-body .topic-kind.mechanism { color: var(--d-muted); background: var(--d-inset); border-color: var(--d-line-strong); }
+.discussion-body .topic-kind.website { color: var(--d-blue); background: var(--d-blue-soft); border-color: var(--d-line-strong); }
+.discussion-body .website-request-filters { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--d-line); }
 .discussion-body .topic-kind.mechanism::before { content: "⚙"; font-size: 12px; line-height: 1; }
 .discussion-body .topic-status { display: inline-flex; align-items: center; width: fit-content; max-width: 100%; padding: 2px 6px; border: 1px solid var(--d-line-strong); border-radius: 5px; color: var(--d-muted); background: var(--d-inset); font-size: 10px; line-height: 1.75; font-weight: 550; white-space: nowrap; }
 .discussion-body .topic-status.accepted { color: var(--d-gold); border-color: var(--d-gold-line); background: var(--d-gold-soft); }
@@ -308,7 +310,7 @@ html[data-theme="dark"] .discussion-body .comment-vote-up.is-active { color: #9e
 .discussion-body input:focus-visible, .discussion-body select:focus-visible, .discussion-body textarea:focus-visible { border-color: var(--d-blue); box-shadow: 0 0 0 3px var(--d-blue-soft); }
 .discussion-body input[type="radio"], .discussion-body input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--d-gold); }
 .discussion-body .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
-.discussion-body .topic-kind-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.discussion-body .topic-kind-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .discussion-body .field-grid .full { grid-column: 1 / -1; }
 .discussion-body .form-section { margin-top: 24px; padding-top: 6px; border-top: 1px solid var(--d-line); }
 .discussion-body .discussion-message, .discussion-body .form-error { margin: 18px 0; padding: 11px 14px; border: 1px solid var(--d-gold-line); border-radius: 7px; color: var(--d-gold); background: var(--d-gold-soft); font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
