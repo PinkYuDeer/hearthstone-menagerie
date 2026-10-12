@@ -293,7 +293,7 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   let cursor=-1;
   for (const title of titles) { const next=header.indexOf(title,cursor+1); assert.ok(next>cursor,title);cursor=next; }
   assert.doesNotMatch(detail,/最初内测玩家|未解锁/);
-  assert.match(detail,/account-founding-aurora/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-star-links/);
+  assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/); assert.match(detail,/account-static-stars/);
 });
 
 test('header limits displayed earned medals to fifteen while keeping complete achievement cards', async () => {

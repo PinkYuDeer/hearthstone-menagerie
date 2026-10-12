@@ -35,16 +35,24 @@
   ];
   const matrixAlphabet = [...'012345789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾗﾘﾙﾚﾛ'];
   const starNodes = color => Array.from({length:5},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-dx:${(-9 + Math.random() * 18).toFixed(1)}px;--star-dy:${(-7 + Math.random() * 14).toFixed(1)}px;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-color:${color}"></i>`).join('');
+  const starChainPaths = [
+    'm10 88 56-54 62 47 76-63 70 69 74-51 42 26',
+    'm10 68c42-56 77-54 116 2s76 58 116 0 77-57 150-2',
+    'm10 90 48-38 55 16 58-40 63 55 62-33 86 30',
+    'm10 52 63 37 59-63 72 58 66-42 72 48 50-38',
+  ];
+  const randomStarChainPath = () => starChainPaths[Math.floor(Math.random() * starChainPaths.length)];
+  const starChainDecoration = () => `<span class="account-prestige-effect account-star-chain" data-random-chain="true" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="${randomStarChainPath()}"/><g><circle cx="10" cy="88" r="2"/><circle cx="66" cy="34" r="3"/><circle cx="128" cy="81" r="2"/><circle cx="204" cy="18" r="3"/><circle cx="274" cy="87" r="2"/><circle cx="348" cy="36" r="3"/></g></svg></span>`;
   const achievementDecoration = id => {
     if (id === 'developer') return `<span class="account-matrix-code" aria-hidden="true">${Array.from({length:28},(_,index) => {
       const stream = Array.from({length:18 + Math.floor(Math.random() * 39)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
       return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-85 + Math.random() * 60).toFixed(1)}%;--matrix-duration:${(2.8 + Math.random() * 5.2).toFixed(2)}s;--matrix-delay:${(-Math.random() * 16).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 8).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .55).toFixed(2)}">${stream.repeat(2)}</span>`;
     }).join('')}</span>`;
-    if (id === 'founder') return '<span class="account-prestige-effect account-founder-prism" aria-hidden="true"><span></span><span></span></span>';
+    if (id === 'founder') return '';
     if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep" aria-hidden="true"><span></span></span>';
-    if (id === 'co_creator') return '<span class="account-prestige-effect account-star-links" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none"><path d="m12 90 72-58 62 50 92-64 68 69 82-54"/><g><circle cx="12" cy="90" r="2"/><circle cx="84" cy="32" r="3"/><circle cx="146" cy="82" r="2"/><circle cx="238" cy="18" r="3"/><circle cx="306" cy="87" r="2"/><circle cx="388" cy="33" r="3"/></g></svg></span>';
-    if (id === 'sponsor') return `<span class="account-prestige-effect account-gold-sweep" data-random-stars="true" aria-hidden="true"><span></span>${starNodes('#f8d88f')}</span>`;
-    if (id === 'beta') return `<span class="account-prestige-effect account-founding-aurora" data-random-stars="true" aria-hidden="true"><span></span><span></span>${starNodes('#bcffed')}</span>`;
+    if (id === 'co_creator') return `<span class="account-prestige-effect account-shift-stars" aria-hidden="true">${starNodes('#d9b8ff')}</span>`;
+    if (id === 'sponsor') return `<span class="account-prestige-effect account-static-stars" data-random-stars="true" aria-hidden="true">${starNodes('#f8d88f')}</span>`;
+    if (id === 'beta') return starChainDecoration();
     return '';
   };
   const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true">${tutorialIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
@@ -65,7 +73,7 @@
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
-  let prestigeMotionTimer = null;
+  let prestigeMotionTimer = null, prestigeChainTimer = null;
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
@@ -76,17 +84,31 @@
     document.querySelectorAll('[data-random-stars] i').forEach(star => {
       star.style.setProperty('--star-left', (8 + Math.random() * 84).toFixed(1) + '%');
       star.style.setProperty('--star-top', (14 + Math.random() * 70).toFixed(1) + '%');
-      star.style.setProperty('--star-dx', (-9 + Math.random() * 18).toFixed(1) + 'px');
-      star.style.setProperty('--star-dy', (-7 + Math.random() * 14).toFixed(1) + 'px');
-      star.style.setProperty('--star-duration', (2.5 + Math.random() * 3.5).toFixed(2) + 's');
+      star.style.setProperty('--star-delay', '0s');
+      star.style.setProperty('--star-duration', '3.6s');
       star.style.setProperty('--star-size', (2 + Math.random() * 2.4).toFixed(1) + 'px');
+    });
+  }
+  function randomizePrestigeChains() {
+    if (typeof document?.querySelectorAll !== 'function') return;
+    document.querySelectorAll('[data-random-chain]').forEach(chain => {
+      const path = chain.querySelector('path');
+      if (path) path.setAttribute('d', randomStarChainPath());
+      chain.style.setProperty('--chain-hue', (-12 + Math.random() * 28).toFixed(1) + 'deg');
     });
   }
   function schedulePrestigeMotion() {
     if (prestigeMotionTimer !== null && typeof clearInterval === 'function') clearInterval(prestigeMotionTimer);
-    if (typeof globalThis.setInterval !== 'function' || typeof document?.querySelector !== 'function' || !document.querySelector('[data-random-stars] i')) return;
-    randomizePrestigeStars();
-    prestigeMotionTimer = globalThis.setInterval(randomizePrestigeStars, 3600);
+    if (prestigeChainTimer !== null && typeof clearInterval === 'function') clearInterval(prestigeChainTimer);
+    prestigeMotionTimer = prestigeChainTimer = null;
+    if (typeof globalThis.setInterval !== 'function') return;
+    const hasStars = typeof document?.querySelector === 'function' && document.querySelector('[data-random-stars] i');
+    const hasChains = typeof document?.querySelector === 'function' && document.querySelector('[data-random-chain] path');
+    if (hasStars) {
+      randomizePrestigeStars();
+      prestigeMotionTimer = globalThis.setInterval(randomizePrestigeStars, 3600);
+    }
+    if (hasChains) prestigeChainTimer = globalThis.setInterval(randomizePrestigeChains, 4800);
   }
   function setPasswordPanel(open, clear = true) {
     $('account-password-panel').hidden = !open;
