@@ -9,10 +9,13 @@
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
   const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit' }).format(parsed) : '—'; };
   let account = null, invites = [], statsLoaded = false, statsLoading = false;
-  const inviteView = { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25 };
+  const inviteView = { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25, scope:'mine', issuer:'all' };
   const inviteStatusLabels = {active:'待兑换',used:'已兑换',expired:'已过期',revoked:'已撤回'};
   const inviteStatus = invite => invite.status === 'redeemed' ? 'used' : Object.hasOwn(inviteStatusLabels, invite.status) ? invite.status : 'expired';
   const inviteRecipient = invite => typeof invite.redeemedBy === 'object' ? invite.redeemedBy?.name || '' : invite.redeemedBy || '';
+  const inviteIssuer = invite => invite.issuerName || (inviteView.scope === 'mine' ? account?.name : '') || '系统邀请';
+  const inviteIssuerId = invite => invite.issuerId || '__system__';
+  let inviteScopeLoading = false;
   const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '普通玩家';
   const inviteCollator = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' });
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
@@ -102,10 +105,11 @@
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
     const rows = invites.filter(invite => (inviteView.status === 'all' || inviteStatus(invite) === inviteView.status)
       && (inviteView.tier === 'all' || invite.tier === inviteView.tier)
-      && (!query || [invite.code, inviteRecipient(invite), inviteTierLabel(invite), inviteStatusLabels[inviteStatus(invite)]]
+      && (inviteView.scope !== 'all' || inviteView.issuer === 'all' || inviteIssuerId(invite) === inviteView.issuer)
+      && (!query || [invite.code, inviteIssuer(invite), inviteRecipient(invite), inviteTierLabel(invite), inviteStatusLabels[inviteStatus(invite)]]
         .some(value => String(value || '').normalize('NFC').toLocaleLowerCase().includes(query))));
     const value = invite => inviteView.sort === 'tier' ? inviteTierLabel(invite) : inviteView.sort === 'status' ? inviteStatusLabels[inviteStatus(invite)]
-      : inviteView.sort === 'redeemedBy' ? inviteRecipient(invite) : invite[inviteView.sort];
+      : inviteView.sort === 'redeemedBy' ? inviteRecipient(invite) : inviteView.sort === 'issuerName' ? inviteIssuer(invite) : invite[inviteView.sort];
     const temporal = ['createdAt','expiresAt','redeemedAt'].includes(inviteView.sort);
     return rows.sort((a,b) => {
       const left = value(a), right = value(b);
@@ -121,19 +125,50 @@
   function renderInvites() {
     const rows = visibleInvites(), pages = Math.max(1, Math.ceil(rows.length / inviteView.size));
     inviteView.page = Math.min(Math.max(1, inviteView.page), pages);
-    $('account-invite-toolbar').hidden = !invites.length;
+    const developer = account?.inviteTier === 'developer', global = developer && inviteView.scope === 'all';
+    $('account-invite-toolbar').hidden = !invites.length && !developer;
+    $('account-invite-scope-field').hidden = !developer;
+    $('account-invite-scope').value = inviteView.scope;
+    $('account-invite-issuer-field').hidden = !global;
+    $('account-invite-records-title').textContent = global ? '全站分发记录' : '我的分发记录';
+    const issuers = [...new Map(invites.map(invite => [inviteIssuerId(invite), inviteIssuer(invite)])).entries()].sort((a,b) => inviteCollator.compare(a[1],b[1]));
+    $('account-invite-issuer-filter').innerHTML = '<option value="all">所有分发人</option>' + issuers.map(([id,name]) => `<option value="${escape(id)}">${escape(name)}</option>`).join('');
+    $('account-invite-issuer-filter').value = inviteView.issuer;
+    if (global) $('account-invite-list-heading').hidden = $('account-invite-list').hidden = false;
     $('account-invite-count').textContent = invites.length ? rows.length === invites.length ? `共 ${invites.length} 枚` : `筛选 ${rows.length} / ${invites.length} 枚` : '';
     if (!invites.length) { $('account-invite-list').innerHTML = '<p class="account-empty">还没有分发记录。生成后，可在这里复制邀请码或邀请链接。</p>'; return; }
     const columns = [['code','邀请码'],['tier','邀请身份'],['status','状态'],['redeemedBy','兑换人'],['createdAt','创建时间'],['expiresAt','截止时间'],['redeemedAt','兑换时间']];
+    if (global) columns.splice(1, 0, ['issuerName','分发人']);
     const headers = columns.map(([key,label]) => `<th scope="col" aria-sort="${inviteView.sort === key ? inviteView.direction === 'asc' ? 'ascending' : 'descending' : 'none'}"><button type="button" data-invite-sort="${key}" aria-label="按${label}排序">${label}<span aria-hidden="true">${inviteView.sort === key ? inviteView.direction === 'asc' ? '↑' : '↓' : '↕'}</span></button></th>`).join('');
     const offset = (inviteView.page - 1) * inviteView.size;
     const body = rows.slice(offset, offset + inviteView.size).map(invite => {
       const status = inviteStatus(invite), recipient = inviteRecipient(invite);
-      return `<tr data-invite-row="${escape(invite.id)}"><td><code class="invite-table-code" title="${escape(invite.code)}">${escape(invite.code)}</code></td><td>${escape(inviteTierLabel(invite))}</td><td><span class="account-status" data-status="${status}">${inviteStatusLabels[status]}</span></td><td class="invite-recipient" title="${escape(recipient)}">${escape(recipient || '—')}</td><td>${inviteDate(invite.createdAt)}</td><td>${inviteDate(invite.expiresAt, '长期有效')}</td><td>${inviteDate(invite.redeemedAt)}</td><td><div class="invite-table-actions">${status === 'active' ? `<button type="button" class="account-button" data-invite-copy="${escape(invite.id)}" title="复制邀请码">复制</button><button type="button" class="account-button" data-invite-link="${escape(invite.id)}" title="复制邀请链接">链接</button>` : ''}${status !== 'revoked' && invite.canRevoke === true ? `<button type="button" class="account-button account-danger" data-invite-revoke="${escape(invite.id)}">撤回</button>` : ''}</div></td></tr>`;
+      return `<tr data-invite-row="${escape(invite.id)}"><td><button type="button" class="invite-code-copy" data-invite-code-copy="${escape(invite.id)}" title="点击复制完整邀请码" aria-label="复制完整邀请码"><code class="invite-table-code">${escape(String(invite.code || '').length > 12 ? String(invite.code).slice(0,6) + '…' + String(invite.code).slice(-4) : invite.code)}</code></button></td>${global ? `<td class="invite-recipient" title="${escape(inviteIssuer(invite))}">${escape(inviteIssuer(invite))}</td>` : ''}<td>${escape(inviteTierLabel(invite))}</td><td><span class="account-status" data-status="${status}">${inviteStatusLabels[status]}</span></td><td class="invite-recipient" title="${escape(recipient)}">${escape(recipient || '—')}</td><td>${inviteDate(invite.createdAt)}</td><td>${inviteDate(invite.expiresAt, '长期有效')}</td><td>${inviteDate(invite.redeemedAt)}</td><td><div class="invite-table-actions">${status === 'active' ? `<button type="button" class="account-button" data-invite-copy="${escape(invite.id)}" title="复制邀请码">复制</button><button type="button" class="account-button" data-invite-link="${escape(invite.id)}" title="复制邀请链接">链接</button>` : ''}${status !== 'revoked' && invite.canRevoke === true ? `<button type="button" class="account-button account-danger" data-invite-revoke="${escape(invite.id)}">撤回</button>` : ''}</div></td></tr>`;
     }).join('');
-    $('account-invite-list').innerHTML = `<div class="invite-table-scroll" tabindex="0" role="region" aria-label="邀请码分发记录，可横向滚动"><table class="invite-records-table"><caption class="invite-sr-only">我的邀请码分发记录</caption><thead><tr>${headers}<th scope="col">操作</th></tr></thead><tbody>${body || '<tr><td colspan="8" class="invite-no-results">没有符合条件的记录，试试更改搜索或筛选。</td></tr>'}</tbody></table></div><div class="invite-table-pagination"><span role="status" aria-live="polite">${rows.length ? `${offset + 1}–${Math.min(offset + inviteView.size, rows.length)} / ${rows.length} 条` : '0 条记录'}</span><div><button class="account-button" type="button" data-invite-page="1" ${inviteView.page === 1 ? 'disabled' : ''}>首页</button><button class="account-button" type="button" data-invite-page="${inviteView.page - 1}" ${inviteView.page === 1 ? 'disabled' : ''}>上一页</button><span>第 ${inviteView.page} / ${pages} 页</span><button class="account-button" type="button" data-invite-page="${inviteView.page + 1}" ${inviteView.page === pages ? 'disabled' : ''}>下一页</button><button class="account-button" type="button" data-invite-page="${pages}" ${inviteView.page === pages ? 'disabled' : ''}>末页</button></div></div>`;
+    $('account-invite-list').innerHTML = `<div class="invite-table-scroll" tabindex="0" role="region" aria-label="邀请码分发记录，可横向滚动"><table class="invite-records-table"><caption class="invite-sr-only">${global ? '全站' : '我的'}邀请码分发记录</caption><thead><tr>${headers}<th scope="col">操作</th></tr></thead><tbody>${body || `<tr><td colspan="${global ? 9 : 8}" class="invite-no-results">没有符合条件的记录，试试更改搜索或筛选。</td></tr>`}</tbody></table></div><div class="invite-table-pagination"><span role="status" aria-live="polite">${rows.length ? `${offset + 1}–${Math.min(offset + inviteView.size, rows.length)} / ${rows.length} 条` : '0 条记录'}</span><div><button class="account-button" type="button" data-invite-page="1" ${inviteView.page === 1 ? 'disabled' : ''}>首页</button><button class="account-button" type="button" data-invite-page="${inviteView.page - 1}" ${inviteView.page === 1 ? 'disabled' : ''}>上一页</button><span>第 ${inviteView.page} / ${pages} 页</span><button class="account-button" type="button" data-invite-page="${inviteView.page + 1}" ${inviteView.page === pages ? 'disabled' : ''}>下一页</button><button class="account-button" type="button" data-invite-page="${pages}" ${inviteView.page === pages ? 'disabled' : ''}>末页</button></div></div>`;
   }
-  async function refreshAccount() { const data = await api('/api/account'); account = data.account; invites = Array.isArray(data.invites) ? data.invites : []; if (!account) throw new Error('未能读取账户，请重新登录。'); updateAccount(); }
+  async function refreshAccount() {
+    const data = await api('/api/account'); account = data.account;
+    if (!account) throw new Error('未能读取账户，请重新登录。');
+    invites = Array.isArray(data.invites) ? data.invites : [];
+    if (account.inviteTier !== 'developer') { inviteView.scope = 'mine'; inviteView.issuer = 'all'; }
+    else if (inviteView.scope === 'all') {
+      try { const all = await api('/api/account/invites?scope=all'); invites = Array.isArray(all.invites) ? all.invites : []; }
+      catch (error) { inviteView.scope = 'mine'; inviteView.issuer = 'all'; updateAccount(); throw error; }
+    }
+    updateAccount();
+  }
+  async function changeInviteScope(scope) {
+    if (inviteScopeLoading || account?.inviteTier !== 'developer') return;
+    if (!['mine','all'].includes(scope) || scope === inviteView.scope) return;
+    inviteScopeLoading = true; $('account-invite-scope').disabled = true; $('account-invite-list').setAttribute('aria-busy','true');
+    try {
+      const data = await api('/api/account/invites?scope=' + scope);
+      invites = Array.isArray(data.invites) ? data.invites : [];
+      inviteView.scope = scope; inviteView.issuer = 'all'; inviteView.page = 1; renderInvites();
+    } catch (error) { $('account-invite-scope').value = inviteView.scope; notify(error.message); }
+    finally { inviteScopeLoading = false; $('account-invite-scope').disabled = false; $('account-invite-list').setAttribute('aria-busy','false'); }
+  }
   async function copy(text) {
     if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return; }
     const field = document.createElement('textarea'); field.value = text; field.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.append(field); field.select(); const result = document.execCommand('copy'); field.remove(); if (!result) throw new Error('复制失败，请手动复制邀请码。');
@@ -229,25 +264,27 @@
     const sortButton = event.target.closest('[data-invite-sort]');
     if (sortButton?.dataset.inviteSort) {
       const key = sortButton.dataset.inviteSort;
-      if (!['code','tier','status','redeemedBy','createdAt','expiresAt','redeemedAt'].includes(key)) return;
+      if (!['code','tier','status','redeemedBy','createdAt','expiresAt','redeemedAt','issuerName'].includes(key)) return;
       inviteView.direction = inviteView.sort === key ? inviteView.direction === 'asc' ? 'desc' : 'asc' : ['createdAt','expiresAt','redeemedAt'].includes(key) ? 'desc' : 'asc';
       inviteView.sort = key; inviteView.page = 1; renderInvites(); return;
     }
     const pageButton = event.target.closest('[data-invite-page]');
     if (pageButton?.dataset.invitePage) { if (!pageButton.disabled) { inviteView.page = Number(pageButton.dataset.invitePage) || 1; renderInvites(); } return; }
-    const button = event.target.closest('[data-invite-copy],[data-invite-link],[data-invite-revoke]'); if (!button || button.disabled) return;
-    const id = button.dataset.inviteCopy || button.dataset.inviteLink || button.dataset.inviteRevoke, invite = invites.find(item => item.id === id); if (!invite) return;
+    const button = event.target.closest('[data-invite-copy],[data-invite-link],[data-invite-revoke]') || event.target.closest('[data-invite-code-copy]'); if (!button || button.disabled) return;
+    const id = button.dataset.inviteCopy || button.dataset.inviteLink || button.dataset.inviteRevoke || button.dataset.inviteCodeCopy, invite = invites.find(item => item.id === id); if (!invite) return;
     if (button.dataset.inviteRevoke && !confirm((invite.status === 'used' || invite.status === 'redeemed') ? '撤回这枚已兑换的邀请码？仅取消接收者由此获得的身份与额度，保留账户及其他权限，并返还你的分发额度。' : '撤回这枚邀请码？撤回后无法兑换，并返还你的分发额度。')) return;
     button.disabled = true;
-    try { if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回，分发额度已返还。', 'success'); } else { const label = invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
+    try { if (button.dataset.inviteCodeCopy) { await copy(invite.code); notify('完整邀请码已复制。', 'success'); } else if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回，分发额度已返还。', 'success'); } else { const label = invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code; const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code) : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
     catch (error) { notify(error.message); } finally { button.disabled = false; }
   });
+  $('account-invite-scope').addEventListener('change', event => changeInviteScope(event.target.value));
+  $('account-invite-issuer-filter').addEventListener('change', event => { inviteView.issuer = event.target.value; inviteView.page = 1; renderInvites(); });
   $('account-invite-search').addEventListener('input', event => { inviteView.query = event.target.value; inviteView.page = 1; renderInvites(); });
   $('account-invite-status-filter').addEventListener('change', event => { inviteView.status = event.target.value; inviteView.page = 1; renderInvites(); });
   $('account-invite-tier-filter').addEventListener('change', event => { inviteView.tier = event.target.value; inviteView.page = 1; renderInvites(); });
   $('account-invite-page-size').addEventListener('change', event => { inviteView.size = [25,50,100].includes(Number(event.target.value)) ? Number(event.target.value) : 25; inviteView.page = 1; renderInvites(); });
   $('account-invite-reset').addEventListener('click', () => {
-    Object.assign(inviteView, { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25 });
+    Object.assign(inviteView, { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25, issuer:'all' });
     $('account-invite-search').value = ''; $('account-invite-status-filter').value = 'all'; $('account-invite-tier-filter').value = 'all'; $('account-invite-page-size').value = '25'; renderInvites();
   });
   $('account-stats-refresh').addEventListener('click', () => loadStats());

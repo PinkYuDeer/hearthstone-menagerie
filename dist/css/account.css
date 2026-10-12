@@ -112,7 +112,7 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .account-invite-toolbar input,.account-invite-toolbar select{padding:8px 10px;font-size:12px}
 .account-invite-list{display:block}
 .invite-table-scroll{max-height:620px;overflow:auto;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);scrollbar-width:thin;scrollbar-color:var(--account-line) transparent}
-.invite-records-table{width:100%;min-width:1060px;border-collapse:separate;border-spacing:0;font-size:11px;line-height:1.5;text-align:left}
+.invite-records-table{width:100%;min-width:980px;border-collapse:separate;border-spacing:0;font-size:11px;line-height:1.5;text-align:left}
 .invite-records-table th{position:sticky;top:0;z-index:1;background:var(--account-surface);color:var(--account-muted);font-size:11px;font-weight:500;border-bottom:1px solid var(--account-line);white-space:nowrap}
 .invite-records-table th,.invite-records-table td{padding:11px 12px}
 .invite-records-table th button{display:flex;align-items:center;gap:8px;padding:0;border:0;background:transparent;color:inherit;font-size:inherit;font-weight:inherit}
@@ -121,7 +121,7 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .invite-records-table td{border-bottom:1px solid var(--account-line);white-space:nowrap;font-variant-numeric:tabular-nums}
 .invite-records-table tbody tr:last-child td{border-bottom:0}
 .invite-records-table tbody tr:hover{background:var(--account-soft)}
-.invite-table-code{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.1px;user-select:all}
+.invite-table-code{font:10px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.1px;}
 .invite-records-table .invite-recipient{max-width:170px;overflow:hidden;text-overflow:ellipsis}
 .invite-records-table time{font-size:10px;color:var(--account-muted)}
 .invite-records-table .account-status{font-size:10px;padding:2px 7px;white-space:nowrap}
@@ -142,3 +142,7 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
  .invite-table-pagination>div{width:100%;justify-content:space-between;gap:5px}
  .invite-table-pagination .account-button{padding:6px 8px}
 }
+
+.invite-code-copy{display:inline-flex;align-items:center;min-height:28px;padding:3px 0;background:transparent;color:var(--account-ink);border:0;border-bottom:1px dashed var(--account-line);border-radius:0;white-space:nowrap}
+.invite-code-copy:hover{color:var(--account-gold);border-bottom-color:var(--account-gold)}
+.invite-code-copy .invite-table-code{font-size:11px;letter-spacing:.3px}
