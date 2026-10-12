@@ -5,8 +5,8 @@
   const publicProfile = profileQuery.has('name'), profileName = (profileQuery.get('name') || '').trim();
   const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + '?name=' + encodeURIComponent(profileName) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', developer:'网站开发者', friendship:'友情' };
-  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
+  const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
+  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const roosterAchievements = [
     { id:'true_five_virtues_rooster', title:'真·五德鸡', descriptionLines:['触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。'] },
     { id:'faux_five_virtues_rooster', title:'伪·五德鸡', descriptionLines:['触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。'] },
@@ -22,6 +22,7 @@
   };
   const identityIcons = {
     founder:'<path d="m3 7 4 4 5-7 5 7 4-4-2 13H5L3 7Zm3 9h12"/><path d="M10 2h4"/>',
+    tavern_founder:'<path d="M4 8h13v9a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8Zm13 2h2a3 3 0 0 1 0 6h-2M7 2v3m4-3v3m4-3v3"/>',
     developer:'<path d="m8 6-5 6 5 6m8-12 5 6-5 6m-3-15-2 18"/>',
     management:'<path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6l-9-4Z"/><path d="m8 12 3 3 5-6"/>',
     sponsor:'<path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/>',
@@ -29,14 +30,14 @@
     beta:'<path d="M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"/>',
   };
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
+  const prestige = { founder:'founder', tavern_founder:'founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
   const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => [...roosterAchievements, ...publicGameplayAchievements].some(item => item.id === id);
   const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' ? tierLabels.beta : '') || item.title || item.label || tierLabels[item.id] || item.id;
   const achievementDescription = item => Array.isArray(item.descriptionLines) ? item.descriptionLines.join('\n') : (item.description || '');
-  const identityOrder = ['founder','developer','management','sponsor','co_creator','beta'];
+  const identityOrder = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
   const identityRank = id => { const index = identityOrder.indexOf(id); return index < 0 ? identityOrder.length : index; };
-  const medalRank = id => tutorialIcons[id] ? (id === 'player_tutorial' ? 6 : 7) : isGameplayAchievement(id) ? 8 : identityRank(id);
+  const medalRank = id => tutorialIcons[id] ? identityOrder.length + (id === 'player_tutorial' ? 1 : 2) : isGameplayAchievement(id) ? identityOrder.length + 3 : identityRank(id);
   const identityOpportunities = [
     {id:'management',title:tierLabels.management,hint:'只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可'},
     {id:'sponsor',title:tierLabels.sponsor,hint:'联系动物园管理员表明想要举办什么自定义赛事沟通即可'},
@@ -287,7 +288,7 @@
     }
     $('account-invite-create').hidden = !allowed || remaining === 0;
     const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
-    const availableTiers = developer ? ['ordinary','beta','sponsor','management','founder','developer'] : ['ordinary'];
+    const availableTiers = developer ? ['ordinary','beta','sponsor','management','tavern_founder','founder','developer'] : ['ordinary'];
     if (friendshipIssuer) availableTiers.splice(1, 0, 'friendship');
     tierSelect.innerHTML = availableTiers.map(tier => `<option value="${tier}">${tierLabels[tier]} · ${tierQuotaLabels[tier]}</option>`).join('');
     tierSelect.value = availableTiers.includes(selectedTier) ? selectedTier : 'ordinary';
