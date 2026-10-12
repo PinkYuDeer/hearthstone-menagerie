@@ -48,11 +48,34 @@ test('adds indexed notification schema to existing account databases without cha
   f.db.close();
 });
 
+test('new and historical notification titles and bodies address the recipient as 您 without changing read state or URLs', () => {
+  const f = fixture();
+  const created = notify(f, { title:'你有新通知', body:'你好，您的议题有新回复。', eventKey:'wording:1' });
+  assert.equal(created.title, '您有新通知');
+  assert.equal(created.body, '您好，您的议题有新回复。');
+  const url = '/discussions?topic=' + encodeURIComponent('你');
+  const readAt = new Date(INITIAL_TIME).toISOString();
+  f.db.prepare('UPDATE account_notifications SET title = ?, body = ?, url = ?, read_at = ? WHERE id = ?')
+    .run('你的旧通知', '你已获得成就。\n请查看你的主页。', url, readAt, created.id);
+  const listed = f.store.list('alice').items[0];
+  assert.equal(listed.title, '您的旧通知');
+  assert.equal(listed.body, '您已获得成就。\n请查看您的主页。');
+  assert.equal(listed.id, created.id); assert.equal(listed.url, url); assert.equal(listed.readAt, readAt);
+  assert.equal(f.store.summary('alice').unreadCount, 0);
+  assert.equal(notify(f, { eventKey:'wording:1' }), null, 'existing event keys still deduplicate');
+  f.store.publish({id:'manager'}, {title:'给你的通知',body:'你有新的赛事安排。',recipientName:'甲选手#1001'});
+  const published = f.store.list('alice').items[0];
+  assert.equal(published.title, '给您的通知'); assert.equal(published.body, '您有新的赛事安排。');
+  const stored = f.db.prepare('SELECT title,body FROM account_notifications WHERE id = ?').get(published.id);
+  assert.equal(stored.title, published.title); assert.equal(stored.body, published.body);
+  f.db.close();
+});
+
 test('notifications retain stable account ownership after an account rename and disappear on account deletion', () => {
   const f = fixture();
   const created = notify(f, { eventKey: 'reply:1' });
   assert.ok(Number.isSafeInteger(created.id));
-  assert.deepEqual(created, { id: created.id, kind: 'reply', title: '议事厅有新回复', body: '乙选手回复了你的留言。',
+  assert.deepEqual(created, { id: created.id, kind: 'reply', title: '议事厅有新回复', body: '乙选手回复了您的留言。',
     url: '/discussions?topic=abc#comment-def', createdAt: new Date(INITIAL_TIME).toISOString(), readAt: null });
   f.db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run('新名称#1001', 'alice');
   assert.equal(f.store.list('alice').items[0].id, created.id);
@@ -82,7 +105,7 @@ test('event keys deduplicate each recipient independently and keyless notificati
   assert.ok(notify(f));
   assert.ok(notify(f));
   assert.equal(f.store.summary('alice').unreadCount, 3);
-  assert.equal(f.store.list('alice').items.find(item => item.id === first.id).body, '乙选手回复了你的留言。');
+  assert.equal(f.store.list('alice').items.find(item => item.id === first.id).body, '乙选手回复了您的留言。');
   f.db.close();
 });
 

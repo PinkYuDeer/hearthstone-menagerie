@@ -194,7 +194,7 @@ test('adoption system notices include participants and achievement links, and co
   assert.ok(ownerNotes.some(item => item.title.includes('共同创作者') && item.url === '/profile#achievements'));
   for (const user of [writer, replier]) {
     const notices = (await h.request('/api/account/notifications', { user })).data.items;
-    assert.equal(notices.filter(item => item.title === '你参与留言的议题已被采纳').length, 1);
+    assert.equal(notices.filter(item => item.title === '您参与留言的议题已被采纳').length, 1);
   }
   assert.equal((await h.request(`${path}/comments/${comment.id}/vote`, { user: replier, body: { direction: 'down' } })).status, 200);
   assert.equal((await h.request(withdrawPath, { user: owner, body: { revision: accepted.revision } })).status, 200);

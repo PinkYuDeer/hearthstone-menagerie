@@ -26,7 +26,7 @@ test('notification for a participated topic being adopted never counts as the co
     assert.equal(discussions.get(topic.id,actor(writer)).comments[0].acceptedAt,null);
   }
   const messages=notifications.list(writer.id).items;
-  assert.ok(messages.some(item=>item.title==='你参与留言的议题已被采纳'));
+  assert.ok(messages.some(item=>item.title==='您参与留言的议题已被采纳'));
   assert.ok(!messages.some(item=>item.title==='留言已被采纳'));
   assert.equal(db.prepare("SELECT COUNT(*) n FROM account_invite_rewards WHERE kind='comment_author' AND account_id=?").get(writer.id).n,0);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM discussion_adoption_reward_snapshots WHERE kind='comment' AND source_id=?").get(comment.id).n,0);

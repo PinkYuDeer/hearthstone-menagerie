@@ -66,7 +66,8 @@
 .notification-item.is-unread::before { position: absolute; content: ""; top: 29px; left: 10px; width: 4px; height: 4px; border-radius: 50%; background: var(--notification-gold); }
 .notification-item-content { flex: 1; min-width: 0; }
 .notification-panel .notification-link, .notification-text { display: block; padding: 17px 21px 17px; color: var(--notification-ink); text-decoration: none; white-space: normal; overflow-wrap: anywhere; }
-.notification-panel .notification-link:hover { color: var(--notification-ink); background: var(--notification-soft); }
+.notification-panel .notification-item:is(:hover, :focus-within) { background: var(--notification-soft); }
+.notification-panel .notification-link:hover { color: var(--notification-ink); }
 .notification-kind { display: block; margin-bottom: 4px; font-size: 10px; color: var(--notification-gold); }
 .notification-item strong { display: block; font-size: 13px; line-height: 1.55; font-weight: 600; }
 .notification-item p { margin: 5px 0 8px; color: var(--notification-muted); font-size: 12px; line-height: 1.7; white-space: pre-wrap; }
