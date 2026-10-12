@@ -13,6 +13,7 @@ import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, pro
 import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
+import { readManagementPasswordHash } from './lib/management-login.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
@@ -339,6 +340,7 @@ export async function createServer(options = {}) {
   }
   const authEnabled = options.authEnabled !== false;
   const accounts = new AccountStore(discussionDb, {
+    managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
       recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
       body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
