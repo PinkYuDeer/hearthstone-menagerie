@@ -29,6 +29,7 @@ function fixture(){
     playerOptions:()=>'<option value="a">凤麟先生</option>',
     escapeHTML:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
   };
+  scope.profileNameMarkup=scope.escapeHTML;
   runInContext(definitions,createContext(scope));
   const a={killerId:'a',gameRound:8,damage:12},b={killerId:'b',gameRound:10,damage:15};
   const report=(id,entries,extra={})=>{const report={id,skillRequestId:'native',playerId:'owner',status:'approved',entries,noTrigger:false,...extra};room.current.damageReports.push(report);return report;};

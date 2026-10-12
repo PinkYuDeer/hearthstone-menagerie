@@ -25,28 +25,105 @@ const account = { name:'测试选手#1234', inviteTier:'ordinary', remaining:0, 
 const animal = { roleId:1, name:'狮子', uses:2, wins:1, totalScore:14, averageScore:7, matches:[{ title:'狮子的比赛', status:'finished', rounds:2, totalScore:14, animals:[{name:'狮子'}], details:[] }] };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function harness({ hash = '', currentAccount = account, currentInvites = [], handler, confirmResult = true } = {}) {
+function harness({ hash = '', search = '', currentAccount = account, currentInvites = [], handler, confirmResult = true } = {}) {
   const elements = new Map(), events = new Map(), requests = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-animal-sort').value = 'uses';
-  const location = { hash, pathname:'/profile', search:'', origin:'https://web.pinkyudeer.asia', replace() {} };
+  const redirects = [], storageReads = [];
+  const location = { hash, pathname:'/profile', search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
   const context = vm.createContext({
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
-    location, sessionStorage:{getItem(){return null;}}, Intl, Date, matchMedia:()=>({matches:true}),
+    location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
     navigator:{clipboard:{async writeText(value) { copied.push(value); }}},
     confirm(message) { confirmations.push(message); return confirmResult; },
     async fetch(path, options) {
       requests.push(path);
       const response = handler && await handler(path, options);
       if (response) return response;
-      const data = path === '/api/account' ? {account:currentAccount,invites:currentInvites} : path === '/api/account/stats' ? {summary:{rounds:2},matches:[]} : {animals:[animal]};
+      const url = new URL(path,location.origin);
+      const data = ['/api/account','/api/profile'].includes(url.pathname) ? {account:currentAccount,invites:currentInvites} : ['/api/account/stats','/api/profile/stats'].includes(url.pathname) ? {summary:{rounds:2},matches:[]} : {animals:[animal]};
       return {ok:true,status:200,json:async()=>data};
     },
   });
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,tabs,confirmations,copied,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { await get(id).listeners.get('click')({target:target || {closest:()=>null}}); await settle(); }};
+  return {get,requests,tabs,confirmations,copied,redirects,storageReads,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { await get(id).listeners.get('click')({currentTarget:get(id),target:target || {closest:()=>null}}); await settle(); }};
 }
+
+test('visiting another player requests only their public profile and summary, hiding private history', async () => {
+  const name = '同行选手#5678', query = '?name=' + encodeURIComponent(name);
+  const h = harness({search:query,currentAccount:{name,createdAt:account.createdAt,achievements:[]}});
+  await settle();
+  assert.deepEqual(h.requests, ['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.equal(h.get('account-name').textContent,name);
+  for (const tab of ['account','invites']) assert.equal(h.tabs.find(link=>link.dataset.accountTab===tab).hidden,true);
+  assert.equal(h.get('account-panel-account').hidden,true);
+  assert.equal(h.get('account-panel-invites').hidden,true);
+  assert.equal(h.get('account-animal-entry').hidden,true);
+  assert.equal(h.get('account-match-heading').hidden,true);
+  assert.equal(h.get('account-matches').hidden,true);
+  assert.equal(h.get('account-stats-title').textContent,'比赛总结');
+  assert.match(h.get('account-stats-summary').innerHTML,/>2<\/strong><span>完成局数/);
+  assert.deepEqual(h.storageReads,[]);
+  await h.open('animals');
+  assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.equal(h.get('account-panel-animals').hidden,true);
+  await h.click('account-animals-refresh');
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.equal(h.get('remembered-identity-label').textContent,'');
+});
+
+test('public profile ignores private tabs and offers no tutorial actions or account mutations', async () => {
+  const query = '?name=' + encodeURIComponent('同行选手#5678');
+  const h = harness({search:query,hash:'#invites',currentAccount:{name:'同行选手#5678',createdAt:account.createdAt,inviteTier:'developer',achievements:[{id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'}]}});
+  await settle();
+  assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  await h.open('account'); assert.equal(h.get('account-panel-account').hidden,true);
+  await h.open('achievements');
+  const markup = h.get('account-tutorial-achievements').innerHTML;
+  assert.match(markup,/已通过/); assert.match(markup,/尚未获得/);
+  assert.doesNotMatch(markup,/href=|开始教程|回顾教程|你的/);
+  assert.doesNotMatch(h.get('account-identity-achievements').innerHTML,/参与议事厅|你的印记/);
+  await h.click('account-logout');
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.redirects,[]);
+});
+
+test('missing public profiles show a clear error without falling back to the signed-in account', async () => {
+  const name = '不存在#9999', query = '?name=' + encodeURIComponent(name);
+  const h = harness({search:query,handler:path=>path==='/api/profile' + query ? {ok:false,status:404,json:async()=>({error:'未找到这位玩家的个人主页。'})} : null});
+  await settle();
+  assert.deepEqual(h.requests,['/api/profile' + query]);
+  assert.equal(h.get('account-name').textContent,name);
+  assert.match(h.get('account-message').textContent,/未找到/);
+  assert.match(h.get('account-matches').innerHTML,/未找到/);
+  assert.equal(h.get('account-stats-refresh').disabled,true);
+  await h.open('animals'); await h.click('account-stats-refresh'); await h.click('account-animals-refresh');
+  assert.deepEqual(h.requests,['/api/profile' + query]);
+});
+
+test('blank profile query stays public and unauthenticated visits retain the requested profile on login', async () => {
+  const blank = harness({search:'?name=',handler:path=>path==='/api/profile?name=' ? {ok:false,status:400,json:async()=>({error:'请填写战网 ID。'})} : null});
+  await settle(); assert.deepEqual(blank.requests,['/api/profile?name=']);
+  const query = '?name=' + encodeURIComponent('同行选手#5678');
+  const locked = harness({search:query,hash:'#achievements',handler:()=>({ok:false,status:401,json:async()=>({})})});
+  await settle();
+  assert.deepEqual(locked.redirects,['/auth?returnTo=' + encodeURIComponent('/profile' + query + '#achievements')]);
+  assert.deepEqual(locked.requests,['/api/profile' + query]);
+});
+
+test('public summaries tolerate summary-only responses without showing a history or animal list', async () => {
+  const query = '?name=' + encodeURIComponent('同行选手#5678');
+  const h = harness({search:query,handler:path=>path==='/api/profile/stats' + query ? {ok:true,status:200,json:async()=>({summary:{tournaments:3,rounds:8,wins:2,totalScore:42,averageScore:5.25}})} : null});
+  await settle();
+  assert.match(h.get('account-stats-summary').innerHTML,/>42<\/strong><span>累计积分/);
+  assert.equal(h.get('account-matches').innerHTML,'');
+  await h.open('animals');
+  assert.equal(h.get('account-panel-stats').hidden,false);
+  assert.equal(h.get('account-panel-animals').hidden,true);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+});
 
 test('profile opens stats by default and only requests animal data after its entry is activated', async () => {
   const h = harness(); await settle();

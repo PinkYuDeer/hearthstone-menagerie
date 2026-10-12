@@ -28,6 +28,7 @@ function fixture(){
     render(){renders++;scope.markup=scope.legacySettlementMarkup();},
   };
   scope.isJudge=()=>scope.session.role==='judge';
+  scope.profileNameMarkup=scope.escapeHTML;
   runInContext(settlement,createContext(scope));
   return {scope,get renders(){return renders;},get focuses(){return focuses;}};
 }

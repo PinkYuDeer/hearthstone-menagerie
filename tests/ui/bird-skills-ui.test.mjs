@@ -79,6 +79,7 @@ function fixture({judge=false,role=22,actor='player',subject='self'}={}){
     pendingSkills:()=>[...room.current.skills,...room.current.damageReports].filter(item=>item.status==='pending'),
     collaborationMissing:()=>[],evidenceMissing:()=>[],awaitingTargets:()=>[],missingEliminationPlayers:()=>[],
   };
+  scope.profileNameMarkup=scope.escapeHTML;
   runInContext(definitions+submitListener+clickListener,createContext(scope));
   return {scope,room,skill,calls,messages,cleared,forms,submit:form=>listeners.submit({target:form,preventDefault(){}}),
     click:(action,reportId)=>listeners.click({target:{closest:()=>({disabled:false,hasAttribute:()=>false,dataset:{action,report:reportId}})}})};

@@ -17,8 +17,8 @@
 <body class="account-body">
   <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 大乱斗赛事</small></span></a><nav aria-label="赛事导航"><a href="/">角色图鉴</a><a href="/arena">对战大厅</a><a href="/arena?view=history">历史对局</a><a href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
   <main class="account-main" id="account-main" aria-busy="true">
-    <section class="account-hero" aria-labelledby="account-name"><div><p class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取你的账户…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
-    <nav class="account-tabs" aria-label="个人主页栏目"><a href="#stats" data-account-tab="stats" aria-current="page">赛事统计</a><a href="#achievements" data-account-tab="achievements">成就</a><a href="#account" data-account-tab="account">账户</a><a href="#invites" data-account-tab="invites">邀请码分发</a></nav>
+    <section class="account-hero" aria-labelledby="account-name"><div><p id="account-eyebrow" class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取个人资料…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
+    <nav class="account-tabs" aria-label="个人主页栏目"><a href="#stats" data-account-tab="stats" aria-current="page">赛事统计</a><a href="#achievements" data-account-tab="achievements">成就</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>邀请码分发</a></nav>
     <p id="account-message" class="account-message" role="status" aria-live="polite" hidden></p>
     <section id="account-panel-account" class="account-panel" aria-labelledby="account-section-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">03 / ACCOUNT</p><h2 id="account-section-title">账户与安全</h2></div><span id="account-tier" class="account-tier"></span></div>
@@ -39,20 +39,20 @@
       </div><div id="account-invite-list" class="account-invite-list"></div>
     </section>
     <section id="account-panel-stats" class="account-panel" aria-labelledby="account-stats-title">
-      <div class="account-section-heading"><div><p class="account-eyebrow">01 / YOUR GAMES</p><h2 id="account-stats-title">每一局，都有迹可循</h2></div><button class="account-button account-subtle" id="account-stats-refresh" type="button">刷新统计</button></div>
+      <div class="account-section-heading"><div><p id="account-stats-eyebrow" class="account-eyebrow">01 / YOUR GAMES</p><h2 id="account-stats-title">每一局，都有迹可循</h2></div><button class="account-button account-subtle" id="account-stats-refresh" type="button">刷新统计</button></div>
       <div id="account-stats-summary" class="account-stats-summary"></div>
-      <a class="account-animal-entry" href="#animals"><span class="account-animal-entry-art" aria-hidden="true">🦁<span>🦚</span></span><span class="account-animal-entry-copy"><strong>使用过的动物</strong><span>回看每种动物的出场、积分与战绩</span></span><span class="account-entry-action">查看动物<span aria-hidden="true"> ↗</span></span></a>
-      <div class="account-section-subheading"><h3>历次比赛</h3><span class="account-muted">展开查看每局与小分明细</span></div><div id="account-matches" class="account-matches"><p class="account-empty" role="status">正在读取赛事记录…</p></div>
+      <a id="account-animal-entry" class="account-animal-entry" href="#animals"><span class="account-animal-entry-art" aria-hidden="true">🦁<span>🦚</span></span><span class="account-animal-entry-copy"><strong>使用过的动物</strong><span>回看每种动物的出场、积分与战绩</span></span><span class="account-entry-action">查看动物<span aria-hidden="true"> ↗</span></span></a>
+      <div id="account-match-heading" class="account-section-subheading"><h3>历次比赛</h3><span class="account-muted">展开查看每局与小分明细</span></div><div id="account-matches" class="account-matches"><p class="account-empty" role="status">正在读取赛事记录…</p></div>
     </section>
     <section id="account-panel-animals" class="account-panel" aria-labelledby="account-animals-title" hidden>
       <a class="account-back-link" href="#stats"><span aria-hidden="true">←</span> 返回赛事统计</a>
-      <div class="account-section-heading"><div><p class="account-eyebrow">YOUR ANIMAL ARCHIVE</p><h2 id="account-animals-title">使用过的动物</h2><p class="account-muted">不同身份，留下不同战绩。</p></div><button class="account-button account-subtle" id="account-animals-refresh" type="button">刷新记录</button></div>
+      <div class="account-section-heading"><div><p id="account-animals-eyebrow" class="account-eyebrow">YOUR ANIMAL ARCHIVE</p><h2 id="account-animals-title">使用过的动物</h2><p class="account-muted">不同身份，留下不同战绩。</p></div><button class="account-button account-subtle" id="account-animals-refresh" type="button">刷新记录</button></div>
       <div class="account-animal-toolbar" id="account-animal-toolbar" hidden><p class="account-muted" id="account-animals-count"></p><label class="account-animal-sort">排序<select id="account-animal-sort"><option value="uses">出场最多</option><option value="wins">夺冠最多</option><option value="averageScore">平均积分最高</option></select></label></div>
       <div id="account-animals" class="account-animals" aria-live="polite"><p class="account-empty" role="status">正在读取动物记录…</p></div>
       <section id="account-animal-history" class="account-animal-history" aria-labelledby="account-animal-history-title" hidden><div class="account-section-subheading"><div><h3 id="account-animal-history-title"></h3><p class="account-muted">展开查看每局与技能小分</p></div></div><div id="account-animal-matches" class="account-matches"></div></section>
     </section>
     <section id="account-panel-achievements" class="account-panel" aria-labelledby="account-achievements-title" hidden>
-      <div class="account-section-heading"><div><p class="account-eyebrow">02 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p class="account-muted">完成教程，解锁属于你的认证。</p></div></div>
+      <div class="account-section-heading"><div><p class="account-eyebrow">02 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p id="account-achievements-caption" class="account-muted">完成教程，解锁属于你的认证。</p></div></div>
       <div id="account-tutorial-achievements" class="account-tutorial-achievements"></div>
       <div class="account-section-subheading"><h3>赛场成就</h3><span class="account-muted">在真实比赛中达成</span></div>
       <div id="account-gameplay-achievements" class="account-gameplay-achievements"></div>

@@ -92,6 +92,57 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
 
 const remembered = (role = 'player') => ({ zoo_display_name: '云中选手#1234', zoo_display_role: role });
 
+test('room identities and both tournament history views link BattleTags to their own profiles', async () => {
+  const engine = new TournamentEngine({});
+  const referee = engine.createSession({ name: '归档裁判#4567', role: 'judge' });
+  const actor = engine.createSession({ name: '选手 Alpha#1234', role: 'player' });
+  let fixture = engine.createRoom(referee.token, { title: '公开档案链接验证', plannedRounds: 1 });
+  fixture = engine.action(fixture.id, actor.token, { type: 'join', seat: 1, revision: fixture.revision });
+  fixture.judges.push({ name: '辅助裁判#9876' });
+  const player = fixture.players[0];
+  fixture.rounds = [{ number: 1, picks: {}, skills: [], results: [{ playerId: player.id, rank: 1, baseScore: 9, skillScore: 0, finalScore: 9 }] }];
+  fixture.totals[player.id] = 9;
+  const h = harness({ cookies: remembered() }); await h.ready;
+  h.context.fixture = fixture; h.read('room=fixture');
+  const destination = `/profile?name=${encodeURIComponent(player.name)}`;
+  for (const expression of ['seatsMarkup()', 'leaderboardMarkup()', 'historyMarkup()', 'finishedScoreDetailsMarkup()']) {
+    const markup = h.read(expression);
+    assert.ok(markup.includes(`href="${destination}"`), expression);
+    assert.match(markup, /target="_blank" rel="noopener"/, 'room links leave the live match open');
+  }
+  h.read('auditRoundNumber=1');
+  assert.ok(h.read('finishedScoreDetailsMarkup()').includes(`href="${destination}"`), 'individual round history also links its participant');
+  for (const expression of ['roomHeaderMarkup()', 'refereeSeatsMarkup()']) {
+    const markup = h.read(expression);
+    for (const name of [referee.name, '辅助裁判#9876']) assert.ok(markup.includes(`/profile?name=${encodeURIComponent(name)}`), `${expression}: ${name}`);
+  }
+  assert.equal(h.read("profileNameMarkup('旧昵称')"), '旧昵称', 'incomplete old identities do not link to another account');
+  h.read('room.demo={mode:"player"}');
+  assert.equal(h.read('profileNameMarkup(fixture.players[0].name)'), player.name, 'simulated players do not masquerade as real accounts');
+});
+
+test('profile links inside player cards preserve navigation without copying, eliminating or opening name editors', async () => {
+  const h = harness({ cookies: remembered() }); await h.ready;
+  h.read('copyPlayerBattleTag=()=>{window.copies=(window.copies||0)+1};recordElimination=()=>{window.eliminations=(window.eliminations||0)+1};openEliminationDialog=()=>{window.corrections=(window.corrections||0)+1};');
+  const card = { dataset: { copyPlayerId: 'p1', eliminationPlayer: 'p1' } };
+  const link = { dataset: {}, matches: () => false, closest(selector) {
+    if (selector === '[data-copy-player-id]' || selector === '[data-elimination-player]') return card;
+    return selector.split(',').includes('a') ? this : null;
+  } };
+  for (const phase of ['lobby', 'pregame', 'playing']) {
+    h.context.phase = phase; h.read('room={phase,current:{rankings:[]}}');
+    const event = { target: link, button: 0, pointerId: 1, clientX: 5, clientY: 5, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    for (const handler of h.listeners.get('pointerdown')) await handler(event);
+    for (const handler of h.listeners.get('click')) await handler(event);
+    assert.equal(event.defaultPrevented, false, 'the native link navigation is preserved');
+  }
+  assert.equal(h.context.copies, undefined);
+  assert.equal(h.context.eliminations, undefined);
+  assert.equal(h.context.corrections, undefined);
+  assert.equal(h.read('nameEditor'), null);
+  assert.equal(h.requests.filter(request => request.path.endsWith('/actions')).length, 0);
+});
+
 test('authenticated role selection displays the account as text, locks unqualified referees and keeps the room destination', async () => {
   const account={name:'当前账户#1234',canJudge:false,achievements:[]};
   const h=harness({cookies:{zoo_display_name:account.name,zoo_display_role:'judge'},search:'?r=ABC123',account});

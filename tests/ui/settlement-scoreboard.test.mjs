@@ -36,6 +36,7 @@ function client(room){
     playerName:id=>room.players.find(player=>player.id===id)?.name||room.god?.name||id,
     signed:value=>value>0?'+'+value:String(value||0),
     escapeHTML:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
+    profileNameMarkup:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
     myPlayer:()=>room.players.find(player=>player.id==='a'),isJudge:()=>false,
     isSeated:player=>!!player.seat,animalHistoryMarkup:()=>'',godPanelAvailable:()=>!!room.god,
     roundAnimalInfo:()=>null,finishedScoreDetailsMarkup:()=>''});

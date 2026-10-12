@@ -759,6 +759,9 @@ small { font-size: 12px; }
 
 /* Names stay readable until editing is requested. */
 .player-name-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.profile-name-link { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: .22em; transition: text-decoration-color 160ms ease; }
+.profile-name-link:is(:hover,:focus-visible) { text-decoration-color: currentColor; }
+.profile-name-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 3px; }
 .player-name-row .player-name, .seat-card .player-name-row h3 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font-size: 16px; font-weight: 650; line-height: 1.6; overflow-wrap: anywhere; }
 .lineup-card .player-name-row .player-name { font-size: 14px; }
 .name-edit-button { display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 5px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #798aa3; opacity: 0; transform: translateY(2px); pointer-events: none; transition: opacity 180ms var(--ease), transform 180ms var(--ease), background 180ms var(--ease), color 180ms var(--ease), border-color 180ms var(--ease); }

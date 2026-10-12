@@ -22,6 +22,7 @@ function fixture(){
     signed:n=>n>0?'+'+n:String(n),
     escapeHTML:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   };
+  scope.profileNameMarkup=scope.escapeHTML;
   runInContext(choices+records,createContext(scope));
   const request=(playerId,roleId,payload={},extra={})=>{
     const item={id:'r'+room.current.skills.length,playerId,roleId,payload,kind:'use',status:'approved',visibility:'full',...extra};room.current.skills.push(item);return item;

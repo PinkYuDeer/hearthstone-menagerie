@@ -1,6 +1,9 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  const profileQuery = new URLSearchParams(location.search);
+  const publicProfile = profileQuery.has('name'), profileName = (profileQuery.get('name') || '').trim();
+  const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + '?name=' + encodeURIComponent(profileName) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const tierLabels = { ordinary:'普通玩家', beta:'最初内测玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
@@ -38,7 +41,10 @@
     if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : data.message || '操作未完成，请稍后重试。');
     return data;
   }
-  function post(path, body = {}) { return api(path, { method:'POST', body:JSON.stringify(body) }); }
+  function post(path, body = {}) {
+    if (publicProfile) return Promise.reject(new Error('请在自己的个人主页管理账户。'));
+    return api(path, { method:'POST', body:JSON.stringify(body) });
+  }
   function coCreatorSummary(item) {
     const stats = account.collaborationStats || {};
     return `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
@@ -51,8 +57,9 @@
     return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
   }
   function setTab() {
-    const raw = location.hash.slice(1), tab = ['account','invites','stats','animals','achievements'].includes(raw) ? raw : 'stats';
-    document.querySelectorAll('[data-account-tab]').forEach(link => { if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
+    const raw = location.hash.slice(1), allowed = publicProfile ? ['stats','achievements'] : ['account','invites','stats','animals','achievements'];
+    const tab = allowed.includes(raw) ? raw : 'stats';
+    document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = publicProfile && ['account','invites'].includes(link.dataset.accountTab); if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
     ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
     if (tab === 'stats' && account && !statsLoaded) loadStats();
     if (tab === 'animals' && account && !animalsLoaded) loadAnimals();
@@ -65,6 +72,7 @@
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
     $('account-achievements').innerHTML = (Array.isArray(account.achievements) ? account.achievements : []).map(item => { const inspection = achievementInspection(item,'account-co-creator-tooltip'); return `<span class="account-achievement${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}>${achievementIcon(item.id)}${escape(item.title || item.label || tierLabels[item.id] || item.id)}${inspection.tooltip}</span>`; }).join('');
     renderAchievements();
+    if (publicProfile) return;
     $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
     $('account-current-field').hidden = setup; current.disabled = setup; current.required = !setup;
@@ -110,6 +118,7 @@
     ];
     $('account-tutorial-achievements').innerHTML = tutorials.map(item => {
       const earned = achievements.find(achievement => achievement.id === item.id);
+      if (publicProfile) return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '尚未获得'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? '已获得' + item.title + '。' : '尚未获得此项认证。'}</p></div><div class="account-tutorial-footer"><span class="account-muted">${earned ? escape(date(earned.earnedAt)) : '—'}</span></div></article>`;
       const progress = item.mode === 'judge' && !earned && account.judgeCertification
         ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
@@ -120,7 +129,7 @@
       return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓'}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${item.description}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
-    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : '<p class="account-empty">还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。</p>';
+    $('account-identity-achievements').innerHTML = identities.length ? identities.map(item => { const inspection = achievementInspection(item,'account-co-creator-detail-tooltip'); return `<article class="account-identity-achievement${inspection.attributes ? ' account-achievement-inspect' : ''}"${inspection.attributes}><span aria-hidden="true">✦</span><div><h3>${escape(item.title || tierLabels[item.id] || '共同创作者')}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`; }).join('') : `<p class="account-empty">${publicProfile ? '还没有身份与贡献成就。' : '还没有身份与贡献成就。参与议事厅或兑换专属邀请，在这里留下你的印记。'}</p>`;
   }
   function visibleInvites() {
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
@@ -169,8 +178,9 @@
     $('account-invite-list').innerHTML = `<div class="invite-table-scroll" tabindex="0" role="region" aria-label="邀请码分发记录，可横向滚动"><table class="invite-records-table"><caption class="invite-sr-only">${global ? '全站' : '我的'}邀请码分发记录</caption><thead><tr>${headers}<th scope="col">操作</th></tr></thead><tbody>${body || `<tr><td colspan="${global ? 9 : 8}" class="invite-no-results">没有符合条件的记录，试试更改搜索或筛选。</td></tr>`}</tbody></table></div><div class="invite-table-pagination"><span role="status" aria-live="polite">${rows.length ? `${offset + 1}–${Math.min(offset + inviteView.size, rows.length)} / ${rows.length} 条` : '0 条记录'}</span><div><button class="account-button" type="button" data-invite-page="1" ${inviteView.page === 1 ? 'disabled' : ''}>首页</button><button class="account-button" type="button" data-invite-page="${inviteView.page - 1}" ${inviteView.page === 1 ? 'disabled' : ''}>上一页</button><span>第 ${inviteView.page} / ${pages} 页</span><button class="account-button" type="button" data-invite-page="${inviteView.page + 1}" ${inviteView.page === pages ? 'disabled' : ''}>下一页</button><button class="account-button" type="button" data-invite-page="${pages}" ${inviteView.page === pages ? 'disabled' : ''}>末页</button></div></div>`;
   }
   async function refreshAccount() {
-    const data = await api('/api/account'); account = data.account;
-    if (!account) throw new Error('未能读取账户，请重新登录。');
+    const data = await api(profileApi()); account = data.account;
+    if (!account) throw new Error(publicProfile ? '未找到这位玩家的个人主页。' : '未能读取账户，请重新登录。');
+    if (publicProfile) { document.title = account.name + ' · 动物园里有什么？'; updateAccount(); return; }
     invites = Array.isArray(data.invites) ? data.invites : [];
     if (account.inviteTier !== 'developer') { inviteView.scope = 'mine'; inviteView.issuer = 'all'; }
     else if (inviteView.scope === 'all') {
@@ -180,7 +190,7 @@
     updateAccount();
   }
   async function changeInviteScope(scope) {
-    if (inviteScopeLoading || account?.inviteTier !== 'developer') return;
+    if (publicProfile || inviteScopeLoading || account?.inviteTier !== 'developer') return;
     if (!['mine','all'].includes(scope) || scope === inviteView.scope) return;
     inviteScopeLoading = true; $('account-invite-scope').disabled = true; $('account-invite-list').setAttribute('aria-busy','true');
     try {
@@ -213,14 +223,16 @@
     return `<details class="account-match"><summary><div class="account-match-title"><strong>${escape(match.title || '动物园大乱斗')}</strong><small>${escape(statuses[match.status] || match.status || '赛事记录')} · ${role} · ${escape(score(match.rounds))} 局${!animalOnly && match.place ? ' · 总排名第 ' + escape(match.place) + ' 名' : ''}</small></div><div class="account-match-score"><strong>${escape(score(match.totalScore))}</strong><span>${animalOnly ? '该动物积分' : '累计积分'}</span></div></summary><div class="account-match-content"><div class="account-match-actions">${match.status !== 'disbanded' ? `<a class="account-button" href="${escape(url)}">查看对局</a>` : ''}${animals ? `<span class="account-muted">使用动物：${escape(animals)}</span>` : ''}</div><div class="account-rounds">${details.length ? details.map(detail => `<details class="account-round"><summary><strong>第 ${escape(detail.round)} 局</strong><span>${escape(detail.animal || detail.roleId || '—')}</span><span>${detail.rank ? '第 ' + escape(detail.rank) + ' 名' : '名次未登记'}</span><strong class="account-round-score">${escape(score(detail.finalScore))} 分</strong></summary><div class="account-round-content"><dl class="account-score-breakdown"><div><dt>名次积分</dt><dd>${escape(score(detail.baseScore))}</dd></div><div><dt>技能积分</dt><dd>${escape(signedScore(detail.skillScore))}</dd></div><div><dt>裁判修正</dt><dd>${escape(signedScore(detail.adjustment))}</dd></div></dl>${skillMarkup(detail)}</div></details>`).join('') : '<p class="account-empty">这场比赛暂时没有已结算的单局记录。</p>'}</div></div></details>`;
   }
   async function loadStats() {
-    if (statsLoading) return; statsLoading = true; $('account-stats-refresh').disabled = true;
+    if (!account || statsLoading) return; statsLoading = true; $('account-stats-refresh').disabled = true;
     $('account-panel-stats').setAttribute('aria-busy','true');
     try {
-      const data = await api('/api/account/stats'), summary = data.summary || {};
+      const data = await api(profileApi('stats')), summary = data.summary || {};
       const values = [['tournaments','参加比赛'],['rounds','完成局数'],['wins','单局夺冠'],['totalScore','累计积分'],['averageScore','平均单局积分']];
       $('account-stats-summary').innerHTML = values.map(([key,label]) => `<div class="account-stat"><strong>${escape(score(summary[key] ?? 0))}</strong><span>${label}</span></div>`).join('');
-      const matches = Array.isArray(data.matches) ? data.matches : [];
-      $('account-matches').innerHTML = matches.length ? matches.map(match => matchMarkup(match)).join('') : '<p class="account-empty">还没有赛事记录。到对战大厅，开始你的第一场比赛。</p>';
+      if (!publicProfile) {
+        const matches = Array.isArray(data.matches) ? data.matches : [];
+        $('account-matches').innerHTML = matches.length ? matches.map(match => matchMarkup(match)).join('') : '<p class="account-empty">还没有赛事记录。到对战大厅，开始你的第一场比赛。</p>';
+      }
       statsLoaded = true;
       animalsLoaded = false;
     } catch (error) { notify(error.message); $('account-matches').innerHTML = '<p class="account-empty">暂时无法读取赛事记录，请点击刷新统计重试。</p>'; }
@@ -231,7 +243,7 @@
     const ordered = [...animals].sort((a,b) => Number(b[key]) - Number(a[key]) || Number(b.uses) - Number(a.uses) || a.roleId - b.roleId);
     $('account-animal-toolbar').hidden = !animals.length;
     $('account-animals-count').textContent = `共 ${animals.length} 种动物 · ${score(animals.reduce((sum,item) => sum + item.uses, 0))} 次出场`;
-    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.roleId)}" aria-pressed="${animal.roleId === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.roleId] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.roleId === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.roleId === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
+    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.roleId)}" aria-pressed="${animal.roleId === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.roleId] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.roleId === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.roleId === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : publicProfile ? '<p class="account-empty">这位玩家还没有动物出场记录。</p>' : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
     const selected = animals.find(item => item.roleId === selectedAnimal);
     $('account-animal-history').hidden = !selected;
     if (selected) {
@@ -240,13 +252,13 @@
     }
   }
   async function loadAnimals() {
-    if (animalsLoading) return;
+    if (publicProfile || !account || animalsLoading) return;
     animalsLoading = true; $('account-animals-refresh').disabled = true;
     $('account-panel-animals').setAttribute('aria-busy','true');
     $('account-animal-toolbar').hidden = true; $('account-animal-history').hidden = true;
     $('account-animals').innerHTML = '<p class="account-empty" role="status">正在读取动物记录…</p>';
     try {
-      const data = await api('/api/account/animals');
+      const data = await api(profileApi('animals'));
       animals = Array.isArray(data.animals) ? data.animals : [];
       if (!animals.some(item => item.roleId === selectedAnimal)) selectedAnimal = null;
       animalsLoaded = true;
@@ -324,7 +336,24 @@
     $('account-animals').querySelector(`[data-animal="${selectedAnimal}"]`)?.focus({ preventScroll:true });
     $('account-animal-history').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
   });
-  try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
+  if (publicProfile) {
+    $('account-name').textContent = profileName || '个人主页';
+    $('account-eyebrow').textContent = 'PLAYER PROFILE';
+    $('account-stats-eyebrow').textContent = '01 / GAMES';
+    $('account-stats-title').textContent = '比赛总结';
+    ['account-animal-entry','account-match-heading','account-matches'].forEach(id => { $(id).hidden = true; });
+    $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
+    $('account-achievements-title').textContent = '成就与认证';
+    $('account-achievements-caption').textContent = '记录教程认证、赛场成就与身份贡献。';
+  } else {
+    try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
+  }
   window.addEventListener('hashchange', setTab); setTab();
-  refreshAccount().then(() => { $('account-main').setAttribute('aria-busy','false'); setTab(); }).catch(error => { $('account-main').setAttribute('aria-busy','false'); notify(error.message); });
+  refreshAccount().then(() => { $('account-main').setAttribute('aria-busy','false'); setTab(); }).catch(error => {
+    $('account-main').setAttribute('aria-busy','false'); notify(error.message);
+    $('account-since').textContent = '暂时无法读取个人资料。';
+    $('account-matches').innerHTML = `<p class="account-empty">${escape(error.message)}</p>`;
+    $('account-animals').innerHTML = `<p class="account-empty">${escape(error.message)}</p>`;
+    $('account-stats-refresh').disabled = $('account-animals-refresh').disabled = true;
+  });
 })();

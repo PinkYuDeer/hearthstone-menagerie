@@ -34,7 +34,7 @@ function harness(currentInvites = [], {accountTier = 'developer', globalInvites 
   const context = vm.createContext({
     document:{getElementById:get,querySelectorAll:()=>tabs,querySelector:selector=>tabs.find(item=>selector.includes('"' + item.dataset.accountTab + '"'))},
     location:{hash:'#invites',pathname:'/profile',search:'',origin:'https://web.pinkyudeer.asia',replace(){}},
-    sessionStorage:{getItem(){return null;}},Intl,Date,matchMedia:()=>({matches:true}),
+    sessionStorage:{getItem(){return null;}},URLSearchParams,Intl,Date,matchMedia:()=>({matches:true}),
     navigator:{clipboard:{async writeText(value){copied.push(value);}}},confirm:()=>true,
     async fetch(path, options = {}) {
       requests.push({path,options});
