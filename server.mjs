@@ -897,6 +897,15 @@ export async function createServer(options = {}) {
         let name;
         try { name = decodeURIComponent(url.search.slice(1)); }
         catch { throw new TournamentError('战网 ID 编码无效'); }
+        // A literal # is only available to the browser, after the account gate.
+        if (!name.includes('#')) {
+          cleanBattleTag(`${name}#0`);
+          const html = await readFile(resolve(staticDirectory, 'profile-link.html'));
+          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length,
+            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'" });
+          response.end(request.method === 'HEAD' ? undefined : html); return;
+        }
         const target = `/profile?name=${encodeURIComponent(cleanBattleTag(name))}`;
         response.writeHead(303, { Location: target, 'Cache-Control': 'private, no-store' });
         response.end(); return;

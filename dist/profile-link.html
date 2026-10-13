@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>正在打开个人主页 · 动物园里有什么？</title>
+</head>
+<body>
+  <p id="profile-link-message" role="status">正在打开个人主页…</p>
+  <noscript>请启用 JavaScript，或将战网 ID 中的 # 替换为 %23。</noscript>
+  <script>
+  (() => {
+    'use strict';
+    try {
+      const name = (decodeURIComponent(location.search.slice(1)) + decodeURIComponent(location.hash)).trim();
+      if (!name || [...name].length > 24 || /[\p{Cc}\p{Cf}]/u.test(name) || !/^[^#\s](?:[^#]*[^#\s])?#[0-9]+$/u.test(name)) throw new Error('invalid BattleTag');
+      location.replace('/profile?name=' + encodeURIComponent(name));
+    } catch {
+      document.getElementById('profile-link-message').textContent = '个人主页链接无效，请使用 /n?名称#数字。';
+    }
+  })();
+  </script>
+</body>
+</html>

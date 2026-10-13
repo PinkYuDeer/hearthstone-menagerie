@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { runInNewContext } from 'node:vm';
 import { createServer } from '../../server.mjs';
 
 const NAME = '小鹿#5210';
@@ -68,7 +69,7 @@ test('unauthenticated short profile visits retain their destination through logi
 
 test('short profile links reject missing, invalid or malformed BattleTags and unsupported methods', async t => {
   const h = await fixture(t);
-  for (const path of ['/n', '/n?', '/n?missing-tag', '/n?A%23abc', '/n?%ZZ', '/n?A%231234%0D%0ALocation%3Aevil']) {
+  for (const path of ['/n', '/n?', '/n?A%23abc', '/n?%ZZ', '/n?A%231234%0D%0ALocation%3Aevil']) {
     const response = await h.request(path);
     assert.equal(response.status, 400, path);
     assert.equal(response.headers.get('location'), null);
@@ -82,4 +83,45 @@ test('short profile links also work when the account gate is explicitly disabled
   const response = await h.request('/n?' + encodeURIComponent(NAME));
   assert.equal(response.status, 303);
   assert.equal(response.headers.get('location'), '/profile?name=' + encodeURIComponent(NAME));
+});
+
+test('literal hash links serve an inline resolver only after authentication and keep their fragment through the login redirect', async t => {
+  const h = await fixture(t);
+  const path = '/n?' + encodeURIComponent('小鹿') + '#5210';
+  const blocked = await h.request(path, { authenticated: false });
+  assert.equal(blocked.status, 303);
+  const login = new URL(blocked.headers.get('location'), h.origin);
+  assert.equal(login.pathname, '/auth');
+  assert.equal(login.searchParams.get('returnTo'), path.split('#')[0]);
+  const response = await h.request(path);
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.doesNotMatch(html, /<(?:script|img|iframe)\b[^>]*\bsrc\s*=/i);
+  assert.doesNotMatch(html, /<link\b[^>]*href\s*=\s*["'](?!data:)/i);
+  const head = await h.request(path, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+});
+
+test('browser resolver combines query and fragment once, encodes special names and refuses invalid destinations', async () => {
+  const html = await readFile(new URL('../../dist/profile-link.html', import.meta.url), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const resolve = (search, hash) => {
+    let destination;
+    const message = { textContent: '' };
+    runInNewContext(script, { location: { search, hash, replace: value => { destination = value; } }, document: { getElementById: () => message } });
+    return { destination, message: message.textContent };
+  };
+  for (const name of [NAME, 'A+B&=玩家#1234', '百分%23#1234']) {
+    const [prefix, suffix] = name.split('#');
+    assert.equal(resolve('?' + encodeURIComponent(prefix), '#' + suffix).destination, '/profile?name=' + encodeURIComponent(name));
+  }
+  assert.equal(resolve('?A+B', '#1234').destination, '/profile?name=A%2BB%231234');
+  for (const [search, hash] of [['?A', ''], ['?A', '#abc'], ['?%ZZ', '#1234'], ['?A', '#1234%0D%0ALocation:evil'], ['?A', '#1234#5678'], ['?' + 'A'.repeat(24), '#1234']]) {
+    const result = resolve(search, hash);
+    assert.equal(result.destination, undefined);
+    assert.match(result.message, /个人主页链接无效/);
+  }
 });
