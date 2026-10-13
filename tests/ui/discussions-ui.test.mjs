@@ -916,9 +916,9 @@ test('topic card status lives in both footers and leaves title rows for the anim
   for (const row of titleRows) {
     assert.match(row, /<h3>火烈鸟<\/h3>/);
     assert.match(row, /data-vote="topic-one"/);
-    assert.doesNotMatch(row, /topic-status|待应用议题/);
+    assert.doesNotMatch(row, /topic-status|待采纳议题/);
   }
-  for (const footer of footers) assert.match(footer, /topic-status pending[^>]*>待应用议题<\/span>/);
+  for (const footer of footers) assert.match(footer, /topic-status pending[^>]*>待采纳议题<\/span>/);
 });
 
 test('adopt action shares the animal title line and is absent from the toolbar', () => {
@@ -1242,7 +1242,8 @@ test('opening the discussion hall defaults to all topics with the full count and
   assert.ok(nav.indexOf('data-status-filter="pending"') < nav.indexOf('data-status-filter="applied"'));
   assert.ok(nav.indexOf('data-status-filter="all"') < nav.indexOf('data-status-filter="accepted"'));
   assert.match(nav, /data-status-filter="all"[^>]*aria-pressed="true"[^>]*><span>全部议题<\/span><small>3<\/small>/);
-  assert.match(nav, /data-status-filter="pending"[^>]*><span>待应用议题<\/span>/);
+  assert.match(nav, /data-status-filter="accepted"[^>]*><span>待应用议题<\/span>/);
+  assert.match(nav, /data-status-filter="pending"[^>]*><span>待采纳议题<\/span>/);
   assert.match(nav, /data-status-filter="applied"[^>]*><span>已应用<\/span>/);
   assert.match(h.element('discussion-app').innerHTML, /按状态、得票数排序/);
   const applied = topicFixture({ status: 'applied' });
@@ -1261,7 +1262,7 @@ test('adopting a pending topic moves its detail and list into accepted topics', 
   assert.equal(h.api.state.selected.id, 'topic-one');
   assert.equal(h.api.state.topics[0].status, 'accepted');
   assert.ok(h.requests.some(request => request.path.startsWith('/api/discussions?') && new URL(request.path, 'http://localhost').searchParams.get('status') === 'accepted'));
-  assert.match(h.element('discussion-content').innerHTML, /已采纳议题|等待代码调整/);
+  assert.match(h.element('discussion-content').innerHTML, /topic-status detail-status accepted[^>]*>待应用议题<\/span>/);
   assert.doesNotMatch(h.element('discussion-content').innerHTML, /data-adopt-topic/);
 });
 
@@ -1692,6 +1693,7 @@ test('entry displays four pending recommendations above the twelve-topic paginat
   const markup = h.element('discussion-app').innerHTML;
   const recommended = markupBlocks(markup, 'topic-recommendations')[0];
   assert.equal(markupBlocks(recommended, 'topic-card').length, 4);
+  assert.match(recommended, /看看这些待采纳议题/);
   assert.ok(markup.indexOf(recommended) < markup.indexOf('<h2>全部议题</h2>'));
   assert.equal(markupBlocks(markup, 'topic-list').map(block => markupBlocks(block, 'topic-card').length).join(','), '4,12');
   assert.ok(h.api.state.recommendations.every(item => !h.api.state.topics.some(topic => topic.id === item.id)), 'the recommendation pool is independent of the current page');

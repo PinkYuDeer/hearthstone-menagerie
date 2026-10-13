@@ -84,7 +84,7 @@
   const roleOf = author => `<span class="identity-chip"><strong>${profileNameMarkup(author?.name)}</strong></span>`;
   const animal = id => roles.find(item => Number(item.id) === Number(id));
   const animalName = id => animal(id)?.name || `动物 ${id}`;
-  const topicStatusLabels = { accepted: '已采纳议题', pending: '待应用议题', applied: '已应用', expired: '已过期' };
+  const topicStatusLabels = { accepted: '待应用议题', pending: '待采纳议题', applied: '已应用', expired: '已过期' };
   const topicStatusNote = { all: '查看当前议题', pending: '等待社区讨论', accepted: '等待代码调整', applied: '已应用到规则', expired: '14 天内未达到 5 人支持，作者可编辑后重新发布' };
   const topicStatus = value => Object.hasOwn(topicStatusLabels, value) ? value : 'pending';
   const topicIsFrozen = topic => ['accepted', 'applied', 'expired'].includes(topicStatus(topic?.status));
@@ -351,12 +351,12 @@
   }
   function renderRecommendations() {
     if (state.topicStatus !== 'all' || state.kind || state.animalId || state.newTopicId || state.query || !state.recommendations?.length) return '';
-    return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待应用议题</p></div><button class="button subtle small" type="button" data-action="shuffle-recommendations"${state.shufflingRecommendations || recommendationCooldownSeconds() > 0 ? ' disabled' : ''}>${recommendationShuffleLabel()}</button></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
+    return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待采纳议题</p></div><button class="button subtle small" type="button" data-action="shuffle-recommendations"${state.shufflingRecommendations || recommendationCooldownSeconds() > 0 ? ' disabled' : ''}>${recommendationShuffleLabel()}</button></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
   }
   function renderShell() {
     if (!state.selectedId) state.editingComment = null;
     stopExpiryCountdown();
-    const emptyDescription = state.topicStatus === 'accepted' ? '已采纳议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : state.topicStatus === 'expired' ? '过期的议题会保留在这里，作者可修改内容后重新发布。' : '从动物、成就、游戏机制或网站功能的想法开始吧。';
+    const emptyDescription = state.topicStatus === 'accepted' ? '待应用议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : state.topicStatus === 'expired' ? '过期的议题会保留在这里，作者可修改内容后重新发布。' : '从动物、成就、游戏机制或网站功能的想法开始吧。';
     app.innerHTML = `<div class="discussion-shell">
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提议动物与成就、完善游戏机制，或提出网站功能请求。用自己的登录身份留言和投票。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
       <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
@@ -768,7 +768,7 @@
       if (!topic.votedByMe) {
         if (voteReasonDialog.open) return;
         state.pendingVote = { id, name: state.session.name };
-        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。${topic.canEdit === true ? '自己的投票不计入支持人数。' : ''}</p>${topicStatus(topic.status) === 'accepted' ? '<p class="field-help">议题已采纳，此次支持不计入邀请奖励。</p>' : ''}</div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><aside class="support-reason-notice" id="support-reason-notice"><strong>请写下你自己的思考</strong><p>说明你为什么支持、认为会带来什么变化。无意义灌水支持可能被管理人员删除。</p></aside><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required aria-describedby="support-reason-notice support-reason-format" placeholder="为什么支持这条议题？"></textarea><p class="field-help" id="support-reason-format">请勿连续输入标点符号，标点之间加空格或换行也不允许。</p><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
+        voteReasonDialog.innerHTML = `<form data-vote-reason-form><div class="dialog-heading"><div><h2 id="vote-reason-dialog-title">支持「${esc(topic.title)}」</h2><p>写下超过 10 个字的支持理由，提交后将以 Boost 展示在帖子下方。${topic.canEdit === true ? '自己的投票不计入支持人数。' : ''}</p>${topicStatus(topic.status) === 'accepted' ? '<p class="field-help">议题待应用，此次支持不计入邀请奖励。</p>' : ''}</div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><aside class="support-reason-notice" id="support-reason-notice"><strong>请写下你自己的思考</strong><p>说明你为什么支持、认为会带来什么变化。无意义灌水支持可能被管理人员删除。</p></aside><label class="field-label" for="vote-reason">支持理由</label><textarea id="vote-reason" name="reason" rows="5" maxlength="2000" required aria-describedby="support-reason-notice support-reason-format" placeholder="为什么支持这条议题？"></textarea><p class="field-help" id="support-reason-format">请勿连续输入标点符号，标点之间加空格或换行也不允许。</p><p class="form-error" data-form-error role="alert" hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button primary" type="submit">提交理由并支持</button></div></form>`;
         voteReasonDialog.showModal();
         voteReasonDialog.querySelector('textarea')?.focus();
         return;
@@ -834,7 +834,7 @@
       state.page = 1;
       syncUrl();
       await loadTopics();
-      flash(withdraw ? '已撤回采纳，议题回到待定' : '议题已采纳，已进入等待代码调整');
+      flash(withdraw ? '已撤回采纳，议题回到待采纳' : '议题已采纳，已进入待应用');
     } catch (error) { flash(error.message, true); }
   }
   async function toggleCommentVote(commentId, direction) {
