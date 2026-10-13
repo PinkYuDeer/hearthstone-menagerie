@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#141524">
+  <meta name="robots" content="noindex,nofollow">
+  <title>四维 · 特效试映 — 动物园里有什么？</title>
+  <script src="/js/theme.js"></script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1732'/%3E%3Cpath d='M7 8h18v4L13 20h12v4H7v-4l12-8H7z' fill='%23edcb70'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/tournament.css">
+  <link rel="stylesheet" href="/css/arena-world.css">
+  <link rel="stylesheet" href="/css/history-tables.css">
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/dimensional-identity.css">
+  <link rel="stylesheet" href="/css/identity-effects-preview.css">
+  <script src="/js/theme-assets.js" defer></script>
+  <script src="/js/dimensional-identity.js" defer></script>
+  <script src="/js/identity-effects-preview.js" defer></script>
+</head>
+<body class="arena-body identity-preview-body" data-arena-layer="hall">
+  <div class="arena-cloud-world" aria-hidden="true"><div class="arena-cloud-backdrop"></div><div class="arena-cloud-distance"></div><div class="arena-cloud-foreground"></div></div>
+  <header class="arena-header"><a href="/" class="arena-brand"><span class="brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 大乱斗赛事</small></span></a><span class="preview-header-note">四维 / 特效试映</span></header>
+  <main id="app" class="identity-preview">
+    <div class="preview-intro"><div><p class="eyebrow muted">A CONSTELLATION OF YOUR OWN</p><h1>名字，自成星轨。</h1><p>为四维#51547定制 · 由 tester#1111 试映</p></div><button id="theme-toggle" class="button outline small" type="button" aria-label="切换为暗色模式"><span aria-hidden="true">◐</span><span class="theme-toggle-label">暗色</span></button></div>
+    <section class="preview-controls panel" aria-label="调整特效">
+      <div class="preview-control"><label for="preview-intensity">微光强度 <output id="preview-intensity-value" for="preview-intensity">85%</output></label><input id="preview-intensity" type="range" min="30" max="140" step="5" value="85"></div>
+      <div class="preview-control"><label for="preview-period">流动周期 <output id="preview-period-value" for="preview-period">18 秒</output></label><input id="preview-period" type="range" min="8" max="30" step="1" value="18"></div>
+      <label class="preview-palette" for="preview-palette"><span>色泽</span><select id="preview-palette"><option value="silver">月银</option><option value="champagne">雾金</option><option value="violet">星紫</option></select></label>
+      <div class="preview-switches"><label><input id="preview-stars" type="checkbox" checked>星尘</label><label><input id="preview-geometry" type="checkbox" checked>维度星轨</label></div>
+      <div class="preview-control-actions"><button class="button outline small" type="button" id="preview-pause" aria-pressed="false">暂停动画</button><button class="button subtle small" type="button" id="preview-reset">重置</button><button class="button gold small" type="button" id="preview-copy">复制预览链接</button></div>
+      <p id="preview-message" class="preview-message" role="status" aria-live="polite" hidden></p>
+    </section>
+    <div class="preview-context-controls"><label><input id="preview-is-me" type="checkbox" checked>从本人视角看选手框</label><fieldset class="preview-kind"><legend class="preview-sr-only">积分榜身份</legend><label><input type="radio" name="preview-kind" value="player" checked><span>选手身份</span></label><label><input type="radio" name="preview-kind" value="god"><span>上帝身份</span></label></fieldset></div>
+    <div class="preview-live-layout room-screen">
+      <section class="panel seat-phase preview-seat-panel" aria-labelledby="preview-seats-title"><div class="panel-heading"><div><p class="eyebrow muted">01 / THE SEAT</p><h2 id="preview-seats-title">选手框</h2><p class="preview-section-note">静静入座，星轨常在。</p></div><span class="tag">8 / 8 已入座</span></div><div id="preview-seats" class="seat-grid"></div></section>
+      <div id="preview-live" aria-label="局内积分榜"></div>
+    </div>
+    <section class="preview-final-section room-screen" aria-labelledby="preview-final-title"><div class="preview-final-heading"><div><p class="eyebrow muted">02 / THE FINAL STANDINGS</p><h2 id="preview-final-title">完结积分榜</h2></div><span class="preview-section-note">名字的光泽，留到终场。</span></div><div id="preview-champion"></div><section class="panel preview-final-table"><div class="panel-heading"><h3>赛事积分</h3><div class="preview-audit-tabs" role="group" aria-label="完赛明细"><button class="button outline small" id="preview-total" type="button" aria-pressed="true">总计</button><button class="button outline small" id="preview-round" type="button" aria-pressed="false">第 3 局</button></div></div><div class="table-scroll" id="preview-final"></div></section></section>
+    <p class="preview-footnote">预览内容与积分为示例。可切换亮暗模式、选手／上帝身份；调整后复制链接，即可保留当前效果。</p>
+  </main>
+  <footer class="arena-footer"><span>© 2026 PinkYuDeer. All Rights Reserved（保留所有权利）。</span><span>tester#1111 · 特效预览</span></footer>
+  <noscript>请启用 JavaScript 查看动态特效预览。</noscript>
+</body>
+</html>
