@@ -54,7 +54,8 @@ function laterPregame(g, roles = [1, 2, 3, 4, 5, 6, 7, 8], keepAvailable = []) {
 
 function firstBorrowedPregame(g, roleId, keepAvailable = []) {
   // Keep the former fixtures' selected animals and indices stable while adding
-  // hedgehog to the real 21-animal draw pool. Old armor fixture 12 becomes 21.
+  // hedgehog to the real draw pool. Old armor fixture 12 becomes 21;
+  // penguin replaces the first-draw-excluded monkey without adding score effects.
   const legacyRole = roleId === 21 ? 12 : roleId;
   const oldAll = Array.from({ length: 20 }, (_, index) => index + 1);
   const oldKeep = keepAvailable.map(id => id === 21 ? 12 : id);
@@ -63,16 +64,24 @@ function firstBorrowedPregame(g, roleId, keepAvailable = []) {
   const withheld = oldAvailable.indexOf(legacyRole);
   [oldAvailable[withheld], oldAvailable[oldAvailable.length - 1]] = [oldAvailable.at(-1), oldAvailable[withheld]];
   const banned = oldBanned.map(id => id === 12 ? 21 : id);
-  const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !banned.includes(id));
-  const selected = oldAvailable.slice(0, 8).map(id => id === 12 ? 21 : id);
+  const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !banned.includes(id) && ![1, 14].includes(id));
+  const selected = oldAvailable.slice(0, 8).map(id => id === 12 ? 21 : id === 14 ? 17 : id);
+  assert.equal(new Set(selected).size, 8);
+  assert.ok(selected.every(id => available.includes(id)));
   const desired = [...selected, ...available.filter(id => !selected.includes(id) && id !== roleId), roleId];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
     const next = available.indexOf(desired[index]); stream.push(next);
     [available[index], available[next]] = [available[next], available[index]];
   }
-  g.engine.randomInt = () => stream.shift();
+  g.engine.randomInt = max => {
+    const value = stream.shift();
+    assert.ok(Number.isInteger(value) && value >= 0 && value < max, 'fixture supplies valid random draws');
+    return value;
+  };
   firstPregame(g, banned);
+  assert.equal(stream.length, 0);
+  assert.deepEqual(Object.values(g.room.current.picks), selected);
   choose(g, roleId);
 }
 
@@ -332,7 +341,7 @@ test('God and the symbiotic player each retain their own ability request and evi
   assert.equal(g.room.current.skills.find(skill => skill.id === godRequest.id).playerId, bound);
   assert.equal(g.room.current.skills.find(skill => skill.id === godRequest.id).effectStartRound, 9);
   reject(g, g.players[7], 'reply_skill', { requestId: godRequest.id, note: '共生对象不是 God 申请人' }, 403);
-  reject(g, g.players[7], 'request_skill', { actorType: 'god', ownerId: g.room.god.id, payload: { targetIds: [target, g.ids[1], g.ids[2]] } }, 409);
+  reject(g, g.players[7], 'request_skill', { actorType: 'god', ownerId: g.room.god.id, payload: { targetId: target } }, 409);
   finish(g, [bound, target, ...g.ids.slice(1, 7)]);
   assert.equal(g.room.current.skillResults.find((result) => result.playerId === bound).skillScore, -1);
   assert.equal(g.room.current.skillResults.find((result) => result.playerId === target).skillScore, 1);
@@ -436,7 +445,7 @@ test('God copied rabbit follows separate copy, next-round declaration, target re
   g.action(g.judge, 'confirm_settlement');
   assert.equal(g.room.rounds[0].skills.filter(skill => skill.actorType === 'god').length, 2);
   assert.equal(g.room.rounds[0].skills.find(skill => skill.id === use.id).payload.copiedRoleId, 9);
-  assert.equal(g.room.rounds[0].skills.filter(skill => skill.automatic).length, 4, 'native bear, turtle, hedgehog and panda also activate');
+  assert.equal(g.room.rounds[0].skills.filter(skill => skill.automatic).length, 4, 'native bear, armadillo, hedgehog and panda also activate');
 });
 
 test('first-round God does not reopen expired opening skills, and panda never retroactively scores eliminated players', () => {

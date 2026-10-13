@@ -16,11 +16,30 @@ function game() {
   return { engine, judge, players, action, get room() { return room; }, get ids() { return room.players.map(player => player.id); } };
 }
 
-function pregame(g, bannedRoles = [9, 10, 11, 12, 13, 14, 15, 16]) {
+function pregame(g, bannedRoles = [9, 10, 11, 12, 13, 14, 15, 16], selectedRoles = [17, 2, 3, 4, 5, 6, 7, 8]) {
   g.action(g.judge, 'begin_ban');
   for (const [index, playerId] of g.room.current.banOrder.entries()) g.action(g.judge, 'ban', { playerId, roles: [bannedRoles[index]] });
+  // Control only the legal draw order so mouse/parrot score fixtures do not
+  // accidentally acquire elephant bonuses when lion leaves the first pool.
+  const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !bannedRoles.includes(id) && ![1, 14].includes(id));
+  assert.equal(selectedRoles.length, 8);
+  assert.equal(new Set(selectedRoles).size, 8);
+  assert.ok(selectedRoles.every(id => available.includes(id)));
+  const desired = [...selectedRoles, ...available.filter(id => !selectedRoles.includes(id))];
+  const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
+  for (let index = available.length - 1; index > 0; index--) {
+    const next = available.indexOf(desired[index]);
+    stream.push(next);
+    [available[index], available[next]] = [available[next], available[index]];
+  }
+  g.engine.randomInt = max => {
+    const value = stream.shift();
+    assert.ok(Number.isInteger(value) && value >= 0 && value < max, 'fixture supplies valid random draws');
+    return value;
+  };
   g.action(g.judge, 'advance');
-  g.action(g.judge, 'draw');
+  assert.equal(stream.length, 0);
+  assert.deepEqual(Object.values(g.room.current.picks), selectedRoles);
   g.action(g.judge, 'advance');
   assert.equal(g.room.phase, 'pregame');
 }
@@ -59,12 +78,10 @@ for (const actorType of ['鼠鼠', '鹦鹉', '上帝']) {
       const g = game();
       if (actorType === '上帝') {
         const banned = [1, 2, 4, 5, 6, 7, 8, 9];
-        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !banned.includes(id));
+        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !banned.includes(id) && ![1, 14].includes(id));
         // Keep the native panda as the winner fixture and leave mouse unused,
         // independently of additional animals at the end of the role pool.
-        const shuffle = g.engine.shuffle.bind(g.engine);
-        g.engine.shuffle = values => values.length === available.length ? [20, ...values.filter(role => ![20, 3, 15].includes(role)), 15, 3] : shuffle(values);
-        pregame(g, banned);
+        pregame(g, banned, [20, ...available.filter(role => ![20, 3, 15].includes(role))].slice(0, 8));
         assert.equal(g.room.current.picks[g.ids[0]], 20);
         assert.equal(Object.values(g.room.current.picks).includes(3), false);
         g.action(g.judge, 'choose_god_role', { roleId: 3 });

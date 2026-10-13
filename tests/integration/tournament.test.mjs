@@ -69,7 +69,7 @@ async function populatedRoom(h, plannedRounds = 3, title = '八人 BO3') {
   return { judge, players, action, engine: h.server.tournamentEngine, refresh: async () => { ({ room } = await h.api(`/api/rooms/${room.id}`, { token: judge.token })); }, actorForId: id => playerActors.get(id), get room() { return room; } };
 }
 
-async function startFirstRound(game, { startGame = true, useHedgehog = false } = {}) {
+async function startFirstRound(game, { startGame = true, useHedgehog = false, skillRoles = null } = {}) {
   if (game.room.workflowVersion !== 2) {
     await game.action(game.judge, 'draw');
     assert.equal(game.room.phase, 'draw');
@@ -84,6 +84,12 @@ async function startFirstRound(game, { startGame = true, useHedgehog = false } =
     assert.equal(game.room.phase, 'draw');
     await game.action(game.judge, 'draw');
     await game.action(game.judge, 'draw');
+    if (skillRoles) {
+      // Skill/evidence fixtures declare their own identities; the production
+      // opening draw excludes lion and monkey and has separate coverage.
+      game.engine.getPrivateRoom(game.room.id).current.picks = Object.fromEntries(game.room.players.map((player, index) => [player.id, skillRoles[index]]));
+      await game.refresh();
+    }
     await game.action(game.judge, 'advance');
     assert.equal(game.room.phase, 'pregame');
     if (useHedgehog) {
@@ -396,7 +402,7 @@ test('HTTP judge can choose a remaining God animal during the draw reveal while 
 test('skills are owned requests with judge approval, automatic score, combat changes and pending settlement guard', async (t) => {
   const h = await harness(t, { engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
   const game = await populatedRoom(h, 1, '技能结算');
-  await startFirstRound(game, { startGame: false });
+  await startFirstRound(game, { startGame: false, skillRoles: [10, 11, 12, 13, 14, 15, 16, 17] });
   const roleOwner = (role) => game.room.players.find((player) => game.room.current.picks[player.id] === role);
   const actorFor = (player) => game.players[player.seat - 1];
   const fox = roleOwner(16);
@@ -778,7 +784,7 @@ test('workflow two bans by seat before draw, gates pre/during/post skills, and p
 test('reply ownership and judge-required screenshot evidence block approval until each target supplies valid attachments', async (t) => {
   const h = await harness(t, { engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
   const game = await populatedRoom(h, 1);
-  await startFirstRound(game, { startGame: false });
+  await startFirstRound(game, { startGame: false, skillRoles: [10, 11, 12, 13, 14, 15, 16, 17] });
   const monkey = game.room.players.find((player) => game.room.current.picks[player.id] === 14);
   const owner = game.players[monkey.seat - 1];
   const targetA = game.room.players[0];
@@ -895,7 +901,7 @@ test('workflow migration upgrades untouched lobby rooms and preserves legacy act
 test('judge observer screenshots explicitly satisfy target evidence without permitting player, request or changed-target forgery', async (t) => {
   const h = await harness(t, { engineOptions: { randomInt: () => 0, godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
   const game = await populatedRoom(h, 1);
-  await startFirstRound(game, { startGame: false });
+  await startFirstRound(game, { startGame: false, skillRoles: [10, 11, 12, 13, 14, 15, 16, 17] });
   const monkey = game.room.players.find((player) => game.room.current.picks[player.id] === 14);
   const bear = game.room.players.find((player) => game.room.current.picks[player.id] === 11);
   const owner = game.players[monkey.seat - 1];

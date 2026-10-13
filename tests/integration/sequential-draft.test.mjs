@@ -40,7 +40,7 @@ function fixture(options = {}) {
   return { engine, judge, actors, id, ids, byId, act, reject, first, settle, later, completeStages, get room() { return room(); } };
 }
 
-test('first game draws animals directly without any bans and includes the 21-animal pool', () => {
+test('first game draws eight distinct eligible animals directly without any bans', () => {
   const g = fixture();
   assert.equal(g.room.current.draftWorkflowVersion, 3);
   g.reject('draw', {}, g.actors[0], 403);
@@ -50,11 +50,13 @@ test('first game draws animals directly without any bans and includes the 21-ani
   assert.deepEqual(g.room.current.banOrder, []);
   assert.equal(Object.keys(g.room.current.picks).length, 8);
   assert.equal(new Set(Object.values(g.room.current.picks)).size, 8);
-  assert.ok(Object.values(g.room.current.picks).every(role => role >= 1 && role <= ANIMAL_ROLE_COUNT));
+  assert.ok(Object.values(g.room.current.picks).every(role => role >= 2 && role <= ANIMAL_ROLE_COUNT && role !== 14));
   const g2 = fixture({ randomInt: () => 0 });
   g2.act('begin_ban');
   assert.equal(g2.room.phase, 'draw', 'old start button also starts the direct draw');
   assert.deepEqual(g2.room.current.bans, {});
+  assert.equal(new Set(Object.values(g2.room.current.picks)).size, 8);
+  assert.ok(Object.values(g2.room.current.picks).every(role => role !== 1 && role !== 14));
   g2.reject('ban', { roles: [1] }, g2.actors[0]);
   g.act('advance');
   assert.equal(g.room.phase, 'pregame');

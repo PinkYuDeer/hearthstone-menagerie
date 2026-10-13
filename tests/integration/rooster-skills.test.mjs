@@ -355,7 +355,8 @@ test('legacy God metadata 24 remains read-only in settled history while a curren
 });
 
 test('ordinary rooster activates after an initial draw and animal count controls the whole random pool', () => {
-  const engine = new TournamentEngine({}, { randomInt: max => max === 24 ? 7 : max - 1, godWorkflowVersion: 1 });
+  const openingAnimals = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => role !== 1 && role !== 14);
+  const engine = new TournamentEngine({}, { randomInt: max => max === openingAnimals.indexOf(24) + 1 ? 7 : max - 1, godWorkflowVersion: 1 });
   const judge = engine.createSession({ name: '抽签裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, i) => engine.createSession({ name: `抽签玩家${i}`, role: 'player' }));
   const id = engine.createRoom(judge.token, { title: '雄鸡随机池', plannedRounds: 1 }).id;

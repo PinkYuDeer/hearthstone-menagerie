@@ -383,7 +383,7 @@ function normalSecondGame(roleId = 5, { banSkunk = false } = {}) {
     if (room().phase === 'postgame') act(judge, 'prepare_settlement');
   };
   act(judge, 'draw');
-  assert.deepEqual(ids.map(id => room().current.picks[id]), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(ids.map(id => room().current.picks[id]), [2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(room().current.bans, {});
   act(judge, 'choose_god_role', { roleId: 14 });
   act(judge, 'advance'); start();
