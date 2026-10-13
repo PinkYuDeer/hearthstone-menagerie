@@ -521,14 +521,14 @@ test('gameplay milestones show rooster requirements and replace true/faux badges
   assert.equal(locked.get('account-gameplay-achievements').hidden, false);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /真·五德鸡/);
   assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡|神·五德鸡/);
-  assert.equal((locked.get('account-gameplay-achievements').innerHTML.match(/<article /g) || []).length, 3);
+  assert.equal((locked.get('account-gameplay-achievements').innerHTML.match(/<article /g) || []).length, 5);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /同一局触发文、武、勇、仁加分/);
   assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /is-earned/);
   const upgraded = harness({ hash: '#achievements', currentAccount: { ...account,
     achievements: [{ id: 'divine_five_virtues_rooster', title: '神·五德鸡', earnedAt: '2026-10-12T00:00:00Z' }] } });
   await settle();
   const html = upgraded.get('account-gameplay-achievements').innerHTML;
-  assert.equal((html.match(/<article /g) || []).length, 3);
+  assert.equal((html.match(/<article /g) || []).length, 5);
   assert.match(html, /is-earned is-divine/);
   assert.match(upgraded.get('account-achievements').innerHTML, /神·五德鸡/);
   assert.doesNotMatch(upgraded.get('account-identity-achievements').innerHTML, /神·五德鸡/);
@@ -551,7 +551,7 @@ for (const [id, title, hiddenTitles] of [
     achievements: [{ id, title, earnedAt: '2026-10-13T00:00:00Z' }] } });
   await settle();
   const html = h.get('account-gameplay-achievements').innerHTML;
-  assert.equal((html.match(/<article /g) || []).length, 3);
+  assert.equal((html.match(/<article /g) || []).length, 5);
   assert.match(html, new RegExp(title));
   assert.match(html, /is-earned/);
   assert.doesNotMatch(html, hiddenTitles);
@@ -572,7 +572,7 @@ test('苦命鸳鸯 is visible before unlocking and earned public profiles show i
     assert.match(html, /is-earned[\s\S]*🦆[\s\S]*已达成[\s\S]*苦命鸳鸯/);
     assert.match(h.get('account-achievements').innerHTML, /title="[^"]*第 7、8 名[^"]*"/);
     assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /苦命鸳鸯/);
-    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 3);
+    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 5);
     if (search) assert.doesNotMatch(html, /五德鸡|待解锁|结算确认后自动解锁/);
   }
 });
@@ -590,7 +590,7 @@ test('比翼双飞 is public before unlocking and displays earned status without
     const html = h.get('account-gameplay-achievements').innerHTML;
     assert.match(html, /is-earned[\s\S]*🕊️[\s\S]*已达成[\s\S]*比翼双飞/);
     assert.match(h.get('account-achievements').innerHTML, /title="[^"]*第 1、2 名[^"]*"/);
-    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 3);
+    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 5);
     if (search) assert.doesNotMatch(html, /五德鸡|苦命鸳鸯|待解锁/);
   }
 });

@@ -20,6 +20,8 @@
   const publicGameplayAchievements = [
     { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', descriptionLines:['触发条件：与绑定对象分列第 7、8 名。','双方均可获得，比赛时鸳鸯二人各自 +1 分。'] },
     { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', descriptionLines:['触发条件：与实际绑定对象同局分列第 1、2 名。','双方均可获得，仅为成就，不额外加分。'] },
+    { id:'great_sage_monkey', title:'齐天大圣', icon:'🐵', descriptionLines:['在同一局的猴子竞猜中，全部猜中选手最终名次。'] },
+    { id:'stone_monkey', title:'山中石猴', icon:'🐵', descriptionLines:['在同一局的猴子竞猜中，所有名次均未猜中。'] },
   ];
   const tutorialIcons = {
     player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
