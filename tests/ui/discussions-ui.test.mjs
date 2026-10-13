@@ -63,7 +63,7 @@ test('topic authors on both card faces, comments and reply recipients link to th
   const topic = topicFixture({ author: { name: '提议人#1234' } });
   topic.comments[0].author.name = '留言人#5678';
   topic.comments.push({ ...topic.comments[0], id: 'reply-one', parentId: 'comment-one', parentAuthor: topic.comments[0].author, author: { name: '回复人#9999' } });
-  const profileUrl = name => `/profile?name=${encodeURIComponent(name)}`;
+  const profileUrl = name => `/p/${encodeURIComponent(name)}`;
   const card = h.api.renderTopic(topic);
   assert.equal(card.split(`href="${profileUrl(topic.author.name)}"`).length - 1, 2, 'the front and back authors both open their own profile');
   const detail = h.api.renderTopicDetail(topic);

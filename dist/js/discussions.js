@@ -77,7 +77,7 @@
   const attr = value => esc(value).replace(/`/g, '&#96;');
   const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '';
   const profileNameMarkup = name => battleTag.isValid(name)
-    ? `<a class="discussion-profile-link" data-profile-link href="/profile?name=${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
+    ? `<a class="discussion-profile-link" data-profile-link href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
     : esc(name || '匿名');
   const roleOf = author => `<span class="identity-chip"><strong>${profileNameMarkup(author?.name)}</strong></span>`;
   const animal = id => roles.find(item => Number(item.id) === Number(id));

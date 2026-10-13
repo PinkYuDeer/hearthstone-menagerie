@@ -2,7 +2,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const profileQuery = new URLSearchParams(location.search);
-  const publicProfile = profileQuery.has('name'), profileName = (profileQuery.get('name') || '').trim();
+  const profilePath = location.pathname.startsWith('/p/');
+  let profileName = (profileQuery.get('name') || '').trim(), publicProfile = profilePath || profileQuery.has('name');
+  if (profilePath) {
+    try { profileName = decodeURIComponent(location.pathname.slice(3)).trim(); }
+    catch { profileName = ''; }
+  }
   const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + '?name=' + encodeURIComponent(profileName) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
@@ -403,6 +408,8 @@
   async function refreshAccount() {
     const data = await api(profileApi()); account = data.account;
     if (!account) throw new Error(publicProfile ? '未找到这位玩家的个人主页。' : '未能读取账户，请重新登录。');
+    const destination = '/p/' + encodeURIComponent(account.name) + location.hash;
+    if (location.pathname + location.search + location.hash !== destination) globalThis.history?.replaceState(null, '', destination);
     if (publicProfile) { document.title = account.name + ' · 动物园里有什么？'; updateAccount(); return; }
     invites = Array.isArray(data.invites) ? data.invites : [];
     if (account.inviteTier !== 'developer') { inviteView.scope = 'mine'; inviteView.issuer = 'all'; }
@@ -659,24 +666,31 @@
     $('account-animals').querySelector(`[data-animal="${selectedAnimal}"]`)?.focus({ preventScroll:true });
     $('account-animal-history').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
   });
-  if (publicProfile) {
-    $('account-main').dataset.publicProfile = 'true';
-    $('account-name').textContent = profileName || '个人主页';
-    $('account-eyebrow').textContent = 'PLAYER PROFILE';
-    $('account-stats-eyebrow').textContent = '01 / GAMES';
-    $('account-stats-title').textContent = '比赛总结';
-    ['account-animal-entry','account-match-heading','account-match-filters','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
-    $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
-    $('account-achievements-title').textContent = '成就与认证';
-    $('account-achievements-caption').textContent = '记录参赛证书、身份成就与赛事成就。';
-  } else {
-    try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
+  async function initializeProfile() {
+    const viewer = await (globalThis.ZooAccountReady ?? globalThis.ZooAccount?.account);
+    if (publicProfile && profileName && viewer?.name?.normalize('NFC') === profileName.normalize('NFC')) publicProfile = false;
+    if (publicProfile) {
+      $('account-main').dataset.publicProfile = 'true';
+      $('account-name').textContent = profileName || '个人主页';
+      $('account-eyebrow').textContent = 'PLAYER PROFILE';
+      $('account-stats-eyebrow').textContent = '01 / GAMES';
+      $('account-stats-title').textContent = '比赛总结';
+      ['account-animal-entry','account-match-heading','account-match-filters','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
+      $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
+      $('account-achievements-title').textContent = '成就与认证';
+      $('account-achievements-caption').textContent = '记录参赛证书、身份成就与赛事成就。';
+    } else {
+      try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
+    }
+    setTab();
+    await refreshAccount();
+    $('account-main').setAttribute('aria-busy','false'); setTab();
   }
   prestigeMotionPreference?.addEventListener?.('change', schedulePrestigeMotion);
   document.addEventListener?.('visibilitychange', schedulePrestigeMotion);
   window.addEventListener('pagehide', stopPrestigeMatrixMotion);
-  window.addEventListener('hashchange', setTab); setTab();
-  refreshAccount().then(() => { $('account-main').setAttribute('aria-busy','false'); setTab(); }).catch(error => {
+  window.addEventListener('hashchange', setTab);
+  initializeProfile().catch(error => {
     $('account-main').setAttribute('aria-busy','false'); notify(error.message);
     $('account-since').textContent = '暂时无法读取个人资料。';
     $('account-matches').innerHTML = `<p class="account-empty">${escape(error.message)}</p>`;

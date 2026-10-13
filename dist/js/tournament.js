@@ -858,7 +858,7 @@ function animalHistoryMarkup(playerId){
 }
 function profileNameMarkup(name){
   if(room?.demo||!battleTagRules.isValid(name))return escapeHTML(name);
-  return `<a class="profile-name-link" href="/profile?name=${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${escapeHTML(name)} 的个人主页（新窗口）">${escapeHTML(name)}</a>`;
+  return `<a class="profile-name-link" href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${escapeHTML(name)} 的个人主页（新窗口）">${escapeHTML(name)}</a>`;
 }
 function leaderboardMarkup(){
   const players=competitivePeople().filter(person=>person.name).sort(competitionOrder);

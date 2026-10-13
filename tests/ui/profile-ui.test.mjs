@@ -26,15 +26,16 @@ const animal = { roleId:1, name:'狮子', uses:2, wins:1, totalScore:14, average
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const headerMedals = markup => markup.split(/(?=<span class="account-achievement(?: |"))/).filter(part => /^<span class="account-achievement(?: |")/.test(part));
 
-function harness({ hash = '', search = '', currentAccount = account, currentInvites = [], handler, confirmResult = true } = {}) {
+function harness({ hash = '', pathname = '/profile', search = '', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true } = {}) {
   const elements = new Map(), events = new Map(), requests = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-animal-sort').value = 'uses';
-  const redirects = [], storageReads = [];
-  const location = { hash, pathname:'/profile', search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
+  const redirects = [], storageReads = [], replacements = [];
+  const location = { hash, pathname, search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
   const context = vm.createContext({
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
-    location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
+    location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URL, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
+    history:{ replaceState(state,title,path) { replacements.push(path); const url = new URL(path,location.origin); location.pathname = url.pathname; location.search = url.search; location.hash = url.hash; } },
     navigator:{clipboard:{async writeText(value) { copied.push(value); }}},
     confirm(message) { confirmations.push(message); return confirmResult; },
     async fetch(path, options) {
@@ -46,10 +47,87 @@ function harness({ hash = '', search = '', currentAccount = account, currentInvi
       return {ok:true,status:200,json:async()=>data};
     },
   });
+  if (viewerAccount !== undefined) context.ZooAccount = { account:viewerAccount };
+  if (accountReady !== undefined || viewerAccount !== undefined) context.ZooAccountReady = accountReady ?? Promise.resolve(viewerAccount);
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,tabs,confirmations,copied,redirects,storageReads,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { await get(id).listeners.get('click')({currentTarget:get(id),target:target || {closest:()=>null}}); await settle(); }};
+  return {get,requests,tabs,confirmations,copied,redirects,storageReads,replacements,location,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { await get(id).listeners.get('click')({currentTarget:get(id),target:target || {closest:()=>null}}); await settle(); }};
 }
+
+test('own canonical profile waits for account identity and keeps private account tabs', async () => {
+  let resolveIdentity;
+  const accountReady = new Promise(resolve => { resolveIdentity = resolve; });
+  const pathname = '/p/' + encodeURIComponent(account.name);
+  const h = harness({pathname,hash:'#account',accountReady});
+  await settle();
+  assert.deepEqual(h.requests,[], 'public data must not be requested before ownership is known');
+  resolveIdentity(account);
+  await settle();
+  assert.deepEqual(h.requests,['/api/account']);
+  assert.equal(h.get('account-name').textContent,account.name);
+  assert.equal(h.get('account-tabs').hidden,false);
+  assert.equal(h.get('account-panel-account').hidden,false);
+  assert.equal(h.get('account-panel-invites').hidden,true);
+  assert.deepEqual(h.replacements,[], 'canonical own URLs stay unchanged');
+  await h.open('stats');
+  assert.equal(h.requests.at(-1),'/api/account/stats');
+  assert.doesNotMatch(h.requests.join('\n'),/\/api\/profile/);
+});
+
+test('canonical profiles compare normalized BattleTags before choosing private endpoints', async () => {
+  const name = 'Café#1234', decomposed = 'Cafe\u0301#1234';
+  const h = harness({pathname:'/p/' + encodeURIComponent(decomposed),viewerAccount:{...account,name},currentAccount:{...account,name}});
+  await settle();
+  assert.deepEqual(h.requests,['/api/account','/api/account/stats']);
+  assert.equal(h.get('account-tabs').hidden,false);
+  assert.deepEqual(h.replacements,['/p/' + encodeURIComponent(name)]);
+});
+
+test('another canonical profile uses public endpoints and ignores account-only tabs', async () => {
+  const name = '同行选手#5678', query = '?name=' + encodeURIComponent(name);
+  const h = harness({pathname:'/p/' + encodeURIComponent(name),hash:'#account',viewerAccount:account,currentAccount:{name,createdAt:account.createdAt,achievements:[],privacy:{hideStats:true,hideAchievements:true}}});
+  await settle();
+  assert.deepEqual(h.requests,['/api/profile' + query], 'hidden statistics must not be requested');
+  assert.equal(h.get('account-tabs').hidden,true);
+  assert.equal(h.get('account-panel-account').hidden,true);
+  assert.equal(h.get('account-panel-invites').hidden,true);
+  assert.equal(h.get('account-animal-entry').hidden,true);
+  assert.equal(h.get('account-matches').hidden,true);
+  assert.equal(h.get('account-stats-private').hidden,false);
+  await h.click('account-logout');
+  assert.deepEqual(h.redirects,[]);
+  assert.equal(h.requests.length,1,'public profiles cannot mutate the signed-in account');
+});
+
+test('a legacy own-name query uses private data and canonicalizes to the named profile URL', async () => {
+  const h = harness({search:'?name=' + encodeURIComponent(account.name),hash:'#invites',viewerAccount:account});
+  await settle();
+  assert.deepEqual(h.requests,['/api/account']);
+  assert.equal(h.get('account-tabs').hidden,false);
+  assert.equal(h.get('account-panel-invites').hidden,false);
+  assert.deepEqual(h.replacements,['/p/' + encodeURIComponent(account.name) + '#invites']);
+});
+
+test('legacy own profiles update the visible address without navigating or losing the section', async () => {
+  for (const hash of ['', '#account', '#achievements', '#invites']) {
+    const h = harness({hash,viewerAccount:account});
+    await settle();
+    assert.deepEqual(h.replacements,['/p/' + encodeURIComponent(account.name) + hash]);
+    assert.equal(h.location.pathname,'/p/' + encodeURIComponent(account.name));
+    assert.equal(h.location.hash,hash);
+    assert.deepEqual(h.redirects,[]);
+    assert.equal(h.requests[0],'/api/account');
+    assert.ok(!h.requests.some(path => path.startsWith('/api/profile')));
+  }
+});
+
+test('canonical profile authentication keeps the target path and requested section', async () => {
+  const pathname = '/p/' + encodeURIComponent('同行选手#5678');
+  const h = harness({pathname,hash:'#achievements',viewerAccount:account,handler:()=>({ok:false,status:401,json:async()=>({})})});
+  await settle();
+  assert.deepEqual(h.redirects,['/auth?returnTo=' + encodeURIComponent(pathname + '#achievements')]);
+  assert.deepEqual(h.requests,['/api/profile?name=' + encodeURIComponent('同行选手#5678')]);
+});
 
 test('visiting another player requests only their public profile and summary, hiding private history', async () => {
   const name = '同行选手#5678', query = '?name=' + encodeURIComponent(name);

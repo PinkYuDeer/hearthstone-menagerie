@@ -35,20 +35,22 @@
     const menu = document.createElement('div');
     menu.className = 'nav-account-menu';
     menu.setAttribute('aria-label', '账户菜单');
-    menu.innerHTML = '<a href="/profile">个人主页</a><button type="button" data-account-role>切换身份</button><a data-account-switch>切换账户</a><button type="button" data-account-logout>退出登录</button>';
+    menu.innerHTML = '<a data-account-profile href="/profile">个人主页</a><button type="button" data-account-role>切换身份</button><a data-account-switch>切换账户</a><button type="button" data-account-logout>退出登录</button>';
     wrapper.append(menu);
+    const ownProfileUrl = () => '/p/' + encodeURIComponent((globalThis.ZooAccount?.account || account).name);
     function refresh() {
       const activeAccount = globalThis.ZooAccount?.account || account;
       label.textContent = activeAccount.name;
       label.title = '点击进入个人主页，悬浮展开账户菜单';
       label.setAttribute('aria-label', `${activeAccount.name}，个人主页`);
-      if (label.tagName === 'A') label.href = '/profile';
+      if (label.tagName === 'A') label.href = ownProfileUrl();
+      menu.querySelector('[data-account-profile]').href = ownProfileUrl();
       const destination = location.pathname + location.search + location.hash;
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;
     }
     globalThis.ZooAccountNavigation = { refresh };
     refresh();
-    label.addEventListener('click', event => { event.preventDefault(); event.stopImmediatePropagation(); location.assign('/profile'); }, true);
+    label.addEventListener('click', event => { event.preventDefault(); event.stopImmediatePropagation(); location.assign(ownProfileUrl()); }, true);
     menu.querySelector('[data-account-role]').addEventListener('click', () => {
       if (typeof globalThis.ZooChooseIdentity === 'function') globalThis.ZooChooseIdentity();
       else location.assign('/arena?identity=choose');

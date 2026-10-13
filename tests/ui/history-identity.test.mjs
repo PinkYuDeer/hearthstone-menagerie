@@ -104,7 +104,7 @@ test('room identities and both tournament history views link BattleTags to their
   fixture.totals[player.id] = 9;
   const h = harness({ cookies: remembered() }); await h.ready;
   h.context.fixture = fixture; h.read('room=fixture');
-  const destination = `/profile?name=${encodeURIComponent(player.name)}`;
+  const destination = `/p/${encodeURIComponent(player.name)}`;
   for (const expression of ['seatsMarkup()', 'leaderboardMarkup()', 'historyMarkup()', 'finishedScoreDetailsMarkup()']) {
     const markup = h.read(expression);
     assert.ok(markup.includes(`href="${destination}"`), expression);
@@ -114,7 +114,7 @@ test('room identities and both tournament history views link BattleTags to their
   assert.ok(h.read('finishedScoreDetailsMarkup()').includes(`href="${destination}"`), 'individual round history also links its participant');
   for (const expression of ['roomHeaderMarkup()', 'refereeSeatsMarkup()']) {
     const markup = h.read(expression);
-    for (const name of [referee.name, '辅助裁判#9876']) assert.ok(markup.includes(`/profile?name=${encodeURIComponent(name)}`), `${expression}: ${name}`);
+    for (const name of [referee.name, '辅助裁判#9876']) assert.ok(markup.includes(`/p/${encodeURIComponent(name)}`), `${expression}: ${name}`);
   }
   assert.equal(h.read("profileNameMarkup('旧昵称')"), '旧昵称', 'incomplete old identities do not link to another account');
   h.read('room.demo={mode:"player"}');

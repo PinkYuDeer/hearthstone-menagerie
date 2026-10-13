@@ -13,11 +13,12 @@
   (() => {
     'use strict';
     try {
-      const name = (decodeURIComponent(location.search.slice(1)) + decodeURIComponent(location.hash)).trim();
+      const prefix = location.pathname.startsWith('/p/') ? location.pathname.slice(3) : location.search.slice(1);
+      const name = (decodeURIComponent(prefix) + decodeURIComponent(location.hash)).trim();
       if (!name || [...name].length > 24 || /[\p{Cc}\p{Cf}]/u.test(name) || !/^[^#\s](?:[^#]*[^#\s])?#[0-9]+$/u.test(name)) throw new Error('invalid BattleTag');
-      location.replace('/profile?name=' + encodeURIComponent(name));
+      location.replace('/p/' + encodeURIComponent(name));
     } catch {
-      document.getElementById('profile-link-message').textContent = '个人主页链接无效，请使用 /n?名称#数字。';
+      document.getElementById('profile-link-message').textContent = '个人主页链接无效，请使用 /p/名称#数字。';
     }
   })();
   </script>

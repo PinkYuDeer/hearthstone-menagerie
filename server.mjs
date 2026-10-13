@@ -892,10 +892,16 @@ export async function createServer(options = {}) {
       const path = url.pathname;
       await accountHttp.authenticate(request, response);
       if (await accountHttp.handle(request, response, url)) return;
-      if (path === '/n') {
-        if (!['GET', 'HEAD'].includes(request.method)) throw new TournamentError('请求方法不支持', 405);
+      if (path === '/n' || path === '/p' || path.startsWith('/p/')) {
+        response.setHeader('Cache-Control', 'private, no-store');
+        if (!['GET', 'HEAD'].includes(request.method)) {
+          response.setHeader('Allow', 'GET, HEAD');
+          throw new TournamentError('请求方法不支持', 405);
+        }
+        const profilePath = path !== '/n';
+        if (profilePath && (path === '/p' || path.slice(3).includes('/'))) throw new TournamentError('个人主页链接无效');
         let name;
-        try { name = decodeURIComponent(url.search.slice(1)); }
+        try { name = decodeURIComponent(profilePath ? path.slice(3) : url.search.slice(1)); }
         catch { throw new TournamentError('战网 ID 编码无效'); }
         // A literal # is only available to the browser, after the account gate.
         if (!name.includes('#')) {
@@ -906,7 +912,14 @@ export async function createServer(options = {}) {
             'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'" });
           response.end(request.method === 'HEAD' ? undefined : html); return;
         }
-        const target = `/profile?name=${encodeURIComponent(cleanBattleTag(name))}`;
+        name = cleanBattleTag(name);
+        if (profilePath) {
+          const html = await readFile(resolve(staticDirectory, 'profile.html'));
+          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length,
+            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+          response.end(request.method === 'HEAD' ? undefined : html); return;
+        }
+        const target = `/profile?name=${encodeURIComponent(name)}`;
         response.writeHead(303, { Location: target, 'Cache-Control': 'private, no-store' });
         response.end(); return;
       }
