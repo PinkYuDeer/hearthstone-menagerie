@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, shuffleRecommendations, syncRecommendationShuffleButton, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, shuffleRecommendations, syncRecommendationShuffleButton, loadTopic, closeTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -1882,4 +1882,91 @@ test('opening a detail while shuffling retains the new group for return without 
   const params = new URL(h.requests.at(-1).path, 'http://localhost').searchParams;
   assert.equal(params.get('recommendations'), 'selected');
   assert.equal(params.getAll('recommendationId').join(','), newGroup.map(item => item.id).join(','));
+});
+
+function scrollHarness(h, { id = 'topic-one', y = 1800, cardY = 2100, recommended = false, carouselLeft = 0 } = {}) {
+  const scrolls = [], carousel = { scrollLeft: carouselLeft };
+  h.context.scrollX = 0; h.context.scrollY = y;
+  h.context.scrollTo = options => { scrolls.push(options); h.context.scrollX = options.left; h.context.scrollY = options.top; };
+  const card = { dataset: { topicId: id, topicOpen: id }, getBoundingClientRect: () => ({ top: cardY - h.context.scrollY }), closest: selector => selector === '.topic-recommendation-list' && recommended ? carousel : null };
+  const app = h.element('discussion-app'), originalQuery = app.querySelector;
+  app.querySelector = selector => selector === '.topic-recommendation-list' ? carousel : originalQuery(selector);
+  app.querySelectorAll = selector => selector.startsWith(recommended ? '.topic-recommendation-list ' : '.discussion-content > .topic-list ') ? [card] : [];
+  return { card, carousel, scrolls, moveCard(nextY) { cardY = nextY; } };
+}
+
+test('back restores the clicked card, original page and filters after detail refresh and changed ranking', async () => {
+  const h = harness({ topics: Array.from({ length: 16 }, (_, i) => topicFixture({ id: `topic-${i}` })) });
+  await h.api.bootstrap();
+  Object.assign(h.api.state, { page: 2, kind: 'new', query: '动物' });
+  await h.api.loadTopics();
+  const s = scrollHarness(h, { id: 'topic-14', carouselLeft: 260 });
+  await h.api.loadTopic('topic-14', true, s.card);
+  assert.equal(h.element('discussion-content').scrolls.at(-1).behavior, 'instant', 'opening a deep card reveals the detail toolbar');
+  h.context.scrollY = 3200;
+  await h.api.loadTopic('topic-14', false);
+  s.moveCard(2400);
+  Object.assign(h.api.state, { page: 1, kind: '', query: '', topicStatus: 'accepted' });
+  await h.api.closeTopic();
+  assert.equal(h.api.state.selectedId, null);
+  assert.equal(h.api.state.page, 2);
+  assert.equal(h.api.state.kind, 'new');
+  assert.equal(h.api.state.query, '动物');
+  assert.equal(h.api.state.topicStatus, 'all');
+  assert.equal(s.carousel.scrollLeft, 260, 'opening the main list also preserves the recommendation carousel');
+  assert.equal(h.context.scrollY, 2100, 'the same card returns to its original 300px viewport offset even after moving down');
+  assert.equal(s.scrolls.at(-1).behavior, 'instant', 'CSS smooth scrolling must not animate restoration');
+  const params = new URL(h.requests.at(-1).path, h.context.location).searchParams;
+  assert.equal(params.get('page'), '2');
+  assert.equal(params.get('kind'), 'new');
+  assert.equal(params.get('q'), '动物');
+});
+
+test('back from a recommended card restores both the carousel offset and vertical browsing position', async () => {
+  const h = harness(); await h.api.bootstrap();
+  const s = scrollHarness(h, { recommended: true, y: 450, cardY: 620, carouselLeft: 730 });
+  await h.api.loadTopic('topic-one', true, s.card);
+  h.context.scrollY = 0; s.carousel.scrollLeft = 0;
+  await h.api.closeTopic();
+  assert.equal(s.carousel.scrollLeft, 730);
+  assert.equal(h.context.scrollY, 450);
+  assert.equal(h.api.state.recommendations[0].id, 'topic-one');
+});
+
+test('back falls back to saved scroll when the clicked card is deleted and detail errors return to a usable list', async () => {
+  let fail = false;
+  const h = harness({ beforeResponse: request => fail && request.path === '/api/discussions/topic-one' ? { error: '议题已删除', status: 404 } : undefined });
+  await h.api.bootstrap();
+  const s = scrollHarness(h);
+  await h.api.loadTopic('topic-one', true, s.card);
+  h.element('discussion-app').querySelectorAll = () => [];
+  h.context.scrollY = 0;
+  await h.api.closeTopic();
+  assert.equal(h.context.scrollY, 1800);
+  fail = true;
+  await h.api.loadTopic('topic-one', true, s.card);
+  assert.equal(h.api.state.selectedId, null);
+  assert.match(h.element('discussion-app').innerHTML, /<h2>全部议题<\/h2>/);
+  assert.equal(h.context.scrollY, 1800);
+  assert.match(h.element('discussion-status').textContent, /议题已删除/);
+});
+
+test('a delayed return refresh cannot scroll away from a newly opened detail', async () => {
+  let finish, delay = false;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const topics = [topicFixture(), topicFixture({ id: 'topic-two' })];
+  const h = harness({ topics, beforeResponse: request => delay && request.path.startsWith('/api/discussions?') ? pending : undefined });
+  await h.api.bootstrap();
+  const s = scrollHarness(h);
+  await h.api.loadTopic('topic-one', true, s.card);
+  delay = true;
+  const returning = h.api.closeTopic();
+  await h.api.loadTopic('topic-two');
+  h.context.scrollY = 560;
+  const scrollCount = s.scrolls.length;
+  finish({ items: topics, recommendations: topics, total: 2, page: 1, pageCount: 1 });
+  await returning;
+  assert.equal(h.api.state.selectedId, 'topic-two');
+  assert.equal(h.context.scrollY, 560);
+  assert.equal(s.scrolls.length, scrollCount);
 });

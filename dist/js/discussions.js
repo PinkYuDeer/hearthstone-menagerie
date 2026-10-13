@@ -62,6 +62,8 @@
   const topicSaves = new WeakSet();
   let recommendationCooldownTimer = null;
   let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
+  let listReturnPoint = null;
+  const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'animalId', 'newTopicId', 'query'];
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
   const cookie = name => document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
@@ -179,6 +181,38 @@
     const hash = sameTopic && /^#comment-[a-z0-9-]+$/i.test(location.hash || '') ? location.hash : '';
     history.replaceState(null, '', `${location.pathname}${queryString() ? `?${queryString()}` : ''}${hash}`);
   };
+  function rememberListPosition(id, card) {
+    const carousel = card?.closest('.topic-recommendation-list');
+    listReturnPoint = {
+      context: Object.fromEntries(listContextKeys.map(key => [key, state[key]])),
+      id, recommended: !!carousel,
+      top: card?.getBoundingClientRect?.().top,
+      x: window.scrollX || 0, y: window.scrollY || 0,
+      carouselLeft: app.querySelector('.topic-recommendation-list')?.scrollLeft || 0,
+    };
+  }
+  function restoreListPosition(point) {
+    if (!point) return;
+    const carousel = app.querySelector('.topic-recommendation-list');
+    if (carousel) carousel.scrollLeft = point.carouselLeft;
+    const region = point.recommended ? '.topic-recommendation-list' : '.discussion-content > .topic-list';
+    const card = [...app.querySelectorAll(`${region} .topic-card`)].find(item => item.dataset.topicId === point.id);
+    const top = card?.getBoundingClientRect?.().top;
+    const y = Number.isFinite(top) && Number.isFinite(point.top) ? (window.scrollY || 0) + top - point.top : point.y;
+    window.scrollTo?.({ left: point.x, top: Math.max(0, y), behavior: 'instant' });
+  }
+  async function closeTopic() {
+    const navigation = ++navigationVersion, point = listReturnPoint;
+    listReturnPoint = null;
+    state.selectedId = null; state.selected = null; state.replyTarget = null;
+    if (point) Object.assign(state, point.context);
+    syncUrl();
+    renderShell();
+    restoreListPosition(point);
+    const loading = loadTopics(), version = listReadVersion;
+    await loading;
+    if (navigation === navigationVersion && version === listReadVersion && !state.selectedId) restoreListPosition(point);
+  }
   function focusLinkedComment() {
     const hash = location.hash || '';
     if (!state.selectedId || !/^#comment-[a-z0-9-]+$/i.test(hash)) return;
@@ -389,7 +423,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions">${renderTopicVote(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: currentStatus !== 'expired', allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: currentStatus !== 'expired', allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -584,9 +618,11 @@
       }
     }
   }
-  async function loadTopic(id, push = true) {
+  async function loadTopic(id, push = true, card = null) {
+    const revealDetail = push && state.selectedId !== id;
     if (state.selectedId !== id) state.editingComment = null;
     if (push) {
+      if (!state.selectedId) rememberListPosition(id, card);
       navigationVersion++;
       // Record the user's destination before waiting, so a mutation's automatic
       // refresh cannot reopen the topic the user is already leaving.
@@ -603,9 +639,10 @@
       state.selected = discussion(data);
       state.selectedId = id;
       renderSelectedTopic();
+      if (revealDetail) app.querySelector('.discussion-content')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       if (push) syncUrl();
       focusLinkedComment();
-    } catch (error) { if (stillCurrent()) { stopExpiryCountdown(); flash(error.message, true); state.selected = null; state.selectedId = null; state.editingComment = null; syncUrl(); } }
+    } catch (error) { if (stillCurrent()) { stopExpiryCountdown(); state.editingComment = null; await closeTopic(); flash(error.message, true); } }
   }
   async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
   async function setIdentity(form) {
@@ -873,7 +910,7 @@
     const card = event.target.closest('.topic-card[data-topic-open]');
     const target = event.target.closest('button, a');
     if (target?.matches('[data-profile-link]')) return;
-    if (!target && card) return void loadTopic(card.dataset.topicOpen);
+    if (!target && card) return void loadTopic(card.dataset.topicOpen, true, card);
     if (!target) return;
     if (target.matches('[data-action="new-topic"]')) return openTopic();
     if (target.matches('[data-action="identity"]')) return openIdentity();
@@ -885,14 +922,14 @@
     if (target.matches('[data-animal-filter]')) { navigationVersion++; state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-new-animal-filter]')) { navigationVersion++; state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
-    if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen);
+    if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen, true, card);
     if (target.matches('[data-adopt-topic]')) return void adoptTopic(target.dataset.adoptTopic);
     if (target.matches('[data-withdraw-adoption]')) return void adoptTopic(target.dataset.withdrawAdoption, true);
     if (target.matches('[data-vote]')) return void toggleVote(target.dataset.vote);
     if (target.matches('[data-comment-vote]')) return void toggleCommentVote(target.dataset.commentId, target.dataset.commentVote);
     if (target.matches('[data-adopt-comment]')) return void adoptComment(target.dataset.adoptComment);
     if (target.matches('[data-withdraw-comment-adoption]')) return void adoptComment(target.dataset.withdrawCommentAdoption, true);
-    if (target.matches('[data-close-topic]')) { navigationVersion++; state.selectedId = null; state.selected = null; state.replyTarget = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-close-topic]')) return void closeTopic();
     if (target.matches('[data-reply-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.replyComment); if (!comment) return; state.replyTarget = comment; if (!requireIdentity()) return; renderSelectedTopic(); const form = app.querySelector('[data-comment-form] textarea'); form?.focus(); form?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (target.matches('[data-cancel-reply]')) { state.replyTarget = null; if (state.selected) renderSelectedTopic(); return; }
     if (target.matches('[data-edit-topic]')) return openTopic(state.selected);
@@ -904,7 +941,7 @@
     if (target.matches('[data-delete-comment]')) { const comment = state.selected?.comments?.find(item => item.id === target.dataset.deleteComment); if (comment) openDelete({ type: 'comment', ...comment }); return; }
   });
   app.addEventListener('submit', event => { if (event.target.matches('[data-comment-edit-form]')) { event.preventDefault(); void saveEditedComment(event.target); } else if (event.target.matches('[data-comment-form]')) { event.preventDefault(); void saveComment(event.target); } });
-  app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen); } });
+  app.addEventListener('keydown', event => { const card = event.target.closest('.topic-card[data-topic-open]'); if (card && !event.target.closest('button, a, input, textarea') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void loadTopic(card.dataset.topicOpen, true, card); } });
   app.addEventListener('toggle', event => {
     if (event.target.matches('.discussion-filter-panel')) state.filtersOpen = event.target.open;
     else if (event.target.matches('[data-filter-group]') && Object.hasOwn(state.filterGroupsOpen, event.target.dataset.filterGroup)) state.filterGroupsOpen[event.target.dataset.filterGroup] = event.target.open;
