@@ -1,88 +1,122 @@
 /* A silver constellation is a visual identity, never a gameplay state. */
 .dimensional-identity {
-  --dimension-silver: #8a96a0;
+  --dimension-silver: #889aaf;
   --dimension-light: #fffdfa;
   --dimension-gold: #b1a68b;
   --dimension-violet: #aaa5c2;
-  --dimension-surface: #f1f2f5;
+  --dimension-surface: #f8fbff;
   --dimension-text: #334252;
-  --dimension-border: #a6abb966;
+  --dimension-muted: #61738b;
+  --dimension-border: #bdc9da;
+  --dimension-nebula-blue: #aec6e9;
+  --dimension-nebula-violet: #d7c8ed;
+  --dimension-nebula-gold: #f5e4bc;
+  --dimension-sky: radial-gradient(ellipse at 5% 0%,#d9e7fa33,transparent 48%),linear-gradient(145deg,#fffefd,#ffffff 42%,#fffdfa 76%,#fcfdff);
   position: relative;
   isolation: isolate;
 }
 html[data-theme="dark"] .dimensional-identity {
-  --dimension-silver: #b8c2d0;
+  --dimension-silver: #c9def6;
   --dimension-light: #fcf8ee;
-  --dimension-gold: #d0c7b2;
-  --dimension-violet: #a5a3c6;
-  --dimension-surface: #202330;
-  --dimension-text: #edeff5;
-  --dimension-border: #bfc8d333;
+  --dimension-gold: #e7d3a7;
+  --dimension-violet: #c4b9e2;
+  --dimension-surface: #536482;
+  --dimension-text: #fcf8ee;
+  --dimension-muted: #dbe4f2;
+  --dimension-border: #c5d8f3a6;
+  --dimension-nebula-blue: #a1d5ff;
+  --dimension-nebula-violet: #bd9ce1;
+  --dimension-nebula-gold: #eed9ae;
+  --dimension-sky: radial-gradient(ellipse at 0% 0%,#c6ddff4a,transparent 58%),linear-gradient(145deg,#657b9a,#455771 44%,#4b526e 72%,#68647b);
 }
-[data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#a58d65; --dimension-text:#755d3a; --dimension-gold:#ad9c79; }
-html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#dac8a9; --dimension-text:#eee0c9; --dimension-gold:#e5c78e; }
-[data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#8b7eae; --dimension-text:#685688; --dimension-gold:#b9a9a2; }
-html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#c5bce8; --dimension-text:#e1d8f3; --dimension-gold:#cfbddb; }
+[data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#a58d65; --dimension-text:#755d3a; --dimension-gold:#ad9c79; --dimension-nebula-blue:#d5c6ad; --dimension-nebula-violet:#e8c7ba; }
+html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#e8d4ae; --dimension-text:#fff8e9; --dimension-gold:#efce8a; --dimension-nebula-blue:#e2cda8; --dimension-nebula-violet:#c4a6c5; --dimension-sky:radial-gradient(ellipse at 0% 0%,#eadcc44a,transparent 58%),linear-gradient(145deg,#817a72,#585767 44%,#62596c 72%,#756773); }
+[data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#8b7eae; --dimension-text:#685688; --dimension-gold:#b9a9a2; --dimension-nebula-blue:#c5c4ed; --dimension-nebula-violet:#e2c8ee; }
+html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#ded4fa; --dimension-text:#faf4ff; --dimension-gold:#e3c8db; --dimension-nebula-blue:#b8c8ff; --dimension-nebula-violet:#dab3f0; --dimension-nebula-gold:#e3c8db; --dimension-sky:radial-gradient(ellipse at 0% 0%,#d9c6ff4a,transparent 58%),linear-gradient(145deg,#807997,#535273 44%,#60516f 72%,#78647f); }
 .dimensional-identity > :not(.dimensional-ornament) { position: relative; z-index:1; }
-.dimensional-ornament { position:absolute; inset:0; display:block; overflow:hidden; border-radius:inherit; pointer-events:none; user-select:none; z-index:0; opacity:var(--dimension-intensity,.85); contain:paint; }
-.dimensional-mist { position:absolute; inset:-40%; background:radial-gradient(ellipse at 82% 92%,color-mix(in srgb,var(--dimension-silver) 15%,transparent),transparent 50%),radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--dimension-gold) 7%,transparent),transparent 45%); animation:dimension-drift calc(var(--dimension-period,18s) * 1.5) ease-in-out infinite alternate; }
-.dimensional-satin { position:absolute; inset:-35%; background:linear-gradient(130deg,transparent 35%,color-mix(in srgb,var(--dimension-light) 3%,transparent) 47%,color-mix(in srgb,var(--dimension-silver) 9%,transparent) 50%,transparent 62%); animation:dimension-satin calc(var(--dimension-period,18s) * 1.3) ease-in-out infinite alternate; }
+.dimensional-ornament { position:absolute; inset:0; display:block; overflow:hidden; border-radius:inherit; pointer-events:none; user-select:none; z-index:0; opacity:calc(var(--dimension-intensity,.85) * .7); contain:paint; }
+.dimensional-nebula { position:absolute; inset:-8%; background:url("../assets/night-sky/nebula.webp") 58% 50% / cover; mix-blend-mode:luminosity; opacity:.035; animation:dimension-nebula calc(var(--dimension-period,18s) * 1.8) ease-in-out -9s infinite alternate; }
+html[data-theme="dark"] .dimensional-nebula { mix-blend-mode:screen; opacity:.24; }
+.dimensional-nebula::after { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 45%,#0009,transparent 64%); }
+.dimensional-mist { position:absolute; inset:-20%; background:radial-gradient(ellipse at 12% 4%,color-mix(in srgb,var(--dimension-nebula-blue) 70%,transparent),transparent 40%),radial-gradient(ellipse at 90% 50%,color-mix(in srgb,var(--dimension-nebula-violet) 36%,transparent),transparent 38%); animation:dimension-drift calc(var(--dimension-period,18s) * 1.5) ease-in-out infinite alternate; }
+html:not([data-theme="dark"]) .dimensional-mist { opacity:.35; }
+.dimensional-satin { position:absolute; inset:-35%; background:linear-gradient(128deg,transparent 24%,color-mix(in srgb,var(--dimension-nebula-blue) 12%,transparent) 32%,color-mix(in srgb,var(--dimension-light) 24%,transparent) 36%,transparent 43%); animation:dimension-satin calc(var(--dimension-period,18s) * 1.3) ease-in-out infinite alternate; }
+.dimensional-stardust { position:absolute; inset:0; background:radial-gradient(circle at 11% 24%,var(--dimension-light) 0 .8px,transparent 1.6px),radial-gradient(circle at 31% 9%,var(--dimension-light) 0 .6px,transparent 1.4px),radial-gradient(circle at 71% 17%,var(--dimension-light) 0 1px,transparent 1.8px),radial-gradient(circle at 91% 36%,var(--dimension-light) 0 .6px,transparent 1.3px),radial-gradient(circle at 85% 60%,var(--dimension-light) 0 .9px,transparent 1.7px),radial-gradient(circle at 13% 64%,var(--dimension-light) 0 .5px,transparent 1.3px),radial-gradient(circle at 6% 88%,var(--dimension-light) 0 1px,transparent 1.8px),radial-gradient(circle at 66% 89%,var(--dimension-light) 0 .6px,transparent 1.5px),radial-gradient(circle at 92% 94%,var(--dimension-light) 0 .9px,transparent 1.6px); opacity:.75; animation:dimension-dustlight calc(var(--dimension-period,18s) * .8) ease-in-out -6s infinite alternate; }
 .dimensional-space { position:absolute; height:100%; width:100%; inset:0; overflow:visible; color:var(--dimension-silver); }
-.dimensional-orbits { stroke:currentColor; stroke-width:.6; opacity:.22; }
+/* Light and circular paths share one SVG coordinate system and a fixed corner origin. */
+.dimensional-light-field { transform-box:view-box; transform-origin:100% 100%; animation:dimension-field-breathe calc(var(--dimension-period,18s) * 1.4) ease-in-out -7s infinite alternate; }
+.dimensional-glow-gradient stop { stop-color:var(--dimension-nebula-gold); }
+.dimensional-glow { opacity:.78; }
+html:not([data-theme="dark"]) .dimensional-glow { opacity:.3; }
+.dimensional-orbits { stroke:currentColor; stroke-width:.8; opacity:.48; }
 .dimensional-orbit-secondary { stroke:var(--dimension-gold); stroke-width:.4; opacity:.4; }
 .dimensional-stars { fill:var(--dimension-light); stroke:var(--dimension-silver); stroke-width:.6; animation:dimension-starlight calc(var(--dimension-period,18s) * .7) ease-in-out infinite alternate; }
-.dimensional-comet { stroke:var(--dimension-light); stroke-width:.9; stroke-linecap:round; stroke-dasharray:1 8 0 91; animation:dimension-orbit var(--dimension-period,18s) linear infinite; opacity:.55; }
-.dimensional-hem { position:absolute; inset:0; border-radius:inherit; border:1px solid transparent; background:linear-gradient(130deg,transparent 8%,color-mix(in srgb,var(--dimension-silver) 54%,transparent) 30%,transparent 50%,color-mix(in srgb,var(--dimension-gold) 32%,transparent) 75%,transparent 93%) border-box; mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); mask-composite:exclude; -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; animation:dimension-frame var(--dimension-period,18s) ease-in-out infinite alternate; }
+.dimensional-comet { stroke:var(--dimension-light); stroke-width:1; stroke-linecap:round; stroke-dasharray:.35 99.65; stroke-dashoffset:-60; animation:dimension-orbit var(--dimension-period,18s) linear infinite; opacity:.7; }
+.dimensional-hem { position:absolute; inset:0; border-radius:inherit; border:1px solid transparent; background:linear-gradient(130deg,var(--dimension-light),color-mix(in srgb,var(--dimension-silver) 65%,transparent) 27%,transparent 48%,var(--dimension-gold) 78%,var(--dimension-light)) border-box; mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); mask-composite:exclude; -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; animation:dimension-frame var(--dimension-period,18s) ease-in-out infinite alternate; }
 .dimensional-name { position:relative; display:inline-block; max-width:100%; vertical-align:baseline; color:var(--dimension-text); font-weight:750; }
 .dimensional-name-text { background:linear-gradient(110deg,var(--dimension-text) 18%,var(--dimension-silver) 35%,var(--dimension-gold) 45%,var(--dimension-light) 50%,var(--dimension-silver) 54%,var(--dimension-text) 72%); background-size:300% 100%; background-position:100% 0; background-clip:text; -webkit-background-clip:text; color:transparent; animation:dimension-name-light var(--dimension-period,18s) ease-in-out infinite; }
 .dimensional-name-orbit { position:absolute; inset:auto 0 -.3em; height:1px; background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--dimension-silver) 65%,transparent),transparent); opacity:.5; }
 .dimensional-name-orbit::after { content:""; position:absolute; left:0; top:-1px; width:3px; height:3px; border-radius:50%; background:var(--dimension-gold); box-shadow:0 0 5px color-mix(in srgb,var(--dimension-silver) 40%,transparent); animation:dimension-name-orbit var(--dimension-period,18s) ease-in-out infinite; }
 
 /* Both occupied seat perspectives use the same steady constellation treatment. */
-html .seat-phase .seat-card.occupied.dimensional-identity {
-  background:linear-gradient(145deg,#fffdfb,var(--dimension-surface) 68%,#e8edf2);
+html .seat-phase .seat-card.occupied.dimensional-identity:is(.is-me,:not(.is-me)) {
+  background:var(--dimension-sky);
   border-color:var(--dimension-border);
-  box-shadow:inset 0 1px 0 #fff,0 8px 26px #27354710;
+  box-shadow:inset 0 1px 0 #fff,0 0 0 1px #ffffffd9,0 0 25px #c5d9ef66,0 10px 24px #657c981a;
 }
-html[data-theme="dark"] .seat-phase .seat-card.occupied.dimensional-identity { background:linear-gradient(145deg,#292c36,#1c202b 62%,#252b35); box-shadow:inset 0 1px 0 #ffffff0e,0 12px 30px #05071133; }
+html[data-theme="dark"] .seat-phase .seat-card.occupied.dimensional-identity:is(.is-me,:not(.is-me)) { background:var(--dimension-sky); border-color:var(--dimension-border); box-shadow:inset 0 1px 0 #ffffffe0,inset 0 -1px 0 #ebd5ae45,0 0 0 1px #cbdfff21,0 0 28px #b6cfff2e,0 12px 26px #05071140; }
 .seat-card.dimensional-identity .seat-top { margin-bottom:29px; }
 html .seat-card.dimensional-identity .seat-label { color:var(--dimension-silver); }
-.seat-card.dimensional-identity .dimensional-space { height:115%; width:150%; left:-12%; top:2%; opacity:.85; }
 .seat-card.dimensional-identity .dimensional-name { letter-spacing:.025em; }
 .seat-card.dimensional-identity .seat-state { margin-top:16px; }
 .seat-card.dimensional-identity .seat-actions { margin-top:22px; }
+html .seat-card.dimensional-identity .seat-state { color:var(--dimension-muted); }
+html[data-theme="dark"] .seat-card.dimensional-identity .seat-label { color:#e0ebfc; }
+html[data-theme="dark"] .seat-card.dimensional-identity .dimensional-name-text { text-shadow:0 2px 8px #14274538; }
+html[data-theme="dark"] .seat-card.dimensional-identity .seat-actions .button:not(.danger) { color:#f5f5fa; border-color:#c3d6f14a; background:#27354c85; box-shadow:inset 0 1px 0 #ffffff0d; }
+html[data-theme="dark"] .seat-card.dimensional-identity .seat-actions .button:not(.danger):hover { background:#283750b8; border-color:#dce9ff94; }
 
 /* Ranking stays untouched; the name carries the distinction at every rank. */
-html .leaderboard li.dimensional-identity { border-top-color:var(--dimension-border); background:linear-gradient(105deg,color-mix(in srgb,var(--dimension-surface) 86%,transparent),color-mix(in srgb,var(--dimension-surface) 20%,transparent)); margin-inline:-10px; padding-inline:10px; border-radius:7px; }
+html .leaderboard li.dimensional-identity { border-top-color:var(--dimension-border); background:var(--dimension-sky); margin-inline:-10px; padding-inline:10px; border-radius:7px; box-shadow:inset 0 1px 0 #ffffff59,0 3px 15px #2239580f; }
+html[data-theme="dark"] .leaderboard li.is-me.dimensional-identity { background:var(--dimension-sky); border-top-color:var(--dimension-border); }
 html .leaderboard li.dimensional-identity .leader-rank { color:var(--dimension-silver); }
 html .leaderboard li.dimensional-identity > b { color:var(--dimension-text); }
+html .leaderboard li.dimensional-identity small { color:var(--dimension-muted); }
 .leaderboard .dimensional-name { font-size:14px; letter-spacing:.015em; }
-.dimensional-ornament.is-compact .dimensional-space { width:125px; height:90px; left:auto; right:-12px; top:-5px; opacity:.32; }
+.dimensional-ornament.is-compact .dimensional-space { opacity:.75; }
 .dimensional-ornament.is-compact .dimensional-mist { opacity:.6; }
-.dimensional-ornament.is-compact .dimensional-hem { opacity:.35; }
+.dimensional-ornament.is-compact .dimensional-hem { opacity:.6; }
+.dimensional-ornament.is-compact .dimensional-stardust { --dimension-dust-opacity:.5; opacity:.375; }
+.dimensional-ornament.is-compact .dimensional-nebula { opacity:.1; }
 
 /* Tables retain their normal podium colours. Only the name gets a star field. */
-.history-person.dimensional-identity { display:inline-flex !important; width:fit-content; max-width:100%; padding:7px 13px 11px; margin-inline:-13px; border-radius:7px; }
+.history-person.dimensional-identity { display:inline-flex !important; width:fit-content; max-width:100%; padding:7px 13px 11px; margin-inline:-13px; border-radius:7px; background:var(--dimension-sky); box-shadow:inset 0 1px 0 #ffffff59; }
 .history-person.dimensional-identity .dimensional-ornament { opacity:calc(var(--dimension-intensity,.85) * .65); }
 .history-person.dimensional-identity .dimensional-hem { display:none; }
 html .history-person.dimensional-identity > strong { color:var(--dimension-text); }
+html .history-person.dimensional-identity .god-history-label { color:var(--dimension-muted); }
 .history-person.dimensional-identity .dimensional-name { line-height:1.8; }
-body.arena-body .champion-panel.dimensional-identity { overflow:hidden; border-color:var(--dimension-border); background:linear-gradient(125deg,#fbfcfd,#edf0f4 65%,#f7f5ef); box-shadow:inset 0 1px 0 #fff9,0 14px 40px #27354712; }
-html[data-theme="dark"] body.arena-body .champion-panel.dimensional-identity { background:linear-gradient(125deg,#222530,#191d27 65%,#282932); box-shadow:inset 0 1px 0 #ffffff0c,0 14px 40px #05071130; }
-.champion-panel.dimensional-identity .dimensional-space { width:110%; height:155%; left:-5%; top:5%; opacity:.24; }
+body.arena-body .champion-panel.dimensional-identity { overflow:hidden; border-color:var(--dimension-border); background:var(--dimension-sky); box-shadow:inset 0 1px 0 #fff,0 0 0 1px #ffffffb3,0 14px 40px #8ca4c12b; }
+html[data-theme="dark"] body.arena-body .champion-panel.dimensional-identity { background:var(--dimension-sky); box-shadow:inset 0 1px 0 #ffffffe0,0 0 32px #b6cfff1c,0 14px 40px #05071130; }
+.champion-panel.dimensional-identity .dimensional-stardust { background-size:380px 280px; }
+html .champion-panel.dimensional-identity .eyebrow { color:var(--dimension-silver); }
+html .champion-panel.dimensional-identity :is(.champion-label,p:last-child) { color:var(--dimension-muted); }
 html .champion-panel.dimensional-identity .champion-name { color:var(--dimension-text); }
 .champion-panel.dimensional-identity .champion-name > .dimensional-name { font-size:inherit; font-weight:750; color:inherit; }
 .champion-panel.dimensional-identity .champion-score { color:var(--dimension-text) !important; }
 .champion-panel.dimensional-identity .dimensional-name-orbit { left:10%; right:10%; }
 
-[data-dimension-stars="false"] .dimensional-stars { display:none; }
-[data-dimension-geometry="false"] :is(.dimensional-orbits,.dimensional-comet) { display:none; }
+[data-dimension-stars="false"] :is(.dimensional-stars,.dimensional-stardust) { display:none; }
+[data-dimension-geometry="false"] :is(.dimensional-orbits,.dimensional-comet,.dimensional-horizon) { display:none; }
 [data-dimension-paused="true"] .dimensional-identity *,[data-dimension-paused="true"] .dimensional-identity *::after,
 [data-dimension-backgrounded="true"] .dimensional-identity *,[data-dimension-backgrounded="true"] .dimensional-identity *::after { animation-play-state:paused !important; }
-@keyframes dimension-drift { from { transform:translate3d(-4%,-3%,0) rotate(-8deg); } to { transform:translate3d(4%,3%,0) rotate(8deg); } }
+@keyframes dimension-drift { from { transform:translate3d(-4%,-3%,0); } to { transform:translate3d(4%,3%,0); } }
+@keyframes dimension-nebula { from { transform:translate3d(-2.5%,1.5%,0) scale(1.02); } to { transform:translate3d(2.5%,-1.5%,0) scale(1.06); } }
+@keyframes dimension-field-breathe { from { transform:scale(.985); opacity:.78; } to { transform:scale(1.015); opacity:1; } }
+@keyframes dimension-dustlight { from { opacity:calc(var(--dimension-dust-opacity,1) * .45); } to { opacity:calc(var(--dimension-dust-opacity,1) * .85); } }
 @keyframes dimension-satin { from { transform:translate3d(-12%,2%,0); opacity:.4; } to { transform:translate3d(12%,-2%,0); opacity:1; } }
 @keyframes dimension-starlight { from { opacity:.28; } to { opacity:.85; } }
-@keyframes dimension-orbit { to { stroke-dashoffset:-100; } }
+@keyframes dimension-orbit { from { stroke-dashoffset:-60; } to { stroke-dashoffset:-160; } }
 @keyframes dimension-frame { from { opacity:.45; } to { opacity:1; } }
 @keyframes dimension-name-light { 0%,15%,100% { background-position:100% 0; } 60%,85% { background-position:0 0; } }
 @keyframes dimension-name-orbit { 0%,100% { left:0; opacity:0; } 12%,85% { opacity:.9; } 92% { left:calc(100% - 3px); opacity:0; } }
