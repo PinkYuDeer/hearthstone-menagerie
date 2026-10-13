@@ -42,11 +42,11 @@
     return `<aside class="panel scoreboard"><div class="panel-heading"><h2>积分榜</h2><span class="tag">累计积分</span></div><p class="scoreboard-meta">已完成 3 局 · BO5</p><ol class="leaderboard">${people().map((player,index) => `<li class="${player.kind === 'god' ? 'is-god ' : ''}${player.special ? 'dimensional-identity' : ''}">${player.special ? effect.ornamentMarkup('leaderboard') : ''}<span class="leader-rank">${String(index + 1).padStart(2,'0')}</span><div><strong>${personName(player)}</strong><small>${player.kind === 'god' ? '角色：上帝 · 共生云上鹿' : '序号 ' + player.number}</small><small class="standing-tiebreak">最高 ${Math.max(...player.rounds)} · 末局 ${player.rounds.at(-1)}</small></div><b>${total(player)}</b></li>`).join('')}</ol></aside>`;
   }
   function nameCell(player) {
-    return `<div class="history-person${player.special ? ' dimensional-identity' : ''}">${player.special ? effect.ornamentMarkup('table') : ''}<strong>${personName(player)}</strong>${player.kind === 'god' ? '<small class="god-history-label">上帝 · 共生</small>' : ''}</div>`;
+    return `${player.special ? `<span class="dimensional-row-surface" aria-hidden="true">${effect.ornamentMarkup('table')}</span>` : ''}<div class="history-person"><strong>${personName(player)}</strong>${player.kind === 'god' ? '<small class="god-history-label">上帝 · 共生</small>' : ''}</div>`;
   }
   function finalMarkup() {
     const sorted = roundView ? [...people()].sort((a,b) => b.rounds[2] - a.rounds[2]) : people();
-    const rows = sorted.map((player,index) => `<tr class="${index < 3 ? 'history-podium-row history-podium-' + (index + 1) : ''}${player.kind === 'god' ? ' god-history-row' : ''}"><td class="history-place-column"><span class="history-place">${String(index + 1).padStart(2,'0')}</span></td><th scope="row">${nameCell(player)}</th>${roundView ? `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${player.rounds[2]}</strong><span class="round-animal${player.kind === 'god' ? ' is-god' : ''}">${player.emoji} ${player.role}</span></div></td><td class="delta positive">+${player.special ? '2.5' : '1'}</td>` : player.rounds.map((score,index) => `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${score}</strong><span class="round-animal${player.kind === 'god' ? ' is-god' : ''}">${player.kind === 'god' ? '✦ 共生' : index === 2 ? player.emoji + ' ' + player.role : ['🦌 小鹿','🦉 猫头鹰'][index]}</span></div></td>`).join('')}<td class="score-total">${roundView ? player.rounds[2] : total(player)}</td></tr>`).join('');
+    const rows = sorted.map((player,index) => `<tr class="${index < 3 ? 'history-podium-row history-podium-' + (index + 1) : ''}${player.kind === 'god' ? ' god-history-row' : ''}${player.special ? ' dimensional-identity dimensional-history-row' : ''}"><td class="history-place-column"><span class="history-place">${String(index + 1).padStart(2,'0')}</span></td><th scope="row">${nameCell(player)}</th>${roundView ? `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${player.rounds[2]}</strong><span class="round-animal${player.kind === 'god' ? ' is-god' : ''}">${player.emoji} ${player.role}</span></div></td><td class="delta positive">+${player.special ? '2.5' : '1'}</td>` : player.rounds.map((score,index) => `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${score}</strong><span class="round-animal${player.kind === 'god' ? ' is-god' : ''}">${player.kind === 'god' ? '✦ 共生' : index === 2 ? player.emoji + ' ' + player.role : ['🦌 小鹿','🦉 猫头鹰'][index]}</span></div></td>`).join('')}<td class="score-total">${roundView ? player.rounds[2] : total(player)}</td></tr>`).join('');
     return `<table class="history-table history-totals-table" style="--history-round-count:${roundView ? 1 : 3}"><colgroup><col class="history-col-place"><col class="history-col-player">${roundView ? '<col class="history-col-round"><col class="history-col-round">' : '<col class="history-col-round"><col class="history-col-round"><col class="history-col-round">'}<col class="history-col-total"></colgroup><thead><tr><th scope="col">名次</th><th scope="col">${roundView ? '选手 / 动物' : '选手'}</th>${roundView ? '<th scope="col">本局得分</th><th scope="col">技能加分</th>' : '<th scope="col">第 1 局</th><th scope="col">第 2 局</th><th scope="col">第 3 局</th>'}<th scope="col">${roundView ? '本局积分' : '总积分'}</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   function championMarkup() {
@@ -57,7 +57,18 @@
     $('preview-seats').innerHTML = seatsMarkup();
     $('preview-live').innerHTML = liveMarkup();
     $('preview-final').innerHTML = finalMarkup();
+    for (const row of $('preview-final').querySelectorAll?.('tbody tr') || []) {
+      if (row.querySelector('.dimensional-name')) {
+        effect.decorateHistoryRow(row);
+        effect.updateOrbitCount(row, 'table');
+      }
+    }
     $('preview-champion').innerHTML = championMarkup();
+    if (typeof $('preview-seats').querySelector === 'function') {
+      effect.updateOrbitCount($('preview-seats').querySelector('.dimensional-identity'), 'seat');
+      effect.updateOrbitCount($('preview-live').querySelector('.dimensional-identity'), 'leaderboard');
+      effect.updateOrbitCount($('preview-champion').querySelector('.dimensional-identity'), 'champion');
+    }
     $('preview-total').setAttribute('aria-pressed', String(!roundView));
     $('preview-round').setAttribute('aria-pressed', String(roundView));
   }
@@ -101,6 +112,16 @@
     catch { message('可复制当前地址：' + url.href); }
   });
   document.addEventListener('visibilitychange', () => { document.body.dataset.dimensionBackgrounded = String(document.hidden); });
+  if (typeof window !== 'undefined') window.addEventListener('resize', () => {
+    for (const row of $('preview-final').querySelectorAll('tbody tr.dimensional-history-row')) {
+      effect.decorateHistoryRow(row);
+      effect.updateOrbitCount(row, 'table');
+    }
+    effect.updateOrbitCount($('preview-seats').querySelector('.dimensional-identity'), 'seat');
+    effect.updateOrbitCount($('preview-live').querySelector('.dimensional-identity'), 'leaderboard');
+    effect.updateOrbitCount($('preview-champion').querySelector('.dimensional-identity'), 'champion');
+  });
+  effect.installSponsorTooltip($('app'));
   function requestedTheme() {
     if (['light','dark'].includes(search.get('theme')) && document.documentElement.dataset.theme !== search.get('theme')) $('theme-toggle').click();
   }

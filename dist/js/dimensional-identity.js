@@ -3,6 +3,8 @@
   'use strict';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const defaults = Object.freeze({ intensity:85, period:18, palette:'silver', stars:true, geometry:true, paused:false });
+  const orbitalRadii = [55, 65, 78, 93, 111, 132, 157, 187];
+  const orbitalAngles = [18, 145, 283, 54, 199, 318, 103, 246];
   let ornamentSequence = 0;
   const bounded = (value, fallback, min, max) => value === '' || value == null || !Number.isFinite(Number(value)) ? fallback : Math.min(max, Math.max(min, Number(value)));
   function settings(value = {}) {
@@ -21,6 +23,13 @@
   function ornamentMarkup(context = 'seat') {
     const compact = context !== 'seat' && context !== 'champion';
     const glowId = `dimension-glow-${++ornamentSequence}`;
+    const orbits = orbitalRadii.map((radius, index) => {
+      const factor = Math.pow(radius / orbitalRadii[0], 1.5).toFixed(3);
+      return `<g class="dimensional-orbit" data-orbit-index="${index}" style="--dimension-orbit-factor:${factor};--dimension-orbit-angle:${orbitalAngles[index]}deg">
+        <circle class="dimensional-orbit-track" cx="320" cy="200" r="${radius}" vector-effect="non-scaling-stroke"/>
+        <g class="dimensional-orbiter-path"><circle class="dimensional-orbiter-halo" cx="${320 - radius}" cy="200" r="3"/><circle class="dimensional-orbiter-core" cx="${320 - radius}" cy="200" r="1.1"/></g>
+      </g>`;
+    }).join('');
     return `<span class="dimensional-ornament${compact ? ' is-compact' : ''}" aria-hidden="true">
       <span class="dimensional-nebula"></span><span class="dimensional-mist"></span><span class="dimensional-satin"></span><span class="dimensional-stardust"></span>
       <svg class="dimensional-space" viewBox="0 0 320 200" preserveAspectRatio="xMaxYMax slice" fill="none" focusable="false">
@@ -29,12 +38,8 @@
         </radialGradient></defs>
         <g class="dimensional-light-field">
           <circle class="dimensional-glow" cx="320" cy="200" r="225" fill="url(#${glowId})"/>
-          <g class="dimensional-orbits">
-            <circle class="dimensional-horizon" cx="320" cy="200" r="175" vector-effect="non-scaling-stroke"/>
-            <circle class="dimensional-orbit-secondary" cx="320" cy="200" r="187" vector-effect="non-scaling-stroke"/>
-          </g>
+          <g class="dimensional-orbits">${orbits}</g>
           <g class="dimensional-stars"><circle cx="196.3" cy="76.3" r=".8"/><circle cx="274.7" cy="31" r=".6"/></g>
-          <circle class="dimensional-comet" cx="320" cy="200" r="175" pathLength="100" vector-effect="non-scaling-stroke"/>
         </g>
       </svg><span class="dimensional-hem"></span>
     </span>`;
@@ -49,5 +54,85 @@
     element.dataset.dimensionPaused = String(normalized.paused);
     return normalized;
   }
-  globalThis.ZooDimensionalIdentity = Object.freeze({ defaults, settings, nameMarkup, ornamentMarkup, applySettings });
+  function decorateHistoryRow(row) {
+    if (!row?.cells || row.cells.length < 3) return;
+    const playerCell = row.cells[1];
+    if (!row.classList.contains('dimensional-history-row')) {
+      row.classList.add('dimensional-identity', 'dimensional-history-row');
+      playerCell.insertAdjacentHTML('afterbegin', `<span class="dimensional-row-surface" aria-hidden="true">${ornamentMarkup('table')}</span>`);
+    }
+    const lastCell = row.cells[row.cells.length - 1];
+    const width = lastCell.getBoundingClientRect().right - playerCell.getBoundingClientRect().left;
+    playerCell.style.setProperty('--dimension-row-width', `${Math.max(0, width)}px`);
+  }
+  function updateOrbitCount(container, context) {
+    if (!container?.getBoundingClientRect || !container.querySelectorAll) return;
+    const width = container.getBoundingClientRect().width;
+    const count = context === 'leaderboard' ? (width >= 260 ? 8 : width >= 210 ? 6 : 3)
+      : context === 'table' ? (width >= 800 ? 8 : width >= 460 ? 6 : 3)
+      : context === 'champion' ? (width >= 700 ? 8 : width >= 400 ? 6 : 4)
+      : (width >= 340 ? 6 : width >= 240 ? 5 : 3);
+    const selected = new Set(Array.from({length:count}, (_, index) => Math.round(index * 7 / (count - 1))));
+    container.dataset.dimensionOrbitCount = String(count);
+    for (const orbit of container.querySelectorAll('.dimensional-orbit')) {
+      orbit.style.display = selected.has(Number(orbit.dataset.orbitIndex)) ? '' : 'none';
+    }
+  }
+  function installSponsorTooltip(root) {
+    if (!root || typeof document.createElement !== 'function') return;
+    const tooltip = document.createElement('span');
+    tooltip.className = 'dimensional-sponsor-tooltip';
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.hidden = true;
+    tooltip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg><strong>赞助者</strong>';
+    document.body.append(tooltip);
+    const regionSelector = '.seat-card.dimensional-identity, .leaderboard li.dimensional-identity, .dimensional-history-row, .champion-panel.dimensional-identity';
+    const hide = () => { tooltip.hidden = true; };
+    let activeRegion = null;
+    const resetRegion = () => {
+      activeRegion?.style.removeProperty('--dimension-nebula-x');
+      activeRegion?.style.removeProperty('--dimension-nebula-y');
+      activeRegion = null;
+    };
+    const leave = () => { hide(); resetRegion(); };
+    const textAtPoint = (target, region, x, y) => {
+      const range = document.createRange();
+      for (let element = target; element && region.contains(element); element = element.parentElement) {
+        for (const node of element.childNodes) {
+          if (node.nodeType !== 3 || !node.textContent.trim()) continue;
+          range.selectNodeContents(node);
+          for (const rect of range.getClientRects()) {
+            if (x >= rect.left - 2 && x <= rect.right + 2 && y >= rect.top - 2 && y <= rect.bottom + 2) return true;
+          }
+        }
+      }
+      return false;
+    };
+    root.addEventListener('pointermove', event => {
+      if (event.pointerType === 'touch') return leave();
+      const target = event.target;
+      const region = target.closest?.(regionSelector);
+      if (!region || !root.contains(region)) return leave();
+      if (activeRegion !== region) resetRegion();
+      activeRegion = region;
+      const surface = region.querySelector('.dimensional-row-surface') || region;
+      const rect = surface.getBoundingClientRect();
+      const nx = Math.max(-1, Math.min(1, (event.clientX - rect.left) / Math.max(1, rect.width) * 2 - 1));
+      const ny = Math.max(-1, Math.min(1, (event.clientY - rect.top) / Math.max(1, rect.height) * 2 - 1));
+      region.style.setProperty('--dimension-nebula-x', `${(nx * -4).toFixed(2)}px`);
+      region.style.setProperty('--dimension-nebula-y', `${(ny * -2).toFixed(2)}px`);
+      if (target.closest('a, button, input, select, textarea, summary, label, [role="button"], .round-animal, .tag')
+        || textAtPoint(target, region, event.clientX, event.clientY)) return hide();
+      tooltip.hidden = false;
+      const x = Math.min(event.clientX + 15, window.innerWidth - tooltip.offsetWidth - 8);
+      const y = Math.min(event.clientY + 17, window.innerHeight - tooltip.offsetHeight - 8);
+      tooltip.style.left = `${Math.max(8, x)}px`;
+      tooltip.style.top = `${Math.max(8, y)}px`;
+    }, { passive:true });
+    root.addEventListener('pointerleave', leave);
+    root.addEventListener('pointerdown', hide);
+    root.addEventListener('scroll', leave, true);
+    window.addEventListener('blur', leave);
+  }
+  globalThis.ZooDimensionalIdentity = Object.freeze({ defaults, settings, nameMarkup, ornamentMarkup, applySettings, decorateHistoryRow, updateOrbitCount, installSponsorTooltip });
 })();

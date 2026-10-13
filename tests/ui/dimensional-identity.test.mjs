@@ -42,6 +42,15 @@ test('effect settings bound untrusted URL values and name markup escapes HTML', 
   assert.match(h.effect.ornamentMarkup('seat'),/aria-hidden="true"/);
 });
 
+test('orbiters begin at different angles and obey the outer-orbit slowdown', () => {
+  const markup = harness().effect.ornamentMarkup('leaderboard');
+  const factors = [...markup.matchAll(/--dimension-orbit-factor:([\d.]+);--dimension-orbit-angle:(\d+)deg/g)]
+    .map(([, factor, angle]) => ({ factor:Number(factor), angle:Number(angle) }));
+  assert.equal(factors.length,8);
+  assert.equal(new Set(factors.map(item => item.angle)).size,8);
+  assert.ok(factors.every((item,index) => index === 0 || item.factor > factors[index - 1].factor));
+});
+
 test('tester preview decorates the seat and both scoreboards with no extra identity title', () => {
   const h = harness();
   const seat = h.get('preview-seats').innerHTML;
@@ -53,6 +62,8 @@ test('tester preview decorates the seat and both scoreboards with no extra ident
     assert.match(markup,/tester#1111/);
     assert.doesNotMatch(markup,/四维行者|星轨旅者|身份成就/);
   }
+  assert.match(h.get('preview-final').innerHTML,/dimensional-history-row/);
+  assert.match(h.get('preview-final').innerHTML,/dimensional-row-surface/);
   assert.equal((h.get('preview-live').innerHTML.match(/<li class=/g)||[]).length,9);
   assert.match(h.get('preview-champion').innerHTML,/27\.5/);
 });
