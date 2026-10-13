@@ -6,6 +6,7 @@
   const orbitalRadii = [55, 65, 78, 93, 111, 132, 157, 187];
   const orbitalAngles = [18, 145, 283, 54, 199, 318, 103, 246];
   let ornamentSequence = 0;
+  let materialsLoading;
   const bounded = (value, fallback, min, max) => value === '' || value == null || !Number.isFinite(Number(value)) ? fallback : Math.min(max, Math.max(min, Number(value)));
   function settings(value = {}) {
     return {
@@ -84,8 +85,22 @@
     tooltip.className = 'dimensional-sponsor-tooltip';
     tooltip.setAttribute('role', 'tooltip');
     tooltip.hidden = true;
-    tooltip.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg><strong>赞助者</strong>';
+    tooltip.innerHTML = '<span class="dimensional-sponsor-material" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg><strong>赞助者</strong>';
     document.body.append(tooltip);
+    const showMaterial = () => {
+      if (globalThis.ZooPrestigeMaterials) {
+        globalThis.ZooPrestigeMaterials.mount(document.querySelectorAll('.account-material-canvas'));
+        return;
+      }
+      if (!materialsLoading) materialsLoading = new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = '/js/prestige-materials.js';
+        script.addEventListener('load', () => resolve(globalThis.ZooPrestigeMaterials), { once:true });
+        script.addEventListener('error', () => resolve(null), { once:true });
+        document.head.append(script);
+      });
+      materialsLoading.then(materials => materials?.mount(document.querySelectorAll('.account-material-canvas')));
+    };
     const regionSelector = '.seat-card.dimensional-identity, .leaderboard li.dimensional-identity, .dimensional-history-row, .champion-panel.dimensional-identity';
     const hide = () => { tooltip.hidden = true; };
     let activeRegion = null;
@@ -123,7 +138,9 @@
       region.style.setProperty('--dimension-nebula-y', `${(ny * -2).toFixed(2)}px`);
       if (target.closest('a, button, input, select, textarea, summary, label, [role="button"], .round-animal, .tag')
         || textAtPoint(target, region, event.clientX, event.clientY)) return hide();
+      const opening = tooltip.hidden;
       tooltip.hidden = false;
+      if (opening) showMaterial();
       const x = Math.min(event.clientX + 15, window.innerWidth - tooltip.offsetWidth - 8);
       const y = Math.min(event.clientY + 17, window.innerHeight - tooltip.offsetHeight - 8);
       tooltip.style.left = `${Math.max(8, x)}px`;

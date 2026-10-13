@@ -105,10 +105,17 @@ html[data-theme="dark"] .dimensional-row-surface .dimensional-nebula { opacity:.
 .dimensional-history-row .history-person .dimensional-name { line-height:1.8; }
 html .dimensional-history-row .history-person > strong { color:var(--dimension-text); }
 html .dimensional-history-row .god-history-label { color:var(--dimension-muted); }
-.dimensional-sponsor-tooltip { position:fixed; display:inline-flex; align-items:center; gap:4px; padding:10px 9px; border:1px solid #c29953a8; border-radius:12px; background:radial-gradient(ellipse at 100% 0,#ffd57738,transparent 65%),linear-gradient(135deg,#dac9a4,#ab9062 52%,#d4c3a0); color:#39260e; box-shadow:inset 0 1px 0 #f5dba047,0 8px 22px #3d2e1750; font-size:11px; font-weight:650; line-height:1.4; white-space:nowrap; pointer-events:none; z-index:9999; }
+.dimensional-sponsor-tooltip { --liquid-a:#f4dfb15c; --liquid-b:#b7894059; --liquid-c:#69491c66; --liquid-d:#fff1c95c; position:fixed; isolation:isolate; display:inline-flex; align-items:center; gap:4px; padding:10px 9px; border:1px solid #c29953a8; border-radius:12px; background:radial-gradient(ellipse at 100% 0,#ffd57738,transparent 65%),linear-gradient(135deg,#dac9a4,#ab9062 52%,#d4c3a0); color:#39260e; box-shadow:inset 0 1px 0 #f5dba047,0 8px 22px #3d2e1750; font-size:11px; font-weight:650; line-height:1.4; white-space:nowrap; pointer-events:none; z-index:9999; }
 .dimensional-sponsor-tooltip[hidden] { display:none; }
-.dimensional-sponsor-tooltip > svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
-html[data-theme="dark"] .dimensional-sponsor-tooltip { color:#f7e6be; background:radial-gradient(ellipse at 100% 0,#dbbb712c,transparent 65%),linear-gradient(135deg,#302416,#564124 52%,#2b2117); }
+.dimensional-sponsor-tooltip > svg { position:relative; z-index:1; width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.dimensional-sponsor-tooltip > strong { position:relative; z-index:1; }
+html[data-theme="dark"] .dimensional-sponsor-tooltip { --liquid-a:#dbbb715c; --liquid-b:#b2803559; --liquid-c:#241a1180; --liquid-d:#efd29759; color:#f7e6be; background:radial-gradient(ellipse at 100% 0,#dbbb712c,transparent 65%),linear-gradient(135deg,#302416,#564124 52%,#2b2117); }
+.dimensional-sponsor-material { position:absolute; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; z-index:0; }
+.dimensional-sponsor-material > span { position:absolute; inset:-65%; border-radius:44% 56% 61% 39%; background:radial-gradient(ellipse at 26% 39%,var(--liquid-a) 0 9%,transparent 40%),radial-gradient(ellipse at 65% 68%,var(--liquid-b) 0 12%,transparent 42%); filter:blur(7px); animation:dimension-liquid-a 7s ease-in-out infinite; }
+.dimensional-sponsor-material > span:nth-child(2) { background:radial-gradient(ellipse at 68% 32%,var(--liquid-c) 0 13%,transparent 43%),radial-gradient(ellipse at 30% 66%,var(--liquid-d) 0 10%,transparent 39%); animation:dimension-liquid-b 9s ease-in-out infinite; }
+.dimensional-sponsor-material > canvas { position:absolute; inset:0; display:block; width:100%; height:100%; opacity:0; }
+.dimensional-sponsor-material[data-material-ready="true"] > canvas { opacity:1; }
+.dimensional-sponsor-material[data-material-ready="true"] > span { display:none; }
 body.arena-body .champion-panel.dimensional-identity { overflow:hidden; border-color:var(--dimension-border); background:var(--dimension-sky); box-shadow:inset 0 1px 0 #fff,0 0 0 1px #ffffffb3,0 14px 40px #8ca4c12b; }
 html[data-theme="dark"] body.arena-body .champion-panel.dimensional-identity { background:var(--dimension-sky); box-shadow:inset 0 1px 0 #ffffffe0,0 0 32px #b6cfff1c,0 14px 40px #05071130; }
 .champion-panel.dimensional-identity .dimensional-stardust { background-size:380px 280px; }
@@ -132,7 +139,10 @@ html .champion-panel.dimensional-identity .champion-name { color:var(--dimension
 @keyframes dimension-frame { from { opacity:.45; } to { opacity:1; } }
 @keyframes dimension-name-light { 0%,15%,100% { background-position:100% 0; } 60%,85% { background-position:0 0; } }
 @keyframes dimension-name-orbit { 0%,100% { left:0; opacity:0; } 12%,85% { opacity:.9; } 92% { left:calc(100% - 3px); opacity:0; } }
+@keyframes dimension-liquid-a { 0%,100% { transform:translate(-10%,-8%) rotate(-12deg) scale(.92,1.06); } 33% { transform:translate(9%,5%) rotate(17deg) scale(1.1,.9); } 66% { transform:translate(-3%,10%) rotate(-3deg) scale(.94,1.15); } }
+@keyframes dimension-liquid-b { 0%,100% { transform:translate(8%,4%) rotate(15deg) scale(1.05,.92); } 35% { transform:translate(-11%,7%) rotate(-11deg) scale(.9,1.13); } 70% { transform:translate(2%,-10%) rotate(4deg) scale(1.13,.94); } }
 @media (prefers-reduced-motion:reduce) {
   .dimensional-identity *, .dimensional-identity *::after { animation:none !important; }
+  .dimensional-sponsor-material > span { animation:none; }
   .dimensional-name-text { background-position:45% 0; }
 }
