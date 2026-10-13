@@ -30,6 +30,8 @@
     session: null,
     topics: [],
     recommendations: null,
+    recommendationCooldownUntil: 0,
+    shufflingRecommendations: false,
     total: 0,
     page: 1,
     pageCount: 1,
@@ -58,6 +60,7 @@
   };
   const voteRequests = new Set();
   const topicSaves = new WeakSet();
+  let recommendationCooldownTimer = null;
   let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
@@ -141,6 +144,7 @@
     const before = anchorId ? document.getElementById(anchorId)?.getBoundingClientRect?.().top : null;
     const content = app.querySelector('.discussion-content');
     if (content) content.innerHTML = state.selected ? renderTopicDetail(state.selected) : '<p class="field-help" role="status">正在读取议题…</p>';
+    syncRecommendationShuffleButton();
     const after = anchorId ? document.getElementById(anchorId)?.getBoundingClientRect?.().top : null;
     if (Number.isFinite(before) && Number.isFinite(after)) window.scrollBy?.(0, after - before);
     syncExpiryCountdown();
@@ -292,9 +296,28 @@
     return `<details class="filter-group filter-disclosure animal-nav" data-filter-group="animal"${state.filterGroupsOpen.animal ? ' open' : ''}><summary class="filter-heading">动物类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters animal-filters" role="group" aria-label="动物类型"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></details>`;
   }
   const discussionHeading = () => state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : topicStatusLabel(state.topicStatus);
+  const recommendationCooldownSeconds = () => Math.max(0, Math.ceil((state.recommendationCooldownUntil - Date.now()) / 1000));
+  const recommendationShuffleLabel = () => `再来一组${recommendationCooldownSeconds() ? ` · ${recommendationCooldownSeconds()}s` : ''}`;
+  function syncRecommendationShuffleButton() {
+    if (recommendationCooldownTimer !== null) window.clearTimeout(recommendationCooldownTimer);
+    recommendationCooldownTimer = null;
+    const button = app.querySelector('[data-action="shuffle-recommendations"]');
+    if (!button) return;
+    button.disabled = state.shufflingRecommendations || recommendationCooldownSeconds() > 0;
+    button.textContent = recommendationShuffleLabel();
+    const remaining = state.recommendationCooldownUntil - Date.now();
+    if (remaining > 0) recommendationCooldownTimer = window.setTimeout(syncRecommendationShuffleButton, Math.min(1000, remaining));
+  }
+  async function shuffleRecommendations() {
+    if (state.selectedId || state.shufflingRecommendations || recommendationCooldownSeconds() > 0) return;
+    state.shufflingRecommendations = true;
+    state.recommendationCooldownUntil = Date.now() + 5000;
+    syncRecommendationShuffleButton();
+    await loadTopics({ reshuffleRecommendations: true });
+  }
   function renderRecommendations() {
     if (state.topicStatus !== 'all' || state.kind || state.animalId || state.newTopicId || state.query || !state.recommendations?.length) return '';
-    return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待应用议题</p></div></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
+    return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待应用议题</p></div><button class="button subtle small" type="button" data-action="shuffle-recommendations"${state.shufflingRecommendations || recommendationCooldownSeconds() > 0 ? ' disabled' : ''}>${recommendationShuffleLabel()}</button></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
   }
   function renderShell() {
     if (!state.selectedId) state.editingComment = null;
@@ -304,6 +327,7 @@
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提议动物与成就、完善游戏机制，或提出网站功能请求。用自己的登录身份留言和投票。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
       <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
       <div class="discussion-layout"><aside class="discussion-sidebar"><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="搜索议题" aria-label="搜索议题"><details class="discussion-filter-panel"${state.filtersOpen ? ' open' : ''}><summary>筛选<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filter-groups">${renderStatusNav()}${renderKindNav()}${renderAnimalNav()}</div></details></aside><section class="discussion-content">${renderRecommendations()}<header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : (state.topicStatus === 'all' ? ' · 按状态、得票数排序' : ' · 按得票次数排序')}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${emptyDescription}</p>${state.topicStatus === 'expired' ? '' : '<button class="button gold" type="button" data-action="new-topic">发起第一条议题</button>'}</div>`}</div>${renderPagination()}</section></div></div>`;
+    syncRecommendationShuffleButton();
   }
   function renderTopic(topic) {
     const kind = topicKind(topic);
@@ -519,14 +543,15 @@
     if (moderating) deleteDialog.querySelector('[name="reason"]')?.focus();
   }
 
-  async function loadTopics({ reloadSelected = true } = {}) {
+  async function loadTopics({ reloadSelected = true, reshuffleRecommendations = false } = {}) {
     const version = ++listReadVersion, navigation = navigationVersion, identity = readIdentityKey();
     const stillCurrent = () => version === listReadVersion && navigation === navigationVersion && identity === readIdentityKey();
+    const recommendationMode = reshuffleRecommendations || state.shufflingRecommendations || state.recommendations === null ? 'random' : 'selected';
     state.busy = true;
     try {
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
-      params.set('recommendations', state.recommendations === null ? 'random' : 'selected');
-      for (const topic of state.recommendations || []) params.append('recommendationId', topic.id);
+      params.set('recommendations', recommendationMode);
+      if (recommendationMode === 'selected') for (const topic of state.recommendations || []) params.append('recommendationId', topic.id);
       if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
       if (state.kind) params.set('kind', state.kind);
       if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
@@ -534,7 +559,12 @@
       if (state.newTopicId) params.set('newTopicId', state.newTopicId);
       if (state.query) params.set('q', state.query);
       const data = await request(`/api/discussions?${params}`);
-      if (!stillCurrent()) return;
+      if (!stillCurrent()) {
+        // Opening a detail should not cancel a requested new group. Keep the
+        // latest group's data without replacing the destination being read.
+        if (state.shufflingRecommendations && version === listReadVersion && identity === readIdentityKey()) state.recommendations = data.recommendations || [];
+        return;
+      }
       state.topics = data.items || [];
       state.recommendations = data.recommendations || [];
       state.animalFilters = data.animalFilters || [];
@@ -546,7 +576,13 @@
       renderShell();
       if (state.selectedId) { if (reloadSelected) await loadTopic(state.selectedId, false); else renderSelectedTopic(); } else syncUrl();
     } catch (error) { if (stillCurrent()) { renderShell(); if (state.selectedId && state.selected) renderSelectedTopic(); flash(error.message, true); } }
-    finally { if (version === listReadVersion) state.busy = false; }
+    finally {
+      if (version === listReadVersion) {
+        state.busy = false;
+        state.shufflingRecommendations = false;
+        syncRecommendationShuffleButton();
+      }
+    }
   }
   async function loadTopic(id, push = true) {
     if (state.selectedId !== id) state.editingComment = null;
@@ -842,6 +878,7 @@
     if (target.matches('[data-action="new-topic"]')) return openTopic();
     if (target.matches('[data-action="identity"]')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
+    if (target.matches('[data-action="shuffle-recommendations"]')) return void shuffleRecommendations();
     if (target.matches('[data-status-filter]')) { navigationVersion++; state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.kind = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-request-type-filter]')) { navigationVersion++; state.requestType = target.dataset.requestTypeFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-kind-filter]')) { navigationVersion++; state.kind = target.dataset.kindFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, shuffleRecommendations, syncRecommendationShuffleButton, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -1756,4 +1756,130 @@ test('an entry with no pending topics omits the recommendation heading and does 
   const params = new URL(h.requests.at(-1).path, h.context.location).searchParams;
   assert.equal(params.get('recommendations'), 'selected');
   assert.equal(params.getAll('recommendationId').length, 0);
+});
+
+test('shuffle recommendations requests a fresh group and enforces five seconds across list rerenders', async () => {
+  const h = harness({ topics: Array.from({ length: 16 }, (_, i) => topicFixture({ id: `topic-${i}` })) });
+  let now = Date.parse('2026-10-13T12:00:00Z');
+  h.context.Date = class extends Date { static now() { return now; } };
+  const button = new Element();
+  const originalQuery = h.element('discussion-app').querySelector;
+  h.element('discussion-app').querySelector = selector => selector === '[data-action="shuffle-recommendations"]' ? button : originalQuery(selector);
+  await h.api.bootstrap();
+  const header = markupBlocks(markupBlocks(h.element('discussion-app').innerHTML, 'topic-recommendations')[0], 'section-heading')[0];
+  assert.match(header, /data-action="shuffle-recommendations">再来一组<\/button>/);
+  assert.equal(button.disabled, false);
+  await h.api.shuffleRecommendations();
+  const shuffled = new URL(h.requests.at(-1).path, h.context.location).searchParams;
+  assert.equal(shuffled.get('recommendations'), 'random');
+  assert.equal(shuffled.getAll('recommendationId').length, 0, 'a new draw must not include fixed selection IDs');
+  assert.equal(button.disabled, true);
+  assert.equal(button.textContent, '再来一组 · 5s');
+  const requests = h.requests.length;
+  now += 4999;
+  h.api.renderShell();
+  assert.equal(button.textContent, '再来一组 · 1s');
+  await h.api.shuffleRecommendations();
+  assert.equal(h.requests.length, requests, 'rapid clicks and rerenders cannot restart the draw');
+  h.api.state.page = 2;
+  await h.api.loadTopics();
+  assert.equal(new URL(h.requests.at(-1).path, h.context.location).searchParams.get('recommendations'), 'selected', 'ordinary page changes preserve the group during cooldown');
+  now += 1;
+  h.api.syncRecommendationShuffleButton();
+  assert.equal(button.disabled, false);
+  assert.equal(button.textContent, '再来一组');
+  await h.api.shuffleRecommendations();
+  assert.equal(h.requests.filter(request => request.path.includes('recommendations=random')).length, 3);
+  assert.equal(h.api.state.page, 2, 'reshuffling leaves the main pagination in place');
+  now += 5000;
+  h.api.syncRecommendationShuffleButton();
+});
+
+test('a slow shuffle remains disabled after cooldown and ignores concurrent clicks until it completes', async () => {
+  let finish, delay = false;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const h = harness({ beforeResponse: request => delay && request.path.includes('recommendations=random') ? pending : undefined });
+  let now = Date.parse('2026-10-13T12:00:00Z');
+  h.context.Date = class extends Date { static now() { return now; } };
+  const button = new Element(), originalQuery = h.element('discussion-app').querySelector;
+  h.element('discussion-app').querySelector = selector => selector === '[data-action="shuffle-recommendations"]' ? button : originalQuery(selector);
+  await h.api.bootstrap();
+  delay = true;
+  const shuffle = h.api.shuffleRecommendations();
+  now += 5000;
+  h.api.syncRecommendationShuffleButton();
+  assert.equal(button.disabled, true);
+  const requests = h.requests.length;
+  await h.api.shuffleRecommendations();
+  assert.equal(h.requests.length, requests);
+  finish({ items: h.records, recommendations: h.records, total: 1, page: 1, pageCount: 1 });
+  await shuffle;
+  assert.equal(button.disabled, false);
+  assert.equal(h.api.state.shufflingRecommendations, false);
+});
+
+test('a failed shuffle keeps the previous cards and allows retry once the cooldown expires', async () => {
+  let fail = false;
+  const h = harness({ beforeResponse: request => fail && request.path.includes('recommendations=random') ? { status: 500, error: '连接中断' } : undefined });
+  let now = Date.parse('2026-10-13T12:00:00Z');
+  h.context.Date = class extends Date { static now() { return now; } };
+  await h.api.bootstrap();
+  const originalIds = h.api.state.recommendations.map(item => item.id).join(',');
+  fail = true;
+  await h.api.shuffleRecommendations();
+  assert.equal(h.api.state.recommendations.map(item => item.id).join(','), originalIds);
+  assert.equal(h.api.state.shufflingRecommendations, false);
+  assert.match(h.element('discussion-status').textContent, /连接中断/);
+  now += 5000; fail = false;
+  await h.api.shuffleRecommendations();
+  assert.equal(h.requests.filter(request => request.path.includes('recommendations=random')).length, 3);
+});
+
+test('pagination during a slow shuffle receives a new group and an older response cannot restore it', async () => {
+  let finish, delay = false;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const topics = Array.from({ length: 16 }, (_, i) => topicFixture({ id: `topic-${i}` }));
+  const newGroup = topics.slice(0, 4);
+  const h = harness({ topics, beforeResponse: request => {
+    if (!delay || !request.path.startsWith('/api/discussions?')) return;
+    const params = new URL(request.path, 'http://localhost').searchParams;
+    if (params.get('page') === '1') return pending;
+    assert.equal(params.get('recommendations'), 'random', 'pagination carries the pending shuffle forward');
+    return { items: topics.slice(12), recommendations: newGroup, total: 16, page: 2, pageCount: 2 };
+  } });
+  await h.api.bootstrap();
+  delay = true;
+  const shuffle = h.api.shuffleRecommendations();
+  h.api.state.page = 2;
+  await h.api.loadTopics();
+  assert.equal(h.api.state.recommendations.map(item => item.id).join(','), newGroup.map(item => item.id).join(','));
+  assert.equal(h.api.state.shufflingRecommendations, false);
+  finish({ items: topics.slice(0, 12), recommendations: topics.slice(4, 8), total: 16, page: 1, pageCount: 2 });
+  await shuffle;
+  assert.equal(h.api.state.page, 2);
+  assert.equal(h.api.state.recommendations.map(item => item.id).join(','), newGroup.map(item => item.id).join(','));
+});
+
+test('opening a detail while shuffling retains the new group for return without replacing the detail', async () => {
+  let finish, delay = false;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const topics = Array.from({ length: 5 }, (_, i) => topicFixture({ id: `topic-${i}` }));
+  const newGroup = topics.slice(0, 4);
+  const h = harness({ topics, beforeResponse: request => delay && request.path.startsWith('/api/discussions?') ? pending : undefined });
+  await h.api.bootstrap();
+  delay = true;
+  const shuffle = h.api.shuffleRecommendations();
+  await h.api.loadTopic('topic-4');
+  const detail = h.element('discussion-content').innerHTML;
+  finish({ items: topics, recommendations: newGroup, total: 5, page: 1, pageCount: 1 });
+  await shuffle;
+  assert.equal(h.element('discussion-content').innerHTML, detail);
+  assert.equal(h.api.state.selectedId, 'topic-4');
+  assert.equal(h.api.state.recommendations.map(item => item.id).join(','), newGroup.map(item => item.id).join(','));
+  delay = false;
+  h.api.state.selectedId = null; h.api.state.selected = null;
+  await h.api.loadTopics();
+  const params = new URL(h.requests.at(-1).path, 'http://localhost').searchParams;
+  assert.equal(params.get('recommendations'), 'selected');
+  assert.equal(params.getAll('recommendationId').join(','), newGroup.map(item => item.id).join(','));
 });
