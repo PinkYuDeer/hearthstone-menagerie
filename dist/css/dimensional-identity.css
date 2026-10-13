@@ -1,23 +1,23 @@
 /* A silver constellation is a visual identity, never a gameplay state. */
 .dimensional-identity {
-  --dimension-silver: #647b89;
+  --dimension-silver: #8a96a0;
   --dimension-light: #fffdfa;
-  --dimension-gold: #b4a073;
+  --dimension-gold: #b1a68b;
   --dimension-violet: #aaa5c2;
-  --dimension-surface: #f4f7f8;
-  --dimension-text: #365469;
-  --dimension-border: #9bb0bb66;
+  --dimension-surface: #f1f2f5;
+  --dimension-text: #334252;
+  --dimension-border: #a6abb966;
   position: relative;
   isolation: isolate;
 }
 html[data-theme="dark"] .dimensional-identity {
-  --dimension-silver: #b6d2da;
+  --dimension-silver: #b8c2d0;
   --dimension-light: #fcf8ee;
-  --dimension-gold: #d6c3a0;
+  --dimension-gold: #d0c7b2;
   --dimension-violet: #a5a3c6;
-  --dimension-surface: #202838;
-  --dimension-text: #cbdde6;
-  --dimension-border: #b2c9d24d;
+  --dimension-surface: #202330;
+  --dimension-text: #edeff5;
+  --dimension-border: #bfc8d333;
 }
 [data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#a58d65; --dimension-text:#755d3a; --dimension-gold:#ad9c79; }
 html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity { --dimension-silver:#dac8a9; --dimension-text:#eee0c9; --dimension-gold:#e5c78e; }
@@ -25,33 +25,30 @@ html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identi
 html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity { --dimension-silver:#c5bce8; --dimension-text:#e1d8f3; --dimension-gold:#cfbddb; }
 .dimensional-identity > :not(.dimensional-ornament) { position: relative; z-index:1; }
 .dimensional-ornament { position:absolute; inset:0; display:block; overflow:hidden; border-radius:inherit; pointer-events:none; user-select:none; z-index:0; opacity:var(--dimension-intensity,.85); contain:paint; }
-.dimensional-mist { position:absolute; inset:-40%; background:radial-gradient(ellipse at 72% 42%, color-mix(in srgb,var(--dimension-silver) 18%,transparent),transparent 43%),radial-gradient(ellipse at 38% 76%,color-mix(in srgb,var(--dimension-violet) 13%,transparent),transparent 45%); animation:dimension-drift calc(var(--dimension-period,18s) * 1.5) ease-in-out infinite alternate; }
+.dimensional-mist { position:absolute; inset:-40%; background:radial-gradient(ellipse at 82% 92%,color-mix(in srgb,var(--dimension-silver) 15%,transparent),transparent 50%),radial-gradient(ellipse at 18% 0%,color-mix(in srgb,var(--dimension-gold) 7%,transparent),transparent 45%); animation:dimension-drift calc(var(--dimension-period,18s) * 1.5) ease-in-out infinite alternate; }
+.dimensional-satin { position:absolute; inset:-35%; background:linear-gradient(130deg,transparent 35%,color-mix(in srgb,var(--dimension-light) 3%,transparent) 47%,color-mix(in srgb,var(--dimension-silver) 9%,transparent) 50%,transparent 62%); animation:dimension-satin calc(var(--dimension-period,18s) * 1.3) ease-in-out infinite alternate; }
 .dimensional-space { position:absolute; height:100%; width:100%; inset:0; overflow:visible; color:var(--dimension-silver); }
-.dimensional-cube { transform-origin:160px 110px; animation:dimension-breathe var(--dimension-period,18s) ease-in-out infinite; }
-.dimensional-grid { stroke:currentColor; stroke-width:.7; opacity:.22; }
-.dimensional-inner { stroke:var(--dimension-gold); stroke-width:.8; opacity:.46; }
-.dimensional-bridges { stroke:currentColor; stroke-width:.5; opacity:.17; }
-.dimensional-orbits { stroke:currentColor; stroke-width:.5; opacity:.26; }
-.dimensional-orbit-secondary { stroke:var(--dimension-gold); opacity:.55; }
+.dimensional-orbits { stroke:currentColor; stroke-width:.6; opacity:.22; }
+.dimensional-orbit-secondary { stroke:var(--dimension-gold); stroke-width:.4; opacity:.4; }
 .dimensional-stars { fill:var(--dimension-light); stroke:var(--dimension-silver); stroke-width:.6; animation:dimension-starlight calc(var(--dimension-period,18s) * .7) ease-in-out infinite alternate; }
-.dimensional-comet { stroke:var(--dimension-light); stroke-width:1; stroke-linecap:round; stroke-dasharray:1 8 0 91; animation:dimension-orbit var(--dimension-period,18s) linear infinite; opacity:.8; }
+.dimensional-comet { stroke:var(--dimension-light); stroke-width:.9; stroke-linecap:round; stroke-dasharray:1 8 0 91; animation:dimension-orbit var(--dimension-period,18s) linear infinite; opacity:.55; }
 .dimensional-hem { position:absolute; inset:0; border-radius:inherit; border:1px solid transparent; background:linear-gradient(130deg,transparent 8%,color-mix(in srgb,var(--dimension-silver) 54%,transparent) 30%,transparent 50%,color-mix(in srgb,var(--dimension-gold) 32%,transparent) 75%,transparent 93%) border-box; mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); mask-composite:exclude; -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0); -webkit-mask-composite:xor; animation:dimension-frame var(--dimension-period,18s) ease-in-out infinite alternate; }
-.dimensional-name { position:relative; display:inline-block; max-width:100%; vertical-align:baseline; color:var(--dimension-text); }
+.dimensional-name { position:relative; display:inline-block; max-width:100%; vertical-align:baseline; color:var(--dimension-text); font-weight:750; }
 .dimensional-name-text { background:linear-gradient(110deg,var(--dimension-text) 18%,var(--dimension-silver) 35%,var(--dimension-gold) 45%,var(--dimension-light) 50%,var(--dimension-silver) 54%,var(--dimension-text) 72%); background-size:300% 100%; background-position:100% 0; background-clip:text; -webkit-background-clip:text; color:transparent; animation:dimension-name-light var(--dimension-period,18s) ease-in-out infinite; }
 .dimensional-name-orbit { position:absolute; inset:auto 0 -.3em; height:1px; background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--dimension-silver) 65%,transparent),transparent); opacity:.5; }
 .dimensional-name-orbit::after { content:""; position:absolute; left:0; top:-1px; width:3px; height:3px; border-radius:50%; background:var(--dimension-gold); box-shadow:0 0 5px color-mix(in srgb,var(--dimension-silver) 40%,transparent); animation:dimension-name-orbit var(--dimension-period,18s) ease-in-out infinite; }
 
 /* Both occupied seat perspectives use the same steady constellation treatment. */
 html .seat-phase .seat-card.occupied.dimensional-identity {
-  background:linear-gradient(145deg,color-mix(in srgb,var(--dimension-surface) 82%,white),var(--dimension-surface));
+  background:linear-gradient(145deg,#fffdfb,var(--dimension-surface) 68%,#e8edf2);
   border-color:var(--dimension-border);
-  box-shadow:inset 0 1px 0 #fff9,0 8px 26px #374e6110;
+  box-shadow:inset 0 1px 0 #fff,0 8px 26px #27354710;
 }
-html[data-theme="dark"] .seat-phase .seat-card.occupied.dimensional-identity { background:linear-gradient(140deg,#2c3141,#202837 64%,#252638); box-shadow:inset 0 1px 0 #ffffff12,0 8px 26px #05071133; }
+html[data-theme="dark"] .seat-phase .seat-card.occupied.dimensional-identity { background:linear-gradient(145deg,#292c36,#1c202b 62%,#252b35); box-shadow:inset 0 1px 0 #ffffff0e,0 12px 30px #05071133; }
 .seat-card.dimensional-identity .seat-top { margin-bottom:29px; }
 html .seat-card.dimensional-identity .seat-label { color:var(--dimension-silver); }
-.seat-card.dimensional-identity .dimensional-space { height:135%; width:135%; left:13%; top:-24%; opacity:.8; }
-.seat-card.dimensional-identity .dimensional-name { font-weight:600; letter-spacing:.025em; }
+.seat-card.dimensional-identity .dimensional-space { height:115%; width:150%; left:-12%; top:2%; opacity:.85; }
+.seat-card.dimensional-identity .dimensional-name { letter-spacing:.025em; }
 .seat-card.dimensional-identity .seat-state { margin-top:16px; }
 .seat-card.dimensional-identity .seat-actions { margin-top:22px; }
 
@@ -63,7 +60,6 @@ html .leaderboard li.dimensional-identity > b { color:var(--dimension-text); }
 .dimensional-ornament.is-compact .dimensional-space { width:125px; height:90px; left:auto; right:-12px; top:-5px; opacity:.32; }
 .dimensional-ornament.is-compact .dimensional-mist { opacity:.6; }
 .dimensional-ornament.is-compact .dimensional-hem { opacity:.35; }
-.dimensional-ornament.is-compact .dimensional-cube { display:none; }
 
 /* Tables retain their normal podium colours. Only the name gets a star field. */
 .history-person.dimensional-identity { display:inline-flex !important; width:fit-content; max-width:100%; padding:7px 13px 11px; margin-inline:-13px; border-radius:7px; }
@@ -71,17 +67,20 @@ html .leaderboard li.dimensional-identity > b { color:var(--dimension-text); }
 .history-person.dimensional-identity .dimensional-hem { display:none; }
 html .history-person.dimensional-identity > strong { color:var(--dimension-text); }
 .history-person.dimensional-identity .dimensional-name { line-height:1.8; }
-.champion-panel.dimensional-identity { overflow:hidden; border-color:var(--dimension-border); }
-.champion-panel.dimensional-identity .dimensional-space { width:530px; height:340px; left:calc(50% - 265px); top:calc(50% - 170px); opacity:.45; }
+body.arena-body .champion-panel.dimensional-identity { overflow:hidden; border-color:var(--dimension-border); background:linear-gradient(125deg,#fbfcfd,#edf0f4 65%,#f7f5ef); box-shadow:inset 0 1px 0 #fff9,0 14px 40px #27354712; }
+html[data-theme="dark"] body.arena-body .champion-panel.dimensional-identity { background:linear-gradient(125deg,#222530,#191d27 65%,#282932); box-shadow:inset 0 1px 0 #ffffff0c,0 14px 40px #05071130; }
+.champion-panel.dimensional-identity .dimensional-space { width:110%; height:155%; left:-5%; top:5%; opacity:.24; }
 html .champion-panel.dimensional-identity .champion-name { color:var(--dimension-text); }
+.champion-panel.dimensional-identity .champion-name > .dimensional-name { font-size:inherit; font-weight:750; color:inherit; }
+.champion-panel.dimensional-identity .champion-score { color:var(--dimension-text) !important; }
 .champion-panel.dimensional-identity .dimensional-name-orbit { left:10%; right:10%; }
 
 [data-dimension-stars="false"] .dimensional-stars { display:none; }
-[data-dimension-geometry="false"] :is(.dimensional-cube,.dimensional-orbits,.dimensional-comet) { display:none; }
+[data-dimension-geometry="false"] :is(.dimensional-orbits,.dimensional-comet) { display:none; }
 [data-dimension-paused="true"] .dimensional-identity *,[data-dimension-paused="true"] .dimensional-identity *::after,
 [data-dimension-backgrounded="true"] .dimensional-identity *,[data-dimension-backgrounded="true"] .dimensional-identity *::after { animation-play-state:paused !important; }
 @keyframes dimension-drift { from { transform:translate3d(-4%,-3%,0) rotate(-8deg); } to { transform:translate3d(4%,3%,0) rotate(8deg); } }
-@keyframes dimension-breathe { 0%,100% { transform:translateY(0) scale(.96); opacity:.7; } 50% { transform:translateY(-5px) scale(1.02); opacity:1; } }
+@keyframes dimension-satin { from { transform:translate3d(-12%,2%,0); opacity:.4; } to { transform:translate3d(12%,-2%,0); opacity:1; } }
 @keyframes dimension-starlight { from { opacity:.28; } to { opacity:.85; } }
 @keyframes dimension-orbit { to { stroke-dashoffset:-100; } }
 @keyframes dimension-frame { from { opacity:.45; } to { opacity:1; } }

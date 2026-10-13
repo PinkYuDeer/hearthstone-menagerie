@@ -1,5 +1,7 @@
 .identity-preview-body { --arena-cloud-blur:0px; }
-html[data-theme="dark"] .identity-preview-body { --night-sky-brightness:.38; --night-cloud-brightness:.5; }
+html[data-theme="dark"] .identity-preview-body { --night-sky-brightness:.32; --night-cloud-brightness:.38; --night-sky-saturation:.55; }
+.identity-preview-body .arena-cloud-world::after { content:""; position:absolute; inset:0; z-index:3; background:linear-gradient(180deg,#f1f0f34d,#ebeef45c); pointer-events:none; }
+html[data-theme="dark"] .identity-preview-body .arena-cloud-world::after { background:radial-gradient(ellipse at 50% 20%,#13182320,#12131d88 82%),linear-gradient(180deg,#12131c52,#13172070); }
 .identity-preview-body .arena-header { position:relative; z-index:3; }
 .preview-header-note { color:#c6bcd3; font-size:12px; letter-spacing:1px; }
 #app.identity-preview { width:min(1240px,calc(100% - 64px)); padding-top:53px; }
