@@ -892,6 +892,15 @@ export async function createServer(options = {}) {
       const path = url.pathname;
       await accountHttp.authenticate(request, response);
       if (await accountHttp.handle(request, response, url)) return;
+      if (path === '/n') {
+        if (!['GET', 'HEAD'].includes(request.method)) throw new TournamentError('请求方法不支持', 405);
+        let name;
+        try { name = decodeURIComponent(url.search.slice(1)); }
+        catch { throw new TournamentError('战网 ID 编码无效'); }
+        const target = `/profile?name=${encodeURIComponent(cleanBattleTag(name))}`;
+        response.writeHead(303, { Location: target, 'Cache-Control': 'private, no-store' });
+        response.end(); return;
+      }
       if (await mengSite(request, response)) return;
 
       if (path === '/api/info' && request.method === 'GET') {
