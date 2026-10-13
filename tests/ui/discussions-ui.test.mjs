@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
+  window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, loadTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
 assert.notEqual(exposedClient, client, 'The test harness must replace the bootstrap call, not product behavior');
 
@@ -345,8 +345,9 @@ function topicForm(category = 'animal', requestType = 'new') {
   const nodes = new Map();
   const title = new Element();
   title.value = '绝境翻盘'; title.setCustomValidity = message => { title.error = message; }; title.reportValidity = () => !title.error;
+  const section = value => ({ value, setCustomValidity(message) { this.error = message; }, reportValidity() { this.reported = true; return !this.error; } });
   return {
-    elements: { category: { value: category }, kind: { value: 'new' }, requestType: { value: requestType }, title, animalName: { value: '保留比赛中的高光时刻' }, animalId: { value: '1' }, skillName: { value: '技能' }, body: { value: '说明具体的解锁条件与设计目的。' } },
+    elements: { category: { value: category }, kind: { value: 'new' }, requestType: { value: requestType }, title, animalName: { value: '保留比赛中的高光时刻' }, animalId: { value: '1' }, skillName: { value: '技能' }, body: { value: '说明具体的解锁条件与设计目的。' }, positiveBody: section('成功触发时自己加 1 分。'), negativeBody: section('触发失败时自己扣 1 分。') },
     querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, new Element()); return nodes.get(selector); },
     addEventListener() {},
   };
@@ -370,6 +371,11 @@ test('topic forms merge animal choices and use new/change radios for every categ
       assert.equal(form.elements.animalId.disabled, !animalChange);
       assert.equal(form.elements.animalName.disabled, animalChange);
       assert.equal(form.elements.skillName.disabled, category !== 'animal');
+      assert.equal(form.elements.body.disabled, category === 'animal');
+      assert.equal(form.elements.positiveBody.disabled, category !== 'animal');
+      assert.equal(form.elements.negativeBody.disabled, category !== 'animal');
+      assert.equal(form.querySelector('[data-animal-body-field]').hidden, category !== 'animal');
+      assert.equal(form.querySelector('[data-general-body-field]').hidden, category === 'animal');
       if (category === 'achievement') {
         assert.equal(form.querySelector('#topic-title-label').textContent, '成就名称');
         assert.match(form.elements.body.placeholder, /解锁条件/);
@@ -383,9 +389,105 @@ test('topic forms merge animal choices and use new/change radios for every categ
       assert.equal(created.body.category, undefined, 'the presentation category is not stored as a topic field');
       assert.equal(created.body.animalId, animalChange ? 1 : undefined);
       assert.equal(created.body.skillName, category === 'animal' ? '技能' : undefined);
+      assert.equal(created.body.body, category === 'animal' ? undefined : form.elements.body.value);
+      assert.equal(created.body.positiveBody, category === 'animal' ? form.elements.positiveBody.value : undefined);
+      assert.equal(created.body.negativeBody, category === 'animal' ? form.elements.negativeBody.value : undefined);
       assert.equal(h.element('topic-dialog').open, false);
     }
   }
+});
+
+async function animalFormHarness(requestType = 'new', topic = null, options = {}) {
+  const h = harness({ cookies: remembered(), ...(topic ? { topics: [topic] } : {}), ...options });
+  await h.api.bootstrap();
+  const form = topicForm('animal', requestType);
+  h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
+  h.context.FormData = class { constructor(form) { this.form = form; } *entries() { for (const [key, field] of Object.entries(this.form.elements)) if (!field.disabled) yield [key, field.value]; } };
+  h.api.openTopic(topic);
+  return { h, form };
+}
+
+test('animal editors place three design suggestions before separate benefit and downside bodies and retain legacy text', async () => {
+  for (const requestType of ['new', 'change']) {
+    const topic = topicFixture({ kind: requestType, animalId: requestType === 'change' ? 1 : null, body: '<旧正文>\n完整技能内容', canEdit: true });
+    const { h } = await animalFormHarness(requestType, topic);
+    const markup = h.element('topic-dialog').innerHTML;
+    const guide = markupBlocks(markup, 'animal-design-guidance')[0];
+    assert.equal((guide.match(/<li>/g) || []).length, 3);
+    assert.match(guide, /全场其他人的损失.*\+0\.5 分/);
+    assert.match(guide, /更高的扣分概率或更大的扣分/);
+    assert.match(guide, /明显落后于其他对手/);
+    assert.match(guide, /机制足够有趣/);
+    assert.ok(markup.indexOf('animal-design-guidance') < markup.indexOf('name="positiveBody"'));
+    assert.match(markup, /name="positiveBody"[^>]*>&lt;旧正文&gt;\n完整技能内容<\/textarea>/);
+    assert.match(markup, /name="negativeBody"[^>]*><\/textarea>/);
+    assert.match(markup, /已有正文尚未分段/);
+  }
+  const topic = topicFixture({ positiveBody: '自己 +1', negativeBody: '自己 -1', canEdit: true });
+  const { h } = await animalFormHarness('new', topic);
+  assert.match(h.element('topic-dialog').innerHTML, /name="positiveBody"[^>]*>自己 \+1<\/textarea>/);
+  assert.match(h.element('topic-dialog').innerHTML, /name="negativeBody"[^>]*>自己 -1<\/textarea>/);
+  assert.doesNotMatch(h.element('topic-dialog').innerHTML, /已有正文尚未分段/);
+  const details = h.api.renderTopicDetail({ ...topic, positiveBody: '<收益>', negativeBody: '' });
+  assert.match(details, /<h2>正收益部分<\/h2><p>&lt;收益&gt;<\/p>/);
+  assert.match(details, /<h2>负收益部分<\/h2>.*未填写/);
+});
+
+test('one-sided animal proposals warn before saving, keep drafts when dismissed and allow explicit submission', async () => {
+  for (const requestType of ['new', 'change']) for (const missing of ['positiveBody', 'negativeBody']) {
+    const topic = requestType === 'change' ? topicFixture({ kind: 'change', animalId: 1, canEdit: true }) : null;
+    const { h, form } = await animalFormHarness(requestType, topic);
+    form.elements[missing].value = '  \n  ';
+    const saves = () => h.requests.filter(request => request.path.startsWith('/api/discussions') && ['POST', 'PATCH'].includes(request.options.method));
+    await h.api.saveTopic(form);
+    assert.equal(saves().length, 0);
+    assert.equal(h.element('animal-balance-dialog').open, true);
+    assert.match(h.element('animal-balance-dialog').innerHTML, /优先考虑同时有正收益和负收益的动物/);
+    assert.match(h.element('animal-balance-dialog').innerHTML, /返回补充.*仍要提交/);
+    h.element('animal-balance-dialog').close();
+    assert.equal(h.api.state.pendingAnimalProposal, null);
+    assert.equal(form.elements[missing].value, '  \n  ', 'Dismissing the suggestion keeps the original draft');
+    await h.api.saveTopic(form);
+    await h.api.continueAnimalProposal();
+    assert.equal(saves().length, 1);
+    assert.equal(saves()[0].body[missing], '');
+    assert.equal(saves()[0].body.kind, requestType);
+    assert.equal(saves()[0].body.body, undefined);
+    assert.equal(h.element('animal-balance-dialog').open, false);
+  }
+});
+
+test('empty animal bodies require content and a changed identity cannot confirm an earlier warning', async () => {
+  const { h, form } = await animalFormHarness();
+  form.elements.positiveBody.value = ''; form.elements.negativeBody.value = ' \n ';
+  await h.api.saveTopic(form);
+  assert.match(form.elements.positiveBody.error, /至少填写/);
+  assert.equal(form.elements.positiveBody.reported, true);
+  assert.equal(h.element('animal-balance-dialog').open, false);
+  form.elements.negativeBody.value = '失败扣 1 分。';
+  await h.api.saveTopic(form);
+  assert.equal(form.elements.positiveBody.error, '');
+  h.api.state.session.name = '新玩家#9999';
+  await h.api.continueAnimalProposal();
+  assert.equal(h.requests.filter(request => request.path === '/api/discussions' && request.options.method === 'POST').length, 0);
+  assert.equal(h.element('topic-dialog').open, true);
+  assert.match(h.element('discussion-status').textContent, /身份或议题已改变/);
+});
+
+test('failed animal saves retain both sections and duplicate submissions cannot create two topics', async () => {
+  let resolve;
+  const waiting = new Promise(done => { resolve = done; });
+  const { h, form } = await animalFormHarness('new', null, { beforeResponse: async request => {
+    if (request.path === '/api/discussions' && request.options.method === 'POST') { await waiting; return { error: '暂时无法保存', status: 500 }; }
+  } });
+  const first = h.api.saveTopic(form);
+  const second = h.api.saveTopic(form);
+  resolve(); await Promise.all([first, second]);
+  assert.equal(h.requests.filter(request => request.path === '/api/discussions' && request.options.method === 'POST').length, 1);
+  assert.equal(form.elements.positiveBody.value, '成功触发时自己加 1 分。');
+  assert.equal(form.elements.negativeBody.value, '触发失败时自己扣 1 分。');
+  assert.equal(h.element('topic-dialog').open, true);
+  assert.match(form.querySelector('[data-form-error]').textContent, /暂时无法保存/);
 });
 
 test('editing an animal adjustment or an achievement preserves its category and subtype', async () => {

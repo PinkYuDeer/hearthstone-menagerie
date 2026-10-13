@@ -7,6 +7,7 @@
   const identityDialog = document.getElementById('identity-dialog');
   const deleteDialog = document.getElementById('delete-dialog');
   const voteReasonDialog = document.getElementById('vote-reason-dialog');
+  const animalBalanceDialog = document.getElementById('animal-balance-dialog');
   const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
   const battleTag = window.ZooBattleTag || {
     isValid: value => {
@@ -49,11 +50,13 @@
     deleting: null,
     replyTarget: null,
     pendingVote: null,
+    pendingAnimalProposal: null,
     filtersOpen: true,
     filterGroupsOpen: { kind: false, animal: false },
     busy: false,
   };
   const voteRequests = new Set();
+  const topicSaves = new WeakSet();
   let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
@@ -334,6 +337,10 @@
     const rightTime = Date.parse(right.createdAt || '') || 0;
     return leftTime - rightTime || String(left.id).localeCompare(String(right.id));
   }
+  function renderTopicBody(topic) {
+    if (!['new', 'change'].includes(topic.kind) || typeof topic.positiveBody !== 'string' && typeof topic.negativeBody !== 'string') return esc(topic.body);
+    return [['正收益部分', topic.positiveBody], ['负收益部分', topic.negativeBody]].map(([label, content]) => `<section class="topic-body-section"><h2>${label}</h2><p>${content ? esc(content) : '<span class="body-section-empty">未填写</span>'}</p></section>`).join('');
+  }
   function renderTopicDetail(topic) {
     if (!topic) return '';
     const kind = topicKind(topic);
@@ -353,7 +360,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions">${renderTopicVote(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}<div class="topic-body">${esc(topic.body)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: currentStatus !== 'expired', allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><span aria-hidden="true">←</span></button><div class="topic-actions">${renderTopicVote(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: currentStatus !== 'expired', allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -420,6 +427,24 @@
     identityDialog.querySelector(account?'button[type="submit"]': '#identity-name')?.focus();
   }
 
+  function renderAnimalBodyFields(topic, kind) {
+    const isAnimal = ['new', 'change'].includes(kind);
+    const structured = typeof topic?.positiveBody === 'string' || typeof topic?.negativeBody === 'string';
+    const positiveBody = structured ? topic.positiveBody || '' : isAnimal ? topic?.body || '' : '';
+    return `<div class="full" data-animal-body-field>
+      <span class="field-label">正文</span>
+      <aside class="animal-design-guidance field-help" id="animal-design-guidance" aria-label="动物设计建议"><ol>
+        <li>涉及加减分时，综合自身得分与全场其他人的损失，收益期望建议在 <strong>+0.5 分</strong>附近。高额加分也可以，但需要更高的扣分概率或更大的扣分。</li>
+        <li>针对对手的技能，尽量避免让其因你的技能而明显落后于其他对手。</li>
+        <li>机制足够有趣时，也可能突破前两条设计建议，获得支持。</li>
+      </ol></aside>
+      ${isAnimal && topic && !structured ? '<p class="field-help">已有正文尚未分段，请将负收益内容移至下方。</p>' : ''}
+      <label class="field-label" for="topic-positive-body">正收益部分</label>
+      <textarea id="topic-positive-body" name="positiveBody" maxlength="5000" aria-describedby="animal-design-guidance" placeholder="描述加分、优势或有利效果，以及触发条件…">${esc(positiveBody)}</textarea>
+      <label class="field-label" for="topic-negative-body">负收益部分</label>
+      <textarea id="topic-negative-body" name="negativeBody" maxlength="5000" aria-describedby="animal-design-guidance" placeholder="描述扣分、代价或不利效果，以及触发条件…">${esc(structured ? topic.negativeBody || '' : '')}</textarea>
+    </div>`;
+  }
   function openTopic(topic = null) {
     if (topic && !topicCanBeEdited(topic)) { flash('当前议题不能编辑。', true); return; }
     if (!requireIdentity()) return;
@@ -427,9 +452,10 @@
     const kind = topic ? topicKind(topic) : 'new', change = kind === 'change';
     const category = ['new', 'change'].includes(kind) ? 'animal' : kind;
     const requestType = change ? 'change' : kind === 'new' ? 'new' : topic?.requestType || (kind === 'mechanism' || kind === 'website' ? 'change' : 'new');
-    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || '')}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div><div class="full"><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
+    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || '')}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div>${renderAnimalBodyFields(topic, kind)}<div class="full" data-general-body-field><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
     const form = topicDialog.querySelector('form');
     form.addEventListener('change', event => { if (['category', 'requestType'].includes(event.target.name)) syncTopicForm(form); });
+    form.addEventListener('input', event => { if (['positiveBody', 'negativeBody'].includes(event.target.name)) validateAnimalSections(form); });
     form.elements.title.addEventListener('input', () => validateTopicTitle(form));
     syncTopicForm(form);
     topicDialog.showModal();
@@ -440,12 +466,26 @@
     form.elements.title.setCustomValidity(tooLong ? '标题不能超过 5 个字' : '');
     return !tooLong;
   }
+  function validateAnimalSections(form) {
+    const positive = form.elements.positiveBody, negative = form.elements.negativeBody;
+    if (!positive || !negative) return true;
+    const empty = ['new', 'change'].includes(form.elements.kind.value) && !positive.value.trim() && !negative.value.trim();
+    positive.setCustomValidity(empty ? '请至少填写正收益或负收益中的一部分' : '');
+    return !empty;
+  }
   function syncTopicForm(form) {
     const category = form.elements.category?.value || (['new', 'change'].includes(form.elements.kind.value) ? 'animal' : form.elements.kind.value);
     const kind = form.elements.category ? category === 'animal' ? (form.elements.requestType.value === 'change' ? 'change' : 'new') : category : form.elements.kind.value;
     form.elements.kind.value = kind;
     const change = kind === 'change', mechanism = kind === 'mechanism', website = kind === 'website', achievement = kind === 'achievement';
     const nonAnimal = hasRequestType(kind);
+    const animalBodyField = form.querySelector('[data-animal-body-field]');
+    if (animalBodyField) animalBodyField.hidden = nonAnimal;
+    const generalBodyField = form.querySelector('[data-general-body-field]');
+    if (generalBodyField) generalBodyField.hidden = !nonAnimal;
+    form.elements.body.disabled = !nonAnimal;
+    form.elements.body.required = nonAnimal;
+    for (const name of ['positiveBody', 'negativeBody']) if (form.elements[name]) form.elements[name].disabled = nonAnimal;
     form.querySelector('[data-new-animal-field]').hidden = change;
     form.querySelector('[data-change-animal-field]').hidden = !change;
     form.querySelector('[data-topic-skill-field]').hidden = nonAnimal;
@@ -461,6 +501,7 @@
     form.elements.animalName.placeholder = achievement ? '用一句话概括这个成就' : website ? '用一句话概括网站功能请求' : mechanism ? '用一句话概括游戏机制提议' : '用一句话介绍它的特点';
     form.elements.body.placeholder = achievement ? '说明成就的解锁条件、设计想法或调整建议…' : website ? '描述使用场景、现有问题和期望的网站功能…' : mechanism ? '描述想新增的机制，或现有机制的问题和调整方案…' : '描述技能设想、现状问题，或给出可验证的修改方案…';
     validateTopicTitle(form);
+    validateAnimalSections(form);
   }
   function openDelete(target) {
     if (target.type === 'boost' && target.canModerate !== true) return;
@@ -540,22 +581,46 @@
       identityLabel(); identityDialog.close(); flash(`${completing ? '已补全战网 ID：' : '已切换为 '}${state.session.name}`); await loadTopics();
     } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
   }
-  async function saveTopic(form) {
-    if (!requireIdentity()) return;
+  function warnAnimalBalance(form, payload) {
+    state.pendingAnimalProposal = { form, name: state.session.name, editingId: state.editingTopic?.id || null };
+    const missing = !payload.positiveBody ? '正收益部分' : '负收益部分';
+    animalBalanceDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="animal-balance-title">再考虑一下收益设计？</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="返回补充">×</button></div><p id="animal-balance-description">${missing}尚未填写。除非机制非常有趣，我们会优先考虑同时有正收益和负收益的动物。</p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close autofocus>返回补充</button><button class="button gold" type="button" data-submit-unbalanced>仍要提交</button></div>`;
+    animalBalanceDialog.showModal();
+  }
+  async function continueAnimalProposal() {
+    const pending = state.pendingAnimalProposal;
+    animalBalanceDialog.close();
+    if (!pending || !topicDialog.open || topicDialog.querySelector('form') !== pending.form) return;
+    if (state.session?.name !== pending.name || (state.editingTopic?.id || null) !== pending.editingId) { flash('身份或议题已改变，请重新确认后提交。', true); return; }
+    await saveTopic(pending.form, { allowUnbalanced: true });
+  }
+  async function saveTopic(form, { allowUnbalanced = false } = {}) {
+    if (!requireIdentity() || topicSaves.has(form)) return;
     syncTopicForm(form);
     const payload = Object.fromEntries(new FormData(form).entries());
     delete payload.category;
     if (!validateTopicTitle(form)) { form.elements.title.reportValidity(); return; }
+    if (!validateAnimalSections(form)) { form.elements.positiveBody.reportValidity(); return; }
     payload.kind = Object.hasOwn(topicKindLabels, payload.kind) ? payload.kind : 'new';
     if (!hasRequestType(payload.kind)) delete payload.requestType;
     if (payload.kind === 'change') { payload.animalId = Number(payload.animalId); delete payload.animalName; }
     else delete payload.animalId;
+    if (['new', 'change'].includes(payload.kind)) {
+      delete payload.body;
+      payload.positiveBody = String(payload.positiveBody || '').trim();
+      payload.negativeBody = String(payload.negativeBody || '').trim();
+      if (!allowUnbalanced && (!payload.positiveBody || !payload.negativeBody)) { warnAnimalBalance(form, payload); return; }
+    } else { delete payload.positiveBody; delete payload.negativeBody; }
     const editing = !!state.editingTopic;
     const republishing = state.editingTopic?.status === 'expired';
+    topicSaves.add(form);
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
     try {
       const data = state.editingTopic ? await request(`/api/discussions/${encodeURIComponent(state.editingTopic.id)}`, { method: 'PATCH', body: { ...payload, revision: state.editingTopic.revision } }) : await request('/api/discussions', { method: 'POST', body: payload });
       const item = discussion(data); topicDialog.close(); if (state.topicStatus !== 'all') state.topicStatus = editing ? topicStatus(item.status) : 'pending'; state.selectedId = item.id; state.selected = item; await loadTopics(); await loadTopic(item.id, true); flash(republishing ? '议题已重新发布' : editing ? '议题已更新' : '议题已发布');
     } catch (error) { const target = form.querySelector('[data-form-error]'); target.hidden = false; target.textContent = error.message; }
+    finally { topicSaves.delete(form); if (submit) submit.disabled = false; }
   }
   async function saveComment(form) {
     if (topicParticipationIsClosed(state.selected)) { flash('当前议题暂不接受新增留言。', true); return; }
@@ -801,6 +866,9 @@
   document.addEventListener('submit', event => { if (event.target.matches('[data-identity-form]')) { event.preventDefault(); void setIdentity(event.target); } if (event.target.matches('[data-topic-form]')) { event.preventDefault(); void saveTopic(event.target); } });
   document.addEventListener('submit', event => { if (event.target.matches('[data-vote-reason-form]')) { event.preventDefault(); void submitVoteReason(event.target); } });
   document.addEventListener('submit', event => { if (event.target.matches('[data-delete-form]')) { event.preventDefault(); void confirmDelete(); } });
+  animalBalanceDialog.addEventListener('click', event => { if (event.target.closest('[data-submit-unbalanced]')) void continueAnimalProposal(); });
+  animalBalanceDialog.addEventListener('close', () => { state.pendingAnimalProposal = null; });
+  topicDialog.addEventListener('close', () => { state.pendingAnimalProposal = null; if (animalBalanceDialog.open) animalBalanceDialog.close(); });
   document.addEventListener('click', event => {
     const target = event.target.closest('[data-dialog-close], [data-confirm-delete]'); if (!target) return;
     if (target.matches('[data-confirm-delete]')) return void confirmDelete();
