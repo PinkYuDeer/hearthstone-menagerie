@@ -95,6 +95,7 @@
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
+  const visibleAchievements = () => (Array.isArray(account?.achievements) ? account.achievements : []).filter(item => !hiddenAchievements() || Object.hasOwn(tutorialIcons, item.id));
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
   function placePrestigeStar(star, shiftOnly = false) {
@@ -190,8 +191,10 @@
     const achievementsHidden = hiddenAchievements();
     $('account-achievements-private').hidden = !achievementsHidden;
     $('account-achievements-caption').hidden = achievementsHidden;
-    $('account-achievements').hidden = achievementsHidden;
-    for (const id of ['account-identity-heading','account-identity-achievements','account-tutorial-heading','account-tutorial-achievements']) $(id).hidden = achievementsHidden;
+    $('account-achievements').hidden = achievementsHidden && visibleAchievements().length === 0;
+    const identitiesHidden = achievementsHidden || $('account-panel-achievements').dataset.hasIdentity === 'false';
+    for (const id of ['account-identity-heading','account-identity-achievements']) $(id).hidden = identitiesHidden;
+    for (const id of ['account-tutorial-heading','account-tutorial-achievements']) $(id).hidden = false;
   }
   async function api(path, options = {}) {
     const response = await fetch(path, { credentials:'same-origin', cache:'no-store', ...options, headers:{ 'Content-Type':'application/json', ...options.headers } });
@@ -237,7 +240,7 @@
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
-    const achievements = (hiddenAchievements() ? [] : Array.isArray(account.achievements) ? [...account.achievements] : []).sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
+    const achievements = [...visibleAchievements()].sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
     const medalRows = [[],[],[]], categoryLabels = {identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'};
     achievements.forEach((item,index) => medalRows[[1,2,0][index % 3]].push({item,index}));
     $('account-achievements').innerHTML = achievements.length ? medalRows.map((items,row) => `<div class="account-medal-row" data-medal-row="${row + 1}">${items.reverse().map(({item,index}) => {
@@ -311,12 +314,7 @@
     if (setup) notify('请先在账户页设置登录密码。', 'success');
   }
   function renderAchievements() {
-    if (hiddenAchievements()) {
-      for (const id of ['account-tutorial-achievements','account-identity-achievements','account-gameplay-achievements']) $(id).innerHTML = '';
-      $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = true;
-      return;
-    }
-    const achievements = Array.isArray(account.achievements) ? account.achievements : [];
+    const achievements = visibleAchievements();
     const tutorials = [
       { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
       { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', caption:'完成至少 3 局真实选手比赛与裁判教程，解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
@@ -329,6 +327,12 @@
       return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
     }).join('');
     const rooster = [...roosterAchievements].reverse().find(item => achievements.some(earned => earned.id === item.id)) || roosterAchievements[0];
+    if (hiddenAchievements()) {
+      for (const id of ['account-identity-achievements','account-gameplay-achievements']) $(id).innerHTML = '';
+      $('account-panel-achievements').dataset.hasIdentity = 'false';
+      $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = true;
+      return;
+    }
     const gameplay = [rooster, ...publicGameplayAchievements].filter(item => !publicProfile || achievements.some(earned => earned.id === item.id));
     const hideGameplay = publicProfile && gameplay.length === 0;
     $('account-gameplay-heading').hidden = hideGameplay;
@@ -339,7 +343,7 @@
     }).join('');
     const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
     $('account-panel-achievements').dataset.hasIdentity = String(identities.length > 0);
-    for (const item of identityOpportunities) if (!identities.some(earned => earned.id === item.id)) identities.push({...item,locked:true});
+    if (!publicProfile) for (const item of identityOpportunities) if (!identities.some(earned => earned.id === item.id)) identities.push({...item,locked:true});
     identities.sort((a,b) => identityRank(a.id) - identityRank(b.id));
     $('account-identity-achievements').innerHTML = identities.map(item => {
       if (item.locked) {

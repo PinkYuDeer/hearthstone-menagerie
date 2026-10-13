@@ -100,6 +100,65 @@ test('public profile ignores private tabs and offers no tutorial actions or acco
   assert.deepEqual(h.redirects,[]);
 });
 
+test('hidden public achievements retain certification results and medals without exposing identities or gameplay awards', async () => {
+  const name = '公开认证#5678', earnedAt = '2026-10-12T00:00:00Z';
+  const h = harness({search:'?name=' + encodeURIComponent(name),currentAccount:{...account,name,
+    privacy:{hideStats:true,hideAchievements:true},achievements:[
+      {id:'judge_tutorial',title:'裁判教程毕业认证',earnedAt},
+      {id:'developer',title:'网站开发者',earnedAt},
+      {id:'true_five_virtues_rooster',title:'真·五德鸡',earnedAt},
+    ]}});
+  await settle();
+  assert.equal(h.get('account-tutorial-heading').hidden,false);
+  assert.equal(h.get('account-tutorial-achievements').hidden,false);
+  const certificates = h.get('account-tutorial-achievements').innerHTML;
+  assert.match(certificates,/裁判教程毕业认证/);
+  assert.match(certificates,/已通过/);
+  assert.match(certificates,/选手教程毕业认证/);
+  assert.match(certificates,/尚未获得/);
+  assert.doesNotMatch(certificates,/href=|开始教程|回顾教程/);
+  assert.equal(h.get('account-achievements').hidden,false);
+  assert.match(h.get('account-achievements').innerHTML,/裁判证/);
+  assert.doesNotMatch(h.get('account-achievements').innerHTML,/网站开发者|五德鸡/);
+  assert.equal(h.get('account-achievements-private').hidden,false);
+  assert.equal(h.get('account-identity-heading').hidden,true);
+  assert.equal(h.get('account-identity-achievements').hidden,true);
+  assert.equal(h.get('account-identity-achievements').innerHTML,'');
+  assert.equal(h.get('account-gameplay-heading').hidden,true);
+  assert.equal(h.get('account-gameplay-achievements').innerHTML,'');
+});
+
+test('hidden achievements still show uncertified results while hiding empty header medals', async () => {
+  const h = harness({search:'?name=' + encodeURIComponent(account.name),currentAccount:{...account,privacy:{hideAchievements:true,hideStats:false}}});
+  await settle();
+  assert.equal(h.get('account-tutorial-achievements').hidden,false);
+  assert.equal((h.get('account-tutorial-achievements').innerHTML.match(/尚未获得此项认证/g)||[]).length,2);
+  assert.equal(h.get('account-achievements').hidden,true);
+  assert.equal(h.get('account-identity-achievements').innerHTML,'');
+});
+
+test('public identities show only earned honors and hide the whole section when none are unlocked', async () => {
+  const query = '?name=' + encodeURIComponent(account.name);
+  const h = harness({search:query,currentAccount:{...account,achievements:[
+    {id:'sponsor',title:'赞助伙伴',earnedAt:'2026-10-12'},
+    {id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'},
+  ]}});
+  await settle();
+  const identities = h.get('account-identity-achievements').innerHTML;
+  assert.match(identities,/data-identity="sponsor"/);
+  assert.doesNotMatch(identities,/account-identity-locked|未解锁|data-identity="(?:management|co_creator)"/);
+  assert.equal(h.get('account-identity-heading').hidden,false);
+  assert.equal(h.get('account-identity-achievements').hidden,false);
+  assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
+  const empty = harness({search:query});
+  await settle();
+  assert.equal(empty.get('account-identity-achievements').innerHTML,'');
+  assert.equal(empty.get('account-identity-heading').hidden,true);
+  assert.equal(empty.get('account-identity-achievements').hidden,true);
+  assert.equal(empty.get('account-panel-achievements').dataset.hasIdentity,'false');
+  assert.match(empty.get('account-tutorial-achievements').innerHTML,/尚未获得此项认证/);
+});
+
 test('public profile keeps statistics and achievements together for every fragment without extra requests', async () => {
   const query = '?name=' + encodeURIComponent('同行选手#5678');
   const h = harness({search:query,hash:'#achievements'});
@@ -263,11 +322,17 @@ test('profile medals separate identity and competition achievements, with certif
   assert.ok(identities.indexOf('玩法创始人') < identities.indexOf('小酒馆管理'));
 });
 
-test('missing obtainable identities remain locked in own and public profiles without granting header medals', async () => {
+test('missing obtainable identities stay locked only in own profiles without granting header medals', async () => {
   for (const search of ['', '?name=' + encodeURIComponent(account.name)]) {
     const h = harness({hash:'#achievements',search}); await settle();
     const detail = h.get('account-identity-achievements').innerHTML;
     assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'false');
+    assert.equal(h.get('account-achievements').innerHTML,'');
+    if (search) {
+      assert.equal(detail,'');
+      assert.equal(h.get('account-identity-heading').hidden,true);
+      continue;
+    }
     assert.equal((detail.match(/account-identity-locked/g) || []).length,3);
     assert.match(detail,/只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可/);
     assert.match(detail,/联系动物园管理员表明想要举办什么自定义赛事沟通即可/);

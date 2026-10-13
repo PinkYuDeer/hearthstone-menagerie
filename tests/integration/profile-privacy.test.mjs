@@ -65,8 +65,9 @@ test('each privacy toggle controls only its public section and owner-only statis
   saved = await save({ hideStats: false, hideAchievements: true });
   assert.equal(saved.status, 200);
   profile = await h.request(publicPath('', h.target));
-  assert.deepEqual(Object.keys(profile.data.account).sort(), ['createdAt', 'name', 'privacy']);
-  assert.doesNotMatch(JSON.stringify(profile.data), /achievements|inviteLabel|collaborationStats|judge_tutorial|赞助者|赞助/);
+  assert.deepEqual(Object.keys(profile.data.account).sort(), ['achievements', 'createdAt', 'name', 'privacy']);
+  assert.deepEqual(profile.data.account.achievements, saved.data.account.achievements.filter(item => item.id === 'judge_tutorial'));
+  assert.doesNotMatch(JSON.stringify(profile.data), /inviteLabel|collaborationStats|赞助者|赞助/);
   assert.equal((await h.request(publicPath('/stats', h.target))).data.summary.totalScore, 6);
   const own = await h.request('/api/account', { user: h.target });
   assert.equal(own.data.account.canJudge, true);

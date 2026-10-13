@@ -80,14 +80,18 @@ test('pending privacy saves disable controls and failures restore the last saved
   assert.equal(h.get('account-privacy-message').textContent, '保存暂不可用');
 });
 
-test('private public profiles reveal neither achievement markup nor requests for hidden statistics', async () => {
+test('private public profiles retain certifications while hiding other achievements and statistics requests', async () => {
   const h = harness({ search: '?name=' + encodeURIComponent(owner.name), currentAccount: { ...owner, privacy: { hideStats: true, hideAchievements: true } } });
   await settle();
   assert.deepEqual(h.requests.map(request => request.path), ['/api/profile?name=' + encodeURIComponent(owner.name)]);
   assert.equal(h.get('account-stats-private').hidden, false);
   assert.equal(h.get('account-stats-refresh').hidden, true);
   assert.equal(h.get('account-achievements-private').hidden, false);
-  for (const id of ['account-achievements','account-tutorial-achievements','account-identity-achievements','account-gameplay-achievements']) assert.equal(h.get(id).innerHTML, '');
+  assert.match(h.get('account-achievements').innerHTML, /裁判证/);
+  assert.match(h.get('account-tutorial-achievements').innerHTML, /裁判教程毕业认证/);
+  assert.match(h.get('account-tutorial-achievements').innerHTML, /已通过/);
+  assert.equal(h.get('account-tutorial-achievements').hidden, false);
+  for (const id of ['account-identity-achievements','account-gameplay-achievements']) assert.equal(h.get(id).innerHTML, '');
   await h.click('account-stats-refresh'); await h.submit('account-privacy-form'); await h.click('account-password-toggle');
   assert.equal(h.requests.length, 1);
 });

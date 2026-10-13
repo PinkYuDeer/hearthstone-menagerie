@@ -98,6 +98,27 @@ test('public match summaries use confirmed scores and disclose neither match his
   assert.equal(ownAnimals.data.animals[0].roleId, 2);
 });
 
+test('hiding achievements keeps tutorial certifications public while hiding identity badges and other achievements', async t => {
+  const h = await fixture(t);
+  for (const role of ['player', 'judge']) h.server.accounts.grantTutorialAchievement(h.target.account.id, role);
+  h.server.accounts.recordDiscussionRewards([{ kind: 'topic_author', sourceId: 'hidden-profile-topic', topicId: 'hidden-profile-topic', title: '隐藏成就', name: TARGET_NAME }]);
+  const owner = h.server.accounts.updatePrivacy(h.target.account.id, { hideStats: true, hideAchievements: true });
+  assert.ok(owner.achievements.some(item => item.id === 'co_creator'));
+  assert.ok(owner.achievements.some(item => item.id === 'sponsor'));
+  assert.equal(owner.canJudge, true);
+  const response = await h.request(pathFor());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'createdAt', 'name', 'privacy']);
+  const certifications = owner.achievements.filter(item => ['player_tutorial', 'judge_tutorial'].includes(item.id));
+  assert.deepEqual(response.data.account.achievements, certifications);
+  for (const certification of response.data.account.achievements) {
+    assert.deepEqual(Object.keys(certification).sort(), ['earnedAt', 'id', 'title']);
+  }
+  const stats = await h.request(pathFor('/stats'));
+  assert.deepEqual(stats.data, { hidden: true }, 'certification visibility does not override hidden statistics');
+});
+
 test('public profile endpoints are read-only and missing profiles have a clear error rather than falling back to the viewer', async t => {
   const h = await fixture(t);
   for (const suffix of ['', '/stats']) {

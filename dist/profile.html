@@ -30,7 +30,7 @@
         <article class="account-card"><h3>我的账户</h3><dl class="account-facts" id="account-facts"></dl><button class="account-button account-subtle" type="button" id="account-logout">退出登录</button></article>
         <article class="account-card account-privacy-card"><h3>隐私设置</h3><p class="account-muted" id="account-privacy-caption">控制他人查看你的个人主页。你仍可查看自己的完整记录。</p><form id="account-privacy-form" aria-describedby="account-privacy-caption">
           <label class="account-privacy-option"><span><strong>隐藏赛事统计</strong><small>不向他人展示比赛总结与积分统计</small></span><input id="account-privacy-stats" name="hideStats" type="checkbox" role="switch"></label>
-          <label class="account-privacy-option"><span><strong>隐藏成就</strong><small>不向他人展示成就、证书与身份徽章</small></span><input id="account-privacy-achievements" name="hideAchievements" type="checkbox" role="switch"></label>
+          <label class="account-privacy-option"><span><strong>隐藏成就</strong><small>隐藏赛事成就与身份徽章，认证结果保持公开</small></span><input id="account-privacy-achievements" name="hideAchievements" type="checkbox" role="switch"></label>
           <button class="account-button account-primary" id="account-privacy-save" type="submit">保存隐私设置</button><p id="account-privacy-message" class="account-inline-message" role="status" aria-live="polite"></p>
         </form></article>
         <article class="account-card account-password-card"><div class="account-security-heading"><div><h3 id="account-password-title">修改密码</h3><p class="account-muted" id="account-password-caption">更新密码后，使用新密码登录。</p></div><button class="account-button account-subtle" id="account-password-toggle" type="button" aria-expanded="false" aria-controls="account-password-panel">修改密码</button></div><div id="account-password-panel" hidden><form id="account-password-form"><label class="account-field" id="account-current-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="account-field"><span>新密码</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="account-field"><span>再次输入新密码</span><input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="account-form-hint">至少 10 位，建议组合大小写字母、数字与符号。</p><button class="account-button account-primary" type="submit">保存密码</button></form></div><p id="account-password-message" class="account-inline-message" role="status" aria-live="polite" hidden></p></article>
@@ -69,7 +69,7 @@
     </section>
     <section id="account-panel-achievements" class="account-panel" aria-labelledby="account-achievements-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">02 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p id="account-achievements-caption" class="account-muted">参赛证书、身份成就与赛事成就，各有自己的印记。</p></div></div>
-      <p id="account-achievements-private" class="account-empty" hidden>该玩家已隐藏成就。</p>
+      <p id="account-achievements-private" class="account-empty" hidden>该玩家已隐藏赛事成就与身份徽章，认证结果仍公开。</p>
       <div id="account-identity-heading" class="account-section-subheading"><h3>身份成就</h3><span class="account-muted">记录支持与贡献</span></div>
       <div id="account-identity-achievements" class="account-identity-achievements"></div>
       <div id="account-tutorial-heading" class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>

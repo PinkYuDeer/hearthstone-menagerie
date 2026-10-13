@@ -18,7 +18,7 @@ async function fixture(t) {
   return { db, accounts, user };
 }
 
-test('privacy defaults to public and hiding achievements leaves owner data and judge permission intact', async t => {
+test('privacy defaults to public and hiding achievements keeps public certifications, owner data and judge permission intact', async t => {
   const { accounts, user } = await fixture(t);
   assert.deepEqual(user.account.privacy, PUBLIC);
   const hidden = accounts.updatePrivacy(user.account.id, { hideStats: true, hideAchievements: true });
@@ -29,12 +29,30 @@ test('privacy defaults to public and hiding achievements leaves owner data and j
   assert.deepEqual(accounts.authenticate(user.token).privacy, hidden.privacy);
   assert.deepEqual(accounts.publicProfile(user.account.name), {
     name: user.account.name, createdAt: user.account.createdAt, privacy: hidden.privacy,
+    achievements: [hidden.achievements.find(item => item.id === 'judge_tutorial')],
   });
   accounts.updatePrivacy(user.account.id, PUBLIC);
   const visible = accounts.publicProfile(user.account.name);
   assert.ok(visible.achievements.some(item => item.id === 'co_creator'));
   assert.equal(visible.inviteLabel, '网站开发者');
   assert.ok(!Object.hasOwn(visible, 'collaborationStats'));
+});
+
+test('hidden achievements disclose only earned tutorial certifications and do not invent missing results', async t => {
+  const { accounts, user } = await fixture(t);
+  accounts.grantTutorialAchievement(user.account.id, 'player');
+  accounts.updatePrivacy(user.account.id, { hideStats: false, hideAchievements: true });
+  const profile = accounts.publicProfile(user.account.name);
+  assert.deepEqual(profile.achievements.map(item => item.id).sort(), ['judge_tutorial', 'player_tutorial']);
+  for (const achievement of profile.achievements) {
+    assert.deepEqual(Object.keys(achievement).sort(), ['earnedAt', 'id', 'title']);
+    assert.equal(achievement.earnedAt, accounts.profile(user.account.id).achievements.find(item => item.id === achievement.id).earnedAt);
+  }
+  assert.ok(!Object.hasOwn(profile, 'inviteLabel'));
+  const invite = accounts.createInvite(user.account.id, { tier: 'sponsor' });
+  const uncertified = await accounts.register({ name: '尚未认证#2345', password: PASSWORD, inviteCode: invite.code });
+  accounts.updatePrivacy(uncertified.account.id, { hideStats: false, hideAchievements: true });
+  assert.deepEqual(accounts.publicProfile(uncertified.account.name).achievements, []);
 });
 
 test('privacy validates both boolean fields without changing existing settings or another account', async t => {
