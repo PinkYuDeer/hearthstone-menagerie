@@ -75,6 +75,19 @@ test('God has a distinct row and score attribution while auxiliary judges show n
   assert.doesNotMatch(judge,/account-match-metrics|总排名/);
 });
 
+test('personal history names lower-place ties for players and God while distinct places stay unqualified', async () => {
+  const h = harness({matches:[
+    match(1,{place:2,tied:true}),
+    match(2,{place:4,tied:true,role:'god'}),
+    match(3,{place:3,tied:false}),
+  ]}); await settle();
+  const html = h.get('account-matches').innerHTML;
+  assert.match(html,/总排名并列第 2 名/);
+  assert.match(html,/总排名并列第 4 名/);
+  assert.match(html,/总排名第 3 名/);
+  assert.doesNotMatch(html,/总排名并列第 3 名/);
+});
+
 test('history requests ten records per page while the overall statistics stay unchanged', async () => {
   const matches = Array.from({length:23},(_,index)=>match(index+1));
   const h = harness({handler:path=>{

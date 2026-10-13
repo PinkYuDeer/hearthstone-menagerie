@@ -157,15 +157,39 @@ test('zero and negative settled scores remain valid, but nonfinite results are e
 
 test('ranking follows total, highest game, then complete reverse-round history and preserves exact ties', () => {
   const cases = [
-    { scores: [[8, 7], [0, 2]], place: 2 },
-    { scores: [[10, 6], [0, 4]], place: 1 },
-    { scores: [[8, 2], [2, 8], [4, 4]], place: 2 },
-    { scores: [[8, 8], [2, 2], [4, 4]], place: 1 },
+    { scores: [[8, 7], [0, 2]], place: 2, tied: false },
+    { scores: [[10, 6], [0, 4]], place: 1, tied: false },
+    { scores: [[8, 2], [2, 8], [4, 4]], place: 2, tied: false },
+    { scores: [[8, 8], [2, 2], [4, 4]], place: 1, tied: true },
   ];
-  for (const { scores, place } of cases) {
+  for (const { scores, place, tied } of cases) {
     const match = room({ rounds: scores.map((values, index) => round(index + 1, values)), roundNumber: scores.length });
-    assert.equal(accountStats(engineFor(match), ownName).matches[0].place, place, JSON.stringify(scores));
+    const record = accountStats(engineFor(match), ownName).matches[0];
+    assert.equal(record.place, place, JSON.stringify(scores));
+    assert.equal(record.tied, tied, JSON.stringify(scores));
   }
+});
+
+test('personal records preserve several lower-place ties, including God, without using draw numbers', () => {
+  const histories = { champion: [12, 0], a: [5, 5], b: [5, 5], c: [4, 3], d: [2, 2], lowA: [-2, -1], lowB: [-2, -1], last: [-3, -3] };
+  const match = room({
+    players: Object.keys(histories).map((id, index) => ({ id, name: id + '#1234', number: 8 - index })),
+    rounds: [0, 1].map(index => ({
+      number: index + 1, confirmedAt: `2026-10-12T12:0${index}:00Z`,
+      results: Object.entries(histories).map(([id, scores], playerIndex) => result(id, playerIndex + 1, scores[index])),
+      godResult: result('god', 4, [4, 3][index], { kind: 'god', judgeName: '上帝#1234' }),
+    })),
+  });
+  const engine = engineFor(match), before = structuredClone(match);
+  const places = match.players.map(player => {
+    const record = accountStats(engine, player.name).matches[0];
+    return [record.place, record.tied];
+  });
+  assert.deepEqual(places, [[1, false], [2, true], [2, true], [4, true], [6, false], [7, true], [7, true], [9, false]]);
+  const god = accountStats(engine, '上帝#1234').matches[0];
+  assert.equal(god.place, 4);
+  assert.equal(god.tied, true);
+  assert.deepEqual(match, before, 'displayed ties do not alter single-game ranks or scores');
 });
 
 test('same battle tag uses stable player IDs across rounds after a judge changes the roster name', () => {
@@ -231,6 +255,7 @@ test('God uses archived judge attribution and borrowed animals, including only i
   assert.equal(oldStats.summary.totalScore, 12);
   assert.equal(oldStats.summary.rounds, 1);
   assert.equal(oldStats.matches[0].place, null, 'a partial transferred-seat history has no individual final place');
+  assert.equal(oldStats.matches[0].tied, false);
   assert.equal(oldStats.animals[0].name, '臭鼬');
   assert.deepEqual(oldStats.matches[0].details[0].skillDetails, [{ roleId: 12, label: '共生者积分变化', delta: 2 }]);
   assert.equal(accountStats(engineFor(match), '新裁判#1234').summary.totalScore, 6);
@@ -244,6 +269,7 @@ test('auxiliary judge participation has no God/player score or animal uses', () 
   assert.deepEqual(stats.animals, []);
   assert.equal(stats.matches[0].role, 'judge');
   assert.equal(stats.matches[0].place, null);
+  assert.equal(stats.matches[0].tied, false);
   assert.deepEqual(stats.matches[0].details, []);
 });
 

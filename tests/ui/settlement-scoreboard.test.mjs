@@ -11,6 +11,7 @@ const standings=source.slice(source.indexOf('function standingStats('),source.in
 const results=source.slice(source.indexOf('function currentResults('),source.indexOf('function traceMarkup('));
 const trace=source.slice(source.indexOf('function traceMarkup('),source.indexOf('function finishedScoreDetailsMarkup('));
 const leaderboard=source.slice(source.indexOf('function leaderboardMarkup('),source.indexOf('function roomTitleMarkup('));
+const finishedHistory=source.slice(source.indexOf('function finishedScoreDetailsMarkup('),source.indexOf('function settlementAdjustmentKey('));
 const history=source.slice(source.indexOf('function historyMarkup('),source.indexOf('function finishedMarkup('));
 const plain=value=>JSON.parse(JSON.stringify(value));
 
@@ -39,8 +40,8 @@ function client(room){
     profileNameMarkup:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
     myPlayer:()=>room.players.find(player=>player.id==='a'),isJudge:()=>false,
     isSeated:player=>!!player.seat,animalHistoryMarkup:()=>'',godPanelAvailable:()=>!!room.god,
-    roundAnimalInfo:()=>null,finishedScoreDetailsMarkup:()=>''});
-  runInContext(`${results}\n${trace}\n${standings}\n${leaderboard}\n${history}`,context);
+    roundAnimalInfo:()=>null,auditRoundNumber:0});
+  runInContext(`${results}\n${trace}\n${standings}\n${leaderboard}\n${finishedHistory}\n${history}`,context);
   return context;
 }
 function order(context){return Array.from(context.room.players.slice().sort(context.competitionOrder),player=>player.id);}
@@ -80,8 +81,38 @@ test('first-game settlement displays real totals and tied places rather than emp
   assert.equal(context.standingStats('a').total,9);assert.equal(context.standingStats('b').total,7);
   assert.equal(context.standingStats('god').total,7);
   assert.equal(context.competitionPlace({...room.god,kind:'god'}),2);
-  assert.equal((markup.match(/class="leader-rank">02/g)||[]).length,2,'the host and God share second place');
+  assert.equal((markup.match(/class="leader-rank is-podium" aria-label="并列第 2 名">02/g)||[]).length,2,'the host and God share second place');
   assert.match(markup,/最高 9 · 末局 9/);
+});
+
+test('multiple lower-place ties share ranks, labels and podium styling in every overall results view',()=>{
+  const room=fixture({winner:[12,0],a:[5,5],b:[5,5],middle:[4,3],low1:[-2,-1],low2:[-2,-1]},[4,3]);
+  room.phase='playing';
+  const context=client(room),people=[...room.players,{...room.god,kind:'god'}];
+  assert.deepEqual(people.map(person=>context.competitionPlace(person)),[1,2,2,4,6,6,4]);
+  for(const render of ['leaderboardMarkup','historyMarkup']){
+    const markup=context[render]();
+    assert.equal((markup.match(/aria-label="并列第 2 名"/g)||[]).length,2,render);
+    assert.equal((markup.match(/aria-label="并列第 4 名"/g)||[]).length,2,render);
+    assert.equal((markup.match(/aria-label="并列第 6 名"/g)||[]).length,2,render);
+    assert.equal((markup.match(/aria-label="第 1 名"/g)||[]).length,1,render);
+  }
+  room.phase='finished';
+  const finished=context.historyMarkup();
+  assert.equal((finished.match(/aria-label="并列第 2 名"/g)||[]).length,2);
+  assert.equal((finished.match(/aria-label="并列第 4 名"/g)||[]).length,2);
+  assert.equal((finished.match(/aria-label="并列第 6 名"/g)||[]).length,2);
+  context.auditRoundNumber=1;
+  assert.doesNotMatch(context.historyMarkup(),/并列第/,'per-game elimination results are not overall tied ranks');
+});
+
+test('all tied third-place entries receive the same podium hint, and unscored seats have no tie labels',()=>{
+  const room=fixture({winner:[12],second:[10],a:[7],b:[7],c:[7],last:[1]},[0]);
+  room.phase='finished';
+  const context=client(room),markup=context.leaderboardMarkup();
+  assert.equal((markup.match(/class="leader-rank is-podium" aria-label="并列第 3 名">03/g)||[]).length,3);
+  const empty=fixture({a:[],b:[]},[]);empty.phase='lobby';
+  assert.doesNotMatch(client(empty).leaderboardMarkup(),/并列/);
 });
 
 test('settlement preview cannot change archived history ordering, rank, highest or total',()=>{

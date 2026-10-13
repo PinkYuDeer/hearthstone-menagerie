@@ -28,7 +28,7 @@ function frontend(room) {
     const isGodId=id=>room.god?.id===id;
     const competitivePeople=()=>[...room.players,{...room.god,kind:'god'}];
     ${helpers}
-    ({stats:standingStats,compare:standingScoreOrder,order:competitionOrder,place:competitionPlace,badge:historyPlaceMarkup});
+    ({stats:standingStats,compare:standingScoreOrder,order:competitionOrder,place:competitionPlace,tied:competitionTied,badge:historyPlaceMarkup});
   `, {room});
 }
 for (const mode of ['current stats', 'legacy stats', 'no stats']) {
@@ -45,7 +45,14 @@ for (const mode of ['current stats', 'legacy stats', 'no stats']) {
     assert.equal(client.place(people.find(p=>p.id==='a')),2);
     assert.equal(client.place(people.find(p=>p.id==='god')),2,'identical histories share rank');
     assert.equal(client.place(people.find(p=>p.id==='b')),4,'earlier round breaks the equal last three rounds');
+    assert.equal(client.place(people.find(p=>p.id==='b'),people.slice().reverse()),4,'placing is independent of display order');
+    assert.equal(client.tied(people.find(p=>p.id==='a')),true);
+    assert.equal(client.tied(people.find(p=>p.id==='god')),true);
+    assert.equal(client.tied(people.find(p=>p.id==='b')),false,'matching total and recent rounds alone is not a tie');
     assert.match(client.badge(2),/podium-place-2/);
     assert.doesNotMatch(client.badge(4),/podium-place/);
+    assert.match(client.badge(2,true),/aria-label="并列第 2 名"/);
+    assert.match(client.badge(4,true),/history-place-tie">并列/);
+    assert.doesNotMatch(client.badge(2),/并列/,'single-game ranks keep their distinct elimination places');
   });
 }
