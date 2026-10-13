@@ -10,11 +10,13 @@
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/navigation.css">
   <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/sponsorship.css">
   <link rel="stylesheet" href="/css/account-world.css">
   <link rel="stylesheet" href="/css/theme-controls.css">
   <script src="/js/navigation.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
   <script src="/js/account.js" defer></script>
+  <script src="/js/sponsorship.js" defer></script>
   <script src="/js/account-world.js" defer></script>
 </head>
 <body class="account-body">
@@ -79,6 +81,24 @@
     </section>
   </main>
   <dialog class="account-quota-dialog" id="account-quota-dialog" aria-labelledby="account-quota-title" aria-describedby="account-quota-caption"><div class="account-quota-dialog-content"><div class="account-section-heading"><h2 id="account-quota-title">邀请码额度</h2><button class="account-quota-help account-quota-close" id="account-quota-close" type="button" aria-label="关闭额度介绍"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div><p class="account-muted" id="account-quota-caption">身份与参与贡献，都能为你带来邀请额度。</p><dl class="account-quota-guide"><div><dt>成为小酒馆管理</dt><dd>+ 8 枚</dd></div><div><dt>赞助动物园赛事</dt><dd>+ 5 枚</dd></div><div><dt>自己的议题被采纳<small id="account-topic-progress" hidden></small></dt><dd>+ 1 枚 / 1 次</dd></div><div><dt>支持的议题被采纳<small id="account-support-progress" hidden></small></dt><dd>+ 1 枚 / 5 次</dd></div><div><dt>留言被议题主采纳<small id="account-comment-progress" hidden></small></dt><dd>+ 1 枚 / 3 次</dd></div></dl><div class="account-quota-rules"><p>不同身份的额度可以叠加，每种身份只计一次。每枚邀请码只能兑换一次。</p><p>议事厅奖励包含历史已采纳或已应用议题，三类奖励分别计数、独立计算；参与留言的议题被采纳不算留言采纳。留言必须由议题主主动采纳，撤回后不再计数，自己采纳自己的留言不获奖励。</p><p>撤回邀请码会返还发起人的分发额度。已兑换的邀请，仅撤销其授予的身份与额度，账户及其他权限保留。</p></div></div></dialog>
+  <dialog class="account-quota-dialog account-sponsor-dialog" id="account-sponsor-dialog" aria-labelledby="account-sponsor-title" aria-describedby="account-sponsor-intro">
+    <div class="account-quota-dialog-content">
+      <div class="account-section-heading"><div><p class="account-eyebrow">SUPPORT THE ZOO</p><h2 id="account-sponsor-title" tabindex="-1">成为赞助伙伴</h2></div><button class="account-quota-help account-quota-close" id="account-sponsor-close" type="button" aria-label="关闭赞助介绍"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
+      <p class="account-sponsor-intro" id="account-sponsor-intro">赞助让日常比赛多一份惊喜，也让更多有趣的赛事得以举办。每一份支持，都让动物园更热闹。</p>
+      <p class="account-sponsor-thanks">感谢您愿意点开这里，和我们聊聊您的想法。</p>
+      <p class="account-sponsor-message" id="account-sponsor-message" role="status" aria-live="polite" hidden></p>
+      <div id="account-sponsor-public" class="account-sponsor-public" hidden><p class="account-muted">您可以在自己的主页填写赞助想法。</p><a class="account-button account-primary" href="/profile#achievements">前往我的主页</a></div>
+      <section class="account-sponsor-receipt" id="account-sponsor-receipt" aria-labelledby="account-sponsor-receipt-title" hidden><h3 id="account-sponsor-receipt-title" tabindex="-1">已收到您的想法</h3><p class="account-muted" id="account-sponsor-submitted-at"></p><dl><div><dt>支持方式</dt><dd id="account-sponsor-receipt-kind"></dd></div><div><dt>您的想法</dt><dd id="account-sponsor-receipt-idea"></dd></div><div><dt>预计预算</dt><dd id="account-sponsor-receipt-budget"></dd></div></dl><p class="account-sponsor-waiting">相关管理已收到通知，等待回复即可。回复会出现在右上角的小铃铛中。</p><button class="account-button account-subtle" id="account-sponsor-new" type="button">再提交一份想法</button></section>
+      <form id="account-sponsor-form" hidden>
+        <fieldset id="account-sponsor-fields">
+          <label class="account-field"><span>您希望以何种方式支持？</span><select name="kind" required><option value="daily_rewards">日常比赛触发条件发放奖金</option><option value="tournament_rewards">比赛发放奖金</option><option value="other">其他</option></select></label>
+          <label class="account-field"><span>详细说说您的想法</span><textarea name="idea" rows="5" maxlength="1500" placeholder="例如：您想支持怎样的比赛，或设置什么有趣的奖金条件？" required></textarea></label>
+          <label class="account-field"><span>预计的预算 <small>（沟通调整，不着急）</small></span><input name="budget" type="text" maxlength="100" placeholder="选填，可以先写一个大致范围"></label>
+          <div class="account-sponsor-submit"><p class="account-muted">提交后会通知相关管理，等待回复即可。<br>回复会出现在右上角的小铃铛中。</p><button class="account-button account-primary" id="account-sponsor-submit" type="submit">提交想法</button></div>
+        </fieldset>
+      </form>
+    </div>
+  </dialog>
   <footer class="account-footer">© 2026 PinkYuDeer. All Rights Reserved（保留所有权利）。</footer>
   <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false" title="切换为暗色模式"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="theme-toggle-label">暗色</span></button>
   <noscript><p class="account-empty">请启用 JavaScript 后查看账户。</p></noscript>

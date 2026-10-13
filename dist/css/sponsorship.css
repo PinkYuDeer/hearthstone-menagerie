@@ -1,0 +1,27 @@
+.account-sponsor-entry{cursor:pointer;transition:border-color .2s,box-shadow .2s}
+.account-sponsor-entry:hover,.account-sponsor-entry:focus-visible{box-shadow:0 0 0 3px color-mix(in srgb,var(--account-gold),transparent 88%)}
+.account-sponsor-entry .account-muted{color:var(--account-gold)}
+.account-sponsor-dialog{width:min(630px,calc(100vw - 40px));scrollbar-width:thin;scrollbar-color:var(--account-line) transparent}
+.account-sponsor-dialog .account-section-heading{align-items:flex-start;margin-bottom:20px}
+.account-sponsor-dialog .account-section-heading .account-quota-close{margin-top:4px}
+.account-sponsor-intro{font-size:14px;line-height:1.9}
+.account-sponsor-thanks{margin:10px 0 25px!important;color:var(--account-gold);font-size:13px}
+.account-sponsor-dialog fieldset{border:0;margin:0;padding:0;min-width:0}
+.account-sponsor-dialog textarea{resize:vertical;min-height:130px;max-height:300px;line-height:1.8}
+.account-sponsor-dialog .account-field>span{font-size:13px;font-weight:550}
+.account-sponsor-dialog .account-field small{font-size:12px;font-weight:400;color:var(--account-muted)}
+.account-sponsor-submit{display:flex;align-items:center;justify-content:space-between;gap:22px;padding-top:4px}
+.account-sponsor-submit .account-muted{font-size:12px;line-height:1.8}
+.account-sponsor-submit button{flex:none}
+.account-sponsor-message{margin:0 0 18px!important;font-size:13px;color:var(--account-error)}
+.account-sponsor-message[data-kind="loading"]{color:var(--account-muted)}
+.account-sponsor-receipt{padding:22px 24px;border:1px solid var(--account-line);border-radius:13px;background:var(--account-soft)}
+.account-sponsor-receipt h3{font-size:17px;font-weight:600;color:var(--account-good)}
+.account-sponsor-receipt>p.account-muted{margin-top:4px;font-size:12px}
+.account-sponsor-receipt dl{margin:22px 0}
+.account-sponsor-receipt dl>div{margin-top:15px}
+.account-sponsor-receipt dt{font-size:12px;color:var(--account-muted)}
+.account-sponsor-receipt dd{margin:4px 0 0;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.account-sponsor-waiting{font-size:13px;color:var(--account-good);margin-bottom:18px!important}
+.account-sponsor-public{display:flex;align-items:center;justify-content:space-between;gap:20px}
+@media(max-width:680px){.account-sponsor-dialog .account-quota-dialog-content{padding:25px 22px}.account-sponsor-submit,.account-sponsor-public{align-items:stretch;flex-direction:column;gap:14px}.account-sponsor-submit button{text-align:center}.account-sponsor-receipt{padding:18px}.account-sponsor-public a{text-align:center}}

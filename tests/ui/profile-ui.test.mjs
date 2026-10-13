@@ -413,12 +413,13 @@ test('missing obtainable identities stay locked only in own profiles without gra
     }
     assert.equal((detail.match(/account-identity-locked/g) || []).length,3);
     assert.match(detail,/只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可/);
-    assert.match(detail,/联系动物园管理员表明想要举办什么自定义赛事沟通即可/);
+    assert.match(detail,/点击查看赞助方式/);
     assert.match(detail,/自己的议题被采纳后即可获得/);
-    for (const id of ['management','sponsor','co_creator']) {
+    for (const id of ['management','co_creator']) {
       assert.match(detail,new RegExp(`data-identity="${id}" tabindex="0" aria-describedby="account-unlock-${id}"`));
       assert.match(detail,new RegExp(`data-identity-icon="${id}"`));
     }
+    assert.match(detail,/data-identity="sponsor" data-sponsor-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-sponsor-dialog"/);
     assert.match(detail,/account-prestige-management/); assert.match(detail,/account-gold-sweep/);
     assert.match(detail,/account-prestige-sponsor/); assert.match(detail,/data-material="liquid-gold"/);
     assert.match(detail,/account-prestige-contributor/); assert.match(detail,/account-star-chain/);

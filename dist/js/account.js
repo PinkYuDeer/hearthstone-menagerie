@@ -45,7 +45,7 @@
   const medalRank = id => tutorialIcons[id] ? identityOrder.length + (id === 'player_tutorial' ? 1 : 2) : isGameplayAchievement(id) ? identityOrder.length + 3 : identityRank(id);
   const identityOpportunities = [
     {id:'management',title:tierLabels.management,hint:'只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可'},
-    {id:'sponsor',title:tierLabels.sponsor,hint:'联系动物园管理员表明想要举办什么自定义赛事沟通即可'},
+    {id:'sponsor',title:tierLabels.sponsor,hint:'点击查看赞助方式，填写想法后由管理与您沟通。'},
     {id:'co_creator',title:'共同创作者',hint:'在动物议事厅参与策划，自己的议题被采纳后即可获得'},
   ];
   const matrixAlphabet = [...'012345789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾗﾘﾙﾚﾛ'];
@@ -353,6 +353,7 @@
     $('account-identity-achievements').innerHTML = identities.map(item => {
       if (item.locked) {
         const tooltipId = 'account-unlock-' + item.id;
+        if (item.id === 'sponsor') return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-sponsor-entry" data-identity="sponsor" data-sponsor-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-sponsor-dialog" aria-label="赞助伙伴，点击查看赞助方式">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity"><svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">点击查看赞助方式 <span aria-hidden="true">↗</span></p></div></article>`;
         return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect" data-identity="${item.id}" tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity"><svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p></div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
       }
       const inspection = achievementInspection(item,'account-co-creator-detail-tooltip');

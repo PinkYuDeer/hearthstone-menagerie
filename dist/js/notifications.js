@@ -102,7 +102,7 @@
     function render() {
       const visibleItems = status === 'unread' ? items.filter(item => !item.readAt) : items;
       list.innerHTML = visibleItems.length ? visibleItems.map(item => {
-        const url = safeUrl(item.url), kind = ['system','discussion_adopted','discussion_adoption_withdrawn'].includes(item.kind) ? '系统通知' : item.kind === 'moderation' ? '内容处理' : '议事厅';
+        const url = safeUrl(item.url), kind = ['system','discussion_adopted','discussion_adoption_withdrawn'].includes(item.kind) ? '系统通知' : item.kind === 'sponsorship' ? '赞助意向' : item.kind === 'moderation' ? '内容处理' : '议事厅';
         return `<article class="notification-item${item.readAt ? '' : ' is-unread'}" data-notification-id="${Number(item.id)}"><div class="notification-item-content">${url ? `<a class="notification-link" href="${escape(url)}" data-notification-open="${Number(item.id)}">` : '<div class="notification-text">'}<span class="notification-kind">${kind}</span><strong>${escape(item.title)}</strong><p>${escape(item.body)}</p><time datetime="${escape(item.createdAt)}">${escape(date(item.createdAt))}</time>${url ? '</a>' : '</div>'}</div>${!item.readAt ? `<button class="notification-read" type="button" data-notification-read="${Number(item.id)}" title="标为已读" aria-label="将 ${escape(item.title)} 标为已读"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>` : ''}</article>`;
       }).join('') : `<p class="notification-empty">${status === 'unread' ? '暂无未读通知' : '暂时没有通知'}<br><span>${status === 'unread' ? '可切换到全部通知查看历史消息。' : '议事厅回复与系统消息会出现在这里。'}</span></p>`;
       pagination.hidden = !form.hidden || (!hasMore && page === 0);
