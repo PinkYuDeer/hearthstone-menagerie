@@ -992,10 +992,15 @@ export async function createServer(options = {}) {
               animalId: numberParam('animalId'),
               newTopicId: url.searchParams.get('newTopicId') ?? undefined,
               query: url.searchParams.get('q') ?? undefined,
+              recommendations: url.searchParams.get('recommendations') ?? undefined,
+              recommendationIds: url.searchParams.getAll('recommendationId'),
               page: numberParam('page'),
               limit: numberParam('limit'),
             }, actor);
-            return json(response, 200, { ...result, items: result.items.map(decorateDiscussion) });
+            return json(response, 200, {
+              ...result, items: result.items.map(decorateDiscussion),
+              ...(result.recommendations ? { recommendations: result.recommendations.map(decorateDiscussion) } : {}),
+            });
           }
           if (request.method === 'POST') {
             const actor = discussionActor(request);

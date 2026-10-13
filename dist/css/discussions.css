@@ -135,6 +135,7 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .section-heading h2, .discussion-body .discussion-content > header h2 { font-size: 16px; }
 .discussion-body .section-heading p { color: var(--d-muted); font-size: 12px; }
 .discussion-body .topic-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.discussion-body .topic-recommendations { margin-bottom: 30px; padding-bottom: 28px; border-bottom: 1px solid var(--d-line); }
 .discussion-body .topic-card { position: relative; min-width: 0; min-height: 255px; perspective: 1200px; cursor: pointer; }
 .discussion-body .topic-card-inner { position: relative; width: 100%; min-height: inherit; transition: transform 480ms cubic-bezier(.2,.7,.25,1); transform-style: preserve-3d; }
 .discussion-body .topic-card:hover .topic-card-inner, .discussion-body .topic-card:focus-visible .topic-card-inner { transform: rotateY(180deg); }
@@ -377,7 +378,6 @@ html[data-theme="dark"] .discussion-body .comment-vote-up.is-active { color: #9e
 .discussion-body .discussion-noscript { position: fixed; bottom: 90px; left: 0; right: 0; margin: 0 20px; padding: 20px; border-radius: 10px; color: var(--d-strong); background: var(--d-panel-solid); text-align: center; }
 
 @media (min-width: 1000px) { .discussion-body .discussion-sidebar { position: sticky; top: 25px; } }
-@media (max-width: 1240px) { .discussion-body .topic-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1100px) {
   .discussion-body .discussion-header { padding-inline: 28px; gap: 18px; }
   .discussion-body .discussion-header nav { gap: 19px; }
@@ -422,6 +422,8 @@ html[data-theme="dark"] .discussion-body .comment-vote-up.is-active { color: #9e
   .discussion-body .discussion-content { width: 100%; }
   .discussion-body .topic-card { padding: 21px 19px; border-radius: 10px; }
   .discussion-body .topic-list { grid-template-columns: 1fr; }
+  .discussion-body .topic-recommendation-list { display: flex; overflow-x: auto; padding: 4px 2px 14px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: var(--d-line-strong) transparent; }
+  .discussion-body .topic-recommendation-list .topic-card { flex: 0 0 88%; scroll-snap-align: start; }
   .discussion-body .topic-card, .discussion-body .topic-card-face { min-height: 230px; }
   .discussion-body .topic-card:hover .topic-card-inner { transform: none; }
   .discussion-body .topic-card:hover .topic-card-face.topic-card-front { pointer-events: auto; }

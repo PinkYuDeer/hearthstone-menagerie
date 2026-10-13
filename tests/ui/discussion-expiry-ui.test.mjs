@@ -175,12 +175,15 @@ test('expired authors edit and republish through the existing form and return to
   assert.equal(h.element('topic-dialog').open, true);
   assert.match(h.element('topic-dialog').innerHTML, /重新编辑议题/);
   assert.match(h.element('topic-dialog').innerHTML, /type="submit">重新发布/);
-  h.form.payload = { kind: 'new', title: '水獭', animalName: '新的简介', body: '修改后的技能正文' };
+  h.form.payload = { kind: 'new', title: '水獭', animalName: '新的简介', positiveBody: '修改后的技能奖励', negativeBody: '修改后的技能代价' };
   await h.api.saveTopic(h.form);
   assert.equal(h.api.state.topicStatus, 'pending');
   assert.equal(h.api.state.selected.status, 'pending');
   assert.equal(h.element('discussion-status').textContent, '议题已重新发布');
-  assert.equal(JSON.parse(h.requests.find(request => request.options.method === 'PATCH').options.body).revision, 1);
+  const saved = JSON.parse(h.requests.find(request => request.options.method === 'PATCH').options.body);
+  assert.equal(saved.revision, 1);
+  assert.equal(saved.positiveBody, '修改后的技能奖励');
+  assert.equal(saved.negativeBody, '修改后的技能代价');
 });
 
 test('stale comment voting is blocked locally after a topic expires', async () => {

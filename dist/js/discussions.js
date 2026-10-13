@@ -29,10 +29,11 @@
   const state = {
     session: null,
     topics: [],
+    recommendations: null,
     total: 0,
     page: 1,
     pageCount: 1,
-    limit: 16,
+    limit: 12,
     topicStatus: 'all',
     statusCounts: { pending: 0, accepted: 0, applied: 0, expired: 0 },
     kind: '',
@@ -291,6 +292,10 @@
     return `<details class="filter-group filter-disclosure animal-nav" data-filter-group="animal"${state.filterGroupsOpen.animal ? ' open' : ''}><summary class="filter-heading">动物类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters animal-filters" role="group" aria-label="动物类型"><button class="filter-button" type="button" data-animal-filter="" aria-pressed="${isAllActive}">全部动物 <small>${Number(state.animalCount || 0)}</small></button>${items}</div></details>`;
   }
   const discussionHeading = () => state.newTopicId ? `${esc(state.animalFilters.find(item => item.topicId === state.newTopicId)?.name || '新动物')} · 议题` : state.animalId ? `${esc(animalName(state.animalId))} · 议题` : topicStatusLabel(state.topicStatus);
+  function renderRecommendations() {
+    if (state.topicStatus !== 'all' || state.kind || state.animalId || state.newTopicId || state.query || !state.recommendations?.length) return '';
+    return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待应用议题</p></div></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
+  }
   function renderShell() {
     if (!state.selectedId) state.editingComment = null;
     stopExpiryCountdown();
@@ -298,7 +303,7 @@
     app.innerHTML = `<div class="discussion-shell">
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提议动物与成就、完善游戏机制，或提出网站功能请求。用自己的登录身份留言和投票。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
       <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
-      <div class="discussion-layout"><aside class="discussion-sidebar"><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="搜索议题" aria-label="搜索议题"><details class="discussion-filter-panel"${state.filtersOpen ? ' open' : ''}><summary>筛选<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filter-groups">${renderStatusNav()}${renderKindNav()}${renderAnimalNav()}</div></details></aside><section class="discussion-content"><header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : (state.topicStatus === 'all' ? ' · 按状态、得票数排序' : ' · 按得票次数排序')}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${emptyDescription}</p>${state.topicStatus === 'expired' ? '' : '<button class="button gold" type="button" data-action="new-topic">发起第一条议题</button>'}</div>`}</div>${renderPagination()}</section></div></div>`;
+      <div class="discussion-layout"><aside class="discussion-sidebar"><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="搜索议题" aria-label="搜索议题"><details class="discussion-filter-panel"${state.filtersOpen ? ' open' : ''}><summary>筛选<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filter-groups">${renderStatusNav()}${renderKindNav()}${renderAnimalNav()}</div></details></aside><section class="discussion-content">${renderRecommendations()}<header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : (state.topicStatus === 'all' ? ' · 按状态、得票数排序' : ' · 按得票次数排序')}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${emptyDescription}</p>${state.topicStatus === 'expired' ? '' : '<button class="button gold" type="button" data-action="new-topic">发起第一条议题</button>'}</div>`}</div>${renderPagination()}</section></div></div>`;
   }
   function renderTopic(topic) {
     const kind = topicKind(topic);
@@ -520,6 +525,8 @@
     state.busy = true;
     try {
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
+      params.set('recommendations', state.recommendations === null ? 'random' : 'selected');
+      for (const topic of state.recommendations || []) params.append('recommendationId', topic.id);
       if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
       if (state.kind) params.set('kind', state.kind);
       if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
@@ -529,6 +536,7 @@
       const data = await request(`/api/discussions?${params}`);
       if (!stillCurrent()) return;
       state.topics = data.items || [];
+      state.recommendations = data.recommendations || [];
       state.animalFilters = data.animalFilters || [];
       state.animalCount = Number(data.animalCount || 0);
       state.statusCounts = { pending: 0, accepted: 0, applied: 0, expired: 0, ...(data.statusCounts || {}) };
@@ -681,7 +689,7 @@
     voteRequests.add(key);
     try {
       if (!await ensureVoteIdentity()) return;
-      const topic = state.selected?.id === id ? state.selected : state.topics.find(item => item.id === id);
+      const topic = state.selected?.id === id ? state.selected : state.topics.find(item => item.id === id) || state.recommendations?.find(item => item.id === id);
       if (!topic) return;
       if (topicParticipationIsClosed(topic)) { flash('当前议题已停止投票。', true); return; }
       if (!topic.votedByMe) {
@@ -701,6 +709,7 @@
     const data = await request(`/api/discussions/${encodeURIComponent(id)}/vote`, { method: 'POST', body: payload });
     const item = discussion(data);
     state.topics = state.topics.map(topic => topic.id === id ? item : topic);
+    state.recommendations = state.recommendations?.map(topic => topic.id === id ? item : topic) ?? null;
     if (state.selectedId === id) state.selected = item;
     await loadTopics();
     flash(item.votedByMe ? '已支持，Boost 已发布' : '已取消支持，Boost 已撤回');

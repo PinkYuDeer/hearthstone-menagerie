@@ -559,7 +559,11 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         const filter = url.searchParams.get('status');
         const kind = url.searchParams.get('kind'), requestType = url.searchParams.get('requestType');
         const items = records.filter(item => (!filter || item.status === filter) && (!kind || item.kind === kind) && (!requestType || item.requestType === requestType));
-        payload = { items: structuredClone(items), total: items.length, page: 1, pageCount: 1, animalFilters: [], animalCount: records.length, statusCounts: { pending: records.filter(item => item.status === 'pending').length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
+        const limit = Number(url.searchParams.get('limit') || 12), pageCount = Math.max(1, Math.ceil(items.length / limit));
+        const page = Math.min(Number(url.searchParams.get('page') || 1), pageCount);
+        const pending = records.filter(item => item.status === 'pending');
+        const recommendations = url.searchParams.get('recommendations') === 'random' ? pending.slice(-4) : url.searchParams.getAll('recommendationId').map(id => pending.find(item => item.id === id)).filter(Boolean);
+        payload = { items: structuredClone(items.slice((page - 1) * limit, page * limit)), recommendations: structuredClone(recommendations), total: items.length, page, pageCount, animalFilters: [], animalCount: records.length, statusCounts: { pending: pending.length, accepted: records.filter(item => item.status === 'accepted').length, applied: records.filter(item => item.status === 'applied').length } };
       } else {
         const match = /^\/api\/discussions\/([^/]+)(?:\/(vote|adopt|withdraw-adoption)|\/(comments|boosts)\/([^/]+)(?:\/(vote|adopt|withdraw-adoption))?)?$/.exec(url.pathname);
         assert.ok(match, `Unexpected request: ${path}`);
@@ -1672,4 +1676,84 @@ test('a second comment click while its vote is pending cannot send another reque
   assert.equal(h.api.state.selected.comments[0].votedDirection, 'up');
   await h.api.toggleCommentVote('comment-one', 'down');
   assert.equal(voteRequests(h).length, 2, 'The comment vote lock must be released after completion');
+});
+
+test('entry displays four pending recommendations above the twelve-topic paginated list', async () => {
+  const topics = Array.from({ length: 17 }, (_, i) => topicFixture({ id: `topic-${i}`, title: `动物${i}` }));
+  const h = harness({ topics });
+  await h.api.bootstrap();
+  const list = h.requests.find(request => request.path.startsWith('/api/discussions?'));
+  const params = new URL(list.path, h.context.location).searchParams;
+  assert.equal(params.get('limit'), '12');
+  assert.equal(params.get('recommendations'), 'random');
+  assert.equal(h.api.state.topics.length, 12);
+  assert.equal(h.api.state.pageCount, 2);
+  assert.equal(h.api.state.total, 17, 'recommendations do not change the list total');
+  const markup = h.element('discussion-app').innerHTML;
+  const recommended = markupBlocks(markup, 'topic-recommendations')[0];
+  assert.equal(markupBlocks(recommended, 'topic-card').length, 4);
+  assert.ok(markup.indexOf(recommended) < markup.indexOf('<h2>全部议题</h2>'));
+  assert.equal(markupBlocks(markup, 'topic-list').map(block => markupBlocks(block, 'topic-card').length).join(','), '4,12');
+  assert.ok(h.api.state.recommendations.every(item => !h.api.state.topics.some(topic => topic.id === item.id)), 'the recommendation pool is independent of the current page');
+  const ids = h.api.state.recommendations.map(topic => topic.id).join(',');
+  h.api.state.page = 2;
+  await h.api.loadTopics();
+  const next = new URL(h.requests.at(-1).path, h.context.location).searchParams;
+  assert.equal(next.get('recommendations'), 'selected');
+  assert.equal(next.getAll('recommendationId').join(','), ids);
+  assert.equal(h.api.state.recommendations.map(topic => topic.id).join(','), ids);
+  assert.equal(h.api.state.topics.length, 5);
+  assert.match(h.element('discussion-app').innerHTML, /第 2 \/ 2 页/);
+});
+
+test('a recommendation outside the main page can be supported and cancelled with fresh counts on both lists', async () => {
+  const topics = Array.from({ length: 16 }, (_, i) => topicFixture({ id: `topic-${i}` }));
+  const h = harness({ topics, cookies: remembered() });
+  await h.api.bootstrap();
+  const recommended = h.api.state.recommendations[0];
+  assert.ok(!h.api.state.topics.some(item => item.id === recommended.id));
+  await h.api.toggleVote(recommended.id);
+  assert.equal(h.element('vote-reason-dialog').open, true);
+  await h.api.submitVoteReason(reasonForm());
+  const refreshed = h.api.state.recommendations.find(item => item.id === recommended.id);
+  assert.equal(refreshed.votedByMe, true);
+  assert.equal(refreshed.voteCount, recommended.voteCount + 1);
+  h.api.state.page = 2;
+  await h.api.loadTopics();
+  assert.equal(h.api.state.topics.find(item => item.id === recommended.id).voteCount, refreshed.voteCount);
+  await h.api.toggleVote(recommended.id);
+  assert.equal(h.api.state.recommendations.find(item => item.id === recommended.id).votedByMe, false);
+  assert.equal(h.api.state.topics.find(item => item.id === recommended.id).voteCount, recommended.voteCount);
+  assert.equal(h.requests.filter(request => request.path.includes('recommendations=random')).length, 1, 'voting and pagination do not redraw recommendations');
+});
+
+test('recommendations retire when no longer pending and yield to filtering and detail views', async () => {
+  const h = harness({ topics: Array.from({ length: 5 }, (_, i) => topicFixture({ id: `topic-${i}` })) });
+  await h.api.bootstrap();
+  const removed = h.api.state.recommendations[0].id;
+  h.records.find(item => item.id === removed).status = 'accepted';
+  await h.api.loadTopics();
+  assert.equal(h.api.state.recommendations.length, 3);
+  assert.ok(h.api.state.recommendations.every(item => item.id !== removed));
+  for (const [key, value] of [['topicStatus', 'pending'], ['kind', 'new'], ['query', '搜索'], ['animalId', 1], ['newTopicId', 'topic-1']]) {
+    const previous = h.api.state[key];
+    h.api.state[key] = value;
+    h.api.renderShell();
+    assert.equal(markupBlocks(h.element('discussion-app').innerHTML, 'topic-recommendations').length, 0, key);
+    h.api.state[key] = previous;
+  }
+  await h.api.loadTopic('topic-0');
+  assert.match(h.element('discussion-content').innerHTML, /topic-detail/);
+  assert.doesNotMatch(h.element('discussion-content').innerHTML, /topic-recommendations/);
+});
+
+test('an entry with no pending topics omits the recommendation heading and does not retry sampling on refresh', async () => {
+  const h = harness({ topics: [topicFixture({ status: 'applied' })] });
+  await h.api.bootstrap();
+  assert.equal(h.api.state.recommendations.length, 0);
+  assert.equal(markupBlocks(h.element('discussion-app').innerHTML, 'topic-recommendations').length, 0);
+  await h.api.loadTopics();
+  const params = new URL(h.requests.at(-1).path, h.context.location).searchParams;
+  assert.equal(params.get('recommendations'), 'selected');
+  assert.equal(params.getAll('recommendationId').length, 0);
 });
