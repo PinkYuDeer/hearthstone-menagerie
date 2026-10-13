@@ -10,6 +10,8 @@ html.homepage-loading body > :is(.skip, .topbar, main, footer) { opacity: 0 !imp
   background-position: center; background-size: cover;
 }
 .homepage-loader[hidden], .homepage-loader-actions[hidden] { display: none !important; }
+/* The loading dialog restores reading focus to this static heading. */
+#hero-title:focus { outline: none; }
 .homepage-loader::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 65% 35% at 50% 104%, #8aab5347, transparent), radial-gradient(ellipse 32% 50% at 50% 32%, #b4c49a14, transparent); }
 .homepage-loader-canopy { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 45% 22% at 8% 0%, #061b18e6 35%, transparent 90%), radial-gradient(ellipse 43% 25% at 96% 0%, #041b16db 35%, transparent 90%), linear-gradient(90deg, #02171299, transparent 35%, transparent 65%, #02171299); }
 .homepage-loader-copy { position: relative; width: min(450px, calc(100% - 48px)); text-align: center; padding: 35px 24px; margin: 48px 0 74px; }
