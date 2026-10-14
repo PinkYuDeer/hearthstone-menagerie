@@ -112,18 +112,19 @@ function httpFixture(engine = history()) {
   return { request, calls: () => statsCalls };
 }
 
-test('account stats HTTP defaults to ten records and validates strictly positive decimal page numbers', async () => {
+test('account stats HTTP defaults to five records and validates strictly positive decimal page numbers', async () => {
   const fixture = httpFixture();
   const first = await fixture.request('/api/account/stats');
   assert.equal(first.status, 200);
-  assert.deepEqual(first.data.pagination, { page: 1, pageSize: 10, total: 23, pageCount: 3 });
-  assert.equal(first.data.matches.length, 10);
+  assert.deepEqual(first.data.pagination, { page: 1, pageSize: 5, total: 23, pageCount: 5 });
+  assert.equal(first.data.matches.length, 5);
   assert.equal(Object.hasOwn(first.data, 'animals'), false);
   const second = await fixture.request('/api/account/stats?page=2');
-  assert.equal(second.data.matches.length, 10);
+  assert.equal(second.data.matches.length, 5);
+  assert.equal(second.data.matches[0].roomId, 'match-18');
   assert.deepEqual(second.data.summary, first.data.summary);
   const last = await fixture.request('/api/account/stats?page=999');
-  assert.equal(last.data.pagination.page, 3);
+  assert.equal(last.data.pagination.page, 5);
   assert.equal(last.data.matches.length, 3);
   const before = fixture.calls();
   for (const page of ['', '0', '-1', '1.5', '01', '1e2', '0x10', 'NaN', 'Infinity', ' 2 ', '9007199254740992']) {
@@ -131,6 +132,31 @@ test('account stats HTTP defaults to ten records and validates strictly positive
   }
   assert.equal(fixture.calls(), before, 'invalid pages must not compute the match history');
   await assert.rejects(fixture.request('/api/account/stats', false), { status: 401 });
+});
+
+test('account stats HTTP accepts 5, 10 or 15 records per page and rejects other page sizes before computing history', async () => {
+  const fixture = httpFixture();
+  const full = accountStats(history(), accountName);
+  for (const pageSize of [5, 10, 15]) {
+    const first = await fixture.request(`/api/account/stats?pageSize=${pageSize}`);
+    assert.equal(first.status, 200);
+    assert.deepEqual(first.data.pagination, { page: 1, pageSize, total: 23, pageCount: Math.ceil(23 / pageSize) });
+    assert.deepEqual(first.data.matches, full.matches.slice(0, pageSize));
+    const second = await fixture.request(`/api/account/stats?page=2&pageSize=${pageSize}`);
+    assert.deepEqual(second.data.matches, full.matches.slice(pageSize, pageSize * 2));
+    const last = await fixture.request(`/api/account/stats?page=999&pageSize=${pageSize}`);
+    assert.equal(last.data.pagination.page, Math.ceil(23 / pageSize));
+    assert.deepEqual(last.data.matches, full.matches.slice((Math.ceil(23 / pageSize) - 1) * pageSize));
+    for (const response of [first, second, last]) {
+      assert.deepEqual(response.data.summary, full.summary);
+      assert.equal(Object.hasOwn(response.data, 'animals'), false);
+    }
+  }
+  const before = fixture.calls();
+  for (const pageSize of ['', '0', '-5', '1', '20', '5.0', '05', '1e1', '0x0f', 'NaN', 'Infinity', ' 5 ', '9007199254740992']) {
+    await assert.rejects(fixture.request(`/api/account/stats?pageSize=${encodeURIComponent(pageSize)}`), { status: 400 }, pageSize);
+  }
+  assert.equal(fixture.calls(), before, 'invalid page sizes must not compute the match history');
 });
 
 test('public profile stats remain summary-only even when a page number is supplied', async () => {
@@ -188,7 +214,7 @@ test('role filters combine with score filters before pagination and preserve all
 test('HTTP defaults to scored participation and supports all participation and combined role filtering', async () => {
   const fixture = httpFixture(mixedHistory());
   const first = await fixture.request('/api/account/stats');
-  assert.deepEqual(first.data.pagination, { page: 1, pageSize: 10, total: 25, pageCount: 3 });
+  assert.deepEqual(first.data.pagination, { page: 1, pageSize: 5, total: 25, pageCount: 5 });
   assert.equal(first.data.summary.tournaments, 28);
   assert.ok(first.data.matches.every(match => match.details.length > 0));
   const all = await fixture.request('/api/account/stats?score=all');
@@ -197,12 +223,19 @@ test('HTTP defaults to scored participation and supports all participation and c
     assert.ok(all.data.matches.some(match => match.roomId === id), id);
   }
   const gods = await fixture.request('/api/account/stats?score=scored&role=god&page=2');
-  assert.deepEqual(gods.data.pagination, { page: 1, pageSize: 10, total: 2, pageCount: 1 });
+  assert.deepEqual(gods.data.pagination, { page: 1, pageSize: 5, total: 2, pageCount: 1 });
   assert.ok(gods.data.matches.every(match => match.role === 'god'));
-  const players = await fixture.request('/api/account/stats?role=player&page=3');
+  const players = await fixture.request('/api/account/stats?role=player&page=5');
   assert.equal(players.data.matches.length, 3);
   assert.ok(players.data.matches.every(match => match.role === 'player'));
-  for (const data of [all.data, gods.data, players.data]) assert.deepEqual(data.summary, first.data.summary);
+  const largerPlayerPage = await fixture.request('/api/account/stats?score=scored&role=player&page=2&pageSize=15');
+  assert.deepEqual(largerPlayerPage.data.pagination, { page: 2, pageSize: 15, total: 23, pageCount: 2 });
+  assert.equal(largerPlayerPage.data.matches.length, 8);
+  assert.ok(largerPlayerPage.data.matches.every(match => match.role === 'player' && match.details.length));
+  const largerGodPage = await fixture.request('/api/account/stats?score=all&role=god&page=2&pageSize=10');
+  assert.deepEqual(largerGodPage.data.pagination, { page: 1, pageSize: 10, total: 3, pageCount: 1 });
+  assert.ok(largerGodPage.data.matches.some(match => match.roomId === 'god-pending'));
+  for (const data of [all.data, gods.data, players.data, largerPlayerPage.data, largerGodPage.data]) assert.deepEqual(data.summary, first.data.summary);
   const before = fixture.calls();
   for (const query of ['score=', 'score=positive', 'role=', 'role=judge', 'role=Player', 'score=%20all%20']) {
     await assert.rejects(fixture.request('/api/account/stats?' + query), { status: 400 }, query);

@@ -89,35 +89,101 @@ test('personal history names lower-place ties for players and God while distinct
   assert.doesNotMatch(html,/总排名并列第 3 名/);
 });
 
-test('history requests ten records per page while the overall statistics stay unchanged', async () => {
+test('history requests five records per page while the overall statistics stay unchanged', async () => {
   const matches = Array.from({length:23},(_,index)=>match(index+1));
   const h = harness({handler:path=>{
     if (!path.includes('/stats')) return null;
     const page = Number(new URL(path,'http://localhost').searchParams.get('page') || 1);
-    return {ok:true,status:200,json:async()=>({summary:{tournaments:23,rounds:46,totalScore:207},matches:matches.slice((page-1)*10,page*10),pagination:{page,pageSize:10,total:23,pageCount:3}})};
+    return {ok:true,status:200,json:async()=>({summary:{tournaments:23,rounds:46,totalScore:207},matches:matches.slice((page-1)*5,page*5),pagination:{page,pageSize:5,total:23,pageCount:5}})};
   }}); await settle();
-  assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,10);
+  assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,5);
+  assert.equal(h.get('account-match-page-size').value,'5');
   assert.equal(h.get('account-match-pagination').hidden,false);
   assert.equal(h.get('account-match-prev').disabled,true);
-  assert.equal(h.get('account-match-page-status').textContent,'1–10 / 23 场');
+  assert.equal(h.get('account-match-page-status').textContent,'1–5 / 23 场');
   const summary = h.get('account-stats-summary').innerHTML;
   await h.click('account-match-next');
   assert.equal(h.requests.at(-1),'/api/account/stats?page=2');
-  assert.equal(h.get('account-match-page-status').textContent,'11–20 / 23 场');
-  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 3 页');
+  assert.equal(h.get('account-match-page-status').textContent,'6–10 / 23 场');
+  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 5 页');
   assert.equal(h.get('account-match-page-number').focused,true);
   assert.equal(h.get('account-match-heading').scrolled,true);
   assert.doesNotMatch(h.get('account-matches').innerHTML,/<strong>赛事 1<\/strong>/);
   assert.equal(h.get('account-stats-summary').innerHTML,summary);
   await h.click('account-match-next');
+  await h.click('account-match-next');
+  await h.click('account-match-next');
   assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,3);
   assert.equal(h.get('account-match-next').disabled,true);
   assert.equal(h.get('account-match-page-status').textContent,'21–23 / 23 场');
   await h.click('account-stats-refresh');
-  assert.equal(h.requests.at(-1),'/api/account/stats?page=3');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=5');
   await h.click('account-match-prev');
-  assert.equal(h.requests.at(-1),'/api/account/stats?page=2');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=4');
   assert.equal(h.requests.some(path=>path.includes('/animals')),false);
+});
+
+test('choosing five, ten or fifteen requests only that page, resets the page and preserves filters', async () => {
+  const h = harness({handler:path=>{
+    if (!path.includes('/stats')) return null;
+    const query = new URL(path,'http://localhost').searchParams;
+    const pageSize = Number(query.get('pageSize') || 5), page = Number(query.get('page') || 1), role = query.get('role') || 'player';
+    const matches = Array.from({length:23},(_,index)=>match(index+1,{role}));
+    return {ok:true,status:200,json:async()=>({summary:{tournaments:23,rounds:46,totalScore:207},matches:matches.slice((page-1)*pageSize,page*pageSize),pagination:{page,pageSize,total:23,pageCount:Math.ceil(23/pageSize)}})};
+  }}); await settle();
+  const count = () => (h.get('account-matches').innerHTML.match(/<details class="account-match(?: account-match-god)?"/g)||[]).length;
+  const summary = h.get('account-stats-summary').innerHTML;
+  assert.equal(count(),5);
+  await h.click('account-match-next');
+  await h.change('account-match-page-size','10');
+  assert.equal(h.requests.at(-1),'/api/account/stats?pageSize=10');
+  assert.equal(count(),10);
+  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 3 页');
+  await h.click('account-match-next');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&pageSize=10');
+  await h.change('account-match-role','god');
+  await h.change('account-match-scope','all');
+  await h.click('account-match-next');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&pageSize=10&score=all&role=god');
+  await h.change('account-match-page-size','15');
+  assert.equal(h.requests.at(-1),'/api/account/stats?pageSize=15&score=all&role=god');
+  assert.equal(count(),15);
+  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 2 页');
+  await h.click('account-match-next');
+  assert.equal(count(),8);
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&pageSize=15&score=all&role=god');
+  await h.click('account-stats-refresh');
+  assert.equal(h.requests.at(-1),'/api/account/stats?page=2&pageSize=15&score=all&role=god');
+  await h.change('account-match-page-size','5');
+  assert.equal(h.requests.at(-1),'/api/account/stats?score=all&role=god');
+  assert.equal(count(),5);
+  assert.equal(h.get('account-match-page-size').value,'5');
+  assert.equal(h.get('account-stats-summary').innerHTML,summary);
+  assert.equal(h.requests.some(path=>path.includes('/animals')),false);
+});
+
+test('failed page-size requests restore the selected size and old page, then allow retry', async () => {
+  let fail = true;
+  const h = harness({handler:path=>{
+    if (!path.includes('/stats')) return null;
+    const query = new URL(path,'http://localhost').searchParams, page = Number(query.get('page') || 1), pageSize = Number(query.get('pageSize') || 5);
+    if (pageSize === 15 && fail) return {ok:false,status:503,json:async()=>({error:'网络暂不可用'})};
+    return {ok:true,status:200,json:async()=>({summary:{tournaments:23},matches:[match(page)],pagination:{page,pageSize,total:23,pageCount:Math.ceil(23/pageSize)}})};
+  }}); await settle();
+  await h.click('account-match-next');
+  const original = h.get('account-matches').innerHTML;
+  await h.change('account-match-page-size','15');
+  assert.equal(h.get('account-matches').innerHTML,original);
+  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 5 页');
+  assert.equal(h.get('account-match-page-size').value,'5');
+  assert.equal(h.get('account-match-page-size').disabled,false);
+  fail = false; await h.change('account-match-page-size','15');
+  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 2 页');
+  assert.equal(h.get('account-match-page-size').value,'15');
+  assert.equal(h.get('account-message').hidden,true);
+  const before = h.requests.length;
+  await h.change('account-match-page-size','20');
+  assert.equal(h.requests.length,before,'invalid sizes never request a larger response');
 });
 
 test('failed page loads keep the visible history and let the player retry', async () => {
@@ -126,7 +192,7 @@ test('failed page loads keep the visible history and let the player retry', asyn
     if (!path.includes('/stats')) return null;
     if (path.includes('page=2') && fail) return {ok:false,status:503,json:async()=>({error:'网络暂不可用'})};
     const page = path.includes('page=2') ? 2 : 1;
-    return {ok:true,status:200,json:async()=>({summary:{},matches:[match(page)],pagination:{page,pageSize:10,total:11,pageCount:2}})};
+    return {ok:true,status:200,json:async()=>({summary:{},matches:[match(page)],pagination:{page,pageSize:5,total:6,pageCount:2}})};
   }}); await settle();
   const original = h.get('account-matches').innerHTML;
   await h.click('account-match-next');
@@ -141,23 +207,27 @@ test('failed page loads keep the visible history and let the player retry', asyn
 
 test('page requests coalesce and disable both controls until the requested page arrives', async () => {
   let release;
-  const response = page=>({ok:true,status:200,json:async()=>({summary:{},matches:[match(page)],pagination:{page,pageSize:10,total:11,pageCount:2}})});
+  const response = page=>({ok:true,status:200,json:async()=>({summary:{},matches:[match(page)],pagination:{page,pageSize:5,total:6,pageCount:2}})});
   const h = harness({handler:path=>path.includes('/stats') ? path.includes('page=2') ? new Promise(resolve=>{release=resolve;}) : response(1) : null});
   await settle();
   const pending = h.click('account-match-next'); await settle();
   assert.equal(h.get('account-match-prev').disabled,true);
   assert.equal(h.get('account-match-next').disabled,true);
+  assert.equal(h.get('account-match-page-size').disabled,true);
   await h.click('account-match-next');
   assert.equal(h.requests.filter(path=>path.includes('page=2')).length,1);
   release(response(2)); await pending;
   assert.equal(h.get('account-match-prev').disabled,false);
   assert.equal(h.get('account-match-next').disabled,true);
+  assert.equal(h.get('account-match-page-size').disabled,false);
 });
 
-test('unpaginated cached responses still show only ten rows without requesting another page', async () => {
+test('unpaginated cached responses still show only five rows without requesting another page', async () => {
   const h = harness({matches:Array.from({length:11},(_,index)=>match(index+1))}); await settle();
-  assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,10);
+  assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,5);
   const before = h.requests.length;
+  await h.click('account-match-next');
+  assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,5);
   await h.click('account-match-next');
   assert.equal(h.requests.length,before);
   assert.equal((h.get('account-matches').innerHTML.match(/<details class="account-match"/g)||[]).length,1);
@@ -207,13 +277,13 @@ test('filter changes start at page one and subsequent paging and refreshing pres
   const h = harness({handler:path=>{
     if (!path.includes('/stats')) return null;
     const query = new URL(path,'http://localhost').searchParams, page = Number(query.get('page') || 1), role = query.get('role') || 'player';
-    return {ok:true,status:200,json:async()=>({summary:{tournaments:30},matches:Array.from({length:10},(_,index)=>match((page-1)*10+index+1,{role})),pagination:{page,pageSize:10,total:30,pageCount:3}})};
+    return {ok:true,status:200,json:async()=>({summary:{tournaments:30},matches:Array.from({length:5},(_,index)=>match((page-1)*5+index+1,{role})),pagination:{page,pageSize:5,total:30,pageCount:6}})};
   }}); await settle();
   await h.click('account-match-next');
-  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 3 页');
+  assert.equal(h.get('account-match-page-number').textContent,'第 2 / 6 页');
   await h.change('account-match-role','god');
   assert.equal(h.requests.at(-1),'/api/account/stats?role=god');
-  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 3 页');
+  assert.equal(h.get('account-match-page-number').textContent,'第 1 / 6 页');
   await h.change('account-match-scope','all');
   await h.click('account-match-next');
   assert.equal(h.requests.at(-1),'/api/account/stats?page=2&score=all&role=god');

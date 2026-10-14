@@ -30,7 +30,7 @@
   const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '普通玩家';
   const inviteCollator = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' });
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
-  const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
+  const matchHistory = { page:1, pageSize:5, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
@@ -314,6 +314,12 @@
     if (filters.score === matchFilters.score && filters.role === matchFilters.role) return;
     await loadStats(1, filters);
   }
+  async function changeMatchPageSize() {
+    if (publicProfile || statsLoading) return;
+    const pageSize = Number($('account-match-page-size').value);
+    if (![5,10,15].includes(pageSize) || pageSize === matchHistory.pageSize) return;
+    await loadStats(1, matchFilters, pageSize);
+  }
   async function changeMatchPage(page) {
     if (publicProfile || statsLoading || !Number.isSafeInteger(page) || page < 1 || page > matchHistory.pageCount || page === matchHistory.page) return;
     if (matchHistory.allMatches) { matchHistory.page = page; renderMatchHistory(); }
@@ -321,16 +327,17 @@
     $('account-match-heading').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
     $('account-match-page-number').focus({ preventScroll:true });
   }
-  async function loadStats(page = matchHistory.page, filters = matchFilters) {
+  async function loadStats(page = matchHistory.page, filters = matchFilters, pageSize = matchHistory.pageSize) {
     if (!account || statsLoading || hiddenStats()) return; statsLoading = true; $('account-stats-refresh').disabled = true;
     $('account-match-prev').disabled = $('account-match-next').disabled = true;
-    $('account-match-scope').disabled = $('account-match-role').disabled = true;
+    $('account-match-scope').disabled = $('account-match-role').disabled = $('account-match-page-size').disabled = true;
     $('account-panel-stats').setAttribute('aria-busy','true');
     const requested = {...filters};
     try {
       const query = new URLSearchParams();
       if (!publicProfile) {
         if (page > 1) query.set('page', page);
+        if (pageSize !== 5) query.set('pageSize', pageSize);
         if (requested.score !== 'scored') query.set('score', requested.score);
         if (requested.role !== 'all') query.set('role', requested.role);
       }
@@ -348,7 +355,7 @@
         matchHistory.participation = Number(summary.tournaments) || matches.length;
         if (data.pagination) Object.assign(matchHistory, data.pagination, {matches,allMatches:null});
         else {
-          Object.assign(matchHistory, {matches,allMatches:matches,page});
+          Object.assign(matchHistory, {matches,allMatches:matches,page,pageSize});
         }
       }
       statsLoaded = true;
@@ -358,8 +365,9 @@
     } catch (error) { notify(error.message); if (!statsLoaded) $('account-matches').innerHTML = '<p class="account-empty">暂时无法读取赛事记录，请点击刷新统计重试。</p>'; return false; }
     finally {
       statsLoading = false; $('account-stats-refresh').disabled = false;
-      $('account-match-scope').disabled = $('account-match-role').disabled = false;
+      $('account-match-scope').disabled = $('account-match-role').disabled = $('account-match-page-size').disabled = false;
       $('account-match-scope').value = matchFilters.score; $('account-match-role').value = matchFilters.role;
+      $('account-match-page-size').value = String(matchHistory.pageSize);
       if (!publicProfile && statsLoaded) renderMatchHistory();
       $('account-panel-stats').setAttribute('aria-busy','false');
     }
@@ -472,6 +480,7 @@
   $('account-match-next').addEventListener('click', () => changeMatchPage(matchHistory.page + 1));
   $('account-match-scope').addEventListener('change', changeMatchFilters);
   $('account-match-role').addEventListener('change', changeMatchFilters);
+  $('account-match-page-size').addEventListener('change', changeMatchPageSize);
   const quotaDialog = $('account-quota-dialog');
   $('account-quota-help').addEventListener('click', () => { if (!quotaDialog.open) quotaDialog.showModal(); });
   $('account-quota-close').addEventListener('click', () => quotaDialog.close());
