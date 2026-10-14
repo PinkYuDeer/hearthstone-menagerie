@@ -1,8 +1,11 @@
-/* Light comes from the upper right. The shell stays on the table as its lighting changes. */
-.animal-platform{
+/* Identity colours apply equally to the catalog and cloud cards. */
+:is(.animal-platform,.sky-card){
   --animal-bg:#edf0f3;
   --animal-shadow:#bdc7d0;
   --animal-accent:#7d8fa1;
+}
+/* Light comes from the upper right. The shell stays on the table as its lighting changes. */
+.animal-platform{
   --platform-color-near:color-mix(in srgb,var(--animal-bg) 86%,white);
   --platform-color-core:color-mix(in srgb,var(--animal-bg) 84%,var(--animal-accent));
   --platform-color-far:color-mix(in srgb,var(--animal-bg) 42%,#ede8f7);
@@ -97,6 +100,8 @@
 #role-23,[data-animal="23"]{--animal-bg:#eee5ed;--animal-shadow:#bda3b9;--animal-accent:#8b668c}
 #role-24,[data-animal="24"]{--animal-bg:#f4e3df;--animal-shadow:#cba19a;--animal-accent:#a55b52}
 #role-25,[data-animal="25"]{--animal-bg:#f6e3ed;--animal-shadow:#d4a0bc;--animal-accent:#af5885}
+#role-26,[data-animal="26"]{--animal-bg:#e4efe9;--animal-shadow:#a6c6bb;--animal-accent:#468b85}
+#role-27,[data-animal="27"]{--animal-bg:#f4e9d8;--animal-shadow:#d2b392;--animal-accent:#a57342}
 
 @container(max-width:225px){.role-card .role-name{font-size:25px}.role-card .role-effect{font-size:18px}.role-card .role-brief{font-size:14px}}
 .timing-role-preview{position:fixed;z-index:85;width:266px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(5px);transition:opacity 160ms ease,transform 180ms ease,visibility 180ms}
@@ -128,3 +133,4 @@
   .role-card .role-back-scroll{overflow:visible;padding:0;margin:0}
   .role-card .role-back-heading,.role-card .role-back-timing,.role-card .role-back-bottom,.role-card .role-toggle,.hero-actions,.timing-role-preview{display:none!important}
 }
+#role-28,[data-animal="28"]{--animal-bg:#dff3f0;--animal-shadow:#8ecac0;--animal-accent:#257d76}

@@ -92,14 +92,8 @@
     name.textContent = role.name;
     const skill = document.createElement('small');
     skill.textContent = role.skill;
-    const provenance = window.ZOO_ANIMAL_HISTORY?.[role.id]?.author;
-    const designer = document.createElement('span');
-    designer.className = 'sky-author';
-    designer.textContent = `原创作者：${provenance?.name || '待确认'}`;
-    designer.title = provenance?.description || '早期作者尚待确认';
-    if (window.ZooAnimalCredits) designer.innerHTML = `原创作者：${window.ZooAnimalCredits.render(provenance, role.id, 'author')}`;
     detail.append(index, turn, name, skill);
-    card.append(detail, designer);
+    card.append(detail);
     card.addEventListener('click', event => {
       if (!event.target.closest?.('a,.credit-feedback-button') && !window.getSelection()?.toString()) location.assign(detail.href);
     });

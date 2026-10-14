@@ -12,7 +12,7 @@
   };
   const link = (label, url) => {
     const safe = safeUrl(url);
-    return safe ? `<a href="${escape(safe)}"${new URL(safe).origin !== location.origin ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escape(label)}</a>` : escape(label);
+    return safe ? `<a href="${escape(safe)}"${new URL(safe).origin !== location.origin ? ' target="_blank" rel="noopener noreferrer"' : ''}>${escape(versionText(label))}</a>` : escape(versionText(label));
   };
   // Public provenance comes only from recorded discussion topics.
   const discussionSources = sources => {
@@ -29,64 +29,37 @@
     return [...records.values()];
   };
   // Detail heroes crop wide; keep faces visible independently of sky tiles.
-  const detailPhotoFocus = { 3: '50% 65%', 27: '50% 10%' };
+  const detailPhotoFocus = { 3: '50% 65%', 27: '50% 10%', 28: '50% 50%' };
   const roles = window.ZOO_ROLES || [];
-  const linkedAnimals = [...roles].sort((a, b) => b.name.length - a.name.length);
   function interactionText(value, ownerId) {
-    const text = String(value ?? '');
-    let cursor = 0, result = '';
-    while (cursor < text.length) {
-      let found = null;
-      for (const role of linkedAnimals) {
-        const at = text.indexOf(role.name, cursor);
-        if (at >= 0 && (!found || at < found.at)) found = { role, at };
-      }
-      if (!found) { result += escape(text.slice(cursor)); break; }
-      result += escape(text.slice(cursor, found.at));
-      result += found.role.id === ownerId ? escape(found.role.name) : link(found.role.name, `/animal.html?id=${found.role.id}`);
-      cursor = found.at + found.role.name.length;
-    }
-    return result;
+    return window.ZooAnimalReferences.render(value, ownerId);
   }
   const histories = window.ZOO_ANIMAL_HISTORY;
   const params = new URLSearchParams(location.search);
   const currentVersion = String(window.ZOO_VERSION || '1013');
-  const versionLabel = version => /^\d+$/.test(String(version)) ? `${version} 版本` : String(version);
+  const versionLabel = window.ZooRulesVersions.format;
+  const versionText = window.ZooRulesVersions.formatText;
   const dateLabel = value => {
     if (!value) return '日期待确认';
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
     const date = new Date(value);
     return Number.isNaN(date.valueOf()) ? String(value) : new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Singapore' }).format(date);
   };
-  const pendingRows = () => roles.flatMap(role => {
-    const data = histories?.[role.id];
-    const pending = [...(data?.pending || [])];
-    if (!data && !histories) pending.push({ field: '历史资料', reason: '历史资料未能加载，请重新载入后查看。' });
-    if (!data?.author?.name && !pending.some(item => /作者/.test(item.field))) pending.unshift({ field: '作者', reason: '现有历史未能确认原创作者，需要原始提案或作者说明。' });
-    return pending.map(item => ({ name: role.name, id: role.id, field: item.field, reason: item.reason }));
-  });
   function showError(title, message) {
     main.innerHTML = `<section class="detail-error"><h1>${escape(title)}</h1><p>${escape(message)}</p><p class="detail-supplement"><a href="/catalog#animals">返回动物图鉴</a></p></section>`;
-    main.setAttribute('aria-busy', 'false');
-  }
-  function renderPending() {
-    document.title = '动物资料待确认表 · 萌友小酒馆';
-    const rows = pendingRows();
-    main.innerHTML = `<div class="detail-breadcrumb"><a href="/catalog#animals">动物图鉴</a><span aria-hidden="true">/</span><span>待确认资料</span></div><h1>动物资料待确认表</h1><p class="pending-intro">已按现有版本记录与议事厅意见补齐可确认的内容。下列信息缺少可靠证据，暂不推定作者或早期改动；提供原始规则、提案链接或战网 ID 后即可补全。</p>${!histories ? '<p class="detail-status">历史资料加载失败，当前列表尚不完整。<button type="button" id="history-retry">重新载入</button></p>' : ''}<div class="pending-toolbar"><p>${rows.length} 项待确认 · ${new Set(rows.map(row => row.id)).size} 只动物</p><a id="pending-download" href="/assets/animal-history-pending.csv" download="animal-history-pending-${escape(currentVersion)}.csv">下载 CSV 待确认表</a></div><div class="pending-table-wrap"><table class="pending-table"><caption>目前首页展示的全部动物</caption><thead><tr><th scope="col">动物</th><th scope="col">待确认字段</th><th scope="col">缺少的信息／依据</th></tr></thead><tbody>${rows.length ? rows.map(row => `<tr><td><a href="/animal.html?id=${row.id}">${escape(row.name)}</a></td><td>${escape(row.field)}</td><td>${escape(row.reason)}</td></tr>`).join('') : '<tr><td colspan="3">目前没有待确认资料。</td></tr>'}</tbody></table></div>`;
-    document.getElementById('history-retry')?.addEventListener('click', () => location.reload());
     main.setAttribute('aria-busy', 'false');
   }
   function diffHtml(before, after) {
     const parts = window.ZOO_ANIMAL_DIFF ? window.ZOO_ANIMAL_DIFF(before, after) : [{ kind: 'equal', text: String(after ?? '') }];
     return parts.map(part => part.kind === 'delete' ? `<del aria-label="删除：${escape(part.text)}">${escape(part.text)}</del>` : part.kind === 'insert' ? `<ins aria-label="新增：${escape(part.text)}">${escape(part.text)}</ins>` : escape(part.text)).join('');
   }
-  function timelineHtml(events) {
+  function timelineHtml(events, animalId) {
     if (!histories) return '<p class="detail-status">历史资料加载失败。<button type="button" id="history-retry">重新载入</button></p>';
-    if (!events.length) return '<p class="detail-status">尚未找到可确认的历史记录。早期信息见待确认表。</p>';
+    if (!events.length) return '<p class="detail-status">暂无历史修订记录。</p>';
     // Keep source archives intact; omit unchanged September snapshots from the timeline.
     const initial = events.find(event => event.pdfArchive === 'initial');
     const visibleEvents = events.filter(event => event.pdfArchive !== '0930' || !initial ||
-      ['skill', 'tagline', 'rules', 'positioning'].some(field => {
+      ['skill', 'rules'].some(field => {
         const value = record => record.diffs?.find(diff => diff.field === field)?.after || '';
         return value(event) !== value(initial);
       }));
@@ -99,15 +72,45 @@
       if (dateDifference) return dateDifference;
       return b.index - a.index;
     }).map(item => item.event);
-    return `<p class="detail-diff-key"><span class="diff-old">红色删除旧文</span> · <span class="diff-new">绿色新增文字</span> · 共同部分保留原色</p><ol class="detail-timeline">${ordered.map(event => {
+    const origin = ordered[ordered.length - 1];
+    const groups = new Map();
+    for (const event of ordered) {
+      if (event === origin) continue;
+      const version = String(event.version || '早期记录');
+      if (!groups.has(version)) groups.set(version, []);
+      groups.get(version).push(event);
+    }
+    // The introduction has its own version marker, even on a revision's day.
+    const eras = [...groups];
+    if (origin) eras.push([String(origin.version || '早期记录'), [origin]]);
+    const eventHtml = event => {
       const primaryBefore = String(event.before ?? ''), primaryAfter = String(event.after ?? '');
-      const extra = (event.diffs || []).filter(item => String(item.before ?? '') !== primaryBefore || String(item.after ?? '') !== primaryAfter);
+      const extra = (event.diffs || []).filter(item => String(item.before ?? '') !== String(item.after ?? '') && (String(item.before ?? '') !== primaryBefore || String(item.after ?? '') !== primaryAfter));
       const sources = discussionSources(event.sources || []);
-      const sourceHtml = sources.length ? '<div class="detail-sources"><span>议事厅记录</span>' + sources.map(source => link(source.label, source.url)).join('') + '</div>' : '';
-      const knownVersion = event.certainty === 'confirmed' && /^\d+$/.test(String(event.version || ''));
-      const eventStats = knownVersion ? `<p class="detail-event-stats" data-stats-version="${escape(event.version)}">${escape(versionLabel(event.version))}对局数据正在加载……</p>` : '<p class="detail-event-stats">版本未确认，无可归属的版本对局数据。</p>';
-      return `<li class="detail-event"><div class="detail-event-meta"><strong>${escape(versionLabel(event.version || '版本待确认'))}</strong><time${event.date && !Number.isNaN(new Date(event.date).valueOf()) ? ` datetime="${escape(new Date(event.date).toISOString())}"` : ''}>${escape(dateLabel(event.date))}</time>${event.dateKind ? `<span>${escape(event.dateKind)}</span>` : ''}${['inferred', 'pending', 'uncertain'].includes(event.certainty) ? '<span class="detail-badge">待核实</span>' : ''}</div><h3>${escape(event.summary || '规则记录')}</h3>${eventStats}${primaryAfter || primaryBefore ? `${event.comparisonLabel ? `<p class="detail-note">${escape(event.comparisonLabel)}</p>` : ''}<div class="detail-diff">${primaryBefore ? diffHtml(primaryBefore, primaryAfter) : escape(primaryAfter)}</div>` : ''}${extra.length ? `<details class="detail-supplement"><summary>完整改动 · ${extra.length} 项</summary>${extra.map(item => `<p class="detail-note">${escape(item.label || '规则')}</p><div class="detail-diff">${item.before ? diffHtml(item.before, item.after) : escape(item.after)}</div>`).join('')}</details>` : ''}${sourceHtml}</li>`;
-    }).join('')}</ol>`;
+      const person = event.revisionAuthor || { name: '待确认', status: 'pending', label: '修订作者' };
+      const credit = window.ZooAnimalCredits?.render(person, animalId, 'revision', {
+        revisionId: event.revisionId,
+        revisionVersion: String(event.version || '早期记录'),
+        revisionSummary: event.summary || '规则记录',
+      }) || escape(person.name || '待确认');
+      const fieldLabel = item => item.field === 'effect' || item.label === '一句话口号' ? '核心介绍' : versionText(item.label || '规则');
+      const date = event.date && !Number.isNaN(new Date(event.date).valueOf()) ? `<time datetime="${escape(new Date(event.date).toISOString())}">${escape(dateLabel(event.date))}</time>` : '';
+      const isOrigin = event === origin;
+      const summary = versionText(event.summary || '规则记录');
+      const introduction = isOrigin && summary.startsWith(versionLabel(event.version))
+        ? summary.slice(versionLabel(event.version).length).replace(/^\s*(?:版本|版)?\s*[：:·-]?\s*/, '')
+        : summary;
+      const title = isOrigin && !introduction.includes('新增') ? introduction + '新增' : introduction;
+      return `<li class="detail-event${isOrigin ? ' detail-event-origin' : ''}"><div class="detail-event-meta"><span>${isOrigin ? '新增 · 动物起点' : event.kind === 'editorial' ? '资料修订' : '规则修订'}</span>${date}${['inferred', 'pending', 'uncertain'].includes(event.certainty) ? '<span class="detail-badge">待核实</span>' : ''}</div><h3>${escape(title)}</h3><p class="detail-event-credit"><span>${escape(person.label || '修订作者')}</span>${credit}</p>${primaryAfter || primaryBefore ? `<div class="detail-diff">${primaryBefore ? diffHtml(primaryBefore, primaryAfter) : escape(primaryAfter)}</div>` : ''}${extra.length || sources.length ? `<details class="detail-revision-details"><summary>改动明细与记录<span aria-hidden="true">＋</span></summary>${extra.map(item => `<div class="detail-revision-field"><h4>${escape(fieldLabel(item))}</h4><div class="detail-diff">${item.before ? diffHtml(item.before, item.after) : escape(item.after)}</div></div>`).join('')}${sources.length ? `<div class="detail-sources"><span>相关记录</span>${sources.map(source => link(source.label || '规则记录', source.url)).join('')}</div>` : ''}${event.dateKind ? `<p class="detail-note">以上日期为${escape(event.dateKind)}。</p>` : ''}</details>` : ''}</li>`;
+    };
+    return `<div class="detail-history-intro"><p>每一次调整，都留有来处。</p><p class="detail-diff-key"><del>移除</del><ins>新增</ins><span>由新到旧</span></p></div><ol class="detail-timeline">${eras.map(([version, revisions], index) => `<li class="detail-era${index === 0 ? ' is-latest' : ''}${revisions.includes(origin) ? ' is-origin' : ''}"><div class="detail-era-meta"><span class="detail-era-label">${revisions.includes(origin) ? '首次加入' : index === 0 ? '最近记录' : '历史版本'}</span><strong>${escape(versionLabel(version))}</strong>${revisions.some(event => event.certainty === 'confirmed') && /^\d+$/.test(version) ? `<button type="button" class="detail-version-link" data-history-version="${escape(version)}" aria-label="查看 ${escape(versionLabel(version))} 版本对局">查看对局 <span aria-hidden="true">↗</span></button>` : ''}</div><ol class="detail-era-events">${revisions.map(eventHtml).join('')}</ol></li>`).join('')}</ol>`;
+  }
+  const sectionHeading = (number, english, title, id) => `<header class="detail-section-heading"><p class="detail-section-index"><span>${number}</span>${english}</p><h2 id="${id}">${title}</h2></header>`;
+  function skillHtml(role) {
+    return `<div class="detail-skill-heading"><h3 class="detail-skill-name">${escape(role.skill)}</h3><div class="detail-timing"><span>发动时机</span><strong>${escape(role.when)}</strong></div></div><div class="detail-description"><p class="detail-description-label">核心介绍</p><p class="detail-core">${escape(role.brief || role.effect)}</p><div id="animal-skill-full" class="detail-skill-full"><p class="detail-rules">${escape(role.rules)}</p>${role.note ? `<aside class="detail-execution"><span>执行提示</span><p>${escape(role.note)}</p></aside>` : ''}</div></div>`;
+  }
+  function interactionsHtml(role) {
+    return (role.interactions || []).length ? `<ol class="detail-interactions">${role.interactions.map((text, index) => `<li><span class="detail-interaction-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><p>${interactionText(text, role.id)}</p></li>`).join('')}</ol>` : '<p class="detail-empty-copy">这只动物暂时没有额外的交互规则。</p>';
   }
   function renderRole(role) {
     const data = histories?.[role.id] || {};
@@ -121,77 +124,135 @@
       return `<div class="detail-author"><strong>${label}：${name}</strong>${!person.name || person.status === 'pending' ? '<span class="detail-badge">待补充</span>' : ''}</div>`;
     };
     const discussionRecords = discussionSources([
-      ...(data.history || []).flatMap(event => event.sources || []),
       { url: author.sourceUrl }, { url: optimizer.sourceUrl },
+      ...(data.history || []).flatMap(event => event.sources || []),
     ]);
     const provenance = discussionRecords.length ? '<div class="detail-sources"><span>议事厅记录</span>' + discussionRecords.map(record => link(record.label, record.url)).join('') + '</div>' : '';
     const photo = (window.ZOO_PHOTOS || []).find(item => Number(item.id) === role.id);
     document.title = `${role.name} · 动物详情 · 萌友小酒馆`;
-    main.innerHTML = `<div class="detail-breadcrumb"><a href="/catalog#animals">动物图鉴</a><span aria-hidden="true">/</span><span>${escape(role.name)}</span></div><section class="detail-hero" aria-labelledby="animal-name">${photo ? `<figure class="detail-photo"><img src="${escape(safeUrl(photo.src))}" alt="${escape(role.name)}的真实摄影" style="object-position:${escape(/^[\d.%\s]+$/.test(detailPhotoFocus[role.id] || photo.position || '') ? detailPhotoFocus[role.id] || photo.position : '50% 50%')}" width="600" height="450"><figcaption>摄影：${escape(photo.author)} · ${link(photo.license || '授权信息', photo.licenseUrl || photo.source)} · ${link('原图来源', photo.source)}</figcaption></figure>` : '<p class="detail-status">动物摄影资料暂不可用。</p>'}<div class="detail-identity"><p class="detail-kicker">THE ZOO / ${escape(currentVersion)} 版本</p><h1 id="animal-name">${escape(role.name)}<small>${escape(role.title)}</small></h1><p class="detail-effect">${escape(role.effect)}</p>${creditHtml(author, '原创作者')}${showOptimizer ? creditHtml(optimizer, '最终优化者') : ''}${provenance}</div></section><section class="detail-section" aria-labelledby="skill-title"><h2 id="skill-title">${escape(role.skill)} · 当前机制</h2><div class="detail-panel"><p class="detail-core">${escape(role.brief || role.effect)}</p><p class="detail-timing">发动时机：${escape(role.when)}</p><details class="detail-supplement" id="animal-skill-full" open><summary>完整技能与局内登记</summary><p class="detail-rules">${escape(role.rules)}</p>${role.note ? `<p class="detail-note">${escape(role.note)}</p>` : ''}</details><details class="detail-supplement" id="animal-interactions-current" open><summary>${escape(role.name)}与其他动物的交互</summary><ul class="detail-interactions">${(role.interactions || []).map(text => `<li>${interactionText(text, role.id)}</li>`).join('')}</ul><p class="detail-note"><a href="/manual.html#animal-interaction-${role.id}">交互补充资料与规则来源 ↗</a></p></details></div></section><section class="detail-section" aria-labelledby="stats-title"><div class="detail-stat-heading"><h2 id="stats-title">版本对局数据</h2><label for="animal-stat-version">统计版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取真实对局统计……</p></div><p class="detail-stat-note">按已确认的真实对局统计：禁用按每轮每动物去重，选用统计原生动物。均分统计可归因于该动物技能的真实积分增减，分别列出自己与对手的净变化、加分和扣分；对手按每个样本中受到非零积分影响的人数去重，人均变化按受影响人数计算。名次基础分、裁判调整与教程不计；非积分限制和名次改变不折算。技能记录不完整的样本列为待补。旧对局缺少版本记录时单独列为“版本未知”，不根据日期推断。</p><div id="animal-stats-unknown"></div></section><section class="detail-section" aria-labelledby="history-title"><h2 id="history-title">动物历史时间线</h2>${timelineHtml(data.history || [])}<p class="detail-confirmation"><a href="/animal.html?pending=1">查看全部动物待确认资料</a>${data.pending?.length ? ` · 本动物 ${data.pending.length} 项待确认` : ''}</p></section>`;
+    main.innerHTML = `<div class="detail-breadcrumb"><a href="/catalog#animals">动物图鉴</a><span aria-hidden="true">/</span><span>${escape(role.name)}</span></div>
+      <section class="detail-hero" aria-labelledby="animal-name">${photo ? `<figure class="detail-photo"><img src="${escape(safeUrl(photo.src))}" alt="${escape(role.name)}的真实摄影" style="object-position:${escape(/^[\d.%\s]+$/.test(detailPhotoFocus[role.id] || photo.position || '') ? detailPhotoFocus[role.id] || photo.position : '50% 50%')}" width="600" height="450"><figcaption>摄影：${escape(photo.author)} · ${link(photo.license || '授权信息', photo.licenseUrl || photo.source)} · ${link('原图来源', photo.source)}</figcaption></figure>` : '<p class="detail-status">动物摄影资料暂不可用。</p>'}<div class="detail-identity"><p class="detail-kicker">THE ZOO / ${escape(versionLabel(currentVersion))}</p><h1 id="animal-name">${escape(role.name)}<small>${escape(role.title)}</small></h1><p class="detail-effect">${escape(role.effect)}</p>${creditHtml(author, '原创作者')}${showOptimizer ? creditHtml(optimizer, '最终优化者') : ''}${provenance}</div></section>
+      <nav class="detail-index" aria-label="图鉴详情目录"><a href="#mechanics"><span>01</span>技能机制<span aria-hidden="true">↘</span></a><a href="#interactions"><span>02</span>动物交互<span aria-hidden="true">↘</span></a><a href="#performance"><span>03</span>对局表现<span aria-hidden="true">↘</span></a><a href="#history"><span>04</span>版本沿革<span aria-hidden="true">↘</span></a></nav>
+      <section id="mechanics" class="detail-section" aria-labelledby="skill-title">${sectionHeading('01', 'ABILITY', '技能机制', 'skill-title')}<div class="detail-section-content"><div id="animal-mechanics" aria-busy="true">${skillHtml(role)}</div><div id="animal-role-status" role="status"></div></div></section>
+      <section id="interactions" class="detail-section" aria-labelledby="interactions-title">${sectionHeading('02', 'INTERACTIONS', '动物交互', 'interactions-title')}<div id="animal-interactions-current" class="detail-section-content" aria-busy="true">${interactionsHtml(role)}</div></section>
+      <section id="performance" class="detail-section" aria-labelledby="stats-title">${sectionHeading('03', 'PERFORMANCE', '对局表现', 'stats-title')}<div class="detail-section-content"><div class="detail-stat-heading"><p>用真实对局，认识一种打法。</p><label for="animal-stat-version">规则版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取对局数据……</p></div><details class="detail-methodology"><summary>统计口径<span aria-hidden="true">＋</span></summary><ul><li>仅统计本版本已确认的真实对局，教程不计入。选用统计原生动物，复制与借用不另计出场。</li><li>出场率按出场局数 ÷ 本版总局数计算；禁用率按禁用局数 ÷ 有禁用记录的局数计算。同局分别去重。</li><li>名次和总分按有效结算记录分别统计。技能影响只计算该动物产生的积分变化，排除名次基础分与裁判调整；非积分效果不折算。</li><li>自己按技能记录完整的出场样本取均值；对手按实际受影响人次取均值，同场同人去重。记录不足时显示「—」。</li></ul></details></div></section>
+      <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading('04', 'EVOLUTION', '版本沿革', 'history-title')}<div class="detail-section-content">${timelineHtml(data.history || [], role.id)}</div></section>`;
     main.setAttribute('aria-busy', 'false');
     document.getElementById('history-retry')?.addEventListener('click', () => location.reload());
+    loadRole(role.id);
     loadStats(role.id);
   }
-  let statRequest = 0;
+  let roleRequest = 0;
+  async function loadRole(roleId) {
+    const request = ++roleRequest;
+    const mechanics = document.getElementById('animal-mechanics');
+    const interactions = document.getElementById('animal-interactions-current');
+    const status = document.getElementById('animal-role-status');
+    mechanics.setAttribute('aria-busy', 'true');
+    interactions.setAttribute('aria-busy', 'true');
+    status.innerHTML = '';
+    try {
+      const response = await fetch(`/api/animals/${roleId}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('资料暂不可用');
+      const { animal } = await response.json();
+      if (!animal || Number(animal.id) !== roleId || !['skill', 'rules', 'when'].every(key => typeof animal[key] === 'string') || !Array.isArray(animal.interactions) || animal.interactions.some(text => typeof text !== 'string')) throw new Error('资料不完整');
+      if (request !== roleRequest) return;
+      mechanics.innerHTML = skillHtml(animal);
+      interactions.innerHTML = interactionsHtml(animal);
+    } catch {
+      if (request !== roleRequest) return;
+      status.innerHTML = '<p class="detail-status">最新资料暂时无法读取，当前显示已保存的内容。<button id="animal-role-retry" type="button">重新读取</button></p>';
+      document.getElementById('animal-role-retry')?.addEventListener('click', () => loadRole(roleId));
+    } finally {
+      if (request === roleRequest) {
+        mechanics.setAttribute('aria-busy', 'false');
+        interactions.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+  let statRequest = 0, statMotion;
+  const count = value => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
+  const numeric = value => value !== null && value !== undefined && Number.isFinite(Number(value));
+  const number = value => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  const statNumber = (value, format = 'number') => {
+    const text = format === 'positive' ? `+${number(Math.abs(value))}` : format === 'negative' ? `−${number(Math.abs(value))}`
+      : format === 'signed' ? `${value > 0 ? '+' : value < 0 ? '−' : ''}${number(Math.abs(value))}` : number(value);
+    return `<span data-stat-value="${Number(value)}" data-stat-format="${format}">${text}</span>`;
+  };
+  const statCount = value => statNumber(count(value), 'integer');
+  const signed = value => numeric(value) ? statNumber(Number(value), 'signed') : '—';
+  const percent = value => numeric(value) ? `${statNumber(Number(value))}<span class="detail-unit">%</span>` : '—';
+  const average = (value, samples) => count(samples) && numeric(value) ? statNumber(Number(value)) : '—';
+  const width = value => numeric(value) ? Math.max(0, Math.min(100, Number(value))) : 0;
+  function statsHtml(row) {
+    const placementSamples = count(row.placementSamples);
+    const scoreSamples = count(row.scoreSamples);
+    const opponentSamples = count(row.opponentSamples);
+    const distribution = Array.from({ length: 8 }, (_, index) => count(row.placementDistribution?.[index]));
+    const maximum = Math.max(1, ...distribution);
+    const metric = (label, value, caption) => `<div class="detail-stat"><dt>${label}</dt><dd>${value}</dd><dd class="detail-stat-caption">${caption}</dd></div>`;
+    const delta = (value, samples) => count(samples) ? signed(value) : '—';
+    const breakdown = (positive, negative, samples) => `<dl class="detail-impact-breakdown"><div><dt>平均加分</dt><dd>${count(samples) && numeric(positive) ? statNumber(Math.abs(Number(positive)), 'positive') : '—'}</dd></div><div><dt>平均扣分</dt><dd>${count(samples) && numeric(negative) ? statNumber(-Math.abs(Number(negative)), 'negative') : '—'}</dd></div></dl>`;
+    const tone = value => numeric(value) && Number(value) > 0 ? ' is-positive' : numeric(value) && Number(value) < 0 ? ' is-negative' : '';
+    const selfDelta = Object.hasOwn(row, 'averageSelfDelta') ? row.averageSelfDelta : row.averageScore;
+    const heat = (label, rate, occurrences, caption) => `<div class="detail-heat-row"><dt>${label}</dt><dd class="detail-heat-value">${percent(rate)}</dd><dd class="detail-heat-count"><strong>${statCount(occurrences)}</strong> ${caption}</dd><dd class="detail-heat-track" aria-hidden="true"><span data-stat-width="${width(rate)}" style="width:${width(rate)}%"></span></dd></div>`;
+    return `<p class="detail-stat-sampleline">${count(row.rounds) ? `本版 <strong>${statCount(row.rounds)}</strong> 局已确认对局<span aria-hidden="true"> / </span><strong>${statCount(row.selections)}</strong> 次出场` : '本版尚无已确认对局，结算后将更新表现。'}</p>
+      <dl class="detail-stats">${metric('平均名次', average(row.averagePlacement, placementSamples), placementSamples ? `${statCount(placementSamples)} 场有效名次` : '等待名次记录')}${metric('前四率', placementSamples ? percent(row.topFourRate) : '—', `${statCount(row.topFour)} 次进入前四`)}${metric('夺冠率', placementSamples ? percent(row.winRate) : '—', `${statCount(row.wins)} 次夺冠`)}${metric('场均总分', average(row.averageFinalScore, row.totalScoreSamples), count(row.totalScoreSamples) ? `${statCount(row.totalScoreSamples)} 场有效结算` : '等待积分结算')}</dl>
+      <div class="detail-performance-grid"><figure class="detail-placement"><figcaption><h3>名次分布</h3><span>${placementSamples ? '最终名次 · 第 1–8 名' : '尚无名次样本'}</span></figcaption><ol class="detail-placement-bars">${distribution.map((value, index) => `<li aria-label="第 ${index + 1} 名：${placementSamples ? `${value} 次` : '暂无数据'}"><span class="detail-bar-count">${placementSamples ? statCount(value) : '—'}</span><div class="detail-bar-track" aria-hidden="true"><span class="detail-bar${index < 4 ? ' is-top-four' : ''}" data-stat-height="${value / maximum * 100}" style="height:${value / maximum * 100}%"></span></div><span class="detail-bar-rank">${index + 1}<small>名</small></span></li>`).join('')}</ol></figure><div class="detail-heat"><h3>选禁热度</h3><dl>${heat('出场率', row.selectionRate, row.selectedRounds ?? row.selections, '局出场')}${heat('禁用率', row.banRate, row.bans, '局被禁用')}</dl></div></div>
+      <div class="detail-impact"><div class="detail-impact-heading"><h3>技能影响</h3><p>${scoreSamples ? `基于 ${statCount(scoreSamples)} 场完整技能记录` : '等待完整技能记录'}${count(row.unknownScoreSamples) ? ` · ${statCount(row.unknownScoreSamples)} 场待补全` : ''}</p></div><div class="detail-impact-grid"><article><div class="detail-impact-label"><h4>对自己</h4><span>场均净收益</span></div><p class="detail-impact-value${scoreSamples ? tone(selfDelta) : ''}">${delta(selfDelta, scoreSamples)}<span class="detail-unit">分</span></p>${breakdown(row.averageSelfPositive, row.averageSelfNegative, scoreSamples)}</article><article><div class="detail-impact-label"><h4>对其他玩家</h4><span>受影响者人均变化</span></div><p class="detail-impact-value${opponentSamples ? tone(row.averageOpponentDelta) : ''}">${delta(row.averageOpponentDelta, opponentSamples)}<span class="detail-unit">分</span></p>${breakdown(row.averageOpponentPositive, row.averageOpponentNegative, opponentSamples)}<p class="detail-impact-reach">场均影响 <strong>${average(row.averageOpponentCount, scoreSamples)}</strong> 人</p></article></div></div>`;
+  }
   async function loadStats(roleId) {
     const container = document.getElementById('animal-stats');
     const selector = document.getElementById('animal-stat-version');
-    const unknownContainer = document.getElementById('animal-stats-unknown');
+    statMotion ||= window.ZooAnimalStatsMotion.create(container);
+    statMotion.cancel();
     const request = ++statRequest;
     container.setAttribute('aria-busy', 'true');
     container.innerHTML = '<p class="detail-status">正在读取真实对局统计……</p>';
     selector.disabled = true;
-    document.querySelectorAll('[data-stats-version]').forEach(element => { element.textContent = `${versionLabel(element.dataset.statsVersion)}对局数据正在加载……`; });
     try {
       const response = await fetch(`/api/animals/${roleId}/stats`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (!response.ok) throw new Error('无法读取统计');
       const data = await response.json();
       if (!Array.isArray(data.versions)) throw new Error('统计数据不完整');
       if (request !== statRequest) return;
-      const versions = new Map(data.versions.map(item => [String(item.version), item]));
+      const versions = new Map(data.versions.filter(item => /^\d+$/.test(String(item.version))).map(item => [String(item.version), item]));
       const historicalVersions = (histories?.[roleId]?.history || []).filter(event => event.certainty === 'confirmed' && /^\d+$/.test(String(event.version || ''))).map(event => String(event.version));
       for (const version of [currentVersion, ...historicalVersions]) {
-        if (!versions.has(version)) versions.set(version, { version, bans: 0, selections: 0, scoreSamples: 0, unknownScoreSamples: 0, opponentSamples: 0, averageSelfDelta: null, averageOpponentCount: null });
+        if (!versions.has(version)) versions.set(version, { version });
       }
       const versionNames = [...versions.keys()].sort((a, b) => Number(b) - Number(a));
       selector.innerHTML = versionNames.map(version => `<option value="${escape(version)}">${escape(versionLabel(version))}</option>`).join('');
       selector.value = currentVersion;
-      const count = value => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : 0;
-      const numeric = value => value !== null && value !== undefined && Number.isFinite(Number(value));
-      const number = value => Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-      const signed = value => numeric(value) ? `${Number(value) > 0 ? '+' : Number(value) < 0 ? '−' : ''}${number(Math.abs(Number(value)))}` : '—';
-      const component = (value, sign) => numeric(value) ? `${sign}${number(Math.abs(Number(value)))}` : '—';
-      const self = row => count(row.scoreSamples) ? signed(Object.hasOwn(row, 'averageSelfDelta') ? row.averageSelfDelta : row.averageScore) : '—';
-      const selfBreakdown = row => count(row.scoreSamples) ? `平均 ${component(row.averageSelfPositive, '+')} / ${component(row.averageSelfNegative, '−')}` : '平均加分 — / 扣分 —';
-      const opponents = row => count(row.scoreSamples) && numeric(row.averageOpponentCount) ? number(row.averageOpponentCount) : '—';
-      const opponent = row => count(row.opponentSamples) ? signed(row.averageOpponentDelta) : '—';
-      const opponentBreakdown = row => count(row.opponentSamples) ? `平均 ${component(row.averageOpponentPositive, '+')} / ${component(row.averageOpponentNegative, '−')}` : '平均加分 — / 扣分 —';
-      const samples = row => `${count(row.scoreSamples)} 个可还原样本 · ${count(row.unknownScoreSamples)} 个待补技能记录`;
-      const render = () => {
+      let displayedVersion;
+      const render = (animate = true) => {
         const row = versions.get(selector.value);
-        container.innerHTML = `<div class="detail-stats"><article class="detail-stat"><span>禁用</span><b>${count(row.bans)}</b><small>每轮去重</small></article><article class="detail-stat"><span>选用</span><b>${count(row.selections)}</b><small>原生动物</small></article><article class="detail-stat detail-stat-delta"><span>自己 · 技能平均积分变化</span><b>${self(row)}</b><small>${selfBreakdown(row)}</small></article><article class="detail-stat detail-stat-delta"><span>对手 · 平均影响 ${opponents(row)} 人</span><b>${opponent(row)}</b><small>每人积分变化 · ${opponentBreakdown(row)}</small></article></div><p class="detail-stat-samples">${samples(row)} · ${count(row.opponentSamples)} 人次对手影响</p>`;
+        statMotion.render(statsHtml(row || {}), { animate: animate && displayedVersion !== selector.value });
+        displayedVersion = selector.value;
       };
-      selector.onchange = render;
+      selector.onchange = () => render();
       selector.disabled = false;
-      render();
-      document.querySelectorAll('[data-stats-version]').forEach(element => {
-        const row = versions.get(element.dataset.statsVersion);
-        element.textContent = row ? `${versionLabel(element.dataset.statsVersion)} · 禁用 ${count(row.bans)} 次 · 选用 ${count(row.selections)} 次 · 自己 ${self(row)} · 对手平均 ${opponents(row)} 人，每人 ${opponent(row)}（${samples(row)}）` : '版本未确认，无可归属的版本对局数据。';
+      render(false);
+      document.querySelectorAll('[data-history-version]').forEach(button => {
+        button.disabled = false;
+        button.onclick = () => {
+          selector.value = button.dataset.historyVersion;
+          render();
+          document.getElementById('performance')?.scrollIntoView({ block: 'start' });
+          selector.focus({ preventScroll: true });
+        };
       });
-      const unknown = data.unversioned;
-      unknownContainer.innerHTML = unknown && (count(unknown.bans) || count(unknown.selections) || count(unknown.scoreSamples) || count(unknown.unknownScoreSamples)) ? `<aside class="detail-unknown"><strong>版本未知 · 旧对局单列</strong><p>禁用 ${count(unknown.bans)} 次 · 选用 ${count(unknown.selections)} 次</p><p>自己：${self(unknown)}（${selfBreakdown(unknown)}）</p><p>对手：平均 ${opponents(unknown)} 人，每人 ${opponent(unknown)}（${opponentBreakdown(unknown)}）</p><p>${samples(unknown)} · ${count(unknown.opponentSamples)} 人次对手影响</p></aside>` : '';
     } catch {
       if (request !== statRequest) return;
       container.innerHTML = '<p class="detail-status">对局统计暂时无法读取。<button id="animal-stat-retry" type="button">重试</button></p>';
       document.getElementById('animal-stat-retry').addEventListener('click', () => loadStats(roleId));
-      unknownContainer.innerHTML = '';
-      document.querySelectorAll('[data-stats-version]').forEach(element => { element.textContent = '版本对局数据暂时无法读取，请在上方重试。'; });
+      document.querySelectorAll('[data-history-version]').forEach(button => { button.disabled = true; });
     } finally {
       if (request === statRequest) container.setAttribute('aria-busy', 'false');
     }
   }
+  if (params.get('pending') === '1') { location.replace('/catalog#animals'); return; }
   if (!roles.length) { showError('动物资料加载失败', '请重新载入页面，或返回主页查看当前图鉴。'); return; }
-  if (params.get('pending') === '1') { renderPending(); return; }
   const rawId = params.get('id');
   const role = /^\d+$/.test(rawId || '') ? roles.find(item => item.id === Number(rawId)) : null;
   if (!role) { showError('未找到这只动物', '动物编号无效，请从首页图鉴选择动物。'); return; }

@@ -35,10 +35,10 @@ test('animal card backs keep skill details while cross-animal cases live in the 
   }
   const byId = id => roles.find(role => role.id === id);
   assert.match(byId(5).interactions.join(' '), /先反转正负再按玄甲/);
-  assert.match(byId(7).interactions.join(' '), /目标仅按原生鼠鼠互换结算/);
+  assert.match(byId(7).interactions.join(' '), /目标仅按原生鼠鼠「偷梁换柱」互换结算/);
   assert.match(byId(9).note, /无法升级者可上传截图.*逐人核验.*其他玩家仍须/);
   assert.match(byId(10).interactions.join(' '), /限制发动魅惑者本人最多上 6 个/);
-  assert.match(byId(12).interactions.join(' '), /臭鼬 → 复制反弹的鹦鹉 → 上帝/);
+  assert.match(byId(12).interactions.join(' '), /原生臭鼬 → 鹦鹉「复制」取得的反弹 → 上帝「共生」借用的反弹/);
   assert.match(byId(24).interactions.join(' '), /首次击杀若发生在第 9 回合前.*不改用后一次击杀/);
   assert.ok(Array.isArray(scope.window.ZOO_GOD.interactions));
   assert.doesNotMatch(scope.window.ZOO_GOD.rules + scope.window.ZOO_GOD.note, /鼠鼠|小鹿|臭鼬|鹦鹉/);

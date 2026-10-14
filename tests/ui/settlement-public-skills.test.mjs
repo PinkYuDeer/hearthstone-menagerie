@@ -110,9 +110,9 @@ test('confirmed skunk triggers and relevant hunt kills are merged into their own
 
 test('monkey predictions, viper digits, and unsafe names are shown as escaped custom choices',()=>{
   const f=fixture();f.room.players[1].name='<img src=x onerror=alert(1)>';
-  f.room.current.picks.a=14;f.request('a',14,{winnerId:'b',lastId:'c'});
+  f.room.current.picks.a=14;f.request('a',14,{predictions:[{playerId:'b',rank:1},{playerId:'c',rank:8}]});
   f.room.current.picks.c=13;f.request('c',13,{hits:[{gameRound:5,targetRank:2,targetId:'a'},{gameRound:6,targetRank:4,targetId:'b'}]});
-  const html=f.render();assert.match(html,/猜吃鸡/);assert.match(html,/猜第八/);assert.match(html,/第 5 回合 · 当时第 2 名 · 青禾/);assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.doesNotMatch(html,/<img/);
+  const html=f.render();assert.match(html,/火眼金睛/);assert.match(html,/→第 1 名/);assert.match(html,/→第 8 名/);assert.doesNotMatch(html,/猜吃鸡|猜第八/);assert.match(html,/第 5 回合 · 当时第 2 名 · 青禾/);assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.doesNotMatch(html,/<img/);
 });
 
 test('no public records leak before settlement and status-only requests remain redacted',()=>{

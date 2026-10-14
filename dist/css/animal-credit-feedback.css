@@ -4,21 +4,21 @@
 .animal-credit-names>.role-author{flex-shrink:0;width:max-content;max-width:100%;overflow-wrap:anywhere}
 .animal-credit.is-inline .animal-credit-names{flex-direction:row}
 .animal-credit.is-multiple>.credit-feedback-button{flex-shrink:0}
-.credit-feedback-button{display:inline-grid;place-items:center;vertical-align:middle;width:19px;height:19px;min-height:0;padding:0;margin:0 0 0 5px;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font:600 12px/1 system-ui;cursor:pointer;opacity:0;pointer-events:auto;transition:opacity .15s,color .15s}
+.credit-feedback-button{display:inline-grid;place-items:center;vertical-align:middle;width:1.45em;height:1.45em;min-height:0;padding:0;margin:0 0 0 .35em;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font:600 .8em/1 system-ui;cursor:pointer;opacity:0;pointer-events:auto;transition:opacity .15s,color .15s}
 .credit-feedback-button>span{margin:0!important;transform:translateY(-.3px)}
-:is(.animal-credit,.role-credit,.detail-author,.sky-author):is(:hover,:focus-within) .credit-feedback-button,.credit-feedback-button:focus-visible{opacity:.8}
+:is(.animal-credit,.role-credit,.detail-author):is(:hover,:focus-within) .credit-feedback-button,.credit-feedback-button:focus-visible{opacity:.8}
 .credit-feedback-button:hover{opacity:1;color:var(--gold,#af863c)}
 .credit-feedback-button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
-.sky-author:has(.animal-credit){overflow:visible;white-space:nowrap;line-height:20px;bottom:0;opacity:1}
-.sky-author .role-author{color:inherit;text-decoration:none}
-.sky-author .role-author:hover{text-decoration:underline}
-.sky-author .credit-feedback-button{width:15px;height:15px;font-size:10px;margin-left:3px}
+:is(.detail-event,.animal-credit):is(:hover,:focus-within) .credit-feedback-button[data-credit-feedback="revision"]{opacity:.8}
 .credit-feedback-dialog{box-sizing:border-box;width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 40px);padding:30px;border:1px solid #d9d1c5;border-radius:20px;background:#fffcf6;color:#303340;box-shadow:0 24px 90px #10182b35;overflow-y:auto;overscroll-behavior:contain;font:14px/1.7 system-ui,-apple-system,"Microsoft YaHei",sans-serif}
 .credit-feedback-dialog::backdrop{background:#10172888;backdrop-filter:blur(5px)}
 .credit-feedback-dialog h2{margin:5px 0 14px;font-size:27px;line-height:1.4;color:inherit;letter-spacing:0}
 .credit-feedback-dialog p{margin:0 0 16px}
 .credit-feedback-dialog .credit-feedback-eyebrow{font-size:11px;letter-spacing:1px;color:#86754e;margin-bottom:5px}
 .credit-feedback-context{font-size:13px;color:#626a79;overflow-wrap:anywhere}
+.credit-feedback-revision{margin:0 0 16px;padding:12px 0;border-block:1px solid #d9d1c5;overflow-wrap:anywhere}
+.credit-feedback-revision p{margin:0 0 4px;font-size:12px;color:#626a79}
+.credit-feedback-revision strong{display:block;font-weight:600;line-height:1.6}
 .credit-feedback-form label{display:block;margin:20px 0 8px;font-weight:600}
 .credit-feedback-form textarea{box-sizing:border-box;display:block;width:100%;min-height:150px;padding:12px 14px;resize:vertical;border:1px solid #d6d0c7;border-radius:10px;background:#f6f3ed;color:inherit;font:inherit;line-height:1.8;outline-offset:3px}
 .credit-feedback-form textarea:focus-visible{outline:2px solid #a3834d}
@@ -36,11 +36,13 @@
 html[data-theme="dark"] .credit-feedback-dialog{background:#202130;color:#eeecf5;border-color:#b1a5cd33;box-shadow:0 24px 100px #0008}
 html[data-theme="dark"] .credit-feedback-dialog::backdrop{background:#080b17a6}
 html[data-theme="dark"] .credit-feedback-dialog :is(.credit-feedback-context,.credit-feedback-status,.credit-feedback-reporter){color:#b9b6ca}
+html[data-theme="dark"] .credit-feedback-revision{border-color:#b1a5cd33}
+html[data-theme="dark"] .credit-feedback-revision p{color:#b9b6ca}
 html[data-theme="dark"] .credit-feedback-dialog .credit-feedback-eyebrow{color:#d5bd8b}
 html[data-theme="dark"] :is(.credit-feedback-form textarea,.credit-feedback-message){background:#171925;border-color:#b1a5cd36}
 html[data-theme="dark"] .credit-feedback-form textarea::placeholder{color:#a3a0b5}
 html[data-theme="dark"] .credit-feedback-actions button{border-color:#b1a5cd40}
 html[data-theme="dark"] .credit-feedback-actions .credit-feedback-submit{background:#d8c59c;color:#242432;border-color:transparent}
-@media(hover:none),(pointer:coarse){.credit-feedback-button{opacity:.8;width:24px;height:24px}.sky-author .credit-feedback-button{width:20px;height:20px}}
+@media(hover:none),(pointer:coarse){.credit-feedback-button{opacity:.8;width:1.55em;height:1.55em;font-size:.9em}}
 @media(max-width:520px){.credit-feedback-dialog{padding:24px}.credit-feedback-dialog h2{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.credit-feedback-button{transition:none}}

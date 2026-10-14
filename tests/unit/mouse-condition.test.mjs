@@ -107,7 +107,7 @@ for (const actorType of ['鼠鼠', '鹦鹉', '上帝']) {
       const target = round.results.find(item => item.playerId === targetId);
       const sourceBase = sourceRank === 8 ? 1 : 5;
       const targetBase = targetRank === 8 ? 1 : 9;
-      const active = sourceRank !== 8;
+      const active = sourceRank !== 8 && targetRank !== 1;
       assert.equal(source.rank, sourceRank);
       assert.equal(target.rank, targetRank);
       assert.equal(source.baseScore, sourceBase);
@@ -124,8 +124,8 @@ for (const actorType of ['鼠鼠', '鹦鹉', '上帝']) {
       const swapTrace = round.skillTrace.filter(item => item.requestId === request.id);
       assert.equal(swapTrace.length, 2, 'both sides of the swap have an auditable trace');
       if (!active) {
-        assert.ok(swapTrace.every(item => item.delta === 0 && /整项互换不生效/.test(item.label)));
-        assert.match(source.trace.find(item => item.requestId === request.id).label, /第 8 名出局/);
+        assert.ok(swapTrace.every(item => item.delta === 0));
+        assert.match(source.trace.find(item => item.requestId === request.id).label, targetRank === 1 ? /最终吃鸡，免疫绑定效果/ : /第 8 名出局/);
       }
       assert.equal(round.skills.find(item => item.id === request.id).status, 'approved');
       if (actorType === '鹦鹉') assert.equal(round.skills.find(item => item.id === request.id).payload.copiedRoleId, 3);
@@ -175,7 +175,7 @@ for (const nativeFirst of [true, false]) test(`真实赛事同目标结算与履
   pregame(g);
   const mouse = g.ids.find(id => g.room.current.picks[id] === 3);
   const parrot = g.ids.find(id => g.room.current.picks[id] === 7);
-  const targetId = g.ids[0];
+  const targetId = g.ids[1];
   approve(g, parrot, { mode: 'copy', targetId: mouse });
   const calls = [() => approve(g, mouse, { targetId }), () => approve(g, parrot, { mode: 'use', targetId })];
   if (!nativeFirst) calls.reverse();
@@ -184,8 +184,8 @@ for (const nativeFirst of [true, false]) test(`真实赛事同目标结算与履
   finish(g, g.ids);
   const round = settle(g);
   const byId = Object.fromEntries(round.results.map(r => [r.playerId, r]));
-  assert.equal(byId[mouse].finalScore, 9);
-  assert.equal(byId[parrot].finalScore, 9);
+  assert.equal(byId[mouse].finalScore, 7);
+  assert.equal(byId[parrot].finalScore, 7);
   assert.equal(byId[targetId].finalScore, 6);
   assert.equal(g.room.totals[targetId], 6);
   assert.ok(byId[targetId].trace.some(r => r.delta === 0 && /目标仅按鼠鼠互换结算/.test(r.label)));
@@ -195,21 +195,21 @@ for (const nativeFirst of [true, false]) test(`真实赛事同目标结算与履
 test('已登记第8名仍可赛前申报，最终排名更正后按自定义初始积分完整互换', () => {
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}`, name: `选手${index + 1}` }));
   const room = { workflowVersion: 2, phase: 'pregame', players, roundNumber: 1, rounds: [], baseScores: [90, 70, 60, 50, 40, 30, 20, 10], current: { picks: { p8: 3 }, rankings: players.map(player => player.id), skills: [], combatEvents: [], adjustments: {} } };
-  const normalized = validateSkillRequest(room, { playerId: 'p8', payload: { targetId: 'p1' } });
+  const normalized = validateSkillRequest(room, { playerId: 'p8', payload: { targetId: 'p2' } });
   const request = { ...normalized, id: 'declaration', playerId: 'p8', status: 'approved' };
   room.current.skills.push(request);
   assert.doesNotThrow(() => applySkill(room, request));
   const inactive = calcSettlement(room).results;
   assert.equal(inactive.find(item => item.playerId === 'p8').finalScore, 10);
-  assert.equal(inactive.find(item => item.playerId === 'p1').finalScore, 90);
+  assert.equal(inactive.find(item => item.playerId === 'p2').finalScore, 70);
   [room.current.rankings[3], room.current.rankings[7]] = [room.current.rankings[7], room.current.rankings[3]];
   const active = calcSettlement(room).results;
   const source = active.find(item => item.playerId === 'p8');
-  const target = active.find(item => item.playerId === 'p1');
+  const target = active.find(item => item.playerId === 'p2');
   assert.equal(source.rank, 4);
-  assert.equal(source.skillScore, 40);
-  assert.equal(source.finalScore, 90);
-  assert.equal(target.skillScore, -40);
+  assert.equal(source.skillScore, 20);
+  assert.equal(source.finalScore, 70);
+  assert.equal(target.skillScore, -20);
   assert.equal(target.finalScore, 50);
   assert.equal(request.id, 'declaration');
   assert.equal(request.status, 'approved');

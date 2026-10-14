@@ -37,15 +37,15 @@ function setup(roleId, mode, roundNumber = 2) {
   return { state, subject, metadata, copied };
 }
 
-test('苦命鸳鸯 gives each seventh/eighth player one extra point after averaging their initial bases', () => {
+test('苦命鸳鸯 shares final scores including judge adjustments and retains each one-point bonus', () => {
   for (const rankings of [undefined, ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p8', 'p7']]) {
     const state = room({ p7: 19 });
     if (rankings) state.current.rankings = rankings;
     use(state, 'p7', { targetId: 'p8' });
     state.current.adjustments.p7 = 0.5;
     const result = scores(state);
-    assert.equal(result.p7.finalScore, 3);
-    assert.equal(result.p8.finalScore, 2.5);
+    assert.equal(result.p7.finalScore, 2.75);
+    assert.equal(result.p8.finalScore, 2.75);
     for (const id of ['p7', 'p8']) {
       assert.equal(result[id].trace.filter(entry => entry.label.includes('苦命鸳鸯')).length, 1);
       assert.equal(result[id].trace.find(entry => entry.label.includes('苦命鸳鸯')).delta, 1);
@@ -83,9 +83,9 @@ test('God duck 苦命鸳鸯 works after late binding, but both bonus and averagi
   assert.equal(scores(state).p7.finalScore, 2.5);
   assert.equal(scores(state).p8.finalScore, 2.5);
   state.phase = 'pregame'; state.current.picks.p8 = 11; use(state, 'p8');
-  assert.equal(scores(state).p7.finalScore, 2.5);
+  assert.equal(scores(state).p7.finalScore, 2, 'the average includes the partner’s immunity-blocked bonus');
   assert.equal(scores(state).p8.finalScore, 1, 'bear blocks both averaging and achievement bonus');
-  assert.deepEqual(scores(state).p8.trace.map(entry => entry.attemptedDelta), [0.5, 1]);
+  assert.deepEqual(scores(state).p8.trace.map(entry => entry.attemptedDelta), [1, 1]);
   state.current.eliminationRounds.p2 = 8;
   assert.equal(scores(state).p7.finalScore, 2);
   assert.equal(scores(state).p8.finalScore, 1);

@@ -20,7 +20,7 @@ function createProposal(store, expected, patch = {}) {
   return store.get(patch.id ?? expected.id, author);
 }
 
-test('implemented accepted flamingo and hawk topics become applied without losing votes, Boosts or threaded comments', t => {
+test('all implemented accepted topics become applied without losing votes, Boosts or threaded comments', t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const store = new DiscussionStore(db);
@@ -50,12 +50,25 @@ test('implemented accepted flamingo and hawk topics become applied without losin
     assert.equal(detail.canEdit, true);
   }
   assert.equal(restarted.list({ status: 'accepted' }).total, 0);
-  assert.equal(restarted.list({ status: 'applied' }).total, 2);
+  assert.equal(ACCEPTED_BIRD_TOPICS.length, 9);
+  assert.equal(restarted.list({ status: 'applied' }).total, ACCEPTED_BIRD_TOPICS.length);
   assert.deepEqual(tables.map(table => snapshot(db, table)), childRows);
   const topicsAfter = snapshot(db, 'discussion_topics');
   new DiscussionStore(db);
   assert.deepEqual(snapshot(db, 'discussion_topics'), topicsAfter, 'repeated startup is idempotent');
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('accepted HDT plugin proposal remains accepted and untouched on startup', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const store = new DiscussionStore(db);
+  const topic = store.create(author, { kind: 'new', title: 'HDT插件', animalName: '插件', skillName: '自动采集', body: '不在本次实现范围内' });
+  const id = '86baa3c6-d00b-483c-87aa-0149214656cb';
+  db.prepare('UPDATE discussion_topics SET id = ?, status = ?, accepted_at = updated_at WHERE id = ?').run(id, 'accepted', topic.id);
+  const before = raw(db, id);
+  new DiscussionStore(db);
+  assert.deepEqual(raw(db, id), before);
 });
 
 for (const expected of ACCEPTED_BIRD_TOPICS) {

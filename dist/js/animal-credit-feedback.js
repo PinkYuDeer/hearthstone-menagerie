@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-  const labels = { author: '原创作者', optimizer: '最终优化者' };
+  const labels = { author: '原创作者', optimizer: '最终优化者', revision: '本次修订作者' };
   const requestId = () => {
     if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -10,14 +10,17 @@
     const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   };
-  const people = person => [...new Set((Array.isArray(person?.names) ? person.names : String(person?.name || '待确认').split('、')).map(name => String(name).trim()).filter(Boolean))];
+  const people = person => {
+    const names = [...new Set((Array.isArray(person?.names) ? person.names : String(person?.name || '待确认').split('、')).map(name => String(name).trim()).filter(Boolean))];
+    return names.length ? names : ['待确认'];
+  };
   const roleFor = id => (window.ZOO_ROLES || []).find(role => Number(role.id) === Number(id));
-  const button = (id, field) => `<button type="button" class="credit-feedback-button" data-credit-feedback="${field}" data-animal-id="${Number(id)}" aria-label="反馈${escape(roleFor(id)?.name || '动物')}的${labels[field]}署名" title="对细节有疑问？点击反馈"><span aria-hidden="true">?</span></button>`;
-  function render(person, id, field) {
+  const button = (id, field, context = {}) => `<button type="button" class="credit-feedback-button" data-credit-feedback="${escape(field)}" data-animal-id="${Number(id)}"${field === 'revision' ? ` data-revision-id="${escape(context.revisionId)}" data-revision-version="${escape(context.revisionVersion)}" data-revision-summary="${escape(context.revisionSummary)}" data-revision-current-credit="${escape(context.currentCredit || '待确认')}"` : ''} aria-label="反馈${escape(roleFor(id)?.name || '动物')}的${escape(labels[field] || '作者')}署名" title="对细节有疑问？点击反馈"><span aria-hidden="true">?</span></button>`;
+  function render(person, id, field, context = {}) {
     const names = people(person);
-    const confirmed = person?.status === 'confirmed' && person.name && person.name !== '待确认';
+    const confirmed = person?.status === 'confirmed' && person.name && person.name !== '待确认' && !(field === 'revision' && person.kind === 'record');
     const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join(' ');
-    return `<span class="animal-credit${names.length > 1 ? ' is-multiple' : ''}">${names.length > 1 ? `<span class="animal-credit-names">${links}</span>` : links}${button(id, field)}</span>`;
+    return `<span class="animal-credit${names.length > 1 ? ' is-multiple' : ''}">${names.length > 1 ? `<span class="animal-credit-names">${links}</span>` : links}${button(id, field, { ...context, currentCredit: names.join('、') })}</span>`;
   }
   window.ZooAnimalCredits = { people, render, button };
 
@@ -90,16 +93,24 @@
     return true;
   }
   const closeButton = '<button type="button" class="credit-feedback-cancel" data-credit-close>关闭</button>';
+  const revisionContext = context => `<div class="credit-feedback-revision"><p>${escape(window.ZooRulesVersions.format(context.revisionVersion || '版本待确认'))}</p><strong>${escape(window.ZooRulesVersions.formatText(context.revisionSummary || '规则修订'))}</strong></div>`;
   function openForm(source) {
     const id = Number(source.dataset.animalId), field = source.dataset.creditFeedback;
     const role = roleFor(id);
     if (!role || !Object.hasOwn(labels, field)) return;
+    const revision = field === 'revision' ? {
+      revisionId: source.dataset.revisionId || '', revisionVersion: source.dataset.revisionVersion || '', revisionSummary: source.dataset.revisionSummary || '',
+    } : null;
     const person = window.ZOO_ANIMAL_HISTORY?.[id]?.[field];
-    const currentCredit = people(person).join('、');
-    if (!openDialog(`<form class="credit-feedback-form"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role.name)}</h2><p class="credit-feedback-context">${labels[field]}：${escape(currentCredit)}</p><label for="credit-feedback-message">需要核实的细节</label><textarea id="credit-feedback-message" name="message" rows="5" maxlength="1000" required placeholder="请说明署名需要调整的内容，可附相关提案或规则来源。"></textarea><p class="credit-feedback-status" role="status" aria-live="polite">提交后将通知网站管理。</p><div class="credit-feedback-actions"><button type="button" class="credit-feedback-cancel" data-credit-close>取消</button><button class="credit-feedback-submit" type="submit">提交反馈</button></div></form>`, source)) return;
+    const currentCredit = revision ? source.dataset.revisionCurrentCredit || '待确认' : people(person).join('、');
+    if (!openDialog(`<form class="credit-feedback-form"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role.name)}</h2>${revision ? revisionContext(revision) : ''}<p class="credit-feedback-context">${labels[field]}：${escape(currentCredit)}</p><label for="credit-feedback-message">需要核实的细节</label><textarea id="credit-feedback-message" name="message" rows="5" maxlength="1000" required placeholder="请说明署名需要调整的内容，可附相关提案或规则来源。"></textarea><p class="credit-feedback-status" role="status" aria-live="polite">提交后将通知网站管理。</p><div class="credit-feedback-actions"><button type="button" class="credit-feedback-cancel" data-credit-close>取消</button><button class="credit-feedback-submit" type="submit">提交反馈</button></div></form>`, source)) return;
     dialog.dataset.animalId = String(id);
     dialog.dataset.field = field;
     dialog.dataset.currentCredit = currentCredit;
+    for (const key of ['revisionId', 'revisionVersion', 'revisionSummary']) {
+      if (revision) dialog.dataset[key] = revision[key];
+      else delete dialog.dataset[key];
+    }
     dialog.querySelector('textarea').focus();
   }
   async function submit(event) {
@@ -118,10 +129,13 @@
     status.textContent = '正在提交……';
     const requestGeneration = generation;
     const controller = pendingRequest = new AbortController();
+    const revision = dialog.dataset.field === 'revision' ? {
+      revisionId: dialog.dataset.revisionId, revisionVersion: dialog.dataset.revisionVersion, revisionSummary: dialog.dataset.revisionSummary,
+    } : {};
     try {
       const response = await fetch(`/api/animals/${dialog.dataset.animalId}/credit-feedback`, {
         method: 'POST', credentials: 'same-origin', signal: controller.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ ...attempt, field: dialog.dataset.field, currentCredit: dialog.dataset.currentCredit }),
+        body: JSON.stringify({ ...attempt, field: dialog.dataset.field, currentCredit: dialog.dataset.currentCredit, ...revision }),
       });
       const data = await response.json();
       if (requestGeneration !== generation) return;
@@ -147,7 +161,7 @@
       if (!response.ok) throw new Error(data.error || data.message || '无法读取这条反馈。');
       const report = data.feedback, role = roleFor(report.animalId);
       const date = new Date(report.createdAt);
-      box.innerHTML = `<div class="credit-feedback-result"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role?.name || '动物')} · ${escape(labels[report.field] || '署名')}</h2><p class="credit-feedback-context">提交时署名：${escape(report.currentCredit || '待确认')}</p><p class="credit-feedback-reporter">反馈人：<a href="/p/${encodeURIComponent(report.reporterName)}">${escape(report.reporterName)}</a>${Number.isNaN(date.valueOf()) ? '' : `<time datetime="${escape(report.createdAt)}">${escape(date.toLocaleString('zh-CN'))}</time>`}</p><p class="credit-feedback-message">${escape(report.message)}</p><div class="credit-feedback-actions">${closeButton}</div></div>`;
+      box.innerHTML = `<div class="credit-feedback-result"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role?.name || '动物')} · ${escape(labels[report.field] || '署名')}</h2>${report.field === 'revision' ? revisionContext(report) : ''}<p class="credit-feedback-context">提交时署名：${escape(report.currentCredit || '待确认')}</p><p class="credit-feedback-reporter">反馈人：<a href="/p/${encodeURIComponent(report.reporterName)}">${escape(report.reporterName)}</a>${Number.isNaN(date.valueOf()) ? '' : `<time datetime="${escape(report.createdAt)}">${escape(date.toLocaleString('zh-CN'))}</time>`}</p><p class="credit-feedback-message">${escape(report.message)}</p><div class="credit-feedback-actions">${closeButton}</div></div>`;
     } catch (error) {
       if (requestGeneration !== generation) return;
       box.querySelector('.credit-feedback-status').textContent = error.message || '无法读取这条反馈。';

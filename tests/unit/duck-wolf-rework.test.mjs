@@ -28,7 +28,7 @@ function godRoom(roleId, roundNumber = 1) {
 }
 const godMetadata = state => ({ actorType: 'god', ownerId: state.god.id, roleId: state.current.god.borrowedRoleId });
 
-test('duck averages initial base only, preserves half points and leaves unrelated skill and judge deltas independent', () => {
+test('duck averages final scores including mouse, theft, panda and judge adjustments', () => {
   const state = room({ p1: 19, p3: 3, p4: 6, p8: 20 });
   approve(state, 'p1', { targetId: 'p3' });
   approve(state, 'p3', { targetId: 'p2' });
@@ -40,14 +40,14 @@ test('duck averages initial base only, preserves half points and leaves unrelate
   assert.equal(result.p1.baseScore, 9);
   assert.equal(result.p3.baseScore, 6);
   const duckDelta = id => result[id].trace.find(entry => entry.roleId === 19).delta;
-  assert.equal(duckDelta('p1'), -1.5);
-  assert.equal(duckDelta('p3'), 1.5);
-  assert.equal(result.p1.finalScore, 8.5, '7.5 averaged base −1 panda +2 judge');
-  assert.equal(result.p3.finalScore, 6, '7.5 averaged base +1 mouse −1 theft −1 panda −0.5 judge');
+  assert.equal(duckDelta('p1'), -2.75);
+  assert.equal(duckDelta('p3'), 2.75);
+  assert.equal(result.p1.finalScore, 7.25, 'average of final scores 10 and 4.5');
+  assert.equal(result.p3.finalScore, 7.25);
   const before = Object.values(result).map(item => item.finalScore);
   state.current.skills.reverse();
   assert.deepEqual(Object.values(scores(state)).map(item => item.finalScore), before);
-  assert.match(result.p1.trace.find(entry => entry.roleId === 19).label, /9 \+ 6.*7\.5/);
+  assert.match(result.p1.trace.find(entry => entry.roleId === 19).label, /10 \+ 4\.5.*7\.25/);
 });
 
 test('duck no longer needs both players in top four, and self binding or an unknown player is rejected', () => {
@@ -245,16 +245,16 @@ test('God copied wolf binds its actual host and preserves distinct native and bo
   assert.ok(godTrace.every(entry => entry.requestId === use.id));
 });
 
-test('different duck pairs read the same immutable target base without order dependence or averaging judge changes', () => {
+test('overlapping duck pairs average current final totals in native-before-copy order independent of approval order', () => {
   const state = room({ p1: 19, p2: 7 });
   approve(state, 'p1', { targetId: 'p3' });
   approve(state, 'p2', { mode: 'copy', targetId: 'p1' });
   approve(state, 'p2', { mode: 'use', targetId: 'p3' });
   state.current.adjustments.p3 = 2;
   const result = scores(state);
-  assert.equal(result.p1.finalScore, 7.5);
-  assert.equal(result.p2.finalScore, 6.5);
-  assert.equal(result.p3.finalScore, 10, '6 original +1.5 native pair +0.5 copied pair +2 judge');
+  assert.equal(result.p1.finalScore, 8.5);
+  assert.equal(result.p2.finalScore, 7.75);
+  assert.equal(result.p3.finalScore, 7.75, 'target first shares 9 + 8, then shares its 8.5 with copied duck’s 7');
   state.current.skills.reverse();
   assert.deepEqual(Object.values(scores(state)).map(item => item.finalScore), Object.values(result).map(item => item.finalScore));
 });

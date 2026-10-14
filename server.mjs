@@ -18,8 +18,10 @@ import { NotificationStore } from './lib/notifications.mjs';
 import { SponsorshipStore, SponsorshipError } from './lib/sponsorships.mjs';
 import { ManagementApplicationStore, ManagementApplicationError } from './lib/management-applications.mjs';
 import { AnimalFeedbackStore, AnimalFeedbackError } from './lib/animal-feedback.mjs';
+import { AnimalCatalogStore, readAnimalCatalogSeed } from './lib/animal-catalog.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
+import { animalStats } from './lib/animal-stats.mjs';
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievements } from './lib/gameplay-achievements.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
@@ -289,6 +291,7 @@ export async function createServer(options = {}) {
   const sqlitePersistence = options.persistenceMode !== 'legacy';
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? resolve(ROOT, 'dist'));
+  const animalCatalogSeed = await readAnimalCatalogSeed(resolve(staticDirectory, 'js/roles.js'));
   const attachmentRoot = resolve(dirname(dataFile), 'attachments');
   let attachments = await loadAttachments(attachmentRoot);
   const attachmentFile = (attachment) => resolve(attachmentRoot, attachment.roomId, `${attachment.id}.${IMAGE_EXTENSIONS[attachment.mimeType]}`);
@@ -341,6 +344,7 @@ export async function createServer(options = {}) {
     await mkdir(dirname(sqliteFile), { recursive: true });
     discussionDb = new DatabaseSync(sqliteFile);
   }
+  const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   const accounts = new AccountStore(discussionDb, {
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
@@ -916,6 +920,19 @@ export async function createServer(options = {}) {
     try {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      // Reference rules contain no account or match data. Keep this read-only
+      // endpoint public without changing authentication for stats or feedback.
+      const animalReference = /^\/api\/animals\/([^/]+)$/.exec(path);
+      if (animalReference) {
+        const id = /^[1-9]\d*$/.test(animalReference[1]) ? Number(animalReference[1]) : NaN;
+        const detail = animalCatalog.get(id);
+        if (!detail) throw new TournamentError('动物不存在', 404);
+        if (request.method !== 'GET') {
+          response.setHeader('Allow', 'GET');
+          return json(response, 405, { error: '请求方法不支持' });
+        }
+        return json(response, 200, detail);
+      }
       await accountHttp.authenticate(request, response);
       if (await accountHttp.handle(request, response, url)) return;
       if (path === '/n' || path === '/p' || path.startsWith('/p/')) {
@@ -962,6 +979,13 @@ export async function createServer(options = {}) {
         }
         const urls = lanUrls(port, interfaces);
         return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, urls, localhost: `http://localhost:${port}` });
+      }
+
+      if (path.startsWith('/api/animals/')) {
+        const match = /^\/api\/animals\/([1-9]\d*)\/stats$/.exec(path);
+        if (!match || !ROLE_NAMES[Number(match[1])]) throw new TournamentError('动物不存在', 404);
+        if (request.method !== 'GET') return json(response, 405, { error: '请求方法不支持' });
+        return json(response, 200, animalStats({ rooms: accountHistory().rooms, results: room => engine.results(room) }, Number(match[1])));
       }
 
       // Animal discussions are intentionally kept separate from tournament
@@ -1279,7 +1303,7 @@ export async function createServer(options = {}) {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
           }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
-            if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'add_overtime'].includes(payload.type)) {
+            if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
               accounts.grantGameplayAchievements(gameplayAchievements(engine.getPrivateRoom(id)));
             }
             if (archive && result.deleted) {
@@ -1337,6 +1361,14 @@ export async function createServer(options = {}) {
 
       if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
       if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
+      // Existing homepage, manual and tournament consumers retain their
+      // synchronous globals while reading the same catalog as animal details.
+      if (path === '/js/roles.js') {
+        const script = animalCatalog.browserScript();
+        response.writeHead(200, { 'Content-Type': TYPES['.js'], 'Content-Length': Buffer.byteLength(script),
+          'Cache-Control': authEnabled ? 'private, no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+        return response.end(request.method === 'HEAD' ? undefined : script);
+      }
       let pathname;
       try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path); }
       catch { throw new TournamentError('路径无效'); }

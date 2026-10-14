@@ -16,11 +16,27 @@ test('all homepage animals have designer descriptions and sourced history', () =
     const item = records[role.id];
     assert.ok(item.author.description, role.name);
     assert.ok(item.history.length, role.name);
+    assert.ok(item.history.some(event => event.sources.length), `${role.name} retains original historical evidence`);
     for (const event of item.history) {
       assert.notEqual(event.before, event.after, `${role.name}: ${event.summary}`);
-      assert.ok(event.sources.length);
+      if (!event.sources.length) {
+        if (event.kind === 'editorial') {
+          assert.equal(event.editorialBatch, '2026-10-14-interactions');
+          assert.equal(event.revisionAuthor.name, event.editorialAuthor);
+          assert.equal(event.revisionAuthor.status, 'confirmed');
+          assert.equal(event.after, role.interactions.join('\n'), 'record the current catalog text without inventing an external source');
+          assert.equal(event.diffs.find(diff => diff.field === 'interactions').before, event.before);
+          assert.equal(event.diffs.find(diff => diff.field === 'interactions').after, event.after);
+          continue;
+        }
+        // These current interaction updates only linked to the retiring
+        // manual supplements; retain the records with attribution pending.
+        assert.match(event.revisionId, /^animal-(?:7|11)-rules-1013$/);
+        assert.equal(event.opinionStatus, 'pending');
+        assert.equal(event.revisionAuthor.status, 'pending');
+      }
       for (const source of event.sources) {
-        assert.match(source.url, /^(https:\/\/github\.com\/PinkYuDeer\/hearthstone-menagerie\/commit\/|\/discussions\?topic=|\/manual\.html|\/assets\/rules-history\/(?:initial-undated|0930)\.pdf#page=\d+$)/);
+        assert.match(source.url, /^(https:\/\/github\.com\/PinkYuDeer\/hearthstone-menagerie\/commit\/|\/discussions\?topic=|\/assets\/rules-history\/(?:initial-undated|0930)\.pdf#page=\d+$)/);
       }
       if (event.date) assert.ok(Number.isFinite(Date.parse(event.date)));
     }
@@ -44,6 +60,21 @@ test('both supplied PDFs cover exactly their documented animals and preserve ear
     assert.equal(archive.date, archive.pdfArchive === 'initial' ? '2026-09-27' : '2026-09-30', 'archive dates follow the user-confirmed handbook dates');
     const path = archive.sources[0].url.split('#')[0];
     assert.equal(file(path.slice(1)).startsWith('%PDF-'), true);
+  }
+});
+
+test('handbook and first-week revisions retain the confirmed author and complete BattleTags', () => {
+  for (const [id, record] of Object.entries(records)) {
+    for (const event of record.history) {
+      if (event.pdfArchive || event.version === '1007') {
+        assert.equal(event.revisionAuthor.name, '念你一代宗师#51999', `${id}: ${event.revisionId}`);
+        assert.equal(event.revisionAuthor.status, 'confirmed');
+      }
+      for (const name of [event.revisionAuthor?.name, ...(event.revisionAuthor?.names || [])]) {
+        if (name?.includes('PinkYuDeer')) assert.equal(name, 'PinkYuDeer#5929', `${id}: ${event.revisionId}`);
+      }
+      if (event.pdfArchive === 'initial') assert.equal(event.version, '0927');
+    }
   }
 });
 
@@ -135,12 +166,13 @@ test('reapplying credits preserves animal history and newer authors without dupl
   assert.match(readFileSync(new URL('../../tools/rules/import-pdf-history.mjs', import.meta.url), 'utf8'), /applyConfirmedAnimalCredits\(records\)/);
 });
 
-test('both catalog pages load provenance before rendering and expose confirmation tables', () => {
+test('catalog and detail pages keep animal links without retired confirmation tables', () => {
   for (const page of ['index.html', 'manual.html']) {
     const html = file(page);
     assert.ok(html.indexOf('js/animal-history.js') < html.indexOf('js/app.js'));
-    assert.match(html, /href="\/animal\.html\?pending=1"/);
+    assert.doesNotMatch(html, /pending=1|animal-history-pending|待确认表/);
   }
+  assert.doesNotMatch(file('animal.html'), /pending=1|animal-history-pending|待确认资料/);
   assert.match(file('js/scene.js'), /detail\.href = `\/animal\.html\?id=\$\{role\.id\}`/);
-  assert.match(file('js/app.js'), /role-credits/);
+  assert.match(file('js/animal-card-front.js'), /role-credits/);
 });

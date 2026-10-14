@@ -1,0 +1,22 @@
+D 13:00:00.0000000 GameState.DebugPrintPower() - CREATE_GAME
+D 13:00:00.0000001 GameState.DebugPrintPower() -     GameEntity EntityID=1
+D 13:00:00.0000002 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]
+D 13:00:00.0000003 GameState.DebugPrintPower() -         tag=HERO_ENTITY value=4
+D 13:00:00.0000004 GameState.DebugPrintPower() -         tag=NEXT_OPPONENT_PLAYER_ID value=2
+D 13:00:00.0000005 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=2 GameAccountId=[hi=1 lo=2]
+D 13:00:00.0000006 GameState.DebugPrintPower() -         tag=HERO_ENTITY value=5
+D 13:00:00.0000010 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=4 CardID=TB_BaconShop_HERO_01
+D 13:00:00.0000011 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO
+D 13:00:00.0000012 GameState.DebugPrintPower() -     tag=CONTROLLER value=1
+D 13:00:00.0000013 GameState.DebugPrintPower() -     tag=HEALTH value=40
+D 13:00:00.0000020 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=5 CardID=TB_BaconShop_HERO_02
+D 13:00:00.0000021 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO
+D 13:00:00.0000022 GameState.DebugPrintPower() -     tag=CONTROLLER value=2
+D 13:00:00.0000023 GameState.DebugPrintPower() -     tag=HEALTH value=40
+D 13:00:01.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=1
+D 13:00:01.0000001 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=Player id=2 zone=PLAY zonePos=0 cardId= player=1] tag=2022 value=1
+D 13:00:02.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=2
+D 13:00:02.0000001 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=Player id=2 zone=PLAY zonePos=0 cardId= player=1] tag=2022 value=0
+D 13:00:02.0000002 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=Player id=2 zone=PLAY zonePos=0 cardId= player=1] tag=3533 value=1
+D 13:00:02.0000003 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=Player id=2 zone=PLAY zonePos=0 cardId= player=1] tag=3533 value=0
+D 13:00:03.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=3

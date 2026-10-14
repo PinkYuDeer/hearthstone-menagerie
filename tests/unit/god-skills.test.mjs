@@ -148,9 +148,9 @@ test('God鹦鹉可复制共生者自己的技能，次数与原动物独立', ()
   approve(room, godRequest(room, { mode: 'copy', targetId: 'p4' }));
   const use = approve(room, godRequest(room, { mode: 'use', targetId: 'p3' }));
   assert.equal(use.payload.copiedRoleId, 19);
-  assert.equal(scores(room).get('p4').skillScore, 1.5);
+  assert.equal(scores(room).get('p4').skillScore, 1);
   assert.equal(scores(room).get('p2').skillScore, -1);
-  assert.equal(scores(room).get('p3').skillScore, -0.5);
+  assert.equal(scores(room).get('p3').skillScore, 0);
 });
 
 test('共生身份保护与跨局上帝目标限制不会被换共生者绕过', () => {

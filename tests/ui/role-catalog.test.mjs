@@ -10,11 +10,17 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('26 animal IDs have attributed photographs; God remains separate', () => {
-  assert.equal(roles.length, 26);
-  const expected = [26, 21, 22, 23, 24, 25, 5, 8, 9, 10, 13, 15, 16, 1, 2, 3, 4, 6, 7, 11, 12, 14, 17, 18, 19, 20];
+test('28 animal IDs have attributed photographs; God remains separate', () => {
+  assert.equal(roles.length, 28);
+  const expected = [26, 27, 28, 25, 24, 3, 14, 19, 16, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 17, 18, 20, 21, 22, 23];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 26 }, (_, index) => index + 1));
+  assert.equal(window.ZOO_VERSION, '1013');
+  assert.deepEqual(Array.from(roles.filter(role => role.status), role => role.id), [26, 27, 28, 25, 24, 3, 14, 19, 16]);
+  assert.ok(roles.filter(role => role.status).every(role => ['1011', '1012', '1013'].includes(role.changedVersion)));
+  const ordinaryIds = Array.from(roles.filter(role => !role.status), role => role.id);
+  assert.deepEqual(ordinaryIds, [...ordinaryIds].sort((a, b) => a - b));
+  assert.equal(roles.find(role => role.id === 26).effect, '跟你们爆了！');
+  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 28 }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
   for (const role of roles) {
     const photo = photos.find(item => item.id === role.id);
@@ -43,6 +49,18 @@ test('26 animal IDs have attributed photographs; God remains separate', () => {
   assert.equal(flamingo.author, 'Photograph by Chris Down');
   assert.equal(flamingo.license, 'CC BY 4.0');
   assert.match(flamingo.source, /File:Greater_flamingo,_Camargue\.jpg$/);
+  const pufferfish = photos.find(photo => photo.id === 26);
+  assert.equal(pufferfish.author, 'Brocken Inaglory');
+  assert.equal(pufferfish.license, 'CC BY-SA 3.0');
+  assert.match(pufferfish.source, /File:Pufferfish\.jpg$/);
+  const dog = photos.find(photo => photo.id === 27);
+  assert.equal(dog.author, 'Owlf');
+  assert.equal(dog.license, 'CC BY-SA 4.0');
+  assert.match(dog.source, /File:Dog_portrait\.jpg$/);
+  const koi = photos.find(photo => photo.id === 28);
+  assert.equal(koi.author, 'Jose Lopez');
+  assert.equal(koi.license, 'Pexels License');
+  assert.match(koi.source, /pexels\.com\/photo\/koi-fish-in-pond-19833845\/$/);
 });
 
 test('every animal appears once under its activation time; skunk and hedgehog use their new stages', () => {
@@ -57,13 +75,35 @@ test('every animal appears once under its activation time; skunk and hedgehog us
   assert.equal(roles.find(role => role.id === 21).skill, '反甲');
   assert.equal(roles.find(role => role.id === 21).when, '进入对局自动生效');
   assert.equal(roles.find(role => role.id === 21).when, '进入对局自动生效');
-  assert.equal(roles.find(role => role.id === 21).status, '新角色');
+  assert.equal(roles.find(role => role.id === 21).status, '');
   for (const id of [22, 23]) {
     assert.equal(roles.find(role => role.id === id).when, '赛前申报');
-    assert.equal(roles.find(role => role.id === id).status, '新角色');
+    assert.equal(roles.find(role => role.id === id).status, '');
   }
   assert.equal(roles.find(role => role.id === 24).when, '进入对局自动生效');
   assert.equal(roles.find(role => role.id === 24).status, '新角色');
+});
+
+test('interaction references use the named animal and its current skill in plain text', () => {
+  const catalog = [...roles, window.ZOO_GOD];
+  const byName = new Map(catalog.map(role => [role.name, role]));
+  const references = new RegExp([...byName.keys()].sort((a, b) => b.length - a.length).join('|'), 'gu');
+  let count = 0;
+  for (const role of catalog) {
+    for (const detail of role.interactions) {
+      assert.doesNotMatch(detail, /<\/?[a-z][^>]*>|\*\*|\]\(/i, 'database text contains no presentation markup');
+      for (const match of detail.matchAll(references)) {
+        const other = byName.get(match[0]);
+        if (other.id === role.id) continue;
+        assert.ok(detail.slice(match.index).startsWith(`${other.name}「${other.skill}」`), `${role.name}: ${detail}`);
+        count++;
+      }
+    }
+  }
+  assert.ok(count > 100, 'all current animals and the god catalog expose explicit cross-animal references');
+  const bear = roles.find(role => role.id === 11);
+  assert.match(bear.interactions[0], /河豚「毒液飞溅」.*免疫爆炸并幸存.*多名幸存者.*继续比赛.*后续实际名次/);
+  assert.match(bear.interactions[0], /不直接列为第 1 名/);
 });
 
 test('rooster five virtues describe champion, armor, bravery, living beneficiaries, and rank penalties precisely', () => {
@@ -101,18 +141,18 @@ test('new bird rules state the declaration, combat boundaries, and score-only re
   for (const role of [peacock, owl]) {
     assert.match(role.note, /赛前声明提交后自动确认/);
     assert.match(role.note, /局中登记.*裁判核对/);
-    assert.match(role.interactions.join(' '), /首局上帝借用仅第 9 回合起/);
+    assert.match(role.interactions.join(' '), /首局上帝「共生」借用.+仅第 9 回合起/);
     assert.match(role.interactions.join(' '), /技能分独立处理.*免疫.*玄甲.*反弹/);
   }
   assert.deepEqual(Array.from(window.ZOO_TRIBES), ['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立']);
 });
 
-test('skunk descriptions keep the shared reversal core while moving animal cases to the reference table', () => {
+test('skunk descriptions keep the shared reversal core and direct animal cases to their encyclopedia entries', () => {
   const skunk = roles.find(role => role.id === 12);
   assert.match(skunk.rules, /可选择自己/);
   assert.match(skunk.rules, /反转后积分变化的一半/);
   assert.match(skunk.rules, /正分就加分.*负分就扣分/);
-  assert.match(skunk.interactions.join(' '), /各动物具体反转效果以.*逐动物规则表/);
+  assert.match(skunk.interactions.join(' '), /每种动物的具体反转方式.*图鉴中的交互说明/);
   assert.match(skunk.note, /给自己时无额外积分/);
   assert.doesNotMatch(skunk.rules + skunk.note, /狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层/);
   assert.doesNotMatch(skunk.brief + skunk.rules + skunk.note, /每条有效积分反转[^；。]*固定[^；。]*0\.5/);
@@ -123,8 +163,8 @@ test('homepage and manual agree on first-round random draw and subsequent 8, 7, 
   for (const filename of ['index.html', 'manual.html']) {
     const html = readFileSync(new URL(filename, dist), 'utf8');
     assert.match(html, new RegExp(`${roles.length} 位动物角色`));
-    assert.match(html, /二十五种可能/);
-    assert.match(html, /1012 更新版/);
+    assert.match(html, /二十八种可能/);
+    assert.match(html, /v26\.10\.13 更新版/);
     assert.match(html, /data-reflection-animal="24".*雄鸡/);
     assert.match(html, /首局不禁用，随机揭晓/);
     assert.match(html, /第 8、7、6 名依次选禁/);

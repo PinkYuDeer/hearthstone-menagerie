@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Zoo.Collector.Core/CardDefinitionCatalog.cs" Link="CardDefinitionCatalog.cs" />
+    <EmbeddedResource Include="../../src/Zoo.Collector.Core/Data/CardDefinitions.zhCN.json" LogicalName="Zoo.Collector.Core.CardDefinitions.zhCN.json" />
+  </ItemGroup>
+</Project>

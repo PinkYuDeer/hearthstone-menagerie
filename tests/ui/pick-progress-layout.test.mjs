@@ -82,7 +82,7 @@ function layout(phase,count=8){
     godPanelMarkup:()=>'<section>GOD</section>',refereeSeatsMarkup:()=>'<section>REFEREES</section>',historyMarkup:()=>'<section>HISTORY</section>',
     ownershipRecoveryMarkup:()=>'',collaborationAlertMarkup:()=>'',roomHeaderMarkup:()=>'',leaderboardMarkup:()=>'',
     demoClient:{active:false},demoRenderer:null,demoToolbarMarkup:()=>'',identityNeedsBattleTag:()=>false,
-    restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},
+    restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},syncPufferfishOrder(){},
   });
   runInContext(render,createContext(f.scope));f.scope.renderContents();return app.innerHTML;
 }

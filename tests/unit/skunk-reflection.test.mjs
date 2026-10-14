@@ -197,30 +197,114 @@ test('reflection-derived rewards never reflect again on the reflector', () => {
 });
 
 test('placement-based skill differences reverse without changing their initial placement inputs', () => {
-  for (const roleId of [3, 4, 19]) {
+  for (const roleId of [3, 4]) {
     const state = room({ p1: roleId, p2: 12 });
     const reflection = declare(state, 'p2', { targetId: 'p1' });
     declare(state, 'p1', { targetId: 'p8' });
     const score = byPlayer(state);
-    const expected = roleId === 19 ? 4 : 8;
+    const expected = 8;
     assert.equal(score.p1.baseScore, 9);
     assert.equal(score.p1.skillScore, expected);
     assert.equal(rewards(state, reflection)[0].delta, expected / 2);
     assert.equal(score.p8.baseScore, 1);
     if (roleId === 3) assert.equal(score.p8.skillScore, 8);
-    if (roleId === 19) assert.equal(score.p8.skillScore, 4);
   }
 });
 
-test('duck averaging and the doomed-pair achievement are separate reversible score entries', () => {
+test('duck averages last without reflection while the doomed-pair bonus reflects before the average', () => {
   const state = room({ p7: 19, p2: 12 });
   const reflection = declare(state, 'p2', { targetId: 'p7' });
   declare(state, 'p7', { targetId: 'p8' });
   const score = byPlayer(state);
   assert.equal(score.p7.baseScore, 2);
-  assert.deepEqual(score.p7.trace.map(entry => entry.delta), [0.5, -1]);
-  assert.deepEqual(rewards(state, reflection).map(entry => entry.delta), [0.25, -0.5]);
-  assert.equal(score.p8.finalScore, 2.5);
+  assert.deepEqual(score.p7.trace.map(entry => entry.delta), [-1, 0.5]);
+  assert.deepEqual(rewards(state, reflection).map(entry => entry.delta), [-0.5, -0.25]);
+  assert.equal(score.p7.finalScore, 1.5);
+  assert.equal(score.p8.finalScore, 1.5, 'average uses the already reflected doomed-pair bonus');
+});
+
+test('duck binds a skunk reward recipient and shares the completed reflection reward without creating more rewards', () => {
+  const state = room({ p1: 19, p2: 12, p4: 6 });
+  const reflection = declare(state, 'p2', { targetId: 'p3' });
+  declare(state, 'p1', { targetId: 'p2' });
+  declare(state, 'p4', { targetId: 'p3' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const score = byPlayer(state);
+    assert.equal(score.p3.finalScore, 7, 'theft deduction reflects into a bonus before duck scoring');
+    assert.deepEqual(rewards(state, reflection).map(entry => entry.delta), [0.5]);
+    assert.equal(score.p1.finalScore, 8.25);
+    assert.equal(score.p2.finalScore, 8.25, '(duck’s 9 + skunk’s 7 + completed reflection reward 0.5) / 2');
+    assert.ok(calcSettlement(state).trace.filter(entry => entry.roleId === 19).every(entry => !entry.reflected));
+    state.current.skills.reverse();
+  }
+});
+
+test('reflection covering both duck partners shares opposite halves without reversing the final average', () => {
+  const state = room({ p1: 19, p2: 12, p3: 7, p5: 6 });
+  const native = declare(state, 'p2', { targetId: 'p1' });
+  const copied = copiedReflection(state, 'p3', 'p2', 'p4');
+  const duck = declare(state, 'p1', { targetId: 'p4' });
+  declare(state, 'p5', { targetId: 'p4' });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const score = byPlayer(state);
+    assert.equal(score.p1.finalScore, 7.5);
+    assert.equal(score.p4.finalScore, 7.5, '(9 + 5 + reflected theft 1) / 2');
+    assert.deepEqual(rewards(state, native).map(entry => entry.delta), [0.75]);
+    assert.deepEqual(rewards(state, copied).map(entry => entry.delta), [0.5, -0.75]);
+    const averages = calcSettlement(state).trace.filter(entry => entry.requestId === duck.id);
+    assert.deepEqual(averages.map(entry => entry.delta), [-1.5, 1.5]);
+    assert.ok(averages.every(entry => !entry.reflected));
+    assert.deepEqual(calcSettlement(state).trace.filter(entry => entry.finalAveragingReward).map(entry => entry.delta), [0.75, -0.75]);
+    state.current.skills.reverse();
+  }
+});
+
+test('a duck partner earns its skunk share after averaging without feeding that share back into the average', () => {
+  const state = room({ p1: 19, p2: 12 });
+  const reflection = declare(state, 'p2', { targetId: 'p1' });
+  declare(state, 'p1', { targetId: 'p2' });
+  const score = byPlayer(state);
+  assert.equal(score.p1.finalScore, 8);
+  assert.equal(score.p2.finalScore, 8.5);
+  assert.deepEqual(rewards(state, reflection).map(entry => entry.delta), [0.5]);
+  assert.equal(score.p2.trace.filter(entry => entry.roleId === 19).length, 1);
+});
+
+test('self reflection earns no share of the final duck averaging change', () => {
+  const state = room({ p1: 19, p2: 12 });
+  const reflection = declare(state, 'p2', { targetId: 'p2' });
+  declare(state, 'p1', { targetId: 'p2' });
+  assert.equal(byPlayer(state).p1.finalScore, 8);
+  assert.equal(byPlayer(state).p2.finalScore, 8);
+  assert.deepEqual(rewards(state, reflection), []);
+});
+
+for (const protection of [5, 11]) test(`late duck averaging retains role ${protection} score protection`, () => {
+  const state = room({ p1: 19, p4: 1 });
+  declare(state, 'p1', { targetId: 'p4' });
+  state.current.picks.p4 = protection;
+  if (protection === 5) state.current.skills.push({ id: 'passive-turtle', playerId: 'p4', roleId: 5, kind: 'use', payload: {}, status: 'approved', automatic: true });
+  else declare(state, 'p4');
+  const score = byPlayer(state);
+  assert.equal(score.p1.finalScore, 7);
+  assert.equal(score.p4.finalScore, protection === 5 ? 6 : 5);
+  const averaging = score.p4.trace.find(entry => entry.roleId === 19);
+  assert.equal(averaging.attemptedDelta, 2);
+  assert.equal(averaging.delta, protection === 5 ? 1 : 0);
+});
+
+test('late duck averaging cannot deduct from a turtle partner', () => {
+  const state = room({ p7: 19, p1: 1 });
+  declare(state, 'p7', { targetId: 'p1' });
+  state.current.picks.p1 = 5;
+  state.current.skills.push({ id: 'passive-turtle', playerId: 'p1', roleId: 5, kind: 'use', payload: {}, status: 'approved', automatic: true });
+  const score = byPlayer(state);
+  assert.equal(score.p7.finalScore, 5.5);
+  assert.equal(score.p1.finalScore, 9);
+  const averaging = score.p1.trace.find(entry => entry.roleId === 19);
+  assert.equal(averaging.attemptedDelta, -3.5);
+  assert.equal(averaging.delta, 0);
+  assert.equal(averaging.turtleAdjusted, true);
 });
 
 test('poison, panda and hedgehog use their real directed score entries for reflection', () => {

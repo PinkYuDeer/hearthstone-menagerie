@@ -23,6 +23,7 @@ function fixture({ search = '', response = async () => ({ ok: true, json: async 
     addEventListener(name, handler, options) { listeners.set(name, { handler, options }); },
   };
   const window = { ZOO_ROLES: [{ id: 3, name: '鼠鼠' }], ZOO_ANIMAL_HISTORY: { 3: { optimizer: { status: 'confirmed', name: '甲#1234、乙#5678', names: ['甲#1234', '乙#5678'] } } } };
+  runInNewContext(readFileSync(new URL('../../dist/js/rules-version-label.js', import.meta.url), 'utf8'), { window });
   runInNewContext(source, { document, window, location: { pathname: '/animal.html', search }, URLSearchParams, AbortController,
     crypto: { randomUUID: () => `request-${++nextId}` },
     fetch: async (url, options) => { calls.push({ url, options }); return response(calls.length); },
@@ -38,6 +39,14 @@ function fixture({ search = '', response = async () => ({ ok: true, json: async 
   };
 }
 
+function revisionButton(f, person, context) {
+  const html = f.window.ZooAnimalCredits.render(person, 3, 'revision', context);
+  const button = html.match(/<button\b[^>]*>/)[0];
+  const decode = value => value.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[name]);
+  f.button.dataset = Object.fromEntries([...button.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map(([, key, value]) => [key.replace(/-([a-z])/g, (_, char) => char.toUpperCase()), decode(value)]));
+  return html;
+}
+
 test('credits link each person independently and escape all displayed names', () => {
   const f = fixture();
   const html = f.window.ZooAnimalCredits.render({ status: 'confirmed', name: '甲#1234、乙<script>#5678' }, 3, 'optimizer');
@@ -46,6 +55,54 @@ test('credits link each person independently and escape all displayed names', ()
   assert.match(html, /乙&lt;script&gt;#5678/);
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /对细节有疑问？点击反馈/);
+});
+
+test('revision feedback carries the displayed author, version and summary with safe HTML escaping', () => {
+  const f = fixture();
+  const context = { revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '调整<script>"事件" & 收益' };
+  const html = revisionButton(f, { status: 'confirmed', name: '修订者<img>#1234' }, context);
+  assert.match(html, /data-credit-feedback="revision"/);
+  assert.match(html, /data-revision-id="animal-3-1013-2"/);
+  assert.match(html, /data-revision-version="1013"/);
+  assert.match(html, /data-revision-summary="调整&lt;script&gt;&quot;事件&quot; &amp; 收益"/);
+  assert.match(html, /data-revision-current-credit="修订者&lt;img&gt;#1234"/);
+  assert.ok(html.includes(`/p/${encodeURIComponent('修订者<img>#1234')}`));
+  f.click();
+  assert.match(f.dialog.innerHTML, /v26\.10\.13/);
+  assert.match(f.dialog.innerHTML, /调整&lt;script&gt;&quot;事件&quot; &amp; 收益/);
+  assert.match(f.dialog.innerHTML, /本次修订作者：修订者&lt;img&gt;#1234/);
+  assert.doesNotMatch(f.dialog.innerHTML, /<script>|<img>/);
+  assert.equal(f.dialog.dataset.revisionId, context.revisionId);
+  assert.equal(f.dialog.dataset.revisionVersion, context.revisionVersion);
+  assert.equal(f.dialog.dataset.revisionSummary, context.revisionSummary);
+  assert.equal(f.calls.length, 0);
+});
+
+test('unknown revision authors remain pending and never inherit the animal creator or final optimizer', () => {
+  const f = fixture();
+  f.window.ZOO_ANIMAL_HISTORY[3].author = { status: 'confirmed', name: '原创作者#7777' };
+  for (const person of [undefined, {}, { status: 'pending', names: [] }]) {
+    const html = revisionButton(f, person, { revisionId: 'animal-3-0930-1', revisionVersion: '0930', revisionSummary: '旧手册中的修订' });
+    assert.match(html, /data-credit="revision">待确认<\/span>/);
+    assert.match(html, /data-credit-feedback="revision"/);
+    assert.doesNotMatch(html, /href="\/p\//);
+    f.click();
+    assert.match(f.dialog.innerHTML, /本次修订作者：待确认/);
+    assert.doesNotMatch(f.dialog.innerHTML, /原创作者#7777|甲#1234|乙#5678/);
+    f.dialog.close();
+  }
+});
+
+test('Git record authors remain plain text without invented player profile links', () => {
+  const f = fixture();
+  const html = revisionButton(f, { status: 'confirmed', name: 'PinkYuDeer', kind: 'record' }, {
+    revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '代码记录',
+  });
+  assert.match(html, /data-credit="revision">PinkYuDeer<\/span>/);
+  assert.doesNotMatch(html, /href="\/p\//);
+  assert.match(html, /data-credit-feedback="revision"/);
+  f.click();
+  assert.match(f.dialog.innerHTML, /本次修订作者：PinkYuDeer/);
 });
 
 test('opening feedback makes no request and captures the click before card navigation', () => {
@@ -84,6 +141,43 @@ test('submission uses account cookies and preserves its UUID on unchanged networ
   assert.equal(first.field, 'optimizer');
 });
 
+test('revision submissions retain context on retries and separate later revisions from ordinary author feedback', async () => {
+  const f = fixture({ response: async count => {
+    if (count === 1) throw new Error('网络断开');
+    return { ok: true, json: async () => ({ feedback: { id: 'revision-report' } }) };
+  } });
+  const context = { revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '修改积分条件' };
+  revisionButton(f, { status: 'confirmed', name: '修订作者#5678' }, context);
+  f.click(); f.textarea.value = '请核实这次修订的作者';
+  await f.submit();
+  await f.submit();
+  const [first, retry] = f.calls.map(call => JSON.parse(call.options.body));
+  assert.deepEqual(first, { requestId: 'request-1', message: '请核实这次修订的作者', field: 'revision', currentCredit: '修订作者#5678', ...context });
+  assert.deepEqual(retry, first);
+  assert.equal(f.calls[0].url, '/api/animals/3/credit-feedback');
+  assert.equal(f.calls[0].options.credentials, 'same-origin');
+
+  f.dialog.close();
+  revisionButton(f, undefined, { ...context, revisionId: 'animal-3-1013-3', revisionSummary: '同版下一次修订' });
+  f.click(); await f.submit();
+  const next = JSON.parse(f.calls[2].options.body);
+  assert.notEqual(next.requestId, first.requestId);
+  assert.equal(next.revisionId, 'animal-3-1013-3');
+  assert.equal(next.revisionSummary, '同版下一次修订');
+  assert.equal(next.currentCredit, '待确认');
+
+  f.dialog.close();
+  f.button.dataset = { animalId: '3', creditFeedback: 'optimizer' };
+  f.click(); await f.submit();
+  const ordinary = JSON.parse(f.calls[3].options.body);
+  assert.equal(ordinary.field, 'optimizer');
+  assert.equal(ordinary.currentCredit, '甲#1234、乙#5678');
+  for (const field of ['revisionId', 'revisionVersion', 'revisionSummary']) {
+    assert.equal(Object.hasOwn(ordinary, field), false);
+    assert.equal(Object.hasOwn(f.dialog.dataset, field), false);
+  }
+});
+
 test('edited retries receive a fresh UUID and server validation is shown as text', async () => {
   const f = fixture({ response: async () => ({ ok: false, json: async () => ({ error: '请先验证账户' }) }) });
   f.click(); f.textarea.value = '第一次'; await f.submit();
@@ -119,6 +213,23 @@ test('closing a pending submit aborts it and its late response cannot replace a 
   assert.doesNotMatch(f.dialog.innerHTML, /已通知管理/);
 });
 
+test('closing pending revision feedback aborts the request without replacing another revision dialog', async () => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const f = fixture({ response: async () => pending });
+  const context = { revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '第一次修订' };
+  revisionButton(f, undefined, context); f.click();
+  f.textarea.value = '核实作者'; const saving = f.submit();
+  f.dialog.close();
+  assert.equal(f.calls[0].options.signal.aborted, true);
+  revisionButton(f, undefined, { ...context, revisionId: 'animal-3-1013-3', revisionSummary: '第二次修订' }); f.click();
+  finish({ ok: true, json: async () => ({ feedback: { id: 'old' } }) });
+  await saving;
+  assert.equal(f.dialog.dataset.revisionId, 'animal-3-1013-3');
+  assert.match(f.dialog.innerHTML, /第二次修订/);
+  assert.doesNotMatch(f.dialog.innerHTML, /第一次修订|已通知管理/);
+});
+
 test('closing a pending private read releases all feedback controls and ignores old errors', async () => {
   let reject;
   const pending = new Promise((resolve, fail) => { reject = fail; });
@@ -145,6 +256,19 @@ test('management notification deep links load private feedback and escape its co
   assert.ok(f.dialog.innerHTML.includes('/p/' + encodeURIComponent('反馈者#1234')));
 });
 
+test('management revision reports display the precise version, summary and submitted author safely', async () => {
+  const f = fixture({ search: '?id=3&feedback=revision-report', response: async () => ({ ok: true, json: async () => ({ feedback: {
+    animalId: 3, field: 'revision', currentCredit: '旧作者<img>', reporterName: '反馈者#1234', createdAt: '2026-10-14T00:00:00Z', message: '核实修订署名',
+    revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '规则<script>修订',
+  } }) }) });
+  await new Promise(setImmediate);
+  assert.match(f.dialog.innerHTML, /鼠鼠 · 本次修订作者/);
+  assert.match(f.dialog.innerHTML, /v26\.10\.13/);
+  assert.match(f.dialog.innerHTML, /规则&lt;script&gt;修订/);
+  assert.match(f.dialog.innerHTML, /提交时署名：旧作者&lt;img&gt;/);
+  assert.doesNotMatch(f.dialog.innerHTML, /<script>|<img>/);
+});
+
 test('unauthorized report reads only show the server error without feedback details', async () => {
   const f = fixture({ search: '?feedback=report-id', response: async () => ({ ok: false, json: async () => ({ error: '仅反馈人或管理可以查看署名反馈' }) }) });
   await new Promise(setImmediate);
@@ -169,6 +293,8 @@ test('card fronts only credit authors and backs credit both roles once with inde
   f.window.ZOO_ANIMAL_HISTORY[3].author = { status: 'confirmed', name: '作者#1234' };
   f.window.ZOO_TIMINGS = [];
   const app = readFileSync(new URL('../../dist/js/app.js', import.meta.url), 'utf8');
+  runInNewContext(readFileSync(new URL('../../dist/js/animal-card-front.js', import.meta.url), 'utf8'), { window: f.window });
+  runInNewContext(readFileSync(new URL('../../dist/js/animal-reference-preview.js', import.meta.url), 'utf8'), { window: f.window, document: f.document });
   runInNewContext(app.slice(0, app.indexOf('const hoverAvailable=')), { window: f.window, document: f.document });
   const [front, back] = grid.innerHTML.split('<div class="platform-back"');
   assert.equal((front.match(/原创作者：/g) || []).length, 1);

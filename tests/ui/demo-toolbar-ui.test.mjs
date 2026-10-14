@@ -83,7 +83,7 @@ test('receipt, elimination, and settlement lessons explain the current operation
   assert.doesNotMatch(receipt, /切换|回到穿山甲/);
   assert.match(describe('playing', { guide: { kind: 'elimination' } }), /角色卡区域.*登记出局/);
   assert.match(describe('settlement', { guide: { kind: 'settlement', step: 'details' } }), /每条技能加减分.*都有记录/);
-  assert.match(describe('settlement', { mode: 'judge', guide: { kind: 'settlement', step: 'adjustment' } }), /-5.*违规一次.*保存/);
+  assert.match(describe('settlement', { mode: 'judge', guide: { kind: 'settlement', step: 'adjustment' } }), /-3.*违规一次.*保存/);
   assert.match(describe('settlement', { mode: 'judge', guide: { kind: 'settlement', step: 'adjustment' } }), /先展开.*裁判修正.*累计修正/);
   assert.match(describe('settlement', { mode: 'judge', guide: { kind: 'settlement', step: 'adjustment-review' } }), /修正已保存.*裁判修正.*总积分榜.*确认结算/);
 });

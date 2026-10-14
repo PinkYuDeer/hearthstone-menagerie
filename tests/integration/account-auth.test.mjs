@@ -86,7 +86,7 @@ async function completeTutorial(h, user, mode, advance) {
         await act({ type: 'choose_god_role', roleId: guide.payload.roleId, revision: room.revision });
       } else if (mode === 'judge' && guide?.kind === 'orientation' && guide.step === 'identities-confirm') await act({ type: 'advance', revision: room.revision });
       else if (guide?.kind === 'settlement' && guide.step === 'adjustment') {
-        await act({ type: 'adjust', playerId: guide.playerId, value: -5, note: '教程裁判修正练习', revision: room.revision });
+        await act({ type: 'adjust', playerId: guide.playerId, value: -3, note: '教程裁判修正练习', revision: room.revision });
       } else if (['guide', 'bot'].includes(operation.kind)) await act({ type: 'demo_next', guideKey: operation.guideKey || operation.key });
       else await act({ ...operation.payload, revision: room.revision });
     }

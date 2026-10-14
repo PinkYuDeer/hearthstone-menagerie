@@ -131,7 +131,7 @@ test('小鹿第8名联动无效后，其他技能与裁判调整仍独立结算'
   assert.equal(result.finalScore, 3);
 });
 
-test('有效联动读取绑定目标的初始名次积分，独立于交换、窃取与裁判调整', () => {
+test('有效联动读取绑定目标初始名次积分，目标吃鸡免疫鼠鼠而窃取与修正独立结算', () => {
   const g = game();
   pregame(g);
   const sourceId = g.ids.find(id => g.room.current.picks[id] === 4);
@@ -148,7 +148,7 @@ test('有效联动读取绑定目标的初始名次积分，独立于交换、�
   g.action(g.judge, 'confirm_settlement');
   const results = g.room.rounds[0].results;
   assert.equal(results.find(item => item.playerId === targetId).baseScore, 9);
-  assert.equal(results.find(item => item.playerId === targetId).finalScore, 7);
+  assert.equal(results.find(item => item.playerId === targetId).finalScore, 10);
   assert.equal(results.find(item => item.playerId === sourceId).finalScore, 9);
 });
 

@@ -113,6 +113,33 @@ test('retries do not duplicate reports or notifications and persist across resta
   assert.equal(h.server.accounts.db.prepare("SELECT COUNT(*) AS count FROM account_notifications WHERE kind = 'animal_credit_feedback'").get().count, 1);
 });
 
+test('revision authorship reports retain revision context, permissions and idempotence across restart', async t => {
+  const h = await fixture(t), reporter = await h.user('修订反馈#1451'), other = await h.user('无关玩家#1452');
+  const body = payload({ field: 'revision', currentCredit: '修订者#1453',
+    revisionId: 'animal-12-1013-adopted-42', revisionVersion: '1013', revisionSummary: '完善反弹积分与场内效果的结算方式' });
+  const result = await h.request(path, { user: reporter, body });
+  assert.equal(result.status, 201);
+  for (const key of ['field', 'currentCredit', 'revisionId', 'revisionVersion', 'revisionSummary']) assert.equal(result.data.feedback[key], body[key]);
+  const readPath = `/api/animal-credit-feedback/${result.data.feedback.id}`;
+  assert.deepEqual((await h.request(readPath, { user: h.dev })).data.feedback, result.data.feedback);
+  assert.equal((await h.request(readPath, { user: other })).status, 403);
+  assert.equal((await h.request(readPath)).status, 401);
+  const notices = (await h.request('/api/account/notifications', { user: h.dev })).data.items.filter(item => item.kind === 'animal_credit_feedback');
+  assert.equal(notices.length, 1);
+  assert.ok(notices[0].body.includes(body.revisionSummary));
+  assert.equal(notices[0].url, `/animal.html?id=12&feedback=${result.data.feedback.id}&revision=${body.revisionId}#animal-credit-feedback`);
+  await h.restart();
+  assert.deepEqual((await h.request(readPath, { user: reporter })).data.feedback, result.data.feedback);
+  assert.equal((await h.request(path, { user: reporter, body })).status, 200);
+  for (const changes of [{ revisionId: 'another-revision' }, { revisionVersion: '1012' }, { revisionSummary: '另一项修订' }]) {
+    const conflict = await h.request(path, { user: reporter, body: { ...body, ...changes } });
+    assert.equal(conflict.status, 409);
+    assert.equal(conflict.data.code, 'ANIMAL_FEEDBACK_REQUEST_CONFLICT');
+  }
+  assert.equal(h.server.accounts.db.prepare('SELECT COUNT(*) AS count FROM animal_credit_feedback').get().count, 1);
+  assert.equal(h.server.accounts.db.prepare("SELECT COUNT(*) AS count FROM account_notifications WHERE kind = 'animal_credit_feedback'").get().count, 1);
+});
+
 test('notification failure rolls back reports and a successful retry remains possible', async t => {
   const h = await fixture(t), reporter = await h.user('反馈回滚#1501'), body = payload();
   const db = h.server.accounts.db;

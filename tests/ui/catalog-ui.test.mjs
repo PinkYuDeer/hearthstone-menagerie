@@ -8,6 +8,8 @@ const client = readFileSync(new URL('js/catalog.js', dist), 'utf8');
 const achievementSource = readFileSync(new URL('js/achievements.js', dist), 'utf8');
 const rendererSource = readFileSync(new URL('js/achievement-renderer.js', dist), 'utf8');
 const animalSource = readFileSync(new URL('js/app.js', dist), 'utf8');
+const animalFrontSource = readFileSync(new URL('js/animal-card-front.js', dist), 'utf8');
+const animalReferenceSource = readFileSync(new URL('js/animal-reference-preview.js', dist), 'utf8');
 const html = readFileSync(new URL('catalog.html', dist), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const animals = [
@@ -126,7 +128,11 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
   if (achievements !== undefined) context.ZOO_ACHIEVEMENTS = achievements;
   runInContext('Math.random = () => 0.5;', context);
   runInContext(rendererSource, context, { filename: 'achievement-renderer.js' });
-  if (renderAnimals) runInContext(animalSource, context, { filename: 'app.js' });
+  if (renderAnimals) {
+    runInContext(animalFrontSource, context, { filename: 'animal-card-front.js' });
+    runInContext(animalReferenceSource, context, { filename: 'animal-reference-preview.js' });
+    runInContext(animalSource, context, { filename: 'app.js' });
+  }
   runInContext(client, context, { filename: 'catalog.js' });
   return {
     get, tabs, filters, document, location, history, pushes, requests,
@@ -157,10 +163,13 @@ function assertSelected(f, name) {
 
 test('catalog loads the shared animal renderer and account navigation before its interactive controller', () => {
   const scripts = [...html.matchAll(/<script src="([^"]+)"[^>]*><\/script>/g)].map(match => match[1]);
-  for (const dependency of ['/js/roles.js', '/js/app.js', '/js/achievements.js', '/js/achievement-renderer.js', '/js/navigation.js']) {
+  for (const dependency of ['/js/roles.js', '/js/animal-card-front.js', '/js/animal-reference-preview.js', '/js/app.js', '/js/achievements.js', '/js/achievement-renderer.js', '/js/navigation.js']) {
     assert.ok(scripts.includes(dependency));
     assert.ok(scripts.indexOf(dependency) < scripts.indexOf('/js/catalog.js'));
   }
+  assert.ok(scripts.indexOf('/js/animal-card-front.js') < scripts.indexOf('/js/app.js'));
+  assert.ok(scripts.indexOf('/js/animal-card-front.js') < scripts.indexOf('/js/animal-reference-preview.js'));
+  assert.ok(scripts.indexOf('/js/animal-reference-preview.js') < scripts.indexOf('/js/app.js'));
   assert.match(html, /id="role-grid" class="role-grid"/);
   assert.doesNotMatch(html, /id="timing-list"/);
   assert.match(html, /role="tablist" aria-label="图鉴分类"/);

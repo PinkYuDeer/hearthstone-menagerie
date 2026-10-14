@@ -113,7 +113,7 @@ function finish(g, stopWhen = room => room.phase === 'finished') {
         : room.demo.mode === 'judge' && room.demo.guide?.kind === 'orientation' && room.demo.guide.step === 'identities-confirm'
         ? g.action({ type: 'advance', revision: room.revision })
         : room.demo.guide?.kind === 'settlement' && room.demo.guide.step === 'adjustment'
-        ? g.action({ type: 'adjust', playerId: room.demo.guide.playerId, value: -5, note: '违规一次', revision: room.revision })
+        ? g.action({ type: 'adjust', playerId: room.demo.guide.playerId, value: -3, note: '违规一次', revision: room.revision })
         : ['guide', 'bot'].includes(operation.kind) ? g.action({ type: 'demo_next', guideKey: operation.guideKey || operation.key })
         : g.action({ ...operation.payload, revision: room.revision });
     } else room = g.action({ type: 'demo_auto', automationKey: operation.key });
@@ -1410,7 +1410,7 @@ test('player tutorials introduce skill progress once and keep later first-round 
   assert.ok(beforeReceipt.every(item => item.viewerPlayerId === fullDeer), 'quiet preparations preserve the opening deer seat');
 });
 
-test('referee settlement practice requires checking details and saving a real -5 correction before confirming the next game', () => {
+test('referee settlement practice requires checking details and saving a real -3 correction before confirming the next game', () => {
   const g = setup('judge');
   let room = finish(g, room => room.phase === 'settlement').room;
   assert.equal(room.demo.guide.kind, 'settlement');
@@ -1423,7 +1423,9 @@ test('referee settlement practice requires checking details and saving a real -5
   room = g.action({ type: 'adjust', playerId, value: 5, note: '违规一次', revision: room.revision });
   assert.equal(room.demo.guide.step, 'adjustment', 'a bonus does not complete penalty practice');
   room = g.action({ type: 'adjust', playerId, value: -5, note: '违规一次', revision: room.revision });
-  assert.equal(room.current.adjustments[playerId], -5);
+  assert.equal(room.demo.guide.step, 'adjustment', 'the old -5 value does not complete the updated practice');
+  room = g.action({ type: 'adjust', playerId, value: -3, note: '违规一次', revision: room.revision });
+  assert.equal(room.current.adjustments[playerId], -3);
   assert.equal(room.demo.guide.step, 'adjustment-review');
   assert.equal(room.demo.guide.playerId, playerId);
   assert.equal(room.demo.guide.waiting, false);
@@ -1449,7 +1451,7 @@ test('referee settlement practice requires checking details and saving a real -5
   assert.equal(room.demo.automation.manual, true);
   room = g.action({ type: 'confirm_settlement', revision: room.revision });
   assert.equal(room.roundNumber, 2);
-  assert.equal(room.rounds[0].results.find(result => result.playerId === playerId).adjustment, -5);
+  assert.equal(room.rounds[0].results.find(result => result.playerId === playerId).adjustment, -3);
   const result = finish(g);
   assert.ok(result.manual.some(item => item.lesson === 'stage:settlement:final'));
 });

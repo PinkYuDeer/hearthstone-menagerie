@@ -1021,7 +1021,7 @@ test('settlement lessons focus score traces, the real adjustment form and the fi
   const correction = guide({ kind: 'settlement', step: 'adjustment', key: 'settlement:adjustment', waiting: true });
   h.instance.sync(viewRoom(correction, 'judge', { kind: 'guide', manual: true }), h.env);
   assert.equal(h.instance.highlight, adjustment);
-  assert.match(h.instance.panel.innerHTML, /-5/);
+  assert.match(h.instance.panel.innerHTML, /-3/);
   assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled, true);
   const stage = guide({ kind: 'stage', actionType: 'confirm_settlement', key: 'settlement:confirm' });
   const finalRoom = viewRoom(stage, 'judge', { kind: 'stage', manual: true });
@@ -1055,8 +1055,8 @@ test('settlement adjustment lessons wait for the referee to reveal the editing c
   assert.equal(adjustment.scrolled, 1, 'opening the local editor scrolls to the selected row despite the unchanged backend key');
   assert.equal(adjustment.scrollOptions.block, 'start', 'the editor stays above the mobile guide panel');
   assert.equal(adjustment.scrollOptions.inline, 'center', 'the editing column is revealed in the horizontal score table');
-  assert.match(h.instance.panel.innerHTML, /在裁判修正中填写 -5/);
-  assert.match(h.instance.panel.innerHTML, /累计修正值.*两次违规填 -10.*重复保存不会再次扣分/);
+  assert.match(h.instance.panel.innerHTML, /在裁判修正中填写 -3/);
+  assert.match(h.instance.panel.innerHTML, /累计修正值.*两次违规填 -6.*重复保存不会再次扣分/);
   assert.doesNotMatch(h.instance.panel.innerHTML, /先点击积分明细右上角/);
   assert.deepEqual(h.requests, []);
 
@@ -1087,7 +1087,7 @@ test('saved correction review highlights the corrected player total and waits be
   h.instance.sync(state, h.env);
   assert.equal(h.instance.highlight, correctedTotal);
   assert.equal(otherTrace.open, false);
-  assert.match(h.instance.panel.innerHTML, /修正已保存.*违规一次.*-5 分.*本局积分.*总积分榜也已同步更新/);
+  assert.match(h.instance.panel.innerHTML, /修正已保存.*违规一次.*-3 分.*本局积分.*总积分榜也已同步更新/);
   await h.advance(10000);
   assert.deepEqual(h.requests, []);
   h.instance.sync(state, h.env);
@@ -1762,7 +1762,7 @@ test('players learn score details without being asked to perform a referee corre
     assert.equal(h.instance.highlight, trace);
     assert.match(h.instance.panel.innerHTML, /每一条都有记录和来源/);
     assert.match(h.instance.panel.innerHTML, /明细已查看，继续/);
-    assert.doesNotMatch(h.instance.panel.innerHTML, /练习修正|违规一次扣 5 分/);
+    assert.doesNotMatch(h.instance.panel.innerHTML, /练习修正|违规一次扣 3 分/);
 
   }
 });
@@ -1776,7 +1776,7 @@ test('second-round player settlement highlights public animal skill records and 
   assert.equal(h.instance.highlight, records);
   assert.equal(records.scrollOptions.block, 'start', 'show the section heading and first animal on mobile');
   assert.match(h.instance.panel.innerHTML, /第二局结算.*本局技能公开记录.*每个动物.*目标.*回合.*裁定.*我已知晓.*第三局/s);
-  assert.doesNotMatch(h.instance.panel.innerHTML, /练习修正|违规一次扣 5 分|明细已核对/);
+  assert.doesNotMatch(h.instance.panel.innerHTML, /练习修正|违规一次扣 3 分|明细已核对/);
   await h.advance(10000);
   assert.deepEqual(h.requests, []);
   assert.deepEqual(h.autoRequests, []);

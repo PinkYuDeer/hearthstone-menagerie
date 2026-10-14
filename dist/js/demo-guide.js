@@ -275,9 +275,9 @@ window.ZooDemoGuide = class ZooDemoGuide {
       copy = guide.step === 'overview' ? '第二局结束，先在上方查看本局积分与累计成绩。点击“前往技能详情”，再到下方的“本局技能公开记录”，逐个查看动物技能的目标、回合与裁定。'
         : guide.step === 'skill-details' ? '下方的“本局技能公开记录”展示每个动物本局的技能发动详情，包括选择的目标、申报回合和裁定结果。可以逐项查看；点击“我已知晓”后，再进入第三局。'
         : guide.step === 'details' ? '首局结束，展开分数详情，查看名次积分、技能加减分与裁判修正。每一条都有记录和来源，本局积分也会计入总积分榜。'
-        : review ? `「${this.escape(this.name(guide.playerId))}」的“违规一次”修正已保存为 -5 分。核对该行更新后的“本局积分”；总积分榜也已同步更新。确认无误后，再前往确认结算，保存本局成绩。`
+        : review ? `「${this.escape(this.name(guide.playerId))}」的“违规一次”修正已保存为 -3 分。核对该行更新后的“本局积分”；总积分榜也已同步更新。确认无误后，再前往确认结算，保存本局成绩。`
         : !adjustmentOpen ? '先点击积分明细右上角高亮的“裁判修正”，展开修正列，再练习登记一次违规。'
-        : `本次练习为「${this.escape(this.name(guide.playerId))}」登记一次违规：在裁判修正中填写 -5，说明填写“违规一次”，再点击该行的“保存”。填写的是累计修正值：两次违规填 -10；重复保存不会再次扣分。`;
+        : `本次练习为「${this.escape(this.name(guide.playerId))}」登记一次违规：在裁判修正中填写 -3，说明填写“违规一次”，再点击该行的“保存”。填写的是累计修正值：两次违规填 -6；重复保存不会再次扣分。`;
       button = guide.step === 'overview' ? '前往技能详情' : guide.step === 'skill-details' ? '我已知晓' : review ? '我已知晓，前往确认结算' : guide.step === 'details' ? ['player', 'auto'].includes(this.room.demo.mode) ? '明细已查看，继续' : '明细已核对，练习修正' : adjustmentOpen ? '请在高亮表单中保存修正' : '请点击高亮的裁判修正';
       waiting = guide.step === 'adjustment';
     } else if (guide.kind === 'god') {
@@ -711,9 +711,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const rows = [];
     const ids = key => {
       const values = key === 'targetIds' ? payload[key] || [] : [payload[key]];
-      values.filter(Boolean).forEach((id, index) => rows.push({ label: ({ targetId: '选择目标', targetIds: `选择目标 ${index + 1}`, winnerId: '预测第一名', lastId: '预测最后一名', opponentId: '这回合的对手', killerId: '击杀者', victimId: '被击杀者' })[key], value: id, options: this.room.players.map(player => ({ value: player.id, label: player.name })) }));
+      values.filter(Boolean).forEach((id, index) => rows.push({ label: ({ targetId: '选择目标', targetIds: `选择目标 ${index + 1}`, opponentId: '这回合的对手', killerId: '击杀者', victimId: '被击杀者' })[key], value: id, options: this.room.players.map(player => ({ value: player.id, label: player.name })) }));
     };
-    ['targetId', 'targetIds', 'winnerId', 'lastId', 'opponentId', 'killerId', 'victimId'].forEach(ids);
+    ['targetId', 'targetIds', 'opponentId', 'killerId', 'victimId'].forEach(ids);
+    (payload.predictions || []).forEach(item => rows.push({label: `${this.name(item.playerId)} · 预测名次`, value: item.rank, options: Array.from({length:8}, (_, i) => ({value:i+1,label:`第 ${i+1} 名`}))}));
     for (const key of ['gameRound', 'effectiveRound', 'targetRank']) if (payload[key] != null) rows.push({ label: ({ gameRound: '申报回合', effectiveRound: '生效回合', targetRank: '指定名次' })[key], value: payload[key] });
     (payload.gameRounds || []).forEach((value, index) => rows.push({ label: `声明回合 ${index + 1}`, value }));
     if (payload.tribes?.length) rows.push({ label: '声明种族', value: payload.tribes.join('、') });

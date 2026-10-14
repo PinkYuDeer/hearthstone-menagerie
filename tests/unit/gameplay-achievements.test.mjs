@@ -235,7 +235,7 @@ test('a player name containing 苦命鸳鸯 cannot turn an averaging trace into 
   for (const result of room.rounds[0].results) result.trace = result.trace.filter(entry => !entry.label.includes('苦命鸳鸯：'));
   room.rounds[0].skillTrace = room.rounds[0].skillTrace.filter(entry => !entry.label.includes('苦命鸳鸯：'));
   for (const result of room.rounds[0].results) for (const entry of result.trace) {
-    entry.label = '鸳鸯·连锁：与 苦命鸳鸯#6100 平均初始名次积分';
+    entry.label = '鸳鸯·连锁：与 苦命鸳鸯#6100 平分最终得分';
   }
   assert.deepEqual(gameplayAchievements(room), []);
 });
@@ -277,12 +277,14 @@ test('God direct or parrot-copy duck 比翼双飞 belongs to both players and th
   }
 });
 
-test('zero-point averaging and reflected points still count as actual 比翼双飞 bindings', () => {
+test('zero-point averaging and averaging under reflection still count as actual 比翼双飞 bindings', () => {
   const zero = flyingFixture(); zero.baseScores = [8, 8, 6, 5, 4, 3, 2, 1]; resettleArchived(zero);
   assert.ok(zero.rounds[0].skillTrace.every(entry => entry.delta === 0));
   assert.deepEqual(gameplayAchievements(zero), flyingAwards());
   const reflected = flyingFixture({ reflected:true });
-  assert.equal(reflected.rounds[0].results.find(result => result.playerId === 'p8').trace.find(entry => entry.roleId === 19).delta, -1);
+  const averaging = reflected.rounds[0].results.find(result => result.playerId === 'p8').trace.find(entry => entry.roleId === 19);
+  assert.equal(averaging.delta, 1);
+  assert.equal(averaging.reflected, undefined, 'the final average is applied after reflection');
   assert.deepEqual(gameplayAchievements(reflected), flyingAwards());
 });
 
@@ -309,7 +311,7 @@ test('unbound, rejected, ineffective and wrong-ranked ducks cannot earn 比翼�
 
 test('比翼双飞 requires both sides of one real averaging request rather than stale labels or mismatched requests', () => {
   for (const modify of [
-    entry => { entry.label = '鸳鸯·连锁：与 比翼双飞#1234 的同一绑定已平均初始名次积分，不重复平均'; },
+    entry => { entry.label = '鸳鸯·连锁：与 比翼双飞#1234 的同一绑定已平分最终得分，不重复平均'; },
     entry => { entry.roleId = 4; },
     entry => { if (entry.playerId === 'p8') entry.requestId = 'other-request'; },
     entry => { if (entry.playerId === 'p8') entry.actorType = 'god'; },

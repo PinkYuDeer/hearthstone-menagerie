@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
 const source=readFileSync(new URL('../../dist/js/app.js',import.meta.url),'utf8');
+const frontSource=readFileSync(new URL('../../dist/js/animal-card-front.js',import.meta.url),'utf8');
+const referenceSource=readFileSync(new URL('../../dist/js/animal-reference-preview.js',import.meta.url),'utf8');
 
 function fixture({hover=true}={}){
   const focused=[],windowListeners=new Map(),documentListeners=new Map();
@@ -63,10 +65,13 @@ function fixture({hover=true}={}){
     getSelection:()=>({isCollapsed:!selectedText,toString:()=>selectedText}),
     addEventListener:(type,handler)=>register(windowListeners,type,handler),
   };
-  runInContext(source,createContext({document,window,matchMedia:query=>({matches:query.includes('hover:')&&hover}),
+  const context=createContext({document,window,matchMedia:query=>({matches:query.includes('hover:')&&hover}),
     addEventListener:window.addEventListener,location:{hash:'',assign:url=>navigation.push(url)},cancelAnimationFrame(){},requestAnimationFrame:()=>1,
-    performance:{now:()=>0},history:{pushState(){}},innerHeight:900,innerWidth:1200,scrollY:0,scrollTo(){},getComputedStyle:()=>({lineHeight:'20px'}),
-  }));
+    performance:{now:()=>0},history:{pushState(){}},innerHeight:900,innerWidth:1200,scrollY:0,scrollTo(){},setTimeout:()=>1,clearTimeout(){},getComputedStyle:()=>({lineHeight:'20px'}),
+  });
+  runInContext(frontSource,context);
+  runInContext(referenceSource,context);
+  runInContext(source,context);
   function fire(type,target=text,extra={}){
     const event={type,target,currentTarget:null,detail:1,button:0,pointerType:'mouse',defaultPrevented:false,
       preventDefault(){this.defaultPrevented=true;},...extra};

@@ -23,7 +23,7 @@ function approve(state, playerId, payload) {
 test('all animals distinguish declaration time from later scoring time', () => {
   const state = room();
   const expected = {
-    pre: [3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25],
+    pre: [3, 4, 5, 7, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27],
     during: [1, 2, 8, 9, 10],
     post: [6],
   };

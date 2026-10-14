@@ -9,6 +9,8 @@ function renderGuide() {
   const elements = new Map(['role-grid', 'timing-list', 'animal-interaction-list'].map(id => [id, { innerHTML: '' }]));
   const scope = { window: {}, document: { getElementById: id => elements.get(id) } };
   runInNewContext(readFileSync(new URL('js/roles.js', dist), 'utf8'), scope);
+  runInNewContext(readFileSync(new URL('js/animal-card-front.js', dist), 'utf8'), scope);
+  runInNewContext(readFileSync(new URL('js/animal-reference-preview.js', dist), 'utf8'), scope);
   runInNewContext(source.slice(0, source.indexOf('const hoverAvailable=')) + '\nwindow.renderInteraction=animalInteractionMarkup;', scope);
   return { ...scope.window, cards: elements.get('role-grid').innerHTML, supplements: elements.get('animal-interaction-list').innerHTML };
 }
@@ -30,7 +32,19 @@ test('both guides keep per-animal supplements in their own section and card back
     assert.match(html, /href="css\/animal-interactions\.css"/);
     assert.ok(html.indexOf('id="animal-interactions"') > html.indexOf('id="supplements"'));
     assert.match(html, /id="animal-interaction-list"/);
+    assert.ok(html.indexOf('js/animal-card-front.js') < html.indexOf('js/animal-reference-preview.js'));
+    assert.ok(html.indexOf('js/animal-reference-preview.js') < html.indexOf('js/app.js'));
+    assert.ok(html.indexOf('css/animal-reference-preview.css') > html.indexOf('css/theme.css'));
   }
+});
+
+test('guide interactions use the same highlighted animal and skill references as detail interactions', () => {
+  const guide = renderGuide();
+  const target = guide.ZOO_ROLES.find(role => role.id === 20), owner = guide.ZOO_ROLES.find(role => role.id === 19);
+  const html = guide.renderInteraction({ ...owner, interactions: [`${target.name}会影响${owner.name}。`] });
+  assert.match(html, /<strong><a class="animal-reference"[^>]*data-animal-preview="20"[^>]*>熊猫「团宠」<\/a><\/strong>/);
+  assert.doesNotMatch(html, /data-animal-preview="11"|data-animal-preview="19"/);
+  assert.match(html, /鸳鸯/);
 });
 
 test('supplement rendering escapes names, skill titles and interaction text', () => {

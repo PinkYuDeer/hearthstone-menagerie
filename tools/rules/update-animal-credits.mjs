@@ -7,6 +7,17 @@ import { runInNewContext } from 'node:vm';
 const confirmedCredits = JSON.parse(readFileSync(new URL('../../docs/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
 export const historyHeader = '// Animal designer credits and rule history backfilled from source PDFs, public discussions, Git and user confirmations.\n// PDF metadata and code timestamps do not establish release dates or original authorship.\n// Explicitly confirmed designer credits are maintained in docs/rules-history/animal-credits-1013.json.\n';
 
+// Reapply the history bundle's own metadata backfill before serializing newly
+// imported events, and retain it for future imports. This keeps one copy of
+// the evidence-to-author mapping and preserves manually confirmed credits.
+export function serializeAnimalHistory(records, previousSource) {
+  const marker = '\n// Revision credits are independent';
+  const offset = previousSource.indexOf(marker);
+  const revisionFooter = offset < 0 ? '' : previousSource.slice(offset);
+  if (revisionFooter) runInNewContext(revisionFooter, { window: { ZOO_ANIMAL_HISTORY: records } });
+  return historyHeader + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n' + revisionFooter;
+}
+
 export function applyConfirmedAnimalCredits(records, credits = confirmedCredits) {
   for (const animal of credits.animals) {
     const record = records[animal.id];
@@ -45,9 +56,11 @@ export function pendingCreditsCsv(records, roles, version) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const window = {};
-  for (const name of ['roles', 'animal-history']) runInNewContext(readFileSync(`dist/js/${name}.js`, 'utf8'), { window });
+  const historySource = readFileSync('dist/js/animal-history.js', 'utf8');
+  runInNewContext(readFileSync('dist/js/roles.js', 'utf8'), { window });
+  runInNewContext(historySource, { window });
   const records = applyConfirmedAnimalCredits(window.ZOO_ANIMAL_HISTORY);
-  writeFileSync('dist/js/animal-history.js', historyHeader + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n');
+  writeFileSync('dist/js/animal-history.js', serializeAnimalHistory(records, historySource));
   const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
   for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
   console.log(`Updated ${confirmedCredits.animals.length} user-confirmed animal credits for ${confirmedCredits.version}.`);

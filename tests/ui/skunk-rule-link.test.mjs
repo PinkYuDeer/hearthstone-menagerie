@@ -119,7 +119,7 @@ test('non-skunk request summaries retain their active runtime, declared and reje
   assert.equal(f.scope.requestSummary(request),'反弹后的实际执行摘要');
   assert.equal(f.scope.requestSummary({...request,runtimeEffect:{reflectionCount:0,summary:'不应出现'}}),'原始声明');
   assert.equal(f.scope.requestSummary({...request,status:'rejected'}),'原始声明');
-  assert.equal(f.scope.requestSummary({roleId:14,payload:{targetId:'other'}}),'猴子 · 投注 / other');
+  assert.equal(f.scope.requestSummary({roleId:14,payload:{targetId:'other'}}),'火眼金睛：请登记八名选手各自的不重复最终名次。');
 });
 
 test('other animals retain their complete rules and notes in lineups, with the existing dialog note policy',()=>{

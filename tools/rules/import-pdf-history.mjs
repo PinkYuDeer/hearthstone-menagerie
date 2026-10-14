@@ -1,10 +1,12 @@
 // Merge verified early PDF rules into history; never overwrite current gameplay rules.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { applyConfirmedAnimalCredits, historyHeader, pendingCreditsCsv } from './update-animal-credits.mjs';
+import { applyConfirmedAnimalCredits, pendingCreditsCsv, serializeAnimalHistory } from './update-animal-credits.mjs';
 
 const window = {};
-for (const name of ['roles', 'animal-history']) runInNewContext(readFileSync(`dist/js/${name}.js`, 'utf8'), { window });
+const historySource = readFileSync('dist/js/animal-history.js', 'utf8');
+runInNewContext(readFileSync('dist/js/roles.js', 'utf8'), { window });
+runInNewContext(historySource, { window });
 const records = window.ZOO_ANIMAL_HISTORY;
 const { versions } = JSON.parse(readFileSync('docs/rules-history/early-pdf-rules.json', 'utf8'));
 const labels = { skill: '技能名称', tagline: '动物称号', rules: '完整规则', positioning: '手册定位' };
@@ -14,6 +16,9 @@ const summaries = {
   10: '狐狸重做：借势改为魅惑，被魅惑对手最多上场 6 个随从',
 };
 const previous = new Map();
+const archiveCredits = new Map(Object.entries(records).flatMap(([id, record]) => record.history
+  .filter(event => event.pdfArchive)
+  .map(event => [`${id}:${event.pdfArchive}`, { revisionId: event.revisionId, revisionAuthor: event.revisionAuthor }])));
 for (const item of Object.values(records)) item.history = item.history.filter(event => !event.pdfArchive);
 for (const version of versions) {
   for (const animal of version.animals) {
@@ -33,6 +38,7 @@ for (const version of versions) {
     }
     if (version.key === '0930' && animal.id === 12) diffs.push({ field: 'historicalCaveat', label: '原稿用词说明', before: '', after: '正文原文为“让你扣分≥10分”；这里保留原文，不据此推定为单回合10点伤害。' });
     record.history.push({
+      ...archiveCredits.get(`${animal.id}:${version.key}`),
       pdfArchive: version.key,
       version: version.version, date: version.date, dateKind: version.dateKind,
       summary: version.key === 'initial' ? '宗师初版手册' : changed ? `首车畅聊至凌晨三点规则版：${summaries[animal.id]}` : old ? '首车畅聊至凌晨三点规则版' : `首车畅聊至凌晨三点规则版新增${animal.name}：${animal.skill}`,
@@ -74,7 +80,7 @@ for (const item of Object.values(records)) {
   }
 }
 applyConfirmedAnimalCredits(records);
-writeFileSync('dist/js/animal-history.js', historyHeader + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n');
+writeFileSync('dist/js/animal-history.js', serializeAnimalHistory(records, historySource));
 const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
 for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
 console.log(`Imported ${versions.reduce((count, version) => count + version.animals.length, 0)} PDF snapshots across ${previous.size} animals.`);
