@@ -1,5 +1,21 @@
 (() => {
   'use strict';
+  const icons = {
+    catalog: '<path d="M12 5.5v15M3 4.5h4a7 7 0 0 1 5 2 7 7 0 0 1 5-2h4v14h-4a7 7 0 0 0-5 2 7 7 0 0 0-5-2H3z"/>',
+    arena: '<path d="M7 7h10a4 4 0 0 1 4 3.4l1 6a2.5 2.5 0 0 1-4.4 2l-2.1-2.4h-7L6.4 18.4a2.5 2.5 0 0 1-4.4-2l1-6A4 4 0 0 1 7 7Z"/><path d="M7 10v4M5 12h4M16 11h.01M19 13h.01"/>',
+    discussions: '<path d="M21 15a3 3 0 0 1-3 3H7l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z"/><path d="M7 8h10M7 12h7"/>',
+    profile: '<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',
+    history: '<path d="M3 11a9 9 0 1 0 2.6-5.4L3 8M3 3v5h5M12 7v5l3 2"/>',
+    role: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v2"/>',
+    switch: '<path d="M4 7h15l-3-3M20 17H5l3 3M19 7l-3 3M5 17l3-3"/>',
+    logout: '<path d="M10 4H5v16h5M10 12h11M17 8l4 4-4 4"/>',
+  };
+  const icon = name => `<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${icons[name]}</svg>`;
+  document.querySelectorAll?.('[data-nav-icon]').forEach(link => {
+    if (!icons[link.dataset.navIcon] || link.dataset.navIconMounted) return;
+    link.insertAdjacentHTML('afterbegin', icon(link.dataset.navIcon));
+    link.dataset.navIconMounted = 'true';
+  });
   const label = document.getElementById('remembered-identity-label') || document.getElementById('session-identity-label');
   if (!label) return;
   function read(name) {
@@ -34,10 +50,25 @@
     const wrapper = label.closest('.nav-identity');
     if (!wrapper) return account;
     const menu = document.createElement('div');
+    menu.id = 'nav-account-menu';
     menu.className = 'nav-account-menu';
+    menu.setAttribute('role', 'navigation');
     menu.setAttribute('aria-label', '账户菜单');
-    menu.innerHTML = '<a data-account-profile href="/profile">个人主页</a><button type="button" data-account-role>切换身份</button><a data-account-switch>切换账户</a><button type="button" data-account-logout>退出登录</button>';
+    menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="history-link" data-account-history data-hall-view="history" href="/arena?view=history">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
     wrapper.append(menu);
+    label.setAttribute('aria-controls', menu.id);
+    let menuOpen = false;
+    const coarsePointer = globalThis.matchMedia?.('(hover: none), (pointer: coarse)');
+    const compactScreen = globalThis.matchMedia?.('(max-width: 760px)');
+    const touchNavigation = () => !!(coarsePointer?.matches || compactScreen?.matches);
+    const profilePage = () => location.pathname.startsWith('/p/') || ['/profile', '/profile.html'].includes(location.pathname);
+    const menuOnly = () => profilePage() || touchNavigation();
+    function setOpen(open) {
+      menuOpen = open;
+      wrapper.classList.toggle('is-open', open);
+      label.setAttribute('aria-expanded', String(open));
+    }
+    setOpen(false);
     const ownProfileUrl = () => '/p/' + encodeURIComponent((globalThis.ZooAccount?.account || account).name);
     function accountReturnUrl() {
       const activeAccount = globalThis.ZooAccount?.account || account;
@@ -53,16 +84,48 @@
     function refresh() {
       const activeAccount = globalThis.ZooAccount?.account || account;
       label.textContent = activeAccount.name;
-      label.title = '点击进入个人主页，悬浮展开账户菜单';
-      label.setAttribute('aria-label', `${activeAccount.name}，个人主页`);
+      label.title = menuOnly() ? '点击展开账户菜单' : '点击进入个人主页，悬浮展开账户菜单';
+      label.setAttribute('aria-label', `${activeAccount.name}，${menuOnly() ? '账户菜单' : '个人主页'}`);
       if (label.tagName === 'A') label.href = ownProfileUrl();
+      if (label.tagName === 'A') {
+        if (menuOnly()) label.setAttribute('role', 'button');
+        else label.removeAttribute('role');
+      }
       menu.querySelector('[data-account-profile]').href = ownProfileUrl();
       const destination = accountReturnUrl();
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;
     }
     globalThis.ZooAccountNavigation = { refresh };
     refresh();
-    label.addEventListener('click', event => { event.preventDefault(); event.stopImmediatePropagation(); location.assign(ownProfileUrl()); }, true);
+    label.addEventListener('click', event => {
+      event.stopImmediatePropagation();
+      if (!menuOnly() && label.tagName === 'A' && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+      event.preventDefault();
+      if (menuOnly()) setOpen(touchNavigation() ? !menuOpen : true);
+      else location.assign(ownProfileUrl());
+    }, true);
+    label.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault(); setOpen(true); menu.querySelector('[data-account-profile]').focus();
+      } else if (event.key === ' ' && label.tagName === 'A' && menuOnly()) {
+        event.preventDefault(); setOpen(!menuOpen);
+      }
+    });
+    wrapper.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch' && !touchNavigation()) setOpen(true); });
+    wrapper.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'touch') return;
+      if (wrapper.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) return;
+      setOpen(false);
+    });
+    wrapper.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) setOpen(true); });
+    wrapper.addEventListener('focusout', event => { if (!wrapper.contains(event.relatedTarget)) setOpen(false); });
+    menu.addEventListener('click', event => { if (event.target.closest('a, button')) setOpen(false); });
+    document.addEventListener('pointerdown', event => { if (!wrapper.contains(event.target)) setOpen(false); });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !menuOpen) return;
+      event.preventDefault(); label.focus({ preventScroll: true }); setOpen(false);
+    });
+    for (const query of [coarsePointer, compactScreen]) query?.addEventListener('change', () => { setOpen(false); refresh(); });
     menu.querySelector('[data-account-role]').addEventListener('click', () => {
       if (typeof globalThis.ZooChooseIdentity === 'function') globalThis.ZooChooseIdentity();
       else location.assign('/arena?identity=choose');
@@ -74,7 +137,7 @@
         if (!response.ok) throw new Error('退出失败，请重试');
         sessionStorage.removeItem('zoo_tab_identity');
         location.assign(`/auth?returnTo=${encodeURIComponent(accountReturnUrl())}`);
-      } catch { button.disabled = false; button.textContent = '退出失败，重试'; }
+      } catch { button.disabled = false; button.querySelector('.nav-menu-label').textContent = '退出失败，重试'; }
     });
     return account;
   }).catch(() => null);

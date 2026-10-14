@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = readFileSync(new URL('../../dist/js/notifications.js', import.meta.url),'utf8');
 const navigation = readFileSync(new URL('../../dist/js/navigation.js', import.meta.url),'utf8');
 class Element {
-  constructor() { this.listeners = new Map(); this.attributes = new Map(); this.dataset = {}; this.hidden = false; this.disabled = false; this.style = {}; this.innerHTML = ''; this.textContent = ''; this.value = ''; this.isConnected = true; this.children = []; this.queries = new Map(); }
+  constructor() { this.listeners = new Map(); this.attributes = new Map(); this.dataset = {}; this.hidden = false; this.disabled = false; this.style = {}; this.innerHTML = ''; this.textContent = ''; this.value = ''; this.isConnected = true; this.children = []; this.queries = new Map(); const classes=new Set();this.classList={contains:name=>classes.has(name),toggle(name,force){if(force ?? !classes.has(name)){classes.add(name);return true;}classes.delete(name);return false;}}; }
   addEventListener(name,callback) { this.listeners.set(name,callback); }
   setAttribute(name,value) { this.attributes.set(name,value); }
   removeAttribute(name) { this.attributes.delete(name); }
@@ -48,7 +48,7 @@ test('notification script and API wait for account authentication and no module 
   for (const account of [null,{name:'已加入#1234'}]) {
     const label = new Element(), wrapper = new Element(), head = new Element(), scripts = [];
     label.id='session-identity-label';label.closest=()=>wrapper;
-    const document={getElementById:id=>id.includes('identity-label') ? label : null,cookie:'',createElement:()=>{const node=new Element();scripts.push(node);return node;},head};
+    const document={getElementById:id=>id.includes('identity-label') ? label : null,cookie:'',createElement:()=>{const node=new Element();scripts.push(node);return node;},head,querySelectorAll:()=>[],addEventListener(){}};
     const context=vm.createContext({document,location:{pathname:'/profile',search:'',hash:''},addEventListener(){},fetch:async()=>({json:async()=>({enabled:true,account})})});
     vm.runInContext(navigation,context);await settle();
     assert.equal(head.children.length,account ? 1 : 0);
