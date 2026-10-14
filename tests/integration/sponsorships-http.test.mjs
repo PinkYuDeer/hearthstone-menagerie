@@ -56,7 +56,10 @@ test('sponsorship endpoints use the account cookie, ignore client identity claim
   const created = await h.request(path, { user: applicant, body: { ...body, accountId: h.dev.id, name: h.dev.name, recipientNames: [other.name], inviteTier: 'sponsor' } });
   assert.equal(created.status, 201);
   assert.equal(created.data.replayed, false);
-  assert.deepEqual(Object.keys(created.data.application).sort(), ['budget', 'createdAt', 'id', 'idea', 'kind']);
+  assert.equal(created.data.application.type, 'sponsorship');
+  assert.equal(created.data.application.isApplicant, true);
+  assert.equal(created.data.application.canReply, false);
+  assert.deepEqual(created.data.application.replies, []);
   assert.equal(created.data.application.idea, body.idea);
   const own = await h.request(path, { user: applicant });
   assert.deepEqual(own.data.application, created.data.application);
@@ -65,7 +68,7 @@ test('sponsorship endpoints use the account cookie, ignore client identity claim
   const notices = (await h.request('/api/account/notifications', { user: h.dev })).data.items.filter(item => item.kind === 'sponsorship');
   assert.equal(notices.length, 1);
   assert.ok(notices[0].body.includes(`申请人战网 ID：${applicant.name}`));
-  assert.equal(notices[0].url, `/p/${encodeURIComponent(applicant.name)}#achievements`);
+  assert.equal(notices[0].url, `/profile?application=${created.data.application.id}&applicationType=sponsorship#achievements`);
   assert.equal((await h.request('/api/auth/me', { user: applicant })).data.account.inviteTier, 'ordinary');
   const readOnly = await h.request(path, { user: applicant, method: 'PATCH', body });
   assert.equal(readOnly.status, 405);
@@ -95,7 +98,7 @@ test('HTTP retries return the saved application without duplicate notifications 
   assert.equal(first.data.application.budget, '');
   const replay = await h.request(path, { user: applicant, body: { ...body, requestId: body.requestId.toUpperCase() } });
   assert.equal(replay.status, 200);
-  assert.deepEqual(replay.data, { ...first.data, replayed: true });
+  assert.deepEqual(replay.data, { ...first.data, replayed: true, created:false });
   assert.equal((await h.request(path, { user: applicant, body: { ...body, idea: '换了想法' } })).status, 409);
   for (const user of [h.dev, manager]) {
     const notices = (await h.request('/api/account/notifications', { user })).data.items.filter(item => item.kind === 'sponsorship');
@@ -107,7 +110,7 @@ test('HTTP retries return the saved application without duplicate notifications 
   assert.deepEqual((await h.request(path, { user: applicant })).data.application, first.data.application);
   const restartedReplay = await h.request(path, { user: applicant, body });
   assert.equal(restartedReplay.status, 200);
-  assert.deepEqual(restartedReplay.data, { ...first.data, replayed: true });
+  assert.deepEqual(restartedReplay.data, { ...first.data, replayed: true, created:false });
   for (const user of [h.dev, manager]) {
     assert.equal((await h.request('/api/account/notifications', { user })).data.items.filter(item => item.kind === 'sponsorship').length, 1);
   }
@@ -122,9 +125,9 @@ test('revoked managers receive no new sponsorship notification and absent recipi
   const db = h.server.accounts.db;
   db.prepare("UPDATE accounts SET invite_tier = 'ordinary' WHERE id = ?").run(h.dev.id);
   db.prepare("DELETE FROM account_achievements WHERE account_id = ? AND tier IN ('developer','management')").run(h.dev.id);
-  const body = payload(), failed = await h.request(path, { user: applicant, body });
+  const body = payload({idea:'没人能处理的新修改'}), failed = await h.request(path, { user: applicant, body });
   assert.equal(failed.status, 503);
-  assert.equal(failed.data.code, 'SPONSORSHIP_NO_MANAGERS');
+  assert.equal(failed.data.code, 'APPLICATION_NO_MANAGERS');
   assert.match(failed.data.error, /可接收申请的管理/);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_sponsorships').get().count, 1);
   const retry = await h.request(path, { user: applicant, body: { ...created.data.application, requestId: db.prepare('SELECT request_id FROM account_sponsorships').get().request_id } });

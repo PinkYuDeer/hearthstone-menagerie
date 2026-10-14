@@ -10,15 +10,20 @@
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/navigation.css">
   <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/achievement-previews.css">
   <link rel="stylesheet" href="/css/sponsorship.css">
+  <link rel="stylesheet" href="/css/application-conversations.css">
   <link rel="stylesheet" href="/css/account-world.css">
   <link rel="stylesheet" href="/css/theme-controls.css">
   <script src="/js/navigation.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
   <script src="/js/achievements.js" defer></script>
   <script src="/js/achievement-renderer.js" defer></script>
+  <script src="/js/achievement-previews.js" defer></script>
   <script src="/js/account.js" defer></script>
   <script src="/js/sponsorship.js" defer></script>
+  <script src="/js/management-application.js" defer></script>
+  <script src="/js/application-review.js" defer></script>
   <script src="/js/account-world.js" defer></script>
 </head>
 <body class="account-body">
@@ -90,13 +95,44 @@
       <p class="account-sponsor-thanks">感谢您愿意点开这里，和我们聊聊您的想法。</p>
       <p class="account-sponsor-message" id="account-sponsor-message" role="status" aria-live="polite" hidden></p>
       <div id="account-sponsor-public" class="account-sponsor-public" hidden><p class="account-muted">您可以在自己的主页填写赞助想法。</p><a class="account-button account-primary" href="/profile#achievements">前往我的主页</a></div>
-      <section class="account-sponsor-receipt" id="account-sponsor-receipt" aria-labelledby="account-sponsor-receipt-title" hidden><h3 id="account-sponsor-receipt-title" tabindex="-1">已收到您的想法</h3><p class="account-muted" id="account-sponsor-submitted-at"></p><dl><div><dt>支持方式</dt><dd id="account-sponsor-receipt-kind"></dd></div><div><dt>您的想法</dt><dd id="account-sponsor-receipt-idea"></dd></div><div><dt>预计预算</dt><dd id="account-sponsor-receipt-budget"></dd></div></dl><p class="account-sponsor-waiting">相关管理已收到通知，等待回复即可。回复会出现在右上角的小铃铛中。</p><button class="account-button account-subtle" id="account-sponsor-new" type="button">再提交一份想法</button></section>
+      <section class="account-sponsor-receipt" id="account-sponsor-receipt" aria-labelledby="account-sponsor-receipt-title" hidden>
+        <h3 id="account-sponsor-receipt-title" tabindex="-1">您的赞助申请</h3><p class="account-muted" id="account-sponsor-submitted-at"></p>
+        <dl><div><dt>支持方式</dt><dd id="account-sponsor-receipt-kind"></dd></div><div><dt>您的想法</dt><dd id="account-sponsor-receipt-idea"></dd></div><div><dt>预计预算</dt><dd id="account-sponsor-receipt-budget"></dd></div></dl>
+        <p class="account-sponsor-waiting" id="account-sponsor-waiting">相关管理已收到通知，等待回复即可。回复会出现在右上角的小铃铛中。</p><button class="account-button account-subtle" id="account-sponsor-edit" type="button">修改申请</button>
+        <section class="application-conversation-section" aria-labelledby="account-sponsor-conversation-title"><h4 id="account-sponsor-conversation-title">与管理沟通</h4><div class="application-conversation" id="account-sponsor-conversation" role="log" aria-live="polite"></div>
+          <form class="application-reply-form" id="account-sponsor-reply-form" hidden><fieldset id="account-sponsor-reply-fields"><label class="account-field"><span>回复管理</span><textarea name="body" rows="3" maxlength="1500" placeholder="继续聊聊您的想法" required></textarea></label><div class="application-reply-actions"><span class="account-muted">回复会通知跟进此事的管理。</span><button class="account-button account-primary" id="account-sponsor-reply-submit" type="submit">发送回复</button></div></fieldset></form>
+        </section>
+      </section>
       <form id="account-sponsor-form" hidden>
         <fieldset id="account-sponsor-fields">
           <label class="account-field"><span>您希望以何种方式支持？</span><select name="kind" required><option value="daily_rewards">日常比赛触发条件发放奖金</option><option value="tournament_rewards">比赛发放奖金</option><option value="other">其他</option></select></label>
           <label class="account-field"><span>详细说说您的想法</span><textarea name="idea" rows="5" maxlength="1500" placeholder="例如：您想支持怎样的比赛，或设置什么有趣的奖金条件？" required></textarea></label>
           <label class="account-field"><span>预计的预算 <small>（沟通调整，不着急）</small></span><input name="budget" type="text" maxlength="100" placeholder="选填，可以先写一个大致范围"></label>
-          <div class="account-sponsor-submit"><p class="account-muted">提交后会通知相关管理，等待回复即可。<br>回复会出现在右上角的小铃铛中。</p><button class="account-button account-primary" id="account-sponsor-submit" type="submit">提交想法</button></div>
+          <div class="account-sponsor-submit"><p class="account-muted">提交后会通知相关管理，等待回复即可。<br>回复会出现在右上角的小铃铛中。</p><div class="application-reply-actions"><button class="account-button account-subtle" id="account-sponsor-cancel-edit" type="button" hidden>取消修改</button><button class="account-button account-primary" id="account-sponsor-submit" type="submit">提交想法</button></div></div>
+        </fieldset>
+      </form>
+    </div>
+  </dialog>
+  <dialog class="account-quota-dialog account-sponsor-dialog" id="account-management-dialog" aria-labelledby="account-management-title" aria-describedby="account-management-intro">
+    <div class="account-quota-dialog-content">
+      <div class="account-section-heading"><div><p class="account-eyebrow">BUILD THE TAVERN</p><h2 id="account-management-title" tabindex="-1">申请小酒馆管理</h2></div><button class="account-quota-help account-quota-close" id="account-management-close" type="button" aria-label="关闭管理申请"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
+      <p class="account-sponsor-intro" id="account-management-intro">一起组织比赛、照顾社区，让萌友小酒馆成为更热闹、更温暖的地方。</p>
+      <p class="account-sponsor-thanks">感谢您愿意参与小酒馆建设，和我们聊聊您的想法。</p>
+      <p class="account-sponsor-message" id="account-management-message" role="status" aria-live="polite" hidden></p>
+      <div id="account-management-public" class="account-sponsor-public" hidden><p class="account-muted">您可以在自己的主页填写管理申请。</p><a class="account-button account-primary" href="/profile#achievements">前往我的主页</a></div>
+      <section class="account-sponsor-receipt" id="account-management-receipt" aria-labelledby="account-management-receipt-title" hidden>
+        <h3 id="account-management-receipt-title" tabindex="-1">您的管理申请</h3><p class="account-muted" id="account-management-submitted-at"></p>
+        <dl><div><dt>您的想法</dt><dd id="account-management-receipt-idea"></dd></div><div><dt>可以投入的时间</dt><dd id="account-management-receipt-availability"></dd></div></dl>
+        <p class="account-sponsor-waiting" id="account-management-waiting">所有管理已收到通知，等待回复即可。回复会出现在右上角的小铃铛中。</p><button class="account-button account-subtle" id="account-management-edit" type="button">修改申请</button>
+        <section class="application-conversation-section" aria-labelledby="account-management-conversation-title"><h4 id="account-management-conversation-title">与管理沟通</h4><div class="application-conversation" id="account-management-conversation" role="log" aria-live="polite"></div>
+          <form class="application-reply-form" id="account-management-reply-form" hidden><fieldset id="account-management-reply-fields"><label class="account-field"><span>回复管理</span><textarea name="body" rows="3" maxlength="1500" placeholder="继续聊聊您的想法" required></textarea></label><div class="application-reply-actions"><span class="account-muted">回复会通知跟进此事的管理。</span><button class="account-button account-primary" id="account-management-reply-submit" type="submit">发送回复</button></div></fieldset></form>
+        </section>
+      </section>
+      <form id="account-management-form" hidden>
+        <fieldset id="account-management-fields">
+          <label class="account-field"><span>您想怎样参与小酒馆建设？</span><textarea name="idea" rows="5" maxlength="1500" placeholder="例如：组织日常比赛、协助社区活动，或您希望参与的其他事务。" required></textarea></label>
+          <label class="account-field"><span>可以投入的时间 <small>（选填，沟通调整即可）</small></span><input name="availability" type="text" maxlength="100" placeholder="例如：周末晚上，可以先写一个大致安排"></label>
+          <div class="account-sponsor-submit"><p class="account-muted">提交后会通知所有管理，等待回复即可。<br>回复会出现在右上角的小铃铛中。</p><div class="application-reply-actions"><button class="account-button account-subtle" id="account-management-cancel-edit" type="button" hidden>取消修改</button><button class="account-button account-primary" id="account-management-submit" type="submit">提交申请</button></div></div>
         </fieldset>
       </form>
     </div>

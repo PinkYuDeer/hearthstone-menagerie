@@ -1,0 +1,20 @@
+.application-conversation{display:grid;gap:12px;margin-top:24px}
+.application-conversation-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-top:24px}
+.application-conversation-heading h3{margin:0;font-size:14px;font-weight:600}
+.application-conversation-heading+.application-conversation{margin-top:14px}
+.application-message{min-width:0;padding:16px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-soft)}
+.application-message.is-own{border-color:color-mix(in srgb,var(--account-gold),transparent 65%)}
+.application-message header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 15px}
+.application-message-author{min-width:0;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.application-message-time{font-size:10px;color:var(--account-muted)}
+.application-message-body{margin:10px 0 0!important;font-size:13px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}
+.application-conversation-empty{font-size:12px;line-height:1.8}
+.application-reply-form{margin-top:22px;padding-top:22px;border-top:1px solid var(--account-line)}
+.application-reply-form textarea{min-height:95px}
+.application-reply-actions,.application-review-claim{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.application-review-dialog .application-reply-actions{justify-content:flex-end}
+.application-review-claim{margin-top:20px}
+.application-review-claim p{margin:0;font-size:12px;line-height:1.8}
+.application-review-claim button{flex:none}
+.application-review-dialog .account-sponsor-receipt h3{overflow-wrap:anywhere}
+@media(max-width:680px){.application-message{padding:14px}.application-review-claim{flex-direction:column;align-items:stretch}.application-review-claim button{text-align:center}.application-reply-actions{gap:10px}.application-reply-actions button{padding:9px 12px}}

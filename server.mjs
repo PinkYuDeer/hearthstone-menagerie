@@ -16,6 +16,7 @@ import { AccountStore } from './lib/accounts.mjs';
 import { readManagementPasswordHash } from './lib/management-login.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { SponsorshipStore, SponsorshipError } from './lib/sponsorships.mjs';
+import { ManagementApplicationStore, ManagementApplicationError } from './lib/management-applications.mjs';
 import { AnimalFeedbackStore, AnimalFeedbackError } from './lib/animal-feedback.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
@@ -355,6 +356,7 @@ export async function createServer(options = {}) {
   });
   const notifications = new NotificationStore(discussionDb);
   const sponsorships = new SponsorshipStore(discussionDb, { notifications });
+  const managementApplications = new ManagementApplicationStore(discussionDb, { notifications });
   const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications });
   const discussionStore = new DiscussionStore(discussionDb, {
     onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
@@ -393,7 +395,7 @@ export async function createServer(options = {}) {
   };
   if (authEnabled) reconcileGameplayAchievements();
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, animalFeedback,
+    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback,
     afterRegistration: account => {
       reconcileGameplayAchievements(account.name);
       discussionStore.reconcileQuotaRewards();
@@ -1329,7 +1331,7 @@ export async function createServer(options = {}) {
       stream.pipe(response);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
-      if (!response.headersSent) json(response, status, { error: status >= 500 && !(error instanceof SponsorshipError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : error.code === 'JUDGE_TUTORIAL_REQUIRED' || error instanceof SponsorshipError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
+      if (!response.headersSent) json(response, status, { error: status >= 500 && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : error.code === 'JUDGE_TUTORIAL_REQUIRED' || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
       else response.end();
       if (status >= 500) console.error(error);
     }
@@ -1339,6 +1341,7 @@ export async function createServer(options = {}) {
   server.accounts = accounts;
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
+  server.managementApplicationStore = managementApplications;
   const discussionExpiryTimer = setInterval(() => {
     if (stopping) return;
     void queueMutation(() => {

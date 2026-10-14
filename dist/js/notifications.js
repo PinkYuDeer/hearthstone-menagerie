@@ -9,6 +9,10 @@
     try { const url = new URL(value, location.origin); return url.origin === location.origin && ['/', '/discussions', '/profile', '/arena', '/manual.html', '/animal.html'].includes(url.pathname) ? url.pathname + url.search + url.hash : null; }
     catch { return null; }
   }
+  function applicationOf(item) {
+    const value = item?.application;
+    return value && ['sponsorship','management'].includes(value.type) && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value.id || '') ? value : null;
+  }
   async function start(account) {
     const identity = document.querySelector('.nav-identity');
     if (!account || !identity || document.getElementById('notification-bell')) return;
@@ -83,8 +87,8 @@
     });
     recipientResults.addEventListener('click',event => { const option = event.target.closest('[data-recipient-select]'); if (option) addRecipient(suggestions[Number(option.dataset.recipientSelect)]); });
     recipientChips.addEventListener('click',event => { const remove = event.target.closest('[data-recipient-remove]'); if (remove) { recipients = recipients.filter(name => name !== remove.dataset.recipientRemove); renderRecipients(); recipientInput.focus(); if (recipientInput.value.trim()) void searchRecipients(); } });
-    async function api(path, body) {
-      const response = await fetch('/api/account/notifications' + path,{credentials:'same-origin',cache:'no-store',...(body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {})});
+    async function api(path, body, base = '/api/account/notifications') {
+      const response = await fetch(base + path,{credentials:'same-origin',cache:'no-store',...(body ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)} : {})});
       const data = await response.json().catch(() => ({}));
       if (response.status === 401) { stopped = true; clearInterval(timer); close(); host.remove(); throw new Error('请重新登录。'); }
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : '通知暂时无法加载，请稍后重试。');
@@ -102,8 +106,10 @@
     function render() {
       const visibleItems = status === 'unread' ? items.filter(item => !item.readAt) : items;
       list.innerHTML = visibleItems.length ? visibleItems.map(item => {
-        const url = safeUrl(item.url), kind = ['system','discussion_adopted','discussion_adoption_withdrawn'].includes(item.kind) ? '系统通知' : item.kind === 'animal_credit_feedback' ? '署名反馈' : item.kind === 'sponsorship' ? '赞助意向' : item.kind === 'moderation' ? '内容处理' : '议事厅';
-        return `<article class="notification-item${item.readAt ? '' : ' is-unread'}" data-notification-id="${Number(item.id)}"><div class="notification-item-content">${url ? `<a class="notification-link" href="${escape(url)}" data-notification-open="${Number(item.id)}">` : '<div class="notification-text">'}<span class="notification-kind">${kind}</span><strong>${escape(item.title)}</strong><p>${escape(item.body)}</p><time datetime="${escape(item.createdAt)}">${escape(date(item.createdAt))}</time>${url ? '</a>' : '</div>'}</div>${!item.readAt ? `<button class="notification-read" type="button" data-notification-read="${Number(item.id)}" title="标为已读" aria-label="将 ${escape(item.title)} 标为已读"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>` : ''}</article>`;
+        const application = applicationOf(item), url = safeUrl(item.url);
+        const kind = application ? application.type === 'sponsorship' ? '赞助意向' : '管理申请' : ['system','discussion_adopted','discussion_adoption_withdrawn'].includes(item.kind) ? '系统通知' : item.kind === 'animal_credit_feedback' ? '署名反馈' : item.kind === 'sponsorship' ? '赞助意向' : item.kind === 'management_application' ? '管理申请' : item.kind === 'moderation' ? '内容处理' : '议事厅';
+        const action = canPublish && application?.canClaim ? `<div class="notification-application-actions"><button class="notification-primary" type="button" data-application-claim="${Number(item.id)}">处理此事</button></div>` : '';
+        return `<article class="notification-item${item.readAt ? '' : ' is-unread'}" data-notification-id="${Number(item.id)}"><div class="notification-item-content">${url ? `<a class="notification-link" href="${escape(url)}" data-notification-open="${Number(item.id)}">` : '<div class="notification-text">'}<span class="notification-kind">${kind}</span><strong>${escape(item.title)}</strong><p>${escape(item.body)}</p><time datetime="${escape(item.createdAt)}">${escape(date(item.createdAt))}</time>${url ? '</a>' : '</div>'}${action}</div>${!item.readAt ? `<button class="notification-read" type="button" data-notification-read="${Number(item.id)}" title="标为已读" aria-label="将 ${escape(item.title)} 标为已读"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></button>` : ''}</article>`;
       }).join('') : `<p class="notification-empty">${status === 'unread' ? '暂无未读通知' : '暂时没有通知'}<br><span>${status === 'unread' ? '可切换到全部通知查看历史消息。' : '议事厅回复与系统消息会出现在这里。'}</span></p>`;
       pagination.hidden = !form.hidden || (!hasMore && page === 0);
       previous.disabled = loading || page === 0; more.disabled = loading || !hasMore;
@@ -144,7 +150,12 @@
       if (summaryLoading || stopped || document.visibilityState === 'hidden') return;
       const generation = readGeneration;
       summaryLoading = true;
-      try { const data = await api('/summary'); if (generation === readGeneration) updateCount(data.unreadCount); canPublish = Boolean(data.canPublish); $('[data-notification-compose]').hidden = !canPublish; if (!canPublish) showComposer(false); }
+      try {
+        const data = await api('/summary'); if (generation === readGeneration) updateCount(data.unreadCount);
+        canPublish = Boolean(data.canPublish); $('[data-notification-compose]').hidden = !canPublish;
+        if (!canPublish) showComposer(false);
+        if (generation === readGeneration && !panel.hidden && form.hidden && !loading) await load(page);
+      }
       catch {} finally { summaryLoading = false; }
     }
     const pendingReads = new Set();
@@ -178,7 +189,22 @@
       showComposer(false); render(); load();
     });
     $('[data-notification-all]').addEventListener('click', async event => { const button = event.currentTarget; button.disabled = true; await markRead([],true); if (!stopped) button.disabled = !unread; });
+    const pendingApplications = new Set();
     list.addEventListener('click', async event => {
+      const claim = event.target.closest('[data-application-claim]');
+      if (claim) {
+        const item = items.find(value => value.id === Number(claim.dataset.applicationClaim)), application = applicationOf(item);
+        if (!canPublish || !application?.canClaim || pendingApplications.has(item.id)) return;
+        pendingApplications.add(item.id); claim.disabled = true; message();
+        try {
+          const data = await api('/claim',{},'/api/account/applications/' + application.type + '/' + application.id);
+          if (data.application?.id !== application.id) throw new Error('未收到处理确认，请重试。');
+          await markRead([item.id]);
+          if (!stopped) { close(); location.assign('/profile?application=' + application.id + '&applicationType=' + application.type + '#achievements'); }
+        } catch (error) { if (!stopped) { await load(page); message(error.message); } }
+        finally { pendingApplications.delete(item.id); if (claim.isConnected) claim.disabled = false; }
+        return;
+      }
       const read = event.target.closest('[data-notification-read]');
       if (read) { read.disabled = true; await markRead([Number(read.dataset.notificationRead)]); if (read.isConnected) read.disabled = false; return; }
       const link = event.target.closest('[data-notification-open]');

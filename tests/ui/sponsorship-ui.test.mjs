@@ -7,7 +7,7 @@ const client = readFileSync(new URL('../../dist/js/sponsorship.js', import.meta.
 const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const response = (data, status = 200) => ({ok:status >= 200 && status < 300,status,json:async () => data});
-const application = (overrides = {}) => ({id:'application-1',kind:'daily_rewards',idea:'达成趣味条件后发放奖金',budget:'100 元左右',createdAt:'2026-10-13T12:00:00.000Z',...overrides});
+const application = (overrides = {}) => ({id:'application-1',type:'sponsorship',kind:'daily_rewards',idea:'达成趣味条件后发放奖金',budget:'100 元左右',createdAt:'2026-10-13T12:00:00.000Z',updatedAt:'2026-10-13T12:00:00.000Z',revision:1,claimedBy:null,canReply:false,replies:[],...overrides});
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return {promise,resolve}; };
 
 class Element {
@@ -33,6 +33,9 @@ function harness({publicProfile = false,search = '',handler,cryptoApi} = {}) {
   form.elements = Object.fromEntries(['kind','idea','budget'].map(name => [name,new Element()]));
   form.elements.kind.value = 'daily_rewards';
   form.reset = () => { form.resets = (form.resets || 0) + 1; form.elements.kind.value = 'daily_rewards'; form.elements.idea.value = ''; form.elements.budget.value = ''; };
+  const replyForm = get('account-sponsor-reply-form');
+  replyForm.elements = {body:new Element()};
+  replyForm.reset = () => { replyForm.resets = (replyForm.resets || 0) + 1; replyForm.elements.body.value = ''; };
   const context = vm.createContext({
     document:{getElementById:get},Intl,Date,
     location:{pathname:'/profile',search,replace:path => redirects.push(path)},
@@ -47,13 +50,15 @@ function harness({publicProfile = false,search = '',handler,cryptoApi} = {}) {
   const entry = {closest:selector => selector === '[data-sponsor-open]' ? entry : null};
   const fire = (id,type,event = {}) => get(id).listeners.get(type)(event);
   return {
-    get,requests,redirects,form,
+    get,requests,redirects,form,replyForm,
     fill(values) { for (const [name,value] of Object.entries(values)) form.elements[name].value = value; },
     async open() { fire('account-identity-achievements','click',{target:entry}); await settle(); },
     async key(key) { const event = {key,target:entry,preventDefault(){this.prevented = true;}}; fire('account-identity-achievements','keydown',event); await settle(); return event; },
     async click(id) { await fire(id,'click',{}); await settle(); },
     startSubmit() { return fire('account-sponsor-form','submit',{preventDefault(){}}); },
     async submit() { await this.startSubmit(); await settle(); },
+    startReply() { return fire('account-sponsor-reply-form','submit',{preventDefault(){}}); },
+    async reply(body) { if (body !== undefined) replyForm.elements.body.value = body; await this.startReply(); await settle(); },
   };
 }
 
@@ -72,7 +77,7 @@ test('sponsorship form explains the support, offers the three methods, optional 
   assert.match(submitArea,/提交后会通知相关管理，等待回复即可/);
 });
 
-test('mouse entry loads only on demand, coalesces pending opens and reuses the loaded result', async () => {
+test('mouse entry loads only on demand, coalesces pending opens and refreshes on reopening', async () => {
   const pending = deferred();
   const h = harness({handler:() => pending.promise});
   assert.equal(h.requests.length,0);
@@ -91,7 +96,7 @@ test('mouse entry loads only on demand, coalesces pending opens and reuses the l
   await h.click('account-sponsor-close');
   assert.equal(h.get('account-sponsor-dialog').open,false);
   await h.open();
-  assert.equal(h.requests.length,1);
+  assert.equal(h.requests.length,2);
 });
 
 test('Enter and Space open the sponsorship dialog accessibly', async () => {
@@ -126,7 +131,7 @@ test('optional empty budget is submitted once while pending, then a receipt repl
   assert.equal(h.get('account-sponsor-receipt-budget').textContent,'待沟通');
   assert.equal(h.get('account-sponsor-receipt-title').focused,true);
   assert.equal(h.get('account-sponsor-fields').disabled,false);
-  assert.equal(h.get('account-sponsor-submit').textContent,'提交想法');
+  assert.equal(h.get('account-sponsor-submit').textContent,'保存修改');
   assert.doesNotMatch(html.slice(html.indexOf('id="account-sponsor-receipt"'),html.indexOf('<form id="account-sponsor-form"')),/已解锁|已获得赞助|成为赞助伙伴成功/);
 });
 
@@ -167,7 +172,7 @@ test('failed submissions keep the draft and retry key; editing the draft obtains
   assert.equal(localHttp.get('account-sponsor-receipt').hidden,false);
 });
 
-test('the latest private receipt renders untrusted text safely and allows another application', async () => {
+test('the private receipt renders untrusted text safely and edits the existing application', async () => {
   const idea = '<img src=x onerror=alert(1)>', budget = '<script>alert(1)</script>';
   const h = harness({handler:() => response({application:application({idea,budget}),otherAccounts:[{idea:'不得展示的他人信息'}]})});
   await h.open();
@@ -178,10 +183,12 @@ test('the latest private receipt renders untrusted text safely and allows anothe
   for (const id of ['account-sponsor-receipt-idea','account-sponsor-receipt-budget']) assert.equal(h.get(id).htmlWrites.length,0);
   assert.doesNotMatch(h.get('account-sponsor-submitted-at').textContent,/Invalid Date/);
   assert.doesNotMatch(h.get('account-sponsor-receipt').textContent,/不得展示/);
-  await h.click('account-sponsor-new');
+  await h.click('account-sponsor-edit');
   assert.equal(h.form.hidden,false);
   assert.equal(h.get('account-sponsor-receipt').hidden,true);
-  assert.equal(h.form.elements.kind.focused,true);
+  assert.equal(h.form.elements.idea.focused,true);
+  assert.equal(h.form.elements.idea.value,idea);
+  assert.equal(h.form.elements.budget.value,budget);
   assert.equal(h.requests.length,1);
 });
 
@@ -192,7 +199,7 @@ test('a public profile reveals neither private application history nor a submit 
   assert.equal(h.form.hidden,true);
   assert.equal(h.get('account-sponsor-receipt').hidden,true);
   h.fill({kind:'other',idea:'不应提交',budget:'100'});
-  await h.submit(); await h.click('account-sponsor-new');
+  await h.submit(); await h.click('account-sponsor-edit');
   assert.equal(h.form.hidden,true);
   assert.equal(h.requests.length,0);
 });

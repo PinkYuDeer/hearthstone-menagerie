@@ -180,16 +180,16 @@
       "title": "小酒馆管理",
       "category": "identity",
       "descriptionLines": [
-        "联系萌友小酒馆管理沟通建设意愿，通过管理身份邀请码注册或兑换后获得。",
+        "填写申请表单或联系管理沟通建设意愿，通过管理身份邀请码注册或兑换后获得。",
         "该身份提供 8 枚普通邀请码分发额度。"
       ],
       "icon": {
         "type": "svg",
         "path": "M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6l-9-4Zm-4 10 3 3 5-6"
       },
-      "actionHref": "/profile#invites",
-      "actionLabel": "兑换身份邀请",
-      "hint": "只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可"
+      "actionHref": "/profile#achievements",
+      "actionLabel": "填写管理申请",
+      "hint": "点击填写表单申请，或直接联系萌友小酒馆管理沟通建设想法。"
     },
     {
       "id": "sponsor",
@@ -206,7 +206,7 @@
       },
       "actionHref": "/profile#achievements",
       "actionLabel": "了解赞助方式",
-      "hint": "点击查看赞助方式，填写想法后由管理与您沟通。"
+      "hint": "点击填写表单告知意愿或直接联系管理沟通具体事项。"
     },
     {
       "id": "co_creator",

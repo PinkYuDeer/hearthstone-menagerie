@@ -249,3 +249,69 @@ test('switching notification filters ignores a delayed response from the previou
   release({data:{items:[entry(8,{title:'迟到未读'})],unreadCount:3,hasMore:true,nextCursor:8}});await settle();
   assert.match(h.find('[data-notification-list]').innerHTML,/全部历史/);assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/迟到未读/);assert.equal(h.find('[data-notification-more]').disabled,true);
 });
+
+const applicationId = 'b7d9bc2f-491c-4abe-b4d8-091b12c765dc';
+const applicationNotice = (extra = {}) => entry(8,{kind:'management_application',title:'新的小酒馆管理申请',
+  url:'/profile?application=' + applicationId + '&applicationType=management#achievements',
+  application:{id:applicationId,type:'management',status:'pending',canClaim:true},...extra});
+
+test('application handling controls require both management permission and a pending valid application',async()=>{
+  for (const [canPublish,application,expected] of [
+    [true,{id:applicationId,type:'management',canClaim:true},true],
+    [false,{id:applicationId,type:'management',canClaim:true},false],
+    [true,{id:applicationId,type:'management',canClaim:false},false],
+    [true,{id:'../account',type:'management',canClaim:true},false],
+    [true,{id:applicationId,type:'anything',canClaim:true},false],
+  ]) {
+    const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:1,canPublish}} : path.includes('?limit=') ? {data:{items:[applicationNotice({application})],unreadCount:1}} : null});
+    await settle();await h.open();
+    assert.equal(h.find('[data-notification-list]').innerHTML.includes('data-application-claim="8"'),expected);
+  }
+});
+
+test('handling an application waits for a successful claim before marking read and opening its private thread',async()=>{
+  let release;
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:1,canPublish:true}} : path.includes('?limit=') ? {data:{items:[applicationNotice()],unreadCount:1}} : path.endsWith('/claim') ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();await h.open();
+  const button=new Element();button.dataset.applicationClaim='8';
+  const event={target:{closest:selector=>selector==='[data-application-claim]' ? button : null}};
+  const pending=h.click('[data-notification-list]',event);await settle();
+  assert.equal(button.disabled,true);assert.equal(h.assigned.length,0);
+  await h.click('[data-notification-list]',event);
+  assert.equal(h.requests.filter(request=>request.path.endsWith('/claim')).length,1);
+  const request=h.requests.at(-1);assert.equal(request.path,'/api/account/applications/management/' + applicationId + '/claim');
+  assert.equal(request.options.credentials,'same-origin');assert.equal(request.options.method,'POST');assert.deepEqual(request.body,{});
+  release({data:{application:{id:applicationId,status:'claimed'}}});await pending;
+  assert.deepEqual(h.assigned,['/profile?application=' + applicationId + '&applicationType=management#achievements']);
+  assert.equal(h.requests.at(-1).path,'/api/account/notifications/read');assert.equal(h.panel.hidden,true);
+});
+
+test('another manager claiming first refreshes the application notice and preserves the conflict explanation',async()=>{
+  let claimed=false;
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:1,canPublish:true}} : path.includes('?limit=') ? {data:{items:claimed ? [] : [applicationNotice()],unreadCount:claimed ? 0 : 1}} : path.endsWith('/claim') ? (claimed=true,{status:409,data:{error:'已由其他管理处理'}}) : null});
+  await settle();await h.open();const button=new Element();button.dataset.applicationClaim='8';
+  await h.click('[data-notification-list]',{target:{closest:selector=>selector==='[data-application-claim]' ? button : null}});
+  assert.equal(h.assigned.length,0);assert.equal(button.disabled,false);
+  assert.equal(h.find('[data-notification-message]').textContent,'已由其他管理处理');
+  assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/data-application-claim/);
+  assert.equal(h.host.querySelector('.notification-badge').hidden,true);
+});
+
+test('open application notifications refresh on a fresh summary so withdrawn peer notices disappear',async()=>{
+  let claimed=false;
+  const h=harness({handler:path=>path.endsWith('/summary') ? {data:{unreadCount:claimed ? 0 : 1,canPublish:true}} : path.includes('?limit=') ? {data:{items:claimed ? [] : [applicationNotice()],unreadCount:claimed ? 0 : 1}} : null});
+  await settle();await h.open();assert.match(h.find('[data-notification-list]').innerHTML,/处理此事/);
+  claimed=true;await h.intervals[0].fn();
+  assert.doesNotMatch(h.find('[data-notification-list]').innerHTML,/处理此事/);
+  assert.equal(h.host.querySelector('.notification-badge').hidden,true);
+});
+
+test('application replies open their thread without claiming on behalf of the applicant',async()=>{
+  const destination='/profile?application=' + applicationId + '&applicationType=sponsorship#achievements';
+  const h=harness({handler:path=>path.includes('?limit=') ? {data:{items:[applicationNotice({kind:'application_reply',url:destination,application:{id:applicationId,type:'sponsorship',canClaim:false}})],unreadCount:1}} : null});
+  await settle();await h.open();const html=h.find('[data-notification-list]').innerHTML;
+  assert.match(html,/>赞助意向<\/span>/);assert.doesNotMatch(html,/data-application-claim/);
+  const link=new Element();link.dataset.notificationOpen='8';
+  await h.click('[data-notification-list]',{preventDefault(){},target:{closest:selector=>selector==='[data-notification-open]' ? link : null}});
+  assert.deepEqual(h.assigned,[destination]);assert.equal(h.requests.some(request=>request.path.endsWith('/claim')),false);
+});

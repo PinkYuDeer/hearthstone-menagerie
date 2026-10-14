@@ -1,0 +1,16 @@
+.account-unlock-preview{width:310px;min-width:0;max-width:calc(100vw - 32px);padding:16px;white-space:normal;text-align:left;transform:translate(var(--achievement-preview-shift,0),4px)}
+.account-identity-achievement>.account-unlock-preview{z-index:8}
+.account-identity-locked.account-achievement-inspect>.account-unlock-preview[data-preview-active]{opacity:1;visibility:visible;transform:translate(var(--achievement-preview-shift,0),0)}
+.account-unlock-preview[data-preview-side="above"]{top:auto;bottom:calc(100% + 10px)}
+.account-unlock-preview-label{display:block;margin-bottom:12px;color:var(--account-muted);font-size:10px;letter-spacing:.1em}
+.account-unlock-preview-visual{display:block}
+.account-unlock-preview .account-unlock-preview-card{min-height:94px;box-sizing:border-box;padding:20px;gap:14px;overflow:visible}
+.account-unlock-preview-card>.account-identity-icon{color:inherit;opacity:1;flex:none}
+.account-unlock-preview-content{position:relative;z-index:1;display:grid;gap:5px}
+.account-unlock-preview-card .account-identity-rarity{color:inherit;font-size:9px;letter-spacing:.14em;opacity:.8}
+.account-unlock-preview-content strong{font-size:15px;font-weight:600;color:inherit}
+.account-unlock-preview-card>.account-prestige-effect{filter:none;opacity:1}
+.account-unlock-preview-hint{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--account-line);color:var(--account-muted);font-size:12px;line-height:1.8}
+.account-identity-locked:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px}
+@media(max-width:680px){.account-achievement-inspect>.account-unlock-preview{right:auto;left:0}}
+@media(prefers-reduced-motion:reduce){.account-unlock-preview{transition:none}}

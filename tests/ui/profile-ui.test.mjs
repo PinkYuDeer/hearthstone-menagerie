@@ -122,6 +122,20 @@ test('legacy own profiles update the visible address without navigating or losin
   }
 });
 
+test('canonicalizing the own profile preserves an application conversation deep link across refreshes', async () => {
+  const query = '?application=bdd4370c-07ba-4685-9f65-113d1ce10ab8&applicationType=management';
+  const destination = '/p/' + encodeURIComponent(account.name) + query + '#achievements';
+  const h = harness({search:query + '&unrelated=discarded',hash:'#achievements',viewerAccount:account});
+  await settle();
+  assert.deepEqual(h.replacements,[destination]);
+  assert.equal(h.location.search,query);
+  const reloaded = harness({pathname:'/p/' + encodeURIComponent(account.name),search:query,hash:'#achievements',viewerAccount:account});
+  await settle();
+  assert.deepEqual(reloaded.replacements,[]);
+  assert.equal(reloaded.location.search,query);
+  assert.deepEqual(reloaded.requests,['/api/account']);
+});
+
 test('canonical profile authentication keeps the target path and requested section', async () => {
   const pathname = '/p/' + encodeURIComponent('同行选手#5678');
   const h = harness({pathname,hash:'#achievements',viewerAccount:account,handler:()=>({ok:false,status:401,json:async()=>({})})});
@@ -413,14 +427,16 @@ test('missing obtainable identities stay locked only in own profiles without gra
       continue;
     }
     assert.equal((detail.match(/account-identity-locked/g) || []).length,3);
-    assert.match(detail,/只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可/);
-    assert.match(detail,/点击查看赞助方式/);
+    assert.match(detail,/点击填写表单申请，或直接联系萌友小酒馆管理沟通建设想法。/);
+    assert.match(detail,/点击填写表单告知意愿或直接联系管理沟通具体事项。/);
+    assert.match(detail,/解锁样式预览/);
     assert.match(detail,/自己的议题被采纳后即可获得/);
     for (const id of ['management','co_creator']) {
-      assert.match(detail,new RegExp(`data-identity="${id}" tabindex="0" aria-describedby="account-unlock-${id}"`));
+      assert.match(detail,new RegExp(`data-identity="${id}" data-achievement-preview tabindex="0" aria-describedby="account-unlock-${id}"`));
       assert.match(detail,new RegExp(`data-identity-icon="${id}"`));
     }
-    assert.match(detail,/data-identity="sponsor" data-sponsor-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-sponsor-dialog"/);
+    assert.match(detail,/data-sponsor-open role="button" aria-haspopup="dialog" aria-controls="account-sponsor-dialog"/);
+    assert.match(detail,/data-management-open role="button" aria-haspopup="dialog" aria-controls="account-management-dialog"/);
     assert.match(detail,/account-prestige-management/); assert.match(detail,/account-gold-sweep/);
     assert.match(detail,/account-prestige-sponsor/); assert.match(detail,/data-material="liquid-gold"/);
     assert.match(detail,/account-prestige-contributor/); assert.match(detail,/account-star-chain/);

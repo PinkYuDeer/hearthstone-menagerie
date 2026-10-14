@@ -57,7 +57,7 @@ test('stores the submitted intention and notifies only currently authorized invi
   const f = fixture(t), body = payload({ idea: '说说你的想法。\n原文保留，不改申请者称呼。' });
   const result = f.store.submit(alice, { ...body, accountId: 'developer', name: '伪造#9999', recipientNames: ['另一个玩家#1002'] });
   assert.equal(result.replayed, false);
-  assert.deepEqual(result.application, {
+  assert.deepEqual(Object.fromEntries(['id','kind','idea','budget','createdAt'].map(key => [key,result.application[key]])), {
     id: result.application.id, kind: body.kind, idea: body.idea, budget: body.budget,
     createdAt: new Date(INITIAL_TIME).toISOString(),
   });
@@ -73,8 +73,8 @@ test('stores the submitted intention and notifies only currently authorized invi
     assert.ok(notice.body.includes(body.idea));
     assert.ok(notice.body.includes(body.budget));
     assert.match(notice.body, /日常比赛触发条件发放奖金/);
-    assert.match(notice.body, /小铃铛的系统通知/);
-    assert.equal(notice.url, `/p/${encodeURIComponent('你的同行#1001')}#achievements`);
+    assert.match(notice.body, /处理此事/);
+    assert.equal(notice.url, `/profile?application=${result.application.id}&applicationType=sponsorship#achievements`);
     assert.ok(!notice.body.includes('伪造#9999'));
   }
   for (const id of ['alice', 'bob', 'legacy']) assert.equal(f.notifications.summary(id).unreadCount, 0);
@@ -121,11 +121,11 @@ test('request IDs are case-normalized and owned by each account, with payload co
   const f = fixture(t), body = payload();
   const created = f.store.submit(alice, body);
   const retry = f.store.submit(alice, { ...body, requestId: body.requestId.toUpperCase(), idea: ` ${body.idea} ` });
-  assert.deepEqual(retry, { ...created, replayed: true });
+  assert.deepEqual(retry, { ...created, replayed: true, created: false });
   assert.equal(count(f, 'account_sponsorships'), 1);
   assert.equal(count(f, 'account_notifications'), 2);
   for (const changed of [{ kind: 'other' }, { idea: '更改想法' }, { budget: '其他预算' }]) {
-    throwsStatus(() => f.store.submit(alice, { ...body, ...changed }), 409, 'SPONSORSHIP_REQUEST_CONFLICT');
+    throwsStatus(() => f.store.submit(alice, { ...body, ...changed }), 409, 'APPLICATION_REQUEST_CONFLICT');
   }
   const other = f.store.submit(bob, body);
   assert.notEqual(other.application.id, created.application.id);
@@ -146,16 +146,16 @@ test('invitation revocation and achievement-granted publishing rights are evalua
   assert.equal(f.notifications.summary('legacy').unreadCount, 0);
   f.db.prepare('UPDATE account_invites SET revoked_at = NULL WHERE id = ?').run('revoked-management');
   f.db.prepare('DELETE FROM account_achievements WHERE account_id = ?').run('bob');
-  f.store.submit(alice, payload());
+  f.store.submit(alice, payload({idea:'新调整的赞助想法'}));
   assert.equal(f.notifications.summary('manager').unreadCount, 1);
-  assert.equal(f.notifications.summary('developer').unreadCount, 2);
+  assert.equal(f.notifications.summary('developer').unreadCount, 1);
   assert.equal(f.notifications.summary('bob').unreadCount, 1);
 });
 
 test('does not claim success or persist an intention if there are no authorized management recipients', t => {
   const f = fixture(t);
   f.db.prepare("UPDATE accounts SET redeemed_invite_id = NULL WHERE id IN ('manager','developer')").run();
-  throwsStatus(() => f.store.submit(alice, payload()), 503, 'SPONSORSHIP_NO_MANAGERS');
+  throwsStatus(() => f.store.submit(alice, payload()), 503, 'APPLICATION_NO_MANAGERS');
   assert.equal(count(f, 'account_sponsorships'), 0);
   assert.equal(count(f, 'account_notifications'), 0);
 });
@@ -171,8 +171,9 @@ test('an insertion failure rolls back the intention and all earlier notification
   assert.equal(f.store.submit(alice, body).replayed, false);
   assert.equal(count(f, 'account_notifications'), 2);
   const create = f.notifications.create.bind(f.notifications);
+  for (const id of ['manager','developer']) f.notifications.markRead(id,{all:true});
   f.notifications.create = () => null;
-  assert.throws(() => f.store.submit(alice, payload()), /not saved/);
+  assert.throws(() => f.store.submit(alice, payload({idea:'发送失败的新赞助想法'})), /not saved/);
   assert.equal(count(f, 'account_sponsorships'), 1);
   f.notifications.create = create;
 });
@@ -180,11 +181,11 @@ test('an insertion failure rolls back the intention and all earlier notification
 test('limits fresh submissions per account over 24 hours while allowing idempotent retries even at the limit', t => {
   const f = fixture(t), first = payload();
   const created = f.store.submit(alice, first);
-  for (let i = 1; i < 5; i++) f.store.submit(alice, payload());
-  throwsStatus(() => f.store.submit(alice, payload()), 429, 'SPONSORSHIP_RATE_LIMIT');
-  assert.deepEqual(f.store.submit(alice, first), { ...created, replayed: true });
-  assert.equal(count(f, 'account_sponsorships'), 5);
-  assert.equal(count(f, 'account_notifications'), 10);
+  for (let i = 1; i < 5; i++) f.store.submit(alice, payload({idea:'调整赞助想法 '+i}));
+  throwsStatus(() => f.store.submit(alice, payload({idea:'第六次修改'})), 429, 'APPLICATION_RATE_LIMIT');
+  assert.equal(f.store.submit(alice, first).replayed, true);
+  assert.equal(count(f, 'account_sponsorships'), 1);
+  assert.equal(count(f, 'account_notifications'), 2);
   assert.equal(f.store.submit(bob, payload()).replayed, false);
   f.advance(DAY);
   assert.equal(f.store.submit(alice, payload()).replayed, false);
@@ -201,9 +202,9 @@ test('intentions and retry ownership survive restarts, and newest submissions ar
     f.db.close();
     const restarted = fixture(null, path);
     assert.deepEqual(restarted.store.latest(alice), { application: latest.application });
-    assert.deepEqual(restarted.store.submit(alice, first), { ...created, replayed: true });
-    assert.equal(count(restarted, 'account_sponsorships'), 2);
-    assert.equal(count(restarted, 'account_notifications'), 4);
+    assert.deepEqual(restarted.store.submit(alice, first), { ...latest, replayed: true, created:false });
+    assert.equal(count(restarted, 'account_sponsorships'), 1);
+    assert.equal(count(restarted, 'account_notifications'), 2);
     restarted.db.prepare('DELETE FROM accounts WHERE id = ?').run('alice');
     assert.equal(count(restarted, 'account_sponsorships'), 0, 'owned application data is removed with the account');
     restarted.db.close();

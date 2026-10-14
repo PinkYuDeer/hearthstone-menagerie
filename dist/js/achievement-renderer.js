@@ -91,7 +91,12 @@
     prestigeMatrixAnimations.clear();
   }
   function schedulePrestigeMotion() {
-    stopPrestigeMatrixMotion();
+    for (const [stream, animation] of prestigeMatrixAnimations) {
+      if (stream.isConnected && !prestigeMotionPreference?.matches && !document.hidden && !stream.closest('[hidden]')) continue;
+      animation.onfinish = null; animation.cancel();
+      delete stream.dataset.prestigeMotionBound;
+      stream.style.removeProperty('animation'); prestigeMatrixAnimations.delete(stream);
+    }
     globalThis.ZooPrestigeMaterials?.mount(document.querySelectorAll?.('.account-material-canvas') || []);
     if (typeof document?.querySelectorAll !== 'function' || prestigeMotionPreference?.matches || document.hidden) return;
     const bindIteration = (element, animationName, callback) => {
@@ -194,10 +199,16 @@
     return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}" data-achievement-id="${escape(item.id)}"><span class="account-gameplay-icon" aria-hidden="true">${escape(icon)}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${escape(item.title)}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
   }
   const lockmark = '<svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>';
-  function renderIdentity(item, { mode, account }) {
+  function renderIdentity(item, { mode, account, publicProfile }) {
     const itemId = escape(item.id), prefix = mode === 'catalog' ? 'catalog' : 'account';
     if (item.locked) {
       const tooltipId = prefix + '-unlock-' + itemId;
+      if (mode === 'profile') {
+        const application = item.id === 'sponsor' ? 'sponsor' : item.id === 'management' ? 'management' : null;
+        const action = application ? ` data-${application}-open role="button" aria-haspopup="dialog" aria-controls="account-${application}-dialog" aria-label="${escape(achievementTitle(item))}，点击填写申请表单"` : '';
+        const preview = `<span class="account-identity-achievement${achievementStyle(item.id)} account-unlock-preview-card">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><span class="account-unlock-preview-content"><span class="account-identity-rarity">身份成就</span><strong>${escape(achievementTitle(item))}</strong></span></span>`;
+        return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}" data-achievement-preview tabindex="0" aria-describedby="${tooltipId}"${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮预览解锁样式${application ? ' · 点击申请' : ''}</p></div><span class="account-quota-tooltip account-unlock-preview" id="${tooltipId}" role="tooltip" hidden><span class="account-unlock-preview-label">解锁样式预览</span><span class="account-unlock-preview-visual"><template>${preview}</template></span><span class="account-unlock-preview-hint">${escape(item.hint)}</span></span></article>`;
+      }
       if (item.id === 'sponsor') {
         const catalog = mode === 'catalog';
         const action = '点击查看赞助方式 <span aria-hidden="true">↗</span>';
@@ -207,7 +218,9 @@
       return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect" data-achievement-id="${itemId}" data-identity="${itemId}" tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p></div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
     }
     const detail = inspection(item, prefix + '-co-creator-detail-tooltip', account);
-    return `<article class="account-identity-achievement${achievementStyle(item.id)}${detail.attributes ? ' account-achievement-inspect' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}"${detail.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">身份成就</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earned.earnedAt))} 获得</p></div>${detail.tooltip}</article>`;
+    const application = mode === 'profile' && !publicProfile && ['sponsor','management'].includes(item.id) ? item.id : null;
+    const action = application ? ` data-${application}-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-${application}-dialog" title="查看申请与回复"` : '';
+    return `<article class="account-identity-achievement${achievementStyle(item.id)}${detail.attributes ? ' account-achievement-inspect' : ''}${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}"${detail.attributes}${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">身份成就</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earned.earnedAt))} 获得</p></div>${detail.tooltip}</article>`;
   }
   function render(account, options = {}) {
     const context = { mode:'profile', publicProfile:false, ...options, account };

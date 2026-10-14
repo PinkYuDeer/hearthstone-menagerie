@@ -229,7 +229,10 @@
   async function refreshAccount() {
     const data = await api(profileApi()); account = data.account;
     if (!account) throw new Error(publicProfile ? '未找到这位玩家的个人主页。' : '未能读取账户，请重新登录。');
-    const destination = '/p/' + encodeURIComponent(account.name) + location.hash;
+    const applicationQuery = new URLSearchParams();
+    const currentQuery = new URLSearchParams(location.search);
+    for (const key of ['application','applicationType']) if (currentQuery.has(key)) applicationQuery.set(key,currentQuery.get(key));
+    const destination = '/p/' + encodeURIComponent(account.name) + (applicationQuery.size ? '?' + applicationQuery : '') + location.hash;
     if (location.pathname + location.search + location.hash !== destination) globalThis.history?.replaceState(null, '', destination);
     if (publicProfile) { document.title = account.name + ' · 动物园里有什么？'; updateAccount(); return; }
     invites = Array.isArray(data.invites) ? data.invites : [];

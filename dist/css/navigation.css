@@ -123,6 +123,8 @@ html[data-theme="light"] .nav-identity > .nav-account-menu {
 .notification-read { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; margin: 17px 15px 0 -8px; border: 1px solid var(--notification-line); border-radius: 50%; background: transparent; color: var(--notification-muted); }
 .notification-read svg { width: 15px; height: 15px; }
 .notification-read:hover { color: var(--notification-gold); border-color: var(--notification-gold); }
+.notification-application-actions { padding: 0 21px 18px; }
+.notification-application-actions button { padding: 6px 14px; border: 1px solid var(--notification-line); border-radius: 20px; font-size: 11px; }
 .notification-empty { margin: 0; padding: 38px 24px; color: var(--notification-ink); text-align: center; }
 .notification-empty span { display: inline-block; margin-top: 7px; color: var(--notification-muted); font-size: 11px; }
 .notification-more { display: block; margin: 15px auto 18px; padding: 8px 17px; border: 1px solid var(--notification-line); border-radius: 20px; background: transparent; color: var(--notification-muted); font-size: 11px; }
