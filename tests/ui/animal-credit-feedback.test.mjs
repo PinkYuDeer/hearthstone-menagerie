@@ -179,6 +179,8 @@ test('card fronts only credit authors and backs credit both roles once with inde
   assert.equal((back.match(/data-credit-feedback="optimizer"/g) || []).length, 1);
   assert.ok(back.indexOf('role-back-scroll') < back.indexOf('role-back-heading'));
   assert.ok(back.indexOf('role-back-scroll') < back.indexOf('role-back-credits'));
+  assert.ok(back.indexOf('role-back-credits') < back.indexOf('role-back-timing'));
+  assert.ok(back.indexOf('role-back-timing') < back.indexOf('role-rules'));
   assert.match(back, /title="点击查看图鉴"/);
   assert.doesNotMatch(back, /role-back-bottom|role-detail-link|rule-reference/);
 });

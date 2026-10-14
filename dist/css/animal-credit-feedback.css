@@ -1,4 +1,9 @@
 .animal-credit{display:inline;white-space:normal}
+.animal-credit.is-multiple{display:flex;align-items:baseline;min-width:0;max-width:100%}
+.animal-credit-names{display:flex;flex:1;flex-direction:column;min-width:0;column-gap:.5em}
+.animal-credit-names>.role-author{flex-shrink:0;width:max-content;max-width:100%;overflow-wrap:anywhere}
+.animal-credit.is-inline .animal-credit-names{flex-direction:row}
+.animal-credit.is-multiple>.credit-feedback-button{flex-shrink:0}
 .credit-feedback-button{display:inline-grid;place-items:center;vertical-align:middle;width:19px;height:19px;min-height:0;padding:0;margin:0 0 0 5px;border:1px solid currentColor;border-radius:50%;background:transparent;color:inherit;font:600 12px/1 system-ui;cursor:pointer;opacity:0;pointer-events:auto;transition:opacity .15s,color .15s}
 .credit-feedback-button>span{margin:0!important;transform:translateY(-.3px)}
 :is(.animal-credit,.role-credit,.detail-author,.sky-author):is(:hover,:focus-within) .credit-feedback-button,.credit-feedback-button:focus-visible{opacity:.8}

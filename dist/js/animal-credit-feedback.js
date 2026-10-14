@@ -16,10 +16,46 @@
   function render(person, id, field) {
     const names = people(person);
     const confirmed = person?.status === 'confirmed' && person.name && person.name !== '待确认';
-    const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join('、');
-    return `<span class="animal-credit">${links}${button(id, field)}</span>`;
+    const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join(' ');
+    return `<span class="animal-credit${names.length > 1 ? ' is-multiple' : ''}">${names.length > 1 ? `<span class="animal-credit-names">${links}</span>` : links}${button(id, field)}</span>`;
   }
   window.ZooAnimalCredits = { people, render, button };
+
+  // Keep complete player IDs together; use a column if the entire row cannot fit.
+  if (typeof ResizeObserver !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    const selector = '.animal-credit.is-multiple', observed = new Set();
+    const layout = credit => {
+      const names = credit.querySelector('.animal-credit-names');
+      if (!names?.clientWidth) return;
+      const gap = parseFloat(getComputedStyle(names).columnGap) || 0;
+      const width = [...names.children].reduce((sum, name) => sum + name.offsetWidth, 0) + gap * (names.children.length - 1);
+      credit.classList.toggle('is-inline', width <= names.clientWidth);
+    };
+    const resize = new ResizeObserver(entries => entries.forEach(entry => layout(entry.target)));
+    const scan = node => {
+      if (node.nodeType !== 1) return;
+      const credits = [...node.querySelectorAll(selector)];
+      if (node.matches(selector)) credits.push(node);
+      for (const credit of credits) if (!observed.has(credit)) {
+        observed.add(credit);
+        resize.observe(credit);
+      }
+    };
+    const start = () => {
+      scan(document.body);
+      new MutationObserver(records => {
+        for (const record of records) for (const node of record.addedNodes) scan(node);
+        for (const credit of observed) if (!credit.isConnected) {
+          resize.unobserve(credit);
+          observed.delete(credit);
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+      document.fonts?.ready.then(() => observed.forEach(layout));
+      document.fonts?.addEventListener('loadingdone', () => observed.forEach(layout));
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+    else start();
+  }
 
   let dialog, opener, busy = false, attempt, pendingRequest, generation = 0;
   function ensureDialog() {

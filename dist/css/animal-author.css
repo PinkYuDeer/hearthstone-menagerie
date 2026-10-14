@@ -7,10 +7,12 @@
 .role-card .role-author{color:inherit;font-size:inherit;line-height:inherit;text-decoration:none;overflow-wrap:anywhere}
 .role-card .role-author:hover,.role-card .role-author:focus-visible{text-decoration:underline;text-underline-offset:3px}
 .role-card .role-author span{margin-left:3px}
-.role-card .role-back-credits{flex-shrink:0;display:grid;gap:4px;margin:12px 0 0;padding:10px 0 11px;border-bottom:1px solid color-mix(in srgb,var(--animal-accent) 22%,transparent);font-size:11px;line-height:1.55}
+.role-card .role-back-credits{flex-shrink:0;display:grid;gap:4px;margin:14px 0 0;font-size:11px;line-height:1.55}
 .role-back-credits .role-credit{display:grid;grid-template-columns:70px minmax(0,1fr);column-gap:4px;align-items:baseline}
 .role-back-credits .role-credit>span:first-child{opacity:.7;white-space:nowrap}
-.role-card .role-back-scroll{margin-top:0;padding-right:9px;cursor:pointer;scrollbar-gutter:stable}
+.role-card .platform-turn>.platform-back{padding-right:6px}
+.role-card .role-back-scroll{margin-top:0;padding-right:6px;cursor:pointer;scrollbar-gutter:stable}
+.role-card .role-back-timing{margin-top:10px;padding-bottom:11px;border-bottom:1px solid color-mix(in srgb,var(--animal-accent) 22%,transparent)}
 .role-card .role-rules{margin-top:14px;font-size:13px;line-height:1.85;cursor:inherit}
 .role-card .role-rules>.skill-label{margin:0 0 10px;font-size:14px;font-weight:700;line-height:1.5;color:inherit}
 .role-card .role-rules>p{margin:0 0 12px}
