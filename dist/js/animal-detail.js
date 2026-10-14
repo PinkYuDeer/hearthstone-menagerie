@@ -83,7 +83,14 @@
   function timelineHtml(events) {
     if (!histories) return '<p class="detail-status">历史资料加载失败。<button type="button" id="history-retry">重新载入</button></p>';
     if (!events.length) return '<p class="detail-status">尚未找到可确认的历史记录。早期信息见待确认表。</p>';
-    const ordered = events.map((event, index) => ({ event, index })).sort((a, b) => {
+    // Keep source archives intact; omit unchanged September snapshots from the timeline.
+    const initial = events.find(event => event.pdfArchive === 'initial');
+    const visibleEvents = events.filter(event => event.pdfArchive !== '0930' || !initial ||
+      ['skill', 'tagline', 'rules', 'positioning'].some(field => {
+        const value = record => record.diffs?.find(diff => diff.field === field)?.after || '';
+        return value(event) !== value(initial);
+      }));
+    const ordered = visibleEvents.map((event, index) => ({ event, index })).sort((a, b) => {
       const version = value => /^\d+$/.test(String(value)) ? Number(value) : -1;
       const versionDifference = version(b.event.version) - version(a.event.version);
       if (versionDifference) return versionDifference;

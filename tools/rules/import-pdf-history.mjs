@@ -35,7 +35,7 @@ for (const version of versions) {
     record.history.push({
       pdfArchive: version.key,
       version: version.version, date: version.date, dateKind: version.dateKind,
-      summary: version.key === 'initial' ? '宗师初版手册' : changed ? summaries[animal.id] : old ? '首车畅聊至凌晨三点规则版' : `0930 新增${animal.name}：${animal.skill}`,
+      summary: version.key === 'initial' ? '宗师初版手册' : changed ? `首车畅聊至凌晨三点规则版：${summaries[animal.id]}` : old ? '首车畅聊至凌晨三点规则版' : `首车畅聊至凌晨三点规则版新增${animal.name}：${animal.skill}`,
       before: changed ? old.rules : '', after: animal.rules,
       comparisonLabel: '原版完整技能正文',
       sources: [source, { label: '本版共同规则 · 第 1 页', url: version.url + '#page=1', kind: 'pdf' }],
@@ -66,6 +66,12 @@ for (const [id, old] of previous) {
     : pending.field === '原始作者'
       ? { ...pending, reason: '早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。' }
       : pending);
+}
+for (const item of Object.values(records)) {
+  if (!item.history.some(event => event.pdfArchive)) {
+    const first = item.history.find(event => event.version === '1007');
+    if (first && !first.before) first.summary = '首周初创团队测试结束调整新增';
+  }
 }
 applyConfirmedAnimalCredits(records);
 writeFileSync('dist/js/animal-history.js', historyHeader + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n');
