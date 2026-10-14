@@ -366,10 +366,21 @@
     if (!state.selectedId) state.editingComment = null;
     stopExpiryCountdown();
     const emptyDescription = state.topicStatus === 'accepted' ? '待应用议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : state.topicStatus === 'expired' ? '过期的议题会保留在这里，作者可修改内容后重新发布。' : '从动物、成就、游戏机制或网站功能的想法开始吧。';
-    app.innerHTML = `<div class="discussion-shell">
+    const markup = `<div class="discussion-shell">
       <header class="discussion-intro"><div><p class="eyebrow">THE ZOO / DISCUSSIONS</p><h1>动物议事厅</h1><p class="discussion-description">提议动物与成就、完善游戏机制，或提出网站功能请求。用自己的登录身份留言和投票。</p></div><div class="discussion-actions"><button class="button gold" type="button" data-action="new-topic">＋ 发起议题</button></div></header>
       <div class="discussion-stats"><span><strong>${state.total}</strong> 个议题</span><span><strong>${Number(state.animalCount || 0)}</strong> 个动物议题</span><span>${state.session ? `当前身份：${esc(state.session.name)}` : '选择身份后即可留言和投票'}</span></div>
       <div class="discussion-layout"><aside class="discussion-sidebar"><input id="discussion-search" type="search" value="${attr(state.query)}" placeholder="搜索议题" aria-label="搜索议题"><details class="discussion-filter-panel"${state.filtersOpen ? ' open' : ''}><summary>筛选<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filter-groups">${renderStatusNav()}${renderKindNav()}${renderAnimalNav()}</div></details></aside><section class="discussion-content">${renderRecommendations()}<header><div><h2>${discussionHeading()}</h2><p>${topicStatusNote[state.topicStatus]}${state.pageCount > 1 ? ` · 第 ${state.page} / ${state.pageCount} 页` : (state.topicStatus === 'all' ? ' · 按状态、得票数排序' : ' · 按得票次数排序')}</p></div><button class="button subtle small" type="button" data-action="refresh">刷新</button></header><div class="topic-list">${state.topics.length ? state.topics.map(renderTopic).join('') : `<div class="empty-state"><span class="loading-emblem" aria-hidden="true">✧</span><h2>还没有${topicStatusLabel(state.topicStatus)}</h2><p>${emptyDescription}</p>${state.topicStatus === 'expired' ? '' : '<button class="button gold" type="button" data-action="new-topic">发起第一条议题</button>'}</div>`}</div>${renderPagination()}</section></div></div>`;
+    const search = app.querySelector('#discussion-search');
+    if (!search) app.innerHTML = markup;
+    else {
+      // Keep the live input mounted: replacing or detaching it ends IME composition.
+      const next = document.createElement('template');
+      next.innerHTML = markup;
+      for (const selector of ['.discussion-stats', '.discussion-filter-panel', '.discussion-content']) {
+        app.querySelector(selector).replaceWith(next.content.querySelector(selector));
+      }
+      if (!searchComposing && searchTimer === null && document.activeElement !== search && search.value !== state.query) search.value = state.query;
+    }
     syncRecommendationShuffleButton();
   }
   function renderTopic(topic) {
@@ -966,7 +977,30 @@
     if (target.matches('[data-confirm-delete]')) return void confirmDelete();
     target.closest('dialog')?.close();
   });
-  let searchTimer;
+  let searchTimer = null, searchComposing = false;
+  function scheduleTopicSearch(input, composing = false) {
+    window.clearTimeout(searchTimer);
+    searchTimer = null;
+    const navigation = ++navigationVersion;
+    if (searchComposing || composing) return;
+    searchTimer = window.setTimeout(() => {
+      searchTimer = null;
+      if (searchComposing || navigation !== navigationVersion) return;
+      state.query = input.value.trim(); state.page = 1;
+      state.selectedId = null; state.selected = null; state.replyTarget = null; state.editingComment = null;
+      syncUrl(); void loadTopics();
+    }, 320);
+  }
+  app.addEventListener('compositionstart', event => {
+    if (event.target.id !== 'discussion-search') return;
+    searchComposing = true;
+    scheduleTopicSearch(event.target);
+  });
+  app.addEventListener('compositionend', event => {
+    if (event.target.id !== 'discussion-search') return;
+    searchComposing = false;
+    scheduleTopicSearch(event.target);
+  });
   app.addEventListener('input', event => {
     if (event.target.name === 'body') {
       const form = event.target.closest('[data-comment-edit-form]');
@@ -974,7 +1008,7 @@
       return;
     }
     if (event.target.id !== 'discussion-search') return;
-    window.clearTimeout(searchTimer); searchTimer = window.setTimeout(() => { navigationVersion++; state.query = event.target.value.trim(); state.page = 1; state.selectedId = null; state.selected = null; state.replyTarget = null; state.editingComment = null; syncUrl(); void loadTopics(); }, 320);
+    scheduleTopicSearch(event.target, event.isComposing);
   });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
   window.addEventListener?.('hashchange', focusLinkedComment);

@@ -17,6 +17,8 @@
 
 议题状态为“待采纳 → 待应用 → 已应用”，采纳后进入待应用。页面名称分别对应 `pending`、`accepted`、`applied`，已过期议题单独展示。
 
+搜索在停止输入 320 毫秒后刷新结果；中文输入法选字期间暂停，确认文字后再搜索。刷新保留搜索框、焦点与光标，新输入会忽略旧请求的迟到结果。
+
 ## 数据兼容
 
 动物继续使用 `kind: new | change`；成就使用 `kind: achievement`，游戏机制使用 `kind: mechanism`，网站使用 `kind: website`。后三类以 `requestType: new | change` 区分新增或调整。表单中的 `category` 只负责入口展示，不写入数据库。

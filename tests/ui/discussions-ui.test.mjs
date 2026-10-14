@@ -1314,6 +1314,85 @@ test('adopting a topic while viewing all preserves the all filter across refresh
   assert.ok(h.requests.filter(request => request.path.startsWith('/api/discussions?')).every(request => !new URL(request.path, 'http://localhost').searchParams.has('status')));
 });
 
+function searchEvents(h) {
+  const timers = new Map();
+  let nextTimer = 0;
+  h.context.setTimeout = callback => { const id = ++nextTimer; timers.set(id, callback); return id; };
+  h.context.clearTimeout = id => timers.delete(id);
+  return {
+    timers,
+    emit(type, target, extra = {}) { for (const listener of h.element('discussion-app').listeners.get(type) || []) listener({ target, ...extra }); },
+    async flush() {
+      const callbacks = [...timers.values()]; timers.clear();
+      for (const callback of callbacks) callback();
+      await new Promise(resolve => setImmediate(resolve));
+    },
+  };
+}
+
+test('search waits for committed IME text, cancels earlier debounces and coalesces the final input event', async () => {
+  const h = harness();
+  await h.api.bootstrap();
+  const search = searchEvents(h), input = { id: 'discussion-search', value: 's' };
+  const count = h.requests.length;
+  search.emit('input', input);
+  assert.equal(search.timers.size, 1);
+  search.emit('compositionstart', input);
+  input.value = 'shi';
+  search.emit('input', input, { isComposing: true });
+  await search.flush();
+  assert.equal(h.requests.length, count);
+  assert.equal(h.api.state.query, '');
+  input.value = '狮子';
+  search.emit('compositionend', input);
+  search.emit('input', input, { isComposing: false });
+  assert.equal(search.timers.size, 1);
+  await search.flush();
+  assert.equal(h.requests.length, count + 1);
+  assert.equal(new URL(h.requests.at(-1).path, h.context.location).searchParams.get('q'), '狮子');
+  assert.equal(h.api.state.query, '狮子');
+  assert.equal(new URL(h.navigations.at(-1), h.context.location).searchParams.get('q'), '狮子');
+  input.value = 'hu';
+  search.emit('input', input, { isComposing: true });
+  await search.flush();
+  assert.equal(h.requests.length, count + 1, 'isComposing also protects browsers without a preceding compositionstart');
+  input.value = '狐狸';
+  search.emit('compositionend', input);
+  await search.flush();
+  assert.equal(h.api.state.query, '狐狸', 'compositionend searches even without a final input event');
+  input.value = '';
+  search.emit('input', input);
+  await search.flush();
+  assert.equal(new URL(h.requests.at(-1).path, h.context.location).searchParams.get('q'), null);
+});
+
+test('new search input immediately invalidates old list responses and errors before the debounce or IME commit', async () => {
+  for (const failed of [false, true]) {
+    let finish, delayed = false;
+    const response = new Promise(resolve => { finish = resolve; });
+    const h = harness({ beforeResponse: request => delayed && request.path.startsWith('/api/discussions?') ? response : undefined });
+    await h.api.bootstrap();
+    delayed = true;
+    const old = h.api.loadTopics();
+    const search = searchEvents(h), input = { id: 'discussion-search', value: 'sh' };
+    search.emit('input', input);
+    search.emit('compositionstart', input);
+    const frames = h.element('discussion-app').frames.length;
+    finish(failed ? { error: '旧请求错误', status: 500 } : undefined);
+    await old;
+    assert.equal(h.element('discussion-app').frames.length, frames);
+    assert.notEqual(h.element('discussion-status').textContent, '旧请求错误');
+    assert.equal(h.api.state.query, '');
+    assert.equal(search.timers.size, 0);
+    delayed = false;
+    input.value = '狮子';
+    search.emit('compositionend', input);
+    await search.flush();
+    assert.equal(h.api.state.query, '狮子');
+    assert.ok(h.element('discussion-app').frames.length > frames);
+  }
+});
+
 test('sidebar defaults to visible status filters with topic and animal options individually collapsed', () => {
   const h = harness();
   h.api.state.animalFilters = [{ kind: 'change', animalId: 1, voteCount: 2 }];
