@@ -31,7 +31,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局第10回合开始后你拥有1次「裁决」机会。在第10回合准备阶段开始后，即可向裁判申请。倘若你不是当前场上最后一名即可发动，令当前场上最后一名玩家以此刻排名直接淘汰出局。",
         "after": "每局第 10 回合开始后，你拥有 1 次「裁决」机会。第 10 回合准备阶段开始后即可向裁判申请。倘若你不是当前场上最后一名，即可发动，令当前场上最后一名玩家以此刻排名直接淘汰出局。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -202,16 +202,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局第10回合开始后你拥有1次「裁决」机会。在第10回合准备阶段开始后，即可向裁判申请。倘若你不是当前场上最后一名即可发动，令当前场上最后一名玩家以此刻排名直接淘汰出局。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 1 页",
+            "label": "宗师初版手册原始 PDF · 第 1 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=1",
             "kind": "pdf"
           },
@@ -260,15 +260,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局第10回合开始后你拥有1次「裁决」机会。在第10回合准备阶段开始后，即可向裁判申请。倘若你不是当前场上最后一名即可发动，令当前场上最后一名玩家以此刻排名直接淘汰出局。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 1、2 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 1、2 页",
             "url": "/assets/rules-history/0930.pdf#page=1",
             "kind": "pdf"
           },
@@ -337,7 +337,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「庇护」。当你本局被淘汰出局时，可发动庇护，名次积分上浮2位，位于前3名时不可发动。",
         "after": "每局拥有 1 次「庇护」。当你本局被淘汰出局时，可发动庇护，名次积分上浮 2 位；位于前 3 名时不可发动。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -535,16 +535,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「庇护」。当你本局被淘汰出局时，可发动庇护，名次积分上浮1位，位于前3名时不可发动。例：原本结算第7名，发动庇护变成第6名，对应积分按第6名算。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 1 页",
+            "label": "宗师初版手册原始 PDF · 第 1 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=1",
             "kind": "pdf"
           },
@@ -593,15 +593,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "大象庇护：名次积分上浮 1 位改为 2 位",
         "before": "每局拥有1次「庇护」。当你本局被淘汰出局时，可发动庇护，名次积分上浮1位，位于前3名时不可发动。例：原本结算第7名，发动庇护变成第6名，对应积分按第6名算。",
         "after": "每局拥有1次「庇护」。当你本局被淘汰出局时，可发动庇护，名次积分上浮2位，位于前3名时不可发动。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 2 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 2 页",
             "url": "/assets/rules-history/0930.pdf#page=2",
             "kind": "pdf"
           },
@@ -671,7 +671,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「偷梁换柱」机会。每局比赛开始前，可私聊裁判指定另一名玩家，本局游戏结束后你同这名指定玩家的名次积分互换，连续两局不可指定同一名玩家。",
         "after": "每局拥有 1 次「偷梁换柱」机会。每局比赛开始前，可私聊裁判指定另一名玩家，赛前仍可正常声明。最终结算时，技能主体本人不是第 8 名出局才与指定玩家互换初始名次积分；若本人第 8 名出局，整项互换不生效，双方保留各自初始名次积分。指定玩家第 8 名不影响本人非第 8 名时的互换。连续两局不可指定同一名玩家。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -836,16 +836,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「偷梁换柱」机会。每局比赛开始前，可私聊裁判指定另一名玩家，本局游戏结束后你同这名指定玩家的名次积分互换，连续两局不可指定同一名玩家。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 1、2 页",
+            "label": "宗师初版手册原始 PDF · 第 1、2 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=1",
             "kind": "pdf"
           },
@@ -894,15 +894,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局拥有1次「偷梁换柱」机会。每局比赛开始前，可私聊裁判指定另一名玩家，本局游戏结束后你同这名指定玩家的名次积分互换，连续两局不可指定同一名玩家。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 2 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 2 页",
             "url": "/assets/rules-history/0930.pdf#page=2",
             "kind": "pdf"
           },
@@ -972,7 +972,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「联动」，每局比赛前可指定一名玩家进行关联绑定，本局游戏结束时获得和他相同的名次积分。",
         "after": "本局游戏中拥有技能「联动」。每局比赛前可指定一名玩家进行关联绑定，赛前仍可正常声明。最终结算时，技能主体本人不是第 8 名出局才采用绑定玩家的初始名次积分，目标积分不变；若本人第 8 名出局，联动不生效，保留自身初始第 8 名积分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -1104,16 +1104,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有2次「神灵瞭望」机会。招募阶段战斗开始前，可以私聊向裁判提问，裁判可向其如实透露告知下一轮对手当前详细阵容情况。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 2 页",
+            "label": "宗师初版手册原始 PDF · 第 2 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=2",
             "kind": "pdf"
           },
@@ -1162,15 +1162,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "小鹿重做：神灵瞭望改为联动，采用绑定目标的名次积分",
         "before": "每局拥有2次「神灵瞭望」机会。招募阶段战斗开始前，可以私聊向裁判提问，裁判可向其如实透露告知下一轮对手当前详细阵容情况。",
         "after": "本局游戏中拥有技能「联动」，每局比赛前可指定一名玩家进行关联绑定，本局游戏结束时获得和他相同的名次积分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 2 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 2 页",
             "url": "/assets/rules-history/0930.pdf#page=2",
             "kind": "pdf"
           },
@@ -1251,7 +1251,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「长者教诲」。比赛开始前指定一名玩家，在开局英雄选择阶段时由你来指挥该名玩家进行英雄选人。",
         "after": "本局游戏中拥有「玄甲」。所有动物技能与联动产生的额外加分，作用于你时按一半计入；任何动物技能造成的扣分作用于你时均免疫，不产生负分。基础名次积分与裁判修正不受影响。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -1461,16 +1461,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「长者教诲」。比赛开始前指定一名玩家，在开局英雄选择阶段时由你来指挥该名玩家进行英雄选人。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 2 页",
+            "label": "宗师初版手册原始 PDF · 第 2 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=2",
             "kind": "pdf"
           },
@@ -1519,15 +1519,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局拥有1次「长者教诲」。比赛开始前指定一名玩家，在开局英雄选择阶段时由你来指挥该名玩家进行英雄选人。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 2、3 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 2、3 页",
             "url": "/assets/rules-history/0930.pdf#page=2",
             "kind": "pdf"
           },
@@ -1596,7 +1596,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「窃取」。每局比赛结束后，可指定一名玩家窃取1分，连续两局不可指定同一名玩家。",
         "after": "每局拥有 1 次「窃取」。每局比赛结束后，可指定一名玩家窃取 1 分；连续两局不可指定同一名玩家。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -1755,16 +1755,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「窃取」。每局比赛结束后，可指定一名玩家窃取1分，连续两局不可指定同一名玩家。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 2 页",
+            "label": "宗师初版手册原始 PDF · 第 2 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=2",
             "kind": "pdf"
           },
@@ -1813,15 +1813,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局拥有1次「窃取」。每局比赛结束后，可指定一名玩家窃取1分，连续两局不可指定同一名玩家。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 3 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 3 页",
             "url": "/assets/rules-history/0930.pdf#page=3",
             "kind": "pdf"
           },
@@ -1890,7 +1890,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「复制」。在比赛开始前，指定另一名玩家，复制他的角色技能。",
         "after": "每局拥有 1 次「复制」。在比赛开始前，指定另一名玩家，复制他的角色技能。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -2103,16 +2103,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「复制」。在比赛开始前，指定另一名玩家，复制他的角色技能。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 2、3 页",
+            "label": "宗师初版手册原始 PDF · 第 2、3 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=2",
             "kind": "pdf"
           },
@@ -2161,15 +2161,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局拥有1次「复制」。在比赛开始前，指定另一名玩家，复制他的角色技能。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 3 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 3 页",
             "url": "/assets/rules-history/0930.pdf#page=3",
             "kind": "pdf"
           },
@@ -2238,7 +2238,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局拥有1次「爱抚指令」。在每局游戏准备发动该技能前的前一回合战斗阶段使用，秘密告知裁判准备发动的目标玩家，该玩家将在下一回合招募阶段开始时必须将所有金币花在当前第一个酒馆面板上，且当回合禁用黑暗之赐，倘若金币没有花完禁止刷新，直接跳过购买阶段，但可以上怪布阵。（第10回合后无法使用该能力）",
         "after": "每次发动前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均不得升级酒馆，包含技能主体本人。每局拥有 2 次「禁升」机会；每次发动独立记录对应生效回合。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -2430,16 +2430,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局拥有1次「爱抚指令」。在每局游戏准备发动该技能前的前一回合战斗阶段使用，秘密告知裁判准备发动的目标玩家，该玩家将在下一回合招募阶段开始时必须将所有金币花在当前第一个酒馆面板上，且当回合禁用黑暗之赐，倘若金币没有花完禁止刷新，直接跳过购买阶段，但可以上怪布阵。（第10回合后无法使用该能力）",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 3 页",
+            "label": "宗师初版手册原始 PDF · 第 3 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=3",
             "kind": "pdf"
           },
@@ -2488,15 +2488,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局拥有1次「爱抚指令」。在每局游戏准备发动该技能前的前一回合战斗阶段使用，秘密告知裁判准备发动的目标玩家，该玩家将在下一回合招募阶段开始时必须将所有金币花在当前第一个酒馆面板上，且当回合禁用黑暗之赐，倘若金币没有花完禁止刷新，直接跳过购买阶段，但可以上怪布阵。（第10回合后无法使用该能力）",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 3 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 3 页",
             "url": "/assets/rules-history/0930.pdf#page=3",
             "kind": "pdf"
           },
@@ -2565,7 +2565,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "每局游戏中拥有一次「卖萌」机会。在每局游戏中可在准备发动该技能的前一回合战斗阶段使用，秘密告知裁判准备下回合发动技能，发动技能后你的下一名对手必须在打你的该回合轮次上本。（该名玩家必须拥有能上本的金币，场上卖怪或者法术提供凑足也算，如果均无法达到上本金币条件，则视为该技能失效，浪费了本局技能机会，第10回合后无法使用该能力）",
         "after": "每次发动前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均必须升级酒馆，包含技能主体本人。每局拥有 2 次「必升」机会；若任一玩家无法凑足升级所需金币，由裁判记录该次发动未满足条件。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -2730,16 +2730,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "每局游戏中拥有一次「卖萌」机会。在每局游戏中可在准备发动该技能的前一回合战斗阶段使用，秘密告知裁判准备下回合发动技能，发动技能后你的下一名对手必须在打你的该回合轮次上本。（该名玩家必须拥有能上本的金币，场上卖怪或者法术提供凑足也算，如果均无法达到上本金币条件，则视为该技能失效，浪费了本局技能机会，第10回合后无法使用该能力）",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 3 页",
+            "label": "宗师初版手册原始 PDF · 第 3 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=3",
             "kind": "pdf"
           },
@@ -2788,15 +2788,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
-        "summary": "0930 手册存档：沿用原有技能",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
+        "summary": "首车畅聊至凌晨三点规则版",
         "before": "",
         "after": "每局游戏中拥有一次「卖萌」机会。在每局游戏中可在准备发动该技能的前一回合战斗阶段使用，秘密告知裁判准备下回合发动技能，发动技能后你的下一名对手必须在打你的该回合轮次上本。（该名玩家必须拥有能上本的金币，场上卖怪或者法术提供凑足也算，如果均无法达到上本金币条件，则视为该技能失效，浪费了本局技能机会，第10回合后无法使用该能力）",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 4 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 4 页",
             "url": "/assets/rules-history/0930.pdf#page=4",
             "kind": "pdf"
           },
@@ -2865,7 +2865,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「魅惑」，每局比赛前可指定一名玩家进行魅惑，对位时，被魅惑的对象最多只能上6个怪。",
         "after": "每次发动前一回合的战斗阶段申报「魅惑」，下一回合与你对战的实际对手最多只能上 6 个随从。对手可在裁判确认后确定；每局最多发动 3 次，每次独立对应下一回合。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -3030,16 +3030,16 @@ window.ZOO_ANIMAL_HISTORY = {
       },
       {
         "pdfArchive": "initial",
-        "version": "初版（未标日期）",
-        "date": null,
-        "dateKind": "原稿未标发布日期",
-        "summary": "初版手册存档（未标日期）",
+        "version": "宗师初版手册",
+        "date": "2026-09-27",
+        "dateKind": "用户确认的手册日期",
+        "summary": "宗师初版手册",
         "before": "",
         "after": "本局游戏中拥有技能「借势」，每局比赛前可指定一名玩家进行关联绑定，本局游戏结束时获得和他相同的名次积分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "初版（未标日期）原始 PDF · 第 4 页",
+            "label": "宗师初版手册原始 PDF · 第 4 页",
             "url": "/assets/rules-history/initial-undated.pdf#page=4",
             "kind": "pdf"
           },
@@ -3088,15 +3088,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "狐狸重做：借势改为魅惑，被魅惑对手最多上场 6 个随从",
         "before": "本局游戏中拥有技能「借势」，每局比赛前可指定一名玩家进行关联绑定，本局游戏结束时获得和他相同的名次积分。",
         "after": "本局游戏中拥有技能「魅惑」，每局比赛前可指定一名玩家进行魅惑，对位时，被魅惑的对象最多只能上6个怪。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 4 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 4 页",
             "url": "/assets/rules-history/0930.pdf#page=4",
             "kind": "pdf"
           },
@@ -3183,7 +3183,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「巨型」，本局比赛免疫所有技能效果。",
         "after": "本局游戏中拥有技能「巨型」，免疫所有作用于自己的技能效果，不能被选为鸳鸯绑定、蜘蛛投毒、黄鼠狼窃取等技能的作用目标。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -3382,15 +3382,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增熊：巨型",
         "before": "",
         "after": "本局游戏中拥有技能「巨型」，本局比赛免疫所有技能效果。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 4 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 4 页",
             "url": "/assets/rules-history/0930.pdf#page=4",
             "kind": "pdf"
           },
@@ -3477,7 +3477,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「反甲」，本局游戏让你扣分≥10分的玩家均-1分。",
         "after": "赛前指定一名玩家，可选择自己，赋予本局「反弹」。动物技能积分变化逐条反向：加分变扣分，扣分变加分；指定场内效果反转。给自己时仅反转效果；给他人时，每条有效积分反转，技能主体获得反转后积分变化的一半，反转为正分就加分、反转为负分就扣分；每次有效场内反转则 +0.5 分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -3610,15 +3610,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增臭鼬：反甲",
         "before": "",
         "after": "本局游戏中拥有技能「反甲」，本局游戏让你扣分≥10分的玩家均-1分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 4、5 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 4、5 页",
             "url": "/assets/rules-history/0930.pdf#page=4",
             "kind": "pdf"
           },
@@ -3711,7 +3711,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「毒液」，开局选中2个数字，分别决定第X回合排名第X的玩家结束时扣2分。",
         "after": "赛前申报「毒液」，选择一个游戏回合及该回合当时的名次。到指定回合后，裁判确认对应玩家：若目标是其他玩家，该玩家本局 −2 分；若毒液命中技能主体本人，则将原本的 −2 分反转为 +2 分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -3910,15 +3910,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增蝮蛇：毒液",
         "before": "",
         "after": "本局游戏中拥有技能「毒液」，开局选中2个数字，分别决定第X回合排名第X的玩家结束时扣2分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 5 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 5 页",
             "url": "/assets/rules-history/0930.pdf#page=5",
             "kind": "pdf"
           },
@@ -4005,7 +4005,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「投注」，开局进行一次竞猜，猜对吃鸡玩家＋2分，猜对速8玩家＋1分，都猜对了＋3分。",
         "after": "本局游戏中拥有技能「投注」。开局进行 1 次竞猜，猜对吃鸡玩家 +2 分，猜对速 8 玩家 +1 分，都猜对了 +3 分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -4195,15 +4195,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增猴子：投注",
         "before": "",
         "after": "本局游戏中拥有技能「投注」，开局进行一次竞猜，猜对吃鸡玩家＋2分，猜对速8玩家＋1分，都猜对了＋3分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 5 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 5 页",
             "url": "/assets/rules-history/0930.pdf#page=5",
             "kind": "pdf"
           },
@@ -4290,7 +4290,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「钻地」，开局前指定一个玩家令其第一、第二回合不许上怪，可以购买，但是不允许上场。",
         "after": "开局前申报「禁上怪」。第 1、2 回合中，除技能主体本人外，所有玩家均不得将随从上场；购买随从仍然允许。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -4474,15 +4474,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增穿山甲：钻地",
         "before": "",
         "after": "本局游戏中拥有技能「钻地」，开局前指定一个玩家令其第一、第二回合不许上怪，可以购买，但是不允许上场。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 5 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 5 页",
             "url": "/assets/rules-history/0930.pdf#page=5",
             "kind": "pdf"
           },
@@ -4569,7 +4569,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「鹰眼」，开局前指定一个玩家一整局只能使用至多两次黑赐。",
         "after": "本局游戏中拥有技能「鹰眼」。开局前指定一个玩家，一整局只能使用至多两次黑赐。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -4780,15 +4780,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增苍鹰：鹰眼",
         "before": "",
         "after": "本局游戏中拥有技能「鹰眼」，开局前指定一个玩家一整局只能使用至多两次黑赐。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 5 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 5 页",
             "url": "/assets/rules-history/0930.pdf#page=5",
             "kind": "pdf"
           },
@@ -4875,7 +4875,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「狩猎」，开局选中一个玩家，击杀该玩家+3分，被该名玩家击杀-1分。",
         "after": "赛前指定三名不同的其他玩家。每次真正击杀其中任一目标，自己 +2 分；被其中任一目标真正击杀，自己 −2 分。按裁判登记的每条真实击杀事件逐次结算，普通战斗伤害不计分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -5035,15 +5035,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增白狼：狩猎",
         "before": "",
         "after": "本局游戏中拥有技能「狩猎」，开局选中一个玩家，击杀该玩家+3分，被该名玩家击杀-1分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 6 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 6 页",
             "url": "/assets/rules-history/0930.pdf#page=6",
             "kind": "pdf"
           },
@@ -5130,7 +5130,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「投毒」，开局前指定一名玩家下毒，本局击杀被下毒玩家的选手，同时死亡。",
         "after": "赛前指定一名玩家投毒。本局真正击杀该目标的其他选手 −2 分；若技能主体本人亲自击杀该目标，则额外 +1 分，不扣 2 分（蛛网捕猎成功）。普通战斗伤害不触发，按裁判登记的真实击杀事件结算。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -5323,15 +5323,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增蜘蛛：投毒",
         "before": "",
         "after": "本局游戏中拥有技能「投毒」，开局前指定一名玩家下毒，本局击杀被下毒玩家的选手，同时死亡。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 6 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 6 页",
             "url": "/assets/rules-history/0930.pdf#page=6",
             "kind": "pdf"
           },
@@ -5418,7 +5418,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「连锁」，开局前绑定一个玩家，两人如果本局同进前四名,本角色+3分，被绑定玩家+1分。",
         "after": "赛前绑定一名其他玩家。结算时，将自己与目标的初始名次积分相加后除以二，双方均采用这个平均值。若双方分别为第 7、8 名，各额外 +1 分（苦命鸳鸯）。其他技能加减分与裁判修正仍各自独立计算，不参与平均。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -5602,15 +5602,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增鸳鸯：连锁",
         "before": "",
         "after": "本局游戏中拥有技能「连锁」，开局前绑定一个玩家，两人如果本局同进前四名,本角色+3分，被绑定玩家+1分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 6 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 6 页",
             "url": "/assets/rules-history/0930.pdf#page=6",
             "kind": "pdf"
           },
@@ -5697,7 +5697,7 @@ window.ZOO_ANIMAL_HISTORY = {
         "version": "1007",
         "date": "2026-10-07T04:26:15+08:00",
         "dateKind": "代码记录时间",
-        "summary": "1007 代码规则存档：接续 0930 手册",
+        "summary": "首周初创团队测试结束调整",
         "before": "本局游戏中拥有技能「团宠」，当熊猫在场上时，出局的玩家分数+1分；熊猫出局后，出局的人分数-1分；熊猫自己吃鸡额外+1分。",
         "after": "本局游戏中拥有技能「团宠」。名次低于熊猫的其他玩家分数 +1 分；名次高于熊猫的其他玩家分数 −1 分；熊猫自己第 1 名额外 +1 分。",
         "comparisonLabel": "0930 手册 → 1007 代码存档的完整规则",
@@ -5830,15 +5830,15 @@ window.ZOO_ANIMAL_HISTORY = {
       {
         "pdfArchive": "0930",
         "version": "0930",
-        "date": null,
-        "dateKind": "文件名标注 0930；准确发布日期未载",
+        "date": "2026-09-30",
+        "dateKind": "用户确认的手册日期",
         "summary": "0930 新增熊猫：团宠",
         "before": "",
         "after": "本局游戏中拥有技能「团宠」，当熊猫在场上时，出局的玩家分数+1分；熊猫出局后，出局的人分数-1分；熊猫自己吃鸡额外+1分。",
         "comparisonLabel": "原版完整技能正文",
         "sources": [
           {
-            "label": "0930 更新版原始 PDF · 第 6 页",
+            "label": "首车畅聊至凌晨三点规则版原始 PDF · 第 6 页",
             "url": "/assets/rules-history/0930.pdf#page=6",
             "kind": "pdf"
           },

@@ -2,10 +2,10 @@
   "versions": [
     {
       "key": "initial",
-      "version": "初版（未标日期）",
-      "label": "初版（未标日期）",
-      "date": null,
-      "dateKind": "原稿未标发布日期",
+      "version": "宗师初版手册",
+      "label": "宗师初版手册",
+      "date": "2026-09-27",
+      "dateKind": "用户确认的手册日期",
       "url": "/assets/rules-history/initial-undated.pdf",
       "pages": 4,
       "modifiers": [
@@ -149,9 +149,9 @@
     {
       "key": "0930",
       "version": "0930",
-      "label": "0930 更新版",
-      "date": null,
-      "dateKind": "文件名标注 0930；准确发布日期未载",
+      "label": "首车畅聊至凌晨三点规则版",
+      "date": "2026-09-30",
+      "dateKind": "用户确认的手册日期",
       "url": "/assets/rules-history/0930.pdf",
       "pages": 7,
       "modifiers": [

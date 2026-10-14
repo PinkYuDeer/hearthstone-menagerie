@@ -41,7 +41,7 @@ test('both supplied PDFs cover exactly their documented animals and preserve ear
   assert.match(event(12, '0930').after, /让你扣分≥10分/);
   assert.equal(records[21].history.some(event => event.pdfArchive), false);
   for (const archive of archives) {
-    assert.equal(archive.date, null, 'no PDF metadata is promoted to a release date');
+    assert.equal(archive.date, archive.pdfArchive === 'initial' ? '2026-09-27' : '2026-09-30', 'archive dates follow the user-confirmed handbook dates');
     const path = archive.sources[0].url.split('#')[0];
     assert.equal(file(path.slice(1)).startsWith('%PDF-'), true);
   }

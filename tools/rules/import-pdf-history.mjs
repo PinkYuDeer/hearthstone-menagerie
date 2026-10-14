@@ -35,7 +35,7 @@ for (const version of versions) {
     record.history.push({
       pdfArchive: version.key,
       version: version.version, date: version.date, dateKind: version.dateKind,
-      summary: version.key === 'initial' ? '初版手册存档（未标日期）' : changed ? summaries[animal.id] : old ? '0930 手册存档：沿用原有技能' : `0930 新增${animal.name}：${animal.skill}`,
+      summary: version.key === 'initial' ? '宗师初版手册' : changed ? summaries[animal.id] : old ? '首车畅聊至凌晨三点规则版' : `0930 新增${animal.name}：${animal.skill}`,
       before: changed ? old.rules : '', after: animal.rules,
       comparisonLabel: '原版完整技能正文',
       sources: [source, { label: '本版共同规则 · 第 1 页', url: version.url + '#page=1', kind: 'pdf' }],
@@ -54,7 +54,7 @@ for (const [id, old] of previous) {
     firstCode.before = old.rules;
     firstCode.after = rules.after;
     firstCode.comparisonLabel = '0930 手册 → 1007 代码存档的完整规则';
-    firstCode.summary = '1007 代码规则存档：接续 0930 手册';
+    firstCode.summary = '首周初创团队测试结束调整';
     firstCode.kind = 'changed';
     firstCode.sources = firstCode.sources.filter(source => source.kind !== 'pdf');
     firstCode.sources.unshift({ label: '对照 0930 原始 PDF', url: '/assets/rules-history/0930.pdf#page=' + old.pages[0], kind: 'pdf' });
