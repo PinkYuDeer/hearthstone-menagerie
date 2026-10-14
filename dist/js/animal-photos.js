@@ -224,5 +224,14 @@ window.ZOO_PHOTOS=[
     "license": "CC BY 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
     "position": "50% 12%"
-  }
+  },
+{
+  "id": 26,
+  "src": "assets/animal-photos/26.webp",
+  "source": "https://commons.wikimedia.org/wiki/File:Pufferfish.jpg",
+  "author": "Brocken Inaglory",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "position": "50% 50%"
+}
 ];

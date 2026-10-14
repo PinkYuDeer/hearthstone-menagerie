@@ -16,7 +16,7 @@ function renderGuide() {
 test('both guides provide per-animal supplements with matching links from every animal card', () => {
   const guide = renderGuide();
   const ids = [...guide.supplements.matchAll(/id="animal-interaction-(\d+|god)"/g)].map(match => match[1]);
-  assert.deepEqual(ids, [...Array.from({ length: 25 }, (_, i) => String(i + 1)), 'god']);
+  assert.deepEqual(ids, [...Array.from({ length: guide.ZOO_ROLES.length }, (_, i) => String(i + 1)), 'god']);
   for (const role of [...guide.ZOO_ROLES, guide.ZOO_GOD]) {
     assert.match(guide.supplements, new RegExp(`id="animal-interaction-${role.id}"`));
     if (role.id !== 'god' && role.id !== 12) assert.match(guide.cards, new RegExp(`href="/manual.html#animal-interaction-${role.id}" target="_blank" rel="noopener"`));

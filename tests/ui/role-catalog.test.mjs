@@ -10,11 +10,11 @@ runInNewContext(readFileSync(new URL('js/animal-photos.js', dist), 'utf8'), { wi
 const roles = window.ZOO_ROLES;
 const photos = window.ZOO_PHOTOS;
 
-test('25 animal IDs have attributed photographs; God remains separate', () => {
-  assert.equal(roles.length, 25);
-  const expected = [21, 22, 23, 24, 25, 5, 8, 9, 10, 13, 15, 16, 1, 2, 3, 4, 6, 7, 11, 12, 14, 17, 18, 19, 20];
+test('26 animal IDs have attributed photographs; God remains separate', () => {
+  assert.equal(roles.length, 26);
+  const expected = [26, 21, 22, 23, 24, 25, 5, 8, 9, 10, 13, 15, 16, 1, 2, 3, 4, 6, 7, 11, 12, 14, 17, 18, 19, 20];
   assert.deepEqual(Array.from(roles, role => role.id), expected);
-  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 25 }, (_, index) => index + 1));
+  assert.deepEqual(Array.from(photos, photo => photo.id), Array.from({ length: 26 }, (_, index) => index + 1));
   assert.ok(!expected.includes(window.ZOO_GOD.id));
   for (const role of roles) {
     const photo = photos.find(item => item.id === role.id);
