@@ -9,7 +9,10 @@
     const panel = active.querySelector('.account-unlock-preview');
     panel.style.removeProperty('--achievement-preview-shift');
     delete panel.dataset.previewSide;
-    const card = active.getBoundingClientRect(), box = panel.getBoundingClientRect();
+    const card = active.getBoundingClientRect();
+    panel.style.setProperty('--achievement-preview-width', `${card.width}px`);
+    panel.style.setProperty('--achievement-preview-height', `${card.height}px`);
+    const box = panel.getBoundingClientRect();
     const above = card.top - box.height - 10;
     if (box.bottom > window.innerHeight - 16 && above >= 16) panel.dataset.previewSide = 'above';
     const shift = box.left < 16 ? 16 - box.left : box.right > window.innerWidth - 16 ? window.innerWidth - 16 - box.right : 0;

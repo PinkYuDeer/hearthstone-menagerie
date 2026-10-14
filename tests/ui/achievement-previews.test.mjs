@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const definitionsSource = readFileSync(new URL('../../dist/js/achievements.js', import.meta.url), 'utf8');
 const rendererSource = readFileSync(new URL('../../dist/js/achievement-renderer.js', import.meta.url), 'utf8');
 const previewSource = readFileSync(new URL('../../dist/js/achievement-previews.js', import.meta.url), 'utf8');
-const cards = html => [...html.matchAll(/<article\b[\s\S]*?<\/article>/g)].map(match => match[0]);
+const cards = html => [...html.matchAll(/<(article|a)\b[\s\S]*?<\/\1>/g)].map(match => match[0]);
 const identityCard = (html,id) => cards(html).find(card => card.includes('data-achievement-id="' + id + '"'));
 const templateMarkup = html => html.match(/<template>([\s\S]*?)<\/template>/)?.[1] || '';
 const liveMarkup = html => html.replace(/<template>[\s\S]*?<\/template>/g,'');
@@ -163,7 +163,10 @@ test('own locked identities provide inert full-color previews, keyboard descript
   }
   assert.match(sponsor,/点击填写表单告知意愿或直接联系管理沟通具体事项。/);
   assert.match(management,/联系萌友小酒馆管理沟通建设想法/);
-  assert.doesNotMatch(identityCard(result.identity.html,'co_creator'),/data-(?:sponsor|management)-open/);
+  const creator = identityCard(result.identity.html,'co_creator');
+  assert.doesNotMatch(creator,/data-(?:sponsor|management)-open/);
+  assert.match(creator,/^<a\b/);
+  assert.match(creator,/href="\/discussions" aria-label="共同创作者，前往动物议事厅"/);
   assert.deepEqual(requests,[]);
 });
 
@@ -177,7 +180,11 @@ test('earned identities retain their actual appearance and their private applica
     assert.match(markup,/身份成就/);
     assert.match(markup,/获得/);
     assert.doesNotMatch(markup,/account-identity-locked|data-achievement-preview|<template>/);
-    if (id === 'co_creator') assert.doesNotMatch(markup,/data-sponsor-open|data-management-open/);
+    if (id === 'co_creator') {
+      assert.doesNotMatch(markup,/data-sponsor-open|data-management-open/);
+      assert.match(markup,/^<a\b/);
+      assert.match(markup,/href="\/discussions"/);
+    }
     else assert.match(markup,new RegExp('data-' + id + '-open role="button" tabindex="0"'));
   }
 });
