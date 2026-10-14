@@ -152,13 +152,16 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .topic-intro { display: block; margin-top: 14px; color: var(--d-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .discussion-body .topic-card-front .topic-intro { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .discussion-body .topic-card-back .topic-intro { flex-shrink: 0; }
-.discussion-body .topic-original-mechanism { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; min-width: 0; max-width: 100%; margin-top: 9px; padding: 5px 8px; border: 1px solid var(--d-line); border-radius: 6px; color: var(--d-muted); background: var(--d-inset); font-size: 10px; line-height: 1.6; transition: color 160ms ease, border-color 160ms ease, background 160ms ease; }
-.discussion-body .topic-original-mechanism:hover { color: var(--d-gold); border-color: var(--d-gold-line); background: var(--d-gold-soft); }
-.discussion-body .original-mechanism-label { flex-shrink: 0; font-weight: 600; }
-.discussion-body .original-mechanism-summary { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.discussion-body .original-mechanism-arrow { flex-shrink: 0; margin-left: auto; }
-.discussion-body .topic-original-mechanism.is-detail { margin-top: 14px; font-size: 12px; padding: 7px 10px; }
-.discussion-body .topic-original-mechanism.is-detail .original-mechanism-summary { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.discussion-body .topic-original-mechanism { min-width: 0; max-width: 100%; margin-top: 24px; padding: 17px 18px; border: 1px solid var(--d-line); border-radius: 8px; background: var(--d-inset); overflow-wrap: anywhere; }
+.discussion-body .original-mechanism-link { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; color: var(--d-strong); font-size: 13px; line-height: 1.7; transition: color 160ms ease; }
+.discussion-body .original-mechanism-link:hover { color: var(--d-gold); }
+.discussion-body .original-mechanism-label { flex-shrink: 0; padding: 2px 6px; border-radius: 4px; background: var(--d-gold-soft); color: var(--d-gold); font-size: 10px; font-weight: 600; }
+.discussion-body .original-mechanism-arrow { flex-shrink: 0; color: var(--d-muted); }
+.discussion-body .original-mechanism-timing { margin-top: 9px; color: var(--d-muted); font-size: 11px; line-height: 1.7; }
+.discussion-body .original-mechanism-timing span { margin-right: 8px; }
+.discussion-body .original-mechanism-effect { margin-top: 12px; color: var(--d-strong); font-size: 14px; font-weight: 600; line-height: 1.75; white-space: pre-wrap; }
+.discussion-body .original-mechanism-brief, .discussion-body .original-mechanism-note { margin-top: 7px; color: var(--d-muted); font-size: 12px; line-height: 1.85; white-space: pre-wrap; }
+.discussion-body .original-mechanism-rules { margin-top: 13px; color: var(--d-ink); font-size: 13px; line-height: 1.9; white-space: pre-wrap; }
 .discussion-body .topic-preview { display: -webkit-box; margin-top: 11px; color: var(--d-ink); font-size: 12px; line-height: 1.75; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .discussion-body .topic-card-face.topic-card-back { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--d-line-strong) transparent; }
 .discussion-body .topic-back-body { margin-top: 14px; color: var(--d-ink); font-size: 12px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }

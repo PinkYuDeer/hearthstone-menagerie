@@ -81,22 +81,26 @@ test('topic authors on both card faces, comments and reply recipients link to th
   assert.doesNotMatch(escaped, /<鹿>/);
 });
 
-test('animal adjustments show the catalog mechanism on both card faces and detail without mixing it into the proposal', () => {
+test('animal adjustments show the catalog mechanism only in detail without mixing it into the proposal', () => {
   const h = harness();
-  Object.assign(h.context.ZOO_ROLES[0], { skill: '咆哮', brief: '指定回合淘汰最后一名。', effect: '淘汰最后一名' });
+  Object.assign(h.context.ZOO_ROLES[0], { skill: '咆哮', brief: '指定回合淘汰最后一名。', effect: '淘汰最后一名', when: '局中发动', rules: '每局限发动一次，指定当前最后一名。\n目标必须立即停止操作，由裁判登记出局。', note: '发动时登记回合与当时名次。' });
   const topic = topicFixture({ kind: 'change', animalId: '1', title: '调整发动时机', animalName: '旧的动物名称', body: '提议改为每局可发动两次。' });
   const card = h.api.renderTopic(topic);
-  const links = card.match(/<a class="topic-original-mechanism[^>]*>[\s\S]*?<\/a>/g);
-  assert.equal(links.length, 2);
+  assert.doesNotMatch(card, /data-original-mechanism|原机制|指定回合淘汰最后一名|立即停止操作/);
+  const detail = h.api.renderTopicDetail(topic);
+  const links = detail.match(/<a class="original-mechanism-link[^>]*>[\s\S]*?<\/a>/g);
+  assert.equal(links.length, 1);
   for (const link of links) {
     assert.match(link, /href="\/animal\.html\?id=1" target="_blank" rel="noopener"/);
     assert.match(link, /原机制/);
     assert.match(link, /指定回合淘汰最后一名。/);
     assert.doesNotMatch(link, /提议改为|旧的动物名称/);
   }
-  const detail = h.api.renderTopicDetail(topic);
-  assert.match(detail, /topic-original-mechanism is-detail/);
-  assert.match(detail, /狮子 · 咆哮：指定回合淘汰最后一名。/);
+  assert.match(detail, /original-mechanism-effect">淘汰最后一名<\/p>/);
+  assert.match(detail, /original-mechanism-brief">指定回合淘汰最后一名。<\/p>/);
+  assert.match(detail, /发动时机<\/span>局中发动/);
+  assert.match(detail, /original-mechanism-rules">每局限发动一次，指定当前最后一名。\n目标必须立即停止操作，由裁判登记出局。<\/p>/);
+  assert.match(detail, /original-mechanism-note">发动时登记回合与当时名次。<\/p>/);
   assert.match(detail, /提议改为每局可发动两次。/);
   assert.doesNotMatch(detail, /href="\?animalId=/);
   for (const kind of ['new', 'achievement', 'mechanism', 'website']) {
@@ -109,17 +113,19 @@ test('animal adjustments show the catalog mechanism on both card faces and detai
     assert.doesNotMatch(h.api.renderTopicDetail({ ...topic, animalId }), /data-original-mechanism/);
   }
   h.context.ZOO_ROLES[0].brief = '<原机制> & "条件"';
-  assert.match(h.api.renderTopic(topic), /&lt;原机制&gt; &amp; &quot;条件&quot;/);
-  assert.doesNotMatch(h.api.renderTopicDetail(topic), /<原机制>/);
+  h.context.ZOO_ROLES[0].rules = '<完整技能> & "条件"';
+  assert.match(h.api.renderTopicDetail(topic), /&lt;原机制&gt; &amp; &quot;条件&quot;/);
+  assert.match(h.api.renderTopicDetail(topic), /&lt;完整技能&gt; &amp; &quot;条件&quot;/);
+  assert.doesNotMatch(h.api.renderTopicDetail(topic), /<原机制>|<完整技能>/);
 });
 
-test('clicking or keyboard-activating profile and original-mechanism links on either topic face preserves native navigation', () => {
+test('profile links on cards and original-mechanism links in detail preserve native navigation', () => {
   const h = harness();
   const card = { dataset: { topicOpen: 'topic-one' } };
-  for (const face of ['front', 'back']) for (const linkType of ['profile', 'original-mechanism']) {
+  for (const [face, linkType] of [['front', 'profile'], ['back', 'profile'], ['detail', 'original-mechanism']]) {
     const link = { dataset: {}, matches: selector => linkType === 'profile' && selector === '[data-profile-link]', closest: () => null };
     const child = { face, closest(selector) {
-      if (selector === '.topic-card[data-topic-open]') return card;
+      if (selector === '.topic-card[data-topic-open]') return face === 'detail' ? null : card;
       return selector.split(',').some(part => part.trim() === 'a') ? link : null;
     } };
     for (const [type, key] of [['click', undefined], ['keydown', 'Enter'], ['keydown', ' ']]) {
