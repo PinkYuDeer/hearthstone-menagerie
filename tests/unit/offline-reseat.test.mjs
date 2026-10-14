@@ -76,19 +76,21 @@ test('a full room leaves a disconnected lobby entrant watching, then permits rec
   const h = fixture({ filled: 8 });
   h.engine.expirePlayer(h.roomId, h.playerId, h.player.token);
   const replacement = h.engine.createSession({ name: '新的入座选手', role: 'player' });
-  h.action(replacement, 'join', { seat: 1 });
+  const history = h.current().seatHistory['1'];
+  h.action(replacement, 'join', { seat: 1, inheritPlayerId: history.playerId, confirmInheritance: true });
   const before = h.current();
   assert.deepEqual(h.action(h.player, 'rejoin'), before);
-  assert.ok(h.privateRoom().offlineDepartures[h.playerId]);
+  assert.equal(h.privateRoom().offlineDepartures[h.playerId], undefined);
   h.action(replacement, 'leave');
-  assert.equal(h.action(h.player, 'rejoin').players.find(item => item.id === h.playerId).seat, 1);
+  assert.equal(h.action(h.player, 'rejoin').players.some(item => item.id === h.playerId), false);
 });
 
 test('an old lobby entrant remains a spectator if the replacement roster has already started', () => {
   const h = fixture({ filled: 8 });
   h.engine.expirePlayer(h.roomId, h.playerId, h.player.token);
   const replacement = h.engine.createSession({ name: '正式名单新选手', role: 'player' });
-  h.action(replacement, 'join', { seat: 1 });
+  const history = h.current().seatHistory['1'];
+  h.action(replacement, 'join', { seat: 1, inheritPlayerId: history.playerId, confirmInheritance: true });
   h.action(h.judge, 'begin_ban');
   const before = h.current();
   assert.deepEqual(h.action(h.player, 'rejoin'), before);

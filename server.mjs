@@ -509,6 +509,26 @@ export async function createServer(options = {}) {
     return projectRoom(room, roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token)));
   }
 
+  function reconcileLegacySeatName(roomId, actor, account, payload) {
+    if (!authEnabled || payload.type !== 'rejoin' || actor.role !== 'player' || !account
+      || actor.name.normalize('NFC') !== account.name.normalize('NFC')) return;
+    const room = engine.getPrivateRoom(roomId);
+    if (room.phase === 'finished' || room.players.some(player => player.name === actor.name
+      || player.sessionToken === actor.token)) return;
+    // Older manual seats can differ from the account only in ASCII casing.
+    // Keep this recovery narrow: ambiguous seats or another case-variant
+    // account must never grant ownership. The engine still claims the token.
+    const nameKey = name => name.normalize('NFC').replace(/[A-Z]/g, letter => letter.toLowerCase());
+    const key = nameKey(account.name);
+    const candidates = room.players.filter(player => nameKey(player.name) === key);
+    if (candidates.length !== 1) return;
+    const player = candidates[0];
+    if ((player.membership ?? 'active') !== 'active' || !Number.isInteger(player.seat)
+      || player.seat < 1 || player.seat > 8) return;
+    if (discussionDb.prepare('SELECT id FROM accounts WHERE lower(name) = ? AND id <> ? LIMIT 1').get(key, account.id)) return;
+    player.name = actor.name;
+  }
+
   function queueMutation(operation, key = 'global') {
     const keys = [...new Set(Array.isArray(key) ? key : [key])];
     const previous = Promise.all(keys.map(key => mutationQueues.get(key) ?? Promise.resolve()));
@@ -1252,7 +1272,10 @@ export async function createServer(options = {}) {
             if (skill && !canSubmitSkillEvidence(skill, roomViewer(engine, privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
           const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
-          const result = await transaction(id, () => engine.action(id, bearer(request), payload), result => {
+          const result = await transaction(id, () => {
+            reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
+            return engine.action(id, bearer(request), payload);
+          }, result => {
             if (result.deleted) publishDeletion(result.id);
             else { synchronizePresence(result.id); publish(result); }
           }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {

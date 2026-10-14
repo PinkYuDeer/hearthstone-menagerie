@@ -12,7 +12,7 @@ function definition(name) {
   return next < 0 ? source.slice(start) : source.slice(start, start + next + 1);
 }
 const definitions = [
-  'canEditSkillDeclaration', 'judgeSkillFields', 'readSkillPayload', 'readSkillRevisionPayload', 'skillChoiceMarkup',
+  'canEditSkillDeclaration', 'judgeSkillFields', 'readSkillPayload', 'readSkillRevisionPayload', 'skillChoiceMarkup', 'syncPredictions',
 ].map(definition).join('\n');
 
 class FormDataFixture {
@@ -88,4 +88,32 @@ test('修订鹦鹉复制技能时只提交实际字段，不覆盖复制身份',
   const form = new FormFixture({ targetId: 'p3', mode: 'use', copiedRoleId: '13', effectiveRound: '8' }, 18);
   form.dataset.originalRole = '7';
   assert.deepEqual(JSON.parse(JSON.stringify(f.scope.readSkillRevisionPayload(form))), { targetId: 'p3', effectiveRound: 8 });
+});
+
+
+test('猴子赛前登记与裁判修订保留八人完整竞猜，去除旧冠亚字段', () => {
+  const f = fixture();
+  f.room.phase = 'pregame';
+  f.room.players = Array.from({length: 8}, (_, i) => ({id: `p${i+1}`, name: `选手${i+1}`}));
+  const entries = Object.fromEntries(f.room.players.flatMap((player, i) => [[`predictionPlayer${i}`, player.id], [`predictionRank${i}`, String(8-i)]]));
+  const form = new FormFixture(entries, 14);
+  const payload = JSON.parse(JSON.stringify(f.scope.readSkillRevisionPayload(form)));
+  assert.equal(payload.predictions.length, 8);
+  assert.deepEqual(payload.predictions.map(item => item.rank), [8,7,6,5,4,3,2,1]);
+  assert.equal(payload.winnerId, undefined); assert.equal(payload.lastId, undefined);
+  const request = {id:'monkey', roleId:14, playerId:'p1', status:'approved', automatic:true, automaticReason:'score_only', payload:{...payload, winnerId:'p1', lastId:'p8'}};
+  const html = f.scope.skillChoiceMarkup(request);
+  for(const item of payload.predictions) assert.ok(html.includes(`${f.scope.playerName(item.playerId)}→第 ${item.rank} 名`));
+  assert.match(html, /data-edit-skill="1"/); assert.doesNotMatch(html, /猜吃鸡|猜第八/);
+});
+
+test('猴子修订对重复名次阻止保存，释放名次后恢复可选', () => {
+  const f = fixture();
+  const fields = Array.from({length:8}, (_, i) => ({value:String(i+1), options:Array.from({length:8}, (_, r)=>({value:String(r+1), disabled:false})), setCustomValidity(value){this.error=value;}}));
+  const form = {querySelectorAll:()=>fields};
+  fields[1].value='1'; f.scope.syncPredictions(form);
+  assert.ok(fields[0].error); assert.ok(fields[1].error);
+  fields[1].value='2'; f.scope.syncPredictions(form);
+  assert.ok(fields.every(field=>!field.error));
+  assert.equal(fields[0].options[0].disabled, false);assert.equal(fields[0].options[1].disabled, true);
 });

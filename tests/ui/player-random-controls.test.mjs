@@ -61,7 +61,7 @@ function fixture({ ids = ['self', 'a', 'b', 'c', 'd', 'e', 'f', 'g'], random = (
     } };
   }
   function batch(fields, action = 'random-wolf-targets') {
-    const group = { hidden: false, querySelectorAll(selector) { assert.equal(selector, 'select'); return fields; } };
+    const group = { hidden: false, querySelectorAll(selector) { assert.ok(['select', '[data-prediction-rank]'].includes(selector)); return fields; } };
     const form = {
       fields, elements: { noTrigger: { checked: false } },
       querySelector(selector) { assert.equal(selector, '[data-skunk-slots]'); return group; },
@@ -149,16 +149,17 @@ test('insufficient batch candidates do not overwrite any existing target', () =>
   assert.equal(f.messages[0].error, true);
 });
 
-test('monkey one-click random chooses two distinct predictions and publishes them together', () => {
+test('monkey one-click random fills all eight unique ranks and publishes them together', () => {
   const f = fixture({ random: () => 0.999 });
-  const fields = ['a', 'a'].map(value => f.select(['', 'self', 'a', 'b', 'c', 'd', 'e', 'f', 'g'], { value }));
+  const fields = Array.from({ length: 8 }, () => f.select(['', '1', '2', '3', '4', '5', '6', '7', '8'], { value: '1' }));
   const { button } = f.batch(fields, 'random-predictions');
   f.run(button);
-  assert.deepEqual(fields.map(field => field.value), ['g', 'self']);
-  assert.equal(new Set(fields.map(field => field.value)).size, 2);
+  assert.deepEqual(fields.map(field => field.value).sort(), ['1', '2', '3', '4', '5', '6', '7', '8']);
+  assert.equal(new Set(fields.map(field => field.value)).size, 8);
+  assert.ok(fields.every(field => field.validationMessage === ''));
+  assert.ok(fields.every(field => field.options.filter(option => option.disabled).length === 7));
   assert.equal(f.events.length, 1);
-  assert.deepEqual(f.events[0].values, ['g', 'self']);
-  assert.equal(f.enhanced.length, 1);
+  assert.equal(new Set(f.events[0].values).size, 8);
 });
 
 test('wolf batch only restores occupied-target exclusions and keeps independently disabled options out', () => {

@@ -568,7 +568,8 @@ test('pregame leave and kick delete the seat and totals, and draw departures res
   assert.equal(game.room.lastMembershipChange.name, '选手1#1000');
   assert.equal((await h.api('/api/rooms')).rooms.find((room) => room.id === game.room.id).occupied, 7);
   await game.action(game.players[0], 'rename', { name: '已退场' }, 403);
-  await game.action(game.players[0], 'join', { seat: 1 });
+  const firstVacancy = game.room.seatHistory['1'];
+  await game.action(game.players[0], 'join', { seat: 1, inheritPlayerId: firstVacancy.playerId, confirmInheritance: true });
   assert.notEqual(game.room.players.find((player) => player.seat === 1).id, ids[0]);
   await game.action(game.judge, 'draw');
   assert.equal(game.room.current.banOrder.length, 8);
@@ -583,7 +584,8 @@ test('pregame leave and kick delete the seat and totals, and draw departures res
   await game.action(game.judge, 'begin_ban', {}, 409);
   await game.action(game.judge, 'draw', {}, 409);
   // A lobby kick removes the old entrant and imposes no later name ban.
-  await game.action(game.players[1], 'join', { seat: 2 });
+  const secondVacancy = game.room.seatHistory['2'];
+  await game.action(game.players[1], 'join', { seat: 2, inheritPlayerId: secondVacancy.playerId, confirmInheritance: true });
   assert.notEqual(game.room.players.find((player) => player.seat === 2).id, ids[1]);
   await game.action(game.judge, 'draw');
   await game.action(game.players[2], 'leave');

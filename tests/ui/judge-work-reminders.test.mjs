@@ -78,7 +78,9 @@ test('pending judge work has its own acknowledge action and audible visual alert
   assert.match(html, /judge-work-alert/);
   assert.match(html, /裁判有待处理事项 · 1 项/);
   assert.match(html, /href="#skill-request-skill-1"/);
-  assert.match(html, /data-action="acknowledge-judge-work"[^>]*>已处理<\/button>/);
+  assert.match(html, /judge-work-primary[^>]*href="#skill-request-skill-1">前往处理/);
+  assert.ok(html.indexOf('>已知晓</button>') < html.indexOf('>前往处理</a>'), 'processing action is rightmost');
+  assert.match(html, /data-action="acknowledge-judge-work"[^>]*>已知晓<\/button>/);
   assert.doesNotMatch(html, /data-action="acknowledge-judge-work"[^>]*disabled/);
   f.scope.syncCollaborationAlert();
   assert.equal(f.classes.get('needs-collaboration'), true);

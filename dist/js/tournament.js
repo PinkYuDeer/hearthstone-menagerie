@@ -344,7 +344,7 @@ function activeCollaborationRequests(){
 function collaborationReminderKey(request){return `${room?.id}:${room?.roundNumber}:${myPlayer()?.id}:${request.id}:${request.collaboration?.notifiedAt||request.createdAt}`;}
 function collaborationKnown(request){
   const mine=myPlayer()?.id,collaboration=request.collaboration;
-  if(collaboration?.acknowledged||collaboration?.acknowledgedPlayerIds?.includes(mine)||quietCollaborationReminders.has(collaborationReminderKey(request)))return true;
+  if(collaboration?.judgeNotificationConfirmation||collaboration?.acknowledged||collaboration?.acknowledgedPlayerIds?.includes(mine)||quietCollaborationReminders.has(collaborationReminderKey(request)))return true;
   const notifiedAt=Date.parse(collaboration?.notifiedAt||request.createdAt||'')||0;
   return (request.replies||[]).some(reply=>(reply.evidenceRevision??0)===(request.evidenceRevision??0)&&reply.playerId===mine&&Date.parse(reply.createdAt)>=notifiedAt);
 }
@@ -364,6 +364,7 @@ function refreshCollaborationSoundControls(){
 function collaborationAcknowledgeMarkup(request){
   if(room?.demo?.mode==='player'&&room.roundNumber>=2)return '';
   if(!request.collaboration||!collaborationMissing(request).includes(myPlayer()?.id)||isJudge())return '';
+  if(request.collaboration.judgeNotificationConfirmation)return '<p class="skill-review-meta">已确认相关选手知晓；实际执行仍由裁判核对。</p>';
   if(request.collaboration.mode==='two_step')return collaborationAcknowledgementMissing(request).includes(myPlayer()?.id)?`<button class="button gold small" data-action="acknowledge-collaboration" data-request="${request.id}">确认收到</button>`:`<p class="skill-review-meta">${request.collaboration.autoCompleteOnAcknowledgement?'已确认收到 · 等待相关选手确认后自动完成。':'已确认收到 · 进入对局后由裁判确认完成。'}</p>`;
   if(request.collaboration.mode==='acknowledgement')return `<button class="button outline small" data-action="acknowledge-collaboration" data-request="${request.id}">已知晓，马上行动</button>`;
   return collaborationKnown(request)?'<p class="skill-review-meta">已知晓 · 完成要求后请继续确认。</p>':`<button class="button outline small" data-action="acknowledge-collaboration" data-request="${request.id}">已知晓，马上行动</button>`;
@@ -462,7 +463,7 @@ function collaborationAlertMarkup(){
     const review=[...work.readySkills,...work.readyEvidence,...work.waitingEvidence,...work.collaboration][0];
     const report=work.reports[0],reportSkill=report?.skillRequestId||(room.current.skills||[]).find(skill=>skill.status==='approved'&&skill.playerId===report?.playerId&&isArmorRequest(skill))?.id;
     const action=work.postgameChecks?.length?`<a class="button small" href="#postgame-combat-${escapeHTML(work.postgameChecks[0].skillRequestId)}">核对局后结果</a>`:review?`<a class="button small" href="#skill-request-${review.id}">${collaborationMissing(review).length||evidenceMissing(review).length?'查看协作':'前往核对'}</a>`:work.combatReports.length?`<a class="button small" href="#combat-report-${work.combatReports[0].id}">核对击杀登记</a>`:work.battleReports.length?`<a class="button small" href="#skill-battle-report-${work.battleReports[0].id}">核对技能战斗</a>`:work.targets.length?`<button class="button small" data-action="confirm-viper-target" data-request="${work.targets[0].id}">确认毒液目标</button>`:reportSkill?`<a class="button small" href="#skunk-damage-${reportSkill}">查看登记</a>`:work.binding?'<a class="button small" href="#god-bind-form">确认共生者</a>':work.eliminations.length?`<a class="button small" href="#rank-${room.current.rankings.indexOf(work.eliminations[0])+1}">补充淘汰回合</a>`:work.readyFinish?'<button class="button small" data-action="finish_game" data-submit>确认完赛</button>':'';
-    return `<div class="collaboration-alert judge-work-alert${quiet?' is-acknowledged':''}" role="${quiet?'status':'alert'}"><span class="collaboration-alert-icon" aria-hidden="true">!</span><div><strong>裁判有待处理事项 · ${work.total} 项${quiet?'':'<span class="collaboration-sound-state" data-collaboration-sound-state></span>'}</strong><p>${escapeHTML(details.join('；'))}。</p><p>${quiet?'提醒已停止，仍可继续核对。':work.waitingEvidence.length?'所需截图尚未齐全，请等待选手回复或上传观战截图，齐全后再确认。':'请核对上述事项；点击已处理可停止当前提醒。'}</p></div><div class="collaboration-alert-actions">${action}<button type="button" class="button small collaboration-acknowledge" data-action="acknowledge-judge-work" title="停止当前事项的闪烁与声音提醒" ${quiet?'disabled':''}>已处理</button>${quiet?'':'<button type="button" class="button small enable-sound" data-action="enable-collaboration-sound" hidden>开启声音提醒</button>'}</div></div>`;
+    return `<div class="collaboration-alert judge-work-alert${quiet?' is-acknowledged':''}" role="${quiet?'status':'alert'}"><span class="collaboration-alert-icon" aria-hidden="true">!</span><div><strong>裁判有待处理事项 · ${work.total} 项${quiet?'':'<span class="collaboration-sound-state" data-collaboration-sound-state></span>'}</strong><p>${escapeHTML(details.join('；'))}。</p><p>${quiet?'提醒已停止，仍可继续核对。':work.waitingEvidence.length?'所需截图尚未齐全，请等待选手回复或上传观战截图，齐全后再确认。':'请核对上述事项；点击已知晓可停止闪烁与声音提醒，事项仍待处理。'}</p></div><div class="collaboration-alert-actions">${quiet?'':'<button type="button" class="button small enable-sound" data-action="enable-collaboration-sound" hidden>开启声音提醒</button>'}<button type="button" class="button outline small collaboration-acknowledge" data-action="acknowledge-judge-work" title="仅停止闪烁与声音提醒，事项仍待处理" ${quiet?'disabled':''}>已知晓</button>${action.replace(/class="button small"/g,'class="button gold small judge-work-primary"').replace(/>[^<]+<\/(a|button)>/g,'>前往处理</$1>')}</div></div>`;
   }
   const requests=activeCollaborationRequests();if(!requests.length)return pregameAttentionMarkup()||postgameAttentionMarkup();
   const audible=collaborationSoundRequests(),acknowledgements=collaborationAcknowledgementRequests(),knowledgeOnly=requests.every(request=>['acknowledgement','two_step'].includes(request.collaboration?.mode)),twoStep=requests.some(request=>request.collaboration?.mode==='two_step');
@@ -660,7 +661,7 @@ function demoToolbarDescription(view,{drawRolling=false}={}){
     : guide.step==='adjustment-review'
     ? '修正已保存：核对指定选手的裁判修正、本局积分与总积分榜，再前往确认结算。'
     : guide.step==='adjustment'
-    ? '先展开“裁判修正”，在指定选手行填写累计修正 -5 分、说明“违规一次”，点击该行“保存”，再核对本局积分。'
+    ? '先展开“裁判修正”，在指定选手行填写累计修正 -3 分、说明“违规一次”，点击该行“保存”，再核对本局积分。'
     : '查看本局分数详情：基础名次分、每条技能加减分与裁判修正都有记录，可以逐项核对来源。';
   if(demo.automation?.silent){
     const copy={pregame:'其他选手正在静默完成赛前技能与确认。继续在炉石里拉房，等待进度条走满，暂时不要开局。',playing:'其他选手的技能正在静默完成，保持当前视角。关注本局技能记录与出局登记。',postgame:'其他选手正在静默完成局后技能。完成后进入结算，查看每条加减分记录。'}[phase];
@@ -873,7 +874,7 @@ function roomTitleMarkup(){
   if(isJudge()&&roomNameEditor)return `<form id="rename-room-form" class="room-name-form"><input name="title" value="${escapeHTML(room.title)}" maxlength="80" required aria-label="新的房间名称"><div class="room-name-actions"><button class="button outline small" data-submit type="submit">保存</button><button class="button subtle small" data-action="cancel-room-name" type="button">取消</button></div></form>`;
   return `<div class="room-title-row"><h1>${escapeHTML(room.title)}</h1>${isJudge()?`<button class="name-edit-button" type="button" data-action="edit-room-name" aria-label="编辑房间名称"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>`:''}</div>`;
 }
-function roomHeaderMarkup(){const joinOrigin=(serverInfo.joinOrigin||'https://web.pinkyudeer.asia').replace(/^https?:\/\//,'');const url=`${joinOrigin}${roomURL(room).replace('/arena','/')}`;const auxiliary=(room.judges||[]).filter(judge=>judge.name!==(room.god?.name||room.judgeName));const canSettle=isJudge()&&['playing','postgame','settlement'].includes(room.phase);return `<div class="page-heading room-heading"><div><p class="eyebrow muted">ROOM ${escapeHTML(room.joinCode||room.id.slice(0,8).toUpperCase())} <span class="round-label">第 ${room.roundNumber} 局 / ${room.plannedRounds} 局</span></p>${roomTitleMarkup()}<p class="heading-description">${room.god?'角色：上帝':'裁判'} ${profileNameMarkup(room.god?.name||room.judgeName)}${auxiliary.length?` · 辅助裁判 ${auxiliary.map(judge=>profileNameMarkup(judge.name)).join('、')}`:''} · ${isJudge()?'裁判视角':'选手视角'}</p></div><div class="room-sharing"><div class="room-share-actions">${room.demo?'':`<button class="button outline small" data-action="copy-room" data-url="${escapeHTML(url)}">复制加入链接</button>`}${isJudge()?'<button class="button danger small" data-action="confirm-dissolve-room">解散房间</button>':''}${canSettle?'<button class="button gold small" data-action="confirm-settle-match">结算对局</button>':''}</div><span>${room.demo?'临时演示 · 不计入真实赛事':escapeHTML(url)}</span></div></div>${stepperMarkup()}`;}
+function roomHeaderMarkup(){const joinOrigin=(serverInfo.joinOrigin||'https://web.pinkyudeer.asia').replace(/\/$/,'');const url=`${joinOrigin}${roomURL(room).replace('/arena','/')}`;const auxiliary=(room.judges||[]).filter(judge=>judge.name!==(room.god?.name||room.judgeName));const canSettle=isJudge()&&['playing','postgame','settlement'].includes(room.phase);return `<div class="page-heading room-heading"><div><p class="eyebrow muted">ROOM ${escapeHTML(room.joinCode||room.id.slice(0,8).toUpperCase())} <span class="round-label">第 ${room.roundNumber} 局 / ${room.plannedRounds} 局</span></p>${roomTitleMarkup()}<p class="heading-description">${room.god?'角色：上帝':'裁判'} ${profileNameMarkup(room.god?.name||room.judgeName)}${auxiliary.length?` · 辅助裁判 ${auxiliary.map(judge=>profileNameMarkup(judge.name)).join('、')}`:''} · ${isJudge()?'裁判视角':'选手视角'}</p></div><div class="room-sharing"><div class="room-share-actions">${room.demo?'':`<button class="button outline small" data-action="copy-room" data-url="${escapeHTML(url)}">复制加入链接</button>`}${isJudge()?'<button class="button danger small" data-action="confirm-dissolve-room">解散房间</button>':''}${canSettle?'<button class="button gold small" data-action="confirm-settle-match">结算对局</button>':''}</div><span>${room.demo?'临时演示 · 不计入真实赛事':escapeHTML(url.replace(/^https?:\/\//,''))}</span></div></div>${stepperMarkup()}`;}
 function openDissolveDialog(){const dialog=document.getElementById('skill-dialog');dialog.innerHTML=`<form id="room-dissolve-form"><div class="dialog-heading"><div><p class="eyebrow muted">ROOM MANAGEMENT</p><h2 id="skill-dialog-title">解散这个房间？</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭解散确认">×</button></div><div class="dialog-body"><p class="panel-description">${escapeHTML(room.title)} 的选手和裁判都会返回赛事大厅。房间及本场赛事记录会被删除，此操作无法撤销。</p></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">保留房间</button><button class="button danger" data-submit type="submit">确认解散</button></div></form>`;enhancePlayerPickers(dialog);dialog.showModal();}
 function openSettleMatchDialog(){const dialog=document.getElementById('skill-dialog');dialog.innerHTML=`<form id="room-settle-form"><div class="dialog-heading"><div><p class="eyebrow muted">ROUND MANAGEMENT</p><h2 id="skill-dialog-title">现在结算本局？</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭结算确认">×</button></div><div class="dialog-body"><p class="panel-description">将结束当前局的操作并进入结算。系统仍会校验完整名次、技能申请、击杀登记与协作确认；未完成的项目会提示裁判补齐。</p></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">继续对局</button><button class="button gold" data-submit type="submit">确认进入结算</button></div></form>`;enhancePlayerPickers(dialog);dialog.showModal();}
 function seatActionForm(player,restore=false){
@@ -886,24 +887,45 @@ function playerNameMarkup(player,tag='h3',context='seat'){
   if(canEdit&&nameEditor?.id===player.id&&nameEditor.context===context)return `<form id="rename-${context}-${player.id}" class="rename-form inline-name-form" data-player="${player.id}"><input name="name" value="${escapeHTML(player.name)}" maxlength="24" pattern="${escapeHTML(battleTagRules.pattern)}" title="${escapeHTML(battleTagRules.error)}" aria-label="${escapeHTML(player.name)} 的新名字" autocomplete="off" required><div class="name-edit-actions"><button class="button subtle small" data-submit type="submit">保存名字</button><button class="button subtle small" type="button" data-action="cancel-name">取消</button></div></form>`;
   return `<div class="player-name-row"><${tag} class="player-name" title="${escapeHTML(player.name)}">${profileNameMarkup(player.name)}</${tag}>${canEdit?`<button class="name-edit-button" type="button" data-action="edit-name" data-player="${player.id}" data-context="${context}" aria-label="编辑 ${escapeHTML(player.name)} 的名字"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>`:''}</div>`;
 }
+function vacantSeatRecord(seat){
+  const key=String(seat),history=room.seatHistory?.[key]||room.seatHistory?.[seat];
+  if(history)return history;
+  const previous=room.players.find(player=>!isSeated(player)&&Number(player.lastSeat)===Number(seat));
+  return previous?{seat,playerId:previous.id,name:previous.name,total:room.totals?.[previous.id]??0,lastRoundScore:null}:null;
+}
+function seatScoreSummary(previous){
+  if(!previous)return '';
+  const last=Number.isFinite(previous.lastRoundScore)?`上一局得分 ${previous.lastRoundScore}`:'';
+  const total=Number.isFinite(previous.total)&&previous.total!==0?`累计 ${previous.total} 分`:'';
+  return [last,total].filter(Boolean).join(' · ')||'暂无线下积分';
+}
+function openSeatInheritanceDialog(seat,previous){
+  const dialog=document.getElementById('skill-dialog');
+  if(!dialog||!previous)return;
+  dialog.innerHTML=`<form id="seat-inheritance-form" data-seat="${seat}" data-player="${escapeHTML(previous.playerId||'')}"><div class="dialog-heading"><div><p class="eyebrow muted">SEAT RECOVERY</p><h2 id="skill-dialog-title">继承 ${seat} 号席位？</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭入座确认">×</button></div><div class="dialog-body"><p class="panel-description">这里之前是 <strong>${escapeHTML(previous.name||'上一位选手')}</strong> 的位置。${seatScoreSummary(previous)}。</p><p class="field-help">确认后，你会接续这个席位的赛事成绩，帮助完成后续操作；从下一局起按你的战网 ID 记录。</p><label class="checkbox-row"><input type="checkbox" name="confirm" required><span>我确认继承该席位并继续比赛</span></label></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>确认继承并入座</button></div></form>`;
+  dialog.showModal();
+}
 function seatsMarkup(drawn=false){
-  const mine=myPlayer();
-  const demoPlayer=room.demo?.mode==='player';
+  const mine=myPlayer(),demoPlayer=room.demo?.mode==='player';
   const registered=demoPlayer?mine:session.role==='player'?room.players.find(p=>p.name===session.name):null;
-  const canJoin=demoPlayer?room.phase==='lobby'&&room.demo.guide?.step==='seats':session.role==='player'&&registered?.membership!=='kicked'&&(room.phase==='lobby'||!!registered);
+  const canJoin=demoPlayer?room.phase==='lobby'&&room.demo.guide?.step==='seats':session.role==='player'&&(registered?.membership!=='kicked');
   return `<div class="seat-grid ${drawn?'drawn-seats':''}">${Array.from({length:8},(_,i)=>{
-    const seat=i+1;const p=room.players.find(x=>isSeated(x)&&x.seat===seat);const own=!!p&&p.id===mine?.id;
-    let body=drawn?`<strong class="draw-number">${p?.number||'—'}</strong>${p?playerNameMarkup(p):'<h3>等待入座</h3>'}`:!p&&isJudge()&&!room.demo&&room.phase==='lobby'?`<form class="seat-edit-form" data-seat="${seat}"><input name="name" placeholder="选手名字" maxlength="24" aria-label="座位 ${seat} 的选手名字" required><button class="button subtle small" data-submit type="submit">保存</button></form>`:`${p?playerNameMarkup(p):'<h3>等待入座</h3>'}<p>${own?'你已入座':p?.name?'已有选手登记':'准备好，一起开局'}</p>`;
+    const seat=i+1,p=room.players.find(x=>isSeated(x)&&x.seat===seat),previous=!p?vacantSeatRecord(seat):null,own=!!p&&p.id===mine?.id;
+    const replacementAllowed=!!previous&&canJoin&&(!registered||registered.id===previous.playerId)&&((room.phase==='lobby')||(room.phase==='ban'&&!Object.keys(room.current.bans||{}).length&&!Object.keys(room.current.picks||{}).length));
+    let body;
+    if(drawn)body=`<strong class="draw-number">${p?.number||'—'}</strong>${p?playerNameMarkup(p):previous?`<h3>${escapeHTML(previous.name)}</h3><p>等待新选手继承</p>`:'<h3>等待入座</h3>'}`;
+    else if(!p&&isJudge()&&!room.demo&&room.phase==='lobby')body=`${previous?`<h3>${escapeHTML(previous.name)}</h3><p class="seat-vacancy-note">已离座 · ${escapeHTML(seatScoreSummary(previous))}</p>`:''}<form class="seat-edit-form" data-seat="${seat}"><input name="name" placeholder="选手名字" maxlength="24" aria-label="座位 ${seat} 的选手名字" required><button class="button subtle small" data-submit type="submit">保存</button></form>`;
+    else body=p?`${playerNameMarkup(p)}<p>${own?'你已入座':'已有选手登记'}</p>`:previous?`<h3>${escapeHTML(previous.name)}</h3><p class="seat-vacancy-note">已离座 · ${escapeHTML(seatScoreSummary(previous))}</p>`:'<h3>等待入座</h3><p>准备好，一起开局</p>';
     let actions='';
     if(isJudge()&&p&&!room.demo)actions+=seatActionForm(p)+`<button class="button danger small" data-submit data-action="kick-player" data-player="${p.id}" aria-label="踢出 ${escapeHTML(p.name)}">踢出</button>`;
     if(mine&&!own)actions+=`<button class="button outline small" data-submit data-action="move-seat" data-seat="${seat}" aria-label="${p?'与 '+escapeHTML(p.name)+' 互换座位':'换到 '+seat+' 号座位'}">${p?'互换座位':'换到这里'}</button>`;
-    if(!mine&&!p&&canJoin)actions+=`<button class="button outline small" data-submit data-action="join-seat" data-seat="${seat}" aria-label="在 ${seat} 号座位入座">在此入座</button>`;
+    if(!mine&&!p&&canJoin&&(replacementAllowed||(!previous&&room.phase==='lobby')))actions+=`<button class="button outline small" data-submit data-action="join-seat" data-seat="${seat}" aria-label="在 ${seat} 号座位入座">${previous?'继承并入座':'在此入座'}</button>`;
     if(own)actions+=`<button class="button subtle small" data-submit data-action="leave-player">离场</button>`;
-    return `<article class="seat-card ${p?.name?'occupied':''} ${own?'is-me':''}" style="--i:${i}" ${playerBattleTagCopyMarkup(p)}>${playerBattleTagHintMarkup(p)}<div class="seat-top"><span class="seat-label">SEAT ${String(seat).padStart(2,'0')}</span>${own?'<span class="tag gold-tag">我</span>':p?.number&&!drawn?`<span class="tag">序号 ${p.number}</span>`:''}</div>${body}${actions?`<div class="seat-actions">${actions}</div>`:''}</article>`;
+    return `<article class="seat-card ${p?.name?'occupied':'vacant-seat'} ${own?'is-me':''}" style="--i:${i}" ${playerBattleTagCopyMarkup(p)}>${playerBattleTagHintMarkup(p)}<div class="seat-top"><span class="seat-label">SEAT ${String(seat).padStart(2,'0')}</span>${own?'<span class="tag gold-tag">我</span>':p?.number&&!drawn?`<span class="tag">序号 ${p.number}</span>`:''}</div>${body}${actions?`<div class="seat-actions">${actions}</div>`:''}</article>`;
   }).join('')}</div>`;
 }
 function awayPlayersMarkup(){
-  const away=room.players.filter(p=>!isSeated(p));
+  const away=room.players.filter(p=>!isSeated(p)&&!Number.isInteger(p.lastSeat));
   if(!away.length)return '';
   return `<div class="away-list">${away.map(p=>`<article class="away-player"><div>${playerNameMarkup(p,'strong','away')}<small class="membership-status ${p.membership==='kicked'?'kicked':''}">${p.membership==='kicked'?'已被移出':'已离场'} · 参赛记录保留</small></div>${isJudge()?seatActionForm(p,true):''}</article>`).join('')}</div>`;
 }
@@ -1079,7 +1101,7 @@ async function reviseElimination(form,undo=false){
 function lineupBindingMarkup(playerId){
   const partners=[...new Set((room.current.duckBindings||[]).filter(binding=>Array.isArray(binding.playerIds)&&binding.playerIds.includes(playerId)).flatMap(binding=>binding.playerIds.filter(id=>id!==playerId)))];
   if(!partners.length)return '';
-  return `<div class="lineup-binding-list" aria-label="鸳鸯绑定关系">${partners.map(id=>`<span class="lineup-binding" title="已确认的鸳鸯联动 · 仅平分发动局的初始名次积分，其他技能与修正各自结算"><svg class="binding-heart" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M10 16.4 3.8 10.8C-.8 6.4 5.8.6 10 5.6c4.2-5 10.8.8 6.2 5.2L10 16.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>绑定 · <strong>${escapeHTML(playerName(id))}</strong></span></span>`).join('')}</div>`;
+  return `<div class="lineup-binding-list" aria-label="鸳鸯绑定关系">${partners.map(id=>`<span class="lineup-binding" title="已确认的鸳鸯联动 · 其他技能、反弹与裁判修正先结算，最后平分发动局的最终得分"><svg class="binding-heart" viewBox="0 0 20 20" width="13" height="13" aria-hidden="true"><path d="M10 16.4 3.8 10.8C-.8 6.4 5.8.6 10 5.6c4.2-5 10.8.8 6.2 5.2L10 16.4Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>绑定 · <strong>${escapeHTML(playerName(id))}</strong></span></span>`).join('')}</div>`;
 }
 function skillDescriptionMarkup(role,{className='',includeNote=true}={}){
   const classAttribute=className?` class="${escapeHTML(className)}"`:'';
@@ -1260,6 +1282,7 @@ function godPanelMarkup(){
 }
 function skillStatusMarkup(status){return `<span class="skill-state ${status}">${({pending:'待裁判确认',approved:'已经发动',rejected:'已退回'})[status]||status}</span>`;}
 function requestSummary(r){
+  if(Number(r.payload?.copiedRoleId||r.roleId)===14&&(r.kind||r.payload?.mode)!=='copy')return r.payload?.predictions?.length?'火眼金睛：名次竞猜已保存，每猜中一人 +1 分。':'火眼金睛：请登记八名选手各自的不重复最终名次。';
   if(Number(r.payload?.copiedRoleId||r.roleId)===12&&r.payload?.targetId)return `反弹对象：${playerName(r.payload.targetId)} · 本局反转动物技能加减分与指定场内效果。`;
   return r.status!=='rejected'&&r.runtimeEffect?.reflectionCount&&r.runtimeEffect.summary?r.runtimeEffect.summary:r.summary||`${roleById(r.roleId)?.name||'角色'} · ${roleById(r.roleId)?.skill||'技能'}${r.payload?.targetId?` / ${playerName(r.payload.targetId)}`:''}`;
 }
@@ -1325,7 +1348,7 @@ function playingMarkup(){return `<section class="panel phase-panel"><div class="
 function currentResults(){
   const results=room.current.skillResults?.length?room.current.skillResults.map(r=>{const rank=room.current.rankings.indexOf(r.playerId)+1;const baseScore=room.baseScores[rank-1];const adjustment=room.current.adjustments[r.playerId]||0;const skillScore=Number(r.skillScore??r.skillDelta??0);return {...r,rank,baseScore,skillScore,adjustment,finalScore:baseScore+skillScore+adjustment};}):room.current.rankings.filter(Boolean).map((id,i)=>({playerId:id,rank:i+1,baseScore:room.baseScores[i],skillScore:0,adjustment:room.current.adjustments[id]||0,finalScore:room.baseScores[i]+(room.current.adjustments[id]||0),trace:[]}));
   if(room.current.godResult)results.push({...room.current.godResult,kind:'god'});
-  else if(room.god&&room.current.god?.boundPlayerId){const source=results.find(result=>result.playerId===room.current.god.boundPlayerId);if(source)results.push({...source,kind:'god',playerId:room.god.id,roleId:room.god.roleId||26,judgeName:room.god.name,borrowedRoleId:room.current.god.borrowedRoleId,boundPlayerId:room.current.god.boundPlayerId,trace:[{label:`共生 ${playerName(source.playerId)} · 同步完整结算积分`,delta:source.finalScore}]});}
+  else if(room.god&&room.current.god?.boundPlayerId){const source=results.find(result=>result.playerId===room.current.god.boundPlayerId);if(source)results.push({...source,kind:'god',playerId:room.god.id,roleId:room.god.roleId||28,judgeName:room.god.name,borrowedRoleId:room.current.god.borrowedRoleId,boundPlayerId:room.current.god.boundPlayerId,trace:[{label:`共生 ${playerName(source.playerId)} · 同步完整结算积分`,delta:source.finalScore}]});}
   return results;
 }
 function traceMarkup(r,expanded=false,round=null){
@@ -1486,14 +1509,24 @@ function enhancePlayerPickers(root){
     }
     group.querySelector('[data-action="random-wolf-targets"]').disabled=[...group.querySelectorAll('[data-wolf-target]')].some(select=>!playerPickerValues(select,true).length);
   }
-  for(const group of root.querySelectorAll('[data-skunk-slots],.player-predictions')){
+  for(const group of root.querySelectorAll('[data-skunk-slots]')){
     const fields=[...group.querySelectorAll('select')];if(fields.length<2)continue;
     const action=group.matches('[data-skunk-slots]')?'random-skunk-targets':'random-predictions';
     if(!group.querySelector(`[data-action="${action}"]`)){
-      const button=makePlayerRandomButton(action==='random-predictions'?'一键随机两名竞猜选手':'一键随机所有反甲作用人',action);
-      button.querySelector('span').textContent=action==='random-predictions'?'随机两人':'随机填满';button.classList.add('player-random-batch');group.prepend(button);
+      const button=makePlayerRandomButton(action==='random-predictions'?'一键随机八个竞猜名次':'一键随机所有反甲作用人',action);
+      button.querySelector('span').textContent=action==='random-predictions'?'随机八个名次':'随机填满';button.classList.add('player-random-batch');group.prepend(button);
     }
     group.querySelector(`[data-action="${action}"]`).disabled=fields.some(select=>!playerPickerValues(select,true).length);
+  }
+  for(const group of root.querySelectorAll('.player-predictions')){
+    const fields=[...group.querySelectorAll('[data-prediction-rank]')];
+    const size=fields.some(field=>field.type==='radio')?new Set(fields.map(field=>field.name)).size:fields.length;
+    if(!group.querySelector('[data-action="random-predictions"]')){
+      const button=makePlayerRandomButton('一键随机八名选手的唯一竞猜名次','random-predictions');
+      button.querySelector('span').textContent='一键随机';button.classList.add('player-random-batch');const toolbar=group.querySelector('.prediction-toolbar');if(toolbar)toolbar.append(button);else group.prepend(button);
+    }
+    group.querySelector('[data-action="random-predictions"]').disabled=size!==8||fields.every(field=>field.matches(':disabled'));
+    syncPredictions(group);
   }
   for(const group of root.querySelectorAll('.judge-evidence')){
     const fields=[...group.querySelectorAll('input[type="checkbox"][name="simultaneousPlayerIds"],input[type="checkbox"][name="evidenceForIds"]')];
@@ -1512,8 +1545,19 @@ function randomPlayerFeedback(select){
 }
 function randomizePlayerControl(button){
   if(busy)return;
+  if(button.dataset.action==='random-prediction'){
+    const row=button.closest('.prediction-row'),fields=[...row.querySelectorAll('[data-prediction-rank]')],value=window.ZooPlayerRandom.pick(fields.filter(field=>!field.matches(':disabled')).map(field=>field.value));
+    if(!value)return;
+    fields.forEach(field=>field.checked=field.value===value);syncPredictions(row.closest('.player-predictions'));randomPlayerFeedback(fields.find(field=>field.checked));return;
+  }
   if(['random-wolf-targets','random-skunk-targets','random-predictions'].includes(button.dataset.action)){
-    const group=button.closest('.wolf-targets,[data-skunk-slots],.player-predictions'),fields=[...group.querySelectorAll('select')],values=window.ZooPlayerRandom.distinct(fields.map(select=>playerPickerValues(select,true)));
+    const group=button.closest('.wolf-targets,[data-skunk-slots],.player-predictions');
+    if(button.dataset.action==='random-predictions'){
+      const fields=[...group.querySelectorAll('[data-prediction-rank]')],radio=fields.some(field=>field.type==='radio'),names=[...new Set(fields.map(field=>field.name))],values=window.ZooPlayerRandom.distinct(Array.from({length:radio?names.length:fields.length},()=>['1','2','3','4','5','6','7','8']));
+      if(!values)return;
+      fields.forEach((field,index)=>{if(radio)field.checked=field.value===values[names.indexOf(field.name)];else field.value=values[index];});syncPredictions(group);randomPlayerFeedback(radio?fields.filter(field=>field.checked).at(-1):fields.at(-1));return;
+    }
+    const fields=[...group.querySelectorAll('select')],values=window.ZooPlayerRandom.distinct(fields.map(select=>playerPickerValues(select,true)));
     if(!values){toast('当前可选玩家不足，无法填满',true);return;}
     fields.forEach((field,i)=>field.value=values[i]);
     if(button.dataset.action==='random-wolf-targets')syncWolfTargets(fields[0].form);
@@ -1589,8 +1633,8 @@ function demoRabbitRoundBounds(roleId,actorId,god=false,review=false){
 }
 function skillFields(roleId,payload={},review=false,actorId=null,god=false){const mine=actorId||myPlayer()?.id;const firstGod=god&&room.roundNumber===1;const rabbitRounds=demoRabbitRoundBounds(roleId,mine,god,review);const targetPayload={...payload,...([8,9,10].includes(roleId)?{effectiveRound:payload.effectiveRound||9}:{}),...(roleId===13?{gameRound:payload.gameRound||10}:{})};let content='';if([1,3,4,6,10,12,18,19,25].includes(roleId)||roleId===16&&payload.targetId&&!payload.initialArmorByPlayer){const optionalTarget=roleId===10;content+=targetField('targetId',payload.targetId||'',[1,3,19,25].includes(roleId)?[mine]:[],roleId===10?'下一回合实际对手（可稍后确认）':roleId===19?'绑定哪名玩家？':roleId===12?'赋予谁反弹？（可选择自己）':'技能目标',!optionalTarget,roleId,targetPayload);}
   if(roleId===16&&(!payload.targetId||payload.initialArmorByPlayer))content+=room.phase==='pregame'&&!payload.initialArmorByPlayer?'<p class="notice-card">赛前仅确认发动；进入游戏后第一时间配合裁判登记八人的英雄初始护甲。</p>':eagleArmorFields(payload);if(roleId===25)content+='<p class="field-help">目标在结算前保密，仅你和裁判可见，无需通知目标。目标每次击杀一名玩家，你 +1.5 分；目标整局零击杀，你 −1.5 分；若其击杀你，双方平分本技能整局加分。</p>';if(roleId===17){const selected=payload.targetIds||[payload.targetId].filter(Boolean),exclude=[mine].filter(Boolean);content+=`<div class="wolf-targets">${Array.from({length:3},(_,i)=>`<label class="field-label" for="skill-hunt-${i}">狩猎目标 ${i+1}</label><select id="skill-hunt-${i}" name="huntTarget${i}" data-wolf-target ${skillTargetAttributes(roleId,targetPayload,exclude,'选择目标玩家')} required>${skillTargetPlayerOptions(roleId,targetPayload,selected[i]||'',exclude,'选择目标玩家')}</select>`).join('')}</div><p class="field-help">选择三名不同的其他玩家。每次击杀任一目标 +2 分，被任一目标击杀 −2 分；按真实击杀记录结算。</p>`;}
-  if(roleId===19)content+='<p class="notice-card">双方仅平分初始名次积分，平均值保留小数；其他技能加减分与裁判修正各自计算。</p>';
-  if(roleId===1)content+=`<label class="field-label" for="skill-gameRound">发动时的游戏回合</label><input id="skill-gameRound" name="gameRound" type="number" min="10" max="99" value="${payload.gameRound||10}" required><p class="field-help">裁判核实自己不是末名，目标是当前场上末名后确认裁决。</p>`;
+  if(roleId===19)content+='<p class="notice-card">先结算其他技能、反弹与裁判修正，苦命鸳鸯奖励也先计入；最后双方平分最终得分。平均差值不再反转被臭者得分；臭鼬仍获得该次实际变化取反后的一半，不再重新平均。平均值保留小数。</p>';
+  if(roleId===1)content+=`<label class="field-label" for="skill-gameRound">发动时的游戏回合</label><input id="skill-gameRound" name="gameRound" type="number" min="10" max="99" value="${payload.gameRound||10}" required><p class="field-help">只登记本回合。下一回合最后一个真实出局者成为裁决对象，发动者也可能成为对象；无需指定目标或登记存活名单。</p>`;
   if([8,9,10].includes(roleId))content+=`${firstGod?`<label class="field-label" for="skill-announcementRound">发动时的游戏回合</label><input id="skill-announcementRound" name="gameRound" type="number" min="8" max="9" value="${payload.gameRound||Number(payload.effectiveRound||9)-1}" data-god-announcement required>`:''}<label class="field-label" for="skill-effectiveRound">下回合生效：游戏第几回合？</label><input id="skill-effectiveRound" name="effectiveRound" type="number" min="${rabbitRounds?.min??(firstGod?9:room.workflowVersion===2?2:1)}" max="${rabbitRounds?.max??10}" value="${rabbitRounds?Math.min(rabbitRounds.max,Math.max(rabbitRounds.min,Number(payload.effectiveRound)||rabbitRounds.min)):payload.effectiveRound||9}" ${firstGod?'data-god-effective':''} required><p class="field-help">在生效前一回合的战斗阶段申报；${roleId===8?'下一回合全场禁止升级酒馆，包含自己。':roleId===9?'下一回合全场必须升级酒馆，包含自己。':'下一回合与你对位的实际对手最多上 6 个随从，目标可由裁判稍后确认。'}${rabbitRounds?rabbitRounds.previous?` 本次为第二次发动，生效回合须晚于第一次的第 ${Number(rabbitRounds.previous)} 回合。`:' 教程会练习两次发动，第一次请选择第 2–9 回合，留出后续回合。':''}</p>`;
   if(review&&roleId===9&&payload.targetId)content+=`<label class="checkbox-label"><input name="canUpgrade" type="checkbox" ${payload.canUpgrade===true?'checked':''}>已确认实际作用选手能够凑足升级酒馆所需金币</label><p class="field-help">未勾选表示无法升级，本次必升失效并消耗一次发动机会。</p>`;
   if(roleId===7)content+=targetField('targetId',payload.targetId||'',room.players.filter(p=>(!god&&p.id===mine)||room.current.picks[p.id]===7).map(p=>p.id),'复制哪名选手的动物技能？');
@@ -1600,15 +1644,24 @@ function skillFields(roleId,payload={},review=false,actorId=null,god=false){cons
   if(roleId===22){const rounds=payload.gameRounds||[6,8,10],selected=peacockTribes(payload),tribes=window.ZOO_TRIBES||['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立'];content+=`<fieldset class="peacock-rounds"><legend>任意选择三个不同的游戏回合</legend><div>${Array.from({length:3},(_,i)=>`<label>回合 ${i+1}<input name="peacockRound${i}" data-peacock-round type="number" min="1" max="100" step="1" value="${escapeHTML(rounds[i]??'')}" required></label>`).join('')}</div></fieldset><fieldset class="peacock-rounds peacock-tribes"><legend>比美种族 · 选择 1–2 个</legend><div>${Array.from({length:2},(_,i)=>`<label>种族 ${i+1}${i?'（可选）':''}<select name="peacockTribe${i}" data-peacock-tribe ${i?'':'required'}><option value="">${i?'不选择第二个种族':'请选择种族'}</option>${tribes.map(tribe=>`<option value="${escapeHTML(tribe)}" ${selected[i]===tribe?'selected':selected.includes(tribe)?'disabled':''}>${escapeHTML(tribe)}</option>`).join('')}</select></label>`).join('')}</div></fieldset><p class="field-help">每个指定回合分别登记真实对手与双方所选种族的随从合计数；双种族随从只计一次。双方均 ≥2：双方各 +1 分；否则不达标方 −1 分，达标方 0 分。中立作为独立种族。</p><p class="field-help">赛前提交即自动确认，可在开局前撤回重新声明。${firstGod?'首局第 1–8 回合的战斗不计分。':''}</p>`;}
   if(roleId===23)content+=`<label class="field-label" for="skill-gameRound">昼夜分界回合 · 黄昏</label><input id="skill-gameRound" name="gameRound" type="number" min="6" max="100" step="1" value="${escapeHTML(payload.gameRound??8)}" required><p class="field-help">分界之前为白昼，分界之后为黑夜；分界回合为黄昏，不触发。白昼被对手战胜：双方各 −0.5 分；黑夜你战胜对手：双方各 +0.5 分。平局不触发。</p><p class="field-help">赛前提交即自动确认，可在开局前撤回重新声明。${firstGod?'首局第 1–8 回合的战斗不计分。':''}</p>`;
   if(roleId===13)content+=`<div class="two-fields"><label class="field-label">触发游戏回合<input name="gameRound" type="number" min="1" max="99" value="${payload.gameRound||10}" required></label><label class="field-label">该回合的第几名<input name="targetRank" type="number" min="1" max="8" value="${payload.targetRank||1}" required></label></div>${room.workflowVersion===2&&room.phase==='pregame'?'':targetField('targetId',payload.targetId||'',[],review?'该回合该名次对应的选手':'触发对象（可稍后由裁判记录）',review,roleId,targetPayload)}<p class="field-help">赛前声明回合与名次。${firstGod?'首局第 1–8 回合的毒液无效。':''}到该回合时，由裁判按当时名次确认对应玩家；通常目标 −2 分，若毒到技能主体本人则反转为 +2 分。目标按真实名次补录，可包含巨型免疫的选手，命中时本次毒液不产生分数变化。</p>`;
-  if(roleId===14)content+=`<div class="player-predictions">${targetField('winnerId',payload.winnerId||'',[],'你押谁吃鸡？')+targetField('lastId',payload.lastId||'',[],'你押谁速八？')}</div>`;
+  if(roleId===14){
+    const predictions=Array.isArray(payload.predictions)?payload.predictions:[];
+    const randomIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h2c5 0 7 12 12 12h2M17 15l3 3-3 3M4 18h2c2 0 3.5-2 5-5M14 8c1-1 2-2 4-2h2M17 3l3 3-3 3"/></svg>';
+    content+=`<fieldset class="player-predictions"><legend>火眼金睛 · 预测 8 人最终名次</legend><div class="prediction-toolbar"><p class="field-help">点选名次，已占名次自动交换。每猜中一人 +1 分；开局后锁定。</p><span class="prediction-progress" data-prediction-progress aria-live="polite"></span></div>${room.players.map((player,index)=>{
+      const row=predictions.find(item=>item.playerId===player.id)||{};
+      return `<div class="prediction-row" data-prediction-player="${escapeHTML(player.id)}"><div class="prediction-player"><strong>${escapeHTML(player.name)}</strong><span data-prediction-selection>${row.rank?'第 '+Number(row.rank)+' 名':'待选名次'}</span><button type="button" class="button outline small player-random-button prediction-random" data-action="random-prediction" aria-label="随机竞猜 ${escapeHTML(player.name)} 的名次" title="随机竞猜名次">${randomIcon}</button></div><input type="hidden" name="predictionPlayer${index}" value="${escapeHTML(player.id)}"><div class="prediction-ranks" role="group" aria-label="${escapeHTML(player.name)} 的竞猜名次">${Array.from({length:8},(_,rank)=>`<label class="prediction-rank"><input type="radio" name="predictionRank${index}" data-prediction-rank value="${rank+1}" aria-label="${escapeHTML(player.name)} · 第 ${rank+1} 名" ${Number(row.rank)===rank+1?'checked':''} required><span>${rank+1}</span></label>`).join('')}</div></div>`;
+    }).join('')}</fieldset>`;
+  }
   if(roleId===26)content+='<p class="notice-card">被真正击杀时引爆，裁判登记爆炸前名次。反弹作用于河豚才倒序，作用于其他存活者则使其幸存；熊免疫爆炸，多名幸存者继续比赛。</p>';
+  if(roleId===27)content+='<p class="notice-card">自动生效：处于可被击杀状态却在战斗中存活，每次确认 +1 分。</p>';
+  if(roleId===28)content+=`<fieldset class="two-fields"><legend>好运来 · 登记真实骰子</legend><label class="field-label">第一颗骰子（定正负）<input name="dice1" type="number" min="1" max="6" step="1" value="${payload.dice?.[0]??''}" required></label><label class="field-label">第二颗骰子（取一半）<input name="dice2" type="number" min="1" max="6" step="1" value="${payload.dice?.[1]??''}" required></label></fieldset><p class="field-help">第一颗 1–2 为减分、3–6 为加分；第二颗点数取一半。双六直接 +6 分。请提交实际骰子点数，由裁判核对。</p>`;
   if(roleId===20)content+='<p class="notice-card">名次低于熊猫的选手 +1 分；名次高于熊猫的选手 −1 分；熊猫自己第 1 名额外 +1 分。若与熊猫同回合淘汰，裁判可在局中、局后或结算时补充团宠裁定。</p>';
   if(roleId===2)content+='<p class="notice-card">第 4–8 名淘汰时自动采用上浮 2 位的初始名次积分，无需申请或确认，实际名次不变。名次与必要的淘汰回合在出局记录中更正。</p>';
   if(skillTargetEffectRound(roleId,targetPayload)!==null&&Number(roleId)!==13)content+='<p class="field-help">受到巨型免疫保护的选手不列为技能作用目标。</p>';
   return content;
 }
 function legacyOpenSkillDialog(requestId,god=false){const dialog=document.getElementById('skill-dialog');const request=requestId?(room.current.skills||[]).find(r=>r.id===requestId):null;const review=!!request;god=review?isGodSkill(request):god;const actorId=request?.playerId||(god?room.current.god?.boundPlayerId:myPlayer()?.id);const originalId=review?request.roleId:god?room.current.god?.borrowedRoleId:room.current.picks[actorId];let roleId=originalId;if(originalId===7){if(review){roleId=request.kind==='copy'?7:request.payload.copiedRoleId||(god?godEffectiveRole():ownEffectiveRole())?.id;}else roleId=(god?godEffectiveRole():ownEffectiveRole())?.id||7;}const r=roleById(roleId);if(!r||!actorId&&!god){toast(god?'请先在赛前选择借用技能':'请先入座并获得本局身份',true);return;}if(god&&!review&&!godSkillAllowed(roleId)){toast('当前阶段无法发动此共生技能',true);return;}dialog.innerHTML=`<form id="${review?'review-skill-form':'skill-form'}" data-request="${request?.id||''}" data-effective-role="${roleId}" data-original-role="${originalId}" data-actor-type="${god?'god':'player'}"><div class="dialog-heading"><div><p class="eyebrow muted">${review?'REFEREE CONFIRMATION':'YOUR ANIMAL ABILITY'}</p><h2 id="skill-dialog-title">${god?'上帝 → ':''}${r.name} · ${r.skill}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能窗口">×</button></div><div class="dialog-body">${god?`<p class="panel-description">${actorId?`共生 ${escapeHTML(playerName(actorId))} · 技能中的“自己”指这名选手。`:'首局先确认赛前声明，第 8 回合绑定共生者后，效果才作用于这名选手。'}</p>`:review?`<p class="panel-description">${escapeHTML(playerName(request.playerId))} 的技能申请</p>`:''}${god&&room.roundNumber===1?'<p class="notice-card">首局前 8 回合的效果不生效，第 9 回合起作用于共生者；开局限定效果本局无效。</p>':''}${skillDescriptionMarkup(r,{className:'skill-rule',includeNote:false})}${skillFields(roleId,request?.payload||{},review,actorId,god)}${review?`<label class="field-label" for="judge-note">裁判记录</label><textarea id="judge-note" name="judgeNote" maxlength="200" placeholder="例如：目标已完成升级酒馆，或已核对阵容"></textarea><label class="checkbox-label"><input name="executionConfirmed" type="checkbox" required>已核对目标、条件与游戏内执行情况</label>`:''}<p id="skill-form-error" class="form-error" role="alert"></p></div><div class="dialog-actions">${review?'<button type="button" class="button outline" data-action="reject-skill" data-request="'+request.id+'">退回申请</button><button class="button gold" data-submit type="submit">确认完成</button>':'<button type="button" class="button outline" data-action="close-dialog">稍后再说</button><button class="button gold" data-submit type="submit">提交技能申请</button>'}</div></form>`;enhancePlayerPickers(dialog);dialog.showModal();}
-function readSkillPayload(form){const data=new FormData(form);const payload={};for(const [key,value] of data){if(['judgeNote','executionConfirmed','canUpgrade','targetIds'].includes(key)||key.startsWith('huntTarget')||key.startsWith('peacockRound')||key.startsWith('peacockTribe')||key.startsWith('initialArmor:')||value==='')continue;payload[key]=['gameRound','effectiveRound','targetRank','rank'].includes(key)?Number(value):value;}if(Number(form.dataset.effectiveRole)===16&&!form.querySelector('[data-eagle-armor]')&&!payload.targetId){payload.armorBased=true;payload.awaitingArmor=true;}if(Number(form.dataset.effectiveRole)===16&&form.querySelector('[data-eagle-armor]')){payload.armorBased=true;payload.initialArmorByPlayer=Object.fromEntries([...data].filter(([key])=>key.startsWith('initialArmor:')).map(([key,value])=>[key.slice(13),value===''?null:Number(value)]));}if(Number(form.dataset.effectiveRole)===17)payload.targetIds=[0,1,2].map(i=>data.get('huntTarget'+i)).filter(Boolean);if(Number(form.dataset.effectiveRole)===22){payload.gameRounds=[0,1,2].map(i=>Number(data.get('peacockRound'+i)));payload.tribes=[0,1].map(i=>data.get('peacockTribe'+i)).filter(Boolean);}if(Number(form.dataset.effectiveRole)===9&&form.elements.canUpgrade)payload.canUpgrade=form.elements.canUpgrade.checked;if(Number(form.dataset.originalRole)===7){payload.mode=Number(form.dataset.effectiveRole)===7?'copy':'use';if(form.dataset.copiedRole)payload.copiedRoleId=Number(form.dataset.copiedRole);}return payload;}
+function readSkillPayload(form){const data=new FormData(form);const payload={};for(const [key,value] of data){if(['judgeNote','executionConfirmed','canUpgrade','targetIds'].includes(key)||key.startsWith('huntTarget')||key.startsWith('peacockRound')||key.startsWith('peacockTribe')||key.startsWith('initialArmor:')||key.startsWith('predictionPlayer')||key.startsWith('predictionRank')||value==='')continue;payload[key]=['gameRound','effectiveRound','targetRank','rank','dice1','dice2'].includes(key)?Number(value):value;}if(Number(form.dataset.effectiveRole)===28)payload.dice=[Number(data.get('dice1')),Number(data.get('dice2'))];if(Number(form.dataset.effectiveRole)===14){payload.predictions=Array.from({length:room.players.length},(_,i)=>({playerId:data.get('predictionPlayer'+i),rank:Number(data.get('predictionRank'+i))}));}if(Number(form.dataset.effectiveRole)===16&&!form.querySelector('[data-eagle-armor]')&&!payload.targetId){payload.armorBased=true;payload.awaitingArmor=true;}if(Number(form.dataset.effectiveRole)===16&&form.querySelector('[data-eagle-armor]')){payload.armorBased=true;payload.initialArmorByPlayer=Object.fromEntries([...data].filter(([key])=>key.startsWith('initialArmor:')).map(([key,value])=>[key.slice(13),value===''?null:Number(value)]));}if(Number(form.dataset.effectiveRole)===17)payload.targetIds=[0,1,2].map(i=>data.get('huntTarget'+i)).filter(Boolean);if(Number(form.dataset.effectiveRole)===22){payload.gameRounds=[0,1,2].map(i=>Number(data.get('peacockRound'+i)));payload.tribes=[0,1].map(i=>data.get('peacockTribe'+i)).filter(Boolean);}if(Number(form.dataset.effectiveRole)===9&&form.elements.canUpgrade)payload.canUpgrade=form.elements.canUpgrade.checked;if(Number(form.dataset.originalRole)===7){payload.mode=Number(form.dataset.effectiveRole)===7?'copy':'use';if(form.dataset.copiedRole)payload.copiedRoleId=Number(form.dataset.copiedRole);}return payload;}
 function readSkillRevisionPayload(form){
   const effectiveRole=Number(form.dataset.effectiveRole),data=new FormData(form);
   if(effectiveRole===13){
@@ -1624,13 +1677,33 @@ function readSkillRevisionPayload(form){
 }
 function syncPeacockRounds(form){if(!form)return;const fields=[...form.querySelectorAll('[data-peacock-round]')];for(const field of fields){const duplicate=field.value!==''&&fields.some(other=>other!==field&&other.value!==''&&Number(other.value)===Number(field.value));field.setCustomValidity(duplicate?'三个回合必须不同':'');}const tribeFields=[...form.querySelectorAll('[data-peacock-tribe]')];for(const field of tribeFields){const others=tribeFields.filter(other=>other!==field).map(other=>other.value).filter(Boolean);for(const option of field.options)option.disabled=!!option.value&&option.value!==field.value&&others.includes(option.value);field.setCustomValidity(field.value&&others.includes(field.value)?'两个种族必须不同':'');}}
 function syncWolfTargets(form){if(!form)return;const fields=[...form.querySelectorAll('[data-wolf-target]')],selected=fields.map(field=>field.value).filter(Boolean);for(const field of fields){for(const option of field.options)option.disabled=!!option.value&&option.value!==field.value&&selected.includes(option.value);field.setCustomValidity(field.value&&selected.filter(id=>id===field.value).length>1?'请选择不同的目标玩家':'');}}
+function syncPredictions(form){
+  if(!form)return;
+  const fields=[...form.querySelectorAll('[data-prediction-rank]')];
+  if(fields.some(field=>field.type==='radio')){
+    const group=form.querySelector?.('.player-predictions')||form,previous=JSON.parse(group.dataset.predictionSelection||'{}');
+    const changed=fields.find(field=>field.checked&&previous[field.name]!==field.value);
+    const occupied=changed&&fields.find(field=>field.checked&&field.name!==changed.name&&field.value===changed.value);
+    if(occupied){const replacement=previous[changed.name]||'';fields.filter(field=>field.name===occupied.name).forEach(field=>field.checked=field.value===replacement);}
+    const selected=fields.filter(field=>field.checked),counts=new Map();selected.forEach(field=>counts.set(field.value,(counts.get(field.value)||0)+1));
+    fields.forEach(field=>field.setCustomValidity(field.checked&&counts.get(field.value)>1?'8 个名次不能重复':''));
+    group.dataset.predictionSelection=JSON.stringify(Object.fromEntries(selected.map(field=>[field.name,field.value])));
+    for(const row of group.querySelectorAll('.prediction-row')){const field=row.querySelector('[data-prediction-rank]:checked'),label=row.querySelector('[data-prediction-selection]');if(label)label.textContent=field?'第 '+field.value+' 名':'待选名次';}
+    const progress=group.querySelector('[data-prediction-progress]');if(progress)progress.textContent=`已选 ${selected.length} / 8`;
+    return;
+  }
+  const selected=fields.map(field=>field.value).filter(Boolean);
+  for(const field of fields){for(const option of field.options)option.disabled=!!option.value&&option.value!==field.value&&selected.includes(option.value);field.setCustomValidity(field.value&&selected.filter(rank=>rank===field.value).length>1?'8 个名次不能重复':'');}
+}
 document.addEventListener('submit',async event=>{const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();if(room?.demo?.observer&&room.demo.mode==='auto'&&app.contains(form))return;if(form.dataset.demoPreview&&room?.demo?.mode==='auto'){await demoGuide?.auto(room.demo.automation?.key);return;}if(Number(form.dataset.effectiveRole)===22&&['skill-form','review-skill-form'].includes(form.id)){syncPeacockRounds(form);if(!form.reportValidity())return;}const data=new FormData(form);
   if(form.id==='god-role-form'){if(await act('choose_god_role',{roleId:Number(data.get('roleId'))},'共生技能已选择'))clearFormDraft(form);return;}
   if(form.id==='god-bind-form'){if(await act('bind_god',{gameRound:8,playerId:data.get('playerId')},'第 8 回合共生者已确认'))clearFormDraft(form);return;}
+  if(form.id==='seat-inheritance-form'){if(!form.elements.confirm?.checked)return;if(await act('join',{seat:Number(form.dataset.seat),inheritPlayerId:form.dataset.player,confirmInheritance:true},'已确认继承席位并入座'))document.getElementById('skill-dialog').close();return;}
   if(form.id==='rename-room-form'){const result=await act('rename_room',{title:String(data.get('title')||'').trim()},'房间名称已更新');if(result){formDrafts.delete(formDraftKey(form));roomNameEditor=false;render();}return;}
   if(form.id==='room-dissolve-form'){await act('dissolve_room',{},'房间已解散，已返回赛事大厅');return;}
   if(form.id==='room-settle-form'){const result=await act('settle_match',{},'本局已结束，进入积分结算');if(result)document.getElementById('skill-dialog').close();return;}
   if(form.id==='skunk-target-edit-form'){const result=await act('revise_skill',{requestId:form.dataset.request,payload:{targetId:data.get('targetId')},note:'裁判更改臭鼬反弹目标'},'臭鼬反弹目标已更新');if(result)document.getElementById('skill-dialog').close();return;}
+  if(form.id==='skill-notification-confirmation-form'){await submitSkillNotificationConfirmation(form,data);return;}
   if(form.id==='skill-notification-form'){
     const requestId=form.dataset.request,request=room.current.skills.find(item=>item.id===requestId);
     const targetId=data.get('notificationTarget');
@@ -1705,11 +1778,11 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   }
   if(form.classList.contains('quick-skill-review')){await submitQuickReview(form,data);return;}
   if(form.classList.contains('skill-battle-form')){await submitSkillBattle(form,data);return;}
-  if(form.id==='judge-skill-edit-form'){if(!form.reportValidity())return;const payload=readSkillRevisionPayload(form);const result=await act('revise_skill',{requestId:form.dataset.request,payload,note:'裁判修改本局技能申报'},'技能申报已修改并同步');if(result)document.getElementById('skill-dialog').close();return;}
-  if(form.id==='skill-form'||form.id==='review-skill-form'){if(!form.reportValidity())return;const review=form.id==='review-skill-form';const god=form.dataset.actorType==='god';const result=review?await confirmSkillRequest(form.dataset.request,readSkillPayload(form),data.get('judgeNote')||''):await act(god?'request_god_skill':'request_skill',{payload:readSkillPayload(form)});if(result&&!review){document.getElementById('skill-dialog').close();const latest=(room.current.skills||[]).filter(request=>god?isGodSkill(request):!isGodSkill(request)&&request.playerId===myPlayer()?.id).at(-1);toast(latest?.automaticReason==='score_only'?'技能已自动确认，将在结算时计算':'已通知裁判，技能详情仅你和裁判可见');}return;}
+  if(form.id==='judge-skill-edit-form'){if(Number(form.dataset.effectiveRole)===14)syncPredictions(form);if(!form.reportValidity())return;const payload=readSkillRevisionPayload(form);const result=await act('revise_skill',{requestId:form.dataset.request,payload,note:'裁判修改本局技能申报'},'技能申报已修改并同步');if(result)document.getElementById('skill-dialog').close();return;}
+  if(form.id==='skill-form'||form.id==='review-skill-form'){if(Number(form.dataset.effectiveRole)===14)syncPredictions(form);if(!form.reportValidity())return;const review=form.id==='review-skill-form';const god=form.dataset.actorType==='god';const result=review?await confirmSkillRequest(form.dataset.request,readSkillPayload(form),data.get('judgeNote')||''):await act(god?'request_god_skill':'request_skill',{payload:readSkillPayload(form)});if(result&&!review){document.getElementById('skill-dialog').close();const latest=(room.current.skills||[]).filter(request=>god?isGodSkill(request):!isGodSkill(request)&&request.playerId===myPlayer()?.id).at(-1);toast(latest?.automaticReason==='score_only'?'技能已自动确认，将在结算时计算':'已通知裁判，技能详情仅你和裁判可见');}return;}
 });
 document.addEventListener('toggle',event=>{if(event.target.matches?.('.seat-manager'))membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))completedSkillsExpanded=event.target.open;},true);
-document.addEventListener('change',async event=>{const target=event.target;if(target.matches('[data-god-alive]')){syncGodAliveChoices(target.closest('form'));return;}if(target.matches('[data-god-announcement]')){target.form.elements.effectiveRound.value=Number(target.value)+1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-god-effective]')){target.form.elements.gameRound.value=Number(target.value)-1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-skunk-no-trigger],[data-skunk-source]'))syncSkunkForm(target.closest('form'));if(target.matches('[data-wolf-target]'))syncWolfTargets(target.closest('form'));const review=target.closest('form');if((review?.id==='review-skill-form'||review?.classList.contains('quick-skill-review'))&&(['targetId','winnerId','lastId'].includes(target.name)||target.matches('[data-wolf-target]'))&&target.value){const payload=readSkillPayload(review);if(target.matches('[data-wolf-target]')&&(payload.targetIds.length!==3||new Set(payload.targetIds).size!==3))return;delete payload.canUpgrade;delete payload.rank;await act('revise_skill',{requestId:review.dataset.request,payload},'实际目标已更新，仅裁判和申请人可见');return;}if(target.matches('[data-elimination-player]')){if(target.value!==''&&!target.validity.valid){toast('淘汰回合须为 1–100 的整数',true);return;}await act('set_elimination_round',{playerId:target.dataset.eliminationPlayer,gameRound:target.value===''?null:Number(target.value)},'淘汰回合已登记');return;}if(target.matches('[data-rank]')){await act('rank',{rank:Number(target.dataset.rank),playerId:target.value||null});return;}if(target.id==='draft-player'){editingPlayerId=target.value;selectionKey='';render();}if(target.id==='planned-rounds'){document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',Number(b.dataset.rounds)===Number(target.value)));}});
+document.addEventListener('change',async event=>{const target=event.target;if(target.matches('[data-god-alive]')){syncGodAliveChoices(target.closest('form'));return;}if(target.matches('[data-god-announcement]')){target.form.elements.effectiveRound.value=Number(target.value)+1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-god-effective]')){target.form.elements.gameRound.value=Number(target.value)-1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-skunk-no-trigger],[data-skunk-source]'))syncSkunkForm(target.closest('form'));if(target.matches('[data-wolf-target]'))syncWolfTargets(target.closest('form'));if(target.matches('[data-prediction-rank]'))syncPredictions(target.closest('form'));const review=target.closest('form');if((review?.id==='review-skill-form'||review?.classList.contains('quick-skill-review'))&&(target.name==='targetId'||target.matches('[data-wolf-target],[data-prediction-rank]'))&&target.value){const payload=readSkillPayload(review);if(target.matches('[data-wolf-target]')&&(payload.targetIds.length!==3||new Set(payload.targetIds).size!==3))return;if(target.matches('[data-prediction-rank]')&&(payload.predictions.length!==8||payload.predictions.some(item=>!item.playerId||item.rank<1||item.rank>8)||new Set(payload.predictions.map(item=>item.rank)).size!==8))return;delete payload.canUpgrade;delete payload.rank;await act('revise_skill',{requestId:review.dataset.request,payload},'实际目标已更新，仅裁判和申请人可见');return;}if(target.matches('[data-elimination-player]')){if(target.value!==''&&!target.validity.valid){toast('淘汰回合须为 1–100 的整数',true);return;}await act('set_elimination_round',{playerId:target.dataset.eliminationPlayer,gameRound:target.value===''?null:Number(target.value)},'淘汰回合已登记');return;}if(target.matches('[data-rank]')){await act('rank',{rank:Number(target.dataset.rank),playerId:target.value||null});return;}if(target.id==='draft-player'){editingPlayerId=target.value;selectionKey='';render();}if(target.id==='planned-rounds'){document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',Number(b.dataset.rounds)===Number(target.value)));}});
 document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button||button.disabled)return;
   if(room?.demo?.observer&&room.demo.mode==='auto'&&app.contains(button)&&!button.matches('[data-flip-control],[data-action="audit-round"],[data-action="demo_exit"],[data-action="leave-room"],[data-action="copy-room"]'))return;
   if(button.hasAttribute('data-flip-control')){const card=button.closest('[data-arena-flip]');const key=card.dataset.arenaFlip;const pinned=!arenaPinnedFlips.has(key);if(pinned)arenaPinnedFlips.add(key);else arenaPinnedFlips.delete(key);setArenaFlip(card,pinned);return;}
@@ -1747,7 +1820,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(['demo_fill','demo_pause','demo_resume'].includes(action)){await act(action);return;}
   if(action==='stage-ban-role'){await updateStageDraft(button,true);return;}
   if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!busy&&playerId===room.current.draftTurnId)await act('stage_draft',{playerId,roleId:room.current.picks[playerId]||null,roles:room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
-  if(['random-player','random-wolf-targets','random-skunk-targets','random-predictions','random-player-checkboxes'].includes(action)){randomizePlayerControl(button);return;}
+  if(['random-player','random-wolf-targets','random-skunk-targets','random-predictions','random-prediction','random-player-checkboxes'].includes(action)){randomizePlayerControl(button);return;}
   if(action==='enable-collaboration-sound'){collaborationSound.unlock();return;}
   if(action==='acknowledge-judge-work'){acknowledgeJudgeWork();return;}
   if(action==='acknowledge-collaboration'){const requests=button.dataset.request?activeCollaborationRequests().filter(request=>request.id===button.dataset.request):collaborationAcknowledgementRequests();await acknowledgeCollaborations(requests);return;}
@@ -1776,7 +1849,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
     if(list){list.innerHTML=roomListMarkup();list.scrollIntoView({behavior:'instant',block:'start'});list.querySelector(`[data-page="${historyPage+(page>1?-1:1)}"]:not(:disabled)`)?.focus({preventScroll:true});}
     return;
   }
-  if(action==='join-seat'){await act('join',{seat:Number(button.dataset.seat)},'入座成功');return;}
+  if(action==='join-seat'){const seat=Number(button.dataset.seat),previous=vacantSeatRecord(seat);if(previous){openSeatInheritanceDialog(seat,previous);return;}await act('join',{seat},'入座成功');return;}
   if(action==='open-skill'){openSkillDialog();return;}
   if(action==='withdraw-skill'){await withdrawSkillRequest(button.dataset.request);return;}
   if(action==='start_game'){await openPregameStartDialog();return;}
@@ -1791,6 +1864,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='acknowledge-skill'){await receiveSkillRequest(button.dataset.request);return;}
   if(action==='notify-skill'){openSkillNotificationDialog(button.dataset.request);return;}
   if(action==='confirm-skill'){await confirmSkillRequest(button.dataset.request);return;}
+  if(action==='confirm-skill-notification'){openSkillNotificationConfirmationDialog(button.dataset.request);return;}
   if(action==='complete-skill-collaboration'){const cannotUpgrade=button.dataset.cannotUpgrade==='1';await act('complete_skill_collaboration',{requestId:button.dataset.request,playerId:button.dataset.player,...(cannotUpgrade?{cannotUpgrade:true}:{})},cannotUpgrade?'已确认该选手确实无法升级酒馆':'执行要求已确认完成');return;}
   if(action==='require-evidence'){await act('require_skill_evidence',{requestId:button.dataset.request,required:button.dataset.required==='1'},button.dataset.required==='1'?'已通知相关选手回复截图':'截图协作要求已取消');return;}
   if(action==='confirm-viper-target'){openViperTargetDialog(button.dataset.request);return;}
@@ -1887,7 +1961,7 @@ setInterval(refreshRooms,5000);
 
 // The staged workflow applies to new tournaments; running legacy games keep their flow.
 function isArmorRequest(request){return Number(request.payload?.copiedRoleId||request.roleId)===21;}
-function isPassiveRole(roleId){return [2,5,11,20,21,24,26].includes(Number(roleId));}
+function isPassiveRole(roleId){return [2,5,11,20,21,24,26,27].includes(Number(roleId));}
 function skillStages(roleId){return [15].includes(Number(roleId))?[]:isPassiveRole(roleId)?[]:serverInfo.skillStages?.[roleId]||({1:['during'],2:['during','post'],8:['during'],9:['during'],10:['during']})[roleId]||['pre'];}
 function skillPhase(){return {pregame:'pre',playing:'during',postgame:'post'}[room.phase]||'';}
 function pendingSkills(){return [...(room.current.skills||[]),...(room.current.damageReports||[])].filter(r=>r.status==='pending');}
@@ -2150,7 +2224,7 @@ function evidenceMissing(request){
   return (required||[]).filter(id=>!(request.replies||[]).some(r=>(r.evidenceRevision??0)===(request.evidenceRevision??0)&&(r.playerId===id||r.role==='judge'&&r.evidenceForIds?.includes(id))&&(r.attachments||[]).length));
 }
 function collaborationMissing(request){return request.status==='rejected'||request.collaboration?.completedAt?[]:(request.collaboration?.playerIds||[]).filter(id=>!request.collaboration.completedPlayerIds?.includes(id));}
-function collaborationAcknowledgementMissing(request){return request.status==='rejected'||request.collaboration?.mode!=='two_step'||request.collaboration.completedAt?[]:(request.collaboration.playerIds||[]).filter(id=>!request.collaboration.acknowledgedPlayerIds?.includes(id));}
+function collaborationAcknowledgementMissing(request){return request.status==='rejected'||request.collaboration?.mode!=='two_step'||request.collaboration.completedAt||request.collaboration.judgeNotificationConfirmation?[]:(request.collaboration.playerIds||[]).filter(id=>!request.collaboration.acknowledgedPlayerIds?.includes(id));}
 function executionSkillRequest(request){const entryNotice=request.automaticReason==='entry_execution'&&Number(request.payload?.copiedRoleId||request.roleId)===15;return (entryNotice||!request.automatic)&&(request.kind||request.payload?.mode)!=='copy'&&[1,5,8,9,15,16].includes(Number(request.payload?.copiedRoleId||request.roleId));}
 function skillRequestComplete(request){return !(room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!collaborationMissing(request).length&&!evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&request.effectStatus!=='awaiting_binding';}
 function canWithdrawSkill(request){
@@ -2158,8 +2232,8 @@ function canWithdrawSkill(request){
   if(isGodSkill(request))return isJudge()&&!!room.god&&session.name===room.god.name;
   const mine=myPlayer();return !!mine&&request.playerId===mine.id;
 }
-function skillWithdrawalMarkup(request){return canWithdrawSkill(request)?`<button class="button outline small" data-action="withdraw-skill" data-request="${request.id}" data-submit>撤回并重新选择</button>`:'';}
-function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
+function skillWithdrawalMarkup(request){const monkey=Number(request.payload?.copiedRoleId||request.roleId)===14&&(request.kind||request.payload?.mode)!=='copy';return canWithdrawSkill(request)?`<button class="button outline small" data-action="withdraw-skill" data-request="${request.id}" data-submit>${monkey?'修改名次竞猜':'撤回并重新选择'}</button>`:'';}
+function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only',monkey=Number(request?.payload?.copiedRoleId||request?.roleId)===14&&(request?.kind||request?.payload?.mode)!=='copy';return isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&(!monkey||room.phase==='pregame')&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
 function judgeSkillFields(request,roleId,review=false){
   if(Number(roleId)!==13)return skillFields(roleId,request.payload||{},review,request.playerId,isGodSkill(request));
   const payload=request.payload||{},rawHits=Array.isArray(payload.hits)&&payload.hits.length?payload.hits:[{gameRound:payload.gameRound,targetRank:payload.targetRank,targetId:payload.targetId}],
@@ -2178,18 +2252,24 @@ function openJudgeSkillEditDialog(requestId){
   const dialog=document.getElementById('skill-dialog');
   const reviewFields=request.status==='approved'&&roleId===9;
   dialog.innerHTML=`<form id="judge-skill-edit-form" data-request="${request.id}" data-effective-role="${roleId}" data-original-role="${originalId}" data-copied-role="${copied||''}" data-actor-type="${isGodSkill(request)?'god':'player'}"><div class="dialog-heading"><div><p class="eyebrow muted">JUDGE EDIT</p><h2 id="skill-dialog-title">编辑 ${escapeHTML(role.name)} · ${escapeHTML(role.skill)}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭技能编辑">×</button></div><div class="dialog-body"><p class="panel-description">修改本局技能的目标、申报回合或其他声明参数。保存后会立即同步相关页面；需要重新确认的协作会自动回到待确认状态。</p>${judgeSkillFields(request,roleId,reviewFields)}<p id="skill-form-error" class="form-error" role="alert"></p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" data-submit type="submit">保存修改</button></div></form>`;
-  enhancePlayerPickers(dialog);syncWolfTargets(dialog.querySelector('form'));if(roleId===22)syncPeacockRounds(dialog.querySelector('form'));dialog.showModal();
+  enhancePlayerPickers(dialog);syncWolfTargets(dialog.querySelector('form'));if(roleId===22)syncPeacockRounds(dialog.querySelector('form'));if(roleId===14)syncPredictions(dialog.querySelector('form'));dialog.showModal();
 }
 
 async function withdrawSkillRequest(requestId){
   const request=room?.current.skills.find(item=>item.id===requestId);
   if(!request||!canWithdrawSkill(request)){toast('只有本人可以在最终开局前撤回赛前声明',true);return;}
+  const predictions=Number(request.payload?.copiedRoleId||request.roleId)===14&&(request.kind||request.payload?.mode)!=='copy'?request.payload?.predictions:null;
   const id=room.id,round=room.roundNumber,god=isGodSkill(request);
   const result=await act('withdraw_skill',{requestId});
   if(!result||room?.id!==id||room.roundNumber!==round||room.phase!=='pregame')return;
   document.getElementById('skill-dialog').close();
   toast('赛前声明已撤回，请重新选择');
   openSkillDialog(undefined,god);
+  if(predictions){
+    const form=document.getElementById('skill-dialog').querySelector('form');
+    for(const row of form?.querySelectorAll('.prediction-row')||[]){const prediction=predictions.find(item=>item.playerId===row.dataset.predictionPlayer);row.querySelectorAll('[data-prediction-rank]').forEach(field=>field.checked=Number(field.value)===Number(prediction?.rank));}
+    syncPredictions(form);
+  }
 }
 function skillReviewStatus(request){
   if(request.status==='rejected')return `<span class="skill-state rejected">${request.withdrawnAt?'已撤回':'已退回'}</span>`;
@@ -2201,12 +2281,19 @@ function skillReviewStatus(request){
 function skillChoiceMarkup(request,{final=false}={}){
   const p=request.payload||{},items=[],runtime=request.runtimeEffect;
   const reflected=request.kind!=='copy'&&p.mode!=='copy'&&request.status!=='rejected'&&!!(runtime?.reflectionCount||runtime?.reflectionRequestIds?.length);
-  const editable=isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||request.automaticReason==='score_only');
+  const monkey=Number(p.copiedRoleId||request.roleId)===14&&(request.kind||p.mode)!=='copy';
+  const editable=isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&(!monkey||room.phase==='pregame')&&request&&request.status!=='rejected'&&(!request.automatic||request.automaticReason==='score_only');
   const add=(label,value,reflection=false)=>{if(value!==undefined&&value!==null&&value!==''){const edit=editable&&!reflection?`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑${escapeHTML(label)}" title="编辑${escapeHTML(label)}">编辑</button>`:'';items.push(`<div class="skill-choice${reflection?' reflection-choice':''}"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong>${edit}</div>`);}};
   if(p.targetIds?.length)add('选择目标',p.targetIds.map(playerName).join('、'));
   else if(p.targetId)add(request.kind==='copy'?'复制对象':reflected?'原始选择':Number(p.copiedRoleId||request.roleId)===19?'绑定选手':'选择目标',playerName(p.targetId));
-  if(p.winnerId)add('猜吃鸡',playerName(p.winnerId));
-  if(p.lastId)add('猜第八',playerName(p.lastId));
+  if(Array.isArray(p.predictions)){
+    const own=typeof myPlayer==='function'&&!isGodSkill(request)&&request.playerId===myPlayer()?.id;
+    const edit=editable?`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑名次竞猜" title="编辑名次竞猜">编辑</button>`:'';
+    items.push(`<div class="skill-choice monkey-prediction-summary"><span>${own?'我的名次竞猜':'火眼金睛 · 名次竞猜'}</span><ol>${[...p.predictions].sort((a,b)=>Number(a.rank)-Number(b.rank)).map(item=>`<li><strong>${escapeHTML(playerName(item.playerId))}→第 ${escapeHTML(item.rank)} 名</strong></li>`).join('')}</ol>${edit}<small>${room.phase==='pregame'?'开局前可重新选择':'赛前竞猜已锁定'}</small></div>`);
+  }
+  else if(monkey&&!p.winnerId&&!p.lastId)add('火眼金睛','请登记八名选手各自的不重复最终名次');
+  if(!Array.isArray(p.predictions)&&p.winnerId)add('猜吃鸡',playerName(p.winnerId));
+  if(!Array.isArray(p.predictions)&&p.lastId)add('猜第八',playerName(p.lastId));
   if(p.initialArmorByPlayer){add('英雄初始护甲',room.players.map(player=>`${player.name} ${p.initialArmorByPlayer[player.id]??'未登记'}`).join('、'));add('实际限制选手',runtime?.targetIds?.length?runtime.targetIds.map(playerName).join('、'):'无');}if(p.copiedRoleId)add('复制能力',roleById(p.copiedRoleId)?.name);
   if(p.gameRounds?.length)add('比美回合',p.gameRounds.map(round=>`第 ${round} 回合`).join('、'));
   if(p.tribes?.length||p.tribe)add('比美种族',peacockTribes(p).join('、'));
@@ -2250,12 +2337,14 @@ function skillCollaborationMarkup(request){
   const verifiedRabbit=request.collaboration?.verifiedCannotUpgradePlayerIds||[];
   const upload=judge?evidence.length>0:evidence.includes(mine)||optionalRabbitProof;
   const twoStep=collaboration?.mode==='two_step',autoComplete=!!collaboration?.autoCompleteOnAcknowledgement,receiptMissing=collaborationAcknowledgementMissing(request),waiting=twoStep?receiptMissing:missing;
-  const notifiedIds=[...new Set(collaboration?.playerIds||[])],confirmed=notifiedIds.filter(id=>!waiting.includes(id));
-  const confirmationProgress=notified?`<div class="collaboration-confirmation-progress"><p class="skill-review-meta">已通知相关选手，等待确认：<strong>${waiting.length?escapeHTML(waiting.map(playerName).join('、')):'无'}</strong></p><p class="skill-review-meta">已确认：<strong>${confirmed.length?escapeHTML(confirmed.map(playerName).join('、')):'无'}</strong></p></div>`:'';
+  const notifiedIds=[...new Set(collaboration?.playerIds||[])],confirmation=collaboration?.judgeNotificationConfirmation;
+  const unclicked=notifiedIds.filter(id=>!collaboration.acknowledgedPlayerIds?.includes(id)),confirmed=confirmation?notifiedIds.filter(id=>!unclicked.includes(id)):notifiedIds.filter(id=>!waiting.includes(id));
+  const confirmationProgress=notified?`<div class="collaboration-confirmation-progress"><p class="skill-review-meta">已通知相关选手，等待确认：<strong>${waiting.length?escapeHTML(waiting.map(playerName).join('、')):'无'}</strong></p><p class="skill-review-meta">已确认${confirmation?'点击收到':''}：<strong>${confirmed.length?escapeHTML(confirmed.map(playerName).join('、')):'无'}</strong></p>${confirmation?`<p class="skill-review-meta">${confirmation.confirmedBy?.role==='player'?'发动者':'裁判'} ${escapeHTML(confirmation.confirmedBy?.name||'')} 已确认全部知晓${unclicked.length?'；尚未点击：'+escapeHTML(unclicked.map(playerName).join('、')):''}。</p>`:''}</div>`:'';
+  const judgeNotificationAction=(judge||!isGodSkill(request)&&request.playerId===mine)&&notified&&['pregame','playing','postgame','settlement'].includes(room.phase)&&['pending','approved'].includes(request.status)&&unclicked.length&&!collaboration.completedAt&&!confirmation?`<button type="button" class="button gold small" data-action="confirm-skill-notification" data-request="${request.id}">确认全部已知晓</button>`:'';
   const rabbitExceptionIds=rabbitProofAllowed&&autoComplete?notifiedIds:missing;
   const rabbitExceptionActions=judge&&rabbit?rabbitExceptionIds.filter(id=>!verifiedRabbit.includes(id)&&proofFor(id)).map(id=>`<button class="button outline small" data-action="complete-skill-collaboration" data-request="${request.id}" data-player="${id}" data-cannot-upgrade="1">确认 ${escapeHTML(playerName(id))} 无法升级酒馆</button>`).join(''):'';
-  const receiptHelp=twoStep?autoComplete?receiptMissing.length?'相关选手全部确认收到后，通知自动完成。':'相关选手已全部确认收到，通知已自动完成。':!receiptMissing.length?skillRequestComplete(request)?'相关选手已全部确认收到，执行已完成。':room.phase==='pregame'?'目标已确认收到，赛前准备已完成；进入对局后由裁判确认实际执行。':'目标已确认收到，等待裁判确认实际执行。':'':'';
-  return `<div class="collaboration-requirement"><p class="skill-review-meta">${escapeHTML(requirements)}</p>${optionalRabbitProof?'<p class="skill-review-meta">若本回合确实无法升级酒馆，可上传截图供裁判核验。</p>':''}${confirmationProgress}${receiptHelp?`<p class="skill-review-meta">${receiptHelp}</p>`:''}${evidence.length?`<p class="skill-review-meta">${judge?'尚需截图：'+escapeHTML(evidence.map(playerName).join('、')):'请先提交所需截图。'}</p>`:''}${judge&&rabbit&&verifiedRabbit.length?`<p class="skill-review-meta">已核验无法升级酒馆：<strong>${escapeHTML(verifiedRabbit.map(playerName).join('、'))}</strong></p>`:''}<div class="collaboration-actions">${collaborationAcknowledgeMarkup(request)}${upload?`<button class="button outline small" data-action="reply-skill" data-request="${request.id}">${judge?'上传观战截图':rabbit?'上传无法升级酒馆截图':'上传所需截图'}</button>`:''}${rabbitExceptionActions}${(['acknowledgement','two_step'].includes(collaboration?.mode)?[]:ids).map(id=>`<button class="button ${judge?'gold':'outline'} small" data-action="complete-skill-collaboration" data-request="${request.id}" data-player="${id}" ${evidence.includes(id)?'disabled':''}>${judge?'确认 '+escapeHTML(playerName(id))+' 已完成':'我已完成要求'}</button>`).join('')}</div></div>`;
+  const receiptHelp=twoStep?autoComplete?receiptMissing.length?'相关选手全部确认收到后，通知自动完成。':confirmation?'已确认全部知晓，通知已完成。':'相关选手已全部确认收到，通知已自动完成。':!receiptMissing.length?skillRequestComplete(request)?'通知已确认，执行已完成。':room.phase==='pregame'?'通知已确认，赛前准备已完成；进入对局后由裁判确认实际执行。':'通知已确认，等待裁判确认实际执行。':'':'';
+  return `<div class="collaboration-requirement"><p class="skill-review-meta">${escapeHTML(requirements)}</p>${optionalRabbitProof?'<p class="skill-review-meta">若本回合确实无法升级酒馆，可上传截图供裁判核验。</p>':''}${confirmationProgress}${receiptHelp?`<p class="skill-review-meta">${receiptHelp}</p>`:''}${evidence.length?`<p class="skill-review-meta">${judge?'尚需截图：'+escapeHTML(evidence.map(playerName).join('、')):'请先提交所需截图。'}</p>`:''}${judge&&rabbit&&verifiedRabbit.length?`<p class="skill-review-meta">已核验无法升级酒馆：<strong>${escapeHTML(verifiedRabbit.map(playerName).join('、'))}</strong></p>`:''}<div class="collaboration-actions">${collaborationAcknowledgeMarkup(request)}${judgeNotificationAction}${upload?`<button class="button outline small" data-action="reply-skill" data-request="${request.id}">${judge?'上传观战截图':rabbit?'上传无法升级酒馆截图':'上传所需截图'}</button>`:''}${rabbitExceptionActions}${(['acknowledgement','two_step'].includes(collaboration?.mode)?[]:ids).map(id=>`<button class="button ${judge?'gold':'outline'} small" data-action="complete-skill-collaboration" data-request="${request.id}" data-player="${id}" ${evidence.includes(id)?'disabled':''}>${judge?'确认 '+escapeHTML(playerName(id))+' 已完成':'我已完成要求'}</button>`).join('')}</div></div>`;
 }
 function compactSkillRequestMarkup(request){
   const effective=roleById(request.kind==='use'&&Number(request.roleId)===7?request.payload?.copiedRoleId:request.roleId);
@@ -2266,7 +2355,7 @@ function compactSkillRequestMarkup(request){
   const notification=!execution&&canNotifySkill(request)?`<button class="button outline small" data-action="notify-skill" data-request="${request.id}">通知选手</button>`:'';
   const entryNotice=request.automaticReason==='entry_execution'&&Number(request.payload?.copiedRoleId||request.roleId)===15;
   const receipt=pending&&(execution||!request.acknowledgedAt&&(canNotifySkill(request)||waiting))?`<button class="button ${execution?'gold':'outline'} small" data-action="acknowledge-skill" data-request="${request.id}">${entryNotice?'确认已提醒全场':'确认收到'}</button>`:'';
-  const completion=twoStep&&!request.collaboration.autoCompleteOnAcknowledgement&&request.status==='approved'&&room.phase==='playing'&&collaborationMissing(request).length&&!collaborationAcknowledgementMissing(request).length?`<button class="button gold small" data-action="complete-skill-collaboration" data-request="${request.id}" ${evidenceMissing(request).length?'disabled':''}>确认完成</button>`:'';
+  const completion=twoStep&&!request.collaboration.autoCompleteOnAcknowledgement&&request.status==='approved'&&['playing','postgame'].includes(room.phase)&&collaborationMissing(request).length&&!collaborationAcknowledgementMissing(request).length?`<button class="button gold small" data-action="complete-skill-collaboration" data-request="${request.id}" ${evidenceMissing(request).length?'disabled':''}>确认完成</button>`:'';
   const actions=pending?`${execution?'':receipt+notification}<button class="button outline small" data-action="reject-skill" data-request="${request.id}">退回申请</button>${execution?receipt:`<button class="button gold small" data-action="confirm-skill" data-request="${request.id}" ${request.evidenceRequired&&evidenceMissing(request).length?'disabled':''}>确认发动</button>`}`:!complete?`${notification}${completion}${awaiting&&['playing','postgame'].includes(room.phase)?`<button class="button gold small" data-action="confirm-viper-target" data-request="${request.id}">确认毒液目标</button>`:''}`:'';
   const panda=complete&&Number(effective?.id)===20&&['playing','settlement'].includes(room.phase)?`<button class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">补充团宠裁定</button>`:'';
   const screenshotReplies=(request.replies||[]).some(reply=>(reply.evidenceRevision??0)===(request.evidenceRevision??0)&&reply.attachments?.length);
@@ -2300,6 +2389,7 @@ function skillRequestMarkup(request){
   return `<article id="skill-request-${request.id}" class="notice-card ${isGodSkill(request)?'god-skill-request':''}"><div class="panel-heading"><strong>${escapeHTML(skillActorName(request))} · ${escapeHTML(label)}</strong>${skillReviewStatus(request)}</div><p>${escapeHTML(requestSummary(request))}</p>${skillChoiceMarkup(request)}${Number(effective?.id)===16&&(request.payload?.awaitingArmor||request.hawkArmorSubmittedAt)?hawkArmorTaskMarkup(request):''}${request.judgeNote?`<small>裁判：${escapeHTML(request.judgeNote)}</small>`:''}${effectNote}${request.acknowledgedAt&&request.status==='pending'?'<p class="membership-note">裁判已收到申请，正在安排执行。</p>':''}${updates}${!skillRequestComplete(request)?repliesMarkup(request):''}${skillCollaborationMarkup(request)}<div class="notice-actions">${canReply?`<button class="button outline small" data-action="reply-skill" data-request="${request.id}">上传所需截图</button>`:''}${skillWithdrawalMarkup(request)}</div></article>`;
 }
 function skillLogMarkup(requests){
+  if(!isJudge())requests=requests.filter(request=>!(request.status==='rejected'&&request.withdrawnAt&&Number(request.payload?.copiedRoleId||request.roleId)===14&&(request.kind||request.payload?.mode)!=='copy'));
   if(!requests.length)return `<div class="empty-compact">${settlementRevealed()?'本局没有技能申请。':'本人的技能申请与必要协作会显示在这里。'}</div>`;
   if(!isJudge())return `<div class="skill-log">${requests.map(skillRequestMarkup).join('')}</div>`;
   const context=`${room.id}:${room.roundNumber}`;if(completedSkillsContext!==context){completedSkillsContext=context;completedSkillsExpanded=true;}
@@ -2444,7 +2534,9 @@ function skillBattleDetailsMarkup(report,skill,{final=false}={}){
   const round=Number(report.gameRound),boundary=Number(skill?.payload?.gameRound),day=round<boundary,twilight=round===boundary;
   let detail='',selfDelta=0,opponentDelta=0;
   if(roleId===24)return roosterBattleDetailsMarkup(report,skill,{final});
-  if(roleId===22){
+  if(roleId===27){
+    detail='战斗开始时可被击杀，战斗结束后仍存活';selfDelta=report.killable&&report.survived?1:0;
+  }else if(roleId===22){
     const both=Number(report.selfCount)>=2&&Number(report.opponentCount)>=2;
     selfDelta=both?1:Number(report.selfCount)<2?-1:0;opponentDelta=both?1:Number(report.opponentCount)<2?-1:0;
     detail=`${peacockTribes(skill?.payload).join('、')||'声明种族'}合计 · ${playerName(subjectId)} ${report.selfCount} 个 / ${playerName(report.opponentId)} ${report.opponentCount} 个`;
@@ -2457,7 +2549,7 @@ function skillBattleDetailsMarkup(report,skill,{final=false}={}){
   if(firstGod)selfDelta=opponentDelta=0;
   const results=final?(typeof currentResults==='function'?currentResults():room.current.results||[]):[];
   const traces=results.filter(result=>result.kind!=='god').flatMap(result=>(result.trace||[]).filter(trace=>trace.battleReportId===report.id).map(trace=>({playerId:result.playerId,...trace})));
-  const effects=traces.length?traces.map(trace=>`${playerName(trace.playerId)} ${signed(trace.delta??trace.score??0)} 分${trace.immune?' · 巨型免疫':''}${trace.reflected?' · 反弹后':''}`).join('；'):`${playerName(subjectId)} ${signed(selfDelta)} 分；${playerName(report.opponentId)} ${signed(opponentDelta)} 分`;
+  const effects=traces.length?traces.map(trace=>`${playerName(trace.playerId)} ${signed(trace.delta??trace.score??0)} 分${trace.immune?' · 巨型免疫':''}${trace.reflected?' · 反弹后':''}`).join('；'):`${playerName(subjectId)} ${signed(selfDelta)} 分${roleId===27?'':`；${playerName(report.opponentId)} ${signed(opponentDelta)} 分`}`;
   const label=final&&traces.length?'结算积分':'规则积分';
   const hint=firstGod?' · 首局第 9 回合前不生效':!final?' · 最终积分含免疫与反弹，见结算':'';
   return `<div class="skill-battle-facts"><span>第 ${escapeHTML(round)} 回合 · 对手 ${escapeHTML(playerName(report.opponentId))}</span><strong>${escapeHTML(detail)}</strong></div><p class="skill-battle-effect">${escapeHTML(label+'：'+effects+hint)}</p>`;
@@ -2465,6 +2557,7 @@ function skillBattleDetailsMarkup(report,skill,{final=false}={}){
 function skillBattleFormMarkup(skill){
   const roleId=Number(skill.payload?.copiedRoleId||skill.roleId),reports=(room.current.battleReports||[]).filter(report=>report.skillRequestId===skill.id&&['pending','approved'].includes(report.status));
   if(roleId===24)return roosterBattleFormMarkup(skill,reports);
+  if(roleId===27)return `<form id="skill-battle-form-${escapeHTML(skill.id)}" class="skill-battle-form" data-skill="${escapeHTML(skill.id)}" data-effective-role="27"><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际回合" required></label><label>实际对手<select name="opponentId" data-no-player-random required>${playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label><label class="checkbox-label"><input name="killable" type="checkbox" required>战斗开始时处于可被击杀状态</label><label class="checkbox-label"><input name="survived" type="checkbox" required>这场战斗结束后仍然存活</label><p class="field-help">两项事实均成立才计 +1 分；每回合最多登记一次，由裁判核对。</p><button class="button ${isJudge()?'gold':'outline'} small" type="submit" data-submit>${isJudge()?'确认苟活记录':'提交裁判核对'}</button></form>`;
   const rounds=skill.payload?.gameRounds||[],available=rounds.filter(round=>!reports.some(report=>Number(report.gameRound)===Number(round)));
   if(roleId===22&&!available.length)return '<p class="empty-compact">三个指定回合均已登记；待核对记录可撤回后重填。</p>';
   return `<form id="skill-battle-form-${escapeHTML(skill.id)}" class="skill-battle-form" data-skill="${escapeHTML(skill.id)}" data-effective-role="${roleId}"><label>游戏回合${roleId===22?`<select name="gameRound" required>${rounds.map(round=>`<option value="${escapeHTML(round)}" ${available.includes(round)?'':'disabled'} ${round===available[0]?'selected':''}>第 ${escapeHTML(round)} 回合${available.includes(round)?'':' · 已登记'}</option>`).join('')}</select>`:`<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际回合" required>`}</label><label>实际对手<select name="opponentId" data-player-picker required>${playerOptions('',[skill.playerId],'选择实际对手',false)}</select></label>${roleId===22?`<label>主体 · ${escapeHTML(peacockTribes(skill.payload).join('、'))}合计数<input name="selfCount" type="number" min="0" max="100" step="1" placeholder="主体数量" required></label><label>对手 · ${escapeHTML(peacockTribes(skill.payload).join('、'))}合计数<input name="opponentCount" type="number" min="0" max="100" step="1" placeholder="对手数量" required></label>`:`<label>主体的战斗结果<select name="outcome" required><option value="win">主体战胜对手</option><option value="loss">主体被对手战胜</option><option value="tie">双方平局</option></select></label><p class="skill-battle-phase" data-battle-phase>第 ${escapeHTML(skill.payload.gameRound)} 回合为黄昏，不登记；之前白昼，之后黑夜。</p>`}${roleId===22?'<p class="field-help skill-battle-count-help">登记所选种族随从的合计数；双种族随从只计一次。</p>':''}<button class="button ${isJudge()?'gold':'outline'} small" type="submit" data-submit>${isJudge()?'确认代记战斗':'提交裁判核对'}</button></form>`;
@@ -2472,12 +2565,12 @@ function skillBattleFormMarkup(skill){
 function skillBattleLedgerMarkup(){
   if(!['playing','postgame','settlement'].includes(room.phase))return '';
   const mine=myPlayer()?.id,judge=isJudge();
-  const skills=(room.current.skills||[]).filter(skill=>skill.visibility!=='status'&&skill.status==='approved'&&skill.playerId&&(skill.kind||skill.payload?.mode)!=='copy'&&skill.effectStatus!=='ineffective'&&skill.executionStatus!=='missed_window'&&(room.phase==='settlement'?[24]:[22,23,24]).includes(Number(skill.payload?.copiedRoleId||skill.roleId))&&(judge||!isGodSkill(skill)&&skill.playerId===mine));
+  const skills=(room.current.skills||[]).filter(skill=>skill.visibility!=='status'&&skill.status==='approved'&&skill.playerId&&(skill.kind||skill.payload?.mode)!=='copy'&&skill.effectStatus!=='ineffective'&&skill.executionStatus!=='missed_window'&&(room.phase==='settlement'?[24,27]:[22,23,24,27]).includes(Number(skill.payload?.copiedRoleId||skill.roleId))&&(judge||!isGodSkill(skill)&&skill.playerId===mine));
   if(!skills.length)return '';
   return `<section class="skill-battle-ledger"><div class="panel-heading"><div><p class="eyebrow muted">ABILITY / BATTLE RECORDS</p><h3>技能战斗登记台</h3></div><span class="tag">真实记录 · 裁判核对</span></div><p class="field-help">选手提交后由裁判核对，辅助裁判可以直接代记。熊可登记为真实对手，结算时免疫技能积分。</p>${skills.map(skill=>{
     const roleId=Number(skill.payload?.copiedRoleId||skill.roleId),reports=(room.current.battleReports||[]).filter(report=>report.visibility!=='status'&&report.skillRequestId===skill.id);
     const title=skillActorName(skill)+' · '+(roleById(roleId)?.skill||'技能');
-    return `<div class="skill-battle-group" data-battle-skill="${escapeHTML(skill.id)}"><div class="skill-battle-heading"><strong>${escapeHTML(title)}</strong><span>${roleId===24?'文、信自动结算 · 勇、武登记':roleId===22?escapeHTML(skill.payload.gameRounds.map(round=>'R'+round).join(' / ')+' · '+peacockTribes(skill.payload).join('、')):escapeHTML('R'+skill.payload.gameRound+' 黄昏')}</span></div>${skillBattleFormMarkup(skill)}<div class="skill-battle-reports">${reports.map(report=>{
+    return `<div class="skill-battle-group" data-battle-skill="${escapeHTML(skill.id)}"><div class="skill-battle-heading"><strong>${escapeHTML(title)}</strong><span>${roleId===24?'文、信自动结算 · 勇、武登记':roleId===27?'可被击杀却存活 · 每回合 +1':roleId===22?escapeHTML(skill.payload.gameRounds.map(round=>'R'+round).join(' / ')+' · '+peacockTribes(skill.payload).join('、')):escapeHTML('R'+skill.payload.gameRound+' 黄昏')}</span></div>${skillBattleFormMarkup(skill)}<div class="skill-battle-reports">${reports.map(report=>{
       const editable=['pending','approved'].includes(report.status),canRemove=judge&&editable||!judge&&report.status==='pending',retry=['rejected','withdrawn','revoked'].includes(report.status);
       return `<article id="skill-battle-report-${escapeHTML(report.id)}" class="skill-battle-report ${report.status==='approved'?'is-complete':report.status==='pending'?'is-waiting':'is-inactive'}"><div class="skill-review-heading"><strong>战斗事实</strong><span class="skill-state ${escapeHTML(report.status)}">${({pending:'待裁判核对',approved:'已确认',rejected:'已退回',withdrawn:'已撤回',revoked:'已撤销'})[report.status]||escapeHTML(report.status)}</span></div>${skillBattleDetailsMarkup(report,skill)}${report.judgeNote?`<p class="skill-review-meta">${escapeHTML(report.judgeNote)}</p>`:''}<div class="skill-review-actions">${judge&&report.status==='pending'?`<button class="button outline small" type="button" data-action="reject-skill-battle" data-report="${escapeHTML(report.id)}">退回重填</button><button class="button gold small" type="button" data-action="approve-skill-battle" data-report="${escapeHTML(report.id)}">快速确认</button>`:''}${canRemove?`<button class="button subtle small" type="button" data-action="remove-skill-battle" data-report="${escapeHTML(report.id)}">${report.status==='approved'?'撤销记录':'撤回登记'}</button>`:''}${retry?`<button class="button outline small" type="button" data-action="refill-skill-battle" data-report="${escapeHTML(report.id)}">重填这次战斗</button>`:''}</div></article>`;
     }).join('')||'<p class="empty-compact">尚无战斗登记。</p>'}</div></div>`;
@@ -2496,6 +2589,7 @@ async function submitSkillBattle(form,data){
   syncSkillBattleForm(form);if(!form.reportValidity())return;
   const roleId=Number(form.dataset.effectiveRole),payload={skillRequestId:form.dataset.skill,opponentId:data.get('opponentId'),gameRound:Number(data.get('gameRound'))};
   if(roleId===24){payload.metric=form.dataset.metric;delete payload.opponentId;if(payload.metric==='courage'){payload.opponentId=data.get('opponentId');for(const name of ['selfHealth','opponentHealth','damage'])payload[name]=Number(data.get(name));}else payload.armor=data.get('armorStatus')==='no'?0:Number(data.get('armor'));}
+  else if(roleId===27){payload.killable=form.elements.killable.checked;payload.survived=form.elements.survived.checked;}
   else if(roleId===22){payload.selfCount=Number(data.get('selfCount'));payload.opponentCount=Number(data.get('opponentCount'));}else payload.outcome=data.get('outcome');
   if(await act('record_skill_battle',payload,isJudge()?'技能战斗已确认，将参与结算':'战斗事实已提交，等待裁判核对'))clearFormDraft(form);
 }
@@ -2603,6 +2697,23 @@ function openSkillNotificationDialog(requestId){
   const dialog=document.getElementById('skill-dialog');
   dialog.innerHTML=`<form id="skill-notification-form" data-request="${requestId}" data-receipt="${executionSkillRequest(request)}"><div class="dialog-heading"><div><p class="eyebrow muted">PLAYER COOPERATION</p><h2 id="skill-dialog-title">通知选手完成要求</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭通知窗口">×</button></div><div class="dialog-body"><p class="skill-rule">${escapeHTML(skillActorName(request))} · ${escapeHTML(roleById(effective)?.brief||'')}</p>${skillChoiceMarkup(request)}<label class="checkbox-label"><input name="requireEvidence" type="checkbox">需要选手截图或裁判观战截图</label><p class="field-help">${globalNotice?'通知后可在协作台查看等待确认和已确认的选手。相关选手全部确认收到后自动完成；若要求截图，则另行核验。':'通知仅发给相关选手；发起者会立即收到“裁判已收到”的反馈。目标确认收到后，进入对局再由裁判确认实际执行。'}</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button class="button gold" type="submit" data-submit>确认收到并通知</button></div></form>`;
   enhancePlayerPickers(dialog);dialog.showModal();
+}
+function openSkillNotificationConfirmationDialog(requestId){
+  const request=room?.current.skills.find(item=>item.id===requestId),collaboration=request?.collaboration;
+  if(!(isJudge()||request&&!isGodSkill(request)&&request.playerId===myPlayer()?.id)||!['pregame','playing','postgame','settlement'].includes(room?.phase)||!['pending','approved'].includes(request?.status)||!collaboration?.playerIds?.length||collaboration.completedAt||collaboration.judgeNotificationConfirmation)return;
+  const missing=collaboration.playerIds.filter(id=>!collaboration.acknowledgedPlayerIds?.includes(id));
+  if(!missing.length)return;
+  const dialog=document.getElementById('skill-dialog');
+  dialog.innerHTML=`<form id="skill-notification-confirmation-form" data-request="${escapeHTML(requestId)}" data-room="${escapeHTML(room.id)}" data-round="${room.roundNumber}" data-notified="${escapeHTML(collaboration.notifiedAt||'')}" data-evidence-revision="${request.evidenceRevision??0}"><div class="dialog-heading"><div><p class="eyebrow muted">SKILL / NOTIFICATION</p><h2 id="skill-dialog-title">确认全部选手已知晓</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭确认窗口">×</button></div><div class="dialog-body"><p class="skill-rule">${escapeHTML(skillActorName(request))} · ${escapeHTML(roleById(request.notificationRoleId||request.payload?.copiedRoleId||request.roleId)?.skill||'技能通知')}</p><p class="panel-description">尚未点击收到：${escapeHTML(missing.map(playerName).join('、'))}。</p><p class="field-help">请先向所有相关选手说明技能要求。确认后可继续比赛；需要核验截图或实际执行的技能，仍须完成相应核对。</p><label class="checkbox-label"><input type="checkbox" name="allPlayersInformed" required>我已确认所有相关选手均已知晓本次技能要求</label></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">取消</button><button type="submit" class="button gold" data-submit>确认全部已知晓</button></div></form>`;
+  dialog.showModal();
+}
+async function submitSkillNotificationConfirmation(form,data){
+  const request=room?.current.skills.find(item=>item.id===form.dataset.request);
+  if(!(isJudge()||request&&!isGodSkill(request)&&request.playerId===myPlayer()?.id)||data.get('allPlayersInformed')!=='on')return;
+  if(room?.id!==form.dataset.room||room?.roundNumber!==Number(form.dataset.round)||!request||request.status==='rejected'||(request.collaboration?.notifiedAt||'')!==form.dataset.notified||(request.evidenceRevision??0)!==Number(form.dataset.evidenceRevision)){
+    toast('技能通知已变更，请重新查看后确认',true);return;
+  }
+  if(await act('confirm_skill_notification',{requestId:request.id,allPlayersInformed:true},'已确认所有相关选手知晓'))document.getElementById('skill-dialog').close();
 }
 async function receiveSkillRequest(requestId,payload){
   const request=room.current.skills.find(item=>item.id===requestId);if(!isJudge()||request?.status!=='pending')return;

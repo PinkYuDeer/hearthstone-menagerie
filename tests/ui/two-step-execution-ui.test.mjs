@@ -18,6 +18,7 @@ const functions=[
   'skillChoiceMarkup','canNotifySkill','skillCollaborationMarkup','compactSkillRequestMarkup','repliesMarkup',
   'skillRequestMarkup','skillLogMarkup','receiveSkillRequest','confirmSkillRequest',
   'skillTargetEffectRound','demoRabbitRoundBounds','skillFields','readSkillPayload','openSkillNotificationDialog',
+  'openSkillNotificationConfirmationDialog','submitSkillNotificationConfirmation',
 ].map(definition).join('\n');
 const submitListener=source.slice(source.indexOf("document.addEventListener('submit'"),source.indexOf("\ndocument.addEventListener('toggle'"));
 const clickListener=source.slice(source.indexOf("document.addEventListener('click',async"),source.indexOf("\ndocument.addEventListener('pointerdown'"));
@@ -105,6 +106,77 @@ test('each pending execution ability offers only rejection and receipt, never an
     assert.deepEqual(controls.map(button=>button.action),['reject-skill','acknowledge-skill']);
     assert.match(controls[1].text,/确认收到/);
     assert.doesNotMatch(controls.map(button=>button.text).join('|'),/确认发动|确认完成|通知选手/);
+  }
+});
+
+test('missing notification receipts offer a judge declaration with explicit all-player checkbox',async()=>{
+  const f=fixture(),request=f.accepted(16);
+  request.collaboration.playerIds=['target','other'];
+  const button=buttons(f.scope.skillCollaborationMarkup(request)).find(item=>item.action==='confirm-skill-notification');
+  assert.ok(button);
+  await f.click(button);
+  assert.match(f.dialog.innerHTML,/远山、知秋/);
+  assert.match(f.dialog.innerHTML,/name="allPlayersInformed" required/);
+  assert.match(f.dialog.innerHTML,/仍须完成相应核对/);
+  const form=new SkillForm(f.dialog.innerHTML,request);
+  form.id='skill-notification-confirmation-form';
+  Object.assign(form.dataset,{room:f.room.id,round:'1',notified:request.collaboration.notifiedAt,evidenceRevision:'0'});
+  await f.submit(form);
+  assert.deepEqual(f.calls,[],'unchecked declaration cannot submit');
+  form.fields.allPlayersInformed.checked=true;
+  await f.submit(form);
+  assert.deepEqual(f.calls[0].payload,{requestId:request.id,allPlayersInformed:true});
+  assert.equal(f.calls[0].type,'confirm_skill_notification');
+  assert.equal(f.closed.length,1);
+});
+
+test('notification dialog refuses stale retargeting and cannot be used by players',async()=>{
+  const f=fixture(),request=f.accepted(16);
+  f.scope.openSkillNotificationConfirmationDialog(request.id);
+  const form={dataset:{request:request.id,room:f.room.id,round:'1',notified:request.collaboration.notifiedAt,evidenceRevision:'0'}};
+  request.collaboration.notifiedAt='renewed-notification';
+  await f.scope.submitSkillNotificationConfirmation(form,new Map([['allPlayersInformed','on']]));
+  assert.deepEqual(f.calls,[]);
+  assert.match(f.messages.at(-1).message,/通知已变更/);
+  f.scope.judge=false;f.dialog.innerHTML='';
+  f.scope.openSkillNotificationConfirmationDialog(request.id);
+  assert.equal(f.dialog.innerHTML,'');
+});
+
+test('judge field knowledge clears receipt blockers without claiming any player clicks',()=>{
+  const f=fixture({phase:'postgame'}),request=f.accepted(16);
+  request.collaboration.playerIds=['target','other'];
+  request.collaboration.judgeNotificationConfirmation={confirmedBy:{name:'裁判#5210'},missingPlayerIds:['target','other']};
+  assert.equal(f.scope.collaborationAcknowledgementMissing(request).length,0);
+  assert.equal(f.scope.collaborationMissing(request).length,2,'actual execution is still pending');
+  const html=f.scope.compactSkillRequestMarkup(request);
+  assert.match(html,/裁判 裁判#5210 已确认全部知晓；尚未点击：远山、知秋/);
+  assert.match(html,/已确认点击收到：<strong>无/);
+  assert.equal(buttons(html).filter(item=>item.action==='complete-skill-collaboration').length,1);
+  assert.doesNotMatch(html,/data-action="confirm-skill-notification"/);
+  f.scope.judge=false;
+  assert.equal(f.scope.activeCollaborationRequests().length,0);
+  assert.equal(f.scope.collaborationSoundRequests().length,0);
+  assert.doesNotMatch(f.scope.collaborationAcknowledgeMarkup(request),/已确认收到/);
+});
+
+test('each notification skill source can confirm field knowledge, while recipients cannot do so for others',async()=>{
+  for(const roleId of [8,9,10,15,16]){
+    const f=fixture({judge:false,mine:'source',phase:'playing'}),request=f.accepted(roleId);
+    if(roleId===10)request.collaboration.mode='acknowledgement';
+    const button=buttons(f.scope.skillCollaborationMarkup(request)).find(item=>item.action==='confirm-skill-notification');
+    assert.ok(button,`source of role ${roleId} has confirmation`);
+    await f.click(button);
+    assert.match(f.dialog.innerHTML,/所有相关选手均已知晓/);
+    const form={dataset:{request:request.id,room:f.room.id,round:'1',notified:request.collaboration.notifiedAt,evidenceRevision:'0'}};
+    await f.scope.submitSkillNotificationConfirmation(form,new Map([['allPlayersInformed','on']]));
+    assert.equal(f.calls[0].type,'confirm_skill_notification');
+    request.collaboration.judgeNotificationConfirmation={confirmedBy:{name:'青禾',role:'player'},missingPlayerIds:['target']};
+    const html=f.scope.skillCollaborationMarkup(request);
+    assert.match(html,/发动者 青禾 已确认全部知晓/);
+    assert.doesNotMatch(html,/裁判 青禾/);
+    f.scope.mine='target';
+    assert.doesNotMatch(f.scope.skillCollaborationMarkup({...request,collaboration:{...request.collaboration,judgeNotificationConfirmation:undefined}}),/data-action="confirm-skill-notification"/);
   }
 });
 

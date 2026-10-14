@@ -83,11 +83,10 @@ test('viper target confirmation offers every seated player so the judge can reco
 test('parrot copying, monkey predictions and generic fact recording retain bear choices', () => {
   const f = fixture();
   assert.ok(values(selects(f.context.skillFields(7))[0]).includes('bear'));
-  for (const field of selects(f.context.skillFields(14))) {
-    assert.ok(values(field).includes('bear'));
-    assert.ok(values(field).includes('copied-bear'));
-    assert.ok(values(field).includes('god-host'));
-  }
+  const monkey = f.context.skillFields(14);
+  const ids = [...monkey.matchAll(/<input\b[^>]*name="predictionPlayer\d+"[^>]*value="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(ids.length, 8);
+  for (const id of ['bear', 'copied-bear', 'god-host']) assert.ok(ids.includes(id));
   for (const id of ['bear', 'copied-bear', 'god-host']) assert.ok(values(f.context.playerOptions()).includes(id));
 });
 
