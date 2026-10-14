@@ -4,7 +4,7 @@ const roleAuthor=r=>window.ZOO_ANIMAL_HISTORY?.[r.id]?.author;
 const roleOptimizer=r=>window.ZOO_ANIMAL_HISTORY?.[r.id]?.optimizer;
 function roleCredit(person,label,kind,id){
   const confirmed=person?.status==='confirmed'&&person.name&&person.name!=='待确认';
-  const text=escapeHTML(person?.name||'待确认'),description=escapeHTML(person?.description||`${label}尚待确认`);
+  const text=escapeHTML(person?.name||'待确认'),description=escapeHTML(label);
   const name=window.ZooAnimalCredits?.render(person,id,kind)||(confirmed?`<a class="role-author" data-credit="${kind}" href="/p/${encodeURIComponent(person.name)}" title="${description}">${text} <span aria-hidden="true">↗</span></a>`:`<span class="role-author" data-credit="${kind}" title="${description}">${text}</span>`);
   return `<p class="role-credit"><span>${label}：</span>${name}</p>`;
 }

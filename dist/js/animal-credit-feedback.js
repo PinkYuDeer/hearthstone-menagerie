@@ -16,7 +16,7 @@
   function render(person, id, field) {
     const names = people(person);
     const confirmed = person?.status === 'confirmed' && person.name && person.name !== '待确认';
-    const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(person.description || labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join('、');
+    const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join('、');
     return `<span class="animal-credit">${links}${button(id, field)}</span>`;
   }
   window.ZooAnimalCredits = { people, render, button };
