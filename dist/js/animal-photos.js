@@ -233,5 +233,14 @@ window.ZOO_PHOTOS=[
   "license": "CC BY-SA 3.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
   "position": "50% 50%"
-}
+},
+  {
+    "id": 28,
+    "src": "assets/animal-photos/28.webp",
+    "source": "https://www.pexels.com/photo/koi-fish-in-pond-19833845/",
+    "author": "Jose Lopez",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "position": "50% 50%"
+  }
 ];
