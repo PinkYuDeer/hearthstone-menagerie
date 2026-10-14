@@ -291,6 +291,25 @@ test('explicit switch identity preserves the nickname and history destination, t
   assert.doesNotMatch(h.element('app').innerHTML, /创建本次赛事|新建赛事/);
 });
 
+test('arena rendering reports the current identity page before refreshing the account menu', async () => {
+  const h = harness({ cookies:remembered() }); await h.ready;
+  const states = [];
+  h.context.ZooAccountNavigation = { refresh() { states.push(h.element('session-identity-label').dataset.identityPage); } };
+  h.read('render()');
+  assert.equal(states.at(-1), 'false');
+  h.read('chooseIdentity()');
+  assert.equal(states.at(-1), 'true');
+  assert.match(h.element('app').innerHTML, /id="identity-form"/);
+  const form = new h.context.HTMLFormElement(); form.id = 'identity-form'; form.values = { name:'云中选手#1234', role:'player' };
+  for (const listener of h.listeners.get('submit')) await listener({ target:form, preventDefault() {} });
+  assert.equal(states.at(-1), 'false');
+  assert.doesNotMatch(h.element('app').innerHTML, /id="identity-form"/);
+  h.read('session=null;sessionRestorePending=true;render()');
+  assert.equal(states.at(-1), 'false');
+  h.read('sessionRestorePending=false;render()');
+  assert.equal(states.at(-1), 'true');
+});
+
 test('a delayed or failed automatic identity request never flashes a preselected identity form', async () => {
   let resolve;
   const deferred = new Promise(done => { resolve = done; });

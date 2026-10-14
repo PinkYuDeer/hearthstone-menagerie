@@ -35,10 +35,10 @@
   cursor: pointer; touch-action: manipulation;
   transition: background .16s ease, color .16s ease;
 }
-.nav-identity > .nav-account-menu > :is(a, button):is(:hover, :focus-visible) { background: var(--account-menu-hover); color: var(--account-menu-accent); }
+.nav-identity > .nav-account-menu > :is(a, button):is(:hover, :focus-visible, [aria-current="page"]) { background: var(--account-menu-hover); color: var(--account-menu-accent); }
 .nav-identity > .nav-account-menu > :is(a, button):focus-visible { outline: 2px solid var(--account-menu-accent); outline-offset: -2px; }
 .nav-account-menu .nav-link-icon { width: 16px; height: 16px; }
-.nav-account-menu > :is(a, button):is(:hover, :focus-visible) .nav-link-icon { opacity: 1; }
+.nav-account-menu > :is(a, button):is(:hover, :focus-visible, [aria-current="page"]) .nav-link-icon { opacity: 1; }
 .nav-identity > .nav-account-menu > [data-account-logout] { position: relative; margin-top: 9px; color: var(--account-menu-danger); }
 .nav-account-menu > [data-account-logout]::before { content: ""; position: absolute; top: -6px; left: 12px; right: 12px; height: 1px; background: var(--account-menu-line); }
 .nav-identity > .nav-account-menu > [data-account-logout]:is(:hover, :focus-visible) { color: var(--account-menu-danger); background: #d671860e; }

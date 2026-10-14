@@ -1401,6 +1401,7 @@ function renderContents(){
   identityButton.textContent=room?.demo?'演示房间'+(demoModes[room.demo.mode]?' · '+demoModes[room.demo.mode].name:''):displayIdentity?`${displayIdentity.name} · ${displayIdentity.role==='judge'?'裁判':'选手'}`:'尚未选择身份';
   identityButton.title=demoClient.active?'点击退出演示':displayIdentity?'点击切换身份':'点击选择身份';
   identityButton.setAttribute('aria-label',`${identityButton.textContent}，${identityButton.title}`);
+  identityButton.dataset.identityPage=String(!sessionRestorePending&&(!session||identityNeedsBattleTag()));
   globalThis.ZooAccountNavigation?.refresh();
   const hallLink=document.getElementById('hall-link');
   if(hallLink){if(!room&&hallView==='active')hallLink.setAttribute('aria-current','page');else hallLink.removeAttribute('aria-current');}

@@ -70,7 +70,7 @@
     }
     setOpen(false);
     const ownProfileUrl = () => '/p/' + encodeURIComponent((globalThis.ZooAccount?.account || account).name);
-    function accountReturnUrl() {
+    function ownProfilePage() {
       const activeAccount = globalThis.ZooAccount?.account || account;
       let profileName;
       if (location.pathname.startsWith('/p/')) {
@@ -78,8 +78,10 @@
       } else if (['/profile', '/profile.html'].includes(location.pathname)) {
         profileName = (location.search ? new URLSearchParams(location.search).get('name') ?? activeAccount.name : activeAccount.name).trim();
       }
-      const ownProfile = profileName?.normalize('NFC') === activeAccount.name.normalize('NFC');
-      return (ownProfile ? '/profile' : location.pathname + location.search) + location.hash;
+      return profileName?.normalize('NFC') === activeAccount.name.normalize('NFC');
+    }
+    function accountReturnUrl() {
+      return (ownProfilePage() ? '/profile' : location.pathname + location.search) + location.hash;
     }
     function refresh() {
       const activeAccount = globalThis.ZooAccount?.account || account;
@@ -91,7 +93,16 @@
         if (menuOnly()) label.setAttribute('role', 'button');
         else label.removeAttribute('role');
       }
-      menu.querySelector('[data-account-profile]').href = ownProfileUrl();
+      const profileLink = menu.querySelector('[data-account-profile]');
+      profileLink.href = ownProfileUrl();
+      if (ownProfilePage()) profileLink.setAttribute('aria-current', 'page');
+      else profileLink.removeAttribute('aria-current');
+      const identityPage = label.dataset.identityPage === undefined
+        ? ['/arena', '/tournament.html'].includes(location.pathname) && new URLSearchParams(location.search).get('identity') === 'choose'
+        : label.dataset.identityPage === 'true';
+      const roleButton = menu.querySelector('[data-account-role]');
+      if (identityPage) roleButton.setAttribute('aria-current', 'page');
+      else roleButton.removeAttribute('aria-current');
       const destination = accountReturnUrl();
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;
     }

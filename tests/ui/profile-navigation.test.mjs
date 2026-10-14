@@ -79,6 +79,56 @@ test('a refreshed account updates both own-profile destinations and the identity
   assert.deepEqual(h.assigned,[expected]);
 });
 
+test('the own-profile menu is current across canonical and legacy URLs and profile sections', async () => {
+  const name = 'Café#1234';
+  for (const [pathname, search] of [
+    ['/p/' + encodeURIComponent(name), ''],
+    ['/p/' + encodeURIComponent('Cafe\u0301#1234'), ''],
+    ['/profile', ''],
+    ['/profile.html', ''],
+    ['/profile', '?name=' + encodeURIComponent(name)],
+  ]) {
+    const h = await harness(name, { pathname, search, hash:'#stats' });
+    assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), 'page', pathname);
+    assert.equal(h.menu.querySelector('[data-account-role]').getAttribute('aria-current'), null);
+    h.context.location.hash = '#account'; h.events.get('hashchange')();
+    assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), 'page');
+  }
+});
+
+test('another profile never highlights the own-profile link, including after an account change', async () => {
+  const name = '本人#1234';
+  for (const [pathname, search] of [
+    ['/p/' + encodeURIComponent('他人#5678'), ''],
+    ['/profile', '?name=' + encodeURIComponent('他人#5678')],
+    ['/profile', '?name='],
+    ['/p/%ZZ', ''],
+    ['/catalog', ''],
+  ]) {
+    const h = await harness(name, { pathname, search });
+    assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), null, pathname);
+  }
+  const h = await harness(name, { pathname:'/p/' + encodeURIComponent(name), search:'' });
+  h.context.ZooAccount.account = { name:'新账户#5678' }; h.context.ZooAccountNavigation.refresh();
+  assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), null);
+});
+
+test('identity selection highlights its menu item and live rendering clears stale URL state', async () => {
+  for (const pathname of ['/arena', '/tournament.html']) for (const search of ['?identity=choose', '?r=ABC123&identity=choose']) {
+    const h = await harness('本人#1234', { pathname, search });
+    const button = h.menu.querySelector('[data-account-role]');
+    assert.equal(button.getAttribute('aria-current'), 'page');
+    assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), null);
+    h.label.dataset.identityPage = 'false'; h.context.ZooAccountNavigation.refresh();
+    assert.equal(button.getAttribute('aria-current'), null, 'restoring or returning to the room clears the highlight');
+    h.context.location.search = '?r=ABC123'; h.label.dataset.identityPage = 'true';
+    h.context.ZooAccountNavigation.refresh();
+    assert.equal(button.getAttribute('aria-current'), 'page', 'identity selection without a query is also highlighted');
+    h.label.dataset.identityPage = 'false'; h.context.ZooAccountNavigation.refresh();
+    assert.equal(button.getAttribute('aria-current'), null);
+  }
+});
+
 test('clicking the identity from any profile opens the account menu without leaving the current profile', async () => {
   const name = '本人#1234';
   for (const [pathname, search] of [
