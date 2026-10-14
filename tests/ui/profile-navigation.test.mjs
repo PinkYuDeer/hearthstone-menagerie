@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const client = readFileSync(new URL('../../dist/js/navigation.js',import.meta.url),'utf8');
@@ -173,7 +173,9 @@ test('main navigation icons are injected without fetching additional assets', as
 });
 
 test('every page keeps history in the account menu and pairs main navigation labels with SVG icons', () => {
-  for (const file of ['index.html','manual.html','tournament.html','discussions.html','profile.html']) {
+  const files = ['index.html','manual.html','tournament.html','discussions.html','profile.html','catalog.html'];
+  if (existsSync(new URL('../../dist/animal.html',import.meta.url))) files.push('animal.html');
+  for (const file of files) {
     const html = readFileSync(new URL('../../dist/' + file,import.meta.url),'utf8');
     const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0];assert.ok(header,file);
     const nav = header.match(/<nav\b[\s\S]*?<\/nav>/)?.[0];assert.ok(nav,file);
@@ -184,6 +186,10 @@ test('every page keeps history in the account menu and pairs main navigation lab
       assert.match(attributes,/data-nav-icon="(?:catalog|arena|discussions)"/,`${file} ${attributes}`);
       assert.match(body,/[\u4e00-\u9fff]/,`${file} ${attributes}`);
     }
+    const home = links.find(([,attributes])=>/data-nav-icon="home"/.test(attributes));
+    const catalog = links.find(([,attributes])=>/data-nav-icon="catalog"/.test(attributes));
+    assert.equal(home,undefined,file + ' 首页由左侧品牌入口返回，不重复显示');
+    assert.ok(catalog,file + ' 图鉴入口');assert.match(catalog[1],/href="\/catalog"/);assert.equal(catalog[2].replace(/<[^>]+>/g,'').trim(),'图鉴');
   }
 });
 

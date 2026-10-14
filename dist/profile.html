@@ -15,13 +15,15 @@
   <link rel="stylesheet" href="/css/theme-controls.css">
   <script src="/js/navigation.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
+  <script src="/js/achievements.js" defer></script>
+  <script src="/js/achievement-renderer.js" defer></script>
   <script src="/js/account.js" defer></script>
   <script src="/js/sponsorship.js" defer></script>
   <script src="/js/account-world.js" defer></script>
 </head>
 <body class="account-body">
   <div class="account-world-foreground" aria-hidden="true"></div>
-  <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆·个人主页</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/">角色图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
+  <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆·个人主页</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
   <main class="account-main" id="account-main" aria-busy="true">
     <section class="account-hero" aria-labelledby="account-name"><div><p id="account-eyebrow" class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取个人资料…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
     <nav id="account-tabs" class="account-tabs" aria-label="个人主页栏目"><a href="#stats" data-account-tab="stats" aria-current="page">赛事统计</a><a href="#achievements" data-account-tab="achievements">成就</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>邀请码分发</a></nav>

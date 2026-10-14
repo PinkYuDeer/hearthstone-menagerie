@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = readFileSync(new URL('../../dist/js/account.js', import.meta.url), 'utf8');
+const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+  .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const ordinary = { name:'邀请测试#1234', inviteTier:'ordinary', inviteLimit:0, remaining:0, achievements:[], createdAt:'2026-10-12T00:00:00Z' };
 const founder = { ...ordinary, inviteTier:'tavern_founder', inviteLimit:99, remaining:99, canInvite:true, quotaSources:[{ id:'tavern_founder', label:'萌友小酒馆创始人', amount:99 }], achievements:[{ id:'tavern_founder', title:'萌友小酒馆创始人', earnedAt:'2026-10-12T00:00:00Z' }] };

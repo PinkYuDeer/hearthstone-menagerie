@@ -12,74 +12,9 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
-  const roosterAchievements = [
-    { id:'true_five_virtues_rooster', title:'真·五德鸡', descriptionLines:['触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。'] },
-    { id:'faux_five_virtues_rooster', title:'伪·五德鸡', descriptionLines:['触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。'] },
-    { id:'divine_five_virtues_rooster', title:'神·五德鸡', descriptionLines:['触发条件：真·五德鸡与伪·五德鸡均已达成。'] },
-  ];
-  const publicGameplayAchievements = [
-    { id:'unlucky_mandarin_ducks', title:'苦命鸳鸯', icon:'🦆', descriptionLines:['触发条件：与绑定对象分列第 7、8 名。','双方均可获得，比赛时鸳鸯二人各自 +1 分。'] },
-    { id:'flying_together_mandarin_ducks', title:'比翼双飞', icon:'🕊️', descriptionLines:['触发条件：与实际绑定对象同局分列第 1、2 名。','双方均可获得，仅为成就，不额外加分。'] },
-    { id:'great_sage_monkey', title:'齐天大圣', icon:'🐵', descriptionLines:['在同一局的猴子竞猜中，全部猜中选手最终名次。'] },
-    { id:'stone_monkey', title:'山中石猴', icon:'🐵', descriptionLines:['在同一局的猴子竞猜中，所有名次均未猜中。'] },
-  ];
-  const tutorialIcons = {
-    player_tutorial:'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
-    judge_tutorial:'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>',
-  };
-  const identityIcons = {
-    founder:'<path d="m3 7 4 4 5-7 5 7 4-4-2 13H5L3 7Zm3 9h12"/><path d="M10 2h4"/>',
-    tavern_founder:'<path d="M4 8h13v9a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8Zm13 2h2a3 3 0 0 1 0 6h-2M7 2v3m4-3v3m4-3v3"/>',
-    developer:'<path d="m8 6-5 6 5 6m8-12 5 6-5 6m-3-15-2 18"/>',
-    management:'<path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6l-9-4Z"/><path d="m8 12 3 3 5-6"/>',
-    sponsor:'<path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/>',
-    co_creator:'<path d="m14 4 6 6M3 21l5-1L21 7a2.1 2.1 0 0 0-4-4L4 16l-1 5Zm1-5 4 4M3 3h5M3 7h3M14 21h7"/>',
-    beta:'<path d="M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"/>',
-  };
-  const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
-  const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
-  const isGameplayAchievement = id => [...roosterAchievements, ...publicGameplayAchievements].some(item => item.id === id);
-  const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || item.id;
-  const achievementDescription = item => Array.isArray(item.descriptionLines) ? item.descriptionLines.join('\n') : (item.description || '');
-  const identityOrder = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
-  const identityRank = id => { const index = identityOrder.indexOf(id); return index < 0 ? identityOrder.length : index; };
-  const medalRank = id => tutorialIcons[id] ? identityOrder.length + (id === 'player_tutorial' ? 1 : 2) : isGameplayAchievement(id) ? identityOrder.length + 3 : identityRank(id);
-  const identityOpportunities = [
-    {id:'management',title:tierLabels.management,hint:'只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可'},
-    {id:'sponsor',title:tierLabels.sponsor,hint:'点击查看赞助方式，填写想法后由管理与您沟通。'},
-    {id:'co_creator',title:'共同创作者',hint:'在动物议事厅参与策划，自己的议题被采纳后即可获得'},
-  ];
-  const matrixAlphabet = [...'012345789ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾗﾘﾙﾚﾛ'];
-  const starNodes = (color, count = 5) => Array.from({length:count},() => `<i style="--star-left:${(8 + Math.random() * 84).toFixed(1)}%;--star-top:${(14 + Math.random() * 70).toFixed(1)}%;--star-delay:${(-Math.random() * 4).toFixed(2)}s;--star-duration:${(2.5 + Math.random() * 3.5).toFixed(2)}s;--star-size:${(2 + Math.random() * 2.4).toFixed(1)}px;--star-brightness:${(.35 + Math.random() * .65).toFixed(2)};--star-color:${color}"></i>`).join('');
-  const chainDuration = kind => kind === 'co_creator' ? 7.5 : 12;
-  function starChainMarkup(kind) {
-    const bends = kind === 'co_creator' ? 2 + Math.floor(Math.random() * 5) : 1 + Math.floor(Math.random() * 3);
-    const count = bends + 2, phase = Math.floor(Math.random() * 2), step = 380 / (count - 1);
-    const points = Array.from({length:count},(_,index) => ({
-      x:10 + index * step + (index > 0 && index < count - 1 ? (Math.random() - .5) * step * .32 : 0),
-      y:(index + phase) % 2 ? 72 + Math.random() * 28 : 20 + Math.random() * 28,
-    }));
-    const vertexStart = kind === 'co_creator' ? 0 : chainDuration(kind) * .06, lineStart = vertexStart + .3;
-    const segmentTime = (chainDuration(kind) * (kind === 'co_creator' ? .72 : .64) - lineStart) / (count - 1);
-    const lines = points.slice(1).map((point,index) => `<path d="M${points[index].x.toFixed(1)} ${points[index].y.toFixed(1)}L${point.x.toFixed(1)} ${point.y.toFixed(1)}" pathLength="1" style="--segment-delay:${(lineStart + index * segmentTime).toFixed(2)}s;--segment-duration:${segmentTime.toFixed(2)}s"/>`).join('');
-    const vertices = points.map((point,index) => `<circle cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="${index === 0 || index === count - 1 ? '2.8' : '2.2'}" style="--vertex-delay:${(index === 0 ? vertexStart : lineStart + index * segmentTime).toFixed(2)}s"/>`).join('');
-    return lines + vertices;
-  }
-  const starChainDecoration = kind => `<span class="account-prestige-effect account-star-chain" data-random-chain="${kind}" style="--chain-duration:${chainDuration(kind)}s" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none">${starChainMarkup(kind)}</svg>${kind === 'co_creator' ? `<span class="account-shift-stars">${starNodes('#e1bcff')}</span>` : ''}</span>`;
-  const achievementDecoration = id => {
-    if (id === 'developer') return `<span class="account-matrix-code" aria-hidden="true">${Array.from({length:28},(_,index) => {
-      const stream = Array.from({length:18 + Math.floor(Math.random() * 39)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
-      return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-85 + Math.random() * 60).toFixed(1)}%;--matrix-duration:${(2.8 + Math.random() * 5.2).toFixed(2)}s;--matrix-delay:${(-Math.random() * 16).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 8).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .55).toFixed(2)}">${stream.repeat(2)}</span>`;
-    }).join('')}</span>`;
-    if (id === 'founder' || id === 'tavern_founder') return `<span class="account-prestige-effect account-material-surface account-plush-surface" aria-hidden="true"><span class="account-plush-fallback"></span><canvas class="account-material-canvas" data-material="${id === 'founder' ? 'plush-iridescent' : 'plush-champagne'}"></canvas></span>`;
-    if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep account-material-surface account-rigid-surface" aria-hidden="true"><b class="account-metal-highlight"></b><canvas class="account-material-canvas" data-material="brushed-gold"></canvas></span>';
-    if (id === 'co_creator') return starChainDecoration('co_creator');
-    if (id === 'sponsor') return '<span class="account-prestige-effect account-liquid-surface account-material-surface" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span>';
-    if (id === 'beta') return starChainDecoration('beta');
-    return '';
-  };
-  const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
+  const achievementRenderer = globalThis.ZooAchievementRenderer;
+  const { tutorialIcons, achievementStyle, isGameplayAchievement, achievementTitle,
+    medalRank, achievementDecoration, achievementIcon } = achievementRenderer;
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
@@ -97,87 +32,13 @@
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:10, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
-  const prestigeMotionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const prestigeMatrixAnimations = new Map();
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
-  const visibleAchievements = () => (Array.isArray(account?.achievements) ? account.achievements : []).filter(item => !hiddenAchievements() || Object.hasOwn(tutorialIcons, item.id));
+  const visibleAchievements = () => achievementRenderer.visibleAchievements(account, { publicProfile });
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
-  function placePrestigeStar(star, shiftOnly = false) {
-    const teleport = !shiftOnly || Number(globalThis.getComputedStyle?.(star).opacity || 0) < .05;
-    if (teleport) star.style.transition = 'none';
-    star.style.setProperty('--star-left', (8 + Math.random() * 84).toFixed(1) + '%');
-    star.style.setProperty('--star-top', (14 + Math.random() * 70).toFixed(1) + '%');
-    if (!shiftOnly) {
-      star.style.setProperty('--star-size', (2 + Math.random() * 2.4).toFixed(1) + 'px');
-      star.style.setProperty('--star-brightness', (.35 + Math.random() * .65).toFixed(2));
-    }
-    if (teleport) {
-      // Commit the hidden position before restoring movement for the next chain cycle.
-      void star.offsetWidth;
-      star.style.removeProperty('transition');
-    }
-  }
-  function stopPrestigeMatrixMotion() {
-    prestigeMatrixAnimations.forEach((animation,stream) => {
-      animation.onfinish = null;
-      animation.cancel();
-      delete stream.dataset.prestigeMotionBound;
-      stream.style.removeProperty('animation');
-    });
-    prestigeMatrixAnimations.clear();
-  }
-  function schedulePrestigeMotion() {
-    stopPrestigeMatrixMotion();
-    globalThis.ZooPrestigeMaterials?.mount(document.querySelectorAll?.('.account-material-canvas') || []);
-    if (typeof document?.querySelectorAll !== 'function' || prestigeMotionPreference?.matches || document.hidden) return;
-    const bindIteration = (element, animationName, callback) => {
-      if (element.dataset.prestigeMotionBound) return;
-      element.dataset.prestigeMotionBound = 'true';
-      element.addEventListener('animationiteration', event => { if (event.animationName === animationName && event.target === element) callback(); });
-    };
-    document.querySelectorAll('[data-random-stars] i, .account-shift-stars i').forEach(star => {
-      bindIteration(star, 'account-star-fade', () => placePrestigeStar(star));
-    });
-    document.querySelectorAll('[data-random-chain]').forEach(chain => {
-      const svg = chain.querySelector('svg');
-      const cycleName = chain.dataset.randomChain === 'co_creator' ? 'account-contributor-chain-cycle' : 'account-chain-cycle';
-      if (svg) bindIteration(svg, cycleName, () => {
-        svg.innerHTML = starChainMarkup(chain.dataset.randomChain);
-        chain.style.setProperty('--chain-hue', (-12 + Math.random() * 28).toFixed(1) + 'deg');
-        chain.querySelectorAll('.account-shift-stars i').forEach(star => placePrestigeStar(star, true));
-      });
-    });
-    document.querySelectorAll('.account-matrix-code>span').forEach(stream => {
-      if (stream.dataset.prestigeMotionBound || typeof stream.animate !== 'function' || stream.closest('[hidden]')) return;
-      stream.dataset.prestigeMotionBound = 'true';
-      stream.style.animation = 'none';
-      const fall = (initial = false) => {
-        if (!stream.isConnected || prestigeMotionPreference?.matches || document.hidden || stream.closest('[hidden]')) {
-          delete stream.dataset.prestigeMotionBound;
-          return;
-        }
-        const count = 8 + Math.floor(Math.random() * 36), size = 7 + Math.random() * 13;
-        const text = Array.from({length:count},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n');
-        const opacity = .2 + Math.random() * .65, duration = 2800 + Math.random() * 5200;
-        stream.textContent = text;
-        stream.style.setProperty('--matrix-left', (Math.random() * 98).toFixed(2) + '%');
-        stream.style.setProperty('--matrix-size', size.toFixed(1) + 'px');
-        stream.style.setProperty('--matrix-opacity', opacity.toFixed(2));
-        const animation = stream.animate([
-          {transform:'translateY(-100%)',opacity:0},
-          {transform:'translateY(-88%)',opacity,offset:.12},
-          {transform:`translateY(${stream.parentElement.clientHeight + 24}px)`,opacity:0},
-        ], {duration,easing:'linear'});
-        prestigeMatrixAnimations.set(stream,animation);
-        if (initial) animation.currentTime = Math.random() * duration;
-        animation.onfinish = () => { prestigeMatrixAnimations.delete(stream); fall(); };
-      };
-      fall(true);
-    });
-  }
+  const schedulePrestigeMotion = () => achievementRenderer.mount();
   function setPasswordPanel(open, clear = true) {
     $('account-password-panel').hidden = !open;
     $('account-password-toggle').setAttribute('aria-expanded', String(open));
@@ -214,17 +75,7 @@
     if (publicProfile) return Promise.reject(new Error('请在自己的个人主页管理账户。'));
     return api(path, { method:'POST', body:JSON.stringify(body) });
   }
-  function coCreatorSummary(item) {
-    const stats = account.collaborationStats || {};
-    return `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
-  }
-  function achievementInspection(item, id) {
-    if (item.id === 'founder') { const founderId = id.replace('co-creator', 'founder'); return {attributes:` title="开天辟地" tabindex="0" aria-describedby="${founderId}"`,tooltip:`<span class="account-quota-tooltip" id="${founderId}" role="tooltip">开天辟地</span>`}; }
-    const gameplay = [...roosterAchievements, ...publicGameplayAchievements].find(achievement => achievement.id === item.id);
-    if (gameplay) return { attributes:` title="${escape(achievementDescription(gameplay))}"`, tooltip:'' };
-    if (item.id !== 'co_creator') return {attributes:'',tooltip:''};
-    return {attributes:` tabindex="0" aria-describedby="${id}"`,tooltip:`<span class="account-quota-tooltip" id="${id}" role="tooltip">${escape(coCreatorSummary(item))}</span>`};
-  }
+  const achievementInspection = (item, id) => achievementRenderer.inspection(item, id, account);
   function setTab() {
     $('account-tabs').hidden = publicProfile;
     if (publicProfile) {
@@ -321,46 +172,13 @@
     if (setup) notify('请先在账户页设置登录密码。', 'success');
   }
   function renderAchievements() {
-    const achievements = visibleAchievements();
-    const tutorials = [
-      { id:'player_tutorial', mode:'player', title:'选手教程毕业认证', caption:'认识入座、选角与技能登记，完成你的第一场演练。', unlocked:'你已掌握选手的比赛流程。' },
-      { id:'judge_tutorial', mode:'judge', title:'裁判教程毕业认证', caption:'完成至少 3 局真实选手比赛与裁判教程，解锁裁判身份。', unlocked:'裁判身份已解锁，可以创建和主持赛事。' },
-    ];
-    $('account-tutorial-achievements').innerHTML = tutorials.map(item => {
-      const earned = achievements.find(achievement => achievement.id === item.id);
-      if (publicProfile) return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '尚未获得'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? '已获得' + item.title + '。' : '尚未获得此项认证。'}</p></div><div class="account-tutorial-footer"><span class="account-muted">${earned ? escape(date(earned.earnedAt)) : '—'}</span></div></article>`;
-      const progress = item.mode === 'judge' && !earned && account.judgeCertification
-        ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
-      return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-cert-status">${earned ? '毕业认证' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${earned ? item.unlocked : item.caption}</p></div><div class="account-tutorial-footer">${earned ? `<span class="account-muted">${escape(date(earned.earnedAt))}</span>` : `<span class="account-muted">${progress}</span>`}<a class="account-button${earned ? '' : ' account-primary'}" href="/arena?demo=${item.mode}">${earned ? '回顾教程' : '开始教程'}<span aria-hidden="true"> ↗</span></a></div></article>`;
-    }).join('');
-    const rooster = [...roosterAchievements].reverse().find(item => achievements.some(earned => earned.id === item.id)) || roosterAchievements[0];
-    if (hiddenAchievements()) {
-      for (const id of ['account-identity-achievements','account-gameplay-achievements']) $(id).innerHTML = '';
-      $('account-panel-achievements').dataset.hasIdentity = 'false';
-      $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = true;
-      return;
-    }
-    const gameplay = [rooster, ...publicGameplayAchievements].filter(item => !publicProfile || achievements.some(earned => earned.id === item.id));
-    const hideGameplay = publicProfile && gameplay.length === 0;
-    $('account-gameplay-heading').hidden = hideGameplay;
-    $('account-gameplay-achievements').hidden = hideGameplay;
-    $('account-gameplay-achievements').innerHTML = gameplay.map(item => {
-      const earned = achievements.find(achievement => achievement.id === item.id);
-      return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}"><span class="account-gameplay-icon" aria-hidden="true">${item.icon || (item.id === 'divine_five_virtues_rooster' ? '✦' : '🐓')}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${item.title}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted">${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span></article>`;
-    }).join('');
-    const identities = achievements.filter(item => Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator');
-    $('account-panel-achievements').dataset.hasIdentity = String(identities.length > 0);
-    if (!publicProfile) for (const item of identityOpportunities) if (!identities.some(earned => earned.id === item.id)) identities.push({...item,locked:true});
-    identities.sort((a,b) => identityRank(a.id) - identityRank(b.id));
-    $('account-identity-achievements').innerHTML = identities.map(item => {
-      if (item.locked) {
-        const tooltipId = 'account-unlock-' + item.id;
-        if (item.id === 'sponsor') return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-sponsor-entry" data-identity="sponsor" data-sponsor-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-sponsor-dialog" aria-label="赞助伙伴，点击查看赞助方式">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity"><svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">点击查看赞助方式 <span aria-hidden="true">↗</span></p></div></article>`;
-        return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect" data-identity="${item.id}" tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity"><svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p></div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
-      }
-      const inspection = achievementInspection(item,'account-co-creator-detail-tooltip');
-      return `<article class="account-identity-achievement${achievementStyle(item.id)}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-identity="${item.id}"${inspection.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${'身份成就'}</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">${escape(date(item.earnedAt))} 获得</p></div>${inspection.tooltip}</article>`;
-    }).join('');
+    const sections = achievementRenderer.render(account, { publicProfile });
+    $('account-tutorial-achievements').innerHTML = sections.tutorial.html;
+    $('account-gameplay-achievements').innerHTML = sections.gameplay.html;
+    $('account-identity-achievements').innerHTML = sections.identity.html;
+    $('account-panel-achievements').dataset.hasIdentity = String(sections.identity.items.some(item => item.earned));
+    const hideGameplay = hiddenAchievements() || (publicProfile && sections.gameplay.items.length === 0);
+    $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = hideGameplay;
   }
   function visibleInvites() {
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
@@ -689,9 +507,6 @@
     await refreshAccount();
     $('account-main').setAttribute('aria-busy','false'); setTab();
   }
-  prestigeMotionPreference?.addEventListener?.('change', schedulePrestigeMotion);
-  document.addEventListener?.('visibilitychange', schedulePrestigeMotion);
-  window.addEventListener('pagehide', stopPrestigeMatrixMotion);
   window.addEventListener('hashchange', setTab);
   initializeProfile().catch(error => {
     $('account-main').setAttribute('aria-busy','false'); notify(error.message);

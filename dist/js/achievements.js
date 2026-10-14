@@ -1,0 +1,244 @@
+(() => {
+  'use strict';
+  // Shared definitions for profile and catalogue cards. Dedicated identities
+  // remain visible on earned profiles but are excluded from the catalogue.
+  globalThis.ZOO_ACHIEVEMENTS = [
+    {
+      "id": "true_five_virtues_rooster",
+      "title": "真·五德鸡",
+      "category": "gameplay",
+      "descriptionLines": [
+        "触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🐓"
+      }
+    },
+    {
+      "id": "faux_five_virtues_rooster",
+      "title": "伪·五德鸡",
+      "category": "gameplay",
+      "descriptionLines": [
+        "触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🐓"
+      }
+    },
+    {
+      "id": "divine_five_virtues_rooster",
+      "title": "神·五德鸡",
+      "category": "gameplay",
+      "descriptionLines": [
+        "触发条件：真·五德鸡与伪·五德鸡均已达成。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "✦"
+      }
+    },
+    {
+      "id": "unlucky_mandarin_ducks",
+      "title": "苦命鸳鸯",
+      "category": "gameplay",
+      "descriptionLines": [
+        "触发条件：与绑定对象分列第 7、8 名。",
+        "双方均可获得，比赛时鸳鸯二人各自 +1 分。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🦆"
+      }
+    },
+    {
+      "id": "flying_together_mandarin_ducks",
+      "title": "比翼双飞",
+      "category": "gameplay",
+      "descriptionLines": [
+        "触发条件：与实际绑定对象同局分列第 1、2 名。",
+        "双方均可获得，仅为成就，不额外加分。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🕊️"
+      }
+    },
+    {
+      "id": "great_sage_monkey",
+      "title": "齐天大圣",
+      "category": "gameplay",
+      "descriptionLines": [
+        "在同一局的猴子竞猜中，全部猜中选手最终名次。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🐵"
+      }
+    },
+    {
+      "id": "stone_monkey",
+      "title": "山中石猴",
+      "category": "gameplay",
+      "descriptionLines": [
+        "在同一局的猴子竞猜中，所有名次均未猜中。"
+      ],
+      "icon": {
+        "type": "emoji",
+        "value": "🐵"
+      }
+    },
+    {
+      "id": "player_tutorial",
+      "title": "选手证",
+      "category": "tutorial",
+      "descriptionLines": [
+        "使用已通过邀请码认证的账户完成选手教程，三局演练结束后自动获得。",
+        "记录选手教程毕业认证。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M15 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 21v-2a7 7 0 0 1 14 0v2"
+      },
+      "actionHref": "/arena?demo=player",
+      "actionLabel": "进入选手教程",
+      "mode": "player",
+      "cardTitle": "选手教程毕业认证",
+      "caption": "认识入座、选角与技能登记，完成你的第一场演练。",
+      "unlocked": "你已掌握选手的比赛流程。"
+    },
+    {
+      "id": "judge_tutorial",
+      "title": "裁判证",
+      "category": "tutorial",
+      "descriptionLines": [
+        "使用已通过邀请码认证的账户完成裁判教程，并完成至少 3 局已确认结算的真实选手比赛。",
+        "获得认证后可创建和主持赛事。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"
+      },
+      "actionHref": "/arena?demo=judge",
+      "actionLabel": "进入裁判教程",
+      "mode": "judge",
+      "cardTitle": "裁判教程毕业认证",
+      "caption": "完成至少 3 局真实选手比赛与裁判教程，解锁裁判身份。",
+      "unlocked": "裁判身份已解锁，可以创建和主持赛事。"
+    },
+    {
+      "id": "founder",
+      "title": "动物园玩法创始人",
+      "category": "identity",
+      "descriptionLines": [
+        "通过动物园玩法创始人身份邀请码注册或兑换后获得。",
+        "该身份提供 500 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "m3 7 4 4 5-7 5 7 4-4-2 13H5L3 7Zm3 9h12M10 2h4"
+      },
+      "actionHref": "/profile#invites",
+      "actionLabel": "兑换身份邀请",
+      "catalogHidden": true
+    },
+    {
+      "id": "tavern_founder",
+      "title": "萌友小酒馆创始人",
+      "category": "identity",
+      "descriptionLines": [
+        "通过萌友小酒馆创始人身份邀请码注册或兑换后获得。",
+        "该身份提供 99 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M4 8h13v9a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8Zm13 2h2a3 3 0 0 1 0 6h-2M7 2v3m4-3v3m4-3v3"
+      },
+      "actionHref": "/profile#invites",
+      "actionLabel": "兑换身份邀请",
+      "catalogHidden": true
+    },
+    {
+      "id": "developer",
+      "title": "网站开发者",
+      "category": "identity",
+      "descriptionLines": [
+        "通过网站开发者身份邀请码注册或兑换后获得。",
+        "该身份可不限量分发邀请，并创建带身份的邀请码。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "m8 6-5 6 5 6m8-12 5 6-5 6m-3-15-2 18"
+      },
+      "actionHref": "/profile#invites",
+      "actionLabel": "兑换身份邀请",
+      "catalogHidden": true
+    },
+    {
+      "id": "management",
+      "title": "小酒馆管理",
+      "category": "identity",
+      "descriptionLines": [
+        "联系萌友小酒馆管理沟通建设意愿，通过管理身份邀请码注册或兑换后获得。",
+        "该身份提供 8 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6l-9-4Zm-4 10 3 3 5-6"
+      },
+      "actionHref": "/profile#invites",
+      "actionLabel": "兑换身份邀请",
+      "hint": "只要有心想要建设萌友小酒馆，联系萌友小酒馆管理沟通即可"
+    },
+    {
+      "id": "sponsor",
+      "opportunityTitle": "赞助伙伴",
+      "title": "赞助者",
+      "category": "identity",
+      "descriptionLines": [
+        "通过赞助身份邀请码注册或兑换后获得；可在个人主页查看赞助方式、提交赞助想法。",
+        "该身份提供 5 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"
+      },
+      "actionHref": "/profile#achievements",
+      "actionLabel": "了解赞助方式",
+      "hint": "点击查看赞助方式，填写想法后由管理与您沟通。"
+    },
+    {
+      "id": "co_creator",
+      "title": "共同创作者",
+      "category": "identity",
+      "descriptionLines": [
+        "在动物议事厅发起议题，自己的议题获采纳后自动获得。",
+        "每个获采纳的自有议题提供 1 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "m14 4 6 6M3 21l5-1L21 7a2.1 2.1 0 0 0-4-4L4 16l-1 5Zm1-5 4 4M3 3h5M3 7h3M14 21h7"
+      },
+      "actionHref": "/discussions",
+      "actionLabel": "前往动物议事厅",
+      "hint": "在动物议事厅参与策划，自己的议题被采纳后即可获得"
+    },
+    {
+      "id": "beta",
+      "title": "初创玩家",
+      "category": "identity",
+      "descriptionLines": [
+        "通过初创玩家身份邀请码注册或兑换后获得。",
+        "该身份提供 2 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"
+      },
+      "actionHref": "/profile#invites",
+      "actionLabel": "兑换身份邀请",
+      "catalogHidden": true
+    }
+  ];
+})();

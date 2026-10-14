@@ -57,7 +57,7 @@ test('invalid sharing origins fail before starting a service', async () => {
   }
 });
 
-test('the homepage opens the role guide while arena and existing room links open the tournament', async (t) => {
+test('the homepage and manual retain their content while navigation separates home, catalog and arena', async (t) => {
   const { url } = await infoServer(t);
   const origin = new URL(url).origin;
   for (const path of ['/', '/manual.html']) {
@@ -70,6 +70,8 @@ test('the homepage opens the role guide while arena and existing room links open
     const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0];
     assert.match(header, /data-scene-navigation="hidden"[\s\S]*aria-hidden="true"[\s\S]*inert/);
     assert.match(header, /href="\/arena">对战大厅/);
+    assert.match(header, /<a\b(?=[^>]*class="brand")(?=[^>]*href="(?:\/|#top)")[^>]*>/);
+    assert.match(header, /data-nav-icon="catalog"[^>]*href="\/catalog"[^>]*>图鉴<\/a>/);
     assert.match(header, /<a\b[^>]*id="remembered-identity-label"[^>]*href="\/arena\?identity=choose"[^>]*title="点击选择身份"/);
     assert.doesNotMatch(header, /identity-link|切换身份/);
     assert.doesNotMatch(header, /历史对局|角色图鉴|赛事流程|技能时机/);
@@ -80,8 +82,9 @@ test('the homepage opens the role guide while arena and existing room links open
     const html = await response.text();
     assert.match(html, /id="app"/);
     const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0];
-    assert.match(header, /角色图鉴/);
-    assert.match(header, /href="\/arena\?view=history"/);
+    assert.match(header, /<a\b(?=[^>]*class="arena-brand")(?=[^>]*href="\/")[^>]*>/);
+    assert.match(header, /data-nav-icon="catalog"[^>]*href="\/catalog"[^>]*>图鉴<\/a>/);
+    assert.doesNotMatch(header, /历史对局|href="\/arena\?view=history"/);
     assert.match(header, /<button\b[^>]*id="session-identity-label"[^>]*type="button"[^>]*title="点击选择身份"/);
     assert.doesNotMatch(header, /identity-button|切换身份/);
     assert.doesNotMatch(header, /进入对战/);

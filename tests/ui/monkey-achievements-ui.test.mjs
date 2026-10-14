@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = readFileSync(new URL('../../dist/js/account.js', import.meta.url), 'utf8');
+const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+  .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const monkeyAchievements = [
   { id:'great_sage_monkey', title:'齐天大圣', description:'在同一局的猴子竞猜中，全部猜中选手最终名次。' },
   { id:'stone_monkey', title:'山中石猴', description:'在同一局的猴子竞猜中，所有名次均未猜中。' },

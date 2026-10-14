@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = readFileSync(new URL('../../dist/js/account.js', import.meta.url), 'utf8');
+const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+  .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 class Element {
   constructor(id = '') {
     this.id = id; this.hidden = false; this.disabled = false; this.value = ''; this.dataset = {};
