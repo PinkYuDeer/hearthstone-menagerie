@@ -81,11 +81,43 @@ test('topic authors on both card faces, comments and reply recipients link to th
   assert.doesNotMatch(escaped, /<鹿>/);
 });
 
-test('clicking or keyboard-activating a profile link on either topic face preserves native navigation', () => {
+test('animal adjustments show the catalog mechanism on both card faces and detail without mixing it into the proposal', () => {
+  const h = harness();
+  Object.assign(h.context.ZOO_ROLES[0], { skill: '咆哮', brief: '指定回合淘汰最后一名。', effect: '淘汰最后一名' });
+  const topic = topicFixture({ kind: 'change', animalId: '1', title: '调整发动时机', animalName: '旧的动物名称', body: '提议改为每局可发动两次。' });
+  const card = h.api.renderTopic(topic);
+  const links = card.match(/<a class="topic-original-mechanism[^>]*>[\s\S]*?<\/a>/g);
+  assert.equal(links.length, 2);
+  for (const link of links) {
+    assert.match(link, /href="\/animal\.html\?id=1" target="_blank" rel="noopener"/);
+    assert.match(link, /原机制/);
+    assert.match(link, /指定回合淘汰最后一名。/);
+    assert.doesNotMatch(link, /提议改为|旧的动物名称/);
+  }
+  const detail = h.api.renderTopicDetail(topic);
+  assert.match(detail, /topic-original-mechanism is-detail/);
+  assert.match(detail, /狮子 · 咆哮：指定回合淘汰最后一名。/);
+  assert.match(detail, /提议改为每局可发动两次。/);
+  assert.doesNotMatch(detail, /href="\?animalId=/);
+  for (const kind of ['new', 'achievement', 'mechanism', 'website']) {
+    const other = topicFixture({ kind, requestType: 'change', animalId: 1 });
+    assert.doesNotMatch(h.api.renderTopic(other), /data-original-mechanism/);
+    assert.doesNotMatch(h.api.renderTopicDetail(other), /data-original-mechanism/);
+  }
+  for (const animalId of [null, 999, '1" onclick="alert(1)']) {
+    assert.doesNotMatch(h.api.renderTopic({ ...topic, animalId }), /data-original-mechanism/);
+    assert.doesNotMatch(h.api.renderTopicDetail({ ...topic, animalId }), /data-original-mechanism/);
+  }
+  h.context.ZOO_ROLES[0].brief = '<原机制> & "条件"';
+  assert.match(h.api.renderTopic(topic), /&lt;原机制&gt; &amp; &quot;条件&quot;/);
+  assert.doesNotMatch(h.api.renderTopicDetail(topic), /<原机制>/);
+});
+
+test('clicking or keyboard-activating profile and original-mechanism links on either topic face preserves native navigation', () => {
   const h = harness();
   const card = { dataset: { topicOpen: 'topic-one' } };
-  const link = { dataset: {}, matches: selector => selector === '[data-profile-link]' };
-  for (const face of ['front', 'back']) {
+  for (const face of ['front', 'back']) for (const linkType of ['profile', 'original-mechanism']) {
+    const link = { dataset: {}, matches: selector => linkType === 'profile' && selector === '[data-profile-link]', closest: () => null };
     const child = { face, closest(selector) {
       if (selector === '.topic-card[data-topic-open]') return card;
       return selector.split(',').some(part => part.trim() === 'a') ? link : null;
