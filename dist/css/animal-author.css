@@ -12,8 +12,9 @@
 .role-back-credits .role-credit>span:first-child{opacity:.7;white-space:nowrap}
 .role-card .platform-turn>.platform-back{padding-right:6px}
 .role-card.is-flipped,.role-card.is-flipped .platform-turn{cursor:pointer}
-.role-card .role-back-scroll{margin-top:0;padding-right:6px;cursor:pointer;scrollbar-gutter:stable}
-.role-card .role-back-timing{flex-shrink:0;margin:10px 12px 0 0;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--animal-accent) 22%,transparent);text-align:left}
+.role-card .role-back-scroll{display:flex;flex-direction:column;margin-top:0;padding-right:6px;cursor:pointer;scrollbar-gutter:stable;overscroll-behavior-y:auto}
+.role-card .role-back-scroll>*{flex-shrink:0}
+.role-card .role-back-timing{margin: auto 0 0;padding-top:20px;text-align:left}
 .role-card .role-rules{margin-top:14px;font-size:13px;line-height:1.85;cursor:inherit}
 .role-card .role-rules>.skill-label{margin:0 0 10px;font-size:14px;font-weight:700;line-height:1.5;color:inherit}
 .role-card .role-rules>p{margin:0 0 12px}

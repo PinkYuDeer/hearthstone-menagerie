@@ -27,7 +27,7 @@ function fixture({hover=true}={}){
       closest(selector){
         for(let element=this;element;element=element.parentElement){
           if(selector.split(',').some(part=>{
-            const value=part.trim();return value.startsWith('.')?element.classList.contains(value.slice(1)):value.toUpperCase()===element.tagName;
+            const value=part.trim();return value.startsWith('.')?value.slice(1).split('.').every(name=>element.classList.contains(name)):value.toUpperCase()===element.tagName;
           }))return element;
         }
         return null;
@@ -65,7 +65,7 @@ function fixture({hover=true}={}){
   };
   runInContext(source,createContext({document,window,matchMedia:query=>({matches:query.includes('hover:')&&hover}),
     addEventListener:window.addEventListener,location:{hash:'',assign:url=>navigation.push(url)},cancelAnimationFrame(){},requestAnimationFrame:()=>1,
-    performance:{now:()=>0},history:{pushState(){}},innerHeight:900,innerWidth:1200,scrollY:0,scrollTo(){},
+    performance:{now:()=>0},history:{pushState(){}},innerHeight:900,innerWidth:1200,scrollY:0,scrollTo(){},getComputedStyle:()=>({lineHeight:'20px'}),
   }));
   function fire(type,target=text,extra={}){
     const event={type,target,currentTarget:null,detail:1,button:0,pointerType:'mouse',defaultPrevented:false,
@@ -152,4 +152,44 @@ test('wheel and scrolling preserve a touch-opened readable back without becoming
 test('touch pointer entry does not flip automatically, but its skill control opens the back',()=>{
   const f=fixture();f.fire('pointerenter',f.text,{pointerType:'touch'});f.assertFront();
   f.fire('click',f.frontButton);f.assertBack();
+});
+
+test('wheel prioritizes back text and releases the page only when already at the requested boundary',()=>{
+  const f=fixture();f.fire('pointerenter');
+  const down=f.fire('wheel',f.text,{deltaY:80,deltaMode:0});
+  assert.equal(down.defaultPrevented,true);assert.equal(f.area.scrollTop,80);
+  const reachBottom=f.fire('wheel',f.text,{deltaY:1000,deltaMode:0});
+  assert.equal(reachBottom.defaultPrevented,true);assert.equal(f.area.scrollTop,340);
+  const pastBottom=f.fire('wheel',f.text,{deltaY:80,deltaMode:0});
+  assert.equal(pastBottom.defaultPrevented,false);assert.equal(f.area.scrollTop,340);
+  const up=f.fire('wheel',f.text,{deltaY:-80,deltaMode:0});
+  assert.equal(up.defaultPrevented,true);assert.equal(f.area.scrollTop,260);
+  const reachTop=f.fire('wheel',f.text,{deltaY:-1000,deltaMode:0});
+  assert.equal(reachTop.defaultPrevented,true);assert.equal(f.area.scrollTop,0);
+  assert.equal(f.fire('wheel',f.text,{deltaY:-80,deltaMode:0}).defaultPrevented,false);
+  f.assertBack();assert.deepEqual(f.navigation,[]);
+});
+
+test('wheel over the back heading and footer follows the same boundaries and handles line and page deltas',()=>{
+  const f=fixture();f.fire('pointerenter');
+  assert.equal(f.fire('wheel',f.card,{deltaY:2,deltaMode:1}).defaultPrevented,true);
+  assert.equal(f.area.scrollTop,40);
+  assert.equal(f.fire('wheel',f.hint,{deltaY:1,deltaMode:2}).defaultPrevented,true);
+  assert.equal(f.area.scrollTop,200);
+  f.area.scrollTop=340;
+  assert.equal(f.fire('wheel',f.card,{deltaY:1,deltaMode:2}).defaultPrevented,false);
+  f.area.scrollTop=0;
+  assert.equal(f.fire('wheel',f.hint,{deltaY:-1,deltaMode:1}).defaultPrevented,false);
+});
+
+test('fronts, backs without overflow, horizontal gestures and zoom keep native wheel behavior',()=>{
+  const f=fixture();
+  assert.equal(f.fire('wheel',f.text,{deltaY:80,deltaMode:0}).defaultPrevented,false);
+  f.fire('pointerenter');f.area.scrollTop=100;
+  for(const extra of [{ctrlKey:true,deltaY:80},{deltaX:100,deltaY:10},{deltaY:0}]){
+    assert.equal(f.fire('wheel',f.text,{deltaMode:0,...extra}).defaultPrevented,false);
+    assert.equal(f.area.scrollTop,100);
+  }
+  f.area.scrollHeight=f.area.clientHeight;f.area.scrollTop=0;
+  assert.equal(f.fire('wheel',f.text,{deltaY:80,deltaMode:0}).defaultPrevented,false);
 });

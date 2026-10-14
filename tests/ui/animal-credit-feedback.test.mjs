@@ -180,7 +180,7 @@ test('card fronts only credit authors and backs credit both roles once with inde
   assert.ok(back.indexOf('role-back-scroll') < back.indexOf('role-back-heading'));
   assert.ok(back.indexOf('role-back-scroll') < back.indexOf('role-back-credits'));
   assert.ok(back.indexOf('role-back-credits') < back.indexOf('role-back-timing'));
-  assert.match(back, /<div class="role-rules">[\s\S]*?<\/div><\/div><p class="role-back-timing">/);
+  assert.match(back, /<div class="role-rules">[\s\S]*?<\/div><p class="role-back-timing">[\s\S]*?<\/p><\/div>/);
   assert.match(back, /title="点击查看图鉴"/);
   assert.doesNotMatch(back, /role-back-bottom|role-detail-link|rule-reference/);
 });
