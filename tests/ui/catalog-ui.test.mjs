@@ -178,7 +178,7 @@ test('the shared animal renderer shows all animals and skills on the catalog wit
   for (const animal of animals) {
     assert.ok(markup.includes(`id="role-${animal.id}"`));
     assert.ok(markup.includes(animal.name));
-    assert.ok(markup.includes(`<span class="skill-label">「${animal.skill}」</span>`));
+    assert.ok(markup.includes(`<span class="skill-label">${animal.skill}</span>`));
   }
   assert.equal(f.get('catalog-animal-count').textContent, String(animals.length));
   assert.equal(f.get('catalog-animal-tab-count').textContent, String(animals.length));

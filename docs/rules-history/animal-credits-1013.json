@@ -1,0 +1,30 @@
+{
+  "version": "1013",
+  "sourceKind": "user-confirmation",
+  "description": "用户确认的 1013 版原创作者与最终优化者。未另列优化者表示与原创作者相同；署名确认不构成首次发布时间证明。",
+  "animals": [
+    { "id": 1, "name": "狮子", "author": "念你一代宗师#51999", "optimizers": [] },
+    { "id": 2, "name": "大象", "author": "念你一代宗师#51999", "optimizers": ["唛唛唛朴#5320"] },
+    { "id": 3, "name": "鼠鼠", "author": "念你一代宗师#51999", "optimizers": ["大嘟丨落叶#5558", "唛唛唛朴#5320"] },
+    { "id": 4, "name": "小鹿", "author": "念你一代宗师#51999", "optimizers": ["灼眼的杀手#51183", "大嘟丨落叶#5558"] },
+    { "id": 5, "name": "乌龟", "author": "念你一代宗师#51999", "optimizers": ["凤麒先生#5677"] },
+    { "id": 6, "name": "黄鼠狼", "author": "唛唛唛朴#5320", "optimizers": ["念你一代宗师#51999"] },
+    { "id": 7, "name": "鹦鹉", "author": "念你一代宗师#51999", "optimizers": [] },
+    { "id": 8, "name": "小猫", "author": "念你一代宗师#51999", "optimizers": ["PinkYuDeer#5929"] },
+    { "id": 9, "name": "兔子", "author": "念你一代宗师#51999", "optimizers": ["PinkYuDeer#5929"] },
+    { "id": 10, "name": "狐狸", "author": "唛唛唛朴#5320", "optimizers": ["大嘟丨落叶#5558"] },
+    { "id": 11, "name": "熊", "author": "大嘟丨落叶#5558", "optimizers": [] },
+    { "id": 12, "name": "臭鼬", "author": "大白鼠233#5349", "optimizers": ["PinkYuDeer#5929"] },
+    { "id": 13, "name": "蝮蛇", "author": "大嘟丨落叶#5558", "optimizers": [] },
+    { "id": 14, "name": "猴子", "author": "隐蔽之裤#566925", "optimizers": ["大嘟丨落叶#5558"] },
+    { "id": 15, "name": "穿山甲", "author": "灼眼的杀手#51183", "optimizers": ["大嘟丨落叶#5558"] },
+    { "id": 16, "name": "苍鹰", "author": "大嘟丨落叶#5558", "optimizers": [] },
+    { "id": 17, "name": "白狼", "author": "大嘟丨落叶#5558", "optimizers": ["MMM#5212"] },
+    { "id": 18, "name": "蜘蛛", "author": "灼眼的杀手#51183", "optimizers": [] },
+    { "id": 19, "name": "鸳鸯", "author": "大嘟丨落叶#5558", "optimizers": ["PinkYuDeer#5929"] },
+    { "id": 20, "name": "熊猫", "author": "隐蔽之裤#566925", "optimizers": [] },
+    { "id": 21, "name": "刺猬", "author": "PinkYuDeer#5929", "optimizers": [] },
+    { "id": 22, "name": "孔雀", "author": "念你一代宗师#51999", "optimizers": [] },
+    { "id": 23, "name": "猫头鹰", "author": "念你一代宗师#51999", "optimizers": [] }
+  ]
+}

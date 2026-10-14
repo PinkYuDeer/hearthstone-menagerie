@@ -1,6 +1,7 @@
 // Merge verified early PDF rules into history; never overwrite current gameplay rules.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { applyConfirmedAnimalCredits, historyHeader, pendingCreditsCsv } from './update-animal-credits.mjs';
 
 const window = {};
 for (const name of ['roles', 'animal-history']) runInNewContext(readFileSync(`dist/js/${name}.js`, 'utf8'), { window });
@@ -66,18 +67,8 @@ for (const [id, old] of previous) {
       ? { ...pending, reason: '早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。' }
       : pending);
 }
-const header = '// Animal designer credits and rule history backfilled from source PDFs, public discussions and Git.\n// PDF metadata and code timestamps do not establish release dates or original authorship.\n// The rooster attribution is explicitly confirmed by the user; its proposal submitter is preserved separately.\n';
-writeFileSync('dist/js/animal-history.js', header + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n');
-const cell = value => `"${String(value ?? '').replaceAll('"', '""')}"`;
-const rows = [['动物编号', '动物', '当前版本', '已确认原创作者', '已确认最终优化者', '待确认项目', '已有依据', '请补充']];
-for (const role of [...window.ZOO_ROLES].sort((a, b) => a.id - b.id)) {
-  const data = records[role.id];
-  if (!data.pending?.length) continue;
-  rows.push([role.id, role.name, window.ZOO_VERSION,
-    data.author.status === 'confirmed' ? data.author.name : '', data.optimizer.status === 'confirmed' ? data.optimizer.name : '',
-    data.pending.map(item => item.field).join('；'), data.pending.map(item => item.reason).join('；'),
-    data.pending.map(item => item.field === '最终优化者' ? '最终优化者完整战网 ID 与定稿署名依据' : item.field.includes('作者') ? '原作者完整战网 ID' : item.field.includes('来源') ? '意见来源链接' : '首次发布与日期依据').join('；')]);
-}
-const csv = '\ufeff' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n';
+applyConfirmedAnimalCredits(records);
+writeFileSync('dist/js/animal-history.js', historyHeader + 'window.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(records, null, 2) + ';\n');
+const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
 for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
 console.log(`Imported ${versions.reduce((count, version) => count + version.animals.length, 0)} PDF snapshots across ${previous.size} animals.`);

@@ -92,10 +92,11 @@
     const data = histories?.[role.id] || {};
     const author = data.author || {};
     const optimizer = data.optimizer || {};
-    const showOptimizer = optimizer.status === 'confirmed' && optimizer.name && optimizer.name !== '待确认'
+    const showOptimizer = !optimizer.sameAsAuthor && optimizer.status === 'confirmed' && optimizer.name && optimizer.name !== '待确认'
       && optimizer.name.trim().normalize('NFC') !== String(author.name || '').trim().normalize('NFC');
     const creditHtml = (person, label, fallback) => {
-      const name = person.name && person.status === 'confirmed' ? link(person.name, `/profile?name=${encodeURIComponent(person.name)}`) : escape(person.name || '待确认');
+      const field = label === '原创作者' ? 'author' : 'optimizer';
+      const name = window.ZooAnimalCredits?.render(person, role.id, field) || (person.name && person.status === 'confirmed' ? link(person.name, `/p/${encodeURIComponent(person.name)}`) : escape(person.name || '待确认'));
       return `<div class="detail-author"><strong>${label}：${name}</strong>${!person.name || person.status === 'pending' ? '<span class="detail-badge">待补充</span>' : ''}<p>${escape(person.description || fallback)}</p>${person.sourceUrl ? `<p>${link(`${label}来源`, person.sourceUrl)}</p>` : ''}</div>`;
     };
     const photo = (window.ZOO_PHOTOS || []).find(item => Number(item.id) === role.id);

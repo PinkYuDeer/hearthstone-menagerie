@@ -117,6 +117,19 @@ test('modified notification link clicks retain normal browser navigation without
   await h.click('[data-notification-list]',{ctrlKey:true,target:{closest:selector=>selector==='[data-notification-open]' ? link : null}});assert.equal(h.requests.length,before);assert.equal(h.assigned.length,0);
 });
 
+test('credit feedback notifications open the private report from the bell', async () => {
+  const destination = '/animal.html?id=3&feedback=96f8498c-1057-45f4-9545-1622ad7db278#animal-credit-feedback';
+  const h = harness({ handler: path => path.includes('?limit=') ? { data: { items: [entry(8, { kind: 'animal_credit_feedback', title: '新的动物署名反馈', url: destination })], unreadCount: 1 } } : null });
+  await settle(); await h.open();
+  const html = h.find('[data-notification-list]').innerHTML;
+  assert.match(html, />署名反馈<\/span>/);
+  assert.match(html, /data-notification-open="8"/);
+  assert.ok(html.includes(destination.replaceAll('&', '&amp;')));
+  const link = new Element(); link.dataset.notificationOpen = '8';
+  await h.click('[data-notification-list]', { preventDefault() {}, target: { closest: selector => selector === '[data-notification-open]' ? link : null } });
+  assert.deepEqual(h.assigned, [destination]);
+});
+
 test('Escape restores bell focus and outside clicks close while inside clicks stay open',async()=>{
   const h=harness();await settle();await h.open();h.events.get('pointerdown')({target:h.panel});assert.equal(h.panel.hidden,false);
   h.events.get('keydown')({key:'Escape',preventDefault(){}});assert.equal(h.panel.hidden,true);assert.equal(h.bell().focused,true);

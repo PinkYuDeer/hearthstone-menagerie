@@ -1,11 +1,23 @@
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const roleGrid=document.getElementById('role-grid');
+const roleAuthor=r=>window.ZOO_ANIMAL_HISTORY?.[r.id]?.author;
+const roleOptimizer=r=>window.ZOO_ANIMAL_HISTORY?.[r.id]?.optimizer;
+function roleCredit(person,label,kind,id){
+  const confirmed=person?.status==='confirmed'&&person.name&&person.name!=='待确认';
+  const text=escapeHTML(person?.name||'待确认'),description=escapeHTML(person?.description||`${label}尚待确认`);
+  const name=window.ZooAnimalCredits?.render(person,id,kind)||(confirmed?`<a class="role-author" data-credit="${kind}" href="/p/${encodeURIComponent(person.name)}" title="${description}">${text} <span aria-hidden="true">↗</span></a>`:`<span class="role-author" data-credit="${kind}" title="${description}">${text}</span>`);
+  return `<p class="role-credit"><span>${label}：</span>${name}</p>`;
+}
+const showRoleOptimizer=r=>{
+  const author=roleAuthor(r),optimizer=roleOptimizer(r);
+  return !optimizer?.sameAsAuthor&&optimizer?.status==='confirmed'&&optimizer.name&&optimizer.name!=='待确认'&&optimizer.name.trim().normalize('NFC')!==String(author?.name||'').trim().normalize('NFC');
+};
+const roleAuthorLine=(r,includeOptimizer=false)=>`<div class="role-credits${includeOptimizer?' role-back-credits':''}">${roleCredit(roleAuthor(r),'原创作者','author',r.id)}${includeOptimizer&&showRoleOptimizer(r)?roleCredit(roleOptimizer(r),'最终优化者','optimizer',r.id):''}</div>`;
 const roleEffect=r=>r.effectGroups?r.effectGroups.map(part=>`<span class="effect-group">${escapeHTML(part)}</span>`).join(''):escapeHTML(r.effect);
-const roleInteractionLink=r=>r.interactions?.length?`<p class="rule-reference"><a class="animal-interaction-link" href="/manual.html#animal-interaction-${escapeHTML(r.id)}" target="_blank" rel="noopener">${escapeHTML(r.name)} · 动物交互补充说明 ↗</a></p>`:'';
-const roleRules=r=>`<span class="skill-label">「${escapeHTML(r.skill)}」</span>${r.rules.split('\n').map(rule=>`<p>${escapeHTML(rule)}</p>`).join('')}${r.note?`<p class="rule-note">${escapeHTML(r.note)}</p>`:''}${Number(r.id)===12?'<p class="rule-reference"><a class="skill-rules-link" href="/manual.html#reflection-rules" target="_blank" rel="noopener">角色图鉴 · 臭鼬反弹 · 逐动物规则表</a></p>':roleInteractionLink(r)}`;
-// 1007 catalog badges identify new, reworked, and adjusted roles; the catalog groups them while timing cards keep numeric flow order.
+const roleRules=r=>`<span class="skill-label">${escapeHTML(r.skill)}</span>${r.rules.split('\n').map(rule=>`<p>${escapeHTML(rule)}</p>`).join('')}${r.note?`<p class="rule-note">${escapeHTML(r.note)}</p>`:''}`;
+// The role catalog supplies recent release badges and ordering; timings keep numeric flow order.
 const roleBadge=r=>r.status?`<span class="role-badge ${r.status==='新角色'?'new':r.status==='已重做'?'reworked':r.status==='已调整'?'adjusted':''}">${escapeHTML(r.status)}</span>`:'';
-roleGrid.innerHTML=window.ZOO_ROLES.map(r=>`<article class="role-card animal-platform" id="role-${r.id}" data-animal="${r.id}" tabindex="-1" aria-label="${escapeHTML(r.name)}角色卡"><div class="platform-turn"><div class="platform-front"><div class="role-meta"><span class="role-index">${String(r.id).padStart(2,'0')}</span>${roleBadge(r)}</div><h3 class="role-name">${escapeHTML(r.name)}</h3><p class="role-subtitle">${escapeHTML(r.title)}</p><p class="role-effect${r.effectGroups?' role-effect-grouped':''}">${roleEffect(r)}</p><p class="role-brief">${escapeHTML(r.brief)}</p><div class="role-bottom"><span class="role-when"><small>发动时机</small>${escapeHTML(r.when)}</span><button class="role-toggle" type="button" aria-expanded="false" aria-controls="role-back-${r.id}" aria-label="翻看${escapeHTML(r.name)}的完整技能">完整技能 <span aria-hidden="true">↻</span></button></div></div><div class="platform-back" id="role-back-${r.id}" aria-hidden="true" inert><div class="role-back-heading"><span class="role-index">${String(r.id).padStart(2,'0')}</span><h3>${escapeHTML(r.name)}</h3>${roleBadge(r)}</div><p class="role-back-timing"><span>发动时机</span>${escapeHTML(r.when)}</p><div class="role-back-scroll" tabindex="0" role="region" aria-label="${escapeHTML(r.name)}完整技能"><div class="role-rules">${roleRules(r)}</div></div><div class="role-back-bottom"><span class="role-flip-hint">移开复原 · 点击固定</span><button class="role-toggle" type="button" aria-expanded="false" aria-controls="role-back-${r.id}" aria-label="固定${escapeHTML(r.name)}技能卡面"><span class="role-back-action">固定阅读</span> <span aria-hidden="true">↻</span></button></div></div></div></article>`).join('');
+roleGrid.innerHTML=window.ZOO_ROLES.map(r=>`<article class="role-card animal-platform" id="role-${r.id}" data-animal="${r.id}" tabindex="-1" aria-label="${escapeHTML(r.name)}角色卡"><div class="platform-turn"><div class="platform-front"><div class="role-meta"><span class="role-index">${String(r.id).padStart(2,'0')}</span>${roleBadge(r)}</div><h3 class="role-name"><a href="/animal.html?id=${r.id}">${escapeHTML(r.name)}</a></h3><p class="role-subtitle">${escapeHTML(r.title)}</p>${roleAuthorLine(r)}<p class="role-effect${r.effectGroups?' role-effect-grouped':''}">${roleEffect(r)}</p><p class="role-brief">${escapeHTML(r.brief)}</p><div class="role-bottom"><span class="role-when"><small>发动时机</small>${escapeHTML(r.when)}</span><button class="role-toggle" type="button" aria-expanded="false" aria-controls="role-back-${r.id}" aria-label="翻看${escapeHTML(r.name)}的完整技能">完整技能 <span aria-hidden="true">↻</span></button></div></div><div class="platform-back" id="role-back-${r.id}" aria-hidden="true" inert><div class="role-back-scroll" tabindex="0" role="region" aria-label="${escapeHTML(r.name)}完整技能" title="点击查看图鉴"><div class="role-back-heading"><span class="role-index">${String(r.id).padStart(2,'0')}</span><h3><a href="/animal.html?id=${r.id}">${escapeHTML(r.name)}</a></h3>${roleBadge(r)}</div><p class="role-back-timing"><span>发动时机</span>${escapeHTML(r.when)}</p>${roleAuthorLine(r,true)}<div class="role-rules">${roleRules(r)}</div></div></div></div></article>`).join('');
 const timings=window.ZOO_TIMINGS||[{title:'开局前指定',ids:[3,4],note:'目标在对局开始前确定，效果在对局结束时结算。'},{title:'第 10 回合起',ids:[1],note:'第 10 回合准备阶段开始后，可向裁判申请。'},{title:'淘汰出局时',ids:[2],note:'位于前 3 名时不可发动。'}];
 const timingList=document.getElementById('timing-list');
 if(timingList)timingList.innerHTML=timings.map((t,i)=>`<article class="timing-row"><div class="timing-heading"><span class="timing-index">${String(i+1).padStart(2,'0')}</span><h3>${escapeHTML(t.title)}</h3></div><div><div class="timing-roles">${t.ids.map(id=>{const r=window.ZOO_ROLES.find(x=>x.id===id);return `<a class="timing-link" href="#role-${id}">${escapeHTML(r.name)} <span>${escapeHTML(r.skill)}</span></a>`;}).join('')}</div>${t.note?`<p class="timing-note">${escapeHTML(t.note)}</p>`:''}</div></article>`).join('');
@@ -21,40 +33,37 @@ if(animalInteractionList)animalInteractionList.innerHTML=[...window.ZOO_ROLES].s
 const hoverAvailable=matchMedia('(hover: hover) and (pointer: fine)');
 function updateRoleFace(card){
   const flipped=!card.classList.contains('is-revealing')&&(card.classList.contains('is-pinned')||card.classList.contains('is-hovered'));
-  const pinned=card.classList.contains('is-pinned');
   card.classList.toggle('is-flipped',flipped);
   const front=card.querySelector('.platform-front');const back=card.querySelector('.platform-back');
   front.inert=flipped;back.inert=!flipped;
   front.setAttribute('aria-hidden',String(flipped));back.setAttribute('aria-hidden',String(!flipped));
   card.querySelectorAll('.role-toggle').forEach(button=>button.setAttribute('aria-expanded',String(flipped)));
-  card.querySelector('.role-back-action').textContent=pinned?'返回卡面':'固定阅读';
-  card.querySelector('.role-flip-hint').textContent=pinned?'已固定 · 再点复原':'移开复原 · 点击固定';
-  back.querySelector('.role-toggle').setAttribute('aria-label',`${pinned?'返回':'固定'}${card.querySelector('.role-name').textContent}${pinned?'角色卡面':'技能卡面'}`);
 }
-function togglePinned(card,focusButton=false){
-  const wasPinned=card.classList.contains('is-pinned');
-  card.classList.toggle('is-pinned',!wasPinned);
-  if(wasPinned)card.classList.remove('is-hovered');
+function showRoleBack(card,focusLink=false){
+  card.classList.add('is-pinned');
   updateRoleFace(card);
-  if(focusButton)card.querySelector(wasPinned?'.platform-front .role-toggle':'.platform-back .role-toggle').focus({preventScroll:true});
+  if(focusLink)card.querySelector('.platform-back .role-back-scroll').focus({preventScroll:true});
 }
 roleGrid.querySelectorAll('.role-card').forEach(card=>{
   card.addEventListener('pointerenter',event=>{
     if(!hoverAvailable.matches||event.pointerType==='touch'||roleGrid.classList.contains('is-navigating'))return;
+    const target=document.elementFromPoint?.(event.clientX,event.clientY);
+    if(target?.closest?.('.role-credits'))return;
     card.classList.add('is-hovered');updateRoleFace(card);
   });
   card.addEventListener('pointerleave',()=>{card.classList.remove('is-hovered');updateRoleFace(card);});
   card.addEventListener('pointercancel',()=>{card.classList.remove('is-hovered');updateRoleFace(card);});
   card.addEventListener('click',event=>{
-    if(window.getSelection()?.toString()||event.target.closest?.('a'))return;
-    togglePinned(card,event.detail===0);
+    if(window.getSelection()?.toString()||event.target.closest?.('a,.credit-feedback-button'))return;
+    if(event.target.closest?.('.role-toggle')&&!card.classList.contains('is-flipped'))showRoleBack(card,event.detail===0);
+    else location.assign(`/animal.html?id=${card.dataset.animal}`);
   });
   card.addEventListener('keydown',event=>{
     if(event.key==='Escape'){
       event.preventDefault();card.classList.remove('is-pinned','is-hovered');updateRoleFace(card);
       card.querySelector('.platform-front .role-toggle').focus({preventScroll:true});
-    }else if(event.target===card&&(event.key==='Enter'||event.key===' ')){
-      event.preventDefault();togglePinned(card,true);
+    }else if((event.target===card||event.target===card.querySelector('.role-back-scroll'))&&(event.key==='Enter'||event.key===' ')){
+      event.preventDefault();location.assign(`/animal.html?id=${card.dataset.animal}`);
     }
   });
 });

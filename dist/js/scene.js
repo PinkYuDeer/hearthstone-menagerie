@@ -50,11 +50,14 @@
     creditList.append(item);
   });
   const cards = roles.map(role => {
-    const card = document.createElement('a');
+    const card = document.createElement('article');
     card.className = 'sky-card';
-    card.href = `#role-${role.id}`;
+    const detail = document.createElement('a');
+    detail.className = 'sky-detail-link';
+    detail.href = `/animal.html?id=${role.id}`;
+    detail.setAttribute('aria-label', `${role.name}：${role.skill}，进入动物图鉴`);
     card.dataset.animal = String(role.id);
-    card.setAttribute('aria-label', `${role.name}：${role.skill}，查看完整技能`);
+    card.setAttribute('aria-label', `${role.name}：${role.skill}，查看动物详情与历史`);
     const index = document.createElement('span');
     index.className = 'sky-card-index';
     index.textContent = String(role.id).padStart(2, '0');
@@ -89,7 +92,17 @@
     name.textContent = role.name;
     const skill = document.createElement('small');
     skill.textContent = role.skill;
-    card.append(index, turn, name, skill);
+    const provenance = window.ZOO_ANIMAL_HISTORY?.[role.id]?.author;
+    const designer = document.createElement('span');
+    designer.className = 'sky-author';
+    designer.textContent = `原创作者：${provenance?.name || '待确认'}`;
+    designer.title = provenance?.description || '早期作者尚待确认';
+    if (window.ZooAnimalCredits) designer.innerHTML = `原创作者：${window.ZooAnimalCredits.render(provenance, role.id, 'author')}`;
+    detail.append(index, turn, name, skill);
+    card.append(detail, designer);
+    card.addEventListener('click', event => {
+      if (!event.target.closest?.('a,.credit-feedback-button') && !window.getSelection()?.toString()) location.assign(detail.href);
+    });
     slider.append(card);
     return card;
   });
@@ -171,7 +184,7 @@
       card.style.transform = `rotate(${deg.toFixed(2)}deg)`;
       card.style.visibility = Math.abs(deg) > 82 ? 'hidden' : 'visible';
       card.style.pointerEvents = available ? 'auto' : 'none';
-      card.tabIndex = available ? 0 : -1;
+      card.tabIndex = -1;
       card.inert = !available;
       card.setAttribute('aria-hidden', String(!available));
     });

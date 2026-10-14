@@ -13,16 +13,18 @@ function renderGuide() {
   return { ...scope.window, cards: elements.get('role-grid').innerHTML, supplements: elements.get('animal-interaction-list').innerHTML };
 }
 
-test('both guides provide per-animal supplements with matching links from every animal card', () => {
+test('both guides keep per-animal supplements in their own section and card backs lead to full introductions', () => {
   const guide = renderGuide();
   const ids = [...guide.supplements.matchAll(/id="animal-interaction-(\d+|god)"/g)].map(match => match[1]);
   assert.deepEqual(ids, [...Array.from({ length: guide.ZOO_ROLES.length }, (_, i) => String(i + 1)), 'god']);
   for (const role of [...guide.ZOO_ROLES, guide.ZOO_GOD]) {
     assert.match(guide.supplements, new RegExp(`id="animal-interaction-${role.id}"`));
-    if (role.id !== 'god' && role.id !== 12) assert.match(guide.cards, new RegExp(`href="/manual.html#animal-interaction-${role.id}" target="_blank" rel="noopener"`));
-    if (role.id === 12) assert.match(guide.cards, /href="\/manual.html#reflection-rules" target="_blank" rel="noopener"/);
+    if (role.id !== 'god') assert.match(guide.cards, new RegExp(`href="/animal.html\\?id=${role.id}"`));
   }
   assert.doesNotMatch(guide.cards, /角色定位|class="role-position"/);
+  assert.doesNotMatch(guide.cards, /class="rule-reference"|动物交互补充说明|动物详情 · 版本历史与统计/);
+  assert.match(guide.cards, /title="点击查看图鉴"/);
+  assert.doesNotMatch(guide.cards, /role-back-bottom|查看完整介绍/);
   for (const filename of ['index.html', 'manual.html']) {
     const html = readFileSync(new URL(filename, dist), 'utf8');
     assert.match(html, /href="css\/animal-interactions\.css"/);

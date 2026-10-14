@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { applyConfirmedAnimalCredits, pendingCreditsCsv } from '../../tools/rules/update-animal-credits.mjs';
 
 const window = {};
 const file = name => readFileSync(new URL(`../../dist/${name}`, import.meta.url), 'utf8');
@@ -10,7 +11,7 @@ runInNewContext(file('js/animal-history.js'), { window });
 const records = window.ZOO_ANIMAL_HISTORY;
 
 test('all homepage animals have designer descriptions and sourced history', () => {
-  assert.equal(Object.keys(records).length, window.ZOO_ROLES.length);
+  assert.ok(window.ZOO_ROLES.every(role => records[role.id]), 'every current catalog animal has a historical record');
   for (const role of window.ZOO_ROLES) {
     const item = records[role.id];
     assert.ok(item.author.description, role.name);
@@ -64,26 +65,74 @@ test('rooster credits the user-confirmed designer and preserves the distinct pro
   assert.match(author.sourceUrl, /^\/discussions\?topic=/);
 });
 
-test('unverified early authors stay pending and have a confirmation export', () => {
+test('all original authors are now confirmed and resolved credit requests are removed', () => {
   const pending = Object.values(records).filter(item => item.author.status === 'pending');
-  assert.equal(pending.length, 23);
-  assert.ok(pending.every(item => item.pending.some(field => /作者/.test(field.field))));
-  const csv = readFileSync(new URL('../../docs/animal-history-pending.csv', import.meta.url), 'utf8');
-  for (const role of window.ZOO_ROLES.filter(role => records[role.id].author.status === 'pending')) {
-    assert.ok(csv.includes(`"${role.id}","${role.name}"`));
+  assert.equal(pending.length, 0);
+  for (let id = 1; id <= 23; id++) {
+    assert.equal(records[id].pending.some(item => ['原始作者', '最终优化者'].includes(item.field)), false);
+    assert.ok(records[id].pending.some(item => item.field.includes('首次发布')));
+    assert.ok(records[id].pending.some(item => item.field === '早期调整的意见来源'));
   }
 });
 
-test('final optimizers are recorded separately and unresolved attributions appear in both exports', () => {
+test('user-confirmed credits exactly match the supplied 1013 attribution table', () => {
+  const confirmed = JSON.parse(readFileSync(new URL('../../docs/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
+  assert.equal(confirmed.version, '1013');
+  assert.equal(confirmed.animals.length, 23);
+  assert.deepEqual(confirmed.animals.map(item => item.id), Array.from({ length: 23 }, (_, i) => i + 1));
+  for (const credit of confirmed.animals) {
+    const item = records[credit.id];
+    assert.equal(item.author.name, credit.author);
+    assert.equal(item.author.status, 'confirmed');
+    assert.equal(item.author.sourceKind, 'user-confirmation');
+    assert.equal(item.author.sourceVersion, '1013');
+    assert.equal(item.author.sourceUrl, null, 'user confirmation has no invented link');
+    assert.equal(item.optimizer.status, 'confirmed');
+    assert.equal(item.optimizer.sourceKind, 'user-confirmation');
+    assert.equal(item.optimizer.sourceUrl, null);
+    const names = credit.optimizers.length ? credit.optimizers : [credit.author];
+    assert.deepEqual(Array.from(item.optimizer.names), names);
+    assert.equal(item.optimizer.name, names.join('、'));
+    assert.equal(item.optimizer.sameAsAuthor, credit.optimizers.length === 0);
+  }
+  assert.deepEqual(Array.from(records[3].optimizer.names), ['大嘟丨落叶#5558', '唛唛唛朴#5320']);
+  assert.deepEqual(Array.from(records[4].optimizer.names), ['灼眼的杀手#51183', '大嘟丨落叶#5558']);
+  assert.equal(records[17].optimizer.name, 'MMM#5212');
+});
+
+test('final optimizers remain separate and only unresolved attributions remain in both exports', () => {
   for (const role of window.ZOO_ROLES) {
     const item = records[role.id];
     assert.ok(item.optimizer.description);
-    assert.ok(item.pending.some(field => field.field === '最终优化者'));
+    assert.equal(item.pending.some(field => field.field === '最终优化者'), role.id >= 24);
     assert.notEqual(item.optimizer, item.author);
   }
   const exported = readFileSync(new URL('../../docs/animal-history-pending.csv', import.meta.url), 'utf8');
   assert.match(exported, /已确认原创作者.*已确认最终优化者/);
+  assert.match(exported, /"1","狮子","1013","念你一代宗师#51999",""/);
+  assert.match(exported, /"3","鼠鼠","1013","念你一代宗师#51999","大嘟丨落叶#5558、唛唛唛朴#5320"/);
+  assert.equal(exported.includes('"原始作者；'), false);
+  const exportedAnimals = [...exported.matchAll(/^"(\d+)","([^"]+)",/gm)].map(([, id, name]) => ({ id: Number(id), name }));
+  assert.equal(exportedAnimals.length, Object.values(records).filter(item => item.pending.length).length);
+  for (const role of window.ZOO_ROLES) assert.equal(exportedAnimals.find(item => item.id === role.id)?.name, role.name);
+  assert.equal(exported.replaceAll('\r\n', '\n'), pendingCreditsCsv(records, exportedAnimals, '1013').replaceAll('\r\n', '\n'));
   assert.equal(readFileSync(new URL('../../dist/assets/animal-history-pending.csv', import.meta.url), 'utf8'), exported);
+});
+
+test('reapplying credits preserves animal history and newer authors without duplicate pending changes', () => {
+  const copy = JSON.parse(JSON.stringify(records));
+  const originalHistory = JSON.stringify(Object.values(copy).map(item => item.history));
+  const laterCredits = JSON.stringify([24, 25, 26, 27].map(id => copy[id]));
+  applyConfirmedAnimalCredits(copy);
+  const first = JSON.stringify(copy);
+  applyConfirmedAnimalCredits(copy);
+  assert.equal(JSON.stringify(copy), first);
+  assert.equal(JSON.stringify(Object.values(copy).map(item => item.history)), originalHistory);
+  assert.equal(JSON.stringify([24, 25, 26, 27].map(id => copy[id])), laterCredits);
+  assert.equal(copy[25].author.name, '大嘟丨落叶#5558');
+  assert.equal(copy[26].author.name, '鲍勃救我#5339');
+  assert.equal(copy[27].author.name, '木意#51658');
+  assert.match(readFileSync(new URL('../../tools/rules/import-pdf-history.mjs', import.meta.url), 'utf8'), /applyConfirmedAnimalCredits\(records\)/);
 });
 
 test('both catalog pages load provenance before rendering and expose confirmation tables', () => {
@@ -93,5 +142,5 @@ test('both catalog pages load provenance before rendering and expose confirmatio
     assert.match(html, /href="\/animal\.html\?pending=1"/);
   }
   assert.match(file('js/scene.js'), /detail\.href = `\/animal\.html\?id=\$\{role\.id\}`/);
-  assert.match(file('js/app.js'), /role-author-description/);
+  assert.match(file('js/app.js'), /role-credits/);
 });

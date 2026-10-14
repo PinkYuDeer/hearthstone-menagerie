@@ -1,19 +1,30 @@
-// Animal designer credits and rule history backfilled from source PDFs, public discussions and Git.
+// Animal designer credits and rule history backfilled from source PDFs, public discussions, Git and user confirmations.
 // PDF metadata and code timestamps do not establish release dates or original authorship.
-// The rooster attribution is explicitly confirmed by the user; its proposal submitter is preserved separately.
+// Explicitly confirmed designer credits are maintained in docs/rules-history/animal-credits-1013.json.
 window.ZOO_ANIMAL_HISTORY = {
   "1": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -288,35 +299,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "2": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "唛唛唛朴#5320",
+      "names": [
+        "唛唛唛朴#5320"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -618,35 +632,39 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "3": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "最近调整提案来自 大嘟丨落叶#5558；最终定稿归属待确认。",
-      "status": "pending",
-      "sourceUrl": "/discussions?topic=59080eff-28b8-4c89-a9b6-d762dd0c59ee"
+      "name": "大嘟丨落叶#5558、唛唛唛朴#5320",
+      "names": [
+        "大嘟丨落叶#5558",
+        "唛唛唛朴#5320"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -915,35 +933,39 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "最近调整提案来自 大嘟丨落叶#5558；最终定稿归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "4": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "灼眼的杀手#51183、大嘟丨落叶#5558",
+      "names": [
+        "灼眼的杀手#51183",
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -1191,35 +1213,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "5": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "凤麒先生#5677",
+      "names": [
+        "凤麒先生#5677"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -1533,35 +1558,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "6": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "唛唛唛朴#5320",
+      "names": [
+        "唛唛唛朴#5320"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -1824,35 +1852,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "7": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -2169,35 +2200,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "8": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -2493,35 +2527,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "9": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -2790,35 +2827,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "10": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "唛唛唛朴#5320",
+      "names": [
+        "唛唛唛朴#5320"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -3105,35 +3145,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐初版及 0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "11": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -3396,35 +3439,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "12": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大白鼠233#5349",
+      "names": [
+        "大白鼠233#5349"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -3627,35 +3673,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "13": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -3918,35 +3967,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "14": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "隐蔽之裤#566925",
+      "names": [
+        "隐蔽之裤#566925"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "最近调整提案来自 大嘟丨落叶#5558；最终定稿归属待确认。",
-      "status": "pending",
-      "sourceUrl": "/discussions?topic=37529dbe-5268-4882-96a6-79dd00fc387e"
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -4200,35 +4252,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "最近调整提案来自 大嘟丨落叶#5558；最终定稿归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "15": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "灼眼的杀手#51183",
+      "names": [
+        "灼眼的杀手#51183"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -4476,35 +4531,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "16": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "最近调整提案来自 念你一代宗师#51999；最终定稿归属待确认。",
-      "status": "pending",
-      "sourceUrl": "/discussions?topic=a6c630fd-109f-4899-ba8e-ad8c7bbee418"
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -4779,35 +4837,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "最近调整提案来自 念你一代宗师#51999；最终定稿归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "17": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "MMM#5212",
+      "names": [
+        "MMM#5212"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -5031,35 +5092,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "18": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "灼眼的杀手#51183",
+      "names": [
+        "灼眼的杀手#51183"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "灼眼的杀手#51183",
+      "names": [
+        "灼眼的杀手#51183"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -5316,35 +5380,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "19": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "大嘟丨落叶#5558",
+      "names": [
+        "大嘟丨落叶#5558"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "最近调整提案来自 PinkYuDeer#5929；最终定稿归属待确认。",
-      "status": "pending",
-      "sourceUrl": "/discussions?topic=cc5c9057-ddfd-4d87-ae54-377a936c74fe"
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "sameAsAuthor": false,
+      "description": "用户确认的 1013 版最终优化者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -5592,35 +5659,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "最近调整提案来自 PinkYuDeer#5929；最终定稿归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "20": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "隐蔽之裤#566925",
+      "names": [
+        "隐蔽之裤#566925"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "隐蔽之裤#566925",
+      "names": [
+        "隐蔽之裤#566925"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -5817,35 +5887,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "早期 PDF 正文及代码存档没有原始动物作者署名；点评署名、Git 提交者与调整提案人不能证明原始作者。"
-      },
-      {
         "field": "首次发布与准确日期",
         "reason": "已补齐0930 手册正文；原稿未标准确发布日期，现有存档不能证明首次发布。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "21": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "PinkYuDeer#5929",
+      "names": [
+        "PinkYuDeer#5929"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -6013,35 +6086,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "1007 最早代码存档没有动物作者署名；Git 提交者与调整提案者不能证明原始作者。"
-      },
-      {
         "field": "1007 之前的首次发布版本与规则",
         "reason": "版本库从 1007 开始，缺少更早的规则原稿与发布时间。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "22": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -6242,35 +6318,38 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "1007 最早代码存档没有动物作者署名；Git 提交者与调整提案者不能证明原始作者。"
-      },
-      {
         "field": "1007 之前的首次发布版本与规则",
         "reason": "版本库从 1007 开始，缺少更早的规则原稿与发布时间。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "23": {
     "author": {
-      "name": "待确认",
-      "description": "最早存档未保留原始作者署名；调整提案人不等同原作者。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "description": "用户确认的 1013 版原创作者。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "optimizer": {
-      "name": "待确认",
-      "description": "历史记录未保留最终定稿或优化者署名，归属待确认。",
-      "status": "pending",
-      "sourceUrl": null
+      "name": "念你一代宗师#51999",
+      "names": [
+        "念你一代宗师#51999"
+      ],
+      "sameAsAuthor": true,
+      "description": "用户确认：1013 版最终优化者与原创作者相同。",
+      "status": "confirmed",
+      "sourceUrl": null,
+      "sourceKind": "user-confirmation",
+      "sourceVersion": "1013"
     },
     "history": [
       {
@@ -6465,27 +6544,19 @@ window.ZOO_ANIMAL_HISTORY = {
     ],
     "pending": [
       {
-        "field": "原始作者",
-        "reason": "1007 最早代码存档没有动物作者署名；Git 提交者与调整提案者不能证明原始作者。"
-      },
-      {
         "field": "1007 之前的首次发布版本与规则",
         "reason": "版本库从 1007 开始，缺少更早的规则原稿与发布时间。"
       },
       {
         "field": "早期调整的意见来源",
         "reason": "1007 存档及部分后续 Git 修订没有可核对的议事厅提案，需补充群讨论或原稿链接。"
-      },
-      {
-        "field": "最终优化者",
-        "reason": "历史记录未保留最终定稿或优化者署名，归属待确认。 Git 提交者、提案提交者和参与评论者不直接等同最终优化者，需补充明确署名或确认。"
       }
     ]
   },
   "24": {
     "author": {
       "name": "MMM#5212",
-      "description": "雄鸡作者（用户确认）；五德议题由念你一代宗师#51999提交。",
+      "description": "五德议题由念你一代宗师#51999提交。",
       "status": "confirmed",
       "sourceUrl": "/discussions?topic=a8e18536-e7a4-4003-ac43-bcc5a7ec077a",
       "identitySource": "真实账户与该议题评论中的完整战网 ID",

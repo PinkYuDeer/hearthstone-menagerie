@@ -45,12 +45,13 @@ function render({ search = '?id=1', authorName = '设计师#1234', authorSource 
   const sandbox = {
     window: { ZOO_VERSION: '1013', ZOO_ROLES: [{ id: 1, name: '测试动物', title: '<img onerror=bad>', skill: '技能', effect: '描述', brief: '核心机制', when: '赛后', rules: '完整规则', interactions: ['与测试对手交互<script>'] }, { id: 2, name: '测试对手' }],
       ZOO_PHOTOS: [], ZOO_ANIMAL_HISTORY: { 1: { author: { name: authorName, status: 'confirmed', description: '<script>bad()</script>', sourceUrl: authorSource }, pending: [{ field: '早期规则', reason: '<b>待确认</b>' }], history: [{ version: '1013', before: '旧的<script>', after: '新的<script>', summary: '调整', sources: [{ label: '来源', kind: 'proposal', url: 'javascript:bad()' }] }] } } },
-    document: { getElementById: element, querySelectorAll: () => [], title: '' }, location: { origin: 'http://localhost', search },
-    URL, URLSearchParams, Intl, fetch: async () => ({ ok: false }), setTimeout,
+    document: { getElementById: element, querySelectorAll: () => [], addEventListener() {}, title: '' }, location: { origin: 'http://localhost', pathname: '/animal.html', search },
+    URL, URLSearchParams, Intl, AbortController, fetch: async () => ({ ok: false }), setTimeout,
   };
   sandbox.window.ZOO_ANIMAL_HISTORY[1].optimizer = optimizer;
   if (history) sandbox.window.ZOO_ANIMAL_HISTORY[1].history = history;
   runInNewContext(source('animal-diff.js'), sandbox);
+  runInNewContext(source('animal-credit-feedback.js'), sandbox);
   runInNewContext(source('animal-detail.js'), sandbox);
   return { html: element('animal-content').innerHTML, elements };
 }
@@ -99,11 +100,13 @@ test('original author and final optimizer are distinct credits in animal details
   const { html } = render({ optimizer: { name: '优化者#5678', status: 'confirmed', description: '定稿优化' } });
   assert.match(html, /原创作者：/);
   assert.match(html, /最终优化者：.*优化者#5678/);
-  assert.match(html, /href="http:\/\/localhost\/profile\?name=/);
+  assert.match(html, /href="\/p\//);
+  assert.match(html, /data-credit-feedback="author"/);
+  assert.match(html, /data-credit-feedback="optimizer"/);
 });
 
 test('missing, unconfirmed, and identical final optimizer credits are omitted', () => {
-  for (const optimizer of [undefined, { name: '待确认', status: 'pending' }, { name: '某人#3456', status: 'pending' }, { name: '设计师#1234', status: 'confirmed' }, { name: ' 设计师#1234 ', status: 'confirmed' }]) {
+  for (const optimizer of [undefined, { name: '待确认', status: 'pending' }, { name: '某人#3456', status: 'pending' }, { name: '设计师#1234', status: 'confirmed' }, { name: ' 设计师#1234 ', status: 'confirmed' }, { name: '不需显示#1234', status: 'confirmed', sameAsAuthor: true }]) {
     const { html } = render({ optimizer });
     assert.doesNotMatch(html, /最终优化者：/);
     assert.match(html, /原创作者：/);
@@ -116,4 +119,12 @@ test('pending table presents unresolved information safely with a downloadable e
   assert.match(html, /早期规则/);
   assert.match(html, /&lt;b&gt;待确认&lt;\/b&gt;/);
   assert.match(html, /id="pending-download"/);
+});
+
+test('each confirmed optimizer has a separate profile link and escaped display name', () => {
+  const names = ['第一位#1234', '第二位<img>#5678'];
+  const { html } = render({ optimizer: { name: names.join('、'), names, status: 'confirmed' } });
+  for (const name of names) assert.ok(html.includes(`href="/p/${encodeURIComponent(name)}"`));
+  assert.match(html, /第二位&lt;img&gt;#5678/);
+  assert.ok(!html.includes(`href="/p/${encodeURIComponent(names.join('、'))}"`));
 });
