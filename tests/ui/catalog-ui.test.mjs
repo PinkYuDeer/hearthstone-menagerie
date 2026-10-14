@@ -306,29 +306,55 @@ test('catalog resolves the existing account request once and updates earned stat
   assert.deepEqual(f.requests,[]);
 });
 
-test('earned dedicated identities stay on personal profiles and are excluded from every catalog count', async () => {
+test('gameplay achievements appear first before and after the account resolves', async () => {
+  const f = fixture({accountReady:Promise.resolve({achievements:[{id:'developer'}]})});
+  const groups = () => [...f.get('catalog-achievement-groups').innerHTML.matchAll(/<section\b[^>]*aria-labelledby="catalog-category-([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(groups(), ['gameplay','identity','tutorial']);
+  await settle();
+  assert.deepEqual(groups(), ['gameplay','identity','tutorial']);
+});
+
+test('earned hidden identities appear in the catalog and contribute to every applicable count', async () => {
   const hiddenIds = ['founder','tavern_founder','developer','beta'];
   const account = {achievements:hiddenIds.map(id => ({id,earnedAt:'2026-10-14'}))};
   const f = fixture({accountReady:Promise.resolve(account)});
   await settle();
   f.filter('identity');
   for (const id of hiddenIds) {
-    assert.equal(card(f,id),undefined);
+    assert.ok(card(f,id));
+    assert.doesNotMatch(card(f,id), /account-identity-locked/);
     assert.ok(f.renderer.render(account).identity.html.includes('data-identity="' + id + '"'));
   }
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 3 项 · 已获得 0 项');
-  assert.equal(f.get('catalog-achievement-count').textContent,'10');
+  assert.equal(cards(f).length,7);
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 7 项 · 已获得 4 项');
+  assert.equal(f.get('catalog-achievement-count').textContent,'14');
+  assert.equal(f.get('catalog-achievement-tab-count').textContent,'14');
+  f.filter('all');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 14 项 · 已获得 4 项');
 });
 
-test('hidden and secret definitions remain absent even after they are earned', async () => {
+test('only earned hidden identities are revealed, leaving other dedicated identities undisclosed', async () => {
+  const f = fixture({accountReady:Promise.resolve({achievements:[{id:'developer'},{id:'developer'},{id:'unlisted_legacy_award'}]})});
+  await settle();
+  assert.ok(card(f,'developer'));
+  for(const id of ['founder','tavern_founder','beta','unlisted_legacy_award']) assert.equal(card(f,id),undefined);
+  assert.equal(f.get('catalog-achievement-count').textContent,'11');
+  f.filter('tutorial');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 2 项 · 已获得 0 项');
+  f.filter('identity');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 4 项 · 已获得 1 项');
+});
+
+test('earned secret identities are visible while hidden tutorials and gameplay achievements remain absent', async () => {
   const defaults = fixture().achievements;
   const definitions = defaults.map(item => item.id === 'player_tutorial' ? {...item,hidden:true} : item.id === 'management' ? {...item,secret:true} : item);
   definitions.push({id:'hidden_milestone',title:'隐藏赛事成就',category:'gameplay',hidden:true,descriptionLines:['秘密条件']});
   const f = fixture({achievements:definitions,accountReady:Promise.resolve({achievements:[{id:'player_tutorial'},{id:'management'},{id:'hidden_milestone'}]})});
   await settle();
-  for (const id of ['player_tutorial','management','hidden_milestone']) assert.equal(card(f,id),undefined);
-  assert.equal(f.get('catalog-achievement-count').textContent,'8');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 8 项 · 已获得 0 项');
+  for (const id of ['player_tutorial','hidden_milestone']) assert.equal(card(f,id),undefined);
+  assert.ok(card(f,'management'));
+  assert.equal(f.get('catalog-achievement-count').textContent,'9');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 9 项 · 已获得 1 项');
   assert.doesNotMatch(f.get('catalog-achievement-groups').innerHTML,/秘密条件|隐藏赛事成就/);
 });
 

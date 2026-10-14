@@ -170,8 +170,8 @@
     const rooster = [...roosterAchievements].reverse().find(item => allowed(item) && earnedById.has(item.id)) || roosterAchievements.find(allowed);
     const gameplay = [rooster, ...publicGameplayAchievements].filter(Boolean).filter(allowed)
       .filter(item => !publicProfile || earnedById.has(item.id)).map(attach);
-    const identities = achievements.filter(item => (Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator') &&
-      (!catalog || (definitionById.has(item.id) && catalogVisible(definitionById.get(item.id)))))
+    const identities = [...earnedById.values()].filter(item => catalog ? definitionById.get(item.id)?.category === 'identity' :
+      Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator')
       .map(item => ({ ...definitionById.get(item.id), ...item, earned:item }));
     if (!publicProfile) for (const item of identityOpportunities.filter(allowed)) {
       if (!identities.some(earned => earned.id === item.id)) identities.push({ ...item, earned:null, locked:true });

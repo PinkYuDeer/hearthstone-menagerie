@@ -5,7 +5,7 @@
   if (!tabs.length) return;
   const roles = globalThis.ZOO_ROLES || [];
   const achievementRenderer = globalThis.ZooAchievementRenderer;
-  const categories = { identity: '身份成就', tutorial: '参赛证书', gameplay: '赛事成就' };
+  const categories = { gameplay: '赛事成就', identity: '身份成就', tutorial: '参赛证书' };
   let filter = 'all', account = null;
   $('catalog-animal-count').textContent = $('catalog-animal-tab-count').textContent = roles.length;
 
