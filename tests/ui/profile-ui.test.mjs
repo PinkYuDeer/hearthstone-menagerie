@@ -81,6 +81,17 @@ const renderedGameplayIds = h => [...h.get('account-gameplay-achievements').inne
 const visibilityTarget = (id, hidden = false) => ({closest:selector => selector === '[data-achievement-visibility]' ? {dataset:{achievementVisibility:id,hidden:String(hidden)}} : null});
 
 function harness({ hash = '', pathname = '/profile', search = '', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true } = {}) {
+  let timerNow = 0, timerId = 0;
+  const timers = new Map();
+  function tick(milliseconds) {
+    const until = timerNow + milliseconds;
+    while (true) {
+      const next = [...timers.entries()].filter(([, timer]) => timer.at <= until).sort((a,b) => a[1].at - b[1].at)[0];
+      if (!next) break;
+      timers.delete(next[0]); timerNow = next[1].at; next[1].callback();
+    }
+    timerNow = until;
+  }
   const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-animal-sort').value = 'uses';
@@ -92,6 +103,8 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
     location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URL, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
     history:{ replaceState(state,title,path) { replacements.push(path); const url = new URL(path,location.origin); location.pathname = url.pathname; location.search = url.search; location.hash = url.hash; } },
     navigator:{clipboard:{async writeText(value) { copied.push(value); }}},
+    setTimeout(callback, delay) { const id = ++timerId; timers.set(id, {callback, at:timerNow + delay}); return id; },
+    clearTimeout(id) { timers.delete(id); },
     confirm(message) { confirmations.push(message); return confirmResult; },
     async fetch(path, options) {
       requests.push(path);
@@ -107,7 +120,7 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
   if (accountReady !== undefined || viewerAccount !== undefined) context.ZooAccountReady = accountReady ?? Promise.resolve(viewerAccount);
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,requestDetails,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
+  return {get,requests,requestDetails,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
 }
 
 test('own canonical profile waits for account identity and keeps private account tabs', async () => {
@@ -646,7 +659,6 @@ test('lightweight public profiles page the named player and offer no achievement
   for (const id of ['account-achievements','account-tutorial-achievements','account-identity-achievements','account-gameplay-achievements']) {
     assert.doesNotMatch(h.get(id).innerHTML,/data-achievement-visibility|data-sponsor-open|data-management-open|开始教程|回顾教程/);
   }
-  assert.equal(h.get('account-achievement-toolbar').hidden,true);
   await h.click('account-gameplay-next');
   assert.equal(h.requests.at(-1),'/api/profile/gameplay-achievements' + query + '&page=2');
   assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
@@ -699,12 +711,17 @@ test('hidden own summary achievements remain earned and can be restored then hid
   assert.equal(gameplayCard.dataset.achievementHidden,'false');
   assert.equal(gameplayCard.classList.contains('is-visibility-hidden'),false);
   assert.equal(button.dataset.hidden,'false'); assert.equal(button.textContent,'隐藏');
+  assert.equal(button.getAttribute('title'),'隐藏成就后，将从铭牌移除且仅自己可见。');
+  assert.equal(h.get('account-message').textContent,'「神·五德鸡」已恢复显示。');
+  h.tick(2800);
   await h.click('account-achievements',visibilityTarget('divine_five_virtues_rooster'));
   assert.deepEqual(posts.at(-1),{achievementId:'divine_five_virtues_rooster',hidden:true});
   assert.equal(header.querySelector('[data-achievement-id="divine_five_virtues_rooster"]'),null);
   assert.equal(gameplayCard.dataset.achievementHidden,'true');
   assert.equal(gameplayCard.classList.contains('is-visibility-hidden'),true);
   assert.equal(button.dataset.hidden,'true'); assert.equal(button.textContent,'显示');
+  assert.equal(button.getAttribute('title'),'显示后将重新公开，并可展示在铭牌中。');
+  assert.equal(h.get('account-message').textContent,'「神·五德鸡」已隐藏，仅自己可见。');
   assert.deepEqual(containers.map(id=>h.get(id).htmlWrites.length),writes,'visibility changes preserve every section and the header');
   const afterCards = panel.querySelectorAll('[data-achievement-id]');
   assert.ok(afterCards.every((card,index)=>card===originalCards[index]),'existing achievement cards retain their DOM nodes');
@@ -714,6 +731,36 @@ test('hidden own summary achievements remain earned and can be restored then hid
   assert.equal(managementMedal.querySelector('canvas'),managementMedalCanvas);
   assert.equal(h.requests.filter(path=>path.includes('/gameplay-achievements')).length,1);
   for (const request of h.requestDetails.filter(request=>request.path.includes('/visibility'))) assert.equal(request.options.method,'POST');
+  h.tick(2999);
+  assert.equal(h.get('account-message').hidden,false);
+  assert.equal(h.get('account-message').dataset.fading,'false','a new notice resets the previous dismissal');
+  h.tick(1);
+  assert.equal(h.get('account-message').dataset.fading,'true');
+  h.tick(400);
+  assert.equal(h.get('account-message').hidden,true);
+  assert.equal(h.get('account-message').textContent,'');
+});
+
+test('achievement notice names use definitions when summaries omit titles and old timers never dismiss newer errors', async () => {
+  let failNext = false;
+  const h = harness({hash:'#achievements',currentAccount:summaryAccount(),handler:path => {
+    if (path === '/api/account/gameplay-achievements?page=1') return okResponse(gameplayPage(1));
+    if (path === '/api/account/achievements/visibility?achievementView=summary') return failNext
+      ? {ok:false,status:503,json:async()=>({error:'暂时无法保存，请重试。'})}
+      : okResponse({account:summaryAccount({hiddenAchievementIds:['great_sage_monkey']})});
+  }});
+  await settle();
+  await h.click('account-panel-achievements',visibilityTarget('great_sage_monkey'));
+  assert.equal(h.get('account-message').textContent,'「齐天大圣」已隐藏，仅自己可见。');
+  h.tick(3000);
+  assert.equal(h.get('account-message').dataset.fading,'true');
+  failNext = true;
+  await h.click('account-panel-achievements',visibilityTarget('great_sage_monkey',true));
+  assert.equal(h.get('account-message').textContent,'暂时无法保存，请重试。');
+  assert.equal(h.get('account-message').dataset.fading,'false');
+  h.tick(5000);
+  assert.equal(h.get('account-message').hidden,false);
+  assert.equal(h.get('account-message').textContent,'暂时无法保存，请重试。');
 });
 
 for (const initiallyHidden of [false,true]) test('failed achievement ' + (initiallyHidden ? 'restore' : 'hide') + ' rolls back both the earned card and summary medals', async () => {

@@ -40,7 +40,17 @@
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
   const hiddenAchievementIds = () => achievementRenderer.hiddenAchievementIds(account);
   const visibleAchievements = () => achievementRenderer.visibleAchievements(account?.medals ? {...account, achievements:account.medals} : account, { publicProfile, mode:'profile' });
-  function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
+  let messageTimer = null;
+  function notify(text, kind = 'error', autoDismiss = false) {
+    if (messageTimer !== null) { clearTimeout(messageTimer); messageTimer = null; }
+    const message = $('account-message');
+    message.dataset.fading = 'false';
+    message.textContent = text; message.dataset.kind = kind; message.hidden = !text;
+    if (text && autoDismiss) messageTimer = setTimeout(() => {
+      message.dataset.fading = 'true';
+      messageTimer = setTimeout(() => { message.hidden = true; message.textContent = ''; messageTimer = null; }, 400);
+    }, 3000);
+  }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
   const schedulePrestigeMotion = () => achievementRenderer.mount();
   function setPasswordPanel(open, clear = true) {
@@ -190,7 +200,7 @@
     const category = tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity';
     const inspection = achievementInspection(item,'account-co-creator-tooltip-' + escape(item.id)), title = achievementTitle(item);
     const count = achievementCount(item), label = `${{identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'}[category]} · ${title}${count ? `，累计达成 ${score(count)} 次` : ''}`;
-    const visibility = publicProfile || tutorialIcons[item.id] ? '' : `<button class="account-achievement-visibility account-achievement-medal-toggle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="false" aria-label="隐藏${escape(title)}" title="隐藏此成就">隐藏</button>`;
+    const visibility = publicProfile || tutorialIcons[item.id] ? '' : `<button class="account-achievement-visibility account-achievement-medal-toggle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="false" aria-label="隐藏${escape(title)}" title="隐藏成就后，将从铭牌移除且仅自己可见。">隐藏</button>`;
     return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-id="${escape(item.id)}"${rarityAttributes(item, { achievementStats })} data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}${repeatMarkup(item)}</span>${visibility}${inspection.tooltip}</span>`;
   }
   function syncAchievementVisibility(id) {
@@ -205,6 +215,7 @@
       button.dataset.hidden = String(hidden);
       button.textContent = hidden ? '显示' : '隐藏';
       button.setAttribute('aria-label', button.textContent + button.getAttribute('aria-label').replace(/^(显示|隐藏)/,''));
+      button.setAttribute('title', hidden ? '显示后将重新公开，并可展示在铭牌中。' : '隐藏成就后，将从铭牌移除且仅自己可见。');
     });
     const medals = [...visibleAchievements()].sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
     const wanted = new Set(medals.map(item => item.id)), header = $('account-achievements');
@@ -223,17 +234,18 @@
       row.insertAdjacentHTML('beforeend',headerMedal(item,index));
       row.lastElementChild.style.order = -index;
     });
-    $('account-achievement-visibility-note').textContent = hiddenIds.size ? `已隐藏 ${hiddenIds.size} 项成就，仅自己可见；点击“显示”可恢复公开。` : '隐藏成就后，将从铭牌移除且仅自己可见。';
     schedulePrestigeMotion();
   }
   async function setAchievementVisibility(id, hidden) {
     if (publicProfile || !account || !id || achievementVisibilitySaving) return;
+    const earned = [...(account.achievements || []), ...(account.medals || []), ...achievementView.items].find(item => item.id === id);
+    const title = achievementTitle({ ...(globalThis.ZOO_ACHIEVEMENTS || []).find(item => item.id === id), ...earned, id });
     achievementVisibilitySaving = true;
     try {
       const data = await post('/api/account/achievements/visibility?achievementView=summary', { achievementId:id, hidden });
       if (data.account) account = data.account;
       syncAchievementVisibility(id);
-      notify(hidden ? '成就已从个人主页隐藏。' : '成就已恢复显示。', 'success');
+      notify(hidden ? `「${title}」已隐藏，仅自己可见。` : `「${title}」已恢复显示。`, 'success', true);
     } catch (error) {
       notify(error.message);
     } finally { achievementVisibilitySaving = false; }
@@ -262,12 +274,6 @@
     $('account-gameplay-page-number').textContent = `第 ${achievementView.page} / ${achievementView.pageCount} 页`;
     $('account-gameplay-prev').disabled = achievementView.loading || achievementView.page <= 1;
     $('account-gameplay-next').disabled = achievementView.loading || achievementView.page >= achievementView.pageCount;
-    const hiddenCount = hiddenAchievementIds().size;
-    const toolbar = $('account-achievement-toolbar');
-    toolbar.hidden = publicProfile || hiddenAchievements();
-    $('account-achievement-visibility-note').textContent = hiddenCount
-      ? `已隐藏 ${hiddenCount} 项成就，仅自己可见；点击“显示”可恢复公开。`
-      : '隐藏成就后，将从铭牌移除且仅自己可见。';
     if (paged && !achievementView.loaded && !hideGameplay) $('account-gameplay-achievements').innerHTML = `<p class="account-empty" role="status">${achievementView.loading ? '正在读取赛事成就…' : '暂时无法读取赛事成就。'}${achievementView.loading ? '' : '<button class="account-button" type="button" data-achievements-retry>重试</button>'}</p>`;
   }
   async function loadGameplayAchievements(page = achievementView.page) {

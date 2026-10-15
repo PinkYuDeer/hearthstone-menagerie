@@ -223,7 +223,7 @@
     if (Object.hasOwn(tutorialIcons, item.id) || !context?.editable || !item.earned) return '';
     const hidden = item.visibilityHidden === true;
     const title = achievementTitle(item);
-    return `<button class="account-achievement-visibility account-button account-subtle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="${hidden ? 'true' : 'false'}" aria-label="${hidden ? '显示' : '隐藏'}${escape(title)}">${hidden ? '显示' : '隐藏'}</button>`;
+    return `<button class="account-achievement-visibility account-button account-subtle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="${hidden ? 'true' : 'false'}" aria-label="${hidden ? '显示' : '隐藏'}${escape(title)}" title="${hidden ? '显示后将重新公开，并可展示在铭牌中。' : '隐藏成就后，将从铭牌移除且仅自己可见。'}">${hidden ? '显示' : '隐藏'}</button>`;
   }
   function select(account, { mode = 'profile', publicProfile = false, includeHidden = false, gameplayAchievements } = {}) {
     const catalog = mode === 'catalog';
