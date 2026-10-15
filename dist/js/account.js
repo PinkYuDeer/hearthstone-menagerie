@@ -190,7 +190,7 @@
     $('account-gameplay-achievements').innerHTML = sections.gameplay.html;
     $('account-identity-achievements').innerHTML = sections.identity.html;
     $('account-panel-achievements').dataset.hasIdentity = String(sections.identity.items.some(item => item.earned));
-    const hideGameplay = hiddenAchievements() || (publicProfile && sections.gameplay.items.length === 0);
+    const hideGameplay = hiddenAchievements() || sections.gameplay.items.length === 0;
     $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = hideGameplay;
   }
   function visibleInvites() {

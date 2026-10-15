@@ -206,7 +206,7 @@
     // Progressive achievements reveal only the highest earned level.
     const rooster = [...roosterAchievements].reverse().find(item => allowed(item) && earnedById.has(item.id)) || roosterAchievements.find(allowed);
     const gameplay = [rooster, ...publicGameplayAchievements].filter(Boolean).filter(allowed)
-      .filter(item => !publicProfile || earnedById.has(item.id)).map(attach);
+      .filter(item => catalog || earnedById.has(item.id)).map(attach);
     const identities = [...earnedById.values()].filter(item => catalog ? definitionById.get(item.id)?.category === 'identity' :
       Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator')
       .map(item => ({ ...definitionById.get(item.id), ...item, earned:item }));

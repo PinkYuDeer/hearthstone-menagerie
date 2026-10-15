@@ -281,9 +281,12 @@ test('achievement filters and counters include only visible achievements', () =>
 test('catalog reuses profile identity, certificate and gameplay cards and their descriptions', () => {
   const f = fixture();
   const profile = f.renderer.render(null);
+  const catalog = f.renderer.render(null, {mode:'catalog'});
   const markup = f.get('catalog-achievement-groups').innerHTML;
   assert.ok(markup.includes(profile.tutorial.html));
-  assert.ok(markup.includes(profile.gameplay.html));
+  assert.equal(profile.gameplay.html, '');
+  assert.notEqual(catalog.gameplay.html, '');
+  assert.ok(markup.includes(catalog.gameplay.html));
   const management = card(f,'management');
   assert.match(management,/account-identity-achievement account-prestige-management/);
   assert.match(management,/account-identity-locked/);

@@ -64,25 +64,18 @@ function medals(html) {
   return html.split(/(?=<span class="account-achievement(?: |"))/).filter(part=>/^<span class="account-achievement(?: |")/.test(part));
 }
 
-test('personal profiles show both monkey milestones and their unlocking conditions', async () => {
+test('personal profiles omit locked monkey milestones and the empty gameplay section', async () => {
   const {get} = await profile();
-  const html = get('account-gameplay-achievements').innerHTML;
-  assert.equal(get('account-gameplay-heading').hidden,false);
-  for (const achievement of monkeyAchievements) {
-    const card = cards(html).find(card=>card.includes('<h3>' + achievement.title + '</h3>'));
-    assert.ok(card, achievement.title + ' is visible before unlocking');
-    assert.match(card,/🐵/);
-    assert.match(card,/待解锁/);
-    assert.ok(card.includes(achievement.description));
-    assert.match(card,/结算确认后自动解锁/);
-    assert.doesNotMatch(card,/is-earned/);
-  }
+  assert.equal(get('account-gameplay-heading').hidden,true);
+  assert.equal(get('account-gameplay-achievements').hidden,true);
+  assert.equal(get('account-gameplay-achievements').innerHTML,'');
   assert.doesNotMatch(get('account-achievements').innerHTML,/齐天大圣|山中石猴/);
 });
 
 for (const achievement of monkeyAchievements) {
   test('earned ' + achievement.title + ' is a gameplay medal with its condition and earned date', async () => {
     const {get} = await profile({achievements:[{...achievement,earnedAt}]});
+    assert.equal(cards(get('account-gameplay-achievements').innerHTML).length,1);
     const card = cards(get('account-gameplay-achievements').innerHTML).find(card=>card.includes('<h3>' + achievement.title + '</h3>'));
     assert.match(card,/account-gameplay-card is-earned/);
     assert.match(card,/已达成/);

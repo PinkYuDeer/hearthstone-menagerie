@@ -16,10 +16,12 @@ const card = (sections, id) => Object.values(sections).map(section => section.ht
 const statsFor = (ids, percentage, totalPlayers = 100) => ({ totalPlayers,
   achievements:ids.map(id => ({ id, unlockedPlayers:Math.round(totalPlayers * percentage / 100), percentage })) });
 
-test('all five accepted milestones have independent locked and earned cards and animal skill compatibility', () => {
+test('accepted milestones show locked cards in the catalog and only earned cards on profiles', () => {
   const { renderer, definitions, requests } = fixture();
-  const locked = renderer.render(null);
+  const locked = renderer.render(null, { mode:'catalog' });
+  assert.equal(renderer.render(null).gameplay.html, '');
   const earned = renderer.render({ achievements:newIds.map(id => ({ id, count:1, earnedAt:'2026-10-15' })) });
+  assert.deepEqual(Array.from(earned.gameplay.items, item => item.id), newIds);
   for (const id of newIds) {
     assert.equal(definitions.filter(item => item.id === id).length, 1);
     assert.match(card(locked, id), /待解锁/);
@@ -60,7 +62,7 @@ test('global rarity follows every percentage threshold for locked and unlocked a
     [1,'epic','史诗'], [.99,'legendary','传说'], [0,'legendary','传说']]) {
     const achievementStats = statsFor(['golden_miner'], percentage);
     for (const account of [null, { achievements:[{ id:'golden_miner', count:2 }] }]) {
-      const markup = card(renderer.render(account, { achievementStats }), 'golden_miner');
+      const markup = card(renderer.render(account, { mode:account ? 'profile' : 'catalog', achievementStats }), 'golden_miner');
       assert.match(markup, new RegExp('data-rarity="' + id + '"[^>]*>' + label + '<'));
       assert.ok(markup.includes(`全球 ${percentage}% 已解锁`));
     }
@@ -83,10 +85,10 @@ test('unavailable, empty and malformed statistics omit rarity and percentages in
     statsFor(['other'], 10), statsFor(['golden_miner'], undefined), statsFor(['golden_miner'], null),
     statsFor(['golden_miner'], '25'), statsFor(['golden_miner'], Infinity), statsFor(['golden_miner'], -1),
     statsFor(['golden_miner'], 101), statsFor(['golden_miner'], 25, -1)]) {
-    assert.doesNotMatch(card(renderer.render(null, { achievementStats }), 'golden_miner'),
+    assert.doesNotMatch(card(renderer.render(null, { mode:'catalog', achievementStats }), 'golden_miner'),
       /account-achievement-meta|全球|data-rarity=/);
   }
-  assert.match(card(renderer.render(null, { achievementStats:statsFor(['golden_miner'], .001) }), 'golden_miner'),
+  assert.match(card(renderer.render(null, { mode:'catalog', achievementStats:statsFor(['golden_miner'], .001) }), 'golden_miner'),
     /全球 &lt;0.01% 已解锁/);
 });
 
