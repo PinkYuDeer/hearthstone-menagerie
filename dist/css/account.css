@@ -132,27 +132,28 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 @media(prefers-reduced-motion:reduce){.account-quota-tooltip{transition:none}}
 .account-tutorial-achievements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 .account-gameplay-achievements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.account-gameplay-card{position:relative;padding:24px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
+.account-gameplay-card{position:relative;display:flex;flex-direction:column;padding:24px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
 .account-gameplay-icon{position:absolute;right:24px;top:18px;font-size:27px;opacity:.45}
 .account-gameplay-card h3{font-size:17px;margin-bottom:10px}
 .account-gameplay-card p{min-height:3.4em;padding-right:6px;line-height:1.7}
-.account-gameplay-date{display:block;border-top:1px solid var(--account-line);margin-top:20px;padding-top:15px;font-size:11px}
-.account-achievement-repeat{display:inline-flex;align-items:center;vertical-align:middle;margin-left:8px;padding:1px 6px;border:1px solid currentColor;border-radius:5px;font-size:10px;font-weight:550;line-height:1.5;letter-spacing:0;white-space:nowrap;opacity:.8}
-.account-achievement-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;margin-top:10px;color:var(--account-muted);font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;font-variant-numeric:tabular-nums}
-.account-achievement-rarity{color:var(--rarity-ink,var(--account-muted));white-space:nowrap}
-.account-achievement-rarity:before{content:"";display:inline-block;width:4px;height:4px;margin-right:5px;vertical-align:2px;border-radius:50%;background:currentColor}
-.account-achievement-rarity[data-rarity=uncommon]{--rarity-ink:#477b65}.account-achievement-rarity[data-rarity=rare]{--rarity-ink:#476fa1}.account-achievement-rarity[data-rarity=epic]{--rarity-ink:#8362a1}.account-achievement-rarity[data-rarity=legendary]{--rarity-ink:#946e2d}
-html[data-theme="dark"] .account-achievement-rarity[data-rarity=uncommon]{--rarity-ink:#9bc4ae}html[data-theme="dark"] .account-achievement-rarity[data-rarity=rare]{--rarity-ink:#9ab9e4}html[data-theme="dark"] .account-achievement-rarity[data-rarity=epic]{--rarity-ink:#c6a8e4}html[data-theme="dark"] .account-achievement-rarity[data-rarity=legendary]{--rarity-ink:#ddbd7e}
-.account-achievement-global{white-space:nowrap}
-.account-identity-achievement:not(.account-identity-locked) .account-achievement-meta,.account-identity-achievement:not(.account-identity-locked) .account-achievement-rarity{color:inherit}.account-identity-achievement:not(.account-identity-locked) .account-achievement-meta{opacity:.82}
-.account-hero .account-achievement-repeat{margin-left:5px;padding:0 4px;font-size:9px;border-radius:4px}
+.account-gameplay-date{display:flex;flex-direction:column;border-top:1px solid var(--account-line);margin-top:auto;padding-top:15px;font-size:11px}
+.account-gameplay-card p{margin-bottom:20px}
+.account-gameplay-date .account-achievement-meta{order:1}
+.account-gameplay-date .account-achievement-meta:first-child{margin-top:0}
+.account-achievement-actions:empty{display:none}
+.account-achievement-repeat{display:inline-flex;align-items:center;vertical-align:middle;margin-left:7px;padding:0;border:0;border-radius:0;font-size:10px;font-weight:600;line-height:1.4;letter-spacing:0;white-space:nowrap;opacity:.72}
+.account-achievement-meta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;width:100%;margin-top:10px;color:var(--account-muted);font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;font-variant-numeric:tabular-nums}
+.account-achievement-rarity{display:inline-flex;align-items:center;gap:5px;color:var(--rarity-ink,var(--account-muted));white-space:nowrap}
+.account-achievement-rarity svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.92}
+.account-achievement-global{margin-left:auto;text-align:right;white-space:nowrap}
+.account-hero .account-achievement-repeat{margin-left:5px;padding:0;font-size:9px}
 .account-gameplay-card.is-earned{background:var(--account-glass);border-color:var(--account-gold);color:var(--account-gold)}
 .account-gameplay-card.is-earned .account-cert-status{color:var(--account-gold);padding-right:40px}
 .account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}
 .account-gameplay-card.is-earned .account-gameplay-icon{opacity:1}
 .account-gameplay-card.is-divine.is-earned{background:linear-gradient(135deg,var(--account-soft),var(--account-surface));box-shadow:inset 0 1px 0 #d6b37225}
 @media(max-width:680px){.account-gameplay-achievements{grid-template-columns:1fr}.account-gameplay-card p{min-height:0}}
-.account-tutorial-card{position:relative;display:grid;grid-template-columns:auto 1fr;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
+.account-tutorial-card{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:1fr auto;gap:20px;padding:28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-surface)}
 .account-tutorial-card.is-earned,.account-achievement-certified{--cert-ink:#28694f;--cert-muted:#587c6c;--cert-line:#3f8b6740;background:linear-gradient(125deg,#e4f1e9,#f2f8f3);border-color:var(--cert-line);color:var(--cert-ink)}
 html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"] .account-achievement-certified{--cert-ink:#a5ddbd;--cert-muted:#88b49c;--cert-line:#89cfaa38;background:linear-gradient(125deg,#20392f,#1b2b28)}
 .account-tutorial-icon{display:grid;place-items:center;width:50px;height:50px;color:var(--account-muted)}
@@ -167,7 +168,8 @@ html[data-theme="dark"] .account-tutorial-card.is-earned,html[data-theme="dark"]
 .is-earned .account-cert-status{color:var(--cert-muted)}
 .account-tutorial-card h3{font-size:17px;font-weight:600;margin-bottom:8px}
 .account-tutorial-card .account-muted{font-size:12px}
-.account-tutorial-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--account-line);padding-top:20px;margin-top:4px}
+.account-tutorial-bottom{grid-column:1/-1;display:flex;flex-direction:column;gap:0;margin-top:4px}
+.account-tutorial-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--account-line);padding-top:20px}
 .account-tutorial-footer .account-muted{font-size:11px}
 .account-identity-achievements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .account-identity-achievement{position:relative;display:flex;align-items:center;gap:18px;border:1px solid var(--account-line);border-radius:14px;padding:23px;background:var(--account-glass)}
@@ -430,10 +432,32 @@ html[data-theme="dark"] [data-rarity=rare]{--rarity-ink:#7db5fa;--rarity-mid:#a9
 html[data-theme="dark"] [data-rarity=epic]{--rarity-ink:#c594f4;--rarity-mid:#efb2db;--rarity-end:#aeb1f4}
 html[data-theme="dark"] [data-rarity=legendary]{--rarity-ink:#efb65a;--rarity-mid:#ffe6ab;--rarity-end:#f3a271}
 html[data-theme="dark"] [data-rarity=mythic]{--rarity-ink:#ff91a7;--rarity-mid:#ffc4a2;--rarity-end:#d6adff}
-.account-gameplay-card[data-rarity] h3,.account-identity-achievement[data-rarity] h3,.account-tutorial-card[data-rarity] h3,.account-achievement[data-rarity] .account-achievement-content{color:var(--rarity-ink)}
+.account-gameplay-card[data-rarity] h3,.account-identity-achievement[data-rarity] h3,.account-tutorial-card[data-rarity] h3,[data-rarity] .account-achievement-name{color:var(--rarity-ink)}
 @supports (background-clip:text){
   :is(.account-gameplay-card,.account-identity-achievement,.account-tutorial-card)[data-rarity] h3{width:fit-content;max-width:100%}
-  :is(.account-gameplay-card,.account-identity-achievement,.account-tutorial-card)[data-rarity] h3,.account-achievement[data-rarity] .account-achievement-content,.account-achievement-rarity[data-rarity]{background-image:linear-gradient(110deg,var(--rarity-ink),var(--rarity-mid) 48%,var(--rarity-end));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  :is(.account-gameplay-card,.account-identity-achievement,.account-tutorial-card)[data-rarity] h3,[data-rarity] .account-achievement-name,.account-achievement-rarity[data-rarity]{background-image:linear-gradient(110deg,var(--rarity-ink),var(--rarity-mid) 48%,var(--rarity-end));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent}
   [data-rarity] .account-achievement-repeat{-webkit-text-fill-color:var(--rarity-ink)}
 }
 .account-gameplay-card.is-earned[data-rarity]:not(.account-prestige-rooster):not(.account-prestige-divine),.account-achievement-gameplay[data-rarity]:not(.account-prestige-rooster):not(.account-prestige-divine){border-color:color-mix(in srgb,var(--rarity-ink) 35%,var(--account-line));background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--rarity-ink) 14%,transparent),transparent 75%),linear-gradient(135deg,var(--account-soft),var(--account-surface))}
+
+.account-identity-achievement>.account-achievement-meta{position:absolute;top:9px;right:12px;width:auto;margin:0}
+
+:is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor){--rarity-end:#a36c19}
+html[data-theme="dark"] :is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor){--rarity-end:#f0ce83}
+:is(.account-identity-achievement,.account-achievement).account-prestige-contributor{--rarity-end:#9f63c1}
+html[data-theme="dark"] :is(.account-identity-achievement,.account-achievement).account-prestige-contributor{--rarity-end:#cf9ae9}
+
+
+:is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor) :is(h3,.account-achievement-name){background-image:linear-gradient(110deg,var(--rarity-ink) 0 10%,color-mix(in srgb,var(--rarity-ink) 60%,var(--rarity-end)) 50%,var(--rarity-ink) 90%)}
+:is(.account-identity-achievement,.account-achievement).account-prestige-contributor :is(h3,.account-achievement-name){background-image:linear-gradient(110deg,var(--rarity-ink),color-mix(in srgb,var(--rarity-ink) 40%,var(--rarity-end)) 50%,var(--rarity-ink))}
+.account-prestige-management:not(.account-identity-locked) :is(h3,.account-achievement-name,.account-achievement-rarity){--rarity-ink:#c594f4;--rarity-mid:#efb2db;--rarity-end:#f0ce83}
+.account-prestige-developer .account-achievement-name,.account-prestige-developer h3{text-shadow:0 1px 3px #20101455}
+.account-prestige-developer:not(.account-identity-locked) :is(h3,.account-achievement-name,.account-achievement-rarity){--rarity-ink:#efb65a;--rarity-mid:#ffd59a;--rarity-end:#f29a91}
+@supports(background-clip:text){
+ :is(.account-gameplay-card,.account-identity-achievement,.account-tutorial-card):is([data-rarity=mythic],[data-rarity=legendary]) h3,.account-achievement:is([data-rarity=mythic],[data-rarity=legendary]) .account-achievement-name,.account-achievement-rarity:is([data-rarity=mythic],[data-rarity=legendary]){background-image:linear-gradient(110deg,var(--rarity-ink),var(--rarity-mid) 24%,var(--rarity-end) 48%,var(--rarity-mid) 72%,var(--rarity-ink));background-size:240% 100%;animation:account-rarity-flow 7s ease-in-out infinite}
+}
+@keyframes account-rarity-flow{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){:is(.account-gameplay-card,.account-identity-achievement,.account-tutorial-card)[data-rarity] h3,[data-rarity] .account-achievement-name,.account-achievement[data-rarity] .account-achievement-name,.account-achievement-rarity[data-rarity]{animation:none;background-size:100% 100%}}
+
+.account-achievement[data-rarity] .account-achievement-content{color:inherit}
+.account-unlock-preview-card .account-achievement-name{width:fit-content;max-width:100%}

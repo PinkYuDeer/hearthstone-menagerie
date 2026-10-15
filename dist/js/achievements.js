@@ -7,6 +7,7 @@
       "id": "true_five_virtues_rooster",
       "title": "真·五德鸡",
       "category": "gameplay",
+      "rarity": "uncommon",
       "descriptionLines": [
         "触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。"
       ],
@@ -19,6 +20,7 @@
       "id": "faux_five_virtues_rooster",
       "title": "伪·五德鸡",
       "category": "gameplay",
+      "rarity": "uncommon",
       "descriptionLines": [
         "触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。"
       ],
@@ -31,6 +33,7 @@
       "id": "divine_five_virtues_rooster",
       "title": "神·五德鸡",
       "category": "gameplay",
+      "rarity": "legendary",
       "descriptionLines": [
         "触发条件：真·五德鸡与伪·五德鸡均已达成。"
       ],
@@ -43,6 +46,7 @@
       "id": "unlucky_mandarin_ducks",
       "title": "苦命鸳鸯",
       "category": "gameplay",
+      "rarity": "common",
       "descriptionLines": [
         "触发条件：与绑定对象分列第 7、8 名。",
         "双方均可获得，比赛时鸳鸯二人各自 +1 分。"
@@ -56,6 +60,7 @@
       "id": "flying_together_mandarin_ducks",
       "title": "比翼双飞",
       "category": "gameplay",
+      "rarity": "uncommon",
       "descriptionLines": [
         "触发条件：与实际绑定对象同局分列第 1、2 名。",
         "双方均可获得，仅为成就，不额外加分。"
@@ -69,6 +74,7 @@
       "id": "great_sage_monkey",
       "title": "齐天大圣",
       "category": "gameplay",
+      "rarity": "mythic",
       "descriptionLines": [
         "在同一局的猴子竞猜中，全部猜中选手最终名次。"
       ],
@@ -81,6 +87,7 @@
       "id": "stone_monkey",
       "title": "山中石猴",
       "category": "gameplay",
+      "rarity": "common",
       "descriptionLines": [
         "在同一局的猴子竞猜中，所有名次均未猜中。"
       ],
@@ -93,15 +100,29 @@
       "id": "golden_miner",
       "title": "黄金矿工",
       "category": "gameplay",
+      "rarity": "uncommon",
       "descriptionLines": [
         "本局结束时，铸币上限至少达到 18，由裁判确认。"
       ],
       "icon": { "type": "emoji", "value": "🪙" }
     },
     {
+      "id": "million_pounds",
+      "title": "百万英镑",
+      "category": "gameplay",
+      "rarity": "legendary",
+      "hiddenUntilEarned": true,
+      "descriptionLines": [
+        "你是说...你把银行撬开了？",
+        "本局结束时，铸币上限达到 99，由裁判确认。"
+      ],
+      "icon": { "type": "emoji", "value": "🏦" }
+    },
+    {
       "id": "deer_spirit_guardian",
       "title": "鹿灵守护",
       "category": "gameplay",
+      "rarity": "rare",
       "descriptionLines": [
         "小鹿原名次积分为 2 或 3，最终实际采用目标的 7 或 9 名次积分。",
         "鹦鹉复制或上帝借用技能达成时同样有效。"
@@ -112,6 +133,7 @@
       "id": "king_of_forest",
       "title": "森林之王",
       "category": "gameplay",
+      "rarity": "rare",
       "descriptionLines": [
         "决赛仅剩两名选手时，以狮子裁决另一名选手为第二名，并夺得冠军。",
         "鹦鹉复制或上帝借用技能达成时同样有效。"
@@ -122,6 +144,7 @@
       "id": "jungle_king_wolf",
       "title": "丛林之王",
       "category": "gameplay",
+      "rarity": "epic",
       "descriptionLines": [
         "以白狼在同一局中真正击杀全部 3 个指定目标。",
         "鹦鹉复制或上帝借用技能达成时同样有效。"
@@ -132,6 +155,7 @@
       "id": "being_targeted",
       "title": "被...被针对了！",
       "category": "gameplay",
+      "rarity": "common",
       "descriptionLines": [
         "在 BO2 及以上的完整赛事中，至少参赛 2 局，且每局都是第 8 名，或每局最终结算分都为负。"
       ],
@@ -141,6 +165,7 @@
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",
+      "rarity": "common",
       "descriptionLines": [
         "使用已通过邀请码认证的账户完成选手教程，三局演练结束后自动获得。",
         "记录选手教程毕业认证。"
@@ -160,6 +185,7 @@
       "id": "judge_tutorial",
       "title": "裁判证",
       "category": "tutorial",
+      "rarity": "uncommon",
       "descriptionLines": [
         "使用已通过邀请码认证的账户完成裁判教程，并完成至少 3 局已确认结算的真实选手比赛。",
         "获得认证后可创建和主持赛事。"
@@ -179,6 +205,7 @@
       "id": "founder",
       "title": "动物园玩法创始人",
       "category": "identity",
+      "rarity": "mythic",
       "descriptionLines": [
         "通过动物园玩法创始人身份邀请码注册或兑换后获得。",
         "该身份提供 500 枚普通邀请码分发额度。"
@@ -195,6 +222,7 @@
       "id": "tavern_founder",
       "title": "萌友小酒馆创始人",
       "category": "identity",
+      "rarity": "mythic",
       "descriptionLines": [
         "通过萌友小酒馆创始人身份邀请码注册或兑换后获得。",
         "该身份提供 99 枚普通邀请码分发额度。"
@@ -211,6 +239,7 @@
       "id": "developer",
       "title": "网站开发者",
       "category": "identity",
+      "rarity": "legendary",
       "descriptionLines": [
         "通过网站开发者身份邀请码注册或兑换后获得。",
         "该身份可不限量分发邀请，并创建带身份的邀请码。"
@@ -227,6 +256,7 @@
       "id": "management",
       "title": "小酒馆管理",
       "category": "identity",
+      "rarity": "epic",
       "descriptionLines": [
         "填写申请表单或联系管理沟通建设意愿，通过管理身份邀请码注册或兑换后获得。",
         "该身份提供 8 枚普通邀请码分发额度。"
@@ -244,6 +274,7 @@
       "opportunityTitle": "赞助伙伴",
       "title": "赞助者",
       "category": "identity",
+      "rarity": "epic",
       "descriptionLines": [
         "通过赞助身份邀请码注册或兑换后获得；可在个人主页查看赞助方式、提交赞助想法。",
         "该身份提供 5 枚普通邀请码分发额度。"
@@ -260,6 +291,7 @@
       "id": "co_creator",
       "title": "共同创作者",
       "category": "identity",
+      "rarity": "rare",
       "descriptionLines": [
         "在动物议事厅发起议题，自己的议题获采纳后自动获得。",
         "每个获采纳的自有议题提供 1 枚普通邀请码分发额度。"
@@ -274,10 +306,11 @@
     },
     {
       "id": "beta",
-      "title": "初创玩家",
+      "title": "初创园长",
       "category": "identity",
+      "rarity": "epic",
       "descriptionLines": [
-        "通过初创玩家身份邀请码注册或兑换后获得。",
+        "通过初创园长身份邀请码注册或兑换后获得。",
         "该身份提供 2 枚普通邀请码分发额度。"
       ],
       "icon": {

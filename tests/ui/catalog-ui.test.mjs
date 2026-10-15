@@ -428,9 +428,9 @@ test('global achievement stats wait for account resolution and the achievements 
   resolveStats({ ok:true, json:async () => ({ totalPlayers:40,
     achievements:[{ id:'golden_miner', unlockedPlayers:5, percentage:12.5 }] }) });
   await settle();
-  assert.match(card(f,'golden_miner'), /全球 12.5% 已解锁/);
-  assert.match(card(f,'golden_miner'), /data-rarity="rare"/);
-  assert.match(card(f,'golden_miner'), /累计达成 3 次/);
+  assert.match(card(f,'golden_miner'), /全园 12.5% 已解锁/);
+  assert.match(card(f,'golden_miner'), /data-rarity="uncommon"/);
+  assert.match(card(f,'golden_miner'), /累计解锁 3 次/);
   f.clickTab('animals'); f.changeHash('#achievements'); f.filter('all');
   await settle();
   assert.equal(f.requests.length, 1, 'returning to a loaded tab reuses the result');
@@ -444,7 +444,7 @@ test('achievement deep links load global stats after authentication while anonym
     statsHandler:async () => ({ ok:false, status:503 }) });
   await settle();
   assert.equal(failed.requests.length, 1);
-  assert.doesNotMatch(failed.get('catalog-achievement-groups').innerHTML, /account-achievement-meta|全球 0%/);
+  assert.doesNotMatch(failed.get('catalog-achievement-groups').innerHTML, /account-achievement-global|全球 0%/);
   failed.clickTab('animals'); failed.clickTab('achievements');
   await settle();
   assert.equal(failed.requests.length, 1);

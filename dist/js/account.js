@@ -10,7 +10,7 @@
   }
   const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + '?name=' + encodeURIComponent(profileName) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'普通玩家', beta:'初创玩家', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
+  const tierLabels = { ordinary:'普通园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const achievementRenderer = globalThis.ZooAchievementRenderer;
   const { tutorialIcons, achievementStyle, isGameplayAchievement, achievementTitle,
@@ -28,7 +28,7 @@
   const inviteIssuer = invite => invite.issuerName || (inviteView.scope === 'mine' ? account?.name : '') || '系统邀请';
   const inviteIssuerId = invite => invite.issuerId || '__system__';
   let inviteScopeLoading = false;
-  const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '普通玩家';
+  const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '普通园长';
   const inviteCollator = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' });
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:5, total:0, pageCount:1, matches:[], allMatches:null };
@@ -126,7 +126,7 @@
     $('account-name').textContent = account.name || '个人主页';
     $('account-since').textContent = '加入动物园 · ' + date(account.createdAt);
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
-    $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
+    $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通园长';
     const achievements = [...visibleAchievements()].sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
     const medalRows = [[],[],[]];
     achievements.forEach((item,index) => medalRows[[1,2,0][index % 3]].push({item,index}));
@@ -134,7 +134,7 @@
     renderAchievements();
     schedulePrestigeMotion();
     if (publicProfile) { renderPublicPrivacy(); return; }
-    $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
+    $('account-facts').innerHTML = `<div><dt>战网 ID</dt><dd>${escape(account.name)}</dd></div><div><dt>邀请身份</dt><dd>${escape(account.inviteLabel || tierLabels[account.inviteTier] || '普通园长')}</dd></div><div><dt>加入时间</dt><dd>${escape(date(account.createdAt))}</dd></div>`;
     const setup = Boolean(account.passwordSetupRequired), current = $('account-password-form').elements.currentPassword;
     $('account-current-field').hidden = setup; current.disabled = setup; current.required = !setup;
     $('account-password-title').textContent = setup ? '设置你的登录密码' : '修改密码';
@@ -199,9 +199,9 @@
   function headerMedal(item, index) {
     const category = tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity';
     const inspection = achievementInspection(item,'account-co-creator-tooltip-' + escape(item.id)), title = achievementTitle(item);
-    const count = achievementCount(item), label = `${{identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'}[category]} · ${title}${count ? `，累计达成 ${score(count)} 次` : ''}`;
+    const count = achievementCount(item), label = `${{identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'}[category]} · ${title}${count ? `，累计解锁 ${score(count)} 次` : ''}`;
     const visibility = publicProfile || tutorialIcons[item.id] ? '' : `<button class="account-achievement-visibility account-achievement-medal-toggle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="false" aria-label="隐藏${escape(title)}" title="隐藏成就后，将从铭牌移除且仅自己可见。">隐藏</button>`;
-    return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-id="${escape(item.id)}"${rarityAttributes(item, { achievementStats })} data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}${repeatMarkup(item)}</span>${visibility}${inspection.tooltip}</span>`;
+    return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-id="${escape(item.id)}"${rarityAttributes(item, { achievementStats })} data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}<span class="account-achievement-name">${escape(title)}${repeatMarkup(item)}</span></span>${visibility}${inspection.tooltip}</span>`;
   }
   function syncAchievementVisibility(id) {
     const hiddenIds = hiddenAchievementIds();
@@ -351,7 +351,7 @@
   }
   async function refreshAccount() {
     const data = await api(profileApi() + (publicProfile ? '&' : '?') + 'achievementView=summary'); account = data.account;
-    if (!account) throw new Error(publicProfile ? '未找到这位玩家的个人主页。' : '未能读取账户，请重新登录。');
+    if (!account) throw new Error(publicProfile ? '未找到这位园长的个人主页。' : '未能读取账户，请重新登录。');
     const applicationQuery = new URLSearchParams();
     const currentQuery = new URLSearchParams(location.search);
     for (const key of ['application','applicationType']) if (currentQuery.has(key)) applicationQuery.set(key,currentQuery.get(key));
@@ -503,7 +503,7 @@
     const ordered = [...animals].sort((a,b) => Number(b[key]) - Number(a[key]) || Number(b.uses) - Number(a.uses) || a.roleId - b.roleId);
     $('account-animal-toolbar').hidden = !animals.length;
     $('account-animals-count').textContent = `共 ${animals.length} 种动物 · ${score(animals.reduce((sum,item) => sum + item.uses, 0))} 次出场`;
-    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.roleId)}" aria-pressed="${animal.roleId === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.roleId] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.roleId === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.roleId === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : publicProfile ? '<p class="account-empty">这位玩家还没有动物出场记录。</p>' : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
+    $('account-animals').innerHTML = ordered.length ? ordered.map(animal => `<button type="button" class="account-animal account-animal-select" data-animal="${escape(animal.roleId)}" aria-pressed="${animal.roleId === selectedAnimal}" aria-controls="account-animal-history"><span class="account-animal-name"><span aria-hidden="true">${animalIcons[animal.roleId] || '✦'}</span><strong>${escape(animal.name)}</strong><span class="account-animal-uses">${escape(score(animal.uses))} 次出场</span></span><span class="account-animal-metrics"><span><small>夺冠</small><strong>${escape(score(animal.wins))}</strong></span><span><small>累计积分</small><strong>${escape(score(animal.totalScore))}</strong></span><span><small>平均积分</small><strong>${escape(score(animal.averageScore))}</strong></span></span><span class="account-animal-card-footer">${animal.roleId === selectedAnimal ? '正在查看' : '查看使用记录'}<span aria-hidden="true">${animal.roleId === selectedAnimal ? '↓' : '↗'}</span></span></button>`).join('') : publicProfile ? '<p class="account-empty">这位园长还没有动物出场记录。</p>' : '<div class="account-empty"><p>还没有动物出场记录。</p><p>完成一局后，再来看看你的动物战绩。</p><a class="account-button" href="/arena">前往对战大厅</a></div>';
     const selected = animals.find(item => item.roleId === selectedAnimal);
     $('account-animal-history').hidden = !selected;
     if (selected) {
@@ -588,7 +588,7 @@
     const id = button.dataset.inviteCopy || button.dataset.inviteLink || button.dataset.inviteRevoke || button.dataset.inviteCodeCopy, invite = invites.find(item => item.id === id); if (!invite) return;
     if (button.dataset.inviteRevoke && !confirm((invite.status === 'used' || invite.status === 'redeemed') ? '撤回这枚已兑换的邀请码？仅取消接收者由此获得的身份与额度，保留账户及其他权限，并返还你的分发额度。' : '撤回这枚邀请码？撤回后无法兑换，并返还你的分发额度。')) return;
     button.disabled = true;
-    try { if (button.dataset.inviteCodeCopy) { await copy(invite.code); notify('完整邀请码已复制。', 'success'); } else if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回，分发额度已返还。', 'success'); } else { const label = invite.tier === 'ordinary' ? '内测' : invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通玩家', invitation = label + '专属邀请码：' + invite.code, directUrl = invite.tier === 'ordinary' ? 'web.pinkyudeer.asia/i?=' + encodeURIComponent(invite.code) : location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code); const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + directUrl : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
+    try { if (button.dataset.inviteCodeCopy) { await copy(invite.code); notify('完整邀请码已复制。', 'success'); } else if (button.dataset.inviteRevoke) { await post('/api/account/invites/' + encodeURIComponent(id) + '/revoke'); await refreshAccount(); notify('邀请码已撤回，分发额度已返还。', 'success'); } else { const label = invite.tier === 'ordinary' ? '内测' : invite.tier === 'friendship' ? '小鹿友谊' : invite.label || tierLabels[invite.tier] || '普通园长', invitation = label + '专属邀请码：' + invite.code, directUrl = invite.tier === 'ordinary' ? 'web.pinkyudeer.asia/i?=' + encodeURIComponent(invite.code) : location.origin + '/auth?redeem=1#invite=' + encodeURIComponent(invite.code); const text = button.dataset.inviteLink ? invitation + '\n点击链接直达：\n' + directUrl : invitation; await copy(text); notify(button.dataset.inviteLink ? '邀请链接已复制。' : '邀请码已复制。', 'success'); } }
     catch (error) { notify(error.message); } finally { button.disabled = false; }
   });
   $('account-invite-scope').addEventListener('change', event => changeInviteScope(event.target.value));
@@ -653,7 +653,7 @@
       ['account-animal-entry','account-match-heading','account-match-filters','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
       $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
       $('account-achievements-title').textContent = '成就与认证';
-      $('account-achievements-caption').textContent = '记录参赛证书、身份成就与赛事成就。';
+      $('account-achievements-caption').textContent = '记录园长的参赛证书与身份荣誉，赛事成就在结算确认后自动解锁。';
     } else {
       try { const pending = sessionStorage.getItem('zoo_pending_invite'); if (pending) { $('account-redeem-form').elements.inviteCode.value = pending.slice(0,100); sessionStorage.removeItem('zoo_pending_invite'); } } catch {}
     }

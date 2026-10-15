@@ -402,25 +402,28 @@ test('profile achievement aggregates load on first visible visit and share the p
     handler:path => path === '/api/account/achievements' ? new Promise(resolve => { releaseStats = resolve; }) : null });
   await settle();
   assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/stats']);
-  assert.match(h.get('account-achievements').innerHTML, /累计达成 3 次/);
-  assert.doesNotMatch(h.get('account-achievements').innerHTML, /累计达成 1 次|×1/);
+  assert.match(h.get('account-achievements').innerHTML, /累计解锁 3 次/);
+  assert.doesNotMatch(h.get('account-achievements').innerHTML, /累计解锁 1 次|×1/);
   await h.open('achievements');
   await h.open('account'); await h.open('achievements');
   assert.equal(h.requests.filter(path => path === '/api/account/achievements').length, 1);
   releaseStats({ ok:true, json:async () => ({ totalPlayers:40,
     achievements:ids.map(id => ({ id, unlockedPlayers:5, percentage:12.5 })) }) });
   await settle();
-  for (const category of ['gameplay','tutorial','identity']) {
-    assert.match(h.get('account-' + category + '-achievements').innerHTML, /全球 12.5% 已解锁/);
-    assert.match(h.get('account-' + category + '-achievements').innerHTML, /data-rarity="rare"/);
+  for (const category of ['gameplay','tutorial']) {
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, /全园 12.5% 已解锁/);
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, new RegExp('data-rarity="' + (category === 'gameplay' ? 'uncommon' : 'common') + '"'));
   }
+  assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /account-achievement-global|全园/);
+  assert.match(h.get('account-identity-achievements').innerHTML, /data-rarity="epic"/);
   await h.open('stats'); await h.open('achievements');
   assert.equal(h.requests.filter(path => path === '/api/account/achievements').length, 1);
 });
 
-test('deferred achievement statistics update header rarity without replacing medal nodes or material canvases', async () => {
+test('deferred achievement statistics preserve fixed header rarity, medal nodes and material canvases', async () => {
   let releaseStats;
   const ids = ['golden_miner','player_tutorial','management'];
+  const fixedRarity = {golden_miner:'uncommon',player_tutorial:'common',management:'epic'};
   const currentAccount = summaryAccount({
     achievements:['player_tutorial','management'].map(earnedAchievement),
     medals:ids.map(earnedAchievement),gameplayAchievementTotal:1,
@@ -434,15 +437,12 @@ test('deferred achievement statistics update header rarity without replacing med
   const medals = header.querySelectorAll('[data-achievement-id]');
   const management = header.querySelector('[data-achievement-id="management"]'), canvas = management.querySelector('canvas');
   assert.equal(medals.length,ids.length); assert.ok(canvas);
+  for (const medal of medals) assert.equal(medal.dataset.rarity,fixedRarity[medal.dataset.achievementId],medal.dataset.achievementId);
   const requests = [...h.requests], stats = {totalPlayers:40,achievements:ids.map(id=>({id,unlockedPlayers:5,percentage:12.5}))};
   releaseStats(okResponse(stats)); await settle();
   const updated = header.querySelectorAll('[data-achievement-id]');
   assert.ok(updated.every((medal,index)=>medal===medals[index]),'statistics preserve existing header medal nodes');
-  for (const medal of updated) {
-    const rarity = h.renderer.achievementRarity({id:medal.dataset.achievementId},{achievementStats:stats});
-    assert.ok(rarity,medal.dataset.achievementId);
-    assert.equal(medal.dataset.rarity,rarity.id,medal.dataset.achievementId);
-  }
+  for (const medal of updated) assert.equal(medal.dataset.rarity,fixedRarity[medal.dataset.achievementId],medal.dataset.achievementId);
   assert.equal(header.htmlWrites.length,writes,'rarity changes do not replace header markup');
   assert.equal(header.querySelector('[data-achievement-id="management"]'),management);
   assert.equal(management.querySelector('canvas'),canvas);
@@ -482,7 +482,7 @@ test('lightweight own profiles render bounded header medals and request gameplay
   assert.deepEqual(h.requests.slice(0,2),['/api/account?achievementView=summary','/api/account/stats']);
   assert.deepEqual(h.requests.slice(2).sort(),['/api/account/achievements','/api/account/gameplay-achievements?page=1'].sort());
   assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
-  assert.match(h.get('account-gameplay-achievements').innerHTML,/累计达成 3 次/);
+  assert.match(h.get('account-gameplay-achievements').innerHTML,/累计解锁 3 次/);
   assert.equal(h.get('account-gameplay-page-status').textContent,'1–9 / 10 项');
   assert.equal(h.get('account-gameplay-page-number').textContent,'第 1 / 2 页');
   assert.equal(h.get('account-gameplay-prev').disabled,true);
@@ -794,7 +794,7 @@ test('hidden public achievements avoid aggregate loading and expose no private r
   assert.deepEqual(h.requests, ['/api/profile?name=' + encodeURIComponent(name) + '&achievementView=summary']);
   assert.equal(h.get('account-gameplay-achievements').innerHTML, '');
   assert.equal(h.get('account-identity-achievements').innerHTML, '');
-  assert.doesNotMatch(h.get('account-achievements').innerHTML, /黄金矿工|累计达成|×6/);
+  assert.doesNotMatch(h.get('account-achievements').innerHTML, /黄金矿工|累计解锁|×6/);
   await h.open('achievements');
   assert.equal(h.requests.length, 1);
 });
@@ -904,7 +904,7 @@ test('missing obtainable identities stay locked only in own profiles without gra
     assert.match(detail,/解锁样式预览/);
     assert.match(detail,/自己的议题被采纳后即可获得/);
     for (const id of ['management','co_creator']) {
-      assert.match(detail,new RegExp(`data-identity="${id}" data-achievement-preview tabindex="0" aria-describedby="account-unlock-${id}"`));
+      assert.match(detail,new RegExp(`data-identity="${id}"[^>]* data-achievement-preview tabindex="0" aria-describedby="account-unlock-${id}"`));
       assert.match(detail,new RegExp(`data-identity-icon="${id}"`));
     }
     assert.match(detail,/data-sponsor-open role="button" aria-haspopup="dialog" aria-controls="account-sponsor-dialog"/);
@@ -929,7 +929,7 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
   assert.deepEqual([...detail.matchAll(/data-identity="([^"]+)"/g)].map(match=>match[1]),['founder','developer','management','sponsor','co_creator','beta']);
   assert.deepEqual([...detail.matchAll(/data-identity-icon="([^"]+)"/g)].map(match=>match[1]),['founder','developer','management','sponsor','co_creator','beta']);
-  const titles = ['动物园玩法创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创玩家','选手证','裁判证','苦命鸳鸯'];
+  const titles = ['动物园玩法创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创园长','选手证','裁判证','苦命鸳鸯'];
   const priority = headerMedals(header).sort((a,b) => Number(a.match(/data-medal-index="(\d+)"/)[1]) - Number(b.match(/data-medal-index="(\d+)"/)[1]));
   titles.forEach((title,index) => assert.ok(priority[index].includes(title),title));
   ['founder','developer','management','sponsor','co_creator','beta'].forEach((id,index) => assert.match(priority[index],new RegExp(`data-identity-icon="${id}"`)));
@@ -942,20 +942,24 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   assert.doesNotMatch(sponsor,/<i style=|data-random-stars|account-static-stars/);
   assert.doesNotMatch(header,/data-random-stars|account-static-stars/);
   assert.doesNotMatch(beta,/<i style=/);
-  assert.ok((beta.match(/<circle/g) || []).length <= 5);
-  assert.ok((creator.match(/<circle/g) || []).length >= 4 && (creator.match(/<circle/g) || []).length <= 8);
+  for (const card of [beta,creator]) {
+    const chain = card.match(/class="[^"]*account-star-chain[^>]*>[\s\S]*?<\/svg>/)?.[0];
+    assert.ok(chain, 'identity keeps its decorative star chain');
+    const nodes = (chain.match(/<circle/g) || []).length;
+    assert.ok(nodes >= 3 && nodes <= (card === creator ? 8 : 5), 'each identity keeps its decorative star count');
+  }
 });
 
 test('both founder honors display distinct plush materials and icons ahead of other identities and certificates', async () => {
   const achievements = [
-    {id:'judge_tutorial',title:'裁判教程毕业认证'}, {id:'beta',title:'初创玩家'},
+    {id:'judge_tutorial',title:'裁判教程毕业认证'}, {id:'beta',title:'初创园长'},
     {id:'tavern_founder'}, {id:'developer',title:'网站开发者'},
     {id:'sponsor',title:'赞助伙伴'}, {id:'player_tutorial',title:'选手教程毕业认证'},
     {id:'co_creator',title:'共同创作者'}, {id:'founder',title:'动物园玩法创始人'},
     {id:'management',title:'小酒馆管理'},
   ].map(item => ({...item,earnedAt:'2026-10-12'}));
   const identities = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
-  const titles = ['动物园玩法创始人','萌友小酒馆创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创玩家','选手证','裁判证'];
+  const titles = ['动物园玩法创始人','萌友小酒馆创始人','网站开发者','小酒馆管理','赞助伙伴','共同创作者','初创园长','选手证','裁判证'];
   for (const search of ['', '?name=' + encodeURIComponent(account.name)]) {
     const profileAchievements = search ? achievements.map(item => item.id === 'tavern_founder' ? {...item,title:item.id} : item) : achievements;
     const h = harness({hash:'#achievements',search,currentAccount:{...account,achievements:profileAchievements}});
@@ -983,7 +987,7 @@ test('both founder honors display distinct plush materials and icons ahead of ot
       icons.push(card.match(new RegExp(`<svg[^>]*data-identity-icon="${id}"[^>]*>([\\s\\S]*?)<\\/svg>`))[1]);
     }
     assert.notEqual(icons[0],icons[1],'the two founder honors must have their own icon');
-    assert.equal(h.get('account-tier').textContent,'普通玩家','a founder honor must not change the account invitation tier');
+    assert.equal(h.get('account-tier').textContent,'普通园长','a founder honor must not change the account invitation tier');
     assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
   }
 });
@@ -1290,6 +1294,8 @@ test('co-creator appears on profile and achievement page with focusable own adop
     const description = markup.match(/aria-describedby="([^"]+)"/)?.[1];
     assert.ok(markup.includes('id="' + description + '" role="tooltip"'),'each medal or card references its own tooltip');
   }
+  assert.match(header,/id="account-co-creator-tooltip-co_creator"/);
+  assert.match(detail,/id="account-co-creator-detail-tooltip"/);
 });
 
 test('co-creator can read own adoption statistics from server collaboration summary without another request', async () => {
@@ -1297,6 +1303,41 @@ test('co-creator can read own adoption statistics from server collaboration summ
   await settle();
   assert.match(h.get('account-achievements').innerHTML,/议题被采纳：1 次\n评论被采纳：3 次/);
   assert.deepEqual(h.requests,['/api/account?achievementView=summary','/api/account/achievements']);
+});
+
+test('restoring a summary co-creator medal retains its fixed rarity and stable accessible tooltip', async () => {
+  const achievements = ['management','co_creator','player_tutorial'].map(earnedAchievement);
+  const currentAccount = summaryAccount({achievements,gameplayAchievementTotal:0,
+    hiddenAchievementIds:['co_creator'],privacy:{hiddenAchievementIds:['co_creator']},
+    collaborationStats:{topicAdoptionCount:2,commentAdoptionCount:5},
+    medals:achievements.filter(item=>item.id !== 'co_creator')});
+  const restored = {...currentAccount,hiddenAchievementIds:[],privacy:{hiddenAchievementIds:[]},medals:achievements};
+  const h = harness({hash:'#achievements',currentAccount,handler:(path,options) => {
+    if (path === '/api/account/gameplay-achievements?page=1') return okResponse(gameplayPage(1,[]));
+    if (path === '/api/account/achievements/visibility?achievementView=summary') {
+      assert.equal(options.method,'POST');
+      assert.deepEqual(JSON.parse(options.body),{achievementId:'co_creator',hidden:false});
+      return okResponse({account:restored});
+    }
+  }});
+  await settle();
+  const header = h.get('account-achievements');
+  const management = header.querySelector('[data-achievement-id="management"]'), canvas = management.querySelector('canvas');
+  assert.ok(canvas);
+  assert.equal(header.querySelector('[data-achievement-id="co_creator"]'),null);
+  const requests = [...h.requests];
+  await h.click('account-panel-achievements',visibilityTarget('co_creator',true));
+  const medal = header.querySelector('[data-achievement-id="co_creator"]');
+  assert.ok(medal,'restored identity reappears in the summary medals');
+  assert.equal(medal.dataset.rarity,'rare');
+  assert.equal(medal.getAttribute('aria-describedby'),'account-co-creator-tooltip-co_creator');
+  const tooltip = medal.querySelector('[id="account-co-creator-tooltip-co_creator"]');
+  assert.equal(tooltip?.getAttribute('role'),'tooltip');
+  assert.equal(tooltip.textContent,'议题被采纳：2 次\n评论被采纳：5 次');
+  assert.equal(header.querySelector('[data-achievement-id="management"]'),management);
+  assert.equal(management.querySelector('canvas'),canvas);
+  assert.deepEqual(h.requests,[...requests,'/api/account/achievements/visibility?achievementView=summary'],
+    'restoring an identity does not reload the gameplay page or any existing profile data');
 });
 
 

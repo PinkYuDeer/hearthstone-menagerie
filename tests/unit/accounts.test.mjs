@@ -238,17 +238,17 @@ test('management, sponsor and beta have fixed child invitation quotas and ordina
 test('persisted beta identities display the founding-player name without changing rights or tier IDs', async () => {
   const f = fixture(), dev = await developer(f);
   const member = await invited(f, dev, 'beta');
-  assert.match(member.welcome, /欢迎 初创玩家/);
+  assert.match(member.welcome, /欢迎 初创园长/);
   const restarted = new AccountStore(f.db, { now: f.time });
   const profile = restarted.profile(member.account.id);
   assert.equal(profile.inviteTier, 'beta');
-  assert.equal(profile.inviteLabel, '初创玩家');
+  assert.equal(profile.inviteLabel, '初创园长');
   assert.equal(profile.inviteLimit, 2);
   assert.equal(profile.remaining, 2);
-  assert.equal(profile.achievements.find(item => item.id === 'beta').title, '初创玩家');
-  assert.deepEqual(profile.quotaSources, [{ id: 'beta', label: '初创玩家', amount: 2 }]);
-  assert.equal(restarted.publicProfile(member.account.name).achievements.find(item => item.id === 'beta').title, '初创玩家');
-  assert.equal(restarted.listInvites(dev.account.id).find(item => item.id === member.invite.id).label, '初创玩家');
+  assert.equal(profile.achievements.find(item => item.id === 'beta').title, '初创园长');
+  assert.deepEqual(profile.quotaSources, [{ id: 'beta', label: '初创园长', amount: 2 }]);
+  assert.equal(restarted.publicProfile(member.account.name).achievements.find(item => item.id === 'beta').title, '初创园长');
+  assert.equal(restarted.listInvites(dev.account.id).find(item => item.id === member.invite.id).label, '初创园长');
   assert.equal(f.db.prepare('SELECT tier FROM account_achievements WHERE account_id = ?').get(member.account.id).tier, 'beta');
 });
 
@@ -971,7 +971,7 @@ test('discussion rewards stack with invitations, expose source counts and remain
   assert.equal(profile.discussionRewardQuota, 1);
   assert.equal(profile.inviteLimit, 3);
   assert.deepEqual(profile.quotaSources, [
-    { id: 'beta', label: '初创玩家', amount: 2 },
+    { id: 'beta', label: '初创园长', amount: 2 },
     { id: 'topic_author', label: '发起的议题获采纳', count: 1, amount: 1 },
     { id: 'topic_support', label: '支持的议题获采纳', count: 1, amount: 0 },
     { id: 'comment_author', label: '留言获议题主采纳', count: 2, amount: 0 },

@@ -98,17 +98,23 @@ test('tavern founders receive 99 ordinary invitations without privileged distrib
 test('redeeming the founder invitation refreshes its achievement, quota and welcome immediately', async () => {
   let currentAccount = ordinary;
   const h = harness({ handler:(path, options) => {
-    if (path === '/api/account/redeem') {
+    if (['/api/account/redeem','/api/account/redeem?achievementView=summary'].includes(path)) {
+      assert.equal(options.method,'POST');
       assert.deepEqual(JSON.parse(options.body), { inviteCode:'TAVERN-CODE' });
       currentAccount = founder;
       return { ok:true, status:200, json:async () => ({ account:currentAccount }) };
     }
-    if (path === '/api/account') return { ok:true, status:200, json:async () => ({ account:currentAccount, invites:[] }) };
+    if (['/api/account','/api/account?achievementView=summary'].includes(path)) return { ok:true, status:200, json:async () => ({ account:currentAccount, invites:[] }) };
   } });
   await settle();
   assert.equal(h.get('account-invite-create').hidden, true);
   h.get('account-redeem-form').elements.inviteCode.value = ' TAVERN-CODE ';
   await h.submit('account-redeem-form');
+  assert.deepEqual(h.requests.map(({path,options}) => [path.split('?')[0],options.method || 'GET']),[
+    ['/api/account','GET'],['/api/account/redeem','POST'],['/api/account','GET'],
+  ]);
+  assert.equal(h.requests[0].path,'/api/account?achievementView=summary');
+  assert.equal(h.requests.at(-1).path,'/api/account?achievementView=summary');
   assert.equal(h.get('account-redeem-form').elements.inviteCode.value, '');
   assert.equal(h.get('account-message').textContent, '欢迎，萌友小酒馆创始人。专属身份已记录。');
   assert.equal(h.get('account-message').dataset.kind, 'success');
@@ -137,7 +143,7 @@ test('public profiles show the tavern founder achievement and invitation forms n
 test('adding the tavern identity keeps all identity medals ahead of tutorial certificates and gameplay achievements', async () => {
   const titles = {
     founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', management:'小酒馆管理',
-    sponsor:'赞助伙伴', co_creator:'共同创作者', beta:'初创玩家', player_tutorial:'选手证', judge_tutorial:'裁判证',
+    sponsor:'赞助伙伴', co_creator:'共同创作者', beta:'初创园长', player_tutorial:'选手证', judge_tutorial:'裁判证',
     unlucky_mandarin_ducks:'苦命鸳鸯',
   };
   const achievements = Object.entries(titles).reverse().map(([id, title]) => ({ id, title, earnedAt:'2026-10-12' }));

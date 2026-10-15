@@ -346,3 +346,64 @@ test('identity merges transfer distinct achievement events, dedupe shared events
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
   assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
 });
+
+test('identity merges preserve hidden achievements from either account without duplicates and keep certifications public', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧隐私');
+  account(db, 'target', '隐私#1234', { setup: 0, legacy: 0 });
+  const unlock = db.prepare('INSERT INTO account_achievements(account_id,tier,earned_at) VALUES(?,?,?)');
+  for (const id of ['great_sage_monkey', 'golden_miner', 'deer_spirit_guardian', 'player_tutorial']) unlock.run('source', id, '2026-10-01');
+  for (const id of ['stone_monkey', 'golden_miner', 'deer_spirit_guardian', 'judge_tutorial', 'being_targeted']) unlock.run('target', id, '2026-10-02');
+  const hide = db.prepare('INSERT INTO account_achievement_privacy(account_id,achievement_id,hidden_at) VALUES(?,?,?)');
+  hide.run('source', 'great_sage_monkey', '2026-10-02');
+  hide.run('source', 'golden_miner', '2026-10-01');
+  hide.run('target', 'golden_miner', '2026-10-03');
+  hide.run('source', 'deer_spirit_guardian', '2026-10-04');
+  hide.run('target', 'deer_spirit_guardian', '2026-10-02');
+  hide.run('target', 'stone_monkey', '2026-10-03');
+  // Historical certification preferences must remain ineffective after merging.
+  hide.run('source', 'player_tutorial', '2026-10-01');
+  hide.run('target', 'judge_tutorial', '2026-10-02');
+  const mapping = { '旧隐私': '隐私#1234' };
+  const preferences = () => db.prepare('SELECT * FROM account_achievement_privacy ORDER BY account_id,achievement_id').all().map(row => ({ ...row }));
+  const before = preferences();
+  const trial = migrateAccountIdentities(db, mapping, { dryRun: true });
+  assert.equal(trial.accountsMerged, 1);
+  assert.deepEqual(preferences(), before);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM accounts').get().count, 2);
+
+  const result = migrateAccountIdentities(db, mapping);
+  assert.equal(result.accountsMerged, 1);
+  assert.equal(result.tables.account_achievement_privacy, 7);
+  assert.equal(result.changedRows, trial.changedRows);
+  const merged = [
+    ['deer_spirit_guardian', '2026-10-02'], ['golden_miner', '2026-10-01'],
+    ['great_sage_monkey', '2026-10-02'], ['judge_tutorial', '2026-10-02'],
+    ['player_tutorial', '2026-10-01'], ['stone_monkey', '2026-10-03'],
+  ].map(([achievement_id, hidden_at]) => ({ account_id: 'target', achievement_id, hidden_at }));
+  assert.deepEqual(preferences(), merged);
+  const accounts = new AccountStore(db);
+  const hiddenIds = ['deer_spirit_guardian', 'golden_miner', 'great_sage_monkey', 'stone_monkey'];
+  assert.deepEqual(accounts.profile('target').privacy.hiddenAchievementIds, hiddenIds);
+  assert.deepEqual(accounts.publicProfile('隐私#1234').achievements.map(item => item.id).sort(), ['being_targeted', 'judge_tutorial', 'player_tutorial']);
+  accounts.updatePrivacy('target', { hideStats: false, hideAchievements: true });
+  assert.deepEqual(accounts.publicProfile('隐私#1234').achievements.map(item => item.id).sort(), ['judge_tutorial', 'player_tutorial']);
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+  assert.deepEqual(preferences(), merged);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('identity merges support older databases without per-achievement privacy', t => {
+  const db = fixture(t);
+  db.exec('DROP TABLE account_achievement_privacy');
+  account(db, 'source', '旧版隐私');
+  account(db, 'target', '旧版隐私#1234', { setup: 0, legacy: 0 });
+  db.prepare('INSERT INTO account_achievements(account_id,tier,earned_at) VALUES(?,?,?)').run('source', 'great_sage_monkey', '2026-10-01');
+  const mapping = { '旧版隐私': '旧版隐私#1234' };
+  const result = migrateAccountIdentities(db, mapping);
+  assert.equal(result.accountsMerged, 1);
+  assert.equal(result.tables.account_achievement_privacy, undefined);
+  assert.deepEqual({ ...db.prepare('SELECT * FROM account_achievements').get() }, { account_id: 'target', tier: 'great_sage_monkey', earned_at: '2026-10-01' });
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+});
