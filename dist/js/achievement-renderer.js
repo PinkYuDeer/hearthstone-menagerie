@@ -76,6 +76,17 @@
     const count = achievementCount(earned);
     return count ? `<span class="account-achievement-repeat" aria-label="累计达成 ${score(count)} 次" title="累计达成 ${score(count)} 次">×${score(count)}</span>` : '';
   };
+  function achievementRarity(item, { achievementStats } = {}) {
+    if (!Number.isSafeInteger(achievementStats?.totalPlayers) || achievementStats.totalPlayers <= 0) return null;
+    const stat = Array.isArray(achievementStats.achievements) ? achievementStats.achievements.find(stat => stat?.id === item.id) : null;
+    const percentage = stat?.percentage;
+    if (typeof percentage !== 'number' || !Number.isFinite(percentage) || percentage < 0 || percentage > 100) return null;
+    return rarityTiers.find(tier => percentage >= tier.minimum);
+  }
+  function rarityAttributes(item, context) {
+    const rarity = achievementRarity(item, context);
+    return rarity ? ` data-rarity="${rarity.id}"` : '';
+  }
   function achievementMetadata(item, { achievementStats } = {}) {
     if (!Number.isSafeInteger(achievementStats?.totalPlayers) || achievementStats.totalPlayers <= 0) return '';
     const stat = Array.isArray(achievementStats.achievements) ? achievementStats.achievements.find(stat => stat?.id === item.id) : null;
@@ -179,9 +190,22 @@
 
   const localAction = value => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !/[\\\p{Cc}]/u.test(value);
   const catalogVisible = item => item.catalogHidden !== true && item.hidden !== true && item.secret !== true;
-  function visibleAchievements(account, { publicProfile = false } = {}) {
-    return (Array.isArray(account?.achievements) ? account.achievements : []).filter(item =>
+  function hiddenAchievementIds(account) {
+    const source = account?.hiddenAchievementIds ?? account?.hiddenAchievements
+      ?? account?.privacy?.hiddenAchievementIds ?? account?.privacy?.hiddenAchievements;
+    if (Array.isArray(source)) {
+      return new Set(source.map(item => typeof item === 'string' ? item : item?.id).filter(id => id && !Object.hasOwn(tutorialIcons, id)));
+    }
+    if (source && typeof source === 'object') {
+      return new Set(Object.entries(source).filter(([, hidden]) => hidden === true || hidden === 1 || hidden === 'true').map(([id]) => id).filter(id => !Object.hasOwn(tutorialIcons, id)));
+    }
+    return new Set();
+  }
+  function visibleAchievements(account, { publicProfile = false, includeHidden = false, mode = 'profile' } = {}) {
+    const achievements = (Array.isArray(account?.achievements) ? account.achievements : []).filter(item =>
       !publicProfile || account?.privacy?.hideAchievements !== true || Object.hasOwn(tutorialIcons, item.id));
+    const hidden = mode === 'catalog' || includeHidden ? null : hiddenAchievementIds(account);
+    return hidden ? achievements.filter(item => !hidden.has(item.id)) : achievements;
   }
   function inspection(item, id, account) {
     if (item.id === 'founder') {
@@ -195,21 +219,28 @@
     const summary = `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
     return { attributes:` tabindex="0" aria-describedby="${escape(id)}"`, tooltip:`<span class="account-quota-tooltip" id="${escape(id)}" role="tooltip">${escape(summary)}</span>` };
   }
-  function select(account, { mode = 'profile', publicProfile = false } = {}) {
+  function visibilityControl(item, context) {
+    if (Object.hasOwn(tutorialIcons, item.id) || !context?.editable || !item.earned) return '';
+    const hidden = item.visibilityHidden === true;
+    const title = achievementTitle(item);
+    return `<button class="account-achievement-visibility account-button account-subtle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="${hidden ? 'true' : 'false'}" aria-label="${hidden ? '显示' : '隐藏'}${escape(title)}">${hidden ? '显示' : '隐藏'}</button>`;
+  }
+  function select(account, { mode = 'profile', publicProfile = false, includeHidden = false, gameplayAchievements } = {}) {
     const catalog = mode === 'catalog';
-    const achievements = visibleAchievements(account, { publicProfile });
-    const earnedById = new Map(achievements.map(item => [item.id, item]));
+    const achievements = visibleAchievements(account, { publicProfile, includeHidden, mode });
+    const earnedById = new Map([...achievements, ...(gameplayAchievements || [])].map(item => [item.id, item]));
     const allowed = item => !catalog || catalogVisible(item);
-    const attach = item => ({ ...item, earned:earnedById.get(item.id) || null });
+    const hidden = hiddenAchievementIds(account);
+    const attach = item => ({ ...item, earned:earnedById.get(item.id) || null, visibilityHidden:hidden.has(item.id) });
     const selectedTutorials = tutorials.filter(allowed).map(attach);
     if (publicProfile && account?.privacy?.hideAchievements === true) return { tutorial:selectedTutorials, gameplay:[], identity:[] };
     // Progressive achievements reveal only the highest earned level.
     const rooster = [...roosterAchievements].reverse().find(item => allowed(item) && earnedById.has(item.id)) || roosterAchievements.find(allowed);
     const gameplay = [rooster, ...publicGameplayAchievements].filter(Boolean).filter(allowed)
-      .filter(item => catalog || earnedById.has(item.id)).map(attach);
+      .filter(item => (catalog || earnedById.has(item.id)) && (!gameplayAchievements || gameplayAchievements.some(earned => earned.id === item.id))).map(attach);
     const identities = [...earnedById.values()].filter(item => catalog ? definitionById.get(item.id)?.category === 'identity' :
       Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator')
-      .map(item => ({ ...definitionById.get(item.id), ...item, earned:item }));
+      .map(item => ({ ...definitionById.get(item.id), ...item, earned:item, visibilityHidden:hidden.has(item.id) }));
     if (!publicProfile) for (const item of identityOpportunities.filter(allowed)) {
       if (!identities.some(earned => earned.id === item.id)) identities.push({ ...item, earned:null, locked:true });
     }
@@ -219,7 +250,7 @@
   function renderTutorial(item, context) {
     const { publicProfile, account } = context;
     const earned = item.earned, title = item.cardTitle || item.title;
-    const start = `<article class="account-tutorial-card${earned ? ' is-earned' : ''}" data-achievement-id="${escape(item.id)}">${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span>`;
+    const start = `<article class="account-tutorial-card${earned ? ' is-earned' : ''}" data-achievement-id="${escape(item.id)}"${rarityAttributes(item, context)}>${earned ? '<span class="account-cert-stamp">已通过</span>' : ''}<span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span>`;
     if (publicProfile) return `${start}<div><span class="account-cert-status">${earned ? '毕业认证' : '尚未获得'}</span><h3>${escape(title)}${repeatMarkup(earned)}</h3><p class="account-muted">${earned ? '已获得' + escape(title) + '。' : '尚未获得此项认证。'}</p>${achievementMetadata(item, context)}</div><div class="account-tutorial-footer"><span class="account-muted">${earned ? escape(date(earned.earnedAt)) : '—'}</span></div></article>`;
     const progress = item.mode === 'judge' && !earned && account?.judgeCertification
       ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
@@ -229,11 +260,13 @@
   function renderGameplay(item, context) {
     const earned = item.earned;
     const icon = item.icon?.type === 'emoji' ? item.icon.value : '✦';
-    return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}" data-achievement-id="${escape(item.id)}"><span class="account-gameplay-icon" aria-hidden="true">${escape(icon)}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${escape(item.title)}${repeatMarkup(earned)}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted"><span>${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span>${achievementMetadata(item, context)}</span></article>`;
+    const hidden = item.visibilityHidden === true;
+    return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${hidden ? ' is-visibility-hidden' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}" data-achievement-id="${escape(item.id)}" data-achievement-hidden="${hidden ? 'true' : 'false'}"${rarityAttributes(item, context)}><span class="account-gameplay-icon" aria-hidden="true">${escape(icon)}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${escape(item.title)}${repeatMarkup(earned)}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted"><span>${earned ? escape(date(earned.earnedAt)) : '结算确认后自动解锁'}</span>${achievementMetadata(item, context)}<span class="account-achievement-actions">${visibilityControl(item, context)}</span></span></article>`;
   }
   const lockmark = '<svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>';
   function renderIdentity(item, context) {
     const { mode, account, publicProfile } = context;
+    const hidden = item.visibilityHidden === true;
     const itemId = escape(item.id), prefix = mode === 'catalog' ? 'catalog' : 'account';
     const navigation = mode === 'profile' && !publicProfile && item.id === 'co_creator' && localAction(item.actionHref);
     const tag = navigation ? 'a' : 'article';
@@ -244,33 +277,40 @@
         const application = item.id === 'sponsor' ? 'sponsor' : item.id === 'management' ? 'management' : null;
         const action = application ? ` data-${application}-open role="button" aria-haspopup="dialog" aria-controls="account-${application}-dialog" aria-label="${escape(achievementTitle(item))}，点击填写申请表单"` : link;
         const preview = `<span class="account-identity-achievement${achievementStyle(item.id)} account-unlock-preview-card">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><span class="account-unlock-preview-content"><span class="account-identity-rarity">身份成就</span><strong>${escape(achievementTitle(item))}</strong></span></span>`;
-        return `<${tag} class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}" data-achievement-preview tabindex="0" aria-describedby="${tooltipId}"${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮预览解锁样式${application ? ' · 点击申请' : navigation ? ' · 前往议事厅' : ''}</p>${achievementMetadata(item, context)}</div><span class="account-quota-tooltip account-unlock-preview" id="${tooltipId}" role="tooltip" hidden><span class="account-unlock-preview-label">解锁样式预览</span><span class="account-unlock-preview-visual"><template>${preview}</template></span><span class="account-unlock-preview-hint">${escape(item.hint)}</span></span></${tag}>`;
+        return `<${tag} class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}"${rarityAttributes(item, context)} data-achievement-preview tabindex="0" aria-describedby="${tooltipId}"${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮预览解锁样式${application ? ' · 点击申请' : navigation ? ' · 前往议事厅' : ''}</p>${achievementMetadata(item, context)}</div><span class="account-quota-tooltip account-unlock-preview" id="${tooltipId}" role="tooltip" hidden><span class="account-unlock-preview-label">解锁样式预览</span><span class="account-unlock-preview-visual"><template>${preview}</template></span><span class="account-unlock-preview-hint">${escape(item.hint)}</span></span></${tag}>`;
       }
       if (item.id === 'sponsor') {
         const catalog = mode === 'catalog';
         const action = '点击查看赞助方式 <span aria-hidden="true">↗</span>';
         const attributes = catalog ? '' : ' data-sponsor-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-sponsor-dialog" aria-label="赞助伙伴，点击查看赞助方式"';
-        return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-sponsor-entry" data-achievement-id="sponsor" data-identity="sponsor"${attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3>${catalog ? `<a class="account-muted" href="/profile#achievements">${action}</a>` : `<p class="account-muted">${action}</p>`}${achievementMetadata(item, context)}</div></article>`;
+        return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-sponsor-entry" data-achievement-id="sponsor" data-identity="sponsor"${rarityAttributes(item, context)}${attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3>${catalog ? `<a class="account-muted" href="/profile#achievements">${action}</a>` : `<p class="account-muted">${action}</p>`}${achievementMetadata(item, context)}</div></article>`;
       }
-      return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect" data-achievement-id="${itemId}" data-identity="${itemId}" tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p>${achievementMetadata(item, context)}</div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
+      return `<article class="account-identity-achievement${achievementStyle(item.id)} account-identity-locked account-achievement-inspect" data-achievement-id="${itemId}" data-identity="${itemId}"${rarityAttributes(item, context)} tabindex="0" aria-describedby="${tooltipId}" title="${escape(item.hint)}">${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">${lockmark}未解锁</span><h3>${escape(achievementTitle(item))}</h3><p class="account-muted">悬浮查看获取方式</p>${achievementMetadata(item, context)}</div><span class="account-quota-tooltip" id="${tooltipId}" role="tooltip">${escape(item.hint)}</span></article>`;
     }
     const detail = inspection(item, prefix + '-co-creator-detail-tooltip', account);
     const application = mode === 'profile' && !publicProfile && ['sponsor','management'].includes(item.id) ? item.id : null;
     const action = application ? ` data-${application}-open role="button" tabindex="0" aria-haspopup="dialog" aria-controls="account-${application}-dialog" title="查看申请与回复"` : link;
-    return `<${tag} class="account-identity-achievement${achievementStyle(item.id)}${detail.attributes ? ' account-achievement-inspect' : ''}${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-identity="${itemId}"${detail.attributes}${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">身份成就</span><h3>${escape(achievementTitle(item))}${repeatMarkup(item.earned)}</h3><p class="account-muted">${escape(date(item.earned.earnedAt))} 获得</p>${achievementMetadata(item, context)}</div>${detail.tooltip}</${tag}>`;
+    return `<${tag} class="account-identity-achievement${achievementStyle(item.id)}${hidden ? ' is-visibility-hidden' : ''}${detail.attributes ? ' account-achievement-inspect' : ''}${application ? ' account-sponsor-entry' : ''}" data-achievement-id="${itemId}" data-achievement-hidden="${hidden ? 'true' : 'false'}" data-identity="${itemId}"${rarityAttributes(item, context)}${detail.attributes}${action}>${achievementDecoration(item.id)}<span class="account-identity-icon" aria-hidden="true">${achievementIcon(item.id)}</span><div><span class="account-identity-rarity">身份成就</span><h3>${escape(achievementTitle(item))}${repeatMarkup(item.earned)}</h3><p class="account-muted">${escape(date(item.earned.earnedAt))} 获得</p>${achievementMetadata(item, context)}</div>${visibilityControl(item, context)}${detail.tooltip}</${tag}>`;
   }
   function render(account, options = {}) {
     const context = { mode:'profile', publicProfile:false, ...options, account };
     const selected = select(account, context);
     const renderers = { tutorial:renderTutorial, gameplay:renderGameplay, identity:renderIdentity };
-    return Object.fromEntries(Object.entries(selected).map(([category, items]) => [category, {
-      items, html:items.map(item => renderers[category](item, context)).join(''),
-    }]));
+    return Object.fromEntries(Object.entries(selected).map(([category, items]) => {
+      if (category !== 'gameplay' || !Number.isSafeInteger(Number(context.gameplayPageSize)) || Number(context.gameplayPageSize) <= 0) {
+        return [category, { items, total:items.length, page:1, pageSize:items.length || 1, pageCount:1, html:items.map(item => renderers[category](item, context)).join('') }];
+      }
+      const pageSize = Number(context.gameplayPageSize);
+      const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+      const page = Math.min(Math.max(1, Number(context.gameplayPage) || 1), pageCount);
+      const pageItems = items.slice((page - 1) * pageSize, page * pageSize);
+      return [category, { items:pageItems, total:items.length, page, pageSize, pageCount, html:pageItems.map(item => renderers[category](item, context)).join('') }];
+    }));
   }
   globalThis.ZooAchievementRenderer = Object.freeze({
-    render, select, visibleAchievements, inspection, tutorialIcons, achievementStyle,
+    render, select, visibleAchievements, hiddenAchievementIds, inspection, tutorialIcons, achievementStyle,
     isGameplayAchievement, achievementTitle, medalRank, achievementDecoration,
-    achievementIcon, achievementCount, repeatMarkup, loadStats, mount:schedulePrestigeMotion,
+    achievementIcon, achievementCount, repeatMarkup, achievementRarity, rarityAttributes, achievementMetadata, loadStats, mount:schedulePrestigeMotion,
   });
   prestigeMotionPreference?.addEventListener?.('change', schedulePrestigeMotion);
   globalThis.document?.addEventListener?.('visibilitychange', schedulePrestigeMotion);

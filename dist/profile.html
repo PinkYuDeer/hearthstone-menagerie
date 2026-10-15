@@ -84,7 +84,14 @@
       <div id="account-tutorial-heading" class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>
       <div id="account-tutorial-achievements" class="account-tutorial-achievements"></div>
       <div id="account-gameplay-heading" class="account-section-subheading"><h3>赛事成就</h3><span class="account-muted">在真实比赛中达成 · 动物技能类成就支持复制/借用身份。</span></div>
+      <div id="account-achievement-toolbar" class="account-achievement-toolbar" hidden>
+        <span id="account-achievement-visibility-note" class="account-muted">你可以为个人主页单独隐藏已获得的成就。</span>
+      </div>
       <div id="account-gameplay-achievements" class="account-gameplay-achievements"></div>
+      <nav id="account-gameplay-pagination" class="account-achievement-pagination" aria-label="赛事成就分页" hidden>
+        <span id="account-gameplay-page-status" role="status" aria-live="polite"></span>
+        <div><button class="account-button" id="account-gameplay-prev" type="button" aria-controls="account-gameplay-achievements">上一页</button><span id="account-gameplay-page-number" tabindex="-1"></span><button class="account-button" id="account-gameplay-next" type="button" aria-controls="account-gameplay-achievements">下一页</button></div>
+      </nav>
     </section>
   </main>
   <dialog class="account-quota-dialog" id="account-quota-dialog" aria-labelledby="account-quota-title" aria-describedby="account-quota-caption"><div class="account-quota-dialog-content"><div class="account-section-heading"><h2 id="account-quota-title">邀请码额度</h2><button class="account-quota-help account-quota-close" id="account-quota-close" type="button" aria-label="关闭额度介绍"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div><p class="account-muted" id="account-quota-caption">身份与参与贡献，都能为你带来邀请额度。</p><dl class="account-quota-guide"><div><dt>成为小酒馆管理</dt><dd>+ 8 枚</dd></div><div><dt>赞助动物园赛事</dt><dd>+ 5 枚</dd></div><div><dt>自己的议题被采纳<small id="account-topic-progress" hidden></small></dt><dd>+ 1 枚 / 1 次</dd></div><div><dt>支持的议题被采纳<small id="account-support-progress" hidden></small></dt><dd>+ 1 枚 / 5 次</dd></div><div><dt>留言被议题主采纳<small id="account-comment-progress" hidden></small></dt><dd>+ 1 枚 / 3 次</dd></div></dl><div class="account-quota-rules"><p>不同身份的额度可以叠加，每种身份只计一次。每枚邀请码只能兑换一次。</p><p>议事厅奖励包含历史已采纳或已应用议题，三类奖励分别计数、独立计算；参与留言的议题被采纳不算留言采纳。留言必须由议题主主动采纳，撤回后不再计数，自己采纳自己的留言不获奖励。</p><p>撤回邀请码会返还发起人的分发额度。已兑换的邀请，仅撤销其授予的身份与额度，账户及其他权限保留。</p></div></div></dialog>

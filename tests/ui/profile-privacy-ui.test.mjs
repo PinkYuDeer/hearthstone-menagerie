@@ -84,7 +84,7 @@ test('pending privacy saves disable controls and failures restore the last saved
 test('private public profiles retain certifications while hiding other achievements and statistics requests', async () => {
   const h = harness({ search: '?name=' + encodeURIComponent(owner.name), currentAccount: { ...owner, privacy: { hideStats: true, hideAchievements: true } } });
   await settle();
-  assert.deepEqual(h.requests.map(request => request.path), ['/api/profile?name=' + encodeURIComponent(owner.name)]);
+  assert.deepEqual(h.requests.map(request => request.path), ['/api/profile?name=' + encodeURIComponent(owner.name) + '&achievementView=summary']);
   assert.equal(h.get('account-stats-private').hidden, false);
   assert.equal(h.get('account-stats-refresh').hidden, true);
   assert.equal(h.get('account-achievements-private').hidden, false);

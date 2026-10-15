@@ -96,9 +96,9 @@
       })();
       return loading;
     }
-    entries.addEventListener('click',event => { if (event.target.closest('[data-' + config.key + '-open]')) void open(); });
+    entries.addEventListener('click',event => { if (!event.target.closest('[data-achievement-visibility]') && event.target.closest('[data-' + config.key + '-open]')) void open(); });
     entries.addEventListener('keydown',event => {
-      if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('[data-' + config.key + '-open]')) { event.preventDefault(); void open(); }
+      if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('[data-achievement-visibility]') && event.target.closest('[data-' + config.key + '-open]')) { event.preventDefault(); void open(); }
     });
     $('close').addEventListener('click',() => dialog.close());
     dialog.addEventListener('click',event => { if (event.target === dialog) dialog.close(); });

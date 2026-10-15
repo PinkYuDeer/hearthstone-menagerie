@@ -43,7 +43,8 @@
     script.defer = true;
     document.head.append(script);
   }
-  globalThis.ZooAccountReady = fetch('/api/auth/me', { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
+  const profilePage = location.pathname === '/profile' || location.pathname === '/profile.html' || location.pathname.startsWith('/p/');
+  globalThis.ZooAccountReady = fetch('/api/auth/me' + (profilePage ? '?achievementView=summary' : ''), { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
     if (!enabled || !account) return null;
     globalThis.ZooAccount = { account };
     loadNotifications(account);

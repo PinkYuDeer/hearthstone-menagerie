@@ -299,7 +299,7 @@ test('logging out from an own profile also uses an account-relative return desti
   const name = '本人#1234', h = await harness(name, { pathname:'/p/' + encodeURIComponent(name), search:'', hash:'#account' });
   const button = h.menu.querySelector('[data-account-logout]');
   await button.listeners.get('click')({ currentTarget:button });
-  assert.deepEqual(h.requests, ['/api/auth/me', '/api/auth/logout']);
+  assert.deepEqual(h.requests, ['/api/auth/me?achievementView=summary', '/api/auth/logout']);
   const link = new URL(h.assigned[0], 'https://web.pinkyudeer.asia');
   assert.equal(link.searchParams.get('returnTo'), '/profile#account');
 });

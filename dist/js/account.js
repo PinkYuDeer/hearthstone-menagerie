@@ -14,7 +14,7 @@
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const achievementRenderer = globalThis.ZooAchievementRenderer;
   const { tutorialIcons, achievementStyle, isGameplayAchievement, achievementTitle,
-    medalRank, achievementDecoration, achievementIcon, achievementCount, repeatMarkup } = achievementRenderer;
+    medalRank, achievementDecoration, achievementIcon, achievementCount, repeatMarkup, rarityAttributes } = achievementRenderer;
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩', 26:'🐡', 27:'🐕', 28:'🐟' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
@@ -33,10 +33,13 @@
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
   const matchHistory = { page:1, pageSize:5, total:0, pageCount:1, matches:[], allMatches:null };
   const matchFilters = { score:'scored', role:'all' };
+  const achievementView = { page:1, pageSize:9, pageCount:1, total:0, items:[], loaded:false, loading:false };
+  let achievementVisibilitySaving = false;
   let privacySaving = false;
   const hiddenStats = () => publicProfile && account?.privacy?.hideStats === true;
   const hiddenAchievements = () => publicProfile && account?.privacy?.hideAchievements === true;
-  const visibleAchievements = () => achievementRenderer.visibleAchievements(account, { publicProfile });
+  const hiddenAchievementIds = () => achievementRenderer.hiddenAchievementIds(account);
+  const visibleAchievements = () => achievementRenderer.visibleAchievements(account?.medals ? {...account, achievements:account.medals} : account, { publicProfile, mode:'profile' });
   function notify(text, kind = 'error') { $('account-message').textContent = text; $('account-message').dataset.kind = kind; $('account-message').hidden = !text; }
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
   const schedulePrestigeMotion = () => achievementRenderer.mount();
@@ -83,6 +86,10 @@
     achievementRenderer.loadStats().then(stats => {
       if (!stats) return;
       achievementStats = stats;
+      $('account-achievements').querySelectorAll('[data-achievement-id]').forEach(medal => {
+        const rarity = achievementRenderer.achievementRarity({id:medal.dataset.achievementId}, {achievementStats});
+        if (rarity) medal.dataset.rarity = rarity.id;
+      });
       renderAchievements();
       schedulePrestigeMotion();
     });
@@ -92,7 +99,7 @@
     if (publicProfile) {
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
       ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
-      if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); }
+      if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); loadGameplayAchievements(); }
       return;
     }
     const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements'];
@@ -101,7 +108,7 @@
     ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
     if (tab === 'stats' && account && !statsLoaded) loadStats();
     if (tab === 'animals' && account && !animalsLoaded) loadAnimals();
-    if (tab === 'achievements' && account) loadAchievementStats();
+    if (tab === 'achievements' && account) { loadAchievementStats(); loadGameplayAchievements(); }
     if (account) schedulePrestigeMotion();
   }
   function updateAccount() {
@@ -111,14 +118,9 @@
     $('account-tier').title = account.inviteTier === 'founder' ? '开天辟地' : '';
     $('account-tier').textContent = account.inviteLabel || tierLabels[account.inviteTier] || '普通玩家';
     const achievements = [...visibleAchievements()].sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
-    const medalRows = [[],[],[]], categoryLabels = {identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'};
+    const medalRows = [[],[],[]];
     achievements.forEach((item,index) => medalRows[[1,2,0][index % 3]].push({item,index}));
-    $('account-achievements').innerHTML = achievements.length ? medalRows.map((items,row) => `<div class="account-medal-row" data-medal-row="${row + 1}">${items.reverse().map(({item,index}) => {
-      const category = tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity';
-      const inspection = achievementInspection(item,'account-co-creator-tooltip-' + index), title = achievementTitle(item);
-      const count = achievementCount(item), label = `${categoryLabels[category]} · ${title}${count ? `，累计达成 ${score(count)} 次` : ''}`;
-      return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}${repeatMarkup(item)}</span>${inspection.tooltip}</span>`;
-    }).join('')}</div>`).join('') : '';
+    $('account-achievements').innerHTML = achievements.length ? medalRows.map((items,row) => `<div class="account-medal-row" data-medal-row="${row + 1}">${items.reverse().map(({item,index}) => headerMedal(item,index)).join('')}</div>`).join('') : '';
     renderAchievements();
     schedulePrestigeMotion();
     if (publicProfile) { renderPublicPrivacy(); return; }
@@ -184,14 +186,116 @@
     renderInvites();
     if (setup) notify('请先在账户页设置登录密码。', 'success');
   }
-  function renderAchievements() {
-    const sections = achievementRenderer.render(account, { publicProfile, achievementStats });
-    $('account-tutorial-achievements').innerHTML = sections.tutorial.html;
+  function headerMedal(item, index) {
+    const category = tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity';
+    const inspection = achievementInspection(item,'account-co-creator-tooltip-' + escape(item.id)), title = achievementTitle(item);
+    const count = achievementCount(item), label = `${{identity:'身份成就',certificates:'参赛证书',gameplay:'赛事成就'}[category]} · ${title}${count ? `，累计达成 ${score(count)} 次` : ''}`;
+    const visibility = publicProfile || tutorialIcons[item.id] ? '' : `<button class="account-achievement-visibility account-achievement-medal-toggle" type="button" data-achievement-visibility="${escape(item.id)}" data-hidden="false" aria-label="隐藏${escape(title)}" title="隐藏此成就">隐藏</button>`;
+    return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-id="${escape(item.id)}"${rarityAttributes(item, { achievementStats })} data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}${repeatMarkup(item)}</span>${visibility}${inspection.tooltip}</span>`;
+  }
+  function syncAchievementVisibility(id) {
+    const hiddenIds = hiddenAchievementIds();
+    $('account-panel-achievements').querySelectorAll('[data-achievement-id]').forEach(card => {
+      if (card.dataset.achievementId !== id) return;
+      const hidden = hiddenIds.has(card.dataset.achievementId);
+      card.dataset.achievementHidden = String(hidden);
+      card.classList.toggle('is-visibility-hidden', hidden);
+      const button = card.querySelector('[data-achievement-visibility]');
+      if (!button) return;
+      button.dataset.hidden = String(hidden);
+      button.textContent = hidden ? '显示' : '隐藏';
+      button.setAttribute('aria-label', button.textContent + button.getAttribute('aria-label').replace(/^(显示|隐藏)/,''));
+    });
+    const medals = [...visibleAchievements()].sort((a,b) => medalRank(a.id) - medalRank(b.id)).slice(0,15);
+    const wanted = new Set(medals.map(item => item.id)), header = $('account-achievements');
+    const existing = new Map();
+    header.querySelectorAll('[data-achievement-id]').forEach(medal => {
+      if (wanted.has(medal.dataset.achievementId)) existing.set(medal.dataset.achievementId, medal);
+      else medal.remove();
+    });
+    if (medals.length && !header.querySelector('.account-medal-row')) header.innerHTML = [1,2,3].map(row => `<div class="account-medal-row" data-medal-row="${row}"></div>`).join('');
+    medals.forEach((item,index) => {
+      const medal = existing.get(item.id);
+      if (medal) { medal.style.order = -index; return; }
+      // Keep existing nodes in place so canvas textures and CSS animations continue.
+      const rows = [...header.querySelectorAll('.account-medal-row')];
+      const row = rows.sort((a,b) => a.children.length - b.children.length || [1,2,0].indexOf(Number(a.dataset.medalRow) - 1) - [1,2,0].indexOf(Number(b.dataset.medalRow) - 1))[0];
+      row.insertAdjacentHTML('beforeend',headerMedal(item,index));
+      row.lastElementChild.style.order = -index;
+    });
+    $('account-achievement-visibility-note').textContent = hiddenIds.size ? `已隐藏 ${hiddenIds.size} 项成就，仅自己可见；点击“显示”可恢复公开。` : '隐藏成就后，将从铭牌移除且仅自己可见。';
+    schedulePrestigeMotion();
+  }
+  async function setAchievementVisibility(id, hidden) {
+    if (publicProfile || !account || !id || achievementVisibilitySaving) return;
+    achievementVisibilitySaving = true;
+    try {
+      const data = await post('/api/account/achievements/visibility?achievementView=summary', { achievementId:id, hidden });
+      if (data.account) account = data.account;
+      syncAchievementVisibility(id);
+      notify(hidden ? '成就已从个人主页隐藏。' : '成就已恢复显示。', 'success');
+    } catch (error) {
+      notify(error.message);
+    } finally { achievementVisibilitySaving = false; }
+  }
+  function renderAchievements({gameplayOnly = false} = {}) {
+    const paged = account?.gameplayAchievementTotal !== undefined;
+    const sections = achievementRenderer.render(account, {
+      publicProfile, achievementStats, editable:!publicProfile,
+      includeHidden:!publicProfile,
+      ...(paged ? {gameplayAchievements:achievementView.items} : {gameplayPage:achievementView.page, gameplayPageSize:achievementView.pageSize}),
+    });
+    if (!gameplayOnly) {
+      $('account-tutorial-achievements').innerHTML = sections.tutorial.html;
+      $('account-identity-achievements').innerHTML = sections.identity.html;
+      $('account-panel-achievements').dataset.hasIdentity = String(sections.identity.items.some(item => item.earned));
+    }
     $('account-gameplay-achievements').innerHTML = sections.gameplay.html;
-    $('account-identity-achievements').innerHTML = sections.identity.html;
-    $('account-panel-achievements').dataset.hasIdentity = String(sections.identity.items.some(item => item.earned));
-    const hideGameplay = hiddenAchievements() || sections.gameplay.items.length === 0;
+    if (!paged) Object.assign(achievementView, {page:sections.gameplay.page, pageCount:sections.gameplay.pageCount,
+      total:sections.gameplay.total, items:sections.gameplay.items.map(item => item.earned), loaded:true});
+    const gameplayTotal = paged && !achievementView.loaded ? account.gameplayAchievementTotal : achievementView.total;
+    const hideGameplay = hiddenAchievements() || gameplayTotal === 0;
     $('account-gameplay-heading').hidden = $('account-gameplay-achievements').hidden = hideGameplay;
+    const pagination = $('account-gameplay-pagination');
+    pagination.hidden = hideGameplay || achievementView.pageCount <= 1;
+    $('account-gameplay-page-status').textContent = gameplayTotal ? `${(achievementView.page - 1) * achievementView.pageSize + 1}–${Math.min(achievementView.page * achievementView.pageSize, gameplayTotal)} / ${gameplayTotal} 项` : '';
+    $('account-gameplay-page-number').textContent = `第 ${achievementView.page} / ${achievementView.pageCount} 页`;
+    $('account-gameplay-prev').disabled = achievementView.loading || achievementView.page <= 1;
+    $('account-gameplay-next').disabled = achievementView.loading || achievementView.page >= achievementView.pageCount;
+    const hiddenCount = hiddenAchievementIds().size;
+    const toolbar = $('account-achievement-toolbar');
+    toolbar.hidden = publicProfile || hiddenAchievements();
+    $('account-achievement-visibility-note').textContent = hiddenCount
+      ? `已隐藏 ${hiddenCount} 项成就，仅自己可见；点击“显示”可恢复公开。`
+      : '隐藏成就后，将从铭牌移除且仅自己可见。';
+    if (paged && !achievementView.loaded && !hideGameplay) $('account-gameplay-achievements').innerHTML = `<p class="account-empty" role="status">${achievementView.loading ? '正在读取赛事成就…' : '暂时无法读取赛事成就。'}${achievementView.loading ? '' : '<button class="account-button" type="button" data-achievements-retry>重试</button>'}</p>`;
+  }
+  async function loadGameplayAchievements(page = achievementView.page) {
+    if (!account || account.gameplayAchievementTotal === undefined || hiddenAchievements() || achievementView.loading
+      || (achievementView.loaded && page === achievementView.page)) return;
+    achievementView.loading = true;
+    $('account-gameplay-achievements').setAttribute('aria-busy','true');
+    renderAchievements({gameplayOnly:true});
+    try {
+      const path = profileApi('gameplay-achievements');
+      const data = await api(path + (publicProfile ? '&' : '?') + 'page=' + page);
+      Object.assign(achievementView, {items:data.achievements, page:data.page, total:data.total, pageCount:data.pageCount, loaded:true});
+    } catch (error) { notify(error.message); }
+    finally {
+      achievementView.loading = false;
+      renderAchievements({gameplayOnly:true});
+      schedulePrestigeMotion();
+      $('account-gameplay-achievements').setAttribute('aria-busy','false');
+    }
+  }
+  async function changeAchievementPage(page) {
+    if (achievementView.loading || page < 1 || page > achievementView.pageCount) return;
+    if (account?.gameplayAchievementTotal === undefined) {
+      achievementView.page = page;
+      renderAchievements({gameplayOnly:true});
+      schedulePrestigeMotion();
+    } else await loadGameplayAchievements(page);
+    $('account-gameplay-page-number').focus({preventScroll:true});
   }
   function visibleInvites() {
     const query = inviteView.query.trim().normalize('NFC').toLocaleLowerCase();
@@ -240,7 +344,7 @@
     $('account-invite-list').innerHTML = `<div class="invite-table-scroll" tabindex="0" role="region" aria-label="邀请码分发记录，可横向滚动"><table class="invite-records-table"><caption class="invite-sr-only">${global ? '全站' : '我的'}邀请码分发记录</caption><thead><tr>${headers}<th scope="col">操作</th></tr></thead><tbody>${body || `<tr><td colspan="${global ? 9 : 8}" class="invite-no-results">没有符合条件的记录，试试更改搜索或筛选。</td></tr>`}</tbody></table></div><div class="invite-table-pagination"><span role="status" aria-live="polite">${rows.length ? `${offset + 1}–${Math.min(offset + inviteView.size, rows.length)} / ${rows.length} 条` : '0 条记录'}</span><div><button class="account-button" type="button" data-invite-page="1" ${inviteView.page === 1 ? 'disabled' : ''}>首页</button><button class="account-button" type="button" data-invite-page="${inviteView.page - 1}" ${inviteView.page === 1 ? 'disabled' : ''}>上一页</button><span>第 ${inviteView.page} / ${pages} 页</span><button class="account-button" type="button" data-invite-page="${inviteView.page + 1}" ${inviteView.page === pages ? 'disabled' : ''}>下一页</button><button class="account-button" type="button" data-invite-page="${pages}" ${inviteView.page === pages ? 'disabled' : ''}>末页</button></div></div>`;
   }
   async function refreshAccount() {
-    const data = await api(profileApi()); account = data.account;
+    const data = await api(profileApi() + (publicProfile ? '&' : '?') + 'achievementView=summary'); account = data.account;
     if (!account) throw new Error(publicProfile ? '未找到这位玩家的个人主页。' : '未能读取账户，请重新登录。');
     const applicationQuery = new URLSearchParams();
     const currentQuery = new URLSearchParams(location.search);
@@ -497,6 +601,25 @@
   $('account-match-scope').addEventListener('change', changeMatchFilters);
   $('account-match-role').addEventListener('change', changeMatchFilters);
   $('account-match-page-size').addEventListener('change', changeMatchPageSize);
+  $('account-gameplay-prev').addEventListener('click', () => changeAchievementPage(achievementView.page - 1));
+  $('account-gameplay-next').addEventListener('click', () => changeAchievementPage(achievementView.page + 1));
+  $('account-gameplay-achievements').addEventListener('click', event => {
+    if (event.target.closest('[data-achievements-retry]')) loadGameplayAchievements();
+  });
+  $('account-achievements').addEventListener('click', event => {
+    const button = event.target.closest('[data-achievement-visibility]');
+    if (!button || publicProfile) return;
+    event.preventDefault(); event.stopPropagation();
+    const id = button.dataset.achievementVisibility;
+    if (id) setAchievementVisibility(id, button.dataset.hidden !== 'true');
+  });
+  $('account-panel-achievements').addEventListener('click', event => {
+    const button = event.target.closest('[data-achievement-visibility]');
+    if (!button || publicProfile) return;
+    event.preventDefault(); event.stopPropagation();
+    const id = button.dataset.achievementVisibility;
+    if (id) setAchievementVisibility(id, button.dataset.hidden !== 'true');
+  });
   const quotaDialog = $('account-quota-dialog');
   $('account-quota-help').addEventListener('click', () => { if (!quotaDialog.open) quotaDialog.showModal(); });
   $('account-quota-close').addEventListener('click', () => quotaDialog.close());
