@@ -1528,3 +1528,38 @@ html[data-theme="dark"] .player-battletag-hint { background: #e9dfb7; color: #28
 .koi-roll-card h2{margin:4px 0 2px;font:700 30px/1.15 Georgia,serif;color:#d9fff3}.koi-roll-caption{margin:0;color:#b6d8d4;font-size:14px}.koi-roll-dice{display:flex;justify-content:center;gap:18px;margin:30px 0 22px}.koi-die{display:grid;place-items:center;width:82px;height:82px;border:2px solid #b9f3df;border-radius:18px;background:linear-gradient(145deg,#e8fff7,#8fdac4);color:#0b3e3a;font:700 44px/1 ui-monospace,monospace;box-shadow:inset 0 2px 8px #fff9,0 8px 24px #05151c88;transform:rotate(-5deg);animation:koi-die-roll .32s ease-in-out infinite alternate}.koi-die:nth-child(2){transform:rotate(5deg);animation-delay:-.13s}.koi-die.is-final{animation:koi-die-land .36s ease-out both}.koi-roll-result{min-height:1.6em;margin:0;color:#d7fff0;font-weight:700}.koi-roll-overlay.is-complete .koi-roll-card{animation:koi-card-complete .4s ease-out}
 @keyframes koi-roll-fade-in{from{opacity:0}to{opacity:1}}@keyframes koi-die-roll{from{transform:translateY(-5px) rotate(-8deg)}to{transform:translateY(5px) rotate(8deg)}}@keyframes koi-die-land{from{transform:scale(1.18) rotate(0);filter:brightness(1.5)}to{transform:scale(1) rotate(0);filter:brightness(1)}}@keyframes koi-card-complete{from{box-shadow:0 24px 90px #0009,0 0 36px #76dfbf38}to{box-shadow:0 24px 90px #0009,0 0 64px #a7ffe066}}
 @media(prefers-reduced-motion:reduce){.koi-roll-overlay,.koi-die,.koi-roll-overlay.is-complete .koi-roll-card{animation:none}}
+
+.achievement-registration { padding: 20px 24px; }
+.achievement-registration summary { display: flex; align-items: center; gap: 14px; list-style: none; cursor: pointer; }
+.achievement-registration summary::-webkit-details-marker { display: none; }
+.achievement-registration summary > span:first-child { display: grid; gap: 3px; flex: 1; }
+.achievement-registration summary strong { font-size: 15px; }
+.achievement-registration summary small { color: var(--muted); }
+.achievement-registration summary::after { content: '+'; color: var(--muted); font-size: 22px; line-height: 1; }
+.achievement-registration details[open] > summary::after { content: '−'; }
+.achievement-registration-body { margin-top: 18px; }
+.achievement-registration-body > .panel-description { margin-bottom: 16px; font-size: 13px; }
+.achievement-report-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px; }
+.achievement-report-form > label { display: grid; gap: 6px; flex: 1 1 180px; font-size: 12px; color: var(--muted); }
+.achievement-report-form > .button { min-height: 46px; }
+.achievement-report-form > .field-help { width: 100%; margin: 0; }
+.achievement-report-list { display: grid; gap: 10px; margin-top: 17px; }
+.achievement-report-card { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; background: var(--white); }
+.achievement-report-fact { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px; font-size: 12px; }
+.achievement-report-fact > strong { font-size: 13px; overflow-wrap: anywhere; }
+.achievement-report-fact > span:not(.skill-state) { color: var(--muted); }
+.achievement-report-fact > .skill-state { margin-left: auto; }
+.achievement-report-card > .field-help { margin-top: 8px; }
+.achievement-report-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+@media screen {
+  html[data-theme="dark"] .achievement-report-card { background: var(--night-surface-soft, #2a263d); border-color: var(--night-border, #c7b8ee24); }
+  html[data-theme="dark"] .achievement-registration .skill-state.pending { color: #f4dca0; background: #574425; border-color: #d0ad684d; }
+  html[data-theme="dark"] .achievement-registration .skill-state.approved { color: #a0ddbc; background: #254737; border-color: #6bac884d; }
+  html[data-theme="dark"] .achievement-registration .skill-state.rejected { color: #efafb9; background: #4a2b3b; border-color: #c5829140; }
+}
+@media (max-width: 640px) {
+  .achievement-registration { padding: 17px 18px; }
+  .achievement-report-form > .button { width: 100%; }
+  .achievement-report-fact > .skill-state { margin-left: 0; }
+  .achievement-report-actions > .button { flex: 1; }
+}

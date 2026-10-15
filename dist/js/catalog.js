@@ -6,9 +6,18 @@
   const roles = globalThis.ZOO_ROLES || [];
   const achievementRenderer = globalThis.ZooAchievementRenderer;
   const categories = { gameplay: '赛事成就', identity: '身份成就', tutorial: '参赛证书' };
-  let filter = 'all', account = null;
+  let filter = 'all', account = null, achievementStats = null, achievementStatsStarted = false;
   $('catalog-animal-count').textContent = $('catalog-animal-tab-count').textContent = roles.length;
 
+  function loadAchievementStats() {
+    if (!account || $('catalog-achievements').hidden || achievementStatsStarted) return;
+    achievementStatsStarted = true;
+    achievementRenderer.loadStats().then(stats => {
+      if (!stats) return;
+      achievementStats = stats;
+      renderAchievements();
+    });
+  }
   function selectTab(name, updateHistory = false) {
     for (const tab of tabs) {
       const selected = tab.dataset.catalogTab === name;
@@ -17,6 +26,7 @@
       $('catalog-' + tab.dataset.catalogTab).hidden = !selected;
     }
     if (updateHistory && location.hash !== '#' + name) history.pushState(null, '', '#' + name);
+    if (name === 'achievements') loadAchievementStats();
   }
   function tabFromHash() { selectTab(location.hash === '#achievements' ? 'achievements' : 'animals'); }
   tabs.forEach((tab, index) => {
@@ -47,7 +57,7 @@
   searchAnimals();
 
   function renderAchievements() {
-    const sections = achievementRenderer.render(account, { mode: 'catalog' });
+    const sections = achievementRenderer.render(account, { mode: 'catalog', achievementStats });
     const total = Object.values(sections).reduce((count, section) => count + section.items.length, 0);
     $('catalog-achievement-count').textContent = $('catalog-achievement-tab-count').textContent = total;
     const visible = Object.entries(sections).filter(([category]) => filter === 'all' || category === filter).flatMap(([, section]) => section.items);
@@ -66,5 +76,5 @@
     renderAchievements();
   }));
   renderAchievements();
-  Promise.resolve(globalThis.ZooAccountReady).then(value => { account = value; renderAchievements(); }).catch(() => {});
+  Promise.resolve(globalThis.ZooAccountReady).then(value => { account = value; renderAchievements(); loadAchievementStats(); }).catch(() => {});
 })();

@@ -53,7 +53,7 @@ class Element {
   append() {}
 }
 
-function fixture({ roles = animals, achievements, accountReady = Promise.resolve(null), hash = '', renderAnimals = false } = {}) {
+function fixture({ roles = animals, achievements, accountReady = Promise.resolve(null), hash = '', renderAnimals = false, statsHandler } = {}) {
   const elements = new Map([
     'catalog-animal-count', 'catalog-animal-tab-count', 'catalog-achievement-count', 'catalog-achievement-tab-count',
     'catalog-animals', 'catalog-achievements', 'catalog-animal-search', 'catalog-animal-results', 'catalog-animal-empty',
@@ -116,6 +116,7 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
     },
     fetch(...args) {
       requests.push(args);
+      if (statsHandler) return statsHandler(...args);
       return Promise.resolve({ ok: true, json: async () => ({ account: null }) });
     },
     matchMedia: () => ({ matches: false }),
@@ -257,14 +258,15 @@ test('tab arrow, Home, and End keys select and focus the destination while unrel
 const visibleIds = {
   identity:['management','sponsor','co_creator'],
   tutorial:['player_tutorial','judge_tutorial'],
-  gameplay:['true_five_virtues_rooster','unlucky_mandarin_ducks','flying_together_mandarin_ducks','great_sage_monkey','stone_monkey'],
+  gameplay:['true_five_virtues_rooster','unlucky_mandarin_ducks','flying_together_mandarin_ducks','great_sage_monkey','stone_monkey',
+    'golden_miner','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted'],
 };
 const allVisibleIds = Object.values(visibleIds).flat();
 
 test('achievement filters and counters include only visible achievements', () => {
   const f = fixture();
-  assert.equal(f.get('catalog-achievement-count').textContent, '10');
-  assert.equal(f.get('catalog-achievement-tab-count').textContent, '10');
+  assert.equal(f.get('catalog-achievement-count').textContent, '15');
+  assert.equal(f.get('catalog-achievement-tab-count').textContent, '15');
   for (const category of ['gameplay','tutorial','identity','all']) {
     f.filter(category);
     const expected = category === 'all' ? allVisibleIds : visibleIds[category];
@@ -286,8 +288,10 @@ test('catalog reuses profile identity, certificate and gameplay cards and their 
   assert.match(management,/account-identity-achievement account-prestige-management/);
   assert.match(management,/account-identity-locked/);
   assert.match(management,/data-material="brushed-gold"/);
-  assert.match(management,/只要有心想要建设萌友小酒馆/);
-  assert.ok(profile.identity.html.includes(management.replaceAll('catalog-unlock-', 'account-unlock-')));
+  assert.match(management,/填写表单申请[\s\S]*直接联系萌友小酒馆管理/);
+  assert.match(profile.identity.html,/data-material="brushed-gold"/);
+  assert.match(profile.identity.html,/data-management-open/);
+  assert.doesNotMatch(management,/data-management-open/);
   assert.match(card(f,'co_creator'),/account-star-chain/);
   assert.match(card(f,'sponsor'),/href="\/profile#achievements"/);
   assert.doesNotMatch(markup,/class="catalog-achievement(?: |")/);
@@ -308,9 +312,9 @@ test('catalog resolves the existing account request once and updates earned stat
   f.filter('gameplay');
   assert.match(card(f,'stone_monkey'),/is-earned/);
   assert.match(card(f,'great_sage_monkey'),/待解锁/);
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 5 项 · 已获得 1 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项 · 已获得 1 项');
   f.filter('all');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项 · 已获得 3 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 15 项 · 已获得 3 项');
   assert.equal(f.readyReads(),1);
   assert.deepEqual(f.requests,[]);
 });
@@ -336,10 +340,10 @@ test('earned hidden identities appear in the catalog and contribute to every app
   }
   assert.equal(cards(f).length,7);
   assert.equal(f.get('catalog-achievement-status').textContent,'共 7 项 · 已获得 4 项');
-  assert.equal(f.get('catalog-achievement-count').textContent,'14');
-  assert.equal(f.get('catalog-achievement-tab-count').textContent,'14');
+  assert.equal(f.get('catalog-achievement-count').textContent,'19');
+  assert.equal(f.get('catalog-achievement-tab-count').textContent,'19');
   f.filter('all');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 14 项 · 已获得 4 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 19 项 · 已获得 4 项');
 });
 
 test('only earned hidden identities are revealed, leaving other dedicated identities undisclosed', async () => {
@@ -347,7 +351,7 @@ test('only earned hidden identities are revealed, leaving other dedicated identi
   await settle();
   assert.ok(card(f,'developer'));
   for(const id of ['founder','tavern_founder','beta','unlisted_legacy_award']) assert.equal(card(f,id),undefined);
-  assert.equal(f.get('catalog-achievement-count').textContent,'11');
+  assert.equal(f.get('catalog-achievement-count').textContent,'16');
   f.filter('tutorial');
   assert.equal(f.get('catalog-achievement-status').textContent,'共 2 项 · 已获得 0 项');
   f.filter('identity');
@@ -362,8 +366,8 @@ test('earned secret identities are visible while hidden tutorials and gameplay a
   await settle();
   for (const id of ['player_tutorial','hidden_milestone']) assert.equal(card(f,id),undefined);
   assert.ok(card(f,'management'));
-  assert.equal(f.get('catalog-achievement-count').textContent,'9');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 9 项 · 已获得 1 项');
+  assert.equal(f.get('catalog-achievement-count').textContent,'14');
+  assert.equal(f.get('catalog-achievement-status').textContent,'共 14 项 · 已获得 1 项');
   assert.doesNotMatch(f.get('catalog-achievement-groups').innerHTML,/秘密条件|隐藏赛事成就/);
 });
 
@@ -374,7 +378,7 @@ test('progressive rooster achievements show only the highest earned level withou
     f.filter('gameplay');
     assert.match(card(f,id),/is-earned/);
     for (const other of ['true_five_virtues_rooster','faux_five_virtues_rooster','divine_five_virtues_rooster'].filter(other => other !== id)) assert.equal(card(f,other),undefined);
-    assert.equal(f.get('catalog-achievement-status').textContent,'共 5 项 · 已获得 1 项');
+    assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项 · 已获得 1 项');
     assert.deepEqual(f.requests,[]);
   }
 });
@@ -395,10 +399,52 @@ test('failed or anonymous account resolution retains unlock conditions without c
   for (const makePromise of [() => Promise.resolve(null),() => Promise.reject(new Error('unavailable'))]) {
     const f = fixture({accountReady:makePromise()});
     await settle();
-    assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项');
+    assert.equal(f.get('catalog-achievement-status').textContent,'共 15 项');
     assert.ok(cards(f).every(markup => !markup.includes('is-earned')));
     assert.deepEqual(f.requests,[]);
   }
+});
+
+test('global achievement stats wait for account resolution and the achievements tab, then reuse one request', async () => {
+  let resolveAccount, resolveStats;
+  const f = fixture({ accountReady:new Promise(resolve => { resolveAccount = resolve; }),
+    statsHandler:() => new Promise(resolve => { resolveStats = resolve; }) });
+  await settle();
+  assert.deepEqual(f.requests, []);
+  resolveAccount({ achievements:[{ id:'golden_miner', count:3 }] });
+  await settle();
+  assert.deepEqual(f.requests, [], 'the animal tab does not need achievement aggregates');
+  f.clickTab('achievements');
+  await settle();
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0][0], '/api/account/achievements');
+  assert.equal(f.requests[0][1].credentials, 'same-origin');
+  f.clickTab('animals'); f.clickTab('achievements'); f.filter('gameplay');
+  await settle();
+  assert.equal(f.requests.length, 1, 'tabs and filters coalesce the pending request');
+  resolveStats({ ok:true, json:async () => ({ totalPlayers:40,
+    achievements:[{ id:'golden_miner', unlockedPlayers:5, percentage:12.5 }] }) });
+  await settle();
+  assert.match(card(f,'golden_miner'), /全球 12.5% 已解锁/);
+  assert.match(card(f,'golden_miner'), /data-rarity="rare"/);
+  assert.match(card(f,'golden_miner'), /累计达成 3 次/);
+  f.clickTab('animals'); f.changeHash('#achievements'); f.filter('all');
+  await settle();
+  assert.equal(f.requests.length, 1, 'returning to a loaded tab reuses the result');
+});
+
+test('achievement deep links load global stats after authentication while anonymous and failed loads stay quiet', async () => {
+  const anonymous = fixture({ hash:'#achievements' });
+  await settle();
+  assert.deepEqual(anonymous.requests, []);
+  const failed = fixture({ hash:'#achievements', accountReady:Promise.resolve({ achievements:[] }),
+    statsHandler:async () => ({ ok:false, status:503 }) });
+  await settle();
+  assert.equal(failed.requests.length, 1);
+  assert.doesNotMatch(failed.get('catalog-achievement-groups').innerHTML, /account-achievement-meta|全球 0%/);
+  failed.clickTab('animals'); failed.clickTab('achievements');
+  await settle();
+  assert.equal(failed.requests.length, 1);
 });
 
 test('shared cards escape account names and achievement content and reject external tutorial links', async () => {

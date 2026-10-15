@@ -264,6 +264,7 @@ test('比翼双飞 awards both first/second partners after confirmation without 
   for (const user of [source, partner]) {
     const profile = await h.profile(user);
     assert.equal(flyingAchievement(profile).earnedAt, earnedAt);
+    assert.equal(flyingAchievement(profile).count, 2, 'two distinct confirmed games persist through startup replay');
     assert.equal(ducksAchievement(profile), undefined);
     assert.equal((await flyingNotices(h, user)).length, 1);
   }
@@ -291,4 +292,77 @@ test('比翼双飞 backfills archived first/second bindings and later registrati
   }
   await h.restart();
   for (const user of [source, partner]) assert.equal((await flyingNotices(h, user)).length, 1);
+});
+
+function appliedAchievementGame(h, name, roleId, sourceRank) {
+  const g = completedDucksGame(h, name, '新成就陪练#6509', { sourceRank, partnerRank:sourceRank===1?2:1 });
+  const current = g.room.current;
+  current.skills = [];
+  current.picks = Object.fromEntries(g.room.players.map(player => [player.id, player.id===g.sourceId?roleId:20]));
+  const targetId = current.rankings[1];
+  if (roleId !== 20) current.skills.push({ id:'applied-ability', roleId, playerId:g.sourceId, kind:'use', status:'approved',
+    payload:roleId===17 ? { targetIds:current.rankings.slice(1,4) } : { targetId, ...(roleId===1?{gameRound:20}:{}) },
+    ...(roleId===1 ? { executionConfirmed:true } : {}) });
+  if (roleId===17) current.combatEvents = current.rankings.slice(1,4).map((victimId,index) => ({
+    id:`hunt-${index}`, killerId:g.sourceId, victimId, gameRound:20-index, lethal:true,
+  }));
+  return g;
+}
+
+test('accepted deer, lion and wolf milestones reach HTTP profiles only on confirmed settlements', async t => {
+  const h = await fixture(t);
+  for (const [roleId, rank, id] of [[4,6,'deer_spirit_guardian'],[1,1,'king_of_forest'],[17,1,'jungle_king_wolf']]) {
+    const player = await h.register(`新成就${roleId}#6500`);
+    const g = appliedAchievementGame(h, player.name, roleId, rank);
+    assert.equal((await h.profile(player)).achievements.some(item=>item.id===id), false);
+    const response = await confirm(h,g);
+    assert.equal(response.status, 200, JSON.stringify(response.data));
+    const earned = (await h.profile(player)).achievements.find(item=>item.id===id);
+    assert.equal(earned?.count, 1);
+    const notices = (await h.request('/api/account/notifications',{user:player})).data.items;
+    assert.equal(notices.filter(item=>item.title.includes(earned.title)).length,1);
+  }
+});
+
+test('golden miner player report requires a judge, and the anonymous unlock API counts distinct registered people', async t => {
+  const h = await fixture(t), player = await h.register('矿工选手#6501');
+  const g = appliedAchievementGame(h,player.name,20,6);
+  const user = { ...player, token:g.room.players.find(person=>person.id===g.sourceId).sessionToken };
+  const action = (body, actor=h.judge) => h.request(`/api/rooms/${g.id}/actions`,{user:actor,body:{...body,revision:g.room.revision}});
+  const submitted = await action({type:'report_achievement',coinCap:18},user);
+  assert.equal(submitted.status,200,JSON.stringify(submitted.data));
+  assert.equal(g.room.current.achievementReports[0].status,'pending');
+  assert.equal((await h.profile(player)).achievements.some(item=>item.id==='golden_miner'),false);
+  const report = g.room.current.achievementReports[0];
+  assert.equal((await action({type:'resolve_achievement_report',reportId:report.id,approved:true,reportRevision:report.revision})).status,200);
+  assert.equal((await confirm(h,g)).status,200);
+  const before = await h.request('/api/account/achievements',{user:player});
+  assert.equal(before.status,200);
+  assert.equal(before.data.totalPlayers,2);
+  assert.deepEqual(before.data.achievements.find(item=>item.id==='golden_miner'),{id:'golden_miner',unlockedPlayers:1,percentage:50});
+  assert.equal(JSON.stringify(before.data).includes(player.name),false);
+  assert.equal((await h.request('/api/account/achievements')).status,401);
+  const second = appliedAchievementGame(h,player.name,20,6);
+  second.room.current.achievementReports=[{id:'second-cap',playerId:second.sourceId,coinCap:19,status:'approved'}];
+  assert.equal((await confirm(h,second)).status,200);
+  await h.restart();
+  assert.equal((await h.profile(player)).achievements.find(item=>item.id==='golden_miner').count,2);
+  const after = await h.request('/api/account/achievements',{user:player});
+  assert.deepEqual(after.data.achievements.find(item=>item.id==='golden_miner'),before.data.achievements.find(item=>item.id==='golden_miner'));
+});
+
+test('being targeted unlocks after a real second confirmed game finishes the BO2', async t => {
+  const h = await fixture(t), player = await h.register('被针对选手#6502');
+  const g = appliedAchievementGame(h,player.name,20,8);
+  g.room.plannedRounds=2;
+  const second = structuredClone(g.room.current);
+  assert.equal((await confirm(h,g)).status,200);
+  assert.equal((await h.profile(player)).achievements.some(item=>item.id==='being_targeted'),false);
+  g.room.current=second; g.room.phase='settlement';
+  assert.equal((await confirm(h,g)).status,200);
+  const achievement=(await h.profile(player)).achievements.find(item=>item.id==='being_targeted');
+  assert.equal(achievement?.title,'被...被针对了！');
+  assert.equal(achievement?.count,1);
+  await h.restart();
+  assert.equal((await h.profile(player)).achievements.find(item=>item.id==='being_targeted')?.count,1);
 });

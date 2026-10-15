@@ -14,12 +14,13 @@
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const achievementRenderer = globalThis.ZooAchievementRenderer;
   const { tutorialIcons, achievementStyle, isGameplayAchievement, achievementTitle,
-    medalRank, achievementDecoration, achievementIcon } = achievementRenderer;
+    medalRank, achievementDecoration, achievementIcon, achievementCount, repeatMarkup } = achievementRenderer;
   const animalIcons = { 1:'🦁', 2:'🐘', 3:'🐭', 4:'🦌', 5:'🐢', 6:'🦡', 7:'🦜', 8:'🐱', 9:'🐰', 10:'🦊', 11:'🐻', 12:'🦨', 13:'🐍', 14:'🐵', 15:'🦔', 16:'🦅', 17:'🐺', 18:'🕷️', 19:'🦆', 20:'🐼', 21:'🦔', 22:'🦚', 23:'🦉', 24:'🐓', 25:'🦩', 26:'🐡', 27:'🐕', 28:'🐟' };
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const signedScore = value => Number(value) > 0 ? '+' + score(value) : score(value);
   const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit' }).format(parsed) : '—'; };
   let account = null, invites = [], statsLoaded = false, statsLoading = false;
+  let achievementStats = null, achievementStatsStarted = false;
   const inviteView = { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25, scope:'mine', issuer:'all' };
   const inviteStatusLabels = {active:'待兑换',used:'已兑换',expired:'已过期',revoked:'已撤回'};
   const inviteStatus = invite => invite.status === 'redeemed' ? 'used' : Object.hasOwn(inviteStatusLabels, invite.status) ? invite.status : 'expired';
@@ -76,12 +77,22 @@
     return api(path, { method:'POST', body:JSON.stringify(body) });
   }
   const achievementInspection = (item, id) => achievementRenderer.inspection(item, id, account);
+  function loadAchievementStats() {
+    if (!account || hiddenAchievements() || $('account-panel-achievements').hidden || achievementStatsStarted) return;
+    achievementStatsStarted = true;
+    achievementRenderer.loadStats().then(stats => {
+      if (!stats) return;
+      achievementStats = stats;
+      renderAchievements();
+      schedulePrestigeMotion();
+    });
+  }
   function setTab() {
     $('account-tabs').hidden = publicProfile;
     if (publicProfile) {
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
       ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
-      if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); }
+      if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); }
       return;
     }
     const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements'];
@@ -90,6 +101,7 @@
     ['account','invites','stats','animals','achievements'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
     if (tab === 'stats' && account && !statsLoaded) loadStats();
     if (tab === 'animals' && account && !animalsLoaded) loadAnimals();
+    if (tab === 'achievements' && account) loadAchievementStats();
     if (account) schedulePrestigeMotion();
   }
   function updateAccount() {
@@ -104,7 +116,8 @@
     $('account-achievements').innerHTML = achievements.length ? medalRows.map((items,row) => `<div class="account-medal-row" data-medal-row="${row + 1}">${items.reverse().map(({item,index}) => {
       const category = tutorialIcons[item.id] ? 'certificates' : isGameplayAchievement(item.id) ? 'gameplay' : 'identity';
       const inspection = achievementInspection(item,'account-co-creator-tooltip-' + index), title = achievementTitle(item);
-      return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-category="${category}" data-medal-index="${index}" aria-label="${categoryLabels[category]} · ${escape(title)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}</span>${inspection.tooltip}</span>`;
+      const count = achievementCount(item), label = `${categoryLabels[category]} · ${title}${count ? `，累计达成 ${score(count)} 次` : ''}`;
+      return `<span class="account-achievement${category === 'gameplay' ? ' account-achievement-gameplay' : ''}${achievementStyle(item.id)}${tutorialIcons[item.id] ? ' account-achievement-certified' : ''}${inspection.attributes ? ' account-achievement-inspect' : ''}" data-achievement-category="${category}" data-medal-index="${index}" aria-label="${escape(label)}"${inspection.attributes || ` title="${escape(title)}"`}>${achievementDecoration(item.id)}<span class="account-achievement-content">${achievementIcon(item.id)}${escape(title)}${repeatMarkup(item)}</span>${inspection.tooltip}</span>`;
     }).join('')}</div>`).join('') : '';
     renderAchievements();
     schedulePrestigeMotion();
@@ -172,7 +185,7 @@
     if (setup) notify('请先在账户页设置登录密码。', 'success');
   }
   function renderAchievements() {
-    const sections = achievementRenderer.render(account, { publicProfile });
+    const sections = achievementRenderer.render(account, { publicProfile, achievementStats });
     $('account-tutorial-achievements').innerHTML = sections.tutorial.html;
     $('account-gameplay-achievements').innerHTML = sections.gameplay.html;
     $('account-identity-achievements').innerHTML = sections.identity.html;

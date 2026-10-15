@@ -320,3 +320,29 @@ test('empty mapping leaves unrelated Unicode account aliases unchanged', t => {
   assert.equal(migrateAccountIdentities(db, {}).changedRows, 0);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM accounts').get().n, 2);
 });
+
+test('identity merges transfer distinct achievement events, dedupe shared events and roll back dry runs', t => {
+  const db = fixture(t);
+  account(db, 'source', '旧成就', { setup: 0 });
+  account(db, 'target', '成就#1234', { setup: 0, invite: 'bound', legacy: 0 });
+  const unlock = db.prepare('INSERT INTO account_achievements(account_id,tier,earned_at) VALUES(?,?,?)');
+  unlock.run('source', 'great_sage_monkey', '2026-10-01');
+  unlock.run('target', 'great_sage_monkey', '2026-10-02');
+  const event = db.prepare('INSERT INTO account_achievement_events(account_id,tier,event_key,earned_at) VALUES(?,?,?,?)');
+  event.run('source', 'great_sage_monkey', 'shared-round', '2026-10-01');
+  event.run('target', 'great_sage_monkey', 'shared-round', '2026-10-02');
+  event.run('source', 'great_sage_monkey', 'source-round', '2026-10-03');
+  event.run('target', 'great_sage_monkey', 'target-round', '2026-10-04');
+  const mapping = { '旧成就': '成就#1234' };
+  const before = db.prepare('SELECT * FROM account_achievement_events ORDER BY account_id,event_key').all();
+  assert.equal(migrateAccountIdentities(db, mapping, { dryRun: true }).accountsMerged, 1);
+  assert.deepEqual(db.prepare('SELECT * FROM account_achievement_events ORDER BY account_id,event_key').all(), before);
+  assert.equal(migrateAccountIdentities(db, mapping).accountsMerged, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_achievement_events').get().count, 3);
+  assert.equal(db.prepare("SELECT earned_at FROM account_achievement_events WHERE event_key = 'shared-round'").get().earned_at, '2026-10-01');
+  const achievement = new AccountStore(db).profile('target').achievements.find(item => item.id === 'great_sage_monkey');
+  assert.equal(achievement.count, 3);
+  assert.equal(achievement.earnedAt, '2026-10-01');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal(migrateAccountIdentities(db, mapping).changedRows, 0);
+});

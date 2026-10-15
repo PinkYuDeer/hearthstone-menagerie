@@ -134,6 +134,15 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .account-gameplay-card h3{font-size:17px;margin-bottom:10px}
 .account-gameplay-card p{min-height:3.4em;padding-right:6px;line-height:1.7}
 .account-gameplay-date{display:block;border-top:1px solid var(--account-line);margin-top:20px;padding-top:15px;font-size:11px}
+.account-achievement-repeat{display:inline-flex;align-items:center;vertical-align:middle;margin-left:8px;padding:1px 6px;border:1px solid currentColor;border-radius:5px;font-size:10px;font-weight:550;line-height:1.5;letter-spacing:0;white-space:nowrap;opacity:.8}
+.account-achievement-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;margin-top:10px;color:var(--account-muted);font-size:10px;font-weight:400;line-height:1.6;letter-spacing:0;font-variant-numeric:tabular-nums}
+.account-achievement-rarity{color:var(--rarity-ink,var(--account-muted));white-space:nowrap}
+.account-achievement-rarity:before{content:"";display:inline-block;width:4px;height:4px;margin-right:5px;vertical-align:2px;border-radius:50%;background:currentColor}
+.account-achievement-rarity[data-rarity=uncommon]{--rarity-ink:#477b65}.account-achievement-rarity[data-rarity=rare]{--rarity-ink:#476fa1}.account-achievement-rarity[data-rarity=epic]{--rarity-ink:#8362a1}.account-achievement-rarity[data-rarity=legendary]{--rarity-ink:#946e2d}
+html[data-theme="dark"] .account-achievement-rarity[data-rarity=uncommon]{--rarity-ink:#9bc4ae}html[data-theme="dark"] .account-achievement-rarity[data-rarity=rare]{--rarity-ink:#9ab9e4}html[data-theme="dark"] .account-achievement-rarity[data-rarity=epic]{--rarity-ink:#c6a8e4}html[data-theme="dark"] .account-achievement-rarity[data-rarity=legendary]{--rarity-ink:#ddbd7e}
+.account-achievement-global{white-space:nowrap}
+.account-identity-achievement:not(.account-identity-locked) .account-achievement-meta,.account-identity-achievement:not(.account-identity-locked) .account-achievement-rarity{color:inherit}.account-identity-achievement:not(.account-identity-locked) .account-achievement-meta{opacity:.82}
+.account-hero .account-achievement-repeat{margin-left:5px;padding:0 4px;font-size:9px;border-radius:4px}
 .account-gameplay-card.is-earned{background:var(--account-glass);border-color:var(--account-gold);color:var(--account-gold)}
 .account-gameplay-card.is-earned .account-cert-status{color:var(--account-gold);padding-right:40px}
 .account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}

@@ -30,6 +30,7 @@ let busy = false;
 let actionQueue = Promise.resolve();
 let lastPhase = '';
 let membershipExpanded = false;
+let achievementRegistrationExpanded = false;
 let seenSkills = new Map();
 const seenKoiRolls = new Set();
 let completedSkillsExpanded = true;
@@ -128,10 +129,49 @@ async function refreshTutorialAccount(state){
     if(data.account){globalThis.ZooAccount={account:data.account};globalThis.ZooAccountNavigation?.refresh();if(!room?.demo)render();}
   }catch{}finally{refreshTutorialAccount.pending=false;}
 }
+function canRegisterAchievements(){
+  return !!room&&['postgame','settlement'].includes(room.phase)&&!room.rounds.some(round=>round.number===room.roundNumber&&round.confirmedAt);
+}
+function achievementReportCardMarkup(report,editable=false){
+  const judge=isJudge(),labels={pending:'等待裁判确认',approved:report.coinCap>=18?'已确认 · 达到条件':'已确认',rejected:'已退回'};
+  const actions=editable&&judge?`<div class="achievement-report-actions"><button type="button" class="button outline small" data-action="edit-achievement-report" data-report="${escapeHTML(report.id)}">更正登记</button>${report.status==='pending'?`<button type="button" class="button outline small" data-action="reject-achievement-report" data-report="${escapeHTML(report.id)}" data-report-revision="${report.revision}" data-round="${room.roundNumber}" data-submit>退回</button><button type="button" class="button gold small" data-action="approve-achievement-report" data-report="${escapeHTML(report.id)}" data-report-revision="${report.revision}" data-round="${room.roundNumber}" data-submit>确认铸币上限</button>`:''}</div>`:'';
+  return `<article class="achievement-report-card"><div class="achievement-report-fact"><strong>${escapeHTML(report.playerName||playerName(report.playerId))}</strong><span>最终铸币上限 <b>${escapeHTML(report.coinCap)}</b></span><span class="skill-state ${escapeHTML(report.status)}">${labels[report.status]||'等待登记'}</span></div>${report.judgeNote?`<p class="field-help">${escapeHTML(report.judgeNote)}</p>`:''}${actions}</article>`;
+}
+function achievementRegistrationMarkup(){
+  if(!room||!['postgame','settlement'].includes(room.phase))return '';
+  const judge=isJudge(),mine=myPlayer(),editable=canRegisterAchievements()&&(judge||!!mine);
+  const reports=(room.current.achievementReports||[]).filter(report=>report.status==='approved'||judge||report.playerId===mine?.id),own=reports.find(report=>report.playerId===mine?.id);
+  if(!editable&&!reports.length)return '';
+  const pending=judge?reports.filter(report=>report.status==='pending').length:own?.status==='pending'?1:0;
+  const form=editable?`<form id="achievement-report-form" class="achievement-report-form" data-room="${escapeHTML(room.id)}" data-round="${room.roundNumber}">${judge?`<label>登记选手<select name="playerId" required><option value="">选择选手</option>${room.players.map(player=>`<option value="${escapeHTML(player.id)}">${escapeHTML(player.name)}</option>`).join('')}</select></label>`:`<input type="hidden" name="playerId" value="${escapeHTML(mine.id)}">`}<label>最终铸币上限<input name="coinCap" type="number" min="0" max="1000" step="1" required value="${judge?'':escapeHTML(own?.coinCap??'')}" placeholder="例如 18"></label><button class="button ${judge?'gold':'outline'} small" type="submit" data-submit>${judge?'登记并确认':'提交裁判确认'}</button><p class="field-help">${judge?'裁判代填会直接确认，请核对该选手完赛时的实际铸币上限。':own?.status==='approved'?'修改已确认的数值后，需要裁判重新确认。':'提交后由本房间裁判核对，确认前仅本人和裁判可见。'}</p></form>`:'';
+  return `<section class="panel achievement-registration"><details ${pending||achievementRegistrationExpanded?'open':''}><summary><span><strong>黄金矿工 · 完赛登记</strong><small>可选成就登记${pending?` · ${pending} 项待确认`:''}</small></span><span class="tag">可选</span></summary><div class="achievement-registration-body"><p class="panel-description">完赛时铸币上限达到 18，可登记「黄金矿工」成就。未登记也可正常结算，本项不影响积分。</p>${form}${reports.length?`<div class="achievement-report-list">${reports.map(report=>achievementReportCardMarkup(report,editable)).join('')}</div>`:''}</div></details></section>`;
+}
+async function submitAchievementReport(form,data){
+  if(busy||!canRegisterAchievements()||form.dataset.room!==room.id||Number(form.dataset.round)!==room.roundNumber)return;
+  const playerId=data.get('playerId'),raw=data.get('coinCap'),coinCap=Number(raw);
+  if(raw==null||String(raw).trim()===''||!Number.isInteger(coinCap)||coinCap<0||coinCap>1000){toast('完赛铸币上限须为 0–1000 的整数',true);return;}
+  const previous=(room.current.achievementReports||[]).find(report=>report.playerId===playerId);
+  if(!isJudge()&&previous?.status==='approved'&&previous.coinCap===coinCap){toast('该铸币上限已确认，无需重复登记');return;}
+  if(await act('report_achievement',{playerId,coinCap,roundNumber:room.roundNumber},isJudge()?'完赛铸币上限已确认':'成就登记已提交，等待裁判确认'))clearFormDraft(form);
+}
+function editAchievementReport(reportId){
+  if(busy||!isJudge()||!canRegisterAchievements())return;
+  const report=(room.current.achievementReports||[]).find(item=>item.id===reportId),form=document.getElementById('achievement-report-form');
+  if(!report||!form)return;
+  form.elements.namedItem('playerId').value=report.playerId;
+  const field=form.elements.namedItem('coinCap');field.value=String(report.coinCap);
+  const details=form.closest('details');if(details)details.open=true;
+  rememberFormDraft({target:field});field.focus({preventScroll:true});form.scrollIntoView({block:'center',behavior:'smooth'});
+}
+async function resolveAchievementReport(button,approved){
+  if(busy||!isJudge()||!canRegisterAchievements()||Number(button.dataset.round)!==room.roundNumber)return;
+  await act('resolve_achievement_report',{reportId:button.dataset.report,reportRevision:Number(button.dataset.reportRevision),approved,roundNumber:room.roundNumber,note:approved?'已核对完赛时的实际铸币上限':'请核对完赛时的铸币上限后重新登记'},approved?'完赛铸币上限已确认':'成就登记已退回');
+}
+
 function render(){
   const scene=sessionRestorePending?'restoring':!session?'identity':!room?`hall:${hallView}`:`${room.id}:${room.roundNumber}:${room.phase}:${room.demo?.observer?.view||''}`;
   const changed=scene!==renderedScene;renderedScene=scene;
-  if(changed){arenaPinnedFlips.clear();arenaHoveredFlips.clear();auditRoundNumber=null;}
+  if(changed){arenaPinnedFlips.clear();arenaHoveredFlips.clear();auditRoundNumber=null;achievementRegistrationExpanded=false;}
   renderContents();
   syncCollaborationAlert();
   restoreArenaFlips();
@@ -1455,7 +1495,7 @@ function renderContents(){
     const seatsInPhase=['lobby','draw'].includes(room.phase);
     const lineupInPhase=['pregame','playing','postgame'].includes(room.phase);
     const full=room.players.filter(isSeated).length===8, membership=finished?'':roomMembershipMarkup();
-    const phaseContent=room.phase==='lobby'?seatPhaseMarkup():room.phase==='draw'?drawPhaseMarkup():room.phase==='ban'||room.phase==='pick'?draftPhaseMarkup():lineupInPhase?(room.workflowVersion===2?matchPhaseMarkup():playingMarkup()):room.phase==='settlement'?settlementMarkup():finishedMarkup();
+    const phaseContent=(room.phase==='lobby'?seatPhaseMarkup():room.phase==='draw'?drawPhaseMarkup():room.phase==='ban'||room.phase==='pick'?draftPhaseMarkup():lineupInPhase?(room.workflowVersion===2?matchPhaseMarkup():playingMarkup()):room.phase==='settlement'?settlementMarkup():finishedMarkup())+achievementRegistrationMarkup();
     const refereeArea=finished||lineupInPhase?'':godPanelMarkup()+refereeSeatsMarkup();
     const key=`${room.roundNumber}:${room.phase}`;const changed=key!==lastPhase;lastPhase=key;
     const mainContent=finished?phaseContent+historyMarkup():['ban','pick'].includes(room.phase)?`${phaseContent}${refereeArea}${historyMarkup()}${membership}`:`${full?'':membership}${seatsInPhase?'':refereeArea}${phaseContent}${seatsInPhase?refereeArea:''}${historyMarkup()}${full?membership:''}`;
@@ -1712,6 +1752,7 @@ function syncPredictions(form){
   for(const field of fields){for(const option of field.options)option.disabled=!!option.value&&option.value!==field.value&&selected.includes(option.value);field.setCustomValidity(field.value&&selected.filter(rank=>rank===field.value).length>1?'8 个名次不能重复':'');}
 }
 document.addEventListener('submit',async event=>{const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();if(room?.demo?.observer&&room.demo.mode==='auto'&&app.contains(form))return;if(form.dataset.demoPreview&&room?.demo?.mode==='auto'){await demoGuide?.auto(room.demo.automation?.key);return;}if(Number(form.dataset.effectiveRole)===22&&['skill-form','review-skill-form'].includes(form.id)){syncPeacockRounds(form);if(!form.reportValidity())return;}const data=new FormData(form);
+  if(form.id==='achievement-report-form'){await submitAchievementReport(form,data);return;}
   if(form.id==='god-role-form'){if(await act('choose_god_role',{roleId:Number(data.get('roleId'))},'共生技能已选择'))clearFormDraft(form);return;}
   if(form.id==='god-bind-form'){if(await act('bind_god',{gameRound:8,playerId:data.get('playerId')},'第 8 回合共生者已确认'))clearFormDraft(form);return;}
   if(form.id==='seat-inheritance-form'){if(!form.elements.confirm?.checked)return;if(await act('join',{seat:Number(form.dataset.seat),inheritPlayerId:form.dataset.player,confirmInheritance:true},'已确认继承席位并入座'))document.getElementById('skill-dialog').close();return;}
@@ -1797,7 +1838,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='judge-skill-edit-form'){if(Number(form.dataset.effectiveRole)===14)syncPredictions(form);if(!form.reportValidity())return;const payload=readSkillRevisionPayload(form);const result=await act('revise_skill',{requestId:form.dataset.request,payload,note:'裁判修改本局技能申报'},'技能申报已修改并同步');if(result)document.getElementById('skill-dialog').close();return;}
   if(form.id==='skill-form'||form.id==='review-skill-form'){if(Number(form.dataset.effectiveRole)===14)syncPredictions(form);if(!form.reportValidity())return;const review=form.id==='review-skill-form';const god=form.dataset.actorType==='god';const result=review?await confirmSkillRequest(form.dataset.request,readSkillPayload(form),data.get('judgeNote')||''):await act(god?'request_god_skill':'request_skill',{payload:readSkillPayload(form)});if(result&&!review){document.getElementById('skill-dialog').close();const latest=(room.current.skills||[]).filter(request=>god?isGodSkill(request):!isGodSkill(request)&&request.playerId===myPlayer()?.id).at(-1);toast(latest?.automaticReason==='score_only'?'技能已自动确认，将在结算时计算':'已通知裁判，技能详情仅你和裁判可见');}return;}
 });
-document.addEventListener('toggle',event=>{if(event.target.matches?.('.seat-manager'))membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))completedSkillsExpanded=event.target.open;},true);
+document.addEventListener('toggle',event=>{if(event.target.matches?.('.seat-manager'))membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))completedSkillsExpanded=event.target.open;if(event.target.matches?.('.achievement-registration > details')&&app.contains(event.target))achievementRegistrationExpanded=event.target.open;},true);
 document.addEventListener('change',async event=>{const target=event.target;if(target.matches('[data-god-alive]')){syncGodAliveChoices(target.closest('form'));return;}if(target.matches('[data-god-announcement]')){target.form.elements.effectiveRound.value=Number(target.value)+1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-god-effective]')){target.form.elements.gameRound.value=Number(target.value)-1;syncSkillTargetChoices(target.form);return;}if(target.matches('[data-skunk-no-trigger],[data-skunk-source]'))syncSkunkForm(target.closest('form'));if(target.matches('[data-wolf-target]'))syncWolfTargets(target.closest('form'));if(target.matches('[data-prediction-rank]'))syncPredictions(target.closest('form'));const review=target.closest('form');if((review?.id==='review-skill-form'||review?.classList.contains('quick-skill-review'))&&(target.name==='targetId'||target.matches('[data-wolf-target],[data-prediction-rank]'))&&target.value){const payload=readSkillPayload(review);if(target.matches('[data-wolf-target]')&&(payload.targetIds.length!==3||new Set(payload.targetIds).size!==3))return;if(target.matches('[data-prediction-rank]')&&(payload.predictions.length!==8||payload.predictions.some(item=>!item.playerId||item.rank<1||item.rank>8)||new Set(payload.predictions.map(item=>item.rank)).size!==8))return;delete payload.canUpgrade;delete payload.rank;await act('revise_skill',{requestId:review.dataset.request,payload},'实际目标已更新，仅裁判和申请人可见');return;}if(target.matches('[data-elimination-player]')){if(target.value!==''&&!target.validity.valid){toast('淘汰回合须为 1–100 的整数',true);return;}await act('set_elimination_round',{playerId:target.dataset.eliminationPlayer,gameRound:target.value===''?null:Number(target.value)},'淘汰回合已登记');return;}if(target.matches('[data-rank]')){await act('rank',{rank:Number(target.dataset.rank),playerId:target.value||null});return;}if(target.id==='draft-player'){editingPlayerId=target.value;selectionKey='';render();}if(target.id==='planned-rounds'){document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',Number(b.dataset.rounds)===Number(target.value)));}});
 document.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button||button.disabled)return;
   if(room?.demo?.observer&&room.demo.mode==='auto'&&app.contains(button)&&!button.matches('[data-flip-control],[data-action="audit-round"],[data-action="demo_exit"],[data-action="leave-room"],[data-action="copy-room"]'))return;
@@ -1809,6 +1850,8 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(button.dataset.draft==='pick'){await act('pick',{playerId:button.dataset.player,roleId:Number(button.dataset.role)},'本局身份已选择');return;}
   if(button.dataset.editSkill){openJudgeSkillEditDialog(button.dataset.request);return;}
   const action=button.dataset.action;if(!action)return;
+  if(action==='edit-achievement-report'){editAchievementReport(button.dataset.report);return;}
+  if(action==='approve-achievement-report'||action==='reject-achievement-report'){await resolveAchievementReport(button,action==='approve-achievement-report');return;}
   if(action==='declare-hawk-armor'){openHawkArmorDialog(button.dataset.request);return;}
   if(['view-postgame-combat','view-combat-registration','view-postgame-armor'].includes(action)){
     document.getElementById('skill-dialog').close();

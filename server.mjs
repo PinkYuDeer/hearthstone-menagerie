@@ -22,7 +22,7 @@ import { AnimalCatalogStore, readAnimalCatalogSeed } from './lib/animal-catalog.
 import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
 import { animalStats } from './lib/animal-stats.mjs';
-import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievements } from './lib/gameplay-achievements.mjs';
+import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from './lib/gameplay-achievements.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 
@@ -390,7 +390,7 @@ export async function createServer(options = {}) {
     return { rooms: { ...archived, ...engine.rooms } };
   };
   const reconcileGameplayAchievements = (name = null) => {
-    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievements(room))
+    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(room))
       .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
       .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
     discussionDb.exec('BEGIN IMMEDIATE');
@@ -1304,7 +1304,7 @@ export async function createServer(options = {}) {
             else { synchronizePresence(result.id); publish(result); }
           }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
             if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
-              accounts.grantGameplayAchievements(gameplayAchievements(engine.getPrivateRoom(id)));
+              accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
             }
             if (archive && result.deleted) {
               archive.phase = 'disbanded';

@@ -90,6 +90,54 @@
       }
     },
     {
+      "id": "golden_miner",
+      "title": "黄金矿工",
+      "category": "gameplay",
+      "descriptionLines": [
+        "本局结束时，铸币上限至少达到 18，由裁判确认。"
+      ],
+      "icon": { "type": "emoji", "value": "🪙" }
+    },
+    {
+      "id": "deer_spirit_guardian",
+      "title": "鹿灵守护",
+      "category": "gameplay",
+      "descriptionLines": [
+        "小鹿原名次积分为 2 或 3，最终实际采用目标的 7 或 9 名次积分。",
+        "鹦鹉复制或上帝借用技能达成时同样有效。"
+      ],
+      "icon": { "type": "emoji", "value": "🦌" }
+    },
+    {
+      "id": "king_of_forest",
+      "title": "森林之王",
+      "category": "gameplay",
+      "descriptionLines": [
+        "决赛仅剩两名选手时，以狮子裁决另一名选手为第二名，并夺得冠军。",
+        "鹦鹉复制或上帝借用技能达成时同样有效。"
+      ],
+      "icon": { "type": "emoji", "value": "🦁" }
+    },
+    {
+      "id": "jungle_king_wolf",
+      "title": "丛林之王",
+      "category": "gameplay",
+      "descriptionLines": [
+        "以白狼在同一局中真正击杀全部 3 个指定目标。",
+        "鹦鹉复制或上帝借用技能达成时同样有效。"
+      ],
+      "icon": { "type": "emoji", "value": "🐺" }
+    },
+    {
+      "id": "being_targeted",
+      "title": "被...被针对了！",
+      "category": "gameplay",
+      "descriptionLines": [
+        "在 BO2 及以上的完整赛事中，至少参赛 2 局，且每局都是第 8 名，或每局最终结算分都为负。"
+      ],
+      "icon": { "type": "emoji", "value": "🎯" }
+    },
+    {
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",

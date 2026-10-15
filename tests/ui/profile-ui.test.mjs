@@ -133,7 +133,7 @@ test('canonicalizing the own profile preserves an application conversation deep 
   await settle();
   assert.deepEqual(reloaded.replacements,[]);
   assert.equal(reloaded.location.search,query);
-  assert.deepEqual(reloaded.requests,['/api/account']);
+  assert.deepEqual(reloaded.requests,['/api/account','/api/account/achievements']);
 });
 
 test('canonical profile authentication keeps the target path and requested section', async () => {
@@ -144,11 +144,11 @@ test('canonical profile authentication keeps the target path and requested secti
   assert.deepEqual(h.requests,['/api/profile?name=' + encodeURIComponent('同行选手#5678')]);
 });
 
-test('visiting another player requests only their public profile and summary, hiding private history', async () => {
+test('visiting another player requests their public profile, summary and global achievements, hiding private history', async () => {
   const name = '同行选手#5678', query = '?name=' + encodeURIComponent(name);
   const h = harness({search:query,currentAccount:{name,createdAt:account.createdAt,achievements:[]}});
   await settle();
-  assert.deepEqual(h.requests, ['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests, ['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
   assert.equal(h.get('account-name').textContent,name);
   assert.equal(h.get('account-tabs').hidden,true);
   assert.equal(h.get('account-panel-stats').hidden,false);
@@ -170,7 +170,7 @@ test('visiting another player requests only their public profile and summary, hi
   assert.equal(h.get('account-panel-achievements').hidden,false);
   assert.equal(h.get('account-panel-animals').hidden,true);
   await h.click('account-animals-refresh');
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
   assert.equal(h.get('remembered-identity-label').textContent,'');
 });
 
@@ -179,7 +179,7 @@ test('public profile ignores private tabs and offers no tutorial actions or acco
   const h = harness({search:query,hash:'#invites',currentAccount:{name:'同行选手#5678',createdAt:account.createdAt,inviteTier:'developer',achievements:[{id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'}]}});
   await settle();
   assert.equal(h.get('account-panel-stats').hidden,false);
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
   await h.open('account'); assert.equal(h.get('account-panel-account').hidden,true);
   await h.open('achievements');
   assert.equal(h.get('account-panel-stats').hidden,false);
@@ -189,7 +189,7 @@ test('public profile ignores private tabs and offers no tutorial actions or acco
   assert.doesNotMatch(markup,/href=|开始教程|回顾教程|你的/);
   assert.doesNotMatch(h.get('account-identity-achievements').innerHTML,/参与议事厅|你的印记/);
   await h.click('account-logout');
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
   assert.deepEqual(h.redirects,[]);
 });
 
@@ -256,7 +256,7 @@ test('public profile keeps statistics and achievements together for every fragme
   const query = '?name=' + encodeURIComponent('同行选手#5678');
   const h = harness({search:query,hash:'#achievements'});
   await settle();
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
   assert.equal(h.get('account-tabs').hidden,true);
   assert.equal(h.get('account-main').dataset.publicProfile,'true');
   for (const hash of ['stats','achievements','account','invites','animals','unknown']) {
@@ -265,7 +265,7 @@ test('public profile keeps statistics and achievements together for every fragme
     assert.equal(h.get('account-panel-achievements').hidden,false);
     for (const panel of ['account','invites','animals']) assert.equal(h.get('account-panel-' + panel).hidden,true);
   }
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
 });
 
 test('missing public profiles show a clear error without falling back to the signed-in account', async () => {
@@ -300,7 +300,7 @@ test('public summaries tolerate summary-only responses without showing a history
   await h.open('animals');
   assert.equal(h.get('account-panel-stats').hidden,false);
   assert.equal(h.get('account-panel-animals').hidden,true);
-  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query]);
+  assert.deepEqual(h.requests,['/api/profile' + query,'/api/profile/stats' + query,'/api/account/achievements']);
 });
 
 test('profile opens stats by default and only requests animal data after its entry is activated', async () => {
@@ -322,9 +322,45 @@ test('profile opens stats by default and only requests animal data after its ent
 test('explicit account and achievement links do not preload animal history or tournament statistics', async () => {
   for (const hash of ['#account','#achievements']) {
     const h = harness({hash}); await settle();
-    assert.deepEqual(h.requests,['/api/account']);
+    assert.deepEqual(h.requests,['/api/account', ...(hash === '#achievements' ? ['/api/account/achievements'] : [])]);
     assert.equal(h.get('account-panel-' + hash.slice(1)).hidden,false);
   }
+});
+
+test('profile achievement aggregates load on first visible visit and share the pending and completed request', async () => {
+  let releaseStats;
+  const ids = ['golden_miner','player_tutorial','sponsor'];
+  const h = harness({ currentAccount:{ ...account, achievements:ids.map((id,index) => ({ id, count:index === 0 ? 3 : 1 })) },
+    handler:path => path === '/api/account/achievements' ? new Promise(resolve => { releaseStats = resolve; }) : null });
+  await settle();
+  assert.deepEqual(h.requests, ['/api/account','/api/account/stats']);
+  assert.match(h.get('account-achievements').innerHTML, /累计达成 3 次/);
+  assert.doesNotMatch(h.get('account-achievements').innerHTML, /累计达成 1 次|×1/);
+  await h.open('achievements');
+  await h.open('account'); await h.open('achievements');
+  assert.equal(h.requests.filter(path => path === '/api/account/achievements').length, 1);
+  releaseStats({ ok:true, json:async () => ({ totalPlayers:40,
+    achievements:ids.map(id => ({ id, unlockedPlayers:5, percentage:12.5 })) }) });
+  await settle();
+  for (const category of ['gameplay','tutorial','identity']) {
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, /全球 12.5% 已解锁/);
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, /data-rarity="rare"/);
+  }
+  await h.open('stats'); await h.open('achievements');
+  assert.equal(h.requests.filter(path => path === '/api/account/achievements').length, 1);
+});
+
+test('hidden public achievements avoid aggregate loading and expose no private repeat counts', async () => {
+  const name = '隐藏成就#5678';
+  const h = harness({ search:'?name=' + encodeURIComponent(name), currentAccount:{ ...account, name,
+    privacy:{ hideAchievements:true, hideStats:true }, achievements:[{ id:'golden_miner', count:6 }] } });
+  await settle();
+  assert.deepEqual(h.requests, ['/api/profile?name=' + encodeURIComponent(name)]);
+  assert.equal(h.get('account-gameplay-achievements').innerHTML, '');
+  assert.equal(h.get('account-identity-achievements').innerHTML, '');
+  assert.doesNotMatch(h.get('account-achievements').innerHTML, /黄金矿工|累计达成|×6/);
+  await h.open('achievements');
+  assert.equal(h.requests.length, 1);
 });
 
 test('refreshing statistics invalidates animal cache without prefetching it', async () => {
@@ -386,7 +422,7 @@ test('locked referee certification displays confirmed player-round progress with
   await settle();
   assert.match(h.get('account-tutorial-achievements').innerHTML, /选手比赛 2 \/ 3 局/);
   assert.doesNotMatch(h.get('account-tutorial-achievements').innerHTML, /account-cert-stamp|is-earned/);
-  assert.deepEqual(h.requests, ['/api/account']);
+  assert.deepEqual(h.requests, ['/api/account','/api/account/achievements']);
 });
 
 test('profile medals separate identity and competition achievements, with certificate short names only in the header', async () => {
@@ -538,14 +574,14 @@ test('gameplay milestones show rooster requirements and replace true/faux badges
   assert.equal(locked.get('account-gameplay-achievements').hidden, false);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /真·五德鸡/);
   assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /伪·五德鸡|神·五德鸡/);
-  assert.equal((locked.get('account-gameplay-achievements').innerHTML.match(/<article /g) || []).length, 5);
+  assert.equal((locked.get('account-gameplay-achievements').innerHTML.match(/<article /g) || []).length, 10);
   assert.match(locked.get('account-gameplay-achievements').innerHTML, /同一局触发文、武、勇、仁加分/);
   assert.doesNotMatch(locked.get('account-gameplay-achievements').innerHTML, /is-earned/);
   const upgraded = harness({ hash: '#achievements', currentAccount: { ...account,
     achievements: [{ id: 'divine_five_virtues_rooster', title: '神·五德鸡', earnedAt: '2026-10-12T00:00:00Z' }] } });
   await settle();
   const html = upgraded.get('account-gameplay-achievements').innerHTML;
-  assert.equal((html.match(/<article /g) || []).length, 5);
+  assert.equal((html.match(/<article /g) || []).length, 10);
   assert.match(html, /is-earned is-divine/);
   assert.match(upgraded.get('account-achievements').innerHTML, /神·五德鸡/);
   assert.doesNotMatch(upgraded.get('account-identity-achievements').innerHTML, /神·五德鸡/);
@@ -568,7 +604,7 @@ for (const [id, title, hiddenTitles] of [
     achievements: [{ id, title, earnedAt: '2026-10-13T00:00:00Z' }] } });
   await settle();
   const html = h.get('account-gameplay-achievements').innerHTML;
-  assert.equal((html.match(/<article /g) || []).length, 5);
+  assert.equal((html.match(/<article /g) || []).length, 10);
   assert.match(html, new RegExp(title));
   assert.match(html, /is-earned/);
   assert.doesNotMatch(html, hiddenTitles);
@@ -589,7 +625,7 @@ test('苦命鸳鸯 is visible before unlocking and earned public profiles show i
     assert.match(html, /is-earned[\s\S]*🦆[\s\S]*已达成[\s\S]*苦命鸳鸯/);
     assert.match(h.get('account-achievements').innerHTML, /title="[^"]*第 7、8 名[^"]*"/);
     assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /苦命鸳鸯/);
-    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 5);
+    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 10);
     if (search) assert.doesNotMatch(html, /五德鸡|待解锁|结算确认后自动解锁/);
   }
 });
@@ -607,7 +643,7 @@ test('比翼双飞 is public before unlocking and displays earned status without
     const html = h.get('account-gameplay-achievements').innerHTML;
     assert.match(html, /is-earned[\s\S]*🕊️[\s\S]*已达成[\s\S]*比翼双飞/);
     assert.match(h.get('account-achievements').innerHTML, /title="[^"]*第 1、2 名[^"]*"/);
-    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 5);
+    assert.equal((html.match(/<article /g) || []).length, search ? 1 : 10);
     if (search) assert.doesNotMatch(html, /五德鸡|苦命鸳鸯|待解锁/);
   }
 });
@@ -827,7 +863,7 @@ test('co-creator can read own adoption statistics from server collaboration summ
   const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[{id:'co_creator',title:'共同创作者',earnedAt:'2026-10-12'}],collaborationStats:{topicAdoptionCount:1,commentAdoptionCount:3,supportAdoptionCount:4,planningAdoptionCount:7}}});
   await settle();
   assert.match(h.get('account-achievements').innerHTML,/议题被采纳：1 次\n评论被采纳：3 次/);
-  assert.deepEqual(h.requests,['/api/account']);
+  assert.deepEqual(h.requests,['/api/account','/api/account/achievements']);
 });
 
 
