@@ -1,0 +1,168 @@
+/* Certificate stock and print are isolated from the identity nameplates. */
+.account-tutorial-achievements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.account-tutorial-card {
+  --certificate-paper:#ebe8df;
+  --certificate-ink:#4d534d;
+  --certificate-muted:#696d62;
+  --certificate-accent:#796b50;
+  --certificate-line:#79705c35;
+  --certificate-seal:#737b6d;
+  --certificate-edge:#8b806b42;
+  --certificate-paper-texture:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.24 .36' numOctaves='4' seed='8' stitchTiles='stitch' result='f'/%3E%3CfeDiffuseLighting in='f' lighting-color='%23fff' surfaceScale='1.1' diffuseConstant='1'%3E%3CfeDistantLight azimuth='45' elevation='55'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h240v240H0z'/%3E%3C/svg%3E");
+  --certificate-paper-size:320px 320px;
+  --certificate-print-position:0 0;
+  --certificate-print-texture:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='ink'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='3' seed='8' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='discrete' tableValues='.25 .5 .72 .88 1 1 1 1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23ink)' d='M0 0h160v160H0z'/%3E%3C/svg%3E");
+  position:relative;
+  isolation:isolate;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  border:1px solid transparent;
+  border-radius:3px;
+  color:var(--certificate-ink);
+  background:var(--certificate-paper);
+  box-shadow:0 1px 1px #241d121a,0 7px 20px #241d1212;
+}
+.account-tutorial-card[data-achievement-id="judge_tutorial"] {
+  --certificate-paper-texture:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.33 .25' numOctaves='4' seed='23' stitchTiles='stitch' result='f'/%3E%3CfeDiffuseLighting in='f' lighting-color='%23fff' surfaceScale='1.1' diffuseConstant='1'%3E%3CfeDistantLight azimuth='120' elevation='55'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23p)' d='M0 0h240v240H0z'/%3E%3C/svg%3E");
+  --certificate-paper-size:310px 340px;
+  --certificate-print-position:73px 119px;
+}
+.account-tutorial-card.is-earned {
+  --certificate-paper:#f5efdf;
+  --certificate-ink:#35473f;
+  --certificate-muted:#666e5d;
+  --certificate-accent:#806232;
+  --certificate-line:#9b7b4340;
+  --certificate-seal:#52725e;
+  --certificate-edge:#b09a6e65;
+}
+html[data-theme="dark"] .account-tutorial-card {
+  --certificate-paper:#171a1e;
+  --certificate-ink:#bec3c5;
+  --certificate-muted:#9aa2a6;
+  --certificate-accent:#a1adb0;
+  --certificate-line:#a3aeb92b;
+  --certificate-seal:#929e99;
+  --certificate-edge:#84909440;
+  box-shadow:0 1px 2px #00000035,0 8px 24px #00000020;
+}
+html[data-theme="dark"] .account-tutorial-card.is-earned {
+  --certificate-paper:#1b1c1f;
+  --certificate-ink:#dfd3b8;
+  --certificate-muted:#aaa99f;
+  --certificate-accent:#bea573;
+  --certificate-line:#b39a6940;
+  --certificate-seal:#a1b398;
+  --certificate-edge:#b39a6952;
+}
+.account-tutorial-card::after { content:""; position:absolute; inset:-1px; z-index:2; border:1px solid var(--certificate-edge); border-radius:inherit; pointer-events:none; }
+.account-certificate-sheet {
+  position:relative;
+  isolation:isolate;
+  flex:1;
+  display:flex;
+  flex-direction:column;
+  gap:20px;
+  padding:25px 34px 23px;
+  background:radial-gradient(ellipse at 18% 0,#ffffff45,transparent 70%),radial-gradient(ellipse at 85% 85%,#8e794c09,transparent 60%),var(--certificate-paper);
+}
+.account-certificate-sheet::before,
+.account-certificate-sheet::after { content:""; position:absolute; pointer-events:none; }
+.account-certificate-sheet::before {
+  inset:0;
+  z-index:-1;
+  opacity:.38;
+  mix-blend-mode:multiply;
+  background-image:var(--certificate-paper-texture);
+  background-size:var(--certificate-paper-size);
+}
+.account-certificate-sheet::after { inset:11px 11px 0; z-index:-1; border:1px solid var(--certificate-line); border-bottom:0; }
+html[data-theme="dark"] .account-certificate-sheet { background:radial-gradient(ellipse at 18% 0,#ffffff07,transparent 70%),radial-gradient(ellipse at 85% 85%,#00000015,transparent 60%),var(--certificate-paper); }
+html[data-theme="dark"] .account-certificate-sheet::before { mix-blend-mode:soft-light; opacity:.4; }
+.account-certificate-heading { display:flex; align-items:center; gap:10px; color:var(--certificate-accent); }
+.account-tutorial-card .account-tutorial-icon { display:grid; place-items:center; width:22px; height:24px; flex:none; }
+.account-tutorial-card .account-tutorial-icon svg { display:block; width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.2; stroke-linecap:round; stroke-linejoin:round; }
+.account-certificate-kicker { font-size:10px; letter-spacing:.2em; }
+.account-certificate-heading::after { content:""; flex:1; height:1px; margin-left:10px; background:linear-gradient(90deg,var(--certificate-line),transparent); }
+.account-certificate-body { text-align:center; padding:4px 0 0; }
+.account-tutorial-card[data-rarity] h3 {
+  width:auto;
+  margin:0;
+  color:var(--certificate-ink);
+  font-family:"Noto Serif SC","Songti SC",SimSun,Georgia,serif;
+  font-size:26px;
+  font-weight:600;
+  line-height:1.6;
+  letter-spacing:.08em;
+  background:none;
+  -webkit-text-fill-color:currentColor;
+  text-shadow:0 1px #ffffff55;
+  animation:none;
+}
+html[data-theme="dark"] .account-tutorial-card[data-rarity] h3 { text-shadow:0 1px 1px #00000070; }
+.account-certificate-recipient { display:flex; flex-direction:column; align-items:center; gap:7px; margin:17px 0 14px; }
+.account-certificate-recipient > span { color:var(--certificate-muted); font-size:10px; letter-spacing:.25em; }
+.account-certificate-recipient strong { max-width:100%; color:var(--certificate-ink); font-family:"Noto Serif SC","Songti SC",SimSun,Georgia,serif; font-size:20px; font-weight:600; line-height:1.5; letter-spacing:.04em; overflow-wrap:anywhere; }
+.account-certificate-copy p { max-width:31em; margin:13px auto 0; }
+.account-tutorial-card .account-muted { color:var(--certificate-muted); font-size:12px; line-height:1.8; }
+.account-tutorial-footer { display:flex; align-items:center; justify-content:space-between; gap:20px; margin-top:auto; min-height:66px; }
+.account-certificate-record { display:flex; flex-direction:column; gap:7px; min-width:0; }
+.account-certificate-record > span:first-child { color:var(--certificate-muted); font-size:10px; letter-spacing:.14em; }
+.account-certificate-record .account-muted { color:var(--certificate-ink); font-size:12px; font-variant-numeric:tabular-nums; }
+.account-cert-stamp { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; width:66px; height:66px; flex:none; border:1px solid currentColor; border-radius:50%; color:var(--certificate-seal); transform:rotate(-9deg); font-family:"Noto Serif SC","Songti SC",SimSun,serif; font-size:12px; line-height:1.4; letter-spacing:.12em; opacity:.85; }
+.account-cert-stamp::before { content:""; position:absolute; inset:4px; border:1px solid currentColor; border-radius:inherit; opacity:.38; }
+.account-cert-stamp svg { width:21px; height:19px; fill:none; stroke:currentColor; stroke-width:1.25; stroke-linecap:round; stroke-linejoin:round; }
+.account-cert-pending { display:flex; align-items:center; gap:7px; flex:none; color:var(--certificate-seal); font-size:11px; letter-spacing:.08em; }
+.account-cert-pending svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.25; stroke-linecap:round; }
+.account-tutorial-bottom { position:relative; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 18px; min-height:58px; padding:7px 26px; background:#73654506; }
+.account-tutorial-bottom::before { content:""; position:absolute; inset:0 0 auto; height:1px; background:var(--certificate-line); pointer-events:none; }
+.account-tutorial-card .account-achievement-meta { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:6px 18px; flex:1; width:auto; margin:0; padding:0; border:0; color:var(--certificate-muted); font-size:10px; line-height:1.6; }
+.account-tutorial-card .account-achievement-rarity { gap:5px; background:none; color:var(--certificate-accent); -webkit-text-fill-color:currentColor; }
+.account-tutorial-card .account-achievement-rarity svg { width:13px; height:13px; }
+.account-tutorial-card .account-achievement-global { margin:0; text-align:left; }
+.account-tutorial-card .account-certificate-action { display:inline-flex; align-items:center; flex:none; gap:9px; min-height:44px; padding:5px 0; border:0; border-radius:0; background:none; color:var(--certificate-ink); font-size:11px !important; line-height:1.6; letter-spacing:.05em; text-decoration:none; }
+.account-certificate-action svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; transition:transform .18s ease; }
+.account-certificate-action:hover svg { transform:translateX(3px); }
+.account-tutorial-card .account-certificate-action:hover { color:var(--certificate-accent); text-decoration:underline; text-underline-offset:5px; }
+.account-certificate-action:focus-visible { outline:2px solid var(--certificate-accent); outline-offset:5px; }
+/* Tiny variations in ink coverage let the paper grain show through print and rules. */
+.account-tutorial-card::after,
+.account-certificate-sheet::after,
+.account-certificate-heading,
+.account-certificate-copy,
+.account-tutorial-footer,
+.account-tutorial-bottom::before {
+  -webkit-mask-image:var(--certificate-print-texture);
+  mask-image:var(--certificate-print-texture);
+  -webkit-mask-size:200px 200px;
+  mask-size:200px 200px;
+  -webkit-mask-repeat:repeat;
+  mask-repeat:repeat;
+  -webkit-mask-position:var(--certificate-print-position);
+  mask-position:var(--certificate-print-position);
+}
+@media (max-width:980px) {
+  .account-certificate-sheet { gap:19px; padding:24px 27px 22px; }
+  .account-tutorial-card[data-rarity] h3 { font-size:22px; letter-spacing:.05em; }
+  .account-tutorial-bottom { padding:7px 22px; }
+  .account-tutorial-card .account-achievement-meta { gap:6px 12px; }
+}
+@media (max-width:680px) {
+  .account-tutorial-achievements { grid-template-columns:1fr; gap:24px; }
+  .account-certificate-sheet { padding:24px 26px; }
+  .account-tutorial-card[data-rarity] h3 { font-size:23px; letter-spacing:.035em; }
+  .account-certificate-kicker { font-size:9px; letter-spacing:.15em; }
+  .account-certificate-copy p { max-width:26em; }
+  .account-certificate-recipient strong { font-size:19px; }
+  .account-tutorial-bottom { padding:7px 20px; gap:10px; }
+  .account-tutorial-card .account-achievement-meta { gap:6px 10px; }
+  .account-tutorial-card .account-certificate-action { font-size:10px !important; gap:5px; }
+}
+@media (max-width:360px) {
+  .account-certificate-sheet { padding:24px 22px; }
+  .account-tutorial-card[data-rarity] h3 { font-size:21px; }
+  .account-tutorial-bottom { padding:7px 18px; }
+  .account-tutorial-card .account-achievement-meta { font-size:9px; }
+}
+@media (prefers-reduced-motion:reduce) { .account-certificate-action svg { transition:none; } }

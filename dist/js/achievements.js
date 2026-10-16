@@ -165,7 +165,7 @@
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",
-      "rarity": "common",
+      "rarity": "uncommon",
       "descriptionLines": [
         "使用已通过邀请码认证的账户完成选手教程，三局演练结束后自动获得。",
         "记录选手教程毕业认证。"

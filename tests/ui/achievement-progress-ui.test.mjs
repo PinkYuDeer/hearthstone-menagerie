@@ -75,7 +75,7 @@ test('unlock rates appear on certificates and gameplay while identity rarity has
     const markup = card(sections, id);
     if (id === 'golden_miner') assert.match(markup, /data-rarity="uncommon"/);
     if (id === 'sponsor') assert.match(markup, /data-rarity="epic"/);
-    if (id === 'player_tutorial') assert.match(markup, /data-rarity="common"/);
+    if (id === 'player_tutorial') assert.match(markup, /data-rarity="uncommon"/);
     if (id === 'sponsor') assert.doesNotMatch(markup, /account-achievement-global|全园/);
     else assert.match(markup, /全园 12\.5% 已解锁/);
     assert.doesNotMatch(card(sections, id), /is-earned|account-achievement-repeat/);

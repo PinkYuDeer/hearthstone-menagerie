@@ -412,7 +412,7 @@ test('profile achievement aggregates load on first visible visit and share the p
   await settle();
   for (const category of ['gameplay','tutorial']) {
     assert.match(h.get('account-' + category + '-achievements').innerHTML, /全园 12.5% 已解锁/);
-    assert.match(h.get('account-' + category + '-achievements').innerHTML, new RegExp('data-rarity="' + (category === 'gameplay' ? 'uncommon' : 'common') + '"'));
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, /data-rarity="uncommon"/);
   }
   assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /account-achievement-global|全园/);
   assert.match(h.get('account-identity-achievements').innerHTML, /data-rarity="epic"/);
@@ -423,7 +423,7 @@ test('profile achievement aggregates load on first visible visit and share the p
 test('deferred achievement statistics preserve fixed header rarity, medal nodes and material canvases', async () => {
   let releaseStats;
   const ids = ['golden_miner','player_tutorial','management'];
-  const fixedRarity = {golden_miner:'uncommon',player_tutorial:'common',management:'epic'};
+  const fixedRarity = {golden_miner:'uncommon',player_tutorial:'uncommon',management:'epic'};
   const currentAccount = summaryAccount({
     achievements:['player_tutorial','management'].map(earnedAchievement),
     medals:ids.map(earnedAchievement),gameplayAchievementTotal:1,
