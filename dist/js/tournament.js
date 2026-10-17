@@ -132,17 +132,31 @@ function demoEntryMarkup({identity=false}={}){
   return `<div class="demo-entry"><a class="button outline${identity?' full':''}" href="/arena?demo=player">进入选手教程</a>${judgeTutorialAllowed()?'<a class="button outline" href="/arena?demo=judge">进入裁判教程</a>':''}</div>`;
 }
 async function refreshTutorialAccount(state){
-  if(!currentAccount()||!state?.demo?.graduation)return;
-  const id=state.demo.graduation.id;
-  if(!['player_tutorial','judge_tutorial'].includes(id)||currentAccount().achievements?.some(item=>item.id===id))return;
-  if(refreshTutorialAccount.pending)return;
-  refreshTutorialAccount.pending=true;
+  const account=currentAccount();if(!account)return;
+  const id=state?.demo?.graduation?.id;
+  const tutorial=['player_tutorial','judge_tutorial'].includes(id);
+  const confirmed=!state?.demo&&!account.canJudge?(state?.rounds||[]).filter(round=>round.confirmedAt):[];
+  const settlementKey=state?.id&&confirmed.length?`${account.name}:${state.id}:${confirmed.map(round=>`${round.number}:${round.confirmedAt}`).join('|')}`:null;
+  if(tutorial?account.achievements?.some(item=>item.id===id):!settlementKey||refreshTutorialAccount.settlementKey===settlementKey)return;
+  const refreshKey=tutorial?`${account.name}:tutorial:${id}`:settlementKey;
+  if(refreshTutorialAccount.pendingKey){
+    if(refreshTutorialAccount.pendingKey!==refreshKey)refreshTutorialAccount.nextState=state;
+    return;
+  }
+  refreshTutorialAccount.pendingKey=refreshKey;
   try{
     const response=await fetch('/api/auth/me',{credentials:'same-origin'});
     if(!response.ok)return;
     const data=await response.json();
-    if(data.account){globalThis.ZooAccount={account:data.account};globalThis.ZooAccountNavigation?.refresh();if(!room?.demo)render();}
-  }catch{}finally{refreshTutorialAccount.pending=false;}
+    if(data.account?.name===account.name&&currentAccount()?.name===account.name){
+      globalThis.ZooAccount={account:data.account};if(settlementKey)refreshTutorialAccount.settlementKey=settlementKey;
+      globalThis.ZooAccountNavigation?.refresh();if(!room?.demo)render();
+    }
+  }catch{}finally{
+    refreshTutorialAccount.pendingKey=null;
+    const next=refreshTutorialAccount.nextState;refreshTutorialAccount.nextState=null;
+    if(next)void refreshTutorialAccount(next);
+  }
 }
 function canRegisterAchievements(){
   return !!room&&['postgame','settlement'].includes(room.phase)&&!room.rounds.some(round=>round.number===room.roundNumber&&round.confirmedAt);

@@ -279,6 +279,57 @@ test('persisted tutorial graduation refreshes account permissions once without c
   assert.equal(h.context.ZooAccount.account.canJudge,true);
   assert.equal(h.read('session.name'),'演示裁判');
 });
+
+test('confirmed real rounds refresh tutorial eligibility and saved graduation in the same arena tab', async () => {
+  for(const previouslyPassed of [false,true]){
+    const account={name:'同页学员#1234',canJudge:false,judgeCertification:{requiredPlayerRounds:3,completedPlayerRounds:2},achievements:[]};
+    const h=harness({account,search:'?identity=choose'});await h.ready;
+    assert.equal(h.read('judgeTutorialAllowed()'),false);
+    h.context.fetch=async path=>{assert.equal(path,'/api/auth/me');h.context.accountRefreshes=(h.context.accountRefreshes||0)+1;return {ok:true,json:async()=>({account:{...account,canJudge:previouslyPassed,judgeCertification:{requiredPlayerRounds:3,completedPlayerRounds:3},achievements:previouslyPassed?[{id:'judge_tutorial'}]:[]}})};};
+    h.context.confirmedState={id:'third-game',rounds:[{number:1,confirmedAt:'2026-10-16T00:00:00Z'}]};
+    await h.read('refreshTutorialAccount({id:"third-game",rounds:[{number:1}]})');
+    assert.equal(h.context.accountRefreshes,undefined,'unconfirmed previews do not trigger eligibility refresh');
+    await h.read('refreshTutorialAccount(confirmedState)');
+    await h.read('refreshTutorialAccount(confirmedState)');
+    assert.equal(h.context.accountRefreshes,1,'repeated snapshots do not reread history');
+    assert.equal(h.read('judgeTutorialAllowed()'),true);
+    assert.equal(h.read('currentAccount().canJudge'),previouslyPassed);
+    const markup=h.read('identityMarkup()');
+    assert.match(markup,previouslyPassed?/name="role" value="judge"/:/href="\/arena\?demo=judge"/);
+  }
+});
+
+test('a queued newer settlement survives duplicate snapshots of the in-flight settlement', async () => {
+  const account={name:'连续结算学员#1234',canJudge:false,judgeCertification:{completedPlayerRounds:1},achievements:[]};
+  const h=harness({account,search:'?identity=choose'});await h.ready;
+  let release,requests=0;
+  h.context.fetch=async()=>{
+    const rounds=++requests===1?await new Promise(resolve=>{release=resolve;}):3;
+    return {ok:true,json:async()=>({account:{...account,judgeCertification:{completedPlayerRounds:rounds}}})};
+  };
+  const first=h.read('refreshTutorialAccount({id:"one",rounds:[{number:1,confirmedAt:"first"}]})');
+  await h.read('refreshTutorialAccount({id:"two",rounds:[{number:1,confirmedAt:"second"}]})');
+  await h.read('refreshTutorialAccount({id:"one",rounds:[{number:1,confirmedAt:"first"}]})');
+  release(2);await first;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,2);
+  assert.equal(h.read('judgeTutorialAllowed()'),true);
+});
+
+test('a queued tutorial graduation survives duplicate snapshots of an in-flight settlement', async () => {
+  const account={name:'连续结算学员#1234',canJudge:false,judgeCertification:{completedPlayerRounds:3},achievements:[]};
+  const h=harness({account,search:'?identity=choose'});await h.ready;
+  let release,requests=0;
+  h.context.fetch=async()=>{
+    const canJudge=++requests===1?await new Promise(resolve=>{release=resolve;}):true;
+    return {ok:true,json:async()=>({account:{...account,canJudge,achievements:canJudge?[{id:'judge_tutorial'}]:[]}})};
+  };
+  const first=h.read('refreshTutorialAccount({id:"one",rounds:[{number:1,confirmedAt:"first"}]})');
+  await h.read('refreshTutorialAccount({demo:{graduation:{id:"judge_tutorial"}}})');
+  await h.read('refreshTutorialAccount({id:"one",rounds:[{number:1,confirmedAt:"first"}]})');
+  release(false);await first;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(requests,2);
+  assert.equal(h.read('currentAccount().canJudge'),true);
+});
 const catalog = [
   { id: 'current-lobby', title: '新建赛事', phase: 'lobby', roundNumber: 1, plannedRounds: 3, occupied: 2 },
   { id: 'current-match', title: '比赛进行中', phase: 'playing', roundNumber: 2, plannedRounds: 3, occupied: 8 },
