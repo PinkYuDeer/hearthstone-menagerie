@@ -259,14 +259,15 @@ const visibleIds = {
   identity:['management','sponsor','co_creator'],
   tutorial:['player_tutorial','judge_tutorial'],
   gameplay:['true_five_virtues_rooster','unlucky_mandarin_ducks','flying_together_mandarin_ducks','great_sage_monkey','stone_monkey',
-    'golden_miner','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted'],
+    'golden_miner','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted',
+    'panda_savior','turtle_breath','chosen_one_koi','bomb_defusal_expert','fallen_lion_king','hello_npc','mastermind_flamingo','comeback_dog'],
 };
 const allVisibleIds = Object.values(visibleIds).flat();
 
 test('achievement filters and counters include only visible achievements', () => {
   const f = fixture();
-  assert.equal(f.get('catalog-achievement-count').textContent, '15');
-  assert.equal(f.get('catalog-achievement-tab-count').textContent, '15');
+  assert.equal(f.get('catalog-achievement-count').textContent, String(allVisibleIds.length));
+  assert.equal(f.get('catalog-achievement-tab-count').textContent, String(allVisibleIds.length));
   for (const category of ['gameplay','tutorial','identity','all']) {
     f.filter(category);
     const expected = category === 'all' ? allVisibleIds : visibleIds[category];
@@ -315,9 +316,9 @@ test('catalog resolves the existing account request once and updates earned stat
   f.filter('gameplay');
   assert.match(card(f,'stone_monkey'),/is-earned/);
   assert.match(card(f,'great_sage_monkey'),/待解锁/);
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项 · 已获得 1 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,`共 ${visibleIds.gameplay.length} 项 · 已获得 1 项`);
   f.filter('all');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 15 项 · 已获得 3 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length} 项 · 已获得 3 项`);
   assert.equal(f.readyReads(),1);
   assert.deepEqual(f.requests,[]);
 });
@@ -355,10 +356,10 @@ test('earned hidden identities appear in the catalog and contribute to every app
   }
   assert.equal(cards(f).length,7);
   assert.equal(f.get('catalog-achievement-status').textContent,'共 7 项 · 已获得 4 项');
-  assert.equal(f.get('catalog-achievement-count').textContent,'19');
-  assert.equal(f.get('catalog-achievement-tab-count').textContent,'19');
+  assert.equal(f.get('catalog-achievement-count').textContent,String(allVisibleIds.length + hiddenIds.length));
+  assert.equal(f.get('catalog-achievement-tab-count').textContent,String(allVisibleIds.length + hiddenIds.length));
   f.filter('all');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 19 项 · 已获得 4 项');
+  assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length + hiddenIds.length} 项 · 已获得 4 项`);
 });
 
 test('only earned hidden identities are revealed, leaving other dedicated identities undisclosed', async () => {
@@ -366,7 +367,7 @@ test('only earned hidden identities are revealed, leaving other dedicated identi
   await settle();
   assert.ok(card(f,'developer'));
   for(const id of ['founder','tavern_founder','beta','unlisted_legacy_award']) assert.equal(card(f,id),undefined);
-  assert.equal(f.get('catalog-achievement-count').textContent,'16');
+  assert.equal(f.get('catalog-achievement-count').textContent,String(allVisibleIds.length + 1));
   f.filter('tutorial');
   assert.equal(f.get('catalog-achievement-status').textContent,'共 2 项 · 已获得 0 项');
   f.filter('identity');
@@ -381,8 +382,8 @@ test('earned secret identities are visible while hidden tutorials and gameplay a
   await settle();
   for (const id of ['player_tutorial','hidden_milestone']) assert.equal(card(f,id),undefined);
   assert.ok(card(f,'management'));
-  assert.equal(f.get('catalog-achievement-count').textContent,'14');
-  assert.equal(f.get('catalog-achievement-status').textContent,'共 14 项 · 已获得 1 项');
+  assert.equal(f.get('catalog-achievement-count').textContent,String(allVisibleIds.length - 1));
+  assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length - 1} 项 · 已获得 1 项`);
   assert.doesNotMatch(f.get('catalog-achievement-groups').innerHTML,/秘密条件|隐藏赛事成就/);
 });
 
@@ -393,7 +394,7 @@ test('progressive rooster achievements show only the highest earned level withou
     f.filter('gameplay');
     assert.match(card(f,id),/is-earned/);
     for (const other of ['true_five_virtues_rooster','faux_five_virtues_rooster','divine_five_virtues_rooster'].filter(other => other !== id)) assert.equal(card(f,other),undefined);
-    assert.equal(f.get('catalog-achievement-status').textContent,'共 10 项 · 已获得 1 项');
+    assert.equal(f.get('catalog-achievement-status').textContent,`共 ${visibleIds.gameplay.length} 项 · 已获得 1 项`);
     assert.deepEqual(f.requests,[]);
   }
 });
@@ -414,7 +415,7 @@ test('failed or anonymous account resolution retains unlock conditions without c
   for (const makePromise of [() => Promise.resolve(null),() => Promise.reject(new Error('unavailable'))]) {
     const f = fixture({accountReady:makePromise()});
     await settle();
-    assert.equal(f.get('catalog-achievement-status').textContent,'共 15 项');
+    assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length} 项`);
     assert.ok(cards(f).every(markup => !markup.includes('is-earned')));
     assert.deepEqual(f.requests,[]);
   }

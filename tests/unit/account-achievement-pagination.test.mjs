@@ -108,9 +108,9 @@ test('hidden gameplay stays editable for the owner while public pages and summar
   const ownPage = await h.request('/api/account/gameplay-achievements');
   assert.ok(ownPage.payload.achievements.some(item => item.id === HIDDEN_ID));
   const publicPage = await h.request(h.publicPath('/gameplay-achievements'));
-  assert.deepEqual(publicPage.payload.achievements.map(item => item.id), DISPLAY_IDS.filter(id => id !== HIDDEN_ID));
+  assert.deepEqual(publicPage.payload.achievements.map(item => item.id), DISPLAY_IDS.filter(id => id !== HIDDEN_ID).slice(0, 9));
   assert.equal(publicPage.payload.total, DISPLAY_IDS.length - 1);
-  assert.equal(publicPage.payload.pageCount, 1);
+  assert.equal(publicPage.payload.pageCount, Math.ceil((DISPLAY_IDS.length - 1) / 9));
   const publicSummary = await h.request(h.publicPath('', '&achievementView=summary'));
   assert.equal(publicSummary.payload.account.gameplayAchievementTotal, DISPLAY_IDS.length - 1);
   assert.equal(Object.hasOwn(publicSummary.payload.account, 'inviteLabel'), false);

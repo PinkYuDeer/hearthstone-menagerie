@@ -162,6 +162,88 @@
       "icon": { "type": "emoji", "value": "🎯" }
     },
     {
+      "id": "panda_savior",
+      "title": "救世英熊",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "以熊猫夺冠，触发团宠的全场奖励。"
+      ],
+      "icon": { "type": "emoji", "value": "🐼" }
+    },
+    {
+      "id": "turtle_breath",
+      "title": "龟息大法",
+      "category": "gameplay",
+      "rarity": "uncommon",
+      "descriptionLines": [
+        "同一局中，玄甲实际免除的技能扣分累计至少 3 分。"
+      ],
+      "icon": { "type": "emoji", "value": "🐢" }
+    },
+    {
+      "id": "chosen_one_koi",
+      "title": "天选之子",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "锦鲤的两颗骰子均掷出 6，触发好运来彩蛋。"
+      ],
+      "icon": { "type": "emoji", "value": "🎲" }
+    },
+    {
+      "id": "bomb_defusal_expert",
+      "title": "拆弹专家",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "以河豚夺冠，整局未触发毒液飞溅。"
+      ],
+      "icon": { "type": "emoji", "value": "🐡" }
+    },
+    {
+      "id": "fallen_lion_king",
+      "title": "王者落幕",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "狮子发动裁决，最终实际淘汰自己。"
+      ],
+      "icon": { "type": "emoji", "value": "🦁" }
+    },
+    {
+      "id": "hello_npc",
+      "title": "NPC，你好！",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "完整 BO2 及以上赛事中，实际参赛至少两局，逐笔均无动物技能加减分。",
+        "基础名次分不计；加减相抵不算。"
+      ],
+      "icon": { "type": "emoji", "value": "🪑" }
+    },
+    {
+      "id": "mastermind_flamingo",
+      "title": "幕后凶手",
+      "category": "gameplay",
+      "rarity": "epic",
+      "descriptionLines": [
+        "火烈鸟的操纵目标在同一局真正淘汰至少三名选手。"
+      ],
+      "icon": { "type": "emoji", "value": "🦩" }
+    },
+    {
+      "id": "comeback_dog",
+      "title": "逆转乾坤",
+      "category": "gameplay",
+      "rarity": "rare",
+      "descriptionLines": [
+        "狗连续至少两个回合触发苟活加分，最终夺冠。",
+        "战斗开始时有寒冰屏障的回合不计。"
+      ],
+      "icon": { "type": "emoji", "value": "🐕" }
+    },
+    {
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",
