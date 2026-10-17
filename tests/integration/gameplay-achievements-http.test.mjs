@@ -87,6 +87,37 @@ function completedGame(h, name, { copied = false, borrowed = false, missingCoura
 async function confirm(h, g, type = 'confirm_settlement') {
   return h.request(`/api/rooms/${g.id}/actions`, { user: h.judge, body: { type, revision: g.room.revision } });
 }
+
+test('third confirmed player round grants a saved referee pass at settlement and survives restart', async t => {
+  const h = await fixture(t), player = await h.register('旧版裁判学员#3010');
+  h.server.accounts.recordTutorialCompletion(player.id, 'judge');
+  const history = { id: 'judge-prerequisite-history', phase: 'settlement', players: [{ id: 'legacy-p', name: player.name }],
+    rounds: [1, 2].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { 'legacy-p': 1 },
+      results: [{ playerId: 'legacy-p', rank: 4, finalScore: 0 }] })) };
+  h.server.accounts.db.prepare('INSERT INTO account_match_history VALUES(?,?)').run(history.id, JSON.stringify(history));
+  assert.equal(h.server.accounts.profile(player.id).canJudge, false);
+  const game = completedGame(h, player.name);
+  assert.equal(h.server.accounts.profile(player.id).canJudge, false, 'an unconfirmed third game is insufficient');
+  assert.equal((await confirm(h, game)).status, 200);
+  const certification = h.server.accounts.profile(player.id).achievements.find(item => item.id === 'judge_tutorial');
+  assert.ok(certification, 'settlement grants without reopening a tutorial or account page');
+  await h.restart();
+  assert.deepEqual(h.server.accounts.profile(player.id).achievements.find(item => item.id === 'judge_tutorial'), certification);
+  const notices = h.server.accounts.db.prepare("SELECT COUNT(*) AS n FROM account_notifications WHERE account_id=? AND title LIKE '%裁判教程%'").get(player.id);
+  assert.equal(notices.n, 1);
+});
+
+test('startup reconciles a saved referee pass against already confirmed archived rounds', async t => {
+  const h = await fixture(t), player = await h.register('重启恢复裁判#3011');
+  h.server.accounts.recordTutorialCompletion(player.id, 'judge');
+  const history = { id: 'judge-startup-history', phase: 'finished', players: [{ id: 'p1', name: player.name }],
+    rounds: [1, 2, 3].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { p1: 1 },
+      results: [{ playerId: 'p1', rank: 4, finalScore: 0 }] })) };
+  h.server.accounts.db.prepare('INSERT INTO account_match_history VALUES(?,?)').run(history.id, JSON.stringify(history));
+  assert.equal(h.server.accounts.profile(player.id).canJudge, false);
+  await h.restart();
+  assert.equal(h.server.accounts.profile(player.id).canJudge, true);
+});
 function archive(h, g) {
   g.act('confirm_settlement');
   const snapshot = structuredClone(g.room);

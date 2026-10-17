@@ -54,8 +54,8 @@ function draftSelection(room, playerId) {
 }
 
 async function completeTutorial(h, user, mode, advance) {
-  const created = await h.request('/api/demo/rooms', { cookie: user.cookie, body: {} });
-  assert.equal(created.status, 201);
+  const created = await h.request('/api/demo/rooms', { cookie: user.cookie, method: 'POST' });
+  assert.equal(created.status, 201, 'the browser creates tutorials with a bodyless POST');
   const path = `/api/demo/rooms/${created.data.room.id}`;
   const headers = { Authorization: `Bearer ${created.data.session.token}` };
   let room = created.data.room;
@@ -160,7 +160,7 @@ test('tutorial rooms bind their creating account and cannot switch modes or fini
   for (const type of ['settle_match', 'add_overtime']) {
     assert.equal((await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type, revision: mode.data.room.revision } })).status, 409);
   }
-  assert.equal((await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type: 'demo_mode', mode: 'judge' } })).status, 409);
+  assert.equal((await h.request(`${path}/actions`, { cookie: dev.cookie, headers, body: { type: 'demo_mode', mode: 'judge' } })).status, 403);
   assert.equal((await h.request('/api/account/achievements', { cookie: dev.cookie, body: { id: 'judge_tutorial' } })).status, 404);
   assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
 });
@@ -175,10 +175,6 @@ test('complete player and referee tutorials persist separate graduation certific
   let account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
   assert.equal(account.canJudge, false);
   assert.ok(account.achievements.some(item => item.id === 'player_tutorial'));
-  const judge = await completeTutorial(h, dev, 'judge', advance);
-  assert.equal(judge.room.rounds.length, 3);
-  assert.equal(judge.room.demo.graduation.pending, true, 'tutorial games do not satisfy the real player game requirement');
-  assert.equal(judge.room.demo.graduation.completedPlayerRounds, 0);
   const history = {
     id: 'certification-player-history', phase: 'settlement', title: '真实选手比赛', roundNumber: 3,
     players: [{ id: 'certification-player', name: dev.data.account.name }],
@@ -186,16 +182,17 @@ test('complete player and referee tutorials persist separate graduation certific
       results: [{ playerId: 'certification-player', rank: 4, finalScore: 0 }] })),
   };
   h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
-  let pending = (await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room.demo.graduation;
-  assert.equal(pending.pending, true);
-  assert.equal(pending.completedPlayerRounds, 2);
+  const blocked = await h.request('/api/demo/rooms', { cookie: dev.cookie, body: { mode: 'judge' } });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.data.code, 'JUDGE_PLAYER_ROUNDS_REQUIRED');
   assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
   assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } })).status, 403);
   const progress = (await h.request('/api/account', { cookie: dev.cookie })).data.account.judgeCertification;
   assert.deepEqual(progress, { requiredPlayerRounds: 3, completedPlayerRounds: 2 });
   history.rounds.push({ ...history.rounds[0], number: 3 });
   h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(history), history.id);
-  judge.room = (await h.request(judge.path, { cookie: dev.cookie, headers: judge.headers })).data.room;
+  const judge = await completeTutorial(h, dev, 'judge', advance);
+  assert.equal(judge.room.rounds.length, 3);
   assert.equal(judge.room.demo.graduation.id, 'judge_tutorial');
   assert.equal(judge.room.demo.graduation.title, '裁判教程毕业认证');
   const original = judge.room.demo.graduation;
@@ -210,6 +207,50 @@ test('complete player and referee tutorials persist separate graduation certific
   assert.equal(actor.status, 201);
   const room = await h.request('/api/rooms', { cookie: dev.cookie, headers: { Authorization: `Bearer ${actor.data.token}` }, body: { title: '毕业后的赛事' } });
   assert.equal(room.status, 201);
+});
+
+test('a stored legacy referee tutorial pass unlocks after three real games without reopening its demo', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  h.server.accounts.recordTutorialCompletion(dev.data.account.id, 'judge');
+  const history = { id: 'legacy-tutorial-history', phase: 'settlement', title: '真实对局', roundNumber: 3,
+    players: [{ id: 'legacy-player', name: dev.data.account.name }],
+    rounds: [1, 2].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { 'legacy-player': 1 },
+      results: [{ playerId: 'legacy-player', rank: 4, finalScore: 0 }] })) };
+  h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
+  history.rounds.push({ ...history.rounds[0], number: 3 });
+  h.server.accounts.db.prepare('UPDATE account_match_history SET state=? WHERE room_id=?').run(JSON.stringify(history),history.id);
+  const account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
+  assert.equal(account.canJudge, true);
+  assert.equal(account.achievements.filter(item => item.id === 'judge_tutorial').length, 1);
+  assert.equal((await h.request('/api/session', { cookie: dev.cookie, body: { role: 'judge' } })).status, 201);
+  const again = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
+  assert.deepEqual(again.achievements, account.achievements);
+});
+
+test('ordinary accounts cannot bypass referee prerequisites or access management demo modes', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  const invite = await h.request('/api/account/invites', { cookie: dev.cookie, body: {} });
+  const user = await h.request('/api/auth/register', { body: { name: '教程新手#1234', password: PASSWORD, inviteCode: invite.data.invite.code } });
+  const me = (await h.request('/api/auth/me', { cookie: user.cookie })).data.account;
+  assert.equal(me.canUseDemoRooms, false);
+  assert.deepEqual(me.judgeCertification, { requiredPlayerRounds: 3, completedPlayerRounds: 0 });
+  const created = await h.request('/api/demo/rooms', { cookie: user.cookie, method: 'POST' });
+  assert.equal(created.status, 201, 'the browser creates tutorials with a bodyless POST');
+  const path = `/api/demo/rooms/${created.data.room.id}/actions`;
+  const headers = { Authorization: `Bearer ${created.data.session.token}` };
+  for (const mode of ['judge', 'test', 'auto']) {
+    const denied = await h.request(path, { cookie: user.cookie, headers, body: { type: 'demo_mode', mode } });
+    assert.equal(denied.status, 403, mode);
+    assert.equal(denied.data.code, mode === 'judge' ? 'JUDGE_PLAYER_ROUNDS_REQUIRED' : 'DEMO_MANAGEMENT_REQUIRED');
+  }
+  assert.equal((await h.request(path, { cookie: user.cookie, headers, body: { type: 'demo_mode', mode: 'player' } })).status, 200);
+  h.server.accounts.grantTutorialAchievement(user.data.account.id, 'judge');
+  assert.equal((await h.request('/api/auth/me', { cookie: user.cookie })).data.account.canUseDemoRooms, false, 'referee certification is not management authority');
+  for (const mode of ['auto', 'test']) {
+    assert.equal((await h.request('/api/demo/rooms', { cookie: user.cookie, body: { mode } })).status, 403);
+  }
+  assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canUseDemoRooms, true);
 });
 
 test('automatic and test observation complete without awarding tutorial certificates', async t => {

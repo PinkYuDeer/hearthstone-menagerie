@@ -322,6 +322,18 @@ test('catalog resolves the existing account request once and updates earned stat
   assert.deepEqual(f.requests,[]);
 });
 
+test('referee tutorial links follow confirmed-round eligibility in catalogue and profile cards', async () => {
+  for(const currentAccount of [null,{judgeCertification:{completedPlayerRounds:2}},{judgeCertification:{completedPlayerRounds:3}},{canJudge:true}]){
+    const allowed=currentAccount?.canJudge===true||currentAccount?.judgeCertification?.completedPlayerRounds>=3;
+    const f=fixture({accountReady:Promise.resolve(currentAccount)});await settle();
+    assert.equal(/href="\/arena\?demo=judge"/.test(card(f,'judge_tutorial')),allowed);
+    assert.match(card(f,'player_tutorial'),/href="\/arena\?demo=player"/);
+    const profile=f.renderer.render(currentAccount);
+    assert.equal(/href="\/arena\?demo=judge"/.test(profile.tutorial.html),allowed);
+    assert.doesNotMatch(f.renderer.render(currentAccount,{publicProfile:true}).tutorial.html,/href="\/arena\?demo=/);
+  }
+});
+
 test('gameplay achievements appear first before and after the account resolves', async () => {
   const f = fixture({accountReady:Promise.resolve({achievements:[{id:'developer'}]})});
   const groups = () => [...f.get('catalog-achievement-groups').innerHTML.matchAll(/<section\b[^>]*aria-labelledby="catalog-category-([^"]+)"/g)].map(match => match[1]);

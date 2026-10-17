@@ -152,14 +152,93 @@ test('authenticated role selection displays the account as text, locks unqualifi
   assert.doesNotMatch(markup,/name="name"|readonly/);
   assert.match(markup,/name="role" value="player" required checked/);
   assert.doesNotMatch(markup,/name="role" value="judge"/);
-  assert.match(markup,/<a class="identity-option identity-option-locked" href="\/arena\?demo=judge" title="开始裁判教程"/);
-  assert.equal((markup.match(/href="\/arena\?demo=judge"/g)||[]).length,1,'the locked referee card is the only tutorial entry');
+  assert.match(markup,/<div class="identity-option identity-option-locked" aria-disabled="true"/);
+  assert.doesNotMatch(markup,/href="\/arena\?demo=judge"/,'the referee tutorial stays unavailable before three confirmed rounds');
+  assert.match(markup,/href="\/arena\?demo=player"/);
+  assert.doesNotMatch(markup,/data-action="create-demo"/);
   assert.match(markup,/auth\?switch=1/);
   assert.equal(h.requests.some(request=>request.path==='/api/session'),false);
   assert.equal(h.read('selectedRoomId'),'ABC123');
   const form=new h.context.HTMLFormElement();form.id='identity-form';form.values={name:'伪造账户#9999',role:'judge'};
   for(const submit of h.listeners.get('submit'))await submit({target:form,preventDefault(){}});
   assert.equal(h.requests.some(request=>request.path==='/api/session'),false,'a forged judge selection is blocked before posting');
+});
+
+test('three confirmed player rounds open the referee tutorial while a certificate opens the identity', async () => {
+  for (const completedPlayerRounds of [0,2,3,4]) {
+    const account={name:'教程账户#1234',canJudge:false,judgeCertification:{requiredPlayerRounds:3,completedPlayerRounds}};
+    const h=harness({account,search:'?identity=choose'});await h.ready;
+    const markup=h.element('app').innerHTML;
+    assert.equal(/href="\/arena\?demo=judge"/.test(markup),completedPlayerRounds>=3);
+    assert.doesNotMatch(markup,/name="role" value="judge"/);
+    const chooser=h.read('demoModeChooserMarkup()');
+    assert.equal(/data-mode="judge"/.test(chooser),completedPlayerRounds>=3);
+    assert.match(chooser,/data-mode="player"/);
+    assert.doesNotMatch(chooser,/data-mode="(?:auto|test)"/);
+  }
+  const h=harness({account:{name:'已有裁判#1234',canJudge:true},search:'?identity=choose'});await h.ready;
+  assert.match(h.element('app').innerHTML,/name="role" value="judge"/);
+  assert.equal(h.read('judgeTutorialAllowed()'),true,'existing certification remains eligible for review');
+});
+
+test('generic demo entrances in identity, active and history halls require management permission', async () => {
+  const accounts=[
+    {inviteTier:'ordinary',canJudge:true,expected:false},
+    {inviteTier:'founder',expected:false},
+    {inviteTier:'tavern_founder',expected:false},
+    {inviteTier:'management',expected:true},
+    {inviteTier:'developer',expected:true},
+    {inviteTier:'ordinary',achievements:[{id:'management'}],expected:true},
+    {inviteTier:'management',canUseDemoRooms:false,expected:false},
+    {inviteTier:'ordinary',canUseDemoRooms:true,expected:true},
+  ];
+  for(const properties of accounts){
+    const {expected,...permissions}=properties;
+    const h=harness({account:{name:'权限账户#1234',...permissions},search:'?identity=choose'});await h.ready;
+    assert.equal(/data-action="create-demo"/.test(h.element('app').innerHTML),expected);
+    h.read("session={name:'权限账户#1234',role:'player'}");
+    for(const expression of ['lobbyListMarkup()','historicalLobbyMarkup()']){
+      const markup=h.read(expression);
+      assert.equal(/data-action="create-demo"/.test(markup),expected,JSON.stringify(properties));
+      if(!expected)assert.match(markup,/href="\/arena\?demo=player"/);
+    }
+    const chooser=h.read('demoModeChooserMarkup()');
+    assert.equal(/data-mode="auto"/.test(chooser),expected);
+    assert.equal(/data-mode="test"/.test(chooser),expected);
+  }
+});
+
+test('forged tutorial modes and restricted direct demo links stop before making a demo request', async () => {
+  for(const mode of ['judge','auto','test']){
+    const h=harness({account:{name:'新选手#1234',canJudge:false,judgeCertification:{completedPlayerRounds:2}},search:'?demo='+mode});
+    await h.ready;
+    assert.equal(h.requests.some(request=>request.path.startsWith('/api/demo/')),false);
+    assert.equal(h.navigations.at(-1),'/arena');
+    assert.match(h.element('app').innerHTML,/进入选手教程/);
+    await h.read(`act('demo_mode',{mode:'${mode}'})`);
+    assert.equal(h.requests.some(request=>request.path.endsWith('/actions')),false);
+  }
+});
+
+test('an eligible direct referee tutorial creates and selects the tutorial mode', async () => {
+  const h=harness({account:{name:'合格选手#1234',canJudge:false,judgeCertification:{completedPlayerRounds:3}},search:'?identity=choose'});
+  await h.ready;
+  h.read("demoClient.create=async previous=>({session:{name:'演示裁判',role:'judge',token:'demo'},room:{id:'demo-room',demo:{}}});acceptRoom=next=>{room=next};connectRoomEvents=()=>{};act=async(type,payload)=>{window.chosenDemoMode=payload.mode};");
+  await h.read("enterDemoRoom(null,'judge')");
+  assert.equal(h.context.chosenDemoMode,'judge');
+  assert.equal(h.navigations.at(-1),'/arena?demo=demo-room');
+});
+
+test('restoring a saved demo checks its mode before accepting it or creating a replacement', async () => {
+  for(const mode of ['judge','auto','test',null]){
+    const h=harness({account:{name:'新选手#1234',canJudge:false,judgeCertification:{completedPlayerRounds:2}},search:'?identity=choose'});await h.ready;
+    h.context.savedMode=mode;
+    h.read("demoClient.restore=async()=>({session:{name:'演示裁判',role:'judge'},room:{id:'old-demo',demo:{mode:savedMode}}});demoClient.create=async()=>{window.createdReplacement=true};acceptRoom=()=>{window.acceptedRestrictedDemo=true};");
+    await h.read("enterDemoRoom('old-demo')");
+    assert.equal(h.context.createdReplacement,undefined);
+    assert.equal(h.context.acceptedRestrictedDemo,undefined);
+    assert.equal(h.navigations.at(-1),'/arena');
+  }
 });
 
 test('authenticated identity changes submit only the chosen role and return to the original room', async () => {

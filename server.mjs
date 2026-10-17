@@ -398,6 +398,16 @@ export async function createServer(options = {}) {
     catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
   };
   if (authEnabled) reconcileGameplayAchievements();
+  function reconcileJudgeCertifications() {
+    let history;
+    for (const account of discussionDb.prepare(`SELECT a.id,a.name FROM accounts a
+      JOIN account_tutorial_completions t ON t.account_id = a.id AND t.mode = 'judge'
+      WHERE NOT EXISTS (SELECT 1 FROM account_achievements g WHERE g.account_id = a.id AND g.tier = 'judge_tutorial')`).all()) {
+      history ??= accountHistory();
+      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, account.name));
+    }
+  }
+  if (authEnabled) reconcileJudgeCertifications();
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback,
     afterRegistration: account => {
@@ -468,6 +478,7 @@ export async function createServer(options = {}) {
   const demoRooms = new DemoRooms({ ...options.demoOptions,
     onGraduate: authEnabled ? (accountId, mode) => {
       const account = accounts.profile(accountId);
+      accounts.recordTutorialCompletion(accountId, mode);
       if (mode === 'judge' && !account.canJudge) {
         const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
         if (completedPlayerRounds < 3) return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
@@ -482,6 +493,17 @@ export async function createServer(options = {}) {
       } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
     } : null });
   const mutationQueues = new Map();
+
+  function requireDemoMode(request, mode) {
+    if (!authEnabled) return;
+    if (mode === 'judge') {
+      if (!request.account.canJudge && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
+        throw Object.assign(new TournamentError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
+      }
+    } else if (mode !== 'player' && !notifications.canPublish(request.account.id)) {
+      throw Object.assign(new TournamentError('演示房间仅向管理开放', 403), { code: 'DEMO_MANAGEMENT_REQUIRED' });
+    }
+  }
 
   function actorForToken(token) {
     return token ? engine.session(token) : null;
@@ -1149,6 +1171,9 @@ export async function createServer(options = {}) {
 
       if (path === '/api/demo/rooms') {
         if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
+        const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
+        const payload = hasBody ? await bodyJson(request) : {};
+        if (payload.mode) requireDemoMode(request, payload.mode);
         return json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null }));
       }
       const demoAttachmentRoute = /^\/api\/demo\/rooms\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(path);
@@ -1156,7 +1181,8 @@ export async function createServer(options = {}) {
         const [, id, attachmentId] = demoAttachmentRoute;
         if (!UUID.test(id) || attachmentId && !UUID.test(attachmentId)) throw new TournamentError('演示截图编号无效', 404);
         const token = bearer(request) ?? url.searchParams.get('token');
-        demoRooms.owned(id, token, request.account?.id ?? null);
+        const entry = demoRooms.owned(id, token, request.account?.id ?? null);
+        if (entry.mode) requireDemoMode(request, entry.mode);
         if (!attachmentId && request.method === 'POST') {
           const requestId = request.headers['x-skill-request'];
           demoRooms.attachmentContext(id, token, requestId);
@@ -1178,8 +1204,14 @@ export async function createServer(options = {}) {
       if (demoRoute) {
         const [, id, action] = demoRoute;
         if (!UUID.test(id)) throw new TournamentError('演示房间不存在', 404);
+        const entry = demoRooms.owned(id, bearer(request), request.account?.id ?? null);
+        if (entry.mode) requireDemoMode(request, entry.mode);
         if (!action && request.method === 'GET') return json(response, 200, demoRooms.read(id, bearer(request), request.account?.id ?? null));
-        if (action && request.method === 'POST') return json(response, 200, demoRooms.action(id, bearer(request), await bodyJson(request), request.account?.id ?? null));
+        if (action && request.method === 'POST') {
+          const payload = await bodyJson(request);
+          if (payload.type === 'demo_mode') requireDemoMode(request, payload.mode);
+          return json(response, 200, demoRooms.action(id, bearer(request), payload, request.account?.id ?? null));
+        }
         return json(response, 405, { error: '请求方法不支持' });
       }
 
@@ -1305,6 +1337,7 @@ export async function createServer(options = {}) {
           }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
             if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
               accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
+              reconcileJudgeCertifications();
             }
             if (archive && result.deleted) {
               archive.phase = 'disbanded';
@@ -1386,7 +1419,7 @@ export async function createServer(options = {}) {
       stream.pipe(response);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
-      if (!response.headersSent) json(response, status, { error: status >= 500 && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : error.code === 'JUDGE_TUTORIAL_REQUIRED' || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
+      if (!response.headersSent) json(response, status, { error: status >= 500 && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
       else response.end();
       if (status >= 500) console.error(error);
     }

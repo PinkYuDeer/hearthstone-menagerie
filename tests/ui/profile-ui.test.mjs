@@ -843,7 +843,7 @@ test('choosing a loaded animal shows its own match details without sending anoth
 });
 
 test('achievements keep simultaneous identities and distinguish earned tutorial certification from locked entry', async () => {
-  const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[{id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'},{id:'management',title:'小酒馆管理',earnedAt:'2026-10-12'},{id:'sponsor',title:'赞助者',earnedAt:'2026-10-12'}]}});
+  const h = harness({hash:'#achievements',currentAccount:{...account,judgeCertification:{requiredPlayerRounds:3,completedPlayerRounds:3},achievements:[{id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'},{id:'management',title:'小酒馆管理',earnedAt:'2026-10-12'},{id:'sponsor',title:'赞助者',earnedAt:'2026-10-12'}]}});
   await settle();
   assert.match(h.get('account-tutorial-achievements').innerHTML,/回顾教程/);
   assert.match(h.get('account-tutorial-achievements').innerHTML,/demo=judge/);
@@ -857,6 +857,8 @@ test('locked referee certification displays confirmed player-round progress with
     judgeCertification: { requiredPlayerRounds: 3, completedPlayerRounds: 2 } } });
   await settle();
   assert.match(h.get('account-tutorial-achievements').innerHTML, /选手比赛 2 \/ 3 局/);
+  assert.doesNotMatch(h.get('account-tutorial-achievements').innerHTML, /href="\/arena\?demo=judge"/);
+  assert.match(h.get('account-tutorial-achievements').innerHTML, /href="\/arena\?demo=player"/);
   assert.doesNotMatch(h.get('account-tutorial-achievements').innerHTML, /account-cert-stamp|is-earned/);
   assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/achievements']);
 });

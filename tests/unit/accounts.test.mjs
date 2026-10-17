@@ -724,6 +724,26 @@ test('tutorial achievements persist independently from identities and only refer
   assert.throws(() => f.accounts.grantTutorialAchievement(f.accounts.findByName('未认证#1234').id, 'judge'), { status: 403 });
 });
 
+test('tutorial completion survives store recreation and grants certification once the real-game threshold is met', async () => {
+  const f = fixture(), dev = await developer(f);
+  f.accounts.recordTutorialCompletion(dev.account.id, 'judge');
+  const completed = f.db.prepare('SELECT completed_at FROM account_tutorial_completions WHERE account_id=?').get(dev.account.id).completed_at;
+  f.advance(1000);
+  f.accounts.recordTutorialCompletion(dev.account.id, 'judge');
+  assert.equal(f.db.prepare('SELECT completed_at FROM account_tutorial_completions WHERE account_id=?').get(dev.account.id).completed_at, completed);
+  const restored = new AccountStore(f.db);
+  assert.equal(restored.reconcileJudgeCertification(dev.account.id, 2), null);
+  assert.equal(restored.profile(dev.account.id).canJudge, false);
+  const award = restored.reconcileJudgeCertification(dev.account.id, 3);
+  assert.equal(award.id, 'judge_tutorial');
+  assert.equal(restored.profile(dev.account.id).canJudge, true);
+  assert.deepEqual(restored.reconcileJudgeCertification(dev.account.id, 5), award);
+  assert.throws(() => restored.recordTutorialCompletion(dev.account.id, 'auto'));
+  const other = await f.accounts.register({name:'尚未通过#1234',password:PASSWORD,inviteCode:f.accounts.createInvite(dev.account.id).code});
+  assert.equal(restored.reconcileJudgeCertification(other.account.id, 5), null);
+  assert.equal(restored.profile(other.account.id).canJudge, false);
+});
+
 test('legacy accounts may bind their first ordinary recovery invitation or upgrade to developer', async () => {
   const f = fixture();
   await f.accounts.bindLegacy('旧玩家#100', ['old-player-token']);

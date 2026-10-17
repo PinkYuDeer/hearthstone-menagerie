@@ -261,7 +261,9 @@
     const description = publicProfile ? earned ? '已获得' + title + '。' : '尚未获得此项认证。'
       : earned ? item.unlocked : item.caption || achievementDescription(item);
     const recipient = account?.name ? `<div class="account-certificate-recipient"><span>${earned ? '兹授予' : '待授予'}</span><strong>${escape(account.name)}</strong></div>` : '';
-    const action = !publicProfile && localAction(item.actionHref) ? `<a class="account-button account-certificate-action" href="${escape(item.actionHref)}">${earned ? '回顾教程' : '开始教程'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>` : '';
+    const tutorialAllowed = item.mode !== 'judge' || account?.canJudge === true
+      || Number(account?.judgeCertification?.completedPlayerRounds) >= Math.max(3, Number(account?.judgeCertification?.requiredPlayerRounds) || 3);
+    const action = !publicProfile && tutorialAllowed && localAction(item.actionHref) ? `<a class="account-button account-certificate-action" href="${escape(item.actionHref)}">${earned ? '回顾教程' : '开始教程'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>` : '';
     const seal = earned
       ? '<span class="account-cert-stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg><span>已通过</span></span>'
       : '<span class="account-cert-pending"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="11" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3m-3 5v2"/></svg><span>待解锁</span></span>';
