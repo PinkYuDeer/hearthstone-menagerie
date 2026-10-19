@@ -1,5 +1,9 @@
 node_modules/
 data/
+!tools/battle-collector/src/Zoo.Collector.Core/Data/
+tools/battle-collector/src/Zoo.Collector.Core/Data/*
+!tools/battle-collector/src/Zoo.Collector.Core/Data/CardMetadata.253932.json
+!tools/battle-collector/src/Zoo.Collector.Core/Data/CardMetadata.254477.json
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
@@ -7,3 +11,6 @@ work/
 *.log
 outputs/
 .codex-remote-attachments/
+
+*.pyc
+__pycache__/

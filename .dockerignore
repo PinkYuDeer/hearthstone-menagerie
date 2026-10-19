@@ -1,0 +1,13 @@
+.git
+node_modules
+data
+outputs
+work
+.codex-remote-attachments
+**/bin
+**/obj
+**/artifacts
+**/.env
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
