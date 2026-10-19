@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#141321">
+  <meta name="description" content="神明调度局：众生相邀，诸神赴约。查阅神迹见证录与神明的每周邀约时段。">
+  <title>神明调度局 · 动物园里有什么？</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1732'/%3E%3Cpath d='M7 8h18v4L13 20h12v4H7v-4l12-8H7z' fill='%23edcb70'/%3E%3C/svg%3E">
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/navigation.css">
+  <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/account-world.css">
+  <link rel="stylesheet" href="/css/god-bureau.css">
+  <link rel="stylesheet" href="/css/theme-controls.css">
+  <script src="/js/navigation.js" defer></script>
+  <script src="/js/prestige-materials.js" defer></script>
+  <script src="/js/achievements.js" defer></script>
+  <script src="/js/tutorial-versions.js" defer></script>
+  <script src="/js/achievement-renderer.js" defer></script>
+  <script src="/js/account-world.js" defer></script>
+  <script src="/js/god-bureau.js" defer></script>
+</head>
+<body class="account-body bureau-body">
+  <div class="account-world-foreground" aria-hidden="true"></div>
+  <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 神明调度局</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau" aria-current="page">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile">个人主页</a></span></nav></header>
+  <main class="bureau-main">
+    <section class="bureau-hero" aria-labelledby="bureau-title">
+      <div class="bureau-heading"><p class="account-eyebrow">THE DIVINE DISPATCH</p><h1 id="bureau-title">神明调度局<span>众生相邀，诸神赴约。</span></h1><p class="bureau-intro">神迹有数，善意无量。诸神来去随心，所赐皆被铭记。</p></div>
+      <div class="bureau-orbit" aria-hidden="true"><svg viewBox="0 0 240 240" fill="none"><circle cx="120" cy="120" r="94"/><circle cx="120" cy="120" r="72"/><ellipse cx="120" cy="120" rx="100" ry="33" transform="rotate(-30 120 120)"/><path d="m120 43 15 62 62 15-62 15-15 62-15-62-62-15 62-15z"/><circle cx="120" cy="120" r="12"/><path d="M120 14v16M120 210v16M14 120h16M210 120h16"/><circle cx="205" cy="71" r="4"/><circle cx="37" cy="169" r="3"/></svg><span>每一局，皆有守望。</span></div>
+      <dl class="bureau-totals"><div><dt>持证神明</dt><dd><strong id="bureau-total-judges">—</strong><span>位</span></dd></div><div><dt>执裁参与人次</dt><dd><strong id="bureau-total-tournaments">—</strong><span>人次</span></dd></div></dl>
+    </section>
+    <section class="bureau-directory" aria-labelledby="bureau-directory-title" aria-busy="true" id="bureau-directory">
+      <div class="bureau-directory-heading"><div><p class="account-eyebrow">01 / WITNESSES TO MIRACLES</p><h2 id="bureau-directory-title">神迹见证录</h2></div><p id="bureau-result-count" class="account-muted" role="status" aria-live="polite">正在读取名录…</p></div>
+      <form class="bureau-toolbar" id="bureau-filters" role="search">
+        <label class="bureau-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span class="bureau-sr-only">搜索裁判战网 ID</span><input type="search" id="bureau-search" placeholder="寻找一位上帝 · 搜索战网 ID" autocomplete="off" maxlength="64"></label>
+        <label class="bureau-select"><span>等级</span><select id="bureau-level"><option value="all">全部等级</option></select></label>
+        <label class="bureau-select"><span>排序</span><select id="bureau-sort"><option value="tournaments">执裁赛事最多</option><option value="recent">最近参与</option></select></label>
+      </form>
+      <div class="bureau-columns" aria-hidden="true"><span>神明 / 神职</span><span>绝对勿扰</span><span>活跃时段</span><span>参与赛事<small>执裁 / 全部参与</small></span><span>参与局数<small>执裁 / 全部参与</small></span><span>神迹余晖<small>上次执裁</small></span><span>凡尘历练<small>上次参赛</small></span><span></span></div>
+      <div id="bureau-list" class="bureau-list"></div>
+      <div id="bureau-state" class="bureau-state" role="status"><p>正在翻阅神明履历…</p></div>
+      <nav id="bureau-pagination" class="bureau-pagination" aria-label="裁判名录分页" hidden><p id="bureau-page-range"></p><div><button type="button" id="bureau-prev" disabled>上一页</button><span id="bureau-page-number" tabindex="-1" aria-live="polite"></span><button type="button" id="bureau-next" disabled>下一页</button></div></nav>
+      <p class="bureau-footnote"><span class="bureau-god-number">彩虹数字</span>为上帝与辅助执裁，斜线后为包括选手在内的全部参与。同一赛事计 1 场、同一局计 1 次，兼任身份不重复计算。绝对勿扰时段请勿打扰；活跃时段可尝试相邀，赴约仍由神明决定。时段最多展示两行，悬浮或点击可查看全部。</p>
+    </section>
+    <details class="bureau-notes"><summary>关于神明等级与名录 <span aria-hidden="true">＋</span></summary><div><p>见习上帝 1 场赛事 · 初级上帝 5 场赛事 · 资深上帝 15 场赛事 · 宗师上帝 30 场赛事。上帝与辅助均可积累执裁场次，等级为永久荣誉，展示已解锁的最高等级。</p><p>每页展示 20 位持证神明，尚未留下赛场足迹的神明也在其中。神明编号永久保留；15 天未访问时，神职暂显「下凡摸鱼中」。神迹余晖记录上次执裁日期，凡尘历练记录上次普通参赛日期，不代表当前在线。</p><a href="/discussions?kind=website&amp;topic=9f88bc1d-c9dd-4088-bf60-4705b2da1bbd">来自园长的议题 ↗</a></div></details>
+    <p id="bureau-copy-status" class="bureau-toast" role="status" aria-live="polite" hidden></p>
+  </main>
+  <footer class="account-footer">动物园里有什么？ · 萌友小酒馆</footer>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false" title="切换为暗色模式"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="theme-toggle-label">暗色</span></button>
+</body>
+</html>

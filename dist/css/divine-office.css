@@ -1,0 +1,138 @@
+.divine-office-dialog,.divine-office-card {
+  --divine-ink:var(--account-ink,#28283a);
+  --divine-muted:var(--account-muted,#77778a);
+  --divine-line:var(--account-line,#dcdbe5);
+  --divine-surface:var(--account-surface,#f8f7fc);
+  --divine-accent:var(--account-gold,#9b804c);
+  --divine-rainbow:linear-gradient(110deg,#98713d,#a16b8b 35%,#7379a9 66%,#558e8a);
+}
+:root[data-theme=dark] :is(.divine-office-dialog,.divine-office-card) {
+  --divine-ink:#ebeaf3;--divine-muted:#a09cad;--divine-line:#ffffff18;
+  --divine-surface:#191822;--divine-accent:#cfbd91;
+  --divine-rainbow:linear-gradient(110deg,#e7ca91,#e2acc8 35%,#b4b9ef 66%,#a2d8cc);
+}
+.account-card.divine-office-card {display:flex;flex-direction:column;align-self:stretch;gap:26px;min-width:0;padding:30px}
+.divine-office-card-heading {display:flex;align-items:center;justify-content:space-between;gap:16px}
+.divine-office-eyebrow {font-size:9px;letter-spacing:1.8px;color:var(--divine-muted);margin:0 0 8px}
+.divine-office-card-heading h3 {margin:0}
+.divine-office-license {font:12px ui-monospace,Consolas,monospace;letter-spacing:2px;color:var(--divine-accent);margin:14px 0}
+.divine-office-caption {font-size:12px;line-height:1.9;color:var(--divine-muted);margin:10px 0 18px}
+.divine-office-card .divine-office-eyebrow {margin:0 0 8px}
+.divine-office-card .divine-office-card-heading h3 {margin:0}
+.divine-office-card-body {display:grid;gap:14px;min-width:0}
+.divine-office-card .divine-office-license,.divine-office-card .divine-office-caption {margin:0}
+.divine-office-card .divine-office-caption {line-height:2}
+.divine-office-card .divine-office-caption span {display:block}
+.divine-office-status {font-size:11px;border:1px solid var(--divine-line);border-radius:20px;padding:6px 12px;white-space:nowrap}
+.divine-office-status[data-status=roaming] {color:#a48bc4;background:#a48bc414;border-color:#a48bc42b}
+.divine-office-status[data-status=idle] {color:var(--divine-muted);background:#ffffff0a}
+.divine-office-status[data-status=ready],.divine-status-options [data-status=ready] strong {
+  background:var(--divine-rainbow);background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.divine-office-card-actions {display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
+.divine-office-card .divine-office-card-actions {margin-top:auto;border-top:1px solid var(--divine-line);padding-top:22px;gap:16px 22px}
+.divine-office-card-actions a {font-size:11px;color:var(--divine-muted);text-underline-offset:4px}
+.divine-office-dialog {width:min(660px,calc(100vw - 32px));max-height:calc(100svh - 40px);padding:0;border:1px solid var(--divine-line);border-radius:20px;background:var(--divine-surface);color:var(--divine-ink);box-shadow:0 30px 100px #08061970;overscroll-behavior:contain;font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif}
+.divine-office-dialog::backdrop {background:#11102099;backdrop-filter:blur(6px)}
+html:has(.divine-office-dialog[open]) {overflow:hidden}
+.divine-office-form {padding:30px 34px}
+.divine-office-form h2 {font-size:24px;letter-spacing:-.7px;font-weight:550;margin:0}
+.divine-office-form h3 {font-size:13px;margin:0;font-weight:550}
+.divine-office-dialog button,.divine-office-dialog input,.divine-office-dialog select {font:inherit}
+.divine-status-options {border:0;padding:0;margin:24px 0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.divine-status-options legend {font-size:11px;color:var(--divine-muted);margin-bottom:10px}
+.divine-status-options label {position:relative;display:flex;align-items:start;gap:9px;padding:16px;border:1px solid var(--divine-line);border-radius:12px;cursor:pointer}
+.divine-status-options label:has(:checked) {border-color:var(--divine-accent);background:color-mix(in srgb,var(--divine-accent) 7%,transparent)}
+.divine-status-options [data-status=ready]:has(:checked) {border-color:color-mix(in srgb,#a89abd 65%,var(--divine-line));background:linear-gradient(125deg,#b88f5710,#a689b015,#82a69d10)}
+.divine-status-options [data-status=roaming]:has(:checked) {border-color:#a48bc470;background:#a48bc40d}
+.divine-status-options input {accent-color:var(--divine-accent);margin:5px 0 0;width:13px;height:13px;flex:none}
+.divine-status-options strong {font-size:14px;font-weight:550}
+.divine-status-options small {display:block;font-size:11px;color:var(--divine-muted);line-height:1.8;margin-top:7px}
+.divine-status-options small>span {display:block}
+.divine-time-settings {border-bottom:1px solid var(--divine-line)}
+.divine-time-zone {font-size:10px;color:var(--divine-accent);margin:0 0 9px;text-align:right}
+.divine-quiet,.divine-availability {border-top:1px solid var(--divine-line)}
+.divine-time-settings summary {display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:15px 0}
+.divine-time-settings summary::-webkit-details-marker {display:none}
+.divine-time-settings summary strong {font-size:12px;font-weight:550}
+.divine-time-settings summary>span {font-size:10px;color:var(--divine-muted)}
+.divine-time-settings summary .divine-details-toggle {margin-left:auto;font-size:18px;line-height:1;transition:transform .2s}
+.divine-quiet[open]>summary .divine-details-toggle,.divine-availability[open]>summary .divine-details-toggle {transform:rotate(45deg)}
+.divine-time-content {padding:8px 0 19px}
+.divine-week-heading {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.divine-week-heading>span {font-size:10px;color:var(--divine-accent);white-space:nowrap}
+.divine-time-content .divine-office-caption {font-size:11px;margin:8px 0 15px}
+.divine-day-shortcuts {display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.divine-day-shortcuts>span,.divine-time-presets>span {color:var(--divine-muted);font-size:10px;white-space:nowrap}
+.divine-day-shortcuts>div {display:flex;gap:7px}
+.divine-day-shortcuts button,.divine-time-presets button {padding:3px 9px;border:1px solid var(--divine-line);border-radius:6px;background:transparent;color:var(--divine-muted);font-size:10px;cursor:pointer}
+.divine-day-shortcuts button:hover,.divine-time-presets button:hover {border-color:var(--divine-accent);color:var(--divine-accent)}
+.divine-day-picker {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.divine-day-picker label {position:relative;cursor:pointer;text-align:center}
+.divine-day-picker input {position:absolute;opacity:0;width:1px;height:1px}
+.divine-day-picker span {display:block;padding:7px 0;border:1px solid var(--divine-line);border-radius:7px;color:var(--divine-muted);font-size:11px}
+.divine-day-picker input:checked+span {background:color-mix(in srgb,var(--divine-accent) 11%,transparent);color:var(--divine-accent);border-color:color-mix(in srgb,var(--divine-accent) 44%,var(--divine-line))}
+.divine-day-picker input:focus-visible+span {outline:2px solid var(--divine-accent);outline-offset:3px}
+.divine-time-presets {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:14px 0 10px}
+.divine-time-presets button {padding:5px 9px;color:var(--divine-ink);font-size:11px}
+.divine-time-presets small {margin-left:6px;font:10px ui-monospace,Consolas,monospace;color:var(--divine-muted)}
+.divine-time-range {display:flex;align-items:center;gap:10px}
+.divine-clock {display:flex;align-items:center;justify-content:center;flex:1;min-width:0;padding:4px;border:1px solid var(--divine-line);border-radius:7px;background:transparent;color:var(--divine-ink);font-size:12px;color-scheme:light}
+.divine-clock select {width:48px;min-width:0;border:0;padding:5px 0 5px 5px;background:transparent;color:var(--divine-ink);font:12px ui-monospace,Consolas,monospace;cursor:pointer}
+.divine-clock>span {color:var(--divine-muted);font-size:12px}
+.divine-clock option {color:var(--divine-ink);background:var(--divine-surface)}
+.divine-time-range>span {font-size:10px;color:var(--divine-muted)}
+.divine-time-range button {flex:none;padding:9px 12px;background:color-mix(in srgb,var(--divine-accent) 8%,transparent);border:1px solid var(--divine-line);border-radius:7px;color:var(--divine-accent);cursor:pointer;font-size:11px}
+:root[data-theme=dark] .divine-clock {color-scheme:dark}
+.divine-saved-times {display:grid;gap:6px;margin-top:12px}
+.divine-saved-times:empty {display:none}
+.divine-saved-range {display:flex;align-items:center;gap:10px;padding:6px 9px;border:1px solid transparent;border-radius:6px;background:color-mix(in srgb,var(--divine-muted) 7%,transparent);font-size:10px;color:var(--divine-muted)}
+.divine-saved-range:hover,.divine-saved-range:focus-within {border-color:var(--divine-line)}
+.divine-saved-range>span {flex:1;line-height:1.8}
+.divine-saved-range strong {font:11px ui-monospace,Consolas,monospace;white-space:nowrap;color:var(--divine-ink)}
+.divine-saved-range button {display:grid;place-items:center;flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--divine-muted);font-size:16px;cursor:pointer}
+.divine-saved-range button:hover {background:#bb77771a;color:#c08080}
+.divine-range-actions {display:flex;align-items:center;gap:3px}
+.divine-range-actions [data-edit-time] {opacity:0;transition:opacity .15s;color:var(--divine-accent)}
+.divine-saved-range:hover [data-edit-time],.divine-saved-range:focus-within [data-edit-time] {opacity:1}
+.divine-range-actions svg {width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.divine-saved-range.is-editing {flex-wrap:wrap;padding:10px;border-color:color-mix(in srgb,var(--divine-accent) 38%,var(--divine-line))}
+.divine-saved-range.is-editing>span {flex-basis:100%;color:var(--divine-accent)}
+.divine-range-edit {display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.divine-edit-actions {display:flex;gap:4px;margin-left:auto}
+.divine-edit-actions button {width:auto;height:auto;border-radius:6px;padding:7px 10px;font-size:11px;white-space:nowrap}
+.divine-edit-actions [data-confirm-time] {color:var(--divine-accent);background:color-mix(in srgb,var(--divine-accent) 12%,transparent)}
+.divine-edit-actions [data-cancel-time]:hover {color:var(--divine-ink);background:color-mix(in srgb,var(--divine-muted) 12%,transparent)}
+.divine-roaming-note {border-top:1px solid var(--divine-line);padding-top:14px;margin:18px 0 0!important}
+.divine-office-note {font-size:10px;color:var(--divine-muted);line-height:1.8;margin-top:18px}
+.divine-office-message {font-size:11px;color:var(--divine-accent);min-height:1.6em;margin:10px 0}
+.divine-office-form footer {display:flex;justify-content:flex-end;gap:12px;border-top:1px solid var(--divine-line);padding-top:20px}
+.divine-office-form footer button {padding:9px 15px;border:1px solid var(--divine-line);border-radius:8px;background:transparent;color:var(--divine-muted);cursor:pointer;font-size:12px}
+.divine-office-form footer [type=submit] {color:var(--divine-surface);background:var(--divine-accent);border-color:var(--divine-accent)}
+.divine-office-form button:disabled {opacity:.5;cursor:wait}
+.divine-office-form :focus-visible {outline:2px solid var(--divine-accent);outline-offset:3px}
+@media(max-width:700px) {
+  .divine-status-options {grid-template-columns:1fr}
+}
+@media(max-width:560px) {
+  .account-card.divine-office-card {padding:24px;gap:24px}
+  .divine-office-form {padding:25px 20px}
+  .divine-office-form h2 {font-size:21px}
+  .divine-status-options {gap:8px}
+  .divine-status-options label {padding:12px 10px;gap:7px}
+  .divine-status-options small {margin-top:5px;font-size:10px}
+  .divine-status-options strong {font-size:13px}
+  .divine-office-card-heading {flex-wrap:wrap;gap:10px}
+  .divine-day-picker {gap:4px}
+  .divine-day-picker span {font-size:10px}
+  .divine-time-range {gap:6px}
+  .divine-clock {padding:4px 0}
+  .divine-clock select {width:39px;font-size:11px;padding-left:2px}
+  .divine-time-range button {padding:9px 8px;font-size:10px}
+  .divine-week-heading>span {font-size:9px}
+  .divine-time-presets {gap:6px}
+  .divine-range-edit {flex-wrap:wrap;gap:6px}
+  .divine-edit-actions {flex-basis:100%;justify-content:flex-end}
+}
+@media(hover:none) {.divine-range-actions [data-edit-time] {opacity:1}}
+@media(prefers-reduced-motion:reduce) {.divine-details-toggle,.divine-range-actions [data-edit-time] {transition:none!important}}
