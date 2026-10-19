@@ -164,7 +164,7 @@ test('expands a legacy animal CHECK without losing topics, threaded comments or 
     INSERT INTO discussion_comments VALUES ('reply','existing','comment','保留回复','owner','作者#1234','player',1,'${at}','${at}',NULL);
     INSERT INTO discussion_votes VALUES ('existing','投票人#1234','投票人#1234','${at}');
     INSERT INTO discussion_comment_votes VALUES ('reply','投票人#1234','投票人#1234',1,'${at}');`);
-  const topicBefore = { ...rawTopic(db, 'existing'), request_type: null, support_reached_at: null, accepted_at: null, applied_at: null,
+  const topicBefore = { ...rawTopic(db, 'existing'), request_type: null, support_reached_at: null, opposition_reached_at: null, voided_at: null, voided_from_status: null, accepted_at: null, applied_at: null,
     published_at: at, expires_at: '2026-10-22T12:20:28.406Z', expired_at: null };
   const store = new DiscussionStore(db, { now: () => Date.parse(at) });
   assert.deepEqual(rawTopic(db, 'existing'), topicBefore);

@@ -29,6 +29,8 @@ test('privacy defaults to public and hiding achievements keeps public certificat
   assert.deepEqual(accounts.authenticate(user.token).privacy, hidden.privacy);
   assert.deepEqual(accounts.publicProfile(user.account.name), {
     name: user.account.name, createdAt: user.account.createdAt, privacy: hidden.privacy,
+    tutorialVersions: hidden.tutorialVersions, tutorialCompletions: hidden.tutorialCompletions,
+    judgeCertificate: hidden.judgeCertificate, hasJudgeCertification: true, canJudge: true,
     achievements: [hidden.achievements.find(item => item.id === 'judge_tutorial')],
   });
   accounts.updatePrivacy(user.account.id, PUBLIC);
@@ -53,6 +55,26 @@ test('hidden achievements disclose only earned tutorial certifications and do no
   const uncertified = await accounts.register({ name: '尚未认证#2345', password: PASSWORD, inviteCode: invite.code });
   accounts.updatePrivacy(uncertified.account.id, { hideStats: false, hideAchievements: true });
   assert.deepEqual(accounts.publicProfile(uncertified.account.name).achievements, []);
+});
+
+test('public tutorial metadata excludes unearned pending passes even when other certificates are public', async t => {
+  const { accounts, user } = await fixture(t);
+  const invite = accounts.createInvite(user.account.id);
+  const pending = await accounts.register({ name: '待核验学员#4567', password: PASSWORD, inviteCode: invite.code });
+  for (const mode of ['player', 'judge']) accounts.recordTutorialPass(pending.account.id, mode);
+  accounts.grantTutorialAchievement(pending.account.id, 'player');
+  const owner = accounts.profile(pending.account.id);
+  assert.equal(owner.tutorialCompletions.judge.version, 1);
+  for (const hideAchievements of [false, true]) {
+    accounts.updatePrivacy(pending.account.id, { hideStats: false, hideAchievements });
+    const profile = accounts.publicProfile(pending.account.name);
+    assert.deepEqual(profile.tutorialCompletions, { player: owner.tutorialCompletions.player });
+    assert.equal(profile.hasJudgeCertification, false);
+    assert.equal(profile.canJudge, false);
+    for (const field of ['completedVersion', 'completedAt', 'versionGap', 'expiresAtVersion']) {
+      assert.equal(profile.judgeCertificate[field], null, field);
+    }
+  }
 });
 
 test('privacy validates both boolean fields without changing existing settings or another account', async t => {

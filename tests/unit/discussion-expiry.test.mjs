@@ -49,7 +49,7 @@ test('topics expire at the exact fourteen-day boundary once, leave regular lists
   const list = store.list();
   assert.equal(list.total, 0);
   assert.deepEqual(list.animalFilters, []);
-  assert.deepEqual(list.statusCounts, { pending: 0, accepted: 0, applied: 0, expired: 1 });
+  assert.deepEqual(list.statusCounts, { pending: 0, accepted: 0, applied: 0, expired: 1, voided: 0 });
   const archive = store.list({ status: 'expired' }, author);
   assert.equal(archive.total, 1);
   assert.equal(archive.animalFilters[0].topicId, topic.id);

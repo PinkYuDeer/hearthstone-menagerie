@@ -737,7 +737,7 @@ for (const votes of [0, 4, 5]) test(`developer adopts pending topics with ${vote
   assert.equal(s.list({ status: 'pending' }).total, 0);
   assert.equal(s.list({ status: 'accepted' }).total, 1);
   assert.equal(s.list({ status: 'applied' }).total, 0);
-  assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0, expired: 0 });
+  assert.deepEqual(s.list({ status: 'accepted' }).statusCounts, { pending: 0, accepted: 1, applied: 0, expired: 0, voided: 0 });
   assert.equal(s.adopt(topic.id, developer, { revision: 2 }).revision, 2, '重复点击采纳保持幂等');
   throws(() => s.adopt(topic.id, null, { revision: 2 }), 403);
   throws(() => s.list({ status: 'archived' }), 400);
@@ -749,7 +749,7 @@ test('records the discussion timeline milestones without clearing reached nodes'
   const s = store();
   const topic = s.create(alice, topicPayload({ title: '时间轴议题' }));
   assert.deepEqual(s.get(topic.id).timeline, {
-    proposedAt: topic.createdAt, supportReachedAt: null, acceptedAt: null, appliedAt: null,
+    proposedAt: topic.createdAt, supportReachedAt: null, oppositionReachedAt: null, voidedAt: null, direction: 'up', acceptedAt: null, appliedAt: null,
   });
   for (let i = 0; i < 4; i++) {
     const current = s.setVote(topic.id, { token: `timeline-${i}`, name: `时间轴支持者${i}`, role: 'player' }, true, '这个提议能让比赛更有趣且更加公平');
@@ -1264,7 +1264,7 @@ test('a failed boost removal rolls back withdrawal and keeps the original suppor
 test('existing support votes remain valid without creating a reason on restart or idempotent retry', () => {
   const s = store();
   const topic = s.create(alice, topicPayload());
-  s.db.prepare('INSERT INTO discussion_votes VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
+  s.db.prepare('INSERT INTO discussion_votes (topic_id,voter_identity,voter_name,created_at) VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
   const restarted = new DiscussionStore(s.db);
   const retained = restarted.setVote(topic.id, bob, true);
   assert.equal(retained.voteCount, 1);
@@ -1278,7 +1278,7 @@ test('startup adds the boost table to an existing database while retaining topic
   const s = store();
   const topic = s.create(alice, topicPayload());
   s.addComment(topic.id, bob, { body: '之前的留言继续保留' });
-  s.db.prepare('INSERT INTO discussion_votes VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
+  s.db.prepare('INSERT INTO discussion_votes (topic_id,voter_identity,voter_name,created_at) VALUES (?, ?, ?, ?)').run(topic.id, bob.name, bob.name, topic.createdAt);
   s.db.exec('DROP TABLE discussion_boosts');
   const migrated = new DiscussionStore(s.db);
   const retained = migrated.get(topic.id, bob);

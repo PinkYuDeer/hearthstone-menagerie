@@ -115,6 +115,10 @@ let sessionRestorePending = false;
 let identityGeneration = 0;
 let identityNotice = '';
 const currentAccount = () => globalThis.ZooAccount?.account || null;
+const tutorialVersion = mode => currentAccount()?.tutorialVersions?.[mode] || globalThis.ZooTutorialVersions?.TUTORIAL_VERSIONS?.[mode] || 1;
+const tutorialVersionLabel = mode => `V${tutorialVersion(mode)}`;
+const judgeCertificateExpired = () => currentAccount()?.judgeCertificate?.expired === true;
+const hasJudgeCertification = () => currentAccount()?.hasJudgeCertification === true || currentAccount()?.judgeCertificate?.certified === true || currentAccount()?.achievements?.some(item=>item.id==='judge_tutorial') === true;
 const judgeIdentityAllowed = () => !currentAccount() || currentAccount().canJudge === true;
 const demoRoomsAllowed = () => {
   const account=currentAccount();
@@ -123,22 +127,22 @@ const demoRoomsAllowed = () => {
 };
 const judgeTutorialAllowed = () => {
   const account=currentAccount(),certification=account?.judgeCertification;
-  return account?.canJudge===true||Number(certification?.completedPlayerRounds)>=Math.max(3,Number(certification?.requiredPlayerRounds)||3);
+  return account?.canJudge===true||hasJudgeCertification()||Number(certification?.completedPlayerRounds)>=Math.max(3,Number(certification?.requiredPlayerRounds)||3);
 };
 const demoModeAllowed = mode => mode==='player'||mode==='judge'&&judgeTutorialAllowed()||['auto','test'].includes(mode)&&demoRoomsAllowed();
-const judgeTutorialNotice = () => judgeTutorialAllowed()?'完成裁判教程后即可使用裁判身份。':'完成 3 局已确认结算的真实选手比赛后，才能进入裁判教程。';
+const judgeTutorialNotice = () => judgeCertificateExpired()?`裁判证已过期：裁判教程已累计更新至少 3 个版本，请完成 ${tutorialVersionLabel('judge')} 教程重新认证。`:judgeTutorialAllowed()?'完成裁判教程后即可使用裁判身份。':'完成 3 局已确认结算的真实选手比赛后，才能进入裁判教程。';
 function demoEntryMarkup({identity=false}={}){
-  if(demoRoomsAllowed())return `<div class="demo-entry"><button type="button" class="button outline${identity?' full':''}" data-action="create-demo">体验演示房间</button><p>带模拟选手走一遍完整赛事。</p></div>`;
-  return `<div class="demo-entry"><a class="button outline${identity?' full':''}" href="/arena?demo=player">进入选手教程</a>${judgeTutorialAllowed()?'<a class="button outline" href="/arena?demo=judge">进入裁判教程</a>':''}</div>`;
+  if(demoRoomsAllowed())return `<div class="demo-entry"><button type="button" class="button outline${identity?' full':''}" data-action="create-demo">体验演示房间</button><p>选手教程 ${tutorialVersionLabel('player')} · 裁判教程 ${tutorialVersionLabel('judge')}<br>带模拟选手走一遍完整赛事。</p>${judgeCertificateExpired()?`<p role="status">${escapeHTML(judgeTutorialNotice())}</p>`:''}</div>`;
+  return `<div class="demo-entry"><a class="button outline${identity?' full':''}" href="/arena?demo=player">进入选手教程 ${tutorialVersionLabel('player')}</a>${judgeTutorialAllowed()?`<a class="button outline" href="/arena?demo=judge">${judgeCertificateExpired()?'重新认证 · ':'进入'}裁判教程 ${tutorialVersionLabel('judge')}</a>`:''}${judgeCertificateExpired()?`<p role="status">${escapeHTML(judgeTutorialNotice())}</p>`:''}</div>`;
 }
 async function refreshTutorialAccount(state){
   const account=currentAccount();if(!account)return;
-  const id=state?.demo?.graduation?.id;
+  const graduation=state?.demo?.graduation,id=graduation?.id;
   const tutorial=['player_tutorial','judge_tutorial'].includes(id);
   const confirmed=!state?.demo&&!account.canJudge?(state?.rounds||[]).filter(round=>round.confirmedAt):[];
   const settlementKey=state?.id&&confirmed.length?`${account.name}:${state.id}:${confirmed.map(round=>`${round.number}:${round.confirmedAt}`).join('|')}`:null;
-  if(tutorial?account.achievements?.some(item=>item.id===id):!settlementKey||refreshTutorialAccount.settlementKey===settlementKey)return;
-  const refreshKey=tutorial?`${account.name}:tutorial:${id}`:settlementKey;
+  const refreshKey=tutorial?`${account.name}:tutorial:${id}:${graduation.version||graduation.tutorialVersion||''}:${graduation.completedAt||graduation.earnedAt||''}:${state.id||''}`:settlementKey;
+  if(tutorial?refreshTutorialAccount.tutorialKey===refreshKey:!settlementKey||refreshTutorialAccount.settlementKey===settlementKey)return;
   if(refreshTutorialAccount.pendingKey){
     if(refreshTutorialAccount.pendingKey!==refreshKey)refreshTutorialAccount.nextState=state;
     return;
@@ -149,7 +153,7 @@ async function refreshTutorialAccount(state){
     if(!response.ok)return;
     const data=await response.json();
     if(data.account?.name===account.name&&currentAccount()?.name===account.name){
-      globalThis.ZooAccount={account:data.account};if(settlementKey)refreshTutorialAccount.settlementKey=settlementKey;
+      globalThis.ZooAccount={account:data.account};if(tutorial)refreshTutorialAccount.tutorialKey=refreshKey;if(settlementKey)refreshTutorialAccount.settlementKey=settlementKey;
       globalThis.ZooAccountNavigation?.refresh();if(!room?.demo)render();
     }
   }catch{}finally{
@@ -236,7 +240,7 @@ function showKoiRollAnimation(request){
   if(reduced){finish();return;}
   let tick=0;const timer=setInterval(()=>{tick++;faces.forEach((face,index)=>{const seed=String(roll.id||'koi').charCodeAt((tick+index)%String(roll.id||'koi').length)||tick;face.textContent=String((tick*(index+3)+seed)%6+1);face.classList.remove('is-final');});if(tick>=12){clearInterval(timer);finish();}},90);
 }
-async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice='完成裁判教程后即可使用裁判身份。';if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
+async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice=judgeTutorialNotice();if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
 function setBusy(value){if(busy===value)return;busy=value;document.querySelectorAll('[data-submit]').forEach(b=>{if(value){b.dataset.busyWasDisabled=b.disabled?'1':'0';b.disabled=true;}else if(b.dataset.busyWasDisabled!==undefined){b.disabled=b.dataset.busyWasDisabled==='1';delete b.dataset.busyWasDisabled;}});if(!value)refreshEvidenceDialog();}
 // Deduplicate action responses and live events so a transition can finish.
 function act(type,payload={},message){
@@ -809,13 +813,13 @@ function demoToolbarMarkup(){
   if(!room?.demo)return '';
   const demo=room.demo;
   if(demo.observer)return `<section class="panel demo-panel"><div class="panel-heading"><div><p class="eyebrow muted">DEMO / 演示房间</p><h2>${demo.mode==='auto'?'自动演示':'测试视角'}${demo.paused?' · 已暂停':''}</h2></div><div class="demo-controls"><button class="button outline small" data-action="demo_exit">结束模拟</button></div></div><p data-demo-stage-description>${escapeHTML(demoToolbarDescription(room))}</p>${demo.error?`<p class="demo-error" role="alert">${escapeHTML(demo.error)}</p>`:''}</section>`;
-  const finished=room.phase==='finished',mode=demoModes[demo.mode],label=finished?'演示已完赛':demo.paused?'演示已暂停':demo.filling?'选手陆续入座中':mode?.name||'选择视角';
+  const finished=room.phase==='finished',mode=demoModes[demo.mode],label=finished?'演示已完赛':demo.paused?'演示已暂停':demo.filling?'选手陆续入座中':mode?.name?`${mode.name} ${tutorialVersionLabel(demo.mode)}`:'选择视角';
   return `<section class="panel demo-panel"><div class="panel-heading"><div><p class="eyebrow muted">DEMO / 演示房间</p><h2>${label}</h2></div><div class="demo-controls">${room.phase==='lobby'&&demo.mode!=='player'?demoFillButtonMarkup():''}<button class="button outline small" data-action="${finished?'demo_exit':demo.paused?'demo_resume':'demo_pause'}" data-submit>${finished?'结束模拟':demo.paused?'继续模拟':'暂停模拟'}</button><button class="button subtle small" data-action="create-demo">重新选择视角</button></div></div><p data-demo-stage-description>${escapeHTML(demoToolbarDescription(room,{drawRolling:room.phase==='draw'&&drawIsRolling()}))}</p>${demo.error?`<p class="demo-error" role="alert">${escapeHTML(demo.error)} · 可手动处理后继续模拟。</p>`:''}</section>`;
 }
-const demoModes={judge:{name:'裁判视角',description:'确认技能、推进赛程，体验从开局到积分结算的裁判流程。',symbol:'✓'},player:{name:'选手视角',description:'选择动物、发动技能，亲手体验一场比赛的选手流程。',symbol:'↗'},test:{name:'测试视角',description:'随时切换裁判或选手视角，按步骤或页面前后查看，并手动调整随机动物。',symbol:'⌘'},auto:{name:'自动演示',description:'以辅助裁判视角观察完整比赛，每局动物随机产生，随时暂停查看。',symbol:'▷'}};
+const demoModes={judge:{name:'裁判教程',description:'确认技能、推进赛程，体验从开局到积分结算的裁判流程。裁判教程累计更新 3 个版本后，需重新完成教程认证。',symbol:'✓'},player:{name:'选手教程',description:'选择动物、发动技能，亲手体验一场比赛的选手流程。',symbol:'↗'},test:{name:'测试视角',description:'随时切换裁判或选手视角，按步骤或页面前后查看，并手动调整随机动物。',symbol:'⌘'},auto:{name:'自动演示',description:'以辅助裁判视角观察完整比赛，每局动物随机产生，随时暂停查看。',symbol:'▷'}};
 function demoModeChooserMarkup(){
   return `<section class="demo-start"><p class="eyebrow muted">WELCOME / 演示房间</p><h1>想从哪个视角开始？</h1><p class="demo-start-description">选一种玩法，轻松认识这场比赛。</p>
-    <div class="demo-mode-grid">${['player','judge'].filter(demoModeAllowed).map(key=>{const mode=demoModes[key];const icon=key==='player'?'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>':'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>';return `<button type="button" class="panel demo-mode-card" data-action="demo-mode" data-mode="${key}" data-submit><span class="demo-mode-topline"><span>${key==='player'?'PLAYER':'REFEREE'}</span><svg class="demo-mode-icon" viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></span><strong>${mode.name}</strong><p>${mode.description}</p><span class="demo-mode-enter">开始体验 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></button>`;}).join('')}</div>
+    <div class="demo-mode-grid">${['player','judge'].filter(demoModeAllowed).map(key=>{const mode=demoModes[key];const icon=key==='player'?'<circle cx="12" cy="7" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>':'<path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z"/>';return `<button type="button" class="panel demo-mode-card" data-action="demo-mode" data-mode="${key}" data-submit><span class="demo-mode-topline"><span>${key==='player'?'PLAYER':'REFEREE'}</span><svg class="demo-mode-icon" viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></span><strong>${mode.name} ${tutorialVersionLabel(key)}</strong><p>${mode.description}</p><span class="demo-mode-enter">开始体验 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span></button>`;}).join('')}</div>
     ${demoRoomsAllowed()?`<button type="button" class="panel demo-mode-auto" data-action="demo-mode" data-mode="auto" data-submit><span class="demo-mode-symbol" aria-hidden="true">${demoModes.auto.symbol}</span><span class="demo-auto-copy"><strong>${demoModes.auto.name}</strong><span>${demoModes.auto.description}</span></span><span class="demo-mode-enter">观看演示 <span aria-hidden="true">↗</span></span></button>`:''}
     ${demoRoomsAllowed()?`<div class="demo-mode-extra"><span>额外</span><button type="button" data-action="demo-mode" data-mode="test" data-submit title="${demoModes.test.description}">${demoModes.test.name} <span aria-hidden="true">↗</span></button><span class="demo-extra-note">切换视角，前后查看步骤与页面</span></div>`:''}
   </section>`;
@@ -901,7 +905,7 @@ async function initializeIdentity(){
 function identityMarkup(){
   const account=currentAccount(),repair=!account&&identityNeedsBattleTag(),remembered=repair?session:rememberedIdentity();
   const judgeAllowed=judgeIdentityAllowed(),selectedRole=remembered?.role==='judge'&&judgeAllowed?'judge':'player';
-  const judgeMarkup=judgeAllowed?`<label class="identity-option"><input type="radio" name="role" value="judge" required${selectedRole==='judge'?' checked':''}><span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span><i aria-hidden="true"></i></label>`:judgeTutorialAllowed()?'<a class="identity-option identity-option-locked" href="/arena?demo=judge" title="开始裁判教程" aria-label="裁判，开始裁判教程"><span class="identity-role-indicator" aria-hidden="true"></span><span><strong>裁判</strong><small>完成 3 局选手比赛及裁判教程后解锁</small></span><i aria-hidden="true"></i></a>':'<div class="identity-option identity-option-locked" aria-disabled="true"><span class="identity-role-indicator" aria-hidden="true"></span><span><strong>裁判</strong><small>完成 3 局选手比赛及裁判教程后解锁</small></span><i aria-hidden="true"></i></div>';
+  const judgeMarkup=judgeAllowed?`<label class="identity-option"><input type="radio" name="role" value="judge" required${selectedRole==='judge'?' checked':''}><span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span><i aria-hidden="true"></i></label>`:judgeTutorialAllowed()?`<a class="identity-option identity-option-locked" href="/arena?demo=judge" title="${judgeCertificateExpired()?'重新认证':'开始裁判教程'} ${tutorialVersionLabel('judge')}" aria-label="裁判，${judgeCertificateExpired()?'裁判证过期，重新认证':'开始裁判教程'} ${tutorialVersionLabel('judge')}"><span class="identity-role-indicator" aria-hidden="true"></span><span><strong>裁判</strong><small>${judgeCertificateExpired()?`裁判证已过期 · 完成 ${tutorialVersionLabel('judge')} 教程重新认证`:`完成 3 局选手比赛及裁判教程后解锁 · ${tutorialVersionLabel('judge')}`}</small></span><i aria-hidden="true"></i></a>`:'<div class="identity-option identity-option-locked" aria-disabled="true"><span class="identity-role-indicator" aria-hidden="true"></span><span><strong>裁判</strong><small>完成 3 局选手比赛及裁判教程后解锁</small></span><i aria-hidden="true"></i></div>';
   const accountMarkup=account?`<p class="field-label">当前账户</p><p class="identity-account-name"><strong>${escapeHTML(account.name)}</strong></p><p class="field-help">这里只切换参赛身份。<a href="/auth?switch=1&returnTo=${encodeURIComponent(location.pathname+location.search+location.hash)}">切换账户</a></p>`:`<label class="field-label" for="display-name">你的战网 ID</label><input id="display-name" name="name" autocomplete="nickname" maxlength="24" pattern="${escapeHTML(battleTagRules.pattern)}" title="${escapeHTML(battleTagRules.error)}" aria-describedby="battletag-help" required value="${escapeHTML(remembered?.name||'')}" placeholder="例如：小鹿#5210"><p class="field-help" id="battletag-help">完整 ID 为 名字#数字，选手与裁判都需要填写。</p>`;
   return `<section class="entry-screen"><div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p><h1>每一局，<br>都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br>从选角到结算，在这里一起完成。</p><img class="entry-art" src="assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024"></div><div class="entry-card"><p class="eyebrow muted">WELCOME TO THE ZOO</p><h2>${repair?'补全战网 ID。':account?'登记本次身份。':'先认识一下。'}</h2><p class="form-intro">${repair?'请输入完整战网 ID，席位和参赛记录会继续保留。':account?'选择选手或裁判，返回当前赛事。':'战网 ID 与身份都会记住，下次直接进入。'}</p>${identityNotice?`<p class="field-help" role="status">${escapeHTML(identityNotice)}</p>`:''}<form id="identity-form">${accountMarkup}<fieldset class="identity-options" ${repair?'disabled':''}><legend>本次以什么身份进入？</legend><label class="identity-option"><input type="radio" name="role" value="player" required${selectedRole==='player'?' checked':''}><span><strong>选手</strong><small>入座、选角、发起技能</small></span><i aria-hidden="true"></i></label>${judgeMarkup}</fieldset>${repair?`<input type="hidden" name="role" value="${session.role}">`:''}<button class="button gold full" data-submit type="submit">登记身份</button></form>${demoEntryMarkup({identity:true})}<p class="privacy-note">${account?'账户保持不变，身份可随时切换。':'当前标签页优先恢复名字与身份；首次打开时使用浏览器记忆。'}</p></div></section>`;
 }
@@ -1847,7 +1851,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='identity-form'){
     const account=currentAccount(),name=account?.name||String(data.get('name')||'').trim(),role=data.get('role');
     if(!account){const field=form.elements.name;field.setCustomValidity(battleTagRules.isValid(name)?'':battleTagRules.error);}
-    if(role==='judge'&&!judgeIdentityAllowed()){identityNotice='完成裁判教程后即可使用裁判身份。';render();return;}
+    if(role==='judge'&&!judgeIdentityAllowed()){identityNotice=judgeTutorialNotice();render();return;}
     if(!form.reportValidity())return;
     setBusy(true);
     try{const repair=!account&&identityNeedsBattleTag();session=await api(repair?'/api/session/identity':'/api/session',repair?{name}:account?{role}:{name,role});saveIdentity(session);identityNotice='';history.replaceState(null,'',selectedRoomId?roomURL(selectedRoomId):hallURL());if(selectedRoomId)await enterRoom(selectedRoomId);else{await refreshRooms();render();}}

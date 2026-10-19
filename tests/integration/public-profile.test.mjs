@@ -49,7 +49,7 @@ test('public profiles require a logged-in account and never expose invitation or
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(Object.keys(response.data), ['account']);
-  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'createdAt', 'inviteLabel', 'name', 'privacy']);
+  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'inviteLabel', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
   assert.deepEqual(response.data.account.privacy, { hideStats: false, hideAchievements: false });
   assert.equal(response.data.account.name, TARGET_NAME);
   assert.equal(response.data.account.inviteLabel, '赞助');
@@ -109,7 +109,7 @@ test('hiding achievements keeps tutorial certifications public while hiding iden
   const response = await h.request(pathFor());
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
-  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'createdAt', 'name', 'privacy']);
+  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
   const certifications = owner.achievements.filter(item => ['player_tutorial', 'judge_tutorial'].includes(item.id));
   assert.deepEqual(response.data.account.achievements, certifications);
   for (const certification of response.data.account.achievements) {

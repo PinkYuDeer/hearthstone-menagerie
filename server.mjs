@@ -347,6 +347,7 @@ export async function createServer(options = {}) {
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   const accounts = new AccountStore(discussionDb, {
+    tutorialVersions: options.tutorialVersions,
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
       recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
@@ -478,16 +479,21 @@ export async function createServer(options = {}) {
   const demoRooms = new DemoRooms({ ...options.demoOptions,
     onGraduate: authEnabled ? (accountId, mode) => {
       const account = accounts.profile(accountId);
-      accounts.recordTutorialCompletion(accountId, mode);
-      if (mode === 'judge' && !account.canJudge) {
+      if (mode === 'judge' && !account.hasJudgeCertification) {
         const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
-        if (completedPlayerRounds < 3) return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
-          requiredPlayerRounds: 3, completedPlayerRounds,
-          message: `领取裁判认证前须完成至少 3 局真实选手比赛，当前 ${completedPlayerRounds}/3 局。` };
+        if (completedPlayerRounds < 3) {
+          const completion = accounts.recordTutorialPass(accountId, mode);
+          return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
+            version: completion.version, completedAt: completion.completedAt,
+            requiredPlayerRounds: 3, completedPlayerRounds,
+            message: `领取裁判认证前须完成至少 3 局真实选手比赛，当前 ${completedPlayerRounds}/3 局。` };
+        }
       }
       discussionDb.exec('BEGIN IMMEDIATE');
       try {
-        const graduation = accounts.grantTutorialAchievement(accountId, mode);
+        const completion = accounts.recordTutorialPass(accountId, mode);
+        const graduation = { ...accounts.grantTutorialAchievement(accountId, mode),
+          version: completion.version, completedAt: completion.completedAt };
         discussionDb.exec('COMMIT');
         return graduation;
       } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
@@ -497,7 +503,7 @@ export async function createServer(options = {}) {
   function requireDemoMode(request, mode) {
     if (!authEnabled) return;
     if (mode === 'judge') {
-      if (!request.account.canJudge && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
+      if (!request.account.hasJudgeCertification && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
         throw Object.assign(new TournamentError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
       }
     } else if (mode !== 'player' && !notifications.canPublish(request.account.id)) {
@@ -620,8 +626,8 @@ export async function createServer(options = {}) {
     const previousIdentity = previousName.trim().normalize('NFC');
     const nextIdentity = nextName.trim().normalize('NFC');
     if (previousIdentity !== nextIdentity) {
-      discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, created_at)
-        SELECT topic_id, ?, ?, created_at FROM discussion_votes WHERE voter_identity = ?
+      discussionDb.prepare(`INSERT INTO discussion_votes(topic_id, voter_identity, voter_name, direction, created_at)
+        SELECT topic_id, ?, ?, direction, created_at FROM discussion_votes WHERE voter_identity = ?
         ON CONFLICT(topic_id, voter_identity) DO NOTHING`).run(nextIdentity, nextIdentity, previousIdentity);
       discussionDb.prepare('DELETE FROM discussion_votes WHERE voter_identity = ?').run(previousIdentity);
       discussionDb.prepare(`INSERT INTO discussion_comment_votes(comment_id, voter_identity, voter_name, direction, created_at)
@@ -1058,7 +1064,7 @@ export async function createServer(options = {}) {
           // Legacy retries may omit the desired state. Treat them as support;
           // cancellation must be explicit so a retry cannot remove a vote.
           const discussion = await queueMutation(() => discussionStore.setVote(topicId, actor,
-            Object.hasOwn(payload, 'voted') ? payload.voted : true, payload.reason), 'discussions');
+            Object.hasOwn(payload, 'voted') ? payload.voted : true, payload.reason, payload.direction), 'discussions');
           return json(response, 200, { discussion });
         }
         const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);

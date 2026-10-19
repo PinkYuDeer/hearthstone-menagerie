@@ -58,6 +58,31 @@ const topicFixture = (overrides = {}) => ({
   ...overrides,
 });
 
+test('discussion progress follows the larger vote side, with support winning ties', () => {
+  const h = harness();
+  for (const [voteCount, opposeCount, expected] of [[0, 1, '反对'], [5, 5, '支持'], [6, 5, '支持'], [2, 5, '反对']]) {
+    const html = h.api.renderTopicDetail(topicFixture({ voteCount, opposeCount }));
+    const timeline = html.match(/<section class="topic-timeline[\s\S]*?<\/section>/)[0];
+    assert.match(timeline, new RegExp(`5 人${expected}`));
+    assert.equal(timeline.includes('被作废'), expected === '反对');
+    assert.equal(timeline.includes('被采纳'), expected === '支持');
+  }
+});
+
+test('voided topics preserve dated progress and reasons while closing participation', () => {
+  const h = harness();
+  const html = h.api.renderTopicDetail(topicFixture({ status: 'voided', voteCount: 2, opposeCount: 5,
+    timeline: { proposedAt: '2026-10-01T10:00:00Z', oppositionReachedAt: '2026-10-02T10:00:00Z', voidedAt: '2026-10-02T10:00:00Z' },
+    oppositions: [{ id: 'reason', body: '实际使用时会破坏比赛体验，因此反对这个修改。', author: { name: '选手#1234' } }],
+  }));
+  const timeline = html.match(/<section class="topic-timeline[\s\S]*?<\/section>/)[0];
+  assert.equal((timeline.match(/is-complete/g) || []).length, 3);
+  assert.match(html, /已作废/);
+  assert.match(html, /实际使用时会破坏比赛体验/);
+  assert.doesNotMatch(html, /data-vote=|data-comment-vote=|data-comment-form|data-reply-comment=|data-edit-topic=/);
+  assert.match(html, /disabled[^>]*data-comment-id/);
+});
+
 test('topic authors on both card faces, comments and reply recipients link to their public profiles', () => {
   const h = harness();
   const topic = topicFixture({ author: { name: '提议人#1234' } });
@@ -611,19 +636,31 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
           Object.assign(item, body, { revision: item.revision + 1 });
         } else if (match[2] === 'vote') {
           const voter = context.__discussionTest.state.session.name;
-          if (body.voted && !item.votedByMe) {
+          const direction = body.direction || 'up';
+          const previous = item.opposedByMe ? 'down' : item.votedByMe ? 'up' : null;
+          const desired = body.voted ? direction : previous === direction ? null : previous;
+          if (desired !== previous) {
             item.boosts = (item.boosts || []).filter(boost => boost.author.name !== voter);
-            item.boosts.push({ id: `support-reason-${requests.length}`, author: { name: voter }, body: body.reason, createdAt: '2026-10-11T12:00:00.000Z' });
+            item.oppositions = (item.oppositions || []).filter(boost => boost.author.name !== voter);
+            if (desired) item[desired === 'down' ? 'oppositions' : 'boosts'].push({ id: `support-reason-${requests.length}`, author: { name: voter }, body: body.reason, createdAt: '2026-10-11T12:00:00.000Z', ...(desired === 'down' ? { direction: 'down' } : {}) });
           }
-          if (!body.voted) item.boosts = (item.boosts || []).filter(boost => boost.author.name !== voter);
-          item.voteCount += Number(body.voted) - Number(item.votedByMe);
-          item.votedByMe = body.voted;
+          item.voteCount += Number(desired === 'up') - Number(previous === 'up');
+          item.opposeCount = Number(item.opposeCount || 0) + Number(desired === 'down') - Number(previous === 'down');
+          item.votedByMe = desired === 'up';
+          item.opposedByMe = desired === 'down';
+          item.votedDirection = desired;
         } else if (match[2] === 'adopt') { item.status = 'accepted'; item.revision += 1; }
         else if (match[2] === 'withdraw-adoption') { item.status = 'pending'; item.revision += 1; }
         else if (match[3] === 'boosts') {
           assert.equal(options.method, 'DELETE');
-          item.boosts = item.boosts.filter(boost => boost.id !== match[4]);
-          item.voteCount -= 1;
+          const opposed = item.oppositions?.some(boost => boost.id === match[4]);
+          if (opposed) {
+            item.oppositions = item.oppositions.filter(boost => boost.id !== match[4]);
+            item.opposeCount -= 1;
+          } else {
+            item.boosts = item.boosts.filter(boost => boost.id !== match[4]);
+            item.voteCount -= 1;
+          }
         } else if (match[3] === 'comments') {
           const comment = item.comments.find(record => record.id === match[4]);
           assert.ok(comment, `Unknown comment: ${match[4]}`);
@@ -1662,6 +1699,97 @@ test('topic voting sends the desired state explicitly for support and cancellati
   await h.api.toggleVote('topic-one');
   assert.deepEqual(voteRequests(h)[1].body, { voted: false });
   assert.equal(h.api.state.topics[0].votedByMe, false);
+});
+
+test('topic opposition appears only inside details and shows a separate count and public reason', () => {
+  const h = harness();
+  const topic = topicFixture({ opposeCount: 4, opposedByMe: true, votedDirection: 'down', oppositions: [{ id: 'opposition-one', body: '<反对理由>需要更多测试', direction: 'down', author: { name: '反对者#1234' }, canModerate: true }] });
+  const card = h.api.renderTopic(topic);
+  assert.doesNotMatch(card, /data-vote-direction|oppose-button|反对理由/);
+  assert.match(card, /<strong>6<\/strong>/);
+  const detail = h.api.renderTopicDetail(topic);
+  assert.match(detail, /class="vote-button oppose-button voted"[^>]*data-vote-direction="down"[^>]*aria-label="取消反对"[^>]*aria-pressed="true"[^>]*><span aria-hidden="true">↓<\/span><strong>4<\/strong>/);
+  assert.match(detail, /class="topic-boosts topic-oppositions" aria-label="反对理由"/);
+  assert.match(detail, /&lt;反对理由&gt;需要更多测试/);
+  assert.match(detail, /data-delete-boost="opposition-one"/);
+  assert.doesNotMatch(detail, /<反对理由>/);
+  topic.status = 'applied';
+  const frozen = h.api.renderTopicDetail(topic);
+  assert.doesNotMatch(frozen, /data-vote-direction=/);
+  assert.match(frozen, /反对 4，投票已结束/);
+});
+
+test('opposition requires the same reason rules and switching or withdrawal refreshes both vote directions', async () => {
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one' });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one');
+  await h.api.submitVoteReason(reasonForm());
+  await h.api.toggleVote('topic-one', 'down');
+  const dialog = h.element('vote-reason-dialog');
+  assert.match(dialog.innerHTML, /反对「火烈鸟」/);
+  assert.match(dialog.innerHTML, /超过 10 个字的反对理由/);
+  assert.match(dialog.innerHTML, /提交理由并反对/);
+  assert.equal(h.api.state.selected.votedByMe, true, 'opening the switch dialog keeps the current support');
+  for (const invalid of ['字'.repeat(10), '字'.repeat(2001), `${supportReason}，\n。`]) {
+    const form = reasonForm(invalid);
+    await h.api.submitVoteReason(form);
+    assert.match(form.error.textContent, /反对理由/);
+    assert.equal(voteRequests(h).length, 1);
+  }
+  await h.api.submitVoteReason(reasonForm(supportReason));
+  assert.deepEqual(voteRequests(h)[1].body, { voted: true, reason: supportReason, direction: 'down' });
+  assert.equal(h.api.state.selected.votedByMe, false);
+  assert.equal(h.api.state.selected.opposedByMe, true);
+  assert.equal(h.api.state.selected.voteCount, 6);
+  assert.equal(h.api.state.selected.opposeCount, 1);
+  assert.equal(h.api.state.selected.boosts.length, 0);
+  assert.equal(h.api.state.selected.oppositions.length, 1);
+  await h.api.toggleVote('topic-one', 'down');
+  assert.deepEqual(voteRequests(h)[2].body, { voted: false, direction: 'down' });
+  assert.equal(h.api.state.selected.opposedByMe, false);
+  assert.equal(h.api.state.selected.oppositions.length, 0);
+  await h.api.toggleVote('topic-one', 'down');
+  await h.api.submitVoteReason(reasonForm());
+  await h.api.toggleVote('topic-one');
+  assert.match(dialog.innerHTML, /支持「火烈鸟」/);
+  await h.api.submitVoteReason(reasonForm());
+  assert.equal(h.api.state.selected.votedByMe, true);
+  assert.equal(h.api.state.selected.opposedByMe, false);
+  assert.equal(h.api.state.selected.oppositions.length, 0);
+});
+
+test('failed opposition submission retains its draft and support until the retry succeeds', async () => {
+  let fail = true;
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topicFixture({ votedByMe: true })], beforeResponse(request) {
+    if (request.path.endsWith('/vote') && fail) return { error: '暂时保存失败', __status: 503 };
+  } });
+  await h.api.bootstrap();
+  await h.api.toggleVote('topic-one', 'down');
+  const form = reasonForm();
+  await h.api.submitVoteReason(form);
+  assert.equal(h.element('vote-reason-dialog').open, true);
+  assert.equal(form.elements.reason.value, supportReason);
+  assert.equal(form.button.disabled, false);
+  assert.equal(h.api.state.selected.votedByMe, true);
+  assert.match(form.error.textContent, /暂时保存失败/);
+  fail = false;
+  await h.api.submitVoteReason(form);
+  assert.equal(h.element('vote-reason-dialog').open, false);
+  assert.equal(h.api.state.selected.opposedByMe, true);
+});
+
+test('moderating an opposition reason states that its opposition will be withdrawn', async () => {
+  const topic = topicFixture({ opposeCount: 1, oppositions: [{ id: 'opposition-one', body: supportReason, direction: 'down', author: { name: '反对者#1234' }, canModerate: true }] });
+  const h = harness({ cookies: remembered(), search: '?topic=topic-one', topics: [topic] });
+  await h.api.bootstrap();
+  h.api.openDelete({ type: 'boost', ...h.api.state.selected.oppositions[0] });
+  assert.match(h.element('delete-dialog').innerHTML, /删除反对理由/);
+  assert.match(h.element('delete-dialog').innerHTML, /对应的反对票也将一同撤回/);
+  h.element('delete-dialog').querySelector = () => ({ value: '反对理由没有描述有效的实际问题', focus() {} });
+  await h.api.confirmDelete({ querySelector: () => ({ disabled: false }) });
+  assert.equal(h.api.state.selected.opposeCount, 0);
+  assert.equal(h.api.state.selected.voteCount, 6);
+  assert.equal(h.api.state.selected.oppositions.length, 0);
 });
 
 test('all topic kinds ask for a reason and closing the dialog never sends a vote', async () => {

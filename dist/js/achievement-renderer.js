@@ -256,18 +256,24 @@
     const { publicProfile, account } = context;
     const earned = item.earned, title = item.cardTitle || item.title;
     const hidden = item.visibilityHidden === true;
+    const tutorialVersion = account?.tutorialVersions?.[item.mode] || globalThis.ZooTutorialVersions?.TUTORIAL_VERSIONS?.[item.mode] || 1;
+    const versionLabel = `V${tutorialVersion}`;
+    const completion = account?.tutorialCompletions?.[item.mode];
+    const expired = item.mode === 'judge' && account?.judgeCertificate?.expired === true;
+    const versionRecord = completion?.version ? `已完成 V${completion.version} · 当前 ${versionLabel}` : `当前教程 ${versionLabel}`;
+    const certificateNote = expired ? '裁判证已过期，完成当前教程即可重新认证。' : item.mode === 'judge' ? '裁判教程累计更新 3 个版本后，需重新认证。' : '';
     const progress = item.mode === 'judge' && !earned && account?.judgeCertification
       ? `选手比赛 ${score(account.judgeCertification.completedPlayerRounds)} / 3 局` : '完成教程后自动认证';
     const description = publicProfile ? earned ? '已获得' + title + '。' : '尚未获得此项认证。'
-      : earned ? item.unlocked : item.caption || achievementDescription(item);
+      : expired ? '裁判教程已累计更新至少 3 个版本，请重新完成当前教程认证。' : earned ? item.unlocked : item.caption || achievementDescription(item);
     const recipient = account?.name ? `<div class="account-certificate-recipient"><span>${earned ? '兹授予' : '待授予'}</span><strong>${escape(account.name)}</strong></div>` : '';
-    const tutorialAllowed = item.mode !== 'judge' || account?.canJudge === true
+    const tutorialAllowed = item.mode !== 'judge' || account?.canJudge === true || account?.hasJudgeCertification === true || account?.judgeCertificate?.certified === true || !!earned
       || Number(account?.judgeCertification?.completedPlayerRounds) >= Math.max(3, Number(account?.judgeCertification?.requiredPlayerRounds) || 3);
-    const action = !publicProfile && tutorialAllowed && localAction(item.actionHref) ? `<a class="account-button account-certificate-action" href="${escape(item.actionHref)}">${earned ? '回顾教程' : '开始教程'}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>` : '';
-    const seal = earned
+    const action = !publicProfile && tutorialAllowed && localAction(item.actionHref) ? `<a class="account-button account-certificate-action" href="${escape(item.actionHref)}">${expired ? '重新认证' : earned ? '回顾教程' : '开始教程'} ${versionLabel}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></a>` : '';
+    const seal = expired ? '<span class="account-cert-pending"><span>已过期 · 待重新认证</span></span>' : earned
       ? '<span class="account-cert-stamp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 4 4 8-8"/></svg><span>已通过</span></span>'
       : '<span class="account-cert-pending"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="10" width="12" height="11" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0v3m-3 5v2"/></svg><span>待解锁</span></span>';
-    return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}${hidden ? ' is-visibility-hidden' : ''}" data-achievement-id="${escape(item.id)}" data-achievement-hidden="${hidden ? 'true' : 'false'}"${rarityAttributes(item, context)}><div class="account-certificate-sheet"><div class="account-certificate-heading"><span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><span class="account-certificate-kicker">动物园 · 参赛认证</span></div><div class="account-certificate-body"><div class="account-certificate-copy"><h3>${escape(title)}${repeatMarkup(earned)}</h3>${recipient}<p class="account-muted">${escape(description)}</p></div></div><div class="account-tutorial-footer"><div class="account-certificate-record"><span>${earned ? '认证时间' : publicProfile ? '认证状态' : '认证要求'}</span><span class="account-muted">${earned ? escape(date(earned.earnedAt)) : publicProfile ? '尚未获得' : escape(progress)}</span></div>${seal}</div></div><div class="account-tutorial-bottom">${achievementMetadata(item, context)}${action}</div></article>`;
+    return `<article class="account-tutorial-card${earned ? ' is-earned' : ''}${hidden ? ' is-visibility-hidden' : ''}" data-achievement-id="${escape(item.id)}" data-achievement-hidden="${hidden ? 'true' : 'false'}"${rarityAttributes(item, context)}><div class="account-certificate-sheet"><div class="account-certificate-heading"><span class="account-tutorial-icon" aria-hidden="true">${achievementIcon(item.id)}</span><span class="account-certificate-kicker">动物园 · 参赛认证 · ${versionLabel}</span></div><div class="account-certificate-body"><div class="account-certificate-copy"><h3>${escape(title)}${repeatMarkup(earned)}</h3>${recipient}<p class="account-muted">${escape(description)}</p><p class="account-muted">${escape(versionRecord)}${certificateNote ? `<br>${escape(certificateNote)}` : ''}</p></div></div><div class="account-tutorial-footer"><div class="account-certificate-record"><span>${earned ? '认证时间' : publicProfile ? '认证状态' : '认证要求'}</span><span class="account-muted">${earned ? escape(date(completion?.completedAt || earned.earnedAt)) : publicProfile ? '尚未获得' : escape(progress)}</span></div>${seal}</div></div><div class="account-tutorial-bottom">${achievementMetadata(item, context)}${action}</div></article>`;
   }
   function renderGameplay(item, context) {
     const earned = item.earned;

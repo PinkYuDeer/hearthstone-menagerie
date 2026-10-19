@@ -60,6 +60,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
     this.panel.scrollTop = scroll;
   }
   escape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]); }
+  tutorialVersionLabel(mode) {
+    const version = this.room?.demo?.tutorialVersion || globalThis.ZooAccount?.account?.tutorialVersions?.[mode] || globalThis.ZooTutorialVersions?.TUTORIAL_VERSIONS?.[mode] || 1;
+    return `V${version}`;
+  }
   role(id) { return this.env.roles.find(role => Number(role.id) === Number(id)); }
   name(id) { return this.room.players.find(player => player.id === id)?.name || '上帝'; }
   phaseFor(roleId) {
@@ -90,7 +94,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const certified=graduation?.id===(mode==='judge'?'judge_tutorial':'player_tutorial')&&!!graduation.earnedAt;
       const title=certified?graduation.title:mode==='judge'?'裁判教程已完成':'选手教程已完成';
       const copy=certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':graduation?.pending?this.escape(graduation.message):'本次教程结束，可进入大厅或重新回顾。';
-      this.setPanel(`<p class="eyebrow muted">${certified?'毕业认证':'教程完成'}</p><h3>${this.escape(title)}</h3><p class="demo-guide-copy">${copy}</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button>${certified?'<a class="button outline small" href="/profile#achievements">查看成就</a>':''}<button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>`);
+      this.setPanel(`<p class="eyebrow muted">${certified?'毕业认证':'教程完成'} · ${this.tutorialVersionLabel(mode)}</p><h3>${this.escape(title)}</h3><p class="demo-guide-copy">${copy}</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button>${certified?'<a class="button outline small" href="/profile#achievements">查看成就</a>':''}<button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>`);
       return;
     }
     if (mode === null) { this.clear(); return; }
@@ -514,8 +518,9 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const request = this.room.current.skills.find(item => item.id === guide.requestId);
       copy = [request?.collaboration?.autoCompleteOnAcknowledgement === false ? '在技能协作台查看本次申请的确认情况：裁判已收到，相关选手还需要确认收到，实际生效后再由裁判确认完成。' : '在技能协作台查看本次申请的确认情况：已通知相关选手，名单分别显示等待确认与已确认的人；全部确认收到后自动完成。', '发动者已知晓自己的申报，无需再接收自己的通知。点击“我已知晓”后，其余选手会在 2 秒内陆续随机确认。'];
     } else if (guide.step === 'start') {
-      title = judge ? '欢迎来到裁判教程' : '欢迎来到选手教程';
+      title = `${judge ? '欢迎来到裁判教程' : '欢迎来到选手教程'} ${this.tutorialVersionLabel(this.room.demo.mode)}`;
       copy = judge ? '认识技能确认、赛程推进与积分结算。裁判无需入座，点击“开始教程”，先了解选手入座流程。' : '从入座开始，认识抽签、技能发动与第二局选角。点击“开始教程”，先看选手座位区域。';
+      if (judge) note = '裁判教程累计更新 3 个版本后，裁判证过期，需重新完成当前教程认证。';
       button = '开始教程';
     } else if (guide.step === 'seats') {
       title = '先看选手座位区域';

@@ -10,6 +10,7 @@ assert.ok(begin >= 0 && end > begin);
 const context = vm.createContext({
   escapeHTML: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
   drawIsRolling: () => false,
+  tutorialVersionLabel: mode => ({ player: 'V2', judge: 'V4' })[mode] || '',
 });
 vm.runInContext(source.slice(begin, end), context);
 const room = (phase, overrides = {}) => ({ phase, roundNumber: 1, players: Array.from({ length: 8 }, (_, i) => ({ id: `p${i}` })), demo: { mode: 'player', ...overrides } });
@@ -170,6 +171,7 @@ test('rendered toolbar uses the current stage description and escapes errors', (
   context.room = room('playing');
   context.room.demo.error = '<retry>';
   const markup = context.demoToolbarMarkup();
+  assert.match(markup, /<h2>选手教程 V2<\/h2>/);
   assert.match(markup, /data-demo-stage-description>按技能时机/);
   assert.match(markup, /&lt;retry&gt;/);
   assert.doesNotMatch(markup, /学习发动技能与第二局的选角、禁用。同类操作只引导一次/);
@@ -194,6 +196,7 @@ test('tutorial fill control is exclusive to the guide instead of the native seat
   const seatEnd = source.indexOf('function drawProgressMarkup(', seatBegin);
   const seatContext = vm.createContext({
     escapeHTML: context.escapeHTML, drawIsRolling: () => false, sequentialDraft: () => true,
+    tutorialVersionLabel: context.tutorialVersionLabel,
     legacySeatPhaseMarkup: () => '<section class="seat-phase"><div class="panel-heading"><div><h2>八个座位，一场好局。</h2></div></div><div class="seat-grid"></div></section>',
   });
   vm.runInContext(source.slice(begin, end) + source.slice(seatBegin, seatEnd), seatContext);

@@ -160,7 +160,8 @@ test('a deployed four-kind SQLite schema expands without losing topics children 
   const tables = ['discussion_topics', 'discussion_votes', 'discussion_boosts', 'discussion_comments', 'discussion_comment_votes', 'discussion_adoption_reward_snapshots', 'discussion_vote_events'];
   const dump = table => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all();
   const before = new Map(tables.map(table => [table, dump(table)]));
-  const columnNames = db.prepare('PRAGMA table_info(discussion_topics)').all().map(column => column.name);
+  const columnNames = db.prepare('PRAGMA table_info(discussion_topics)').all().map(column => column.name)
+    .filter(name => !['opposition_reached_at', 'voided_at', 'voided_from_status'].includes(name));
   const columns = columnNames.join(',');
   const legacySelect = columnNames.map(column => column === 'request_type' ? "CASE WHEN kind='mechanism' THEN NULL ELSE request_type END" : column).join(',');
   // The deployed parent has four kinds and website-only request_type rules.
