@@ -1,0 +1,88 @@
+name: zoo-platform
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: zoo
+      POSTGRES_DB: zoo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zoo -d zoo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  api:
+    image: zoo-platform:0.1.0
+    build:
+      context: ../..
+      dockerfile: infra/platform/Platform.Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://zoo:${POSTGRES_PASSWORD}@postgres:5432/zoo
+      PLATFORM_HOST: 0.0.0.0
+      PLATFORM_PORT: 4180
+      PLATFORM_ROLE: api
+      PLATFORM_PUBLIC_ORIGIN: ${PLATFORM_PUBLIC_ORIGIN:?Set public HTTPS URL}
+      PLATFORM_LEGACY_ORIGIN: ${PLATFORM_LEGACY_ORIGIN:?Set legacy website URL}
+      PLATFORM_INTERNAL_TOKEN: ${PLATFORM_INTERNAL_TOKEN:?Set a random internal token}
+      PLATFORM_PAIRING_SECRET: ${PLATFORM_PAIRING_SECRET:?Set a random independent pairing secret}
+      PLATFORM_PARSER_BUILD_DIGEST: ${PLATFORM_PARSER_BUILD_DIGEST:?Set verified parser build digest}
+      PLATFORM_CARD_DATA_DIGEST: ${PLATFORM_CARD_DATA_DIGEST:?Set verified card data digest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+  ingest:
+    image: zoo-platform:0.1.0
+    build:
+      context: ../..
+      dockerfile: infra/platform/Platform.Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://zoo:${POSTGRES_PASSWORD}@postgres:5432/zoo
+      PLATFORM_HOST: 0.0.0.0
+      PLATFORM_PORT: 4180
+      PLATFORM_ROLE: ingest
+      PLATFORM_PUBLIC_ORIGIN: ${PLATFORM_PUBLIC_ORIGIN}
+      PLATFORM_LEGACY_ORIGIN: ${PLATFORM_LEGACY_ORIGIN}
+      PLATFORM_INTERNAL_TOKEN: ${PLATFORM_INTERNAL_TOKEN}
+      PLATFORM_PAIRING_SECRET: ${PLATFORM_PAIRING_SECRET}
+      PLATFORM_PARSER_BUILD_DIGEST: ${PLATFORM_PARSER_BUILD_DIGEST}
+      PLATFORM_CARD_DATA_DIGEST: ${PLATFORM_CARD_DATA_DIGEST}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+  gateway:
+    image: nginx:stable-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:4180:4180"
+    depends_on: [api, ingest]
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 0.25
+  parser:
+    image: zoo-parser:0.1.0
+    build:
+      context: ../..
+      dockerfile: infra/platform/Parser.Dockerfile
+    environment:
+      PLATFORM_URL: http://api:4180
+      PLATFORM_INTERNAL_TOKEN: ${PLATFORM_INTERNAL_TOKEN}
+      PLATFORM_PARSER_BUILD_DIGEST: ${PLATFORM_PARSER_BUILD_DIGEST}
+      PLATFORM_CARD_DATA_DIGEST: ${PLATFORM_CARD_DATA_DIGEST}
+    depends_on: [api]
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 2.0
+volumes:
+  postgres:

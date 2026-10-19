@@ -1,0 +1,56 @@
+# Windows 伴侣更新协议 v1（工作目录内测）
+
+- [x] 服务器发布固定清单与按 SHA256 寻址的文件；仅可访问公开更新内容。
+- [x] 客户端低频检查、只下载变化文件、校验签名/大小/哈希、支持取消及失败重试。
+- [x] 退出采集后安装，保留数据与配置；切换失败恢复旧版。
+- [x] 设置页版本、检查、下载、重启更新与错误复制；对局中不自动安装。
+- [x] 端到端验证、更新工作目录应用与本地测试服务、保留启动服务器脚本。
+
+## 固定契约
+
+更新源来自既有 app/deployment.json 的 serverUrl，不能由网页或用户输入其他地址。HTTPS 可用；HTTP 仅允许回环地址。GET /companion/v1/updates/windows-x64/stable 返回 UTF-8 JSON 信封：{schemaVersion:1,payload:"base64",signature:"base64"}。payload 解码为 UTF-8 JSON，签名为对原始 payload 字节的 RSA PKCS#1 v1.5 SHA256；密钥至少 2048 位，新生成密钥为 3072 位。app/deployment.json 的 updatePublicKey 为 {modulus:"base64",exponent:"base64"}，只含公钥，构建时固定。拒绝不可信重定向。
+
+payload 固定形状：{schemaVersion:1,product:"Zoo Companion",rid:"win-x64",channel:"stable",version:"0.1.1",build:整数毫秒时间戳,releaseId:"小写十六进制32字符",files:[{path:"Zoo.Desktop.exe",bytes:整数,sha256:"小写64位十六进制"}]}。path 相对 app/，使用 /；只允许规范相对路径，拒绝大小写重复、路径穿越、Windows 保留名/ADS/反斜线/reparse points。bytes >= 0，总数与总大小有上限。部署/用户配置/插件不由补丁覆盖：禁止 deployment.json、update-installed.json、release-manifest.json、plugins/、legacy/ 路径。
+
+GET /companion/v1/updates/blobs/{sha256} 返回原始文件。所有清单签名覆盖完整的目标 app 文件集合。客户端按当前文件实际 SHA256 复用未变化文件，其他从固定源下载；每份文件必须满足签名清单中的长度和 SHA256。旧版本管理文件不在目标集合即删除；仅保留 deployment.json、plugins/、legacy/ 和必要的本地更新元数据，root Zoo.config.json 与外部 Agent 数据目录始终不动。
+
+app/update-installed.json 保存安装的完整签名信封；build 必须严格递增且同 releaseId 不重复安装。初始包由同一发布工具生成该信封；初版 Zoo.exe 作为稳定启动/安装入口，本协议不更新启动入口本身，需升级 bootstrap 协议时使用完整安装包。
+
+准备目录固定在应用根 .update/ready/app；完整 ready 元数据 .update/ready/update.json 保存签名信封。更新客户端与启动器使用安装级互斥，单一 staging，清理失败临时下载，磁盘只保留一个准备版本与一个回滚版本。启动器使用既有 app/deployment.json 公钥再次校验 ready 元数据及每个目标文件，不信任调用参数提供的公钥、URL或任意目录。--apply-update <desktopPid> <startTimeUtcTicks> 启动后等待原进程退出；不杀用户进程。之后将 app 改名为 .update/previous-app，将 ready/app 改名为 app；失败恢复原目录。必要时用事务标记供下次启动恢复。安装成功启动新版；启动/切换失败恢复旧版，详细错误写本次有限更新结果。安装时不影响游戏。签名校验与路径拒绝必须覆盖实际安装器。
+
+服务器更新仓库放 data/companion-updates；签名私钥单独放 data/companion-update-signing，不进入更新文件、应用包、HTTP 响应、日志或版本库。发布更新与应用本地替换是独立步骤，但 publisher 在成功替换后把相同清单/文件发布到本机更新源。只刷新本地 4175 测试服务；不重启4173。
+
+## 验收范围
+
+签名篡改、哈希不符、截断下载、非法路径/链接、旧版本、同版本、文件锁、替换失败与恢复、保留登录配置、相同文件不下载、缓存/重试、HTTP 白名单；用隔离临时目录与无 UI 子进程验收，不操作游戏或用户桌面。
+
+## 操作与边界
+
+本次需完整替换一次，以安装支持热补丁的启动器与固定更新公钥。此后在设置中「检查更新 → 下载更新 → 重启并更新」。首次登录后检查一次，此后间隔 6 小时；只检查，不自动安装。对局、当前对局恢复和日志模拟期间禁用安装，点击确认后再次读取 Agent 状态，停止采集、排空事件、退出后台，最后启动安装器。未记住登录的会话在重启后重新登录。
+
+启动观察为 2 秒：在此期间启动失败或立即退出恢复原应用目录；之后运行期故障不自动回滚。恢复后可重新打开 Zoo.exe，失败信息保留在设置中。中断导致准备目录残留保留文件时，安装器丢弃这些副本，从当前应用重新复制，避免卡住重试或信任下载目录里的配置。实际 Agent 数据目录或 Zoo.config.json 指向安装根内部时拒绝安装，防止数据被当作程序版本移走。
+
+工作区构建并更新本地测试分发：
+
+```powershell
+& ./tools/live-test/build-client.ps1
+& ./tools/live-test/restart.ps1
+```
+
+构建成功替换 dist 后才推进服务器 stable 清单；若仓库写入失败，本地新版与旧备份保留，可仅重试已签名包的发布：
+
+```powershell
+node tools/zoo-platform/publish-update.mjs publish --package tools/zoo-platform/artifacts/dist
+```
+
+签名私钥需要独立备份并限制访问；不可重新生成后直接替换已交付客户端的公钥。发布及首次生成密钥使用 SQLite 的进程文件锁，异常终止后系统自动释放，锁路径保留；HTTP 只暴露 stable 与内容哈希文件。首次从旧哨兵锁实现切换时，应先结束旧发布进程，再启用新工具。
+
+本轮只修改伴侣设置页及安装链路，未修改局中 UI；自动演示、选手与裁判教程无需新增控件。真实下载与安装联测使用无 UI fixture，不等同于用户桌面的实战验收。
+
+## 本次交付验收 · 2026-10-19
+
+工作目录已替换为 0.1.1，build 1792411740615，releaseId 907d85e4cfe4611ce069721d31da3a21。服务器清单与本地安装信封完全一致并通过固定公钥签名验证，241 个包内文件大小与哈希全部匹配；抽取桌面、Agent、Core 三份实际 HTTP 文件验证哈希。原 Zoo.config.json 与 Start-Server.cmd 内容哈希保留。当前已安装最新补丁，因此设置检查更新应提示最新版本。
+
+构建门禁：Agent 84、Parser 16、Desktop 104、Windows 更新核心 100 项通过，Launcher 编译与权限/参数/标志检查通过。Node 分发与 Windows 跨运行时联测共 10 项通过；包含真正的服务器签名、按差异下载、独立安装器目录切换和无 UI 新进程启动。独立复审发现的可重试路径、内部数据目录及异常发布锁问题均已处理。证据见 outputs/hot-update-final-build.log、hot-update-server-tests.log、hot-update-package-tests.log、hot-update-independent-review.md、hot-update-final-verification.json。
+
+4175/4182 测试服务已重启，healthz 为 200，4173 原进程保持。公开更新路由拒绝锁和私钥路径。冗余 card-realtime-fix 构建副本已确认仅含旧分发清单中的文件，移至 outputs/hot-update-retired-card-realtime-fix 暂存；artifacts 仅保留 dist 与待发布 release。没有压缩、复制到下载目录、启动用户伴侣或操作炉石。

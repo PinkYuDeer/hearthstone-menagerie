@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createCompanionUpdateHttp, prepareCompanionUpdate, publishCompanionUpdate,
+  verifyCompanionUpdateEnvelope, COMPANION_UPDATE_BLOB_PREFIX } from '../lib/companion-updates.mjs';
+
+const execute = promisify(execFile);
+const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+
+test('Windows Framework client downloads a real Node-signed differential release, installs and starts it',
+  { skip: process.platform !== 'win32', timeout: 45000 }, async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'zoo-update-protocol-e2e-'));
+    const installed = join(directory, 'installed'), candidate = join(directory, 'candidate');
+    const repositoryDirectory = join(directory, 'public'), signingDirectory = join(directory, 'private');
+    const app = join(installed, 'app'), requests = [];
+    const handler = createCompanionUpdateHttp({ repositoryDirectory });
+    const server = createServer(async (request, response) => {
+      requests.push(request.url);
+      if (!await handler(request, response, new URL(request.url, 'http://localhost'))) {
+        response.writeHead(404); response.end();
+      }
+    });
+    try {
+      server.listen(0, '127.0.0.1'); await once(server, 'listening');
+      const serverUrl = `http://127.0.0.1:${server.address().port}`;
+      const compiler = join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+      const source = resolve('tools/zoo-platform/tests/Zoo.Update.Tests');
+      const core = resolve('tools/zoo-platform/src/Zoo.Update/UpdateCore.cs');
+      const driver = join(directory, 'Installer.exe');
+      for (const [name, defines] of [['Good', []], ['Bad', ['/define:FAIL']]]) {
+        await execute(compiler, ['/nologo', '/target:winexe', '/platform:x64', ...defines,
+          `/out:${join(directory, name + '.exe')}`, join(source, 'Fixture.cs')]);
+      }
+      await execute(compiler, ['/nologo', '/target:exe', '/platform:x64', '/reference:System.Runtime.Serialization.dll',
+        `/out:${driver}`, core, join(source, 'InstallerDriver.cs')]);
+      await mkdir(app, { recursive: true }); await mkdir(join(candidate, 'app'), { recursive: true });
+      await writeFile(join(app, 'Zoo.Desktop.exe'), await readFile(join(directory, 'Bad.exe')));
+      await writeFile(join(app, 'shared.dat'), 'unchanged runtime');
+      await writeFile(join(app, 'obsolete.dat'), 'old managed asset');
+      const config = '{"dataDirectory":"../data","rememberMe":true}';
+      await writeFile(join(installed, 'Zoo.config.json'), config);
+      await mkdir(join(directory, 'data'));
+      await writeFile(join(directory, 'data', 'credentials.dat'), 'fixture account stays private');
+      await mkdir(join(app, 'plugins')); await writeFile(join(app, 'plugins', 'custom.dat'), 'custom plugin');
+      const parameters = { repositoryDirectory, signingDirectory, serverUrl };
+      const old = await prepareCompanionUpdate({ ...parameters, packageDirectory: installed, now: 1000 });
+      await publishCompanionUpdate({ ...parameters, packageDirectory: installed });
+      const deployment = await readFile(join(app, 'deployment.json'));
+      await writeFile(join(candidate, 'app', 'Zoo.Desktop.exe'), await readFile(join(directory, 'Good.exe')));
+      await writeFile(join(candidate, 'app', 'shared.dat'), 'unchanged runtime');
+      await writeFile(join(candidate, 'app', 'new.dat'), 'new managed asset');
+      const release = await prepareCompanionUpdate({ ...parameters, packageDirectory: candidate,
+        installedDirectory: installed, now: 1001 });
+      await publishCompanionUpdate({ ...parameters, packageDirectory: candidate });
+      const prepared = await execute(driver, [installed, 'prepare'], { timeout: 15000 });
+      const changedBytes = release.payload.files.filter(file => file.path !== 'shared.dat').reduce((sum, file) => sum + file.bytes, 0);
+      assert.match(prepared.stdout, new RegExp(`prepared-download-bytes=${changedBytes}\\b`));
+      const shared = old.payload.files.find(file => file.path === 'shared.dat');
+      assert.ok(!requests.includes(COMPANION_UPDATE_BLOB_PREFIX + shared.sha256));
+      for (const file of release.payload.files.filter(file => file.path !== 'shared.dat'))
+        assert.ok(requests.includes(COMPANION_UPDATE_BLOB_PREFIX + file.sha256));
+      await execute(driver, [installed, 'apply'], { timeout: 15000 });
+      const envelope = JSON.parse(await readFile(join(app, 'update-installed.json'), 'utf8'));
+      const payload = verifyCompanionUpdateEnvelope(envelope, JSON.parse(deployment).updatePublicKey);
+      assert.equal(payload.releaseId, release.payload.releaseId);
+      assert.equal(await readFile(join(app, 'new.dat'), 'utf8'), 'new managed asset');
+      await assert.rejects(readFile(join(app, 'obsolete.dat')), { code: 'ENOENT' });
+      assert.deepEqual(await readFile(join(app, 'deployment.json')), deployment);
+      assert.equal(await readFile(join(installed, 'Zoo.config.json'), 'utf8'), config);
+      assert.equal(await readFile(join(app, 'plugins', 'custom.dat'), 'utf8'), 'custom plugin');
+      assert.equal(await readFile(join(directory, 'data', 'credentials.dat'), 'utf8'), 'fixture account stays private');
+      assert.match(await readFile(join(app, 'fixture-started.txt'), 'utf8'), /^\d+$/);
+    } finally {
+      server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+      // The no-UI test program exits itself; never kill an application process.
+      let fixturePid;
+      try { fixturePid = Number(await readFile(join(app, 'fixture-started.txt'), 'utf8')); } catch { }
+      if (fixturePid) {
+        let running = true;
+        for (let attempt = 0; attempt < 70 && running; attempt++) {
+          try { process.kill(fixturePid, 0); await delay(100); }
+          catch (error) { if (error.code === 'ESRCH') running = false; else throw error; }
+        }
+        assert.equal(running, false, 'Isolated fixture must exit before cleanup.');
+      }
+      await rm(directory, { force: true, recursive: true });
+    }
+  });
