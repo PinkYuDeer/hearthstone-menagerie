@@ -1,0 +1,98 @@
+/* One minted zoo token, from an inline cost to the full wallet. */
+.refresh-coin {
+  --coin-size: 36px;
+  --coin-edge: #647578;
+  --coin-rim: #ccd5d7;
+  --coin-rim-stroke: #7f9195;
+  --coin-line: #f8fcfc;
+  --coin-face: #264f42;
+  --coin-face-line: #8fa6a1;
+  --coin-mark: #edf4ef;
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--coin-size);
+  height: var(--coin-size);
+  vertical-align: -.25em;
+  line-height: 0;
+  filter: drop-shadow(0 2px 2px #233e351c);
+}
+html[data-theme=dark] .refresh-coin {
+  --coin-edge: #53666b;
+  --coin-rim: #afc0c4;
+  --coin-rim-stroke: #dbe5e6;
+  --coin-line: #f1f7f7;
+  --coin-face: #203e36;
+  --coin-face-line: #839f98;
+  --coin-mark: #e8f1eb;
+  filter: drop-shadow(0 2px 3px #0005);
+}
+.refresh-coin--xs { --coin-size: 18px; }
+.refresh-coin--sm { --coin-size: 26px; }
+.refresh-coin--md { --coin-size: 38px; }
+.refresh-coin--lg { --coin-size: 64px; }
+.refresh-coin > .refresh-coin-svg { display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:none;stroke-width:1;stroke-linecap:round;stroke-linejoin:round; }
+.refresh-coin-edge { fill:var(--coin-edge);stroke:none; }
+.refresh-coin-rim { fill:var(--coin-rim);stroke:var(--coin-rim-stroke);stroke-width:1; }
+.refresh-coin-rim-line { fill:none;stroke:var(--coin-line);stroke-width:.8;opacity:.85; }
+.refresh-coin-face { fill:var(--coin-face);stroke:var(--coin-face-line);stroke-width:1; }
+.refresh-coin-orbit { fill:none;stroke:var(--coin-mark);stroke-width:1.85;transform-origin:32px 31px; }
+.refresh-coin-arrow { stroke-width:2; }
+.refresh-coin-paw { fill:var(--coin-mark);stroke:none; }
+.refresh-coin-glint { fill:none;stroke:#fff;stroke-width:1.2;opacity:.8; }
+.refresh-coin:hover .refresh-coin-orbit,
+:where(a,button).refresh-coin-trigger:hover .refresh-coin-orbit {
+  animation: refresh-coin-turn 3s linear infinite;
+}
+/* A short turn, then a quiet 2.2-second rest while the small control stays hovered. */
+@keyframes refresh-coin-turn {
+  0% { transform:rotate(0);animation-timing-function:cubic-bezier(.3,.05,.2,1); }
+  26.6667%,100% { transform:rotate(360deg); }
+}
+
+/* The ownership label is also the quiet, keyboard-accessible earning guide. */
+.refresh-coin-source { position:relative;display:inline-flex;align-items:baseline;gap:5px;cursor:help; }
+.refresh-coin-source-label { border-bottom:1px dotted currentColor;text-underline-offset:3px; }
+.refresh-coin-source:focus-visible { outline:2px solid var(--account-gold,var(--d-gold,#b18b42));outline-offset:4px;border-radius:2px; }
+.refresh-coin-tooltip {
+  position:absolute;bottom:calc(100% + 12px);left:0;z-index:30;
+  display:block;width:260px;max-width:calc(100vw - 56px);padding:15px 17px;
+  border:1px solid #cbb98566;border-radius:11px;background:#fffdf7;color:#706854;
+  box-shadow:0 12px 35px #2823181c;text-align:left;white-space:normal;
+  font:400 11px/1.8 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  letter-spacing:0;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(4px);
+  transition:opacity .16s,transform .16s,visibility .16s;
+}
+.refresh-coin-tooltip::after { content:"";position:absolute;left:0;right:0;top:100%;height:13px; }
+.refresh-coin-tooltip strong { display:block;margin:0 0 6px;color:#365448;font:600 12px/1.6 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:0; }
+.refresh-coin-tooltip span { display:block;margin-top:3px; }
+.refresh-coin-source:is(:hover,:focus,:focus-within) .refresh-coin-tooltip,
+.refresh-coin-tooltip:hover,
+a:focus-visible .refresh-coin-tooltip { opacity:1;visibility:visible;transform:none;pointer-events:auto; }
+html[data-theme=dark] .refresh-coin-tooltip { background:#202b28;border-color:#c4a76b52;color:#c3c5b8;box-shadow:0 12px 35px #0004; }
+html[data-theme=dark] .refresh-coin-tooltip strong { color:#e5d09b; }
+@media(prefers-reduced-motion:reduce) {
+  .refresh-coin .refresh-coin-orbit { animation:none!important; }
+  .refresh-coin-tooltip { transition:none;transform:none; }
+}
+
+/* The wallet and profile share the invitation quota guide's two-column layout. */
+.coin-source-tooltip{width:320px;max-width:100%;box-sizing:border-box;padding:15px 18px;border-color:var(--account-line);background:var(--account-surface);color:var(--account-ink);font-size:12px;line-height:1.7;letter-spacing:0;}
+html[data-theme=dark] .coin-source-tooltip{background:var(--account-surface);border-color:var(--account-line);color:var(--account-ink);}
+.coin-source-tooltip span{margin:0;}
+.coin-source-tooltip>.coin-source-heading{display:block;margin:0 0 7px;color:var(--account-muted);font-size:11px;font-weight:600;line-height:1.7;letter-spacing:.04em;}
+.coin-source-tooltip .coin-source-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:7px 0;}
+.coin-source-tooltip .coin-source-row+.coin-source-row{border-top:1px solid var(--account-line);}
+.coin-source-tooltip .coin-source-label{min-width:0;}
+.coin-source-tooltip .coin-source-amount{color:var(--account-gold);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.coin-source-tooltip .coin-source-detail{grid-column:1/-1;color:var(--account-muted);font-size:11px;line-height:1.55;}
+.coin-source-tooltip .coin-protection-heading{display:block;margin-top:10px;padding-top:12px;border-top:1px solid var(--account-line);font-weight:600;}
+.coin-source-tooltip .coin-protection-description{display:block;margin:3px 0 5px;color:var(--account-muted);font-size:11px;}
+.coin-source-tooltip .coin-source-footer{display:block;margin-top:6px;padding-top:8px;border-top:1px solid var(--account-line);color:var(--account-muted);font-size:10px;}
+.coin-source-tooltip .coin-protection-quota{position:relative;display:inline-block;border-bottom:1px dotted currentColor;cursor:help;}
+.coin-protection-quota:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px;border-radius:2px;}
+.coin-source-tooltip .coin-protection-countdown{position:absolute;right:-5px;bottom:calc(100% + 8px);z-index:1;width:max-content;max-width:240px;padding:7px 10px;border:1px solid var(--account-line);border-radius:7px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 5px 18px #0002;font-size:11px;font-weight:400;line-height:1.6;white-space:normal;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(3px);transition:opacity .15s,transform .15s,visibility .15s;}
+.coin-source-tooltip .coin-protection-quota:is(:hover,:focus-visible)>.coin-protection-countdown{opacity:1;visibility:visible;transform:none;}
+.account-asset-tooltip.coin-source-tooltip{right:auto;width:min(320px,100%);}
+.account-asset-help:focus-within .account-asset-tooltip:not([data-open=false]){opacity:1;visibility:visible;pointer-events:auto;transform:none;}
+@media(max-width:480px){.coin-source-tooltip{padding:13px 14px;font-size:11px;}.coin-source-tooltip .coin-source-row{gap:2px 12px;}.coin-source-tooltip .coin-source-detail{font-size:10px;}.coin-source-tooltip .coin-protection-countdown{max-width:210px;}}
+@media(prefers-reduced-motion:reduce){.coin-protection-countdown{transition:none;transform:none;}}

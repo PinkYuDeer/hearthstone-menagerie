@@ -1,0 +1,36 @@
+.discussion-coins[hidden],.discussion-coins [hidden] { display:none!important; }
+.discussion-body .discussion-stats { row-gap:14px; }
+.discussion-body .discussion-stats>span:last-of-type { border-right:0; }
+.discussion-body .discussion-stats>.discussion-coins {
+  position:relative;display:flex;align-items:center;gap:13px;flex:0 0 auto;
+  width:auto;margin:0 0 0 auto;padding:0 0 0 24px;border:0;border-radius:0;background:none;box-shadow:none;
+}
+.discussion-body .discussion-coin-checkin {
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:29px;margin:0;padding:4px 10px;
+  border:1px solid var(--d-gold-line);border-radius:6px;background:var(--d-gold-soft);color:var(--d-gold);
+  font:500 11px/1.4 var(--d-font);white-space:nowrap;cursor:pointer;transition:border-color .18s,color .18s;
+}
+.discussion-body .discussion-coin-checkin:hover:not(:disabled) { border-color:var(--d-gold); }
+.discussion-body .discussion-coin-checkin:disabled { cursor:default;opacity:.6; }
+.discussion-coins[data-checked=true] .discussion-coin-checkin { background:transparent;color:var(--d-muted);border-color:var(--d-line); }
+.discussion-coins[data-checked=true] .discussion-coin-checkin:hover { color:var(--d-gold); }
+.discussion-coin-hint {
+  position:absolute;right:0;top:calc(100% + 8px);z-index:24;padding:6px 10px;
+  border:1px solid var(--d-line);border-radius:6px;background:var(--d-panel-solid);box-shadow:var(--d-shadow);
+  color:var(--d-muted);font:400 11px/1.6 var(--d-font);white-space:nowrap;
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity .16s,visibility .16s;
+}
+.discussion-coin-checkin:is(:hover,:focus-visible)+.discussion-coin-hint { opacity:1;visibility:visible; }
+.discussion-coin-checkin:focus-visible { outline:2px solid var(--d-gold);outline-offset:3px; }
+.discussion-coin-message {
+  position:absolute;right:0;top:calc(100% + 17px);z-index:25;width:320px;max-width:calc(100vw - 40px);margin:0;padding:13px 16px;
+  border:1px solid var(--d-gold-line);border-radius:10px;background:var(--d-panel-solid);box-shadow:var(--d-shadow);
+  color:var(--d-gold);font-size:12px;line-height:1.8;transition:opacity .25s,transform .25s;
+}
+.discussion-coin-message[data-error=true] { color:var(--d-danger);border-color:var(--d-danger); }
+.discussion-coin-message[data-state=leaving] { opacity:0;transform:translateY(-4px); }
+@media(max-width:760px) {
+  .discussion-body .discussion-stats>.discussion-coins { padding-left:12px; }
+  .discussion-coin-message { top:calc(100% + 10px); }
+}
+@media(prefers-reduced-motion:reduce) { .discussion-body .discussion-coin-checkin,.discussion-coin-hint,.discussion-coin-message { transition:none;transform:none!important; } }

@@ -1,0 +1,34 @@
+.coin-main{max-width:1160px;padding-bottom:100px}.coin-hero{display:flex;justify-content:space-between;align-items:end;gap:20px;margin:30px 0 34px}.coin-hero h1{font-size:clamp(36px,5vw,64px);font-weight:500;letter-spacing:-2px;line-height:1.25;margin:10px 0 14px}.coin-back{color:var(--account-muted);font-size:13px;text-decoration:none;white-space:nowrap}.coin-back span{margin-left:16px}.coin-wallet{display:grid;grid-template-columns:1.55fr 1fr;gap:28px;padding:36px 40px;background:radial-gradient(ellipse at 0 0,#d6b66613,transparent 65%),var(--account-record-shell,var(--account-panel));border:1px solid var(--account-line);border-radius:16px}.coin-balance{display:flex;align-items:center;gap:16px;margin:20px 0 22px;color:var(--account-gold)}.coin-balance svg{width:44px;height:44px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}.coin-balance strong{font-size:68px;font-weight:400;letter-spacing:-3px;line-height:1;font-variant-numeric:tabular-nums}.coin-balance>span{color:var(--account-muted);font-size:13px;align-self:end;margin-bottom:6px}.coin-checkin{border-left:1px solid var(--account-line);padding-left:38px}.coin-calendar{display:block;color:var(--account-gold);font:500 20px/1.3 Georgia,serif;letter-spacing:1px;margin-bottom:10px}.coin-checkin h2{font-size:21px;font-weight:500;margin-bottom:9px}.coin-checkin button{margin-top:20px;min-width:160px}.coin-checkin button:disabled{opacity:.55;cursor:default}.coin-usage{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:28px;align-items:start;padding:32px 4px;margin-bottom:12px}.coin-usage>.account-eyebrow{padding-top:7px}.coin-usage h2{font-size:21px;font-weight:500;margin:0 0 10px}.coin-usage p{max-width:650px;font-size:13px;line-height:1.9;margin:4px 0}.coin-usage>.account-button{align-self:center;white-space:nowrap}.coin-ledger-panel{padding:30px 34px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-record-shell,var(--account-panel));margin-top:20px}.coin-ledger{list-style:none;padding:0;margin:20px 0 0}.coin-ledger>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;padding:18px 0;border-top:1px solid var(--account-line);align-items:center}.coin-ledger strong{font-weight:500;font-size:14px}.coin-ledger p{font-size:12px;color:var(--account-muted);margin:7px 0 0;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap}.coin-ledger time{font-size:11px;color:var(--account-muted)}.coin-ledger .coin-delta{font-size:23px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--account-gold)}.coin-ledger .coin-delta.is-negative{color:#bc6b74}html[data-theme=dark] .coin-wallet{background:radial-gradient(ellipse at 0 0,#c6a36c14,transparent 65%),#161b29a3}
+@media(max-width:700px){.coin-hero{align-items:start;flex-direction:column;margin-top:15px}.coin-wallet{padding:26px;grid-template-columns:1fr;gap:24px}.coin-checkin{padding-left:0;padding-top:22px;border-left:0;border-top:1px solid var(--account-line);position:relative}.coin-calendar{position:absolute;right:2px;top:26px}.coin-usage{grid-template-columns:1fr;gap:12px;padding:26px 2px}.coin-usage>.account-button{justify-self:start}.coin-ledger-panel{padding:24px 22px}.coin-balance strong{font-size:58px}}
+.coin-wallet-main .refresh-coin--lg { --coin-size:72px; }
+.coin-ledger .coin-delta { display:inline-flex;align-items:center;gap:8px;white-space:nowrap; }
+@media(max-width:700px) { .coin-balance { gap:12px; }.coin-wallet-main .refresh-coin--lg { --coin-size:58px; }.coin-balance>.coin-ownership { margin-right:-4px; }.coin-calendar { top:24px; }.coin-calendar>.refresh-coin { --coin-size:22px; } }
+.coin-usage{align-items:center;padding:30px 34px;margin:20px 0 0;border:1px solid var(--account-line);border-radius:16px;background:var(--account-record-shell,var(--account-panel));}
+.coin-usage>.account-eyebrow{padding-top:0;}
+.coin-usage>p{margin:0;font-size:14px;color:var(--account-ink);}
+.coin-calendar{line-height:1;}
+.coin-calendar>span:last-child,.coin-delta>span:last-child{display:inline-flex;align-items:center;line-height:1;}
+.coin-ledger-toolbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:22px;}
+.coin-ledger-filter{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--account-line);border-radius:10px;background:color-mix(in srgb,var(--account-paper) 35%,transparent);}
+.coin-ledger-filter>button{border:0;border-radius:6px;background:transparent;color:var(--account-muted);font:inherit;font-size:13px;padding:7px 17px;cursor:pointer;}
+.coin-ledger-filter>button.is-active{background:color-mix(in srgb,var(--account-gold) 13%,transparent);color:var(--account-gold);}
+.coin-ledger-filter>button:focus-visible{outline:2px solid var(--account-gold);outline-offset:2px;}
+.coin-ledger-filter>button:disabled{cursor:wait;opacity:.55;}
+.coin-ledger-toolbar>p{margin:0;font-size:12px;}
+.coin-ledger-pagination{display:flex;justify-content:center;align-items:center;gap:20px;margin-top:22px;padding-top:22px;border-top:1px solid var(--account-line);}
+.coin-ledger-pagination>span{font-size:12px;color:var(--account-muted);white-space:nowrap;}
+.coin-ledger-pagination>button:disabled{opacity:.45;cursor:default;}
+@media(max-width:700px){.coin-usage{padding:24px 22px;gap:14px;}.coin-ledger-toolbar{align-items:flex-start;flex-direction:column;gap:12px;}.coin-ledger-pagination{gap:12px;}.coin-ledger-pagination>button{padding:9px 14px;}}
+
+/* Keep the earning guide on its own quiet line below the balance. */
+.coin-source-guide{position:relative;color:var(--account-muted);font-size:13px;line-height:1.7;}
+.coin-source-guide>.refresh-coin-source{position:static;}
+.coin-source-guide button{padding:0;border:0;border-bottom:1px dotted currentColor;background:none;color:inherit;font:inherit;letter-spacing:inherit;cursor:help;}
+.coin-source-guide button:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px;border-radius:2px;}
+.coin-source-guide .coin-source-tooltip{top:calc(100% + 10px);bottom:auto;left:0;}
+.coin-source-guide .coin-source-tooltip::after{top:auto;bottom:100%;height:12px;}
+.refresh-coins-body .coin-source-guide .coin-source-tooltip[data-open=true]{opacity:1;visibility:visible;transform:none;pointer-events:auto;}
+.refresh-coins-body .coin-source-guide .coin-source-tooltip[data-open=false]{opacity:0;visibility:hidden;pointer-events:none;}
+.coin-calendar{display:inline-flex;align-items:center;gap:10px;}
+.coin-calendar>.coin-checkin-reward{font:500 30px/1 Georgia,serif;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.03em;}
+@media(max-width:480px){.coin-source-guide .coin-source-tooltip{width:100%;}}

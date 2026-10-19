@@ -1,0 +1,110 @@
+.coin-admin{display:grid;gap:24px}
+.coin-admin-section{min-width:0;padding:30px 32px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-record-shell,var(--account-surface));backdrop-filter:blur(10px)}
+.coin-admin .account-section-heading{align-items:start}
+.coin-admin-section .account-section-heading h2{font-size:22px;font-weight:550;letter-spacing:-.5px}
+.coin-admin-section .account-eyebrow{font-size:9px;letter-spacing:1.65px}
+.coin-delivery-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:25px 0 16px}
+.coin-delivery-mode{display:grid;gap:5px;padding:17px 20px;text-align:left;font:inherit;color:var(--account-muted);background:transparent;border:1px solid var(--account-line);border-radius:10px;transition:background .2s,border-color .2s}
+.coin-delivery-mode strong{color:var(--account-ink);font-size:14px;font-weight:550}
+.coin-delivery-mode span{font-size:12px;line-height:1.6}
+.coin-delivery-mode.is-active{border-color:color-mix(in srgb,var(--account-gold) 60%,var(--account-line));background:color-mix(in srgb,var(--account-gold) 7%,transparent)}
+.coin-delivery-mode.is-active strong{color:var(--account-gold)}
+#coin-delivery-help{margin-bottom:23px;font-size:12px}
+.coin-grant-fields{display:grid;grid-template-columns:150px minmax(0,1fr);gap:25px;align-items:start}
+.coin-grant-fields .account-field{margin:0}
+.coin-grant-fields textarea{min-height:85px}
+.coin-amount-input{position:relative}
+.coin-amount-input input{padding-right:40px}
+.coin-amount-input>span{position:absolute;right:16px;top:11px;color:var(--account-muted);font-size:13px}
+.coin-code-expiry{max-width:380px;margin:20px 0 0}
+.coin-code-expiry small{display:block;margin-top:6px;font-size:11px;line-height:1.7}
+.coin-grant-bottom{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:22px}
+.coin-grant-bottom>.account-muted{font-size:12px}
+.coin-grant-bottom>.account-button{margin-left:auto}
+.coin-created-code{display:grid;justify-items:start;gap:10px;margin-top:25px;padding:22px;border:1px solid var(--account-line);border-radius:10px;background:var(--account-soft)}
+.coin-created-code>strong{font:500 15px/1.7 ui-monospace,monospace;color:var(--account-gold);overflow-wrap:anywhere;user-select:all}
+.coin-created-code>.account-muted{font-size:11px}
+.coin-records-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:25px}
+.coin-records-toolbar .account-field{margin:0;min-width:0}
+.coin-records-search{flex:1;min-width:190px!important}
+.coin-records-toolbar select{min-width:100px}
+.coin-records-toolbar .account-button{min-height:43px}
+.coin-admin-note{font-size:11px;color:var(--account-muted);line-height:1.7}
+#coin-records-status{margin:18px 0 12px}
+.coin-table-scroll{width:100%;overflow-x:auto;overscroll-behavior-x:contain;border-block:1px solid var(--account-line)}
+.coin-records-table{width:100%;border-collapse:collapse;min-width:820px;font-size:12px;text-align:left}
+.coin-records-table th{padding:12px 13px;font-size:10px;font-weight:500;white-space:nowrap;color:var(--account-muted);background:color-mix(in srgb,var(--account-soft) 55%,transparent)}
+.coin-records-table td{padding:17px 13px;border-top:1px solid var(--account-line);vertical-align:middle}
+.coin-records-table td>strong{display:block;font-size:12px;font-weight:500;white-space:nowrap}
+.coin-records-table small{display:block;margin-top:4px;font-size:10px;color:var(--account-muted);white-space:nowrap}
+.coin-records-table code{display:block;font:10px/1.6 ui-monospace,monospace;margin-top:5px;color:var(--account-muted);overflow-wrap:anywhere}
+.coin-record-reason{min-width:190px;max-width:270px;overflow-wrap:anywhere;white-space:pre-wrap}
+.coin-record-status{display:inline-block;font-size:9px;line-height:1.8;color:var(--account-muted)}
+.coin-record-status[data-status=active]{color:var(--account-good)}
+.coin-record-status[data-status=completed]{color:var(--account-gold)}
+.coin-cell-number{font-size:15px;font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
+.coin-records-table th:nth-child(n+3):nth-child(-n+5){text-align:center}
+.coin-records-table time{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.coin-records-table .account-button{font-size:10px!important;padding:6px 10px}
+.coin-records-table .coin-table-empty{padding:35px 20px;text-align:center;color:var(--account-muted)}
+.coin-records-pagination{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-top:18px;font-size:11px;color:var(--account-muted)}
+.coin-records-pagination>div{display:flex;gap:16px;align-items:center;white-space:nowrap}
+.coin-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.coin-economy .account-section-heading{margin-bottom:8px}
+#coin-economy-status{margin:0 0 27px}
+.coin-economy dl{margin:0}
+.coin-economy dd{margin:0;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.coin-economy dt{font-size:11px;color:var(--account-muted);font-weight:400}
+.coin-economy-supply{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:center;padding:0 0 29px}
+.coin-economy-stock>dd{font-size:52px;line-height:1.35;font-weight:400;letter-spacing:-1.8px}
+.coin-economy dd>span{font-size:11px;font-weight:400;letter-spacing:0;color:var(--account-muted);margin-left:8px}
+.coin-economy-stock>small{display:block;margin-top:3px;font-size:11px;color:var(--account-muted)}
+.coin-economy-flow{display:grid;gap:13px;padding-left:32px;border-left:1px solid var(--account-line)}
+.coin-economy-flow>div{display:flex;justify-content:space-between;align-items:baseline;gap:20px}
+.coin-economy-flow dd{font-size:19px;line-height:1.3}
+.coin-economy-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--account-line);padding:23px 0!important}
+.coin-economy-metric{padding:0 20px;border-left:1px solid var(--account-line);min-width:0}
+.coin-economy-metric:first-child{padding-left:0;border-left:0}
+.coin-economy-metric:last-child{padding-right:0}
+.coin-economy-metric dd{font-size:26px;line-height:1.5;margin-top:6px}
+.coin-economy-metric small{display:block;margin-top:5px;font-size:10px;color:var(--account-muted);line-height:1.6}
+.coin-economy-analysis{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:35px;margin-top:30px}
+.coin-economy-analysis h3{font-size:16px;font-weight:500;letter-spacing:-.3px}
+.coin-source-breakdown{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px}
+.coin-source-breakdown li>div{display:flex;justify-content:space-between;gap:15px;align-items:baseline;font-size:12px}
+.coin-source-breakdown strong{font-size:14px;font-weight:450;font-variant-numeric:tabular-nums;white-space:nowrap}
+.coin-source-breakdown strong>small{font-size:10px;margin-left:6px;font-weight:400;color:var(--account-muted)}
+.coin-source-track{display:block;margin:7px 0 3px;height:3px;background:var(--account-line);border-radius:2px;overflow:hidden}
+.coin-source-track>span{display:block;height:100%;background:var(--account-gold);opacity:.75}
+.coin-source-breakdown li>small{font-size:9px;color:var(--account-muted)}
+.coin-trend-analysis{border-left:1px solid var(--account-line);padding-left:35px;min-width:0}
+.coin-trend-analysis>header{display:flex;align-items:end;justify-content:space-between;gap:10px}
+.coin-chart-legend{display:flex;gap:14px;font-size:9px;color:var(--account-muted);white-space:nowrap}
+.coin-chart-legend span:before{content:"";display:inline-block;width:5px;height:5px;border-radius:1px;background:var(--account-good);margin-right:5px}
+.coin-chart-legend span+span:before{background:var(--account-gold)}
+.coin-trend{list-style:none;margin:30px 0 24px;padding:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.coin-trend li{display:flex;flex-direction:column;align-items:center;min-width:0}
+.coin-trend-values{display:flex;flex-direction:column;align-items:center;gap:0;font-size:9px;line-height:1.6;font-variant-numeric:tabular-nums;color:var(--account-good);min-height:29px}
+.coin-trend-values>span+span{color:var(--account-gold)}
+.coin-trend-bars{height:110px;width:100%;display:flex;align-items:end;justify-content:center;gap:4px;margin-top:8px;border-bottom:1px solid var(--account-line)}
+.coin-trend-bars>span{display:block;background:var(--account-good);width:min(14px,36%);border-radius:2px 2px 0 0;opacity:.7}
+.coin-trend-bars>span+span{background:var(--account-gold)}
+.coin-trend time{font-size:9px;font-variant-numeric:tabular-nums;margin-top:10px;color:var(--account-muted)}
+.coin-code-summary{display:grid;grid-template-columns:1fr 1fr;gap:24px;border-top:1px solid var(--account-line);padding-top:20px}
+.coin-code-summary>span{font-size:10px;color:var(--account-muted)}
+.coin-code-summary strong{display:block;font-size:21px;font-weight:400;color:var(--account-ink);margin-top:3px;font-variant-numeric:tabular-nums}
+.coin-code-summary small{font-size:10px;font-weight:400;color:var(--account-muted);margin-left:7px}
+.coin-economy-footnote{margin-top:27px!important;padding-top:17px;border-top:1px solid var(--account-line);font-size:10px}
+.coin-dialog{width:min(500px,calc(100vw - 32px));padding:30px;border:1px solid var(--account-line);border-radius:18px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 30px 90px #0b0c1755}
+.coin-dialog::backdrop{background:#0c102173;backdrop-filter:blur(8px)}
+.coin-dialog h2{font-size:25px;font-weight:500;margin:12px 0}
+.coin-dialog .account-muted{font-size:12px}
+.coin-dialog dl{display:grid;gap:18px;margin:26px 0}
+.coin-dialog dl>div{display:grid;grid-template-columns:90px 1fr;gap:15px;font-size:13px}
+.coin-dialog dt{color:var(--account-muted)}
+.coin-dialog dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.coin-dialog-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:28px;flex-wrap:wrap}
+.coin-dialog [role=alert]{color:var(--account-error)}
+@media(max-width:980px){.coin-economy-metric{padding:0 15px}.coin-economy-analysis{gap:25px}.coin-trend-analysis{padding-left:25px}.coin-records-toolbar .coin-records-search{flex-basis:100%}}
+@media(max-width:680px){.account-tabs:has(#account-coin-grants:not([hidden])){gap:20px;overflow-x:auto;white-space:nowrap}.coin-admin{gap:18px}.coin-admin-section{padding:24px 20px;border-radius:14px}.coin-admin-section .account-section-heading h2{font-size:20px}.coin-admin .account-section-heading>.account-button{font-size:10px!important;padding:7px 10px}.coin-delivery-mode{padding:15px 13px}.coin-delivery-mode span{font-size:11px}.coin-grant-fields{grid-template-columns:1fr;gap:20px}.coin-grant-fields .coin-amount-input{max-width:180px}.coin-grant-bottom{align-items:start;flex-direction:column;gap:14px}.coin-grant-bottom>.account-button{align-self:stretch}.coin-records-toolbar{gap:10px}.coin-records-toolbar .account-field:not(.coin-records-search){flex:1}.coin-records-toolbar .account-field select{width:100%;min-width:0}.coin-records-toolbar .account-button{flex:1}.coin-records-pagination{align-items:start;flex-direction:column;gap:12px}.coin-records-pagination>div{width:100%;justify-content:space-between;gap:10px}.coin-economy-supply{grid-template-columns:1fr;gap:23px;padding-bottom:24px}.coin-economy-stock>dd{font-size:45px}.coin-economy-flow{padding-left:0;border-left:0;gap:10px}.coin-economy-flow>div{padding-top:10px;border-top:1px solid var(--account-line)}.coin-economy-flow dd{font-size:17px}.coin-economy-metrics{grid-template-columns:1fr 1fr;gap:22px 0}.coin-economy-metric{padding:0 14px}.coin-economy-metric:nth-child(odd){padding-left:0;border-left:0}.coin-economy-metric dd{font-size:24px}.coin-economy-analysis{grid-template-columns:1fr;gap:28px}.coin-trend-analysis{padding:25px 0 0;border-left:0;border-top:1px solid var(--account-line)}.coin-trend{gap:7px}.coin-dialog{padding:24px}}
+@media(prefers-reduced-motion:reduce){.coin-delivery-mode{transition:none}}
