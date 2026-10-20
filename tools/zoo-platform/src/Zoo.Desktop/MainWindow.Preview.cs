@@ -23,11 +23,15 @@ public sealed partial class MainWindow
         Title += " · 界面预览";
         if (scene == "loading") return true;
         _initializing = false;
-        if (scene == "startup-update")
+        if (scene is "startup-update" or "startup-failed")
         {
             ApplyStatus(JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false, gameActive = false }));
             _startupUpdateOffered = true;
+            _startupVersionCheckFailed = scene == "startup-failed";
+            if (scene == "startup-update") _updateRelease = new CompanionUpdateRelease(new Zoo.Update.VerifiedRelease(
+                new Zoo.Update.UpdateManifest { Version = "0.1.3", Build = 100, ReleaseId = "preview-only" }, []));
             C<TextBlock>("UpdateStatusText").Text = "发现更新 0.1.3。";
+            if (scene == "startup-failed") C<TextBlock>("UpdateStatusText").Text = "检查更新失败，请重试";
             C<TextBlock>("UpdateDetailText").Text = "仅在你点击重启后安装，登录偏好与配置会保留。";
             UpdateControls();
             UpdatePageVisibility();
@@ -112,14 +116,25 @@ public sealed partial class MainWindow
                 ApplyStatus(JsonSerializer.SerializeToElement(new { accountId = "preview-account", privacyAccepted = true, connectionState = "waiting_room", gameActive = false }));
                 checks["authorization-alone-keeps-initialization"] = C<StackPanel>("LoadingPage").IsVisible && !C<StackPanel>("OverviewPanel").IsVisible;
             }
-            if (scene == "startup-update")
+            if (scene is "startup-update" or "startup-failed")
             {
                 checks["update-offered-before-login"] = C<StackPanel>("StartupUpdatePanel").IsVisible && !C<Grid>("LoginPage").IsVisible && !_workspaceAllowed;
-                checks["update-action-available-before-login"] = C<Button>("StartupUpdateButton").IsEnabled && C<Button>("StartupContinueButton").IsEnabled;
-                checks["explicit-download"] = Equals(C<Button>("StartupUpdateButton").Content, "下载更新");
-                C<Button>("StartupContinueButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                checks["continue-opens-login-without-consent"] = C<Grid>("LoginPage").IsVisible && C<CheckBox>("PrivacyCheck").IsChecked != true && !_workspaceAllowed;
-                _startupUpdateOffered = true; UpdatePageVisibility(); UpdateControls();
+                checks["no-use-old-version-control"] = this.FindControl<Button>("StartupContinueButton") is null;
+                checks["explicit-exit"] = C<Button>("StartupExitButton").IsVisible;
+                checks["update-or-retry-only"] = scene == "startup-update"
+                    ? C<Button>("StartupUpdateButton").IsEnabled && C<Button>("StartupUpdateButton").IsVisible && Equals(C<Button>("StartupUpdateButton").Content, "下载更新")
+                    : C<Button>("LoadingRetryButton").IsVisible && !C<Button>("StartupUpdateButton").IsVisible;
+                ApplyStatus(JsonSerializer.SerializeToElement(new { accountId = "preview-account", privacyAccepted = true, connectionState = "waiting_room", gameActive = false }));
+                checks["retained-login-cannot-bypass-update"] = C<StackPanel>("LoadingPage").IsVisible && !_workspaceAllowed && !_paired && !C<StackPanel>("OverviewPanel").IsVisible;
+                if (scene == "startup-failed")
+                {
+                    // A known, previously downloaded candidate cannot bypass
+                    // this launch's failed version check either.
+                    _updateRelease = new CompanionUpdateRelease(new Zoo.Update.VerifiedRelease(
+                        new Zoo.Update.UpdateManifest { Version = "0.1.3", Build = 100, ReleaseId = "preview-only" }, []));
+                    UpdateControls();
+                    checks["cached-update-cannot-bypass-failed-version-check"] = !C<Button>("StartupUpdateButton").IsVisible && !C<Button>("StartupUpdateButton").IsEnabled;
+                }
             }
             if (scene == "simulation-seating")
             {
@@ -201,5 +216,30 @@ public sealed partial class MainWindow
         catch (Exception error) { checks["exception:" + error.GetType().Name + ":" + error.Message] = false; }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         File.WriteAllText(path, JsonSerializer.Serialize(new { passed = checks.Values.All(x => x), checks }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    private void WriteInitializationReport()
+    {
+        if (_isPreview || !_session.Arguments.Contains("--smoke-ui") ||
+            AgentSession.ArgumentValue(_session.Arguments, "--data-dir") is null ||
+            AgentSession.ArgumentValue(_session.Arguments, "--initialization-report") is not { } path) return;
+        var expected = AgentSession.ArgumentValue(_session.Arguments, "--expect-initialization");
+        var checks = new Dictionary<string, bool>
+        {
+            ["both-checks-settled"] = !_initializing && !_initializationRunning && _statusLoaded,
+            ["no-saved-account-used"] = !ConnectionPresentation.HasAccount(_latestStatus),
+            ["no-old-version-bypass"] = this.FindControl<Button>("StartupContinueButton") is null
+        };
+        if (expected == "login") checks["verified-current-enters-login"] = !_startupVersionCheckFailed && !_startupUpdateOffered && C<Grid>("LoginPage").IsVisible;
+        else if (expected == "update") checks["new-version-blocks-workspace"] = !_startupVersionCheckFailed && _startupUpdateOffered &&
+            _updateRelease is not null && C<StackPanel>("LoadingPage").IsVisible && C<Button>("StartupUpdateButton").IsVisible &&
+            C<Button>("StartupUpdateButton").IsEnabled && C<Button>("StartupExitButton").IsVisible && !_workspaceAllowed && !_paired;
+        else if (expected == "failed") checks["failed-check-only-retry-or-exit"] = _startupVersionCheckFailed && C<StackPanel>("LoadingPage").IsVisible &&
+            C<Button>("LoadingRetryButton").IsVisible && C<Button>("LoadingRetryButton").IsEnabled && C<Button>("StartupExitButton").IsVisible &&
+            !C<Button>("StartupUpdateButton").IsVisible && !_workspaceAllowed && !_paired;
+        else checks["known-expectation"] = false;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, JsonSerializer.Serialize(new { passed = checks.Values.All(value => value), expected,
+            version = _updates?.CurrentVersion, availableVersion = _updateRelease?.Version, checks }, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

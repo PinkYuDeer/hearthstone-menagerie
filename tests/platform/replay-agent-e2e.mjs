@@ -37,9 +37,12 @@ await Promise.all([access(agentExe), access(workerDll), access(logPath)]);
 const original = await readFile(logPath), sourceHash = createHash('sha256').update(original).digest('hex');
 assert.equal(sourceHash, 'aaeb0dd63dba926d6508b7a5545e2449922f48d3b7a7fe2e572be2c7f62acb23');
 assert.equal(original.length, sample.byteLength);
-const reference = JSON.parse(await readFile(resolve('outputs/combat-audit-current/report.json'), 'utf8'));
-assert.equal(reference.sourceBytes, original.length); assert.equal(reference.results.length, 10);
-const expectedBattles = reference.results.map(({ round, outcome }) => ({ round, outcome }));
+// Explicit transport-only mode also works when a separate manual combat audit
+// artifact is unavailable. It never claims independent outcome verification.
+const independentCombatAudit = process.env.ZOO_E2E_TRANSPORT_ONLY !== '1';
+const reference = independentCombatAudit ? JSON.parse(await readFile(resolve('outputs/combat-audit-current/report.json'), 'utf8')) : null;
+if (reference) { assert.equal(reference.sourceBytes, original.length); assert.equal(reference.results.length, 10); }
+const expectedBattles = reference?.results.map(({ round, outcome }) => ({ round, outcome }));
 // Bind the isolated account to the log's explicit local player, without retaining its name in the report.
 const prefix = original.subarray(0, 256 * 1024).toString('utf8');
 const accounts = [...prefix.matchAll(/GameState\.DebugPrintPower\(\) -\s+Player EntityID=(\d+) PlayerID=(\d+) GameAccountId=\[hi=(\d+) lo=(\d+)\]/g)]
@@ -288,12 +291,13 @@ try {
   await parseAndDeliver();
   const summary = await current(seating.roomId), dev = await developer();
   assert.equal(summary.simulation.runId, runId); assert.equal(summary.gameRound, 10); assert.equal(summary.phase, 'complete');
-  assert.deepEqual(battleValues(summary), expectedBattles, 'The webpage must show the independently audited outcomes.');
+  if (expectedBattles) assert.deepEqual(battleValues(summary), expectedBattles, 'The webpage must show the independently audited outcomes.');
+  else assert.deepEqual(summary.battles.map(row => row.gameRound), [1,2,3,4,5,6,7,8,9,10], 'All ten combat rounds must reach the webpage.');
   assert.equal(dev.simulation.runId, runId); assert.equal(dev.roomId, seating.roomId);
   for (const collection of ['economySnapshots', 'combatStarts', 'cardSnapshots', 'combatSteps', 'outcomes']) assert.ok(dev[collection]?.length > 0, `${collection} must reach the developer page.`);
   const rawResults = (await platform.platformStore.pool.query(`SELECT body->'data' AS data,body->>'gameRound' AS round FROM platform_game_events
     WHERE capture_id=$1 AND body->>'kind'='combat_result' ORDER BY event_num`, [completed.captureId])).rows;
-  assert.deepEqual(rawResults.map(({ round, data }) => ({ round: Number(round), outcome: data.outcome,
+  if (reference) assert.deepEqual(rawResults.map(({ round, data }) => ({ round: Number(round), outcome: data.outcome,
     damage: data.damageApplied, health: data.healthLost, armor: data.armorLost, opponent: data.opponentPlayerId })),
   reference.results.map(({ round, outcome, damage, health, armor, opponent }) => ({ round, outcome, damage, health, armor, opponent })));
   const coinTotals = (await platform.platformStore.pool.query(`SELECT DISTINCT ON ((body->'data'->>'round')::int)
@@ -318,7 +322,9 @@ try {
     coinsSpentThisRound: coinTotals.map(row => row.coinsSpentThisRound), coinsSpentThisGame: 102,
     heroCandidateCount,
     developerCounts: Object.fromEntries(['economySnapshots', 'combatStarts', 'cardSnapshots', 'combatSteps', 'outcomes'].map(key => [key, dev[key].length])) });
-  check('The real 64x Agent finishes all ten rounds with an empty durable queue; its game ID stays in the prepared room and Worker/consumer/web outcomes match the independent audit.');
+  report.independentCombatAudit = independentCombatAudit;
+  check('The real 64x Agent finishes all ten rounds with an empty durable queue, four hero choices and 102 observed spent coins; its game ID stays in the prepared room.'
+    + (independentCombatAudit ? ' Worker/consumer/web outcomes match the independent audit.' : ' This run verifies delivery, without an independent combat-outcome audit.'));
 
   const returned = await ipc('simulationLive');
   assert.equal(returned.isSimulation, false); assert.equal(returned.simulation.state, 'ready'); assert.equal(returned.simulation.runId, null);
@@ -339,7 +345,7 @@ try {
   assert.equal(Number(next.simulation.positionBytes), 0); assert.equal(next.pendingFrames, 0);
   await openObserver(next.roomId); assertSeating(await current(next.roomId), replayed.simulation.runId);
   assert.deepEqual(await captureDigest(completed.captureId), immutable);
-  assert.deepEqual(battleValues(await current(completed.roomId)), expectedBattles);
+  assert.deepEqual(battleValues(await current(completed.roomId)), expectedBattles ?? battleValues(summary));
   report.runs.push({ runId: replayed.simulation.runId, roomId: next.roomId, captureId: next.captureId,
     state: 'seating', inputBytes: 0, pendingFrames: 0, secondPlaybackCompleted: false });
   check('Returning live waits for the next game; replay creates a fresh run/room/capture with eight unassigned seats while prior evidence stays immutable.');
