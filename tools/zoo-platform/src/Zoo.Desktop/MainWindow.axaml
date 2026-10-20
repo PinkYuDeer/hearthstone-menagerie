@@ -45,9 +45,9 @@
             <TextBlock x:Name="StartupUpdateDetail" FontSize="11" Foreground="#B6ACA0" TextAlignment="Center" TextWrapping="Wrap" />
             <ProgressBar x:Name="StartupUpdateProgress" IsVisible="False" Height="2" Minimum="0" Maximum="100" />
             <Button x:Name="StartupUpdateButton" Content="下载更新" Classes="primary" HorizontalAlignment="Center" />
-            <Button x:Name="StartupContinueButton" Content="继续使用当前版本" Classes="textLink" HorizontalAlignment="Center" />
           </StackPanel>
-          <Button x:Name="LoadingRetryButton" Content="重新连接" IsVisible="False" HorizontalAlignment="Center" />
+          <Button x:Name="LoadingRetryButton" Content="重试初始化" IsVisible="False" HorizontalAlignment="Center" />
+          <Button x:Name="StartupExitButton" Content="退出应用" Classes="textLink" IsVisible="False" HorizontalAlignment="Center" />
           <Button x:Name="LoadingErrorCopyButton" Classes="textLink" IsVisible="False" HorizontalContentAlignment="Center" ToolTip.Tip="点击复制错误详情"><TextBlock x:Name="LoadingError" FontSize="11" LineHeight="19" Foreground="#E1BBA1" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="400" /></Button>
         </StackPanel>
         <Grid x:Name="LoginPage" IsVisible="False" ColumnDefinitions="*,64,420" VerticalAlignment="Center" Margin="20,20">

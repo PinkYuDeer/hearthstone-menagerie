@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
         C<TextBlock>("DataPathText").Text = session.DataDirectory;
         C<Button>("PrivacyLink").Click += async (_, e) => { e.Handled = true; await ShowPrivacyPolicy(); };
         C<Button>("SettingsPrivacyLink").Click += async (_, _) => await ShowPrivacyPolicy();
-        C<Button>("LoadingRetryButton").Click += async (_, _) => await RefreshAsync(true);
+        C<Button>("LoadingRetryButton").Click += async (_, _) => await InitializeApplicationAsync();
         C<Button>("LoadingErrorCopyButton").Click += async (_, _) => await CopyStatus();
         C<Button>("HomeReconnectButton").Click += async (_, _) => await Reconnect();
         C<Button>("HomeRecoveryButton").Click += (_, _) => ShowSettings(true);
@@ -102,6 +102,7 @@ public sealed partial class MainWindow : Window
                     delay.Stop();
                     var file = AgentSession.ArgumentValue(session.Arguments, "--screenshot");
                     WritePreviewReport();
+                    WriteInitializationReport();
                     if (file is not null) SaveScreenshot(file);
                     if (session.Arguments.Contains("--smoke-ui")) Close();
                 };
@@ -247,7 +248,7 @@ public sealed partial class MainWindow : Window
         var accountId = status.Text("accountId");
         var roomId = status.Text("roomId");
         _connectionState = ConnectionPresentation.State(status);
-        var canQueryTasks = ConnectionPresentation.CanEnterWorkspace(status);
+        var canQueryTasks = ConnectionPresentation.CanEnterWorkspace(status) && !_initializing && !_startupUpdateOffered;
         bool entered = !_workspaceAllowed && canQueryTasks;
         bool left = _workspaceAllowed && !canQueryTasks;
         _workspaceAllowed = canQueryTasks;
