@@ -2,10 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
+import { createHash } from 'node:crypto';
 
 const source = readFileSync(new URL('../../dist/js/battlegrounds-native-effects.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../../dist/css/live-dev.css', import.meta.url), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test('hand lock assets retain three original meshes, resolved source curves and verified cached overlays', () => {
+  const base = new URL('../../dist/assets/battlegrounds/', import.meta.url);
+  const data = JSON.parse(readFileSync(new URL('native-fx/native-keywords.json', base), 'utf8'));
+  const registration = JSON.parse(readFileSync(new URL('hand-lock-registration.json', base), 'utf8'));
+  assert.equal(data.HandLock.length, 3);
+  assert.equal(data.handlock_source.tag_id, 2798);
+  assert.equal(data.handlock_source.spell_type, 229);
+  assert.equal(data.handlock_source.wire_bit, 65536);
+  assert.ok(data.HandLock.every(node => node.mesh_name === 'Chain_Mesh' && node.triangles.length > 0));
+  const birth = data.handlock_clips['lock-birth'];
+  assert.ok(birth.duration > 1 && birth.bindings.every(binding => binding.resolved_path && binding.resolved_property));
+  for (const file of registration.files) {
+    const bytes = readFileSync(new URL(file.name, base));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256);
+    assert.equal(bytes.length, file.bytes);
+  }
+  assert.equal(registration.duration_ms, 10000);
+  assert.equal(registration.frames, 80);
+});
 
 test('Reborn retains all native shards and samples their seven-second motion and fresnel pulses', () => {
   const data = JSON.parse(readFileSync(new URL('../../dist/assets/battlegrounds/native-fx/native-keywords.json', import.meta.url), 'utf8'));

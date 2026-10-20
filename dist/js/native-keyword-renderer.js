@@ -41,11 +41,11 @@ function deepFreeze(value) {
   return value;
 }
 async function loadAssets(base) {
-  const url = new URL('native-keywords.json?v=20261019-timewarp1', base).href;
+    const url = new URL('native-keywords.json?v=20261020-handlock1', base).href;
   if (!sharedAssets.has(url)) sharedAssets.set(url, (async () => {
     const response = await fetch(url); if (!response.ok) throw new Error(`Native keyword assets: ${response.status}`);
     const data = deepFreeze(await response.json()), images = new Map();
-    const programsResponse=await fetch(new URL('commonfx-programs.json?v=20261019-timewarp1',base));if(!programsResponse.ok)throw new Error('Native CommonFX programs unavailable');const commonPrograms=deepFreeze(await programsResponse.json());
+    const programsResponse=await fetch(new URL('commonfx-programs.json?v=20261020-handlock1',base));if(!programsResponse.ok)throw new Error('Native CommonFX programs unavailable');const commonPrograms=deepFreeze(await programsResponse.json());
     const paths = new Set(Object.values(data).filter(Array.isArray).flat().flatMap(n => Object.values(n.material?.textures || {}).map(t => t.file)));
     await Promise.all([...paths].map(async path => {
       const r = await fetch(new URL(path, base)); if (!r.ok) throw new Error(`Native texture: ${path} ${r.status}`);
@@ -245,10 +245,11 @@ class NativeKeywordRenderer {
     // Native texture bitmaps were explicitly flipped at decode time.
     this.draws={};for(const name of ['Stealth','Windfury','Reborn'])this.draws[name]=assets.data[name].map((node,i)=>this.makeDraw(node,name==='Stealth'?(i===0?0:1):name==='Windfury'?2:i===0?3:i===1?4:node.material.name.endsWith('_Interior')?10:9));
     this.draws.Shield=assets.data.Shield.map((node,i)=>this.makeDraw(node,i>=6?8:i%3===0?5:i%3===1?6:7));
-    this.commonPrograms=new Map();for(const n of [...assets.data.Shield.slice(6),...(assets.data.DarkGift??[]),...(assets.data.Timewarp??[])]){
+    this.commonPrograms=new Map();for(const n of [...assets.data.Shield.slice(6),...(assets.data.DarkGift??[]),...(assets.data.Timewarp??[]),...(assets.data.HandLock??[])]){
       const descriptor=assets.commonPrograms[n.material.name];if(!descriptor)continue;
       const p=program(gl,descriptor.stages.vertex.glsl,descriptor.stages.fragment.glsl);this.resources.programs.push(p);this.commonPrograms.set(n.material.name,{p,descriptor});
     }
+    this.handLockDraws=(assets.data.HandLock??[]).map(node=>this.makeDraw(node,8));
     if(assets.data.DarkGift?.length)this.setupParticles();
     this.timewarpDraws=(assets.data.Timewarp??[]).map(node=>{const entry=this.commonPrograms.get(node.material.name),p=entry?.p??this.program,draw=this.makeDraw(node,8,p);if(entry)draw.commonDraw=draw;draw.p=p;draw.buffers={};gl.bindVertexArray(draw.vao);for(const [name,size] of [['aLocal',3],['aPosition',3],['aUV',2],['aColor',4]]){const location=gl.getAttribLocation(p,name);if(location<0)continue;const b=gl.createBuffer();this.resources.buffers.push(b);draw.buffers[name]={b,data:new Float32Array(node.local_positions.length*size)};gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,node.local_positions.length*size*4,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(location);gl.vertexAttribPointer(location,size,gl.FLOAT,false,0,0);}gl.bindVertexArray(null);return draw;});
     this.surfaceTextures={};this.surfaceVersions={};
@@ -295,6 +296,7 @@ class NativeKeywordRenderer {
     if(effects.stealth){this.draw(this.draws.Stealth[1],time,seed);this.draw(this.draws.Stealth[0],time,seed);}
     if(frameOverlay)this.drawSurface('frameOverlay',frameOverlay,backgroundVersion);
     if(effects.timewarp)this.drawTimewarp(Number.isFinite(timewarpTimeSeconds)?timewarpTimeSeconds:time,seed);
+    if(effects.handLock)for(const draw of this.handLockDraws)this.drawCommon(draw,time,'lock-birth');
     // Match the frame bake's +Y view: underlay is farther away than EdgeGlow.
     if(effects.reborn){this.draw(this.draws.Reborn[1],time,seed);this.draw(this.draws.Reborn[0],time,seed);for(const fragment of this.draws.Reborn.slice(2))this.draw(fragment,time,seed);}
     // Only the premium frame's foreground leaves sit in front of the dome.
@@ -348,7 +350,7 @@ class NativeKeywordRenderer {
   values(node,time,state){
     const m=node.material,values={...Object.fromEntries(Object.entries(m.floats).map(([k,v])=>[k,[v]])),...Object.fromEntries(Object.entries(m.colors).map(([k,v])=>[k,rgba(v)])),...Object.fromEntries(Object.entries(m.textures).map(([k,v])=>[k+'_ST',st(v)]))};
     if(!state)Object.assign(values,this.assets.data.shield_fsm_settled?.[node.path.split('/').at(-1)]);
-    const clip=this.assets.data.shield_clips?.[state];if(clip)for(const b of clip.bindings){if(!b.resolved_property||!b.resolved_path||!node.path.endsWith('/'+b.resolved_path))continue;const v=streamedValue(clip,b.channel_start,time);if(b.resolved_property==='m_Enabled'){if(v<.5)return null;}else{if(!values[b.resolved_property])values[b.resolved_property]=[0,0,0,0];values[b.resolved_property][b.component??0]=v;}}
+    const clip=this.assets.data.handlock_clips?.[state]??this.assets.data.shield_clips?.[state];if(clip)for(const b of clip.bindings){if(!b.resolved_property||!b.resolved_path||!node.path.endsWith('/'+b.resolved_path))continue;const v=streamedValue(clip,b.channel_start,time);if(b.resolved_property==='m_Enabled'){if(v<.5)return null;}else{if(!values[b.resolved_property])values[b.resolved_property]=[0,0,0,0];values[b.resolved_property][b.component??0]=v;}}
     return values;
   }
   draw(draw,time,seed,state){

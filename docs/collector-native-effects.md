@@ -1,0 +1,54 @@
+# 采集器原生关键词显示
+
+2026-10-19：用户已确认潜行、风怒、复生与圣盾的最终效果。渲染用于独立采集器服务，入口为 `dist/live-dev.html` 与 `dist/collector-render-preview.html`，共用 `collector-card-renderer.js`、`battlegrounds-native-effects.js`、`native-keyword-renderer.js` 和 `live-dev.css`。
+
+## 最终行为
+
+- 肖像／嘲讽 → 潜行 → 随从边框／传说装饰 → 复生 → 金色前景花饰。金框主体仍在复生下方。
+- 攻血底板与数字保留独立 DOM；普通及强化圣盾使用上层透明画布，覆盖底板与数字。两层画布共用一个 WebGL 引擎。
+- 复生采用原版 17 片网格与 7 秒曲线；保留中段裂纹、肖像、边缘亮暗变化，取消按图片轮廓二次拉伸。
+- 新挂载的动画从初始姿态开始；暂停、离开视野、隐藏页面的时间不计入动画。普通风怒仍用原版 Clamp、2.6／3 秒双曲线与第二卷曲的 0.2 秒延迟；超级风怒保留此前用户确认的较快呈现。
+- 完整手牌通过重叠 PNG 的透明边距进一步收紧，随从、法术及两者相邻时均使用桌面 24px、窄屏 8px；桌面十张、窄屏每行五张。下方当前攻血按牌宽的 18% 上移到透明下边距中，保留完整牌面与原图攻血。
+
+## 原版依据与原因
+
+本地客户端为 `C:\Program Files (x86)\Hearthstone\Data\Win`。研究导出位于未纳入版本控制的 `outputs/keyword-assets-research/`，不是公开的游戏源码仓库；依据包括原版 mesh、prefab 状态、shader 反汇编与 AnimationClip。
+
+复生旧导出通过 UnityPy OBJ 恢复 X 坐标，却没有恢复 OBJ 已翻转的三角索引，导致内外表面错误参与混色。`tools/native-effects/update-source-state.py` 改为直接读取 MeshHandler 的原始索引、顶点、法线和 UV；保持原版旋转，恢复背面剔除与 +Y 摄像机方向。保留 Interior 原版逆 Fresnel，移除历史人工 20% 透明度调整。网格和边框使用相同 actor 坐标，不再应用 `web_projection` 拟合。
+
+潜行位置和缩放采用原版 FSM 的常规随从状态，普通与金色使用同一状态；边框在其后单独合成，避免被烟雾覆盖。
+
+金色花饰来自 `Card_InPlay_Ally_Portrait_Premium_mesh`（`-5207193925168771455`）submesh 1。`bake-gold-ornaments.py` 选取原生世界 Y 深度超过 0.14 的完整连通岛，再用完整框与肖像的深度裁决可见区域，保留 15 岛、1652 个三角形。输出为 800×900，与完整金框逐像素配准；未变形或手绘。两个位于后方的小卷叶仍归底图。
+
+shader 对照包括 `Hero_Additive_AdditiveFresnelScroll`、其 Inverse 版本、`Hero_AddMultiply_AddMultiplyFXRotation` 与 `Hero_Unlit_Unlit_Transparent2uvScrollMaskScroll`，位于 `shader-audit-2026-10-19`、`card-frame-audit-2026-10-19`。原版来源摘要写入 `native-keywords.json` 的 `source_state_restoration`。
+
+## 后备与运行
+
+不支持 WebGL2、上下文丢失、加载失败时恢复完整 DOM 与 PNG／WebP。潜行置于边框下，复生在框上，金色前景花饰及圣盾层级与 GPU 一致。后备图采用 250×275 分辨率、100ms 采样；复生覆盖 7 秒，风怒保留各卷曲周期。multiply 阴影转为带覆盖率的黑色 source-over，便于透明 PNG 使用；这是与实时目标混色的近似。
+
+复现脚本：
+
+1. `py -3.12 tools/native-effects/update-source-state.py --check` 检查原版源状态。
+2. `py -3.12 tools/native-effects/bake-gold-ornaments.py` 生成前景花饰，需 Pillow、NumPy 和本地研究导出。
+3. 在独立预览页打开 agent-browser 的 `collector-fx` 会话，执行 `tools/native-effects/bake-fallbacks.ps1` 导出 332 帧。
+4. `py -3.12 tools/native-effects/publish-fallbacks.py` 编码 PNG／WebP，需 Pillow。研究依赖可通过临时 `PYTHONPATH=outputs/keyword-assets-research/client-effects/python-deps` 使用。
+5. 将 `verify-browser.js` 用 `agent-browser eval -b` 执行，生成逐时刻检查与普通／金色联系表。PowerShell 使用 Base64 参数，避免 stdin 丢失脚本结果。
+
+## 验证与适用范围
+
+- 272 项相关 Web 与演示教程回归通过，覆盖共享 DOM、层级、原版索引方向、出生时刻、暂停／隐藏、强化圣盾、加载失败和释放，以及匿名资源访问。
+- 浏览器普通／金色 × 潜行／风怒／复生／组合，在 0–7.8 秒检查 632 帧，无 WebGL 错误；核对圣盾 z22 高于底板 z20、数字 z21。
+- 预览 54 个样例、观测台 41 个样例复用正式采集器控件，独立模拟数据不写账户或房间。
+- 正式网站选手教程、裁判教程、自动演示与四个对局视角未引用该采集器控件或样式；本轮布局不适用于这些视角。另运行现有演示／教程回归，检查共享页面未受影响。
+- 检查清单：`docs/collector-render-checklist.md`。浏览器截图、源核验、后备 SHA256 和测试日志位于 `outputs/collector-fx-20261019/`。
+
+保真边界：网页使用源几何、纹理、shader 计算与动画重建；投影采用现有正交注册，未宣称逐像素重现游戏的透视摄像机、场景光照与色彩处理。后备图采样与透明混色存在上述近似。
+
+
+## 时空扭曲随从（2026-10-19）
+
+时空扭曲仅依据当前 `BACON_TIMEWARPED`/数字GameTag `4503` 或 `keywordFlags` bit15（`8000`）；卡名、普通mechanics和 `HAS_TIMEWARPED_TAVERN_ALT_TEXT` 不触发。客户端 TagVisualConfiguration 将4503添加/移除路由到 SpellType.TIMEWARPED=306，对应 `BaconFX_TimewarpTavern_Minion_Idle`；真实日志中的 `BG34_Giant_590` 与固定版本254477卡表的 `battlegroundsTimewarpCard` 可交叉核验。
+
+共享运行时重建原版五个循环发射器、640三角形沙粒网格、九张纹理和四个匹配的CommonFX编译变体。普通与金色使用同一源效果；场上卡牌仍共用单引擎、暂停、可见性和降级逻辑。减少动态效果选取1.1秒可见姿态。PNG与六秒WebP由同一渲染器离线GLES生成；对应导出/编码脚本为 `tools/native-effects/update-timewarp.py` 与 `publish-timewarp-fallbacks.py`，需保留本地研究导出与原客户端读取条件。
+
+边界：Web随机序列不同于Unity，未重放NoiseModule扰动、完整Intro/Outro与移除爆散，后备包含100ms采样/WebP压缩/循环接点。当前aura仅覆盖场上随从，手牌继续采用完整牌面。来源、素材哈希、离线11个program/61帧验证与检查清单见 `outputs/timewarp-2026-10-19/`；原生效果回归15/15通过，浏览器与整个观测台验收由主任务完成。

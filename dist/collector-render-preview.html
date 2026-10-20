@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#171310">
+  <title>渲染预览 · 动物园采集器</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/css/live-dev.css">
+  <link rel="stylesheet" href="/css/collector-render-preview.css">
+  <script src="/js/battlegrounds-card-visuals.js" defer></script>
+  <script src="/js/battlegrounds-dark-gifts.js" defer></script>
+  <script src="/js/native-keyword-renderer.js" defer></script>
+  <script src="/js/battlegrounds-native-effects.js" defer></script>
+  <script src="/js/collector-card-renderer.js" defer></script>
+  <script src="/js/collector-render-preview.js" defer></script>
+</head>
+<body class="render-preview">
+  <header class="site-header">
+    <a class="brand" href="/live-test.html">动物园<span>ZOO COMPANION</span></a>
+    <nav aria-label="采集器页面"><a href="/live-test.html">实战测试房</a><a href="/live-dev.html">开发观测台</a><a class="current" href="/collector-render-preview.html" aria-current="page">渲染预览</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div><p class="eyebrow">BATTLEGROUNDS / VISUAL GALLERY</p><h1>渲染预览</h1><p class="lede">从场上特效到完整卡面，集中查看采集器的显示效果。这里使用固定样例，不读取或修改对局。</p></div>
+      <button id="preview-motion" type="button" class="secondary" aria-pressed="false">暂停动画</button>
+    </section>
+    <div class="preview-tools">
+      <nav class="preview-categories" aria-label="渲染分类">
+        <a href="#preview-keywords">关键词</a><a href="#preview-tiers">星级</a><a href="#preview-minions">手牌随从</a><a href="#preview-spells">手牌法术</a><a href="#preview-trinkets">饰品</a><a href="#preview-gifts">黑暗之赐</a><a href="#preview-powers">技能</a>
+      </nav>
+      <label class="preview-search">查找样例<input id="preview-search" type="search" placeholder="名称、关键词或 CardID" autocomplete="off"></label>
+    </div>
+    <p id="preview-count" class="muted" role="status" aria-live="polite"></p>
+    <p id="preview-empty" class="panel-note" hidden>没有匹配的样例，请换个关键词。</p>
+    <div id="preview-gallery"></div>
+    <noscript><p class="panel-note">请启用 JavaScript 以显示渲染预览。</p></noscript>
+  </main>
+  <footer><span>采集器独立预览 · 固定样例</span><span>完整卡图来自 HearthstoneJSON；场上采用原生普通与金色局内框。</span></footer>
+</body>
+</html>

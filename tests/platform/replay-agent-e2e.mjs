@@ -296,9 +296,27 @@ try {
   assert.deepEqual(rawResults.map(({ round, data }) => ({ round: Number(round), outcome: data.outcome,
     damage: data.damageApplied, health: data.healthLost, armor: data.armorLost, opponent: data.opponentPlayerId })),
   reference.results.map(({ round, outcome, damage, health, armor, opponent }) => ({ round, outcome, damage, health, armor, opponent })));
+  const coinTotals = (await platform.platformStore.pool.query(`SELECT DISTINCT ON ((body->'data'->>'round')::int)
+    body->'data' AS data FROM platform_game_events WHERE capture_id=$1 AND body->>'kind'='recruitment_counters'
+    AND (body->'data'->>'playerId')::int=$2 AND (body->'data'->>'round')::int>0
+    ORDER BY (body->'data'->>'round')::int,event_num DESC`, [completed.captureId, localGamePlayerId])).rows.map(row => row.data);
+  assert.deepEqual(coinTotals.map(row => row.coinsSpentThisRound), [3, 4, 6, 7, 7, 9, 9, 16, 23, 18],
+    'Independently audited spending includes the five temporary coins in round eight.');
+  assert.equal(coinTotals.at(-1).coinsSpentThisGame, 102);
+  assert.equal(dev.matchPlayers.find(player => player.playerId === localGamePlayerId).coinsSpentThisGame, 102,
+    'The developer page must receive the client conclusion without reconstructing payment from raw logs.');
+  const heroChoices = (await platform.platformStore.pool.query(`SELECT body FROM platform_game_events
+    WHERE capture_id=$1 AND body->>'kind' IN ('selection_snapshot','selection_picked')
+    AND body->'data'->>'category'='hero_selection' ORDER BY event_num`, [completed.captureId])).rows.map(row => row.body);
+  assert.ok(heroChoices.length > 0 && heroChoices.every(row => row.gameRound === 0 && row.phase === 'hero_selection'));
+  const heroCandidateCount = Math.max(...heroChoices.map(row => row.data.candidates.length));
+  assert.ok([2, 4].includes(heroCandidateCount));
+  assert.ok(heroChoices.some(row => row.kind === 'selection_picked' && row.data.selected.length === 1));
   const immutable = await captureDigest(completed.captureId); assert.ok(immutable.count > 0);
   report.runs.push({ runId, roomId: completed.roomId, captureId: completed.captureId, state: 'completed',
     inputBytes: Number(completed.simulation.positionBytes), pendingFrames: completed.pendingFrames, battles: battleValues(summary),
+    coinsSpentThisRound: coinTotals.map(row => row.coinsSpentThisRound), coinsSpentThisGame: 102,
+    heroCandidateCount,
     developerCounts: Object.fromEntries(['economySnapshots', 'combatStarts', 'cardSnapshots', 'combatSteps', 'outcomes'].map(key => [key, dev[key].length])) });
   check('The real 64x Agent finishes all ten rounds with an empty durable queue; its game ID stays in the prepared room and Worker/consumer/web outcomes match the independent audit.');
 
