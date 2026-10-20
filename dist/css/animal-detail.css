@@ -114,11 +114,9 @@ html[data-theme="dark"] .animal-detail-body::before{background-image:linear-grad
 .detail-impact-value.is-positive{color:var(--detail-positive)}
 .detail-impact-value.is-negative{color:var(--detail-negative)}
 .detail-impact-breakdown{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0}
-.detail-impact-breakdown>div{display:flex;align-items:baseline;gap:10px}
+.detail-impact-breakdown>div{display:flex;align-items:baseline;gap:10px;white-space:nowrap}
 .detail-impact-breakdown dt{color:var(--muted);font-size:12px}
 .detail-impact-breakdown dd{font-size:14px;margin:0;font-variant-numeric:tabular-nums}
-.detail-impact-reach{font-size:12px;color:var(--muted);margin-top:10px}
-.detail-impact-reach strong{color:var(--ink);font-weight:500}
 .detail-methodology{margin-top:26px;padding-top:14px;border-top:1px solid var(--line)}
 .detail-methodology summary,.detail-revision-details summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer;color:var(--muted);font-size:12px;min-height:34px}
 .detail-methodology summary::-webkit-details-marker,.detail-revision-details summary::-webkit-details-marker{display:none}
@@ -237,8 +235,6 @@ html[data-theme="dark"] .animal-detail-body::before{background-image:linear-grad
   .detail-impact-label{display:block}
   .detail-impact-label span{display:block;margin-top:4px}
   .detail-impact-value{font-size:34px}
-  .detail-impact-breakdown{display:grid;gap:6px}
-  .detail-impact-breakdown>div{justify-content:space-between}
   #history>.detail-section-heading{justify-content:space-between;gap:15px}
   #history>.detail-section-heading h2{font-size:24px}
   .detail-history-intro{align-items:flex-start;flex-direction:column;gap:10px;margin:18px 0 28px}

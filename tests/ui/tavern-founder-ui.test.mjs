@@ -13,7 +13,7 @@ class Element {
   constructor() {
     this.hidden = false; this.disabled = false; this.value = ''; this.dataset = {};
     this.listeners = new Map(); this.innerHTML = ''; this.textContent = '';
-    this.elements = Object.fromEntries(['currentPassword','password','confirmation','tier','expiresAt','inviteCode'].map(name => [name, { value:'' }]));
+    this.elements = Object.fromEntries(['currentPassword','password','confirmation','tier','expiresAt','code'].map(name => [name, { value:'' }]));
   }
   addEventListener(name, callback) { this.listeners.set(name, callback); }
   setAttribute() {}
@@ -31,6 +31,7 @@ function harness({ currentAccount = ordinary, search = '', handler } = {}) {
   vm.runInNewContext(client, {
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(tab => selector.includes('"' + tab.dataset.accountTab + '"')) },
     window:{ addEventListener() {} }, location, sessionStorage:{ getItem:() => null }, URLSearchParams, Date, Intl,
+    setTimeout:(callback,delay)=>setTimeout(callback,delay).unref(),clearTimeout,
     matchMedia:() => ({ matches:true }), navigator:{ clipboard:{ async writeText(text) { copied.push(text); } } },
     async fetch(path, options) {
       requests.push({ path, options });
@@ -98,24 +99,24 @@ test('tavern founders receive 99 ordinary invitations without privileged distrib
 test('redeeming the founder invitation refreshes its achievement, quota and welcome immediately', async () => {
   let currentAccount = ordinary;
   const h = harness({ handler:(path, options) => {
-    if (['/api/account/redeem','/api/account/redeem?achievementView=summary'].includes(path)) {
+    if (path === '/api/account/rewards/redeem') {
       assert.equal(options.method,'POST');
-      assert.deepEqual(JSON.parse(options.body), { inviteCode:'TAVERN-CODE' });
+      assert.deepEqual(JSON.parse(options.body), { code:'TAVERN-CODE' });
       currentAccount = founder;
-      return { ok:true, status:200, json:async () => ({ account:currentAccount }) };
+      return { ok:true, status:200, json:async () => ({ kind:'invite',account:currentAccount }) };
     }
     if (['/api/account','/api/account?achievementView=summary'].includes(path)) return { ok:true, status:200, json:async () => ({ account:currentAccount, invites:[] }) };
   } });
   await settle();
   assert.equal(h.get('account-invite-create').hidden, true);
-  h.get('account-redeem-form').elements.inviteCode.value = ' TAVERN-CODE ';
+  h.get('account-redeem-form').elements.code.value = ' TAVERN-CODE ';
   await h.submit('account-redeem-form');
   assert.deepEqual(h.requests.map(({path,options}) => [path.split('?')[0],options.method || 'GET']),[
-    ['/api/account','GET'],['/api/account/redeem','POST'],['/api/account','GET'],
+    ['/api/account','GET'],['/api/auth/me','GET'],['/api/account/rewards/redeem','POST'],
   ]);
   assert.equal(h.requests[0].path,'/api/account?achievementView=summary');
-  assert.equal(h.requests.at(-1).path,'/api/account?achievementView=summary');
-  assert.equal(h.get('account-redeem-form').elements.inviteCode.value, '');
+  assert.equal(h.requests.at(-1).path,'/api/account/rewards/redeem');
+  assert.equal(h.get('account-redeem-form').elements.code.value, '');
   assert.equal(h.get('account-message').textContent, '欢迎，萌友小酒馆创始人。专属身份已记录。');
   assert.equal(h.get('account-message').dataset.kind, 'success');
   assert.equal(h.get('account-invite-quota').textContent, '剩余 99 / 99 枚');

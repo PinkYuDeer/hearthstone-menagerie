@@ -113,3 +113,4 @@ test('account HTTP visibility endpoint updates the authenticated account and rej
   request.method = 'GET';
   await assert.rejects(http.handle(request, response, new URL('/api/account/achievements/visibility', 'http://localhost')), error => error.status === 405);
 });
+

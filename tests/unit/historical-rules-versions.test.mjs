@@ -60,6 +60,7 @@ test('each confirmed round uses its own time and changes only version metadata',
   assert.deepEqual(withoutAssignments(result.room), original);
   assert.deepEqual(original, before, 'classification must not mutate the caller');
   assert.equal(result.room.rounds[3].rulesVersionAssignment.timestamp, '2026-10-12T16:01:38.730Z');
+  assert.equal(result.room.rounds[3].rulesVersionAssignment.timezone, 'Asia/Shanghai');
 });
 
 test('explicit string and legacy numeric versions take precedence over historical inference', () => {

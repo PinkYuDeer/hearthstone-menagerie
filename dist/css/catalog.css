@@ -50,6 +50,17 @@ html[data-theme="dark"] .catalog-clouds { opacity: .19; filter: brightness(.65);
 .catalog-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 22px 0 13px; }
 .catalog-filters button { padding: 5px 14px; border: 1px solid transparent; border-radius: 22px; background: transparent; color: var(--catalog-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .catalog-filters button[aria-pressed="true"] { color: var(--catalog-gold); background: var(--catalog-soft); border-color: var(--catalog-line); }
+.catalog-rarity-filters { margin-top: 0; padding-bottom: 13px; border-bottom: 1px solid var(--catalog-line); }
+.catalog-achievement-group:not([hidden]) ~ .catalog-achievement-group:not([hidden]) { padding-top: 28px; border-top: 1px solid var(--catalog-line); }
+.catalog-achievement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+.catalog-achievement-grid > * { min-width: 0; }
+.catalog-achievement-grid > .catalog-empty { grid-column: 1 / -1; }
+.catalog-pagination { display: flex; align-items: center; justify-content: center; gap: 20px; margin-top: 26px; color: var(--catalog-muted); font-size: 12px; }
+.catalog-pagination button { padding: 8px 15px; border: 1px solid var(--catalog-line); border-radius: 20px; color: var(--catalog-ink); background: var(--catalog-soft); font: inherit; cursor: pointer; }
+.catalog-pagination button:hover:not(:disabled) { border-color: var(--catalog-gold); color: var(--catalog-gold); }
+.catalog-pagination button:disabled { opacity: .4; cursor: not-allowed; }
+@media (max-width: 1000px) { .catalog-achievement-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .catalog-achievement-grid { grid-template-columns: minmax(0, 1fr); } }
 .catalog-achievement-group { margin: 0 0 32px; }
 .catalog-achievement-heading { display: flex; gap: 12px; align-items: center; margin: 0 0 15px; font-size: 14px; font-weight: 550; }
 .catalog-achievement-heading span { color: var(--catalog-muted); font-size: 10px; font-weight: 400; }

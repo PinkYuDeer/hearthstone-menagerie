@@ -7,7 +7,7 @@
       "id": "true_five_virtues_rooster",
       "title": "真·五德鸡",
       "category": "gameplay",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "触发条件：以雄鸡在同一局触发文、武、勇、仁加分，且信不扣分。"
       ],
@@ -20,7 +20,7 @@
       "id": "faux_five_virtues_rooster",
       "title": "伪·五德鸡",
       "category": "gameplay",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "触发条件：以鹦鹉复制或上帝借用雄鸡，在同一局达成五德上限。"
       ],
@@ -60,7 +60,7 @@
       "id": "flying_together_mandarin_ducks",
       "title": "比翼双飞",
       "category": "gameplay",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "触发条件：与实际绑定对象同局分列第 1、2 名。",
         "双方均可获得，仅为成就，不额外加分。"
@@ -100,7 +100,7 @@
       "id": "golden_miner",
       "title": "黄金矿工",
       "category": "gameplay",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "本局结束时，铸币上限至少达到 18，由裁判确认。"
       ],
@@ -122,7 +122,7 @@
       "id": "deer_spirit_guardian",
       "title": "鹿灵守护",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "小鹿原名次积分为 2 或 3，最终实际采用目标的 7 或 9 名次积分。",
         "鹦鹉复制或上帝借用技能达成时同样有效。"
@@ -133,7 +133,7 @@
       "id": "king_of_forest",
       "title": "森林之王",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "决赛仅剩两名选手时，以狮子裁决另一名选手为第二名，并夺得冠军。",
         "鹦鹉复制或上帝借用技能达成时同样有效。"
@@ -165,7 +165,7 @@
       "id": "panda_savior",
       "title": "救世英熊",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "以熊猫夺冠，触发团宠的全场奖励。"
       ],
@@ -175,7 +175,7 @@
       "id": "turtle_breath",
       "title": "龟息大法",
       "category": "gameplay",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "同一局中，玄甲实际免除的技能扣分累计至少 3 分。"
       ],
@@ -185,7 +185,7 @@
       "id": "chosen_one_koi",
       "title": "天选之子",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "锦鲤的两颗骰子均掷出 6，触发好运来彩蛋。"
       ],
@@ -195,7 +195,7 @@
       "id": "bomb_defusal_expert",
       "title": "拆弹专家",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "以河豚夺冠，整局未触发毒液飞溅。"
       ],
@@ -205,7 +205,7 @@
       "id": "fallen_lion_king",
       "title": "王者落幕",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "狮子发动裁决，最终实际淘汰自己。"
       ],
@@ -215,7 +215,7 @@
       "id": "hello_npc",
       "title": "NPC，你好！",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "完整 BO2 及以上赛事中，实际参赛至少两局，逐笔均无动物技能加减分。",
         "基础名次分不计；加减相抵不算。"
@@ -236,7 +236,7 @@
       "id": "comeback_dog",
       "title": "逆转乾坤",
       "category": "gameplay",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "狗连续至少两个回合触发苟活加分，最终夺冠。",
         "战斗开始时有寒冰屏障的回合不计。"
@@ -247,7 +247,7 @@
       "id": "player_tutorial",
       "title": "选手证",
       "category": "tutorial",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "使用已通过邀请码认证的账户完成选手教程，三局演练结束后自动获得。",
         "记录选手教程毕业认证。"
@@ -267,7 +267,7 @@
       "id": "judge_tutorial",
       "title": "裁判证",
       "category": "tutorial",
-      "rarity": "uncommon",
+      "rarity": "rare",
       "descriptionLines": [
         "完成至少 3 局已确认结算的真实选手比赛后，可进入裁判教程。",
         "使用已通过邀请码认证的账户完成教程后自动获得裁判认证；已通过教程者达到 3 局后自动解锁。",
@@ -374,7 +374,7 @@
       "id": "co_creator",
       "title": "共同创作者",
       "category": "identity",
-      "rarity": "rare",
+      "rarity": "uncommon",
       "descriptionLines": [
         "在动物议事厅发起议题，自己的议题获采纳后自动获得。",
         "每个获采纳的自有议题提供 1 枚普通邀请码分发额度。"
@@ -386,6 +386,118 @@
       "actionHref": "/discussions",
       "actionLabel": "前往动物议事厅",
       "hint": "在动物议事厅参与策划，自己的议题被采纳后即可获得"
+    },
+    {
+      "id": "god_service_apprentice",
+      "title": "见习上帝",
+      "category": "identity",
+      "rarity": "rare",
+      "hiddenUntilEarned": true,
+      "catalogHidden": true,
+      "godService": { "tier": "apprentice", "requiredTournaments": 1 },
+      "descriptionLines": [
+        "累计以上帝或辅助裁判身份参与 1 场已有确认结算的赛事。",
+        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+      ],
+      "caption": "星图初启，秩序自此有光。",
+      "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
+      "actionHref": "/god-bureau",
+      "actionLabel": "前往神明调度局"
+    },
+    {
+      "id": "god_service_junior",
+      "title": "初级上帝",
+      "category": "identity",
+      "rarity": "uncommon",
+      "hiddenUntilEarned": true,
+      "catalogHidden": true,
+      "godService": { "tier": "junior", "requiredTournaments": 5 },
+      "descriptionLines": [
+        "累计以上帝或辅助裁判身份参与 5 场已有确认结算的赛事。",
+        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+      ],
+      "caption": "循星履任，守护每一次调度。",
+      "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
+      "actionHref": "/god-bureau",
+      "actionLabel": "前往神明调度局"
+    },
+    {
+      "id": "god_service_senior",
+      "title": "资深上帝",
+      "category": "identity",
+      "rarity": "epic",
+      "hiddenUntilEarned": true,
+      "catalogHidden": true,
+      "godService": { "tier": "senior", "requiredTournaments": 15 },
+      "descriptionLines": [
+        "累计以上帝或辅助裁判身份参与 15 场已有确认结算的赛事。",
+        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+      ],
+      "caption": "阅尽群星，仍为战局守序。",
+      "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
+      "actionHref": "/god-bureau",
+      "actionLabel": "前往神明调度局"
+    },
+    {
+      "id": "god_service_master",
+      "title": "宗师上帝",
+      "category": "identity",
+      "rarity": "legendary",
+      "hiddenUntilEarned": true,
+      "catalogHidden": true,
+      "godService": { "tier": "master", "requiredTournaments": 30 },
+      "descriptionLines": [
+        "累计以上帝或辅助裁判身份参与 30 场已有确认结算的赛事。",
+        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+      ],
+      "caption": "群星有序，万象皆循其轨。",
+      "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
+      "actionHref": "/god-bureau",
+      "actionLabel": "前往神明调度局"
+    },
+    {
+      "id": "beta_cup_20261017_player",
+      "title": "第一届动物园比赛 · 百兽同行",
+      "displayTitle": "百兽同行",
+      "category": "identity",
+      "rarity": "legendary",
+      "hiddenUntilEarned": true,
+      "descriptionLines": [
+        "以选手身份参加第一届动物园比赛。",
+        "八席同游，百兽同行。"
+      ],
+      "caption": "八席同游，百兽同行。",
+      "commemorative": {
+        "eventTitle": "第一届动物园比赛",
+        "role": "选手",
+        "date": "2026.10.17"
+      },
+      "icon": {
+        "type": "svg",
+        "path": "M8 14c-3 4 0 7 4 5 4 2 7-1 4-5l-2-2a3 3 0 0 0-4 0l-2 2ZM6 8v1m4-4v2m4-2v2m4 1v1"
+      }
+    },
+    {
+      "id": "beta_cup_20261017_judge",
+      "title": "第一届动物园比赛 · 星穹守望",
+      "displayTitle": "星穹守望",
+      "category": "identity",
+      "rarity": "legendary",
+      "hiddenUntilEarned": true,
+      "descriptionLines": [
+        "以裁判身份参与第一届动物园比赛。",
+        "守望战局，共赴星穹。"
+      ],
+      "caption": "守望战局，共赴星穹。",
+      "commemorative": {
+        "eventTitle": "第一届动物园比赛",
+        "role": "裁判",
+        "date": "2026.10.17"
+      },
+      "icon": {
+        "type": "svg",
+        "path": "M8 14c-3 4 0 7 4 5 4 2 7-1 4-5l-2-2a3 3 0 0 0-4 0l-2 2ZM6 8v1m4-4v2m4-2v2m4 1v1"
+      }
     },
     {
       "id": "beta",

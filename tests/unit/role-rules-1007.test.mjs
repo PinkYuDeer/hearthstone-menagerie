@@ -83,6 +83,34 @@ test('1007 pangolin affects every other player during rounds one and two, exclud
   assert.match(effect.summary, /第 1、2 回合/);
 });
 
+test('pangolin reflection requires a covered opponent to play minions and adds a covered owner to the prohibition', () => {
+  for (const targetId of ['p1', 'p3']) {
+    const state = room({ p1: 15, p2: 12, p8: 11 });
+    approve(state, 'skunk', 'p2', 12, { targetId });
+    const request = approve(state, 'pangolin', 'p1', 15);
+    request.executionConfirmed = true;
+    const effect = runtimeSkillEffect(state, request);
+    assert.equal(effect.restrictionReversals.find(item => item.targetId === targetId).reversed, true);
+    assert.equal(effect.targetIds.includes('p1'), targetId === 'p1');
+    assert.equal(effect.targetIds.includes('p8'), false);
+    assert.match(effect.summary, targetId === 'p1' ? /选手1.*本人也不得将随从上场/ : /选手3.*必须将随从上场（无法上怪除外）/);
+    assert.equal(calcSettlement(state).results.find(item => item.playerId === 'p2').skillScore, 0.5);
+  }
+});
+
+test('even pangolin reflection layers restore the original restriction and owner exemption', () => {
+  for (const targetId of ['p1', 'p3']) {
+    const state = room({ p1: 15, p2: 12, p4: 12 });
+    approve(state, 'first', 'p2', 12, { targetId });
+    approve(state, 'second', 'p4', 12, { targetId });
+    const request = approve(state, 'pangolin', 'p1', 15);
+    const effect = runtimeSkillEffect(state, request);
+    assert.equal(effect.restrictionReversals.find(item => item.targetId === targetId).reversed, false);
+    assert.equal(effect.targetIds.includes('p1'), false);
+    assert.doesNotMatch(effect.summary, /必须将随从上场|本人也不得/);
+  }
+});
+
 test('1007 fox accepts next-round timing and has three uses', () => {
   const state = room({ p1: 10 });
   const first = approve(state, 'fox-1', 'p1', 10, { targetId: 'p2', gameRound: 4 });

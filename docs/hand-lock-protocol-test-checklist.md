@@ -8,5 +8,5 @@
 - [x] 新增 Agent `HandLockTransportChecks` 并注册，覆盖 semantic compact、JSON、ReplayState、durable spool 和 numeric-field wire。
 - [x] 审核长度链：Core resolver 支持 5 位，Agent 共享 Core 规则，编码器/平台 decoder 原样保留字符串；前端 decoder 支持 1–8 位，未发现额外 4 位上限。
 - [x] 新增并通过 Node 平台实际 compact decoder 五位锁定位/清除/重锁回归。
-- [ ] 由主智能体串行执行 Collector 与 Agent .NET 构建和回归；子智能体未运行 .NET 构建。
-- [ ] 主智能体更新旧 `EntityKeywordChecks` 中 KnownMask 与越界样例的预期。
+- [x] 由主智能体串行执行 Collector 与 Agent .NET 构建和回归；Collector251、Agent94项通过。
+- [x] 主智能体更新旧 `EntityKeywordChecks` 中 KnownMask 与越界样例的预期。

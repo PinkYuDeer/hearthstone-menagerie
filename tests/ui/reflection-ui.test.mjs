@@ -19,7 +19,7 @@ function fixture(judge=true){
     escapeHTML,signed:value=>value>0?'+'+value:String(value),roleById:id=>({name:'动物'+id}),
     quietCollaborationReminders:new Set(),roles:[{id:5},{id:12},{id:16},{id:21}],
   });
-  runInContext(['availableGodRoles','requestSummary','skillChoiceMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing','repliesMarkup','collaborationReminderKey','collaborationKnown'].map(definition).join('\n'),scope);
+  runInContext(['availableGodRoles','requestSummary','canEditSkillDeclaration','skillChoiceMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing','repliesMarkup','collaborationReminderKey','collaborationKnown'].map(definition).join('\n'),scope);
   return scope;
 }
 const request=(roleId,extra={})=>({id:'skill',roleId,playerId:'source',kind:'use',status:'pending',payload:{targetId:'target'},...extra});

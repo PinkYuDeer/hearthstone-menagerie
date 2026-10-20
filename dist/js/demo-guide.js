@@ -10,6 +10,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     this.timers = [];
     this.autoTimer = null;
     this.drawGateTimer = null;
+    this.refreshGateTimer = null;
     this.seatFocusRoom = null;
     this.highlight = null;
     this.pending = false;
@@ -29,6 +30,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const observerStep = event.target.closest('[data-demo-observer-step]');
       const observerPage = event.target.closest('[data-demo-observer-page]');
       const observerPause = event.target.closest('[data-demo-observer-pause]');
+      if (event.target.closest('[data-demo-observer-toggle]')) {
+        this.observerCollapsed = !this.observerCollapsed;
+        this.syncObserver(this.room);
+      }
       if (observerStep) void this.observerAction(() => this.env.observerStep(Number(observerStep.dataset.demoObserverStep)));
       if (observerPage) void this.observerAction(() => this.env.observerPage(Number(observerPage.dataset.demoObserverPage)));
       if (observerPause) void this.observerAction(() => this.room.demo.paused ? this.env.resume() : this.env.pause());
@@ -36,6 +41,8 @@ window.ZooDemoGuide = class ZooDemoGuide {
       if (event.target.closest('[data-demo-fill]')) void this.fill();
       if (event.target.closest('[data-demo-skill-center]')) this.goToSkillCenter();
       if (event.target.closest('[data-demo-draft-confirm]')) this.goToDraftConfirmation();
+      if (event.target.closest('[data-demo-refresh-control]')) this.goToRefreshControl();
+      if (event.target.closest('[data-demo-pick-ready]')) this.goToCrowdReady();
       if (event.target.closest('[data-demo-resume]')) void this.env.resume();
       if (event.target.closest('[data-demo-pause-guide]')) void this.env.pause();
       if (event.target.closest('[data-demo-exit]')) void this.env.exit();
@@ -50,7 +57,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
   }
 
   later(callback, delay) { this.timers.push(setTimeout(callback, delay)); }
-  clearTimers() { for (const timer of this.timers) clearTimeout(timer); this.timers = []; clearTimeout(this.autoTimer); this.autoTimer = null; clearTimeout(this.drawGateTimer); this.drawGateTimer = null; }
+  clearTimers() { for (const timer of this.timers) clearTimeout(timer); this.timers = []; clearTimeout(this.autoTimer); this.autoTimer = null; clearTimeout(this.drawGateTimer); this.drawGateTimer = null; clearTimeout(this.refreshGateTimer); this.refreshGateTimer = null; }
   scheduleAuto(key, delay) { clearTimeout(this.autoTimer); this.autoTimer = setTimeout(() => { this.autoTimer = null; void this.auto(key); }, delay); }
   setPanel(markup) {
     if (this.panelMarkup === markup) return;
@@ -93,7 +100,9 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const graduation=room.demo.graduation;
       const certified=graduation?.id===(mode==='judge'?'judge_tutorial':'player_tutorial')&&!!graduation.earnedAt;
       const title=certified?graduation.title:mode==='judge'?'裁判教程已完成':'选手教程已完成';
-      const copy=certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':graduation?.pending?this.escape(graduation.message):'本次教程结束，可进入大厅或重新回顾。';
+      const reward=graduation?.refreshCoinReward;
+      const rewardCopy=reward?.amount===5?`<br><strong>${reward.replayed?'新手毕业礼已领取':'新手毕业礼：获得 5 枚刷新币'}</strong>，账户现有 ${this.escape(reward.balance)} 枚。`:'';
+      const copy=(certified?mode==='judge'?'毕业认证已保存，现在可以选择裁判身份。':'毕业认证已保存，前往大厅开启你的战局。':graduation?.pending?this.escape(graduation.message):'本次教程结束，可进入大厅或重新回顾。')+rewardCopy;
       this.setPanel(`<p class="eyebrow muted">${certified?'毕业认证':'教程完成'} · ${this.tutorialVersionLabel(mode)}</p><h3>${this.escape(title)}</h3><p class="demo-guide-copy">${copy}</p><div class="demo-guide-finish-actions"><button type="button" class="button gold small" data-demo-exit>进入大厅</button>${certified?'<a class="button outline small" href="/profile#achievements">查看成就</a>':''}<button type="button" class="button outline small" data-demo-restart>重新回顾</button></div>`);
       return;
     }
@@ -161,6 +170,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
         if (this.guide?.key === guide.key && !this.room?.demo?.paused) this.sync(this.room, this.env);
       }, Math.max(100, env.drawRemaining?.() || 650));
     }
+    if (guide.kind === 'refresh' && this.refreshPracticeWaiting(guide) && !this.refreshGateTimer) {
+      this.refreshGateTimer = setTimeout(() => {
+        this.refreshGateTimer = null;
+        if (this.guide?.key === guide.key && !this.room?.demo?.paused) this.sync(this.room, this.env);
+      }, Math.max(1, guide.payload.revealUntil - Date.now() - (Number(room.demo.refreshCoins?.clockOffsetMs) || 0)));
+    }
     const needsConsole = !['record_elimination', 'acknowledge_skill_collaboration'].includes(guide.actionType);
     if (guide.kind === 'player' && guide.step === 'operate' && needsConsole && !automation?.silent && (!mode || mode === 'auto')) {
       if (entered || !this.dialog.open && !this.preview?.dialog.open) this.openPlayer(guide);
@@ -194,6 +209,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     this.panel.hidden = false;
     for (const name of ['demo-guide-attention', 'demo-guide-draw', 'demo-guide-left', 'demo-guide-overview']) this.panel.classList.remove(name);
     this.panel.classList.add('demo-observer');
+    this.panel.classList.toggle('demo-observer-collapsed', !!this.observerCollapsed);
     this.setPanel(this.observerMarkup());
   }
 
@@ -224,9 +240,11 @@ window.ZooDemoGuide = class ZooDemoGuide {
   observerMarkup() {
     const { mode, observer = {}, paused } = this.room.demo;
     const testing = mode === 'test', finished = this.room.phase === 'finished';
+    const toggle = `<button type="button" class="button outline small" data-demo-observer-toggle aria-expanded="${!this.observerCollapsed}">${this.observerCollapsed ? '展开控制台' : '收起'}</button>`;
+    if (this.observerCollapsed) return `<div class="demo-observer-heading"><span>${testing ? '测试视角' : '自动演示'}</span>${toggle}</div>`;
     const disabled = this.pending ? ' disabled' : '';
     const phase = ({ lobby: '选手入座', draw: '首局身份随机', ban: '先选再禁', pick: '一起选择', pregame: '赛前技能', playing: '游戏进行', postgame: '局后技能', settlement: '积分结算', finished: '比赛结束' })[this.room.phase] || '比赛流程';
-    let html = `<p class="eyebrow muted">${testing ? '测试视角' : '自动演示'}</p><h3>${paused && !finished ? '演示已暂停' : this.escape(phase)}</h3>`;
+    let html = `<div class="demo-observer-heading"><p class="eyebrow muted">${testing ? '测试视角' : '自动演示'}</p>${toggle}</div><h3>${paused && !finished ? '演示已暂停' : this.escape(phase)}</h3>`;
     if (paused && !finished) html += '<p class="demo-guide-copy">已停留在当前步骤。恢复后从这里继续。</p>';
     if (testing) {
       const view = observer.view || 'judge';
@@ -266,6 +284,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const number = guide.number ? `${guide.number} 号 · ` : '';
     const secondRabbit = this.room.demo.mode === 'player' && guide.roleId === 9 && guide.skillUseNumber === 2;
     let title, copy, button = '继续演示', waiting = !!guide.waiting;
+    if (guide.kind === 'refresh') return this.refreshPracticeMarkup(guide);
     if (['orientation', 'receipt', 'elimination'].includes(guide.kind)) return this.milestoneMarkup(guide);
     if (this.quietProgress()) return this.firstPregameLesson() ? this.lessonProgressMarkup(guide) : this.participantProgressMarkup(guide);
     if (guide.kind !== 'settlement' && this.room.demo.mode && (this.room.demo.mode === 'auto' || this.automation && !this.automation.manual)) {
@@ -306,7 +325,8 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const handoff = this.room.current.banOrder?.indexOf(guide.playerId) === this.room.current.banOrder?.length - 1
         ? '进入其余五人的选角' : '交给下一位选手';
       title = guide.actionType === 'stage_draft' ? '第二局起 · 先选再禁' : '其余选手一起选择';
-      copy = guide.actionType === 'stage_draft' ? '第八名先选一禁一，第七名选一禁二，第六名选一禁三。左键选择动物，右键禁用；完成后确认。接下来模拟一次选择与禁用。' : '剩余五名选手从可用动物中同时选择。选择完成后，进入赛前准备。';
+      const draftInput = '<span class="draft-pointer-hint">电脑左键禁用动物，右键选择。</span><span class="draft-touch-hint">点击卡片左下角“禁用”按钮禁用，点击其他空白区域选择。</span>';
+      copy = guide.actionType === 'stage_draft' ? '第八名先选一禁一，第七名选一禁二，第六名选一禁三。'+draftInput+'选齐后确认。接下来模拟一次选择与禁用。' : '剩余五名选手从可用动物中同时选择。选中动物后还需点击“准备就绪”，裁判再确认进入赛前准备。';
       if (this.room.demo.mode !== 'player') copy += ` 本次选择「${this.escape(this.role(guide.payload?.roleId)?.name)}」${guide.payload?.roles?.length ? '，禁用「' + guide.payload.roles.map(id => this.escape(this.role(id)?.name)).join('、') + '」' : ''}。`;
       button = '模拟选择并确认';
       if (this.room.demo.mode === 'player') {
@@ -317,10 +337,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
         else if (guide.actionType === 'stage_draft') {
           const count = Math.max(1, (this.room.current.banOrder?.indexOf(guide.playerId) ?? -1) + 1);
           if (guide.step === 'intro') {
-            copy = '第八名先选一禁一，第七名选一禁二，第六名选一禁三。现在切换到累计积分第八名的视角练习。左键选择动物，右键禁用；手机可使用卡片上的“选择”和“禁用”按钮。'+`本次由你手动选择一个动物，并禁用 ${count} 个其他动物，确认后${handoff}。`;
+            copy = '第八名先选一禁一，第七名选一禁二，第六名选一禁三。现在切换到累计积分第八名的视角练习。'+draftInput+`本次由你手动选择一个动物，并禁用 ${count} 个其他动物，确认后${handoff}。`;
             button = '我已知晓';
             waiting = false;
-          } else copy = `请手动选择一个动物，并禁用 ${count} 个其他动物。左键选择、右键禁用；手机可使用卡片上的按钮。选齐后会引导你确认。`;
+          } else copy = `请手动选择一个动物，并禁用 ${count} 个其他动物。`+draftInput+'选齐后会引导你确认。';
         } else if (guide.manualPick) {
           const priority = guide.selectionPractice === 'shared-priority';
           const roleName = this.escape(this.role(guide.targetRoleId)?.name || '该动物');
@@ -328,12 +348,15 @@ window.ZooDemoGuide = class ZooDemoGuide {
           copy = priority
             ? `现在切换到累计积分第五名的视角。第一名「${this.escape(this.name(guide.sourcePlayerId))}」刚选择了「${roleName}」。众选中，排名较低的选手有优先选择权：请手动选择高亮的「${roleName}」，体验同一动物如何按排名分配。`
             : guide.selectionPractice === 'shared-first'
-              ? '现在切换到累计积分第一名的视角。其余五名选手一起选择动物；请手动选择一个可用动物，接着再体验第五名的优先选择权。'
+              ? '现在切换到累计积分第一名的视角。其余五名选手一起选择动物；请手动选择一个可用动物并准备就绪，接着再体验第五名的优先选择权。'
               : '从可用动物中手动选择一个。其他选手会自动完成自己的选择。';
           if (guide.step === 'intro') {
             button = '我已知晓';
             waiting = false;
-          } else copy += priority ? '点击卡片上的“选择”；如果先选了其他动物，仍可改为这个动物。' : '点击卡片上的“选择”即可提交。';
+          } else if (guide.step === 'ready') {
+            title = '众选 · 手动准备就绪';
+            copy = '刚才只是临时选择动物，可以翻面查看技能或继续改选。决定后，点击上方“等待确认”进度条右侧的“准备就绪”。准备后仍可取消；更换动物或被优先选手抢选时，也会取消就绪。';
+          } else copy += priority ? '点击卡片上的“选择”；如果先选了其他动物，仍可改为这个动物。选好后还需准备就绪。' : '点击卡片上的“选择”暂选动物，查看技能后再准备就绪。';
         }
       }
       if (this.draftReady(guide)) copy = `动物选择与禁用已选齐。点击“前往确认”找到黄色闪烁的“确认选择与禁用”按钮，再点击它锁定本次选择并${handoff}。确认前仍可调整。`;
@@ -395,15 +418,16 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const operation = guide.kind === 'player' && guide.step === 'operate';
     const goToSkill = operation && this.activeSkillLesson() && this.skillCenterKey !== guide.key ? '<button type="button" class="button gold small" data-demo-skill-center>前往技能协作台</button>' : '';
     const draftConfirm = this.draftReady(guide) ? '<button type="button" class="button gold small" data-demo-draft-confirm>前往确认</button>' : '';
+    const crowdReady = this.room.demo.mode === 'player' && guide.kind === 'draft' && guide.manualPick && guide.step === 'ready' ? '<button type="button" class="button gold small" data-demo-pick-ready>前往准备就绪</button>' : '';
     const note = guide.kind === 'settlement' ? '核对本局积分后，裁判确认结算并继续比赛。' : secondRabbit ? '裁判会自动确认，其他选手会在 2 秒内陆续随机确认收到。' : this.room.demo.mode === 'player' ? '裁判确认会自动进行，同类操作只引导一次。' : '学过的流程会快速自动进行。';
     const timing = this.firstPregameLesson() && guide.kind === 'player' && guide.step === 'intro' ? `<p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p>` : '';
     const perspective = secondRabbit ? `<p class="demo-guide-copy">兔子每局有两次发动机会。第一次选择了第 ${Number(guide.previousEffectiveRound)} 回合，本次请选择更晚的回合。</p>` : this.activeSkillLesson() && Number(guide.roleId) === 9 ? '<p class="demo-guide-copy">现在切换到 2 号选手（兔子）的视角，学习局中技能。</p>' : '';
     const nativeGod = guide.kind === 'god' && this.room.demo.mode === 'judge' && guide.step === 'operate';
     const nativeNotice = this.judgePregameLesson() && guide.kind === 'review' && guide.roleId === 15 && guide.step === 'operate' && waiting;
     const nativeDraft = this.room.demo.mode === 'player' && guide.kind === 'draft' && (guide.actionType === 'stage_draft' || guide.manualPick)
-      && guide.step === 'operate' && (!this.room.demo.viewerPlayerId || guide.playerId === this.room.demo.viewerPlayerId);
+      && ['operate', 'ready'].includes(guide.step) && (!this.room.demo.viewerPlayerId || guide.playerId === this.room.demo.viewerPlayerId);
     const nativeViper = this.room.demo.mode === 'judge' && guide.actionType === 'confirm_viper_target';
-    return `<p class="eyebrow muted">${guide.detailed ? '一步一步认识比赛' : '当前操作引导'}</p><h3>${title}</h3>${timing}${perspective}<p class="demo-guide-copy">${copy}</p>${journey}${goToSkill}${draftConfirm || (operation || nativeGod || nativeNotice || nativeDraft || nativeViper ? '' : `<button type="button" class="button ${waiting ? 'outline' : 'gold'} small" data-demo-next ${waiting || this.pending ? 'disabled' : ''}>${button}</button>`)}<p class="demo-guide-note">${note}</p>`;
+    return `<p class="eyebrow muted">${guide.detailed ? '一步一步认识比赛' : '当前操作引导'}</p><h3>${title}</h3>${timing}${perspective}<p class="demo-guide-copy">${copy}</p>${journey}${goToSkill}${draftConfirm || crowdReady || (operation || nativeGod || nativeNotice || nativeDraft || nativeViper ? '' : `<button type="button" class="button ${waiting ? 'outline' : 'gold'} small" data-demo-next ${waiting || this.pending ? 'disabled' : ''}>${button}</button>`)}<p class="demo-guide-note">${note}</p>`;
   }
 
   playerReady() { return this.room?.demo?.mode === 'player' && this.room.phase === 'pregame' && this.room.roundNumber === 1 && this.guide?.kind === 'orientation' && this.guide.step === 'pregame-ready'; }
@@ -418,6 +442,24 @@ window.ZooDemoGuide = class ZooDemoGuide {
     this.skillCenterKey = this.guide.key;
     this.setPanel(this.markup(this.guide));
     this.focus(this.guide, true);
+  }
+
+  goToRefreshControl() {
+    if (this.guide?.kind !== 'refresh' || this.room?.demo?.paused || this.pending || this.refreshPracticeWaiting(this.guide)) return;
+    const button = this.target(this.guide);
+    if (!button || button.disabled) return;
+    this.focus(this.guide, false);
+    button.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+    button.focus?.({ preventScroll: true });
+  }
+
+  goToCrowdReady() {
+    if (this.room?.demo?.mode !== 'player' || this.guide?.kind !== 'draft' || !this.guide.manualPick || this.guide.step !== 'ready' || this.room.demo.paused || this.pending) return;
+    const button = this.target(this.guide);
+    if (!button || button.disabled) return;
+    this.focus(this.guide, false);
+    button.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' });
+    button.focus?.({ preventScroll: true });
   }
 
   draftReady(guide = this.guide) {
@@ -484,7 +526,18 @@ window.ZooDemoGuide = class ZooDemoGuide {
     return `<p class="eyebrow muted">四类技能讲解 · ${guide.number} / 4</p><h3>${guide.number} 号 · ${this.escape(role?.name || '动物技能')} · ${this.phaseFor(guide.roleId)}</h3><p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p><p class="demo-guide-copy">${status}</p><button type="button" class="button outline small" data-demo-pause-guide>暂停演示</button>`;
   }
 
-  quietProgress() { return !!this.automation?.silent || ['judge', 'player'].includes(this.room?.demo?.mode) && !this.automation?.manual && !this.playerReady() && !['orientation', 'receipt', 'elimination'].includes(this.guide?.kind); }
+  quietProgress() { return !!this.automation?.silent || ['judge', 'player'].includes(this.room?.demo?.mode) && !this.automation?.manual && !this.playerReady() && !['orientation', 'receipt', 'elimination', 'refresh'].includes(this.guide?.kind); }
+
+  refreshPracticeWaiting(guide) { return guide.kind === 'refresh' && guide.step === 'ready' && Date.now() + (Number(this.room?.demo?.refreshCoins?.clockOffsetMs) || 0) < Number(guide.payload?.revealUntil); }
+
+  refreshPracticeMarkup(guide) {
+    const ready = guide.step === 'ready', revealing = this.refreshPracticeWaiting(guide);
+    const animal = this.escape(this.role(guide.roleId)?.name || '随机动物');
+    const title = ready ? '刷新后，确认准备就绪' : '首局抽签 · 练习刷新动物';
+    const copy = ready ? '新动物会直接在你的席位揭晓，所有人可见。揭晓后，点击就绪人数右侧的“准备就绪”。进入赛前准备前仍可取消准备。' : '点击角色区右上角的“刷新动物”，在确认弹窗中完成一次刷新。正式比赛消耗 1 枚刷新币，每局最多刷新 2 次。';
+    const status = revealing ? '正在席位上揭晓小鹿…' : ready ? `当前动物：${animal}` : `本次抽到${animal}，试着刷新为小鹿。`;
+    return `<p class="eyebrow muted">选手教程 · 模拟练习</p><h3>${title}</h3><p class="demo-guide-copy">${copy}</p><p class="demo-guide-copy" role="status"><strong>${status}</strong></p><button type="button" class="button gold small" data-demo-refresh-control ${this.pending || revealing ? 'disabled' : ''}>${ready ? '前往手动准备' : '前往刷新动物'}</button><p class="demo-guide-note"><strong>本次模拟不扣除账户刷新币。</strong><br>首次完成选手教程，赠送 5 枚刷新币。</p>`;
+  }
 
   milestoneMarkup(guide) {
     let title, copy, note = '', button = '我已知晓', waiting = !!guide.waiting;
@@ -505,6 +558,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
     } else if (judge && guide.step === 'pregame-players') {
       title = '选手区域 · 留意等待状态';
       copy = ['选手卡上的“等待发动”表示选手还需要提交技能选择；“待裁判确认”表示已经申报，正在等待你处理。', '有些技能会自动确认，有些需要提醒其他选手配合。接下来分别看小鹿与穿山甲的例子。'];
+    } else if (judge && guide.step === 'crowd-ready') {
+      title = '众选 · 引导选手选择并准备';
+      copy = ['其余五名选手先选择动物，可以翻面查看技能、临时改选。决定后，需点击“等待确认”进度条右侧的“准备就绪”。进度按就绪人数计算，选中动物还不算完成。', '请提醒大家完成选择并准备。更换动物或被优先选手抢选会取消就绪；全员就绪后再进入赛前准备。如仍有人未准备，你可以核对提示后强制下一步。'];
+      note = '接下来模拟选手会依次选择动物并准备就绪。';
     } else if (guide.step === 'pregame-ready') {
       title = '赛前技能全部确认完成';
       copy = '上方进度条已走满。此时应该已经在炉石中拉完所有玩家，裁判确认开局后，就可以开始游戏了。';
@@ -552,7 +609,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       if (judge && guide.step === 'identities') note = '点击“我已知晓”，再确认身份并进入赛前准备。';
       if (judge && guide.step === 'identities-confirm') {
         title = '确认身份，进入赛前准备';
-        copy = '核对八名选手的动物身份与上帝借用选择。有需要时可以重新抽签；确认无误后，点击黄色闪烁的“确认身份，进入赛前准备”。';
+        copy = '核对八名选手的动物身份与上帝借用选择。正式比赛中，选手可花费 1 枚刷新币刷新动物，最多 2 次；等待八人准备就绪，再进入赛前准备。若刷新得到上帝借用的动物，需要重新选择借用。';
         note = '进入赛前准备后，逐项核对技能申报与通知确认。';
         button = null;
       }
@@ -605,8 +662,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
   }
 
   target(guide) {
+    if (guide.kind === 'refresh') return document.querySelector(guide.step === 'ready' ? this.refreshPracticeWaiting(guide) ? `[data-arena-flip="lineup-${guide.playerId}"]` : '[data-action="confirm-draw-animal"]' : '#animal-refresh-form button[type="submit"]') || document.querySelector('[data-action="open-animal-refresh"]');
     if (this.playerReady()) return document.querySelector('.stage-progress-group, .elimination-progress, .draw-progress, .ban-progress');
     if (guide.kind === 'orientation') {
+      if (guide.step === 'crowd-ready') return document.querySelector('.crowd-pick-progress') || document.querySelector('.draft-pick-phase');
       if (this.judgePregameLesson() && guide.step === 'pregame-progress') return document.querySelector('.stage-progress-group, .elimination-progress, .draw-progress, .ban-progress');
       if (this.judgePregameLesson() && guide.step === 'pregame-players') return document.querySelector('.playing-lineup');
       if (guide.step === 'playing-start') return document.querySelector('.elimination-progress');
@@ -651,6 +710,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       || (guide.actionType === 'set_elimination_round' ? document.querySelector('.elimination-timing-form') : null)
       || document.querySelector('#pregame-review, .skill-center, .combat-panel');
     if (guide.kind === 'stage') return document.querySelector(`[data-action="${guide.actionType}"]`);
+    if (guide.kind === 'draft' && guide.manualPick && guide.step === 'ready') return document.querySelector('.crowd-pick-progress [data-action="confirm-pick-animal"]') || document.querySelector('.crowd-pick-progress');
     if (guide.kind === 'draft' && guide.manualPick && guide.selectionPractice === 'shared-priority') return document.querySelector(`[data-arena-flip="draft-${guide.targetRoleId}"]`)
       || document.querySelector('.draft-stage-phase, .draft-pick-phase');
     if (guide.kind === 'draft') return this.draftReady(guide) ? document.querySelector('.draft-stage-phase .phase-actions [data-action="confirm-stage-draft"]')
@@ -774,7 +834,8 @@ window.ZooDemoGuide = class ZooDemoGuide {
   }
 
   async next() {
-    if (!this.guide || this.pending || this.room?.demo?.paused || this.guide.waiting) return;
+    if (this.guide?.kind === 'refresh') return; // This lesson uses the real room controls.
+    if (!this.guide || this.pending || this.room?.demo?.paused || (this.guide.kind === 'refresh' ? this.refreshPracticeWaiting(this.guide) : this.guide.waiting)) return;
     if (this.room?.demo?.mode === 'player' && this.guide.kind === 'orientation' && this.guide.step === 'draw' && this.env.drawIsRolling()) return;
     const key = this.key;
     this.clearTimers();

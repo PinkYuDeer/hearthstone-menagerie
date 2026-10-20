@@ -76,10 +76,10 @@ async function harness(t, { presenceGraceMs = 100, engineOptions = {} } = {}) {
   return { api, session, room, action, events, waitFor, waitPersisted, start, stop, dataFile, presenceGraceMs, get server() { return server; } };
 }
 
-async function fixture(h, { manualSeats = 0 } = {}) {
+async function fixture(h, { manualSeats = 0, plannedRounds = 1 } = {}) {
   const judge = await h.session('在线裁判', 'judge');
   const player = await h.session('在线选手');
-  const { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title: '在线状态测试', plannedRounds: 1 }, status: 201 });
+  const { room } = await h.api('/api/rooms', { method: 'POST', token: judge.token, body: { title: '在线状态测试', plannedRounds }, status: 201 });
   for (let seat = 1; seat <= manualSeats; seat++) await h.action(room.id, judge, 'set_seat', { seat, name: seat === 1 ? player.name : `手动登记${seat}#1000` });
   await h.action(room.id, player, 'join', { seat: 1 });
   return { id: room.id, judge, player, playerId: (await h.room(room.id)).players.find(p => p.name === player.name).id };
@@ -108,6 +108,21 @@ test('God stays registered offline while an auxiliary judge without a room strea
   assert.equal((await h.room(game.id)).judges.length, 1);
   await h.waitPersisted(game.id, room => room.judges.length === 1);
   await h.api(`/api/rooms/${game.id}/actions`, { method: 'POST', token: game.helper.token, body: { type: 'rename_room', title: '已经离场', revision: departed.revision }, status: 403 });
+});
+
+test('a finished tournament retains its auxiliary roster through disconnect and restart', async t => {
+  const h=await harness(t);
+  const game=await judgeFixture(h);
+  const room=h.server.tournamentEngine.getPrivateRoom(game.id);
+  room.phase='finished';
+  const stream=await h.events(game.id,game.helper);
+  await h.action(game.id,game.god,'rename_room',{title:'完赛裁判留档'});
+  stream.close();
+  await delay(h.presenceGraceMs*2);
+  assert.ok((await h.room(game.id)).judges.some(judge=>judge.id===game.helperId));
+  await h.stop();await h.start();
+  await delay(h.presenceGraceMs*2);
+  assert.ok((await h.room(game.id)).judges.some(judge=>judge.id===game.helperId));
 });
 
 test('auxiliary departure starts only when the final room tab closes and broadcasts after persistence', async t => {
@@ -357,9 +372,9 @@ test('locked-roster recovery retains tournament records and binds a fresh room s
   stream.close();
 });
 
-test('all eight players may disconnect after the first draw while the judge continues through settlement', async t => {
+for (const plannedRounds of [1, 3]) test(`all eight disconnected players remain registered through settlement ${plannedRounds === 1 ? 'at the end of the event' : 'into the next draft and reconnect'}`, async t => {
   const h = await harness(t, { engineOptions: { draftWorkflowVersion: 3 } });
-  const game = await fixture(h, { manualSeats: 8 });
+  const game = await fixture(h, { manualSeats: 8, plannedRounds });
   await h.action(game.id, game.judge, 'begin_ban');
   const drawn = await h.room(game.id);
   assert.equal(drawn.phase, 'draw');
@@ -385,9 +400,77 @@ test('all eight players may disconnect after the first draw while the judge cont
   await h.action(game.id, game.judge, 'prepare_settlement');
   await h.action(game.id, game.judge, 'confirm_settlement');
   const settled = await h.room(game.id);
-  assert.equal(settled.phase, 'finished');
+  assert.equal(settled.phase, plannedRounds === 1 ? 'finished' : 'ban');
   assert.equal(settled.rounds[0].results.length, 8);
   assert.equal(settled.rounds[0].picks[game.playerId], drawn.current.picks[game.playerId]);
+  if (plannedRounds > 1) {
+    assert.equal(settled.roundNumber, 2);
+    assert.ok(settled.players.every(player => player.membership === 'active' && player.seat && !player.connected));
+    assert.deepEqual(new Set(settled.current.pickOrder), new Set(drawn.players.map(player => player.id)));
+    assert.deepEqual(settled.current.banOrder, settled.current.pickOrder.slice(0, 3));
+    const returningId = settled.current.banOrder[0];
+    const returningActor = actors.find(actor => actor.name === settled.players.find(player => player.id === returningId).name);
+    const next = await h.session(returningActor.name);
+    const observing = await h.events(game.id, next);
+    const { room: returned } = await h.action(game.id, next, 'rejoin');
+    assert.equal(returned.players.find(player => player.id === returningId).seat, settled.players.find(player => player.id === returningId).seat);
+    assert.equal(returned.players.find(player => player.id === returningId).connected, true);
+    assert.deepEqual(returned.current, settled.current);
+    assert.deepEqual(returned.rounds, settled.rounds);
+    assert.deepEqual(returned.totals, settled.totals);
+    const update = await observing.next();
+    assert.match(update.text, /"connected":true/);
+    const saved = await h.waitPersisted(game.id, room => room.players.find(player => player.id === returningId).sessionToken === next.token);
+    assert.equal(saved.current.pickOrder.length, 8);
+    await delay(h.presenceGraceMs * 2);
+    assert.equal((await h.room(game.id)).players.find(player => player.id === returningId).connected, true);
+    const { room: chosen } = await h.action(game.id, next, 'stage_draft', { roleId: 21, roles: [], confirmed: false });
+    assert.equal(chosen.current.picks[returningId], 21, 'the returning eighth-place player immediately regains draft permission');
+    const { room: confirmed } = await h.action(game.id, game.judge, 'stage_draft', { playerId: returningId, roleId: 21, roles: [1], confirmed: true });
+    assert.equal(confirmed.current.banConfirmed[returningId], true, 'the judge can help the same returned participant');
+    assert.equal(confirmed.current.draftTurnId, settled.current.banOrder[1]);
+    observing.close();
+  }
+});
+
+for (const restart of [false, true]) test(`legacy cross-round roster repair persists ${restart ? 'at startup' : 'through a live rejoin and SSE'}`, async t => {
+  const h = await harness(t, { engineOptions: { draftWorkflowVersion: 3 } });
+  const game = await fixture(h, { manualSeats: 8, plannedRounds: 3 });
+  await h.action(game.id, game.judge, 'begin_ban');
+  // Reproduce the former nextRound release: only seatHistory retained the
+  // disconnection, so ordinary offlineDepartures recovery could not find it.
+  const broken = h.server.tournamentEngine.getPrivateRoom(game.id);
+  const player = broken.players.find(player => player.id === game.playerId);
+  broken.roundNumber = 2; broken.phase = 'ban';
+  Object.assign(broken.current, {
+    picks: {}, bans: {}, skills: [], banConfirmed: {},
+    pickOrder: broken.players.filter(item => item.id !== player.id).map(item => item.id),
+  });
+  broken.current.banOrder = broken.current.pickOrder.slice(0, 3);
+  broken.seatHistory['1'] = { playerId: player.id, name: player.name, seat: 1, reason: 'disconnect', departedAt: '2026-10-16T12:00:00.000Z' };
+  Object.assign(player, { membership: 'left', seat: null, lastSeat: 1, connected: false, sessionToken: null });
+  delete broken.offlineDepartures;
+  if (restart) {
+    const state = h.server.tournamentEngine.serialize();
+    await h.stop();
+    await writeFile(h.dataFile, JSON.stringify(state));
+    await h.start();
+    const saved = JSON.parse(await readFile(h.dataFile, 'utf8')).rooms[game.id];
+    assert.equal(saved.players.find(item => item.id === player.id).seat, 1);
+    assert.equal(saved.current.pickOrder.length, 8);
+  }
+  const next = await h.session(game.player.name);
+  const observing = await h.events(game.id, next);
+  const { room } = await h.action(game.id, next, 'rejoin');
+  assert.equal(room.players.find(item => item.id === player.id).seat, 1);
+  assert.equal(room.players.find(item => item.id === player.id).connected, true);
+  assert.equal(room.current.pickOrder.length, 8);
+  assert.ok(room.current.pickOrder.includes(player.id));
+  assert.deepEqual(room.current.banOrder, room.current.pickOrder.slice(0, 3));
+  assert.match((await observing.next()).text, /"connected":true/);
+  const saved = await h.waitPersisted(game.id, item => item.players.find(item => item.id === player.id).sessionToken === next.token);
+  assert.equal(saved.current.pickOrder.length, 8);
+  observing.close();
 });
 
 test('a same-token stream reconnect after the grace period restores online state without a rejoin action', async t => {

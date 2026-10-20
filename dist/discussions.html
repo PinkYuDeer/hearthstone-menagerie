@@ -6,15 +6,19 @@
   <meta name="theme-color" content="#141524">
   <meta name="description" content="一起完善动物园：提议新增或调整动物、成就、游戏机制与网站功能。">
   <title>动物园里有什么？ · 动物议事厅</title>
+  <link rel="stylesheet" href="/css/refresh-coin.css">
   <script src="js/theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1732'/%3E%3Cpath d='M7 8h18v4L13 20h12v4H7v-4l12-8H7z' fill='%23edcb70'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/theme-controls.css">
   <link rel="stylesheet" href="css/navigation.css">
   <link rel="stylesheet" href="css/discussions.css">
+  <link rel="stylesheet" href="css/discussion-coins.css">
   <script src="js/roles.js" defer></script>
   <script src="js/battletag.js" defer></script>
+  <script src="/js/refresh-coin.js" defer></script>
   <script src="js/navigation.js" defer></script>
   <script src="js/discussions.js" defer></script>
+  <script src="js/discussion-coins.js" defer></script>
 </head>
 <body class="discussion-body">
   <a class="discussion-skip" href="#discussion-app">跳到议题内容</a>
@@ -23,6 +27,7 @@
     <nav aria-label="主要导航">
       <a data-nav-icon="catalog" href="/catalog">图鉴</a>
       <a data-nav-icon="arena" href="/arena">对战大厅</a>
+      <a data-nav-icon="bureau" href="/god-bureau">神明调度局</a>
       <a data-nav-icon="discussions" href="/discussions" aria-current="page">动物议事厅</a>
       <span class="nav-identity"><button id="session-identity-label" class="nav-identity-label" type="button" title="点击选择身份" aria-label="尚未选择身份，点击选择身份">尚未选择身份</button></span>
     </nav>
@@ -36,6 +41,7 @@
     </section>
   </main>
   <div id="discussion-status" class="discussion-status" role="status" aria-live="polite" aria-atomic="true"></div>
+  <aside id="discussion-coins" class="discussion-coins" aria-label="每日签到" hidden><button class="discussion-coin-checkin refresh-coin-trigger" type="button" data-coin-check-in hidden disabled>签到 ＋1</button><span id="discussion-coin-records-hint" class="discussion-coin-hint" data-coin-records-hint role="tooltip" hidden>查看收支记录 ↗</span><p class="discussion-coin-message" data-coin-message role="status" aria-live="polite" hidden></p></aside>
   <dialog id="topic-dialog" class="discussion-dialog" aria-labelledby="topic-dialog-title"></dialog>
   <dialog id="identity-dialog" class="discussion-dialog identity-dialog" aria-labelledby="identity-dialog-title"></dialog>
   <dialog id="delete-dialog" class="discussion-dialog delete-dialog" aria-labelledby="delete-dialog-title"></dialog>

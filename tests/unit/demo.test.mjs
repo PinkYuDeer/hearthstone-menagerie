@@ -50,14 +50,16 @@ function review(g) {
     g.act('resolve_postgame_combat_check', { skillRequestId: check.skillRequestId, approved: true });
     return true;
   }
-  if (g.room.phase === 'playing') {
-    if (!g.room.current.god.boundPlayerId) {
-      g.act('bind_god', { gameRound: 8, playerId: g.room.players.at(-1).id });
-      return true;
-    }
+  if (['playing', 'postgame'].includes(g.room.phase)) {
     const poison = pendingViperTargets(g.room)[0];
     if (poison) {
       g.act('confirm_viper_target', { requestId: poison.id, payload: { targetId: g.room.players[0].id } });
+      return true;
+    }
+  }
+  if (g.room.phase === 'playing') {
+    if (!g.room.current.god.boundPlayerId) {
+      g.act('bind_god', { gameRound: 8, playerId: g.room.players.at(-1).id });
       return true;
     }
     const execution = g.room.current.skills.find(request => request.status === 'approved' && request.collaboration?.mode === 'two_step'
@@ -151,8 +153,8 @@ test('only the isolated demo engine keeps a manual visitor as number one without
       assert.equal(me.number, 1);
       assert.equal(me.seat, 7);
       assert.equal(me.name, joined.name);
-      assert.equal(g.room.current.picks[me.id], 4);
-      assert.deepEqual([...g.room.players].sort((a, b) => a.number - b.number).map(player => g.room.current.picks[player.id]), [4, 9, 20, 6, 13, 14, 17, 15]);
+      assert.equal(g.room.current.picks[me.id], 2);
+      assert.deepEqual([...g.room.players].sort((a, b) => a.number - b.number).map(player => g.room.current.picks[player.id]), [2, 9, 20, 6, 13, 14, 17, 15]);
       assert.deepEqual(g.room.players.map(player => player.number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8]);
       assignments.add(g.room.players.filter(player => player.id !== me.id).map(player => player.number).join(','));
       assert.equal(JSON.stringify(g.engine.serialize()).includes('demoOpeningPlayerId'), false, 'the tutorial marker never enters room storage');
@@ -214,15 +216,16 @@ test('all autonomous changes preserve phase confirmations and pending judge revi
   assert.equal(g.room.revision, revision);
 });
 
-test('three real rounds demonstrate the full animal roster, skills, combat and score settlement', () => {
+test('three real rounds demonstrate varied animals, skills, combat and score settlement', () => {
   const g = fixture();
   play(g);
   assert.equal(g.room.phase, 'finished');
   assert.equal(g.room.rounds.length, 3);
   const animals = new Set(g.room.rounds.flatMap(round => [...Object.values(round.picks), round.god.borrowedRoleId]));
-  assert.equal(animals.size, ANIMAL_ROLE_COUNT);
+  assert.equal(animals.size, Math.min(ANIMAL_ROLE_COUNT, 9 * g.room.rounds.length), 'each round has eight player animals and one God choice');
   const effects = new Set(g.room.rounds.flatMap(round => round.skills.filter(request => request.status === 'approved' && request.kind !== 'copy').map(request => roleForSkill({ ...g.room, current: round }, request))));
-  assert.deepEqual([...effects].sort((a, b) => a - b), Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(role => role !== 7));
+  assert.ok([...animals].filter(role => role !== 7).every(role => effects.has(role)), 'every selected animal demonstrates its ordinary or copied effect');
+  assert.ok([...effects].every(role => role >= 1 && role <= ANIMAL_ROLE_COUNT && role !== 7));
   assert.ok(g.room.rounds.some(round => round.battleReports.length));
   assert.ok(g.room.rounds.some(round => round.damageReports.length));
   assert.ok(g.room.rounds.some(round => round.combatReports.length));
@@ -250,6 +253,23 @@ test('only later player and judge tutorials exclude whole-table skills from rand
         assert.equal(g.controller.chooseRole(room, [8, 9, 10]), 10);
         g.controller.preferUnseen = false;
         assert.equal(g.controller.chooseRole(room, [8, 9, 10]), 10, 'the policy also applies without the unseen-role preference');
+      }
+    }
+  }
+});
+
+test('later novice-player random choices omit hawk while referee and unrestricted modes retain it', () => {
+  for (const mode of [null, 'player', 'judge', 'auto', 'test']) {
+    for (const roundNumber of [1, 2, 3, 4]) {
+      const g = fixture();
+      g.controller.mode = mode;
+      const room = { ...g.room, roundNumber };
+      const excluded = mode === 'player' && [2, 3].includes(roundNumber);
+      assert.equal(g.controller.chooseRole(room, [16]), excluded ? null : 16, `${mode}, round ${roundNumber}`);
+      if (excluded) {
+        assert.equal(g.controller.chooseRole(room, [8, 9, 16, 17]), 17);
+        g.controller.preferUnseen = false;
+        assert.equal(g.controller.chooseRole(room, [16, 17]), 17);
       }
     }
   }

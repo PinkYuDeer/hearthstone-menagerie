@@ -39,7 +39,7 @@
   <div class="catalog-scenery" aria-hidden="true"><div class="catalog-sky"></div><div class="catalog-clouds"></div></div>
   <header class="topbar catalog-header">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？<span class="brand-sub">萌友小酒馆·角色图鉴</span></span></a>
-    <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog" aria-current="page">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile">个人主页</a></span></nav>
+    <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog" aria-current="page">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile">个人主页</a></span></nav>
   </header>
   <main id="catalog-content" class="catalog-main">
     <section class="catalog-hero" aria-labelledby="catalog-title">
@@ -61,8 +61,28 @@
       <div class="catalog-toolbar"><div><h2>成就</h2><p>记录园长的难忘时刻，赛事成就在结算确认后自动解锁。</p></div><a class="catalog-profile-link" href="/profile#achievements">我的成就 <span aria-hidden="true">↗</span></a></div>
       <div class="catalog-filters" role="group" aria-label="成就分类"><button type="button" data-achievement-filter="all" aria-pressed="true">全部</button><button type="button" data-achievement-filter="gameplay" aria-pressed="false">赛事成就</button><button type="button" data-achievement-filter="tutorial" aria-pressed="false">参赛证书</button><button type="button" data-achievement-filter="identity" aria-pressed="false">身份成就</button></div>
       <p id="catalog-achievement-status" class="catalog-results" role="status" aria-live="polite"></p>
-      <div id="catalog-achievement-groups" class="account-body"></div>
-      <p class="catalog-achievement-note">复制或借用动物身份，同样可以达成对应赛事成就；具体触发条件以各项说明为准。</p>
+      <div id="catalog-achievement-groups" class="account-body">
+        <section id="catalog-category-gameplay" class="catalog-achievement-group" aria-labelledby="catalog-heading-gameplay">
+          <h3 id="catalog-heading-gameplay" class="catalog-achievement-heading">赛事成就<span id="catalog-category-gameplay-count"></span></h3>
+          <div id="catalog-achievement-rarities" class="catalog-filters catalog-rarity-filters" role="group" aria-label="赛事成就稀有度"></div>
+          <p id="catalog-gameplay-status" class="catalog-results" role="status" aria-live="polite"></p>
+          <div id="catalog-gameplay-achievements" class="catalog-achievement-grid"></div>
+          <nav id="catalog-achievement-pagination" class="catalog-pagination" aria-label="赛事成就分页" hidden>
+            <button id="catalog-achievement-prev" type="button" aria-controls="catalog-gameplay-achievements">上一页</button>
+            <span id="catalog-achievement-page" tabindex="-1" aria-live="polite"></span>
+            <button id="catalog-achievement-next" type="button" aria-controls="catalog-gameplay-achievements">下一页</button>
+          </nav>
+          <p class="catalog-achievement-note">复制或借用动物身份，同样可以达成对应赛事成就；具体触发条件以各项说明为准。</p>
+        </section>
+        <section id="catalog-category-tutorial" class="catalog-achievement-group" aria-labelledby="catalog-heading-tutorial">
+          <h3 id="catalog-heading-tutorial" class="catalog-achievement-heading">参赛证书<span id="catalog-category-tutorial-count"></span></h3>
+          <div id="catalog-tutorial-achievements" class="account-tutorial-achievements"></div>
+        </section>
+        <section id="catalog-category-identity" class="catalog-achievement-group" aria-labelledby="catalog-heading-identity">
+          <h3 id="catalog-heading-identity" class="catalog-achievement-heading">身份成就<span id="catalog-category-identity-count"></span></h3>
+          <div id="catalog-identity-achievements" class="account-identity-achievements"></div>
+        </section>
+      </div>
     </section>
     <noscript><p class="catalog-empty">请启用 JavaScript 浏览图鉴，也可以<a href="/manual.html">阅读规则手册</a>。</p></noscript>
   </main>

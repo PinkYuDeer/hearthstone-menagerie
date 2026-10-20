@@ -14,7 +14,7 @@ class Element {
       contains:name => this.className.split(/\s+/).includes(name),
       toggle:(name,force) => { const names = new Set(this.className.split(/\s+/).filter(Boolean)); const add = force ?? !names.has(name); add ? names.add(name) : names.delete(name); this.className = [...names].join(' '); return add; },
     };
-    this.elements = Object.fromEntries(['currentPassword','password','confirmation','tier','expiresAt','inviteCode'].map(name => [name, new Field()]));
+    this.elements = Object.fromEntries(['currentPassword','password','confirmation','tier','expiresAt','inviteCode','code'].map(name => [name, new Field()]));
   }
   set innerHTML(value) { this.markup = value; this.htmlWrites.push(value); this.parsedChildren = null; }
   get innerHTML() { return this.markup; }
@@ -45,6 +45,7 @@ class Element {
   scrollIntoView() { this.scrolled = true; }
   showModal() { this.open = true; }
   close() { this.open = false; }
+  reset() { Object.values(this.elements).forEach(field => { field.value = ''; }); }
 }
 class Field { constructor() { this.value = ''; } }
 // A small DOM tree is sufficient for checking targeted updates and node identity.
@@ -67,10 +68,11 @@ const account = { name:'测试选手#1234', inviteTier:'ordinary', remaining:0, 
 const animal = { roleId:1, name:'狮子', uses:2, wins:1, totalScore:14, averageScore:7, matches:[{ title:'狮子的比赛', status:'finished', rounds:2, totalScore:14, animals:[{name:'狮子'}], details:[] }] };
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const headerMedals = markup => markup.split(/(?=<span class="account-achievement(?: |"))/).filter(part => /^<span class="account-achievement(?: |")/.test(part));
+const statValue = (markup, key) => markup.match(new RegExp(`data-stat-key="${key}"[^>]*>(?:<dt>[\\s\\S]*?</dt><dd><strong[^>]*>)?([^<]+)`))?.[1];
 
 const okResponse = data => ({ok:true,status:200,json:async()=>data});
 const gameplayIds = ['divine_five_virtues_rooster','unlucky_mandarin_ducks','flying_together_mandarin_ducks',
-  'great_sage_monkey','stone_monkey','golden_miner','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted'];
+  'great_sage_monkey','stone_monkey','million_pounds','deer_spirit_guardian','king_of_forest','jungle_king_wolf','being_targeted'];
 const earnedAchievement = id => ({id,...(id === 'divine_five_virtues_rooster' ? {title:'神·五德鸡'} : {}),earnedAt:'2026-10-12T00:00:00Z',count:id === 'divine_five_virtues_rooster' ? 3 : 1});
 function summaryAccount(overrides = {}) {
   const achievements = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta','player_tutorial','judge_tutorial'].map(earnedAchievement);
@@ -92,13 +94,15 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
     }
     timerNow = until;
   }
-  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
+  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites','coin-distribution'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
+  get('account-assets-help').parentElement = new Element();
   get('account-animal-sort').value = 'uses';
   get('account-panel-achievements').parsedChildren = ['account-tutorial-achievements','account-gameplay-achievements','account-identity-achievements'].map(get);
-  const redirects = [], storageReads = [], replacements = [];
+  const redirects = [], storageReads = [], replacements = [], distributionContexts = [];
   const location = { hash, pathname, search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
   const context = vm.createContext({
+    ZooCoinDistribution:{setContext(value){distributionContexts.push(value);}},
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
     location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URL, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
     history:{ replaceState(state,title,path) { replacements.push(path); const url = new URL(path,location.origin); location.pathname = url.pathname; location.search = url.search; location.hash = url.hash; } },
@@ -120,8 +124,196 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
   if (accountReady !== undefined || viewerAccount !== undefined) context.ZooAccountReady = accountReady ?? Promise.resolve(viewerAccount);
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,requestDetails,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
+  return {get,requests,requestDetails,distributionContexts,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
 }
+
+test('God Bureau privacy uses an initially hidden accessible switch in the account form', () => {
+  const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
+  const option = html.match(/<label\b[^>]*\bid="account-privacy-god-bureau-option"[^>]*>[\s\S]*?<\/label>/)?.[0];
+  assert.ok(option);
+  assert.match(option.split('>')[0], /\shidden(?:\s|$)/, 'private controls remain hidden before the owner account is loaded');
+  const input = option.match(/<input\b[^>]*\bid="account-privacy-god-bureau"[^>]*>/)?.[0];
+  assert.ok(input);
+  assert.match(input, /\bname="hideGodBureau"/);
+  assert.match(input, /\btype="checkbox"/);
+  assert.match(input, /\brole="switch"/);
+});
+
+test('only a judge owner sees God Bureau privacy and saved preferences default to public', async () => {
+  for (const [canJudge, privacy, visible, checked] of [
+    [true,{hideGodBureau:true},true,true],
+    [true,{hideGodBureau:false},true,false],
+    [true,undefined,true,false],
+    [false,{hideGodBureau:true},false,true],
+    [undefined,undefined,false,false],
+    ['true',{hideGodBureau:true},false,true],
+  ]) {
+    const h = harness({hash:'#account',currentAccount:{...account,canJudge,privacy}});
+    await settle();
+    assert.equal(h.get('account-panel-account').hidden,false);
+    assert.equal(h.get('account-privacy-god-bureau-option').hidden,!visible);
+    assert.equal(h.get('account-privacy-god-bureau').checked,checked);
+  }
+});
+
+test('visiting another judge profile cannot show or submit their account privacy form', async () => {
+  const otherJudge = {...account,name:'另一位裁判#5678',canJudge:true,privacy:{hideGodBureau:true}};
+  const h = harness({pathname:'/p/' + encodeURIComponent(otherJudge.name),hash:'#account',viewerAccount:account,currentAccount:otherJudge});
+  await settle();
+  assert.equal(h.get('account-panel-account').hidden,true);
+  const requests = [...h.requests], form = h.get('account-privacy-form');
+  h.get('account-privacy-god-bureau').checked = false;
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.deepEqual(h.requests,requests,'public profiles cannot mutate another judge’s privacy');
+});
+
+for (const hideGodBureau of [true,false]) test('judge privacy saves God Bureau ' + (hideGodBureau ? 'hidden' : 'public') + ' together with both profile preferences', async () => {
+  const currentAccount = {...account,canJudge:true,privacy:{hideStats:true,hideAchievements:false,hideGodBureau:!hideGodBureau}};
+  const savedPrivacy = {hideStats:false,hideAchievements:true,hideGodBureau};
+  const h = harness({hash:'#account',currentAccount,handler:(path,options) => {
+    if (path !== '/api/account/privacy') return;
+    assert.equal(options.method,'POST');
+    assert.deepEqual(JSON.parse(options.body),savedPrivacy);
+    return okResponse({account:{...currentAccount,privacy:savedPrivacy}});
+  }});
+  await settle();
+  h.get('account-privacy-stats').checked = savedPrivacy.hideStats;
+  h.get('account-privacy-achievements').checked = savedPrivacy.hideAchievements;
+  h.get('account-privacy-god-bureau').checked = hideGodBureau;
+  const form = h.get('account-privacy-form');
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.equal(h.requests.filter(path=>path === '/api/account/privacy').length,1);
+  assert.equal(h.get('account-privacy-stats').checked,false);
+  assert.equal(h.get('account-privacy-achievements').checked,true);
+  assert.equal(h.get('account-privacy-god-bureau').checked,hideGodBureau);
+  assert.equal(h.get('account-privacy-god-bureau-option').hidden,false);
+  assert.equal(h.get('account-privacy-message').textContent,'隐私设置已保存。');
+  for (const id of ['account-privacy-stats','account-privacy-achievements','account-privacy-god-bureau','account-privacy-save']) assert.equal(h.get(id).disabled,false,id);
+});
+
+test('privacy saves render the returned God Bureau preference rather than the submitted draft', async () => {
+  const currentAccount = {...account,canJudge:true,privacy:{hideStats:false,hideAchievements:false,hideGodBureau:false}};
+  const h = harness({hash:'#account',currentAccount,handler:path => path === '/api/account/privacy'
+    ? okResponse({account:{...currentAccount,privacy:{hideStats:true,hideAchievements:true,hideGodBureau:false}}}) : null});
+  await settle();
+  h.get('account-privacy-god-bureau').checked = true;
+  const form = h.get('account-privacy-form');
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.equal(h.get('account-privacy-stats').checked,true);
+  assert.equal(h.get('account-privacy-achievements').checked,true);
+  assert.equal(h.get('account-privacy-god-bureau').checked,false);
+});
+
+for (const initiallyHidden of [false,true]) test('pending God Bureau ' + (initiallyHidden ? 'show' : 'hide') + ' saves reject duplicates and failure restores all saved choices for retry', async () => {
+  let release;
+  const savedPrivacy = {hideStats:true,hideAchievements:false,hideGodBureau:initiallyHidden};
+  const currentAccount = {...account,canJudge:true,privacy:{...savedPrivacy}};
+  const h = harness({hash:'#account',currentAccount,handler:path => path === '/api/account/privacy' ? new Promise(resolve=>{release=resolve;}) : null});
+  await settle();
+  const form = h.get('account-privacy-form'), submit = () => form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  h.get('account-privacy-stats').checked = false;
+  h.get('account-privacy-achievements').checked = true;
+  h.get('account-privacy-god-bureau').checked = !initiallyHidden;
+  const pending = submit(); await settle();
+  for (const id of ['account-privacy-stats','account-privacy-achievements','account-privacy-god-bureau','account-privacy-save']) assert.equal(h.get(id).disabled,true,id);
+  await submit();
+  assert.equal(h.requests.filter(path=>path === '/api/account/privacy').length,1);
+  release({ok:false,status:503,json:async()=>({error:'隐私设置保存暂不可用'})}); await pending;
+  assert.equal(h.get('account-privacy-stats').checked,savedPrivacy.hideStats);
+  assert.equal(h.get('account-privacy-achievements').checked,savedPrivacy.hideAchievements);
+  assert.equal(h.get('account-privacy-god-bureau').checked,initiallyHidden);
+  assert.equal(h.get('account-privacy-message').textContent,'隐私设置保存暂不可用');
+  assert.equal(h.get('account-privacy-message').dataset.kind,'error');
+  for (const id of ['account-privacy-stats','account-privacy-achievements','account-privacy-god-bureau','account-privacy-save']) assert.equal(h.get(id).disabled,false,id);
+  h.get('account-privacy-god-bureau').checked = !initiallyHidden;
+  const retry = submit(); await settle();
+  assert.equal(h.requests.filter(path=>path === '/api/account/privacy').length,2);
+  assert.deepEqual(JSON.parse(h.requestDetails.at(-1).options.body),{...savedPrivacy,hideGodBureau:!initiallyHidden});
+  release(okResponse({account:{...currentAccount,privacy:{...savedPrivacy,hideGodBureau:!initiallyHidden}}})); await retry;
+  assert.equal(h.get('account-privacy-god-bureau').checked,!initiallyHidden);
+  assert.equal(h.get('account-privacy-god-bureau').disabled,false);
+  assert.equal(h.get('account-privacy-save').disabled,false);
+  assert.equal(h.get('account-privacy-message').textContent,'隐私设置已保存。');
+});
+
+test('profile code tab keeps its route and places refresh coin distribution immediately after it', () => {
+  const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
+  assert.match(html, /<a href="#invites" data-account-tab="invites" hidden>兑换码<\/a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币<\/a>/);
+});
+
+test('only the enabled developer sees refresh coin distribution throughout their own profile', async () => {
+  for (const [inviteTier, refreshCoinsEnabled, visible] of [
+    ['developer',true,true], ['developer',false,false], ['ordinary',true,false], ['management',true,false],
+  ]) {
+    const currentAccount = {...account,inviteTier};
+    const h = harness({hash:'#stats',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled}});
+    await settle();
+    assert.equal(h.tabs.find(link => link.dataset.accountTab === 'invites').textContent,'兑换码');
+    assert.equal(h.get('account-coin-grants').hidden,!visible);
+    await h.open('stats');
+    assert.equal(h.get('account-coin-grants').hidden,!visible);
+    assert.equal(h.requests.some(path => path.includes('/refresh-coins')),false,'entry should not preload wallet or grant records');
+  }
+});
+
+test('visiting another developer profile never exposes their refresh coin distribution entry', async () => {
+  const currentAccount = {...account,inviteTier:'developer'};
+  const viewerAccount = {...currentAccount,name:'另一位开发者#9876',refreshCoinsEnabled:true};
+  const h = harness({pathname:'/p/' + encodeURIComponent(account.name),currentAccount,viewerAccount});
+  await settle();
+  assert.equal(h.get('account-coin-grants').hidden,true);
+  await h.open('invites');
+  assert.equal(h.get('account-coin-grants').hidden,true);
+});
+
+test('the developer distribution is an own-profile tab and forbidden identities cannot select it',async()=>{
+  for(const [inviteTier,enabled,allowed] of [['developer',true,true],['developer',false,false],['management',true,false],['ordinary',true,false]]) {
+    const currentAccount={...account,id:'owner',inviteTier};
+    const h=harness({hash:'#coin-distribution',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled:enabled}});await settle();
+    assert.equal(h.get('account-panel-coin-distribution').hidden,!allowed);
+    assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').hidden,!allowed);
+    assert.equal(h.get('account-panel-stats').hidden,allowed);
+    assert.equal(h.distributionContexts.at(-1).allowed,allowed);
+    assert.equal(h.distributionContexts.at(-1).active,allowed);
+    if(allowed)assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').attributes.get('aria-current'),'page');
+    await h.open('invites');
+    assert.equal(h.get('account-panel-coin-distribution').hidden,true);
+    assert.equal(h.distributionContexts.at(-1).active,false);
+  }
+});
+
+test('opening the enabled private account tab mounts and loads the asset panel', async () => {
+  const h = harness({hash:'#account',viewerAccount:{...account,refreshCoinsEnabled:true},handler:path => path === '/api/account/refresh-coins' ? okResponse({wallet:{balance:3,daily:{checkedIn:false}}}) : null});
+  await settle();
+  assert.equal(h.get('account-assets').hidden,false);
+  assert.equal(h.get('account-assets-balance').textContent,'3');
+  assert.equal(h.get('account-rewards-redeem').hidden,false);
+  assert.equal(h.get('account-message').textContent,'');
+  assert.equal(h.requests.filter(path => path === '/api/account/refresh-coins').length,1);
+});
+
+test('asset help dismisses on repeat clicks and Escape, then resets for the next visit', async () => {
+  const h = harness(); await settle();
+  const button = h.get('account-assets-help'), tooltip = h.get('account-assets-tooltip');
+  await h.click('account-assets-help');
+  assert.equal(button.getAttribute('aria-expanded'),'true');
+  assert.equal(tooltip.dataset.open,'true');
+  button.parentElement.listeners.get('pointerleave')({pointerType:'touch'});
+  assert.equal(tooltip.dataset.open,'true','a touch release must not close the expanded explanation');
+  await h.click('account-assets-help');
+  assert.equal(button.getAttribute('aria-expanded'),'false');
+  assert.equal(tooltip.dataset.open,'false');
+  button.parentElement.listeners.get('pointerleave')({pointerType:'mouse'});
+  assert.equal(tooltip.dataset.open,undefined,'leaving resets explicit dismissal so hover can open again');
+  await h.click('account-assets-help');
+  let prevented = false;
+  button.parentElement.listeners.get('keydown')({key:'Escape',currentTarget:button,preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.equal(button.getAttribute('aria-expanded'),'false');
+  assert.equal(tooltip.dataset.open,'false');
+  button.listeners.get('blur')();
+  assert.equal(tooltip.dataset.open,undefined,'tabbing away resets dismissal for the next keyboard focus');
+});
 
 test('own canonical profile waits for account identity and keeps private account tabs', async () => {
   let resolveIdentity;
@@ -231,7 +423,7 @@ test('visiting another player requests their public profile, summary and global 
   assert.equal(h.get('account-match-heading').hidden,true);
   assert.equal(h.get('account-matches').hidden,true);
   assert.equal(h.get('account-stats-title').textContent,'比赛总结');
-  assert.match(h.get('account-stats-summary').innerHTML,/>2<\/strong><span>完成局数/);
+  assert.equal(statValue(h.get('account-stats-summary').innerHTML,'rounds'),'2');
   assert.deepEqual(h.storageReads,[]);
   await h.open('animals');
   assert.equal(h.get('account-panel-stats').hidden,false);
@@ -363,12 +555,205 @@ test('public summaries tolerate summary-only responses without showing a history
   const query = '?name=' + encodeURIComponent('同行选手#5678');
   const h = harness({search:query,handler:path=>path==='/api/profile/stats' + query ? {ok:true,status:200,json:async()=>({summary:{tournaments:3,rounds:8,wins:2,totalScore:42,averageScore:5.25}})} : null});
   await settle();
-  assert.match(h.get('account-stats-summary').innerHTML,/>42<\/strong><span>累计积分/);
+  assert.equal(statValue(h.get('account-stats-summary').innerHTML,'totalScore'),'42');
+  assert.match(h.get('account-stats-summary').innerHTML,/data-stat-role="all"/);
+  assert.doesNotMatch(h.get('account-stats-summary').innerHTML,/选手战绩|上帝战绩/);
   assert.equal(h.get('account-matches').innerHTML,'');
   await h.open('animals');
   assert.equal(h.get('account-panel-stats').hidden,false);
   assert.equal(h.get('account-panel-animals').hidden,true);
   assert.deepEqual(h.requests,['/api/profile' + query + '&achievementView=summary','/api/profile/stats' + query,'/api/account/achievements']);
+});
+
+test('own and public profiles display separate player and God totals from full-history aggregates', async () => {
+  const roleSummaries = {
+    player:{tournaments:3,rounds:8,placementSamples:8,topFour:6,topFourRate:75,wins:2,winRate:25,averageRank:3.5,totalScore:42,averageScore:5.25,highestScore:9,lowestScore:-2,baseScore:40,skillScore:2},
+    god:{tournaments:2,rounds:3,placementSamples:3,topFour:2,topFourRate:66.67,wins:1,winRate:33.33,averageRank:4,totalScore:-1.5,averageScore:-0.5,highestScore:2,lowestScore:-3,baseScore:4,skillScore:-5.5},
+  };
+  for (const search of ['', '?name=' + encodeURIComponent('同行选手#5678')]) {
+    const h = harness({search,handler:path => path.includes('/stats') ? {ok:true,status:200,json:async()=>({summary:{totalScore:999},roleSummaries,matches:[]})} : null});
+    await settle();
+    const html = h.get('account-stats-summary').innerHTML;
+    const [player,god] = html.split('<section class="account-role-stats" data-stat-role="god"');
+    assert.match(player,/选手战绩/);
+    assert.equal(statValue(player,'totalScore'),'42');
+    assert.equal(statValue(player,'topFourRate'),'75');
+    assert.equal(statValue(player,'winRate'),'25');
+    assert.equal(statValue(player,'averageRank'),'3.5');
+    assert.equal(statValue(player,'placementSamples'),'8');
+    assert.match(player,/胜率<span class="account-stat-qualifier">前四<\/span>/);
+    assert.equal(statValue(player,'wins'),'2');
+    assert.match(god,/上帝战绩/);
+    assert.match(god,/累计共生积分/);
+    assert.match(god,/名次表现按共生者统计/);
+    assert.equal(statValue(god,'totalScore'),'-1.5');
+    assert.equal(statValue(god,'averageScore'),'-0.5');
+    assert.equal(statValue(god,'topFourRate'),'66.67');
+    assert.equal(statValue(god,'winRate'),'33.33');
+    assert.equal(statValue(god,'skillScore'),'-5.5');
+    assert.equal(statValue(god,'lowestScore'),'-3');
+    assert.equal(statValue(god,'wins'),'1');
+    const cards = h.get('account-stats-summary').querySelectorAll('.account-role-stats');
+    assert.equal(cards[0].querySelector('[data-stat-key="skillScore"]').querySelector('strong').className,'is-positive');
+    assert.equal(cards[1].querySelector('[data-stat-key="skillScore"]').querySelector('strong').className,'is-negative');
+    assert.doesNotMatch(html,/>999<|全部战绩|bestRank|最高名次|最佳名次/);
+    if (search) assert.equal(h.get('account-matches').innerHTML,'');
+  }
+});
+
+test('an unused identity remains visibly separate with zero statistics', async () => {
+  const h = harness({handler:path => path.includes('/stats') ? {ok:true,status:200,json:async()=>({roleSummaries:{player:{rounds:1,totalScore:0,averageScore:0,placementSamples:1,averageRank:8,topFour:0,topFourRate:0,wins:0,winRate:0,highestScore:0,lowestScore:0},god:{tournaments:0,rounds:0,placementSamples:0,topFour:0,topFourRate:null,wins:0,winRate:null,averageRank:null,totalScore:0,averageScore:0,highestScore:null,lowestScore:null,baseScore:0,skillScore:0}},matches:[]})} : null});
+  await settle();
+  const html = h.get('account-stats-summary').innerHTML;
+  assert.match(html,/选手战绩/);
+  for (const key of ['averageScore','highestScore','lowestScore']) assert.equal(statValue(html,key),'0',key);
+  assert.equal(statValue(html,'averageSelfPositiveWhenScoring'),'—');
+  assert.equal(statValue(html,'averageOpponentNegativeWhenPenalizing'),'—');
+  assert.doesNotMatch(html,/夺冠率|data-stat-key="winRate"/);
+  const god = html.slice(html.indexOf('data-stat-role="god"'));
+  assert.match(god,/上帝战绩/);
+  for (const key of ['tournaments','rounds','totalScore','topFour','baseScore','skillScore']) assert.equal(statValue(god,key),'0',key);
+  for (const key of ['topFourRate','averageRank','averageScore','highestScore','lowestScore']) assert.equal(statValue(god,key),'—',key);
+});
+
+test('profile headlines replace ranks after fifth, top-four rates below fifteen and wins below five', async () => {
+  const roleSummaries = {
+    player:{rounds:100,placementSamples:100,averageRank:5.01,totalScore:275,averageScore:2.75,topFourRate:14.99,winRate:4.99,skillImpact:{samples:90,selfPositiveSamples:45,opponentNegativeSamples:30,averageSelfPositive:1.5,averageOpponentPerPersonNegative:-0.75,averageSelfPositiveWhenScoring:3,averageOpponentNegativeWhenPenalizing:-1.5}},
+    god:{rounds:100,placementSamples:100,averageRank:7,totalScore:-125,averageScore:-1.25,topFourRate:0,winRate:0,skillImpact:{samples:90,selfPositiveSamples:30,opponentNegativeSamples:25,averageSelfPositive:0.5,averageOpponentPerPersonNegative:-1.25,averageSelfPositiveWhenScoring:1.5,averageOpponentNegativeWhenPenalizing:-2.5}},
+  };
+  for (const search of ['', '?name=' + encodeURIComponent('同行选手#5678')]) {
+    const h = harness({search,handler:path => path.includes('/stats') ? okResponse({roleSummaries,matches:[]}) : null});
+    await settle();
+    const cards = h.get('account-stats-summary').querySelectorAll('.account-role-stats');
+    for (const [index,expected] of [[0,['+3','-1.5']],[1,['+1.5','-2.5']]]) {
+      const placements = cards[index].querySelector('.account-role-placements');
+      assert.equal(placements.querySelector('[data-stat-key="averageRank"]'),null);
+      assert.equal(placements.querySelector('[data-stat-key="topFourRate"]'),null);
+      assert.equal(placements.querySelector('[data-stat-key="winRate"]'),null);
+      const positive = placements.querySelector('[data-stat-key="averageSelfPositiveWhenScoring"]');
+      const negative = placements.querySelector('[data-stat-key="averageOpponentNegativeWhenPenalizing"]');
+      const total = placements.querySelector('[data-stat-key="totalScore"]');
+      assert.equal(total.querySelector('strong').textContent,index === 0 ? '275' : '-125');
+      assert.equal(total.querySelector('dt').textContent,index === 0 ? '总积分' : '共生总积分');
+      assert.equal(placements.querySelector('[data-stat-key="averageScore"]'),null);
+      assert.deepEqual(placements.children.map(child=>child.dataset.statKey),['totalScore','averageSelfPositiveWhenScoring','averageOpponentNegativeWhenPenalizing']);
+      assert.equal(positive.querySelector('strong').textContent,expected[0]);
+      assert.equal(positive.querySelector('strong').className,'is-positive');
+      assert.equal(positive.querySelector('.account-stat-unit').textContent,'分');
+      assert.equal(negative.querySelector('strong').textContent,expected[1]);
+      assert.equal(negative.querySelector('strong').className,'is-negative');
+      assert.equal(negative.querySelector('.account-stat-unit').textContent,'分/人');
+      assert.equal(negative.querySelector('dt').textContent,'扣分时对手平均减益');
+      assert.equal(positive.querySelector('dt').textContent,'加分对局平均收益');
+    }
+  }
+});
+
+test('fifth place, fifteen percent top-four and five percent wins retain their metrics, while absent evidence stays empty', async () => {
+  const h = harness({handler:path => path.includes('/stats') ? okResponse({roleSummaries:{
+    player:{rounds:10,placementSamples:10,averageRank:5,topFourRate:15,winRate:5},
+    god:{rounds:0,averageRank:null,topFourRate:null,winRate:null},
+  },matches:[]}) : null});
+  await settle();
+  const [player,god] = h.get('account-stats-summary').querySelectorAll('.account-role-placements');
+  assert.equal(player.querySelector('[data-stat-key="averageRank"]').querySelector('strong').textContent,'5');
+  assert.equal(player.querySelector('[data-stat-key="topFourRate"]').querySelector('strong').textContent,'15');
+  assert.equal(player.querySelector('[data-stat-key="winRate"]').querySelector('strong').textContent,'5');
+  for (const node of [player,god]) {
+    assert.equal(node.querySelector('[data-stat-key="averageSelfPositiveWhenScoring"]'),null);
+    assert.equal(node.querySelector('[data-stat-key="averageOpponentNegativeWhenPenalizing"]'),null);
+  }
+  assert.equal(god.querySelector('[data-stat-key="averageRank"]').querySelector('strong').textContent,'—');
+  assert.equal(god.querySelector('[data-stat-key="topFourRate"]').querySelector('strong').textContent,'—');
+  assert.equal(god.querySelector('[data-stat-key="winRate"]'),null);
+});
+
+test('conditional headline means remain empty without eligible events or complete evidence', async () => {
+  const h = harness({handler:path => path.includes('/stats') ? okResponse({roleSummaries:{
+    player:{rounds:1,averageRank:8,topFourRate:0,winRate:0,skillImpact:{samples:1,selfPositiveSamples:0,opponentNegativeSamples:0,averageSelfPositiveWhenScoring:0,averageOpponentNegativeWhenPenalizing:0}},
+    god:{rounds:1,averageRank:8,topFourRate:0,winRate:0,skillImpact:{samples:0,selfPositiveSamples:1,opponentNegativeSamples:1,averageSelfPositiveWhenScoring:2,averageOpponentNegativeWhenPenalizing:-2}},
+  },matches:[]}) : null});
+  await settle();
+  const [player,god] = h.get('account-stats-summary').querySelectorAll('.account-role-placements');
+  for (const key of ['averageSelfPositiveWhenScoring','averageOpponentNegativeWhenPenalizing']) {
+    const recorded = player.querySelector(`[data-stat-key="${key}"]`), unknown = god.querySelector(`[data-stat-key="${key}"]`);
+    assert.equal(recorded.querySelector('strong').textContent,'—');
+    assert.equal(recorded.querySelector('strong').className,'');
+    assert.equal(recorded.querySelector('.account-stat-unit'),null);
+    assert.equal(unknown.querySelector('strong').textContent,'—');
+    assert.equal(unknown.querySelector('.account-stat-unit'),null);
+  }
+});
+
+test('a single replaced rate always shows the positive conditional mean for both identities and profile views', async () => {
+  for (const search of ['', '?name=' + encodeURIComponent('同行选手#5678')]) {
+    const skillImpact = {samples:100,selfPositiveSamples:20,opponentNegativeSamples:50,averageSelfPositiveWhenScoring:2.5,averageOpponentNegativeWhenPenalizing:-1};
+    const h = harness({search,handler:path => path.includes('/stats') ? okResponse({roleSummaries:{
+      player:{rounds:100,averageRank:3,topFourRate:70,winRate:0,skillImpact},
+      god:{rounds:100,averageRank:5,totalScore:125,averageScore:1.25,topFourRate:14,winRate:5,skillImpact},
+    },matches:[]}) : null});
+    await settle();
+    const [player,god] = h.get('account-stats-summary').querySelectorAll('.account-role-placements');
+    assert.deepEqual(player.children.map(node=>node.dataset.statKey),['averageRank','topFourRate','averageSelfPositiveWhenScoring']);
+    assert.deepEqual(god.children.map(node=>node.dataset.statKey),['averageRank','averageSelfPositiveWhenScoring','winRate']);
+    for (const card of [player,god]) {
+      assert.equal(card.querySelector('[data-stat-key="averageSelfPositiveWhenScoring"]').querySelector('strong').textContent,'+2.5');
+      assert.equal(card.querySelector('[data-stat-key="averageOpponentNegativeWhenPenalizing"]'),null);
+    }
+  }
+});
+
+test('own and public skill impact separates signed averages and affected people by identity', async () => {
+  const player = {samples:8,unknownSamples:2,averageSelfPositive:1.5,averageSelfNegative:-0.25,averageSelfNet:1.25,
+    averageReceivedPositive:0.75,averageReceivedNegative:-2,averageReceivedNet:-1.25,averageOpponentPositive:3,
+    averageOpponentNegative:-1.75,averageOpponentNet:1.25,averageOpponentCount:2.5,
+    averageOpponentPerPersonPositive:1.2,averageOpponentPerPersonNegative:-0.7,averageOpponentPerPersonNet:0.5};
+  const god = {samples:3,unknownSamples:0,averageSelfPositive:0,averageSelfNegative:-1,
+    averageReceivedPositive:2.5,averageReceivedNegative:-3.25,averageOpponentPositive:1,
+    averageOpponentNegative:0,averageOpponentCount:1.33,
+    averageOpponentPerPersonPositive:0.75,averageOpponentPerPersonNegative:0,averageOpponentPerPersonNet:0.75};
+  const impactValue = (node,key) => node.querySelector(`[data-impact-key="${key}"]`).textContent;
+  for (const search of ['', '?name=' + encodeURIComponent('同行选手#5678')]) {
+    const h = harness({search,handler:path => path.includes('/stats') ? okResponse({
+      roleSummaries:{player:{rounds:10,skillImpact:player},god:{rounds:3,skillImpact:god}},matches:[],
+    }) : null});
+    await settle();
+    const [playerCard,godCard] = h.get('account-stats-summary').querySelectorAll('.account-role-stats');
+    for (const [node,expected] of [[playerCard,player],[godCard,god]]) {
+      for (const [key,value] of Object.entries(expected).filter(([key]) => key.startsWith('average') && !/^averageOpponent(?:Positive|Negative|Net)$/.test(key))) {
+        assert.equal(impactValue(node,key),value > 0 && key !== 'averageOpponentCount' ? '+' + value : String(value),key);
+      }
+    }
+    const markup = h.get('account-stats-summary').innerHTML;
+    assert.doesNotMatch(markup,/局完整记录|局记录不完整|暂无完整技能记录/);
+    assert.match(markup,/对自己/);
+    assert.match(markup,/被他人影响/);
+    assert.match(markup,/对共生者/);
+    assert.match(markup,/共生者受影响/);
+    assert.match(markup,/场均影响其他玩家/);
+    assert.match(markup,/受影响者人均变化/);
+    assert.match(markup,/分\/人/);
+    assert.match(markup,/不含名次积分与裁判修正/);
+    assert.equal(playerCard.querySelector('[data-impact-key="averageSelfPositive"]').className,'is-positive');
+    assert.equal(playerCard.querySelector('[data-impact-key="averageSelfNegative"]').className,'is-negative');
+    assert.equal(godCard.querySelector('[data-impact-key="averageSelfPositive"]').className,'');
+    assert.equal(playerCard.querySelector('[data-impact-key="averageOpponentCount"]').className,'');
+  }
+});
+
+test('skill impact distinguishes complete zero rounds from missing historical evidence', async () => {
+  const keys = ['averageSelfPositive','averageSelfNegative','averageSelfNet','averageReceivedPositive','averageReceivedNegative','averageReceivedNet',
+    'averageOpponentPerPersonPositive','averageOpponentPerPersonNegative','averageOpponentPerPersonNet','averageOpponentCount'];
+  for (const impact of [undefined,{samples:0,unknownSamples:3,...Object.fromEntries(keys.map(key=>[key,null]))},
+    {samples:2,unknownSamples:0,...Object.fromEntries(keys.map(key=>[key,key.includes('PerPerson') ? null : 0]))}]) {
+    const h = harness({handler:path => path.includes('/stats') ? okResponse({
+      roleSummaries:{player:{rounds:3,skillImpact:impact},god:{rounds:0}},matches:[],
+    }) : null});
+    await settle();
+    const card = h.get('account-stats-summary').querySelectorAll('.account-role-stats')[0];
+    for (const key of keys) assert.equal(card.querySelector(`[data-impact-key="${key}"]`).textContent,impact?.samples && impact[key] !== null ? '0' : '—');
+    assert.doesNotMatch(h.get('account-stats-summary').innerHTML,/局完整记录|局记录不完整|暂无完整技能记录/);
+  }
 });
 
 test('profile opens stats by default and only requests animal data after its entry is activated', async () => {
@@ -412,7 +797,7 @@ test('profile achievement aggregates load on first visible visit and share the p
   await settle();
   for (const category of ['gameplay','tutorial']) {
     assert.match(h.get('account-' + category + '-achievements').innerHTML, /全园 12.5% 已解锁/);
-    assert.match(h.get('account-' + category + '-achievements').innerHTML, /data-rarity="uncommon"/);
+    assert.match(h.get('account-' + category + '-achievements').innerHTML, /data-rarity="rare"/);
   }
   assert.doesNotMatch(h.get('account-identity-achievements').innerHTML, /account-achievement-global|全园/);
   assert.match(h.get('account-identity-achievements').innerHTML, /data-rarity="epic"/);
@@ -423,7 +808,7 @@ test('profile achievement aggregates load on first visible visit and share the p
 test('deferred achievement statistics preserve fixed header rarity, medal nodes and material canvases', async () => {
   let releaseStats;
   const ids = ['golden_miner','player_tutorial','management'];
-  const fixedRarity = {golden_miner:'uncommon',player_tutorial:'uncommon',management:'epic'};
+  const fixedRarity = {golden_miner:'rare',player_tutorial:'rare',management:'epic'};
   const currentAccount = summaryAccount({
     achievements:['player_tutorial','management'].map(earnedAchievement),
     medals:ids.map(earnedAchievement),gameplayAchievementTotal:1,
@@ -944,11 +1329,11 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   assert.doesNotMatch(sponsor,/<i style=|data-random-stars|account-static-stars/);
   assert.doesNotMatch(header,/data-random-stars|account-static-stars/);
   assert.doesNotMatch(beta,/<i style=/);
-  for (const card of [beta,creator]) {
+  for (const [card,min,max] of [[beta,3,5],[creator,4,8]]) {
     const chain = card.match(/class="[^"]*account-star-chain[^>]*>[\s\S]*?<\/svg>/)?.[0];
-    assert.ok(chain, 'identity keeps its decorative star chain');
+    assert.ok(chain,'identity keeps its decorative star chain');
     const nodes = (chain.match(/<circle/g) || []).length;
-    assert.ok(nodes >= 3 && nodes <= (card === creator ? 8 : 5), 'each identity keeps its decorative star count');
+    assert.ok(nodes >= min && nodes <= max,'star chain keeps its own point limit');
   }
 });
 
@@ -989,7 +1374,7 @@ test('both founder honors display distinct plush materials and icons ahead of ot
       icons.push(card.match(new RegExp(`<svg[^>]*data-identity-icon="${id}"[^>]*>([\\s\\S]*?)<\\/svg>`))[1]);
     }
     assert.notEqual(icons[0],icons[1],'the two founder honors must have their own icon');
-    assert.equal(h.get('account-tier').textContent,'普通园长','a founder honor must not change the account invitation tier');
+    assert.equal(h.get('account-tier').textContent,'内测园长','a founder honor must not change the account invitation tier');
     assert.equal(h.get('account-panel-achievements').dataset.hasIdentity,'true');
   }
 });
@@ -1137,19 +1522,19 @@ test('friendship issuers submit the chosen invite type and keep that selection a
 test('redeeming another friendship code refreshes quota and reports friendship without granting an identity achievement', async () => {
   let currentAccount = {...account,hasFriendshipInvite:true,friendshipInviteCount:1,inviteLimit:5,remaining:0,issued:5};
   const h = harness({hash:'#invites',handler:(path,options)=>{
-    if (path === '/api/account/redeem') {
-      assert.deepEqual(JSON.parse(options.body), {inviteCode:'SECOND-FRIENDSHIP-CODE'});
+    if (path === '/api/account/rewards/redeem') {
+      assert.deepEqual(JSON.parse(options.body), {code:'SECOND-FRIENDSHIP-CODE'});
       currentAccount = {...currentAccount,friendshipInviteCount:2,inviteLimit:10,remaining:5,canInvite:true};
-      return {ok:true,status:200,json:async()=>({account:currentAccount})};
+      return {ok:true,status:200,json:async()=>({kind:'invite',account:currentAccount})};
     }
-    if (path === '/api/account?achievementView=summary') return {ok:true,status:200,json:async()=>({account:currentAccount,invites:[]})};
+    if (['/api/account?achievementView=summary','/api/auth/me?achievementView=summary'].includes(path)) return {ok:true,status:200,json:async()=>({account:currentAccount,invites:[]})};
   }});
   await settle();
   assert.equal(h.get('account-invite-create').hidden, true);
   const form = h.get('account-redeem-form'), button = {disabled:false};
-  form.elements.inviteCode.value = 'SECOND-FRIENDSHIP-CODE';
+  form.elements.code.value = 'SECOND-FRIENDSHIP-CODE';
   form.querySelector = () => button;
-  form.reset = () => { form.elements.inviteCode.value = ''; };
+  form.reset = () => { form.elements.code.value = ''; };
   await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
   assert.equal(h.get('account-message').textContent, '友情邀请已兑换。');
   assert.equal(h.get('account-message').dataset.kind, 'success');
@@ -1331,7 +1716,7 @@ test('restoring a summary co-creator medal retains its fixed rarity and stable a
   await h.click('account-panel-achievements',visibilityTarget('co_creator',true));
   const medal = header.querySelector('[data-achievement-id="co_creator"]');
   assert.ok(medal,'restored identity reappears in the summary medals');
-  assert.equal(medal.dataset.rarity,'rare');
+  assert.equal(medal.dataset.rarity,'uncommon');
   assert.equal(medal.getAttribute('aria-describedby'),'account-co-creator-tooltip-co_creator');
   const tooltip = medal.querySelector('[id="account-co-creator-tooltip-co_creator"]');
   assert.equal(tooltip?.getAttribute('role'),'tooltip');

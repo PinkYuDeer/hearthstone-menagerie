@@ -52,3 +52,13 @@ shader 对照包括 `Hero_Additive_AdditiveFresnelScroll`、其 Inverse 版本�
 共享运行时重建原版五个循环发射器、640三角形沙粒网格、九张纹理和四个匹配的CommonFX编译变体。普通与金色使用同一源效果；场上卡牌仍共用单引擎、暂停、可见性和降级逻辑。减少动态效果选取1.1秒可见姿态。PNG与六秒WebP由同一渲染器离线GLES生成；对应导出/编码脚本为 `tools/native-effects/update-timewarp.py` 与 `publish-timewarp-fallbacks.py`，需保留本地研究导出与原客户端读取条件。
 
 边界：Web随机序列不同于Unity，未重放NoiseModule扰动、完整Intro/Outro与移除爆散，后备包含100ms采样/WebP压缩/循环接点。当前aura仅覆盖场上随从，手牌继续采用完整牌面。来源、素材哈希、离线11个program/61帧验证与检查清单见 `outputs/timewarp-2026-10-19/`；原生效果回归15/15通过，浏览器与整个观测台验收由主任务完成。
+
+## 锁定手牌（2026-10-20）
+
+实装客户端 `TagVisualConfiguration` 将 `UNPLAYABLE_VISUALS`/2798 作为手牌状态路由到 SpellType229：添加触发 Birth1，移除触发 Death5。预制体为 `Card_Hand_LiterallyUnplayable.prefab:22035f1a229bd63479d0e060cbca2120`。实际日志已发现 HAND 随从同时具有 `LITERALLY_UNPLAYABLE` 和 `UNPLAYABLE_VISUALS`；只有后者或紧凑 bit16 (`10000`) 触发网页锁链。费用不足、卡牌文字、卡名和前者单独存在均不作为锁定证据。
+
+`update-locked-hand.py` 导出三段原始 Chain_Mesh、原始变换、UV、纹理、Birth/Death曲线及FX/CommonFX对应DXBC变体391/1496。`bake-locked-hand.mjs` 在隔离无登录浏览器中使用共享原生渲染器采样；`publish-locked-hand.py` 编码为50KB静态PNG和约1.3MB的80帧WebP（8fps、10秒滚动周期）。网页按缓存资源加载，不随事件传图片；手牌不增加WebGL上下文或JavaScript逐帧定时器。隐藏、离屏、暂停、减少动态效果时切回静态图。
+
+两个开发预览与实际手牌均复用 `ZooCardRenderer.entityCards`。锁定与解除参与阵容内容签名，即使实体ID、攻血和位置未变也更新锁链，不把无关到达时间作为重启动画的理由。来源与文件SHA见 `dist/assets/battlegrounds/hand-lock-registration.json`；标签路由、目标导出及截图在 `outputs/locked-hand-2026-10-20/`。预览截图通过 `bake-locked-hand.mjs <playwright模块路径> --verify` 生成，不操作用户桌面。
+
+保真边界：沿用正交手牌投影注册，展示源Birth稳定状态及原材质UV滚动，不重放完整出生/解除过渡、粒子和游戏透视摄像机。日志确认解除后即时移除锁链，不靠动画结束决定游戏状态。

@@ -55,6 +55,10 @@
 .demo-guide-finish-actions { display: flex; gap: 8px; margin-top: 18px; }
 .demo-guide-finish-actions .button { flex: 1; white-space: nowrap; }
 .demo-guide.demo-observer { width: min(430px, calc(100vw - 32px)); }
+.demo-observer-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.demo-observer-heading > .eyebrow { margin: 0; }
+.demo-observer-heading > .button { padding: 5px 11px; font-size: 11px; }
+.demo-guide.demo-observer-collapsed { width: min(260px, calc(100vw - 32px)); padding: 13px 18px; font-size: 12px; }
 .demo-observer-view { display: grid; gap: 7px; margin: 14px 0; color: var(--muted); font-size: 12px; }
 .demo-observer select { width: 100%; min-width: 0; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--ink); background: var(--white); font: inherit; }
 .demo-observer-controls { display: grid; gap: 7px; margin-top: 14px; }

@@ -4,6 +4,24 @@ import { accountStats } from '../../lib/account-stats.mjs';
 import { createAccountHttp } from '../../lib/account-http.mjs';
 
 const accountName = '历次比赛#1234';
+const skillImpact = (samples = 0, unknownSamples = 0) => ({
+  samples, unknownSamples, opponentSamples: 0,
+  selfPositiveSamples: 0, opponentNegativeSamples: 0,
+  averageSelfPositiveWhenScoring: null, averageOpponentNegativeWhenPenalizing: null,
+  averageSelfPositive: samples ? 0 : null, averageSelfNegative: samples ? 0 : null,
+  averageSelfNet: samples ? 0 : null,
+  averageReceivedPositive: samples ? 0 : null, averageReceivedNegative: samples ? 0 : null,
+  averageReceivedNet: samples ? 0 : null,
+  averageOpponentPositive: samples ? 0 : null, averageOpponentNegative: samples ? 0 : null,
+  averageOpponentNet: samples ? 0 : null,
+  averageOpponentPerPersonPositive: null, averageOpponentPerPersonNegative: null, averageOpponentPerPersonNet: null,
+  averageOpponentCount: samples ? 0 : null,
+});
+const emptyRoleSummary = () => ({
+  tournaments: 0, rounds: 0, wins: 0, placementSamples: 0, topFour: 0, totalScore: 0, averageScore: 0,
+  averageRank: null, highestScore: null, lowestScore: null,
+  baseScore: 0, skillScore: 0, winRate: null, topFourRate: null, skillImpact: skillImpact(),
+});
 
 function history(count = 23) {
   const rooms = Array.from({ length: count }, (_, index) => ({
@@ -58,6 +76,7 @@ test('history pages retain full summary and animal totals while returning ten ne
   assert.deepEqual(last.pagination, { page: 3, pageSize: 10, total: 23, pageCount: 3 });
   for (const page of [first, second, last]) {
     assert.deepEqual(page.summary, full.summary, 'summary is never restricted to the current page');
+    assert.deepEqual(page.roleSummaries, full.roleSummaries, 'role metrics are never restricted to the current page');
     assert.deepEqual(page.animals, full.animals, 'animal use is never restricted to the current page');
   }
   assert.deepEqual(first.matches, full.matches.slice(0, 10));
@@ -81,6 +100,7 @@ test('history clamps an oversized page and keeps an empty history on page one', 
   assert.deepEqual(empty.pagination, { page: 1, pageSize: 10, total: 0, pageCount: 1 });
   assert.deepEqual(empty.matches, []);
   assert.equal(empty.summary.tournaments, 0);
+  assert.deepEqual(empty.roleSummaries, { player: emptyRoleSummary(), god: emptyRoleSummary() });
 });
 
 test('direct callers may request a different page size with stable date and ID ordering', () => {
@@ -123,6 +143,7 @@ test('account stats HTTP defaults to five records and validates strictly positiv
   assert.equal(second.data.matches.length, 5);
   assert.equal(second.data.matches[0].roomId, 'match-18');
   assert.deepEqual(second.data.summary, first.data.summary);
+  assert.deepEqual(second.data.roleSummaries, first.data.roleSummaries);
   const last = await fixture.request('/api/account/stats?page=999');
   assert.equal(last.data.pagination.page, 5);
   assert.equal(last.data.matches.length, 3);
@@ -149,6 +170,7 @@ test('account stats HTTP accepts 5, 10 or 15 records per page and rejects other 
     assert.deepEqual(last.data.matches, full.matches.slice((Math.ceil(23 / pageSize) - 1) * pageSize));
     for (const response of [first, second, last]) {
       assert.deepEqual(response.data.summary, full.summary);
+      assert.deepEqual(response.data.roleSummaries, full.roleSummaries);
       assert.equal(Object.hasOwn(response.data, 'animals'), false);
     }
   }
@@ -163,7 +185,16 @@ test('public profile stats remain summary-only even when a page number is suppli
   const fixture = httpFixture();
   const response = await fixture.request(`/api/profile/stats?name=${encodeURIComponent(accountName)}&page=2`);
   assert.equal(response.status, 200);
-  assert.deepEqual(Object.keys(response.data), ['summary']);
+  assert.deepEqual(Object.keys(response.data), ['summary', 'roleSummaries']);
+  assert.deepEqual(Object.keys(response.data.roleSummaries), ['player', 'god']);
+  assert.deepEqual(response.data.roleSummaries, {
+    player: {
+      tournaments: 23, rounds: 23, wins: 12, placementSamples: 23, topFour: 23, totalScore: 333.5, averageScore: 14.5,
+      averageRank: 1.48, highestScore: 20, lowestScore: 9,
+      baseScore: 230, skillScore: 103.5, winRate: 52.17, topFourRate: 100, skillImpact: skillImpact(0, 23),
+    },
+    god: emptyRoleSummary(),
+  });
   assert.equal(response.data.summary.tournaments, 23);
   assert.equal(response.data.summary.rounds, 23);
   assert.equal(Object.hasOwn(response.data, 'matches'), false);
@@ -177,6 +208,7 @@ test('score filters keep zero and negative confirmed results and exclude pending
   assert.equal(full.matches.length, 28, 'direct callers keep all participation by default');
   assert.equal(scored.matches.length, 25);
   assert.deepEqual(scored.summary, full.summary);
+  assert.deepEqual(scored.roleSummaries, full.roleSummaries);
   assert.deepEqual(scored.animals, full.animals);
   assert.deepEqual(scored.matches, full.matches.filter(match => match.details.length));
   for (const id of ['match-01', 'match-02', 'god-zero', 'god-positive']) {
@@ -190,6 +222,18 @@ test('score filters keep zero and negative confirmed results and exclude pending
 test('role filters combine with score filters before pagination and preserve all-history summary and animal aggregates', () => {
   const engine = mixedHistory();
   const full = accountStats(engine, accountName);
+  assert.deepEqual(full.roleSummaries, {
+    player: {
+      tournaments: 24, rounds: 23, wins: 12, placementSamples: 23, topFour: 23, totalScore: 313, averageScore: 13.61,
+      averageRank: 1.48, highestScore: 20, lowestScore: -2,
+      baseScore: 230, skillScore: 103.5, winRate: 52.17, topFourRate: 100, skillImpact: skillImpact(0, 23),
+    },
+    god: {
+      tournaments: 3, rounds: 2, wins: 0, placementSamples: 0, topFour: 0, totalScore: 3, averageScore: 1.5,
+      averageRank: null, highestScore: 3, lowestScore: 0,
+      baseScore: 0, skillScore: 0, winRate: null, topFourRate: null, skillImpact: skillImpact(0, 2),
+    },
+  });
   const players = accountStats(engine, accountName, { score: 'scored', role: 'player', page: 999 });
   assert.deepEqual(players.pagination, { page: 3, pageSize: 10, total: 23, pageCount: 3 });
   assert.deepEqual(players.matches.map(match => match.roomId), ['match-03', 'match-02', 'match-01']);
@@ -204,11 +248,35 @@ test('role filters combine with score filters before pagination and preserve all
   assert.ok(allPlayers.matches.some(match => match.roomId === 'player-pending'));
   for (const result of [players, gods, allGods, allPlayers]) {
     assert.deepEqual(result.summary, full.summary);
+    assert.deepEqual(result.roleSummaries, full.roleSummaries, 'role and score filters only change returned match cards');
     assert.deepEqual(result.animals, full.animals);
   }
   for (const options of [{ score: '' }, { score: 'pending' }, { role: 'judge' }, { role: 'PLAYER' }]) {
     assert.throws(() => accountStats(engine, accountName, options), RangeError);
   }
+});
+
+test('role filters isolate mixed player and God details in the returned match cards', () => {
+  const engine = history(0);
+  engine.rooms.mixed = {
+    id:'mixed', title:'双重身份', phase:'finished', roundNumber:1, createdAt:'2026-10-30T12:00:00Z',
+    players:[{id:'player',name:accountName}], god:{id:'god',name:accountName}, rounds:[{
+      number:1, confirmedAt:'2026-10-30T13:00:00Z', picks:{player:21},
+      results:[{playerId:'player',rank:2,baseScore:7,skillScore:1,finalScore:8}],
+      godResult:{playerId:'god',judgeName:accountName,rank:1,borrowedRoleId:12,baseScore:5,skillScore:2,finalScore:7},
+    }],
+  };
+  const player = accountStats(engine, accountName, { role:'player', page:1 });
+  const god = accountStats(engine, accountName, { role:'god', page:1 });
+  const full = accountStats(engine, accountName);
+  assert.deepEqual(player.roleSummaries, full.roleSummaries);
+  assert.deepEqual(god.roleSummaries, full.roleSummaries);
+  assert.equal(player.matches.at(-1).totalScore, 8);
+  assert.equal(player.matches.at(-1).details.length, 1);
+  assert.equal(player.matches.at(-1).details[0].animal, '刺猬');
+  assert.equal(god.matches[0].totalScore, 7);
+  assert.equal(god.matches[0].details.length, 1);
+  assert.equal(god.matches[0].details[0].animal, '臭鼬');
 });
 
 test('HTTP defaults to scored participation and supports all participation and combined role filtering', async () => {
@@ -235,12 +303,15 @@ test('HTTP defaults to scored participation and supports all participation and c
   const largerGodPage = await fixture.request('/api/account/stats?score=all&role=god&page=2&pageSize=10');
   assert.deepEqual(largerGodPage.data.pagination, { page: 1, pageSize: 10, total: 3, pageCount: 1 });
   assert.ok(largerGodPage.data.matches.some(match => match.roomId === 'god-pending'));
-  for (const data of [all.data, gods.data, players.data, largerPlayerPage.data, largerGodPage.data]) assert.deepEqual(data.summary, first.data.summary);
+  for (const data of [all.data, gods.data, players.data, largerPlayerPage.data, largerGodPage.data]) {
+    assert.deepEqual(data.summary, first.data.summary);
+    assert.deepEqual(data.roleSummaries, first.data.roleSummaries);
+  }
   const before = fixture.calls();
   for (const query of ['score=', 'score=positive', 'role=', 'role=judge', 'role=Player', 'score=%20all%20']) {
     await assert.rejects(fixture.request('/api/account/stats?' + query), { status: 400 }, query);
   }
   assert.equal(fixture.calls(), before);
   const publicStats = await fixture.request(`/api/profile/stats?name=${encodeURIComponent(accountName)}&score=scored&role=god&page=2`);
-  assert.deepEqual(publicStats.data, { summary: first.data.summary });
+  assert.deepEqual(publicStats.data, { summary: first.data.summary, roleSummaries: first.data.roleSummaries });
 });

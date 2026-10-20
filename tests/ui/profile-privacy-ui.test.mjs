@@ -33,6 +33,7 @@ function harness({ currentAccount = owner, search = '', handler } = {}) {
     document: { getElementById: get, querySelectorAll: () => tabs, querySelector: selector => tabs.find(tab => selector.includes('"' + tab.dataset.accountTab + '"')) },
     location: { hash: '#account', search, pathname: '/profile', replace() {} },
     sessionStorage: { getItem: () => null }, window: { addEventListener() {} }, URLSearchParams, Intl, Date, navigator: {},
+    setTimeout: (callback, delay) => setTimeout(callback, delay).unref(), clearTimeout,
     async fetch(path, options) {
       requests.push({ path, options });
       const response = handler && await handler(path, options);
@@ -56,7 +57,7 @@ test('both privacy choices save together, persist their returned state and keep 
   await h.submit('account-privacy-form');
   const saved = h.requests.at(-1);
   assert.equal(saved.path, '/api/account/privacy');
-  assert.deepEqual(JSON.parse(saved.options.body), { hideStats: true, hideAchievements: true });
+  assert.deepEqual(JSON.parse(saved.options.body), { hideStats: true, hideAchievements: true, hideGodBureau: false });
   assert.equal(h.get('account-privacy-stats').checked, true);
   assert.match(h.get('account-privacy-message').textContent, /已保存/);
   assert.match(h.get('account-achievements').innerHTML, /裁判证/);

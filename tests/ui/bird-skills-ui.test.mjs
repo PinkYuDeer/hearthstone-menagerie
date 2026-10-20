@@ -11,7 +11,7 @@ function definition(name){
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
 const definitions=['playerOptions','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField',
-  'peacockTribes','demoRabbitRoundBounds','eagleArmorFields','hawkArmorTaskMarkup','openHawkArmorDialog','skillFields','readSkillPayload','syncPeacockRounds','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
+  'peacockTribes','demoRabbitRoundBounds','eagleArmorFields','hawkArmorTaskMarkup','openHawkArmorDialog','skillFields','readSkillPayload','syncPeacockRounds','canEditSkillDeclaration','skillChoiceMarkup','isArmorRequest','armorReportSkillId','mergedArmorReports','publicSkillRecordsMarkup',
   'flamingoCombatFormMarkup','playerCombatFormMarkup','combatMarkup',
   'roosterPlayerLabel','roosterCombatFormMarkup','roosterBattleFormMarkup','syncRoosterBattleForm','roosterBattleDetailsMarkup','skillBattleDetailsMarkup','skillBattleFormMarkup','skillBattleLedgerMarkup','syncSkillBattleForm','submitSkillBattle',
   'resolveSkillBattleReport','refillSkillBattleReport','postgameBlockers','judgePendingWork','notifySkills'].map(definition).join('\n');

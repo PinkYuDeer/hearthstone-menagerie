@@ -7,7 +7,7 @@ import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
 
 const PASSWORD = 'Privacy-HTTP-Test!2026';
-const PUBLIC = { hideStats: false, hideAchievements: false };
+const PUBLIC = { hideStats: false, hideAchievements: false, hideGodBureau: false };
 const publicPath = (suffix, user) => `/api/profile${suffix}?name=${encodeURIComponent(user.account.name)}`;
 
 async function fixture(t) {
@@ -96,5 +96,51 @@ test('privacy updates require a same-site authenticated JSON POST with booleans 
   assert.equal(saved.status, 200);
   assert.equal(saved.data.account.name, h.viewer.account.name);
   assert.deepEqual(h.server.accounts.profile(h.target.account.id).privacy, PUBLIC);
-  assert.deepEqual(h.server.accounts.profile(h.viewer.account.id).privacy, payload);
+  assert.deepEqual(h.server.accounts.profile(h.viewer.account.id).privacy, { ...payload, hideGodBureau: false });
+});
+
+test('bureau privacy hides the caller from listing and search immediately while profiles and qualifications remain available', async t => {
+  const h = await fixture(t);
+  const directory = query => h.request('/api/god-bureau' + (query || ''));
+  const initial = await directory();
+  assert.equal(initial.data.judges.length, 1);
+  assert.equal(initial.data.judges[0].name, h.target.account.name);
+  const save = hideGodBureau => h.request('/api/account/privacy', { user: h.target, method: 'POST',
+    body: { hideStats: false, hideAchievements: false, hideGodBureau } });
+  const saved = await save(true);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.account.privacy.hideGodBureau, true);
+  assert.equal(saved.data.account.canJudge, true);
+  assert.equal((await h.request('/api/auth/me', { user: h.target })).data.account.privacy.hideGodBureau, true);
+  const hidden = await directory();
+  assert.deepEqual(hidden.data.judges, []);
+  assert.equal(hidden.data.pagination.totalItems, 0);
+  assert.equal(hidden.data.summary.qualifiedJudges, 0);
+  const search = await directory('?search=' + encodeURIComponent(h.target.account.name));
+  assert.deepEqual(search.data.judges, []);
+  const publicProfile = await h.request(publicPath('', h.target));
+  assert.equal(publicProfile.status, 200);
+  assert.ok(publicProfile.data.account.achievements.some(item => item.id === 'judge_tutorial'));
+  assert.equal(Object.hasOwn(publicProfile.data.account.privacy, 'hideGodBureau'), false);
+  assert.equal((await h.request(publicPath('/stats', h.target))).data.summary.totalScore, 6);
+  assert.equal((await h.request('/api/account', { user: h.target })).data.account.divineOffice.license, saved.data.account.divineOffice.license);
+  assert.equal((await save(false)).status, 200);
+  const restored = await directory();
+  assert.equal(restored.data.judges[0].name, h.target.account.name);
+  assert.deepEqual(restored.data.summary, initial.data.summary);
+});
+
+test('bureau privacy rejects non-boolean values and legacy privacy updates retain the directory preference', async t => {
+  const h = await fixture(t);
+  const save = body => h.request('/api/account/privacy', { user: h.target, method: 'POST', body });
+  const settings = { hideStats: false, hideAchievements: false, hideGodBureau: true };
+  assert.equal((await save(settings)).status, 200);
+  for (const hideGodBureau of [null, 0, 1, 'true', 'false', [], {}]) {
+    assert.equal((await save({ ...settings, hideGodBureau })).status, 400);
+    assert.equal(h.server.accounts.profile(h.target.account.id).privacy.hideGodBureau, true);
+  }
+  const legacy = await save({ hideStats: true, hideAchievements: false });
+  assert.equal(legacy.status, 200);
+  assert.deepEqual(legacy.data.account.privacy, { hideStats: true, hideAchievements: false, hideGodBureau: true });
+  assert.deepEqual((await h.request('/api/god-bureau')).data.judges, []);
 });

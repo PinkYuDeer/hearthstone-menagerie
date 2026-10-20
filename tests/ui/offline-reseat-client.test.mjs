@@ -97,6 +97,18 @@ test('many simultaneous returning players can recover through more than one revi
   assert.equal(h.errors.length,0);
 });
 
+test('exhausted automatic seat conflicts still open the latest room for manual return',async()=>{
+  const responses=[snapshot(4,[player('left',null)])];
+  for(let revision=5;revision<=12;revision++)responses.push(failure(409,'房间状态已更新'),snapshot(revision,[player('left',null)]));
+  const h=harness(responses);
+  assert.equal(await h.enter('room-123456789'),true);
+  assert.equal(h.context.room.revision,12);
+  assert.equal(h.context.membershipExpanded,true);
+  assert.equal(h.errors.length,0);
+  assert.equal(h.requests.filter(request=>request.body).length,8);
+  assert.equal(h.events.at(-1),'connect:room-123456789');
+});
+
 test('an identity switch during room entry cannot apply a stale seat claim or reopen the old room',async()=>{
   let resolve;
   const h=harness([]);

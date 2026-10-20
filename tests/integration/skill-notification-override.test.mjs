@@ -270,34 +270,71 @@ test('rejected notifications and concluded rounds cannot receive new judge knowl
   g.reject(g.judge, 'confirm_skill_notification', { requestId: id, allPlayersInformed: true });
 });
 
-for (const mode of ['native', 'parrot', 'god']) test(`${mode} monkey predictions may change before play and remain immutable through settlement`, () => {
-  const g = fixture(mode === 'native' ? 14 : mode === 'parrot' ? 7 : 6, { autoConfirmScoreSkills: false });
-  if (mode === 'parrot') {
+for (const mode of ['native', 'parrot', 'god', 'god-parrot']) for (const automatic of [false, true]) test(`${mode} monkey predictions (${automatic ? 'automatic' : 'manual'} approval) allow judge corrections until settlement confirmation`, () => {
+  const god = mode.startsWith('god'), copied = mode.endsWith('parrot');
+  const g = fixture(mode === 'native' ? 14 : mode === 'parrot' ? 7 : 6, { autoConfirmScoreSkills: automatic });
+  if (god) {
+    g.room.current.god.borrowedRoleId = copied ? 7 : 14;
+    g.room.current.god.boundPlayerId = g.ids[0];
+    g.room.current.god.effectStartRound = 1;
+  }
+  if (copied) {
     g.room.current.picks[g.ids[7]] = 14;
-    const copy = g.request({ mode: 'copy', targetId: g.ids[7] });
+    let copy;
+    if (god) {
+      g.action(g.judge, 'request_god_skill', { payload: { mode: 'copy', targetId: g.ids[7] } });
+      copy = g.room.current.skills.at(-1).id;
+    } else copy = g.request({ mode: 'copy', targetId: g.ids[7] });
     g.action(g.judge, 'resolve_skill', { requestId: copy, approved: true });
   }
   const predictions = g.ids.map((playerId, index) => ({ playerId, rank: index + 1 }));
+  const declaration = { ...(copied ? { mode: 'use' } : {}), predictions };
   let id;
-  if (mode === 'god') {
-    g.room.current.god.borrowedRoleId = 14;
-    g.action(g.judge, 'request_god_skill', { payload: { predictions } });
+  if (god) {
+    g.action(g.judge, 'request_god_skill', { payload: declaration });
     id = g.room.current.skills.at(-1).id;
-  } else id = g.request({ ...(mode === 'parrot' ? { mode: 'use' } : {}), predictions });
+  } else id = g.request(declaration);
   const revised = g.ids.map((playerId, index) => ({ playerId, rank: 8 - index }));
   g.action(g.judge, 'revise_skill', { requestId: id, payload: { predictions: revised } });
   assert.deepEqual(g.skill(id).payload.predictions, revised);
-  for (const phase of ['playing', 'postgame', 'settlement']) {
-    g.room.phase = phase;
-    g.reject(g.judge, 'revise_skill', { requestId: id, payload: { predictions } });
-    g.reject(g.judge, 'resolve_skill', { requestId: id, approved: true, payload: { predictions } });
+  assert.equal(g.skill(id).status, automatic ? 'approved' : 'pending');
+  g.room.phase = 'playing';
+  if (!automatic) {
+    g.action(g.helper, 'revise_skill', { requestId: id, payload: { predictions } });
+    g.action(g.judge, 'resolve_skill', { requestId: id, approved: true, payload: { predictions: revised } });
     assert.deepEqual(g.skill(id).payload.predictions, revised);
   }
-  g.room.phase = 'pregame';
-  g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
-  for (const phase of ['playing', 'postgame', 'settlement']) {
+  const identity = { playerId: g.skill(id).playerId, roleId: g.skill(id).roleId, actorType: g.skill(id).actorType, ownerId: g.skill(id).ownerId, kind: g.skill(id).kind };
+  g.room.current.rankings = [...g.ids];
+  g.room.current.eliminationRounds = Object.fromEntries(g.ids.slice(1).map(playerId => [playerId, 12]));
+  for (const [index, phase] of ['playing', 'postgame', 'settlement'].entries()) {
+    g.room.phase = phase;
+    for (const actor of [g.actors[0], g.outsider]) g.reject(actor, 'revise_skill', { requestId: id, payload: { predictions } }, 403);
+    g.reject(g.actors[0], 'withdraw_skill', { requestId: id });
+    for (const invalid of [predictions.slice(0, 7), predictions.map((item, i) => i === 7 ? { ...item, rank: 1 } : item)]) {
+      g.reject(g.helper, 'revise_skill', { requestId: id, payload: { predictions: invalid } }, 400);
+    }
+    const previous = structuredClone(g.skill(id).payload);
+    const next = index % 2 ? revised : predictions;
+    g.action(g.helper, 'revise_skill', { requestId: id, payload: { predictions: next }, note: '修正猴子竞猜' });
+    const skill = g.skill(id), audit = skill.judgeUpdates.at(-1);
+    assert.deepEqual(skill.payload.predictions, next);
+    assert.equal(skill.status, 'approved');
+    assert.deepEqual(Object.fromEntries(Object.keys(identity).map(key => [key, skill[key]])), identity);
+    assert.equal(audit.kind, 'request_revision');
+    assert.deepEqual(audit.previousPayload, previous);
+    assert.deepEqual(audit.payload, skill.payload);
+    assert.equal(audit.note, '修正猴子竞猜');
+  }
+  const points = () => g.room.current.skillTrace.filter(entry => entry.requestId === id).reduce((sum, entry) => sum + entry.delta, 0);
+  assert.equal(points(), 8, 'settlement preview is recalculated using the corrected predictions');
+  g.action(g.judge, 'revise_skill', { requestId: id, payload: { predictions: revised } });
+  assert.equal(points(), 0, 'old rewards are removed when the corrected predictions miss');
+  for (const phase of ['complete', 'finished', 'picking']) {
     g.room.phase = phase;
     g.reject(g.judge, 'revise_skill', { requestId: id, payload: { predictions } });
-    assert.deepEqual(g.skill(id).payload.predictions, revised);
   }
+  g.room.phase = 'playing';
+  g.skill(id).status = 'rejected';
+  g.reject(g.judge, 'revise_skill', { requestId: id, payload: { predictions } });
 });

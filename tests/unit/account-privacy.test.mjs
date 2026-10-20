@@ -5,7 +5,7 @@ import { AccountStore } from '../../lib/accounts.mjs';
 import { createAccountHttp } from '../../lib/account-http.mjs';
 
 const PASSWORD = 'Privacy-Unit-Test!2026';
-const PUBLIC = { hideStats: false, hideAchievements: false };
+const PUBLIC = { hideStats: false, hideAchievements: false, hideGodBureau: false };
 
 async function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -22,13 +22,13 @@ test('privacy defaults to public and hiding achievements keeps public certificat
   const { accounts, user } = await fixture(t);
   assert.deepEqual(user.account.privacy, PUBLIC);
   const hidden = accounts.updatePrivacy(user.account.id, { hideStats: true, hideAchievements: true });
-  assert.deepEqual(hidden.privacy, { hideStats: true, hideAchievements: true });
+  assert.deepEqual(hidden.privacy, { hideStats: true, hideAchievements: true, hideGodBureau: false });
   assert.ok(hidden.achievements.some(item => item.id === 'judge_tutorial'));
   assert.equal(hidden.canJudge, true);
   assert.equal(hidden.collaborationStats.topicAdoptionCount, 1);
   assert.deepEqual(accounts.authenticate(user.token).privacy, hidden.privacy);
   assert.deepEqual(accounts.publicProfile(user.account.name), {
-    name: user.account.name, createdAt: user.account.createdAt, privacy: hidden.privacy,
+    name: user.account.name, createdAt: user.account.createdAt, privacy: { hideStats: true, hideAchievements: true },
     tutorialVersions: hidden.tutorialVersions, tutorialCompletions: hidden.tutorialCompletions,
     judgeCertificate: hidden.judgeCertificate, hasJudgeCertification: true, canJudge: true,
     achievements: [hidden.achievements.find(item => item.id === 'judge_tutorial')],
@@ -100,7 +100,7 @@ test('old databases acquire public defaults without losing passwords, invitation
   assert.equal(migrated.authenticate(user.token).id, user.account.id);
   migrated.updatePrivacy(user.account.id, { hideStats: true, hideAchievements: false });
   const restarted = new AccountStore(db);
-  assert.deepEqual(restarted.profile(user.account.id).privacy, { hideStats: true, hideAchievements: false });
+  assert.deepEqual(restarted.profile(user.account.id).privacy, { hideStats: true, hideAchievements: false, hideGodBureau: false });
   assert.ok(restarted.publicProfile(user.account.name).achievements.length > 0);
   assert.throws(() => db.prepare('UPDATE accounts SET privacy_hide_stats = 2 WHERE id = ?').run(user.account.id), /CHECK constraint failed/);
 });

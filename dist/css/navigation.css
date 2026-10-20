@@ -1,3 +1,4 @@
+@import url("/css/refresh-coin.css");
 [data-nav-icon] { display: inline-flex; align-items: center; gap: 7px; }
 .nav-link-icon { display: block; flex: none; width: 17px; height: 17px; opacity: .82; }
 .topbar .brand-sub { display: block; letter-spacing: .8px; }

@@ -79,7 +79,7 @@ test('animal detail API and browser globals read the same database catalog', asy
 test('catalog reads are public and read-only while existing account gates remain intact', async t => {
   const h = await fixture(t, { authEnabled: true });
   assert.equal((await h.request('/api/animals/24')).status, 200);
-  for (const id of ['0', '28', '01', '-1', '24.5', 'abc', '9007199254740992']) {
+  for (const id of ['0', '29', '01', '-1', '24.5', 'abc', '9007199254740992']) {
     assert.equal((await h.request(`/api/animals/${id}`)).status, 404, id);
   }
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {

@@ -38,6 +38,16 @@ class Element {
   }
   get textContent() { return this._textContent; }
   set textContent(value) { this._textContent = String(value ?? ''); }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(value) {
+    this._innerHTML = value;
+    this.children = [...value.matchAll(/<button\b[^>]*data-achievement-rarity="([^"]+)"[^>]*aria-pressed="([^"]+)"[^>]*>/g)].map(([, rarity, pressed]) => {
+      const button = new Element('', { achievementRarity: rarity });
+      button.parentElement = this;
+      button.setAttribute('aria-pressed', pressed);
+      return button;
+    });
+  }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   addEventListener(type, listener) {
@@ -49,7 +59,11 @@ class Element {
     for (const listener of this.listeners.get(type) || []) listener(event);
     return event;
   }
-  querySelectorAll() { return []; }
+  closest(selector) {
+    if (selector === '[data-achievement-rarity]' && this.dataset.achievementRarity) return this;
+    return this.parentElement?.closest(selector) || null;
+  }
+  querySelectorAll(selector) { return selector === '[data-achievement-rarity]' ? this.children : []; }
   append() {}
 }
 
@@ -57,7 +71,11 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
   const elements = new Map([
     'catalog-animal-count', 'catalog-animal-tab-count', 'catalog-achievement-count', 'catalog-achievement-tab-count',
     'catalog-animals', 'catalog-achievements', 'catalog-animal-search', 'catalog-animal-results', 'catalog-animal-empty',
-    'catalog-achievement-status', 'catalog-achievement-groups', 'role-grid',
+    'catalog-achievement-status', 'catalog-achievement-groups', 'catalog-achievement-rarities',
+    'catalog-category-gameplay', 'catalog-category-tutorial', 'catalog-category-identity',
+    'catalog-gameplay-achievements', 'catalog-tutorial-achievements', 'catalog-identity-achievements',
+    'catalog-gameplay-status', 'catalog-category-gameplay-count', 'catalog-category-tutorial-count', 'catalog-category-identity-count',
+    'catalog-achievement-pagination', 'catalog-achievement-page', 'catalog-achievement-prev', 'catalog-achievement-next', 'role-grid',
   ].map(id => [id, new Element(id)]));
   for (const role of roles) elements.set('role-' + role.id, new Element('role-' + role.id));
   const get = id => elements.get(id) || null;
@@ -74,11 +92,13 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
     querySelectorAll(selector) {
       if (selector === '[data-catalog-tab]') return tabs;
       if (selector === '[data-achievement-filter]') return filters;
+      if (selector === '[data-achievement-rarity]') return get('catalog-achievement-rarities').children;
       return [];
     },
     createElement: () => new Element(), addEventListener() {},
   };
   for (const tab of tabs) tab.focus = () => { document.activeElement = tab; };
+  get('catalog-achievement-page').focus = () => { document.activeElement = get('catalog-achievement-page'); };
   const location = { origin: 'https://zoo.example', pathname: '/catalog', hash, href: 'https://zoo.example/catalog' + hash };
   const entries = [hash], pushes = [];
   let historyIndex = 0;
@@ -141,16 +161,38 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
     search(query) { get('catalog-animal-search').value = query; get('catalog-animal-search').dispatch('input'); },
     clickTab(name) { tabs.find(tab => tab.dataset.catalogTab === name).dispatch('click'); },
     filter(name) { filters.find(button => button.dataset.achievementFilter === name).dispatch('click'); },
+    rarity(name, nested = false) {
+      const button = get('catalog-achievement-rarities').children.find(button => button.dataset.achievementRarity === name);
+      assert.ok(button, `rarity button ${name} exists`);
+      const target = nested ? Object.assign(new Element(), { parentElement:button }) : button;
+      get('catalog-achievement-rarities').dispatch('click', { target });
+    },
+    next() { get('catalog-achievement-next').dispatch('click'); },
+    prev() { get('catalog-achievement-prev').dispatch('click'); },
     changeHash(nextHash) { setHash(nextHash); dispatchWindow('hashchange'); },
   };
 }
 
-function cards(f) {
-  return [...f.get('catalog-achievement-groups').innerHTML.matchAll(/<article\b[^]*?<\/article>/g)].map(match => match[0]);
+function cards(f, category) {
+  return (category ? [category] : ['gameplay','tutorial','identity']).flatMap(name =>
+    f.get('catalog-category-' + name).hidden ? []
+      : [...f.get('catalog-' + name + '-achievements').innerHTML.matchAll(/<article\b[^]*?<\/article>/g)].map(match => match[0]));
 }
 
 function card(f, id) {
-  return cards(f).find(markup => markup.includes(`data-achievement-id="${id}"`));
+  return collectionCards(f).find(markup => markup.includes(`data-achievement-id="${id}"`));
+}
+
+// Inspect every visible page, then restore the current page so content checks do
+// not accidentally turn a pagination change into a missing-card regression.
+function collectionCards(f) {
+  if (f.get('catalog-category-gameplay').hidden) return cards(f);
+  const originalPage = Number(f.get('catalog-achievement-page').textContent.match(/第 (\d+)/)[1]);
+  while (!f.get('catalog-achievement-prev').disabled) f.prev();
+  const result = [...cards(f, 'gameplay')];
+  while (!f.get('catalog-achievement-next').disabled) { f.next(); result.push(...cards(f, 'gameplay')); }
+  while (Number(f.get('catalog-achievement-page').textContent.match(/第 (\d+)/)[1]) > originalPage) f.prev();
+  return [...result, ...cards(f, 'tutorial'), ...cards(f, 'identity')];
 }
 
 function assertSelected(f, name) {
@@ -271,8 +313,9 @@ test('achievement filters and counters include only visible achievements', () =>
   for (const category of ['gameplay','tutorial','identity','all']) {
     f.filter(category);
     const expected = category === 'all' ? allVisibleIds : visibleIds[category];
-    assert.equal(cards(f).length, expected.length);
-    assert.deepEqual(cards(f).map(markup => markup.match(/data-achievement-id="([^"]+)"/)[1]).sort(), [...expected].sort());
+    assert.equal(collectionCards(f).length, expected.length);
+    assert.deepEqual(collectionCards(f).map(markup => markup.match(/data-achievement-id="([^"]+)"/)[1]).sort(), [...expected].sort());
+    for (const name of ['gameplay','tutorial','identity']) assert.equal(f.get('catalog-category-' + name).hidden, category !== 'all' && category !== name);
     for (const button of f.filters) assert.equal(button.getAttribute('aria-pressed'), String(button.dataset.achievementFilter === category));
     assert.equal(f.get('catalog-achievement-status').textContent, '共 ' + expected.length + ' 项');
     for (const id of ['founder','tavern_founder','developer','beta','faux_five_virtues_rooster','divine_five_virtues_rooster']) assert.equal(card(f,id),undefined);
@@ -283,11 +326,12 @@ test('catalog reuses profile identity, certificate and gameplay cards and their 
   const f = fixture();
   const profile = f.renderer.render(null);
   const catalog = f.renderer.render(null, {mode:'catalog'});
-  const markup = f.get('catalog-achievement-groups').innerHTML;
-  assert.ok(markup.includes(profile.tutorial.html));
+  const markup = collectionCards(f).join('');
+  for (const section of [profile.tutorial, catalog.gameplay]) {
+    for (const match of section.html.matchAll(/<article\b[^]*?<\/article>/g)) assert.ok(markup.includes(match[0]));
+  }
   assert.equal(profile.gameplay.html, '');
   assert.notEqual(catalog.gameplay.html, '');
-  assert.ok(markup.includes(catalog.gameplay.html));
   const management = card(f,'management');
   assert.match(management,/account-identity-achievement account-prestige-management/);
   assert.match(management,/account-identity-locked/);
@@ -335,12 +379,184 @@ test('referee tutorial links follow confirmed-round eligibility in catalogue and
   }
 });
 
-test('gameplay achievements appear first before and after the account resolves', async () => {
+test('achievement kinds remain in separate sections and only gameplay is sorted and paginated', async () => {
   const f = fixture({accountReady:Promise.resolve({achievements:[{id:'developer'}]})});
-  const groups = () => [...f.get('catalog-achievement-groups').innerHTML.matchAll(/<section\b[^>]*aria-labelledby="catalog-category-([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(groups(), ['gameplay','identity','tutorial']);
+  const assertOrder = () => {
+    const ranks = collectionCards(f).filter(markup => /account-gameplay-card/.test(markup)).map(markup => ['common','uncommon','rare','epic','legendary','mythic'].indexOf(markup.match(/data-rarity="([^"]+)"/)[1]));
+    assert.deepEqual(ranks, [...ranks].sort((a,b) => a-b));
+    assert.equal(cards(f, 'gameplay').length, 9);
+    assert.equal(cards(f, 'tutorial').length, 2);
+    for (const category of ['gameplay','tutorial','identity']) assert.equal(f.get('catalog-category-' + category).hidden, false);
+    assert.ok(cards(f, 'gameplay').every(markup => /account-gameplay-card/.test(markup)));
+    assert.ok(cards(f, 'tutorial').every(markup => /account-tutorial-card/.test(markup)));
+    assert.ok(cards(f, 'identity').every(markup => /account-identity-achievement/.test(markup)));
+  };
+  assertOrder();
   await settle();
-  assert.deepEqual(groups(), ['gameplay','identity','tutorial']);
+  assertOrder();
+  assert.equal(cards(f, 'identity').length, 4);
+  const sections = [...html.matchAll(/<section\b[^>]*id="catalog-category-(gameplay|tutorial|identity)"/g)].map(match => match[1]);
+  assert.deepEqual(sections, ['gameplay','tutorial','identity']);
+  assert.match(html, /id="catalog-achievement-groups" class="account-body"/);
+  assert.match(html, /id="catalog-gameplay-achievements" class="catalog-achievement-grid"/);
+  assert.match(html, /id="catalog-tutorial-achievements" class="account-tutorial-achievements"/);
+  assert.match(html, /id="catalog-identity-achievements" class="account-identity-achievements"/);
+  const gameplaySection = html.match(/<section\b[^>]*id="catalog-category-gameplay"[^]*?<\/section>/)?.[0];
+  assert.match(gameplaySection, /id="catalog-achievement-rarities"/);
+  assert.match(gameplaySection, /id="catalog-achievement-pagination"/);
+});
+
+test('rarity controls default to all and filter only gameplay through delegated clicks', () => {
+  const f = fixture();
+  const rarityIds = ['all','common','uncommon','rare','epic','legendary','mythic'];
+  const buttons = f.get('catalog-achievement-rarities').children;
+  assert.deepEqual(buttons.map(button => button.dataset.achievementRarity), rarityIds);
+  assert.deepEqual(buttons.map(button => button.getAttribute('aria-pressed')), ['true',...Array(6).fill('false')]);
+  const tutorial = f.get('catalog-tutorial-achievements').innerHTML;
+  const identity = f.get('catalog-identity-achievements').innerHTML;
+  for (const category of ['all','gameplay']) {
+    f.filter(category);
+    for (const rarity of rarityIds) {
+      f.rarity(rarity, true);
+      const expected = f.achievements.filter(item => allVisibleIds.includes(item.id)
+        && (category === 'all' || item.category === category)
+        && (item.category !== 'gameplay' || rarity === 'all' || item.rarity === rarity));
+      assert.deepEqual(collectionCards(f).map(markup => markup.match(/data-achievement-id="([^"]+)"/)[1]).sort(), expected.map(item => item.id).sort());
+      assert.equal(f.get('catalog-achievement-status').textContent, `共 ${expected.length} 项`);
+      assert.equal(f.get('catalog-achievement-count').textContent, String(allVisibleIds.length));
+      assert.equal(f.get('catalog-tutorial-achievements').innerHTML, tutorial);
+      assert.equal(f.get('catalog-identity-achievements').innerHTML, identity);
+      const gameplayTotal = expected.filter(item => item.category === 'gameplay').length;
+      assert.equal(f.get('catalog-gameplay-status').textContent, `共 ${gameplayTotal} 项`);
+      assert.equal(f.get('catalog-category-gameplay-count').textContent, `${gameplayTotal} 项`);
+      assert.equal(f.get('catalog-category-tutorial-count').textContent, '2 项');
+      assert.equal(f.get('catalog-category-identity-count').textContent, '3 项');
+      for (const button of buttons) assert.equal(button.getAttribute('aria-pressed'), String(button.dataset.achievementRarity === rarity));
+    }
+  }
+  for (const category of ['tutorial','identity']) {
+    f.filter(category);
+    assert.equal(f.get('catalog-category-gameplay').hidden, true);
+    assert.equal(cards(f).length, visibleIds[category].length);
+    assert.equal(f.get('catalog-achievement-status').textContent, `共 ${visibleIds[category].length} 项`);
+    f.rarity('common');
+    assert.equal(buttons.find(button => button.dataset.achievementRarity === 'mythic').getAttribute('aria-pressed'), 'true', 'hidden rarity controls ignore programmatic clicks');
+    assert.equal(cards(f).length, visibleIds[category].length);
+  }
+  f.filter('all');
+  const before = cards(f);
+  f.get('catalog-achievement-rarities').dispatch('click');
+  assert.deepEqual(cards(f), before, 'clicking container whitespace leaves the filter unchanged');
+});
+
+test('gameplay pagination shows nine cards, preserves other groups and guards both boundaries', () => {
+  const defaults = fixture().achievements;
+  const f = fixture({achievements:[...defaults,{id:'extra_gameplay',title:'额外赛事成就',category:'gameplay',rarity:'common',descriptionLines:['测试条件']}]});
+  const initial = cards(f, 'gameplay');
+  const others = [...cards(f, 'tutorial'), ...cards(f, 'identity')];
+  assert.equal(initial.length, 9);
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 3 页');
+  assert.equal(f.get('catalog-achievement-pagination').hidden, false);
+  assert.equal(f.get('catalog-achievement-prev').disabled, true);
+  f.prev();
+  assert.deepEqual(cards(f, 'gameplay'), initial);
+  f.next();
+  assert.equal(cards(f, 'gameplay').length, 9);
+  assert.equal(f.document.activeElement, f.get('catalog-achievement-page'));
+  f.next();
+  assert.equal(cards(f, 'gameplay').length, 1);
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 3 / 3 页');
+  assert.equal(f.get('catalog-achievement-next').disabled, true);
+  assert.equal(f.get('catalog-achievement-status').textContent, `共 ${allVisibleIds.length + 1} 项`);
+  assert.equal(f.get('catalog-gameplay-status').textContent, `共 ${visibleIds.gameplay.length + 1} 项`);
+  assert.deepEqual([...cards(f, 'tutorial'), ...cards(f, 'identity')], others);
+  const last = cards(f, 'gameplay');
+  f.next();
+  assert.deepEqual(cards(f, 'gameplay'), last);
+  f.prev(); f.prev();
+  assert.deepEqual(cards(f, 'gameplay'), initial);
+  const ids = collectionCards(f).map(markup => markup.match(/data-achievement-id="([^"]+)"/)[1]);
+  assert.equal(ids.length, allVisibleIds.length + 1);
+  assert.equal(new Set(ids).size, allVisibleIds.length + 1, 'gameplay pages contain no duplicates and other sections are counted once');
+});
+
+test('category changes reset gameplay page while preserving rarity and keeping certificates unaffected', () => {
+  const defaults = fixture().achievements;
+  const extra = Array.from({length:12}, (_,index) => ({id:`common_extra_${index}`,title:`额外成就 ${index}`,category:'gameplay',rarity:'common',descriptionLines:['测试条件']}));
+  const f = fixture({achievements:[...defaults,...extra]});
+  f.next();
+  f.rarity('common');
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 2 页');
+  f.next();
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 2 / 2 页');
+  f.filter('gameplay');
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 2 页');
+  assert.ok(cards(f).every(markup => /data-rarity="common"/.test(markup)));
+  f.next();
+  f.filter('tutorial');
+  assert.equal(cards(f).length, 2);
+  assert.ok(cards(f).every(markup => /account-tutorial-card/.test(markup)));
+  assert.equal(f.get('catalog-achievement-status').textContent, '共 2 项');
+  assert.equal(f.get('catalog-category-gameplay').hidden, true);
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 2 页');
+  f.next();
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 2 页', 'hidden gameplay pagination ignores programmatic clicks');
+  assert.equal(cards(f).length, 2);
+  f.filter('all');
+  assert.ok(cards(f, 'gameplay').every(markup => /data-rarity="common"/.test(markup)));
+  assert.equal(cards(f, 'tutorial').length, 2);
+  assert.equal(cards(f, 'identity').length, 3);
+  f.rarity('legendary');
+  assert.equal(cards(f, 'gameplay').length, 0);
+  assert.match(f.get('catalog-gameplay-achievements').innerHTML, /暂无符合筛选/);
+  assert.equal(f.get('catalog-achievement-status').textContent, '共 5 项');
+  assert.equal(f.get('catalog-gameplay-status').textContent, '共 0 项');
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 1 / 1 页');
+  assert.equal(f.get('catalog-achievement-pagination').hidden, true);
+  assert.equal(f.get('catalog-achievement-prev').disabled, true);
+  assert.equal(f.get('catalog-achievement-next').disabled, true);
+  f.filter('gameplay');
+  assert.equal(f.get('catalog-achievement-status').textContent, '共 0 项');
+});
+
+test('account resolution updates filtered earned counts across pages without resetting the current page', async () => {
+  let resolveAccount;
+  const f = fixture({accountReady:new Promise(resolve => { resolveAccount = resolve; })});
+  f.next();
+  resolveAccount({achievements:[{id:'stone_monkey'},{id:'developer'}]});
+  await settle();
+  assert.equal(f.get('catalog-achievement-page').textContent, '第 2 / 2 页');
+  assert.equal(f.get('catalog-achievement-status').textContent, `共 ${allVisibleIds.length + 1} 项 · 已获得 2 项`);
+  f.rarity('legendary');
+  assert.equal(f.get('catalog-achievement-status').textContent, '共 6 项 · 已获得 1 项');
+  assert.equal(f.get('catalog-gameplay-status').textContent, '共 0 项 · 已获得 0 项');
+  f.filter('identity');
+  assert.equal(cards(f).length, 4);
+  assert.ok(card(f, 'developer'));
+  assert.equal(f.get('catalog-achievement-status').textContent, '共 4 项 · 已获得 1 项');
+});
+
+test('shared collection renderer clamps out-of-range pages and handles an empty intersection', () => {
+  const f = fixture();
+  const render = options => f.renderer.renderCollection(null, {mode:'catalog',category:'gameplay',...options});
+  assert.deepEqual(Array.from(f.renderer.rarityTiers, tier => tier.id), ['common','uncommon','rare','epic','legendary','mythic']);
+  for (const page of [-4,0,1.5,NaN,Infinity]) {
+    const result = render({page});
+    assert.equal(result.page, 1);
+    assert.equal(result.items.length, 9);
+    assert.equal(result.pageSize, 9);
+  }
+  const last = render({page:999});
+  assert.equal(last.page, 2);
+  assert.equal(last.pageCount, 2);
+  assert.equal(last.items.length, visibleIds.gameplay.length - 9);
+  const empty = render({rarity:'legendary',page:5});
+  assert.equal(empty.total, 0);
+  assert.equal(empty.collectionTotal, allVisibleIds.length);
+  assert.equal(empty.unlocked, 0);
+  assert.equal(empty.html, '');
+  assert.equal(empty.page, 1);
+  assert.equal(empty.pageCount, 1);
 });
 
 test('earned hidden identities appear in the catalog and contribute to every applicable count', async () => {
@@ -360,6 +576,23 @@ test('earned hidden identities appear in the catalog and contribute to every app
   assert.equal(f.get('catalog-achievement-tab-count').textContent,String(allVisibleIds.length + hiddenIds.length));
   f.filter('all');
   assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length + hiddenIds.length} 项 · 已获得 4 项`);
+});
+
+test('identity achievements remain fully visible even when there are more than nine', async () => {
+  const definitions = [...fixture().achievements, ...Array.from({length:3}, (_,index) => ({id:`extra_identity_${index}`,title:`额外身份 ${index}`,category:'identity',rarity:'rare'}))];
+  const identityIds = definitions.filter(item => item.category === 'identity').map(item => item.id);
+  assert.ok(identityIds.length > 9);
+  const f = fixture({achievements:definitions,accountReady:Promise.resolve({achievements:identityIds.map(id => ({id}))})});
+  await settle();
+  const expected = cards(f, 'identity');
+  assert.ok(expected.length > 9);
+  f.next();
+  assert.deepEqual(cards(f, 'identity'), expected);
+  f.rarity('common');
+  assert.deepEqual(cards(f, 'identity'), expected);
+  f.filter('identity');
+  assert.deepEqual(cards(f), expected);
+  assert.equal(f.get('catalog-achievement-status').textContent, `共 ${expected.length} 项 · 已获得 ${expected.length} 项`);
 });
 
 test('only earned hidden identities are revealed, leaving other dedicated identities undisclosed', async () => {
@@ -384,7 +617,7 @@ test('earned secret identities are visible while hidden tutorials and gameplay a
   assert.ok(card(f,'management'));
   assert.equal(f.get('catalog-achievement-count').textContent,String(allVisibleIds.length - 1));
   assert.equal(f.get('catalog-achievement-status').textContent,`共 ${allVisibleIds.length - 1} 项 · 已获得 1 项`);
-  assert.doesNotMatch(f.get('catalog-achievement-groups').innerHTML,/秘密条件|隐藏赛事成就/);
+  assert.doesNotMatch(collectionCards(f).join(''),/秘密条件|隐藏赛事成就/);
 });
 
 test('progressive rooster achievements show only the highest earned level without inventing lower awards', async () => {
@@ -442,7 +675,7 @@ test('global achievement stats wait for account resolution and the achievements 
     achievements:[{ id:'golden_miner', unlockedPlayers:5, percentage:12.5 }] }) });
   await settle();
   assert.match(card(f,'golden_miner'), /全园 12.5% 已解锁/);
-  assert.match(card(f,'golden_miner'), /data-rarity="uncommon"/);
+  assert.match(card(f,'golden_miner'), /data-rarity="rare"/);
   assert.match(card(f,'golden_miner'), /累计解锁 3 次/);
   f.clickTab('animals'); f.changeHash('#achievements'); f.filter('all');
   await settle();
@@ -457,7 +690,7 @@ test('achievement deep links load global stats after authentication while anonym
     statsHandler:async () => ({ ok:false, status:503 }) });
   await settle();
   assert.equal(failed.requests.length, 1);
-  assert.doesNotMatch(failed.get('catalog-achievement-groups').innerHTML, /account-achievement-global|全球 0%/);
+  assert.doesNotMatch(collectionCards(failed).join(''), /account-achievement-global|全球 0%/);
   failed.clickTab('animals'); failed.clickTab('achievements');
   await settle();
   assert.equal(failed.requests.length, 1);
@@ -469,7 +702,7 @@ test('shared cards escape account names and achievement content and reject exter
   const definitions = defaults.map(item => item.id === 'stone_monkey' ? {...item,title:malicious,descriptionLines:[malicious],icon:{type:'emoji',value:malicious}} : item);
   const f = fixture({achievements:definitions,accountReady:Promise.resolve({achievements:[{id:'co_creator',title:malicious}]})});
   await settle();
-  const markup = f.get('catalog-achievement-groups').innerHTML;
+  const markup = collectionCards(f).join('');
   assert.doesNotMatch(markup,/<img\b/);
   assert.match(card(f,'stone_monkey'),/&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt; &amp; quoted/);
   assert.match(card(f,'co_creator'),/&lt;img/);

@@ -11,7 +11,7 @@
   if (!['sponsorship','management'].includes(type) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id || '')) return;
   const endpoint = '/api/account/applications/' + type + '/' + id;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-  const date = value => { const time = new Date(value); return Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(time) : ''; };
+  const date = value => { const time = new Date(value); return Number.isFinite(time.getTime()) ? new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai'}).format(time) : ''; };
   const kinds = {daily_rewards:'日常比赛触发条件发放奖金',tournament_rewards:'比赛发放奖金',other:'其他'};
   function requestId() {
     if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

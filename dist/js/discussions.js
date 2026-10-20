@@ -77,7 +77,7 @@
   };
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const attr = value => esc(value).replace(/`/g, '&#96;');
-  const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '';
+  const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }).format(new Date(value)) : '';
   const profileNameMarkup = name => battleTag.isValid(name)
     ? `<a class="discussion-profile-link" data-profile-link href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
     : esc(name || '匿名');

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInContext,createContext} from 'node:vm';
 
 const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
-const choices=source.slice(source.indexOf('function peacockTribes('),source.indexOf('function skillFields('))+source.slice(source.indexOf('function skillChoiceMarkup('),source.indexOf('function canNotifySkill('));
+const choices=source.slice(source.indexOf('function peacockTribes('),source.indexOf('function skillFields('))+source.slice(source.indexOf('function canEditSkillDeclaration('),source.indexOf('function judgeSkillFields('))+source.slice(source.indexOf('function skillChoiceMarkup('),source.indexOf('function canNotifySkill('));
 const records=source.slice(source.indexOf('function armorReportSkillId('),source.indexOf('function skillCenterMarkup('));
 const roleContext={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleContext));
 const roles=roleContext.window.ZOO_ROLES;

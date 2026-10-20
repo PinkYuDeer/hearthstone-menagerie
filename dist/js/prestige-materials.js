@@ -142,7 +142,7 @@
   `;
   const surfaces = new Map();
   const preference = matchMedia('(prefers-reduced-motion: reduce)');
-  let frame = null, previous = null, lastDraw = -Infinity, elapsed = 0;
+  let frame = null, previous = null, lastDraw = -Infinity, elapsed = 0, pageSuspended = false;
   const active = surface => surface.visible && !surface.lost && surface.canvas.isConnected
     && !surface.canvas.closest('[hidden]');
   const intersection = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -205,7 +205,7 @@
   }
   function tick(now) {
     frame = null;
-    if (document.hidden || preference.matches || ![...surfaces.values()].some(active)) { previous = null; return; }
+    if (pageSuspended || document.hidden || preference.matches || ![...surfaces.values()].some(active)) { previous = null; return; }
     if (previous !== null) elapsed += Math.min((now - previous) / 1000, .1);
     previous = now;
     if (now - lastDraw >= 1000 / 30) {
@@ -215,20 +215,31 @@
     frame = requestAnimationFrame(tick);
   }
   function refresh() {
-    if (document.hidden || preference.matches || ![...surfaces.values()].some(active)) {
+    if (pageSuspended || document.hidden) {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = previous = null;
+      return;
+    }
+    for (const surface of surfaces.values()) if (surface.restorePending) {
+      surface.restorePending = false;
+      surface.lost = !build(surface);
+    }
+    if (preference.matches || ![...surfaces.values()].some(active)) {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = previous = null;
     }
-    if (document.hidden) return;
     for (const surface of surfaces.values()) if (active(surface)) draw(surface);
     if (!preference.matches && frame === null && [...surfaces.values()].some(active)) frame = requestAnimationFrame(tick);
   }
   function dispose(surface) {
+    delete surface.canvas.parentElement?.dataset.materialReady;
     intersection?.unobserve(surface.canvas); resize?.unobserve(surface.canvas);
     surface.canvas.removeEventListener('webglcontextlost', surface.onLost);
     surface.canvas.removeEventListener('webglcontextrestored', surface.onRestored);
     if (!surface.lost) {
       surface.gl.deleteBuffer(surface.buffer); surface.gl.deleteProgram(surface.program);
+    }
+    if (!surface.lost || surface.restorePending) {
       surface.gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
     surfaces.delete(surface.canvas);
@@ -236,6 +247,7 @@
   function mount(canvases) {
     const targets = new Set(canvases);
     for (const surface of surfaces.values()) if (!targets.has(surface.canvas) || !surface.canvas.isConnected) dispose(surface);
+    if (pageSuspended) return;
     for (const canvas of targets) {
       if (!canvas.isConnected || surfaces.has(canvas)) continue;
       let gl;
@@ -245,10 +257,10 @@
       const surface = {canvas, gl, material, visible:!intersection, lost:false, seed:Math.random() * 30};
       if (!build(surface)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); continue; }
       surface.onLost = event => {
-        event.preventDefault(); surface.lost = true;
+        event.preventDefault(); surface.lost = true; surface.restorePending = false;
         delete canvas.parentElement.dataset.materialReady; refresh();
       };
-      surface.onRestored = () => { surface.lost = !build(surface); refresh(); };
+      surface.onRestored = () => { surface.restorePending = true; refresh(); };
       canvas.addEventListener('webglcontextlost', surface.onLost);
       canvas.addEventListener('webglcontextrestored', surface.onRestored);
       surfaces.set(canvas, surface); intersection?.observe(canvas); resize?.observe(canvas);
@@ -257,12 +269,17 @@
   }
   preference.addEventListener('change', refresh);
   document.addEventListener('visibilitychange', refresh);
-  window.addEventListener('pagehide', event => {
+  window.addEventListener('pagehide', () => {
+    // Keep the last material frame until navigation replaces this document.
+    // The browser releases discarded documents; detached previews still dispose on mount.
+    pageSuspended = true;
     if (frame !== null) cancelAnimationFrame(frame);
     frame = previous = null;
-    if (!event.persisted) for (const surface of [...surfaces.values()]) dispose(surface);
   });
-  window.addEventListener('pageshow', () => mount(document.querySelectorAll('.account-material-canvas')));
+  window.addEventListener('pageshow', () => {
+    pageSuspended = false;
+    mount(document.querySelectorAll('.account-material-canvas'));
+  });
   window.addEventListener('resize', refresh);
   new MutationObserver(refresh).observe(document.documentElement, {attributes:true,attributeFilter:['data-theme']});
   window.ZooPrestigeMaterials = {mount};

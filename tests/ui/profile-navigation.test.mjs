@@ -79,6 +79,20 @@ test('a refreshed account updates both own-profile destinations and the identity
   assert.deepEqual(h.assigned,[expected]);
 });
 
+test('a newly certified judge is considered for divine office after the account refresh', async () => {
+  const h = await harness('新裁判#1234'), considered = [];
+  h.context.ZooDivineOffice = { consider: account => considered.push(account) };
+  h.context.ZooAccountNavigation.refresh();
+  assert.equal(considered.length, 0);
+  const judge = { name: '新裁判#1234', canJudge: true, divineOffice: { configuredAt: null } };
+  h.context.ZooAccount.account = judge;
+  h.context.ZooAccountNavigation.refresh();
+  assert.deepEqual(considered, [judge]);
+  judge.divineOffice.configuredAt = '2026-10-17T00:00:00Z';
+  h.context.ZooAccountNavigation.refresh();
+  assert.equal(considered.length, 1, 'configured judges are not prompted again');
+});
+
 test('the own-profile menu is current across canonical and legacy URLs and profile sections', async () => {
   const name = 'Café#1234';
   for (const [pathname, search] of [
@@ -233,7 +247,7 @@ test('every page keeps history in the account menu and pairs main navigation lab
     const links = [...nav.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter(([,attributes])=>!/nav-identity-label/.test(attributes));
     assert.ok(links.length,file);
     for (const [,attributes,body] of links) {
-      assert.match(attributes,/data-nav-icon="(?:catalog|arena|discussions)"/,`${file} ${attributes}`);
+      assert.match(attributes,/data-nav-icon="(?:catalog|arena|bureau|discussions)"/,`${file} ${attributes}`);
       assert.match(body,/[\u4e00-\u9fff]/,`${file} ${attributes}`);
     }
     const home = links.find(([,attributes])=>/data-nav-icon="home"/.test(attributes));

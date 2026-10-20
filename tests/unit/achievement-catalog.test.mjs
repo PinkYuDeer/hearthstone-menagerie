@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm';
 import { DatabaseSync } from 'node:sqlite';
 import { AccountStore, INVITE_TIERS, TUTORIAL_ACHIEVEMENTS } from '../../lib/accounts.mjs';
 import { GAMEPLAY_ACHIEVEMENTS } from '../../lib/gameplay-achievements.mjs';
+import { COMMEMORATIVE_ACHIEVEMENTS } from '../../lib/commemorative-achievements.mjs';
+import { GOD_SERVICE_ACHIEVEMENTS } from '../../lib/god-bureau.mjs';
 
 const scope = {};
 runInNewContext(readFileSync(new URL('../../dist/js/achievements.js', import.meta.url), 'utf8'), scope);
@@ -15,7 +17,7 @@ test('catalog covers each implemented identity, certificate and gameplay achieve
   const tutorialIds = Object.values(TUTORIAL_ACHIEVEMENTS).map(item => item.id);
   const gameplayIds = Object.keys(GAMEPLAY_ACHIEVEMENTS);
   const expected = {
-    identity: [...identityIds, 'co_creator'].sort(),
+    identity: [...identityIds, 'co_creator', ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS)].sort(),
     tutorial: tutorialIds.sort(),
     gameplay: gameplayIds.sort(),
   };
@@ -29,6 +31,14 @@ test('catalog covers each implemented identity, certificate and gameplay achieve
   }
   for (const id of identityIds) {
     assert.equal(catalog.find(item => item.id === id).title, INVITE_TIERS[id].achievement, id);
+  }
+  for (const achievement of Object.values(GOD_SERVICE_ACHIEVEMENTS)) {
+    const definition = catalog.find(item => item.id === achievement.id);
+    assert.equal(definition.title, achievement.title, achievement.id);
+    assert.equal(definition.rarity, achievement.rarity, achievement.id);
+    assert.equal(definition.godService.requiredTournaments, achievement.minTournaments, achievement.id);
+    assert.equal(Object.hasOwn(definition.godService, 'requiredRounds'), false);
+    assert.match(definition.descriptionLines[0], /辅助裁判.*场.*赛事/u);
   }
   assert.equal(catalog.find(item => item.id === TUTORIAL_ACHIEVEMENTS.player.id).title, '选手证');
   assert.equal(catalog.find(item => item.id === TUTORIAL_ACHIEVEMENTS.judge.id).title, '裁判证');

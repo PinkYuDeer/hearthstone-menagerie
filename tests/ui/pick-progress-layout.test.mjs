@@ -75,12 +75,12 @@ test('the shared progress component preserves first-round and later-round ban co
 function layout(phase,count=8){
   const f=fixture();f.room.phase=phase;f.room.players=f.room.players.slice(0,count);
   const app={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
-  const element={textContent:'',title:'',setAttribute(){},removeAttribute(){}};
+  const element={textContent:'',title:'',dataset:{},setAttribute(){},removeAttribute(){}};
   Object.assign(f.scope,{app,identityButton:element,session:{name:'裁判',role:'judge'},sessionRestorePending:false,lastPhase:'',hallView:'active',
     document:{activeElement:null,getElementById:()=>element},isSeated:p=>p.membership==='active'&&!!p.seat,
     roomMembershipMarkup:()=>'<section>MEMBERSHIP</section>',draftPhaseMarkup:()=>'<section>CHOICES</section>',
     godPanelMarkup:()=>'<section>GOD</section>',refereeSeatsMarkup:()=>'<section>REFEREES</section>',historyMarkup:()=>'<section>HISTORY</section>',
-    ownershipRecoveryMarkup:()=>'',collaborationAlertMarkup:()=>'',roomHeaderMarkup:()=>'',leaderboardMarkup:()=>'',
+    ownershipRecoveryMarkup:()=>'',collaborationAlertMarkup:()=>'',roomHeaderMarkup:()=>'',leaderboardMarkup:()=>'',achievementRegistrationMarkup:()=>'',
     demoClient:{active:false},demoRenderer:null,demoToolbarMarkup:()=>'',identityNeedsBattleTag:()=>false,
     restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},syncPufferfishOrder(){},
   });

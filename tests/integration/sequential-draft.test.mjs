@@ -37,7 +37,9 @@ function fixture(options = {}) {
     act('stage_draft', { roleId: 20, roles: [2, 3], confirmed: true }, byId(ids[6]));
     act('stage_draft', { roleId: 19, roles: [4, 5, 6], confirmed: true }, byId(ids[5]));
   };
-  return { engine, judge, actors, id, ids, byId, act, reject, first, settle, later, completeStages, get room() { return room(); } };
+  const ready = (playerId, payload = {}) => act('confirm_pick_animal', { draftRound: room().roundNumber, expectedRoleId: room().current.picks[playerId], ...payload }, byId(playerId));
+  const completeCrowd = () => ids.slice(0, 5).forEach((playerId, index) => act('pick', { roleId: index + 7 }, byId(playerId)));
+  return { engine, judge, actors, id, ids, byId, act, reject, first, settle, later, completeStages, completeCrowd, ready, get room() { return room(); } };
 }
 
 test('first game draws eight distinct eligible animals directly without any bans', () => {
@@ -116,11 +118,69 @@ test('remaining five choose concurrently with priority while staged animals rema
   assert.equal(g.room.current.picks[g.ids[0]], undefined, 'a lower-ranked remaining player retains selection priority');
   g.reject('pick', { roleId: 7 }, g.byId(g.ids[0]));
   for (let index = 0; index < 4; index++) g.act('pick', { roleId: index + 8 }, g.byId(g.ids[index]));
+  g.ids.slice(0, 5).forEach(playerId => g.ready(playerId));
   g.act('advance');
   assert.equal(g.room.phase, 'pregame');
   assert.equal(g.room.current.god.boundPlayerId, g.ids[7]);
   assert.equal(new Set(Object.values(g.room.current.picks)).size, 8);
   assert.deepEqual(g.room.current.lockedPickIds, [g.ids[7], g.ids[6], g.ids[5]]);
+});
+
+test('crowd readiness is self-owned, tied to the selected animal and reset on changes or priority displacement', () => {
+  const g = fixture();g.later();g.completeStages();
+  g.reject('confirm_pick_animal', { draftRound: 2, expectedRoleId: 7 }, g.byId(g.ids[0]));
+  g.completeCrowd();
+  g.reject('confirm_pick_animal', { playerId: g.ids[0], draftRound: 2, expectedRoleId: 7 }, g.judge, 403);
+  g.reject('confirm_pick_animal', { playerId: g.ids[1], draftRound: 2, expectedRoleId: 8 }, g.byId(g.ids[0]), 403);
+  g.reject('confirm_pick_animal', { draftRound: 2, expectedRoleId: 21 }, g.byId(g.ids[7]));
+  g.reject('confirm_pick_animal', { draftRound: 1, expectedRoleId: 7 }, g.byId(g.ids[0]));
+  g.reject('confirm_pick_animal', { draftRound: 2, expectedRoleId: 8 }, g.byId(g.ids[0]));
+  g.ready(g.ids[0]);
+  assert.equal(g.room.current.pickReady[g.ids[0]].roleId, 7);
+  g.act('pick', { roleId: 7 }, g.byId(g.ids[0]));
+  assert.ok(g.room.current.pickReady[g.ids[0]], 'an unchanged selection retains its readiness');
+  g.act('pick', { roleId: 13 }, g.byId(g.ids[0]));
+  assert.equal(g.room.current.pickReady[g.ids[0]], undefined);
+  g.ready(g.ids[0]);g.ready(g.ids[4]);
+  g.act('pick', { roleId: 13 }, g.byId(g.ids[4]));
+  assert.equal(g.room.current.picks[g.ids[0]], undefined);
+  assert.equal(g.room.current.pickReady[g.ids[0]], undefined);
+  assert.equal(g.room.current.pickReady[g.ids[4]], undefined);
+  g.ready(g.ids[4]);g.ready(g.ids[4], { ready: false });
+  assert.equal(g.room.current.pickReady[g.ids[4]], undefined);
+  g.ready(g.ids[4]);g.act('pick', { roleId: null }, g.byId(g.ids[4]));
+  assert.equal(g.room.current.picks[g.ids[4]], undefined);
+  assert.equal(g.room.current.pickReady[g.ids[4]], undefined);
+});
+
+test('only the five crowd selections require readiness and force confirms the current waiting list without skipping mandatory work', () => {
+  const g = fixture();g.later();g.completeStages();
+  const waiting = [...g.ids.slice(0, 5)];
+  g.reject('advance', { skipPickReadyPlayerIds: waiting });
+  g.completeCrowd();g.reject('advance');
+  g.ready(g.ids[0]);
+  g.reject('advance', { skipPickReadyPlayerIds: waiting });
+  g.reject('advance', { skipPickReadyPlayerIds: waiting.slice(1, 4) });
+  g.reject('advance', { skipPickReadyPlayerIds: [...waiting.slice(1), waiting[1]] });
+  g.reject('advance', { skipPickReadyPlayerIds: waiting.slice(1) }, g.byId(g.ids[0]), 403);
+  g.room.settings.godWorkflowVersion = 2;
+  g.act('advance', { skipPickReadyPlayerIds: waiting.slice(1) });
+  assert.equal(g.room.phase, 'pregame');
+  assert.deepEqual(g.room.current.pickReadinessOverride.playerIds, waiting.slice(1));
+  assert.equal(Object.keys(g.room.current.pickReady).length, 1, 'forcing never marks unready players ready');
+  assert.throws(() => g.act('start_game'), /上帝/, 'God selection remains required before playing');
+});
+
+test('all five crowd players can proceed normally and readiness does not cross rounds or disappear on restore', () => {
+  const g = fixture();g.later();g.completeStages();g.completeCrowd();
+  g.ids.slice(0, 5).forEach(playerId => g.ready(playerId));
+  const restored = new TournamentEngine(g.engine.serialize());
+  assert.deepEqual(restored.getRoom(g.id).current.pickReady, g.room.current.pickReady);
+  g.act('advance');assert.equal(g.room.phase, 'pregame');
+  assert.equal(g.room.current.pickReadinessOverride, undefined);
+  g.act('start_game');g.settle();
+  assert.equal(g.room.roundNumber, 3);
+  assert.equal(g.room.current.pickReady, undefined);
 });
 
 test('stale phase/round context cannot overwrite a later stage and confirmed drafts survive restoration', () => {
@@ -144,6 +204,43 @@ test('a judge can assist the current staged player but cannot bypass the staged 
   assert.equal(g.room.current.draftTurnId, g.ids[6]);
   g.act('stage_draft', { roleId: 20, roles: [2, 3], confirmed: true });
   assert.equal(g.room.current.draftTurnId, g.ids[5]);
+});
+
+for (const judgeActs of [false, true]) test(`a returning eighth-place player can choose in game two ${judgeActs ? 'with judge assistance' : 'using their own session'} despite stale turn metadata`, () => {
+  for (const recovery of ['refresh', 'manual']) {
+    for (const stale of [null, 'missing', 'other-player']) {
+      const g = fixture(); g.later();
+      const playerId = g.ids[7], actor = g.byId(playerId);
+      const totals = structuredClone(g.room.totals), rounds = structuredClone(g.room.rounds);
+      if (recovery === 'manual') g.act('leave', {}, actor);
+      else g.engine.expirePlayer(g.id, playerId, actor.token);
+      if (stale === 'missing') delete g.room.current.draftTurnId;
+      else g.room.current.draftTurnId = stale === 'other-player' ? g.ids[0] : null;
+      g.room.current.lockedPickIds = [playerId];
+      const returning = g.engine.createSession({ name: actor.name, role: 'player' });
+      g.act(recovery === 'manual' ? 'join' : 'rejoin', recovery === 'manual' ? { seat: 8 } : {}, returning);
+      assert.equal(g.room.current.draftTurnId, playerId);
+      assert.deepEqual(g.room.current.lockedPickIds, []);
+      assert.equal(g.engine.ownedPlayer(g.room, returning).id, playerId);
+      const acting = judgeActs ? g.judge : returning;
+      g.act('stage_draft', { playerId, roleId: 21, roles: [], confirmed: false }, acting);
+      g.act('stage_draft', { playerId, roleId: 21, roles: [1], confirmed: true }, acting);
+      assert.equal(g.room.current.picks[playerId], 21);
+      assert.equal(g.room.current.draftTurnId, g.ids[6]);
+      assert.deepEqual(g.room.totals, totals);
+      assert.deepEqual(g.room.rounds, rounds);
+    }
+  }
+});
+
+test('the judge can repair a stale complete draft and choose for an offline eighth-place player immediately', () => {
+  const g = fixture(); g.later();
+  g.engine.expirePlayer(g.id, g.ids[7], g.byId(g.ids[7]).token);
+  g.room.current.draftTurnId = null;
+  g.act('stage_draft', { playerId: g.ids[7], roleId: 21, roles: [1], confirmed: true });
+  assert.equal(g.room.current.draftTurnId, g.ids[6]);
+  assert.equal(g.room.current.picks[g.ids[7]], 21);
+  assert.equal(g.room.players.find(player => player.id === g.ids[7]).connected, false);
 });
 
 test('an already running old workflow-two round finishes its old draft and uses the new rules next game', () => {

@@ -4,6 +4,7 @@
     catalog: '<path d="M12 5.5v15M3 4.5h4a7 7 0 0 1 5 2 7 7 0 0 1 5-2h4v14h-4a7 7 0 0 0-5 2 7 7 0 0 0-5-2H3z"/>',
     arena: '<path d="M7 7h10a4 4 0 0 1 4 3.4l1 6a2.5 2.5 0 0 1-4.4 2l-2.1-2.4h-7L6.4 18.4a2.5 2.5 0 0 1-4.4-2l1-6A4 4 0 0 1 7 7Z"/><path d="M7 10v4M5 12h4M16 11h.01M19 13h.01"/>',
     discussions: '<path d="M21 15a3 3 0 0 1-3 3H7l-4 3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z"/><path d="M7 8h10M7 12h7"/>',
+    bureau: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5zM12 1v2M12 21v2M1 12h2M21 12h2"/>',
     profile: '<circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2"/>',
     history: '<path d="M3 11a9 9 0 1 0 2.6-5.4L3 8M3 3v5h5M12 7v5l3 2"/>',
     role: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v2"/>',
@@ -11,6 +12,18 @@
     logout: '<path d="M10 4H5v16h5M10 12h11M17 8l4 4-4 4"/>',
   };
   const icon = name => `<svg class="nav-link-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${icons[name]}</svg>`;
+  document.querySelectorAll?.('nav[aria-label="赛事导航"], nav[aria-label="主要导航"]').forEach(nav => {
+    let bureau = nav.querySelector('[data-nav-icon="bureau"]');
+    if (!bureau) {
+      bureau = document.createElement('a');
+      bureau.dataset.navIcon = 'bureau';
+      bureau.href = '/god-bureau';
+      bureau.textContent = '神明调度局';
+    }
+    const next = nav.querySelector('[data-nav-icon="discussions"]') || nav.querySelector('.nav-identity');
+    if (next) nav.insertBefore(bureau, next);
+    else nav.append(bureau);
+  });
   document.querySelectorAll?.('[data-nav-icon]').forEach(link => {
     if (!icons[link.dataset.navIcon] || link.dataset.navIconMounted) return;
     link.insertAdjacentHTML('afterbegin', icon(link.dataset.navIcon));
@@ -43,11 +56,25 @@
     script.defer = true;
     document.head.append(script);
   }
+  function loadDivineOffice(account) {
+    if (!account.canJudge || account.divineOffice?.configuredAt) return;
+    if (globalThis.ZooDivineOffice) { globalThis.ZooDivineOffice.consider(account); return; }
+    let script = document.getElementById('zoo-divine-office-script');
+    const consider = () => globalThis.ZooDivineOffice?.consider(account);
+    if (script) { script.addEventListener('load', consider, { once: true }); return; }
+    script = document.createElement('script');
+    script.id = 'zoo-divine-office-script';
+    script.src = '/js/divine-office.js';
+    script.defer = true;
+    script.addEventListener('load', consider, { once: true });
+    document.head.append(script);
+  }
   const profilePage = location.pathname === '/profile' || location.pathname === '/profile.html' || location.pathname.startsWith('/p/');
   globalThis.ZooAccountReady = fetch('/api/auth/me' + (profilePage ? '?achievementView=summary' : ''), { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
     if (!enabled || !account) return null;
     globalThis.ZooAccount = { account };
     loadNotifications(account);
+    loadDivineOffice(account);
     const wrapper = label.closest('.nav-identity');
     if (!wrapper) return account;
     const menu = document.createElement('div');
@@ -106,6 +133,7 @@
       else roleButton.removeAttribute('aria-current');
       const destination = accountReturnUrl();
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;
+      loadDivineOffice(activeAccount);
     }
     globalThis.ZooAccountNavigation = { refresh };
     refresh();

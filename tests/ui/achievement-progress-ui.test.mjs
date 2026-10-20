@@ -61,8 +61,8 @@ test('fixed rarity follows achievement difficulty while global percentage remain
     const achievementStats = statsFor(['golden_miner'], percentage);
     for (const account of [null, { achievements:[{ id:'golden_miner', count:2 }] }]) {
       const markup = card(renderer.render(account, { mode:account ? 'profile' : 'catalog', achievementStats }), 'golden_miner');
-      assert.match(markup, /data-rarity="uncommon"/);
-      assert.match(markup, /data-rarity="uncommon"[^>]*>[^]*优秀/);
+      assert.match(markup, /data-rarity="rare"/);
+      assert.match(markup, /data-rarity="rare"[^>]*>[^]*稀有/);
       assert.ok(markup.includes(`全园 ${percentage}% 已解锁`));
     }
   }
@@ -73,9 +73,9 @@ test('unlock rates appear on certificates and gameplay while identity rarity has
   const sections = renderer.render(null, { mode:'catalog', achievementStats:statsFor(ids, 12.5) });
   for (const id of ids) {
     const markup = card(sections, id);
-    if (id === 'golden_miner') assert.match(markup, /data-rarity="uncommon"/);
+    if (id === 'golden_miner') assert.match(markup, /data-rarity="rare"/);
     if (id === 'sponsor') assert.match(markup, /data-rarity="epic"/);
-    if (id === 'player_tutorial') assert.match(markup, /data-rarity="uncommon"/);
+    if (id === 'player_tutorial') assert.match(markup, /data-rarity="rare"/);
     if (id === 'sponsor') assert.doesNotMatch(markup, /account-achievement-global|全园/);
     else assert.match(markup, /全园 12\.5% 已解锁/);
     assert.doesNotMatch(card(sections, id), /is-earned|account-achievement-repeat/);
@@ -90,7 +90,7 @@ test('unavailable, empty and malformed statistics retain fixed rarity without in
     statsFor(['golden_miner'], 101), statsFor(['golden_miner'], 25, -1)]) {
     const markup = card(renderer.render(null, { mode:'catalog', achievementStats }), 'golden_miner');
     assert.doesNotMatch(markup, /account-achievement-global|全园/);
-    assert.match(markup, /data-rarity="uncommon"/);
+    assert.match(markup, /data-rarity="rare"/);
   }
   assert.match(card(renderer.render(null, { mode:'catalog', achievementStats:statsFor(['golden_miner'], .001) }), 'golden_miner'),
     /全园 &lt;0.01% 已解锁/);
@@ -99,10 +99,10 @@ test('unavailable, empty and malformed statistics retain fixed rarity without in
 test('all difficulty grades stay fixed as the registered population and unlock percentage change', () => {
   const { renderer } = fixture();
   const grades = {
-    great_sage_monkey:'mythic', true_five_virtues_rooster:'uncommon', faux_five_virtues_rooster:'uncommon',
-    unlucky_mandarin_ducks:'common', flying_together_mandarin_ducks:'uncommon', golden_miner:'uncommon',
-    million_pounds:'legendary', deer_spirit_guardian:'rare', king_of_forest:'rare', jungle_king_wolf:'epic', being_targeted:'common',
-    founder:'mythic', tavern_founder:'mythic', developer:'legendary', management:'epic', sponsor:'epic', co_creator:'rare', beta:'epic',
+    great_sage_monkey:'mythic', true_five_virtues_rooster:'rare', faux_five_virtues_rooster:'rare',
+    unlucky_mandarin_ducks:'common', flying_together_mandarin_ducks:'rare', golden_miner:'rare',
+    million_pounds:'legendary', deer_spirit_guardian:'uncommon', king_of_forest:'uncommon', jungle_king_wolf:'epic', being_targeted:'common',
+    founder:'mythic', tavern_founder:'mythic', developer:'legendary', management:'epic', sponsor:'epic', co_creator:'uncommon', beta:'epic',
   };
   for (const [id, rarity] of Object.entries(grades)) for (const percentage of [0, .2, 4, 25, 100]) {
     const account = { achievements:[{ id, count:2 }] };

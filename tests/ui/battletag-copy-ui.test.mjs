@@ -62,8 +62,8 @@ test('live and demo player cards offer BattleTag copying only during lobby, draw
       const markup = h.context.playerBattleTagCopyMarkup(h.players[0]);
       assert.match(markup, /data-copy-player-id="p1"/);
       assert.match(markup, /tabindex="0"/);
-      assert.match(markup, /title="点击复制选手战网 ID：选手 Alpha#1234"/);
-      assert.match(h.context.playerBattleTagHintMarkup(h.players[0]), /点击复制选手战网 ID/);
+      assert.match(markup, /title="点击卡片空白区域复制选手战网ID：选手 Alpha#1234"/);
+      assert.match(h.context.playerBattleTagHintMarkup(h.players[0]), /点击卡片空白区域复制选手战网ID/);
     }
     for (const phase of ['ban', 'pick', 'playing', 'postgame', 'results', 'settlement', 'finished']) {
       h.context.room.phase = phase;

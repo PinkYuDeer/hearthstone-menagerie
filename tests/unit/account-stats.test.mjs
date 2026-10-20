@@ -30,6 +30,39 @@ function room(extra = {}) {
 }
 const engineFor = (...rooms) => ({ rooms: Object.fromEntries(rooms.map(item => [item.id, item])) });
 
+test('archived auxiliary participation stays in account history after leaving without inventing player or God scores', () => {
+  const history=room({players:[{id:'p2',name:otherName}]});
+  history.rounds[0].referees=[{id:'gone-helper',name:ownName,role:'auxiliary'}];
+  const engine=engineFor(history);
+  const stats=accountStats(engine,ownName,{score:'all'});
+  assert.equal(stats.matches.length,1);
+  assert.equal(stats.matches[0].role,'judge');
+  assert.equal(stats.matches[0].totalScore,0);
+  assert.deepEqual(stats.matches[0].details,[]);
+  assert.equal(stats.roleSummaries.player.rounds,0);
+  assert.equal(stats.roleSummaries.god.rounds,0);
+  assert.deepEqual(accountStats(engine,ownName,{score:'scored'}).matches,[]);
+  assert.equal(accountPlayerRounds(engine,ownName),0);
+});
+const skillImpact = (samples = 0, unknownSamples = 0) => ({
+  samples, unknownSamples, opponentSamples: 0,
+  selfPositiveSamples: 0, opponentNegativeSamples: 0,
+  averageSelfPositiveWhenScoring: null, averageOpponentNegativeWhenPenalizing: null,
+  averageSelfPositive: samples ? 0 : null, averageSelfNegative: samples ? 0 : null,
+  averageSelfNet: samples ? 0 : null,
+  averageReceivedPositive: samples ? 0 : null, averageReceivedNegative: samples ? 0 : null,
+  averageReceivedNet: samples ? 0 : null,
+  averageOpponentPositive: samples ? 0 : null, averageOpponentNegative: samples ? 0 : null,
+  averageOpponentNet: samples ? 0 : null,
+  averageOpponentPerPersonPositive: null, averageOpponentPerPersonNegative: null, averageOpponentPerPersonNet: null,
+  averageOpponentCount: samples ? 0 : null,
+});
+const emptyRoleSummary = () => ({
+  tournaments: 0, rounds: 0, wins: 0, placementSamples: 0, topFour: 0, totalScore: 0, averageScore: 0,
+  averageRank: null, highestScore: null, lowestScore: null,
+  baseScore: 0, skillScore: 0, winRate: null, topFourRate: null, skillImpact: skillImpact(),
+});
+
 test('referee prerequisite counts only confirmed player games across real tournaments', () => {
   const first = room({ id: 'first', phase: 'playing', rounds: [
     round(1, [0, 7]), round(2, [-2, 6]), round(3, [9, 7], { confirmedAt: null }),
@@ -90,7 +123,7 @@ test('referee prerequisite includes legacy finished current only once and exclud
 });
 
 test('account with no participation returns a complete empty state', () => {
-  const empty = { summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, animals: [], matches: [] };
+  const empty = { summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, roleSummaries: { player: emptyRoleSummary(), god: emptyRoleSummary() }, animals: [], matches: [] };
   assert.deepEqual(accountStats(engineFor(room()), '不存在#5678'), empty);
   assert.deepEqual(accountStats(engineFor(room()), ''), empty);
   assert.deepEqual(accountStats({}, ownName), empty);
@@ -153,6 +186,92 @@ test('zero and negative settled scores remain valid, but nonfinite results are e
   assert.equal(stats.summary.totalScore, -2.5);
   assert.equal(stats.summary.averageScore, -1.25);
   assert.equal(stats.animals[0].uses, 2);
+});
+
+test('role summaries split mixed identities and include only confirmed finite scores and their score components', () => {
+  const match = room({ god: { id: 'god', name: ownName }, rounds: [
+    round(1, [12, 4], {
+      results: [result('p1', 1, 12, { baseScore: 9, skillScore: 4, adjustment: -1 }), result('p2', 3, 4)],
+      godResult: result('god', 3, -4, { judgeName: ownName, boundPlayerId: 'p2', baseScore: 2, skillScore: -5, adjustment: -1 }),
+    }),
+    round(2, [0, 10], {
+      results: [result('p1', 4, 0, { baseScore: 5, skillScore: -4, adjustment: -1 }), result('p2', 1, 10)],
+      godResult: result('god', 1, 10, { judgeName: ownName, boundPlayerId: 'p2', baseScore: 7, skillScore: 1, adjustment: 2 }),
+    }),
+    round(3, [-6, 7], {
+      results: [result('p1', undefined, -6, { baseScore: -2, skillScore: -3, adjustment: -1 }), result('p2', undefined, 7)],
+      godResult: result('god', undefined, 0, { judgeName: ownName, boundPlayerId: 'p2', baseScore: -3, skillScore: 4, adjustment: -1 }),
+    }),
+    round(4, [999, 7], { confirmedAt: null, godResult: result('god', 1, 999, { judgeName: ownName }) }),
+    round(5, [Infinity, 7], { godResult: result('god', 1, NaN, { judgeName: ownName }) }),
+  ], roundNumber: 5 });
+  const helper = room({ id: 'helper', players: [{ id: 'p2', name: otherName }], judges: [{ name: ownName }], rounds: [] });
+  const before = structuredClone(match);
+  const stats = accountStats(engineFor(match, helper), ownName);
+  assert.deepEqual(stats.roleSummaries, {
+    player: {
+      tournaments: 1, rounds: 3, wins: 1, placementSamples: 2, topFour: 2, totalScore: 6, averageScore: 2,
+      averageRank: 2.5, highestScore: 12, lowestScore: -6,
+      baseScore: 12, skillScore: -6, winRate: 50, topFourRate: 100, skillImpact: skillImpact(0, 3),
+    },
+    god: {
+      tournaments: 1, rounds: 3, wins: 1, placementSamples: 2, topFour: 2, totalScore: 6, averageScore: 2,
+      averageRank: 2, highestScore: 10, lowestScore: -4,
+      baseScore: 6, skillScore: 0, winRate: 50, topFourRate: 100, skillImpact: skillImpact(0, 3),
+    },
+  });
+  assert.deepEqual(stats.summary, { tournaments: 2, rounds: 6, wins: 2, totalScore: 12, averageScore: 2 });
+  assert.deepEqual(match, before, 'calculating role metrics cannot normalize or rewrite archived results');
+});
+
+test('rank metrics use only integer places one through eight while keeping all finite score history', () => {
+  const ranks = [1, 3, 8, undefined, null, 0, -1, 9, 1.5, '2', Infinity, NaN];
+  const scores = [0, -2.5, -8, -1, 1, 2, 3, 4, 5, 6, 7, 8];
+  for (const kind of ['player', 'god']) {
+    const match = room({
+      players: [{ id: 'p1', name: kind === 'player' ? ownName : otherName }],
+      god: { id: 'god', name: kind === 'god' ? ownName : otherName },
+      rounds: ranks.map((rank, index) => round(index + 1, [scores[index], 1], {
+        results: [result('p1', rank, scores[index])],
+        ...(kind === 'god' ? { godResult: result('god', rank, scores[index], { judgeName: ownName, boundPlayerId: 'p1' }) } : {}),
+      })),
+      roundNumber: ranks.length,
+    });
+    const stats = accountStats(engineFor(match), ownName);
+    assert.deepEqual(stats.roleSummaries[kind], {
+      tournaments: 1, rounds: 12, wins: 1, placementSamples: 3, topFour: 2, totalScore: 24.5, averageScore: 2.04,
+      averageRank: 4, highestScore: 8, lowestScore: -8,
+      baseScore: 24.5, skillScore: 0, winRate: 33.33, topFourRate: 66.67, skillImpact: skillImpact(0, 12),
+    }, kind);
+    assert.deepEqual(stats.roleSummaries[kind === 'player' ? 'god' : 'player'], emptyRoleSummary(), kind);
+  }
+});
+
+test('top-four rate includes fourth place and excludes fifth place for each role', () => {
+  const match = room({ god: { id: 'god', name: ownName }, rounds: [
+    round(1, [0, 7], { results: [result('p1', 4, 0)], godResult: result('god', 5, 0, { judgeName: ownName }) }),
+    round(2, [-2.5, 6], { results: [result('p1', 5, -2.5)], godResult: result('god', 4, -2.5, { judgeName: ownName }) }),
+  ] });
+  const stats = accountStats(engineFor(match), ownName);
+  for (const kind of ['player', 'god']) {
+    assert.deepEqual(stats.roleSummaries[kind], {
+      tournaments: 1, rounds: 2, wins: 0, placementSamples: 2, topFour: 1, totalScore: -2.5, averageScore: -1.25,
+      averageRank: 4.5, highestScore: 0, lowestScore: -2.5,
+      baseScore: -2.5, skillScore: 0, winRate: 0, topFourRate: 50, skillImpact: skillImpact(0, 2),
+    }, kind);
+  }
+});
+
+test('scored roles with no valid ranks retain zero and negative extrema and have no rank metrics', () => {
+  const match = room({ rounds: [
+    round(1, [0, 7], { results: [result('p1', undefined, 0, { baseScore: undefined, skillScore: undefined, adjustment: undefined })] }),
+    round(2, [-2.5, 6], { results: [result('p1', 9, -2.5, { baseScore: undefined, skillScore: undefined, adjustment: undefined })] }),
+  ] });
+  assert.deepEqual(accountStats(engineFor(match), ownName).roleSummaries.player, {
+    tournaments: 1, rounds: 2, wins: 0, placementSamples: 0, topFour: 0, totalScore: -2.5, averageScore: -1.25,
+    averageRank: null, highestScore: 0, lowestScore: -2.5,
+    baseScore: 0, skillScore: 0, winRate: null, topFourRate: null, skillImpact: skillImpact(0, 2),
+  });
 });
 
 test('ranking follows total, highest game, then complete reverse-round history and preserves exact ties', () => {
@@ -261,6 +380,41 @@ test('God uses archived judge attribution and borrowed animals, including only i
   assert.equal(accountStats(engineFor(match), '新裁判#1234').summary.totalScore, 6);
 });
 
+test('transferred God metrics belong to each archived judge and never to auxiliary judges', () => {
+  const oldName = ownName, newName = '新上帝#5678', helperName = '辅助裁判#4321';
+  const match = room({
+    players: [{ id: 'p1', name: otherName }],
+    god: { id: 'god', name: newName },
+    judges: [{ name: oldName }, { name: newName }, { name: helperName }],
+    judgeName: helperName,
+    rounds: [
+      round(1, [10, 1], { godResult: result('god', 3, -4, { judgeName: oldName, baseScore: 2, skillScore: -5, adjustment: -1 }) }),
+      round(2, [10, 1], { godResult: result('god', 8, 0, { judgeName: newName, baseScore: 1, skillScore: -1 }) }),
+      round(3, [10, 1], { godResult: result('god', undefined, 6, { judgeName: oldName, baseScore: 4, skillScore: 1, adjustment: 1 }) }),
+      round(4, [10, 1], { confirmedAt: null, godResult: result('god', 1, 999, { judgeName: oldName }) }),
+      round(5, [10, 1], { godResult: result('god', 1, Infinity, { judgeName: newName }) }),
+    ], roundNumber: 5,
+  });
+  const engine = engineFor(match);
+  const oldStats = accountStats(engine, oldName), newStats = accountStats(engine, newName);
+  assert.deepEqual(oldStats.roleSummaries.god, {
+    tournaments: 1, rounds: 2, wins: 0, placementSamples: 1, topFour: 1, totalScore: 2, averageScore: 1,
+    averageRank: 3, highestScore: 6, lowestScore: -4,
+    baseScore: 6, skillScore: -4, winRate: 0, topFourRate: 100, skillImpact: skillImpact(0, 2),
+  });
+  assert.deepEqual(newStats.roleSummaries.god, {
+    tournaments: 1, rounds: 1, wins: 0, placementSamples: 1, topFour: 0, totalScore: 0, averageScore: 0,
+    averageRank: 8, highestScore: 0, lowestScore: 0,
+    baseScore: 1, skillScore: -1, winRate: 0, topFourRate: 0, skillImpact: skillImpact(0, 1),
+  });
+  assert.equal(oldStats.matches[0].place, null, 'single-round rank metrics do not invent a final transferred-seat place');
+  assert.equal(newStats.matches[0].place, null);
+  const helper = accountStats(engine, helperName);
+  assert.equal(helper.summary.tournaments, 1);
+  assert.deepEqual(helper.roleSummaries, { player: emptyRoleSummary(), god: emptyRoleSummary() });
+  assert.deepEqual(helper.matches[0].details, []);
+});
+
 test('auxiliary judge participation has no God/player score or animal uses', () => {
   const match = room({ judges: [{ name: '上帝#1234' }, { name: ownName }] });
   match.players[0].name = '另一账号#8888';
@@ -291,10 +445,10 @@ test('statistics can omit animal aggregates while preserving the complete match 
   const engine = engineFor(room());
   const full = accountStats(engine, ownName);
   const overview = accountStats(engine, ownName, { includeAnimals: false });
-  assert.deepEqual(overview, { summary: full.summary, matches: full.matches });
+  assert.deepEqual(overview, { summary: full.summary, roleSummaries: full.roleSummaries, matches: full.matches });
   assert.equal(Object.hasOwn(overview, 'animals'), false);
   assert.deepEqual(accountStats(engine, '', { includeAnimals: false }), {
-    summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, matches: [],
+    summary: { tournaments: 0, rounds: 0, wins: 0, totalScore: 0, averageScore: 0 }, roleSummaries: { player: emptyRoleSummary(), god: emptyRoleSummary() }, matches: [],
   });
 });
 

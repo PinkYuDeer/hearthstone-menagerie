@@ -6,14 +6,14 @@ import { runInNewContext } from 'node:vm';
 const sources = ['achievements.js', 'achievement-renderer.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const expected = [
-  ['panda_savior', '救世英熊', 'rare'],
-  ['turtle_breath', '龟息大法', 'uncommon'],
-  ['chosen_one_koi', '天选之子', 'rare'],
-  ['bomb_defusal_expert', '拆弹专家', 'rare'],
-  ['fallen_lion_king', '王者落幕', 'rare'],
-  ['hello_npc', 'NPC，你好！', 'rare'],
+  ['panda_savior', '救世英熊', 'uncommon'],
+  ['turtle_breath', '龟息大法', 'rare'],
+  ['chosen_one_koi', '天选之子', 'uncommon'],
+  ['bomb_defusal_expert', '拆弹专家', 'uncommon'],
+  ['fallen_lion_king', '王者落幕', 'uncommon'],
+  ['hello_npc', 'NPC，你好！', 'uncommon'],
   ['mastermind_flamingo', '幕后凶手', 'epic'],
-  ['comeback_dog', '逆转乾坤', 'rare'],
+  ['comeback_dog', '逆转乾坤', 'uncommon'],
 ];
 
 test('new discussion milestones use the confirmed titles and fixed rarities in catalog and profiles', () => {

@@ -133,10 +133,24 @@ function chooseGod(harness, demo, room) {
   return room;
 }
 
+function finishDrawReveal(harness, demo, room) {
+  assert.throws(() => harness.rooms.action(room.id, demo.session.token,
+    { type: 'advance', revision: room.revision }), error => error.status === 409 && error.message.includes('动物揭晓动画'));
+  const revision = room.revision;
+  harness.advance(7200);
+  room = harness.rooms.read(room.id, demo.session.token).room;
+  assert.equal(room.phase, 'draw', 'readiness polling does not advance the referee tutorial');
+  assert.equal(room.revision, revision + 8, 'each simulated player confirms readiness through a formal action');
+  assert.deepEqual(new Set(Object.keys(room.current.animalDrawConfirmed)), new Set(room.players.map(player => player.id)));
+  assert.ok(Object.values(room.current.animalDrawConfirmed).every(receipt => receipt.confirmedBy === 'player'));
+  return room;
+}
+
 function pregame(harness, demo) {
   let room = fill(harness, demo);
   room = harness.rooms.action(room.id, demo.session.token, { type: 'draw', revision: room.revision }).room;
   room = chooseGod(harness, demo, room);
+  room = finishDrawReveal(harness, demo, room);
   return harness.rooms.action(room.id, demo.session.token, { type: 'advance', revision: room.revision }).room;
 }
 
@@ -223,7 +237,32 @@ test('player tutorials join a chosen real seat with an isolated random identity 
   assert.equal(room.phase, 'draw');
   assert.equal(room.demo.viewerPlayerId, me.id);
   assert.equal(room.players.find(player => player.id === me.id).number, 1);
+  assert.equal(room.current.picks[me.id], 2, 'the visitor receives the animal they will actually refresh');
+  assert.equal(Object.values(room.current.picks).includes(4), false, 'the deer remains available for the refresh lesson');
+  room = await act({ type: 'demo_next', guideKey: room.demo.guide.key });
+  assert.equal(room.demo.guide.kind, 'refresh');
+  const operationId = 'chosen-seat-native-refresh';
+  await act({ type: 'refresh_animal', operationId, expectedRoleId: 2, revision: room.revision }, 409);
+  now += 7200;
+  room = (await api(path, { token })).room;
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 7);
+  assert.equal(room.current.animalDrawConfirmed[me.id], undefined, 'polls leave the visitor preparation manual');
+  room = await act({ type: 'refresh_animal', operationId, expectedRoleId: 2, revision: room.revision });
   assert.equal(room.current.picks[me.id], 4);
+  assert.equal(room.current.animalRefreshes.length, 1);
+  assert.deepEqual({ ...room.current.animalRefreshes[0], createdAt: null }, {
+    operationId, playerId: me.id, fromRoleId: 2, toRoleId: 4, cost: 1, godSelectionReset: false, createdAt: null,
+  });
+  assert.equal(room.demo.refreshCoins.balance, 1);
+  await act({ type: 'confirm_draw_animal', ready: true, expectedRoleId: 4, revision: room.revision }, 409);
+  now += 2800;
+  room = (await api(path, { token })).room;
+  assert.equal(room.current.animalDrawConfirmed[me.id], undefined);
+  room = await act({ type: 'confirm_draw_animal', ready: true, expectedRoleId: 4, revision: room.revision });
+  assert.equal(room.current.animalDrawConfirmed[me.id].confirmedBy, 'player');
+  assert.equal(room.demo.viewerPlayerId, me.id);
+  assert.equal(room.players.find(player => player.id === me.id).seat, 2);
+  assert.equal(room.players.find(player => player.id === me.id).name, me.name);
   assert.deepEqual(server.tournamentEngine.serialize().sessions, {});
   assert.deepEqual(server.tournamentEngine.serialize().rooms, {});
   const db = new DatabaseSync(`${dataFile}.sqlite`);
@@ -512,19 +551,32 @@ test('manual demo actions tolerate bot changes but still reject invalid versions
   assert.ok(room.revision > displayedRevision, 'the confirmed demo step chooses God after the displayed draw');
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'advance', revision: room.revision + 1 }), { status: 409 });
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'advance' }), { status: 409 });
+  room = finishDrawReveal(harness, demo, room);
   room = harness.rooms.action(room.id, demo.session.token, { type: 'advance', revision: displayedRevision }).room;
   assert.equal(room.phase, 'pregame');
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'advance', revision: displayedRevision }), { status: 409 });
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'demo_fill' }), { status: 409 });
 });
 
-test('the first-round examples follow drawn numbers and the safe God preview survives polls and rerolls', () => {
+test('the first-round examples and safe God preview survive an early reroll, while readiness locks the draw', () => {
   const harness = controlledRooms(), demo = harness.rooms.create();
   let room = fill(harness, demo);
   room = harness.rooms.action(room.id, demo.session.token, { type: 'draw', revision: room.revision }).room;
   const examples = [...room.players].sort((a, b) => a.number - b.number).map(player => room.current.picks[player.id]);
   assert.deepEqual(examples, [4, 9, 20, 6, 13, 14, 17, 15]);
   assert.equal(new Set(Object.values(room.current.picks)).size, 8);
+  const firstGuide = room.demo.guide;
+  assert.equal(firstGuide.kind, 'god');
+  room = nextGuide(harness, demo, room);
+  room = harness.rooms.action(room.id, demo.session.token, { type: 'choose_god_role',
+    roleId: room.demo.guide.payload.roleId, revision: room.revision }).room;
+  assert.equal(room.current.god.borrowedRoleId, firstGuide.roleId);
+  room = nextGuide(harness, demo, room);
+  assert.deepEqual(room.current.animalDrawConfirmed, {});
+  room = harness.rooms.action(room.id, demo.session.token, { type: 'draw', revision: room.revision }).room;
+  assert.notEqual(room.demo.guide.key, firstGuide.key);
+  assert.equal(room.current.god.borrowedRoleId, null);
+  assert.deepEqual([...room.players].sort((a, b) => a.number - b.number).map(player => room.current.picks[player.id]), examples);
   const guide = room.demo.guide, revision = room.revision;
   assert.equal(guide.kind, 'god');
   assert.ok(guide.payload.roleId);
@@ -537,7 +589,9 @@ test('the first-round examples follow drawn numbers and the safe God preview sur
     harness.advance(2000);
     room = harness.rooms.read(room.id, demo.session.token).room;
     assert.deepEqual(room.demo.guide, guide);
-    assert.equal(room.revision, revision);
+    assert.equal(room.revision, revision + (poll < 3 ? 0 : 8), 'readiness commits once after the reveal without changing the guide');
+    assert.equal(Object.keys(room.current.animalDrawConfirmed).length, poll < 3 ? 0 : 8);
+    assert.deepEqual(room.current.animalRefreshes, [], 'readiness polling never refreshes any drawn animal');
     assert.equal(room.current.god.borrowedRoleId, null);
   }
   room = nextGuide(harness, demo, room);
@@ -550,11 +604,13 @@ test('the first-round examples follow drawn numbers and the safe God preview sur
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'demo_next', guideKey: guide.key }), { status: 409 });
   assert.equal(harness.rooms.read(room.id, demo.session.token).room.demo.guide.key, progressKey);
   room = nextGuide(harness, demo, room);
-  room = harness.rooms.action(room.id, demo.session.token, { type: 'draw', revision: room.revision }).room;
-  assert.equal(room.demo.guide.kind, 'god');
-  assert.notEqual(room.demo.guide.key, guide.key);
-  assert.equal(room.current.god.borrowedRoleId, null);
-  assert.deepEqual([...room.players].sort((a, b) => a.number - b.number).map(player => room.current.picks[player.id]), examples);
+  const confirmedDraw = structuredClone(room);
+  assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'draw', revision: room.revision }),
+    error => error.status === 409 && error.message.includes('不能重新抽签'));
+  room = harness.rooms.read(room.id, demo.session.token).room;
+  assert.equal(room.revision, confirmedDraw.revision);
+  assert.deepEqual(room.current, confirmedDraw.current, 'a rejected reroll preserves every drawn animal, readiness receipt and God choice');
+  assert.deepEqual(room.demo.guide, confirmedDraw.demo.guide);
 });
 
 test('guide pause and restored reads retain the exact manual step without borrowing or issuing a request', () => {

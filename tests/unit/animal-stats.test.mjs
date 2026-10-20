@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { animalStats } from '../../lib/animal-stats.mjs';
-import { GOD_ROLE_ID, activatePassiveSkills, applySkill, calcSettlement, validateSkillRequest } from '../../lib/skills.mjs';
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID, activatePassiveSkills, applySkill, calcSettlement, validateSkillRequest } from '../../lib/skills.mjs';
 
 const metric = (bans = 0, selections = 0, scoreSamples = 0, averageScore = scoreSamples ? 0 : null, outcomes = {}) => {
   const rounds = outcomes.rounds ?? (bans || selections ? 1 : 0);
@@ -108,7 +108,7 @@ test('legacy result roles can restore missing picks without exposing private roo
 });
 
 test('invalid animals are rejected and empty engines return complete zero statistics', () => {
-  for (const id of [0, -1, 28, 'no-animal']) assert.throws(() => animalStats({}, id), RangeError);
+  for (const id of [0, -1, ANIMAL_ROLE_COUNT + 1, 'no-animal']) assert.throws(() => animalStats({}, id), RangeError);
   assert.deepEqual(animalStats(null, 26), { roleId: 26, versions: [], unversioned: metric() });
 });
 
@@ -119,7 +119,7 @@ test('round-based appearance and ban rates stay distinct from individual outcome
     ] }),
     round(2, { bans: { p1: [3] }, results: [result('p1', 10, { rank: 4 }), result('p2', 20, { rank: 3, roleId: 27 })] }),
     round(3, { bans: { p1: [26, 26], p2: [26] }, picks: { p1: 27, p2: 27 } }),
-    round(4, { bans: { p1: [0, 28, 'unknown'] }, picks: { p1: 27, p2: 27 } }),
+    round(4, { bans: { p1: [0, ANIMAL_ROLE_COUNT + 1, 'unknown'] }, picks: { p1: 27, p2: 27 } }),
   ] });
   assert.deepEqual(animalStats(engineFor(saved), 26).versions, [{ version: '1013', ...metric(1, 3, 1, 0, {
     rounds: 4, banRounds: 2, selectedRounds: 2, selectionRate: 50, banRate: 50,

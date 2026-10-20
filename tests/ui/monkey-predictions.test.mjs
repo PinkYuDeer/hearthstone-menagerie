@@ -173,13 +173,21 @@ for(const phase of ['pregame','playing','postgame'])test(`the player's own predi
   assert.match(html,phase==='pregame'?/开局前可重新选择/:/赛前竞猜已锁定/);
 });
 
-for(const roleId of [14,7])test(`judge edits for effective monkey role ${roleId} stop when the game starts`,()=>{
-  const f=fixture({judge:true});const request=f.request(roleId);
-  if(roleId===7){request.kind='use';request.payload.copiedRoleId=14;}
-  assert.equal(f.context.canEditSkillDeclaration(request),true);assert.match(f.context.skillChoiceMarkup(request),/data-edit-skill/);
-  for(const phase of ['playing','postgame','settlement']){
+for(const mode of ['native','parrot','god','god-parrot'])test(`judges may hover to edit ${mode} monkey predictions until settlement confirmation`,()=>{
+  const f=fixture({judge:true});const request=f.request(mode.endsWith('parrot')?7:14);
+  if(mode.endsWith('parrot')){request.kind='use';request.payload.copiedRoleId=14;}
+  if(mode.startsWith('god')){request.actorType='god';request.ownerId='god-seat';}
+  for(const phase of ['pregame','playing','postgame','settlement']){
+    f.room.phase=phase;assert.equal(f.context.canEditSkillDeclaration(request),true);
+    const html=f.context.skillChoiceMarkup(request);
+    assert.match(html,/class="skill-choice-edit"[^>]*data-edit-skill="1"/);
+    assert.match(html,/裁判可修正竞猜/);assert.doesNotMatch(html,/赛前竞猜已锁定/);
+  }
+  for(const phase of ['complete','finished','picking']){
     f.room.phase=phase;assert.equal(f.context.canEditSkillDeclaration(request),false);assert.doesNotMatch(f.context.skillChoiceMarkup(request),/data-edit-skill/);
   }
+  f.room.phase='playing';request.status='rejected';
+  assert.equal(f.context.canEditSkillDeclaration(request),false);assert.doesNotMatch(f.context.skillChoiceMarkup(request),/data-edit-skill/);
 });
 
 test('prediction names and ranks are escaped when displayed',()=>{

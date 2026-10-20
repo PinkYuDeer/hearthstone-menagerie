@@ -453,7 +453,7 @@ test('version statistics show outcomes, eight placements, pick/ban rates and sep
   assert.match(text, /7 场完整技能记录.*3 场待补全/);
   assert.match(text, /对自己场均净收益\+1\.25分/);
   assert.match(text, /对其他玩家受影响者人均变化−0\.75分/);
-  assert.match(text, /场均影响 0\.57 人/);
+  assert.match(text, /场均影响0\.57 人/);
   assert.deepEqual([...container.innerHTML.matchAll(/aria-label="第 (\d) 名：(\d+) 次"/g)].map(match => Number(match[2])), [2, 1, 1, 2, 1, 0, 1, 0]);
   assert.doesNotMatch(f.html + container.innerHTML + selector.innerHTML, /版本未知|animal-stats-unknown|928[ ,]?374/);
   assert.equal(container.attributes.get('aria-busy'), 'false');

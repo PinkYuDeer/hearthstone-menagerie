@@ -87,7 +87,9 @@ test('public match summaries use confirmed scores and disclose neither match his
   assert.equal(stats.status, 200);
   assert.equal(stats.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(stats.data.summary, { tournaments: 1, rounds: 1, wins: 1, totalScore: 6, averageScore: 6 });
-  assert.deepEqual(Object.keys(stats.data), ['summary']);
+  assert.deepEqual(Object.keys(stats.data), ['summary', 'roleSummaries']);
+  assert.deepEqual(Object.keys(stats.data.roleSummaries), ['player', 'god']);
+  assert.equal(stats.data.roleSummaries.player.rounds, 1);
   assert.doesNotMatch(JSON.stringify(stats.data), /matches|animals|roomId|joinCode|skillDetails|秘密明细字段|他人技能明细|尚未公开的本局申报|999|skillRegistrations|privateNote/);
   assert.equal((await h.request(pathFor('/animals'))).status, 404, 'other accounts have no used-animal endpoint');
   const ownStats = await h.request('/api/account/stats');

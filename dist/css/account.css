@@ -5,13 +5,100 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-message{transition:opacity .4s ease}
 .account-message[data-fading=true]{opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.account-message{transition:none}}
+.account-body{--account-record-shell:#fffdf88a;--account-record-section:#fffdfb70;--account-record-item:#ffffff59;--account-god-surface:radial-gradient(ellipse at 0 0,#ebd4a62b,transparent 65%),radial-gradient(ellipse at 100% 30%,#b6cce938,transparent 70%),linear-gradient(145deg,#f9f0e49e,#f0edf99e 52%,#eaf4f69e)}
+html[data-theme=dark] .account-body{--account-record-shell:#10152294;--account-record-section:#1b203078;--account-record-item:#252a3b70;--account-god-surface:radial-gradient(ellipse at 0 0,#9e784829,transparent 65%),radial-gradient(ellipse at 100% 20%,#4766862b,transparent 70%),linear-gradient(145deg,#2b2537a6,#232b41a6 55%,#25293ca6)}
+#account-statistics-overview,.account-history{padding:28px;border:1px solid var(--account-line);border-radius:18px;background:var(--account-record-shell);box-shadow:0 14px 45px #1015260c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#account-stats-summary{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:18px}
+.account-role-stats{--stats-accent:var(--account-ink);min-width:0;padding:23px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-record-section)}
+.account-role-stats[data-stat-role=god]{--stats-accent:var(--account-gold);background:var(--account-god-surface)}
+.account-history{margin-top:22px}
+.account-role-stats-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;min-height:28px}
+.account-role-stats-heading h3{display:flex;align-items:center;gap:9px;color:var(--stats-accent);font-size:18px;font-weight:600;letter-spacing:-.3px;line-height:1.4}
+.account-role-stats-heading svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.account-role-stats-heading p,.account-role-context{font-size:11px;color:var(--account-muted)}
+.account-role-context{margin-top:4px!important}
+.account-role-placements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto auto;margin:22px 0 0;padding:0 0 23px;border-bottom:1px solid var(--account-line)}
+.account-role-placements-no-wins{grid-template-columns:repeat(2,minmax(0,1fr))}
+.account-role-stats[data-stat-role=player] .account-role-placements{margin-top:45px}
+.account-role-placements>div{min-width:0;display:grid;grid-template-rows:subgrid;grid-row:span 3;padding:0 15px;border-left:1px solid var(--account-line)}
+.account-role-placements>div:first-child{padding-left:0;border-left:0}
+.account-role-placements>div:last-child{padding-right:0}
+.account-role-stats dt{font-size:12px;color:var(--account-muted)}
+.account-role-placements dd{display:flex;flex-wrap:wrap;align-items:baseline;align-content:start;gap:4px;min-width:0;margin:10px 0 7px;line-height:1.2}
+.account-role-placements strong{font-size:clamp(26px,3vw,38px);font-weight:500;letter-spacing:-1.4px;white-space:nowrap;font-variant-numeric:tabular-nums;min-width:0}
+.account-stat-unit{font-size:12px;color:var(--account-muted);font-weight:400;flex:none}
+.account-stat-qualifier{font-size:10px;margin-left:5px}
+.account-role-stats .account-stat-caption{display:block;font-size:11px;color:var(--account-muted);font-weight:400;line-height:1.6;margin:0;letter-spacing:0}
+.account-role-details{margin-top:12px}
+.account-role-details>summary{display:flex;align-items:center;gap:12px;min-height:36px;list-style:none;cursor:pointer;color:var(--account-muted);font-size:12px}
+.account-role-details>summary::-webkit-details-marker{display:none}
+.account-role-details>summary:hover{color:var(--account-ink)}
+.account-role-details>summary>span{margin-left:5px;font-size:16px;transition:transform .15s}
+.account-role-details[open]>summary>span{transform:rotate(45deg)}
+@media(prefers-reduced-motion:reduce){.account-role-details>summary>span{transition:none}}
+.account-role-scores{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding-top:23px}
+.account-role-scores>div{min-width:0;display:grid;grid-template-columns:auto auto;justify-content:center;align-items:center;gap:18px;padding:0 15px;text-align:left}
+.account-role-scores>div+div{border-left:1px solid var(--account-line)}
+.account-role-scores>div:first-child{padding-left:0}
+.account-role-scores>div:last-child{padding-right:0}
+.account-role-score-main{min-width:0;margin:0;text-align:center}
+.account-role-score-main dd{display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);align-items:baseline;margin:6px 0 0;line-height:1.2;overflow-wrap:anywhere}
+.account-role-score-main dd>strong{grid-column:2}
+.account-role-score-main dd>.account-stat-unit{grid-column:3;justify-self:start}
+.account-role-score-main strong{font-size:30px;color:var(--stats-accent);letter-spacing:-.8px;font-weight:500;font-variant-numeric:tabular-nums}
+.account-role-score-main .account-stat-unit{margin-left:5px}
+.account-role-stats{--account-detail-value-width:44px}
+.account-role-score-breakdown{display:grid;justify-self:center;gap:9px;margin:0}
+.account-role-score-breakdown>div{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) var(--account-detail-value-width);align-items:baseline;gap:6px;white-space:nowrap}
+.account-role-score-breakdown dt{font-size:10px;text-align:left}
+.account-role-score-breakdown dd{margin:0;font-size:12px;text-align:center;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.account-role-score-breakdown strong{font-weight:500}
+.account-skill-impact{margin-top:24px;padding-top:20px;border-top:1px solid var(--account-line)}
+.account-skill-impact>header{margin-bottom:20px}
+.account-skill-impact h4{margin:0;font-size:14px;font-weight:550;letter-spacing:.2px}
+.account-impact-caption{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.account-impact-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-variant-numeric:tabular-nums}
+.account-impact-group{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:13px 14px;padding-right:15px}
+.account-impact-group:nth-child(2){padding-right:0;padding-left:15px;border-left:1px solid var(--account-line)}
+.account-impact-main{min-width:0;display:grid;grid-column:1;grid-row:2;gap:4px;text-align:center}
+.account-impact-group>header{display:flex;grid-column:1/-1;align-items:baseline;justify-content:center;text-align:center}
+.account-impact-group h5{margin:0;font-size:12px;font-weight:550;line-height:1.6}
+.account-impact-subtitle{font-size:9px;line-height:14px;color:var(--account-muted)}
+.account-impact-net{display:flex;justify-content:center;align-items:baseline;gap:4px;margin:0!important;line-height:1.2}
+.account-impact-net strong{font-size:25px;font-weight:450;letter-spacing:-.6px;overflow-wrap:anywhere;min-width:0}
+.account-impact-net>span{font-size:11px;color:var(--account-muted)}
+.account-impact-details{display:grid;grid-column:2;grid-row:2;justify-self:center;gap:9px;align-content:center}
+.account-impact-details p{display:grid;grid-template-columns:minmax(0,1fr) var(--account-detail-value-width);align-items:baseline;gap:6px;font-size:10px;text-align:left;color:var(--account-muted);white-space:nowrap}
+.account-impact-details strong{font-size:12px;font-weight:450;text-align:center;color:var(--account-ink)}
+.account-impact-outgoing{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 0;margin-top:20px;padding:17px 0 0;border-top:1px solid var(--account-line)}
+.account-impact-outgoing>div{justify-self:center;text-align:center;min-width:0}
+.account-impact-outgoing .account-impact-main{grid-column:1}
+.account-impact-outgoing .account-impact-details{grid-column:2}
+.account-impact-outgoing .account-skill-reach{grid-column:3;grid-row:2}
+.account-impact-outgoing .account-impact-net{justify-content:center}
+.account-body .is-positive{color:var(--account-good)}
+.account-body .is-negative{color:var(--account-error)}
+.account-skill-reach{display:grid;gap:4px;align-content:center}
+.account-skill-reach>span{color:var(--account-muted);font-size:10px;line-height:14px}
+.account-skill-reach p{display:flex;justify-content:center;align-items:baseline;gap:5px;margin:0!important;line-height:1.2}
+.account-skill-reach strong{font-size:25px;line-height:1.2;font-weight:450;color:var(--stats-accent);letter-spacing:-.6px}
+.account-skill-reach p>span{font-size:11px;color:var(--account-muted)}
+@media(min-width:761px) and (max-width:1020px){#account-statistics-overview,.account-history{padding:22px}#account-stats-summary{gap:14px}.account-role-stats{padding:18px}.account-role-stats-heading{display:block}.account-role-stats-heading p{margin-top:6px}.account-role-placements>div{padding:0 8px}.account-role-placements strong{font-size:27px}.account-role-stats dt{font-size:11px}.account-role-scores{grid-template-columns:minmax(0,1fr);gap:16px}.account-role-scores>div{padding:0}.account-role-scores>div+div{border-left:0;padding-top:16px;border-top:1px solid var(--account-line)}}
+@media(max-width:760px){#account-stats-summary{grid-template-columns:minmax(0,1fr);gap:14px}.account-role-stats{padding:20px}.account-role-stats[data-stat-role=player] .account-role-placements{margin-top:22px}.account-role-placements{padding-bottom:20px}.account-role-placements strong{font-size:clamp(22px,6.7vw,32px);letter-spacing:-1px}.account-role-placements>div{padding:0 10px}.account-role-scores{padding-top:17px}.account-role-score-main strong{font-size:28px}}
+@media(max-width:680px){#account-statistics-overview,.account-history{margin-inline:-8px;padding:14px;border-radius:14px}.account-role-stats{padding:16px;border-radius:10px}.account-history{margin-top:16px}.account-role-placements strong{font-size:clamp(22px,6.4vw,30px)}}
+@media(max-width:380px){#account-statistics-overview,.account-history{padding:10px}.account-role-stats{padding:12px}.account-role-placements strong{font-size:21px}}
+@media(max-width:620px){.account-role-scores{grid-template-columns:minmax(0,1fr);gap:16px}.account-role-scores>div{padding:0;gap:28px}.account-role-scores>div+div{border-left:0;padding-top:16px;border-top:1px solid var(--account-line)}}
+@media(max-width:480px){.account-impact-groups{grid-template-columns:minmax(0,1fr);gap:16px}.account-impact-group{padding:0;gap:13px 28px}.account-impact-group:nth-child(2){padding:16px 0 0;border-left:0;border-top:1px solid var(--account-line)}.account-impact-outgoing{gap:15px 6px;margin-top:0;padding-top:16px}.account-impact-outgoing .account-impact-net{gap:3px}.account-impact-outgoing .account-impact-net strong,.account-skill-reach strong{font-size:22px}.account-impact-outgoing .account-impact-net>span{font-size:9px}.account-impact-details p{gap:5px}}
+@media(min-width:761px) and (max-width:1180px){.account-impact-groups{grid-template-columns:minmax(0,1fr);gap:16px}.account-impact-group{padding:0;gap:13px 20px}.account-impact-group:nth-child(2){padding:16px 0 0;border-left:0;border-top:1px solid var(--account-line)}.account-impact-outgoing{gap:15px 6px;margin-top:0;padding-top:16px}}
+@media(max-width:380px){.account-role-stats{--account-detail-value-width:32px}.account-role-placements>div{padding:0 8px}.account-role-placements dd{gap:2px}.account-role-placements .account-stat-unit{font-size:10px}.account-stat-qualifier{margin-left:3px;font-size:9px}.account-impact-outgoing .account-impact-details p{font-size:9px}}
+@media(max-width:480px){.account-role-placements:not(.account-role-placements-no-wins) strong{font-size:clamp(18px,5.6vw,22px)}.account-role-placements:not(.account-role-placements-no-wins) .account-stat-unit{font-size:10px}}
 .account-security-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
 .account-security-heading .account-muted{margin:0;font-size:12px}
 #account-password-panel{max-width:520px;padding-top:24px;margin-top:22px;border-top:1px solid var(--account-line)}
 .account-privacy-card .account-muted{font-size:12px}
 .account-privacy-option{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 0;border-bottom:1px solid var(--account-line);cursor:pointer}
 .account-privacy-option:first-child{padding-top:0}
-.account-privacy-option:last-of-type{margin-bottom:22px}
+.account-privacy-option~.account-button{margin-top:22px}
 .account-privacy-option>span{min-width:0}
 .account-privacy-option strong{display:block;font-size:14px;font-weight:600}
 .account-privacy-option small{display:block;margin-top:4px;color:var(--account-muted);font-size:11px}
@@ -23,59 +110,111 @@ html[data-theme="dark"]{color-scheme:dark;--account-paper:#141321;--account-surf
 .account-privacy-option input:disabled{opacity:.55;cursor:wait}
 .account-privacy-card .account-inline-message:empty{display:none}
 @media(prefers-reduced-motion:reduce){.account-privacy-option input,.account-privacy-option input:before{transition:none}}
-.account-animal-entry{display:flex;align-items:center;gap:24px;margin-top:24px;padding:25px 28px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-glass);transition:border-color .2s,transform .2s,box-shadow .2s}
-.account-animal-entry:hover{border-color:var(--account-gold);transform:translateY(-2px);box-shadow:var(--account-shadow)}
-.account-animal-entry-art{position:relative;display:grid;place-items:center;flex:none;width:68px;height:64px;font-size:40px;line-height:1;background:var(--account-soft);border-radius:16px}
-.account-animal-entry-art>span{position:absolute;right:-8px;bottom:-6px;font-size:25px}
-.account-animal-entry-copy{display:grid;gap:3px}
-.account-animal-entry-copy>strong{font-size:17px;font-weight:600}
-.account-animal-entry-copy>span{color:var(--account-muted);font-size:12px}
-.account-entry-action{margin-left:auto;font-size:12px;color:var(--account-gold);white-space:nowrap}
+#account-animal-entry{display:flex;align-items:center;flex:none;gap:12px;margin:0;padding:8px 0 8px 20px;border:0;border-left:1px solid var(--account-line);border-radius:0;background:none;box-shadow:none;transform:none;color:var(--account-ink);text-align:left;transition:color .18s}
+#account-animal-entry:hover{color:var(--account-gold)}
+#account-animal-entry>svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#account-animal-entry .account-animal-entry-copy{display:grid;gap:2px}
+#account-animal-entry .account-animal-entry-copy>strong{font-size:13px;font-weight:500}
+#account-animal-entry .account-animal-entry-copy>span{color:var(--account-muted);font-size:10px}
 .account-back-link{display:inline-flex;align-items:center;gap:10px;color:var(--account-muted)!important;font-size:12px;margin-bottom:22px}
 .account-back-link:hover{color:var(--account-gold)!important}
 #account-panel-animals .account-section-heading .account-muted,#account-panel-achievements .account-section-heading .account-muted{margin-top:7px}
+.account-achievements-heading{flex-wrap:wrap}
+.account-achievement-catalog-link{display:inline-flex;align-items:center;gap:12px;flex:none;padding:8px 0 8px 20px;border-left:1px solid var(--account-line);color:var(--account-ink)}
+.account-achievement-catalog-link:hover{color:var(--account-gold)}
+.account-achievement-catalog-link>svg{width:23px;height:23px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.account-achievement-catalog-link>span{display:grid;gap:2px}
+.account-achievement-catalog-link strong{font-size:13px;font-weight:500}
+.account-achievement-catalog-link small{color:var(--account-muted);font-size:10px}
+@media(max-width:680px){.account-achievements-heading{gap:14px}.account-achievement-catalog-link{gap:8px;padding:0;border-left:0}.account-achievement-catalog-link>svg{width:20px;height:20px}}
 .account-main[data-public-profile=true] #account-panel-achievements{margin-top:44px;padding-top:32px;border-top:1px solid var(--account-line)}
-.account-match>summary{display:grid;grid-template-columns:minmax(180px,1fr) minmax(360px,1.5fr) auto 16px;gap:24px}
-.account-match>summary:after{margin-left:0;text-align:right}
+.account-body .account-matches{gap:10px;border:0}
+.account-body .account-match{--match-accent:var(--account-ink);border:1px solid var(--account-line);border-radius:9px;background:var(--account-record-item);box-shadow:none;overflow:hidden}
+.account-body .account-match-god{--match-accent:var(--account-gold);background:var(--account-god-surface)}
+.account-body .account-match>summary{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 14px;align-items:center;gap:24px;padding:20px;transition:background-color .18s}
+.account-body .account-match>summary:hover{background:color-mix(in srgb,var(--account-ink) 3%,transparent)}
+.account-body .account-match>summary:after{content:"⌄";grid-column:4;grid-row:1;margin:0;color:var(--account-muted);font-size:18px;font-weight:400;text-align:right}
+.account-body .account-match[open]>summary:after{content:"⌃"}
 .account-match-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
-.account-match-role{display:inline-flex;align-items:center;gap:4px;flex:none;padding:2px 8px;border:1px solid var(--account-line);border-radius:6px;color:var(--account-muted);font-size:10px;line-height:1.6}
-.account-match-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0;font-variant-numeric:tabular-nums}
-.account-match-metrics dt{color:var(--account-muted);font-size:10px;white-space:nowrap}
-.account-match-metrics dd{margin:4px 0 0;color:var(--account-ink);font-size:15px;line-height:1.4;font-weight:600}
-.account-match-score{grid-column:3;min-width:62px;font-variant-numeric:tabular-nums}
-.account-match-no-scores>summary{grid-template-columns:minmax(0,1fr) auto 16px}
-.account-match-no-scores .account-match-score{grid-column:2}
-.account-match-god{background:radial-gradient(ellipse at 5% 0,#d6b37213,transparent 52%),linear-gradient(115deg,#f6f0e6,#f0edf6);border-color:#ae8e554d;box-shadow:inset 0 1px 0 #fff9}
-.account-match-god .account-match-role{background:#b9913512;border-color:#ae8e553d;color:var(--account-gold)}
+.account-body .account-match-title strong{font-size:16px;line-height:1.6;font-weight:550}
+.account-body .account-match-title small{font-size:11px;line-height:1.8;margin-top:7px}
+.account-body .account-match-role{display:inline-flex;align-items:center;gap:4px;flex:none;padding:0;border:0;border-radius:0;background:none;color:var(--account-muted);font-size:10px;line-height:1.6}
+.account-body .account-match-god .account-match-role{color:var(--account-gold)}
 .account-match-god .account-match-role>span{font-size:12px}
-.account-match-god .account-match-score strong{color:var(--account-gold)}
-.account-match-god .account-match-content{border-color:#ae8e5530}
+.account-match-score-group,.account-match-average-group{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:14px;border-left:1px solid var(--account-line);padding-left:26px}
+.account-body .account-match-score{display:flex;flex-direction:column-reverse;align-items:center;grid-column:auto;min-width:0;text-align:center;font-variant-numeric:tabular-nums}
+.account-body .account-match-score strong,.account-match-average dd{color:var(--match-accent);font-size:27px;font-weight:500;line-height:1.3;letter-spacing:-.8px;overflow-wrap:anywhere;margin-top:6px}
+.account-body .account-match-score>span,.account-match-average dt{color:var(--account-muted);font-size:11px}
+.account-match-average{margin:0;text-align:center;font-variant-numeric:tabular-nums}
+.account-match-average dd{margin:6px 0 0}
+.account-match-metrics{display:grid;justify-self:center;gap:8px;margin:0;font-variant-numeric:tabular-nums}
+.account-match-metrics>div{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:baseline;gap:6px;min-width:0;white-space:nowrap}
+.account-match-metrics dt{color:var(--account-muted);font-size:10px;white-space:nowrap;text-align:left}
+.account-match-metrics dd{margin:0;color:var(--account-ink);font-size:11px;font-weight:400;text-align:center;overflow-wrap:anywhere}
+.account-body .account-match-no-scores>summary{grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 14px}
+.account-body .account-match-no-scores>summary:after{grid-column:3}
+.account-match-no-scores .account-match-score-group{grid-template-columns:minmax(0,1fr)}
+.account-body .account-match-content{padding:0 20px 20px;border-top:1px solid var(--account-line)}
+.account-body .account-match-actions{padding:17px 0}
+.account-body .account-match-actions .account-button{background:none;border-radius:5px;padding:6px 12px}
+.account-body .account-rounds{gap:0}
+.account-body .account-round{background:none;border:0;border-bottom:1px solid var(--account-line);border-radius:0}
+.account-body .account-round:last-child{border-bottom:0}
+.account-body .account-round>summary{padding:13px 0}
+.account-body .account-round-content{padding:0 0 15px}
+.account-body .account-skill-list li{padding:7px 0;background:none;border-radius:0}
+.account-body .account-score-breakdown{padding-top:10px}
 .account-match-pagination{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;color:var(--account-muted);font-size:12px;font-variant-numeric:tabular-nums}
 .account-match-pagination>div{display:flex;align-items:center;gap:16px}
 .account-match-pagination .account-button{padding:8px 14px}
 #account-match-page-number{border-radius:4px;white-space:nowrap}
-#account-match-heading{scroll-margin-top:24px}
+#account-match-heading{scroll-margin-top:24px;margin-top:0;padding-top:0;border:0;align-items:center}
+#account-match-heading h3{font-size:18px;font-weight:600}
+#account-match-heading .account-eyebrow{margin:0 0 12px;font-size:10px}
+#account-match-heading .account-muted{font-size:11px;margin-top:4px;text-align:left;max-width:none}
 .account-match-filters{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px;margin:0 0 18px}
 .account-match-filters label{display:flex;align-items:center;gap:10px;color:var(--account-muted);font-size:12px}
-.account-match-filters select{min-width:118px;padding:7px 10px;border:1px solid var(--account-line);border-radius:8px;background:var(--account-surface);color:var(--account-ink);font-size:12px;cursor:pointer}
+.account-match-filters select{min-width:118px;padding:7px 20px 7px 0;border:0;border-bottom:1px solid var(--account-line);border-radius:0;background:transparent;color:var(--account-ink);font-size:12px;cursor:pointer}
+.account-match-filters option{color:var(--account-ink);background:var(--account-surface)}
 .account-match-filters select:disabled{opacity:.55;cursor:wait}
 @media(max-width:480px){.account-match-filters{gap:10px}.account-match-filters label{flex:1;min-width:0;display:grid;gap:5px}.account-match-filters select{width:100%;min-width:0}}
-html[data-theme="dark"] .account-match-god{background:radial-gradient(ellipse at 5% 0,#d9b86e12,transparent 55%),linear-gradient(115deg,#282336,#211e31);border-color:#c9ac7042;box-shadow:inset 0 1px 0 #e1cc9520}
-html[data-theme="dark"] .account-match-god .account-match-role{background:#d9b86e0b;border-color:#c9ac7040}
 @media(max-width:1000px){
- .account-match>summary{grid-template-columns:minmax(0,1fr) auto 16px;gap:16px 20px}
- .account-match-score{grid-column:2;grid-row:1}
- .account-match>summary:after{grid-column:3;grid-row:1}
- .account-match-metrics{grid-column:1/-1;padding-top:13px;border-top:1px solid var(--account-line)}
+ .account-body .account-match>summary{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) 12px;gap:20px}
+ .account-match-score-group,.account-match-average-group{padding-left:20px}
+}
+@media(max-width:900px){
+ .account-body .account-match>summary,.account-body .account-match-no-scores>summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+ .account-body .account-match>summary:after,.account-body .account-match-no-scores>summary:after{grid-column:2;grid-row:1;align-self:center;justify-self:end}
+ .account-match-title{grid-column:1/-1;grid-row:1;padding-right:25px}
+ .account-match-score-group{grid-column:1;grid-row:2;border-left:0;padding-left:0}
+ .account-match-average-group{grid-column:2;grid-row:2}
+ .account-body .account-match-no-scores .account-match-score-group{grid-column:1/-1}
 }
 @media(max-width:680px){
- .account-match>summary{gap:14px 12px}
+ .account-body .account-match>summary,.account-body .account-match-no-scores>summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px}
+ .account-body .account-match-content{padding:0 16px 16px}
+ .account-body .account-match>summary:after,.account-body .account-match-no-scores>summary:after{grid-column:2;grid-row:1;align-self:center;justify-self:end}
+ .account-match-title{grid-column:1/-1;grid-row:1;padding-right:25px}
  .account-match-name{gap:7px}
- .account-match-title strong{flex-basis:100%}
- .account-match-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px 10px}
- .account-match-metrics dd{font-size:14px}
+ .account-body .account-match-title strong{font-size:15px}
+ .account-match-score-group{border-left:0;padding-left:0;grid-column:1;grid-row:2}
+ .account-match-average-group{padding-left:20px;grid-column:2;grid-row:2}
+ .account-body .account-match-score strong,.account-match-average dd{font-size:26px}
+ .account-match-metrics{gap:8px}
+ .account-body .account-match-no-scores .account-match-score-group{grid-column:1/-1}
+ #account-match-heading{gap:12px}
+ #account-match-heading h3{font-size:17px}
+ #account-match-heading .account-muted{font-size:10px}
+ #account-animal-entry{gap:8px;padding-left:13px}
+ #account-animal-entry>svg{width:18px;height:18px}
+ #account-animal-entry .account-animal-entry-copy>strong{font-size:12px}
+ #account-animal-entry .account-animal-entry-copy>span{font-size:9px}
  .account-match-pagination{align-items:flex-start;flex-direction:column;gap:12px}
  .account-match-pagination>div{width:100%;justify-content:space-between;gap:10px}
+}
+@media(max-width:620px){
+ .account-match-score-group,.account-match-average-group{grid-column:1/-1;gap:20px;grid-template-columns:minmax(0,1fr) max-content}
+ .account-match-average-group{grid-row:3;padding:14px 0 0;border-left:0;border-top:1px solid var(--account-line)}
 }
 .account-animal-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px}
 .account-animal-sort{display:flex;align-items:center;gap:10px;color:var(--account-muted);font-size:12px}
@@ -151,6 +290,20 @@ html:has(.account-quota-dialog[open]){overflow:hidden}
 .account-gameplay-card.is-earned .account-muted{color:var(--account-muted)}
 .account-gameplay-card.is-earned .account-gameplay-icon{opacity:1}
 .account-gameplay-card.is-divine.is-earned{background:linear-gradient(135deg,var(--account-soft),var(--account-surface));box-shadow:inset 0 1px 0 #d6b37225}
+.account-achievement-actions{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+.account-achievement-visibility{padding:5px 9px;font-size:10px!important;line-height:1.4}
+.account-achievement-medal-toggle{position:absolute;z-index:4;inset:auto 2px 2px auto;border:1px solid var(--account-line)!important;border-radius:5px;background:var(--account-surface)!important;color:var(--account-ink)!important;padding:1px 5px!important;line-height:1.4;opacity:0;pointer-events:none;transition:opacity .16s ease;font-size:9px!important;box-shadow:0 2px 6px #0002}
+.account-achievement:is(:hover,:focus-visible,:has(:focus-visible)) .account-achievement-medal-toggle{opacity:1;pointer-events:auto}
+.account-achievement-medal-toggle:hover{opacity:1!important}
+.account-gameplay-date:has([data-achievement-visibility]){padding-right:48px}
+.account-gameplay-card .account-achievement-actions{position:absolute;z-index:3;bottom:12px;right:12px;display:flex;margin:0;opacity:0;pointer-events:none;transition:opacity .16s ease}
+.account-gameplay-card:is(:hover,:has(:focus-visible),.is-visibility-hidden) .account-achievement-actions{opacity:1;pointer-events:auto}
+@media(hover:none){.account-gameplay-card .account-achievement-actions{opacity:1;pointer-events:auto}}
+.account-achievement-pagination{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;color:var(--account-muted);font-size:11px}
+.account-achievement-pagination>div{display:flex;align-items:center;gap:10px}
+.account-achievement-pagination .account-button{padding:7px 12px}
+.account-achievement-pagination [tabindex]{min-width:78px;text-align:center}
+.account-gameplay-card.is-visibility-hidden,.account-tutorial-card.is-visibility-hidden,.account-identity-achievement.is-visibility-hidden{opacity:.7}
 @media(max-width:680px){.account-gameplay-achievements{grid-template-columns:1fr}.account-gameplay-card p{min-height:0}}
 .account-achievement-certified{--cert-ink:#28694f;--cert-muted:#587c6c;--cert-line:#3f8b6740;background:linear-gradient(125deg,#e4f1e9,#f2f8f3);border-color:var(--cert-line);color:var(--cert-ink)}
 html[data-theme="dark"] .account-achievement-certified{--cert-ink:#a5ddbd;--cert-muted:#88b49c;--cert-line:#89cfaa38;background:linear-gradient(125deg,#20392f,#1b2b28)}
@@ -232,13 +385,6 @@ html[data-theme="dark"] .account-identity-locked::after{background:repeating-lin
 @media(max-width:680px){
   .account-achievement-inspect .account-quota-tooltip{right:auto;left:0}
   .account-tabs{gap:24px}
-  .account-animal-entry{padding:21px 18px;gap:16px;flex-wrap:wrap}
-  .account-animal-entry-art{width:52px;height:52px;font-size:32px}
-  .account-animal-entry-art>span{font-size:20px}
-  .account-animal-entry-copy{flex:1;min-width:0}
-  .account-animal-entry-copy>strong{font-size:15px}
-  .account-animal-entry-copy>span{font-size:11px}
-  .account-entry-action{width:100%;margin-left:68px;font-size:11px}
   .account-animal-toolbar{align-items:flex-start;flex-wrap:wrap;gap:12px}
   .account-animal-select{padding:17px 14px}
   .account-animal-name{gap:8px;margin-bottom:18px}
@@ -379,26 +525,6 @@ html[data-theme="dark"] .account-identity-locked.account-prestige-contributor{bo
 @media(max-width:980px) and (min-width:681px){.account-hero{align-items:flex-start}.account-hero .account-achievement{font-size:10px;padding:9px 7px}}
 @media(max-width:680px){.account-hero>div:first-child{max-width:100%}.account-hero .account-achievements{width:100%;gap:5px}.account-medal-row{gap:6px;min-height:33px}.account-hero .account-achievement{font-size:9px;padding:8px 6px;border-radius:9px}.account-hero .account-achievement-content>svg{display:inline-block;width:11px;height:11px;margin-right:3px}.account-hero .account-achievement .account-quota-tooltip{left:auto;right:0}}
 @media(prefers-reduced-motion:reduce){.account-prestige-founder::before,.account-prestige-management,.account-liquid-surface>span,.account-plush-fallback,.account-metal-highlight,.account-static-stars>i,.account-shift-stars>i,.account-star-chain svg,.account-star-chain path,.account-star-chain circle{animation:none}.account-star-chain path{stroke-dashoffset:0;opacity:.8}.account-star-chain circle{opacity:.8}.account-prestige-effect>i,.account-shift-stars>i{transition:none}}
-
-.account-achievement-actions{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
-.account-achievement-visibility{padding:5px 9px;font-size:10px!important;line-height:1.4}
-.account-achievement-medal-toggle{position:absolute;z-index:4;inset:auto 2px 2px auto;border:1px solid var(--account-line)!important;border-radius:5px;background:var(--account-surface)!important;color:var(--account-ink)!important;padding:1px 5px!important;line-height:1.4;opacity:0;pointer-events:none;transition:opacity .16s ease;font-size:9px!important;box-shadow:0 2px 6px #0002}
-.account-achievement:is(:hover,:focus-visible,:has(:focus-visible)) .account-achievement-medal-toggle{opacity:1;pointer-events:auto}
-.account-achievement-medal-toggle:hover{opacity:1!important}
-.account-gameplay-date:has([data-achievement-visibility]){padding-right:48px}
-.account-gameplay-card .account-achievement-actions{position:absolute;z-index:3;bottom:12px;right:12px;display:flex;margin:0;opacity:0;pointer-events:none;transition:opacity .16s ease}
-.account-gameplay-card:is(:hover,:has(:focus-visible),.is-visibility-hidden) .account-achievement-actions{opacity:1;pointer-events:auto}
-@media(hover:none){.account-gameplay-card .account-achievement-actions{opacity:1;pointer-events:auto}}
-.account-achievement-pagination{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:22px;color:var(--account-muted);font-size:11px}
-.account-achievement-pagination>div{display:flex;align-items:center;gap:10px}
-.account-achievement-pagination .account-button{padding:7px 12px}
-.account-achievement-pagination [tabindex]{min-width:78px;text-align:center}
-.account-gameplay-card.is-visibility-hidden,.account-tutorial-card.is-visibility-hidden,.account-identity-achievement.is-visibility-hidden{opacity:.7}
-
-.account-identity-achievement>.account-achievement-visibility{position:absolute;right:12px;bottom:9px;opacity:0;pointer-events:none;transition:opacity .16s ease}
-.account-identity-achievement:is(:hover,:focus-visible,:has(:focus-visible),.is-visibility-hidden)>.account-achievement-visibility{opacity:1;pointer-events:auto}
-@media(hover:none){.account-identity-achievement>.account-achievement-visibility{opacity:1;pointer-events:auto}}
-
 /* Rarity colours stay readable in both themes; identity effects retain their own surfaces. */
 [data-rarity=common]{--rarity-ink:#586979;--rarity-mid:#788594;--rarity-end:#4e6576}
 [data-rarity=uncommon]{--rarity-ink:#166a48;--rarity-mid:#167e70;--rarity-end:#346443}
@@ -421,12 +547,14 @@ html[data-theme="dark"] [data-rarity=mythic]{--rarity-ink:#ff91a7;--rarity-mid:#
 .account-gameplay-card.is-earned[data-rarity]:not(.account-prestige-rooster):not(.account-prestige-divine),.account-achievement-gameplay[data-rarity]:not(.account-prestige-rooster):not(.account-prestige-divine){border-color:color-mix(in srgb,var(--rarity-ink) 35%,var(--account-line));background:radial-gradient(ellipse at 0 0,color-mix(in srgb,var(--rarity-ink) 14%,transparent),transparent 75%),linear-gradient(135deg,var(--account-soft),var(--account-surface))}
 
 .account-identity-achievement>.account-achievement-meta{position:absolute;top:9px;right:12px;width:auto;margin:0}
+.account-identity-achievement>.account-achievement-visibility{position:absolute;right:12px;bottom:9px;opacity:0;pointer-events:none;transition:opacity .16s ease}
+.account-identity-achievement:is(:hover,:focus-visible,:has(:focus-visible),.is-visibility-hidden)>.account-achievement-visibility{opacity:1;pointer-events:auto}
+@media(hover:none){.account-identity-achievement>.account-achievement-visibility{opacity:1;pointer-events:auto}}
 
 :is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor){--rarity-end:#a36c19}
 html[data-theme="dark"] :is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor){--rarity-end:#f0ce83}
 :is(.account-identity-achievement,.account-achievement).account-prestige-contributor{--rarity-end:#9f63c1}
 html[data-theme="dark"] :is(.account-identity-achievement,.account-achievement).account-prestige-contributor{--rarity-end:#cf9ae9}
-
 
 :is(.account-identity-achievement,.account-achievement):is(.account-prestige-management,.account-prestige-sponsor) :is(h3,.account-achievement-name){background-image:linear-gradient(110deg,var(--rarity-ink) 0 10%,color-mix(in srgb,var(--rarity-ink) 60%,var(--rarity-end)) 50%,var(--rarity-ink) 90%)}
 :is(.account-identity-achievement,.account-achievement).account-prestige-contributor :is(h3,.account-achievement-name){background-image:linear-gradient(110deg,var(--rarity-ink),color-mix(in srgb,var(--rarity-ink) 40%,var(--rarity-end)) 50%,var(--rarity-ink))}
@@ -441,3 +569,266 @@ html[data-theme="dark"] :is(.account-identity-achievement,.account-achievement).
 
 .account-achievement[data-rarity] .account-achievement-content{color:inherit}
 .account-unlock-preview-card .account-achievement-name{width:fit-content;max-width:100%}
+
+/* Both commemorative roles share their material, motion and paw emblem; colour identifies the role. */
+.account-prestige-commemorative{
+  --commemorative-ink:#284c3e;--commemorative-secondary:#6c542b;--commemorative-muted:#52634b;
+  --commemorative-line:#927441a6;--commemorative-accent:#79683b;--commemorative-metal:#efd69a;
+  --commemorative-rim:#99743a;--commemorative-emblem:#365f49;--commemorative-ribbon:#688c75;--commemorative-glint:#fff4ca;
+  --commemorative-foil:conic-gradient(from 35deg at 54% 50%,transparent 0 12%,#d6efb559 19%,#aa985b4d 27%,transparent 35% 49%,#fff3c970 58%,#95dcc340 64%,transparent 74%);
+  --commemorative-reflection:linear-gradient(112deg,transparent 42%,#d6efb514 46%,#fff2ce85 49%,#fff8e1bd 50%,#abdda530 54%,transparent 58%);
+  --commemorative-grain-bright:#fff9df14;--commemorative-grain-shade:#182d2314;
+  position:relative;isolation:isolate;overflow:visible;color:var(--commemorative-ink);border:1px solid var(--commemorative-line);
+  background:radial-gradient(ellipse at 0 0,#fff5cf70,transparent 62%),linear-gradient(112deg,#bcad7d,#eadfb6 23%,#c5c8a7 46%,#a9bfa6 71%,#8da798);
+  box-shadow:inset 0 1px 0 #fff5cfbd,inset 0 -1px 0 #48675038,inset 0 0 0 3px #eee8c41a,0 5px 18px #556c3e1c;
+}
+.account-prestige-beta-cup-judge{
+  --commemorative-ink:#3c426b;--commemorative-secondary:#64507a;--commemorative-muted:#545c7b;
+  --commemorative-line:#7c88b29c;--commemorative-accent:#5e679e;--commemorative-metal:#dce2f2;
+  --commemorative-rim:#7f8dab;--commemorative-emblem:#5c6297;--commemorative-ribbon:#8791b6;--commemorative-glint:#f7f5ff;
+  --commemorative-foil:conic-gradient(from 35deg at 54% 50%,transparent 0 12%,#beeeff59 19%,#a48bc74d 27%,transparent 35% 49%,#fff1ff70 58%,#9cb9ff40 64%,transparent 74%);
+  --commemorative-reflection:linear-gradient(112deg,transparent 42%,#d2f4ff14 46%,#e8edff85 49%,#ffffffbd 50%,#dfb7ff30 54%,transparent 58%);
+  --commemorative-grain-bright:#f0edff14;--commemorative-grain-shade:#334c6b14;
+  background:radial-gradient(ellipse at 0 0,#e9edff70,transparent 62%),linear-gradient(112deg,#a9b6d0,#e0e4f1 23%,#b7bcdb 46%,#bda9d2 71%,#92a4c2);
+  box-shadow:inset 0 1px 0 #f6f5ffcc,inset 0 -1px 0 #525c8c38,inset 0 0 0 3px #ecefff22,0 5px 18px #666b9c20;
+}
+html[data-theme="dark"] .account-prestige-commemorative{
+  --commemorative-ink:#fff0bf;--commemorative-secondary:#c3e7c8;--commemorative-muted:#d0d9bc;
+  --commemorative-line:#d0b57491;--commemorative-accent:#e2ce8b;--commemorative-metal:#e4cc8e;
+  --commemorative-rim:#f7e8bb;--commemorative-emblem:#3b6247;--commemorative-ribbon:#8aa582;--commemorative-glint:#fff2bd;
+  --commemorative-foil:conic-gradient(from 35deg at 54% 50%,transparent 0 12%,#c7ec9a36 19%,#c4aa6742 27%,transparent 35% 49%,#fff0b038 58%,#6aba972e 64%,transparent 74%);
+  --commemorative-reflection:linear-gradient(112deg,transparent 42%,#fff3b80d 46%,#f5db8c40 49%,#fff0a878 50%,#97cda420 54%,transparent 58%);
+  background:radial-gradient(ellipse at 0 0,#dec27c2e,transparent 62%),linear-gradient(112deg,#4b4831,#60583a 23%,#3d5946 46%,#214c40 71%,#2a3c32);
+  box-shadow:inset 0 1px 0 #f5e0a259,inset 0 -1px 0 #0a1d1599,inset 0 0 0 3px #d6bd6712,0 5px 22px #00000026,0 0 18px #b8a66512;
+}
+html[data-theme="dark"] .account-prestige-beta-cup-judge{
+  --commemorative-ink:#f1edff;--commemorative-secondary:#bbdafa;--commemorative-muted:#c1cbe7;
+  --commemorative-line:#b3bce78f;--commemorative-accent:#c5c4ff;--commemorative-metal:#d0d8ed;
+  --commemorative-rim:#ecedff;--commemorative-emblem:#535b8e;--commemorative-ribbon:#91a0cb;--commemorative-glint:#ffffff;
+  --commemorative-foil:conic-gradient(from 35deg at 54% 50%,transparent 0 12%,#7cdcff36 19%,#bc8fff42 27%,transparent 35% 49%,#e8bfff38 58%,#75a2ff2e 64%,transparent 74%);
+  --commemorative-reflection:linear-gradient(112deg,transparent 42%,#d2f4ff0d 46%,#b4c8ff40 49%,#e6ddff78 50%,#dfa7ff20 54%,transparent 58%);
+  background:radial-gradient(ellipse at 0 0,#abbfe82e,transparent 62%),linear-gradient(112deg,#303e55,#45506e 23%,#2d405b 46%,#4a3c66 71%,#29374e);
+  box-shadow:inset 0 1px 0 #d5dfff66,inset 0 -1px 0 #111729a6,inset 0 0 0 3px #bca8f21a,0 5px 22px #00000026,0 0 18px #8c82c91c;
+}
+.account-prestige-commemorative :is(h3,.account-achievement-name){--rarity-ink:var(--commemorative-ink);--rarity-mid:var(--commemorative-secondary);--rarity-end:var(--commemorative-ink)}
+.account-commemorative-surface{z-index:0;isolation:isolate}
+.account-commemorative-surface::before{content:"";position:absolute;z-index:4;inset:3px;border:1px solid color-mix(in srgb,var(--commemorative-glint) 30%,transparent);border-radius:10px;box-shadow:inset 0 0 0 1px #273d3520;pointer-events:none}
+.account-commemorative-grain{position:absolute;inset:0;background:repeating-linear-gradient(125deg,var(--commemorative-grain-bright) 0 .5px,transparent .5px 2px),repeating-linear-gradient(35deg,var(--commemorative-grain-shade) 0 .5px,transparent .5px 4px);opacity:.48}
+.account-commemorative-foil{position:absolute;inset:-60%;background:var(--commemorative-foil);opacity:.8;animation:account-commemorative-foil-drift 21s ease-in-out -8s infinite alternate}
+.account-prestige-commemorative>.account-commemorative-surface>svg{position:absolute;inset:0;display:block;width:100%;height:100%;margin:0;fill:none;stroke:var(--commemorative-accent);stroke-width:.7;opacity:.32}
+.account-commemorative-halo{stroke-dasharray:2 6;opacity:.7}
+.account-commemorative-orbits{transform-origin:280px 88px;animation:account-commemorative-orbit-turn 26s linear infinite}
+.account-commemorative-orbits-counter{transform-origin:280px 88px;animation:account-commemorative-orbit-turn 38s linear infinite reverse}
+.account-commemorative-orbit-star{fill:var(--commemorative-glint);stroke:none}
+.account-commemorative-constellation{opacity:.45}
+.account-commemorative-reflection{position:absolute;inset:-130% -95%;background:var(--commemorative-reflection);opacity:0;animation:account-commemorative-metal-pass 9.4s ease-in-out -3.4s infinite}
+.account-commemorative-reflection-fine{background:linear-gradient(112deg,transparent 48%,color-mix(in srgb,var(--commemorative-glint) 48%,transparent) 49.7%,transparent 50.5%);animation-duration:12.8s;animation-delay:-9.1s}
+.account-commemorative-dust{position:absolute;inset:0}
+.account-commemorative-dust>i{position:absolute;width:7px;height:7px;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);background:var(--commemorative-glint);box-shadow:0 0 5px 1px color-mix(in srgb,var(--commemorative-glint) 60%,transparent);animation:account-commemorative-twinkle 4.8s ease-in-out infinite}
+.account-commemorative-dust>i:nth-child(1){left:14%;top:18%;animation-delay:-1.4s}
+.account-commemorative-dust>i:nth-child(2){left:82%;top:25%;animation-duration:6.2s;animation-delay:-3s}
+.account-commemorative-dust>i:nth-child(3){left:68%;top:80%;animation-duration:5.6s;animation-delay:-4.1s}
+.account-identity-achievement.account-prestige-commemorative{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;min-height:112px;padding:17px 18px;align-items:center}
+.account-identity-achievement .account-commemorative-medal{display:block;width:64px;height:64px;filter:drop-shadow(0 3px 3px #4a61411c)}
+.account-identity-achievement .account-commemorative-medal-svg{display:block;width:64px;height:64px;stroke-width:1;overflow:visible}
+.account-commemorative-medal-svg{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.account-commemorative-ribbon{fill:var(--commemorative-ribbon);stroke:var(--commemorative-rim);stroke-width:.7}
+.account-commemorative-seal{fill:var(--commemorative-metal);stroke:var(--commemorative-rim);stroke-width:1.2}
+.account-commemorative-rim{fill:none;stroke:var(--commemorative-rim);stroke-width:.65}
+.account-commemorative-medal-facet{fill:var(--commemorative-glint);stroke:none;opacity:.17;animation:account-commemorative-facet-glow 6.2s ease-in-out -1.6s infinite}
+.account-commemorative-glint{fill:none;stroke:var(--commemorative-glint);stroke-width:1.3;opacity:.8}
+.account-commemorative-wreath{fill:var(--commemorative-rim);stroke:var(--commemorative-rim);stroke-width:.65}
+.account-commemorative-wreath>path:first-child{fill:none;stroke-width:1.1}
+.account-commemorative-symbol{fill:var(--commemorative-emblem);stroke:none}
+.account-commemorative-spark{fill:var(--commemorative-glint);stroke:var(--commemorative-rim);stroke-width:.55;transform-box:fill-box;transform-origin:center;animation:account-commemorative-twinkle 4.6s ease-in-out -1.2s infinite}
+.account-commemorative-copy{min-width:0}
+.account-commemorative-copy .account-identity-rarity{margin-bottom:5px;color:var(--commemorative-muted);font-size:9px;letter-spacing:.6px;line-height:1.5}
+.account-identity-achievement .account-commemorative-copy h3{font-size:15px;line-height:1.6;letter-spacing:.1px}
+.account-identity-achievement .account-commemorative-copy .account-muted{margin-top:4px;color:var(--commemorative-muted);font-size:10px;letter-spacing:.2px}
+.account-commemorative-record{display:flex;flex-direction:column;align-items:flex-end;gap:5px;padding-top:14px;color:var(--commemorative-muted);font-size:9px;line-height:1.5;min-width:0}
+.account-commemorative-role{padding:2px 6px;border:1px solid var(--commemorative-line);border-radius:4px;color:var(--commemorative-ink);letter-spacing:.5px;white-space:nowrap}
+.account-commemorative-record time{font-variant-numeric:tabular-nums;letter-spacing:.7px;white-space:nowrap}
+.account-identity-achievement.account-prestige-commemorative>.account-achievement-meta{top:9px;right:12px}
+.account-prestige-commemorative>.account-achievement-meta .account-achievement-rarity{gap:3px}
+.account-prestige-commemorative>.account-achievement-meta .account-achievement-rarity svg{width:12px;height:12px}
+.account-identity-achievement.account-prestige-commemorative>.account-achievement-visibility{right:18px;bottom:8px;padding:3px 6px;background:transparent;border-color:var(--commemorative-line);color:var(--commemorative-ink)}
+.account-hero .account-prestige-commemorative .account-achievement-content>svg{display:inline-block;width:19px;height:19px;margin-right:4px;vertical-align:-5px;stroke-width:1}
+.account-hero .account-prestige-commemorative{padding-top:8px;padding-bottom:8px}
+.account-hero .account-commemorative-surface::before{inset:2px;border-radius:9px;opacity:.7}
+.account-hero .account-prestige-commemorative>.account-commemorative-surface>svg{opacity:.26}
+.account-hero .account-commemorative-dust>i{width:4px;height:4px}
+.account-hero .account-commemorative-foil{opacity:.65}
+.account-commemorative-tooltip{width:290px;min-width:0;padding:17px 18px;border-color:var(--commemorative-line);white-space:normal;text-align:left;cursor:default}
+.account-commemorative-tooltip-kicker,.account-commemorative-tooltip-title,.account-commemorative-tooltip-date,.account-commemorative-tooltip-description{display:block}
+.account-commemorative-tooltip-kicker{color:var(--account-muted);font-size:9px;letter-spacing:1.1px}
+.account-commemorative-tooltip-title{margin-top:4px;color:var(--commemorative-ink);font-size:14px;font-weight:650;line-height:1.65}
+.account-commemorative-tooltip-date{margin-top:3px;color:var(--account-muted);font-size:10px;font-variant-numeric:tabular-nums;letter-spacing:.4px}
+.account-commemorative-tooltip-description{margin-top:10px;color:var(--account-muted);font-size:11px;line-height:1.8}
+.account-commemorative-tooltip-line{display:block}
+.account-commemorative-tooltip[data-memorial-placement="1"]{--placement-ink:#866127;--placement-line:#c7a55e66;--placement-fill:linear-gradient(105deg,#f6eacb,#fdf7e9);--placement-glow:#fff7df}
+.account-commemorative-tooltip[data-memorial-placement="2"]{--placement-ink:#637188;--placement-line:#9daec766;--placement-fill:linear-gradient(105deg,#e7ecf3,#f7f9fc);--placement-glow:#ffffff}
+.account-commemorative-tooltip[data-memorial-placement="3"]{--placement-ink:#91664b;--placement-line:#bd906d66;--placement-fill:linear-gradient(105deg,#f1e2d6,#fcf5ed);--placement-glow:#fff1e3}
+html[data-theme="dark"] .account-commemorative-tooltip[data-memorial-placement="1"]{--placement-ink:#e9d397;--placement-line:#d0b36b70;--placement-fill:linear-gradient(105deg,#413827,#342f27);--placement-glow:#f1d78a22}
+html[data-theme="dark"] .account-commemorative-tooltip[data-memorial-placement="2"]{--placement-ink:#cbd4e9;--placement-line:#a2b3ce70;--placement-fill:linear-gradient(105deg,#303848,#292d3a);--placement-glow:#c5d7f222}
+html[data-theme="dark"] .account-commemorative-tooltip[data-memorial-placement="3"]{--placement-ink:#e2b796;--placement-line:#bd927370;--placement-fill:linear-gradient(105deg,#44352f,#342c2b);--placement-glow:#eab88a22}
+.account-commemorative-placement{display:flex;align-items:center;gap:8px;margin-top:12px;padding:10px;border:1px solid var(--placement-line);border-radius:8px;background:var(--placement-fill);color:var(--placement-ink);box-shadow:inset 0 1px 0 var(--placement-glow);line-height:1.6}
+.account-commemorative-placement>svg{flex:none;display:block;width:21px;height:21px;margin:0;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round}
+.account-commemorative-placement>strong{font-size:12px;font-weight:650;letter-spacing:1px}
+.account-commemorative-placement>span{margin-left:auto;font-size:10px;white-space:nowrap}
+@keyframes account-commemorative-foil-drift{from{transform:translate(-5%,-3%) rotate(-8deg)}to{transform:translate(5%,3%) rotate(8deg)}}
+@keyframes account-commemorative-metal-pass{0%,12%{transform:translateX(-35%);opacity:0}22%{opacity:.9}52%{opacity:.65}65%,100%{transform:translateX(35%);opacity:0}}
+@keyframes account-commemorative-orbit-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes account-commemorative-twinkle{0%,100%{opacity:.25;transform:scale(.65)}46%,60%{opacity:1;transform:scale(1.15)}}
+@keyframes account-commemorative-facet-glow{0%,100%{opacity:.08}35%,55%{opacity:.42}}
+@media(min-width:681px) and (max-width:800px){.account-identity-achievement.account-prestige-commemorative{grid-template-columns:54px minmax(0,1fr) auto;gap:10px;padding:17px 14px}.account-identity-achievement .account-commemorative-medal,.account-identity-achievement .account-commemorative-medal-svg{width:54px;height:54px}.account-identity-achievement .account-commemorative-copy h3{font-size:14px}.account-identity-achievement.account-prestige-commemorative>.account-achievement-visibility{right:14px}}
+@media(max-width:680px){.account-hero .account-prestige-commemorative .account-achievement-content>svg{width:16px;height:16px;margin-right:3px;vertical-align:-4px}.account-hero .account-prestige-commemorative{padding-top:6px;padding-bottom:6px}.account-commemorative-tooltip{max-width:calc(100vw - 48px)}}
+@media(max-width:380px){.account-identity-achievement.account-prestige-commemorative{grid-template-columns:54px minmax(0,1fr) auto;gap:8px;padding:17px 14px}.account-identity-achievement .account-commemorative-medal,.account-identity-achievement .account-commemorative-medal-svg{width:54px;height:54px}.account-identity-achievement.account-prestige-commemorative>.account-achievement-visibility{right:14px}}
+@media(prefers-reduced-motion:reduce){.account-commemorative-foil,.account-commemorative-reflection,.account-commemorative-orbits,.account-commemorative-orbits-counter,.account-commemorative-dust>i,.account-commemorative-medal-facet,.account-commemorative-spark{animation:none}.account-commemorative-reflection{opacity:.12;transform:translateX(5%)}.account-commemorative-reflection-fine{opacity:0}.account-commemorative-dust>i,.account-commemorative-spark{opacity:.65}.account-commemorative-tooltip,.account-prestige-commemorative>.account-achievement-visibility{transition:none}}
+
+/* A shared astral instrument marks settled service; each grade adds another engraved layer. */
+.account-prestige-god-service,.account-god-service-compass{
+ --god-ink:#735125;--god-muted:#7b6747;--god-line:#b48b4d91;--god-accent:#ac8143;--god-secondary:#98602a;
+ --god-metal:#f4dfaa;--god-face:#fff6dc;--god-jewel:#aa6e2b;--god-glint:#fff9e4;--god-shadow:#a9893b24;
+ --god-fill-start:#f9f0d7;--god-fill-end:#eddbb1;--god-nebula:#e5b34b40;
+}
+.account-prestige-god-service-apprentice,.account-god-service-compass[data-god-service-tier="apprentice"]{
+ --god-ink:#315f58;--god-muted:#4a7168;--god-line:#6a9d8d91;--god-accent:#598d7e;--god-secondary:#2c7b6a;
+ --god-metal:#bfdacf;--god-face:#edf8ef;--god-jewel:#397c6b;--god-glint:#effff4;--god-shadow:#4f937d1e;
+ --god-fill-start:#eff7ec;--god-fill-end:#cce5dc;--god-nebula:#72c7a62e;
+}
+.account-prestige-god-service-junior,.account-god-service-compass[data-god-service-tier="junior"]{
+ --god-ink:#345c85;--god-muted:#536e8a;--god-line:#7395bb91;--god-accent:#628cbb;--god-secondary:#557caf;
+ --god-metal:#c8daee;--god-face:#f1f7ff;--god-jewel:#4374ad;--god-glint:#f6fbff;--god-shadow:#5682b32b;
+ --god-fill-start:#eef4fc;--god-fill-end:#d2e0f0;--god-nebula:#76b8ec30;
+}
+.account-prestige-god-service-senior,.account-god-service-compass[data-god-service-tier="senior"]{
+ --god-ink:#6b4484;--god-muted:#7b618b;--god-line:#a283b891;--god-accent:#a27abe;--god-secondary:#a75c9b;
+ --god-metal:#decaed;--god-face:#fcf2ff;--god-jewel:#8b52a5;--god-glint:#fff7ff;--god-shadow:#a270bf2c;
+ --god-fill-start:#f7effb;--god-fill-end:#e5d3ef;--god-nebula:#cc7edb30;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service,.account-god-service-compass){
+ --god-ink:#f4d99d;--god-muted:#d2c09d;--god-line:#c8a4658f;--god-accent:#d7b477;--god-secondary:#f3bd75;
+ --god-metal:#ad8752;--god-face:#352f27;--god-jewel:#eec677;--god-glint:#fff3ca;--god-shadow:#b88d382e;
+ --god-fill-start:#3d352b;--god-fill-end:#292b30;--god-nebula:#d0a85a24;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-apprentice,.account-god-service-compass[data-god-service-tier="apprentice"]){
+ --god-ink:#b7e2cd;--god-muted:#a1c4b5;--god-line:#7cbca58f;--god-accent:#92cbb6;--god-secondary:#83dfc3;
+ --god-metal:#648d7d;--god-face:#233e35;--god-jewel:#c3f4db;--god-glint:#ecfff3;--god-shadow:#57a18724;
+ --god-fill-start:#2b4338;--god-fill-end:#242f31;--god-nebula:#76c9a21e;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-junior,.account-god-service-compass[data-god-service-tier="junior"]){
+ --god-ink:#c0dcfa;--god-muted:#a7bed9;--god-line:#84acd48f;--god-accent:#9cbfe5;--god-secondary:#90c8ff;
+ --god-metal:#6e8bb1;--god-face:#293a51;--god-jewel:#c9e6ff;--god-glint:#f3faff;--god-shadow:#699acc2b;
+ --god-fill-start:#2d3e56;--god-fill-end:#252c3a;--god-nebula:#82b6e824;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-senior,.account-god-service-compass[data-god-service-tier="senior"]){
+ --god-ink:#e2caf4;--god-muted:#c7b0da;--god-line:#b494d38f;--god-accent:#c4a0e1;--god-secondary:#f0b2e7;
+ --god-metal:#a184ba;--god-face:#422d52;--god-jewel:#edd0ff;--god-glint:#fff1ff;--god-shadow:#ad76d12c;
+ --god-fill-start:#42304f;--god-fill-end:#2e293d;--god-nebula:#cb8fe428;
+}
+.account-prestige-god-service{position:relative;isolation:isolate;overflow:visible;border:1px solid var(--god-line);color:var(--god-ink);background:radial-gradient(ellipse at 85% 15%,var(--god-nebula),transparent 58%),linear-gradient(118deg,var(--god-fill-start),var(--god-fill-end));box-shadow:inset 0 1px 0 color-mix(in srgb,var(--god-glint) 42%,transparent),inset 0 0 0 3px color-mix(in srgb,var(--god-glint) 10%,transparent),0 5px 22px var(--god-shadow)}
+.account-prestige-god-service :is(h3,.account-achievement-name){--rarity-ink:var(--god-ink);--rarity-mid:var(--god-secondary);--rarity-end:var(--god-ink)}
+.account-god-service-surface{z-index:0;isolation:isolate}
+.account-god-service-surface::before{content:"";position:absolute;inset:4px;z-index:3;border:1px solid color-mix(in srgb,var(--god-accent) 25%,transparent);border-radius:9px}
+.account-god-service-etching{position:absolute;inset:0;background:repeating-linear-gradient(125deg,color-mix(in srgb,var(--god-glint) 14%,transparent) 0 .5px,transparent .5px 3px),repeating-linear-gradient(35deg,color-mix(in srgb,var(--god-accent) 8%,transparent) 0 .5px,transparent .5px 5px);opacity:.75}
+.account-god-service-nebula{position:absolute;inset:-75%;background:conic-gradient(from 30deg,transparent 0 15%,var(--god-nebula) 25%,transparent 37% 58%,color-mix(in srgb,var(--god-glint) 28%,transparent) 68%,transparent 80%);animation:account-god-nebula-drift 28s ease-in-out -9s infinite alternate}
+.account-prestige-god-service>.account-god-service-surface>.account-god-service-sky{position:absolute;inset:0;display:block;width:100%;height:100%;margin:0;fill:none;stroke:var(--god-accent);stroke-width:.65;opacity:.27}
+.account-god-service-sky-rotor{transform-origin:290px 90px;animation:account-god-orbit-turn 70s linear infinite}
+.account-god-service-constellation{opacity:.65}
+.account-god-service-sky-stars{fill:var(--god-glint);stroke:var(--god-accent);stroke-width:.5}
+.account-god-service-reflection{position:absolute;inset:-120% -90%;background:linear-gradient(112deg,transparent 45%,color-mix(in srgb,var(--god-glint) 8%,transparent) 47%,color-mix(in srgb,var(--god-glint) 50%,transparent) 50%,transparent 55%);opacity:0;animation:account-god-reflection-pass 12s ease-in-out -5s infinite}
+.account-god-service-dust{position:absolute;inset:0}
+.account-god-service-dust>i{position:absolute;width:5px;height:5px;background:var(--god-glint);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:account-god-star-breathe 6s ease-in-out infinite}
+.account-god-service-dust>i:nth-child(1){left:12%;top:20%;animation-delay:-2s}
+.account-god-service-dust>i:nth-child(2){left:85%;top:29%;animation-delay:-4s}
+.account-god-service-dust>i:nth-child(3){left:74%;top:81%;animation-delay:-1s}
+.account-identity-achievement.account-prestige-god-service{display:grid;grid-template-columns:60px minmax(0,1fr);align-items:center;gap:9px 13px;min-height:136px;padding:22px 18px 16px}
+.account-identity-achievement .account-god-service-emblem{display:block;width:60px;height:60px;filter:drop-shadow(0 3px 5px var(--god-shadow))}
+.account-identity-achievement .account-god-service-compass{display:block;width:60px;height:60px;overflow:visible}
+.account-god-service-compass{fill:none;stroke:var(--god-accent);stroke-width:.9;stroke-linecap:round;stroke-linejoin:round}
+.account-god-compass-frame{fill:var(--god-metal);stroke:var(--god-accent);stroke-width:.8}
+.account-god-compass-face{fill:var(--god-face);stroke:var(--god-accent);stroke-width:.8}
+.account-god-compass-ticks{fill:none;stroke:var(--god-accent);stroke-width:1.5;stroke-dasharray:.7 4.8;opacity:.85}
+.account-god-compass-facet{fill:var(--god-glint);stroke:none;opacity:.28}
+.account-god-compass-orbit{fill:none;stroke:var(--god-accent);stroke-width:.8;opacity:.8;transform-origin:32px 32px;animation:account-god-orbit-turn 42s linear infinite}
+.account-god-compass-satellite{fill:var(--god-jewel);stroke:var(--god-glint);stroke-width:.8}
+.account-god-compass-inner{stroke:var(--god-accent);stroke-width:.55;stroke-dasharray:11 3;opacity:.65}
+.account-god-compass-engraving{stroke:var(--god-glint);stroke-width:1;opacity:.9}
+.account-god-compass-secondary{fill:var(--god-metal);stroke:var(--god-accent);stroke-width:.6}
+.account-god-compass-axis{stroke:var(--god-accent);stroke-width:1.1}
+.account-god-compass-rose{fill:var(--god-glint);stroke:var(--god-accent);stroke-width:.75}
+.account-god-compass-needle{fill:var(--god-accent);stroke:none}
+.account-god-compass-jewel{fill:var(--god-jewel);stroke:var(--god-glint);stroke-width:.8}
+.account-god-compass-jewel-glint{fill:var(--god-glint);stroke:none}
+.account-god-compass-stars{fill:var(--god-glint);stroke:var(--god-accent);stroke-width:.55;animation:account-god-star-breathe 7s ease-in-out -2s infinite}
+.account-god-service-copy{min-width:0}
+.account-god-service-copy .account-identity-rarity{margin-bottom:4px;color:var(--god-muted);font-size:9px;letter-spacing:.4px;line-height:1.6}
+.account-identity-achievement .account-god-service-copy h3{font-size:16px;line-height:1.6;letter-spacing:.5px}
+.account-identity-achievement .account-god-service-copy .account-muted{margin-top:3px;color:var(--god-muted);font-size:10px;line-height:1.7}
+.account-god-service-record{display:block;margin-top:5px;color:var(--god-muted);font-size:9px;line-height:1.6;font-variant-numeric:tabular-nums}
+.account-god-service-link{position:relative;z-index:1;grid-column:2;justify-self:start;color:var(--god-ink);font-size:10px;line-height:1.6;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--god-accent) 45%,transparent)}
+.account-god-service-link:hover{text-decoration:underline}
+.account-prestige-god-service:focus-visible,.account-god-service-link:focus-visible{outline:2px solid var(--god-accent);outline-offset:4px}
+.account-identity-achievement.account-prestige-god-service>.account-achievement-meta{top:9px;right:13px}
+.account-identity-achievement.account-prestige-god-service>.account-achievement-visibility{right:13px;bottom:12px;padding:3px 6px;background:var(--god-face);border-color:var(--god-line);color:var(--god-ink)}
+.account-hero .account-prestige-god-service{padding-top:8px;padding-bottom:8px}
+.account-hero .account-prestige-god-service .account-achievement-content>.account-god-service-compass{display:inline-block;width:21px;height:21px;vertical-align:-6px;margin-right:4px;stroke-width:1}
+.account-hero .account-god-service-surface::before{inset:2px;border-radius:9px}
+.account-hero .account-prestige-god-service>.account-god-service-surface>.account-god-service-sky{opacity:.2}
+.account-hero .account-god-service-dust>i{width:3px;height:3px}
+.account-god-service-tooltip{width:280px;min-width:0;padding:16px 18px;border-color:var(--god-line);white-space:normal;text-align:left;cursor:default}
+.account-god-service-tooltip-kicker{display:block;color:var(--account-muted);font-size:9px;letter-spacing:.8px}
+.account-god-service-tooltip>strong{display:block;margin-top:5px;color:var(--god-ink);font-size:14px;font-weight:650;line-height:1.7}
+.account-god-service-tooltip-description{display:grid;gap:7px;margin-top:9px;color:var(--account-muted);font-size:11px;line-height:1.8}
+@keyframes account-god-nebula-drift{from{transform:rotate(-12deg) translate(-2%,-2%)}to{transform:rotate(12deg) translate(2%,2%)}}
+@keyframes account-god-orbit-turn{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes account-god-reflection-pass{0%,18%{transform:translateX(-32%);opacity:0}31%{opacity:.8}49%{opacity:.45}64%,100%{transform:translateX(32%);opacity:0}}
+@keyframes account-god-star-breathe{0%,100%{opacity:.3}45%,60%{opacity:.95}}
+@media(min-width:681px) and (max-width:800px){.account-identity-achievement.account-prestige-god-service{grid-template-columns:50px minmax(0,1fr);gap:9px 10px;padding-left:14px;padding-right:14px}.account-identity-achievement .account-god-service-emblem,.account-identity-achievement .account-god-service-compass{width:50px;height:50px}.account-god-service-copy .account-identity-rarity{font-size:8px}}
+@media(max-width:680px){.account-hero .account-prestige-god-service{padding-top:6px;padding-bottom:6px}.account-hero .account-prestige-god-service .account-achievement-content>.account-god-service-compass{width:18px;height:18px;vertical-align:-5px;margin-right:3px}.account-god-service-tooltip{max-width:calc(100vw - 48px)}}
+@media(max-width:380px){.account-identity-achievement.account-prestige-god-service{grid-template-columns:50px minmax(0,1fr);gap:9px 10px;padding-left:14px;padding-right:14px}.account-identity-achievement .account-god-service-emblem,.account-identity-achievement .account-god-service-compass{width:50px;height:50px}}
+@media(prefers-reduced-motion:reduce){.account-god-service-nebula,.account-god-service-sky-rotor,.account-god-service-reflection,.account-god-service-dust>i,.account-god-compass-orbit,.account-god-compass-stars{animation:none}.account-god-service-reflection{opacity:.12;transform:translateX(6%)}.account-god-service-dust>i,.account-god-compass-stars{opacity:.8}.account-prestige-god-service>.account-achievement-visibility{transition:none}}
+
+.account-assets{display:flex;flex-direction:column;min-width:0;background:radial-gradient(ellipse at 100% 0,color-mix(in srgb,var(--account-gold) 10%,transparent),transparent 65%),var(--account-surface)}
+.account-assets-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.account-assets-heading .account-eyebrow{font-size:9px;letter-spacing:1.7px;margin-bottom:3px!important}
+.account-assets-heading h3{margin:0}
+.account-assets-heading .account-button{padding:7px 11px;background:transparent}
+.account-asset-coin{position:relative;display:flex;align-items:center;gap:19px;padding:28px 0 19px}
+.account-asset-icon{flex:none;width:58px;height:58px;fill:color-mix(in srgb,var(--account-gold) 8%,transparent);stroke:var(--account-gold);stroke-width:1.3}
+.account-asset-value>span{font-size:12px;color:var(--account-muted)}
+.account-asset-value>div{display:flex;align-items:baseline;gap:9px;line-height:1.25}
+#account-assets-balance{font-size:44px;font-weight:550;font-variant-numeric:tabular-nums;letter-spacing:-1.8px;color:var(--account-gold)}
+.account-asset-value>div>span{font-size:12px;color:var(--account-muted)}
+.account-asset-help{align-self:center;margin-left:1px}
+.account-asset-question{display:grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid var(--account-line);border-radius:50%;background:transparent;color:var(--account-muted);font-size:11px!important;line-height:1}
+.account-asset-question:hover{color:var(--account-gold);border-color:var(--account-gold)}
+.account-asset-tooltip{position:absolute;z-index:30;left:0;right:0;top:calc(100% - 8px);padding:17px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 12px 36px #0002;line-height:1.7;font-size:12px;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .16s,transform .16s,visibility .16s}
+.account-asset-tooltip>strong{display:block;margin-bottom:8px;font-size:12px;letter-spacing:0;color:var(--account-gold);font-weight:650}
+.account-asset-tooltip p+p{margin-top:7px}
+.account-asset-help:has(.account-asset-question:focus-visible) .account-asset-tooltip:not([data-open=false]),.account-asset-tooltip[data-open=true]{visibility:visible;opacity:1;pointer-events:auto;transform:none}
+@media(hover:hover) and (pointer:fine){.account-asset-help:hover .account-asset-tooltip:not([data-open=false]){visibility:visible;opacity:1;pointer-events:auto;transform:none}}
+.account-assets #account-assets-status{margin-bottom:5px;font-size:11px}
+.account-assets-caption{font-size:12px;color:var(--account-muted);margin-bottom:24px!important}
+.account-assets-links{display:flex;flex-wrap:wrap;gap:11px 22px;margin-top:auto;padding-top:17px;border-top:1px solid var(--account-line);font-size:12px}
+.account-assets-links a{display:inline-flex;gap:9px;align-items:center}
+.account-assets-links a:hover{color:var(--account-gold)}
+.account-assets-links a>span{font-size:11px;color:var(--account-gold)}
+.account-reward-redeem .account-eyebrow{font-size:9px;letter-spacing:1.6px;margin-bottom:5px!important}
+.account-reward-redeem form{flex-wrap:wrap}
+.account-reward-redeem form>.account-inline-message{flex-basis:100%;margin:0!important;min-height:0}
+.account-coin-receipt{width:min(420px,calc(100vw - 36px));padding:0;border:1px solid var(--account-line);border-radius:20px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 24px 90px #0004}
+.account-coin-receipt::backdrop{background:#10101d99;backdrop-filter:blur(5px)}
+.account-coin-receipt-content{padding:32px;text-align:center}
+.account-coin-receipt h2{font-size:24px;letter-spacing:-.7px;font-weight:600}
+.account-coin-receipt-amount{padding:25px 0 9px;color:var(--account-gold);font-size:44px;line-height:1.3;letter-spacing:-1.4px;font-weight:550;font-variant-numeric:tabular-nums}
+.account-coin-receipt[data-replayed=true] .account-coin-receipt-amount{font-size:28px;letter-spacing:-.5px}
+.account-coin-receipt #account-coin-receipt-balances{font-variant-numeric:tabular-nums;font-size:15px}
+.account-coin-receipt #account-coin-receipt-note{font-size:11px;margin-top:12px}
+.account-coin-receipt .account-button{margin-top:25px;min-width:160px}
+@media(max-width:680px){.account-assets-links{gap:11px 18px}.account-asset-coin{padding-top:24px}.account-asset-icon{width:49px;height:49px}#account-assets-balance{font-size:39px}.account-reward-redeem form>.account-inline-message{flex-basis:auto}.account-coin-receipt-content{padding:29px 22px}}
+@media(prefers-reduced-motion:reduce){.account-asset-tooltip{transition:none;transform:none}}
+.account-asset-icon.refresh-coin{--coin-size:62px;fill:none;stroke:none}
+.account-coin-receipt-emblem{--coin-size:76px;margin:0 auto 19px}
+.account-coin-receipt-content>.account-eyebrow{font-size:9px;letter-spacing:1.6px}
+@media(max-width:680px){.account-asset-icon.refresh-coin{--coin-size:52px}.account-coin-receipt-emblem{--coin-size:66px}}

@@ -1,3 +1,4 @@
+import './lib/server-timezone.mjs';
 import { createServer as httpCreateServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename, unlink, stat } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
@@ -6,13 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { TournamentEngine, TournamentError } from './lib/tournament.mjs';
+import { TournamentEngine, TournamentError, animalRefreshAvailability } from './lib/tournament.mjs';
 import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.mjs';
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
+import { RefreshCoinStore } from './lib/refresh-coins.mjs';
 import { readManagementPasswordHash } from './lib/management-login.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
 import { SponsorshipStore, SponsorshipError } from './lib/sponsorships.mjs';
@@ -23,8 +25,15 @@ import { createAccountHttp } from './lib/account-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
 import { animalStats } from './lib/animal-stats.mjs';
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from './lib/gameplay-achievements.mjs';
+import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from './lib/commemorative-achievements.mjs';
+import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from './lib/god-bureau.mjs';
+import { applyGodBureauTopic } from './lib/migrations/god-bureau-topic.mjs';
+import { restoreKnownAssistantReferees } from './lib/migrations/assistant-referees.mjs';
+import { applyRefreshCoinTopic } from './lib/migrations/refresh-coin-topic.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
+import { createPlatformBridge } from './lib/platform-bridge.mjs';
+import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
@@ -327,11 +336,20 @@ export async function createServer(options = {}) {
     legacyState = await loadState(dataFile);
     savedState = legacyState;
   }
-  const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver });
-  // Persist aliases and repaired legacy offline seats before sharing a room.
+  const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
+  if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
+  const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled });
+  // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
-    return room.joinCode !== restored.joinCode || room.players?.some(player => player.membership === 'left' && restored.players.some(item => item.id === player.id && item.membership === 'active'));
+    const rosterChanged = ['pickOrder', 'banOrder'].some(key => {
+      const before = room.current?.[key] ?? [], after = restored.current?.[key] ?? [];
+      return before.length !== after.length || before.some((id, index) => id !== after[index]);
+    });
+    const draftTurnChanged = room.current?.draftTurnId !== restored.current?.draftTurnId
+      || JSON.stringify(room.current?.lockedPickIds ?? []) !== JSON.stringify(restored.current?.lockedPickIds ?? []);
+    return room.joinCode !== restored.joinCode || rosterChanged || draftTurnChanged || room.players?.some(player =>
+      player.pendingSeatRelease || player.membership === 'left' && restored.players.some(item => item.id === player.id && item.membership === 'active'));
   })) {
     if (store) persistFullState(store, engine.serialize());
     else await saveState(dataFile, engine.serialize());
@@ -346,20 +364,49 @@ export async function createServer(options = {}) {
   }
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
+  let refreshCoins = null;
   const accounts = new AccountStore(discussionDb, {
     tutorialVersions: options.tutorialVersions,
+    onRegistration: accountId => refreshCoins?.initializeRegistration(accountId),
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
       recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
       body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
         : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
         : GAMEPLAY_ACHIEVEMENTS[achievement.id] ? GAMEPLAY_ACHIEVEMENTS[achievement.id].description
+        : COMMEMORATIVE_ACHIEVEMENTS[achievement.id] ? COMMEMORATIVE_ACHIEVEMENTS[achievement.id].description
+        : GOD_SERVICE_ACHIEVEMENTS[achievement.id] ? GOD_SERVICE_ACHIEVEMENTS[achievement.id].description
         : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
         : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
       url: '/profile#achievements', eventKey, dedupePrefix,
     }),
   });
   const notifications = new NotificationStore(discussionDb);
+  if (refreshCoinsEnabled) {
+    refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
+    refreshCoins.restoreEmptyWallets();
+    const playerBalance = discussionDb.prepare(`SELECT accounts.id,COALESCE(wallet.balance, 0) AS balance FROM accounts
+      LEFT JOIN account_refresh_coin_wallets AS wallet ON wallet.account_id = accounts.id
+      WHERE accounts.name = ? AND accounts.redeemed_invite_id IS NOT NULL`);
+    engine.refreshCoinBalance = player => {
+      const account = playerBalance.get(player.name);
+      return account ? refreshCoins.availableBalance(account.id) : 0;
+    };
+    engine.refreshCoinBalanceAfterSpend = (player, room, cost) => {
+      const account = playerBalance.get(player.name);
+      return account ? refreshCoins.balanceAfterConsumption(account.id, cost) : -cost;
+    };
+    // Saved preview draws may predate automatic readiness. Reconcile once at
+    // startup and persist it; GET/SSE projections remain read-only.
+    const before = engine.serialize();
+    let changed = false;
+    for (const room of Object.values(engine.rooms)) {
+      if (!engine.confirmUnavailableDrawAnimals(room)) continue;
+      room.revision += 1;
+      changed = true;
+    }
+    if (changed) persistRoomTransition(store, null, before, engine.serialize());
+  }
   const sponsorships = new SponsorshipStore(discussionDb, { notifications });
   const managementApplications = new ManagementApplicationStore(discussionDb, { notifications });
   const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications });
@@ -367,6 +414,8 @@ export async function createServer(options = {}) {
     onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
     onNotify: event => notifications.create(event),
   });
+  applyGodBureauTopic(discussionDb);
+  if (refreshCoinsEnabled) applyRefreshCoinTopic(discussionDb);
   if (authEnabled) {
     const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
     if (bootstrap) {
@@ -383,9 +432,26 @@ export async function createServer(options = {}) {
   discussionStore.reconcileQuotaRewards();
   if (authEnabled) {
     discussionStore.reconcileAdoptionNotifications();
-    accounts.reconcileAchievementNotifications();
   }
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+  // Repair the two confirmed event rosters before importing service history.
+  // Historical participation never re-enrolls a referee or restores authority.
+  let repairedReferees = false;
+  discussionDb.exec('BEGIN IMMEDIATE');
+  try {
+    for (const room of Object.values(engine.rooms)) {
+      if (!restoreKnownAssistantReferees(room)) continue;
+      repairedReferees = true;
+      room.revision = (room.revision ?? 0) + 1;
+      if (store) discussionDb.prepare('UPDATE rooms SET state = ? WHERE id = ?').run(JSON.stringify(room), room.id);
+    }
+    for (const archived of discussionDb.prepare('SELECT room_id,state FROM account_match_history').all()) {
+      const room = JSON.parse(archived.state);
+      if (restoreKnownAssistantReferees(room)) discussionDb.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(room), archived.room_id);
+    }
+    discussionDb.exec('COMMIT');
+  } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+  if (repairedReferees && !store) await saveState(dataFile, engine.serialize());
   const accountHistory = () => {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
     return { rooms: { ...archived, ...engine.rooms } };
@@ -398,7 +464,19 @@ export async function createServer(options = {}) {
     try { accounts.grantGameplayAchievements(candidates); discussionDb.exec('COMMIT'); }
     catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
   };
-  if (authEnabled) reconcileGameplayAchievements();
+  const reconcileCommemorativeAchievements = (name = null) => {
+    const candidates = commemorativeAchievementEvents(name);
+    if (!candidates.length) return;
+    discussionDb.exec('BEGIN IMMEDIATE');
+    try { accounts.grantCommemorativeAchievements(candidates); discussionDb.exec('COMMIT'); }
+    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+  };
+  const reconcileGodService = () => {
+    discussionDb.exec('BEGIN IMMEDIATE');
+    try { accounts.grantGodService(godServiceEvents(accountHistory())); discussionDb.exec('COMMIT'); }
+    catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
+  };
+  if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
   function reconcileJudgeCertifications() {
     let history;
     for (const account of discussionDb.prepare(`SELECT a.id,a.name FROM accounts a
@@ -408,17 +486,19 @@ export async function createServer(options = {}) {
       accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, account.name));
     }
   }
-  if (authEnabled) reconcileJudgeCertifications();
+  if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback,
+    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins,
     afterRegistration: account => {
       reconcileGameplayAchievements(account.name);
+      reconcileCommemorativeAchievements(account.name);
       discussionStore.reconcileQuotaRewards();
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
     },
     stats: (name, options) => accountStats(accountHistory(), name, options),
     animals: name => accountAnimals(accountHistory(), name),
+    godBureau: options => accounts.godBureau(options, accountHistory()),
     judgeCertification: name => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), name) }),
   });
   const ownsDiscussionDb = discussionDb !== store?.db;
@@ -494,6 +574,7 @@ export async function createServer(options = {}) {
         const completion = accounts.recordTutorialPass(accountId, mode);
         const graduation = { ...accounts.grantTutorialAchievement(accountId, mode),
           version: completion.version, completedAt: completion.completedAt };
+        if (refreshCoins && mode === 'player') graduation.refreshCoinReward = refreshCoins.rewardPlayerTutorial(accountId);
         discussionDb.exec('COMMIT');
         return graduation;
       } catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
@@ -538,7 +619,19 @@ export async function createServer(options = {}) {
   }
 
   function viewRoom(room, token) {
-    return projectRoom(room, roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token)));
+    const viewer = roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token));
+    return refreshRoomProjection(projectRoom(room, viewer), room, viewer);
+  }
+
+  function refreshRoomProjection(projected, room, viewer) {
+    if (refreshCoinsEnabled && viewer.playerId) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
+    // Receipts are an internal retry contract; only their owner needs the key.
+    for (const receipt of projected.current?.animalRefreshes ?? []) {
+      if (receipt.playerId !== viewer.playerId) delete receipt.operationId;
+      // A collision would disclose God's private preselection to the player.
+      if (!viewer.isJudge) delete receipt.godSelectionReset;
+    }
+    return projected;
   }
 
   function reconcileLegacySeatName(roomId, actor, account, payload) {
@@ -697,7 +790,7 @@ export async function createServer(options = {}) {
       // The token is only needed in private attachment URLs. A marker lets us
       // cache one projection for all tabs belonging to the same viewer while
       // retaining the existing tokenized attachment URLs on the wire.
-      const projected = projectRoom(room, { ...viewer, token: token ? SSE_TOKEN_MARKER : null });
+      const projected = refreshRoomProjection(projectRoom(room, { ...viewer, token: token ? SSE_TOKEN_MARKER : null }), room, viewer);
       data = JSON.stringify({ room: projected });
       roomCache.views.set(key, data);
     }
@@ -829,7 +922,7 @@ export async function createServer(options = {}) {
 
   function scheduleJudgeDeparture(roomId, judge) {
     const judgeId = judge.id;
-    if (stopping || judge.name === engine.rooms[roomId]?.god.name || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
+    if (stopping || engine.rooms[roomId]?.phase === 'finished' || judge.name === engine.rooms[roomId]?.god.name || judgeConnectionCount(roomId, judgeId) || judgePresenceTimers.get(roomId)?.has(judgeId)) return;
     if (!judgePresenceTimers.has(roomId)) judgePresenceTimers.set(roomId, new Map());
     const departure = { judgeId, timer: null };
     judgePresenceTimers.get(roomId).set(judgeId, departure);
@@ -838,7 +931,7 @@ export async function createServer(options = {}) {
         if (stopping || judgePresenceTimers.get(roomId)?.get(judgeId) !== departure || judgeConnectionCount(roomId, judgeId)) return NO_MUTATION;
         const current = engine.rooms[roomId];
         const member = current?.judges.find((item) => item.id === judgeId);
-        if (!member || member.name === current.god.name) { cancelJudgeDeparture(roomId, judgeId); return NO_MUTATION; }
+        if (!member || current.phase === 'finished' || member.name === current.god.name) { cancelJudgeDeparture(roomId, judgeId); return NO_MUTATION; }
         return engine.expireAuxiliaryJudge(roomId, judgeId) ?? NO_MUTATION;
       }, room => {
         synchronizePresence(room.id);
@@ -944,10 +1037,23 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
+  const platformBridge = createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
+    broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
+    enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
+    origin: options.platformApiOrigin ?? process.env.PLATFORM_API_ORIGIN,
+    accountCookieName: options.platformAccountCookieName,
+    nativeAccountAuthority: options.platformNativeAccountAuthority,
+    matchSummary: options.platformMatchSummary });
+  const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
+    broadcast: room => publish(room) });
+  const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory });
   const server = httpCreateServer(async (request, response) => {
     try {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      if (await companionUpdates(request, response, url)) return;
+      if (extension && await extension(request, response, url)) return;
+      if (await platformBridge(request, response, url)) return;
       // Reference rules contain no account or match data. Keep this read-only
       // endpoint public without changing authentication for stats or feedback.
       const animalReference = /^\/api\/animals\/([^/]+)$/.exec(path);
@@ -1006,7 +1112,7 @@ export async function createServer(options = {}) {
           // The public join origin still works, so leave the optional LAN list empty.
         }
         const urls = lanUrls(port, interfaces);
-        return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, urls, localhost: `http://localhost:${port}` });
+        return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls, localhost: `http://localhost:${port}` });
       }
 
       if (path.startsWith('/api/animals/')) {
@@ -1334,23 +1440,35 @@ export async function createServer(options = {}) {
             if (skill && !canSubmitSkillEvidence(skill, roomViewer(engine, privateRoom, actor))) throw new TournamentError('只有技能申请人、被要求协作提交截图的选手和本房间裁判可以回复', 403);
           }
           const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
-          const result = await transaction(id, () => {
-            reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
-            return engine.action(id, bearer(request), payload);
-          }, result => {
-            if (result.deleted) publishDeletion(result.id);
-            else { synchronizePresence(result.id); publish(result); }
-          }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
-            if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
-              accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
-              reconcileJudgeCertifications();
-            }
-            if (archive && result.deleted) {
-              archive.phase = 'disbanded';
-              discussionDb.prepare('INSERT INTO account_match_history(room_id, state) VALUES(?, ?) ON CONFLICT(room_id) DO UPDATE SET state=excluded.state').run(id, JSON.stringify(archive));
-            }
-          } });
-          return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)) });
+          if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account)) throw new TournamentError('刷新动物尚未开放', 403);
+          const applyAction = async () => {
+            const result = await transaction(id, () => {
+              reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
+              return engine.action(id, bearer(request), payload);
+            }, result => {
+              if (result.deleted) publishDeletion(result.id);
+              else { synchronizePresence(result.id); publish(result); }
+            }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
+              if (payload.type === 'refresh_animal') {
+                const receipt = engine.getPrivateRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
+                if (!receipt) throw new TournamentError('刷新记录未保存', 409);
+                refreshCoins.consume(request.account.id, { amount: 1, idempotencyKey: `${id}:${receipt.operationId}`,
+                  reason: '首局动物刷新', metadata: { roomId: id, roundNumber: 1, playerId: receipt.playerId, fromRoleId: receipt.fromRoleId, toRoleId: receipt.toRoleId } });
+              }
+              if (authEnabled && !result.deleted && ['confirm_settlement', 'settle_match', 'finish_match', 'add_overtime'].includes(payload.type)) {
+                accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
+                accounts.grantGodService(godServiceEvents(engine.getPrivateRoom(id)));
+                reconcileJudgeCertifications();
+              }
+              if (archive && result.deleted) {
+                archive.phase = 'disbanded';
+                discussionDb.prepare('INSERT INTO account_match_history(room_id, state) VALUES(?, ?) ON CONFLICT(room_id) DO UPDATE SET state=excluded.state').run(id, JSON.stringify(archive));
+              }
+            } });
+            return json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: viewRoom(result, bearer(request)),
+              ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
+          };
+          return await (payload.type === 'refresh_animal' ? refreshCoins.withOperationTime(applyAction) : applyAction());
         }
         if (subroute === 'events' && request.method === 'GET') {
           const token = bearer(request) ?? url.searchParams.get('token');
@@ -1409,7 +1527,7 @@ export async function createServer(options = {}) {
         return response.end(request.method === 'HEAD' ? undefined : script);
       }
       let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path); }
+      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
       catch { throw new TournamentError('路径无效'); }
       const file = resolve(staticDirectory, `.${pathname}`);
       const inside = relative(staticDirectory, file);
@@ -1433,6 +1551,7 @@ export async function createServer(options = {}) {
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.refreshCoins = refreshCoins;
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;
@@ -1473,11 +1592,11 @@ export async function createServer(options = {}) {
   return server;
 }
 
-function argumentsFromCLI(values) {
+export function argumentsFromCLI(values) {
   const options = { port: 4173, host: '0.0.0.0' };
   for (let index = 0; index < values.length; index++) {
     const argument = values[index];
-    const match = /^--(port|host|data-file|join-origin|persistence)(?:=(.+)|(.+))?$/.exec(argument);
+    const match = /^--(port|host|data-file|join-origin|persistence|refresh-coins)(?:=(.+)|(.+))?$/.exec(argument);
     if (!match) throw new Error(`未知参数：${argument}`);
     const value = match[2] ?? match[3] ?? values[++index];
     if (!value) throw new Error(`参数缺少值：${argument}`);
@@ -1486,12 +1605,17 @@ function argumentsFromCLI(values) {
       if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) throw new Error('端口须为 1–65535 的整数');
     } else if (match[1] === 'host') options.host = value;
     else if (match[1] === 'join-origin') options.joinOrigin = value;
+    else if (match[1] === 'refresh-coins') {
+      if (!['on', 'off'].includes(value)) throw new Error('刷新币开关须为 on 或 off');
+      options.refreshCoinsEnabled = value === 'on';
+    }
     else if (match[1] === 'persistence') {
       if (!['sqlite', 'legacy'].includes(value)) throw new Error('持久化模式须为 sqlite 或 legacy');
       options.persistenceMode = value;
     }
     else options.dataFile = value;
   }
+  options.refreshCoinsEnabled ??= options.persistenceMode !== 'legacy';
   return options;
 }
 

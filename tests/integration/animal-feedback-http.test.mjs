@@ -81,7 +81,7 @@ test('checks origin, JSON, route methods and payload bounds before saving', asyn
   for (const body of [null, [], payload({ field: '__proto__' }), payload({ field: 'invalid' }), payload({ message: '' }), payload({ message: '字'.repeat(1001) }), payload({ requestId: 'bad' })]) {
     assert.equal((await h.request(path, { user: reporter, body })).status, 400);
   }
-  for (const animal of ['0', '28', '01', 'unknown']) assert.equal((await h.request(`/api/animals/${animal}/credit-feedback`, { user: reporter, body: payload() })).status, 404);
+  for (const animal of ['0', '29', '01', 'unknown']) assert.equal((await h.request(`/api/animals/${animal}/credit-feedback`, { user: reporter, body: payload() })).status, 404);
   const invalidMethod = await h.request(path, { user: reporter });
   assert.equal(invalidMethod.status, 405);
   assert.equal(invalidMethod.allow, 'POST');

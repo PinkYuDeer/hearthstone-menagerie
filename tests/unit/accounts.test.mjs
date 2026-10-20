@@ -133,6 +133,19 @@ test('registration rejects expired, revoked and unknown invitations', async () =
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n, 1);
 });
 
+test('unqualified invitation deadlines expire at the exact Beijing wall-clock boundary', async () => {
+  const f = fixture();
+  const dev = await developer(f);
+  const invite = f.accounts.createInvite(dev.account.id, { expiresAt: '2026-10-13T00:30' });
+  assert.equal(invite.expiresAt, '2026-10-12T16:30:00.000Z');
+  f.advance(Date.parse(invite.expiresAt) - f.time() - 1);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(row => row.id === invite.id).status, 'active');
+  f.advance(1);
+  assert.equal(f.accounts.listInvites(dev.account.id).find(row => row.id === invite.id).status, 'expired');
+  await rejectsStatus(f.accounts.register({ name: '截止验证#200', password: PASSWORD, inviteCode: invite.code }), 400);
+  f.db.close();
+});
+
 test('password policy applies to registration, recovery and changes and allows Chinese', async () => {
   const f = fixture();
   const bootstrap = f.accounts.bootstrapInvite();

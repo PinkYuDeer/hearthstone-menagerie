@@ -125,11 +125,46 @@ test('settlement preview cannot change archived history ordering, rank, highest 
   const history=context.historyMarkup();
   const names=[...history.matchAll(/class="history-person"><strong>([^<]+)<\/strong>/g)].map(match=>match[1]);
   assert.deepEqual(names,['a','b','裁判']);
-  assert.match(history,/<strong>10<\/strong>/);assert.match(history,/<strong>9<\/strong>/);
+  assert.match(history,/<td class="score-total">10<\/td>/);assert.match(history,/<td class="score-total">9<\/td>/);
   assert.doesNotMatch(history,/<strong>19\.5<\/strong>|<strong>16<\/strong>/);
   room.current.adjustments.b=20;
   assert.equal(context.standingStats('b').total,39);
   assert.equal(context.historyMarkup(),history,'further referee edits only update the preview scoreboard');
+});
+
+test('live round history switches between totals and every earlier round with archived skill details',()=>{
+  for(const completed of [1,2]){
+    const room=fixture({a:[9,1].slice(0,completed),b:[4,5].slice(0,completed)},[2,3].slice(0,completed));
+    room.rounds.forEach((round,index)=>{
+      Object.assign(round.results[0],{rank:1,baseScore:9,skillScore:index+0.5,adjustment:-1,note:`第${index+1}局修正`,
+        trace:[{roleId:20,label:`第${index+1}局技能记录`,delta:index+0.5,sourceId:'b'}]});
+      Object.assign(round.godResult,{rank:2,boundPlayerId:'b',judgeName:'归档裁判',
+        trace:[{label:`第${index+1}局共生记录`,delta:round.godResult.finalScore}]});
+    });
+    const context=client(room);
+    for(const phase of ['ban','pick','pregame','playing','postgame','settlement','finished']){
+      room.phase=phase;context.auditRoundNumber=0;
+      const totals=context.historyMarkup();
+      const tabs=[...totals.matchAll(/data-action="audit-round" data-round="(\d+)"/g)].map(match=>Number(match[1]));
+      assert.deepEqual(tabs,[0,...room.rounds.map(round=>round.number)],`${completed+1} / ${phase}`);
+      assert.match(totals,/aria-selected="true"[^>]*data-round="0"/);
+      for(const round of room.rounds){
+        context.auditRoundNumber=round.number;
+        const details=context.historyMarkup();
+        assert.match(details,new RegExp(`aria-selected="true"[^>]*data-round="${round.number}"`));
+        assert.ok(details.includes(`第${round.number}局技能记录`));
+        assert.ok(details.includes(`第${round.number}局共生记录`));
+        assert.ok(details.includes(`第${round.number}局修正`));
+        assert.match(details,/来源：b/);
+        assert.match(details,/归档裁判/);
+        assert.doesNotMatch(details,new RegExp(`第${round.number===1?2:1}局技能记录`));
+        assert.doesNotMatch(details,/data-action="(?:adjust|resolve_skill|confirm_settlement)"/,'archived details are read-only');
+      }
+      context.auditRoundNumber=room.roundNumber;
+      assert.match(context.historyMarkup(),/aria-selected="true"[^>]*data-round="0"/,'an unarchived round falls back to totals');
+    }
+  }
+  assert.equal(client(fixture({a:[],b:[]},[])).historyMarkup(),'');
 });
 
 test('God appends only its current complete symbiotic score to its own historical totals',()=>{

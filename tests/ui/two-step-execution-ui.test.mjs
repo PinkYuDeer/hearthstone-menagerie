@@ -15,7 +15,7 @@ const functions=[
   'collaborationAcknowledgementRequests','collaborationAcknowledgeMarkup','acknowledgeCollaborations',
   'skillReceiptSourceMarkup','collaborationAlertMarkup','syncCollaborationAlert','postgamePreparationState','postgameAttention','postgameAttentionMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing',
   'collaborationAcknowledgementMissing','executionSkillRequest','skillRequestComplete','canWithdrawSkill','skillWithdrawalMarkup','withdrawSkillRequest','skillReviewStatus',
-  'skillChoiceMarkup','canNotifySkill','skillCollaborationMarkup','compactSkillRequestMarkup','repliesMarkup',
+  'canEditSkillDeclaration','skillChoiceMarkup','canNotifySkill','skillCollaborationMarkup','compactSkillRequestMarkup','repliesMarkup',
   'skillRequestMarkup','skillLogMarkup','receiveSkillRequest','confirmSkillRequest',
   'skillTargetEffectRound','demoRabbitRoundBounds','skillFields','readSkillPayload','openSkillNotificationDialog',
   'openSkillNotificationConfirmationDialog','submitSkillNotificationConfirmation',

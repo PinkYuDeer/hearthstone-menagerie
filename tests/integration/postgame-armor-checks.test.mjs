@@ -109,6 +109,51 @@ for (const options of [{}, { copied: true }, { borrowed: true }]) test(`champion
   assert.equal(g.room.rounds[0].battleReports.find(report => report.id === saved.id).armor, 0);
 });
 
+for (const options of [{}, { copied: true }, { borrowed: true }]) for (const armor of [0, 3]) test(`a matching final-round registration preserves prior judge armor approval (${JSON.stringify(options)}, armor=${armor})`, () => {
+  const g = game(options);
+  if (options.borrowed) { g.room.roundNumber = 2; g.room.current.god.effectStartRound = 1; }
+  delete g.room.current.eliminationRounds[g.ids[1]];
+  g.act(g.judge, 'finish_game');
+  const saved = g.report(g.helper, armor);
+  const audit = structuredClone(saved);
+  assert.equal(JSON.parse(saved.armorContext)[2], null);
+  assert.equal(g.check().status, 'approved');
+  g.act(g.judge, 'record_combat', { skillRequestId: g.skill().id, killerId: g.ids[0], victimId: g.ids[1], gameRound: 20 });
+  assert.equal(g.check().status, 'approved', 'a matching real final kill must not undo the armor approval');
+  assert.equal(g.check().stale, false);
+  g.confirmRen();
+  const progress = postgamePreparation(g.room);
+  assert.equal(progress.ready, true);
+  assert.equal(progress.armorReady, true);
+  const restored = new TournamentEngine(g.engine.serialize());
+  const restoredRoom = restored.getPrivateRoom(g.room.id);
+  assert.equal(postgamePreparation(restoredRoom).ready, true, 'existing blocked rooms recover after reload without data edits');
+  restored.action(g.room.id, g.judge.token, { type: 'prepare_settlement', revision: restoredRoom.revision });
+  assert.equal(restored.getPrivateRoom(g.room.id).phase, 'settlement');
+  const wu = restored.getPrivateRoom(g.room.id).current.skillTrace.filter(entry => entry.requestId === g.skill().id && entry.label.includes('五德·武'));
+  assert.equal(wu.length, armor ? 1 : 0);
+  if (armor) assert.equal(wu[0].delta, 1);
+  restored.action(g.room.id, g.judge.token, { type: 'confirm_settlement', revision: restored.getPrivateRoom(g.room.id).revision });
+  assert.equal(restored.getPrivateRoom(g.room.id).phase, 'finished');
+  assert.deepEqual(audit, g.room.current.battleReports.find(report => report.id === saved.id), 'the original audit stays unchanged');
+});
+
+test('a different final round or runner-up still invalidates armor registered before the final timing was known', () => {
+  for (const change of ['timing', 'runner']) {
+    const g = game({ copied: true });
+    delete g.room.current.eliminationRounds[g.ids[1]];
+    g.act(g.judge, 'finish_game');
+    g.report(g.judge, 0);
+    if (change === 'timing') g.act(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound: 19 });
+    else g.room.current.rankings = [g.ids[0], g.ids[2], g.ids[1], ...g.ids.slice(3)];
+    assert.equal(g.check().status, 'waiting');
+    assert.equal(g.check().stale, true);
+    g.confirmRen();
+    g.reject(g.judge, 'prepare_settlement');
+    assert.equal(calcSettlement(g.room).trace.filter(entry => entry.requestId === g.skill().id && entry.label.includes('五德·武')).length, 0);
+  }
+});
+
 test('legacy settlement must complete missing armor and recheck after final-round corrections or withdrawals', () => {
   const g = game();
   g.room.phase = 'settlement';

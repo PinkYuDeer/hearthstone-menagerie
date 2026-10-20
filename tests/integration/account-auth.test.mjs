@@ -74,6 +74,9 @@ async function completeTutorial(h, user, mode, advance) {
       if (!operation.manual) await act({ type: 'demo_auto', automationKey: operation.key });
       else if (guide?.manualDraft && guide.step === 'operate') {
         await act({ type: 'stage_draft', playerId: guide.playerId, ...draftSelection(room, guide.playerId), confirmed: true, revision: room.revision });
+      } else if (guide?.manualPick && guide.step === 'ready') {
+        await act({ type: 'confirm_pick_animal', playerId: guide.playerId,
+          draftRound: room.roundNumber, expectedRoleId: room.current.picks[guide.playerId], ready: true, revision: room.revision });
       } else if (guide?.manualPick && guide.step === 'operate') {
         const unavailable = new Set([...Object.values(room.current.picks), ...Object.values(room.current.bans).flat()]);
         const roleId = guide.targetRoleId ?? room.current.picks[guide.playerId]
@@ -84,6 +87,13 @@ async function completeTutorial(h, user, mode, advance) {
       else if (mode === 'judge' && guide?.kind === 'orientation' && guide.step === 'room-setup') await act({ type: 'draw', revision: room.revision });
       else if (mode === 'judge' && guide?.kind === 'god' && guide.step === 'operate' && room.phase === 'draw') {
         await act({ type: 'choose_god_role', roleId: guide.payload.roleId, revision: room.revision });
+      } else if (guide?.kind === 'refresh' && guide.step === 'refresh') {
+        advance(Math.max(0, (Date.parse(room.animalRefresh?.opensAt || 0) || 0)));
+        await act({ type: 'refresh_animal', operationId: `tutorial-refresh-${room.id}-${step}`,
+          expectedRoleId: room.current.picks[room.demo.viewerPlayerId], revision: room.revision });
+      } else if (guide?.kind === 'refresh' && guide.step === 'ready') {
+        advance(Math.max(0, (Date.parse(room.animalRefresh?.opensAt || 0) || 0)));
+        await act({ type: 'confirm_draw_animal', expectedRoleId: room.current.picks[room.demo.viewerPlayerId], revision: room.revision });
       } else if (mode === 'judge' && guide?.kind === 'orientation' && guide.step === 'identities-confirm') await act({ type: 'advance', revision: room.revision });
       else if (guide?.kind === 'settlement' && guide.step === 'adjustment') {
         await act({ type: 'adjust', playerId: guide.playerId, value: -3, note: '教程裁判修正练习', revision: room.revision });

@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { ANIMAL_ROLE_COUNT } from '../../lib/skills.mjs';
 
 function game(plannedRounds = 1) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
@@ -120,7 +121,7 @@ test('animal statistics API aggregates confirmed real versions without exposing 
 
 test('animal statistics API rejects nonexistent IDs and unsupported mutation methods', async t => {
   const { origin } = await fixture(t);
-  for (const id of ['28', '0', 'abc', '-1', '24.5']) {
+  for (const id of [String(ANIMAL_ROLE_COUNT + 1), '0', 'abc', '-1', '24.5']) {
     const response = await fetch(`${origin}/api/animals/${id}/stats`);
     assert.equal(response.status, 404, id);
   }

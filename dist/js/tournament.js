@@ -19,6 +19,11 @@ let hallView = new URLSearchParams(location.search).get('view') === 'history' ? 
 let historyPage = 1;
 const historyPageSize = 40;
 let serverInfo = {joinOrigin:'https://web.pinkyudeer.asia',urls:[],port:4173};
+let refreshCoinWallet = null;
+let refreshCoinWalletKey = '';
+let refreshCoinWalletLoadedAt = 0;
+let refreshCoinWalletPending = null;
+let animalRefreshSubmitting = false;
 let selectedRoomId = new URLSearchParams(location.search).get('r') || new URLSearchParams(location.search).get('room') || '';
 let editingPlayerId = null;
 let nameEditor = null;
@@ -56,6 +61,7 @@ const arenaHoveredFlips = new Set();
 const DRAW_DURATION = 5000;
 const DRAW_REVEAL_FIRST_GAP = 400;
 const DRAW_REVEAL_LAST_GAP = 150;
+const ANIMAL_REFRESH_DURATION = 2800;
 const drawFallbackStarts = new Map();
 const automaticDrawAttempts = new Set();
 let drawPresentationTimer = null;
@@ -138,6 +144,12 @@ function demoEntryMarkup({identity=false}={}){
 async function refreshTutorialAccount(state){
   const account=currentAccount();if(!account)return;
   const graduation=state?.demo?.graduation,id=graduation?.id;
+  const reward=graduation?.refreshCoinReward;
+  const rewardKey=reward?.entryId?`${account.name}:${reward.entryId}`:null;
+  if(rewardKey&&refreshTutorialAccount.rewardKey!==rewardKey){
+    updateRefreshCoinWallet({balance:reward.balance});
+    refreshTutorialAccount.rewardKey=rewardKey;
+  }
   const tutorial=['player_tutorial','judge_tutorial'].includes(id);
   const confirmed=!state?.demo&&!account.canJudge?(state?.rounds||[]).filter(round=>round.confirmedAt):[];
   const settlementKey=state?.id&&confirmed.length?`${account.name}:${state.id}:${confirmed.map(round=>`${round.number}:${round.confirmedAt}`).join('|')}`:null;
@@ -240,6 +252,94 @@ function showKoiRollAnimation(request){
   if(reduced){finish();return;}
   let tick=0;const timer=setInterval(()=>{tick++;faces.forEach((face,index)=>{const seed=String(roll.id||'koi').charCodeAt((tick+index)%String(roll.id||'koi').length)||tick;face.textContent=String((tick*(index+3)+seed)%6+1);face.classList.remove('is-final');});if(tick>=12){clearInterval(timer);finish();}},90);
 }
+function refreshCoinAccountKey(){const account=currentAccount();return account?String(account.id||account.name||''):'';}
+function updateRefreshCoinWallet(wallet){
+  if(!wallet||!Number.isSafeInteger(wallet.balance)||wallet.balance<0)return;
+  // A mutation receipt supersedes every wallet read started before it.
+  refreshCoinWalletPending=null;
+  refreshCoinWallet={...wallet};refreshCoinWalletKey=refreshCoinAccountKey();refreshCoinWalletLoadedAt=Date.now();
+}
+async function loadRefreshCoinWallet({force=false,quiet=true}={}){
+  const key=refreshCoinAccountKey();if(serverInfo.refreshCoinsEnabled!==true||!key||room?.demo)return null;
+  const roomId=room?.id;
+  if(refreshCoinWalletKey!==key){refreshCoinWallet=null;refreshCoinWalletLoadedAt=0;refreshCoinWalletKey=key;refreshCoinWalletPending=null;}
+  if(!force&&refreshCoinWallet&&Date.now()-refreshCoinWalletLoadedAt<30000)return refreshCoinWallet;
+  if(!force&&refreshCoinWalletPending?.key===key&&refreshCoinWalletPending.roomId===roomId)return refreshCoinWalletPending.promise;
+  // Identity also prevents an older read's finally handler clearing its replacement.
+  const request={key,roomId,promise:null};refreshCoinWalletPending=request;
+  const current=()=>refreshCoinWalletPending===request&&refreshCoinAccountKey()===key&&room?.id===roomId;
+  request.promise=(async()=>{try{const data=await api('/api/account/refresh-coins');if(!current())return null;updateRefreshCoinWallet(data.wallet);if(room?.phase==='draw')render();return refreshCoinWallet;}catch(error){if(current()&&!quiet)toast(error.message,true);return null;}finally{if(refreshCoinWalletPending===request)refreshCoinWalletPending=null;}})();
+  return request.promise;
+}
+function simulatedRefreshCoins(){return room?.demo?.refreshCoins?.simulated===true?room.demo.refreshCoins:null;}
+function animalRefreshClock(state=room){const simulation=state?.demo?.refreshCoins;return Date.now()+(simulation?.simulated===true?Number(simulation.clockOffsetMs)||0:0);}
+function animalRefreshWallet(){return simulatedRefreshCoins()||(refreshCoinWalletKey===refreshCoinAccountKey()?refreshCoinWallet:null);}
+function animalRefreshFlow(){return !!room&&(room.demo?!!simulatedRefreshCoins():serverInfo.refreshCoinsEnabled===true)&&room.workflowVersion===2&&room.roundNumber===1&&room.phase==='draw';}
+function animalRefreshWindowReady(){const opensAt=Date.parse(room?.current?.animalRefreshOpensAt)||0;return !drawIsRolling()&&animalRefreshClock()>=opensAt;}
+function animalRefreshState(){
+  const player=myPlayer();
+  if(!animalRefreshFlow()||!player)return null;
+  return room.animalRefresh||{available:false,reason:'正在同步刷新资格',remaining:2,confirmed:!!room.current.animalDrawConfirmed?.[player.id],expectedRoleId:room.current.picks[player.id]};
+}
+function animalRefreshCoinIcon(size='xs'){return globalThis.ZooRefreshCoin?.markup({size})||'';}
+function animalRefreshMarkup(){
+  const state=animalRefreshState();if(!state||!animalRefreshWindowReady())return '';
+  const wallet=animalRefreshWallet(),simulated=!!simulatedRefreshCoins();
+  const refreshing=animalRefreshRemaining(myPlayer())>0;
+  const practiceComplete=simulated&&room.demo.mode==='player'&&(room.current.animalRefreshes||[]).some(receipt=>receipt.playerId===myPlayer()?.id);
+  const refreshHelp=practiceComplete?'本次教程仅模拟一次刷新，请前往手动准备教学。':`消耗一枚刷新币重抽动物，每局最多2次${simulated?'；本次模拟不扣除账户刷新币。':''}`;
+  const insufficient=wallet&&wallet.balance<1,unavailable=animalRefreshSubmitting||refreshing||practiceComplete||!state.available||insufficient||!simulated&&!currentAccount(),disabled=busy||unavailable;
+  const ownedTag=simulated?'span':'a',ownedLink=simulated?'tabindex="0"':'href="/refresh-coins#coin-ledger-title"';
+  return `<div class="animal-refresh-control ${state.confirmed?'is-confirmed':''}"><div class="animal-refresh-action" tabindex="0" aria-describedby="animal-refresh-help">${state.confirmed?'<span class="animal-refresh-retained">已就绪 ✓</span>':`<button class="button outline small animal-refresh-button refresh-coin-trigger" type="button" data-action="open-animal-refresh" data-submit ${busy?`data-busy-was-disabled="${unavailable?'1':'0'}"`:''} ${disabled?'disabled':''} aria-label="刷新动物，消耗 1 枚刷新币" aria-describedby="animal-refresh-help">${animalRefreshCoinIcon('sm')}${refreshing?'刷新中':'刷新动物'}</button>`}<span class="animal-refresh-help" id="animal-refresh-help" role="tooltip">${escapeHTML(refreshHelp)}</span></div><span class="animal-refresh-meta"><${ownedTag} class="animal-refresh-owned" ${ownedLink} aria-describedby="animal-refresh-sources">拥有 ${wallet?wallet.balance:'—'} ${simulated?'模拟币':'币'}<span class="animal-refresh-help animal-refresh-sources" id="animal-refresh-sources" role="tooltip">${simulated?'仅供本次模拟使用，不扣除账户刷新币。<br>首次完成选手教程赠送 5 枚刷新币。<br>正式账户破产保护：刷新币用尽时自动补给 1 枚，每天最多 1 枚、每周最多 5 枚；北京时间每日 00:00 重置日额度，周一 00:00 重置周额度。':'获取途径：议事厅每日签到领取 1 枚；<br>参与活动获得更多刷新币奖励。<br>破产保护：刷新币用尽时自动补给 1 枚，每天最多 1 枚、每周最多 5 枚；北京时间每日 00:00 重置日额度，周一 00:00 重置周额度。'}</span></${ownedTag}><span>本局 ${state.remaining}/2 次</span></span></div>`;
+}
+function animalRetainMarkup(){
+  const state=animalRefreshState();if(!state||!animalRefreshWindowReady())return '';
+  if(state.confirmed&&room.current.animalDrawConfirmed?.[myPlayer()?.id]?.confirmedBy==='automatic')return '<span class="skill-state approved animal-ready-state">准备就绪 ✓</span>';
+  const unavailable=animalRefreshSubmitting||animalRefreshRemaining(myPlayer())>0;
+  return `<button class="button ${state.confirmed?'outline animal-ready-cancel':'gold animal-ready-button'}" type="button" data-action="confirm-draw-animal" data-ready="${!state.confirmed}" data-submit ${busy?`data-busy-was-disabled="${unavailable?'1':'0'}"`:''} ${busy||unavailable?'disabled':''}>${state.confirmed?'取消准备':'准备就绪 <span aria-hidden="true">✓</span>'}</button>`;
+}
+async function openAnimalRefreshDialog(){
+  if(busy||animalRefreshSubmitting||!animalRefreshState()||!animalRefreshWindowReady())return;
+  const roomId=room.id,playerId=myPlayer().id;
+  setBusy(true);
+  try{
+    const simulated=!!simulatedRefreshCoins();
+    const actualWallet=simulated?null:await loadRefreshCoinWallet({force:true,quiet:false});
+    const snapshot=(await api(`/api/rooms/${encodeURIComponent(roomId)}`)).room;
+    if(room?.id!==roomId||myPlayer()?.id!==playerId)return;
+    acceptRoom(snapshot,true);
+    const wallet=simulated?simulatedRefreshCoins():actualWallet;
+    if(simulated!==!!simulatedRefreshCoins())return;
+    const state=animalRefreshState();if(!state?.available||animalRefreshRemaining(myPlayer())>0){toast(state?.reason||'请等待席位上的动物揭晓',true);return;}
+    if(!wallet){toast('暂未取得刷新币余额，请稍后重试',true);return;}
+    if(wallet.balance<1){toast('刷新币不足，可通过日常活动获得',true);return;}
+    const protection=wallet.bankruptcyProtection,protectionApplies=!simulated&&wallet.balance===1&&protection?.usedToday===false&&protection.weeklyUsed<protection.weeklyLimit;
+    const balanceAfter=wallet.balance-1+(protectionApplies?protection.amount:0);
+    const role=roleById(state.expectedRoleId),dialog=document.getElementById('skill-dialog');
+    const operationId=globalThis.crypto.randomUUID();
+    dialog.innerHTML=`<form id="animal-refresh-form" data-room="${escapeHTML(roomId)}" data-player="${escapeHTML(playerId)}" data-role="${state.expectedRoleId}" data-operation="${operationId}"><div class="dialog-heading"><div><p class="eyebrow muted">A NEW POSSIBILITY</p><h2 id="skill-dialog-title">给本局换一个可能。</h2></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="取消刷新动物">×</button></div><div class="dialog-body animal-refresh-dialog"><div class="animal-refresh-preview"><span class="animal-refresh-current">${escapeHTML(role?.name||'当前动物')}</span><span class="animal-refresh-orbit" aria-hidden="true">${animalRefreshCoinIcon('lg')}</span><span class="animal-refresh-unknown">?</span></div><p>${simulated?'本次模拟使用 <strong>1 枚模拟币</strong>，不扣除账户刷新币。':'消耗 <strong>1 枚刷新币</strong>，随机获得一个不同的可用动物。'}</p><p class="field-help">刷新结果即时生效，不能选择或撤销。本局剩余 ${state.remaining} 次，每局最多两次刷新机会。手动就绪后可取消准备，再继续刷新。</p><div class="animal-refresh-balance"><span>${animalRefreshCoinIcon('sm')}${simulated?'拥有模拟币':'拥有刷新币'}</span><strong>${wallet.balance}<span aria-hidden="true"> → </span>${balanceAfter}</strong></div>${protectionApplies?'<p class="field-help">破产保护将自动补给 1 枚（每天最多 1 枚，每周最多 5 枚）。</p>':''}</div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">暂不刷新</button><button class="button gold animal-refresh-confirm" data-submit type="submit">${animalRefreshCoinIcon('sm')}${simulated?'免费模拟刷新':'使用 1 币，随机刷新'}</button></div></form>`;
+    dialog.showModal();
+  }catch(error){toast(error.message,true);}finally{setBusy(false);}
+}
+async function submitAnimalRefresh(form){
+  if(busy||animalRefreshSubmitting||room?.id!==form.dataset.room||myPlayer()?.id!==form.dataset.player)return;
+  const operationId=form.dataset.operation,previous=(room.current.animalRefreshes||[]).find(item=>item.operationId===operationId);
+  if(previous){document.getElementById('skill-dialog').close();void loadRefreshCoinWallet({force:true});return;}
+  const state=animalRefreshState();
+  if(!state?.available||animalRefreshRemaining(myPlayer())>0||state.expectedRoleId!==Number(form.dataset.role)){toast(state?.reason||'当前动物已变化，请重新确认刷新',true);document.getElementById('skill-dialog').close();return;}
+  const roomId=room.id;animalRefreshSubmitting=true;form.classList.add('is-refreshing');
+  document.getElementById('skill-dialog').close();
+  app.querySelector(`[data-arena-flip="lineup-${form.dataset.player}"]`)?.scrollIntoView({block:'nearest',behavior:'instant'});
+  try{
+    const result=await act('refresh_animal',{operationId,expectedRoleId:Number(form.dataset.role)});
+    if(result&&room?.id===roomId&&myPlayer()?.id===form.dataset.player)void loadRefreshCoinWallet({force:true});
+  }finally{animalRefreshSubmitting=false;form.classList.remove('is-refreshing');if(room?.id===roomId)render();}
+}
+async function confirmDrawAnimal(playerId=myPlayer()?.id,ready=true){
+  if(busy||animalRefreshSubmitting||!animalRefreshFlow()||!animalRefreshWindowReady()||!playerId||animalRefreshRemaining(playerById(playerId))>0)return;
+  const expectedRoleId=room.current.picks[playerId];
+  if(await act('confirm_draw_animal',{playerId,expectedRoleId,...(ready?{}:{ready:false})},ready?'已准备就绪，等待全员就绪':'已取消准备，可以继续刷新动物'))document.getElementById('skill-dialog').close();
+}
 async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice=judgeTutorialNotice();if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
 function setBusy(value){if(busy===value)return;busy=value;document.querySelectorAll('[data-submit]').forEach(b=>{if(value){b.dataset.busyWasDisabled=b.disabled?'1':'0';b.disabled=true;}else if(b.dataset.busyWasDisabled!==undefined){b.disabled=b.dataset.busyWasDisabled==='1';delete b.dataset.busyWasDisabled;}});if(!value)refreshEvidenceDialog();}
 // Deduplicate action responses and live events so a transition can finish.
@@ -253,6 +353,7 @@ function act(type,payload={},message){
     setBusy(true);
     try{
       const result=await api(`/api/rooms/${encodeURIComponent(room.id)}/actions`,{type,...payload,...draftContext,revision:room.revision});
+      if(type==='refresh_animal'&&!room?.demo)updateRefreshCoinWallet(result.refreshCoinWallet||result.wallet);
       if(result.deleted){if(room?.id===targetRoomId){exitRoom();toast(message||'房间已解散');}return result;}
       if(room?.id===targetRoomId){acceptRoom(result.room,!!result.room.demo);if(message)toast(message);}
       return result.room;
@@ -305,9 +406,10 @@ function acceptRoom(next,force=false){
   if(next.phase==='draw'&&drawAssigned(next)&&!next.current.drawStartedAt&&before?.id===next.id&&drawResultKey(before)!==drawResultKey(next))drawFallbackStarts.set(drawResultKey(next),Date.now());
   room=next;
   if(typeof refreshTutorialAccount==='function')void refreshTutorialAccount(next);
-  const player=myPlayer();
+  const player=myPlayer()||(session?.role==='player'?room.players.find(p=>p.id===ownedPlayerId||(!ownedPlayerId&&p.name===session.name)):null);
   if(player&&!room.demo){ownedPlayerId=player.id;if(session.name!==player.name){session.name=player.name;saveIdentitySession(session);saveNameCookie(player.name);}}
   notifySkills(before,next);notifyWorkflowEvents(before,next);render();animateDraftChanges(before,next);refreshEvidenceDialog();
+  if(animalRefreshState())void loadRefreshCoinWallet();
   if(lostSeat)void stream?.recoverMembership?.();
   if((!before||before.phase!==next.phase||before.roundNumber!==next.roundNumber)&&!next.demo)window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
@@ -337,7 +439,7 @@ function drawTimingPlan(state=room){
   }
   drawPlanKey=key;drawPlan={players,order,duration:revealAfter};return drawPlan;
 }
-function drawRollFrame(player,state=room,clock=Date.now()){
+function drawRollFrame(player,state=room,clock=animalRefreshClock(state)){
   const start=drawStartTime(state),entry=drawTimingPlan(state).players[player.id],elapsed=Math.max(0,clock-start);
   let step=0;while(step<entry.refreshes.length&&entry.refreshes[step]<=elapsed)step++;
   return {step,salt:entry.salt,progress:Math.min(1,elapsed/entry.revealAfter),nextAt:start+(entry.refreshes[step]??entry.revealAfter)};
@@ -346,9 +448,26 @@ function drawCardRemaining(player,state=room){
   if(!drawAssigned(state))return Infinity;
   const start=drawStartTime(state);if(!start)return 0;
   const duration=drawTimingPlan(state).players[player.id]?.revealAfter||DRAW_DURATION;
-  return Math.max(0,Math.min(duration,start+duration-Date.now()));
+  return Math.max(0,Math.min(duration,start+duration-animalRefreshClock(state)));
 }
 function drawIsRolling(){return !!room&&room.phase==='draw'&&room.workflowVersion===2&&room.players.some(p=>drawCardRemaining(p)>0);}
+function animalRefreshReceipt(player,state=room){
+  if(!player||state?.phase!=='draw'||state?.roundNumber!==1)return null;
+  return [...(state.current?.animalRefreshes||[])].reverse().find(receipt=>receipt.playerId===player.id&&receipt.toRoleId===state.current.picks[player.id])||null;
+}
+function animalRefreshRemaining(player,state=room,clock=animalRefreshClock(state)){
+  const start=Date.parse(animalRefreshReceipt(player,state)?.createdAt);
+  return Number.isFinite(start)?Math.max(0,Math.min(ANIMAL_REFRESH_DURATION,start+ANIMAL_REFRESH_DURATION-clock)):0;
+}
+function animalRefreshFrame(player,state=room,clock=animalRefreshClock(state)){
+  const receipt=animalRefreshReceipt(player,state),start=Date.parse(receipt.createdAt),elapsed=Math.max(0,clock-start);
+  // Public receipt fields give every viewer the same cadence, including reconnects.
+  let salt=2166136261;for(const char of `${player.id}:${receipt.createdAt}:${receipt.fromRoleId}:${receipt.toRoleId}`)salt=Math.imul(salt^char.charCodeAt(0),16777619)>>>0;
+  let step=0,offset=0;
+  while(offset<=elapsed&&offset<ANIMAL_REFRESH_DURATION){step++;offset+=Math.round(55+(offset/ANIMAL_REFRESH_DURATION)**2*320+(salt+step*37)%47);}
+  return {step,salt,progress:Math.min(1,elapsed/ANIMAL_REFRESH_DURATION),nextAt:start+Math.min(offset,ANIMAL_REFRESH_DURATION)};
+}
+function drawPresentationRemaining(player,state=room){return Math.max(drawCardRemaining(player,state),animalRefreshRemaining(player,state));}
 function setDrawText(node,value){
   // Keep the text node tracked by the retained demo renderer during roulette.
   if(node.firstChild?.nodeType===3)node.firstChild.nodeValue=String(value);
@@ -370,22 +489,22 @@ function syncDrawPresentation(){
   const tick=()=>{
     if(!room||room.phase!=='draw'||drawResultKey()!==key)return;
     const rolling=[...app.querySelectorAll('[data-draw-player]')];
-    if(!rolling.length)return;
-    if(rolling.some(card=>drawCardRemaining(playerById(card.dataset.drawPlayer))<=0)){render();return;}
+    if(!rolling.length){const wait=(Date.parse(room.current.animalRefreshOpensAt)||0)-animalRefreshClock();if(wait>0)drawPresentationTimer=setTimeout(()=>render(),wait+10);return;}
+    if(rolling.some(card=>drawPresentationRemaining(playerById(card.dataset.drawPlayer))<=0)){render();return;}
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const banned=new Set(Object.values(room.current.bans).flat()),pool=roles.filter(role=>!banned.has(role.id));
-    const clock=Date.now(),nextRefreshes=[];
+    const clock=animalRefreshClock(),nextRefreshes=[];
     if(!reduced)rolling.forEach(card=>{
-      const player=playerById(card.dataset.drawPlayer),frame=drawRollFrame(player,room,clock);
+      const player=playerById(card.dataset.drawPlayer),frame=card.dataset.drawRefresh?animalRefreshFrame(player,room,clock):drawRollFrame(player,room,clock);
       nextRefreshes.push(frame.nextAt-clock);
       if(!frame.step||Number(card.dataset.drawStep)===frame.step)return;
       const animate=card.dataset.drawStep!==undefined;card.dataset.drawStep=String(frame.step);
       const candidate=pool[(frame.step*7+frame.salt)%pool.length];
       const name=card.querySelector('[data-draw-name]'),skill=card.querySelector('[data-draw-skill]'),number=card.querySelector('[data-draw-number]');
-      setDrawText(name,candidate.name);setDrawText(skill,candidate.skill);setDrawText(number,(frame.step*3+frame.salt)%8+1);
+      setDrawText(name,candidate.name);setDrawText(skill,candidate.skill);if(number)setDrawText(number,(frame.step*3+frame.salt)%8+1);
       if(animate){name.getAnimations().forEach(animation=>animation.cancel());name.animate([{opacity:.2,transform:'translateY(-12px)'},{opacity:1,transform:'translateY(0)'}],{duration:Math.min(180,55+frame.progress*160),easing:'ease-out'});}
     });
-    const remaining=Math.min(...rolling.map(card=>drawCardRemaining(playerById(card.dataset.drawPlayer))));
+    const remaining=Math.min(...rolling.map(card=>drawPresentationRemaining(playerById(card.dataset.drawPlayer))));
     drawPresentationTimer=setTimeout(tick,Math.max(1,Math.min(remaining,...nextRefreshes)));
   };
   tick();
@@ -587,10 +706,10 @@ async function recoverOwnership(){
     const latest=(await api(`/api/rooms/${encodeURIComponent(id)}`)).room;
     if(room?.id!==id)return;
     const player=latest.players.find(candidate=>candidate.id===stableId);
-    if(!isSeated(player)){acceptRoom(latest,true);if(room?.id===id){exitRoom();toast(player?.membership==='kicked'?'你已被移出房间，无法恢复操作权':'你已离场，无法恢复操作权',true);}return;}
+    if(!player||player.membership==='kicked'){acceptRoom(latest,true);if(room?.id===id){needsOwnershipRecovery=false;membershipExpanded=true;render();toast(player?.membership==='kicked'?'你已被移出房间，请等待裁判恢复参赛资格':'未找到你的参赛记录，请联系裁判',true);}return;}
     session=await api('/api/session',{name:player.name,role:'player'});saveIdentity(session);
     if(room?.id!==id)return;
-    if(await enterRoom(id)){if(myPlayer()?.id!==stableId){exitRoom();toast('这名选手的入场状态已改变，请重新进入房间',true);return;}needsOwnershipRecovery=false;document.getElementById('skill-dialog').close();render();toast('当前页操作权已恢复，请重试刚才的操作');}
+    if(await enterRoom(id)){if(ownedPlayerId!==stableId){exitRoom();toast('这名选手的入场状态已改变，请重新进入房间',true);return;}needsOwnershipRecovery=false;membershipExpanded=!myPlayer();document.getElementById('skill-dialog').close();render();toast(myPlayer()?'当前页操作权已恢复，请重试刚才的操作':'参赛记录已恢复，请选择空位重新入座');}
   }catch(error){if(error.status===404&&room?.id===id){exitRoom();toast('房间已解散，无法恢复操作权',true);}else toast(error.message,true);}
   finally{setBusy(false);}
 }
@@ -652,7 +771,7 @@ async function rejoinPlayerMembership(id,result,stillCurrent=()=>true){
     if(result.room.phase==='finished')return result;
     try{return await api(`${path}/actions`,{type:'rejoin',revision:result.room.revision});}
     catch(error){
-      if(error.status===409&&attempt<7){result=await api(path);continue;}
+      if(error.status===409){result=await api(path);if(attempt<7)continue;return result;}
       // Preserve entry behavior while an older running server is awaiting a restart.
       if(error.status===400&&error.message==='未知操作'){
         const registered=result.room.players.find(player=>player.name===session.name);
@@ -733,6 +852,7 @@ function demoToolbarDescription(view,{drawRolling=false}={}){
     if(guide.step==='room-setup'&&player)return '八名选手已到齐，等待裁判开始。可以在炉石里拉房间，但不要开始游戏。点击“我已知晓”后，由演示裁判开始抽签。';
     if(guide.step==='room-setup')return '人上齐了，通知选手拉炉石房间，但不要开始游戏。'+(test||judge?'点击页面中的“确认入座，随机动物与序号”开始抽签。':'点击“我已知晓”后，裁判开始抽签。');
     if(guide.step==='identities-confirm')return '核对动物身份与上帝借用选择；有需要时可以重新抽签。点击黄色闪烁的“确认身份，进入赛前准备”。';
+    if(guide.step==='crowd-ready')return '引导其余五名选手选择动物并准备就绪；“等待确认”进度条按已就绪人数推进，临时选中动物还不算完成。';
     if(guide.step==='identities')return '第一局的序号与动物身份随机分配。本次学习赛前、局中、被动、局后四类技能，'+(test?'点击页面中的“确认身份，进入赛前准备”继续。':judge?'点击“我已知晓”，再确认身份并进入赛前准备。':'点击“我已知晓”进入赛前准备。');
     if(judge&&guide.step==='pregame-progress')return '先看赛前进度区域，了解正在等待选手发动、裁判确认或相关选手确认收到。准备完成后再确认开局。';
     if(judge&&guide.step==='pregame-players')return '关注选手卡上的“等待发动”和“待裁判确认”，接下来学习小鹿自动确认与穿山甲的全场提醒。';
@@ -772,12 +892,13 @@ function demoToolbarDescription(view,{drawRolling=false}={}){
   if(guide?.kind==='draft'){
     if(player&&view.roundNumber>=3)return '第三局保持你入座的选手视角。包括自己的动物选择也会自动静默完成，只需继续观察流程。';
     if(player&&guide.manualPick){
+      if(guide.step==='ready')return '临时选择后，请点击“等待确认”进度条右侧的“准备就绪”。确认前可以继续查看技能、改选或取消就绪。';
       if(guide.selectionPractice==='shared-first')return '现在体验累计积分第一名的众选：手动选择一个动物，再看第五名的优先选择权。';
       if(guide.selectionPractice==='shared-priority')return '现在体验累计积分第五名的众选：手动选择第一名刚选择的高亮动物，排名较低者优先获得同一角色。';
       return '从可用动物中手动选择一个，其他选手会自动选择。';
     }
     return action==='stage_draft'
-      ? '第二局起按排名先选再禁：第八名选一禁一，第七名选一禁二，第六名选一禁三。本次切换到第八名，左键选择、右键禁用，选齐后手动确认。'
+      ? '第二局起按排名先选再禁：第八名选一禁一，第七名选一禁二，第六名选一禁三。本次切换到第八名，左键禁用、右键选择，选齐后手动确认。'
       : '轮到其余选手一起选择动物。从可用角色中选择并确认，然后等待全员进入赛前准备。';
   }
   if(guide?.kind==='review'){const request=(view.current?.skills||[]).find(item=>item.id===guide.requestId);return player
@@ -929,7 +1050,11 @@ function roomListMarkup(){
   return visibleRooms.map(r=>`<button class="room-list-item ${historical?'historical-room-item':''}" data-room="${escapeHTML(r.id)}"><div><span class="room-number">${escapeHTML(r.joinCode||r.id.slice(0,8).toUpperCase())}</span><h3>${escapeHTML(r.title)}</h3><p>${historical?'已完赛 · '+(r.roundNumber||r.plannedRounds)+' 局已结算':(phaseLabels[r.phase]||r.phase)+' · 第 '+(r.roundNumber||1)+' 局 / '+r.plannedRounds+' 局'}</p></div>${historical?'<span class="tag history-complete-tag">完整履历</span>':`<span class="room-occupancy"><strong>${r.occupied}</strong> / 8 入座</span>`}<span class="text-link">${historical?'查看履历':'进入房间'}</span></button>`).join('');
 }
 function historicalLobbyMarkup(){return `<section class="hall-screen history-hall-screen"><div class="page-heading"><div><p class="eyebrow muted">THE ARCHIVE</p><h1>每一场，都有迹可循。</h1></div><p class="heading-description">${escapeHTML(session.name)} · ${session.role==='judge'?'裁判':'选手'}</p></div><section class="panel hall-rooms"><div class="panel-heading"><div><h2>历史对局</h2><p class="panel-description history-hall-description">回看胜利者、历局动物与计分明细。开启加赛的赛事会回到当前房间。</p></div><div class="history-hall-actions"><a class="button outline small" href="/arena" data-hall-view="active">返回赛事大厅</a><button class="button subtle small" data-action="refresh-rooms">刷新</button></div></div><div id="room-list">${roomListMarkup()}</div>${demoEntryMarkup()}</section></section>`;}
-function defaultRoomTitle(now=new Date()){const hour=now.getHours();const sessionLabel=hour<6?'凌晨场':hour<9?'早间场':hour<12?'上午场':hour<14?'午间场':hour<18?'下午场':hour<22?'晚间场':'深夜场';return `动物园大乱斗 ${now.getMonth()+1}月${now.getDate()}日 ${sessionLabel}`;}
+function defaultRoomTitle(now=new Date()){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'numeric',hourCycle:'h23'}).formatToParts(now).map(part=>[part.type,part.value]));
+  const hour=Number(parts.hour),sessionLabel=hour<6?'凌晨场':hour<9?'早间场':hour<12?'上午场':hour<14?'午间场':hour<18?'下午场':hour<22?'晚间场':'深夜场';
+  return `动物园大乱斗 ${Number(parts.month)}月${Number(parts.day)}日 ${sessionLabel}`;
+}
 function lobbyListMarkup(){if(hallView==='history')return historicalLobbyMarkup();return `<section class="hall-screen"><div class="page-heading"><div><p class="eyebrow muted">THE LOBBY</p><h1>好局，从入座开始。</h1></div><p class="heading-description">${escapeHTML(session.name)} · ${session.role==='judge'?'裁判':'选手'}</p></div><div class="hall-grid"><section class="panel hall-rooms"><div class="panel-heading"><h2>赛事房间</h2><button class="button subtle small" data-action="refresh-rooms">刷新</button></div><form id="join-room-form" class="join-room-form"><input name="roomId" aria-label="房间号" placeholder="输入 6 位房间号" required maxlength="40"><button class="button outline" type="submit">加入</button></form><div id="room-list">${roomListMarkup()}</div>${demoEntryMarkup()}</section>${session.role==='judge'?`<section class="panel create-panel"><div class="panel-heading"><h2>创建本次赛事</h2><span class="tag gold-tag">裁判席</span></div><form id="create-room-form"><label class="field-label" for="room-title">赛事名字</label><input id="room-title" name="title" value="${escapeHTML(defaultRoomTitle())}" maxlength="50" required><label class="field-label" for="planned-rounds">计划打几局？</label><div class="round-presets"><button type="button" data-rounds="2" class="preset">BO2</button><button type="button" data-rounds="3" class="preset active">BO3</button><button type="button" data-rounds="5" class="preset">BO5</button><label>自定<input id="planned-rounds" name="plannedRounds" type="number" value="3" min="1" max="99" required aria-label="比赛局数"></label></div><details class="score-config-disclosure"><summary><span>第 1–8 名基础积分</span><small>默认 9 / 7 / 6 / 5 / 4 / 3 / 2 / 1</small></summary><div class="score-config">${[9,7,6,5,4,3,2,1].map((n,i)=>`<label><span>${i+1} 名</span><input name="score${i}" aria-label="第 ${i+1} 名积分" type="number" min="-100" max="100" value="${n}" required></label>`).join('')}</div></details><button class="button gold full" data-submit type="submit">创建八人房间</button></form></section>`:`<aside class="hall-guide"><p class="eyebrow">YOUR NEXT MOVE</p><h2>找到房间，<br>选择一个座位。</h2><p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p><a class="button outline" href="/manual.html">翻看规则图鉴</a></aside>`}</div></section>`;}
 function legacyStepperMarkup(){const index=stages.indexOf(room.phase);return `<ol class="stepper" aria-label="赛事进度">${stages.map((stage,i)=>`<li class="${i===index?'current':i<index?'done':''}" ${i===index?'aria-current="step"':''}><span>${String(i+1).padStart(2,'0')}</span>${phaseLabels[stage]}</li>`).join('')}</ol>`;}
 function roundAnimalInfo(round,playerId){
@@ -970,7 +1095,7 @@ function roomTitleMarkup(){
   if(isJudge()&&roomNameEditor)return `<form id="rename-room-form" class="room-name-form"><input name="title" value="${escapeHTML(room.title)}" maxlength="80" required aria-label="新的房间名称"><div class="room-name-actions"><button class="button outline small" data-submit type="submit">保存</button><button class="button subtle small" data-action="cancel-room-name" type="button">取消</button></div></form>`;
   return `<div class="room-title-row"><h1>${escapeHTML(room.title)}</h1>${isJudge()?`<button class="name-edit-button" type="button" data-action="edit-room-name" aria-label="编辑房间名称"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 4 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/></svg></button>`:''}</div>`;
 }
-function roomHeaderMarkup(){const joinOrigin=(serverInfo.joinOrigin||'https://web.pinkyudeer.asia').replace(/\/$/,'');const url=`${joinOrigin}${roomURL(room).replace('/arena','/')}`;const auxiliary=(room.judges||[]).filter(judge=>judge.name!==(room.god?.name||room.judgeName));const canFinish=isJudge()&&room.roundNumber>=2&&room.rounds.length>0&&room.phase!=='finished';return `<div class="page-heading room-heading"><div><p class="eyebrow muted">ROOM ${escapeHTML(room.joinCode||room.id.slice(0,8).toUpperCase())} <span class="round-label">第 ${room.roundNumber} 局 / ${room.plannedRounds} 局</span></p>${roomTitleMarkup()}<p class="heading-description">${room.god?'角色：上帝':'裁判'} ${profileNameMarkup(room.god?.name||room.judgeName)}${auxiliary.length?` · 辅助裁判 ${auxiliary.map(judge=>profileNameMarkup(judge.name)).join('、')}`:''} · ${isJudge()?'裁判视角':'选手视角'}</p></div><div class="room-sharing"><div class="room-share-actions">${room.demo?'':`<button class="button outline small" data-action="copy-room" data-url="${escapeHTML(url)}">复制加入链接</button>`}${isJudge()?'<button class="button danger small" data-action="confirm-dissolve-room">解散房间</button>':''}${canFinish?'<button class="button danger small" data-action="confirm-finish-match">完赛本局</button>':''}</div><span>${room.demo?'临时演示 · 不计入真实赛事':escapeHTML(url.replace(/^https?:\/\//,''))}</span></div></div>${stepperMarkup()}`;}
+function roomHeaderMarkup(){const joinOrigin=(serverInfo.joinOrigin||'https://web.pinkyudeer.asia').replace(/\/$/,'');const url=`${joinOrigin}${roomURL(room).replace('/arena','/')}`;const archived=[...(room.rounds||[]).flatMap(round=>round.referees||[]),...(room.current?.referees||[])];const auxiliary=[...(room.judges||[]),...(room.phase==='finished'?archived.filter(referee=>referee.role==='auxiliary'):[])].filter((judge,index,all)=>judge.name!==(room.god?.name||room.judgeName)&&all.findIndex(other=>other.name===judge.name)===index);const historical=archived.filter((referee,index,all)=>referee.name&&referee.name!==(room.god?.name||room.judgeName)&&!auxiliary.some(judge=>judge.name===referee.name)&&all.findIndex(other=>other.name===referee.name)===index);const canFinish=isJudge()&&room.roundNumber>=2&&room.rounds.length>0&&room.phase!=='finished';return `<div class="page-heading room-heading"><div><p class="eyebrow muted">ROOM ${escapeHTML(room.joinCode||room.id.slice(0,8).toUpperCase())} <span class="round-label">第 ${room.roundNumber} 局 / ${room.plannedRounds} 局</span></p>${roomTitleMarkup()}<p class="heading-description">${room.god?'角色：上帝':'裁判'} ${profileNameMarkup(room.god?.name||room.judgeName)}${auxiliary.length?` · 辅助裁判 ${auxiliary.map(judge=>profileNameMarkup(judge.name)).join('、')}`:''}${historical.length?` · 已参与裁判 ${historical.map(referee=>profileNameMarkup(referee.name)).join('、')}`:''} · ${isJudge()?'裁判视角':'选手视角'}</p></div><div class="room-sharing"><div class="room-share-actions">${room.demo?'':`<button class="button outline small" data-action="copy-room" data-url="${escapeHTML(url)}">复制加入链接</button>`}${isJudge()?'<button class="button danger small" data-action="confirm-dissolve-room">解散房间</button>':''}${canFinish?'<button class="button danger small" data-action="confirm-finish-match">完赛本局</button>':''}</div><span>${room.demo?'临时演示 · 不计入真实赛事':escapeHTML(url.replace(/^https?:\/\//,''))}</span></div></div>${stepperMarkup()}`;}
 function openDissolveDialog(){const dialog=document.getElementById('skill-dialog');dialog.innerHTML=`<form id="room-dissolve-form"><div class="dialog-heading"><div><p class="eyebrow muted">ROOM MANAGEMENT</p><h2 id="skill-dialog-title">解散这个房间？</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭解散确认">×</button></div><div class="dialog-body"><p class="panel-description">${escapeHTML(room.title)} 的选手和裁判都会返回赛事大厅。房间及本场赛事记录会被删除，此操作无法撤销。</p></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">保留房间</button><button class="button danger" data-submit type="submit">确认解散</button></div></form>`;enhancePlayerPickers(dialog);dialog.showModal();}
 function openFinishMatchDialog(){const dialog=document.getElementById('skill-dialog');const last=room.rounds.at(-1);dialog.innerHTML=`<form id="room-finish-form"><div class="dialog-heading"><div><p class="eyebrow muted">MATCH MANAGEMENT</p><h2 id="skill-dialog-title">完赛本局并结束房间？</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭完赛确认">×</button></div><div class="dialog-body"><p class="panel-description">将按上局（第 ${last.number} 局）结算后的累计成绩直接完赛房间。本局进度与未结算成绩不计入结果，无需完成名次登记或技能确认。确认后进入历史对局。</p></div><div class="dialog-actions"><button class="button outline" type="button" data-action="close-dialog">继续对局</button><button class="button danger" data-submit type="submit">确认完赛房间</button></div></form>`;dialog.showModal();}
 function seatActionForm(player,restore=false){
@@ -1003,10 +1128,11 @@ function openSeatInheritanceDialog(seat,previous){
 }
 function seatsMarkup(drawn=false){
   const mine=myPlayer(),demoPlayer=room.demo?.mode==='player';
-  const registered=demoPlayer?mine:session.role==='player'?room.players.find(p=>p.name===session.name):null;
+  const registered=demoPlayer?mine:session.role==='player'?room.players.find(p=>p.id===ownedPlayerId||(!ownedPlayerId&&p.name===session.name)):null;
   const canJoin=demoPlayer?room.phase==='lobby'&&room.demo.guide?.step==='seats':session.role==='player'&&(registered?.membership!=='kicked');
   return `<div class="seat-grid ${drawn?'drawn-seats':''}">${Array.from({length:8},(_,i)=>{
     const seat=i+1,p=room.players.find(x=>isSeated(x)&&x.seat===seat),previous=!p?vacantSeatRecord(seat):null,own=!!p&&p.id===mine?.id;
+    const returning=!!registered&&canJoin&&room.phase!=='finished';
     const replacementAllowed=!!previous&&canJoin&&(!registered||registered.id===previous.playerId)&&((room.phase==='lobby')||(room.phase==='ban'&&!Object.keys(room.current.bans||{}).length&&!Object.keys(room.current.picks||{}).length));
     let body;
     if(drawn)body=`<strong class="draw-number">${p?.number||'—'}</strong>${p?playerNameMarkup(p):previous?`<h3>${escapeHTML(previous.name)}</h3><p>等待新选手继承</p>`:'<h3>等待入座</h3>'}`;
@@ -1015,7 +1141,7 @@ function seatsMarkup(drawn=false){
     let actions='';
     if(isJudge()&&p&&!room.demo)actions+=seatActionForm(p)+`<button class="button danger small" data-submit data-action="kick-player" data-player="${p.id}" aria-label="踢出 ${escapeHTML(p.name)}">踢出</button>`;
     if(mine&&!own)actions+=`<button class="button outline small" data-submit data-action="move-seat" data-seat="${seat}" aria-label="${p?'与 '+escapeHTML(p.name)+' 互换座位':'换到 '+seat+' 号座位'}">${p?'互换座位':'换到这里'}</button>`;
-    if(!mine&&!p&&canJoin&&(replacementAllowed||(!previous&&room.phase==='lobby')))actions+=`<button class="button outline small" data-submit data-action="join-seat" data-seat="${seat}" aria-label="在 ${seat} 号座位入座">${previous?'继承并入座':'在此入座'}</button>`;
+    if(!mine&&!p&&canJoin&&(returning||replacementAllowed||(!previous&&room.phase==='lobby')))actions+=`<button class="button outline small" data-submit data-action="join-seat" data-seat="${seat}" aria-label="在 ${seat} 号座位${returning?'重新':''}入座">${returning?'返回此席位':previous?'继承并入座':'在此入座'}</button>`;
     if(own)actions+=`<button class="button subtle small" data-submit data-action="leave-player">离场</button>`;
     return `<article class="seat-card ${p?.name?'occupied':'vacant-seat'} ${own?'is-me':''}" style="--i:${i}" ${playerBattleTagCopyMarkup(p)}>${playerBattleTagHintMarkup(p)}<div class="seat-top"><span class="seat-label">SEAT ${String(seat).padStart(2,'0')}</span>${own?'<span class="tag gold-tag">我</span>':p?.number&&!drawn?`<span class="tag">序号 ${p.number}</span>`:''}</div>${body}${actions?`<div class="seat-actions">${actions}</div>`:''}</article>`;
   }).join('')}</div>`;
@@ -1026,9 +1152,13 @@ function awayPlayersMarkup(){
   return `<div class="away-list">${away.map(p=>`<article class="away-player"><div>${playerNameMarkup(p,'strong','away')}<small class="membership-status ${p.membership==='kicked'?'kicked':''}">${p.membership==='kicked'?'已被移出':'已离场'} · 参赛记录保留</small></div>${isJudge()?seatActionForm(p,true):''}</article>`).join('')}</div>`;
 }
 function roomMembershipMarkup(){
-  if(['lobby','draw'].includes(room.phase))return '';
-  const registered=session.role==='player'?room.players.find(p=>p.name===session.name):null;
-  return `<details class="panel seat-manager" ${membershipExpanded?'open':''}><summary><strong>座位与出入</strong><span class="tag">${room.players.filter(isSeated).length} / 8 在座</span></summary><div class="seat-manager-body"><p class="seat-manager-note">换到空位或与他人互换；序号、角色和积分随选手保留。</p>${registered?.membership==='kicked'?'<p class="membership-note">你已被裁判移出，需要裁判恢复入场后再入座。</p>':registered?.membership==='left'?'<p class="membership-note">你的参赛记录已保留，选择空位即可重新入座。</p>':''}${seatsMarkup()}${awayPlayersMarkup()}${room.players.some(p=>!isSeated(p))?'<p class="membership-note">离场选手的比赛记录继续保留，后续操作可由裁判代办。</p>':''}</div></details>`;
+  if(room.phase==='lobby')return '';
+  const registered=session.role==='player'?room.players.find(p=>p.id===ownedPlayerId||(!ownedPlayerId&&p.name===session.name)):null;
+  const returning=!!registered&&!isSeated(registered)&&registered.membership!=='kicked'&&room.phase!=='finished';
+  const available=Array.from({length:8},(_,index)=>index+1).filter(seat=>!room.players.some(p=>isSeated(p)&&p.seat===seat));
+  const preferred=available.includes(registered?.lastSeat)?registered.lastSeat:available[0];
+  const recovery=returning?`<div class="membership-recovery"><p class="membership-note">你的参赛记录已保留，重新入座后继续使用原来的序号、角色和积分。${preferred?'':'目前没有空位，请联系裁判安排。'}</p>${preferred?`<button class="button gold" data-submit data-action="join-seat" data-seat="${preferred}">重新入座</button>`:''}</div>`:'';
+  return `<details class="panel seat-manager" ${membershipExpanded||returning?'open':''}><summary><strong>座位与出入</strong><span class="tag">${room.players.filter(isSeated).length} / 8 在座</span></summary><div class="seat-manager-body"><p class="seat-manager-note">换到空位或与他人互换；序号、角色和积分随选手保留。</p>${registered?.membership==='kicked'?'<p class="membership-note">你已被裁判移出，需要裁判恢复入场后再入座。</p>':recovery}${seatsMarkup()}${awayPlayersMarkup()}${room.players.some(p=>!isSeated(p))?'<p class="membership-note">离场选手的比赛记录继续保留，后续操作可由裁判代办。</p>':''}</div></details>`;
 }
 function legacySeatPhaseMarkup(){const count=room.players.filter(isSeated).length,ready=count===8;return `<section class="panel phase-panel seat-phase ${ready?'is-roster-ready':''}"><div class="panel-heading"><div><p class="eyebrow muted">TAKE YOUR SEAT</p><h2>八个座位，一场好局。</h2></div></div>${stageProgressMarkup({label:ready?'等待裁判开始游戏':'等待选手入座',count,total:8,help:ready?'八名选手已入座，由裁判确认开始本局赛前流程。':'选手到齐后，由裁判确认开始本局流程。',state:ready?'ready':'waiting',className:'seat-progress',ariaLabel:'选手入座进度'})}<p class="panel-description">${isJudge()?'选手可用各自电脑加入，你可以登记名单、安排换座或踢出选手。':'选择空位入座；入座后可换到空位、与他人互换，或主动离场。'}</p>${seatsMarkup()}<div class="phase-actions">${isJudge()?`<button class="button gold" data-action="draw" data-submit ${count!==8?'disabled':''}>随机抽签 1–8 序号</button>`:`<p class="waiting-note">${myPlayer()?'你已准备就绪，等待裁判抽签。':'先入座，才能参与本次赛事。'}</p>`}</div></section>`;}
 function legacyDrawPhaseMarkup(){return `<section class="panel phase-panel"><div class="panel-heading"><div><p class="eyebrow muted">THE DRAW</p><h2>序号已揭晓。</h2></div></div>${stageProgressMarkup({label:"等待裁判确认",count:room.players.filter(player=>player.number).length,total:8,help:"序号已揭晓，等待裁判确认开始禁用。",state:"pending",className:"draw-progress",ariaLabel:"序号抽签进度"})}<p class="panel-description">按 1–8 号选手依次禁用 1 位动物角色，完成后随机分配本局身份。</p>${seatsMarkup(true)}<div class="phase-actions">${isJudge()?`<button class="button outline" data-action="draw" data-submit>重新抽签</button><button class="button gold" data-action="begin_ban" data-submit>确认序号，开始禁用</button>`:'<p class="waiting-note">等待裁判确认抽签结果。</p>'}</div></section>`;}
@@ -1045,11 +1175,55 @@ function roundReviewProgressState(){
   return {blockers,label:blockers.length?'等待裁判核对':'等待裁判确认',state:'pending',help:isJudge()?blockers.length?blockers.join(' · '):room.phase==='settlement'?'本局积分与技能明细已公开，确认后保存结算。':'登记与协作已完成，由裁判确认下一步。':'由裁判核对登记与协作后确认下一步。'};
 }
 function draftProgressMarkup({isBan,order,completeCount,allDone,advanceLabel}){
+  const crowd=!isBan&&crowdPickState();
+  if(crowd){
+    const count=crowd.players.length-crowd.waiting.length,ready=allDone&&!crowd.waiting.length;
+    const help=ready?'全员已就绪，等待裁判进入赛前准备。':'先选择动物查看技能，再点击准备就绪；确认前可改选或取消就绪。';
+    return stageProgressMarkup({label:ready?'等待裁判确认':'等待确认',count,total:crowd.players.length,help,state:ready?'ready':'waiting',className:'ban-progress pick-progress crowd-pick-progress',ariaLabel:'众选准备进度',valueText:`${count} / ${crowd.players.length} 名选手已准备就绪`,action:isJudge()?`<button class="button gold" data-action="advance" data-submit ${allDone?'':'disabled'}>${advanceLabel}</button>`:crowdPickReadyMarkup()});
+  }
   const label=isBan?'禁用':'选角',total=order.length;
   const help=allDone?`所有${isBan?'禁用':'身份'}已选齐，由裁判统一确认。`:isBan?room.roundNumber===1?'每人选 1 位，选择即提交。':'两名选手各选 4 位，选择即提交。':room.current.draftWorkflowVersion===3?'前三位身份已锁定，其余五人同时选择，低名次优先。':'八人同时选择，低分选手保留优先权。';
   return stageProgressMarkup({label:allDone?'等待裁判确认':`等待${label}`,count:completeCount,total,help,state:allDone?'ready':'waiting',className:isBan?'ban-progress':'ban-progress pick-progress',ariaLabel:`${label}选择进度`,valueText:`${completeCount} / ${total} 名选手已${isBan?'选满禁用':'选择身份'}`,action:isJudge()?`<button class="button gold" data-action="advance" data-submit ${allDone?'':'disabled'}>${advanceLabel}</button>`:''});
 }
 function sequentialDraft(){return room?.workflowVersion===2&&Number(room.current?.draftWorkflowVersion||room.settings?.draftWorkflowVersion||2)>=3;}
+function crowdPickState(){
+  if(!room||room.phase!=='pick'||room.roundNumber<2||!sequentialDraft())return null;
+  const players=room.players.filter(player=>!(room.current.lockedPickIds||[]).includes(player.id));
+  const ready=player=>{const value=room.current.pickReady?.[player.id];return !!room.current.picks[player.id]&&!!value&&value.roundNumber===room.roundNumber&&value.roleId===room.current.picks[player.id];};
+  return {players,waiting:players.filter(player=>!ready(player)),ready};
+}
+function crowdPickReadyMarkup(){
+  const state=crowdPickState();if(!state)return '';
+  const player=myPlayer(),participant=!isJudge()&&player&&state.players.some(item=>item.id===player.id),confirmed=participant&&state.ready(player);
+  return participant?`<button type="button" class="button ${confirmed?'outline':'gold animal-ready-button'}" data-action="confirm-pick-animal" data-ready="${!confirmed}" data-submit${busy?` data-busy-was-disabled="${room.current.picks[player.id]?'0':'1'}"`:''} ${busy||!room.current.picks[player.id]?'disabled':''}>${confirmed?'取消就绪':'准备就绪 ✓'}</button>`:'';
+}
+async function confirmPickAnimal(ready=true){
+  const state=crowdPickState(),player=myPlayer();
+  if(busy||isJudge()||!state||!player||!state.players.some(item=>item.id===player.id)||!room.current.picks[player.id])return;
+  await act('confirm_pick_animal',{playerId:player.id,draftRound:room.roundNumber,expectedRoleId:room.current.picks[player.id],ready},ready?'已准备就绪，等待裁判进入赛前准备':'已取消就绪，可以继续选择');
+}
+async function openCrowdPickAdvanceDialog(){
+  const state=crowdPickState();if(busy||!isJudge()||!state)return;
+  if(!room.players.every(player=>room.current.picks[player.id])){toast('请完成所有选角后继续',true);return;}
+  if(!state.waiting.length){await act('advance',{},'本局角色安排已同步');return;}
+  const dialog=document.getElementById('skill-dialog');
+  dialog.innerHTML=`<form id="crowd-pick-advance-form" data-room="${escapeHTML(room.id)}" data-round="${room.roundNumber}" data-waiting="${escapeHTML(JSON.stringify(state.waiting.map(player=>player.id)))}"><div class="dialog-heading"><div><p class="eyebrow muted">THE PICK / FINAL CHECK</p><h2 id="skill-dialog-title">仍有选手未准备就绪</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="关闭众选检查">×</button></div><div class="dialog-body"><p>以下 ${state.waiting.length} 位选手尚未就绪：</p><ul>${state.waiting.map(player=>`<li>${escapeHTML(player.name)}</li>`).join('')}</ul><p>强制下一步将确认现有动物选择，进入赛前准备。是否继续？</p></div><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">继续等待</button><button type="submit" class="button gold" data-submit>强制下一步</button></div></form>`;
+  dialog.showModal();
+}
+async function submitCrowdPickAdvance(form){
+  if(busy||!isJudge())return;
+  const state=crowdPickState();
+  if(!state||room.id!==form.dataset.room||room.roundNumber!==Number(form.dataset.round)){document.getElementById('skill-dialog').close();toast('本局流程已变化，请重新检查众选准备。',true);return;}
+  const expected=JSON.parse(form.dataset.waiting),waiting=state.waiting.map(player=>player.id);
+  if(expected.length!==waiting.length||expected.some(id=>!waiting.includes(id))){document.getElementById('skill-dialog').close();toast('众选准备状态已变化，请重新检查。',true);return;}
+  if(await act('advance',{skipPickReadyPlayerIds:expected},'已确认当前选择，进入赛前准备'))document.getElementById('skill-dialog').close();
+}
+function stageDraftTurnId(){return room?.phase==='ban'&&sequentialDraft()?(room.current.banOrder||[]).find(id=>!room.current.banConfirmed?.[id])||null:null;}
+function draftRosterOrder(){return [...new Set([...(room.current.pickOrder||[]),...(room.current.banOrder||[]),...room.players.map(player=>player.id)])];}
+function draftPlayerStatusMarkup(id){
+  const player=playerById(id);
+  return player&&(player.connected===false||['left','kicked'].includes(player.membership))?`<small class="draft-membership-status">${player.membership==='kicked'?'已被移出':'离线'} · 裁判可代选</small>`:'';
+}
 function sortedDraftAnimals(){
   const sequential=sequentialDraft(),staged=room.phase==='ban'&&sequential,locked=room.current.lockedPickIds||[];
   const picked=new Set(Object.entries(room.current.picks).filter(([id])=>!sequential||locked.includes(id)).map(([,role])=>Number(role)));
@@ -1067,28 +1241,36 @@ function stageDraftAnimalMarkup(role,{activeId,canAct,picked,bans}){
   return `<div class="animal-choice animal-platform is-draft-static ${ownerId&&!banned?'is-draft-raised':'is-draft-sunk'} ${banned?'is-draft-banned':''} ${canAct&&!blocked&&!banned?'is-draft-selectable':''}" data-animal="${role.id}" data-arena-flip="draft-${role.id}">${label?`<span class="draft-owner ${ownerId===activeId||banOwner===activeId?'is-own':''}">${escapeHTML(label)}</span>`:''}<button class="animal-option ${chosen?'selected':''} ${blocked?'unavailable':''}" type="button" data-role="${role.id}" data-draft="stage" data-player="${activeId||''}" aria-pressed="${chosen}" aria-label="选择 ${role.name}" ${!canAct||blocked?'disabled':''}><span class="arena-card-stage" data-flip-stage><span class="arena-card-turn"><span class="arena-card-face arena-card-front"><span class="animal-index">${String(role.id).padStart(2,'0')}</span><strong>${role.name}</strong><small>${role.skill}</small><span class="draft-skill-intro">${escapeHTML(role.effect)}</span><span class="draft-skill-timing">${role.when}</span></span><span id="${abilityId}" class="arena-card-face arena-card-back" aria-hidden="true" inert><span class="arena-card-scroll"><strong>${role.name} · ${role.skill}</strong><span class="draft-skill-rules">${escapeHTML(role.rules||role.brief)}</span>${role.note?`<small>${escapeHTML(role.note)}</small>`:''}</span></span></span></span><span class="animal-state">${status}</span></button>${canAct&&!blocked?`<button type="button" class="stage-ban-button" data-action="stage-ban-role" data-role="${role.id}" data-player="${activeId}" aria-label="${bans.includes(role.id)?'撤回禁用':'禁用'} ${role.name}">${bans.includes(role.id)?'撤回禁用':'禁用'}</button>`:''}<button class="arena-flip-button draft-flip-button" type="button" data-flip-control data-flip-label="${role.name}的技能" aria-label="查看 ${role.name}的技能" aria-expanded="false" aria-controls="${abilityId}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button></div>`;
 }
 function stageDraftPhaseMarkup(){
-  const order=room.current.banOrder,activeId=room.current.draftTurnId||order.find(id=>!room.current.banConfirmed?.[id]);
+  const order=room.current.banOrder,activeId=stageDraftTurnId();
   const step=order.indexOf(activeId),rank=8-step,required=step+1,picked=room.current.picks[activeId]||null,bans=room.current.bans[activeId]||[];
   const canAct=!!activeId&&(isJudge()||myPlayer()?.id===activeId),completed=order.filter(id=>room.current.banConfirmed?.[id]).length,ready=!!picked&&bans.length===required;
   const confirm=canAct?`<button class="button gold" type="button" data-action="confirm-stage-draft" data-player="${activeId}" data-submit ${ready?'':'disabled'}>确认选择与禁用，${step===2?'进入其余五人选角':'交给第 '+(rank-1)+' 名'}</button>`:'';
-  return `<section class="panel phase-panel draft-pick-phase draft-stage-phase ${canAct&&ready?'is-draft-ready':''}"><div class="panel-heading"><div><p class="eyebrow muted">THE DRAFT / ROUND ${String(room.roundNumber).padStart(2,'0')}</p><h2>先选一个，再留下变数。</h2></div></div>${stageProgressMarkup({label:`等待第 ${rank} 名选禁`,count:completed,total:3,help:`${playerName(activeId)} · 选 1 个动物，禁用 ${required} 个；确认后轮到下一位。`,ariaLabel:'顺序选禁进度',action:confirm})}<ol class="turn-order" aria-label="本局选禁顺序">${order.map((id,i)=>`<li class="${room.current.banConfirmed?.[id]?'completed':id===activeId?'active':''}"><span class="number-chip">${8-i}</span><strong>${escapeHTML(playerName(id))}</strong><small class="draft-player-choice">${room.current.picks[id]?`选择 ${escapeHTML(roleById(room.current.picks[id])?.name||'')}`:'等待选择'}</small><small class="draft-player-bans">禁用 ${(room.current.bans[id]||[]).length} / ${i+1}${room.current.banConfirmed?.[id]?' · 已确认':''}</small></li>`).join('')}<li class="crowd-step"><span class="number-chip" aria-hidden="true">＋</span><strong>众选</strong><small>其余五人同时选择</small></li></ol><div class="draft-mouse-guide"><strong><span class="draft-pointer-hint">左键选择动物 · 右键禁用动物</span><span class="draft-touch-hint">点击禁用按钮禁用，点击其他区域选择</span></strong><p><span class="draft-pointer-hint">再次左键可撤回选择；再次右键可撤回禁用。也可点卡片下方“禁用”，键盘用 Shift＋Enter。</span><span class="draft-touch-hint">再次点击已选动物可撤回选择；点击“撤回禁用”可取消禁用。</span></p></div><div class="turn-banner"><div><span class="eyebrow muted">第 ${rank} 名先手</span><strong>${escapeHTML(playerName(activeId))} · 选 1，禁 ${required}</strong></div><p>${canAct?'完成后点击确认；确认前可以调整。':'等待这名选手完成选择与禁用。'}</p></div><div class="draft-animal-grid">${sortedDraftAnimals().map(role=>stageDraftAnimalMarkup(role,{activeId,canAct,picked,bans})).join('')}</div><div class="phase-actions"><span class="selection-count">身份 <strong>${picked?1:0}</strong> / 1 · 禁用 <strong>${bans.length}</strong> / ${required}</span>${confirm}</div><p class="field-help">第 8 名选 1 禁 1 → 第 7 名选 1 禁 2 → 第 6 名选 1 禁 3，随后其余五人一起选择。已确认的动物锁定；可选动物排在前面，已选动物其次，已禁用动物最后。</p></section>`;
+  return `<section class="panel phase-panel draft-pick-phase draft-stage-phase ${canAct&&ready?'is-draft-ready':''}"><div class="panel-heading"><div><p class="eyebrow muted">THE DRAFT / ROUND ${String(room.roundNumber).padStart(2,'0')}</p><h2>先选一个，再留下变数。</h2></div></div>${stageProgressMarkup({label:`等待第 ${rank} 名选禁`,count:completed,total:3,help:`${playerName(activeId)} · 选 1 个动物，禁用 ${required} 个；确认后轮到下一位。`,ariaLabel:'顺序选禁进度',action:confirm})}<ol class="turn-order" aria-label="本局选禁顺序">${order.map((id,i)=>`<li data-draft-player="${id}" class="${room.current.banConfirmed?.[id]?'completed':id===activeId?'active':''}"><span class="number-chip">${8-i}</span><strong>${escapeHTML(playerName(id))}</strong>${draftPlayerStatusMarkup(id)}<small class="draft-player-choice">${room.current.picks[id]?`选择 ${escapeHTML(roleById(room.current.picks[id])?.name||'')}`:'等待选择'}</small><small class="draft-player-bans">禁用 ${(room.current.bans[id]||[]).length} / ${i+1}${room.current.banConfirmed?.[id]?' · 已确认':''}</small></li>`).join('')}<li class="crowd-step"><span class="number-chip">众</span><strong>众选</strong><small>其余五人同时选择</small></li></ol><div class="draft-mouse-guide"><strong><span class="draft-pointer-hint">左键禁用动物 · 右键选择动物</span><span class="draft-touch-hint">点击左下角禁用按钮禁用，点击其他区域选择</span></strong><p><span class="draft-pointer-hint">再次左键可撤回禁用；再次右键可撤回选择。也可点卡片下方“禁用”，键盘用 Shift＋Enter。</span><span class="draft-touch-hint">再次点击已选动物可撤回选择；点击“撤回禁用”可取消禁用。</span></p></div><div class="turn-banner"><div><span class="eyebrow muted">第 ${rank} 名先手</span><strong>${escapeHTML(playerName(activeId))} · 选 1，禁 ${required}</strong></div><p>${canAct?'完成后点击确认；确认前可以调整。':'等待这名选手完成选择与禁用。'}</p></div><div class="draft-animal-grid">${sortedDraftAnimals().map(role=>stageDraftAnimalMarkup(role,{activeId,canAct,picked,bans})).join('')}</div><div class="phase-actions"><span class="selection-count">身份 <strong>${picked?1:0}</strong> / 1 · 禁用 <strong>${bans.length}</strong> / ${required}</span>${confirm}</div><p class="field-help">第 8 名选 1 禁 1 → 第 7 名选 1 禁 2 → 第 6 名选 1 禁 3，随后其余五人一起选择。已确认的动物锁定；可选动物排在前面，已选动物其次，已禁用动物最后。</p></section>`;
 }
 async function updateStageDraft(button,ban=false){
   if(busy||!sequentialDraft()||room.phase!=='ban')return;
-  const playerId=button.dataset.player;if(playerId!==room.current.draftTurnId||!(isJudge()||myPlayer()?.id===playerId))return;
+  const playerId=button.dataset.player;if(playerId!==stageDraftTurnId()||!(isJudge()||myPlayer()?.id===playerId))return;
   const id=Number(button.dataset.role),required=room.current.banOrder.indexOf(playerId)+1,selected=room.current.picks[playerId]||null,selection=new Set(room.current.bans[playerId]||[]);
   let roleId=selected;
   if(ban){if(selection.has(id))selection.delete(id);else if(selection.size>=required){toast(`本阶段最多禁用 ${required} 个，先撤回一个禁用`,true);return;}else selection.add(id);if(roleId===id)roleId=null;}
   else{roleId=selected===id?null:id;selection.delete(id);}
   await act('stage_draft',{playerId,roleId,roles:[...selection],confirmed:false});
 }
+function stageDraftClickBans(event){
+  // Keyboard activation selects; touch and pen use the explicit ban button.
+  if(event.detail===0)return false;
+  if(event.pointerType)return event.pointerType==='mouse';
+  return !matchMedia('(hover: none), (pointer: coarse)').matches;
+}
 function legacyDraftPhaseMarkup(){
   const isBan=room.phase==='ban', order=isBan?room.current.banOrder:room.current.pickOrder;
+  const crowd=!isBan&&crowdPickState();
   const required=room.roundNumber===1?1:4;
   const done=id=>isBan?(room.current.bans[id]?.length||0)===required:!!room.current.picks[id];
-  const myId=myPlayer()?.id, pendingId=order.find(id=>!done(id));
-  const activeId=isJudge()?(isBan?null:editingPlayerId&&order.includes(editingPlayerId)?editingPlayerId:pendingId||order[0]):myId;
   const locked=room.current.lockedPickIds||[],selectionOrder=!isBan&&room.current.draftWorkflowVersion===3?order.filter(id=>!locked.includes(id)):order;
+  const myId=myPlayer()?.id,pendingId=selectionOrder.find(id=>!done(id));
+  const activeId=isJudge()?(editingPlayerId&&selectionOrder.includes(editingPlayerId)?editingPlayerId:pendingId||selectionOrder[0]):myId;
+  const displayOrder=draftRosterOrder();
   const canAct=!!activeId&&selectionOrder.includes(activeId)&&(isJudge()||activeId===myId);
   selectionKey=`${room.roundNumber}:${room.phase}:${activeId}`;
   banSelection=new Set(room.current.bans[activeId]||[]);
@@ -1098,8 +1280,8 @@ function legacyDraftPhaseMarkup(){
   const banAdvanceLabel=room.roundNumber===1?(room.workflowVersion===2?'确认禁用，进入抽签':'确认禁用，分配角色'):'确认禁用，进入选角';
   const progress=draftProgressMarkup({isBan,order:selectionOrder,completeCount,allDone,advanceLabel:isBan?banAdvanceLabel:'确认选角，准备比赛'});
   return `<section class="panel phase-panel ${isBan?'draft-ban-phase':'draft-pick-phase'}"><div class="panel-heading"><div><p class="eyebrow muted">${isBan?'THE BAN':'THE PICK'} / ROUND ${String(room.roundNumber).padStart(2,'0')}</p><h2>${isBan?(room.roundNumber===1?'一起禁用，留下新的变数。':'后两名同时禁用，各选四位。'):'一起选择，低分优先。'}</h2></div></div>${progress}
-    <ol class="turn-order">${order.map((id,i)=>`<li class="${done(id)?'completed':id===activeId?'active':''}"><span class="number-chip">${playerById(id)?.number||i+1}</span><strong>${escapeHTML(playerName(id))}</strong><small>${isBan?(room.current.bans[id]||[]).map(x=>roleById(x)?.name).join(' · ')+(done(id)?' · 已选择':room.current.bans[id]?.length?` · ${room.current.bans[id].length} / ${required}`:'等待禁用'):done(id)?roleById(room.current.picks[id])?.name:'等待选择'}</small></li>`).join('')}</ol>
-    <div class="turn-banner"><div><span class="eyebrow muted">${allDone?'选择已完成':isBan?'同时禁用':'按累计积分保留优先权'}</span><strong>${allDone?'等待裁判确认下一步':isBan?'先选先占，每个动物只归一人':'所有人均可选择，低分可以抢选'}</strong></div>${isJudge()&&!isBan?`<label>操作选手<select data-player-picker id="draft-player" aria-label="操作选手">${selectionOrder.map(id=>`<option value="${id}" ${id===activeId?'selected':''}>${escapeHTML(playerName(id))}</option>`).join('')}</select></label>`:`<p>${isBan&&isJudge()?'选手选齐后，由裁判统一确认。':canAct?(isBan?`选满 ${required} 位即提交，可随时改选`:'优先级更高时，可以选择他人已选动物'):isBan?'本局由累计第 7、8 名禁用':'入座后才能选择'}</p>`}</div>
+    <ol class="turn-order" aria-label="本局完整参赛名单">${displayOrder.map((id,i)=>`<li data-draft-player="${id}" class="${done(id)&&(!crowd||locked.includes(id)||crowd.ready(playerById(id)))?'completed':id===activeId?'active':''}"><span class="number-chip">${playerById(id)?.number||i+1}</span><strong>${escapeHTML(playerName(id))}</strong>${draftPlayerStatusMarkup(id)}<small>${isBan?!selectionOrder.includes(id)?'本阶段无需禁用':(room.current.bans[id]||[]).map(x=>roleById(x)?.name).join(' · ')+(done(id)?' · 已选择':room.current.bans[id]?.length?` · ${room.current.bans[id].length} / ${required}`:'等待禁用'):done(id)?(roleById(room.current.picks[id])?.name||'')+(crowd&&!locked.includes(id)?crowd.ready(playerById(id))?' · 已就绪':' · 待准备':''):'等待选择'}</small></li>`).join('')}</ol>
+    <div class="turn-banner"><div><span class="eyebrow muted">${allDone?crowd&&crowd.waiting.length?'等待选手准备':'选择已完成':isBan?'同时禁用':'按累计积分保留优先权'}</span><strong>${allDone?crowd&&crowd.waiting.length?'选中动物后，请准备就绪':'等待裁判确认下一步':isBan?'先选先占，每个动物只归一人':'所有人均可选择，低分可以抢选'}</strong></div>${isJudge()?`<label>操作选手<select data-player-picker id="draft-player" aria-label="操作选手">${selectionOrder.map(id=>`<option value="${id}" ${id===activeId?'selected':''}>${escapeHTML(playerName(id))}${playerById(id)?.connected===false||['left','kicked'].includes(playerById(id)?.membership)?'（离线，裁判代选）':''}</option>`).join('')}</select></label>`:`<p>${canAct?(isBan?`选满 ${required} 位即提交，可随时改选`:'优先级更高时，可以选择他人已选动物'):isBan?'本局由累计第 7、8 名禁用':'入座后才能选择'}</p>`}</div>
     <div class="draft-animal-grid">${(room.current.draftWorkflowVersion===3?sortedDraftAnimals():isBan?roles:[...roles].sort((a,b)=>Number(othersBans.includes(a.id))-Number(othersBans.includes(b.id)))).map(r=>{
       const ownerId=Object.entries(isBan?room.current.bans:room.current.picks).find(([id,value])=>isBan?value.includes(r.id):value===r.id)?.[0];
       const higherPick=ownerId&&ownerId!==activeId&&(locked.includes(ownerId)||order.indexOf(ownerId)<order.indexOf(activeId));
@@ -1208,9 +1390,9 @@ function skillDescriptionMarkup(role,{className='',includeNote=true}={}){
 }
 function playerBattleTagCopyMarkup(player){
   if(!player||!['lobby','draw','pregame'].includes(room?.phase))return '';
-  return `data-copy-player-id="${escapeHTML(player.id)}" tabindex="0" title="点击复制选手战网 ID：${escapeHTML(player.name)}"`;
+  return `data-copy-player-id="${escapeHTML(player.id)}" tabindex="0" title="点击卡片空白区域复制选手战网ID：${escapeHTML(player.name)}"`;
 }
-function playerBattleTagHintMarkup(player){return playerBattleTagCopyMarkup(player)?'<span class="player-battletag-hint" aria-hidden="true">点击复制选手战网 ID</span>':'';}
+function playerBattleTagHintMarkup(player){return playerBattleTagCopyMarkup(player)?'<span class="player-battletag-hint" aria-hidden="true">点击卡片空白区域复制选手战网ID</span>':'';}
 async function copyPlayerBattleTag(playerId){
   const player=playerById(playerId);
   if(!player||!['lobby','draw','pregame'].includes(room?.phase))return;
@@ -1239,23 +1421,23 @@ function lineupMarkup(){
     const liveState=playing?rank>1?'is-lineup-eliminated':'is-lineup-alive':'';
     const postState=postParticipants.find(person=>person.id===p.id),needsPost=postgame&&postState?.status==='waiting';
     const statusLabel=postgame&&postState?.required?postState.status==='waiting'?'等待局后申报 / 登记':postState.status==='pending'?'等待裁判确认':'局后已确认':state.label;
-    const rolling=drawing&&drawCardRemaining(p)>0;
+    const refreshing=drawing&&animalRefreshRemaining(p)>0,rolling=drawing&&(refreshing||drawCardRemaining(p)>0);
     const needsPre=room.phase==='pregame'&&['等待发动','待裁判确认'].includes(state.label),preCue=needsPre?pregameCueClass(state.label):postgame?postgameCueClass(postState?.status):'';
     const fixedState=playing?'':postgame?needsPost?'is-lineup-raised':'is-lineup-sunk':rolling||needsPre?'is-lineup-sunk':'is-lineup-raised';
     const recordLabel=correctable?'撤回 / 调整出局':`登记出局 · 第 ${nextRank} 名`;
-    const flipped=arenaPinnedFlips.has(`lineup-${p.id}`)||arenaHoveredFlips.has(`lineup-${p.id}`);
-    return `<article class="lineup-card animal-platform ${flipped?'is-flipped':''} ${myPlayer()?.id===p.id?'is-me':''} ${binding?'is-duck-bound':''} ${playing?'is-live-lineup':''} ${postgame?'is-postgame-lineup':''} ${rank===1?'is-lineup-winner':''} ${liveState} ${fixedState} ${drawing?rolling?'is-draw-rolling':'is-draw-revealed':''} ${needsPre?'needs-pregame-skill':''} ${needsPost?'needs-postgame-skill':''} ${preCue} ${available?'can-record-elimination':correctable?'can-correct-elimination':''} ${eliminationRecording===p.id?'is-recording-elimination':''}" ${rolling?`data-draw-player="${p.id}"`:''} ${available||correctable?`data-elimination-player="${p.id}"`:''} ${playing?`aria-busy="${eliminationRecording===p.id}"`:''} data-animal="${rolling?0:original?.id||0}" data-arena-flip="lineup-${p.id}" style="--i:${i}" ${playerBattleTagCopyMarkup(p)} aria-label="${escapeHTML(p.name)} · ${rolling?'正在抽签':(original?.name||'未选身份')+' · '+statusLabel}${playing||postgame?rank?' · 第 '+rank+' 名已登记':' · 未登记名次':''}">
+    const flipped=!rolling&&(arenaPinnedFlips.has(`lineup-${p.id}`)||arenaHoveredFlips.has(`lineup-${p.id}`));
+    return `<article class="lineup-card animal-platform ${flipped?'is-flipped':''} ${myPlayer()?.id===p.id?'is-me':''} ${binding?'is-duck-bound':''} ${playing?'is-live-lineup':''} ${postgame?'is-postgame-lineup':''} ${rank===1?'is-lineup-winner':''} ${liveState} ${fixedState} ${drawing?rolling?'is-draw-rolling':'is-draw-revealed':''} ${needsPre?'needs-pregame-skill':''} ${needsPost?'needs-postgame-skill':''} ${preCue} ${available?'can-record-elimination':correctable?'can-correct-elimination':''} ${eliminationRecording===p.id?'is-recording-elimination':''}" ${rolling?`data-draw-player="${p.id}" ${refreshing?'data-draw-refresh="true"':''}`:''} ${available||correctable?`data-elimination-player="${p.id}"`:''} ${playing?`aria-busy="${eliminationRecording===p.id}"`:''} data-animal="${rolling?0:original?.id||0}" data-arena-flip="lineup-${p.id}" style="--i:${i}" ${playerBattleTagCopyMarkup(p)} aria-label="${escapeHTML(p.name)} · ${rolling?refreshing?'正在刷新':'正在抽签':(original?.name||'未选身份')+' · '+statusLabel}${playing||postgame?rank?' · 第 '+rank+' 名已登记':' · 未登记名次':''}">
       ${playerBattleTagHintMarkup(p)}
       ${available||correctable?'<span class="elimination-card-cue" aria-hidden="true"></span>':''}
       ${preCue?'<span class="pregame-card-cue" aria-hidden="true"></span>':''}
-      <header class="lineup-card-heading"><span class="number-chip" ${rolling?'data-draw-number':''}>${rolling?'—':p.number}</span><div class="lineup-player">${playerNameMarkup(p,'strong','lineup')}</div></header>
+      <header class="lineup-card-heading"><span class="number-chip" ${rolling&&!refreshing?'data-draw-number':''}>${rolling&&!refreshing?'—':p.number}</span><div class="lineup-player">${playerNameMarkup(p,'strong','lineup')}</div></header>
       <div class="arena-card-stage" ${rolling?'':'data-flip-stage'}><div class="arena-card-turn">
-        <div class="arena-card-face arena-card-front">${placed?`<div class="lineup-placement"><span class="lineup-placement-label">${rank===1?'本局名次':'出局名次'}</span><strong class="lineup-placement-number" aria-label="第 ${rank} 名">${String(rank).padStart(2,'0')}</strong><span class="lineup-placement-state">${rank===1?'本局胜者':'已出局'}</span><small class="lineup-placement-animal">${escapeHTML(original?.name||'动物身份')}${copied?` · 复制 ${escapeHTML(effective.name)}`:''}</small></div>`:rolling?'<span class="animal-face-label">你的新身份即将落位</span><div class="draw-role-window"><strong class="lineup-animal-name" data-draw-name>正在抽签</strong><small class="lineup-animal-skill" data-draw-skill>随机抽取剩余动物</small></div><p class="draw-roulette-note">每一次停下，都是新的可能。</p>':`<span class="animal-face-label">本局身份</span><strong class="lineup-animal-name">${original?.name||'—'}</strong><small class="lineup-animal-skill">${effective?.skill||''}${copied?` · 复制 ${effective.name}`:''}</small><p class="lineup-animal-effect">${escapeHTML(effective?.effect||'等待本局身份')}</p>`}</div>
+        <div class="arena-card-face arena-card-front">${placed?`<div class="lineup-placement"><span class="lineup-placement-label">${rank===1?'本局名次':'出局名次'}</span><strong class="lineup-placement-number" aria-label="第 ${rank} 名">${String(rank).padStart(2,'0')}</strong><span class="lineup-placement-state">${rank===1?'本局胜者':'已出局'}</span><small class="lineup-placement-animal">${escapeHTML(original?.name||'动物身份')}${copied?` · 复制 ${escapeHTML(effective.name)}`:''}</small></div>`:rolling?'<span class="animal-face-label">你的新身份即将落位</span><div class="draw-role-window"><strong class="lineup-animal-name" data-draw-name>正在随机</strong><small class="lineup-animal-skill" data-draw-skill>随机抽取剩余动物</small></div><p class="draw-roulette-note">每一次停下，都是新的可能。</p>':`<span class="animal-face-label">本局身份</span><strong class="lineup-animal-name">${original?.name||'—'}</strong><small class="lineup-animal-skill">${effective?.skill||''}${copied?` · 复制 ${effective.name}`:''}</small><p class="lineup-animal-effect">${escapeHTML(effective?.effect||'等待本局身份')}</p>`}</div>
         <div id="ability-${p.id}" class="arena-card-face arena-card-back" aria-hidden="true" inert>${rolling?'':`<div class="arena-card-scroll" tabindex="0"><strong>${effective?.name||'动物身份'} · ${effective?.skill||'技能'}</strong>${skillDescriptionMarkup(effective)}<small class="arena-skill-detail">${escapeHTML(state.detail)}</small></div>`}</div>
       </div></div>
       ${binding}
       ${playing||postgame?`<div class="lineup-elimination"><span class="lineup-result-state">${rank===1?'第 1 名 · 胜者':rank?`第 ${rank} 名 · 已出局`:'仍在场上'}</span>${available||correctable?`<button type="button" class="lineup-eliminate-button" data-action="${correctable?'edit-elimination':'record-elimination'}" data-player="${p.id}" data-submit aria-label="${escapeHTML(p.name)}：${recordLabel}" ${busy||eliminationRecording?'disabled':''} ${busy?`data-busy-was-disabled="${eliminationRecording?'1':'0'}"`:''}>${eliminationRecording===p.id?'正在登记…':recordLabel}<span aria-hidden="true">${correctable?'↶':'↘'}</span></button>`:needsPost&&myPlayer()?.id===p.id?`<button type="button" class="postgame-skill-button" data-action="${[18,24].includes(effective?.id)?'view-postgame-combat':'open-skill'}">${[18,24].includes(effective?.id)?'登记局后结果':'发动局后技能'} ↗</button>`:''}</div>`:''}
-      <footer class="lineup-card-footer"><span class="lineup-skill-status skill-state ${rolling?'drawing':postgame&&postState?.required?postState.status:state.status}">${drawing?rolling?'抽签中…':'身份已揭晓':statusLabel}</span>${rolling?'':`<button type="button" class="arena-flip-button" data-flip-control data-flip-label="${escapeHTML(p.name)}的技能" aria-label="查看 ${escapeHTML(p.name)}的技能" aria-expanded="false" aria-controls="ability-${p.id}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button>`}</footer>
+      <footer class="lineup-card-footer"><span class="lineup-skill-status skill-state ${rolling?'drawing':postgame&&postState?.required?postState.status:state.status}">${drawing?rolling?refreshing?'刷新中…':'抽签中…':'身份已揭晓':statusLabel}</span>${rolling?'':`<button type="button" class="arena-flip-button" data-flip-control data-flip-label="${escapeHTML(p.name)}的技能" aria-label="查看 ${escapeHTML(p.name)}的技能" aria-expanded="false" aria-controls="ability-${p.id}"><span class="flip-button-label">详情</span><span aria-hidden="true">↻</span></button>`}</footer>
     </article>`;
   }).join('')}</div>`;
 }
@@ -1277,6 +1459,7 @@ function draftAnimalMarkup(r,{chosen,unavailable,canAct,isBan,activeId,othersBan
   </div>`;
 }
 function setArenaFlip(card,shown){
+  if(card.dataset.drawPlayer)shown=false;
   card.classList.toggle('is-flipped',shown);
   for(const [selector,hidden] of [['.arena-card-front',shown],['.arena-card-back',!shown]]){
     const face=card.querySelector(selector);if(!face)continue;face.inert=hidden;face.setAttribute('aria-hidden',String(hidden));
@@ -1332,9 +1515,9 @@ function godPanelAvailable(){
 }
 function refereeSeatsMarkup(){
   const scorer=room.god?.name||room.judgeName;
-  const auxiliary=(room.judges||[]).filter(judge=>judge.name!==scorer);
+  const auxiliary=[...(room.judges||[]),...(room.rounds||[]).flatMap(round=>round.referees||[]).filter(referee=>referee.role==='auxiliary'),...(room.current?.referees||[]).filter(referee=>referee.role==='auxiliary')].filter((judge,index,all)=>judge.name!==scorer&&all.findIndex(other=>other.name===judge.name)===index);
   const canTransfer=isJudge()&&!!room.god;
-  return `<section class="panel referee-seats"><div class="referee-seats-heading"><h2>裁判席</h2><span>不占选手座位</span></div><ul class="referee-seat-list" aria-label="本房间裁判"><li class="referee-seat-primary"><span>角色：上帝</span><strong>${profileNameMarkup(scorer)}</strong></li>${auxiliary.map((judge,index)=>`<li><span>辅助裁判</span><div class="referee-name-row"><strong>${profileNameMarkup(judge.name)}</strong>${canTransfer?`<span class="referee-crown-control"><button class="referee-crown-button" type="button" data-action="transfer-god" data-judge-name="${escapeHTML(judge.name)}" data-submit aria-label="移交上帝身份给 ${escapeHTML(judge.name)}" aria-describedby="referee-transfer-${index}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 4.5 4L12 4l4.5 6L21 6l-2 12H5L3 6Z"/><path d="M5 21h14"/></svg></button><span class="action-tooltip" id="referee-transfer-${index}" role="tooltip">移交上帝身份</span></span>`:''}</div></li>`).join('')}</ul></section>`;
+  return `<section class="panel referee-seats"><div class="referee-seats-heading"><h2>裁判席</h2><span>不占选手座位</span></div><ul class="referee-seat-list" aria-label="本房间裁判"><li class="referee-seat-primary"><span>角色：上帝</span><strong>${profileNameMarkup(scorer)}</strong></li>${auxiliary.map((judge,index)=>`<li><span>辅助裁判${room.phase!=='finished'&&!(room.judges||[]).some(member=>member.name===judge.name)?' · 已参与':''}</span><div class="referee-name-row"><strong>${profileNameMarkup(judge.name)}</strong>${canTransfer&&(room.judges||[]).some(member=>member.name===judge.name)?`<span class="referee-crown-control"><button class="referee-crown-button" type="button" data-action="transfer-god" data-judge-name="${escapeHTML(judge.name)}" data-submit aria-label="移交上帝身份给 ${escapeHTML(judge.name)}" aria-describedby="referee-transfer-${index}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 4.5 4L12 4l4.5 6L21 6l-2 12H5L3 6Z"/><path d="M5 21h14"/></svg></button><span class="action-tooltip" id="referee-transfer-${index}" role="tooltip">移交上帝身份</span></span>`:''}</div></li>`).join('')}</ul></section>`;
 }
 function availableGodRoles(){
   const chosen=new Set(Object.values(room.current.picks)),banned=new Set(Object.values(room.current.bans).flat());
@@ -1469,12 +1652,13 @@ function finishedScoreDetailsMarkup(){
       return `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${result?.finalScore??'—'}</strong>${animal?`<span class="round-animal ${animal.god?'is-god':''} ${animal.parrot?'is-parrot':''}" title="${escapeHTML(animal.title)}">${escapeHTML(animal.label)}</span>`:'<span class="no-skill">无动物记录</span>'}${animal?.boundName?`<small class="god-history-binding">共生 ${escapeHTML(animal.boundName)}</small>`:''}</div></td>`;
     }).join('')}<td>${stats.highest??'—'}</td><td class="score-total">${room.totals[person.id]||0}</td></tr>`;
   }).join('')}</tbody></table>`;
+  const refereeHistory=(selected?[selected]:rounds).map(round=>{const referees=[...(round.referees||[]),...((round.godResult?.judgeName||round.god?.judgeName)?[{name:round.godResult?.judgeName||round.god.judgeName,role:'god'}]:[])];return referees.length?`<p class="field-help round-referees" data-round-referees="${round.number}"><strong>第 ${round.number} 局参与裁判</strong> · ${referees.filter((referee,index,all)=>all.findIndex(other=>other.name===referee.name)===index).map(referee=>`${profileNameMarkup(referee.name)}（${referee.name===round.godResult?.judgeName||referee.role==='god'?'上帝':'辅助裁判'}）`).join('、')}</p>`:'';}).join('');
   const roundDetails=selected?`<table class="settlement-table audit-table"><colgroup><col class="history-col-place"><col class="history-col-player"><col class="history-col-base"><col class="history-col-skills"><col class="history-col-adjustment"><col class="history-col-total"></colgroup><thead><tr><th class="history-place-column" scope="col">名次</th><th>选手 / 动物</th><th>初始分</th><th>技能明细</th><th>裁判修正</th><th>本局积分</th></tr></thead><tbody>${results.map(result=>{
     const god=result.kind==='god',animal=roundAnimalInfo(selected,result.playerId);
     const skillScore=Number(result.skillScore??result.skillDelta??0);
     return `<tr class="${god?'god-result-row':''} ${result.rank&&result.rank<=3?'history-podium-row history-podium-'+result.rank:''}"><td class="history-place-column">${result.rank?historyPlaceMarkup(result.rank):'—'}</td><td><span class="result-name history-person"><strong>${profileNameMarkup(god?result.judgeName||playerName(result.playerId):playerName(result.playerId))}</strong>${god?'<small>上帝 · 共生名次</small>':''}</span>${animal?`<span class="round-animal ${god?'is-god':''}" title="${escapeHTML(animal.title)}">${escapeHTML(animal.label)}</span>`:''}${god&&result.boundPlayerId?`<small class="god-result-binding">共生 ${escapeHTML(playerName(result.boundPlayerId))}</small>`:''}</td><td>${result.baseScore??0}</td><td><div class="audit-skill-total delta ${skillScore>0?'positive':skillScore<0?'negative':''}">${signed(skillScore)} 分</div>${traceMarkup(result,true,selected)}</td><td><span class="delta ${result.adjustment>0?'positive':result.adjustment<0?'negative':''}">${signed(result.adjustment)}</span>${result.note?`<small class="audit-adjustment-note">${escapeHTML(result.note)}</small>`:''}${god?'<small class="audit-adjustment-note">同步共生者完整结算</small>':''}</td><td class="score-total">${result.finalScore??0}</td></tr>`;
   }).join('')}</tbody></table>`:'';
-  return `<section class="panel history-panel score-audit-panel final-history-panel"><div class="panel-heading"><div><p class="eyebrow muted">THE TOURNAMENT STORIES</p><h2>赛事履历</h2></div><span class="tag">${rounds.length} 局已结算</span></div><p class="panel-description">${selected?'本局动物、初始积分、技能加减分与裁判修正，完整留在这里。':'每局分数下方对应本局动物，从首局到最后一局完整保留。同分先比最高单局，再从末局逐局向前比较；全部相同才并列。'}</p><div class="audit-round-tabs" role="tablist" aria-label="选择赛事总计或分局">${tabs.map(tab=>`<button type="button" role="tab" id="audit-round-${tab.number}" aria-controls="audit-round-panel" aria-selected="${tab.number===selectedNumber}" tabindex="${tab.number===selectedNumber?0:-1}" class="audit-round-tab ${tab.number===selectedNumber?'active':''}" data-action="audit-round" data-round="${tab.number}">${tab.label}</button>`).join('')}</div><div id="audit-round-panel" role="tabpanel" aria-labelledby="audit-round-${selectedNumber}" class="table-scroll">${selected?roundDetails:totals}</div></section>`;
+  return `<section class="panel history-panel score-audit-panel final-history-panel"><div class="panel-heading"><div><p class="eyebrow muted">THE TOURNAMENT STORIES</p><h2>赛事履历</h2></div><span class="tag">${rounds.length} 局已结算</span></div><p class="panel-description">${selected?'本局动物、初始积分、技能加减分与裁判修正，完整留在这里。':'每局分数下方对应本局动物，从首局到最后一局完整保留。同分先比最高单局，再从末局逐局向前比较；全部相同才并列。'}</p>${refereeHistory}<div class="audit-round-tabs" role="tablist" aria-label="选择赛事总计或分局">${tabs.map(tab=>`<button type="button" role="tab" id="audit-round-${tab.number}" aria-controls="audit-round-panel" aria-selected="${tab.number===selectedNumber}" tabindex="${tab.number===selectedNumber?0:-1}" class="audit-round-tab ${tab.number===selectedNumber?'active':''}" data-action="audit-round" data-round="${tab.number}">${tab.label}</button>`).join('')}</div><div id="audit-round-panel" role="tabpanel" aria-labelledby="audit-round-${selectedNumber}" class="table-scroll">${selected?roundDetails:totals}</div></section>`;
 }
 function settlementAdjustmentKey(){return `${room?.id||''}:${room?.roundNumber||0}:${session?.name||''}`;}
 function settlementAdjustmentsOpen(){return isJudge()&&room?.phase==='settlement'&&settlementAdjustmentEditorKey===settlementAdjustmentKey();}
@@ -1488,6 +1672,8 @@ function legacySettlementMarkup(){
   const judge=isJudge(),editing=settlementAdjustmentsOpen();
   const results=currentResults().sort((a,b)=>Number(a.kind==='god')-Number(b.kind==='god')||a.rank-b.rank);
   const pending=pendingSkills().length+(room.current.battleReports||[]).filter(report=>report.status==='pending').length+(room.current.combatReports||[]).filter(report=>report.status==='pending').length;
+  const referees=[...(room.current.referees||[]),...(room.judges||[])].filter((referee,index,all)=>referee.name&&all.findIndex(other=>other.name===referee.name)===index);
+  const refereeMarkup=referees.length?`<p class="field-help round-referees" data-round-referees="${room.roundNumber}"><strong>本局参与裁判</strong> · ${referees.map(referee=>`${profileNameMarkup(referee.name)}（${referee.name===(room.current.godResult?.judgeName||room.god?.name||room.judgeName)?'上帝':'辅助裁判'}）`).join('、')}</p>`:'';
   const rows=results.map(r=>{
     const god=r.kind==='god',name=escapeHTML(playerName(r.playerId)),note=room.current.notes[r.playerId]||'';
     const correction=editing&&!god
@@ -1495,20 +1681,10 @@ function legacySettlementMarkup(){
       : `<span class="delta ${r.adjustment>0?'positive':r.adjustment<0?'negative':''}">${signed(r.adjustment)}</span>${god||note?`<small class="settlement-adjustment-note">${god?'同步共生者的裁判修正':escapeHTML(note)}</small>`:''}`;
     return `<tr class="${god?'god-result-row':''}"><td data-settlement-player="${r.playerId}"><span class="result-name"><small>${god?(r.rank?`共生第 ${r.rank} 名`:'上帝 · 未绑定'):`${r.rank} 名`}</small><strong>${profileNameMarkup(playerName(r.playerId))}</strong></span>${god?`<span class="god-result-binding">上帝 · ${roleById(r.borrowedRoleId)?.name||'未借用'}${r.boundPlayerId?` · 共生 ${escapeHTML(playerName(r.boundPlayerId))}`:''}</span>`:''}${traceMarkup(r,false,room.current)}</td><td>${r.baseScore}</td><td class="delta ${r.skillScore>0?'positive':r.skillScore<0?'negative':''}">${signed(r.skillScore)}</td><td class="settlement-adjustment-column">${correction}</td><td class="score-total"><span class="score-total-value">${r.finalScore}</span></td></tr>`;
   }).join('');
-  return `<section class="panel phase-panel"><div class="panel-heading settlement-heading"><div><p class="eyebrow muted">ROUND ${String(room.roundNumber).padStart(2,'0')} / SETTLEMENT</p><h2>把每一分，算清楚。</h2></div>${judge?`<button type="button" class="button outline small settlement-adjustment-toggle" data-action="toggle-settlement-adjustments" aria-expanded="${editing}" aria-controls="settlement-scores">裁判修正 <span aria-hidden="true">${editing?'▴':'▾'}</span></button>`:''}</div>${settlementProgressMarkup()}<p class="panel-description">动物技能以初始名次积分独立计算。上帝同步共生者的完整结算积分；修改共生者成绩后，上帝积分同步更新。</p><div class="table-scroll"><table id="settlement-scores" class="settlement-table ${editing?'is-adjusting':''}"><thead><tr><th>名次 / 选手</th><th>基础</th><th>技能</th><th class="settlement-adjustment-column">裁判修正</th><th>本局积分</th></tr></thead><tbody>${rows}</tbody></table></div>${pending?`<p class="notice-card">还有 ${pending} 项登记待确认。请先处理下方申请，避免遗漏积分。</p>`:''}<div class="phase-actions">${judge?`<button class="button subtle" data-action="add_overtime" data-submit ${pending?'disabled':''}>重启加赛</button><button class="button gold" data-action="confirm_settlement" data-submit ${pending?'disabled':''}>${room.roundNumber>=room.plannedRounds?'确认结算，揭晓胜利者':'确认结算，进入下一局'}</button>`:'<p class="waiting-note">等待裁判确认本局结算。</p>'}</div><p class="field-help">积分榜已包含本局结算预览，裁判修正会同步更新。确认后保存本局成绩。下一局后两名各 BAN 4 位，之后按累计总积分由低到高选角；同分先比个人最高单局结算分，再从末局逐局向前比较；全部一致时按抽签序号。</p></section>${skillCenterMarkup()}${combatMarkup()}`;
+  return `<section class="panel phase-panel"><div class="panel-heading settlement-heading"><div><p class="eyebrow muted">ROUND ${String(room.roundNumber).padStart(2,'0')} / SETTLEMENT</p><h2>把每一分，算清楚。</h2></div>${judge?`<button type="button" class="button outline small settlement-adjustment-toggle" data-action="toggle-settlement-adjustments" aria-expanded="${editing}" aria-controls="settlement-scores">裁判修正 <span aria-hidden="true">${editing?'▴':'▾'}</span></button>`:''}</div>${settlementProgressMarkup()}${refereeMarkup}<p class="panel-description">动物技能以初始名次积分独立计算。上帝同步共生者的完整结算积分；修改共生者成绩后，上帝积分同步更新。</p><div class="table-scroll"><table id="settlement-scores" class="settlement-table ${editing?'is-adjusting':''}"><thead><tr><th>名次 / 选手</th><th>基础</th><th>技能</th><th class="settlement-adjustment-column">裁判修正</th><th>本局积分</th></tr></thead><tbody>${rows}</tbody></table></div>${pending?`<p class="notice-card">还有 ${pending} 项登记待确认。请先处理下方申请，避免遗漏积分。</p>`:''}<div class="phase-actions">${judge?`<button class="button subtle" data-action="add_overtime" data-submit ${pending?'disabled':''}>重启加赛</button><button class="button gold" data-action="confirm_settlement" data-submit ${pending?'disabled':''}>${room.roundNumber>=room.plannedRounds?'确认结算，揭晓胜利者':'确认结算，进入下一局'}</button>`:'<p class="waiting-note">等待裁判确认本局结算。</p>'}</div><p class="field-help">积分榜已包含本局结算预览，裁判修正会同步更新。确认后保存本局成绩。下一局后两名各 BAN 4 位，之后按累计总积分由低到高选角；同分先比个人最高单局结算分，再从末局逐局向前比较；全部一致时按抽签序号。</p></section>${skillCenterMarkup()}${combatMarkup()}`;
 }
 function historyMarkup(){
-  if(!room.rounds.length)return '';
-  if(room.phase==='finished')return finishedScoreDetailsMarkup();
-  const people=competitivePeople().filter(person=>person.name).sort((a,b)=>competitionOrder(a,b,false));
-  return `<section class="panel history-panel"><div class="panel-heading"><h2>赛事履历</h2><span class="tag">${room.rounds.length} 局已结算</span></div><div class="table-scroll"><table class="history-table history-totals-table" style="--history-round-count:${room.rounds.length};--history-table-base:410px"><colgroup><col class="history-col-place"><col class="history-col-player">${room.rounds.map(()=>'<col class="history-col-round">').join('')}<col class="history-col-total"></colgroup><thead><tr><th class="history-place-column" scope="col">名次</th><th scope="col">选手</th>${room.rounds.map(round=>`<th class="history-round-column" scope="col">第 ${round.number} 局</th>`).join('')}<th>总积分</th></tr></thead><tbody>${people.map(person=>{
-    const god=person.kind==='god',place=competitionPlace(person,people,false);
-    return `<tr class="${god?'god-history-row':''} ${place<=3?'history-podium-row history-podium-'+place:''}"><td class="history-place-column">${historyPlaceMarkup(place,competitionTied(person,people,false))}</td><th scope="row"><div class="history-person"><strong>${profileNameMarkup(person.name)}</strong>${god?'<small class="god-history-label">上帝 · 共生</small>':''}</div></th>${room.rounds.map(round=>{
-      const result=god?round.godResult:round.results.find(entry=>entry.playerId===person.id),animal=roundAnimalInfo(round,person.id);
-      const note=[animal?.boundName?`共生 ${animal.boundName}`:'',result?.rank?`${god&&!animal?.boundName?'共生 ':''}${result.rank} 名`:''].filter(Boolean).join(' · ');
-      return `<td class="history-round-cell"><div class="history-round-result"><strong class="history-round-score">${result?.finalScore??'—'}</strong>${animal?`<span class="round-animal ${animal.god?'is-god':''} ${animal.parrot?'is-parrot':''}" title="${escapeHTML(animal.title)}">${escapeHTML(animal.label)}</span>`:'<span class="no-skill">无动物记录</span>'}${note?`<small class="history-round-note">${escapeHTML(note)}</small>`:''}</div></td>`;
-    }).join('')}<td><strong>${room.totals[person.id]||0}</strong></td></tr>`;
-  }).join('')}</tbody></table></div></section>`;
+  return finishedScoreDetailsMarkup();
 }
 function finishedMarkup(){const winnerIds=room.winnerIds||[];return `<section class="champion-panel"><p class="eyebrow">THE FINAL STANDINGS</p><span class="champion-label">${winnerIds.length>1?'并列胜利者':'本次胜利者'}</span><h2 class="champion-name">${winnerIds.map(id=>profileNameMarkup(playerName(id))).join('<span> & </span>')}</h2><p class="champion-score">${winnerIds.length?room.totals[winnerIds[0]]||0:0}<span>总积分</span></p><p>完成 ${room.rounds.length} 局 · 每一分，都是本局的故事。</p>${isJudge()?'<button class="button gold" data-action="add_overtime" data-submit>增加一局加赛</button>':'<p class="waiting-note">裁判可在此增加加赛。</p>'}</section>`;}
 function renderContents(){
@@ -1792,6 +1968,8 @@ function syncPredictions(form){
   for(const field of fields){for(const option of field.options)option.disabled=!!option.value&&option.value!==field.value&&selected.includes(option.value);field.setCustomValidity(field.value&&selected.filter(rank=>rank===field.value).length>1?'8 个名次不能重复':'');}
 }
 document.addEventListener('submit',async event=>{const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();if(room?.demo?.observer&&room.demo.mode==='auto'&&app.contains(form))return;if(form.dataset.demoPreview&&room?.demo?.mode==='auto'){await demoGuide?.auto(room.demo.automation?.key);return;}if(Number(form.dataset.effectiveRole)===22&&['skill-form','review-skill-form'].includes(form.id)){syncPeacockRounds(form);if(!form.reportValidity())return;}const data=new FormData(form);
+  if(form.id==='animal-refresh-form'){await submitAnimalRefresh(form);return;}
+  if(form.id==='crowd-pick-advance-form'){await submitCrowdPickAdvance(form);return;}
   if(form.id==='achievement-report-form'){await submitAchievementReport(form,data);return;}
   if(form.id==='god-role-form'){if(await act('choose_god_role',{roleId:Number(data.get('roleId'))},'共生技能已选择'))clearFormDraft(form);return;}
   if(form.id==='god-bind-form'){if(await act('bind_god',{gameRound:8,playerId:data.get('playerId')},'第 8 回合共生者已确认'))clearFormDraft(form);return;}
@@ -1885,7 +2063,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(button.hasAttribute('data-flip-control')){const card=button.closest('[data-arena-flip]');const key=card.dataset.arenaFlip;const pinned=!arenaPinnedFlips.has(key);if(pinned)arenaPinnedFlips.add(key);else arenaPinnedFlips.delete(key);setArenaFlip(card,pinned);return;}
   if(button.dataset.room){editingPlayerId=null;await enterRoom(button.dataset.room);return;}
   if(button.dataset.rounds){document.getElementById('planned-rounds').value=button.dataset.rounds;document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',b===button));return;}
-  if(button.dataset.draft==='stage'){await updateStageDraft(button);return;}
+  if(button.dataset.draft==='stage'){await updateStageDraft(button,stageDraftClickBans(event));return;}
   if(button.dataset.draft==='ban'){if(busy)return;const id=Number(button.dataset.role),playerId=button.dataset.player;const selection=new Set(room.current.bans[playerId]||[]),required=room.roundNumber===1?1:4;if(selection.has(id))selection.delete(id);else if(required===1){selection.clear();selection.add(id);}else if(selection.size<required)selection.add(id);else{toast('先释放一位动物，再选择新的禁用',true);return;}await act('ban',{playerId,roles:[...selection],confirmed:selection.size===required});return;}
   if(button.dataset.draft==='pick'){await act('pick',{playerId:button.dataset.player,roleId:Number(button.dataset.role)},'本局身份已选择');return;}
   if(button.dataset.editSkill){openJudgeSkillEditDialog(button.dataset.request);return;}
@@ -1918,7 +2096,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(action==='demo-mode'){await act('demo_mode',{mode:button.dataset.mode});return;}
   if(['demo_fill','demo_pause','demo_resume'].includes(action)){await act(action);return;}
   if(action==='stage-ban-role'){await updateStageDraft(button,true);return;}
-  if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!busy&&playerId===room.current.draftTurnId)await act('stage_draft',{playerId,roleId:room.current.picks[playerId]||null,roles:room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
+  if(action==='confirm-stage-draft'){const playerId=button.dataset.player;if(!busy&&playerId===stageDraftTurnId()&&(isJudge()||myPlayer()?.id===playerId))await act('stage_draft',{playerId,roleId:room.current.picks[playerId]||null,roles:room.current.bans[playerId]||[],confirmed:true},'选择与禁用已锁定');return;}
   if(['random-player','random-wolf-targets','random-skunk-targets','random-predictions','random-prediction','random-player-checkboxes'].includes(action)){randomizePlayerControl(button);return;}
   if(action==='enable-collaboration-sound'){collaborationSound.unlock();return;}
   if(action==='acknowledge-judge-work'){acknowledgeJudgeWork();return;}
@@ -1948,8 +2126,12 @@ document.addEventListener('click',async event=>{const button=event.target.closes
     if(list){list.innerHTML=roomListMarkup();list.scrollIntoView({behavior:'instant',block:'start'});list.querySelector(`[data-page="${historyPage+(page>1?-1:1)}"]:not(:disabled)`)?.focus({preventScroll:true});}
     return;
   }
-  if(action==='join-seat'){const seat=Number(button.dataset.seat),previous=vacantSeatRecord(seat);if(previous){openSeatInheritanceDialog(seat,previous);return;}await act('join',{seat},'入座成功');return;}
+  if(action==='join-seat'){const seat=Number(button.dataset.seat),previous=vacantSeatRecord(seat),registered=session?.role==='player'?room.players.find(p=>p.id===ownedPlayerId||(!ownedPlayerId&&p.name===session.name)):null;if(previous&&!registered){openSeatInheritanceDialog(seat,previous);return;}await act('join',{seat},registered?'已重新入座，序号、角色和积分已保留':'入座成功');return;}
   if(action==='open-skill'){openSkillDialog();return;}
+  if(action==='open-animal-refresh'){await openAnimalRefreshDialog();return;}
+  if(action==='confirm-draw-animal'){await confirmDrawAnimal(button.dataset.player||myPlayer()?.id,button.dataset.ready!=='false');return;}
+  if(action==='confirm-pick-animal'){await confirmPickAnimal(button.dataset.ready!=='false');return;}
+  if(action==='advance'&&room?.phase==='pick'&&sequentialDraft()&&!room.demo&&room.roundNumber>1){await openCrowdPickAdvanceDialog();return;}
   if(action==='withdraw-skill'){await withdrawSkillRequest(button.dataset.request);return;}
   if(action==='start_game'){await openPregameStartDialog();return;}
   if(action==='prepare_settlement'&&room.workflowVersion===2){await openPostgameStartDialog();return;}
@@ -2055,7 +2237,7 @@ document.addEventListener('change',event=>{
   preview.innerHTML=[...event.target.files].slice(0,4).map(file=>{if(!['image/png','image/jpeg','image/webp'].includes(screenshotType(file)))return '';const url=URL.createObjectURL(file);replyPreviewUrls.push(url);return `<div><img class="evidence-thumb" src="${url}" alt="${escapeHTML(file.name)}"><span>${escapeHTML(file.name)}</span></div>`;}).join('');
 });
 window.ZOO_ARENA_BOOTSTRAP=initializeIdentity();
-api('/api/info').then(info=>{serverInfo={...serverInfo,...info};if(room)render();}).catch(()=>{});
+api('/api/info').then(info=>{serverInfo={...serverInfo,...info};if(room)render();if(animalRefreshState())void loadRefreshCoinWallet();}).catch(()=>{});
 setInterval(refreshRooms,5000);
 
 // The staged workflow applies to new tournaments; running legacy games keep their flow.
@@ -2254,8 +2436,12 @@ function seatPhaseMarkup(){
   if(sequentialDraft())return markup.replace('随机抽签 1–8 序号','确认入座，随机动物与序号');
   return room.workflowVersion===2?markup.replace('data-action="draw"','data-action="begin_ban"').replace('随机抽签 1–8 序号','确认入座，开始每人 BAN 1 位').replace('等待裁判抽签','等待裁判开始禁用'):markup;
 }
-function drawProgressMarkup({assigned,rolling,revealed}){
+function drawProgressMarkup({assigned,rolling,revealed,retention=null}){
   const ready=assigned&&!rolling;
+  if(ready&&retention){
+    const {confirmed,open}=retention;
+    return stageProgressMarkup({label:!open?'等待身份揭晓':confirmed===8?'等待裁判确认':'等待选手准备就绪',count:open?confirmed:revealed,total:8,help:!open?'动物已落位，即将开放刷新与准备。':confirmed===8?'全员已就绪，裁判确认后进入赛前准备。':'可以准备就绪，或使用 1 枚刷新币再抽一次。',state:open&&confirmed===8?'ready':'waiting',className:'draw-progress',ariaLabel:open?'准备就绪进度':'身份揭晓进度'});
+  }
   return stageProgressMarkup({label:ready?'等待裁判确认':assigned?'等待身份揭晓':'等待抽签',count:assigned?revealed:0,total:8,help:ready?'八人身份已揭晓，确认后进入赛前准备。':assigned?'动物正在随机落位，所有人的身份揭晓后继续。':'抽签准备中，完成后自动揭晓本局身份。',state:ready?'ready':'waiting',className:'draw-progress',ariaLabel:'身份揭晓进度'});
 }
 function drawPhaseMarkup(){
@@ -2264,6 +2450,14 @@ function drawPhaseMarkup(){
   const revealed=room.players.filter(p=>drawCardRemaining(p)<=0).length;
   const bans=Object.values(room.current.bans).flat().map(id=>roleById(id)?.name).join(' · ');
   const drawIntro=sequentialDraft()?'首局不禁用动物，从全部动物中随机分配身份与序号。':`先前禁用：${escapeHTML(bans)}。`;
+  if(animalRefreshFlow()){
+    const windowReady=ready&&animalRefreshWindowReady(),confirmed=room.current.animalDrawConfirmed||{},waiting=room.players.filter(player=>!confirmed[player.id]);
+    const offline=waiting.filter(player=>player.connected===false||['left','kicked'].includes(player.membership));
+    const offlineControls=isJudge()&&windowReady&&offline.length?`<div class="animal-refresh-offline"><span>离线选手 · 裁判代为准备</span>${offline.map(player=>`<button type="button" class="button outline small" data-action="confirm-draw-animal" data-player="${escapeHTML(player.id)}" data-submit ${animalRefreshRemaining(player)>0?'disabled':''}>${escapeHTML(player.name)} · 就绪</button>`).join('')}</div>`:'';
+    const confirmation=windowReady?`<div class="animal-draw-confirmation draw-ready-confirmation"><div class="animal-draw-status" role="status"><strong>已就绪 ${room.players.length-waiting.length} / 8</strong><span>${waiting.length?`等待 ${escapeHTML(waiting.map(player=>player.name).join('、'))} 准备就绪`:'全员已就绪，等待裁判进入赛前准备'}</span></div>${!isJudge()?animalRetainMarkup():''}</div>`:'';
+    const actions=isJudge()?`<div class="phase-actions animal-ready-actions">${windowReady&&!Object.keys(confirmed).length&&!(room.current.animalRefreshes||[]).length?'<button class="button outline" data-action="draw" data-submit>重新抽签</button>':!assigned?'<button class="button outline" data-action="draw" data-submit>重试抽签</button>':''}<button class="button gold" data-action="advance" data-submit ${windowReady&&!waiting.length?'':'disabled'}>${windowReady?'确认身份，进入赛前准备':'正在抽签…'}</button></div>`:windowReady?'':'<div class="phase-actions animal-ready-actions"><p class="waiting-note">正在随机抽取你的本局身份。</p></div>';
+    return `<section class="panel phase-panel draw-phase ${ready?'is-draw-complete':'is-drawing'}"><div class="panel-heading"><div><p class="eyebrow muted">THE DRAW / ROUND 01</p><h2>${windowReady?'留住身份，或再试一次。':'让新的身份落位。'}</h2></div>${windowReady?animalRefreshMarkup():''}</div>${drawProgressMarkup({assigned,rolling,revealed,retention:{open:windowReady,confirmed:room.players.length-waiting.length}})}<p class="panel-description">${drawIntro}${windowReady?'准备就绪后，等待裁判进入赛前准备。':'动物正在依次揭晓，全部落位后可以刷新或准备。'}</p>${lineupMarkup()}${confirmation}${offlineControls}${actions}</section>`;
+  }
   return `<section class="panel phase-panel draw-phase ${ready?'is-draw-complete':'is-drawing'}"><div class="panel-heading"><div><p class="eyebrow muted">THE DRAW / ROUND 01</p><h2>${ready?'本局身份已揭晓。':'让新的身份落位。'}</h2></div></div>${drawProgressMarkup({assigned,rolling,revealed})}<p class="panel-description">${drawIntro}${ready?'本局序号与动物已确定。':'动物由快到慢落位，新的身份即将揭晓。'}</p>${lineupMarkup()}<div class="phase-actions">${isJudge()?`${ready?'<button class="button outline" data-action="draw" data-submit>重新抽签</button>':!assigned?'<button class="button outline" data-action="draw" data-submit>重试抽签</button>':''}<button class="button gold" data-action="advance" data-submit ${ready?'':'disabled'}>${ready?'确认身份，进入赛前准备':'正在抽签…'}</button>`:`<p class="waiting-note">${ready?'本局身份已揭晓，等待裁判确认进入赛前准备。':'正在随机抽取你的本局身份。'}</p>`}</div></section>`;
 }
 function draftPhaseMarkup(){
@@ -2332,7 +2526,7 @@ function canWithdrawSkill(request){
   const mine=myPlayer();return !!mine&&request.playerId===mine.id;
 }
 function skillWithdrawalMarkup(request){const monkey=Number(request.payload?.copiedRoleId||request.roleId)===14&&(request.kind||request.payload?.mode)!=='copy';return canWithdrawSkill(request)?`<button class="button outline small" data-action="withdraw-skill" data-request="${request.id}" data-submit>${monkey?'修改名次竞猜':'撤回并重新选择'}</button>`:'';}
-function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only',monkey=Number(request?.payload?.copiedRoleId||request?.roleId)===14&&(request?.kind||request?.payload?.mode)!=='copy';return isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&(!monkey||room.phase==='pregame')&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
+function canEditSkillDeclaration(request){const automaticScoreOnly=request?.automatic&&request.automaticReason==='score_only';return isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&request&&request.status!=='rejected'&&(!request.automatic||automaticScoreOnly);}
 function judgeSkillFields(request,roleId,review=false){
   if(Number(roleId)!==13)return skillFields(roleId,request.payload||{},review,request.playerId,isGodSkill(request));
   const payload=request.payload||{},rawHits=Array.isArray(payload.hits)&&payload.hits.length?payload.hits:[{gameRound:payload.gameRound,targetRank:payload.targetRank,targetId:payload.targetId}],
@@ -2381,14 +2575,14 @@ function skillChoiceMarkup(request,{final=false}={}){
   const p=request.payload||{},items=[],runtime=request.runtimeEffect;
   const reflected=request.kind!=='copy'&&p.mode!=='copy'&&request.status!=='rejected'&&!!(runtime?.reflectionCount||runtime?.reflectionRequestIds?.length);
   const monkey=Number(p.copiedRoleId||request.roleId)===14&&(request.kind||p.mode)!=='copy';
-  const editable=isJudge()&&['pregame','playing','postgame','settlement'].includes(room.phase)&&(!monkey||room.phase==='pregame')&&request&&request.status!=='rejected'&&(!request.automatic||request.automaticReason==='score_only');
+  const editable=canEditSkillDeclaration(request);
   const add=(label,value,reflection=false)=>{if(value!==undefined&&value!==null&&value!==''){const edit=editable&&!reflection?`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑${escapeHTML(label)}" title="编辑${escapeHTML(label)}">编辑</button>`:'';items.push(`<div class="skill-choice${reflection?' reflection-choice':''}"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong>${edit}</div>`);}};
   if(p.targetIds?.length)add('选择目标',p.targetIds.map(playerName).join('、'));
   else if(p.targetId)add(request.kind==='copy'?'复制对象':reflected?'原始选择':Number(p.copiedRoleId||request.roleId)===19?'绑定选手':'选择目标',playerName(p.targetId));
   if(Array.isArray(p.predictions)){
     const own=typeof myPlayer==='function'&&!isGodSkill(request)&&request.playerId===myPlayer()?.id;
     const edit=editable?`<button type="button" class="skill-choice-edit" data-edit-skill="1" data-request="${request.id}" aria-label="编辑名次竞猜" title="编辑名次竞猜">编辑</button>`:'';
-    items.push(`<div class="skill-choice monkey-prediction-summary"><span>${own?'我的名次竞猜':'火眼金睛 · 名次竞猜'}</span><ol>${[...p.predictions].sort((a,b)=>Number(a.rank)-Number(b.rank)).map(item=>`<li><strong>${escapeHTML(playerName(item.playerId))}→第 ${escapeHTML(item.rank)} 名</strong></li>`).join('')}</ol>${edit}<small>${room.phase==='pregame'?'开局前可重新选择':'赛前竞猜已锁定'}</small></div>`);
+    items.push(`<div class="skill-choice monkey-prediction-summary"><span>${own?'我的名次竞猜':'火眼金睛 · 名次竞猜'}</span><ol>${[...p.predictions].sort((a,b)=>Number(a.rank)-Number(b.rank)).map(item=>`<li><strong>${escapeHTML(playerName(item.playerId))}→第 ${escapeHTML(item.rank)} 名</strong></li>`).join('')}</ol>${edit}<small>${editable?'当局结算确认前，裁判可修正竞猜':room.phase==='pregame'?'开局前可重新选择':'赛前竞猜已锁定'}</small></div>`);
   }
   else if(monkey&&!p.winnerId&&!p.lastId)add('火眼金睛','请登记八名选手各自的不重复最终名次');
   if(!Array.isArray(p.predictions)&&p.winnerId)add('猜吃鸡',playerName(p.winnerId));
@@ -2465,7 +2659,7 @@ function repliesMarkup(request){
   const missing=evidenceMissing(request);
   const requirement=(request.collaboration?request.collaboration.requireEvidence:request.evidenceRequired)&&!request.automatic?`<p class="membership-note">${missing.length?'等待截图：'+escapeHTML(missing.map(playerName).join('、')):'所需截图已收到，可由裁判核对'}</p>`:'';
   const replies=(request.replies||[]).filter(reply=>(reply.evidenceRevision??0)===(request.evidenceRevision??0));
-  return requirement+(replies.length?`<div class="evidence-replies">${replies.map(reply=>`<article class="reply-card"><div class="reply-heading"><span class="reply-avatar">${escapeHTML(Array.from(reply.name||'')[0]||'Z')}</span><strong>${escapeHTML(reply.name)}${reply.role==='judge'?' · 裁判':''}</strong><time datetime="${escapeHTML(reply.createdAt)}">${escapeHTML(new Date(reply.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}))}</time></div>${reply.evidenceForIds?.length?`<p class="field-help">观战代传 · ${escapeHTML(reply.evidenceForIds.map(playerName).join('、'))}</p>`:''}${reply.note?`<p>${escapeHTML(reply.note)}</p>`:''}${(reply.attachments||[]).length?`<div class="reply-attachments">${reply.attachments.map(a=>`<a href="${escapeHTML(a.url)}" target="_blank" rel="noopener"><img class="evidence-thumb" src="${escapeHTML(a.url)}" alt="${escapeHTML(a.name)}" loading="lazy"><span>${escapeHTML(a.name)}</span></a>`).join('')}</div>`:''}</article>`).join('')}</div>`:'');
+  return requirement+(replies.length?`<div class="evidence-replies">${replies.map(reply=>`<article class="reply-card"><div class="reply-heading"><span class="reply-avatar">${escapeHTML(Array.from(reply.name||'')[0]||'Z')}</span><strong>${escapeHTML(reply.name)}${reply.role==='judge'?' · 裁判':''}</strong><time datetime="${escapeHTML(reply.createdAt)}">${escapeHTML(new Date(reply.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai'}))}</time></div>${reply.evidenceForIds?.length?`<p class="field-help">观战代传 · ${escapeHTML(reply.evidenceForIds.map(playerName).join('、'))}</p>`:''}${reply.note?`<p>${escapeHTML(reply.note)}</p>`:''}${(reply.attachments||[]).length?`<div class="reply-attachments">${reply.attachments.map(a=>`<a href="${escapeHTML(a.url)}" target="_blank" rel="noopener"><img class="evidence-thumb" src="${escapeHTML(a.url)}" alt="${escapeHTML(a.name)}" loading="lazy"><span>${escapeHTML(a.name)}</span></a>`).join('')}</div>`:''}</article>`).join('')}</div>`:'');
 }
 function skillRequestMarkup(request){
   if(request.visibility==='status')return '';
@@ -2891,7 +3085,7 @@ function syncBirdFields(event){const form=event.target.closest?.('form');if(form
 document.addEventListener('input',syncBirdFields);
 document.addEventListener('change',syncBirdFields);
 document.addEventListener('input',rememberFormDraft);
-document.addEventListener('contextmenu',event=>{const button=event.target.closest?.('button[data-draft="stage"]');if(!button)return;event.preventDefault();if(!button.disabled)updateStageDraft(button,true);});
+document.addEventListener('contextmenu',event=>{const button=event.target.closest?.('button[data-draft="stage"]');if(!button)return;event.preventDefault();const mouse=event.pointerType?event.pointerType==='mouse':!matchMedia('(hover: none), (pointer: coarse)').matches;if(!button.disabled&&mouse)updateStageDraft(button);});
 document.addEventListener('keydown',event=>{const button=event.target.closest?.('button[data-draft="stage"]');if(!button||!event.shiftKey||!['Enter',' '].includes(event.key))return;event.preventDefault();if(!button.disabled)updateStageDraft(button,true);});
 document.addEventListener('change',rememberFormDraft);
 document.addEventListener('pointerdown',()=>collaborationSound.unlock(),{capture:true});

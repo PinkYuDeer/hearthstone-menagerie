@@ -274,3 +274,142 @@ test('judge can confirm and reroll an existing draw even when a locked entrant h
   assert.equal(Object.keys(rerolled.current.picks).length, 8);
   assert.equal(h.action(h.judge, 'advance').phase, 'pregame');
 });
+
+test('all eight disconnected entrants retain their seats and complete draft roster through the second and third games', () => {
+  const h = fixture({ filled: 8, locked: true });
+  const actors = h.current().players.map(player => h.engine.createSession({ name: player.name, role: 'player' }));
+  actors.forEach(actor => h.action(actor, 'rejoin'));
+  h.privateRoom().plannedRounds = 3;
+  h.privateRoom().players.forEach((player, index) => { player.number = index + 1; });
+  const ids = h.current().players.map(player => player.id);
+  for (let game = 1; game <= 2; game++) {
+    for (const actor of actors) {
+      const player = h.privateRoom().players.find(item => item.name === actor.name);
+      if (player.connected) h.engine.expirePlayer(h.roomId, player.id, player.sessionToken);
+    }
+    const current = h.privateRoom();
+    current.phase = 'settlement';
+    Object.assign(current.current, { picks: {}, skills: [], rankings: ids, postgameSkipped: true });
+    const room = h.action(h.judge, 'confirm_settlement');
+    assert.equal(room.roundNumber, game + 1);
+    assert.equal(room.phase, 'ban');
+    assert.equal(room.players.length, 8);
+    assert.ok(room.players.every(player => player.membership === 'active' && player.seat && !player.connected));
+    assert.deepEqual(new Set(room.current.pickOrder), new Set(ids));
+    assert.equal(room.current.banOrder.length, 3);
+    assert.deepEqual(room.current.banOrder, room.current.pickOrder.slice(0, 3));
+    assert.deepEqual(room.players.map(player => player.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(room.rounds.length, game);
+  }
+  const previous = structuredClone(h.current());
+  for (const actor of actors) {
+    const next = h.engine.createSession({ name: actor.name, role: 'player' });
+    h.action(next, 'rejoin');
+  }
+  assert.ok(h.current().players.every(player => player.connected && player.seat));
+  assert.deepEqual(h.current().totals, previous.totals);
+  assert.deepEqual(h.current().rounds, previous.rounds);
+  assert.deepEqual(h.current().current, previous.current);
+});
+
+for (const restart of [false, true]) {
+  test(`legacy cross-round released seats and missing draft participants repair ${restart ? 'on restart' : 'when rejoining'}`, () => {
+    const h = fixture({ filled: 8, locked: true });
+    const room = h.privateRoom(), player = room.players.find(item => item.id === h.playerId);
+    room.roundNumber = 2; room.phase = 'ban';
+    room.current.picks = {}; room.current.bans = {}; room.current.skills = [];
+    room.current.pickOrder = room.players.filter(item => item.id !== player.id).map(item => item.id);
+    room.current.banOrder = room.current.pickOrder.slice(0, 3);
+    const departedAt = '2026-10-16T12:00:00.000Z';
+    room.seatHistory['1'] = { playerId: player.id, name: player.name, seat: 1, reason: 'disconnect', departedAt };
+    Object.assign(player, { membership: 'left', seat: null, lastSeat: 1, connected: false, pendingSeatRelease: false, autoDepartedAt: departedAt });
+    delete room.offlineDepartures;
+    const engine = restart ? new TournamentEngine(h.engine.serialize()) : h.engine;
+    const actor = engine.createSession({ name: player.name, role: 'player' });
+    const restored = engine.action(h.roomId, actor.token, { type: 'rejoin', revision: engine.getRoom(h.roomId).revision });
+    const returned = restored.players.find(item => item.id === player.id);
+    assert.equal(returned.membership, 'active'); assert.equal(returned.seat, 1); assert.equal(returned.connected, true);
+    assert.equal(restored.current.pickOrder.length, 8);
+    assert.equal(new Set(restored.current.pickOrder).size, 8);
+    assert.ok(restored.current.pickOrder.includes(player.id));
+    assert.deepEqual(restored.current.banOrder, restored.current.pickOrder.slice(0, 3));
+    assert.equal(engine.ownedPlayer(engine.getPrivateRoom(h.roomId), actor).id, player.id);
+  });
+}
+
+test('repairing an incomplete draft preserves already confirmed turns and their animal choices', () => {
+  const h = fixture({ filled: 8, locked: true });
+  const room = h.privateRoom(), ids = room.players.map(player => player.id);
+  room.phase = 'ban'; room.roundNumber = 2;
+  Object.assign(room.current, {
+    pickOrder: ids.slice(1), banOrder: ids.slice(1, 4), picks: { [ids[1]]: 21 },
+    bans: { [ids[1]]: [1] }, banConfirmed: { [ids[1]]: true },
+  });
+  const restored = h.action(h.player, 'rejoin');
+  assert.deepEqual(restored.current.banOrder, ids.slice(1, 4));
+  assert.deepEqual(restored.current.picks, { [ids[1]]: 21 });
+  assert.deepEqual(restored.current.bans, { [ids[1]]: [1] });
+  assert.equal(restored.current.draftTurnId, ids[2]);
+  assert.equal(restored.current.pickOrder.length, 8);
+});
+
+test('an explicitly departed registered entrant may manually return in every live phase without losing identity or scores', () => {
+  for (const stage of ['draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement']) {
+    const h = fixture({ filled: 8, locked: true });
+    h.privateRoom().phase = stage;
+    h.privateRoom().totals[h.playerId] = 12.5;
+    h.action(h.player, 'leave');
+    const previous = structuredClone(h.current());
+    const actor = h.engine.createSession({ name: h.player.name, role: 'player' });
+    const room = h.action(actor, 'join', { seat: 1 });
+    const player = room.players.find(item => item.id === h.playerId);
+    assert.equal(player.membership, 'active', stage); assert.equal(player.seat, 1, stage);
+    assert.equal(player.connected, true, stage); assert.equal(room.totals[h.playerId], 12.5, stage);
+    assert.deepEqual(room.rounds, previous.rounds, stage);
+    assert.equal(h.engine.ownedPlayer(h.privateRoom(), actor).id, h.playerId, stage);
+    h.action(h.judge, 'kick', { playerId: h.playerId });
+    assert.throws(() => h.action(actor, 'join', { seat: 1 }), error => error.status === 403, stage);
+  }
+});
+
+test('a later intentional departure supersedes stale automatic departure markers', () => {
+  const h = fixture({ filled: 8, locked: true });
+  const room = h.privateRoom(), player = room.players.find(item => item.id === h.playerId);
+  room.seatHistory['1'] = { playerId: player.id, name: player.name, seat: 1, reason: 'disconnect', departedAt: '2026-10-16T12:00:00.000Z' };
+  room.lastMembershipChange = { type: 'leave', playerId: player.id, at: '2026-10-16T12:01:00.000Z' };
+  Object.assign(player, { membership: 'left', seat: null, lastSeat: 1, connected: false, sessionToken: null, autoDepartedAt: '2026-10-16T12:00:00.000Z' });
+  const engine = new TournamentEngine(h.engine.serialize()), next = engine.createSession({ name: player.name, role: 'player' });
+  const result = engine.action(h.roomId, next.token, { type: 'rejoin', revision: engine.getRoom(h.roomId).revision });
+  assert.equal(result.players.find(item => item.id === player.id).membership, 'left');
+});
+
+test('a repaired legacy disconnect is consumed even if its player later moves, leaves and another membership change follows', () => {
+  const h = fixture({ filled: 8, locked: true });
+  const original = h.privateRoom(), player = original.players.find(item => item.id === h.playerId);
+  original.seatHistory['1'] = { playerId: player.id, name: player.name, seat: 1, reason: 'disconnect', departedAt: '2026-10-16T12:00:00.000Z' };
+  Object.assign(player, { membership: 'left', seat: null, lastSeat: 1, connected: false, sessionToken: null });
+  const restored = h.action(h.player, 'rejoin');
+  assert.equal(restored.players.find(item => item.id === player.id).seat, 1);
+  assert.ok(h.privateRoom().seatHistory['1'].recoveryClearedAt);
+  h.action(h.player, 'move_seat', { seat: 2 });
+  h.action(h.player, 'leave');
+  const other = h.current().players.find(item => item.id !== player.id && item.seat === 3);
+  h.action(h.judge, 'move_seat', { playerId: other.id, seat: 2 });
+  const returned = h.action(h.player, 'rejoin').players.find(item => item.id === player.id);
+  assert.equal(returned.membership, 'left');
+  assert.equal(returned.seat, null);
+  const restarted = new TournamentEngine(h.engine.serialize());
+  assert.equal(restarted.getRoom(h.roomId).players.find(item => item.id === player.id).membership, 'left');
+});
+
+test('old per-player intentional departure history prevents recovery after another player changes seats', () => {
+  const h = fixture({ filled: 8, locked: true });
+  const room = h.privateRoom(), player = room.players.find(item => item.id === h.playerId);
+  room.seatHistory['1'] = { playerId: player.id, name: player.name, seat: 1, reason: 'disconnect', departedAt: '2026-10-16T12:00:00.000Z' };
+  room.seatHistory['2'] = { playerId: player.id, name: player.name, seat: 2, reason: 'leave', departedAt: '2026-10-16T12:01:00.000Z' };
+  room.lastMembershipChange = { type: 'move_seat', playerId: room.players[1].id, at: '2026-10-16T12:02:00.000Z' };
+  Object.assign(player, { membership: 'left', seat: null, lastSeat: 2, connected: false, sessionToken: null });
+  const engine = new TournamentEngine(h.engine.serialize());
+  assert.equal(engine.getRoom(h.roomId).players.find(item => item.id === player.id).membership, 'left');
+  assert.equal(engine.action(h.roomId, h.player.token, { type: 'rejoin', revision: engine.getRoom(h.roomId).revision }).players.find(item => item.id === player.id).seat, null);
+});

@@ -30,7 +30,7 @@ class Element {
   set innerHTML(html) {
     this.html = html;
     this.children.clear();
-    for (const action of ['next', 'fill', 'skill-center', 'draft-confirm', 'resume', 'exit', 'restart']) {
+    for (const action of ['next', 'fill', 'skill-center', 'draft-confirm', 'refresh-control', 'pick-ready', 'resume', 'exit', 'restart']) {
       const button = html.match(new RegExp(`<button\\b[^>]*data-demo-${action}\\b[^>]*>`))?.[0];
       if (button) { const element = new Element('button'); element.disabled = /\bdisabled\b/.test(button); this.children.set(`[data-demo-${action}]`, element); }
     }
@@ -80,6 +80,7 @@ function harness(onNext, onAuto) {
   const env = { roles, skillStages: id => ({ 1: ['during'], 4: ['pre'], 6: ['post'], 8: ['during'], 9: ['during'], 15: ['pre'], 16: ['pre'], 20: ['pre'] })[id] ?? [],
     drawIsRolling: () => false, drawRemaining: () => 1000, fill: () => { fills++; }, pause: () => { paused++; }, resume: () => { resumed++; }, exit: () => { exits++; }, restart: () => { restarts++; } };
   return { instance, env, requests, autoRequests, timers, surfaces, targets, target, progress, godSelect, context, windowScrolls,
+    get now() { return now; },
     get pauses() { return paused; },
     get resumes() { return resumed; },
     get fills() { return fills; },
@@ -96,6 +97,67 @@ function harness(onNext, onAuto) {
     },
   };
 }
+
+test('judge crowd lesson explains provisional choices and highlights the shared readiness progress',async()=>{
+  const h=harness(),progress=new Element();h.targets.set('.crowd-pick-progress',progress);
+  const current=guide({key:'2:pick:crowd-ready',kind:'orientation',step:'crowd-ready'});
+  const state=viewRoom(current,'judge',{key:current.key,kind:'guide',manual:true},{phase:'pick',roundNumber:2,current:{skills:[],picks:{}}});
+  h.instance.sync(state,h.env);
+  assert.match(h.instance.panel.innerHTML,/引导选手选择并准备/);
+  assert.match(h.instance.panel.innerHTML,/选中动物还不算完成/);
+  assert.match(h.instance.panel.innerHTML,/进度条右侧.*准备就绪/s);
+  assert.equal(h.instance.highlight,progress);
+  assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled,false);
+  await h.instance.next();assert.deepEqual(h.requests,[current.key]);
+});
+
+test('refresh lesson highlights real room actions and never submits a duplicate guide action', async () => {
+  const h = harness();
+  h.context.Date = { now: () => h.now };
+  const refreshButton = new Element('button'), readyButton = new Element('button');
+  h.targets.set('[data-action="open-animal-refresh"]', refreshButton);
+  h.targets.set('[data-action="confirm-draw-animal"]', readyButton);
+  const refresh = guide({ key: 'refresh:first', kind: 'refresh', step: 'refresh', roleId: 1,
+    payload: { roleId: 1, balance: 2, remaining: 2, simulated: true }, actionType: 'refresh_animal' });
+  const state = current => room(current, { id: 'demo-refresh', phase: 'draw', roundNumber: 1,
+    demo: { mode: 'player', guide: current, paused: false, refreshCoins: {simulated: true, balance: 2}, automation: { key: current.key, kind: 'guide', manual: true } } });
+  h.instance.sync(state(refresh), h.env);
+  assert.match(h.instance.panel.innerHTML, /1 枚刷新币.*最多刷新 2 次/s);
+  assert.match(h.instance.panel.innerHTML, /本次抽到狮子，试着刷新为小鹿/);
+  assert.match(h.instance.panel.innerHTML, /本次模拟不扣除账户刷新币/);
+  assert.match(h.instance.panel.innerHTML, /首次完成选手教程，赠送 5 枚刷新币/);
+  assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null);
+  assert.equal(refreshButton.classList.contains('demo-spotlight'), true);
+  assert.match(h.instance.panel.innerHTML,/data-demo-refresh-control[^>]*>前往刷新动物/);
+  const goToControl=()=>h.instance.panel.listeners.get('click')({target:{closest:selector=>selector==='[data-demo-refresh-control]'?{}:null}});
+  const refreshScrolls=refreshButton.scrolled;
+  goToControl();
+  assert.equal(refreshButton.scrolled,refreshScrolls+1);
+  await h.instance.next();
+  await h.advance(10000);
+  assert.deepEqual(h.requests, []);
+  const ready = { ...refresh, key: 'refresh:ready', step: 'ready', roleId: 4, waiting: true,
+    payload: { roleId: 4, balance: 1, remaining: 1, simulated: true, revealUntil: h.now + 2800 }, actionType: 'confirm_draw_animal' };
+  h.instance.sync(state(ready), h.env);
+  assert.equal(h.instance.highlight, h.target, 'seat is highlighted during the native reveal');
+  assert.match(h.instance.panel.innerHTML, /正在席位上揭晓小鹿/);
+  assert.equal(h.instance.panel.querySelector('[data-demo-refresh-control]').disabled,true);
+  const seatScrolls=h.target.scrolled;
+  goToControl();
+  assert.equal(h.target.scrolled,seatScrolls,'the jump never bypasses the reveal wait');
+  await h.instance.next();
+  await h.advance(2800);
+  assert.equal(h.instance.highlight, readyButton);
+  assert.match(h.instance.panel.innerHTML, /当前动物：小鹿/);
+  assert.match(h.instance.panel.innerHTML,/data-demo-refresh-control[^>]*>前往手动准备/);
+  assert.equal(h.instance.panel.querySelector('[data-demo-refresh-control]').disabled,false);
+  const readyScrolls=readyButton.scrolled;
+  goToControl();
+  assert.equal(readyButton.scrolled,readyScrolls+1);
+  assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null);
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual(h.autoRequests, []);
+});
 
 test('God guidance waits for all draw cards and only previews the borrowing choice until the visitor confirms', async () => {
   const h = harness();
@@ -318,6 +380,7 @@ test('phase rendering leaves the demo guide in control of the camera while norma
     ownedPlayerId: null, nameEditor: null, roomNameEditor: false, needsOwnershipRecovery: false,
     isSeated: () => false, myPlayer: () => null, drawAssigned: () => false,
     notifySkills() {}, notifyWorkflowEvents() {}, render() {}, animateDraftChanges() {}, refreshEvidenceDialog() {},
+    animalRefreshState: () => null,
     window: { scrollTo: options => scrolls.push(options) }, matchMedia: () => ({ matches: false }),
   });
   vm.runInContext(acceptRoomSource, context);
@@ -338,6 +401,7 @@ test('changing tutorial players never renames the demonstration referee or write
     isSeated: () => true, myPlayer: () => ({ id: 'bot-1', name: '模拟玩家' }), drawAssigned: () => false,
     saveIdentitySession: value => writes.push(value), saveNameCookie: value => writes.push(value),
     notifySkills() {}, notifyWorkflowEvents() {}, render() {}, animateDraftChanges() {}, refreshEvidenceDialog() {},
+    animalRefreshState: () => null,
     window: { scrollTo() {} }, matchMedia: () => ({ matches: false }),
   });
   vm.runInContext(acceptRoomSource, context);
@@ -356,6 +420,8 @@ test('reloading a demonstration retains its current teaching target instead of s
     session: null, room: null, stream: null, seenSkills: new Set(),
     demoClient: { active: false, restore: async () => ({ room: restoredRoom, session: { role: 'judge' } }) },
     history: { replaceState() {} }, acceptRoom() {}, connectRoomEvents() {},
+    demoRoomsAllowed: () => true,
+    demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     window: { scrollTo: options => scrolls.push(options) },
   });
   vm.runInContext(enterDemoSource, context);
@@ -388,6 +454,8 @@ for (const remembered of [true, false]) test(`reviewing a finished tutorial then
     clearTimeout() {},
     async fetch(url, options) { calls.push({ url, options }); return { ok: true, json: async () => ({ room: nextRoom, session: nextSession }) }; },
     creatingDemo: false, identityGeneration: 0, sessionRestorePending: false,
+    demoRoomsAllowed: () => true,
+    demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     room: { id: 'finished-demo', phase: 'finished', demo: {} }, session: { token: 'old-demo-token', role: 'judge' }, stream: null,
     selectedRoomId: 'finished-demo', ownedPlayerId: null, seenSkills: new Set(['old-skill']),
     editingPlayerId: null, nameEditor: null, roomNameEditor: false, needsOwnershipRecovery: false,
@@ -460,6 +528,20 @@ for (const mode of ['auto', 'test']) test(`${mode} observers stay visible from s
   }
   assert.match(h.instance.panel.innerHTML, /本次演示结束/);
   assert.match(h.instance.panel.innerHTML, /进入大厅/);
+});
+
+for (const mode of ['auto', 'test']) test(`${mode} observer console can collapse to uncover native refresh controls`, () => {
+  const h=harness(),state=viewRoom(null,mode,null,{id:'collapsible-observer',phase:'draw'});
+  h.instance.sync(state,h.env);
+  const click=()=>h.instance.panel.listeners.get('click')({target:{closest:selector=>selector==='[data-demo-observer-toggle]'?{}:null}});
+  assert.match(h.instance.panel.innerHTML,/data-demo-observer-toggle aria-expanded="true"/);
+  click();
+  assert.match(h.instance.panel.innerHTML,/展开控制台/);
+  assert.doesNotMatch(h.instance.panel.innerHTML,/data-demo-observer-pause|data-demo-observer-view/);
+  assert.equal(h.instance.panel.classList.contains('demo-observer-collapsed'),true);
+  click();
+  assert.equal(h.instance.panel.classList.contains('demo-observer-collapsed'),false);
+  assert.match(h.instance.panel.innerHTML,/data-demo-observer-pause/);
 });
 
 test('automatic observers only offer pause from the auxiliary referee perspective', async () => {
@@ -560,6 +642,19 @@ test('referee tutorial completion explains the unmet real-player requirement wit
   h.instance.sync(complete, h.env);
   assert.match(h.instance.panel.innerHTML, /当前 2\/3 局/);
   assert.doesNotMatch(h.instance.panel.innerHTML, /毕业认证已保存|现在可以选择裁判身份|查看成就/);
+});
+
+test('player graduation shows the real five-coin reward receipt without offering another claim action', () => {
+  const h = harness();
+  const complete = room(null, {phase:'finished',demo:{mode:'player',graduation:{id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-19T00:00:00Z',refreshCoinReward:{amount:5,balance:8,replayed:false}}}});
+  h.instance.sync(complete,h.env);
+  assert.match(h.instance.panel.innerHTML,/新手毕业礼：获得 5 枚刷新币/);
+  assert.match(h.instance.panel.innerHTML,/账户现有 8 枚/);
+  assert.doesNotMatch(h.instance.panel.innerHTML,/data-claim|领取奖励/);
+  complete.demo.graduation.refreshCoinReward.replayed=true;
+  h.instance.sync(complete,h.env);
+  assert.match(h.instance.panel.innerHTML,/新手毕业礼已领取/);
+  assert.doesNotMatch(h.instance.panel.innerHTML,/新手毕业礼：获得/);
 });
 
 for (const mode of ['player', 'judge']) test(`persisted ${mode} graduation is shown separately from an uncertified completed tutorial`, () => {
@@ -1336,7 +1431,7 @@ test('after the judge progress explanation, the native identity button flashes a
   assert.deepEqual(h.requests, [introduction.key]);
   const identities = { ...introduction, step: 'identities-confirm', key: 'judge:identities:confirm', waiting: true };
   h.instance.sync(viewRoom(identities, 'judge', { key: identities.key, kind: 'guide', manual: true }, { phase: 'draw' }), h.env);
-  assert.match(h.instance.panel.innerHTML, /核对.*需要时可以重新抽签.*确认身份，进入赛前准备/s);
+  assert.match(h.instance.panel.innerHTML, /核对.*1 枚刷新币.*最多 2 次.*八人准备就绪.*重新选择借用/s);
   assert.doesNotMatch(h.instance.panel.innerHTML, /我已知晓|data-demo-next/);
   assert.equal(h.instance.highlight, advance);
   assert.equal(advance.scrollOptions.block, 'start', 'move the confirmation up even when it is already within the viewport');
@@ -1585,7 +1680,7 @@ test('a player draft acknowledgement opens manual controls without selecting or 
     const state = viewRoom(intro, 'player', { key: intro.key, kind: 'guide', manual: true }, { phase: 'ban', roundNumber: 2,
       current: { skills: [], banOrder: ['player-1', 'player-2', 'player-3'], draftTurnId: 'player-1', picks: {}, bans: {}, banConfirmed: {} } });
     h.instance.sync(state, h.env);
-    assert.match(h.instance.panel.innerHTML, /左键选择.*右键禁用.*手动选择一个动物.*禁用 1 个.*我已知晓/s);
+    assert.match(h.instance.panel.innerHTML, /左键禁用.*右键选择.*手动选择一个动物.*禁用 1 个.*我已知晓/s);
     assert.doesNotMatch(h.instance.panel.innerHTML, /先选择第一个动物|本次选择「|data-demo-draft-confirm/);
     assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled, false);
     await h.advance(10000);
@@ -1840,7 +1935,7 @@ for (const width of [1280, 390]) {
     state.demo.automation = { key: operate.key, kind: 'guide', manual: true };
     h.instance.sync(state, h.env);
     assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null, 'selection uses the real animal-card action');
-    assert.match(h.instance.panel.innerHTML, /点击卡片上的“选择”即可提交/);
+    assert.match(h.instance.panel.innerHTML, /点击卡片上的“选择”暂选动物/);
     assert.equal(overview.scrolled, scrolls, 'opening manual shared controls keeps the overview steady');
     await h.instance.next();
     await h.advance(10000);
@@ -1886,6 +1981,31 @@ for (const width of [1280, 390]) {
     assert.deepEqual(h.requests, [intro.key]);
     assert.equal(state.current.picks['player-3'], 4);
     assert.equal(state.current.picks['player-7'], 9, 'the guide never overwrites a real selection');
+  });
+
+  test(`shared selection requires the genuine ready action and guides to progress at ${width}px`, async () => {
+    const h = harness(), ready = new Element('button'), card = new Element();
+    h.context.innerWidth = width;
+    h.targets.set('.crowd-pick-progress [data-action="confirm-pick-animal"]', ready);
+    h.targets.set('[data-arena-flip="draft-4"]', card);
+    const current = guide({ key: 'draft:shared-priority:ready', kind: 'draft', step: 'ready', actionType: 'confirm_pick_animal',
+      waiting: true, playerId: 'player-7', selectionPractice: 'shared-priority', manualPick: true, targetRoleId: 4, payload: { roleId: 4 } });
+    const state = viewRoom(current, 'player', { key: current.key, kind: 'guide', manual: true }, { phase: 'pick', roundNumber: 2,
+      current: { skills: [], picks: { 'player-7': 4 }, bans: {}, pickReady: {} } });
+    state.demo.viewerPlayerId = 'player-7';
+    h.instance.sync(state, h.env);
+    assert.match(h.instance.panel.innerHTML, /只是临时选择.*等待确认.*进度条右侧.*准备就绪/s);
+    assert.match(h.instance.panel.innerHTML, /data-demo-pick-ready>前往准备就绪/);
+    assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null);
+    assert.equal(h.instance.highlight, ready);
+    assert.equal(card.classList.contains('demo-spotlight'), false);
+    const scrolls = ready.scrolled;
+    h.instance.panel.listeners.get('click')({ target: { closest: selector => selector === '[data-demo-pick-ready]' ? {} : null } });
+    assert.equal(ready.scrolled, scrolls + 1);
+    assert.equal(ready.scrollOptions.block, 'center');
+    await h.instance.next();await h.advance(10000);
+    assert.deepEqual(h.requests, []);assert.deepEqual(h.autoRequests, []);
+    assert.deepEqual(state.current.pickReady, {}, 'the navigation button never prepares on behalf of the visitor');
   });
 
   for (const actionType of ['stage_draft', 'pick']) test(`third-round own ${actionType} completes silently in the original seated viewpoint at ${width}px`, async () => {

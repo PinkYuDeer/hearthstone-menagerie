@@ -63,7 +63,7 @@
 <a class="skip" href="#draft">跳到规则正文</a>
 <header class="topbar" data-scene-navigation="hidden" aria-hidden="true" inert>
   <a class="brand" href="/" aria-label="动物园里有什么？首页"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？<span class="brand-sub">萌友小酒馆·补充规则与资料</span></span></a>
-  <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/arena?identity=choose" title="点击选择身份" aria-label="尚未选择身份，点击选择身份">尚未选择身份</a></span></nav>
+  <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/arena?identity=choose" title="点击选择身份" aria-label="尚未选择身份，点击选择身份">尚未选择身份</a></span></nav>
 </header>
 <main id="top" aria-busy="true">
   <section id="zoo-scene" class="zoo-scene" aria-labelledby="hero-title">
@@ -188,7 +188,7 @@
           <tr data-reflection-animal="12"><th scope="row"><span class="reflection-animal"><span>12</span><strong>臭鼬</strong></span></th><td>反弹翻转当前效果，给他人时产生对应收益</td><td>多层按固定顺序继续翻转；收益不递归触发新的反弹，场内层另按后续层数处理反噬</td><td class="reflection-score">积分层取本层变化 ÷ 2；场内层初始 +0.5</td></tr>
           <tr data-reflection-animal="13"><th scope="row"><span class="reflection-animal"><span>13</span><strong>蝮蛇</strong></span></th><td>毒液命中其他人 −2；命中自己则 +2</td><td>受保护玩家 −2 → +2；若原目标为蝮蛇本人，原技能已为 +2</td><td class="reflection-score">+1</td></tr>
           <tr data-reflection-animal="14"><th scope="row"><span class="reflection-animal"><span>14</span><strong>猴子</strong></span></th><td>预测八人不重复最终名次；每猜中一人 +1，未猜中为 0</td><td>受保护的投注者，每条猜中项 +1 变 −1；未猜中仍为 0</td><td class="reflection-score">每猜中一人 −0.5</td></tr>
-          <tr data-reflection-animal="15"><th scope="row"><span class="reflection-animal"><span>15</span><strong>穿山甲</strong></span></th><td>第 1、2 回合除穿山甲外全场不得将随从上场</td><td>反转后限制回到发动穿山甲本人</td><td class="reflection-score">每次有效场内反转 +0.5</td></tr>
+          <tr data-reflection-animal="15"><th scope="row"><span class="reflection-animal"><span>15</span><strong>穿山甲</strong></span></th><td>第 1、2 回合除穿山甲外全场不得将随从上场</td><td>反弹作用于其他选手：该选手必须上怪，无法上怪除外；作用于穿山甲本人：穿山甲本人也不得上怪。偶数层反弹恢复原效果。</td><td class="reflection-score">每次有效场内反转 +0.5</td></tr>
           <tr data-reflection-animal="16"><th scope="row"><span class="reflection-animal"><span>16</span><strong>苍鹰</strong></span></th><td>鹰眼限制英雄初始护甲高于主体者整局至多 2 次黑暗之赐</td><td>对每名受限制者分别反转：奇数层改为发动鹰眼者本局至多使用两次黑暗之赐；偶数层恢复该原目标。初始护甲筛选名单不变</td><td class="reflection-score">每次有效场内反转 +0.5</td></tr>
           <tr data-reflection-animal="17"><th scope="row"><span class="reflection-animal"><span>17</span><strong>白狼</strong></span></th><td>狩猎每次击杀声明目标 +2，被声明目标击杀 −2</td><td>受保护的狩猎积分接收者，分别 +2 → −2、−2 → +2，真实击杀逐条计算</td><td class="reflection-score">分别 −1、+1</td></tr>
           <tr data-reflection-animal="18"><th scope="row"><span class="reflection-animal"><span>18</span><strong>蜘蛛</strong></span></th><td>其他人击杀投毒目标 −2；自己亲自击杀额外 +1</td><td>受保护的积分接收者分别 −2 → +2、+1 → −1；普通战斗伤害仍不触发</td><td class="reflection-score">分别 +1、−0.5</td></tr>
@@ -237,3 +237,4 @@
   <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false" title="切换为暗色模式"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="theme-toggle-label">暗色</span></button>
 </body>
 </html>
+

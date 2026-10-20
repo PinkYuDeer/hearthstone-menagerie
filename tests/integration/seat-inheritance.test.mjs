@@ -35,7 +35,7 @@ test('automatic lobby departure leaves a visible seat history and requires confi
   assert.equal(room.totals[room.players[0].id], 0);
 });
 
-test('a disconnected locked seat is released at the next round and can carry its accumulated score', () => {
+test('a disconnected locked seat stays reserved across rounds and may be replaced only after an explicit departure', () => {
   const { engine, judge, roomId } = fixture(2);
   const players = [];
   for (let seat = 1; seat <= 8; seat++) {
@@ -62,13 +62,20 @@ test('a disconnected locked seat is released at the next round and can carry its
   room.revision += 1;
   const committed = action(engine, roomId, judge, 'confirm_settlement');
   assert.equal(committed.phase, 'ban');
-  assert.equal(committed.players.filter(player => player.seat).length, 7);
-  assert.equal(committed.seatHistory['1'].name, old.name);
+  assert.equal(committed.players.filter(player => player.seat).length, 8);
+  assert.equal(committed.players.find(player => player.id === old.id).connected, false);
+  assert.equal(committed.current.pickOrder.length, 8);
+  assert.equal(committed.current.pickOrder.includes(old.id), true);
   const newcomer = engine.createSession({ name: '接替席位#1011', role: 'player' });
   assert.throws(() => action(engine, roomId, newcomer, 'join', { seat: 1 }), error => error.status === 409);
+  const restored = action(engine, roomId, players[0], 'rejoin');
+  assert.equal(restored.players.find(player => player.id === old.id).seat, 1);
+  action(engine, roomId, players[0], 'leave');
+  const departed = engine.getRoom(roomId);
+  assert.equal(departed.seatHistory['1'].name, old.name);
   const joined = action(engine, roomId, newcomer, 'join', {
     seat: 1,
-    inheritPlayerId: committed.seatHistory['1'].playerId,
+    inheritPlayerId: departed.seatHistory['1'].playerId,
     confirmInheritance: true,
   });
   assert.equal(joined.players.length, 8);

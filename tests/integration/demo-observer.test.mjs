@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DemoRooms } from '../../lib/demo-rooms.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
-import { activatePassiveSkills, roleForSkill } from '../../lib/skills.mjs';
+import { ANIMAL_ROLE_COUNT, activatePassiveSkills, roleForSkill } from '../../lib/skills.mjs';
 
 function setup(mode, seed = 49, options = {}) {
   let now = 0;
@@ -27,6 +27,47 @@ function reach(g, phase, round = 1) {
   }
   assert.fail(`did not reach ${phase} in round ${round}`);
 }
+
+test('automatic and test observation use actual crowd readiness before advancing to pregame', () => {
+  for (const mode of ['auto', 'test']) {
+    const g = setup(mode);
+    reach(g, 'pregame', 2);
+    const room = g.entry.engine.getPrivateRoom(g.id);
+    const shared = room.current.pickOrder.filter(id => !room.current.lockedPickIds.includes(id));
+    assert.equal(shared.length, 5);
+    for (const playerId of shared) {
+      assert.equal(room.current.pickReady[playerId].roundNumber, 2);
+      assert.equal(room.current.pickReady[playerId].roleId, room.current.picks[playerId]);
+    }
+    assert.equal(g.read().demo.guide, null, 'observer readiness reuses the real engine without tutorial prompts');
+  }
+});
+
+test('test observation supports native crowd prepare and cancel from the selected player with exact history', () => {
+  const g = setup('test');
+  let room = reach(g, 'pick', 2);
+  g.action({ type: 'demo_pause' });
+  const playerId = room.current.pickOrder.at(-1);
+  room = g.action({ type: 'demo_observer_view', playerId });
+  const unavailable = new Set([...Object.values(room.current.picks), ...Object.values(room.current.bans).flat()]);
+  const roleId = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).find(id => !unavailable.has(id));
+  room = g.action({ type: 'pick', roleId, revision: room.revision });
+  const ready = state => g.action({ type: 'confirm_pick_animal', expectedRoleId: roleId,
+    draftRound: 2, ready: state, revision: g.read().revision });
+  room = ready(true);
+  assert.equal(room.current.pickReady[playerId].roleId, roleId);
+  const confirmed = g.entry.engine.serialize();
+  room = ready(false);
+  assert.equal(room.current.pickReady[playerId], undefined);
+  assert.equal(room.demo.paused, true);
+  assert.match(room.demo.observer.previousLabel, /取消众选准备就绪/);
+  room = g.action({ type: 'demo_observer_step', direction: -1 });
+  assert.deepEqual(g.entry.engine.serialize(), confirmed);
+  assert.equal(room.current.pickReady[playerId].roleId, roleId);
+  room = g.action({ type: 'demo_observer_step', direction: 1 });
+  assert.equal(room.current.pickReady[playerId], undefined);
+  for (let poll = 0; poll < 3; poll++) assert.equal(g.tick().current.pickReady[playerId], undefined);
+});
 
 test('test observation starts paused with empty seats until a manual step or autoplay is requested', () => {
   const g = setup('test');
@@ -235,20 +276,102 @@ test('test history enforces both count and serialized byte budgets and removes u
   assert.equal(tinyRoom.demo.observer.canPreviousPage, false);
 });
 
-test('automatic draw pauses for at least six seconds while manual page navigation may skip the reveal', () => {
+test('automatic draw keeps the formal reveal and eight ready confirmations while page navigation can skip time', () => {
   const g = setup('auto');
   const draw = reach(g, 'draw');
   const step = draw.demo.observer.stepIndex;
-  assert.equal(draw.demo.observer.drawRemainingMs, 6000);
-  assert.equal(g.tick(5999).demo.observer.stepIndex, step);
+  assert.equal(draw.demo.observer.drawRemainingMs, 7200);
+  assert.deepEqual(draw.current.animalRefreshes, []);
+  assert.deepEqual(draw.current.animalDrawConfirmed, {});
+  assert.equal(g.tick(7199).demo.observer.stepIndex, step);
   const revealed = g.tick(1);
   assert.equal(revealed.phase, 'draw');
   assert.equal(revealed.demo.observer.stepIndex, step + 1);
-  assert.ok(revealed.current.god.borrowedRoleId);
+  assert.equal(Object.keys(revealed.current.animalDrawConfirmed).length, 1);
+  for (let confirmed = 2; confirmed <= 8; confirmed++) {
+    const room = g.tick(650);
+    assert.equal(room.phase, 'draw');
+    assert.equal(Object.keys(room.current.animalDrawConfirmed).length, confirmed);
+  }
+  assert.ok(g.tick(650).current.god.borrowedRoleId);
   assert.equal(g.tick(650).phase, 'pregame');
   const t = setup('test');
   assert.equal(t.action({ type: 'demo_observer_page', direction: 1 }).phase, 'draw');
   assert.equal(t.action({ type: 'demo_observer_page', direction: 1 }).phase, 'pregame');
+});
+
+test('native test refresh uses real receipts and restores its remaining animation without altering history', () => {
+  const g = setup('test');
+  let room = g.action({ type: 'demo_observer_page', direction: 1 });
+  const playerId = room.players[0].id;
+  const originalRoleId = room.current.picks[playerId];
+  const native = payload => g.action({ revision: g.read().revision, ...payload });
+  g.action({ type: 'demo_observer_view', playerId });
+  assert.throws(() => native({ type: 'refresh_animal', operationId: 'observer-early-refresh', expectedRoleId: originalRoleId }), { status: 409 });
+  assert.throws(() => native({ type: 'confirm_draw_animal', expectedRoleId: originalRoleId }), { status: 409 });
+  g.tick(7200);
+  room = native({ type: 'refresh_animal', operationId: 'observer-native-refresh', expectedRoleId: originalRoleId });
+  const receipt = room.current.animalRefreshes[0];
+  assert.equal(receipt.playerId, playerId);
+  assert.equal(receipt.fromRoleId, originalRoleId);
+  assert.equal(receipt.toRoleId, room.current.picks[playerId]);
+  assert.equal(receipt.cost, 1);
+  assert.notEqual(receipt.toRoleId, originalRoleId);
+  assert.equal(room.demo.observer.drawRemainingMs, 2800);
+  assert.equal(room.demo.paused, true);
+  const refreshed = structuredClone(g.entry.engine.serialize());
+  const confirm = () => native({ type: 'confirm_draw_animal', expectedRoleId: receipt.toRoleId });
+  assert.throws(confirm, { status: 409 });
+  assert.equal(g.tick(2799).demo.observer.drawRemainingMs, 1);
+  assert.throws(confirm, { status: 409 });
+  g.tick(1);
+  assert.equal(confirm().current.animalDrawConfirmed[playerId].confirmedBy, 'player');
+  g.tick(10000);
+  room = g.action({ type: 'demo_observer_step', direction: -1 });
+  assert.deepEqual(g.entry.engine.serialize(), refreshed);
+  assert.equal(room.demo.observer.drawRemainingMs, 2800);
+  assert.throws(confirm, { status: 409 }, 'undo restores the original reveal duration against the current fake time');
+  g.tick(2800);
+  room = confirm();
+  assert.equal(room.current.animalDrawConfirmed[playerId].confirmedBy, 'player');
+  g.action({ type: 'demo_observer_view', playerId: 'judge' });
+  room = g.action({ type: 'demo_observer_page', direction: 1 });
+  assert.equal(room.phase, 'pregame');
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 8);
+  assert.deepEqual(room.current.animalRefreshes, [receipt]);
+});
+
+test('explicit test steps skip the reveal clock while keeping native draw confirmations valid', () => {
+  const g = setup('test');
+  let room = g.action({ type: 'demo_observer_page', direction: 1 });
+  const drawn = structuredClone(g.entry.engine.serialize());
+  assert.equal(room.demo.observer.drawRemainingMs, 7200);
+  room = g.action({ type: 'demo_observer_step', direction: 1 });
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 1);
+  assert.equal(room.demo.observer.drawRemainingMs, 0);
+  const ready = structuredClone(g.entry.engine.serialize());
+  g.tick(20000);
+  room = g.action({ type: 'demo_observer_step', direction: -1 });
+  assert.equal(room.demo.observer.drawRemainingMs, 7200);
+  assert.deepEqual(g.entry.engine.serialize(), drawn);
+  room = g.action({ type: 'demo_observer_step', direction: 1 });
+  assert.equal(room.demo.observer.drawRemainingMs, 0);
+  assert.deepEqual(g.entry.engine.serialize(), ready);
+});
+
+test('arbitrary test animal swaps require the changed seats to confirm their new animals again', () => {
+  const g = setup('test');
+  let room = g.action({ type: 'demo_observer_page', direction: 1 });
+  for (let index = 0; index < 8; index++) room = g.action({ type: 'demo_observer_step', direction: 1 });
+  const [first, second] = room.players;
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 8);
+  room = g.action({ type: 'demo_observer_pick', playerId: first.id, roleId: room.current.picks[second.id] });
+  assert.equal(room.current.animalDrawConfirmed[first.id], undefined);
+  assert.equal(room.current.animalDrawConfirmed[second.id], undefined);
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 6);
+  room = g.action({ type: 'demo_observer_page', direction: 1 });
+  assert.equal(room.phase, 'pregame');
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 8);
 });
 
 test('failed god replacement rolls back every animal selection and leaves history intact', () => {
@@ -293,6 +416,11 @@ test('test next step starts with one-click seating and includes identity and sym
   assert.match(room.demo.observer.nextLabel, /抽签/);
   room = g.action({ type: 'demo_observer_step', direction: 1 });
   assert.equal(room.phase, 'draw');
+  for (let confirmed = 0; confirmed < 8; confirmed++) {
+    assert.match(room.demo.observer.nextLabel, /准备就绪/);
+    room = g.action({ type: 'demo_observer_step', direction: 1 });
+    assert.equal(Object.keys(room.current.animalDrawConfirmed).length, confirmed + 1);
+  }
   assert.match(room.demo.observer.nextLabel, /上帝选择借用动物/);
   room = g.action({ type: 'demo_observer_step', direction: 1 });
   assert.ok(room.current.god.borrowedRoleId);
@@ -375,6 +503,12 @@ test('native test actions use the selected identity and preserve skill choices, 
   const borrowed = Array.from({ length: 23 }, (_, i) => i + 1).find(id => !Object.values(room.current.picks).includes(id));
   room = native({ type: 'choose_god_role', roleId: borrowed });
   assert.equal(room.current.god.borrowedRoleId, borrowed);
+  g.tick(7200);
+  for (const player of room.players) {
+    g.action({ type: 'demo_observer_view', playerId: player.id });
+    room = native({ type: 'confirm_draw_animal', expectedRoleId: room.current.picks[player.id] });
+  }
+  g.action({ type: 'demo_observer_view', playerId: 'judge' });
   room = native({ type: 'advance' });
   assert.equal(room.phase, 'pregame');
   g.action({ type: 'demo_observer_view', playerId: source.id });

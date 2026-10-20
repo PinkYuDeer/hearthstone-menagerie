@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'普通园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
+  const tierLabels = { ordinary:'内测园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
   const definitions = globalThis.ZOO_ACHIEVEMENTS || [];
   const definitionById = new Map(definitions.map(item => [item.id, item]));
   const roosterIds = ['true_five_virtues_rooster', 'faux_five_virtues_rooster', 'divine_five_virtues_rooster'];
@@ -9,7 +9,9 @@
   const minerAchievements = ['golden_miner', 'million_pounds'].map(id => definitionById.get(id)).filter(Boolean);
   const publicGameplayAchievements = definitions.filter(item => item.category === 'gameplay' && !roosterIds.includes(item.id) && item.id !== 'million_pounds');
   const tutorials = definitions.filter(item => item.category === 'tutorial');
-  const identityOrder = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta'];
+  const godServiceIds = ['god_service_apprentice','god_service_junior','god_service_senior','god_service_master'];
+  const godServiceById = new Map(godServiceIds.map(id => [id, definitionById.get(id)]));
+  const identityOrder = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
   const identityOpportunities = definitions.filter(item => item.category === 'identity' && item.hint)
     .map(item => ({ ...item, title:item.opportunityTitle || item.title }));
   const tutorialIcons = {
@@ -25,11 +27,35 @@
     co_creator:'<path d="m14 4 6 6M3 21l5-1L21 7a2.1 2.1 0 0 0-4-4L4 16l-1 5Zm1-5 4 4M3 3h5M3 7h3M14 21h7"/>',
     beta:'<path d="M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"/>',
   };
+  const commemorativeStyles = { beta_cup_20261017_player:'player', beta_cup_20261017_judge:'judge' };
+  // The same vector compass is used on profile cards, header medals and the bureau directory.
+  function godServiceIcon(id = 'god_service_master') {
+    const service = godServiceById.get(id)?.godService;
+    if (!service) return '';
+    const level = godServiceIds.indexOf(id);
+    const diagonals = level > 0 ? '<path class="account-god-compass-secondary" d="m17 17 13 8 17-8-8 13 8 17-17-8-13 8 8-17Z"/>' : '';
+    const meridians = level > 1 ? '<circle class="account-god-compass-inner" cx="32" cy="32" r="17.5"/><path class="account-god-compass-engraving" d="m16 21 2-3 3-2m22 0 3 2 2 3m0 22-2 3-3 2m-22 0-3-2-2-3"/>' : '';
+    const stars = level > 2 ? '<g class="account-god-compass-stars"><path d="m11 7 1 3 3 1-3 1-1 3-1-3-3-1 3-1Zm42 42 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/><circle cx="52" cy="12" r="1.6"/><circle cx="12" cy="52" r="1.6"/></g>' : '';
+    return `<svg class="account-god-service-compass" viewBox="0 0 64 64" aria-hidden="true" data-identity-icon="${id}" data-god-service-tier="${service.tier}"><g class="account-god-compass-orbit"><ellipse cx="32" cy="32" rx="30" ry="12" transform="rotate(-35 32 32)"/><circle class="account-god-compass-satellite" cx="8" cy="48" r="2"/></g><path class="account-god-compass-frame" d="m32 3 20.5 8.5L61 32l-8.5 20.5L32 61l-20.5-8.5L3 32l8.5-20.5Z"/><circle class="account-god-compass-face" cx="32" cy="32" r="24"/><circle class="account-god-compass-ticks" cx="32" cy="32" r="21"/><path class="account-god-compass-facet" d="M9 32a23 23 0 0 1 39-16L16 48A23 23 0 0 1 9 32Z"/>${meridians}${diagonals}<path class="account-god-compass-axis" d="M32 7v9m0 32v9M7 32h9m32 0h9"/><path class="account-god-compass-rose" d="m32 10 4.5 17.5L54 32l-17.5 4.5L32 54l-4.5-17.5L10 32l17.5-4.5Z"/><path class="account-god-compass-needle" d="M32 10v22l4.5-4.5Zm22 22H32l4.5 4.5ZM32 54V32l-4.5 4.5ZM10 32h22l-4.5-4.5Z"/><circle class="account-god-compass-jewel" cx="32" cy="32" r="3.4"/><circle class="account-god-compass-jewel-glint" cx="31" cy="31" r=".9"/>${stars}</svg>`;
+  }
+  function godServiceDecoration() {
+    return '<span class="account-prestige-effect account-god-service-surface" aria-hidden="true"><span class="account-god-service-etching"></span><span class="account-god-service-nebula"></span><svg class="account-god-service-sky" viewBox="0 0 360 180" preserveAspectRatio="xMaxYMid slice"><g class="account-god-service-sky-rotor"><circle cx="290" cy="90" r="67"/><circle cx="290" cy="90" r="77" stroke-dasharray="1 8"/><ellipse cx="290" cy="90" rx="94" ry="31" transform="rotate(-30 290 90)"/><path d="M290 13v12m0 130v12m-77-77h12m130 0h12"/></g><path class="account-god-service-constellation" d="m213 52 43 20 34-30 34 55-49 40-19-65m34-30 12 81"/><g class="account-god-service-sky-stars"><circle cx="213" cy="52" r="2"/><circle cx="256" cy="72" r="2.5"/><circle cx="290" cy="42" r="2"/><circle cx="324" cy="97" r="2"/><circle cx="275" cy="137" r="2"/><path d="m302 115 1.7 6.3 6.3 1.7-6.3 1.7-1.7 6.3-1.7-6.3-6.3-1.7 6.3-1.7Z"/></g></svg><span class="account-god-service-reflection"></span><span class="account-god-service-dust"><i></i><i></i><i></i></span></span>';
+  }
+  const commemorativeIcon = id => {
+    const symbol = '<path class="account-commemorative-symbol" d="M24 29c-2.4 1.9-4.2 4.8-2.3 7.2 2.2 2.8 5.9.4 10.3.4s8.1 2.4 10.3-.4c1.9-2.4.1-5.3-2.3-7.2-2.4-1.9-3.9-6.1-8-6.1s-5.6 4.2-8 6.1Z"/><ellipse class="account-commemorative-symbol" cx="21" cy="24" rx="3" ry="4" transform="rotate(-28 21 24)"/><ellipse class="account-commemorative-symbol" cx="28" cy="18.5" rx="3" ry="4" transform="rotate(-10 28 18.5)"/><ellipse class="account-commemorative-symbol" cx="36" cy="18.5" rx="3" ry="4" transform="rotate(10 36 18.5)"/><ellipse class="account-commemorative-symbol" cx="43" cy="24" rx="3" ry="4" transform="rotate(28 43 24)"/>';
+    return `<svg class="account-commemorative-medal-svg" viewBox="0 0 64 64" aria-hidden="true" data-identity-icon="${id}"><path class="account-commemorative-ribbon" d="m18 42-3 19 10-5 7 6 2-19m12-1 3 19-10-5-7 6-2-19"/><circle class="account-commemorative-seal" cx="32" cy="28" r="23"/><circle class="account-commemorative-rim" cx="32" cy="28" r="19.5"/><path class="account-commemorative-medal-facet" d="M12 29A20 20 0 0 1 43 12L19 43A20 20 0 0 1 12 29Z"/><path class="account-commemorative-glint" d="M12 28a20 20 0 0 1 32-16M48 40a20 20 0 0 1-27 5"/><g class="account-commemorative-wreath"><path d="M19 45C8 40 4 28 10 17m35 28c11-5 15-17 9-28"/><path d="M12 38c-6 1-9-3-9-6 5-1 9 2 9 6Zm-3-9c-6-1-7-5-6-8 5 1 7 5 6 8Zm2-8c-4-3-4-7-2-10 4 3 5 7 2 10Zm6 22c-5 3-9 1-11-2 5-3 9-2 11 2Zm35-5c6 1 9-3 9-6-5-1-9 2-9 6Zm3-9c6-1 7-5 6-8-5 1-7 5-6 8Zm-2-8c4-3 4-7 2-10-4 3-5 7-2 10Zm-6 22c5 3 9 1 11-2-5-3-9-2-11 2Z"/></g>${symbol}<path class="account-commemorative-spark" d="m49 5 1.2 3.8L54 10l-3.8 1.2L49 15l-1.2-3.8L44 10l3.8-1.2Z"/></svg>`;
+  };
+  function commemorativeDecoration() {
+    const motif = '<svg class="account-commemorative-celestial" viewBox="0 0 360 180" preserveAspectRatio="xMaxYMid slice"><circle class="account-commemorative-halo" cx="280" cy="88" r="66"/><g class="account-commemorative-orbits"><ellipse cx="280" cy="88" rx="96" ry="36"/><ellipse cx="280" cy="88" rx="96" ry="36" transform="rotate(62 280 88)"/><circle class="account-commemorative-orbit-star" cx="203" cy="109" r="2.4"/><circle class="account-commemorative-orbit-star" cx="349" cy="64" r="1.8"/></g><g class="account-commemorative-orbits-counter"><circle cx="280" cy="88" r="82" stroke-dasharray="1 8"/><ellipse cx="280" cy="88" rx="52" ry="23" transform="rotate(-30 280 88)"/><path class="account-commemorative-orbit-star" d="m312 25 1.6 5.4L319 32l-5.4 1.6L312 39l-1.6-5.4L305 32l5.4-1.6Z"/></g><path class="account-commemorative-constellation" d="m238 44 42 44 38-21 24 42m-62-21-15 48"/><circle class="account-commemorative-orbit-star" cx="280" cy="88" r="2"/></svg>';
+    return `<span class="account-prestige-effect account-commemorative-surface" data-commemorative-material="astral-alloy" aria-hidden="true"><span class="account-commemorative-grain"></span><span class="account-commemorative-foil"></span>${motif}<span class="account-commemorative-reflection"></span><span class="account-commemorative-reflection account-commemorative-reflection-fine"></span><span class="account-commemorative-dust"><i></i><i></i><i></i></span></span>`;
+  }
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
   const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
-  const achievementStyle = id => prestige[id] ? ' account-prestige-' + prestige[id] : '';
+  const achievementStyle = id => godServiceById.get(id)?.godService ? ' account-prestige-god-service account-prestige-god-service-' + godServiceById.get(id).godService.tier : commemorativeStyles[id] ? ' account-prestige-commemorative account-prestige-beta-cup-' + commemorativeStyles[id] : prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => definitionById.get(id)?.category === 'gameplay';
-  const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || item.id;
+  const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || definitionById.get(item.id)?.title || item.id;
+  const medalTitle = item => definitionById.get(item.id)?.commemorative?.role
+    ? definitionById.get(item.id).displayTitle : achievementTitle(item);
   const achievementDescription = item => Array.isArray(item.descriptionLines) ? item.descriptionLines.join('\n') : (item.description || '');
   const identityRank = id => { const index = identityOrder.indexOf(id); return index < 0 ? identityOrder.length : index; };
   const medalRank = id => tutorialIcons[id] ? identityOrder.length + (id === 'player_tutorial' ? 1 : 2) : isGameplayAchievement(id) ? identityOrder.length + 3 : identityRank(id);
@@ -51,6 +77,8 @@
   }
   const starChainDecoration = kind => `<span class="account-prestige-effect account-star-chain" data-random-chain="${kind}" style="--chain-duration:${chainDuration(kind)}s" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none">${starChainMarkup(kind)}</svg>${kind === 'co_creator' ? `<span class="account-shift-stars">${starNodes('#e1bcff')}</span>` : ''}</span>`;
   const achievementDecoration = id => {
+    if (godServiceById.has(id)) return godServiceDecoration();
+    if (commemorativeStyles[id]) return commemorativeDecoration();
     if (id === 'developer') return `<span class="account-matrix-code" aria-hidden="true">${Array.from({length:28},(_,index) => {
       const stream = Array.from({length:18 + Math.floor(Math.random() * 39)},() => matrixAlphabet[Math.floor(Math.random() * matrixAlphabet.length)]).join('\n') + '\n';
       return `<span style="--matrix-left:${((index + Math.random() * .8) / 28 * 100).toFixed(2)}%;--matrix-top:${(-85 + Math.random() * 60).toFixed(1)}%;--matrix-duration:${(2.8 + Math.random() * 5.2).toFixed(2)}s;--matrix-delay:${(-Math.random() * 16).toFixed(2)}s;--matrix-size:${(7 + Math.random() * 8).toFixed(1)}px;--matrix-opacity:${(.25 + Math.random() * .55).toFixed(2)}">${stream.repeat(2)}</span>`;
@@ -62,9 +90,9 @@
     if (id === 'beta') return starChainDecoration('beta');
     return '';
   };
-  const achievementIcon = id => `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
+  const achievementIcon = id => godServiceById.has(id) ? godServiceIcon(id) : commemorativeStyles[id] ? commemorativeIcon(id) : `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
-  const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit' }).format(parsed) : '—'; };
+  const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai' }).format(parsed) : '—'; };
   const rarityTiers = [
     { id:'common', label:'普通' },
     { id:'uncommon', label:'优秀' },
@@ -205,8 +233,11 @@
     return new Set();
   }
   function visibleAchievements(account, { publicProfile = false, includeHidden = false, mode = 'profile' } = {}) {
-    const achievements = (Array.isArray(account?.achievements) ? account.achievements : []).filter(item =>
-      !publicProfile || account?.privacy?.hideAchievements !== true || Object.hasOwn(tutorialIcons, item.id));
+    const awarded = Array.isArray(account?.achievements) ? account.achievements : [];
+    // Collapse before applying visibility: hiding the current honor must not reveal an older grade.
+    const highestGodService = [...godServiceIds].reverse().find(id => awarded.some(item => item.id === id));
+    const achievements = awarded.filter(item => !godServiceById.has(item.id) || (mode !== 'catalog' && item.id === highestGodService))
+      .filter(item => !publicProfile || account?.privacy?.hideAchievements !== true || Object.hasOwn(tutorialIcons, item.id));
     const hidden = mode === 'catalog' || includeHidden ? null : hiddenAchievementIds(account);
     const visible = hidden ? achievements.filter(item => !hidden.has(item.id)) : achievements;
     return visible.some(item => item.id === 'million_pounds') ? visible.filter(item => item.id !== 'golden_miner') : visible;
@@ -216,8 +247,27 @@
       const founderId = id.replace('co-creator', 'founder');
       return { attributes:` title="开天辟地" tabindex="0" aria-describedby="${escape(founderId)}"`, tooltip:`<span class="account-quota-tooltip" id="${escape(founderId)}" role="tooltip">开天辟地</span>` };
     }
-    const gameplay = definitionById.get(item.id);
-    if (gameplay?.category === 'gameplay') return { attributes:` title="${escape(achievementDescription(gameplay))}"`, tooltip:'' };
+    const definition = definitionById.get(item.id);
+    if (definition?.category === 'gameplay') return { attributes:` title="${escape(achievementDescription(definition))}"`, tooltip:'' };
+    if (definition?.godService) {
+      const lines = definition.descriptionLines.map(line => `<span>${escape(line)}</span>`).join('');
+      return {
+        attributes:` tabindex="0" aria-describedby="${escape(id)}"`,
+        tooltip:`<span class="account-quota-tooltip account-god-service-tooltip" id="${escape(id)}" role="tooltip"><span class="account-god-service-tooltip-kicker">神明调度局 · 永久荣誉</span><strong>${escape(definition.title)}</strong><span class="account-god-service-tooltip-description">${lines}</span></span>`,
+      };
+    }
+    if (definition?.commemorative) {
+      const memorial = definition.commemorative, rank = item.placement ?? item.earned?.placement;
+      const placement = item.id === 'beta_cup_20261017_player' && [1,2,3].includes(rank) ? rank : null;
+      const placementAttribute = placement ? ` data-memorial-placement="${placement}"` : '';
+      const distinction = placement ? `<span class="account-commemorative-placement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.5 5.1 5.6.8-4.1 4 .9 5.6-4.9-2.6-4.9 2.6.9-5.6-4.1-4 5.6-.8Z"/><path d="M4 16c1.4 3.2 4 5 8 5s6.6-1.8 8-5"/></svg><strong>${['','冠军','亚军','季军'][placement]}</strong><span>${escape(memorial.eventTitle)} · 第 ${placement} 名</span></span>` : '';
+      const descriptionLines = (Array.isArray(definition.descriptionLines) ? definition.descriptionLines : [achievementDescription(definition)])
+        .map(line => `<span class="account-commemorative-tooltip-line">${escape(line)}</span>`).join('');
+      return {
+        attributes:`${placementAttribute} tabindex="0" aria-describedby="${escape(id)}"`,
+        tooltip:`<span class="account-quota-tooltip account-commemorative-tooltip" id="${escape(id)}" role="tooltip"${placementAttribute}><span class="account-commemorative-tooltip-kicker">身份成就 · 赛事纪念</span><strong class="account-commemorative-tooltip-title">${escape(achievementTitle(definition))}</strong><span class="account-commemorative-tooltip-date">${escape(memorial.date)} · ${escape(memorial.role)}纪念</span><span class="account-commemorative-tooltip-description">${descriptionLines}</span>${distinction}</span>`,
+      };
+    }
     if (item.id !== 'co_creator') return { attributes:'', tooltip:'' };
     const stats = account?.collaborationStats || {};
     const summary = `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
@@ -243,8 +293,8 @@
     const rooster = variant(roosterAchievements), miner = variant(minerAchievements);
     const gameplay = [rooster, ...publicGameplayAchievements.map(item => item.id === 'golden_miner' ? miner : item)].filter(Boolean).filter(allowed)
       .filter(item => (catalog || earnedById.has(item.id)) && (!gameplayAchievements || gameplayAchievements.some(earned => earned.id === item.id))).map(attach);
-    const identities = [...earnedById.values()].filter(item => catalog ? definitionById.get(item.id)?.category === 'identity' :
-      Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator')
+    const identities = [...earnedById.values()].filter(item => (definitionById.get(item.id)?.category || item.category) === 'identity' ||
+      (!catalog && (Object.hasOwn(tierLabels, item.id) || item.id === 'co_creator')))
       .map(item => ({ ...definitionById.get(item.id), ...item, earned:item, visibilityHidden:hidden.has(item.id) }));
     if (!publicProfile) for (const item of identityOpportunities.filter(allowed)) {
       if (!identities.some(earned => earned.id === item.id)) identities.push({ ...item, earned:null, locked:true });
@@ -282,7 +332,23 @@
     return `<article class="account-gameplay-card${earned ? ' is-earned' : ''}${hidden ? ' is-visibility-hidden' : ''}${item.id === 'divine_five_virtues_rooster' ? ' is-divine' : ''}${earned ? achievementStyle(item.id) : ''}" data-achievement-id="${escape(item.id)}" data-achievement-hidden="${hidden ? 'true' : 'false'}"${rarityAttributes(item, context)}><span class="account-gameplay-icon" aria-hidden="true">${escape(icon)}</span><span class="account-cert-status">${earned ? '已达成' : '待解锁'}</span><h3>${escape(item.title)}${repeatMarkup(earned)}</h3><p class="account-muted">${escape(achievementDescription(item)).replace(/\n/g, '<br>')}</p><span class="account-gameplay-date account-muted">${earned ? `<span class="account-achievement-earned-date">${escape(date(earned.earnedAt))}</span>` : ''}${achievementMetadata(item, context)}<span class="account-achievement-actions">${visibilityControl(item, context)}</span></span></article>`;
   }
   const lockmark = '<svg class="account-identity-lockmark" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>';
+  function renderGodService(item, context) {
+    const definition = godServiceById.get(item.id), service = definition.godService;
+    const prefix = context.tooltipPrefix || (context.mode === 'catalog' ? 'catalog' : 'account');
+    const detail = inspection(item, prefix + '-god-service-' + item.id, context.account);
+    const hidden = item.visibilityHidden === true;
+    return `<article class="account-identity-achievement${achievementStyle(item.id)} account-achievement-inspect${hidden ? ' is-visibility-hidden' : ''}" data-achievement-id="${item.id}" data-achievement-hidden="${hidden ? 'true' : 'false'}" data-identity="${item.id}"${rarityAttributes(item, context)}${detail.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon account-god-service-emblem" aria-hidden="true">${achievementIcon(item.id)}</span><div class="account-god-service-copy"><span class="account-identity-rarity">神明调度局 · 永久荣誉</span><h3>${escape(definition.title)}</h3><p class="account-muted">${escape(definition.caption)}</p><span class="account-god-service-record">累计参与 ${service.requiredTournaments} 场赛事执裁</span></div><a class="account-god-service-link" href="${escape(definition.actionHref)}">神明调度局 <span aria-hidden="true">↗</span></a>${achievementMetadata(item, context)}${visibilityControl(item, context)}${detail.tooltip}</article>`;
+  }
+  function renderCommemorative(item, context) {
+    const definition = definitionById.get(item.id), memorial = definition.commemorative;
+    const itemId = escape(item.id), hidden = item.visibilityHidden === true;
+    const tooltipId = (context.tooltipPrefix || (context.mode === 'catalog' ? 'catalog' : 'account')) + '-commemorative-' + item.id;
+    const detail = inspection(item, tooltipId, context.account);
+    return `<article class="account-identity-achievement${achievementStyle(item.id)} account-achievement-inspect${hidden ? ' is-visibility-hidden' : ''}" data-achievement-id="${itemId}" data-achievement-hidden="${hidden ? 'true' : 'false'}" data-identity="${itemId}"${rarityAttributes(item, context)}${detail.attributes}>${achievementDecoration(item.id)}<span class="account-identity-icon account-commemorative-medal" aria-hidden="true">${achievementIcon(item.id)}</span><div class="account-commemorative-copy"><span class="account-identity-rarity">${escape(memorial.eventTitle)}</span><h3>${escape(definition.displayTitle || achievementTitle(item))}</h3><p class="account-muted">${escape(definition.caption)}</p></div><div class="account-commemorative-record"><span class="account-commemorative-role">${escape(memorial.role)}纪念</span><time datetime="${escape(memorial.date.replaceAll('.', '-'))}">${escape(memorial.date)}</time></div>${achievementMetadata(item, context)}${visibilityControl(item, context)}${detail.tooltip}</article>`;
+  }
   function renderIdentity(item, context) {
+    if (godServiceById.has(item.id) && item.earned) return renderGodService(item, context);
+    if (definitionById.get(item.id)?.commemorative && item.earned) return renderCommemorative(item, context);
     const { mode, account, publicProfile } = context;
     const hidden = item.visibilityHidden === true;
     const itemId = escape(item.id), prefix = mode === 'catalog' ? 'catalog' : 'account';
@@ -325,10 +391,31 @@
       return [category, { items:pageItems, total:items.length, page, pageSize, pageCount, html:pageItems.map(item => renderers[category](item, context)).join('') }];
     }));
   }
+  function renderCollection(account, options = {}) {
+    const context = { mode:'catalog', publicProfile:false, ...options, account };
+    const selected = select(account, context);
+    const collection = Object.entries(selected).flatMap(([category, items]) => items.map(item => ({ ...item, category })));
+    const rarityRank = item => {
+      const rank = rarityTiers.findIndex(tier => tier.id === achievementRarity(item)?.id);
+      return rank < 0 ? rarityTiers.length : rank;
+    };
+    const filtered = collection.filter(item => (!options.category || options.category === 'all' || item.category === options.category)
+      && (!options.rarity || options.rarity === 'all' || achievementRarity(item)?.id === options.rarity))
+      .sort((a, b) => rarityRank(a) - rarityRank(b));
+    const pageSize = Number.isSafeInteger(options.pageSize) && options.pageSize > 0 ? options.pageSize : 9;
+    const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const requestedPage = Number.isSafeInteger(options.page) ? options.page : 1;
+    const page = Math.min(Math.max(1, requestedPage), pageCount);
+    const items = filtered.slice((page - 1) * pageSize, page * pageSize);
+    const renderers = { tutorial:renderTutorial, gameplay:renderGameplay, identity:renderIdentity };
+    return { items, total:filtered.length, collectionTotal:collection.length,
+      unlocked:filtered.filter(item => item.earned).length, page, pageSize, pageCount,
+      html:items.map(item => renderers[item.category](item, context)).join('') };
+  }
   globalThis.ZooAchievementRenderer = Object.freeze({
-    render, select, visibleAchievements, hiddenAchievementIds, inspection, tutorialIcons, achievementStyle,
-    isGameplayAchievement, achievementTitle, medalRank, achievementDecoration,
-    achievementIcon, achievementCount, repeatMarkup, achievementRarity, rarityAttributes, achievementMetadata, loadStats, mount:schedulePrestigeMotion,
+    render, renderCollection, rarityTiers:Object.freeze(rarityTiers.map(tier => Object.freeze({...tier}))), select, visibleAchievements, hiddenAchievementIds, inspection, tutorialIcons, achievementStyle,
+    isGameplayAchievement, achievementTitle, medalTitle, medalRank, achievementDecoration,
+    achievementIcon, godServiceIcon, achievementCount, repeatMarkup, achievementRarity, rarityAttributes, achievementMetadata, loadStats, mount:schedulePrestigeMotion,
   });
   prestigeMotionPreference?.addEventListener?.('change', schedulePrestigeMotion);
   globalThis.document?.addEventListener?.('visibilitychange', schedulePrestigeMotion);

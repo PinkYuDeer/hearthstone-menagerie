@@ -6,6 +6,7 @@ import {createContext,runInContext} from 'node:vm';
 const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
 const declarations=source.slice(source.indexOf('const DRAW_DURATION ='),source.indexOf('const escapeHTML ='));
 const presentation=source.slice(source.indexOf('function drawAssigned('),source.indexOf('function notifySkills('));
+const refreshClock=source.slice(source.indexOf('function animalRefreshClock('),source.indexOf('function animalRefreshWallet('));
 const start=Date.parse('2026-10-04T10:00:00.000Z');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const revealGaps=[400,358,317,275,233,192,150];
@@ -22,8 +23,8 @@ function fixture({room=makeRoom(),clock=start,reduced=false,judge=false}={}){
   const timers=new Map(),writes=[],animations=[],reveals=[],actions=[],renders=[];
   const roles=Array.from({length:20},(_,index)=>({id:index+1,name:`动物 ${index+1}`,skill:`技能 ${index+1}`}));
   class ClockDate extends Date { static now(){return now;} }
-  function textNode(playerId,field){
-    let text='';
+  function textNode(playerId,field,initial=''){
+    let text=initial;
     return {
       get textContent(){return text;},
       set textContent(value){text=value;writes.push({playerId,field,value,at:now});},
@@ -32,8 +33,10 @@ function fixture({room=makeRoom(),clock=start,reduced=false,judge=false}={}){
     };
   }
   function card(player){
-    const nodes={name:textNode(player.id,'name'),skill:textNode(player.id,'skill'),number:textNode(player.id,'number')};
-    return {dataset:{drawPlayer:player.id},nodes,querySelector(selector){
+    const refreshing=scope.animalRefreshRemaining(player)>0;
+    const nodes={name:textNode(player.id,'name'),skill:textNode(player.id,'skill'),number:textNode(player.id,'number',refreshing?String(player.number):'')};
+    return {dataset:{drawPlayer:player.id,...refreshing?{drawRefresh:'true'}:{}},nodes,querySelector(selector){
+      if(selector==='[data-draw-number]'&&refreshing)return null;
       return nodes[selector==='[data-draw-name]'?'name':selector==='[data-draw-skill]'?'skill':'number'];
     }};
   }
@@ -44,9 +47,9 @@ function fixture({room=makeRoom(),clock=start,reduced=false,judge=false}={}){
     clearTimeout(id){timers.delete(id);},
     render(){rebuild();renders.push(now);scope.syncDrawPresentation();},
   });
-  runInContext(declarations+presentation,scope);
+  runInContext(refreshClock+declarations+presentation,scope);
   function rebuild(){
-    const rolling=scope.room.players.filter(player=>scope.drawCardRemaining(player)>0);
+    const rolling=scope.room.players.filter(player=>scope.drawPresentationRemaining(player)>0);
     const next=new Set(rolling.map(player=>player.id));
     for(const id of previousRolling)if(!next.has(id))reveals.push({playerId:id,at:now});
     previousRolling=next;cards=rolling.map(card);
@@ -86,6 +89,21 @@ test('all room plans shorten the seven reveal gaps from 400ms to 150ms across a 
     assert.equal(gaps.reduce((sum,gap)=>sum+gap,0),revealSpan);
     assert.equal(plan.duration,times.at(-1));
   }
+});
+
+test('demo time offsets preserve the same draw and seat refresh deadlines after observer navigation',()=>{
+  const offset=120000,room=makeRoom('observer-clock');
+  room.demo={mode:'test',refreshCoins:{simulated:true,balance:2,clockOffsetMs:offset}};
+  room.current.drawStartedAt=new Date(start+offset).toISOString();
+  const f=fixture({room}),player=room.players[0],duration=f.scope.drawTimingPlan().players[player.id].revealAfter;
+  assert.equal(f.scope.drawCardRemaining(player),duration);
+  f.setClock(start+duration);assert.equal(f.scope.drawCardRemaining(player),0);
+  f.setClock(start+8000);
+  room.current.picks[player.id]=24;
+  room.current.animalRefreshes=[{playerId:player.id,fromRoleId:1,toRoleId:24,createdAt:new Date(start+offset+8000).toISOString()}];
+  assert.equal(f.scope.animalRefreshRemaining(player),2800);
+  f.setClock(start+10799);assert.equal(f.scope.animalRefreshRemaining(player),1);
+  f.setClock(start+10800);assert.equal(f.scope.animalRefreshRemaining(player),0);
 });
 
 test('judge, player, refresh and seat rearrangement share exactly the same plan',()=>{
@@ -300,4 +318,102 @@ test('demo rendering waits for the last draw card without treating map indexes a
     runInContext(guideSync,f.scope);
     assert.equal(remaining,0);
   }
+});
+
+function refreshedRoom(){
+  const room=makeRoom('refresh-seat-room'),createdAt=new Date(start+10000).toISOString();
+  room.current.picks.p1=11;
+  room.current.animalRefreshes=[{playerId:'p1',fromRoleId:1,toRoleId:11,cost:1,createdAt}];
+  return room;
+}
+
+test('an animal refresh animates only its seat, keeps the seat number and reveals at 2800ms',()=>{
+  const f=fixture({room:refreshedRoom(),clock:start+10000});
+  assert.equal(f.scope.drawIsRolling(),false,'refreshing one animal does not replay the opening draw');
+  assert.deepEqual(f.cards().map(card=>card.dataset.drawPlayer),['p1']);
+  assert.equal(f.cards()[0].dataset.drawRefresh,'true');
+  assert.equal(f.cards()[0].nodes.number.textContent,'1');
+  f.scope.syncDrawPresentation();f.runUntil(start+12799);
+  assert.equal(f.cards().length,1);assert.equal(f.reveals.length,0);
+  assert.ok(f.writes.length>10);assert.ok(f.animations.length>0);
+  assert.deepEqual([...new Set(f.writes.map(write=>write.playerId))],['p1']);
+  assert.ok(f.writes.every(write=>write.field!=='number'),'animal refresh must preserve the assigned number');
+  f.runUntil(start+12800);
+  assert.deepEqual(f.reveals,[{playerId:'p1',at:start+12800}]);
+  assert.equal(f.cards().length,0);assert.equal(f.timers.size,0);
+});
+
+test('player, judge and reconnect use the same public receipt without needing its private operation key',()=>{
+  const room=refreshedRoom(),clock=start+11175;
+  const player=fixture({room:structuredClone(room),clock});
+  player.scope.room.current.animalRefreshes[0].operationId='private-player-retry-key';
+  const observer=fixture({room:structuredClone(room),clock,judge:true});
+  assert.equal(Object.hasOwn(observer.scope.room.current.animalRefreshes[0],'operationId'),false);
+  assert.deepEqual(plain(player.scope.animalRefreshFrame(room.players[0])),plain(observer.scope.animalRefreshFrame(room.players[0])));
+  assert.equal(observer.scope.animalRefreshRemaining(room.players[0]),1625);
+  player.scope.syncDrawPresentation();observer.scope.syncDrawPresentation();
+  assert.deepEqual(player.writes,observer.writes);
+  assert.equal(player.animations.length,0);assert.equal(observer.animations.length,0,'reconnection restores the current frame without restarting it');
+  for(const f of [player,observer]){
+    f.runUntil(start+12800);
+    assert.deepEqual(f.reveals,[{playerId:'p1',at:start+12800}]);
+  }
+  assert.deepEqual(player.writes,observer.writes);
+});
+
+test('expired or superseded refresh receipts do not replay on reconnection',()=>{
+  for(const clock of [start+12800,start+20000]){
+    const f=fixture({room:refreshedRoom(),clock});f.scope.syncDrawPresentation();
+    assert.equal(f.cards().length,0);assert.equal(f.writes.length,0);assert.equal(f.timers.size,0);
+  }
+  const room=refreshedRoom();room.current.picks.p1=12;
+  const f=fixture({room,clock:start+11000});f.scope.syncDrawPresentation();
+  assert.equal(f.scope.animalRefreshReceipt(room.players[0]),null);
+  assert.equal(f.cards().length,0);assert.equal(f.writes.length,0);assert.equal(f.timers.size,0);
+});
+
+test('simultaneous player refreshes retain independent deadlines and reduced motion respects both',()=>{
+  const room=refreshedRoom();room.current.picks.p2=12;
+  room.current.animalRefreshes.push({playerId:'p2',fromRoleId:2,toRoleId:12,cost:1,createdAt:new Date(start+10400).toISOString()});
+  for(const reduced of [false,true]){
+    const f=fixture({room:structuredClone(room),clock:start+10500,reduced});
+    assert.deepEqual(f.cards().map(card=>card.dataset.drawPlayer),['p1','p2']);
+    f.scope.syncDrawPresentation();f.runUntil(start+12800);
+    assert.deepEqual(f.reveals,[{playerId:'p1',at:start+12800}]);
+    assert.deepEqual(f.cards().map(card=>card.dataset.drawPlayer),['p2']);
+    f.runUntil(start+13200);
+    assert.deepEqual(f.reveals,[{playerId:'p1',at:start+12800},{playerId:'p2',at:start+13200}]);
+    assert.equal(f.timers.size,0);assert.equal(f.cards().length,0);
+    assert.ok(f.writes.every(write=>write.field!=='number'));
+    if(reduced){assert.equal(f.writes.length,0);assert.equal(f.animations.length,0);}
+  }
+});
+
+test('a refreshing seat stays on its front despite persisted hover and pinned flip state',()=>{
+  const room=refreshedRoom();room.current.rankings=[];
+  const f=fixture({room,clock:start+11000});
+  Object.assign(f.scope,{
+    nextEliminationRank:()=>8,canRecordElimination:()=>false,
+    roleById:id=>f.roles.find(role=>role.id===id),
+    lineupSkillState:(id,effective)=>({effective,detail:'技能详情',label:'已确认',status:'approved'}),
+    lineupBindingMarkup:()=>'',myPlayer:()=>room.players[0],
+    arenaPinnedFlips:new Set(['lineup-p1','lineup-p2']),arenaHoveredFlips:new Set(['lineup-p1']),
+    eliminationRecording:null,playerBattleTagCopyMarkup:()=>'',playerBattleTagHintMarkup:()=>'',
+    playerNameMarkup:player=>`<strong>${player.name}</strong>`,escapeHTML:value=>String(value??''),
+    skillDescriptionMarkup:role=>`<p>${role.skill}</p>`,
+  });
+  runInContext(source.slice(source.indexOf('function lineupMarkup('),source.indexOf('function draftAnimalMarkup(')),f.scope);
+  const articles=[...f.scope.lineupMarkup().matchAll(/<article\b[\s\S]*?<\/article>/g)].map(match=>match[0]);
+  const refreshed=articles.find(article=>article.includes('data-arena-flip="lineup-p1"'));
+  const untouched=articles.find(article=>article.includes('data-arena-flip="lineup-p2"'));
+  assert.match(refreshed,/data-draw-player="p1" data-draw-refresh="true"/);
+  assert.doesNotMatch(refreshed,/is-flipped|data-flip-stage|data-flip-control|data-draw-number/);
+  assert.match(refreshed,/<span class="number-chip" >1<\/span>/);
+  assert.match(untouched,/is-flipped/,'other seats retain their existing detail state');
+  runInContext(source.slice(source.indexOf('function setArenaFlip('),source.indexOf('function restoreArenaFlips(')),f.scope);
+  const toggles=[],faces={'.arena-card-front':{setAttribute(){}},'.arena-card-back':{setAttribute(){}}};
+  const card={dataset:{drawPlayer:'p1'},classList:{toggle:(name,value)=>toggles.push({name,value})},querySelector:selector=>faces[selector]||null};
+  f.scope.setArenaFlip(card,true);
+  assert.deepEqual(toggles,[{name:'is-flipped',value:false}]);
+  assert.equal(faces['.arena-card-front'].inert,false);assert.equal(faces['.arena-card-back'].inert,true);
 });

@@ -50,6 +50,19 @@ function manualPickRole(room) {
     ?? Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).find(role => ![8, 9].includes(role) && !unavailable.has(role));
 }
 
+function refreshPractice(g, room) {
+  assert.equal(room.demo.guide.kind, 'refresh');
+  assert.equal(room.demo.automation.manual, true);
+  if (room.demo.guide.step === 'refresh') {
+    room = g.tick(Math.max(0, Date.parse(room.animalRefresh.opensAt) - g.entry.engine.animalRefreshNow()));
+    room = g.action({ type: 'refresh_animal', operationId: `tutorial-refresh-${room.id}`,
+      expectedRoleId: room.current.picks[room.demo.viewerPlayerId], revision: room.revision });
+  }
+  assert.equal(room.demo.guide.step, 'ready');
+  room = g.tick(Math.max(0, Date.parse(room.animalRefresh.opensAt) - g.entry.engine.animalRefreshNow()));
+  return g.action({ type: 'confirm_draw_animal', expectedRoleId: room.current.picks[room.demo.viewerPlayerId], revision: room.revision });
+}
+
 function pickLesson(g, selectionPractice) {
   return finish(g, room => room.roundNumber === 2 && room.phase === 'pick'
     && room.demo.guide?.manualPick && room.demo.guide.selectionPractice === selectionPractice).room;
@@ -97,11 +110,14 @@ function finish(g, stopWhen = room => room.phase === 'finished') {
     if (operation.fast) fast.push(operation);
     if (operation.manual) {
       manual.push({ ...operation, phase: room.phase, round: room.roundNumber });
-      room = room.demo.guide?.manualDraft && room.demo.guide.step === 'operate'
+      room = room.demo.guide?.kind === 'refresh' ? refreshPractice(g, room)
+        : room.demo.guide?.manualDraft && room.demo.guide.step === 'operate'
         ? g.action({ type: 'stage_draft', playerId: room.demo.guide.playerId,
           ...draftChoices(room, room.demo.guide.playerId), confirmed: true, revision: room.revision })
         : room.demo.guide?.manualPick && room.demo.guide.step === 'operate'
         ? g.action({ type: 'pick', playerId: room.demo.guide.playerId, roleId: manualPickRole(room), revision: room.revision })
+        : room.demo.guide?.manualPick && room.demo.guide.step === 'ready'
+        ? confirmCrowdPick(g, room)
         : room.demo.guide?.kind === 'orientation' && room.demo.guide.step === 'seats'
         ? g.action({ type: 'join', seat: 7, revision: room.revision })
         : room.demo.guide?.kind === 'orientation' && room.demo.guide.step === 'fill'
@@ -121,6 +137,11 @@ function finish(g, stopWhen = room => room.phase === 'finished') {
     room = g.tick();
   }
   assert.fail(`demo stalled: ${JSON.stringify({ phase: room.phase, round: room.roundNumber, demo: room.demo })}`);
+}
+
+function confirmCrowdPick(g, room) {
+  return g.action({ type: 'confirm_pick_animal', playerId: room.demo.guide.playerId,
+    draftRound: room.roundNumber, expectedRoleId: room.current.picks[room.demo.guide.playerId], revision: room.revision });
 }
 
 test('player and referee tutorials submit final Ren checks as their actual simulated identities', () => {
@@ -202,7 +223,7 @@ test('player tutorial seat moves and swaps use the temporary player identity wit
   room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
   assert.equal(room.phase, 'draw');
   assert.equal(room.players.find(player => player.id === me.id).number, 1);
-  assert.equal(room.current.picks[me.id], 4, 'moving seats preserves the opening deer lesson');
+  assert.equal(room.current.picks[me.id], 2, 'moving seats preserves the first draw before refreshing into a deer');
 });
 
 test('player tutorial name changes and leaving affect only the current simulated player', () => {
@@ -328,7 +349,7 @@ test('judge borrowing teaches an introduction then requires native borrowing and
   for (let poll = 0; poll < 4; poll++) {
     room = g.tick();
     assert.deepEqual(room.demo.guide, introduction);
-    assert.equal(room.revision, revision);
+    assert.equal(room.revision, revision + Object.keys(room.current.animalDrawConfirmed ?? {}).length);
   }
   room = g.action({ type: 'demo_next', guideKey: introduction.key });
   const confirmation = structuredClone(room.demo.guide);
@@ -357,16 +378,9 @@ test('judge borrowing teaches an introduction then requires native borrowing and
   assert.equal(room.demo.guide.step, 'identities-confirm');
   assert.equal(room.demo.guide.waiting, true);
   assert.throws(() => g.action({ type: 'demo_next', guideKey: room.demo.guide.key }), { status: 409 });
-  room = g.action({ type: 'draw', revision: room.revision });
-  assert.equal(room.demo.guide.step, 'intro', 'native reroll restarts the borrowing introduction');
-  assert.equal(room.current.god.borrowedRoleId, null);
-  assert.equal(room.demo.guide.payload.roleId, 12);
-  room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
-  assert.equal(room.demo.automation.manual, true, 'reroll never skips the native borrowing button because its lesson was already taught');
-  room = g.action({ type: 'choose_god_role', roleId: 12, revision: room.revision });
-  room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
-  room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
-  assert.equal(room.demo.automation.manual, true, 'the native identity confirmation remains required after reroll');
+  assert.throws(() => g.action({ type: 'draw', revision: room.revision }), { status: 409 }, 'ready players prevent a native reroll');
+  assert.equal(Object.keys(room.current.animalDrawConfirmed).length, 8);
+  assert.equal(room.demo.automation.manual, true, 'the native identity confirmation remains required');
   room = g.action({ type: 'advance', revision: room.revision });
   assert.equal(room.phase, 'pregame');
 });
@@ -640,7 +654,7 @@ test('player onboarding requires starting, real seating and separate draw acknow
   const draw = structuredClone(room.demo.guide), revision = room.revision;
   assert.equal(room.phase, 'draw');
   assert.equal(room.players.find(player => player.id === me.id).number, 1);
-  assert.equal(room.current.picks[me.id], 4, 'the manually seated visitor becomes the opening deer without changing names');
+  assert.equal(room.current.picks[me.id], 2, 'the manually seated visitor draws an animal before refreshing into the deer');
   assert.equal(room.demo.viewerPlayerId, me.id);
   assert.equal(room.players.find(player => player.id === me.id).name, me.name);
   assert.equal(draw.kind, 'orientation');
@@ -660,11 +674,12 @@ test('player onboarding requires starting, real seating and separate draw acknow
   for (let poll = 0; poll < 5; poll++) {
     room = g.tick();
     assert.deepEqual(room.demo.guide, draw);
-    assert.equal(room.revision, revision);
+    assert.equal(room.revision, revision + Object.keys(room.current.animalDrawConfirmed ?? {}).length);
     assert.equal(current().current.god.borrowedRoleId, null);
     assert.equal(room.phase, 'draw');
   }
   room = g.action({ type: 'demo_next', guideKey: draw.key });
+  room = refreshPractice(g, room);
   assert.equal(room.demo.guide.kind, 'god');
   assert.equal(room.demo.automation.manual, false);
   assert.equal(room.demo.automation.silent, true);
@@ -919,7 +934,7 @@ test('withdrawing a real pregame declaration invalidates its ready confirmation 
 for (const mode of ['judge', 'player']) {
   test(`${mode} view receives the same fixed eight first-round identities after an ordinary randomized draw`, () => {
     const room = finish(setup(mode), room => room.phase === 'draw').room;
-    assert.deepEqual([...room.players].sort((a, b) => a.number - b.number).map(player => room.current.picks[player.id]), [4, 9, 20, 6, 13, 14, 17, 15]);
+    assert.deepEqual([...room.players].sort((a, b) => a.number - b.number).map(player => room.current.picks[player.id]), [mode === 'player' ? 2 : 4, 9, 20, 6, 13, 14, 17, 15]);
     assert.equal(new Set(room.players.map(player => player.number)).size, 8);
   });
 
@@ -1174,6 +1189,79 @@ test('confirming the eighth-ranked player hands the next two ban turns to quiet 
   assert.equal(finish(g).room.phase, 'finished');
 });
 
+test('crowd selection holds the native readiness lesson through clearing, replacement and stale confirmation', () => {
+  const g = setup('player');
+  let room = pickLesson(g, 'shared-first');
+  room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
+  const playerId = room.demo.guide.playerId;
+  const roleId = manualPickRole(room);
+  room = g.action({ type: 'pick', roleId, revision: room.revision });
+  const initialReady = room.demo.guide;
+  assert.equal(initialReady.step, 'ready');
+  assert.equal(room.demo.automation.lesson, 'draft:shared-first:ready');
+  assert.equal(g.entry.taught.has('draft:shared-first'), false, 'temporary choices do not mark the lesson learned');
+  room = g.action({ type: 'pick', roleId: null, revision: room.revision });
+  assert.equal(room.demo.guide.step, 'operate');
+  assert.equal(room.demo.guide.actionType, 'pick');
+  assert.equal(room.current.pickReady?.[playerId], undefined);
+  assert.throws(() => g.action({ type: 'confirm_pick_animal', draftRound: room.roundNumber,
+    expectedRoleId: roleId, revision: room.revision }), { status: 409 });
+  const unavailable = new Set([...Object.values(room.current.picks), ...Object.values(room.current.bans).flat()]);
+  const replacement = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1)
+    .find(id => ![8, 9, 16, roleId].includes(id) && !unavailable.has(id));
+  room = g.action({ type: 'pick', roleId: replacement, revision: room.revision });
+  assert.equal(room.demo.guide.step, 'ready');
+  assert.notEqual(room.demo.guide.key, initialReady.key);
+  g.entry.guide.states.get(g.id).active = null;
+  room = g.tick();
+  assert.equal(room.demo.guide.playerId, playerId, 'restored guidance remains on the selected player awaiting readiness');
+  assert.equal(room.demo.guide.step, 'ready');
+  assert.equal(room.demo.automation.manual, true);
+  assert.equal(room.current.pickReady?.[playerId], undefined);
+  assert.throws(() => g.action({ type: 'confirm_pick_animal', draftRound: room.roundNumber,
+    expectedRoleId: roleId, revision: room.revision }), { status: 409 });
+  room = g.action({ type: 'confirm_pick_animal', draftRound: room.roundNumber,
+    expectedRoleId: replacement, ready: false, revision: room.revision });
+  const waiting = structuredClone(room.demo.guide);
+  for (let poll = 0; poll < 3; poll++) assert.deepEqual(g.tick().demo.guide, waiting);
+  assert.equal(room.current.pickReady?.[playerId], undefined);
+  assert.throws(() => g.action({ type: 'demo_next', guideKey: waiting.key }), { status: 409 });
+  room = confirmCrowdPick(g, room);
+  assert.equal(room.current.pickReady[playerId].roleId, replacement);
+  assert.equal(room.demo.guide.selectionPractice, 'shared-priority');
+  assert.equal(room.demo.guide.targetRoleId, replacement);
+  assert.equal(g.entry.taught.has('draft:shared-first:ready'), true);
+});
+
+test('referee tutorial explains crowd choice then readiness before the bots issue native confirmations', () => {
+  const g = setup('judge');
+  let room = finish(g, current => current.roundNumber === 2 && current.phase === 'pick').room;
+  const guide = structuredClone(room.demo.guide), locked = structuredClone(room.current.picks);
+  assert.equal(guide.kind, 'orientation');
+  assert.equal(guide.step, 'crowd-ready');
+  assert.equal(room.demo.automation.manual, true);
+  assert.equal(Object.keys(locked).length, 3);
+  assert.equal(Object.keys(room.current.pickReady ?? {}).length, 0);
+  for (let poll = 0; poll < 3; poll++) {
+    room = g.tick();
+    assert.deepEqual(room.current.picks, locked);
+    assert.deepEqual(room.demo.guide, guide);
+  }
+  assert.throws(() => g.action({ type: 'demo_auto', automationKey: room.demo.automation.key }), { status: 409 });
+  assert.throws(() => g.action({ type: 'advance', revision: room.revision }), { status: 409 });
+  room = g.action({ type: 'demo_next', guideKey: guide.key });
+  assert.deepEqual(room.current.picks, locked, 'reading the readiness explanation does not choose for any bot');
+  const continuation = finish(g, current => current.roundNumber === 2 && current.phase === 'pregame');
+  room = continuation.room;
+  const confirmations = continuation.observations.filter(item => item.guide?.actionType === 'confirm_pick_animal');
+  assert.equal(new Set(confirmations.map(item => item.guide.playerId)).size, 5);
+  assert.equal(Object.keys(room.current.pickReady).length, 5);
+  for (const [playerId, receipt] of Object.entries(room.current.pickReady)) {
+    assert.equal(receipt.roundNumber, 2);
+    assert.equal(receipt.roleId, room.current.picks[playerId]);
+  }
+});
+
 test('shared selection uses the first-ranked player real choice and then lets the fifth-ranked player steal it', () => {
   const g = setup('player');
   let room = pickLesson(g, 'shared-first');
@@ -1199,8 +1287,18 @@ test('shared selection uses the first-ranked player real choice and then lets th
   assert.throws(() => g.action({ type: 'demo_auto', automationKey: room.demo.automation.key }), { status: 409 });
   const selected = manualPickRole(room);
   room = g.action({ type: 'pick', playerId: first.playerId, roleId: selected, revision: room.revision });
+  assert.equal(room.demo.guide.selectionPractice, 'shared-first');
+  assert.equal(room.demo.guide.step, 'ready', 'a temporary pick still requires native readiness confirmation');
+  assert.equal(room.demo.guide.actionType, 'confirm_pick_animal');
+  assert.equal(room.demo.guide.waiting, true);
+  assert.equal(room.current.pickReady?.[first.playerId], undefined);
+  const readyGuide = structuredClone(room.demo.guide);
+  for (let poll = 0; poll < 3; poll++) assert.deepEqual(g.tick().demo.guide, readyGuide);
+  assert.throws(() => g.action({ type: 'demo_next', guideKey: readyGuide.key }), { status: 409 });
+  assert.throws(() => g.action({ type: 'demo_auto', automationKey: room.demo.automation.key }), { status: 409 });
+  room = confirmCrowdPick(g, room);
   const priority = structuredClone(room.demo.guide);
-  assert.equal(priority.kind, 'draft', 'the genuine choice goes immediately to the next shared-selector introduction');
+  assert.equal(priority.kind, 'draft', 'the actual ready confirmation opens the next shared-selector introduction');
   assert.equal(priority.manualPick, true);
   assert.equal(priority.selectionPractice, 'shared-priority');
   assert.equal(priority.step, 'intro');
@@ -1210,6 +1308,7 @@ test('shared selection uses the first-ranked player real choice and then lets th
   assert.equal(priority.targetRoleId, selected, 'stealing targets the actual user choice');
   assert.equal(room.demo.viewerPlayerId, priority.playerId);
   assert.equal(room.current.picks[first.playerId], selected);
+  assert.equal(room.current.pickReady[first.playerId].roleId, selected);
   const beforeSteal = structuredClone(room.current.picks);
   for (let poll = 0; poll < 3; poll++) {
     room = g.tick();
@@ -1230,9 +1329,22 @@ test('shared selection uses the first-ranked player real choice and then lets th
   assert.equal(room.demo.guide.selectionPractice, 'shared-priority');
   assert.equal(room.demo.guide.waiting, true);
   assert.equal(room.current.picks[first.playerId], selected);
+  room = confirmCrowdPick(g, room);
+  assert.equal(room.demo.guide.step, 'operate', 'preparing a different animal does not complete priority practice');
+  assert.equal(room.demo.guide.selectionPractice, 'shared-priority');
   room = g.action({ type: 'pick', playerId: priority.playerId, roleId: selected, revision: room.revision });
   assert.equal(room.current.picks[priority.playerId], selected);
   assert.equal(room.current.picks[first.playerId], undefined, 'ordinary pick priority removes the first-ranked player previous choice');
+  assert.equal(room.current.pickReady[first.playerId], undefined, 'stealing invalidates the displaced player readiness');
+  assert.equal(room.current.pickReady[priority.playerId], undefined, 'changing the priority animal clears its earlier readiness');
+  assert.equal(room.demo.guide.selectionPractice, 'shared-priority');
+  assert.equal(room.demo.guide.step, 'ready');
+  assert.equal(room.demo.guide.actionType, 'confirm_pick_animal');
+  assert.throws(() => g.action({ type: 'demo_next', guideKey: room.demo.guide.key }), { status: 409 });
+  const priorityReady = structuredClone(room.demo.guide);
+  for (let poll = 0; poll < 3; poll++) assert.deepEqual(g.tick().demo.guide, priorityReady);
+  room = confirmCrowdPick(g, room);
+  assert.equal(room.current.pickReady[priority.playerId].roleId, selected);
   for (const [playerId, roleId] of Object.entries(locked)) assert.equal(room.current.picks[playerId], roleId);
   assert.equal(g.entry.openingPlayerId, original);
   const continued = finish(g, current => current.roundNumber === 2 && current.phase === 'pregame');
@@ -1280,6 +1392,8 @@ for (const seed of [3, 8, 97]) {
       room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
       const selected = manualPickRole(room);
       room = g.action({ type: 'pick', playerId: first, roleId: selected, revision: room.revision });
+      assert.equal(room.demo.guide.step, 'ready');
+      room = confirmCrowdPick(g, room);
       assert.equal(room.demo.guide.selectionPractice, 'shared-priority');
       const fifth = room.demo.guide.playerId;
       assert.equal(fifth, order[3]);
@@ -1287,6 +1401,8 @@ for (const seed of [3, 8, 97]) {
       assert.equal(room.demo.guide.targetRoleId, selected);
       room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
       room = g.action({ type: 'pick', playerId: fifth, roleId: selected, revision: room.revision });
+      assert.equal(room.demo.guide.step, 'ready');
+      room = confirmCrowdPick(g, room);
       assert.equal(room.current.picks[first], undefined);
       assert.equal(room.current.picks[fifth], selected);
       room = finish(g, current => current.roundNumber === 3).room;
@@ -1475,6 +1591,7 @@ test('the player draw introduction and the referee identity introduction each re
       assert.equal(g.entry.engine.getPrivateRoom(g.id).current.god.borrowedRoleId, null);
       for (let poll = 0; poll < 8; poll++) assert.deepEqual(g.tick().demo.guide, room.demo.guide);
       room = g.action({ type: 'demo_next', guideKey: room.demo.guide.key });
+      room = refreshPractice(g, room);
     }
     assert.equal(room.demo.guide.kind, 'god', 'the native borrowing step is preserved');
     if (mode === 'player') {
@@ -1507,6 +1624,7 @@ test('the player draw introduction and the referee identity introduction each re
       assert.equal(room.demo.guide.step, 'identities-confirm');
       assert.equal(room.demo.guide.waiting, true);
       assert.throws(() => g.action({ type: 'demo_next', guideKey: room.demo.guide.key }), { status: 409 });
+      room = g.tick(7200);
       room = g.action({ type: 'advance', revision: room.revision });
     }
     assert.equal(room.phase, 'pregame');
@@ -1814,7 +1932,7 @@ test('a manually chosen third-round kitten completes silently without taking ove
   assert.ok(quiet.every(item => item.operation.silent && !item.operation.manual));
 });
 
-test('player and judge tutorials avoid randomly selecting kitten and rabbit in rounds two and three', () => {
+test('later tutorial random picks avoid repeated table lessons and novice players also omit hawk', () => {
   for (const mode of ['player', 'judge']) {
     for (const seed of [1, 29, 97]) {
       const g = setup(mode, seed);
@@ -1823,8 +1941,9 @@ test('player and judge tutorials avoid randomly selecting kitten and rabbit in r
       assert.equal(rounds[0].picks[g.entry.engine.getPrivateRoom(g.id).players.find(player => player.number === 2).id], 9,
         'the first-round rabbit example is retained');
       for (const round of rounds.slice(1)) {
-        assert.equal(Object.values(round.picks).some(role => [8, 9].includes(role)), false, `${mode}, seed ${seed}, round ${round.number}`);
-        assert.equal([8, 9].includes(round.god.borrowedRoleId), false, 'random god borrowing follows the same tutorial pool');
+        const excluded = mode === 'player' ? [8, 9, 16] : [8, 9];
+        assert.equal(Object.values(round.picks).some(role => excluded.includes(role)), false, `${mode}, seed ${seed}, round ${round.number}`);
+        assert.equal(excluded.includes(round.god.borrowedRoleId), false, 'random god borrowing follows the same tutorial pool');
         assert.equal(Object.values(round.bans).flat().length, 6, 'normal selection and ban confirmations still complete');
       }
     }
@@ -1836,17 +1955,20 @@ test('switching between tutorial and observer modes updates the later-round rand
     const g = setup('player');
     const later = { ...g.entry.engine.getPrivateRoom(g.id), roundNumber: 2 };
     assert.equal(g.entry.controller.chooseRole(later, [8, 9]), null);
+    assert.equal(g.entry.controller.chooseRole(later, [16]), null);
     g.action({ type: 'demo_mode', mode });
     assert.ok([8, 9].includes(g.entry.controller.chooseRole(later, [8, 9])), 'observer choices include both animals');
+    assert.equal(g.entry.controller.chooseRole(later, [16]), 16);
     g.action({ type: 'demo_mode', mode: 'judge' });
     assert.equal(g.entry.controller.chooseRole(later, [8, 9]), null);
+    assert.equal(g.entry.controller.chooseRole(later, [16]), 16, 'referee teaching retains hawk');
   }
 });
 
-test('player and judge tutorials retain manual kitten and rabbit selections in later rounds', () => {
+test('player and judge tutorials retain manual kitten, rabbit and hawk selections in later rounds', () => {
   for (const mode of ['player', 'judge']) {
     for (const roundNumber of [2, 3]) {
-      for (const roleId of [8, 9]) {
+      for (const roleId of [8, 9, 16]) {
         let g, room;
         for (const seed of [42, 3, 8, 97]) {
           g = setup(mode, seed);

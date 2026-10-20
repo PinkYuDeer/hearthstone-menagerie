@@ -145,6 +145,7 @@ function acceptHarness(initial) {
     room: initial, render: () => renders.push(state.room),
     notifySkills: (before, next) => notifications.push([before, next]),
     notifyWorkflowEvents() {}, animateDraftChanges() {}, refreshEvidenceDialog() {},
+    animalRefreshState: () => null,
     window: { scrollTo: options => scrolls.push(options) },
     matchMedia: () => ({ matches: false }),
   });

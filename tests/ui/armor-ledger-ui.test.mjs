@@ -9,7 +9,7 @@ function definition(name){
   assert.ok(start>=0,`${name} is implemented`);
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
-const definitions=['isArmorRequest','armorReportSkillId','mergedArmorReports','skunkRoundKey','skunkDamageMarkup','skillChoiceMarkup','publicSkillRecordsMarkup'].map(definition).join('\n');
+const definitions=['isArmorRequest','armorReportSkillId','mergedArmorReports','skunkRoundKey','skunkDamageMarkup','canEditSkillDeclaration','skillChoiceMarkup','publicSkillRecordsMarkup'].map(definition).join('\n');
 const roleScope={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const roles=roleScope.window.ZOO_ROLES;
 const plain=value=>JSON.parse(JSON.stringify(value));

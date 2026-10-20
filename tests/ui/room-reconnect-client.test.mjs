@@ -6,6 +6,7 @@ import vm from 'node:vm';
 const client=await readFile(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
 const connectionCode=client.slice(client.indexOf('function connectRoomEvents('),client.indexOf('async function enterRoom('));
 const acceptCode=client.slice(client.indexOf('function acceptRoom('),client.indexOf('function drawAssigned('));
+const ownershipCode=client.slice(client.indexOf('async function recoverOwnership('),client.indexOf('function connectRoomEvents('));
 const state=(revision=4,connected=true)=>({id:'retained-room',phase:'playing',revision,roundNumber:1,players:[{id:'retained-player',name:'断线选手',seat:3,membership:'active',connected}]});
 const response=(revision=4,connected=true)=>({room:state(revision,connected)});
 const failure=(status,message)=>Object.assign(new Error(message),{status});
@@ -149,7 +150,7 @@ function acceptanceHarness(){
     room:state(),session:{name:'断线选手',role:'player'},ownedPlayerId:'retained-player',membershipExpanded:false,
     nameEditor:null,roomNameEditor:false,needsOwnershipRecovery:false,drawFallbackStarts:new Map(),
     isSeated:player=>!!player&&player.membership==='active'&&Number.isInteger(player.seat),
-    drawAssigned:()=>false,drawResultKey:()=>'',saveNameCookie(){},notifySkills(){},notifyWorkflowEvents(){},
+    drawAssigned:()=>false,drawResultKey:()=>'',animalRefreshState:()=>null,saveNameCookie(){},notifySkills(){},notifyWorkflowEvents(){},
     render(){events.push('render');},animateDraftChanges(){},refreshEvidenceDialog(){},
     stream:{recoverMembership(){events.push('recover');}},
     exitRoom(){context.room=null;events.push('exit');},toast(message){events.push(message);},
@@ -187,6 +188,46 @@ test('an offline locked participant stays seated and can continue viewing the cu
   assert.equal(h.context.myPlayer().id,'retained-player');
   assert.equal(h.context.room.players[0].seat,3);
   assert.deepEqual(h.events,['render']);
+});
+
+test('opening a retained record without a seat remembers the stable player id for manual recovery',()=>{
+  const h=acceptanceHarness(),next=state(5,false);
+  Object.assign(next.players[0],{membership:'left',seat:null,lastSeat:3});
+  h.context.room=null;h.context.ownedPlayerId=null;
+  h.accept(next);
+  assert.equal(h.context.ownedPlayerId,'retained-player');
+  assert.equal(h.context.room.players[0].lastSeat,3);
+  assert.equal(h.context.myPlayer(),undefined);
+  assert.deepEqual(h.events,['render']);
+});
+
+function ownershipHarness(membership='left'){
+  const latest=state(6,false);Object.assign(latest.players[0],{membership,seat:null,lastSeat:3});
+  const requests=[],messages=[],events=[];
+  const context=vm.createContext({
+    room:latest,session:{name:'断线选手',role:'player',token:'old-token'},ownedPlayerId:'retained-player',needsOwnershipRecovery:true,membershipExpanded:false,
+    encodeURIComponent,isSeated:player=>!!player&&player.membership==='active'&&Number.isInteger(player.seat),setBusy(){},saveIdentity(){},
+    async api(path,body){requests.push({path,body});return path==='/api/session'?{name:'断线选手',role:'player',token:'new-token'}:{room:latest};},
+    async enterRoom(){events.push('enter');return true;},acceptRoom(next){context.room=next;},render(){events.push('render');},
+    document:{getElementById:()=>({close(){events.push('close');}})},toast(message){messages.push(message);},exitRoom(){events.push('exit');context.room=null;},
+  });
+  context.myPlayer=()=>context.room?.players.find(player=>context.isSeated(player)&&player.id===context.ownedPlayerId);
+  vm.runInContext(ownershipCode,context);
+  return {context,requests,messages,events};
+}
+
+test('explicit operation recovery retains an unseated participant and exposes manual return instead of exiting',async()=>{
+  const h=ownershipHarness();await h.context.recoverOwnership();
+  assert.equal(h.context.room.id,'retained-room');assert.equal(h.context.ownedPlayerId,'retained-player');
+  assert.equal(h.context.needsOwnershipRecovery,false);assert.equal(h.context.membershipExpanded,true);
+  assert.equal(h.events.includes('exit'),false);assert.equal(h.requests[1].path,'/api/session');
+  assert.match(h.messages[0],/选择空位重新入座/);
+});
+
+test('explicit operation recovery keeps the judge-removal boundary and does not mint a replacement seat session',async()=>{
+  const h=ownershipHarness('kicked');await h.context.recoverOwnership();
+  assert.equal(h.requests.length,1);assert.equal(h.events.includes('enter'),false);
+  assert.equal(h.context.needsOwnershipRecovery,false);assert.match(h.messages[0],/等待裁判恢复参赛资格/);
 });
 
 test('browser history restoration and returning online resume synchronization without requiring a refresh',()=>{

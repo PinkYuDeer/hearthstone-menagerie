@@ -15,7 +15,7 @@
   function time(value) {
     const parsed = new Date(value);
     return Number.isFinite(parsed.getTime())
-      ? new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(parsed) : '';
+      ? new Intl.DateTimeFormat('zh-CN',{month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai'}).format(parsed) : '';
   }
   function create(config) {
     const $ = suffix => document.getElementById('account-' + config.key + '-' + suffix);

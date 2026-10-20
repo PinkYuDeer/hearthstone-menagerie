@@ -167,6 +167,7 @@ test('repeated mounts reuse WebGL resources and removing a surface frees observe
   h.mount([b]);
   assert.equal(a.gl.programs.size + a.gl.buffers.size,0);
   assert.equal(a.gl.losses,1);
+  assert.equal(a.parentElement.dataset.materialReady,undefined);
   assert.equal(a.listeners.get('webglcontextlost').size,0);
   assert.equal(h.intersectionObservers[0].observed.has(a),false);
   assert.equal(h.resizeObservers[0].observed.has(a),false);
@@ -219,24 +220,96 @@ test('context loss returns to the CSS fallback and restoration rebuilds a single
   assert.equal(canvas.gl.programs.size + canvas.gl.buffers.size,0);
 });
 
-test('page cache pauses the shared loop while retaining GPU resources for a seamless return', () => {
+test('navigation and page cache both retain every visible material until the document is replaced', () => {
+  for (const persisted of [false,true]) {
+    const h = harness();
+    const canvases = ['liquid-gold','brushed-gold','plush-iridescent','plush-champagne'].map(material => new Canvas(new WebGL(),{material}));
+    h.mount(canvases); h.intersect(canvases.map(canvas => [canvas,true]));
+    h.window.emit('pagehide',{persisted});
+    assert.equal(h.frames.size,0);
+    for (const canvas of canvases) {
+      assert.equal(canvas.parentElement.dataset.materialReady,'true');
+      assert.equal(canvas.gl.programs.size,1);
+      assert.equal(canvas.gl.buffers.size,1);
+      assert.equal(canvas.gl.losses,0,'leaving the page must not clear the material');
+    }
+    h.window.emit('pageshow',{persisted});
+    for (const canvas of canvases) {
+      assert.equal(canvas.contextRequests,1);
+      assert.equal(canvas.gl.programs.size,1);
+    }
+    assert.equal(h.frames.size,1);
+  }
+});
+
+test('late mounts and observer callbacks cannot resume or allocate materials after pagehide', () => {
+  const h = harness(), existing = new Canvas(), added = new Canvas();
+  h.mount([existing]); h.intersect([[existing,true]]);
+  h.window.emit('pagehide',{persisted:false});
+  const draws = existing.gl.draws.length;
+  h.mount([existing,added]);
+  h.intersect([[existing,true]]);
+  h.resizeObservers[0].callback([]);
+  h.window.emit('resize'); h.theme('light'); h.reduce(true); h.reduce(false);
+  h.visibility(true); h.visibility(false); h.frame(200);
+  assert.equal(h.frames.size,0);
+  assert.equal(existing.gl.draws.length,draws);
+  assert.equal(existing.gl.losses,0);
+  assert.equal(added.contextRequests,0);
+  h.window.emit('pageshow',{persisted:true});
+  h.intersect([[added,true]]);
+  assert.equal(existing.contextRequests,1);
+  assert.equal(added.contextRequests,1);
+  assert.equal(existing.gl.draws.at(-1).dark,0);
+  assert.equal(h.frames.size,1);
+});
+
+test('preview cleanup after pagehide releases the detached preview while preserving connected cards', () => {
+  const h = harness(), card = new Canvas(), preview = new Canvas();
+  h.mount([card,preview]); h.intersect([[card,true],[preview,true]]);
+  h.window.emit('pagehide',{persisted:true});
+  preview.isConnected = false;
+  h.mount([card]);
+  assert.equal(preview.gl.losses,1);
+  assert.equal(preview.parentElement.dataset.materialReady,undefined);
+  assert.equal(card.gl.losses,0);
+  assert.equal(card.parentElement.dataset.materialReady,'true');
+  assert.equal(h.frames.size,0);
+  h.window.emit('pageshow',{persisted:true});
+  assert.equal(card.contextRequests,1);
+  assert.equal(h.frames.size,1);
+});
+
+test('a cached context restoration waits until pageshow to rebuild and redraw', () => {
   const h = harness(), canvas = new Canvas();
   h.mount([canvas]); h.intersect([[canvas,true]]);
   h.window.emit('pagehide',{persisted:true});
+  canvas.loseContext(); canvas.restoreContext();
+  assert.equal(canvas.parentElement.dataset.materialReady,undefined);
+  assert.equal(canvas.gl.programs.size + canvas.gl.buffers.size,0);
   assert.equal(h.frames.size,0);
+  h.window.emit('pageshow',{persisted:true});
+  assert.equal(canvas.contextRequests,1);
+  assert.equal(canvas.parentElement.dataset.materialReady,'true');
   assert.equal(canvas.gl.programs.size,1);
   assert.equal(canvas.gl.buffers.size,1);
-  assert.equal(canvas.gl.losses,0);
-  h.window.emit('pageshow',{persisted:true});
-  h.intersect([[canvas,true]]);
-  assert.equal(canvas.parentElement.dataset.materialReady,'true');
-  assert.equal(canvas.contextRequests,1);
-  assert.equal(canvas.gl.programs.size,1);
   assert.equal(h.frames.size,1);
-  h.window.emit('pagehide',{persisted:false});
-  assert.equal(h.frames.size,0);
-  assert.equal(canvas.gl.programs.size + canvas.gl.buffers.size,0);
+});
+
+test('removing a restored cached preview releases its context without rebuilding it', () => {
+  const h = harness(), canvas = new Canvas();
+  h.mount([canvas]); h.intersect([[canvas,true]]);
+  h.window.emit('pagehide',{persisted:true});
+  canvas.loseContext(); canvas.restoreContext();
+  const draws = canvas.gl.draws.length;
+  canvas.isConnected = false;
+  h.mount([]);
   assert.equal(canvas.gl.losses,1);
+  assert.equal(canvas.gl.lost,true);
+  assert.equal(canvas.gl.programs.size + canvas.gl.buffers.size,0);
+  assert.equal(canvas.gl.draws.length,draws);
+  assert.equal(canvas.listeners.get('webglcontextrestored').size,0);
+  assert.equal(h.frames.size,0);
 });
 
 test('liquid, rigid metal and both plush surfaces retain distinct modes in the shared renderer', () => {
