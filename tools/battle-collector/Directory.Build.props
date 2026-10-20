@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Deterministic>true</Deterministic>
-    <Version>0.1.15-local</Version>
+    <Version>0.1.19-local</Version>
     <Product>Zoo Battle Collector</Product>
     <Description>Local Hearthstone Battlegrounds telemetry collector</Description>
   </PropertyGroup>

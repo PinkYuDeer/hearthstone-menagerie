@@ -123,7 +123,9 @@ internal sealed partial class MainForm : Form
                 if (args.Contains("--smoke-expand-combat") && SelectedRound(_traceRound) is int expandedRound)
                     ToggleCombatRound(expandedRound);
                 if (Argument("--smoke-trace-category") is { } traceCategory)
-                    _traceCategory.SelectedItem = _traceCategory.Items.Cast<TraceCategoryChoice>().FirstOrDefault(choice => choice.Key == traceCategory) ?? _traceCategory.SelectedItem;
+                    SetTraceCategoryForSmoke(traceCategory);
+                if (Argument("--smoke-trace-operation") is { } traceOperation)
+                    SetTraceOperationForSmoke(traceOperation);
                 if (Argument("--smoke-trace-action") is { } traceAction)
                 {
                     var targetTrace = _viewEvents.FirstOrDefault(e => e.GameRound == SelectedRound(_traceRound)
@@ -157,6 +159,9 @@ internal sealed partial class MainForm : Form
                         boardChoices = _boardSelection.Items.Count, selectedBoard = _boardSelection.Text,
                         boardLabels = _boardSelection.Items.Cast<BoardChoice>().Select(choice => choice.Label).ToArray(),
                         selectedTab = _tabs.SelectedTab?.Text, battleTagChoices = _battleTag.Items.Count,
+                        traceCategories = _traceCategory.CheckedItems.Cast<TraceCategoryChoice>().Select(choice => choice.Label).ToArray(),
+                        traceOperations = _traceOperation.CheckedItems.Cast<TraceOperationChoice>().Select(choice => choice.Label).ToArray(),
+                        traceOperationOptions = _traceOperation.Items.Cast<TraceOperationChoice>().Select(choice => choice.Label).ToArray(),
                         tabs = _tabs.TabPages.Cast<TabPage>().Select(page => page.Text).ToArray(),
                         battleRows = _battleTimeline.Rows.Count, battleOverview = _battleOverview.Text,
                         battleFinalInfo = _battleFinalInfo.Text,
@@ -265,11 +270,9 @@ internal sealed partial class MainForm : Form
         boardPanel.Controls.Add(_boardInfo, 0, 1);
         boardPanel.Controls.Add(_boards, 0, 2);
         AddTab(_tabs, "开战阵容", boardPanel);
-        AddTab(_tabs, "回合战况", BuildBattleView());
-        AddTab(_tabs, "回合记录", _rounds);
+        AddTab(_tabs, "战斗记录", BuildBattleView());
         AddTab(_tabs, "回放轨迹", BuildRecruitmentView());
         AddTab(_tabs, "未利用日志", BuildUnusedLogView());
-        AddTab(_tabs, "完整采集状态 JSON", _json);
         root.Controls.Add(_tabs, 0, 2);
         var messages = new GroupBox { Text = "采集诊断", Dock = DockStyle.Fill };
         messages.Controls.Add(_diagnostics); _settings.Controls.Add(messages, 0, 2);
@@ -640,26 +643,40 @@ internal sealed partial class MainForm : Form
         RefreshPlayerChoices(status);
         if (!string.IsNullOrWhiteSpace(status.BattleTag))
             RememberBattleTag(status.BattleTag, !_explicitTag || string.IsNullOrWhiteSpace(_battleTag.Text));
-        RefreshBoardChoices(status.SessionId, status.LastBattle);
+        RefreshBoardChoices(status);
         RefreshTimelineViews(status);
         using var document = JsonDocument.Parse(serialized);
         _json.Text = JsonSerializer.Serialize(document.RootElement, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
     }
 
-    private void RefreshBoardChoices(string? sessionId, BattleSnapshot? latest)
+    private void RefreshBoardChoices(CollectorStatus status)
     {
-        var entrances = (_sink?.RecentEvents() ?? [])
-            .Where(e => e.SessionId == sessionId && e.Kind == "board_snapshot" && e.Data is BattleSnapshot { Trigger: "combat_setup_complete" })
+        var sessionId = status.SessionId;
+        var events = (_sink?.ViewHistory() ?? []).Where(e => e.SessionId == sessionId).ToArray();
+        var entrances = events
+            .Where(e => e.Kind == "board_snapshot" && e.Data is BattleSnapshot { Trigger: "combat_setup_complete" })
             .GroupBy(e => e.GameRound).Select(group => group.First()).ToArray();
-        _latestBattle = entrances.LastOrDefault()?.Data as BattleSnapshot
-            ?? (latest?.Trigger == "combat_setup_complete" ? latest : null);
+        var recruitLatest = events.Where(e => e.Kind == "recruitment_snapshot" && e.Phase == "recruit" && e.GameRound is int && e.Data is RecruitmentStateFrame)
+            .GroupBy(e => e.GameRound!.Value).ToDictionary(group => group.Key, group => group.OrderByDescending(e => e.Sequence).First());
+        BattleSnapshot? RecruitSnapshot(CollectorEvent value) => value.Data is RecruitmentStateFrame frame
+            ? new(frame.Round, "recruit", frame.ViewPlayerId, null, frame.Board, [], status.Players, frame.Quality, frame.Perspective, "recruit_latest") : null;
+        var currentRecruit = recruitLatest.GetValueOrDefault(status.Round);
+        var fixedCurrentRound = entrances.Any(e => e.GameRound == status.Round);
+        _latestBattle = !fixedCurrentRound && currentRecruit is not null ? RecruitSnapshot(currentRecruit)
+            : entrances.LastOrDefault()?.Data as BattleSnapshot ?? status.LastBattle;
         var selected = (_boardSelection.SelectedItem as BoardChoice)?.Key ?? "latest";
-        var choices = new List<BoardChoice> { new("latest", "跟随最新开战阵容", null) };
-        foreach (var value in entrances.AsEnumerable().Reverse())
+        var choices = new List<BoardChoice> { new("latest", "跟随招募阶段最新 / 开战后固定", null) };
+        var rounds = recruitLatest.Keys.AsEnumerable().Concat(entrances.Where(e => e.GameRound is int).Select(e => e.GameRound!.Value)).Distinct().OrderByDescending(value => value);
+        foreach (var round in rounds)
         {
-            if (value.Data is not BattleSnapshot battle) continue;
-            choices.Add(new BoardChoice(value.EventId,
-                $"第 {battle.Round} 回合 · {value.LogTime ?? value.ObservedAt.ToLocalTime().ToString("HH:mm:ss")} · 视角 {battle.LocalPlayerId?.ToString() ?? "未知"} 对 玩家 {battle.OpponentPlayerId?.ToString() ?? "未知"}", battle));
+            var fixedEntry = entrances.FirstOrDefault(e => e.GameRound == round);
+            var battle = fixedEntry?.Data as BattleSnapshot ?? (recruitLatest.GetValueOrDefault(round) is { } recruit ? RecruitSnapshot(recruit) : null);
+            if (battle is null) continue;
+            var label = fixedEntry is null ? "招募阶段最新阵容（开战后固定）" : "开战固定阵容";
+            var time = fixedEntry?.LogTime ?? fixedEntry?.ObservedAt.ToLocalTime().ToString("HH:mm:ss")
+                ?? recruitLatest[round].LogTime ?? recruitLatest[round].ObservedAt.ToLocalTime().ToString("HH:mm:ss");
+            choices.Add(new BoardChoice(fixedEntry?.EventId ?? $"recruit:{round}",
+                $"第 {battle.Round} 回合 · {label} · {time} · 视角 {battle.LocalPlayerId?.ToString() ?? "未知"}", battle));
         }
         _settingBoards = true;
         try
@@ -678,19 +695,23 @@ internal sealed partial class MainForm : Form
         var friendlyLabel = battle?.Perspective?.IsSpectating == true ? "被观战者" : "本机";
         _boards.DataSource = battle is null ? new List<BoardGridRow>() : battle.FriendlyBoard.Select(e => BoardRow(friendlyLabel, e))
             .Concat(battle.OpponentBoard.Select(e => BoardRow("对手", e))).ToList();
-        _boardInfo.Text = battle is null ? "尚未观察到进入战斗时的阵容；等待战斗准备完成记录。" :
-            $"第 {battle.Round} 回合 · {friendlyLabel} {battle.Perspective?.WatchedPlayerName ?? battle.LocalPlayerId?.ToString() ?? "未知"} / 对手玩家 {battle.OpponentPlayerId?.ToString() ?? "未知"} · 阵容 {battle.FriendlyBoard.Count} / {battle.OpponentBoard.Count} 张 · 数据质量 {battle.Quality}";
+        _boardInfo.Text = battle is null ? "尚未观察到招募阶段阵容；等待日志。" :
+            $"第 {battle.Round} 回合 · {(battle.Trigger == "recruit_latest" ? "招募阶段最新阵容（进入战斗后固定）" : "开战固定阵容")} · {friendlyLabel} {battle.Perspective?.WatchedPlayerName ?? battle.LocalPlayerId?.ToString() ?? "未知"} / 对手玩家 {battle.OpponentPlayerId?.ToString() ?? "未知"} · 阵容 {battle.FriendlyBoard.Count} / {battle.OpponentBoard.Count} 张 · 数据质量 {battle.Quality}";
     }
 
     private sealed record BoardChoice(string Key, string Label, BattleSnapshot? Battle);
     private sealed record PlayerChoice(string Key, string Label, PlayerStateFrame? Frame);
     private sealed record BoardGridRow(string 阵营, int? 位置, string? 名称, string? 卡牌,
-        int? 攻击, int? 生命, int? 最大生命, string 词条, string 黑暗之赐, string 赐福效果, string 来源, bool? 金色, int 实体, int? 控制者);
+        int? 攻击, int? 生命, int? 最大生命, string 词条, string 黑暗之赐, string 赐福效果, string 来源, string 附魔效果, bool? 金色, int 实体, int? 控制者);
     private static BoardGridRow BoardRow(string side, EntitySnapshot entity) => new(side, entity.Position,
         entity.Name ?? CardNameCatalog.Resolve(entity.CardId) ?? "未识别", entity.CardId, entity.Attack, entity.Health, entity.MaxHealth,
         KeywordText(entity), string.Join("、", (entity.Effects ?? []).Select(effect => effect.Name ?? effect.CardId ?? "未揭示")),
         string.Join("；", (entity.Effects ?? []).Select(effect => effect.Text ?? "效果说明未读取")),
-        OriginText(entity.Origins), entity.Golden, entity.EntityId, entity.Controller);
+        OriginText(entity.Origins), EnchantmentText(entity.Enchantments), entity.Golden, entity.EntityId, entity.Controller);
+    private static string EnchantmentText(IEnumerable<AttachedEnchantmentSnapshot>? enchantments) => string.Join("；", (enchantments ?? []).Select(e =>
+        (e.Name ?? e.CardId ?? $"实体 {e.EntityId}") + " · " + e.Category
+        + (e.Growth?.Attack is int attack ? $" 攻击 +{attack}" : "") + (e.Growth?.Health is int health ? $" 生命 +{health}" : "")
+        + ((e.SourceName ?? e.SourceCardId ?? e.SourceEntityId?.ToString()) is { } source ? " · 来源 " + source : "")));
     private static string OriginLabel(string kind) => kind switch
     {
         "active_dark_gift" => "主动黑暗之赐", "hero_power" => "英雄技能", "trinket" => "饰品",
@@ -768,7 +789,7 @@ internal sealed partial class MainForm : Form
             英雄ID = p.HeroCardId, 生命 = p.Health, 最大生命 = p.MaxHealth, 已受伤害 = p.Damage, 护甲 = p.Armor,
             星级 = p.TavernTier, 名次 = p.Placement, 账号Hi = p.Account?.Hi, 账号Lo = p.Account?.Lo
         }).ToArray();
-        _playerInfo.Text = frame is null ? "当前对局实时状态；每回合入口只显示一次，回合内过程见“回合战况”。" :
+        _playerInfo.Text = frame is null ? "当前对局实时状态；每回合入口只显示一次，回合内过程见“战斗记录”。" :
             $"{PlayerBoundaryText(frame.Boundary)} · {frame.Quality}；状态保留当时值，后续识别的名字会明确标注，原始历史不修改。";
     }
 

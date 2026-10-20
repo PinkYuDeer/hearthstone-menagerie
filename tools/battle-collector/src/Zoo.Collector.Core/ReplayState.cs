@@ -20,6 +20,9 @@ public sealed class ReplayState
     private readonly Dictionary<int, PlayerSnapshot> players = [];
     private readonly Dictionary<int, IReadOnlyList<EntityOrigin>> origins = [];
     private readonly Dictionary<int, DarkGiftOpportunity> giftOpportunities = [];
+    private readonly Dictionary<int, HashSet<int>> enchantmentAttachmentHistory = [];
+    private readonly Dictionary<string, string> sourceGameBuilds = new(StringComparer.Ordinal);
+    public string? GameBuild { get; private set; }
     public IReadOnlyList<DarkGiftOpportunity> DarkGiftOpportunities => giftOpportunities.Values.OrderBy(gift => gift.ButtonEntityId).ToArray();
     public bool CoverageGap { get; private set; }
     public string? SessionId { get; private set; }
@@ -29,15 +32,38 @@ public sealed class ReplayState
     public void Reset()
     {
         entities.Clear(); players.Clear(); origins.Clear(); giftOpportunities.Clear(); CoverageGap = false; SessionId = null; LastSequence = 0; Recruitment = null;
+        sourceGameBuilds.Clear(); enchantmentAttachmentHistory.Clear(); GameBuild = null;
     }
 
     public void Apply(CollectorEvent observation)
     {
         if (observation.Sequence <= LastSequence) return;
         LastSequence = observation.Sequence;
+        GameBuild = sourceGameBuilds.GetValueOrDefault(observation.SourceId);
+        if (observation.Kind == "game_build_observed")
+        {
+            try
+            {
+                if (ReadData<GameBuildObservation>(observation.Data) is { Build: { Length: > 0 } build }
+                    && build.All(char.IsAsciiDigit) && build[0] != '0')
+                    sourceGameBuilds[observation.SourceId] = GameBuild = build;
+                else CoverageGap = true;
+            }
+            catch (JsonException) { CoverageGap = true; }
+            return;
+        }
         if (observation.Kind == "game_started")
         {
-            entities.Clear(); players.Clear(); origins.Clear(); giftOpportunities.Clear(); CoverageGap = false; SessionId = observation.SessionId; Recruitment = null;
+            entities.Clear(); players.Clear(); origins.Clear(); giftOpportunities.Clear(); enchantmentAttachmentHistory.Clear(); CoverageGap = false; SessionId = observation.SessionId; Recruitment = null;
+            try
+            {
+                var data = observation.Data is JsonElement element ? element : JsonSerializer.SerializeToElement(observation.Data, CollectorJson.Options);
+                if (data.ValueKind == JsonValueKind.Object && data.TryGetProperty("gameBuild", out var property)
+                    && property.ValueKind == JsonValueKind.String && property.GetString() is { Length: > 0 } build
+                    && build.All(char.IsAsciiDigit) && build[0] != '0')
+                    sourceGameBuilds[observation.SourceId] = GameBuild = build;
+            }
+            catch (JsonException) { CoverageGap = true; }
             return;
         }
         SessionId ??= observation.SessionId;
@@ -116,13 +142,35 @@ public sealed class ReplayState
             ("create" or "update" or "reveal" or "transform" or "hide" or "tag")) { CoverageGap = true; return; }
         if (!entities.TryGetValue(delta.EntityId, out var entity) || delta.Operation == "create")
             entities[delta.EntityId] = entity = new(delta.EntityId);
+        if (delta.Operation is "hide" or "transform" || delta.CardId != null
+            && !string.IsNullOrEmpty(entity.CardId) && entity.CardId != delta.CardId)
+        {
+            EntityDarkGiftResolver.Clear(entity.Tags);
+            if (enchantmentAttachmentHistory.Remove(entity.Id, out var attachedHistory))
+                foreach (var id in attachedHistory)
+                    if (entities.TryGetValue(id, out var enchantment) && enchantment.Number("ATTACHED") == entity.Id)
+                        enchantment.Tags.Remove("ATTACHED");
+        }
+        if (delta.Operation is "reveal" or "transform" || delta.Operation == "update" && delta.DefinitionComplete == false)
+            EntityKeywordResolver.Clear(entity.Tags);
         if (delta.Operation == "hide")
         {
             entity.CardId = null; entity.Name = null;
+            foreach (var metadataTag in EntityMetadataResolver.Tags) entity.Tags.Remove(metadataTag);
         }
         else
         {
-            if (delta.CardId != null) entity.CardId = delta.CardId;
+            if (delta.Operation == "transform" && delta.CardId == null)
+            {
+                entity.CardId = null; entity.Name = null;
+                foreach (var metadataTag in EntityMetadataResolver.Tags) entity.Tags.Remove(metadataTag);
+            }
+            if (delta.CardId != null)
+            {
+                if (entity.CardId != delta.CardId || delta.Operation == "transform")
+                    foreach (var metadataTag in EntityMetadataResolver.Tags) entity.Tags.Remove(metadataTag);
+                entity.CardId = delta.CardId;
+            }
             if (delta.Name != null) entity.Name = delta.Name;
         }
         if (delta.PlayerId != null) entity.PlayerId = delta.PlayerId;
@@ -130,7 +178,12 @@ public sealed class ReplayState
         else if (delta.Operation is "update" or "reveal" or "transform") entity.DefinitionComplete = null;
         if (delta.Operation == "tag" && delta.Tag != null && delta.Value != null)
         {
-            entity.Tags[delta.Tag] = delta.Value;
+            entity.Tags[EntityKeywordResolver.CanonicalTag(delta.Tag)] = delta.Value;
+            if (delta.Tag == "ATTACHED" && int.TryParse(delta.Value, out var attachedTarget) && attachedTarget > 0)
+            {
+                if (!enchantmentAttachmentHistory.TryGetValue(attachedTarget, out var history)) enchantmentAttachmentHistory[attachedTarget] = history = [];
+                history.Add(entity.Id);
+            }
             if (delta.Tag == "PLAYER_ID" && int.TryParse(delta.Value, out var id)) entity.PlayerId = id;
         }
     }
@@ -155,8 +208,25 @@ public sealed class ReplayState
             entity.Number("ATK"), entity.Number("HEALTH") is int health ? health - (entity.Number("DAMAGE") ?? 0) : null,
             entity.Number("HEALTH"), entity.Number("ARMOR"), entity.Number("PREMIUM") is int premium ? premium != 0 : null,
             new Dictionary<string, string>(entity.Tags), Origins: string.IsNullOrEmpty(entity.CardId) ? [] : origins.GetValueOrDefault(entity.Id, []),
-            DefinitionComplete: entity.DefinitionComplete)).ToArray();
+            DefinitionComplete: entity.DefinitionComplete, Metadata: EntityMetadataResolver.Resolve(entity.CardId, entity.Tags, GameBuild),
+            KeywordFlags: string.IsNullOrEmpty(entity.CardId) ? null : EntityKeywordResolver.Resolve(entity.Tags))).ToArray();
         var visible = snapshots.ToDictionary(entity => entity.EntityId);
-        return snapshots.Select(entity => entity with { Effects = EntityEffectResolver.Resolve(entity, visible) }).ToArray();
+        var attached = snapshots.Where(e => e.CardType is "ENCHANTMENT" or "6"
+                && AttachedEnchantmentResolver.Number(e.Tags.GetValueOrDefault("ATTACHED")) is int target
+                && enchantmentAttachmentHistory.TryGetValue(target, out var history) && history.Contains(e.EntityId))
+            .GroupBy(e => AttachedEnchantmentResolver.Number(e.Tags.GetValueOrDefault("ATTACHED"))!.Value)
+            .ToDictionary(g => g.Key, g => g.Select(e => AttachedEnchantmentResolver.Resolve(e,
+                AttachedEnchantmentResolver.Number(e.Tags.GetValueOrDefault("CREATOR")) is int creator ? visible.GetValueOrDefault(creator) : null))
+                .OfType<AttachedEnchantmentSnapshot>().ToArray());
+        return snapshots.Select(entity =>
+        {
+            var gifts = EntityDarkGiftResolver.Resolve(entity, id => visible.GetValueOrDefault(id),
+                id => enchantmentAttachmentHistory.TryGetValue(id, out var history)
+                    ? history.Select(e => visible.GetValueOrDefault(e)).OfType<EntitySnapshot>() : []);
+            return entity with { Effects = EntityEffectResolver.Resolve(entity, visible),
+                Enchantments = string.IsNullOrEmpty(entity.CardId) ? [] : attached.GetValueOrDefault(entity.EntityId, []),
+                DarkGifts = gifts.CardIds, KeywordFlags = string.IsNullOrEmpty(entity.CardId) ? null
+                    : EntityKeywordResolver.Resolve(entity.Tags, darkGift: gifts.Present) };
+        }).ToArray();
     }
 }

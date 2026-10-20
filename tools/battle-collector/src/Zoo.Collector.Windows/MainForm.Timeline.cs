@@ -13,7 +13,8 @@ internal sealed partial class MainForm
     private readonly DataGridView _battleFinalStates = NewGrid();
     private readonly Label _battleFinalInfo = new() { Dock = DockStyle.Fill, AutoSize = true };
     private readonly ComboBox _traceRound = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _traceCategory = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly CheckedListBox _traceCategory = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, MultiColumn = false, MinimumSize = new Size(220, 64) };
+    private readonly CheckedListBox _traceOperation = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, MultiColumn = true, ColumnWidth = 132, MinimumSize = new Size(420, 64) };
     private readonly DataGridView _traceTimeline = NewGrid();
     private readonly DataGridView _traceContents = NewGrid();
     private readonly TextBox _traceDetail = new() { Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical };
@@ -29,6 +30,7 @@ internal sealed partial class MainForm
     private string _traceDescription = "";
     private sealed record RoundChoice(int? Round, string Label);
     private sealed record TraceCategoryChoice(string? Key, string Label);
+    private sealed record TraceOperationChoice(string? Key, string Label);
     private sealed record BattleRow(long 序号, string 时间, int? 回合, string 阶段, string 玩家,
         string 事件, string 来源, string 生命, string 护甲, string 最大生命, string 结果);
     private sealed record ProcessRow(long 记录序号, int 步骤, string 事件, string 阵营, string 随从, string 过程);
@@ -74,18 +76,22 @@ internal sealed partial class MainForm
         split.SizeChanged += (_, _) => { if (split.Height > 200) split.SplitterDistance = (int)(split.Height * 0.38); };
         split.Panel1.Controls.Add(_traceTimeline); split.Panel2.Controls.Add(detail);
         var panel = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3 };
-        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32)); panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 136)); panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
-        filters.ColumnCount = 3;
         filters.ColumnStyles.Insert(1, new ColumnStyle(SizeType.Absolute, 220));
+        filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
         _traceCategory.DisplayMember = nameof(TraceCategoryChoice.Label);
-        _traceCategory.Items.AddRange(new TraceCategoryChoice[] { new(null, "全部类型"), new("combat_process", "战斗过程"),
-            new("recruitment_process", "招募操作 / 状态"), new("selection", "选择"), new("player_activity", "升本 / 三连 / 叠甲") });
-        foreach (var pair in LogFieldCatalog.Categories) _traceCategory.Items.Add(new TraceCategoryChoice(pair.Key, pair.Value));
-        _traceCategory.SelectedIndex = 0;
+        _traceCategory.Items.AddRange(new TraceCategoryChoice[] { new(null, "全部"), new("recruitment_process", "招募"), new("combat_process", "战斗阶段") });
+        _traceCategory.SetItemChecked(0, true);
         filters.Controls.Add(_traceRound, 0, 0); filters.Controls.Add(_traceCategory, 1, 0); filters.Controls.Add(_traceFollowLatest, 2, 0);
+        _traceOperation.DisplayMember = nameof(TraceOperationChoice.Label);
+        _traceOperation.Items.Add(new TraceOperationChoice(null, "全部类型"));
+        _traceOperation.SetItemChecked(0, true);
+        filters.Controls.Add(_traceOperation, 0, 1);
+        filters.SetColumnSpan(_traceOperation, 3);
         panel.Controls.Add(filters, 0, 0); panel.Controls.Add(_traceOverview, 0, 1); panel.Controls.Add(split, 0, 2);
         return panel;
     }
@@ -95,7 +101,48 @@ internal sealed partial class MainForm
         _battleRound.SelectedIndexChanged += (_, _) => { if (!_settingTimeline) RenderBattleTimeline(); };
         _battlePhase.SelectedIndexChanged += (_, _) => { if (!_settingTimeline) RenderBattleTimeline(); };
         _traceRound.SelectedIndexChanged += (_, _) => { if (!_settingTimeline) RenderTraceTimeline(); };
-        _traceCategory.SelectedIndexChanged += (_, _) => { if (!_settingTimeline) RenderTraceTimeline(); };
+        _traceCategory.ItemCheck += (_, check) =>
+        {
+            if (_settingTimeline) return;
+            BeginInvoke(() =>
+            {
+                if (check.Index >= 0 && check.Index < _traceCategory.Items.Count)
+                {
+                    var changed = (TraceCategoryChoice)_traceCategory.Items[check.Index];
+                    _settingTimeline = true;
+                    try
+                    {
+                        if (changed.Key is null && check.NewValue == CheckState.Checked)
+                            for (var i = 1; i < _traceCategory.Items.Count; i++) _traceCategory.SetItemChecked(i, false);
+                        else if (changed.Key is not null && check.NewValue == CheckState.Checked && _traceCategory.GetItemChecked(0))
+                            _traceCategory.SetItemChecked(0, false);
+                    }
+                    finally { _settingTimeline = false; }
+                }
+                RenderTraceTimeline();
+            });
+        };
+        _traceOperation.ItemCheck += (_, check) =>
+        {
+            if (_settingTimeline) return;
+            BeginInvoke(() =>
+            {
+                if (check.Index >= 0 && check.Index < _traceOperation.Items.Count)
+                {
+                    var changed = (TraceOperationChoice)_traceOperation.Items[check.Index];
+                    _settingTimeline = true;
+                    try
+                    {
+                        if (changed.Key is null && check.NewValue == CheckState.Checked)
+                            for (var i = 1; i < _traceOperation.Items.Count; i++) _traceOperation.SetItemChecked(i, false);
+                        else if (changed.Key is not null && check.NewValue == CheckState.Checked && _traceOperation.GetItemChecked(0))
+                            _traceOperation.SetItemChecked(0, false);
+                    }
+                    finally { _settingTimeline = false; }
+                }
+                RenderTraceTimeline();
+            });
+        };
         _battleTimeline.CurrentCellChanged += (_, _) => { if (!_settingTimeline) RenderBattleDetail(); };
         _traceTimeline.CurrentCellChanged += (_, _) =>
         {
@@ -148,7 +195,7 @@ internal sealed partial class MainForm
         {
             _expandedCombatRounds.Clear(); _traceSelectionKey = null;
             _settingTimeline = true;
-            try { _traceFollowLatest.Checked = true; }
+            try { _traceFollowLatest.Checked = true; _traceOperation.Items.Clear(); _traceOperation.Items.Add(new TraceOperationChoice(null, "全部类型")); _traceOperation.SetItemChecked(0, true); }
             finally { _settingTimeline = false; }
         }
         _viewStatus = status;
@@ -171,6 +218,36 @@ internal sealed partial class MainForm
     }
 
     private int? SelectedRound(ComboBox combo) => (combo.SelectedItem as RoundChoice)?.Round ?? _viewStatus?.Round;
+    private void SetTraceCategoryForSmoke(string key)
+    {
+        _settingTimeline = true;
+        try
+        {
+            for (var i = 0; i < _traceCategory.Items.Count; i++)
+            {
+                var item = (TraceCategoryChoice)_traceCategory.Items[i];
+                var checkedState = key is "all" or "全部" ? item.Key is null : item.Key == key;
+                _traceCategory.SetItemChecked(i, checkedState);
+            }
+        }
+        finally { _settingTimeline = false; }
+        RenderTraceTimeline();
+    }
+    private void SetTraceOperationForSmoke(string key)
+    {
+        _settingTimeline = true;
+        try
+        {
+            for (var i = 0; i < _traceOperation.Items.Count; i++)
+            {
+                var item = (TraceOperationChoice)_traceOperation.Items[i];
+                var checkedState = key is "all" or "全部" ? item.Key is null : item.Key == key;
+                _traceOperation.SetItemChecked(i, checkedState);
+            }
+        }
+        finally { _settingTimeline = false; }
+        RenderTraceTimeline();
+    }
     private string PlayerLabel(int? id, string? name = null) => id is null ? "未知玩家" :
         $"{id} · {name ?? _viewStatus?.Players.FirstOrDefault(p => p.PlayerId == id)?.Name ?? "名称待读取"}";
     private static string Transition(int? before, int? after) => (before, after) switch
@@ -286,9 +363,67 @@ internal sealed partial class MainForm
         _ => ActionText(action)
     };
 
+    private static string CombatActionText(string action) => action switch
+    {
+        "attack" => "碰撞", "trinket_trigger" => "饰品触发", _ => "战斗效果"
+    };
+
+    private static TraceOperationChoice TraceOperation(CollectorEvent value) => value.Data switch
+    {
+        RecruitmentTrace trace => new($"recruitment:{trace.Action}", TraceActionText(trace.Action)),
+        CombatTrace combat => new($"combat:{combat.Action}", $"战斗 · {CombatActionText(combat.Action)}"),
+        SelectionFrame selection => SelectionOperation(selection),
+        DarkGiftOpportunity => new("dark_gift:opportunity", "主动黑暗之赐次数"),
+        PlayerActivity activity => new($"activity:{activity.Action}", ActivityText(activity.Action)),
+        LogObservation observation => new($"log:{observation.Category}", ObservationLabel(observation.Category)),
+        RecruitmentStateFrame => new("snapshot:recruitment", "招募快照"),
+        _ => new("other", "其他记录")
+    };
+
+    private static TraceOperationChoice SelectionOperation(SelectionFrame selection)
+    {
+        var origin = selection.Origin?.Kind;
+        var key = selection.Category == "dark_gift_discover"
+            ? $"selection:dark_gift:{origin ?? "unknown"}"
+            : $"selection:{selection.Category}:{origin ?? "unknown"}";
+        return new(key, SelectionTitle(selection));
+    }
+
+    private void RefreshTraceOperations(IReadOnlyList<CollectorEvent> events)
+    {
+        var previous = _traceOperation.CheckedItems.Cast<TraceOperationChoice>()
+            .Where(choice => choice.Key is not null).Select(choice => choice.Key!).ToHashSet(StringComparer.Ordinal);
+        var selectedCategories = _traceCategory.CheckedItems.Cast<TraceCategoryChoice>().Select(choice => choice.Key).ToHashSet();
+        var showAllCategories = selectedCategories.Contains(null) || selectedCategories.Count == 0;
+        var choices = events
+            .Where(value => showAllCategories || selectedCategories.Contains(TraceStage(value)))
+            .Select(TraceOperation)
+            .GroupBy(choice => choice.Key, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToArray();
+        var shouldSelectAll = previous.Count == 0 || !choices.Any(choice => choice.Key is not null && previous.Contains(choice.Key));
+        _settingTimeline = true;
+        try
+        {
+            _traceOperation.Items.Clear();
+            _traceOperation.Items.Add(new TraceOperationChoice(null, "全部类型"));
+            foreach (var choice in choices.OrderBy(choice => choice.Label, StringComparer.CurrentCulture))
+                _traceOperation.Items.Add(choice);
+            if (shouldSelectAll)
+                _traceOperation.SetItemChecked(0, true);
+            else
+            {
+                for (var i = 1; i < _traceOperation.Items.Count; i++)
+                    _traceOperation.SetItemChecked(i, previous.Contains(((TraceOperationChoice)_traceOperation.Items[i]).Key!));
+            }
+        }
+        finally { _settingTimeline = false; }
+    }
+
     private void RenderTraceTimeline()
     {
         var events = _viewEvents.Where(e => e.GameRound == SelectedRound(_traceRound) && e.Kind is "recruitment_trace" or "recruitment_snapshot" or "combat_trace" or "player_activity" or "log_observation" or "selection_snapshot" or "selection_picked" or "dark_gift_opportunity").OrderByDescending(e => e.Sequence).ToArray();
+        RefreshTraceOperations(events);
         var linkedFrames = events.Select(e => e.Data).OfType<RecruitmentTrace>().Select(trace => trace.After).ToArray();
         var battleEvents = events.Where(e => e.Data is CombatTrace).ToArray();
         var choices = events.Where(e => e.Data is SelectionFrame).GroupBy(e => ((SelectionFrame)e.Data).ChoiceId)
@@ -329,8 +464,8 @@ internal sealed partial class MainForm
                 rows.Add(new(e.Sequence, time, e.GameRound, PhaseText(e.Phase), ActivityText(activity.Action), PlayerLabel(activity.PlayerId, activity.Name), "",
                     ActivityDetail(activity)));
             else if (e.Data is LogObservation observation)
-                rows.Add(new(e.Sequence, time, e.GameRound, PhaseText(e.Phase), ObservationLabel(observation.Category),
-                    observation.Category is "quest" or "objective" or "combat" or "card_state" or "card_effect" ? observation.Name ?? $"实体 {observation.EntityId}" : observation.PlayerId is int player ? PlayerLabel(player, observation.Name) : observation.Name ?? "对局规则",
+                rows.Add(new(e.Sequence, time, e.GameRound, PhaseText(e.Phase), $"{ObservationLabel(observation.Category)} · {ObservationSideText(observation)}",
+                    ObservationSubjectText(observation),
                     "", LogObservationDetail(observation)));
             else if (e.Data is RecruitmentStateFrame frame)
             {
@@ -338,17 +473,29 @@ internal sealed partial class MainForm
                 rows.Add(new(e.Sequence, time, e.GameRound, "招募", "招募快照", "", "", $"阵容 {frame.Board.Count} / 手牌 {frame.Hand.Count} / 商店 {frame.Shop.Count}"));
             }
         }
-        var selectedCategory = (_traceCategory.SelectedItem as TraceCategoryChoice)?.Key;
-        if (selectedCategory != null)
+        var selectedCategories = _traceCategory.CheckedItems.Cast<TraceCategoryChoice>().Select(choice => choice.Key).ToHashSet();
+        var showAll = selectedCategories.Contains(null) || selectedCategories.Count == 0;
+        if (!showAll)
         {
-            var allowed = events.Where(e => TraceDomain(e.Data) == selectedCategory).Select(e => e.Sequence).ToHashSet();
-            rows = rows.Where(row => row.战斗汇总 ? selectedCategory == "combat_process" : allowed.Contains(row.序号)).ToList();
+            var allowed = events.Where(e => selectedCategories.Contains(TraceStage(e))).Select(e => e.Sequence).ToHashSet();
+            rows = rows.Where(row => allowed.Contains(row.序号)).ToList();
+        }
+        var selectedOperations = _traceOperation.CheckedItems.Cast<TraceOperationChoice>().Select(choice => choice.Key).ToHashSet();
+        var showAllOperations = selectedOperations.Contains(null) || selectedOperations.Count == 0;
+        if (!showAllOperations)
+        {
+            var operationEvents = events.Where(e => selectedOperations.Contains(TraceOperation(e).Key)).ToArray();
+            var allowedOperations = operationEvents.Select(e => e.Sequence).ToHashSet();
+            var hasSelectedCombatEvent = operationEvents.Any(e => e.Data is CombatTrace);
+            rows = rows.Where(row => row.战斗汇总
+                ? hasSelectedCombatEvent
+                : allowedOperations.Contains(row.序号)).ToList();
         }
         BindRows(_traceTimeline, rows, row => row.Key, _traceFollowLatest.Checked);
         if (_traceTimeline.Columns[nameof(TraceRow.内容)] is { } contentColumn) contentColumn.FillWeight = 260;
         if (_traceTimeline.Columns[nameof(TraceRow.卡牌)] is { } cardColumn) cardColumn.FillWeight = 160;
         if (_traceTimeline.Columns[nameof(TraceRow.目标)] is { } targetColumn) targetColumn.FillWeight = 160;
-        _traceOverview.Text = "最新记录在前；点击战斗过程展开碰撞详情。查看旧记录暂停跟随，勾选跟随最新可继续实时查看。";
+        _traceOverview.Text = "最新记录在前；大分类和具体操作类型都可多选，选择全部显示全部记录；点击战斗过程展开碰撞详情。查看旧记录暂停跟随，勾选跟随最新可继续实时查看。";
         RenderTraceDetail();
     }
 
@@ -477,9 +624,9 @@ internal sealed partial class MainForm
         if (e?.Data is LogObservation observation)
         {
             _traceContents.DataSource = observation.Fields.Select(pair => new ObservationFieldRow(pair.Key,
-                LogFieldCatalog.Describe(pair.Key).Label, pair.Key == observation.Tag ? observation.BeforeValue ?? "" : "",
+                LogObservationPresenter.FieldLabel(observation, pair.Key), pair.Key == observation.Tag ? observation.BeforeValue ?? "" : "",
                 LogFieldCatalog.FormatValue(pair.Key, pair.Value))).ToArray();
-            SetTraceText($"第 {e.GameRound} 回合 · {ObservationLabel(observation.Category)}\r\n{LogObservationDetail(observation)}\r\n实体 {observation.EntityId}；{LogFieldCatalog.Describe(observation.Tag).Label}：{LogObservationPresenter.Transition(observation.Tag, observation.BeforeValue, observation.Value)}"); return;
+            SetTraceText($"第 {e.GameRound} 回合 · {ObservationLabel(observation.Category)}\r\n{LogObservationDetail(observation)}\r\n实体 {observation.EntityId}；{LogObservationPresenter.FieldLabel(observation, observation.Tag)}：{LogObservationPresenter.Transition(observation.Tag, observation.BeforeValue, observation.Value)}"); return;
         }
         if (frame is null) { SetTraceText("等待招募记录；选择操作查看当时内容。"); return; }
         var text = new StringBuilder($"第 {frame.Round} 回合 · {(trace is null ? "招募快照" : TraceActionText(trace.Action))} · 冻结：{(frame.Frozen is null ? "未确认" : frame.Frozen.Value ? "是" : "否")} · 酒馆等级 {frame.TavernTier?.ToString() ?? "?"}\r\n");
@@ -541,13 +688,24 @@ internal sealed partial class MainForm
         _ => Transition(activity.FromValue, activity.ToValue)
     };
     private static string ObservationLabel(string category) => LogObservationPresenter.Label(category);
+    private static string TraceStage(CollectorEvent value) => value.Data is CombatTrace || value.Phase == "combat"
+        ? "combat_process" : "recruitment_process";
     private static string TraceDomain(object data) => data switch
     {
         CombatTrace => "combat_process", RecruitmentTrace or RecruitmentStateFrame => "recruitment_process",
         SelectionFrame => "selection", PlayerActivity => "player_activity", DarkGiftOpportunity => "dark_gift",
         LogObservation observation => observation.Category, _ => "other"
     };
-    private string LogObservationDetail(LogObservation observation) => LogObservationPresenter.Detail(observation, id => PlayerLabel(id));
+    private string ObservationSideText(LogObservation observation)
+    {
+        if (observation.PlayerId is not int player) return "玩家未知";
+        var perspectivePlayer = _viewStatus?.Perspective?.WatchedPlayerId ?? _viewStatus?.LocalPlayerId;
+        return perspectivePlayer is null ? $"玩家 {player}" : perspectivePlayer == player ? "己方" : "对手";
+    }
+    private string ObservationSubjectText(LogObservation observation) => observation.Name
+        ?? (observation.EntityId > 0 ? $"实体 {observation.EntityId}" : observation.PlayerId is int player ? PlayerLabel(player) : "对局规则");
+    private string LogObservationDetail(LogObservation observation) => $"归属：{ObservationSideText(observation)}\r\n"
+        + LogObservationPresenter.Detail(observation, id => PlayerLabel(id));
     private static void AppendChanges(StringBuilder text, IReadOnlyList<ReplayEntityDelta> changes)
     {
         foreach (var change in changes.Where(c => c.Tag is not null))

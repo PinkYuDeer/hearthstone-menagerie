@@ -40,6 +40,81 @@ internal static class EventDetailChecks
     }
     public static void Register(Action<string, Action> run)
     {
+        Fixture ClearedBoards(bool prepared = true)
+        {
+            var f = new Fixture(); f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=2");
+            f.Card(101, "BGS_004", "MINION", 1, "SETASIDE", 0, 3); f.Feed("tag=COPIED_FROM_ENTITY_ID value=100");
+            if (prepared) { f.Feed("TAG_CHANGE Entity=GameEntity tag=3533 value=1"); f.Feed("TAG_CHANGE Entity=GameEntity tag=3533 value=0"); }
+            f.Start("DEATHS", 1, "GameEntity");
+            f.Feed("TAG_CHANGE Entity=100 tag=ZONE value=GRAVEYARD"); f.Feed("TAG_CHANGE Entity=200 tag=ZONE value=GRAVEYARD");
+            f.Feed("BLOCK_END"); return f;
+        }
+        run("双空战场死亡结算后确认下回合才登记平局，忽略还原的备份随从", () =>
+        {
+            var f = ClearedBoards();
+            f.Feed("TAG_CHANGE Entity=101 tag=ZONE value=PLAY");
+            Require(!f.Sink.Events.Any(e => e.Kind == "combat_result"));
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            var result = f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single();
+            Require(result.Outcome == "tie" && result.DamageApplied == 0 && result.OpponentPlayerId == 2);
+            Require(result.Source?.Evidence == "observed_both_boards_eliminated");
+        });
+        run("开战后才创建的隐藏备份按明确死亡历史关联，不冒充亡语召唤", () =>
+        {
+            var f = new Fixture(); f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=2");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=3533 value=1"); f.Feed("TAG_CHANGE Entity=GameEntity tag=3533 value=0");
+            f.Card(101, "BGS_004", "MINION", 1, "SETASIDE", 0, 3); f.Feed("tag=COPIED_FROM_ENTITY_ID value=100"); f.Feed("definition_end");
+            f.Start("DEATHS", 1, "GameEntity"); f.Feed("TAG_CHANGE Entity=100 tag=ZONE value=GRAVEYARD");
+            f.Feed("TAG_CHANGE Entity=101 tag=BACON_DIED_LAST_COMBAT value=1"); f.Feed("TAG_CHANGE Entity=200 tag=ZONE value=GRAVEYARD"); f.Feed("BLOCK_END");
+            f.Feed("TAG_CHANGE Entity=101 tag=ZONE value=PLAY"); f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "tie");
+        });
+        run("双空之后真实亡语召唤不能沿用平局候选，新的死亡结算可以重新确认", () =>
+        {
+            var f = ClearedBoards(); f.Card(201, "BGS_004", "MINION", 9, "PLAY", 1, 1); f.Feed("definition_end");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+            f = ClearedBoards(); f.Card(201, "BGS_004", "MINION", 9, "PLAY", 1, 1); f.Feed("definition_end");
+            f.Start("DEATHS", 1, "GameEntity"); f.Feed("TAG_CHANGE Entity=201 tag=ZONE value=GRAVEYARD"); f.Feed("BLOCK_END");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "tie");
+            f = ClearedBoards(); f.Feed("FULL_ENTITY - Creating ID=201 CardID=BGS_004");
+            f.Feed("tag=ZONE value=PLAY"); f.Feed("tag=CONTROLLER value=9"); f.Feed("tag=CARDTYPE value=MINION"); f.Feed("tag=HEALTH value=1");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+        });
+        run("尾部输入结束、会话中断和缺少开战边界都不能凭双空确认平局", () =>
+        {
+            var f = ClearedBoards(); f.Engine.FinishInput();
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+            f = ClearedBoards(); f.Feed("CREATE_GAME");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+            f = ClearedBoards(false); f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+            f = ClearedBoards(); f.Engine.NotifySourceGap("fixture_gap", "detail-fixture", DateTimeOffset.UtcNow);
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+        });
+        run("未揭示卡牌的存活随从与未闭合效果块都不能确认双空平局", () =>
+        {
+            var f = ClearedBoards();
+            f.Start("DEATHS", 1, "GameEntity"); f.Card(201, "", "MINION", 9, "PLAY", 1, 1); f.Feed("BLOCK_END");
+            f.Feed("SHOW_ENTITY - Updating Entity=201 CardID=BGS_004"); f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+            f = ClearedBoards(); f.Start("TRIGGER", 10, "BG36_HERO_105");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=3");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single().Outcome == "unknown");
+        });
+        run("英雄进攻被冰箱免疫仍确认战败，真实掉血保留为0", () =>
+        {
+            var f = ClearedBoards();
+            f.Feed("TAG_CHANGE Entity=20 tag=ATK value=15"); f.Start("ATTACK", 20, "TB_BaconShop_HERO_21", 10);
+            f.Start("TRIGGER", 90, "TB_Bacon_Secrets_12", 10);
+            f.Feed("TAG_CHANGE Entity=10 tag=IMMUNE value=1"); f.Feed("BLOCK_END"); f.Feed("BLOCK_END");
+            var result = f.Sink.Events.Select(e => e.Data).OfType<CombatSummary>().Single();
+            Require(result.Outcome == "loss" && result.DamageApplied == 0 && result.HealthLost == 0 && result.ArmorLost == 0);
+            Require(result.Source?.Evidence == "observed_hero_attack_prevented" && !result.Issues.Contains("no_damage_observed"));
+        });
         run("完整英雄省略ARMOR按默认0，未完成及仅TAG观测英雄仍未知", () =>
         {
             var f = new Fixture(); Require(f.Engine.GetStatus().Players.Single(p => p.PlayerId == 1).Armor == 0);

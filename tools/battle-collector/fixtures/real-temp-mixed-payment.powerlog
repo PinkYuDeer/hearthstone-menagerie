@@ -1,0 +1,61 @@
+D 17:18:57.2210460 GameState.DebugPrintPowerList() - Count=42
+D 17:18:57.2210460 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=南海卖艺者 id=515 zone=PLAY zonePos=1 cardId=BG26_135 player=2] tag=1196 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=南海卖艺者 id=757 zone=PLAY zonePos=1 cardId=BG26_135 player=10] tag=1196 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=复活的骑兵 id=759 zone=PLAY zonePos=2 cardId=BG25_001 player=10] tag=1196 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() - TAG_CHANGE Entity=[entityName=剃刀沼泽地卜师 id=761 zone=PLAY zonePos=3 cardId=BG20_100 player=10] tag=1196 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=测试玩家#1000 tag=2245 value=4 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=测试玩家#1000 tag=TEMP_RESOURCES value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=测试玩家#1000 tag=RESOURCES_USED value=3 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=测试玩家#1000 tag=NUM_RESOURCES_SPENT_THIS_GAME value=7 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=战棋商店8玩家强化 id=51 zone=PLAY zonePos=0 cardId=TB_BaconShop_8P_PlayerE player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=37 Target=0 SubOption=-1 TriggerKeyword=TAG_NOT_SET
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=4212 value=7 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_START BlockType=POWER Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=PLAYER_TECH_LEVEL value=2 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=林地守护者欧穆 id=109 zone=PLAY zonePos=0 cardId=TB_BaconShop_HERO_74 player=2] tag=PLAYER_TECH_LEVEL value=2 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=1469 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=BACON_ACTION_CARD value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         SUB_SPELL_START - SpellPrefabGUID=Holy_Targeted_Healing_ImpactOnly_FX:98a6ddb5b34da2a419a16dcab9a2ef2c Source=657 TargetCount=1
+D 17:18:57.2210460 GameState.DebugPrintPower() -                           Source = [entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2]
+D 17:18:57.2210460 GameState.DebugPrintPower() -                           Targets[0] = [entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2]
+D 17:18:57.2210460 GameState.DebugPrintPower() -         SUB_SPELL_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=1068 value=6 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=1068 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=SUPPRESS_ALL_SUMMON_VO value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=ZONE value=SETASIDE 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         FULL_ENTITY - Creating ID=811 CardID=TB_BaconShopTechUp03_Button
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=CONTROLLER value=2
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=CARDTYPE value=GAME_MODE_BUTTON
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=TAG_LAST_KNOWN_COST_IN_HAND value=7
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=COST value=7
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=ZONE value=PLAY
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=ENTITY_ID value=811
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=CLASS value=NEUTRAL
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=CREATOR value=657
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=1037 value=2
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=CREATOR_DBID value=59561
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=BACON_ACTION_CARD value=1
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=GAME_MODE_BUTTON_SLOT value=3
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=TECH_LEVEL value=3
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=SPAWN_TIME_COUNT value=1
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=HAS_ACTIVATE_POWER value=1
+D 17:18:57.2210460 GameState.DebugPrintPower() -             tag=4901 value=1
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=811 tag=4901 value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=GameEntity tag=MISSION_EVENT value=0 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=GameEntity tag=MISSION_EVENT value=101 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=1569 value=4 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=TRANSIENT_ENTITY value=1 
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=4080 value=1 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=等级2 id=657 zone=PLAY zonePos=0 cardId=TB_BaconShopTechUp02_Button player=2] tag=COST value=5 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=永远绽放 id=229 zone=PLAY zonePos=0 cardId=TB_BaconShop_HP_082 player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1 TriggerKeyword=TRIGGER_VISUAL
+D 17:18:57.2210460 GameState.DebugPrintPower() -         TAG_CHANGE Entity=测试玩家#1000 tag=RESOURCES_USED value=1 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=3连检测玩家强化 id=753 zone=PLAY zonePos=0 cardId=TB_BaconShop_3ofKindChecke player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1 TriggerKeyword=TAG_NOT_SET
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_START BlockType=TRIGGER Entity=[entityName=3连检测玩家强化 id=753 zone=PLAY zonePos=0 cardId=TB_BaconShop_3ofKindChecke player=2] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=-1 Target=0 SubOption=-1 TriggerKeyword=TAG_NOT_SET
+D 17:18:57.2210460 GameState.DebugPrintPower() -     BLOCK_END
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=GameEntity tag=1323 value=5 
+D 17:18:57.2210460 GameState.DebugPrintPower() -     TAG_CHANGE Entity=测试玩家#1000 tag=NUM_OPTIONS_PLAYED_THIS_TURN value=1 
+D 17:18:57.2210460 GameState.DebugPrintPower() - BLOCK_END

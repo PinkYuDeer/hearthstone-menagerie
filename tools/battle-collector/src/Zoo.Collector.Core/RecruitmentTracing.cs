@@ -23,8 +23,8 @@ public sealed partial class CollectorEngine
     private static readonly HashSet<string> RecruitmentTags = new(StringComparer.Ordinal)
     {
         "ATK", "HEALTH", "DAMAGE", "ARMOR", "ZONE", "ZONE_POSITION", "CONTROLLER",
-        "PREMIUM", "FROZEN", "PLAYER_TECH_LEVEL", "TAUNT", "DIVINE_SHIELD", "WINDFURY",
-        "MEGA_WINDFURY", "REBORN", "POISONOUS", "VENOMOUS", "STEALTH", "SPELLPOWER",
+        "PREMIUM", "FROZEN", "PLAYER_TECH_LEVEL", "TAUNT", "DIVINE_SHIELD", "DIVINE_SHIELD_DAMAGE", "WINDFURY",
+        "MEGA_WINDFURY", "REBORN", "POISONOUS", "VENOMOUS", "STEALTH", "SPELLPOWER", "UNPLAYABLE_VISUALS",
         "HAS_DARK_GIFT", "DARK_GIFT_ENTITY", "COPIED_FROM_ENTITY_ID", "CREATOR", "DISPLAYED_CREATOR", "BACON_RALLY", "DEATHRATTLE", "BATTLECRY", "TECH_LEVEL", "LIFESTEAL", "CANT_ATTACK"
     };
     private void ResetRecruitmentTrace()
@@ -108,7 +108,7 @@ public sealed partial class CollectorEngine
     {
         object Items(IReadOnlyList<EntitySnapshot> list) => list.Select(e => new
         {
-            e.EntityId, e.CardId, e.Controller, e.Zone, e.Position, e.Attack, e.Health, e.MaxHealth, e.Armor, e.Golden, e.Effects, e.Origins,
+            e.EntityId, e.CardId, e.Controller, e.Zone, e.Position, e.Attack, e.Health, e.MaxHealth, e.Armor, e.Golden, e.Effects, e.Origins, e.Enchantments, e.DarkGifts, e.KeywordFlags,
             tags = e.Tags.Where(t => RecruitmentTags.Contains(t.Key)).OrderBy(t => t.Key).ToArray()
         }).ToArray();
         return CollectorJson.Serialize(new { frame.Round, frame.ViewPlayerId, frame.Frozen, frame.TavernTier,
@@ -237,7 +237,7 @@ public sealed partial class CollectorEngine
     {
         lock (gate)
         {
-            CompleteSelectionPacket();
+            CompleteSelectionPacket(keepOpen: true);
             RefreshSelectionDefinitions();
             if (active && phase == "recruit" && current == null && blocks.Count > 0)
                 FlushOpenRecruitmentObservation();

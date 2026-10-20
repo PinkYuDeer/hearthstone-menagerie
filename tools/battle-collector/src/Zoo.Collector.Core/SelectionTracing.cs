@@ -14,20 +14,26 @@ public sealed partial class CollectorEngine
         public DarkGiftOpportunity? Opportunity;
         public readonly HashSet<int> RecordedPicks = [];
         public readonly List<EntitySnapshot> Candidates = [], Selected = [];
-        public bool ChosenPacket;
+        public bool ChosenPacket, HeroSelection, HeroCandidatesRefreshed;
     }
     private readonly Dictionary<int, SelectionState> selections = [];
     private SelectionState? selectionPacket;
     private void ResetSelectionHistory() { selections.Clear(); selectionPacket = null; }
     private EntitySnapshot? SelectionEntity(SelectionEntityReference? reference)
     {
-        if (reference == null || reference.EntityId == null) return null;
+        if (reference == null || reference.EntityId == null && reference.Raw != "GameEntity") return null;
         var entity = Resolve(reference.Raw);
         if (entity == null) return null;
-        return Snapshot(entity) with
+        var snapshot = Snapshot(entity);
+        var zone = Match(reference.Raw, @"\bzone=(\w+)");
+        var position = Match(reference.Raw, @"\bzonePos=(\d+)");
+        return snapshot with
         {
             CardId = reference.CardId ?? entity.CardId,
-            Name = CardNameCatalog.Resolve(reference.CardId) ?? (HasDisplayName(reference.Name) ? reference.Name : Snapshot(entity).Name)
+            Name = CardNameCatalog.Resolve(reference.CardId) ?? (HasDisplayName(reference.Name) ? reference.Name : snapshot.Name),
+            Controller = reference.ControllerId ?? snapshot.Controller,
+            Zone = zone.Success ? zone.Groups[1].Value : snapshot.Zone,
+            Position = position.Success ? int.Parse(position.Groups[1].Value) : snapshot.Position
         };
     }
     private void ObserveSelectionSignal(SelectionLogSignal signal)
@@ -40,11 +46,15 @@ public sealed partial class CollectorEngine
             state.Participant = signal.ParticipantReference ?? state.Participant;
             var participant = signal.ParticipantReference == null ? null : Resolve(signal.ParticipantReference);
             state.PlayerId = participant?.PlayerId ?? state.PlayerId;
+            // A reroll can replace a disclosed hero without printing another choice packet.
+            // Capture that observed replacement before closing the offered selection.
+            if (signal.Operation == "chosen_header" && RefreshHeroSelectionCandidates(state)) PublishSelectionPacket(state);
             state.ChosenPacket = signal.Operation == "chosen_header";
             if (state.ChosenPacket) { state.Selected.Clear(); state.ChosenCount = signal.EntitiesCount; }
             else
             {
                 state.Candidates.Clear(); state.ChoiceType = signal.ChoiceType;
+                state.HeroCandidatesRefreshed = false;
                 state.CountMin = signal.CountMin; state.CountMax = signal.CountMax;
             }
             selectionPacket = state;
@@ -62,16 +72,28 @@ public sealed partial class CollectorEngine
             if (selectionPacket.Selected.Count == selectionPacket.ChosenCount) CompleteSelectionPacket();
         }
     }
-    private void CompleteSelectionPacket()
+    private void CompleteSelectionPacket(bool keepOpen = false)
     {
-        var state = selectionPacket; selectionPacket = null;
+        var state = selectionPacket;
+        if (!keepOpen) selectionPacket = null;
         if (state == null) return;
+        PublishSelectionPacket(state);
+    }
+    private void PublishSelectionPacket(SelectionState state)
+    {
+        ClassifyHeroSelection(state);
+        if (state.PlayerId == null)
+        {
+            var owners = state.Candidates.Concat(state.Selected).Select(e => e.Controller ?? e.PlayerId)
+                .Where(p => p is > 0).Distinct().ToArray();
+            if (owners.Length == 1) state.PlayerId = owners[0];
+        }
         var source = state.Source;
-        state.Origin ??= SelectionOrigin(state);
+        if (!state.HeroSelection) state.Origin ??= SelectionOrigin(state);
         if (state.Origin is { Kind: "active_dark_gift", SourceEntityId: int buttonId }
             && entities.GetValueOrDefault(buttonId) is { } button)
             state.Opportunity ??= Opportunity(button);
-        var category = source?.CardId is "BG30_Trinket_1st" or "BG30_Trinket_2nd"
+        var category = state.HeroSelection ? "hero_selection" : source?.CardId is "BG30_Trinket_1st" or "BG30_Trinket_2nd"
             || state.Candidates.Any(e => e.CardType is "BATTLEGROUND_TRINKET" or "44"
                 || e.CardId?.Contains("MagicItem", StringComparison.Ordinal) == true)
             || source?.Tags.GetValueOrDefault("BACON_IS_MAGIC_ITEM_DISCOVER") == "1"
@@ -79,7 +101,7 @@ public sealed partial class CollectorEngine
                 : source?.CardId is "BG36_MidGameEffect_010" or "BG36_Button_DarkGift"
                     || DarkGiftProvider(source?.CardId)
                     || state.Candidates.Any(e => e.Effects?.Count > 0) ? "dark_gift_discover" : "discover";
-        if (state.ChosenPacket)
+        if (state.ChosenPacket && !state.HeroSelection)
             for (var index = 0; index < state.Selected.Count; index++)
             {
                 var chosen = state.Selected[index];
@@ -94,7 +116,8 @@ public sealed partial class CollectorEngine
             ParticipantName(Players().FirstOrDefault(p => p.PlayerId == state.PlayerId)?.Name, state.Participant),
             source, state.Candidates.ToArray(), state.ChosenPacket ? state.Selected.ToArray() : [],
             state.CountMin, state.CountMax, quality,
-            state.ChosenPacket ? "gamestate_entities_chosen" : "gamestate_entity_choices", state.Origin, state.Opportunity);
+            state.ChosenPacket ? "gamestate_entities_chosen" : state.HeroCandidatesRefreshed
+                ? "gamestate_entity_choices_with_observed_hero_updates" : "gamestate_entity_choices", state.Origin, state.Opportunity);
         var signature = CollectorJson.Serialize(frame);
         if (!state.ChosenPacket)
         {
@@ -106,14 +129,15 @@ public sealed partial class CollectorEngine
             if (state.LastChosenSignature == signature) return;
             state.LastChosenSignature = signature;
         }
-        Emit(state.ChosenPacket ? "selection_picked" : "selection_snapshot", frame);
+        Emit(state.ChosenPacket ? "selection_picked" : "selection_snapshot", frame,
+            state.HeroSelection ? 0 : null, state.HeroSelection ? "hero_selection" : null);
     }
     private void RefreshSelectionDefinitions()
     {
         foreach (var state in selections.Values)
         {
             if (state.Round != round || state.Phase != phase) continue;
-            var changed = false;
+            var changed = RefreshHeroSelectionCandidates(state);
             foreach (var list in new[] { state.Candidates, state.Selected })
                 for (var index = 0; index < list.Count; index++)
                 {
@@ -127,8 +151,7 @@ public sealed partial class CollectorEngine
                     list[index] = old with { Effects = effects, Origins = origins }; changed = true;
                 }
             if (!changed) continue;
-            selectionPacket = state;
-            CompleteSelectionPacket();
+            PublishSelectionPacket(state);
         }
     }
 }

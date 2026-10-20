@@ -9,9 +9,10 @@ public static class LogFieldCatalog
     public static IReadOnlyDictionary<string, string> Categories { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["quest"] = "任务", ["objective"] = "神明目标", ["resources"] = "金币 / 费用", ["hero_power"] = "英雄技能",
-        ["trinket"] = "饰品", ["dark_gift"] = "黑暗之赐", ["combat"] = "战斗状态",
-        ["card_state"] = "卡牌状态 / 属性", ["card_effect"] = "卡牌效果 / 词条", ["recruit"] = "招募 / 酒馆",
+        ["hero_power_progress"] = "英雄技能进度", ["trinket"] = "饰品", ["trinket_progress"] = "饰品进度", ["dark_gift"] = "黑暗之赐", ["combat"] = "战斗状态",
+        ["card_state"] = "卡牌状态 / 属性", ["card_effect"] = "卡牌效果 / 词条", ["enchantment"] = "随从附魔 / 来源", ["recruit"] = "招募 / 酒馆",
         ["pool"] = "随从池 / 种族", ["turn_counter"] = "回合 / 对局计数", ["entity_link"] = "实体关联 / 生命周期",
+        ["players"] = "玩家 / 身份", ["duos"] = "双打 / 队友", ["growth"] = "成长 / 增益计数",
         ["cosmetic"] = "动画 / 外观", ["rules"] = "对局规则", ["options"] = "可选操作 / 目标",
         ["effect_metadata"] = "效果元数据", ["client_runtime"] = "客户端运行信息", ["script"] = "卡牌脚本参数",
         ["anonymous"] = "数字字段", ["other"] = "其他原始信息"
@@ -24,14 +25,15 @@ public static class LogFieldCatalog
         "QUEST_HIDE_PROGRESS", "BACON_QUEST_COMPLETED", "BACON_HERO_HEROPOWER_QUEST_REWARD_COMPLETED", "BACON_HERO_POWER_ACTIVATED",
         "HERO_POWER_DISABLED", "EXHAUSTED", "ATTACKING", "DEFENDING", "BACON_DIED_LAST_COMBAT", "BACON_WON_LAST_COMBAT",
         "BACON_IN_COMBAT_PHASE", "BACON_COMBAT_DAMAGE_CAP_ENABLED", "BACON_COSTS_HEALTH_TO_BUY", "HAS_DARK_GIFT", "JUST_PLAYED",
-        "IS_BACON_POOL_MINION", "BACON_IS_POTENTIAL_TRINKET", "IS_NIGHTMARE_BONUS", "HAS_DRAG_TO_BUY", "IS_SHOP_CHOICE"
+        "IS_BACON_POOL_MINION", "BACON_IS_POTENTIAL_TRINKET", "IS_NIGHTMARE_BONUS", "HAS_DRAG_TO_BUY", "IS_SHOP_CHOICE",
+        "SPELLCRAFT_HINT", "BACON_DUO_PASSABLE", "BACON_DUOS_PUNISH_LEAVERS", "BACON_COMBAT_PHASE_HERO"
     };
     private static readonly HashSet<string> DatabaseTags = new(StringComparer.Ordinal)
     {
         "BACON_GLOBAL_OLD_GOD_DBID", "BACON_HERO_HEROPOWER_QUEST_REWARD_DATABASE_ID", "BACON_FIRST_TRINKET_DATABASE_ID",
         "BACON_SECOND_TRINKET_DATABASE_ID", "BACON_HEROPOWER_TRINKET_DATABASE_ID", "BACON_TRIPLE_UPGRADE_MINION_ID",
         "BACON_TRIPLED_BASE_MINION_ID", "BACON_TRIPLED_BASE_MINION_ID2", "BACON_TRIPLED_BASE_MINION_ID3", "BACON_EVOLUTION_CARD_ID",
-        "BACON_SPELLCRAFT_ID", "BACON_COMPANION_ID", "BACON_HEROPOWER_BASE_HERO_ID", "FALLBACK_ENCHANTMENT_PORTRAIT_DBID"
+        "BACON_SPELLCRAFT_ID", "BACON_COMPANION_ID", "BACON_HEROPOWER_BASE_HERO_ID", "FALLBACK_ENCHANTMENT_PORTRAIT_DBID", "CREATOR_DBID"
     };
     public static string FormatValue(string tag, string? value)
     {
@@ -63,7 +65,8 @@ public static class LogFieldCatalog
             "BACON_OLD_GOD_ATTACK=神明攻击值", "BACON_OLD_GOD_HEALTH=神明生命值");
         Add("quest", false, "QUEST_HIDE_PROGRESS=隐藏任务进度", "BACON_OLD_GOD=神明标记", "BACON_DEITY_SIGIL=神明印记", "BACON_GLOBAL_OLD_GOD_DBID=全局神明卡牌",
             "BACON_DOUBLE_QUEST_HERO_POWER=双任务技能", "BACON_HERO_HEROPOWER_QUEST_REWARD_DATABASE_ID=技能任务奖励卡牌");
-        Add("resources", true, "RESOURCES=资源上限", "RESOURCES_USED=已用资源", "TEMP_RESOURCES=临时资源", "COST=费用",
+        Add("resources", true, "RESOURCES=资源总量", "RESOURCES_USED=已用资源", "TEMP_RESOURCES=临时资源", "COST=费用",
+            "3148=战棋铸币上限", "BACON_MAX_GOLD=战棋铸币上限", "MAXRESOURCES=通用资源上限",
             "TAG_LAST_KNOWN_COST_IN_HAND=手牌最近费用", "BACON_COSTS_HEALTH_TO_BUY=购买消耗生命", "BACON_SELL_VALUE=出售价值",
             "BACON_PLAYER_EXTRA_GOLD_NEXT_TURN=下回合额外金币", "BACON_OVERRIDE_BG_COST=酒馆费用覆盖值", "INTERACTABLE_OBJECT_COST=交互对象费用");
         Add("hero_power", true, "BACON_HERO_POWER_ACTIVATED=英雄技能已启动", "HERO_POWER_DISABLED=英雄技能禁用",
@@ -79,9 +82,10 @@ public static class LogFieldCatalog
             "BACON_WON_LAST_COMBAT=上场战斗获胜标记", "DAMAGE_DEALT_TO_HERO_LAST_TURN=上回合对英雄伤害",
             "BACON_IN_COMBAT_PHASE=战斗阶段标记", "BACON_COMBAT_DAMAGE_CAP=战斗伤害上限", "BACON_COMBAT_DAMAGE_CAP_ENABLED=伤害上限启用");
         Add("combat", false, "PROPOSED_ATTACKER=拟攻击实体", "PROPOSED_DEFENDER=拟防御实体", "CARD_TARGET=目标实体");
-        Add("recruit", true, "BACON_MAX_PLAYER_TECH_LEVEL=酒馆等级上限", "BACON_FREE_REFRESH_COUNT=免费刷新次数",
+        Add("recruit", true, "TAVERN_TIER=酒馆等级", "BACON_MAX_PLAYER_TECH_LEVEL=酒馆等级上限", "BACON_FREE_REFRESH_COUNT=免费刷新次数",
             "BACON_NUM_FREE_REROLLS_USED=已用免费刷新次数", "BACON_NUM_MULLIGAN_REFRESH_USED=英雄选择刷新次数", "BACON_PREMIUM_FREE_REROLLS=高级免费刷新次数");
-        Add("recruit", false, "BACON_TRIPLE_UPGRADE_MINION_ID=三连奖励随从卡牌", "BACON_TRIPLED_BASE_MINION_ID=三连基础随从一",
+        Add("recruit", false, "PLAYER_TECH_LEVEL=玩家酒馆等级", "PLAYER_TRIPLES=玩家三连次数",
+            "BACON_TRIPLE_UPGRADE_MINION_ID=三连奖励随从卡牌", "BACON_TRIPLED_BASE_MINION_ID=三连基础随从一",
             "BACON_TRIPLED_BASE_MINION_ID2=三连基础随从二", "BACON_TRIPLED_BASE_MINION_ID3=三连基础随从三", "BACON_TRIPLE_CANDIDATE=三连候选标记",
             "BACON_ACTION_CARD=酒馆操作卡标记", "HAS_DRAG_TO_BUY=拖动购买标记", "MOVE_MINION_HOVER_TARGET_SLOT=拖动悬停目标位置",
             "IS_SHOP_CHOICE=商店选项标记", "BACON_EVOLUTION_CARD_ID=进化卡牌", "BACON_SPELLCRAFT_ID=塑造法术卡牌");
@@ -91,14 +95,24 @@ public static class LogFieldCatalog
             "RARITY=稀有度", "FACTION=阵营", "MULTIPLE_CLASSES=多职业", "SECRET=奥秘标记", "OBJECTIVE=目标标记", "HAS_ACTIVATE_POWER=可主动启动标记");
         Add("card_effect", true, "EXTRA_DEATHRATTLES_ADDITIONAL=额外亡语次数", "EXTRA_BATTLECRIES_BASE=基础战吼次数",
             "GOLDRINN_MULTIPLIER=戈德林倍率", "BACON_BLOODGEMBUFFATKVALUE=鲜血宝石攻击加成", "BACON_BLOODGEMBUFFHEALTHVALUE=鲜血宝石生命加成",
+            "BACON_ELEMENTAL_BUFFATKVALUE=元素攻击加成", "BACON_ELEMENTAL_BUFFHEALTHVALUE=元素生命加成",
             "TAVERN_SPELL_ATTACK_INCREASE=酒馆法术攻击增量", "TAVERN_SPELL_HEALTH_INCREASE=酒馆法术生命增量");
+        // HDT's SpellsPlayedForNagasCounter explicitly reads (GameTag)3809.
+        // This does not assign a meaning to unrelated numeric fields.
+        Add("growth", true, "3809=纳迦施法成长原始计数（3809）");
         Add("card_effect", false, "DEATHRATTLE=亡语", "BATTLECRY=战吼", "TAUNT=嘲讽", "DIVINE_SHIELD=圣盾", "REBORN=复生",
             "WINDFURY=风怒", "VENOMOUS=烈毒", "POISONOUS=剧毒", "AURA=光环", "CHOOSE_ONE=抉择", "CHOOSE_BOTH=兼得",
             "FRENZY=暴怒", "DISCOVER=发现", "PREPARE=准备", "COMBO_ACTIVE=连击激活", "MAGNETIC_TO_RACE=磁力种族",
-            "IS_EXTRA_TRIGGERED_POWER=额外触发效果", "CUSTOM_KEYWORD_EFFECT=自定义词条效果", "DYNAMIC_KEYWORD1=动态词条一", "DEATHRATTLE_RETURN_ZONE=亡语返回区域");
+            "IS_EXTRA_TRIGGERED_POWER=额外触发效果", "CUSTOM_KEYWORD_EFFECT=自定义词条效果", "DYNAMIC_KEYWORD1=动态词条一", "DEATHRATTLE_RETURN_ZONE=亡语返回区域",
+            "SPELLCRAFT_HINT=塑造法术标记");
         Add("entity_link", false, "ENTITY_ID=实体编号", "ATTACHED=附着实体", "LAST_AFFECTED_BY=最近影响来源",
+            "CREATOR=创建来源实体", "CREATOR_DBID=创建来源卡牌", "DISPLAYED_CREATOR=显示创建来源实体", "COPIED_FROM_ENTITY_ID=复制来源实体",
             "LINKED_ENTITY=关联实体", "PARENT_CARD=父卡牌", "SPAWN_TIME_COUNT=生成时序计数", "COPIED_BY_KHADGAR=卡德加复制标记",
             "NEXT_OPPONENT_PLAYER_ID=下轮对手玩家", "CURRENT_PLAYER=当前玩家实体", "TEAM_ID=队伍编号");
+        Add("players", false, "PLAYER_ID=玩家编号", "CONTROLLER=控制者玩家编号", "PLAYER_LEADERBOARD_PLACE=玩家名次");
+        Add("duos", false, "BACON_DUO_TEAMMATE_PLAYER_ID=双打队友玩家编号", "BACON_DUO_PASSABLE=可传递给队友",
+            "BACON_DUOS_PUNISH_LEAVERS=双打退赛惩罚规则");
+        Add("combat", false, "BACON_CURRENT_COMBAT_PLAYER_ID=当前参战玩家编号", "BACON_COMBAT_PHASE_HERO=战斗阶段英雄标记");
         Add("rules", false, "MISSION_EVENT=场景事件参数", "GAME_SEED=对局种子", "NEXT_STEP=下一阶段", "PLAYSTATE=对局状态",
             "FIRST_PLAYER=先手玩家", "TIMEOUT=回合超时参数", "MAXRESOURCES=资源上限规则", "STARTHANDSIZE=起始手牌数");
         Add("cosmetic", false, "ENCHANTMENT_INVISIBLE=隐藏附魔显示", "HIDE_COST=隐藏费用", "BATTLEGROUNDS_FAVORITE_FINISHER=收藏终结特效",
@@ -161,7 +175,7 @@ public static class LogFieldCatalog
             return new("objective", entry.Tag == "TAG_SCRIPT_DATA_NUM_1" ? "神明唤醒剩余数量" : Describe(entry.Tag).Label, "counter", true);
         if (entry.CardId == "BG36_Button_DarkGift" && entry.Tag == "TAG_SCRIPT_DATA_NUM_2")
             return new("dark_gift", "主动黑暗之赐剩余次数", "counter", true);
-        if (entry.Tag is { } tag) return Describe(tag);
+        if (entry.Tag is { } tag) return GrowthCounterCatalog.Describe(entry.CardId, tag) ?? Describe(tag);
         if (entry.RawText.Contains("DebugPrintOptions()", StringComparison.Ordinal)) return new("options", "可选操作 / 目标", "raw");
         if (entry.Operation is "SUB_SPELL_START" or "SUB_SPELL_END" or "Source" or "Targets" || entry.Category == "metadata"
             || entry.RawText.Contains("META_DATA -", StringComparison.Ordinal) || entry.RawText.Contains("Info[", StringComparison.Ordinal))

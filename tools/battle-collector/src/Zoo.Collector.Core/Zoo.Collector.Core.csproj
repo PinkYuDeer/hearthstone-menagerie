@@ -3,5 +3,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Data/CardNames.zhCN.json" LogicalName="Zoo.Collector.Core.CardNames.zhCN.json" />
     <EmbeddedResource Include="Data/CardDefinitions.zhCN.json" LogicalName="Zoo.Collector.Core.CardDefinitions.zhCN.json" />
+    <EmbeddedResource Include="Data/CardMetadata.253932.json" LogicalName="Zoo.Collector.Core.CardMetadata.253932.json" />
+    <EmbeddedResource Include="Data/CardMetadata.254477.json" LogicalName="Zoo.Collector.Core.CardMetadata.254477.json" />
   </ItemGroup>
 </Project>

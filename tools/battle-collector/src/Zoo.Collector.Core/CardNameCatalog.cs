@@ -22,6 +22,7 @@ public static class CardNameCatalog
         return Data.Value.Names.GetValueOrDefault(cardId.Trim());
     }
     public static CardCreatorDefinition? ResolveDbId(int dbId) => Data.Value.DbIds.GetValueOrDefault(dbId);
+    public static int? ResolveCardIdDbId(string? cardId) => cardId != null && Data.Value.CardDbIds.TryGetValue(cardId, out var id) ? id : null;
 
     private static Catalog Load()
     {
@@ -36,9 +37,12 @@ public static class CardNameCatalog
                 x => new CardCreatorDefinition(x.Value[0].GetString()!, x.Value[1].GetString()))
             : new Dictionary<int, CardCreatorDefinition>().ToFrozenDictionary();
         return new Catalog(root.GetProperty("build").GetString()!,
-            root.GetProperty("locale").GetString()!, root.GetProperty("sourceUrl").GetString()!, names, ids);
+            root.GetProperty("locale").GetString()!, root.GetProperty("sourceUrl").GetString()!, names, ids,
+            ids.GroupBy(pair => pair.Value.CardId, StringComparer.Ordinal).Where(group => group.Count() == 1)
+                .ToFrozenDictionary(group => group.Key, group => group.Single().Key, StringComparer.Ordinal));
     }
 
     private sealed record Catalog(string Build, string Locale, string SourceUrl,
-        FrozenDictionary<string, string> Names, FrozenDictionary<int, CardCreatorDefinition> DbIds);
+        FrozenDictionary<string, string> Names, FrozenDictionary<int, CardCreatorDefinition> DbIds,
+        FrozenDictionary<string, int> CardDbIds);
 }

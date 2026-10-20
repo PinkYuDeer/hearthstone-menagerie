@@ -55,16 +55,19 @@ public sealed partial class CollectorEngine
         // Cards in hand, shop and hidden zones are state updates, not combat damage.
         if (before.Zone is not "PLAY" and not "1" && entity.Tag("ZONE") is not "PLAY" and not "1") return;
         var after = Snapshot(entity);
+        bool ShieldActive(EntitySnapshot snapshot) => int.TryParse(snapshot.KeywordFlags,
+            System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture,
+            out var flags) && (flags & 1) != 0;
         var kind = tag switch
         {
             "DAMAGE" when before.Health > after.Health => "damage",
             "DAMAGE" when before.Health < after.Health => "healing",
-            "DIVINE_SHIELD" when old == "1" && value == "0" => "shield_lost",
+            "DIVINE_SHIELD" or "DIVINE_SHIELD_DAMAGE" when ShieldActive(before) && !ShieldActive(after) => "shield_lost",
             "ZONE" when value is "GRAVEYARD" or "4" && phase == "combat" => "death",
             "ZONE" when value is "PLAY" or "1" => "summoned",
             "ZONE" => "left_board",
             "ATK" or "HEALTH" or "ARMOR" => "stat_change",
-            "TAUNT" or "DIVINE_SHIELD" or "REBORN" or "WINDFURY" or "VENOMOUS" or "POISONOUS" or "STEALTH" or "BACON_RALLY" => "keyword_change",
+            "TAUNT" or "DIVINE_SHIELD" or "DIVINE_SHIELD_DAMAGE" or "REBORN" or "WINDFURY" or "VENOMOUS" or "POISONOUS" or "STEALTH" or "BACON_RALLY" => "keyword_change",
             _ => null
         };
         if (kind == null) return;
@@ -83,14 +86,24 @@ public sealed partial class CollectorEngine
         AddProcessStep(new(lines, reborn ? "reborn" : "summoned", null, Snapshot(entity), creator,
             reborn ? "has_been_reborn_tag" : "created_visible_entity", blockContexts.Reverse().ToArray(), reborn ? "reborn" : ProcessTiming()));
     }
-    private void AfterPlayerActivityTag(Entity entity, string tag, string value, string? old)
+    private void AfterPlayerActivityTag(Entity entity, string tag, string value, string? old, int? tierBefore = null)
     {
         if (!active || current != null || !int.TryParse(value, out var to)) return;
-        var previous = old ?? (tag == "ARMOR" && entity.DefinitionComplete && PersistentHistoryHero(entity) ? "0" : null);
+        // A complete entity omits zero-valued counters. An attached partial
+        // history still has no baseline, and an initial definition is not an action.
+        var previous = old ?? (entity.DefinitionComplete
+            && (tag == "PLAYER_TRIPLES" || tag == "ARMOR" && PersistentHistoryHero(entity)) ? "0" : null);
+        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER")
+        {
+            previous = tierBefore?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (ObservedTavernTier(entity) is not int observedTier) return;
+            to = observedTier;
+        }
         if (!int.TryParse(previous, out var from) || to <= from) return;
+        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" && from <= 0) return;
         if (!(PersistentHistoryHero(entity) || entity.Account is not null && entity.Account != new AccountKey("0", "0")
             && entity.Tag("BACON_DUMMY_PLAYER") != "1")) return;
-        var action = tag switch { "PLAYER_TECH_LEVEL" => "upgrade_tavern", "PLAYER_TRIPLES" => "triple", "ARMOR" when PersistentHistoryHero(entity) => "gain_armor", _ => null };
+        var action = tag switch { "PLAYER_TECH_LEVEL" or "TAVERN_TIER" => "upgrade_tavern", "PLAYER_TRIPLES" => "triple", "ARMOR" when PersistentHistoryHero(entity) => "gain_armor", _ => null };
         var player = entity.PlayerId ?? Owner(entity);
         if (action == null || player is not > 0) return;
         if (!observedPlayerActivities.Add((player.Value, action, from, to, round))) return;

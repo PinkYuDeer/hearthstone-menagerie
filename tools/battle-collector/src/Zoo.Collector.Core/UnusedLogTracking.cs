@@ -17,17 +17,25 @@ public sealed partial class CollectorEngine
         "BACON_COMBAT_PHASE_HERO", "BACON_CURRENT_COMBAT_PLAYER_ID", "USE_LEADERBOARD_AS_SPAWN_ORIGIN", "TRANSIENT_ENTITY",
         "CREATOR", "CREATOR_DBID", "DISPLAYED_CREATOR", "COPIED_FROM_ENTITY_ID", "HAS_BEEN_REBORN",
         "HAS_DARK_GIFT", "DARK_GIFT_ENTITY", "BACON_IS_MAGIC_ITEM_DISCOVER",
-        "FROZEN", "TAUNT", "DIVINE_SHIELD", "WINDFURY", "MEGA_WINDFURY", "REBORN", "POISONOUS", "VENOMOUS",
+        "FROZEN", "TAUNT", "DIVINE_SHIELD", "DIVINE_SHIELD_DAMAGE", "WINDFURY", "MEGA_WINDFURY", "REBORN", "POISONOUS", "VENOMOUS",
         "STEALTH", "SPELLPOWER", "BACON_RALLY", "DEATHRATTLE", "BATTLECRY", "TECH_LEVEL", "LIFESTEAL", "CANT_ATTACK",
-        "MODULAR", "AVENGE", "START_OF_COMBAT", "END_OF_TURN_TRIGGER"
+        "MODULAR", "AVENGE", "START_OF_COMBAT", "END_OF_TURN_TRIGGER", "CARDRACE", "MAXRESOURCES", "IMMUNE", "PLAYSTATE"
     };
     private static bool UsesLogTag(Entity entity, string tag) => UsedLogTags.Contains(tag) || UsefulTags.Contains(tag)
         || tag == "TAG_SCRIPT_DATA_NUM_2" && entity.CardId == "BG36_Button_DarkGift"
         || tag == "TAG_SCRIPT_DATA_NUM_1" && entity.CardId == "BG_OldGod"
+        || IsHeroPowerProgressTag(entity, tag) || IsTrinketProgressTag(entity, tag)
         || tag == "COST" && Reroll(entity.CardId)
         || tag == "BACON_FREE_REFRESH_COUNT" && (Reroll(entity.CardId) || entity.CardId == "Bacon_Free_Refresh_Player_Ench");
     private void ObserveUnusedTag(Entity entity, string tag, string value, string? previous)
     {
+        if (IsGrowthField(entity, tag))
+        {
+            if (current == null && previous != value && CanObserveGrowth(entity, tag) && !GrowthCleanup(entity, tag, value, previous)) return;
+            EmitUnused("classified_tag", current == null ? "TAG_CHANGE" : "ENTITY_TAG", entity, tag, value, previous,
+                current != null ? "observed_initial_state" : previous == value ? "repeated_state" : "entity_cleanup_or_mirror_state");
+            return;
+        }
         if (UsesLogTag(entity, tag)) return;
         if (IsExtendedObservationTag(tag))
         {

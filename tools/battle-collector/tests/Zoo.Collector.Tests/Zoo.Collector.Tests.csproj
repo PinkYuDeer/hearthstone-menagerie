@@ -3,5 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Zoo.Collector.Core/Zoo.Collector.Core.csproj" />
     <None Include="../../fixtures/*.powerlog" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../fixtures/ice-block-card-definitions.254477.json" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

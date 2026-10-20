@@ -22,6 +22,7 @@ try
     TestDarkGiftAssociations();
     TestPowerConfigEnable();
     LogObservationDisplayChecks.Run(Assert);
+    BattlestreamDisplayChecks.Run(Assert);
     MetadataReadScheduleChecks.Run(Assert);
     Console.WriteLine($"PASS: {passed} Windows monitor assertions; no live game or settings accessed.");
 }

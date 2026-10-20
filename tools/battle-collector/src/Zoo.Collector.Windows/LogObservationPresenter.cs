@@ -8,11 +8,36 @@ internal static class LogObservationPresenter
     public static string Label(string category) => category switch
     {
         "quest" => "任务进度", "objective" => "神明唤醒进度", "resources" => "金币状态", "hero_power" => "英雄技能状态",
+        "hero_power_progress" => "英雄技能进度", "trinket_progress" => "饰品进度",
         "damage_cap" => "战斗伤害上限", "next_opponent" => "下轮对手", _ => LogFieldCatalog.CategoryLabel(category)
     };
     public static string Detail(LogObservation observation, Func<int, string>? playerLabel = null)
     {
         var fields = observation.Fields;
+        if (observation.Enchantment is { } enchantment)
+            return $"{enchantment.Name ?? enchantment.CardId} · {enchantment.Category} · 附着实体 {fields.GetValueOrDefault("ATTACHED")}"
+                + ((enchantment.SourceName ?? enchantment.SourceCardId ?? enchantment.SourceEntityId?.ToString()) is { } sourceName ? " · 来源 " + sourceName : "")
+                + (enchantment.ScriptData.Count > 0 ? " · " + string.Join(" / ", enchantment.ScriptData.Select(p => LogFieldCatalog.Describe(p.Key).Label + " " + p.Value)) : "");
+        if (observation.Growth is { } growth)
+        {
+            var parts = new List<string>();
+            if (growth.Attack is int attack) parts.Add("攻击 +" + attack);
+            if (growth.Health is int health) parts.Add("生命 +" + health);
+            if (growth.Count is int count) parts.Add(growth.Kind == "naga_spells"
+                ? $"计数 {count} · 当前档 {1 + count / 3} · 下一档进度 {count % 3}/3" : "计数 " + count);
+            if (growth.AttachedEntityId is int target) parts.Add("附着实体 " + target);
+            if ((growth.SourceName ?? growth.SourceCardId ?? growth.SourceEntityId?.ToString()) is { } source) parts.Add("来源 " + source);
+            parts.Add("原值 " + string.Join(" / ", fields.Values));
+            return growth.Label + (parts.Count > 0 ? "：" + string.Join(" · ", parts) : "")
+                + (growth.Scope == "minion" ? " · 单个随从附魔" : " · 玩家计数快照");
+        }
+        if (observation.Category is "hero_power_progress" or "trinket_progress")
+        {
+            var progressValues = fields.Keys.Select(tag => Field(tag, fields[tag])).ToArray();
+            var kind = observation.Category == "hero_power_progress" ? "英雄技能进度" : "饰品进度";
+            return (observation.Name ?? $"实体 {observation.EntityId}") + "：" + kind
+                + (progressValues.Length > 0 ? " · " + string.Join(" · ", progressValues) : " · " + Field(observation.Tag, observation.Value));
+        }
         if (observation.Category is "quest" or "objective" &&
             (fields.ContainsKey("QUEST_PROGRESS") || fields.ContainsKey("QUEST_PROGRESS_TOTAL")))
         {
@@ -31,7 +56,8 @@ internal static class LogObservationPresenter
                 ? playerLabel?.Invoke(player) ?? $"玩家 {player}" : "当前无下轮对手";
         var selected = observation.Category switch
         {
-            "resources" => new[] { "RESOURCES", "RESOURCES_USED", "TEMP_RESOURCES" },
+            "resources" => new[] { "RESOURCES", "RESOURCES_USED", "TEMP_RESOURCES", "3148", "BACON_MAX_GOLD",
+                "MAXRESOURCES" },
             "damage_cap" => new[] { "BACON_COMBAT_DAMAGE_CAP", "BACON_COMBAT_DAMAGE_CAP_ENABLED" },
             _ => fields.Keys.ToArray()
         };
@@ -39,13 +65,15 @@ internal static class LogObservationPresenter
         return values.Length > 0 ? string.Join(" · ", values) : Field(observation.Tag, observation.Value);
     }
     private static string Field(string tag, string value) => LogFieldCatalog.Describe(tag).Label + " " + LogFieldCatalog.FormatValue(tag, value);
+    public static string FieldLabel(LogObservation observation, string tag) =>
+        GrowthCounterCatalog.Describe(observation.CardId, tag)?.Label ?? LogFieldCatalog.Describe(tag).Label;
     public static string Transition(string tag, string? before, string? after) => before == null
         ? LogFieldCatalog.FormatValue(tag, after) : LogFieldCatalog.FormatValue(tag, before) + " → " + LogFieldCatalog.FormatValue(tag, after);
 
     public static string EntryName(UnusedLogEntry entry) => CardNameCatalog.Resolve(entry.CardId) ?? entry.Name ?? "";
     public static string Summary(UnusedLogEntry entry)
     {
-        if (entry.Tag != null) return Field(entry.Tag, entry.Value ?? "未记录");
+        if (entry.Tag != null) return LogFieldCatalog.Describe(entry).Label + " " + LogFieldCatalog.FormatValue(entry.Tag, entry.Value);
         if (Match(entry.RawText, @"\bMeta=(\w+)") is { } meta)
         {
             var label = meta switch

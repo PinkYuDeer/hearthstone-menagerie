@@ -30,7 +30,28 @@ public sealed record EntitySnapshot(int EntityId, string? Name, string? CardId, 
     int? PlayerId, string? Zone, int? Position, string? CardType, int? Attack, int? Health,
     int? MaxHealth, int? Armor, bool? Golden, IReadOnlyDictionary<string, string> Tags,
     IReadOnlyList<EntityEffectSnapshot>? Effects = null, IReadOnlyList<EntityOrigin>? Origins = null,
-    bool? DefinitionComplete = null);
+    bool? DefinitionComplete = null, IReadOnlyList<AttachedEnchantmentSnapshot>? Enchantments = null,
+    EntityMetadata? Metadata = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordFlags = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DarkGifts = null);
+public sealed record EntityMetadata(string? Race, int? TavernTier, int? Cost, int? BuyCost, int? SellValue,
+    IReadOnlyList<string> Evidence, IReadOnlyList<string>? Races = null, string? RaceSource = null,
+    string? TavernTierSource = null, string? CatalogBuild = null, string? CatalogSourceSha256 = null,
+    string? GameBuild = null, string? CatalogVersionStatus = null);
+public sealed record EconomySnapshot(int PlayerId, int EntityId, int? Resources, int? ResourcesUsed,
+    int? TempResources, int? AvailableCoins, int? CoinCap, int? ResourceCapRule,
+    string Trigger, IReadOnlyList<string> Evidence, string? CoinCapEvidence = null,
+    string? AvailableCoinsEvidence = null,
+    string StateQuality = "observed_tag_state");
+public sealed record EconomyChange(int PlayerId, int EntityId, string Tag, string? BeforeValue, string Value,
+    EconomySnapshot After, string Evidence);
+public sealed record CombatStartPlayerProtection(int PlayerId, int? HeroEntityId, int? Health, int? Armor,
+    int? DamageCap, bool? DamageCapEnabled, bool? Immune, bool? IceBlock,
+    IReadOnlyList<int> IceBlockEntityIds, IReadOnlyList<string> Evidence);
+public sealed record CombatStartProtection(int Round, string Trigger, string Quality,
+    IReadOnlyList<CombatStartPlayerProtection> Players);
+public sealed record PlayerOutcome(int PlayerId, int EntityId, string? PlayState, bool? Eliminated,
+    int? Placement, string PlacementStatus, IReadOnlyList<string> Evidence, int? FinalPlacement = null);
 public sealed record EntityOrigin(string Kind, int? SourceEntityId, string? SourceCardId, string? SourceName,
     int Round, long Order, string Evidence);
 public sealed record EntityOriginObservation(int EntityId, IReadOnlyList<EntityOrigin> Origins);
@@ -41,7 +62,11 @@ public sealed record EntityEffectSnapshot(string Kind, int? EntityId, string? Ca
     string? Text, IReadOnlyList<string> DefinedKeywords, string Evidence);
 public sealed record PlayerSnapshot(int PlayerId, string? Name, AccountKey? Account,
     int? HeroEntityId, string? HeroCardId, int? Health, int? Armor, int? Placement, int? TavernTier,
-    int? MaxHealth = null, int? Damage = null);
+    int? MaxHealth = null, int? Damage = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? HeroPowerDbId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? LesserTrinketDbId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? GreaterTrinketDbId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeroPowerCardId = null);
 public sealed record PlayerStateFrame(string Boundary, IReadOnlyList<PlayerSnapshot> Players,
     ObservationPerspective? Perspective, string Quality);
 public sealed record PlayerStateSource(string Kind, int? ActorEntityId, int? TargetEntityId,
@@ -80,6 +105,12 @@ public sealed record RecruitmentTrace(string Action, string Observation, int? Pl
     RecruitmentStateFrame? Before, RecruitmentStateFrame After,
     IReadOnlyList<ReplayEntityDelta> Changes, IReadOnlyList<ReplayBlock> Effects, string Evidence,
     string? TargetCardId = null, string? TargetName = null, IReadOnlyList<CombatStep>? Steps = null, RefreshDetails? Refresh = null);
+// Totals are confirmed observations. Incomplete scopes expose their observed lower
+// bound; Complete describes coverage through this observation, not a phase ending.
+public sealed record RecruitmentCounters(int PlayerId, int Round,
+    long RefreshesThisRound, long RefreshesThisGame, long CoinsSpentThisRound, long CoinsSpentThisGame,
+    bool RoundComplete, bool GameComplete, string Quality, IReadOnlyList<string> Evidence,
+    ObservationPerspective? Perspective = null, AccountKey? ObserverAccountId = null, AccountKey? PlayerAccountId = null);
 public sealed record CombatStep(long Order, string Kind, EntitySnapshot? Before, EntitySnapshot After,
     int? RelatedEntityId, string Evidence, IReadOnlyList<ReplayBlock>? Context = null, string? Timing = null,
     string? SourceName = null, int? SourcePlayerId = null);

@@ -1,0 +1,163 @@
+namespace Zoo.Collector.Core;
+
+public sealed partial class CollectorEngine
+{
+    private const string LesserTrinketTag = "BACON_FIRST_TRINKET_DATABASE_ID";
+    private const string GreaterTrinketTag = "BACON_SECOND_TRINKET_DATABASE_ID";
+    // Verified against the 254477 card definition: "Cast Ice Block. Gain 5 Gold."
+    // Ice Block Magnet (BG30_MagicItem_545 / 112397) grants Magnetic minions.
+    private const int SafetyBadgeDbId = 130838;
+    private const string SafetyBadgeCardId = "BG35_MagicItem_820";
+    private static readonly string[] LoadoutTags = ["HERO_POWER", "HERO_POWER_ENTITY", LesserTrinketTag, GreaterTrinketTag];
+    private readonly HashSet<int> loadoutZeroDefaults = [];
+    private readonly Dictionary<int, HashSet<string>> loadoutAfterGap = [];
+    private readonly Dictionary<(int EntityId, string Tag), long> loadoutTagLines = [];
+    private readonly Dictionary<int, long> loadoutCardLines = [];
+    private readonly Dictionary<int, bool> observedIceBlock = [];
+    private readonly HashSet<int> pendingSafetyBadgeGrants = [];
+    private readonly Dictionary<int, int> iceBlockGrantBlocks = [];
+    private readonly Dictionary<int, int> iceBlockSecretOwners = [];
+    private readonly HashSet<int> consumedIceBlockEntities = [];
+    private readonly HashSet<int> freshIceBlockEntities = [];
+    private bool iceBlockObservationGap;
+
+    private void ResetPlayerLoadouts()
+    {
+        loadoutZeroDefaults.Clear(); loadoutAfterGap.Clear(); loadoutTagLines.Clear(); loadoutCardLines.Clear();
+        observedIceBlock.Clear(); freshIceBlockEntities.Clear(); iceBlockObservationGap = false;
+        pendingSafetyBadgeGrants.Clear(); iceBlockGrantBlocks.Clear(); iceBlockSecretOwners.Clear(); consumedIceBlockEntities.Clear();
+    }
+    private void InvalidatePlayerLoadouts()
+    {
+        loadoutZeroDefaults.Clear();
+        foreach (var entity in entities.Values) loadoutAfterGap[entity.Id] = new(StringComparer.Ordinal);
+        observedIceBlock.Clear(); freshIceBlockEntities.Clear(); iceBlockObservationGap = true;
+        pendingSafetyBadgeGrants.Clear(); iceBlockGrantBlocks.Clear(); iceBlockSecretOwners.Clear(); consumedIceBlockEntities.Clear();
+        pendingPlayerHistoryObservation = true;
+    }
+    private void BeginPlayerLoadoutDefinition(Entity entity)
+    {
+        loadoutZeroDefaults.Remove(entity.Id);
+        foreach (var tag in LoadoutTags) entity.Tags.Remove(tag);
+        if (loadoutAfterGap.TryGetValue(entity.Id, out var tags)) tags.Clear();
+    }
+    private void ObserveLoadoutCard(Entity entity)
+    {
+        loadoutCardLines[entity.Id] = lines;
+        if (entity.Hero || entity.Tag("CARDTYPE") is "HERO_POWER" or "10") pendingPlayerHistoryObservation = true;
+    }
+    private void ObservePlayerLoadoutTag(Entity entity, string tag, string value, string? previous)
+    {
+        if (!LoadoutTags.Contains(tag, StringComparer.Ordinal)) return;
+        loadoutTagLines[(entity.Id, tag)] = lines;
+        if (loadoutAfterGap.TryGetValue(entity.Id, out var fresh)) fresh.Add(tag);
+        if (tag is LesserTrinketTag or GreaterTrinketTag && previous != value && current == null
+            && PersistentHistoryHero(entity) && entity.PlayerId is int player)
+        {
+            // A restored FULL_ENTITY describes ownership, not a new cast.
+            // Even a fresh selection remains unknown until its effect resolves.
+            if (value == SafetyBadgeDbId.ToString() && !coverageGap)
+            { pendingSafetyBadgeGrants.Add(player); observedIceBlock.Remove(player); }
+            else if (previous == SafetyBadgeDbId.ToString()) pendingSafetyBadgeGrants.Remove(player);
+        }
+        pendingPlayerHistoryObservation = true;
+    }
+    private void ConfirmPlayerLoadoutDefinition(Entity entity, bool boundaryConfirmed)
+    {
+        if (!boundaryConfirmed) return;
+        if (PersistentHistoryHero(entity))
+        {
+            // A fully observed fresh definition establishes omitted slots as zero.
+            // Restored games and coverage gaps cannot establish absent selections.
+            if (!coverageGap) loadoutZeroDefaults.Add(entity.Id);
+            loadoutAfterGap.Remove(entity.Id);
+            pendingPlayerHistoryObservation = true;
+        }
+        if (entity.Tag("CARDTYPE") is "HERO_POWER" or "10") pendingPlayerHistoryObservation = true;
+        ObserveIceBlock(entity, null, null);
+    }
+    private int? LoadoutNumber(Entity? hero, string tag, bool defaultZero = false)
+    {
+        if (hero == null || loadoutAfterGap.TryGetValue(hero.Id, out var fresh) && !fresh.Contains(tag)) return null;
+        if (hero.Number(tag) is >= 0 and var value) return value;
+        return defaultZero && loadoutZeroDefaults.Contains(hero.Id) && !coverageGap ? 0 : null;
+    }
+    private PlayerSnapshot WithPlayerLoadout(PlayerSnapshot player, Entity? hero)
+    {
+        var powerDbId = LoadoutNumber(hero, "HERO_POWER");
+        string? powerCardId = null;
+        if (hero != null && LoadoutNumber(hero, "HERO_POWER_ENTITY") is > 0 and var powerId
+            && entities.TryGetValue(powerId, out var power) && power.DefinitionComplete
+            && power.Tag("CARDTYPE") is "HERO_POWER" or "10"
+            && power.Tag("ZONE") is not ("REMOVEDFROMGAME" or "5" or "GRAVEYARD" or "4")
+            && !string.IsNullOrEmpty(power.CardId))
+        {
+            var cardLine = Math.Max(loadoutCardLines.GetValueOrDefault(power.Id), loadoutTagLines.GetValueOrDefault((hero.Id, "HERO_POWER_ENTITY")));
+            // A transformed skill beats an older hero tag. A newer hero tag wins
+            // until the skill entity pointer catches up; no static hero mapping.
+            if (powerDbId == null || cardLine > loadoutTagLines.GetValueOrDefault((hero.Id, "HERO_POWER")))
+            {
+                powerDbId = CardNameCatalog.ResolveCardIdDbId(power.CardId);
+                if (powerDbId == null) powerCardId = power.CardId;
+            }
+        }
+        return player with { HeroPowerDbId = powerDbId, HeroPowerCardId = powerCardId,
+            LesserTrinketDbId = LoadoutNumber(hero, LesserTrinketTag, defaultZero: true),
+            GreaterTrinketDbId = LoadoutNumber(hero, GreaterTrinketTag, defaultZero: true) };
+    }
+    private void ObserveIceBlock(Entity entity, string? tag, string? previous)
+    {
+        if (tag != null && tag is not ("ZONE" or "CONTROLLER" or "PLAYER_ID")) return;
+        if (entity.Tag("TRANSIENT_ENTITY") == "1") return;
+        var isSecret = entity.Tag("ZONE") is "SECRET" or "7";
+        var knownCard = IceBlockCards.Contains(entity.CardId ?? "");
+        if (Owner(entity) is not int owner || owner <= 0) return;
+        // Hidden secrets are identified only inside the observed grant's own
+        // effect scope, never by an unrelated hidden SECRET or a display name.
+        if (!knownCard && !iceBlockSecretOwners.ContainsKey(entity.Id)
+            && (!isSecret || !string.IsNullOrEmpty(entity.CardId) || !iceBlockGrantBlocks.Values.Contains(owner))) return;
+        if (knownCard || isSecret) iceBlockSecretOwners[entity.Id] = owner;
+        else owner = iceBlockSecretOwners[entity.Id];
+        freshIceBlockEntities.Add(entity.Id);
+        if (isSecret)
+        {
+            if (tag == null || previous is not ("SECRET" or "7")) consumedIceBlockEntities.Remove(entity.Id);
+            if (!consumedIceBlockEntities.Contains(entity.Id)) observedIceBlock[owner] = true;
+        }
+        else if (tag == "ZONE" && previous is "SECRET" or "7")
+        { consumedIceBlockEntities.Add(entity.Id); observedIceBlock[owner] = false; }
+    }
+    private void ObserveIceBlockBlockStart(string type, Entity? actor)
+    {
+        if (actor == null || Owner(actor) is not int player || player <= 0) return;
+        if (type == "TRIGGER" && (IceBlockCards.Contains(actor.CardId ?? "") || iceBlockSecretOwners.ContainsKey(actor.Id)))
+        {
+            consumedIceBlockEntities.Add(actor.Id); freshIceBlockEntities.Add(actor.Id);
+            observedIceBlock[iceBlockSecretOwners.GetValueOrDefault(actor.Id, player)] = false;
+            return;
+        }
+        bool spellCast = type is "PLAY" or "POWER" && IceBlockCards.Contains(actor.CardId ?? "");
+        bool badgeCast = type is "PLAY" or "POWER" or "TRIGGER" && actor.CardId == SafetyBadgeCardId
+            && pendingSafetyBadgeGrants.Contains(player);
+        if (spellCast || badgeCast) iceBlockGrantBlocks[blocks.Count] = player;
+    }
+    private void CompleteIceBlockGrant(int depth)
+    {
+        if (!iceBlockGrantBlocks.Remove(depth, out var player)) return;
+        pendingSafetyBadgeGrants.Remove(player);
+        observedIceBlock[player] = true;
+    }
+    private bool? IceBlockState(PlayerSnapshot player, int[] activeSecrets, List<string> evidence)
+    {
+        if (activeSecrets.Length > 0) { evidence.Add("revealed_ice_block_in_secret_zone"); return true; }
+        if (observedIceBlock.TryGetValue(player.PlayerId, out var observed))
+        { evidence.Add(observed ? "observed_ice_block_grant" : "revealed_ice_block_consumed"); return observed; }
+        // Mere ownership of Safety Badge does not establish whether its one-shot
+        // secret remains active. Consumption stays false until a new observed
+        // cast/secret or a gap invalidates it; round changes never recast it.
+        if (!coverageGap && player.LesserTrinketDbId != null && player.GreaterTrinketDbId != null
+            && player.LesserTrinketDbId != SafetyBadgeDbId && player.GreaterTrinketDbId != SafetyBadgeDbId)
+        { evidence.Add("no_ice_block_granting_trinket"); return false; }
+        evidence.Add("ice_block_unobserved"); return null;
+    }
+}

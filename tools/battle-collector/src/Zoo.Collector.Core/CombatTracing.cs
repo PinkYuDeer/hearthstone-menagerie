@@ -16,7 +16,7 @@ public sealed partial class CollectorEngine
     private readonly Dictionary<int, CombatBatch> combatTraces = [];
     private static readonly HashSet<string> DefaultZeroKeywords = new(StringComparer.Ordinal)
     {
-        "TAUNT", "DIVINE_SHIELD", "REBORN", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "VENOMOUS",
+        "TAUNT", "DIVINE_SHIELD", "DIVINE_SHIELD_DAMAGE", "REBORN", "WINDFURY", "MEGA_WINDFURY", "STEALTH", "VENOMOUS",
         "POISONOUS", "LIFESTEAL", "DEATHRATTLE", "CANT_ATTACK", "BACON_RALLY", "HAS_DARK_GIFT", "PREMIUM", "ARMOR", "DAMAGE"
     };
     private static string? TracePreviousValue(Entity entity, string tag, string? previous) => previous

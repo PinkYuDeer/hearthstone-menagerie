@@ -35,5 +35,33 @@ internal static class UsefulLogObservationChecks
                 || !sink.Events.Select(e => e.Data).OfType<LogObservation>().Any(e => e.Category == "objective" && e.Fields.GetValueOrDefault("QUEST_PROGRESS") == "2" && e.Fields.GetValueOrDefault("QUEST_PROGRESS_TOTAL") == "4"))
                 throw new Exception("任务或下轮对手缺失");
         });
+        run("英雄技能进度与饰品进度分开，并保留进度实体的玩家归属", () =>
+        {
+            var sink = new Sink(); var engine = new CollectorEngine(sink); var offset = 0L;
+            void Feed(string text) => engine.Feed(new("D 12:00:00.0000000 GameState.DebugPrintPower() - " + text,
+                "progress-fixture", ++offset, DateTimeOffset.UtcNow));
+            Feed("CREATE_GAME");
+            Feed("Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]");
+            Feed("Player EntityID=3 PlayerID=2 GameAccountId=[hi=1 lo=2]");
+            Feed("FULL_ENTITY - Creating ID=100 CardID=BG30_HERO_304p");
+            Feed("tag=CARDTYPE value=HERO_POWER"); Feed("tag=CONTROLLER value=1"); Feed("tag=ZONE value=SETASIDE");
+            Feed("tag=TAG_SCRIPT_DATA_NUM_1 value=0");
+            Feed("TAG_CHANGE Entity=100 tag=TAG_SCRIPT_DATA_NUM_1 value=1");
+            Feed("TAG_CHANGE Entity=100 tag=TAG_SCRIPT_DATA_NUM_1 value=2");
+            Feed("FULL_ENTITY - Creating ID=200 CardID=BG36_MagicItem_309");
+            Feed("tag=CARDTYPE value=BATTLEGROUND_TRINKET"); Feed("tag=CONTROLLER value=2"); Feed("tag=ZONE value=PLAY");
+            Feed("tag=BACON_HERO_FIRST_TRINKET_LEADERBOARD_SDN1 value=1");
+            Feed("TAG_CHANGE Entity=200 tag=BACON_HERO_FIRST_TRINKET_LEADERBOARD_SDN1 value=2");
+            var observations = sink.Events.Select(e => e.Data).OfType<LogObservation>().ToArray();
+            var hero = observations.Where(e => e.Category == "hero_power_progress").ToArray();
+            var trinket = observations.Where(e => e.Category == "trinket_progress").ToArray();
+            if (hero.Length != 2 || hero.Any(e => e.PlayerId != 1) || hero.Last().Fields["TAG_SCRIPT_DATA_NUM_1"] != "2")
+                throw new Exception("英雄技能进度或己方归属缺失");
+            if (trinket.Length != 1 || trinket[0].PlayerId != 2 || trinket[0].Value != "2")
+                throw new Exception("饰品进度或对手归属缺失");
+            if (observations.Any(e => e.Category == "trinket_progress" && e.CardId == "BG30_HERO_304p")
+                || observations.Any(e => e.Category == "hero_power_progress" && e.CardId == "BG36_MagicItem_309"))
+                throw new Exception("英雄技能与饰品进度串类");
+        });
     }
 }

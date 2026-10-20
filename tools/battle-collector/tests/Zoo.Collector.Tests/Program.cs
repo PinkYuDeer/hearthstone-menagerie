@@ -1,6 +1,30 @@
 using System.Text;
 using Zoo.Collector.Core;
 
+if (args.Length == 2 && args[0] == "--audit-recruitment")
+{
+    RecruitmentCounterAudit.Run(args[1]);
+    return 0;
+}
+
+if (args.Length == 2 && args[0] == "--audit-players")
+{
+    RealPlayerAudit.Run(args[1]);
+    return 0;
+}
+
+if (args.Length == 2 && args[0] == "--audit-loadouts")
+{
+    PlayerLoadoutChecks.Audit(args[1]);
+    return 0;
+}
+
+if (args.Length == 2 && args[0] == "--audit-economy")
+{
+    RealEconomyAudit.Run(args[1]);
+    return 0;
+}
+
 if (args.Length == 2 && args[0] == "--write-trinket-fixture")
 {
     File.WriteAllLines(args[1], TrinketTraceChecks.Fixture(), new UTF8Encoding(false));
@@ -50,6 +74,8 @@ var checks = 0;
 ShopActionParserChecks.Register(Run);
 ShopSnapshotExtractorChecks.Register(Run);
 RecruitmentTraceChecks.Register(Run);
+DarkGiftChecks.Register(Run);
+RecruitmentCounterChecks.Register(Run);
 TrinketTraceChecks.Register(Run);
 HeroCleanupChecks.Register(Run);
 EventDetailChecks.Register(Run);
@@ -63,6 +89,16 @@ PowerMetadataChecks.Register(Run);
 LogFieldCatalogChecks.Register(Run);
 ExtendedObservationChecks.Register(Run);
 IdentityMetadataChecks.Register(Run);
+BattlestreamClassificationChecks.Register(Run);
+ParserCompatibilityChecks.Register(Run);
+EventSemanticsChecks.Register(Run);
+SemanticFactChecks.Register(Run);
+PlayerLoadoutChecks.Register(Run);
+HeroCombatSettlementChecks.Register(Run);
+GrowthCounterChecks.Register(Run);
+EntityKeywordChecks.Register(Run);
+HandLockChecks.Register(Run);
+HeroSelectionChecks.Register(Run);
 Run("回放状态增量、序列去重和JSON协议可还原实体", ReplayStateChecks.VerifyBasics);
 Run("变形更新卡名，隐藏后属性变化不会泄漏旧卡牌可见值", () =>
 {
@@ -559,10 +595,13 @@ Run("战斗玩家名称按真实player id保存，零值与重复Dump不改名",
 {
     var engine = LoadLiveController(out var sink);
     Feed(engine, "TAG_CHANGE Entity=西门吹雪 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=4");
-    Equal("西门吹雪", engine.GetStatus().Players.Single(p => p.PlayerId == 4).Name);
+    Equal("对手#2000", engine.GetStatus().Players.Single(p => p.PlayerId == 4).Name);
+    Feed(engine, "TAG_CHANGE Entity=西门吹雪#2000 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=4");
+    Feed(engine, "TAG_CHANGE Entity=西门吹雪 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=4");
+    Equal("西门吹雪#2000", engine.GetStatus().Players.Single(p => p.PlayerId == 4).Name);
     Feed(engine, "TAG_CHANGE Entity=英雄皮肤名 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=0");
     Feed(engine, "PowerTaskList.DebugPrintPower() - TAG_CHANGE Entity=过时昵称 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=4");
-    Equal("西门吹雪", engine.GetStatus().Players.Single(p => p.PlayerId == 4).Name);
+    Equal("西门吹雪#2000", engine.GetStatus().Players.Single(p => p.PlayerId == 4).Name);
     True(sink.Events.Any(e => e.Kind == "player_name_observed"), "观察到的玩家名必须本地保存");
     Feed(engine, "CREATE_GAME");
     AddLobbyHeroes(engine);

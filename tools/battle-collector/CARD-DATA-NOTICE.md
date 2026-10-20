@@ -28,3 +28,25 @@ python tools/battle-collector/update-card-names.py --build 253932
 python tools/battle-collector/update-card-definitions.py --build 253932 --input work/card-catalog/cards-zhCN.json
 dotnet run --project tools/battle-collector/tests/Zoo.Collector.CardDefinitions.Tests
 ```
+
+## 完整版本化种族与酒馆星级目录
+
+`Data/CardMetadata.<build>.json` 分别保留 build **253932** 的 **36,022** 个 ID（558,875 bytes）和本次原局日志实际声明的 build **254477** 的 **36,390** 个 ID（563,090 bytes），包括普通卡、金卡、衍生物和非酒馆卡。旧版本使用上述同一原始 SHA-256；新版固定来源是 [HearthstoneJSON build 254477 zhCN cards.json](https://api.hearthstonejson.com/v1/254477/zhCN/cards.json)，于 2026-10-16 获取，原始 SHA-256 为 `7ff9627035798920ce2a842cf9d882b092190f001dd3b956cf4048e9ddfc3838`（10,221,748 bytes）。这些数据仍适用上文 Blizzard 游戏数据权利说明。
+
+目录只提取 `race`、完整 `races` 和该 ID 自身的 `techLevel`，每个版本按 265 个共享组合保存。无种族使用空列表，`ALL` 保持为 `ALL`；缺失的星级保持未知，不把构筑费用当星级，也不从普通卡、卡名或 ID 后缀推导金卡星级。源数据中部分金卡星级与普通卡不同，目录保留原值，不擅自修正。按已观测游戏 build 选择目录，各版本延迟加载，不把不同版本的 ID 合并成同一表。无游戏 build 时使用默认 254477，并明确标为未核验。
+
+元数据先采用日志显式 `CARDRACE`、`TECH_LEVEL`。日志未给出时才补目录定义，并记录所选目录的 `catalogBuild`、`catalogSourceSha256`、`gameBuild`、`catalogVersionStatus`。无游戏版本时状态是 `game_build_unverified`；游戏 build 没有对应目录时是 `build_mismatch`，并停止补目录种族和星级；有对应目录时是 `build_match`。匹配 build 也不能证明客户端远端热修正完全一致。未知卡 ID 不猜种族或星级。`races=null` 表示未知，`[]` 表示定义无种族或日志明确空种族。日志只给主种族且与定义不符时，不沿用旧定义的第二种族；数字种族值保留日志原值，不跨版本解码。费用与出售值始终仅来自日志。
+
+游戏版本仅取正式 `GameState.DebugPrintGame() - BuildNumber=...` 行，按日志 `SourceId` 隔离，支持 `CREATE_GAME` 前的头部和游戏开始后才到达的头部；`game_build_observed` 和 `game_started.gameBuild` 将版本带入录制回放。隐藏或换卡会清除旧元数据标签，避免再次揭示后借用旧种族、星级或费用。采集期间不联网。
+
+此功能独立实现，参考本地 HDT 图鉴读取方式：`Hearthstone/Card.cs` 的 `TechLevel`、`RaceEnum`、`SecondaryRaceEnum`、`HasRace`，以及 `Hearthstone/BattlegroundsDb.cs` 的种族标签覆盖逻辑；没有复制 HDT 或 HearthDb 代码。卡牌数据仍属于 Blizzard Entertainment，来源和权利说明同上。
+
+```powershell
+python tools/battle-collector/update-card-metadata.py --build 253932 --input work/card-catalog/cards-zhCN.json
+python tools/battle-collector/update-card-metadata.py --build 254477 --input work/card-catalog/cards-zhCN-254477.json
+python tools/battle-collector/tests/test_card_metadata_catalog.py --source work/card-catalog/cards-zhCN.json
+python tools/battle-collector/tests/test_card_metadata_catalog.py --build 254477 --source work/card-catalog/cards-zhCN-254477.json
+dotnet run --project tools/battle-collector/tests/Zoo.Collector.CardMetadata.Tests
+```
+
+生成器校验固定 SHA-256，拒绝收藏卡子集和重复 ID。为新 build 生成时须明确提供 `--source-sha256` 并核验固定源 URL，可用 `--output` 指定输出；再注册核心资源和 build 路由。文件中的 build 由该开发命令声明，不依赖随时变化的 `latest`。运行时目录通过共享只读种族列表和静态 profile 降低内存占用，约 10 MiB 的各原始源文件不嵌入程序。

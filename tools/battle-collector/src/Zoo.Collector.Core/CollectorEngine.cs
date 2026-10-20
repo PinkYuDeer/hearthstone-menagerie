@@ -25,6 +25,10 @@ public sealed partial class CollectorEngine
     private readonly object gate = new();
     private readonly Dictionary<int, Entity> entities = [];
     private readonly Dictionary<string, long> lastOffsets = [];
+    // A build belongs to a particular log source. CREATE_GAME may follow its
+    // DebugPrintGame header; another source must never borrow that header.
+    private readonly Dictionary<string, string> sourceGameBuilds = new(StringComparer.Ordinal);
+    private string? gameBuild;
     private readonly List<string> diagnostics = [];
     private readonly Stack<string> blocks = [];
     private readonly Stack<ReplayBlock> blockContexts = [];
@@ -50,6 +54,9 @@ public sealed partial class CollectorEngine
     private BattleSnapshot? lastBattle;
     private readonly HashSet<int> preparedBoardRounds = [];
     private CombatSummary? lastCombat;
+    private BattleSnapshot? clearedCombat;
+    private readonly HashSet<int> combatBackupIds = [];
+    private bool combatSawHeroAttack;
     private Attack? attack;
     private int? pendingHeroAttacker;
     private int pendingAttackDepth;
@@ -83,6 +90,7 @@ public sealed partial class CollectorEngine
             var nextTime = Time.Match(value.Text) is { Success: true } tm ? tm.Groups[1].Value : null;
             if (blocks.Count == 0 && nextTime != logTime) FlushRecruitmentPending("observed_boundary");
             input = value; historicalFeed = value.Historical; ordinal = 0; lines++; logTime = nextTime;
+            gameBuild = sourceGameBuilds.GetValueOrDefault(value.SourceId);
             // DebugDump repeats the same Power history; it must not drive a second combat state machine.
             if (value.Text.Contains("PowerTaskList.", StringComparison.Ordinal))
             {
@@ -94,18 +102,33 @@ public sealed partial class CollectorEngine
                     && known.Name == null) known.Name = reference.Groups[1].Value;
                 return;
             }
-            if (current?.DefinitionStarted == true && !Match(value.Text, @"DebugPrintPower\(\)\s+-\s+tag=\w+\s+value=").Success)
-            { CompleteEntityDefinition(current); }
+            // CREATE_GAME abandons an interrupted definition. A reconnect/new game
+            // is not evidence that the previous partial definition was complete.
+            if (current?.DefinitionStarted == true && !value.Text.Contains("CREATE_GAME", StringComparison.Ordinal)
+                && !Match(value.Text, @"DebugPrintPower\(\)\s+-\s+tag=\w+\s+value=").Success)
+            { CompleteEntityDefinition(current); current = null; }
             if (!Parse(value.Text)) ObserveUnparsedLine(value.Text);
             if (current == null && initialPlayerFrame && pendingPlayerHistoryObservation)
             {
                 pendingPlayerHistoryObservation = false;
                 ObservePlayerChanges("log_state_change");
             }
+            CompleteEliminationRankBatch(value.Text);
         }
     }
     private bool Parse(string line)
     {
+        var buildHeader = Match(line, @"(?:^|\s)GameState\.DebugPrintGame\(\)\s*-\s*BuildNumber=([1-9]\d*)\s*$");
+        if (buildHeader.Success)
+        {
+            var observedBuild = buildHeader.Groups[1].Value;
+            if (gameBuild != observedBuild)
+            {
+                sourceGameBuilds[input.SourceId] = gameBuild = observedBuild;
+                Emit("game_build_observed", new GameBuildObservation(observedBuild, "power_debug_print_game"));
+            }
+            return true;
+        }
         if (ObservePowerObservation(line))
         {
             EmitUnused("structured_packet", "POWER_PACKET", reason: "structured_packet_observation");
@@ -142,28 +165,45 @@ public sealed partial class CollectorEngine
         {
             FlushPowerObservations(); ResetPowerObservations();
             if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
-            entities.Clear(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
+            entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
             playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
             current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
             sessionWasSpectated = spectating == true;
             gameId = 1; round = rawTurn = 0; phase = "unknown"; coverageGap = false;
             combatOpen = combatHasResult = false; lastBattle = null; lastCombat = null; lastShop = null; lastShopSignature = null;
             preparedBoardRounds.Clear();
+            clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false;
             combatTraces.Clear();
             pendingProcessSpawns.Clear();
             observedPlayerActivities.Clear();
             ResetSelectionHistory();
             ResetRecruitmentTrace();
             ResetOrigins();
+            lastOutcomeSignatures.Clear();
+            finalOutcomes.Clear();
+            lethalOutcomeLines.Clear();
+            eliminationRankBatchStart = null;
+            outcomeTagsAfterGap = null;
+            ResetEconomy();
+            ResetPlayerLoadouts();
+            pendingHeroSettlements.Clear();
+            ResetRecruitmentCounters();
             sessionId = StableId(input.SourceId + ":" + input.Offset); sessionGameUuid = null; active = true;
-            Emit("game_started", new { identityPending = true }); return true;
+            Emit("game_started", new { identityPending = true, gameBuild }); return true;
         }
         var m = Match(line, @"GameEntity EntityID=(\d+)");
-        if (m.Success) { EnsureSession(); gameId = int.Parse(m.Groups[1].Value); current = Get(gameId); EmitDelta(current, "create"); return true; }
+        if (m.Success)
+        {
+            EnsureSession(); gameId = int.Parse(m.Groups[1].Value); current = Get(gameId);
+            current.DefinitionStarted = true; current.DefinitionComplete = false;
+            EmitDelta(current, "create"); return true;
+        }
         m = Match(line, @"Player EntityID=(\d+) PlayerID=(\d+) GameAccountId=\[hi=(\d+) lo=(\d+)\]");
         if (m.Success)
         {
             EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
+            BeginEconomyDefinition(current);
+            current.DefinitionStarted = true; current.DefinitionComplete = false;
             current.Account = new(m.Groups[3].Value, m.Groups[4].Value); ResolveLocal();
             Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
         }
@@ -184,8 +224,16 @@ public sealed partial class CollectorEngine
         if (m.Success)
         {
             EnsureSession(); current = m.Groups[1].Success ? Get(int.Parse(m.Groups[1].Value)) : Resolve(m.Groups[2].Value);
-            if (current != null && m.Groups[3].Value.Length > 0) current.CardId = m.Groups[3].Value;
-            if (current != null) { current.DefinitionStarted = true; current.DefinitionComplete = false; }
+            if (current != null && m.Groups[3].Value.Length > 0)
+            {
+                if (current.CardId != m.Groups[3].Value)
+                {
+                    if (!string.IsNullOrEmpty(current.CardId)) InvalidateEntityDarkGifts(current);
+                    foreach (var metadataTag in EntityMetadataResolver.Tags) current.Tags.Remove(metadataTag);
+                }
+                current.CardId = m.Groups[3].Value;
+            }
+            if (current != null) { BeginPlayerLoadoutDefinition(current); ObserveLoadoutCard(current); EntityKeywordResolver.Clear(current.Tags); current.DefinitionStarted = true; current.DefinitionComplete = false; }
             if (current != null && m.Groups[1].Success)
             {
                 ObserveCreation(current);
@@ -202,8 +250,18 @@ public sealed partial class CollectorEngine
             current = Resolve(m.Groups[1].Value);
             if (current != null)
             {
-                if (current.CardId != m.Groups[2].Value) current.Name = CardNameCatalog.Resolve(m.Groups[2].Value);
+                if (!string.IsNullOrEmpty(current.CardId) && current.CardId != m.Groups[2].Value
+                    || line.Contains("CHANGE_ENTITY", StringComparison.Ordinal))
+                    InvalidateEntityDarkGifts(current);
+                if (current.CardId != m.Groups[2].Value)
+                {
+                    current.Name = CardNameCatalog.Resolve(m.Groups[2].Value);
+                }
+                if (current.CardId != m.Groups[2].Value || line.Contains("CHANGE_ENTITY", StringComparison.Ordinal))
+                    foreach (var metadataTag in EntityMetadataResolver.Tags) current.Tags.Remove(metadataTag);
                 current.CardId = m.Groups[2].Value;
+                ObserveLoadoutCard(current);
+                EntityKeywordResolver.Clear(current.Tags);
                 current.DefinitionStarted = true; current.DefinitionComplete = false;
                 if (RealHero(current)) pendingPlayerHistoryObservation = true;
                 EmitDelta(current, line.Contains("CHANGE_ENTITY", StringComparison.Ordinal) ? "transform" : "reveal");
@@ -219,7 +277,10 @@ public sealed partial class CollectorEngine
             {
                 var hiddenTag = Match(line, @"tag=(\w+) value=(\S+)");
                 if (hiddenTag.Success) SetTag(hidden, hiddenTag.Groups[1].Value, hiddenTag.Groups[2].Value);
+                InvalidateEntityDarkGifts(hidden);
                 hidden.CardId = null; hidden.Name = null;
+                ObserveLoadoutCard(hidden);
+                foreach (var metadataTag in EntityMetadataResolver.Tags) hidden.Tags.Remove(metadataTag);
                 EmitDelta(hidden, "hide");
             }
             return true;
@@ -237,11 +298,12 @@ public sealed partial class CollectorEngine
                 && !int.TryParse(text, out _) && HasDisplayName(text) && text != "GameEntity"
                 && !entities.Values.Any(x => x.Hero && CardNameCatalog.Resolve(x.CardId) == text))
             {
-                if (combatPlayerNames.GetValueOrDefault(namedPlayer) != text)
+                var name = ParticipantName(text, combatPlayerNames.GetValueOrDefault(namedPlayer));
+                if (combatPlayerNames.GetValueOrDefault(namedPlayer) != name)
                 {
-                    combatPlayerNames[namedPlayer] = text;
+                    combatPlayerNames[namedPlayer] = name!;
                     pendingPlayerHistoryObservation = true;
-                    Emit("player_name_observed", new { playerId = namedPlayer, name = text, source = "combat_player_tag" });
+                    Emit("player_name_observed", new { playerId = namedPlayer, name, source = "combat_player_tag" });
                 }
             }
             // Battlegrounds reuses the dummy controller (usually 16) for successive opponents.
@@ -274,6 +336,7 @@ public sealed partial class CollectorEngine
             var triggerKeyword = Match(line, @"\bTriggerKeyword=(\w+)") is { Success: true } triggerMatch ? triggerMatch.Groups[1].Value : null;
             blockContexts.Push(new("start", m.Groups[1].Value, blocks.Count, blockActor?.Id, blockTarget?.Id, triggerKeyword,
                 blockActor == null ? null : Snapshot(blockActor).Name, blockActor?.CardId));
+            ObserveIceBlockBlockStart(m.Groups[1].Value, blockActor);
             BeginCombatTrace(m.Groups[1].Value, blockActor, blockTarget);
             ObserveRecruitmentBlock(m.Groups[1].Value, blockActor, blockTarget);
             Emit("replay_block", blockContexts.Peek());
@@ -294,9 +357,11 @@ public sealed partial class CollectorEngine
             }
             if (m.Groups[1].Value == "ATTACK" && combatOpen)
             {
+                clearedCombat = null;
                 var a = Resolve(m.Groups[2].Value); var d = Resolve(m.Groups[3].Value);
                 if (a?.Hero == true)
                 {
+                    combatSawHeroAttack = true;
                     pendingHeroAttacker = a.Id; pendingAttackDepth = blocks.Count;
                     if (d?.Hero == true) StartAttack(a, d);
                 }
@@ -311,8 +376,10 @@ public sealed partial class CollectorEngine
             if (pendingReplayAttacker != null && pendingReplayDepth == blocks.Count) pendingReplayAttacker = null;
             if (blocks.Count > 0)
             {
+                CompleteIceBlockGrant(blocks.Count);
                 CompleteRecruitmentPlay(blocks.Count);
                 CompleteCombatTrace(blocks.Count);
+                if (blocks.Count == 1 && blocks.Peek() == "DEATHS") ObserveClearedCombat();
                 Emit("replay_block", new ReplayBlock("end", blocks.Peek(), blocks.Count)); blocks.Pop();
                 if (blockContexts.Count > 0) blockContexts.Pop();
                 if (blocks.Count == 0)
@@ -348,7 +415,13 @@ public sealed partial class CollectorEngine
         if (m.Success)
         {
             var e = Get(int.Parse(m.Groups[1].Value));
-            var card = Match(text, @"\bcardId=(\w+)"); if (card.Success) e.CardId = card.Groups[1].Value;
+            var card = Match(text, @"\bcardId=(\w+)");
+            if (card.Success)
+            {
+                if (e.CardId != card.Groups[1].Value)
+                    foreach (var metadataTag in EntityMetadataResolver.Tags) e.Tags.Remove(metadataTag);
+                e.CardId = card.Groups[1].Value;
+            }
             var name = Match(text, @"entityName=(.*?)\s+id=");
             if (name.Success && (e.PlayerId == null || e.Name == null)) e.Name = name.Groups[1].Value;
             var controller = Match(text, @"\bplayer=(\d+)"); if (controller.Success && !e.Tags.ContainsKey("CONTROLLER")) e.Tags["CONTROLLER"] = controller.Groups[1].Value;
@@ -359,20 +432,46 @@ public sealed partial class CollectorEngine
     }
     private void SetTag(Entity e, string tag, string value)
     {
-        var old = e.Tag(tag); ObserveUnusedTag(e, tag, value, old); if (old == value) return;
+        tag = EntityKeywordResolver.CanonicalTag(tag);
+        var old = e.Tag(tag); ObserveUnusedTag(e, tag, value, old);
+        // A rank batch can be followed directly by the next TURN. Commit its
+        // completed previous-round evidence before advancing the round clock.
+        if (current == null && e.Id == gameId && tag == "TURN" && old != value)
+            CompleteEliminationRankBatch(input.Text);
+        ObserveOutcomeTag(e, tag);
+        ObservePlayerLoadoutTag(e, tag, value, old);
+        var refreshedEconomy = RefreshEconomyTag(e, tag);
+        if (old == value) { if (current == null) ObserveIceBlock(e, tag, old); if (refreshedEconomy || tag == "PLAYER_LEADERBOARD_PLACE") AfterSemanticTag(e, tag, value, old); return; }
+        var tierBefore = tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" ? ObservedTavernTier(e) : null;
         var processBefore = current == null && e.Tag("CARDTYPE") is "MINION" or "4" && RecruitmentTags.Contains(tag) ? Snapshot(e) : null;
         BeforeRecruitmentTag(e, tag, value);
         e.Tags[tag] = value;
+        ObserveHeroSelectionPhase(e, tag, value);
+        if (current == null) ObserveIceBlock(e, tag, old);
+        // The server can create the persistent next-turn copy after the setup
+        // snapshot. Its explicit last-combat death marker links it to a dead
+        // combat participant; it is not a deathrattle/reborn summon.
+        if (combatOpen && lastBattle?.Round == round && lastBattle.Trigger == "combat_setup_complete"
+            && tag == "BACON_DIED_LAST_COMBAT" && value == "1" && e.Tag("ZONE") is "SETASIDE" or "6"
+            && e.Number("COPIED_FROM_ENTITY_ID") is int originalId
+            && lastBattle.FriendlyBoard.Concat(lastBattle.OpponentBoard).Any(card => card.EntityId == originalId)
+            && entities.GetValueOrDefault(originalId)?.Tag("ZONE") is "GRAVEYARD" or "4") combatBackupIds.Add(e.Id);
+        // Saved SETASIDE copies are restored after combat. A genuine summon or
+        // reborn after an empty-board candidate means resolution is still open.
+        if (clearedCombat != null && tag is "ZONE" or "CARDTYPE" && e.Tag("CARDTYPE") is "MINION" or "4"
+            && e.Tag("ZONE") is "PLAY" or "1" && !combatBackupIds.Contains(e.Id)) clearedCombat = null;
+        TrackEnchantmentAttachment(e, tag);
         AfterOriginTag(e, tag, value);
         AfterUsefulTag(e, tag, value, old);
+        AfterSemanticTag(e, tag, value, old);
         AfterRecruitmentTag(e, tag, value, old);
         AfterCombatTag(e, tag, value, old);
         if (processBefore != null) AfterProcessTag(e, tag, value, old, processBefore);
-        AfterPlayerActivityTag(e, tag, value, old);
+        AfterPlayerActivityTag(e, tag, value, old, tierBefore);
         if (current == null && RealHero(e) && tag is "HEALTH" or "DAMAGE" or "ARMOR")
             pendingPlayerSources[e.PlayerId ?? Owner(e) ?? 0] = PlayerSource(e);
         if (current == null && (RealHero(e) || e.Account != null) && tag is
-            "HEALTH" or "DAMAGE" or "ARMOR" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "HERO_ENTITY" or "PLAYER_ID")
+            "HEALTH" or "DAMAGE" or "ARMOR" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" or "HERO_ENTITY" or "PLAYER_ID")
             pendingPlayerHistoryObservation = true;
         if (e.Id == gameId && tag == "PROPOSED_DEFENDER" && int.TryParse(value, out var replayDefender)
             && replayDefender > 0 && pendingReplayAttacker is int replayAttacker && blocks.Count == pendingReplayDepth)
@@ -382,12 +481,12 @@ public sealed partial class CollectorEngine
         }
         // A tag update on an already known persistent hero confirms a tier increase.
         // Initial tags and new combat copies merely describe the existing tier.
-        if (tag == "PLAYER_TECH_LEVEL" && current == null && RealHero(e)
-            && phase == "recruit" && int.TryParse(old, out var fromTier) && fromTier > 0
-            && int.TryParse(value, out var toTier) && toTier > fromTier && e.PlayerId is > 0 and var tierPlayer
+        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" && current == null && RealHero(e)
+            && phase == "recruit" && tierBefore is > 0 and var fromTier
+            && ObservedTavernTier(e) is int toTier && toTier > fromTier && e.PlayerId is > 0 and var tierPlayer
             && upgrades.Add((tierPlayer, fromTier, toTier, round)))
             Emit("tavern_upgraded", new RecruitmentAction("upgrade_tavern", "tier_changed", tierPlayer,
-                null, null, null, fromTier, toTier, "hero_player_tech_level_change",
+                null, null, null, fromTier, toTier, "hero_" + tag.ToLowerInvariant() + "_change",
                 Players().FirstOrDefault(p => p.PlayerId == tierPlayer)?.Name));
         if (e.Id == gameId && tag == "PROPOSED_DEFENDER" && int.TryParse(value, out var defender)
             && defender > 0 && pendingHeroAttacker is int attackerId && attack == null
@@ -405,11 +504,13 @@ public sealed partial class CollectorEngine
                 var nextPhase = turn % 2 == 0 ? "combat" : "recruit";
                 if (phase == "recruit" && (nextRound != round || nextPhase != phase))
                     CompleteRecruitmentBlock("recruit_end");
-                if (combatOpen && (nextRound != round || nextPhase == "recruit")) EndCombat();
+                if (combatOpen && (nextRound != round || nextPhase == "recruit")) EndCombat(completed: nextPhase == "recruit");
                 rawTurn = turn; round = nextRound; phase = nextPhase;
-                if (nextPhase == "combat" && !combatOpen) { combatOpen = true; combatHasResult = false; }
+                if (nextPhase == "combat" && !combatOpen) { combatOpen = true; combatHasResult = false; clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false; }
                 Emit("round_changed", new { turn, round, phase });
                 CapturePlayerBoundary();
+                CaptureEconomy("round_start");
+                if (nextPhase == "combat") CaptureCombatStartProtection("combat_phase_start");
             }
         }
         if (tag == "2022" && old == "1" && value == "0")
@@ -418,18 +519,23 @@ public sealed partial class CollectorEngine
             else
             {
                 phase = "combat"; combatOpen = true; combatHasResult = false;
+                clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false;
                 Emit("combat_started", new { round });
+                CaptureCombatStartProtection("combat_started_marker");
             }
         }
         if (tag == "3533" && old == "1" && value == "0" && combatOpen)
             CaptureBoard("combat_setup_complete");
         if (tag is "HERO_ENTITY" or "PLAYER_ID" or "BACON_DUMMY_PLAYER" or "BACON_BARTENDER_CARD_ID") ResolveLocal();
-        if (tag is "HERO_ENTITY" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" || (e.Hero && tag is "HEALTH" or "DAMAGE" or "ARMOR"))
+        if (tag is "HERO_ENTITY" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" || (e.Hero && tag is "HEALTH" or "DAMAGE" or "ARMOR"))
             Emit("player_state", new { entityId = e.Id, tag, value, players = Players() });
         if (tag == "STATE" && e.Id == gameId && value is "COMPLETE" or "3")
         {
-            EndCombat(); ObservePlayerChanges("game_end");
+            EndCombat(completed: true); ObservePlayerChanges("game_end");
             var finalPlayers = HistoryPlayers();
+            CaptureEconomy("game_end");
+            foreach (var player in entities.Values.Where(e => RealPlayerEntity(e)).ToArray()) CapturePlayerOutcome(player);
+            CapturePlayerOutcomeBoundary("game_end");
             if (finalPlayers.Count > 0)
                 Emit("player_snapshot", new PlayerStateFrame("game_end", finalPlayers, Perspective(), PlayerHistoryQuality(finalPlayers)));
             active = false; phase = "complete"; Emit("game_ended", new { players = Players() });
@@ -440,11 +546,23 @@ public sealed partial class CollectorEngine
         Emit("replay_delta", new ReplayEntityDelta(entity.Id, operation, entity.CardId,
             HasDisplayName(entity.Name) ? entity.Name : CardNameCatalog.Resolve(entity.CardId), entity.PlayerId, tag, value, previous,
             entity.DefinitionComplete));
-    private void CompleteEntityDefinition(Entity entity)
+    private void CompleteEntityDefinition(Entity entity, bool boundaryConfirmed = true)
     {
         entity.DefinitionComplete = true; entity.DefinitionStarted = false;
         EmitDelta(entity, "update");
+        // CREATE_GAME can restore an already running game. Its complete GameEntity
+        // block confirms that earlier rounds were not collected in this session;
+        // a later dynamic TURN update alone must not make a fresh game partial.
+        if (entity.Id == gameId && entity.Tag("STATE") is "RUNNING" or "2"
+            && entity.Number("TURN") is > 1 && !coverageGap)
+        {
+            coverageGap = true; Diagnose("restored_game_snapshot");
+            Emit("coverage_gap", new { reason = "restored_game_snapshot", turn = entity.Number("TURN") });
+        }
         ObserveUsefulDefinition(entity);
+        ConfirmPlayerLoadoutDefinition(entity, boundaryConfirmed);
+        ConfirmEconomyDefinition(entity, boundaryConfirmed);
+        ObserveSemanticDefinition(entity);
         PublishOriginDefinition(entity); CompleteProcessDefinition(entity);
     }
     private void CaptureShop(string trigger)
@@ -548,6 +666,8 @@ public sealed partial class CollectorEngine
     private static bool RealHero(Entity e) => e.Hero && e.Tag("BACON_BOB_SKIN") != "1"
         && e.Tag("BACON_IS_KEL_THUZAD") != "1" && e.CardId?.StartsWith("TB_BaconShopBob", StringComparison.Ordinal) != true
         && e.CardId is not "TB_BaconShop_HERO_PH" and not "TB_BaconShop_HERO_KelThuzad";
+    private static int? ObservedTavernTier(Entity entity) => entity.Number("PLAYER_TECH_LEVEL") is > 0 and var tech ? tech
+        : entity.Number("TAVERN_TIER") is > 0 and var alias ? alias : null;
     private static bool PersistentHistoryHero(Entity e) => RealHero(e)
         && e.Tag("BACON_COMBAT_PHASE_HERO") != "1" && e.Tag("TRANSIENT_ENTITY") != "1"
         && e.Tag("ZONE") is not "REMOVEDFROMGAME" and not "5"
@@ -574,10 +694,11 @@ public sealed partial class CollectorEngine
                 .OrderBy(e => e.Id).FirstOrDefault();
             hero ??= entities.Values.FirstOrDefault(e => RealHero(e) && Owner(e) == id);
             var lobby = LobbyPlayer(id, p, hero);
-            result.Add(new(id, ParticipantName(p?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? lobby?.Account, hero?.Id,
+            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? lobby?.Account, hero?.Id,
                 hero?.CardId ?? lobby?.HeroCardId, hero?.Hp, hero == null ? null : ObservedArmor(hero),
-                hero?.Number("PLAYER_LEADERBOARD_PLACE"), hero?.Number("PLAYER_TECH_LEVEL") ?? p?.Number("PLAYER_TECH_LEVEL"),
-                hero?.Number("HEALTH"), hero?.Number("DAMAGE")));
+                hero?.Number("PLAYER_LEADERBOARD_PLACE"), hero == null ? p == null ? null : ObservedTavernTier(p)
+                    : ObservedTavernTier(hero) ?? (p == null ? null : ObservedTavernTier(p)),
+                hero?.Number("HEALTH"), hero?.Number("DAMAGE")), hero));
         }
         return result;
     }
@@ -630,12 +751,16 @@ public sealed partial class CollectorEngine
                         HeroEntityId = previousState.HeroEntityId, HeroCardId = previousState.HeroCardId,
                         Health = previousState.Health, Armor = previousState.Armor,
                         MaxHealth = previousState.MaxHealth, Damage = previousState.Damage,
-                        TavernTier = previousState.TavernTier, Placement = previousState.Placement
+                        TavernTier = previousState.TavernTier, Placement = previousState.Placement,
+                        HeroPowerDbId = coverageGap ? null : previousState.HeroPowerDbId,
+                        HeroPowerCardId = coverageGap ? null : previousState.HeroPowerCardId,
+                        LesserTrinketDbId = coverageGap ? null : previousState.LesserTrinketDbId,
+                        GreaterTrinketDbId = coverageGap ? null : previousState.GreaterTrinketDbId
                     });
                     continue;
                 }
                 // Partial names/hero identity are useful without inventing health.
-                result.Add(player with { HeroEntityId = null, Health = null, Armor = null, MaxHealth = null, Damage = null });
+                result.Add(WithPlayerLoadout(player with { HeroEntityId = null, Health = null, Armor = null, MaxHealth = null, Damage = null }, null));
                 continue;
             }
             playerHistoryHeroes[player.PlayerId] = hero.Id;
@@ -647,15 +772,15 @@ public sealed partial class CollectorEngine
                 continue;
             }
             var lobby = LobbyPlayer(player.PlayerId, declared, hero);
-            result.Add(player with
+            result.Add(WithPlayerLoadout(player with
             {
                 Name = ParticipantName(declared?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(player.PlayerId)),
                 Account = declared?.Account ?? lobby?.Account,
                 HeroEntityId = hero.Id, HeroCardId = hero.CardId ?? lobby?.HeroCardId,
                 Health = hero.Hp, Armor = ObservedArmor(hero), MaxHealth = hero.Number("HEALTH"), Damage = hero.Number("DAMAGE"),
                 Placement = hero.Number("PLAYER_LEADERBOARD_PLACE"),
-                TavernTier = hero.Number("PLAYER_TECH_LEVEL") ?? declared?.Number("PLAYER_TECH_LEVEL")
-            });
+                TavernTier = ObservedTavernTier(hero) ?? (declared == null ? null : ObservedTavernTier(declared))
+            }, hero));
         }
         return result;
     }
@@ -680,6 +805,7 @@ public sealed partial class CollectorEngine
         {
             lastPlayerBoundary = (round, phase);
             Emit("player_snapshot", new PlayerStateFrame("round_start", HistoryPlayers(), Perspective(), PlayerHistoryQuality(players)));
+            if (phase == "recruit") CapturePlayerOutcomeBoundary("round_start");
         }
     }
     private void ObservePlayerChanges(string reason)
@@ -695,6 +821,7 @@ public sealed partial class CollectorEngine
             var lifeChanged = before != null && (before.Health != player.Health || before.Armor != player.Armor
                 || before.MaxHealth != player.MaxHealth || before.Damage != player.Damage);
             pendingPlayerSources.Remove(player.PlayerId, out var source);
+            source = ResolveHeroCombatSettlement(before, player, source);
             Emit("player_changed", new PlayerStateChange(player.PlayerId, before, player, reason, lifeChanged ? source : null));
         }
         if (changed) Emit("player_snapshot", new PlayerStateFrame("intra_round_change", players, Perspective(), PlayerHistoryQuality(players)));
@@ -702,10 +829,16 @@ public sealed partial class CollectorEngine
     private static bool HasDisplayName(string? name) => !string.IsNullOrWhiteSpace(name)
         && !name.Equals("UNKNOWN ENTITY", StringComparison.OrdinalIgnoreCase)
         && !name.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase);
-    private EntitySnapshot Snapshot(Entity e) => new(e.Id, HasDisplayName(e.Name) ? e.Name : CardNameCatalog.Resolve(e.CardId), e.CardId, Owner(e), e.PlayerId,
+    private EntitySnapshot Snapshot(Entity e)
+    {
+        var gifts = EntityDarkGifts(e);
+        return new(e.Id, HasDisplayName(e.Name) ? e.Name : CardNameCatalog.Resolve(e.CardId), e.CardId, Owner(e), e.PlayerId,
         e.Tag("ZONE"), e.Number("ZONE_POSITION"), e.Tag("CARDTYPE"), e.Number("ATK"), e.Hp,
         e.Number("HEALTH"), e.Hero ? ObservedArmor(e) : e.Number("ARMOR"), e.Number("PREMIUM") is int premium ? premium != 0 : null,
-        new Dictionary<string, string>(e.Tags), EntityEffects(e), EntityOrigins(e), e.DefinitionComplete);
+        new Dictionary<string, string>(e.Tags), EntityEffects(e), EntityOrigins(e), e.DefinitionComplete, EntityEnchantments(e),
+        EntityMetadataResolver.Resolve(e.CardId, e.Tags, gameBuild),
+        string.IsNullOrEmpty(e.CardId) ? null : EntityKeywordResolver.Resolve(e.Tags, darkGift: gifts.Present), gifts.CardIds);
+    }
     private IReadOnlyList<EntityEffectSnapshot> EntityEffects(Entity e)
     {
         if (string.IsNullOrEmpty(e.CardId)) return [];
@@ -728,7 +861,15 @@ public sealed partial class CollectorEngine
             .Where(e => e.Tag("CARDTYPE") is "MINION" or "4" && e.Tag("ZONE") is "PLAY" or "1" && Owner(e) == player)
             .OrderBy(e => e.Number("ZONE_POSITION")).Select(Snapshot).ToArray();
         lastBattle = new(round, phase, localPlayer, opponent, Board(localPlayer), Board(opponent), Players(), quality, Perspective(), reason);
+        if (reason == "combat_setup_complete")
+        {
+            var initialIds = lastBattle.FriendlyBoard.Concat(lastBattle.OpponentBoard).Select(e => e.EntityId).ToHashSet();
+            foreach (var saved in entities.Values.Where(e => e.Tag("CARDTYPE") is "MINION" or "4"
+                && e.Tag("ZONE") is "SETASIDE" or "6" && e.Number("COPIED_FROM_ENTITY_ID") is int original && initialIds.Contains(original)))
+                combatBackupIds.Add(saved.Id);
+        }
         Emit("board_snapshot", lastBattle);
+        if (reason == "combat_setup_complete") CaptureCombatStartProtection(reason);
     }
     private void CompleteAttack()
     {
@@ -737,6 +878,9 @@ public sealed partial class CollectorEngine
         int? healthLost = a.Hp is int before && d.Hp is int after ? Math.Max(0, before - after) : null;
         int? armorLost = a.Armor is int ba && ObservedArmor(d) is int afterArmor ? Math.Max(0, ba - afterArmor) : null;
         int? applied = healthLost != null && armorLost != null ? healthLost + armorLost : null;
+        // Ice Block prevents life loss after the winner's hero attack has begun.
+        // The observed attack direction still proves victory/defeat.
+        bool prevented = applied == 0 && a.AttackValue > 0 && d.Tag("IMMUNE") is "1";
         var issues = new List<string>();
         if (applied == null) issues.Add("missing_health_or_armor");
         if (localPlayer == null) issues.Add("local_identity_unknown");
@@ -744,31 +888,52 @@ public sealed partial class CollectorEngine
         else if (identity?.Source == "battlegrounds_log_local") issues.Add("log_local_binding");
         else if (identity?.Account == null) issues.Add("manual_identity_binding");
         if (coverageGap) issues.Add("coverage_gap");
-        if (applied == 0) issues.Add("no_damage_observed");
+        if (applied == 0 && !prevented) issues.Add("no_damage_observed");
         var localWon = Owner(attacker) == localPlayer;
         var localLost = Owner(d) == localPlayer;
-        var outcome = applied > 0 && localPlayer != null ? localWon ? "win" : localLost ? "loss" : "unknown" : "unknown";
+        var outcome = (applied > 0 || prevented) && localPlayer != null ? localWon ? "win" : localLost ? "loss" : "unknown" : "unknown";
         var capEntity = entities.Values.FirstOrDefault(e => e.Number("BACON_COMBAT_DAMAGE_CAP") != null);
         int? cap = capEntity?.Tag("BACON_COMBAT_DAMAGE_CAP_ENABLED") is "1" ? capEntity.Number("BACON_COMBAT_DAMAGE_CAP") : null;
         lastCombat = new(round, localPlayer, Opponent(), outcome, a.Attacker, a.Defender,
             a.AttackValue, applied, healthLost, armorLost, cap, d.Hp is int hp ? hp <= 0 : null,
             issues.Count == 0 ? "observed" : "partial", issues, Perspective(),
             new PlayerStateSource("hero_attack", attacker.Id, d.Id, attacker.CardId,
-                Snapshot(attacker).Name, Snapshot(d).Name, "observed_hero_attack_result"));
+                Snapshot(attacker).Name, Snapshot(d).Name, prevented ? "observed_hero_attack_prevented" : "observed_hero_attack_result"));
+        RememberHeroCombatSettlement(a.Hp, a.Armor, d, lastCombat);
         combatHasResult = true; Emit("combat_result", lastCombat);
     }
-    private void EndCombat()
+    private void ObserveClearedCombat()
+    {
+        if (!combatOpen || combatHasResult || combatSawHeroAttack || lastBattle?.Round != round
+            || lastBattle.Trigger != "combat_setup_complete" || lastBattle.FriendlyBoard.Count == 0 || lastBattle.OpponentBoard.Count == 0) return;
+        var board = CombatState("settled_deaths");
+        if (CombatBoardsEmpty()) clearedCombat = board;
+        else clearedCombat = null;
+    }
+    // Rendering omits unrevealed card IDs; proving emptiness must still count
+    // every known live minion. Persistent saved copies are not combat summons.
+    private bool CombatBoardsEmpty() => !entities.Values.Any(e => e.Tag("CARDTYPE") is "MINION" or "4"
+        && e.Tag("ZONE") is "PLAY" or "1" && !combatBackupIds.Contains(e.Id)
+        && (Owner(e) == localPlayer || Owner(e) == Opponent()));
+    private void EndCombat(bool completed = false)
     {
         if (!combatOpen) return;
-        if (attack != null) { Diagnose("incomplete_attack_block"); attack = null; }
+        if (attack != null) { Diagnose("incomplete_attack_block"); attack = null; clearedCombat = null; }
         if (lastBattle?.Round != round) CaptureBoard("late_snapshot");
         if (!combatHasResult)
         {
-            lastCombat = new(round, localPlayer, Opponent(), "unknown", null, null, null, null, null, null, null, null,
-                "partial", ["hero_attack_not_observed"], Perspective());
+            var tie = completed && clearedCombat != null && !combatSawHeroAttack && !coverageGap
+                && localPlayer != null && clearedCombat.LocalPlayerId == localPlayer && clearedCombat.OpponentPlayerId == Opponent()
+                && CombatBoardsEmpty() && (blocks.Count == 0 || blocks.Count == 1 && blockContexts.Peek() is { BlockType: "TRIGGER", ActorEntityId: var actorId } && actorId == gameId);
+            lastCombat = tie
+                ? new(round, localPlayer, Opponent(), "tie", null, null, null, 0, 0, 0, null, false,
+                    "observed", [], Perspective(), new PlayerStateSource("combat_board_clear", null, null, null, null, null, "observed_both_boards_eliminated"))
+                : new(round, localPlayer, Opponent(), "unknown", null, null, null, null, null, null, null, null,
+                    "partial", ["hero_attack_not_observed"], Perspective());
             Emit("combat_result", lastCombat);
         }
         combatOpen = false;
+        clearedCombat = null;
     }
     public void ObserveIdentity(IdentityObservation observation, bool currentLogCaughtUp = false)
     {
@@ -828,13 +993,17 @@ public sealed partial class CollectorEngine
         {
             input = new("", sourceId, observedAt.UtcTicks, observedAt); ordinal = 0; logTime = null;
             coverageGap = true; reconnects++; attack = null; blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); current = null;
+            InvalidateEconomy();
+            InvalidatePlayerOutcomes();
+            InvalidatePlayerLoadouts();
+            pendingHeroSettlements.Clear();
             combatTraces.Clear();
             ResetRecruitmentTrace();
             // Rotation/truncation is an observation, never proof of an intentional disconnect.
             Diagnose(reason); Emit("coverage_gap", new { reason, disconnectIntent = "unknown" });
         }
     }
-    public void FinishInput() { lock (gate) { if (current?.DefinitionStarted == true) CompleteEntityDefinition(current); current = null; FlushPowerObservations(); CompleteSelectionPacket(); CompleteRecruitmentBlock("input_end_partial"); CapturePlayerBoundary(); ObservePlayerChanges("input_end_partial"); CaptureShop("input_end_partial"); EndCombat(); } }
+    public void FinishInput() { lock (gate) { FinishRecruitmentCounterInput(); if (current?.DefinitionStarted == true) CompleteEntityDefinition(current, boundaryConfirmed: false); current = null; FlushPowerObservations(); CompleteSelectionPacket(); CompleteRecruitmentBlock("input_end_partial"); CapturePlayerBoundary(); ObservePlayerChanges("input_end_partial"); CaptureShop("input_end_partial"); EndCombat(); } }
     public CollectorStatus GetStatus()
     {
         lock (gate) return new(sessionId, sessionGameUuid, identity?.BattleTag, localPlayer, round, phase,
@@ -847,9 +1016,10 @@ public sealed partial class CollectorEngine
         diagnostics.Add(reason); if (diagnostics.Count > 50) diagnostics.RemoveAt(0);
     }
     private static string StableId(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant()[..24];
-    private void Emit(string kind, object data)
+    private void Emit(string kind, object data, int? eventRound = null, string? eventPhase = null)
     {
         sink.Write(new(StableId($"{input.SourceId}:{input.Offset}:{ordinal++}:{kind}"), ++sequence, kind, sessionId,
-            round > 0 ? round : null, phase, input.ObservedAt, logTime, input.SourceId, input.Offset, input.Historical, data));
+            eventRound ?? (round > 0 || phase == "hero_selection" ? round : null), eventPhase ?? phase, input.ObservedAt, logTime, input.SourceId, input.Offset, input.Historical, data));
+        if (kind != "recruitment_counters") ObserveRecruitmentCounters(kind, data);
     }
 }
