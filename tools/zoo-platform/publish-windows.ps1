@@ -3,6 +3,7 @@ param(
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts/dist'),
     [string]$ServerUrl = 'http://127.0.0.1:4175',
     [string]$DataDirectory,
+    [string]$InstalledPackageDirectory,
     [string]$UpdateRepositoryDirectory,
     [string]$UpdateSigningDirectory,
     [string]$PluginSourceDirectory,
@@ -16,6 +17,13 @@ $env:MSBuildEnableWorkloadResolver = 'false'
 $releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
 $packageParent = Split-Path -Parent $releasePath
 $workspaceRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')).TrimEnd([IO.Path]::DirectorySeparatorChar)
+$installedPath = if ($InstalledPackageDirectory) { [IO.Path]::GetFullPath($InstalledPackageDirectory) } else { $releasePath }
+[xml]$desktopProject = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj') -Raw
+$versionNode = $desktopProject.SelectSingleNode('/Project/PropertyGroup/Version')
+if (-not $versionNode -or $versionNode.InnerText -notmatch '^\d{1,6}\.\d{1,6}\.\d{1,6}$') {
+    throw '桌面项目必须包含明确的三段版本号。'
+}
+$releaseVersion = $versionNode.InnerText
 
 function Assert-ChildPath([string]$Path, [string]$Parent) {
     $absolute = [IO.Path]::GetFullPath($Path)
@@ -216,12 +224,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '启动入口签名验证失败。' }
         $signatureState = 'signed'
     }
-    $updateRelease = Invoke-UpdateTool -Arguments @('prepare', '--package', $stagePath, '--installed', $releasePath, '--server-url', $ServerUrl)
+    $updateRelease = Invoke-UpdateTool -Arguments @('prepare', '--package', $stagePath, '--installed', $installedPath, '--server-url', $ServerUrl, '--version', $releaseVersion)
     $manifestPath = Join-Path $stageApp 'release-manifest.json'
     $releaseFiles = @(Get-ChildItem -LiteralPath $stagePath -File -Recurse | Where-Object { $_.FullName -ne $manifestPath } | Sort-Object FullName | ForEach-Object {
         [ordered]@{ name = [IO.Path]::GetRelativePath($stagePath, $_.FullName).Replace('\','/'); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
     })
-    [ordered]@{ product = 'Zoo Companion'; version = '0.1.1'; rid = 'win-x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; files = $releaseFiles } |
+    [ordered]@{ product = 'Zoo Companion'; version = $releaseVersion; rid = 'win-x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; files = $releaseFiles } |
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
     # Never publish over mapped executables or runtime files. The old directory

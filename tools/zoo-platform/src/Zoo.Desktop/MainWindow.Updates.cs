@@ -12,8 +12,9 @@ public sealed partial class MainWindow
     private CompanionUpdateRelease? _updateRelease;
     private CancellationTokenSource? _updateCancellation;
     private DispatcherTimer? _updateTimer;
-    private bool _updateChecking, _updateDownloading, _updateInstalling, _updateCheckScheduled;
+    private bool _updateChecking, _updateDownloading, _updateInstalling;
     private bool _updatesClosed;
+    private bool _initializing = true, _startupUpdateOffered;
 
     private void InitializeUpdates()
     {
@@ -21,6 +22,18 @@ public sealed partial class MainWindow
         C<Button>("DownloadUpdateButton").Click += async (_, _) => await DownloadUpdateAsync();
         C<Button>("InstallUpdateButton").Click += async (_, _) => await InstallUpdateAsync();
         C<Button>("CancelUpdateButton").Click += (_, _) => _updateCancellation?.Cancel();
+        C<Button>("StartupUpdateButton").Click += async (_, _) =>
+        {
+            if (_updates?.ReadyVersion is not null) await InstallUpdateAsync();
+            else await DownloadUpdateAsync();
+        };
+        C<Button>("StartupContinueButton").Click += (_, _) =>
+        {
+            _startupUpdateOffered = false;
+            UpdatePageVisibility();
+            UpdateControls();
+            if (!_workspaceAllowed && _statusLoaded) C<TextBox>("AccountNameInput").Focus();
+        };
         C<Button>("UpdateDetailCopyButton").Click += async (_, _) =>
         {
             try { if (Clipboard is not null) await Clipboard.SetTextAsync(C<TextBlock>("UpdateDetailText").Text ?? ""); }
@@ -43,23 +56,28 @@ public sealed partial class MainWindow
         }
         catch (Exception e) { UpdateError("更新配置暂不可用", e); }
         _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
-        _updateTimer.Tick += async (_, _) => { if (_workspaceAllowed) await CheckUpdatesAsync(false); };
+        _updateTimer.Tick += async (_, _) => { if (!_initializing) await CheckUpdatesAsync(false); };
         _updateTimer.Start();
         Closed += (_, _) => { _updatesClosed = true; _updateTimer.Stop(); _updateCancellation?.Cancel(); };
         UpdateControls();
     }
 
-    private void ScheduleUpdateCheck()
+    private async Task InitializeApplicationAsync()
     {
-        if (_updateCheckScheduled || !_workspaceAllowed || _updates?.IsAvailable != true) return;
-        _updateCheckScheduled = true;
-        Dispatcher.UIThread.Post(async () =>
+        // Public, signed update metadata is independent of account consent.
+        // Let the bootstrap finish its startup observation before taking its lock.
+        async Task CheckStartupUpdate()
         {
-            // Allow the bootstrap's short startup observation to release its
-            // install lock before the first network check.
+            if (_updates?.IsAvailable != true) return;
             await Task.Delay(TimeSpan.FromSeconds(4));
-            await CheckUpdatesAsync(false);
-        });
+            if (!_updatesClosed) await CheckUpdatesAsync(false, startup: true);
+        }
+        await Task.WhenAll(RefreshAsync(true), CheckStartupUpdate());
+        if (_updatesClosed) return;
+        _initializing = false;
+        _startupUpdateOffered = _statusLoaded && (_updateRelease is not null || _updates?.ReadyVersion is not null);
+        UpdatePageVisibility();
+        UpdateControls();
     }
 
     private void UpdateControls()
@@ -74,13 +92,26 @@ public sealed partial class MainWindow
         C<Button>("CancelUpdateButton").IsVisible = _updateDownloading;
         C<ProgressBar>("UpdateProgressBar").IsVisible = _updateDownloading;
         C<TextBlock>("UpdateSafetyText").Text = UpdatePresentation.RestartBlockedReason(_latestStatus) ?? "仅在你点击重启后安装，登录偏好与配置会保留。";
+        C<StackPanel>("StartupUpdatePanel").IsVisible = !_initializing && _startupUpdateOffered;
+        if (_startupUpdateOffered)
+        {
+            C<TextBlock>("LoadingMessage").Text = "初始化完成";
+            C<ProgressBar>("LoadingProgress").IsVisible = false;
+            C<TextBlock>("StartupUpdateMessage").Text = C<TextBlock>("UpdateStatusText").Text;
+            C<TextBlock>("StartupUpdateDetail").Text = C<TextBlock>("UpdateDetailText").Text;
+            C<ProgressBar>("StartupUpdateProgress").IsVisible = _updateDownloading;
+            C<ProgressBar>("StartupUpdateProgress").Value = C<ProgressBar>("UpdateProgressBar").Value;
+            C<Button>("StartupUpdateButton").Content = ready ? "重启并更新" : "下载更新";
+            C<Button>("StartupUpdateButton").IsEnabled = !busy && (!ready || UpdatePresentation.RestartBlockedReason(_latestStatus) is null);
+            C<Button>("StartupContinueButton").IsEnabled = !_updateInstalling;
+        }
     }
 
-    private async Task CheckUpdatesAsync(bool userInitiated)
+    private async Task CheckUpdatesAsync(bool userInitiated, bool startup = false)
     {
-        if (_updatesClosed || _dataDirectoryMigrating || !_workspaceAllowed || _updates?.IsAvailable != true || _updateChecking || _updateDownloading || _updateInstalling) return;
+        if (_updatesClosed || _dataDirectoryMigrating || _updates?.IsAvailable != true || _updateChecking || _updateDownloading || _updateInstalling) return;
         _updateChecking = true; UpdateControls();
-        _updateCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        _updateCancellation = new CancellationTokenSource(TimeSpan.FromSeconds(startup ? 8 : 45));
         C<TextBlock>("UpdateStatusText").Text = "正在检查更新…";
         try
         {
@@ -90,7 +121,7 @@ public sealed partial class MainWindow
                 : _updateRelease is { } release ? $"发现更新 {release.Version}。" : "已是当前最新版本。";
             C<TextBlock>("UpdateDetailText").Text = _updateRelease is { } available
                 ? $"本次预计下载 {TaskPresentation.FormatBytes(available.DownloadBytes)}，未变化的文件直接复用。"
-                : "登录后自动检查，此后每 6 小时检查一次。";
+                : "初始化时自动检查，此后每 6 小时检查一次。";
         }
         catch (Exception e) { if (!_updatesClosed) UpdateError("检查更新失败，可稍后重试", e, userInitiated); }
         finally { _updateCancellation?.Dispose(); _updateCancellation = null; _updateChecking = false; if (!_updatesClosed) UpdateControls(); }
@@ -98,7 +129,7 @@ public sealed partial class MainWindow
 
     private async Task DownloadUpdateAsync()
     {
-        if (_dataDirectoryMigrating || !_workspaceAllowed || _updates is null || _updateRelease is null || _updateChecking || _updateDownloading || _updateInstalling) return;
+        if (_dataDirectoryMigrating || _updates is null || _updateRelease is null || _updateChecking || _updateDownloading || _updateInstalling) return;
         var release = _updateRelease;
         _updateDownloading = true; _updateCancellation = new CancellationTokenSource(); UpdateControls();
         C<TextBlock>("UpdateStatusText").Text = $"正在准备更新 {release.Version}…";
@@ -107,6 +138,7 @@ public sealed partial class MainWindow
             if (_updatesClosed || !_updateDownloading) return;
             C<ProgressBar>("UpdateProgressBar").Value = p.TotalBytes > 0 ? Math.Clamp(p.CompletedBytes * 100d / p.TotalBytes, 0, 100) : 0;
             C<TextBlock>("UpdateDetailText").Text = $"已准备 {TaskPresentation.FormatBytes(p.CompletedBytes)} / {TaskPresentation.FormatBytes(p.TotalBytes)}";
+            UpdateControls();
         }));
         try
         {
@@ -122,7 +154,7 @@ public sealed partial class MainWindow
 
     private async Task InstallUpdateAsync()
     {
-        if (_dataDirectoryMigrating || !_workspaceAllowed || _updates?.ReadyVersion is null || _updateChecking || _updateDownloading || _updateInstalling) return;
+        if (_dataDirectoryMigrating || _updates?.ReadyVersion is null || _updateChecking || _updateDownloading || _updateInstalling) return;
         _updateInstalling = true; UpdateControls(); _timer.Stop();
         try
         {

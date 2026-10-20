@@ -29,7 +29,7 @@ public sealed class SemanticCapturePlan
             foreach (var item in requests.EnumerateArray().Take(64))
             {
                 if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("gameRound", out var round)
-                    || round.ValueKind != JsonValueKind.Number || !round.TryGetInt32(out int number) || number < 1 || !item.TryGetProperty("eventKinds", out var requested)
+                    || round.ValueKind != JsonValueKind.Number || !round.TryGetInt32(out int number) || number < 0 || !item.TryGetProperty("eventKinds", out var requested)
                     || requested.ValueKind != JsonValueKind.Array) continue;
                 var allowed = requested.EnumerateArray().Where(k => k.ValueKind == JsonValueKind.String)
                     .Select(k => k.GetString()!).Where(k => k == "tavern_upgraded" || DetailKinds.Contains(k, StringComparer.Ordinal)).ToHashSet(StringComparer.Ordinal);

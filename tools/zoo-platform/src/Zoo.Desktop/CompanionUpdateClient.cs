@@ -18,7 +18,7 @@ public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalByte
 public sealed class CompanionUpdateClient
 {
     private readonly UpdateEngine engine;
-    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.1";
+    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.2";
     public long CurrentBuild { get; private set; }
     public string? ReadyVersion { get; private set; }
     public bool IsAvailable { get; private set; }

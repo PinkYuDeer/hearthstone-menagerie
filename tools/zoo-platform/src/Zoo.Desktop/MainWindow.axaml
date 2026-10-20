@@ -39,7 +39,14 @@
           <Image Source="/Assets/zoo-logo.png" Width="48" Height="48" HorizontalAlignment="Center" />
           <TextBlock Text="动物园" FontSize="27" FontWeight="SemiBold" LetterSpacing="3" HorizontalAlignment="Center" />
           <ProgressBar x:Name="LoadingProgress" IsIndeterminate="True" Width="160" Height="2" Foreground="#D2AA82" Background="#302A23" HorizontalAlignment="Center" />
-          <TextBlock x:Name="LoadingMessage" Text="正在检查登录状态" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" TextAlignment="Center" />
+          <TextBlock x:Name="LoadingMessage" Text="正在初始化" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" TextAlignment="Center" />
+          <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12">
+            <TextBlock x:Name="StartupUpdateMessage" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock x:Name="StartupUpdateDetail" FontSize="11" Foreground="#B6ACA0" TextAlignment="Center" TextWrapping="Wrap" />
+            <ProgressBar x:Name="StartupUpdateProgress" IsVisible="False" Height="2" Minimum="0" Maximum="100" />
+            <Button x:Name="StartupUpdateButton" Content="下载更新" Classes="primary" HorizontalAlignment="Center" />
+            <Button x:Name="StartupContinueButton" Content="继续使用当前版本" Classes="textLink" HorizontalAlignment="Center" />
+          </StackPanel>
           <Button x:Name="LoadingRetryButton" Content="重新连接" IsVisible="False" HorizontalAlignment="Center" />
           <Button x:Name="LoadingErrorCopyButton" Classes="textLink" IsVisible="False" HorizontalContentAlignment="Center" ToolTip.Tip="点击复制错误详情"><TextBlock x:Name="LoadingError" FontSize="11" LineHeight="19" Foreground="#E1BBA1" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="400" /></Button>
         </StackPanel>

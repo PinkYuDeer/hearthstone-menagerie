@@ -22,6 +22,17 @@ public sealed partial class MainWindow
         _isPreview = true;
         Title += " · 界面预览";
         if (scene == "loading") return true;
+        _initializing = false;
+        if (scene == "startup-update")
+        {
+            ApplyStatus(JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false, gameActive = false }));
+            _startupUpdateOffered = true;
+            C<TextBlock>("UpdateStatusText").Text = "发现更新 0.1.3。";
+            C<TextBlock>("UpdateDetailText").Text = "仅在你点击重启后安装，登录偏好与配置会保留。";
+            UpdateControls();
+            UpdatePageVisibility();
+            return true;
+        }
         if (scene is "login" or "login-error" or "logout")
         {
             if (scene == "logout")
@@ -34,14 +45,14 @@ public sealed partial class MainWindow
             return true;
         }
         var simulationPreview = scene is "simulation" or "simulation-seating";
-        var active = scene is "recruit" or "combat" or "tasks" or "received" or "passive" or "owl-used" or "simulation";
+        var active = scene is "hero-selection" or "recruit" or "combat" or "tasks" or "received" or "passive" or "owl-used" or "simulation";
         var status = JsonSerializer.SerializeToElement(new
         {
             accountId = "preview-account", accountName = "小鹿#5210", privacyAccepted = true, rememberMe = true,
             connectionState = scene == "offline" ? "offline" : scene == "waiting" ? "waiting_room" : active ? "in_game" : "waiting_game",
             roomId = scene == "waiting" ? "" : "preview-room", roomTitle = "周末动物园",
-            gameActive = active, gameSessionId = active ? "preview-game" : "", gameRound = active ? 4 : 0,
-            gamePhase = scene == "combat" ? "combat" : active ? "recruit" : "unknown",
+            gameActive = active, gameSessionId = active ? "preview-game" : "", gameRound = active && scene != "hero-selection" ? 4 : 0,
+            gamePhase = scene == "hero-selection" ? "hero_selection" : scene == "combat" ? "combat" : active ? "recruit" : "unknown",
             captureEnabled = active, logDirectory = "C:\\Games\\Hearthstone\\Logs", logDirectoryAvailable = true,
             pendingFrames = 0, pendingBytes = 0, hardLimitBytes = 16777216, diskBytes = 32768,
             isSimulation = simulationPreview, simulation = new { state = scene == "simulation-seating" ? "seating" : scene == "simulation" ? "paused" : "idle", speed = 4,
@@ -93,6 +104,23 @@ public sealed partial class MainWindow
             }
             checks["single-primary-page"] = new[] { C<StackPanel>("LoadingPage").IsVisible, C<Grid>("LoginPage").IsVisible,
                 C<StackPanel>("OverviewPanel").IsVisible, C<StackPanel>("ConnectionPanel").IsVisible, C<StackPanel>("SimulationPanel").IsVisible }.Count(x => x) == 1;
+            if (scene == "loading")
+            {
+                checks["initialization-label"] = C<TextBlock>("LoadingMessage").Text == "正在初始化";
+                // A login result alone must not reveal a workspace before the
+                // independent update check settles.
+                ApplyStatus(JsonSerializer.SerializeToElement(new { accountId = "preview-account", privacyAccepted = true, connectionState = "waiting_room", gameActive = false }));
+                checks["authorization-alone-keeps-initialization"] = C<StackPanel>("LoadingPage").IsVisible && !C<StackPanel>("OverviewPanel").IsVisible;
+            }
+            if (scene == "startup-update")
+            {
+                checks["update-offered-before-login"] = C<StackPanel>("StartupUpdatePanel").IsVisible && !C<Grid>("LoginPage").IsVisible && !_workspaceAllowed;
+                checks["update-action-available-before-login"] = C<Button>("StartupUpdateButton").IsEnabled && C<Button>("StartupContinueButton").IsEnabled;
+                checks["explicit-download"] = Equals(C<Button>("StartupUpdateButton").Content, "下载更新");
+                C<Button>("StartupContinueButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                checks["continue-opens-login-without-consent"] = C<Grid>("LoginPage").IsVisible && C<CheckBox>("PrivacyCheck").IsChecked != true && !_workspaceAllowed;
+                _startupUpdateOffered = true; UpdatePageVisibility(); UpdateControls();
+            }
             if (scene == "simulation-seating")
             {
                 checks["seating-presentation-from-production-controls"] = C<TextBlock>("SimulationStateBadge").Text == "等待分配动物"

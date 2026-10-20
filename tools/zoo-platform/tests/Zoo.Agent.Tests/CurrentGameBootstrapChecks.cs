@@ -105,6 +105,54 @@ internal static class CurrentGameBootstrapChecks
         return Task.CompletedTask;
     }
 
+    public static Task HeroSelectionBeforeRecruitment()
+    {
+        foreach (var candidateCount in new[] { 2, 4 })
+        foreach (var confirmed in new[] { false, true })
+        {
+            using var f = new Fixture();
+            var heroes = new[] { "BG35_HERO_001", "BG31_HERO_811", "TB_BaconShop_HERO_11_SKIN_F", "TB_BaconShop_HERO_23_SKIN_F" };
+            var opening = new StringBuilder(Game.Split("D 12:00:00.0000080", StringSplitOptions.None)[0]);
+            opening.Append(Line("TAG_CHANGE Entity=GameEntity tag=BACON_BARTENDER_CARD_ID value=131115"));
+            for (var index = 0; index < candidateCount; index++)
+                opening.Append(Line($"FULL_ENTITY - Creating ID={101 + index} CardID={heroes[index]}"))
+                    .Append(Line("tag=CARDTYPE value=HERO")).Append(Line("tag=CONTROLLER value=1"))
+                    .Append(Line("tag=ZONE value=HAND")).Append(Line($"tag=ZONE_POSITION value={index + 1}"));
+            opening.Append("D 12:00:05.0000001 GameState.DebugPrintEntityChoices() - id=1 Player=同名#1111 TaskList=7 ChoiceType=MULLIGAN CountMin=1 CountMax=1\n")
+                .Append("D 12:00:05.0000001 GameState.DebugPrintEntityChoices() - Source=GameEntity\n");
+            for (var index = 0; index < candidateCount; index++)
+                opening.Append($"D 12:00:05.0000001 GameState.DebugPrintEntityChoices() - Entities[{index}]=[entityName=英雄候选 id={101 + index} zone=HAND zonePos={index + 1} cardId={heroes[index]} player=1]\n");
+            if (confirmed)
+                opening.Append("D 12:00:05.0000001 GameState.DebugPrintEntitiesChosen() - id=1 Player=同名#1111 EntitiesCount=1\n")
+                    .Append($"D 12:00:05.0000001 GameState.DebugPrintEntitiesChosen() - Entities[0]=[entityName=已选英雄 id=101 zone=HAND zonePos=1 cardId={heroes[0]} player=1]\n");
+            string path = f.PowerFile(opening.ToString());
+            var options = f.Options with { FixtureInput = path, StartFromEnd = true, FrameBytes = 71, PersistSemanticJournal = false };
+            using var store = new SpoolStore(options);
+            using var collector = new LocalSemanticCollector(store, options, currentGameIdentity: Presence);
+            collector.EnableNativeRouting(); collector.ArmNativeInput(f.Directory);
+            collector.ApplyCapturePlan(AgentJson.Element(new { schemaVersion = 1, mode = "test", revision = "hero-start/1",
+                subscriptions = new[] { new { gameRound = 0, eventKinds = new[] { "selection_snapshot", "selection_picked" }, playerIds = new[] { 1 } } } }));
+            for (var tick = 0; tick < 2000 && collector.PendingGameSessionId is null; tick++) collector.Tick(f.Directory);
+            Require(collector.PendingGameSessionId is not null && collector.CurrentStatus is { Active: true, Round: 0, Phase: "hero_selection" },
+                "Starting the companion during hero selection must bind the current game before TURN=1.");
+            Require(collector.PendingJoinedInProgress, "Launching during an existing selection must retain its explicit coverage gap.");
+            collector.CommitNativeSession(collector.PendingGameSessionId!);
+            var events = store.NextObservations(true).Select(row => row.Metadata.Payload.GetProperty("event")).ToArray();
+            var choices = events.Where(row => row.GetProperty("kind").GetString() is "selection_snapshot" or "selection_picked").ToArray();
+            Require(choices.Length == 1 && choices[0].GetProperty("gameRound").GetInt32() == 0
+                && choices[0].GetProperty("phase").GetString() == "hero_selection", "Current selection was filtered by round-zero subscriptions or replayed as history.");
+            var choice = choices[0].GetProperty("data");
+            Require(choice.GetProperty("category").GetString() == "hero_selection" && choice.GetProperty("candidates").GetArrayLength() == candidateCount,
+                "The bounded startup observation lost or fabricated disclosed heroes.");
+            Require(choice.GetProperty("selected").GetArrayLength() == (confirmed ? 1 : 0), "Startup invented or discarded a server-confirmed hero selection.");
+            Require(store.SemanticJournal().Length == 0 && store.NextFrame() is null, "Hero-selection bootstrap retained raw log bytes.");
+            File.AppendAllText(path, Line("TAG_CHANGE Entity=GameEntity tag=TURN value=1"));
+            for (var tick = 0; tick < 20 && collector.CurrentStatus.Round == 0; tick++) collector.Tick(f.Directory);
+            Require(collector.CurrentStatus is { Round: 1, Phase: "recruit" }, "Binding at hero selection failed to continue into recruitment.");
+        }
+        return Task.CompletedTask;
+    }
+
     public static Task RemoteAccountEnrichment()
     {
         using var f = new Fixture();

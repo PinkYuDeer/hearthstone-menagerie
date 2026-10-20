@@ -82,7 +82,8 @@ public static class SimulationPresentation
     }
 
     public static string Round(JsonElement status) => status.Number("gameRound") > 0
-        ? $"第 {status.Number("gameRound")} 回合 · {MatchPresentation.Phase(status.Text("gamePhase"))}" : "等待日志中的回合信息";
+        ? $"第 {status.Number("gameRound")} 回合 · {MatchPresentation.Phase(status.Text("gamePhase"))}"
+        : status.Text("gamePhase") == "hero_selection" ? "选择英雄" : "等待日志中的回合信息";
 
     public static string Queue(JsonElement status) => status.Number("pendingFrames") > 0
         ? $"{status.Number("pendingFrames"):N0} 条事件待同步 · {TaskPresentation.FormatBytes(status.Number("pendingBytes"))}"

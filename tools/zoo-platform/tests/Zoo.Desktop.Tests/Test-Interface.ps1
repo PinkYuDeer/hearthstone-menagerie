@@ -9,7 +9,7 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $desktop -PathType Leaf)) { throw '请先构建 Zoo.Desktop Release。' }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $results = @()
-foreach ($scene in @('loading','login','login-error','logout','waiting','recruit','combat','tasks','received','passive','owl-used','offline','settings','settings-edit','settings-diagnostics','simulation','simulation-seating','tasks-small','login-small','settings-small')) {
+foreach ($scene in @('loading','startup-update','login','login-error','logout','waiting','hero-selection','recruit','combat','tasks','received','passive','owl-used','offline','settings','settings-edit','settings-diagnostics','simulation','simulation-seating','tasks-small','login-small','settings-small')) {
     $fixture = $scene.Replace('-small', '')
     $image = Join-Path $output ($scene + '.png')
     $report = Join-Path $output ($scene + '.json')

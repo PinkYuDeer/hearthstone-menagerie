@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window
         _timer.Tick += async (_, _) => { if (IsVisible && !IsMinimized()) await RefreshAsync(false); };
         Opened += async (_, _) =>
         {
-            if (!ApplyPreviewScene()) await RefreshAsync(true);
+            if (!ApplyPreviewScene()) await InitializeApplicationAsync();
             if (!_workspaceAllowed && _statusLoaded) C<TextBox>("AccountNameInput").Focus();
             C<ScrollViewer>("ContentScroll").Offset = default;
             if (!_isPreview) _timer.Start();
@@ -131,7 +131,7 @@ public sealed partial class MainWindow : Window
         C<TextBlock>("LoginFeedback").Text = text;
         C<TextBlock>("LoginFeedback").IsVisible = _hasOperationStatus && !_workspaceAllowed && _statusLoaded;
         C<Button>("LoginFeedbackCopyButton").IsVisible = _hasOperationStatus && !_workspaceAllowed && _statusLoaded;
-        C<Border>("StatusFooter").IsVisible = _hasOperationStatus && _workspaceAllowed;
+        C<Border>("StatusFooter").IsVisible = _hasOperationStatus && _workspaceAllowed && !_initializing && !_startupUpdateOffered;
         C<TextBlock>("StatusMessage").Text = text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
         ToolTip.SetTip(C<Button>("StatusCopyButton"), new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 640 });
     }
@@ -161,19 +161,20 @@ public sealed partial class MainWindow : Window
     }
     private void UpdatePageVisibility()
     {
-        var page = HomePresentation.Page(_statusLoaded, _latestStatus);
+        var page = _initializing || _startupUpdateOffered ? "loading" : HomePresentation.Page(_statusLoaded, _latestStatus);
+        var workspaceVisible = _workspaceAllowed && page == "home";
         C<StackPanel>("LoadingPage").IsVisible = page == "loading";
         C<Grid>("LoginPage").IsVisible = page == "login";
-        C<Grid>("WorkspaceHeader").IsVisible = _workspaceAllowed;
-        C<Border>("WorkspaceNavigation").IsVisible = _workspaceAllowed;
-        C<StackPanel>("OverviewPanel").IsVisible = _workspaceAllowed && !_editingSettings && !_showSimulation;
-        C<StackPanel>("ConnectionPanel").IsVisible = _workspaceAllowed && _editingSettings && !_showSimulation;
-        C<StackPanel>("SimulationPanel").IsVisible = _workspaceAllowed && _showSimulation;
+        C<Grid>("WorkspaceHeader").IsVisible = workspaceVisible;
+        C<Border>("WorkspaceNavigation").IsVisible = workspaceVisible;
+        C<StackPanel>("OverviewPanel").IsVisible = workspaceVisible && !_editingSettings && !_showSimulation;
+        C<StackPanel>("ConnectionPanel").IsVisible = workspaceVisible && _editingSettings && !_showSimulation;
+        C<StackPanel>("SimulationPanel").IsVisible = workspaceVisible && _showSimulation;
         C<Button>("OverviewNav").Classes.Set("active", _workspaceAllowed && !_editingSettings && !_showSimulation);
         C<Button>("ConnectionNav").Classes.Set("active", _workspaceAllowed && _editingSettings && !_showSimulation);
         C<Button>("SimulationNav").Classes.Set("active", _workspaceAllowed && _showSimulation);
         C<Button>("SimulationNav").IsVisible = _workspaceAllowed;
-        C<Border>("StatusFooter").IsVisible = _hasOperationStatus && _workspaceAllowed;
+        C<Border>("StatusFooter").IsVisible = _hasOperationStatus && workspaceVisible;
     }
     private async Task RefreshAsync(bool startIfNeeded)
     {
@@ -251,7 +252,6 @@ public sealed partial class MainWindow : Window
         bool left = _workspaceAllowed && !canQueryTasks;
         _workspaceAllowed = canQueryTasks;
         UpdateControls();
-        if (!_isPreview) ScheduleUpdateCheck();
         if (entered || left) _editingSettings = false;
         if (entered && _openSettingsOnLogin) { _editingSettings = true; _openSettingsOnLogin = false; }
         if (left) _showSimulation = false;

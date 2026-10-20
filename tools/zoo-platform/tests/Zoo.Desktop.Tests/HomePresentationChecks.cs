@@ -46,6 +46,9 @@ internal static class HomePresentationChecks
         check(HomePresentation.Stage(live) == "第 4 回合 · 战斗阶段"
             && HomePresentation.Phase(live) == "战斗阶段",
             "home uses the observed Agent round and phase");
+        check(HomePresentation.Stage(Status(connection: "in_game", active: true, session: "game-1", phase: "hero_selection")) == "选择英雄"
+            && MatchPresentation.Phase("hero_selection") == "选择英雄",
+            "an observed round zero is hero selection before recruitment");
         check(HomePresentation.Stage(Status(connection: "waiting_game", round: 4, phase: "combat")) == "等待开局"
             && HomePresentation.Stage(Status(connection: "in_game", active: true, round: 4, phase: "combat")) == "等待开局",
             "stale rounds and a missing game session cannot imply a current game");

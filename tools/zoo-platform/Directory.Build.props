@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Deterministic>true</Deterministic>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <Product>Zoo Companion</Product>
     <Company>动物园</Company>
     <MSBuildEnableWorkloadResolver>false</MSBuildEnableWorkloadResolver>

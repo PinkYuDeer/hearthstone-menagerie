@@ -20,7 +20,7 @@ public static class MatchPresentation
 
     public static string Phase(string phase) => phase switch
     {
-        "waiting" => "等待开局", "recruit" or "recruitment" => "招募阶段", "combat" => "战斗阶段",
+        "waiting" => "等待开局", "hero_selection" => "选择英雄", "recruit" or "recruitment" => "招募阶段", "combat" => "战斗阶段",
         "complete" or "ended" => "本局结束", "postgame" => "赛后结算", _ => "状态更新中"
     };
 

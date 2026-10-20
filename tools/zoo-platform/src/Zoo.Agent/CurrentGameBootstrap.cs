@@ -130,7 +130,8 @@ public sealed partial class LocalSemanticCollector
             && latest.Players.Where(p => p.Account is { Lo: not "0" }).All(p => status.Players.Any(known => known.PlayerId == p.PlayerId
                 && (known.Account is null || known.Account == p.Account)));
         if (!FreshIdentity(latest) || !accountsMatch || latest!.GameUuid != pending.Presence.GameUuid
-            || !status.Active || status.Round <= 0 || !pending.DefinitionReady || pending.Started is null || pending.Gap is null
+            || !status.Active || status.Round < 0 || status.Round == 0 && status.Phase != "hero_selection"
+            || !pending.DefinitionReady || pending.Started is null || pending.Gap is null
             || FindCurrentGameStart(source.Stream, source.Stream.Length) != pending.Start)
         { AbortBootstrap(); return; }
         sink.Events.Clear(); engine.ObserveIdentity(latest, true);
