@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../../dist/css/discussions.css', import.meta.url), 'utf8');
 const exposed = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
-  window.__viewsTest = { state, renderTopic, renderTopicDetail, bootstrap, loadTopics, loadTopic, closeTopic, refreshSelected, toggleVote, saveComment };
+  window.__viewsTest = { state, renderTopic, renderTopicDetail, renderShell, renderSelectedTopic, bootstrap, loadTopics, loadTopic, closeTopic, refreshSelected, toggleVote, saveTopic, saveComment };
 })();`);
 assert.notEqual(exposed, client, 'Expose the existing behavior without running automatic bootstrap');
 
@@ -24,21 +24,62 @@ const deferred = () => {
 };
 
 function harness({ search = '', authenticated = true, topics = [fixture(), fixture('topic-two')], beforeResponse } = {}) {
-  const elements = new Map(), listeners = new Map(), requests = [], redirects = [];
+  const elements = new Map(), listeners = new Map(), documentListeners = new Map(), requests = [], redirects = [], timers = new Map();
+  let now = 0, nextTimer = 0;
   const records = structuredClone(topics);
+  const addListener = (collection, name, callback) => {
+    const previous = collection.get(name);
+    collection.set(name, previous ? event => { previous(event); callback(event); } : callback);
+  };
   class Element {
-    constructor() { this.listeners = new Map(); this.frames = []; this.counters = []; this.open = false; this.textContent = ''; this.classList = { toggle() {} }; }
+    constructor(id = '') {
+      this.id = id; this.listeners = new Map(); this.frames = []; this.counters = []; this.cards = [];
+      this.open = false; this.textContent = ''; this.classList = { toggle() {} }; this.dataset = {};
+      this.parentElement = null; this.isConnected = true; this.hovered = false; this.computedStyle = {};
+    }
     get innerHTML() { return this.frames.at(-1) || ''; }
     set innerHTML(value) {
       this.frames.push(value);
-      this.counters = [...value.matchAll(/<span class="topic-view-count" data-topic-views="([^"]+)"[^>]*>[\s\S]*?<span data-topic-view-value>(\d+)<\/span><\/span>/g)]
+      for (const card of this.cards) card.isConnected = false;
+      this.counters = [...value.matchAll(/<span class="topic-view-count" data-topic-views="([^"]+)"[^>]*>([\s\S]*?)<span data-topic-view-value>(\d+)<\/span><\/span>/g)]
         .map(match => {
-          const number = { textContent: match[2] }, attributes = new Map();
-          return { dataset: { topicViews: match[1] }, number, attributes,
-            querySelector: () => number, setAttribute: (name, value) => attributes.set(name, value) };
+          const number = { textContent: match[3] }, svg = { markup: match[2] }, attributes = new Map();
+          return { dataset: { topicViews: match[1] }, number, svg, attributes, childNodes: [svg, number],
+            querySelector: selector => selector === 'svg' ? svg : number,
+            setAttribute: (name, value) => attributes.set(name, value) };
         });
+      const recommendedStart = value.indexOf('<section class="topic-recommendations"');
+      const recommendedEnd = value.indexOf('</section>', recommendedStart);
+      this.cards = [...value.matchAll(/<article class="topic-card" data-topic-id="([^"]+)" data-topic-open="([^"]+)"/g)].map(match => {
+        const card = new Element(); card.type = 'card'; card.parentElement = this;
+        card.dataset = { topicId: match[1], topicOpen: match[2] };
+        card.recommended = recommendedStart !== -1 && match.index > recommendedStart && match.index < recommendedEnd;
+        card.inner = new Element(); card.inner.type = 'inner'; card.inner.parentElement = card;
+        card.inner.computedStyle = { transitionDuration: '0.48s', transitionDelay: '0s' };
+        for (const face of ['front', 'back']) {
+          card[face] = new Element(); card[face].type = face; card[face].parentElement = card.inner;
+          card[face].computedStyle.pointerEvents = face === 'back' ? 'auto' : 'none';
+          card[`${face}Vote`] = new Element(); card[`${face}Vote`].type = 'button'; card[`${face}Vote`].parentElement = card[face];
+        }
+        card.backText = new Element(); card.backText.parentElement = card.back;
+        card.querySelector = selector => selector.includes('topic-card-inner') ? card.inner : selector.includes('topic-card-back') ? card.back : selector.includes('topic-card-front') ? card.front : null;
+        return card;
+      });
+      if (this.id === 'discussion-app') content.innerHTML = value;
     }
-    addEventListener(name, callback) { this.listeners.set(name, callback); }
+    addEventListener(name, callback) { addListener(this.listeners, name, callback); }
+    matches(selector) {
+      if (selector === ':hover') return this.hovered;
+      if (selector.includes('.topic-card') && !selector.includes('.topic-card-')) return this.type === 'card';
+      const attribute = /^\[data-([a-z-]+)(?:="([^"]*)")?\]$/.exec(selector);
+      if (attribute) {
+        const key = attribute[1].replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+        return Object.hasOwn(this.dataset, key) && (attribute[2] === undefined || this.dataset[key] === attribute[2]);
+      }
+      return selector.split(',').some(part => part.trim() === this.type);
+    }
+    closest(selector) { for (let node = this; node; node = node.parentElement) if (node.matches(selector)) return node; return null; }
+    contains(target) { for (let node = target; node; node = node.parentElement) if (node === this) return true; return false; }
     querySelector() { return null; }
     querySelectorAll() { return []; }
     setAttribute() {}
@@ -47,14 +88,16 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
     close() { this.open = false; }
     focus() {}
   }
-  const element = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
+  const element = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
   const content = element('content'), app = element('discussion-app');
+  content.parentElement = app;
   app.querySelector = selector => selector === '.discussion-content' ? content : null;
-  app.querySelectorAll = selector => selector === '[data-topic-views]' ? content.counters : [];
+  app.querySelectorAll = selector => selector === '[data-topic-views]' ? content.counters : selector.includes('.topic-card')
+    ? content.cards.filter(card => selector.includes('.topic-recommendation-list') ? card.recommended : selector.includes('.discussion-content > .topic-list') ? !card.recommended : true) : [];
   const location = new URL(`http://localhost/discussions${search}`);
   location.assign = value => redirects.push(value);
   const cookieValues = new Map(authenticated ? [['zoo_display_name', session.name], ['zoo_display_role', session.role], ['zoo_discussion_token', session.token]] : []);
-  const document = { getElementById: element, addEventListener() {} };
+  const document = { getElementById: element, hidden: false, visibilityState: 'visible', addEventListener(name, callback) { addListener(documentListeners, name, callback); } };
   Object.defineProperty(document, 'cookie', {
     get: () => [...cookieValues].map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('; '),
     set: value => { const [key, encoded] = value.split(';')[0].split('='); cookieValues.set(key, decodeURIComponent(encoded)); },
@@ -62,9 +105,15 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
   const context = vm.createContext({
     document, location, URL, URLSearchParams,
     history: { replaceState(_state, _title, path) { location.href = new URL(path, location).href; } },
-    setTimeout() { return 1; }, clearTimeout() {},
-    addEventListener(name, callback) { listeners.set(name, callback); },
-    FormData: class { constructor(form) { this.form = form; } get(name) { return this.form.values[name]; } },
+    setTimeout(callback, delay = 0) { const id = ++nextTimer; timers.set(id, { callback, at: now + Number(delay) }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    getComputedStyle: target => ({ transitionDuration: '0s', transitionDelay: '0s', pointerEvents: 'auto', ...target.computedStyle }),
+    addEventListener(name, callback) { addListener(listeners, name, callback); },
+    FormData: class {
+      constructor(form) { this.form = form; }
+      get(name) { return this.form.values?.[name] ?? this.form.elements?.[name]?.value; }
+      entries() { return this.form.elements ? Object.entries(this.form.elements).filter(([, input]) => !input.disabled).map(([name, input]) => [name, input.value]) : Object.entries(this.form.values); }
+    },
     async fetch(path, options = {}) {
       const request = { path, options, body: options.body ? JSON.parse(options.body) : undefined };
       requests.push(request);
@@ -93,7 +142,29 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
   vm.runInContext(exposed, context, { filename: 'discussions.js' });
   const api = context.__viewsTest;
   if (authenticated) api.state.session = { ...session };
-  return { api, element, content, app, context, records, requests, listeners, redirects,
+  return { api, element, content, app, context, document, documentListeners, records, requests, listeners, redirects, timers,
+    card: (id = 'topic-one', recommended = false) => content.cards.find(card => card.dataset.topicId === id && card.recommended === recommended),
+    async click(dataset) {
+      const target = new Element(); target.type = 'button'; target.dataset = dataset; target.parentElement = app;
+      app.listeners.get('click')({ target }); await flush();
+    },
+    pointer(type, target, { relatedTarget = null, pointerType = 'mouse' } = {}) {
+      const card = target.closest('.topic-card');
+      if (card && type === 'pointerover') card.hovered = true;
+      if (card && type === 'pointerout' && !card.contains(relatedTarget)) card.hovered = false;
+      const listener = app.listeners.get(type);
+      assert.ok(listener, `${type} must be delegated from the discussion app`);
+      listener({ target, relatedTarget, pointerType });
+    },
+    async advance(milliseconds) {
+      const until = now + milliseconds;
+      while (true) {
+        const next = [...timers].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+        if (!next) break;
+        now = next[1].at; timers.delete(next[0]); next[1].callback(); await flush();
+      }
+      now = until; await flush();
+    },
     views: () => requests.filter(request => request.path.endsWith('/views')) };
 }
 
@@ -305,4 +376,383 @@ test('recording failure stays silent for network and identity errors, and unauth
   await anonymous.api.bootstrap();
   assert.equal(anonymous.views().length, 0);
   assert.equal(anonymous.api.state.selectedId, 'topic-one');
+});
+
+test('hover records at exactly three continuous seconds after the card flip finishes', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const card = h.card();
+  h.pointer('pointerover', card);
+  await h.advance(3000);
+  assert.equal(h.views().length, 0, 'the 480ms flip is not time spent reading the back');
+  await h.advance(479);
+  assert.equal(h.views().length, 0);
+  await h.advance(1);
+  assert.equal(h.views().length, 1);
+  assert.equal(h.views()[0].path, '/api/discussions/topic-one/views');
+  assert.equal(h.views()[0].options.headers.Authorization, 'Bearer existing-token');
+  assert.deepEqual(h.views()[0].body, {});
+  assert.equal(h.api.state.selectedId, null, 'hovering does not open the topic');
+  await h.advance(10000);
+  assert.equal(h.views().length, 1, 'one continuous hover records once');
+});
+
+test('hover timing uses the computed flip delay and reduced-motion duration', async () => {
+  for (const [transitionDuration, transitionDelay, boundary] of [['480ms', '120ms', 3600], ['80ms, 0.48s', '0s, 40ms', 3520], ['0s', '0s', 3000]]) {
+    const h = harness();
+    await h.api.loadTopics();
+    const card = h.card();
+    card.inner.computedStyle = { transitionDuration, transitionDelay };
+    h.pointer('pointerover', card.back);
+    await h.advance(boundary - 1);
+    assert.equal(h.views().length, 0, `${transitionDuration} / ${transitionDelay}`);
+    await h.advance(1);
+    assert.equal(h.views().length, 1, `${transitionDuration} / ${transitionDelay}`);
+  }
+});
+
+test('leaving and reentering starts a fresh hover interval instead of accumulating time', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const card = h.card();
+  h.pointer('pointerover', card);
+  await h.advance(3479);
+  h.pointer('pointerout', card);
+  await h.advance(1000);
+  assert.equal(h.views().length, 0);
+  h.pointer('pointerover', card);
+  await h.advance(3479);
+  assert.equal(h.views().length, 0);
+  await h.advance(1);
+  assert.equal(h.views().length, 1);
+});
+
+test('moving between a card back and its vote button preserves the original dwell timer', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const card = h.card();
+  h.pointer('pointerover', card.back);
+  await h.advance(2000);
+  h.pointer('pointerout', card.back, { relatedTarget: card.backVote });
+  h.pointer('pointerover', card.backVote, { relatedTarget: card.back });
+  await h.advance(1479);
+  assert.equal(h.views().length, 0);
+  await h.advance(1);
+  assert.equal(h.views().length, 1, 'child pointer events neither cancel nor restart the card hover');
+});
+
+test('moving to a different topic only records the card with a complete continuous hover', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const first = h.card(), second = h.card('topic-two');
+  h.pointer('pointerover', first);
+  await h.advance(2000);
+  h.pointer('pointerout', first, { relatedTarget: second });
+  h.pointer('pointerover', second, { relatedTarget: first });
+  await h.advance(3479);
+  assert.equal(h.views().length, 0);
+  await h.advance(1);
+  assert.deepEqual(h.views().map(request => request.path), ['/api/discussions/topic-two/views']);
+});
+
+test('touch, a mobile front face and anonymous hover never record a view', async () => {
+  for (const mode of ['touch', 'mobile-front', 'anonymous']) {
+    const h = harness({ authenticated: mode !== 'anonymous' });
+    await h.api.loadTopics();
+    const card = h.card();
+    if (mode === 'mobile-front') card.back.computedStyle.pointerEvents = 'none';
+    h.pointer('pointerover', card.front, { pointerType: mode === 'touch' ? 'touch' : 'mouse' });
+    await h.advance(10000);
+    assert.equal(h.views().length, 0, mode);
+    assert.equal(h.redirects.length, 0, mode);
+    assert.equal(h.element('identity-dialog').open, false, mode);
+  }
+});
+
+test('a hover is invalidated by hidden pages, pagehide, blur or a card that is no longer hovered or connected', async () => {
+  for (const reason of ['hidden', 'pagehide', 'blur', 'disconnected', 'no-hover']) {
+    const h = harness();
+    await h.api.loadTopics();
+    const card = h.card();
+    h.pointer('pointerover', card);
+    await h.advance(2000);
+    if (reason === 'hidden') {
+      h.document.hidden = true; h.document.visibilityState = 'hidden';
+      h.documentListeners.get('visibilitychange')?.();
+    } else if (reason === 'pagehide' || reason === 'blur') h.listeners.get(reason)?.();
+    else if (reason === 'disconnected') card.isConnected = false;
+    else card.hovered = false;
+    await h.advance(5000);
+    assert.equal(h.views().length, 0, reason);
+  }
+});
+
+test('returning to a visible page requires a new continuous hover', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const card = h.card();
+  h.pointer('pointerover', card);
+  await h.advance(2000);
+  h.document.hidden = true; h.document.visibilityState = 'hidden';
+  h.documentListeners.get('visibilitychange')?.();
+  h.document.hidden = false; h.document.visibilityState = 'visible';
+  h.documentListeners.get('visibilitychange')?.();
+  await h.advance(5000);
+  assert.equal(h.views().length, 0, 'restoring visibility cannot resume an old timer');
+  h.pointer('pointerout', card);
+  h.pointer('pointerover', card);
+  await h.advance(3480);
+  assert.equal(h.views().length, 1);
+});
+
+test('identity changes, navigation and both render paths invalidate a pending hover', async () => {
+  for (const reason of ['identity', 'account', 'navigation', 'shell-render', 'detail-render']) {
+    const h = harness();
+    await h.api.loadTopics();
+    const card = h.card();
+    h.pointer('pointerover', card);
+    await h.advance(2000);
+    if (reason === 'identity') h.api.state.session = { ...session, token: 'new-token' };
+    else if (reason === 'account') h.context.ZooAccount = { account: { id: 'another-account', name: session.name } };
+    else if (reason === 'navigation') await h.api.closeTopic();
+    else if (reason === 'shell-render') h.api.renderShell();
+    else h.api.renderSelectedTopic();
+    await h.advance(5000);
+    assert.equal(h.views().length, 0, reason);
+  }
+});
+
+test('hover updates list and recommendation counters on both faces in place, preserving icons and cards', async () => {
+  const h = harness();
+  await h.api.loadTopics();
+  const card = h.card('topic-one', true), cards = [...h.content.cards], counters = [...h.content.counters];
+  const matching = counters.filter(counter => counter.dataset.topicViews === 'topic-one');
+  const icons = matching.map(counter => counter.querySelector('svg'));
+  const frames = h.content.frames.length, appFrames = h.app.frames.length;
+  assert.equal(matching.length, 4, 'front and back counters exist in both list regions');
+  h.pointer('pointerover', card.backText);
+  await h.advance(3480);
+  assert.equal(h.views().length, 1);
+  assert.equal(h.api.state.topics[0].viewCount, 8);
+  assert.equal(h.api.state.recommendations[0].viewCount, 8);
+  assert.equal(h.content.frames.length, frames);
+  assert.equal(h.app.frames.length, appFrames);
+  for (const [index, current] of h.content.cards.entries()) assert.equal(current, cards[index]);
+  for (const [index, current] of h.content.counters.entries()) assert.equal(current, counters[index]);
+  for (const [index, counter] of matching.entries()) {
+    assert.equal(counter.number.textContent, '8');
+    assert.equal(counter.attributes.get('aria-label'), '8 次浏览');
+    assert.equal(counter.querySelector('svg'), icons[index]);
+    assert.match(icons[index].markup, /<svg[^>]*class="topic-stat-icon"/);
+  }
+  for (const counter of counters.filter(counter => counter.dataset.topicViews === 'topic-two')) assert.equal(counter.number.textContent, '7');
+});
+
+test('each completed hover asks the server to apply account/topic hourly deduplication without optimistic increments', async () => {
+  const h = harness({ beforeResponse: request => request.path.endsWith('/views') ? { viewCount: 7 } : undefined });
+  await h.api.loadTopics();
+  const card = h.card();
+  for (let index = 0; index < 2; index++) {
+    h.pointer('pointerover', card);
+    await h.advance(3480);
+    h.pointer('pointerout', card);
+    assert.equal(h.views().length, index + 1);
+    assert.equal(h.api.state.topics[0].viewCount, 7);
+    assert.equal(h.api.state.recommendations[0].viewCount, 7);
+  }
+});
+
+test('late hover responses are ignored after navigation or an identity change', async () => {
+  for (const changeIdentity of [false, true]) {
+    const waiting = deferred();
+    const h = harness({ beforeResponse: request => request.path.endsWith('/views') ? waiting.promise : undefined });
+    await h.api.loadTopics();
+    const card = h.card();
+    h.pointer('pointerover', card);
+    await h.advance(3480);
+    assert.equal(h.views().length, 1);
+    if (changeIdentity) h.api.state.session = { ...session, token: 'changed-token' };
+    else await h.api.closeTopic();
+    waiting.resolve({ viewCount: 99 });
+    await flush();
+    assert.equal(h.api.state.topics[0].viewCount, 7);
+    assert.equal(h.api.state.recommendations[0].viewCount, 7);
+    for (const counter of h.content.counters) assert.notEqual(counter.number.textContent, '99');
+  }
+});
+
+test('hover recording failures stay silent and leave cards, counters and the active identity usable', async () => {
+  for (const response of [{ error: '需要登录', code: 'ACCOUNT_REQUIRED', status: 401 }, { error: '需要战网 ID', code: 'BATTLETAG_REQUIRED', status: 428 }, { error: '需要教程', code: 'JUDGE_TUTORIAL_REQUIRED', status: 403 }, 'network']) {
+    const h = harness({ beforeResponse: request => {
+      if (!request.path.endsWith('/views')) return;
+      if (response === 'network') throw new Error('连接中断');
+      return response;
+    } });
+    await h.api.loadTopics();
+    const card = h.card(), frames = h.content.frames.length;
+    h.pointer('pointerover', card);
+    await h.advance(3480);
+    assert.equal(h.views().length, 1);
+    assert.equal(h.api.state.topics[0].viewCount, 7);
+    assert.equal(h.content.frames.length, frames);
+    assert.equal(h.element('discussion-status').textContent, '');
+    assert.equal(h.element('identity-dialog').open, false);
+    assert.equal(h.api.state.session.token, 'existing-token');
+    assert.equal(h.redirects.length, 0);
+  }
+});
+
+const filterStatuses = ['all', 'mine', 'pending', 'accepted', 'applied', 'expired', 'voided'];
+const filterKinds = ['', 'new', 'change', 'achievement', 'mechanism', 'website'];
+const listParams = h => new URL(h.requests.filter(request => request.path.startsWith('/api/discussions?')).at(-1).path, h.context.location).searchParams;
+function assertSelectedStatus(h, expected, message = expected) {
+  const params = listParams(h);
+  assert.equal(h.api.state.topicStatus, expected, message);
+  assert.equal(params.get('mine'), expected === 'mine' ? 'true' : null, message);
+  assert.equal(params.get('status'), ['all', 'mine'].includes(expected) ? null : expected, message);
+  assert.equal(h.context.location.searchParams.get('status'), expected === 'all' ? null : expected, message);
+}
+function listing(request, overrides = {}) {
+  const url = new URL(request.path, 'http://localhost');
+  if (url.pathname !== '/api/discussions') return;
+  return { items: [fixture()], recommendations: [], total: 25, mineCount: 19, page: Number(url.searchParams.get('page') || 1), pageCount: 3,
+    statusCounts: { pending: 2, accepted: 3, applied: 5, expired: 7, voided: 11 }, ...overrides };
+}
+
+test('every topic category remains selected when choosing any topic type', async () => {
+  for (const status of filterStatuses) for (const kind of filterKinds) {
+    const h = harness();
+    Object.assign(h.api.state, { topicStatus: status, kind: 'website', requestType: 'change', page: 3 });
+    h.api.renderShell();
+    await h.click({ kindFilter: kind });
+    const message = `${status} / ${kind || 'all types'}`;
+    assertSelectedStatus(h, status, message);
+    assert.equal(h.api.state.kind, kind, message);
+    assert.equal(listParams(h).get('kind'), kind || null, message);
+    assert.equal(listParams(h).get('requestType'), null, 'a new topic type starts with all proposal types');
+    assert.equal(h.api.state.page, 1, 'changing a filter returns to its first results page');
+    assert.equal(h.views().length, 0, 'filter changes do not record topic views');
+  }
+});
+
+test('new, change and all proposal filters preserve every category for each supported topic type', async () => {
+  for (const status of filterStatuses) for (const kind of ['achievement', 'mechanism', 'website']) for (const requestType of ['', 'new', 'change']) {
+    const h = harness();
+    Object.assign(h.api.state, { topicStatus: status, kind });
+    h.api.renderShell();
+    await h.click({ requestTypeFilter: requestType });
+    const message = `${status} / ${kind} / ${requestType || 'all proposals'}`;
+    assertSelectedStatus(h, status, message);
+    assert.equal(h.api.state.kind, kind, message);
+    assert.equal(h.api.state.requestType, requestType, message);
+    assert.equal(listParams(h).get('kind'), kind, message);
+    assert.equal(listParams(h).get('requestType'), requestType || null, message);
+    assert.equal(h.context.location.searchParams.get('requestType'), requestType || null, message);
+  }
+});
+
+test('animal and proposed-animal filters preserve the selected category', async () => {
+  for (const status of filterStatuses) for (const dataset of [{ animalFilter: '' }, { animalFilter: '3' }, { newAnimalFilter: 'topic-two' }]) {
+    const h = harness();
+    Object.assign(h.api.state, { topicStatus: status, kind: 'website', requestType: 'change' });
+    h.api.renderShell();
+    await h.click(dataset);
+    assertSelectedStatus(h, status, `${status} / ${JSON.stringify(dataset)}`);
+    assert.equal(h.api.state.kind, '', 'animal filters cover all matching topic types');
+    assert.equal(listParams(h).get('kind'), null);
+    assert.equal(listParams(h).get('requestType'), null);
+    assert.equal(listParams(h).get('animalId'), dataset.animalFilter || null);
+    assert.equal(listParams(h).get('newTopicId'), dataset.newAnimalFilter || null);
+  }
+});
+
+test('changing category keeps the chosen topic type, proposal type, animal and search filters', async () => {
+  for (const status of filterStatuses) for (const filters of [{ kind: 'website', requestType: 'change', animalId: null }, { kind: 'change', requestType: '', animalId: 3 }]) {
+    const h = harness();
+    Object.assign(h.api.state, { topicStatus: 'mine', query: '水獭', ...filters });
+    h.api.renderShell();
+    await h.click({ statusFilter: status });
+    assertSelectedStatus(h, status);
+    assert.equal(h.api.state.kind, filters.kind);
+    assert.equal(h.api.state.requestType, filters.requestType);
+    assert.equal(h.api.state.animalId, filters.animalId);
+    assert.equal(listParams(h).get('kind'), filters.kind);
+    assert.equal(listParams(h).get('requestType'), filters.requestType || null);
+    assert.equal(listParams(h).get('animalId'), filters.animalId ? String(filters.animalId) : null);
+    assert.equal(listParams(h).get('q'), '水獭');
+    assert.equal(h.context.location.searchParams.get('kind'), filters.kind);
+  }
+});
+
+test('mine deep links restore their filters, request account ownership and show the independent mine count', async () => {
+  const h = harness({ search: '?status=mine&kind=achievement&requestType=new&q=水獭', beforeResponse: request => listing(request) });
+  await h.api.bootstrap();
+  assertSelectedStatus(h, 'mine');
+  assert.equal(listParams(h).get('kind'), 'achievement');
+  assert.equal(listParams(h).get('requestType'), 'new');
+  assert.equal(listParams(h).get('q'), '水獭');
+  assert.equal(h.api.state.mineCount, 19);
+  const mineButton = h.app.innerHTML.match(/<button\b[^>]*data-status-filter="mine"[^>]*>[\s\S]*?<\/button>/)?.[0];
+  assert.ok(mineButton, 'the ownership category is available in the category controls');
+  assert.match(mineButton, /aria-pressed="true"/);
+  assert.match(mineButton, /我的议题/);
+  assert.match(mineButton, /<small>19<\/small>/, 'ownership count differs from the total and status counts');
+  assert.match(h.content.innerHTML, /<h2>我的议题<\/h2>/);
+  assert.doesNotMatch(h.content.innerHTML, /class="topic-recommendations"/);
+  assert.equal(h.views().length, 0);
+});
+
+test('mine pagination and returning from detail retain the chosen topic and animal filters', async () => {
+  for (const search of ['?status=mine&kind=website&requestType=change&q=水獭', '?status=mine&animalId=3&q=水獭', '?status=mine&newTopic=topic-two&q=水獭']) {
+    const h = harness({ search, beforeResponse: request => listing(request) });
+    await h.api.bootstrap();
+    const original = { kind: h.api.state.kind, requestType: h.api.state.requestType, animalId: h.api.state.animalId, newTopicId: h.api.state.newTopicId, query: h.api.state.query };
+    await h.click({ page: '2' });
+    assertSelectedStatus(h, 'mine');
+    assert.equal(h.api.state.page, 2);
+    assert.equal(listParams(h).get('page'), '2');
+    await h.api.loadTopic('topic-one', true, h.card());
+    assert.equal(h.api.state.selectedId, 'topic-one');
+    assert.equal(h.context.location.searchParams.get('status'), 'mine');
+    await h.api.closeTopic();
+    assertSelectedStatus(h, 'mine');
+    assert.equal(h.api.state.selectedId, null);
+    assert.equal(h.api.state.page, 2);
+    assert.equal(listParams(h).get('page'), '2');
+    for (const [key, value] of Object.entries(original)) assert.equal(h.api.state[key], value, `${search}: ${key}`);
+    assert.equal(listParams(h).get('kind'), original.kind || null);
+    assert.equal(listParams(h).get('requestType'), original.requestType || null);
+    assert.equal(listParams(h).get('animalId'), original.animalId ? String(original.animalId) : null);
+    assert.equal(listParams(h).get('newTopicId'), original.newTopicId || null);
+    assert.equal(listParams(h).get('q'), '水獭');
+  }
+});
+
+test('mine remains selected after editing an expired topic and adopting the republished topic', async () => {
+  const owned = fixture('topic-one', { kind: 'website', requestType: 'change', status: 'expired', author: { name: session.name }, canEdit: true, canAdopt: true, revision: 1 });
+  const h = harness({ search: '?status=mine&kind=website&requestType=change', topics: [owned], beforeResponse: request => {
+    if (request.path === '/api/discussions/topic-one' && request.options.method === 'PATCH') {
+      Object.assign(h.records[0], request.body, { status: 'pending', revision: 2 });
+      return { discussion: h.records[0] };
+    }
+    if (request.path === '/api/discussions/topic-one/adopt') {
+      Object.assign(h.records[0], { status: 'accepted', canAdopt: false, revision: 3 });
+      return { discussion: h.records[0] };
+    }
+    return listing(request, { items: h.records, total: 1, mineCount: 1, pageCount: 1 });
+  } });
+  await h.api.bootstrap();
+  await h.api.loadTopic('topic-one');
+  h.api.state.editingTopic = h.api.state.selected;
+  const values = { kind: 'website', category: 'website', requestType: 'change', title: '更新功能', skillName: '', animalName: '编辑后的介绍', animalId: '', body: '编辑后的完整正文' };
+  const form = { elements: Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value, disabled: false, setCustomValidity() {}, reportValidity() {} }])), querySelector: selector => h.element(`edit-form:${selector}`) };
+  await h.api.saveTopic(form);
+  assert.ok(h.requests.some(request => request.path === '/api/discussions/topic-one' && request.options.method === 'PATCH'));
+  assert.equal(h.api.state.selected.status, 'pending');
+  assert.equal(h.api.state.selected.body, '编辑后的完整正文');
+  assertSelectedStatus(h, 'mine', 'editing and republishing must keep the ownership category');
+  await h.click({ adoptTopic: 'topic-one' });
+  assert.ok(h.requests.some(request => request.path === '/api/discussions/topic-one/adopt'));
+  assert.equal(h.api.state.selected.status, 'accepted');
+  assertSelectedStatus(h, 'mine', 'adoption must keep the ownership category');
 });

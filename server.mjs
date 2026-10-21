@@ -1204,6 +1204,8 @@ export async function createServer(options = {}) {
         if (!topicId) {
           if (request.method === 'GET') {
             const actor = discussionActor(request, { required: false });
+            const mine = url.searchParams.get('mine');
+            if (mine !== null && mine !== 'true' && mine !== 'false') throw new TournamentError('mine须为 true 或 false');
             const numberParam = (name) => {
               const raw = url.searchParams.get(name);
               if (raw === null || raw === '') return undefined;
@@ -1212,6 +1214,7 @@ export async function createServer(options = {}) {
               return value;
             };
             const result = discussionStore.list({
+              mine: mine === 'true',
               kind: url.searchParams.get('kind') ?? undefined,
               requestType: url.searchParams.get('requestType') ?? undefined,
               status: url.searchParams.get('status') ?? undefined,

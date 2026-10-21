@@ -74,6 +74,9 @@ test('production view identities come from the logged-in account and reject cros
   const cookie = registration.response.headers.getSetCookie().find(value => value.startsWith('zoo_account=')).split(';')[0];
   const first = (await h.api('/api/session', { cookie, body: { role: 'player' }, expected: 201 })).data;
   const topic = (await h.api('/api/discussions', { cookie, token: first.token, body: proposal, expected: 201 })).data.discussion;
+  const mine = (await h.api('/api/discussions?mine=true', { cookie, token: first.token })).data;
+  assert.deepEqual(mine.items.map(item => item.id), [topic.id]);
+  assert.equal(mine.mineCount, 1);
   const path = `/api/discussions/${topic.id}/views`;
   await h.api(path, { cookie, token: first.token, body: {}, expected: 403, headers: { Origin: 'https://another-site.example' } });
   assert.deepEqual((await h.api(path, { cookie, token: first.token, body: { accountId: 'fake' } })).data, { viewCount: 1 });
@@ -82,4 +85,23 @@ test('production view identities come from the logged-in account and reject cros
   await h.restart();
   const restored = (await h.api('/api/session', { cookie, body: { role: 'player' }, expected: 201 })).data;
   assert.deepEqual((await h.api(path, { cookie, token: restored.token, body: {} })).data, { viewCount: 1 });
+});
+
+test('mine HTTP filtering uses the current session and preserves combined filters across role changes', async t => {
+  const h = await fixture(t);
+  const session = async (name, role = 'player') => (await h.api('/api/session', { body: { name, role }, expected: 201 })).data;
+  const author = await session('自己的议题#1234');
+  const other = await session('别人的议题#5678');
+  const own = (await h.api('/api/discussions', { token: author.token, body: proposal, expected: 201 })).data.discussion;
+  await h.api('/api/discussions', { token: other.token, body: proposal, expected: 201 });
+  const mine = (await h.api(`/api/discussions?mine=true&kind=website&requestType=new&q=浏览&author=${encodeURIComponent(other.name)}`, { token: author.token })).data;
+  assert.deepEqual(mine.items.map(item => item.id), [own.id]);
+  assert.equal(mine.mineCount, 1);
+  assert.equal(mine.total, 1);
+  assert.equal((await h.api('/api/discussions?mine=true&kind=new', { token: author.token })).data.total, 0);
+  assert.equal((await h.api('/api/discussions?mine=false', { token: author.token })).data.total, 2);
+  assert.equal((await h.api('/api/discussions?mine=true')).data.total, 0);
+  for (const value of ['1', 'yes', '']) await h.api(`/api/discussions?mine=${value}`, { expected: 400 });
+  const rotated = await session(author.name, 'judge');
+  assert.deepEqual((await h.api('/api/discussions?mine=true', { token: rotated.token })).data.items.map(item => item.id), [own.id]);
 });
