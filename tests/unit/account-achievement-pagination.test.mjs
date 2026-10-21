@@ -74,21 +74,21 @@ test('summary opt-in keeps editable identities and tutorials, caps ranked medals
   assert.deepEqual((await h.request('/api/auth/me?achievementView=summary', { authenticated: false })).payload, { account: null, enabled: true });
 });
 
-test('gameplay pages contain only earned cards in canonical order with upgrades suppressed and a fixed size of nine', async t => {
+test('gameplay pages contain only earned cards in canonical order with upgrades suppressed and a fixed size of six', async t => {
   const h = await fixture(t);
   const first = await h.request('/api/account/gameplay-achievements?pageSize=10000');
   assert.equal(first.status, 200);
   assert.equal(first.headers['Cache-Control'], 'private, no-store');
   assert.deepEqual(Object.keys(first.payload).sort(), ['achievements', 'page', 'pageCount', 'pageSize', 'total']);
-  assert.deepEqual(first.payload.achievements.map(item => item.id), DISPLAY_IDS.slice(0, 9));
+  assert.deepEqual(first.payload.achievements.map(item => item.id), DISPLAY_IDS.slice(0, 6));
   assert.equal(first.payload.total, DISPLAY_IDS.length);
   assert.equal(first.payload.page, 1);
-  assert.equal(first.payload.pageSize, 9);
-  assert.equal(first.payload.pageCount, 2);
+  assert.equal(first.payload.pageSize, 6);
+  assert.equal(first.payload.pageCount, Math.ceil(DISPLAY_IDS.length / 6));
   assert.equal(first.payload.achievements.find(item => item.id === HIDDEN_ID).count, 2);
   const last = await h.request('/api/account/gameplay-achievements?page=9007199254740991');
-  assert.equal(last.payload.page, 2, 'a safe page past the end is clamped');
-  assert.deepEqual(last.payload.achievements.map(item => item.id), DISPLAY_IDS.slice(9));
+  assert.equal(last.payload.page, Math.ceil(DISPLAY_IDS.length / 6), 'a safe page past the end is clamped');
+  assert.deepEqual(last.payload.achievements.map(item => item.id), DISPLAY_IDS.slice((Math.ceil(DISPLAY_IDS.length / 6) - 1) * 6));
   const ownSerialized = JSON.stringify(first.payload);
   assert.doesNotMatch(ownSerialized, /developer|judge_tutorial|player_tutorial|co_creator|true_five_virtues_rooster|faux_five_virtues_rooster/);
   for (const id of SUPPRESSED_IDS) assert.ok(!first.payload.achievements.some(item => item.id === id));
@@ -108,9 +108,9 @@ test('hidden gameplay stays editable for the owner while public pages and summar
   const ownPage = await h.request('/api/account/gameplay-achievements');
   assert.ok(ownPage.payload.achievements.some(item => item.id === HIDDEN_ID));
   const publicPage = await h.request(h.publicPath('/gameplay-achievements'));
-  assert.deepEqual(publicPage.payload.achievements.map(item => item.id), DISPLAY_IDS.filter(id => id !== HIDDEN_ID).slice(0, 9));
+  assert.deepEqual(publicPage.payload.achievements.map(item => item.id), DISPLAY_IDS.filter(id => id !== HIDDEN_ID).slice(0, 6));
   assert.equal(publicPage.payload.total, DISPLAY_IDS.length - 1);
-  assert.equal(publicPage.payload.pageCount, Math.ceil((DISPLAY_IDS.length - 1) / 9));
+  assert.equal(publicPage.payload.pageCount, Math.ceil((DISPLAY_IDS.length - 1) / 6));
   const publicSummary = await h.request(h.publicPath('', '&achievementView=summary'));
   assert.equal(publicSummary.payload.account.gameplayAchievementTotal, DISPLAY_IDS.length - 1);
   assert.equal(Object.hasOwn(publicSummary.payload.account, 'inviteLabel'), false);
@@ -147,7 +147,7 @@ test('global public achievement privacy hides every gameplay result and count wh
     assert.ok(restored.payload.account.medals.some(item => item.id === id));
   }
   const publicPage = await h.request(h.publicPath('/gameplay-achievements', '&page=999'));
-  assert.deepEqual(publicPage.payload, { achievements: [], total: 0, page: 1, pageSize: 9, pageCount: 1 });
+  assert.deepEqual(publicPage.payload, { achievements: [], total: 0, page: 1, pageSize: 6, pageCount: 1 });
   const publicSummary = (await h.request(h.publicPath('', '&achievementView=summary'))).payload.account;
   assert.deepEqual(publicSummary.achievements.map(item => item.id), ['judge_tutorial', 'player_tutorial']);
   assert.deepEqual(publicSummary.medals, [...publicSummary.achievements].reverse());
@@ -161,7 +161,7 @@ test('global public achievement privacy hides every gameplay result and count wh
 test('new accounts disclose no unearned cards and empty pages remain well formed', async t => {
   const h = await fixture(t, { allEarned: false });
   for (const path of ['/api/account/gameplay-achievements?page=10', h.publicPath('/gameplay-achievements', '&page=10')]) {
-    assert.deepEqual((await h.request(path)).payload, { achievements: [], total: 0, page: 1, pageSize: 9, pageCount: 1 });
+    assert.deepEqual((await h.request(path)).payload, { achievements: [], total: 0, page: 1, pageSize: 6, pageCount: 1 });
   }
   const summary = (await h.request('/api/account?achievementView=summary')).payload.account;
   assert.equal(summary.gameplayAchievementTotal, 0);

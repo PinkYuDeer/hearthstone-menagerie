@@ -396,8 +396,7 @@
       "catalogHidden": true,
       "godService": { "tier": "apprentice", "requiredTournaments": 1 },
       "descriptionLines": [
-        "累计以上帝或辅助裁判身份参与 1 场已有确认结算的赛事。",
-        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+        "累计以上帝或辅助裁判身份参与 1 场已有确认结算的赛事。"
       ],
       "caption": "星图初启，秩序自此有光。",
       "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
@@ -413,8 +412,7 @@
       "catalogHidden": true,
       "godService": { "tier": "junior", "requiredTournaments": 5 },
       "descriptionLines": [
-        "累计以上帝或辅助裁判身份参与 5 场已有确认结算的赛事。",
-        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+        "累计以上帝或辅助裁判身份参与 5 场已有确认结算的赛事。"
       ],
       "caption": "循星履任，守护每一次调度。",
       "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
@@ -430,8 +428,7 @@
       "catalogHidden": true,
       "godService": { "tier": "senior", "requiredTournaments": 15 },
       "descriptionLines": [
-        "累计以上帝或辅助裁判身份参与 15 场已有确认结算的赛事。",
-        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+        "累计以上帝或辅助裁判身份参与 15 场已有确认结算的赛事。"
       ],
       "caption": "阅尽群星，仍为战局守序。",
       "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },
@@ -447,8 +444,7 @@
       "catalogHidden": true,
       "godService": { "tier": "master", "requiredTournaments": 30 },
       "descriptionLines": [
-        "累计以上帝或辅助裁判身份参与 30 场已有确认结算的赛事。",
-        "永久保留，仅作荣誉展示，不附带额外权限或邀请码额度。"
+        "累计以上帝或辅助裁判身份参与 30 场已有确认结算的赛事。"
       ],
       "caption": "群星有序，万象皆循其轨。",
       "icon": { "type": "svg", "path": "m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" },

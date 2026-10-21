@@ -70,8 +70,33 @@ test('kicked players, new visitors after roster lock and full rooms cannot claim
   assert.match(seatHarness({full:true}).context.roomMembershipMarkup(),/目前没有空位/);
 });
 
-test('a genuinely new lobby entrant still confirms inheritance of a former participant’s results',async()=>{
+test('lobby vacancies hide the former occupant and join directly without inheritance confirmation',async()=>{
   const h=seatHarness({phase:'lobby',registered:false});
+  const markup=h.context.seatsMarkup();
+  assert.match(markup,/>在此入座</);
+  assert.doesNotMatch(markup,/之前选手|已离座|继承并入座|累计 9 分/);
+  await h.context.clickSeat(3);
+  assert.equal(h.calls.length,1);assert.equal(h.dialogs.length,0);
+  assert.equal(h.calls[0].type,'join');assert.equal(h.calls[0].payload.seat,3);
+});
+
+test('lobby vacancies use the same ordinary empty seat in referee, player tutorial and observer views',()=>{
+  for(const mode of [null,'player','judge','auto','test']){
+    const h=seatHarness({phase:'lobby',registered:false});
+    if(mode)h.context.room.demo={mode,guide:{step:'seats'}};
+    if(mode!=='player'){
+      h.context.session.role='judge';h.context.isJudge=()=>true;h.context.seatActionForm=()=>'';
+    }
+    const markup=h.context.seatsMarkup();
+    assert.doesNotMatch(markup,/之前选手|已离座|继承并入座|累计 9 分/,String(mode));
+    if(mode===null)assert.match(markup,/class="seat-edit-form" data-seat="3"/);
+    if(mode==='player')assert.match(markup,/>在此入座</);
+  }
+});
+
+test('new entrants still confirm score inheritance at the next round’s fresh ban stage',async()=>{
+  const h=seatHarness({phase:'ban',registered:false});
+  assert.match(h.context.seatsMarkup(),/>继承并入座</);
   await h.context.clickSeat(3);
   assert.equal(h.calls.length,0);assert.equal(h.dialogs.length,1);
   assert.equal(h.dialogs[0].previous.playerId,'previous-player');

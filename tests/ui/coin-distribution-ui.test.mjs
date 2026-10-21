@@ -13,7 +13,7 @@ const stats=(overrides={})=>({asOf:'2026-10-19T10:00:00Z',supply:{outstandingBal
   sources:[{kind:'registration',amount:15,accountCount:5},{kind:'developer_grant',amount:10,accountCount:5},{kind:'code_redemption',amount:5,accountCount:1}],
   recentDays:[{day:'2026-10-18',income:27,expense:5},{day:'2026-10-19',income:3,expense:2}],...overrides});
 function harness() {
-  const elements=new Map(),requests=[],redirects=[],copied=[];
+  const elements=new Map(),requests=[],redirects=[],copied=[],events=new Map();
   class Element {
     constructor(){this.hidden=false;this.disabled=false;this.open=false;this.innerHTML='';this.textContent='';this.value='';this.dataset={};this.listeners=new Map();this.attributes={};this.classList={toggle(){}};}
     addEventListener(type,callback){this.listeners.set(type,callback);}
@@ -31,34 +31,37 @@ function harness() {
   get('coin-grant-confirm').buttons=[new Element(),new Element()];
   const modes=['direct','code'].map(mode=>{const button=get('mode-'+mode);button.dataset.coinMode=mode;return button;});
   let operation=0;
-  const scope=createContext({document:{getElementById:get,querySelector:()=>get('cancel'),querySelectorAll:selector=>selector==='[data-coin-mode]'?modes:[]},
+  const scope=createContext({addEventListener(type,listener){events.set(type,listener);},document:{getElementById:get,querySelector:()=>get('cancel'),querySelectorAll:selector=>selector==='[data-coin-mode]'?modes:[]},
     location:{pathname:'/profile',hash:'#coin-distribution',replace:path=>redirects.push(path)},
     navigator:{clipboard:{async writeText(text){copied.push(text);}}},URLSearchParams,Intl,Date,
+    AbortController,
     crypto:{randomUUID:()=>`op-${++operation}`},
     fetch(path,options={}){return new Promise((resolve,reject)=>requests.push({path,options,method:options.method||'GET',settled:false,
       finish(data,ok=true){this.settled=true;resolve({ok,json:async()=>structuredClone(data)});},fail(message){this.settled=true;reject(new Error(message));}}));},
   });
   runInContext(source,scope);
-  return {get,form,requests,redirects,copied,
+  runInContext(readFileSync(new URL('../../dist/js/coin-economy.js',import.meta.url),'utf8'),scope);
+  return {get,form,requests,redirects,copied,events,
+    renderEconomy(data){scope.ZooCoinEconomy.render(data);},
     setContext(value={}){scope.ZooCoinDistribution.setContext({account:developer,allowed:true,active:true,...value});},
     pending(path,method='GET'){const request=requests.find(request=>!request.settled&&request.method===method&&request.path.includes(path));assert.ok(request,`pending ${method} ${path}`);return request;},
-    async boot(){this.setContext();this.pending('/distributions?').finish(history());this.pending('/statistics').finish(stats());await tick();},
+    async boot(){this.setContext();this.pending('/distributions?').finish(history());await tick();},
     fill(){form.elements.amount.value='5';form.elements.reason.value='新版本活动奖励';},
     async prepare(){this.fill();const preparing=form.fire('submit');this.pending('/api/auth/me').finish({account:developer});await tick();this.pending('/distributions?page=1&pageSize=1').finish(history());await preparing;},
   };
 }
 
-test('distribution is mounted on the profile after redemption, with history and economy below, and removed from the wallet',()=>{
+test('distribution is mounted on the profile after redemption, with history and the economy moved into garden analytics, and removed from the wallet',()=>{
   const html=readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
   assert.match(html,/id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden/);
-  assert.match(html,/id="account-panel-coin-distribution"[\s\S]*?给所有人一点好运。[\s\S]*?id="coin-records-title">我的分发[\s\S]*?id="coin-economy-title">全服刷新币/);
+  assert.match(html,/id="account-panel-coin-distribution"[\s\S]*?给所有人一点好运。[\s\S]*?id="coin-records-title">我的分发/);
   assert.doesNotMatch(readFileSync(new URL('../../dist/refresh-coins.html',import.meta.url),'utf8'),/给所有人一点好运|id="coin-grant-form"|id="coin-grant-dialog"/);
 });
 
 test('developer distribution reads are lazy and each section loads only once on repeated profile renders',async()=>{
   const h=harness();h.setContext({active:false});assert.equal(h.requests.length,0);
   h.setContext({allowed:false});assert.equal(h.requests.length,0);
-  await h.boot();h.setContext();assert.equal(h.requests.length,2);
+  await h.boot();h.setContext();assert.equal(h.requests.length,1);
   for(const request of h.requests)assert.equal(new URL('https://test'+request.path).searchParams.get('expectedAccountId'),'dev1');
   assert.equal(h.get('coin-recipient-count').textContent,'当前 8 位已注册玩家');
 });
@@ -79,31 +82,28 @@ test('distribution search, status and page are server filters and stale response
 });
 
 test('economy uses actual credited/spent balances and explicit ratios without counting unclaimed code potential',async()=>{
-  const h=harness();await h.boot();const html=h.get('coin-economy-content').innerHTML;
+  const h=harness();h.renderEconomy(stats());const html=h.get('coin-economy-content').innerHTML;
   assert.match(html,/全服持有[\s\S]*?23<span>枚/);assert.match(html,/累计到账[\s\S]*?30<span>枚/);assert.match(html,/累计消耗[\s\S]*?7<span>枚/);
   assert.match(html,/23\.33%/);assert.match(html,/占 10 位注册玩家的 40%/);assert.match(html,/近七日流动/);
   assert.match(html,/新人加入礼/);assert.match(html,/2026-10-19，到账 3 枚，消耗 2 枚/);assert.doesNotMatch(html,/999999/);
 });
 
-test('a history or statistics error preserves data, offers retry and never reports a successful update',async()=>{
-  const h=harness();await h.boot();const table=h.get('coin-distribution-table').innerHTML,statsHtml=h.get('coin-economy-content').innerHTML;
+test('a history error preserves data, offers retry and never reports a successful update',async()=>{
+  const h=harness();await h.boot();const table=h.get('coin-distribution-table').innerHTML;
   h.get('coin-records-reload').fire('click');h.pending('/distributions?').fail('离线');await tick();
   assert.equal(h.get('coin-distribution-table').innerHTML,table);assert.match(h.get('coin-records-status').textContent,/读取失败/);
-  h.get('coin-economy-reload').fire('click');h.pending('/statistics').fail('离线');await tick();
-  assert.equal(h.get('coin-economy-content').innerHTML,statsHtml);assert.match(h.get('coin-economy-status').textContent,/读取失败/);
-  assert.equal(h.get('coin-economy-reload').disabled,false);
+  assert.equal(h.get('coin-records-reload').disabled,false);
+  assert.equal(h.requests.some(request=>request.path.includes('/statistics')),false);
 });
 
 test('report reads bind the displayed account and a switched-account rejection cannot replace private results',async()=>{
-  const h=harness();await h.boot();const table=h.get('coin-distribution-table').innerHTML,statsHtml=h.get('coin-economy-content').innerHTML;
-  h.get('coin-records-reload').fire('click');h.get('coin-economy-reload').fire('click');
-  for(const path of ['/distributions?','/statistics']){
-    const request=h.pending(path);assert.equal(new URL('https://test'+request.path).searchParams.get('expectedAccountId'),'dev1');
-    request.finish({error:'账户已切换，请刷新页面后重试。',code:'ACCOUNT_CHANGED'},false);
-  }
+  const h=harness();await h.boot();const table=h.get('coin-distribution-table').innerHTML;
+  h.get('coin-records-reload').fire('click');
+  const request=h.pending('/distributions?');assert.equal(new URL('https://test'+request.path).searchParams.get('expectedAccountId'),'dev1');
+  request.finish({error:'账户已切换，请刷新页面后重试。',code:'ACCOUNT_CHANGED'},false);
   await tick();
-  assert.equal(h.get('coin-distribution-table').innerHTML,table);assert.equal(h.get('coin-economy-content').innerHTML,statsHtml);
-  assert.match(h.get('coin-records-status').textContent,/账户已切换/);assert.match(h.get('coin-economy-status').textContent,/账户已切换/);
+  assert.equal(h.get('coin-distribution-table').innerHTML,table);
+  assert.match(h.get('coin-records-status').textContent,/账户已切换/);
 });
 
 test('a direct grant confirms fresh registered count and binds its idempotent operation to the displayed developer',async()=>{
@@ -116,7 +116,7 @@ test('a direct grant confirms fresh registered count and binds its idempotent op
   assert.equal(h.get('coin-grant-dialog').open,true);assert.ok(h.get('coin-grant-confirm').buttons.every(button=>!button.disabled));
   const retrying=h.get('coin-grant-confirm').fire('submit'),retry=h.pending('/grants','POST');
   assert.deepEqual(JSON.parse(retry.options.body),JSON.parse(first.options.body));retry.finish({grant:{recipientCount:8},replayed:true});await tick();
-  h.pending('/distributions?').finish(history());h.pending('/statistics').finish(stats());await retrying;
+  h.pending('/distributions?').finish(history());await retrying;
   assert.equal(h.get('coin-grant-dialog').open,false);assert.match(h.get('coin-distribution-message').textContent,/8 位玩家各获得 5/);
 });
 
@@ -131,7 +131,7 @@ test('code mode validates Beijing expiry and creates a redeemable code instead o
   const confirming=h.get('coin-grant-confirm').fire('submit'),request=h.pending('/codes','POST');
   assert.equal(JSON.parse(request.options.body).expiresAt,'2099-10-17T12:00:00.000Z');
   request.finish({code:{code:'ZRC-TEST-CODE',amount:5,expiresAt:'2099-10-17T12:00:00.000Z'}});await tick();
-  h.pending('/distributions?').finish(history());h.pending('/statistics').finish(stats());await confirming;
+  h.pending('/distributions?').finish(history());await confirming;
   assert.match(h.get('coin-created-code').innerHTML,/ZRC-TEST-CODE/);assert.equal(h.get('coin-created-code').hidden,false);
   assert.equal(h.requests.some(request=>request.path.endsWith('/grants')),false);
 });
@@ -144,9 +144,9 @@ test('a switched cookie cannot open a confirmation or submit a grant for a diffe
 });
 
 test('changing profile owner clears private results and late reads cannot restore them',async()=>{
-  const h=harness();h.setContext();const oldHistory=h.pending('/distributions?'),oldStats=h.pending('/statistics');
+  const h=harness();h.setContext();const oldHistory=h.pending('/distributions?');
   h.form.elements.reason.value='private draft';h.setContext({account:{id:'other',name:'其他人#1234'},allowed:false,active:false});
-  oldHistory.finish(history({distributions:[{reason:'private old record',mode:'direct',amount:9}]}));oldStats.finish(stats());await tick();
+  oldHistory.finish(history({distributions:[{reason:'private old record',mode:'direct',amount:9}]}));await tick();
   assert.equal(h.get('coin-distribution-table').innerHTML,'');assert.equal(h.get('coin-economy-content').innerHTML,'');assert.equal(h.form.elements.reason.value,'');
   assert.equal(h.get('coin-grant-submit').disabled,true);
 });
@@ -155,4 +155,38 @@ test('code copy remains available from either a table or a newly created code',a
   const h=harness();await h.boot();
   await h.get('account-panel-coin-distribution').fire('click',{target:{closest:()=>({dataset:{copyCoinCode:'ZRC-COPY'}})}});
   assert.deepEqual(h.copied,['ZRC-COPY']);assert.equal(h.get('coin-distribution-message').textContent,'兑换码已复制。');
+});
+
+test('leaving distribution aborts reads, preserves the form draft, and ignores a late response',async()=>{
+  const h=harness();h.setContext();const old=h.pending('/distributions?');h.form.elements.reason.value='保留这份草稿';
+  h.setContext({active:false});assert.equal(old.options.signal.aborted,true);
+  old.finish(history({distributions:[{reason:'离页后旧结果',mode:'direct',amount:2}]}));await tick();
+  assert.equal(h.get('coin-distribution-table').innerHTML,'');assert.equal(h.form.elements.reason.value,'保留这份草稿');
+  h.setContext();h.pending('/distributions?').finish(history());await tick();
+  assert.equal(h.requests.some(request=>request.path.includes('/statistics')),false);
+});
+
+for(const fromHistory of [false,true])test(`an interrupted distribution filter reloads on ${fromHistory?'browser history restore':'returning to its tab'}`,async()=>{
+  const h=harness();await h.boot();
+  h.get('coin-records-filters').elements.query.value='新版本奖励';
+  h.get('coin-records-filters').fire('submit');const old=h.pending('/distributions?');
+  if(fromHistory)h.events.get('pagehide')({persisted:true});else h.setContext({active:false});
+  assert.equal(old.options.signal.aborted,true);old.fail('interrupted');await tick();
+  if(fromHistory)h.events.get('pageshow')({persisted:true});else h.setContext();
+  const fresh=h.pending('/distributions?');
+  assert.equal(new URL('https://test'+fresh.path).searchParams.get('search'),'新版本奖励');
+  fresh.finish(history());await tick();
+  assert.equal(h.get('coin-records-reload').disabled,false);
+  assert.doesNotMatch(h.get('coin-records-status').textContent,/正在读取/);
+});
+
+test('a grant completed while its tab is inactive refreshes the history on the next visit without resending',async()=>{
+  const h=harness();await h.boot();await h.prepare();
+  const completing=h.get('coin-grant-confirm').fire('submit'),post=h.pending('/grants','POST');
+  h.setContext({active:false});
+  assert.equal(post.options.signal,undefined,'a confirmed mutation must not be canceled as a read');
+  post.finish({grant:{recipientCount:8}});await completing;
+  h.setContext();h.pending('/distributions?').finish(history());await tick();
+  assert.equal(h.requests.filter(request=>request.method==='POST').length,1);
+  assert.equal(h.get('coin-records-reload').disabled,false);
 });

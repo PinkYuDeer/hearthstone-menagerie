@@ -303,7 +303,7 @@ html[data-theme="dark"] .seat-card .seat-vacancy-note { color: #c0ad86; }
 .drawn-seats .is-me .draw-number { color: #a07b27; }
 
 .turn-order { list-style: none; margin: 22px 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.turn-order li { display: grid; grid-template-columns: 25px minmax(0, 1fr); column-gap: 8px; row-gap: 3px; padding: 11px 10px; border: 1px solid #e5eaf3; border-radius: 7px; color: #7e8ba1; background: #f8fafd; }
+.turn-order li { display: grid; grid-template-columns: 25px minmax(0, 1fr); align-content: start; column-gap: 8px; row-gap: 3px; padding: 11px 10px; border: 1px solid #e5eaf3; border-radius: 7px; color: #7e8ba1; background: #f8fafd; }
 .number-chip { display: inline-grid; place-items: center; width: 25px; height: 25px; border-radius: 4px; color: #7c8aa1; background: #eaf0f7; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .turn-order strong { align-self: center; min-width: 0; color: #65748b; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .turn-order small { grid-column: 2; color: #8b96a9; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -426,6 +426,8 @@ html[data-theme="dark"] .seat-card .seat-vacancy-note { color: #c0ad86; }
 .dialog-body p { font-size: 16px; line-height: 1.9; }
 .dialog-body p + p { margin-top: 10px; }
 .dialog-body .role-skill { color: var(--muted); font-size: 14px; }
+.dialog-body .room-dissolve-warning { margin: 0 0 16px; padding: 16px 18px; border: 1px solid #e5b1b8; border-left: 4px solid #a63849; border-radius: 8px; background: #fff3f4; color: #8b2636; font-size: 18px; line-height: 1.8; }
+html[data-theme="dark"] .dialog-body .room-dissolve-warning { border-color: #e78b9b55; border-left-color: #ed91a2; background: #ed91a20e; color: #f4b6c2; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 18px 27px 23px; border-top: 1px solid var(--line); background: #fafbfe; }
 .skill-form .field-label:first-child { margin-top: 0; }
 .player-checkboxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 9px; }

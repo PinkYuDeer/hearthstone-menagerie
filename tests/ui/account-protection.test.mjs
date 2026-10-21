@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
 const source = readFileSync(new URL('../../dist/js/account.js',import.meta.url),'utf8');
+const panelApi = source.slice(source.indexOf('  async function panelApi('),source.indexOf('  function post('));
 const controls = source.slice(source.indexOf('  const assetAccountKey ='),source.indexOf('  const achievementInspection ='));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const protection = (usedToday = true, weeklyUsed = 2) => ({ usedToday, weeklyUsed, dailyLimit:1, weeklyLimit:5,
@@ -22,13 +23,13 @@ function harness() {
   const account = {id:'one',name:'一号#1234'};
   const scope = createContext({
     account, ZooAccount:{account:{...account}},publicProfile:false,refreshCoinsEnabled:true,
-    assetWallet:null,assetOwner:'',assetLoadedAt:0,assetReadVersion:0,assetRequest:null,assetRedeeming:false,
+    assetWallet:null,assetOwner:'',assetLoadedAt:0,assetReadVersion:0,assetRequest:null,assetSignal:null,assetRedeeming:false,
     rewardOwner:'',accountOwnerInvalid:false,location:{hash:'#account'},document:{hidden:false},Date:Clock,
     $:get,score:String,notify(){},setTimeout(callback,delay) { const id = ++nextTimer;timers.set(id,{callback,at:time+delay});return id; },
     clearTimeout:id => timers.delete(id),
     api:path => new Promise(resolve => requests.push({path,resolve})),
   });
-  runInContext(controls,scope);
+  runInContext(panelApi + controls,scope);
   return {scope,get,requests,timers,
     load:() => scope.loadAccountAssets(),
     async advance(milliseconds) {

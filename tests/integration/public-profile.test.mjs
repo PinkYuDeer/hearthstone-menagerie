@@ -67,6 +67,33 @@ test('public profiles require a logged-in account and never expose invitation or
   assert.ok(Object.hasOwn(own.data.account, 'inviteLimit'), 'account-owner data remains available only through its existing endpoint');
 });
 
+test('owner and public achievement summaries expose current God service progress independently of hidden stats', async t => {
+  const h = await fixture(t), accounts = h.server.accounts;
+  const name = h.viewer.account.name, achievementId = 'god_service_junior';
+  accounts.grantGodService(Array.from({ length: 7 }, (_, index) => ({ name,
+    roomId: `profile-service-${index}`, round: 1, role: index % 2 ? 'auxiliary' : 'god',
+    earnedAt: `2026-10-12T00:0${index}:00Z`,
+  })));
+  accounts.updatePrivacy(h.viewer.account.id, { hideStats: true, hideAchievements: false });
+  const progress = account => account.achievements.find(item => item.id === achievementId)?.completedTournaments;
+  for (const path of ['/api/account', '/api/account?achievementView=summary',
+    pathFor('', name), pathFor('', name) + '&achievementView=summary']) {
+    const response = await h.request(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(progress(response.data.account), 7, path);
+    if (path.includes('achievementView=summary')) {
+      assert.equal(response.data.account.medals.find(item => item.id === achievementId).completedTournaments, 7, path);
+    }
+  }
+  assert.deepEqual((await h.request(pathFor('/stats', name))).data, { hidden: true });
+
+  accounts.setAchievementVisibility(h.viewer.account.id, achievementId, true);
+  const hidden = await h.request(pathFor('', name) + '&achievementView=summary');
+  assert.equal(progress(hidden.data.account), undefined);
+  assert.doesNotMatch(JSON.stringify(hidden.data.account), /completedTournaments/);
+  assert.equal(progress((await h.request('/api/account?achievementView=summary')).data.account), 7);
+});
+
 test('public match summaries use confirmed scores and disclose neither match history nor used animals', async t => {
   const h = await fixture(t);
   const history = {

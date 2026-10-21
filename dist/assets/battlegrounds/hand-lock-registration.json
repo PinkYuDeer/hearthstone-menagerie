@@ -24,7 +24,8 @@
     510
   ],
   "pixels_per_native_unit": 320,
-  "frames": 80,
+  "frames": 240,
+  "fps": 24,
   "animated_canvas": [
     192,
     291
@@ -40,8 +41,8 @@
     },
     {
       "name": "client-hand-lock.webp",
-      "bytes": 1284574,
-      "sha256": "0e391a9915b053a439b6d7a49eb65a05b0ce56e11aa84ffb8ce3fd959b9ab8c2"
+      "bytes": 3855396,
+      "sha256": "45f47e19d3efb9db4d6f99947d05c34be728d842e0340a2aae7877fd27ce46c2"
     }
   ]
 }

@@ -50,7 +50,7 @@ test('test-room detail subscriptions persist and reach the companion authority w
       'client-frame', 'client-frame-golden', 'client-legendary', 'client-portrait-mask', 'client-portrait-mask-golden',
       'client-taunt', 'client-taunt-golden', 'client-stats', 'client-stats-golden',
       'client-divine-shield', 'client-reborn', 'client-stealth', 'client-reborn-golden', 'client-stealth-golden', 'client-windfury',
-      'client-shield-full', 'client-shield-cracks-1', 'client-shield-cracks-2', 'client-timewarp',
+      'client-shield-full', 'client-shield-cracks-1', 'client-shield-cracks-2', 'client-timewarp', 'client-hand-lock',
       'client-windfury-curl-1', 'client-windfury-curl-2', 'client-mega-windfury-curl-1', 'client-mega-windfury-curl-2', 'client-dark-gift',
       'native-idle-frame-gold-actual', 'native-idle-frame-gold-ornaments', 'native-idle-elite-normal', 'native-idle-elite-gold',
       'native-idle-portrait-mask-gold', 'native-idle-attack-gold', 'native-idle-health-gold',
@@ -66,7 +66,7 @@ test('test-room detail subscriptions persist and reach the companion authority w
       'native-hand-race-banner-gold-cropped', 'native-hand-attack-gold', 'native-hand-health-gold',
       'minion-divine-shield', 'minion-stealth', 'minion-windfury', 'minion-reborn',
       'keyword-deathrattle', 'keyword-poisonous', 'keyword-venomous', 'keyword-lifesteal', 'keyword-rally']) {
-      const revision = asset === 'keyword-deathrattle' ? '?v=0eb9c46f' : '';
+      const revision = asset === 'keyword-deathrattle' ? '?v=0eb9c46f' : asset === 'client-hand-lock' ? '?v=20261020-2' : '';
       const image = await fetch(`${origin}/assets/battlegrounds/${asset}.png${revision}`);
       assert.equal(image.status, 200, asset);
       assert.match(image.headers.get('content-type'), /image\/png/);
@@ -76,7 +76,7 @@ test('test-room detail subscriptions persist and reach the companion authority w
     }
     for (const asset of ['client-divine-shield', 'client-reborn', 'client-stealth', 'client-reborn-golden', 'client-stealth-golden', 'client-windfury-curl-1', 'client-windfury-curl-2',
       'client-mega-windfury-curl-1', 'client-mega-windfury-curl-2',
-      'client-shield-full', 'client-shield-cracks-1', 'client-shield-cracks-2', 'client-dark-gift', 'client-timewarp']) {
+      'client-shield-full', 'client-shield-cracks-1', 'client-shield-cracks-2', 'client-dark-gift', 'client-timewarp', 'client-hand-lock']) {
       const image = await fetch(`${origin}/assets/battlegrounds/${asset}.webp`);
       assert.equal(image.status, 200, asset); assert.match(image.headers.get('content-type'), /image\/webp/);
       assert.match(image.headers.get('cache-control'), /public, max-age=86400/);
@@ -115,6 +115,7 @@ test('test-room detail subscriptions persist and reach the companion authority w
       Object.values(value).forEach(collectTextures);
     };
     collectTextures(await native.json()); assert.ok(textureFiles.size >= 15);
+    assert.ok([...textureFiles].some(file => file.startsWith('textures/handlock-')), 'shared renderer loads hand-lock materials along with every keyword');
     for (const file of textureFiles) {
       const texture = await fetch(`${origin}/assets/battlegrounds/native-fx/${file}`);
       assert.equal(texture.status, 200, file); assert.match(texture.headers.get('content-type'), /image\/png/);
@@ -122,7 +123,18 @@ test('test-room detail subscriptions persist and reach the companion authority w
     }
     const programs = await fetch(origin + '/assets/battlegrounds/native-fx/commonfx-programs.json');
     assert.equal(programs.status, 200); assert.ok(Object.keys(await programs.json()).length > 0);
-    for (const path of ['native-fx/textures/unlisted.png', 'native-fx/runtime-source.mjs', 'native-fx/DELIVERY.md'])
+    for (const path of ['client-hand-lock.png', 'client-hand-lock.webp', ...textureFiles]) {
+      const asset = path.startsWith('textures/') ? `native-fx/${path}` : path;
+      const image = await fetch(`${origin}/assets/battlegrounds/${asset}?v=20261020-2`, { method: 'HEAD' });
+      assert.equal(image.status, 200, `unauthenticated HEAD ${asset}`);
+      assert.match(image.headers.get('content-type'), /image\/(?:png|webp)/);
+      assert.equal((await image.arrayBuffer()).byteLength, 0);
+      assert.equal(image.headers.get('set-cookie'), null, 'public artwork never creates an account session');
+    }
+    const write = await fetch(origin + '/assets/battlegrounds/client-hand-lock.png', { method: 'POST' });
+    assert.equal(write.status, 401, 'artwork allowlist applies only to GET and HEAD');
+    assert.equal((await write.json()).code, 'ACCOUNT_REQUIRED');
+    for (const path of ['native-fx/textures/unlisted.png', 'native-fx/runtime-source.mjs', 'native-fx/DELIVERY.md', 'hand-lock-registration.json'])
       assert.ok([401, 404].includes((await fetch(`${origin}/assets/battlegrounds/${path}`)).status), 'unlisted audit and texture files are never served');
     for (const path of ['/assets/battlegrounds/art/UNKNOWN_UNPINNED.jpg', '/assets/battlegrounds/art/__proto__.jpg'])
       assert.equal((await fetch(origin + path)).status, 404, 'unlisted IDs never select an upstream URL');

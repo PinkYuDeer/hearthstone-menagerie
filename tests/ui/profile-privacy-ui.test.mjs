@@ -3,20 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const privacy = { hideStats: false, hideAchievements: false };
 const owner = { name: '隐私设置#1234', createdAt: '2026-10-13', privacy, achievements: [{ id: 'judge_tutorial', title: '裁判证' }] };
 class Element {
   constructor() {
-    this.hidden = false; this.disabled = false; this.checked = false; this.value = '';
+    this.hidden = false; this.disabled = false; this.open = false; this.checked = false; this.value = '';
     this.textContent = ''; this.innerHTML = ''; this.dataset = {}; this.listeners = new Map(); this.attributes = new Map();
   }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
   querySelector() { return this.submit || null; }
+  close() { this.open = false; }
+  showModal() { this.open = true; }
   focus() { this.focused = true; }
   reset() { for (const field of Object.values(this.elements || {})) field.value = ''; this.resets = (this.resets || 0) + 1; }
 }

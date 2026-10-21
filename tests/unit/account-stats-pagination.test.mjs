@@ -155,6 +155,20 @@ test('account stats HTTP defaults to five records and validates strictly positiv
   await assert.rejects(fixture.request('/api/account/stats', false), { status: 401 });
 });
 
+test('summary-only account statistics retain both role summaries without history, details, pagination or animals', async () => {
+  const engine = mixedHistory();
+  const full = accountStats(engine, accountName);
+  const summary = accountStats(engine, accountName, { includeMatches: false, includeAnimals: false });
+  assert.deepEqual(summary, { summary: full.summary, roleSummaries: full.roleSummaries });
+  const fixture = httpFixture(engine);
+  const result = await fixture.request('/api/account/stats?view=summary');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, summary);
+  assert.doesNotMatch(JSON.stringify(result.data), /match-01|skillDetails|joinCode|pagination/);
+  await assert.rejects(fixture.request('/api/account/stats?view=all'), { status: 400 });
+  await assert.rejects(fixture.request('/api/account/stats?view=summary', false), { status: 401 });
+});
+
 test('account stats HTTP accepts 5, 10 or 15 records per page and rejects other page sizes before computing history', async () => {
   const fixture = httpFixture();
   const full = accountStats(history(), accountName);

@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
 const source = readFileSync(new URL('../../dist/js/account.js',import.meta.url),'utf8');
+const panelApi = source.slice(source.indexOf('  async function panelApi('),source.indexOf('  function post('));
 const controls = source.slice(source.indexOf('  const assetAccountKey ='),source.indexOf('  const achievementInspection ='));
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function harness({hash='#account',publicProfile=false,enabled=true} = {}) {
@@ -22,12 +23,12 @@ function harness({hash='#account',publicProfile=false,enabled=true} = {}) {
   const request=(path,body) => new Promise((resolve,reject) => requests.push({path,body,resolve,reject}));
   const scope=createContext({
     account:{...viewer},ZooAccount:{account:{...viewer}},publicProfile,refreshCoinsEnabled:enabled,
-    assetWallet:null,assetOwner:'',assetLoadedAt:0,assetReadVersion:0,assetRequest:null,assetRedeeming:false,rewardOwner:'',accountOwnerInvalid:false,
+    assetWallet:null,assetOwner:'',assetLoadedAt:0,assetReadVersion:0,assetRequest:null,assetSignal:null,assetRedeeming:false,rewardOwner:'',accountOwnerInvalid:false,
     location:{hash,pathname:'/p/'+encodeURIComponent(viewer.name),replace:value=>redirects.push(value)},
     $:get,score:value=>String(value),Date,Number,String,Boolean,document:{hidden:false},setTimeout:()=>1,clearTimeout(){},
     api:path=>request(path),post:(path,body)=>request(path,body),notify(){},updateAccount(){},tierLabels:{},
   });
-  runInContext(controls,scope);
+  runInContext(panelApi + controls,scope);
   return {scope,get,requests,redirects,form,
     load:options=>scope.loadAccountAssets(options),
     redeem(code='COIN-TEST-123') {form.elements.code.value=code;return scope.redeemAccountReward({currentTarget:form,preventDefault(){}});},

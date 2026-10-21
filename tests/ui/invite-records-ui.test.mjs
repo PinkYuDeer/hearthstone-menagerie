@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -20,6 +20,7 @@ class Element {
   focus() {}
   showModal() { this.open = true; }
   close() { this.open = false; }
+  reset() { for (const field of Object.values(this.elements)) field.value = ''; }
 }
 
 function harness(currentInvites = [], {accountTier = 'developer', globalInvites = [], handler} = {}) {
@@ -50,7 +51,7 @@ function harness(currentInvites = [], {accountTier = 'developer', globalInvites 
       if (path === '/api/account/invites?scope=mine') return {ok:true,status:200,json:async()=>({invites:currentInvites})};
       return {ok:true,status:200,json:async()=>({account:currentAccount,invites:currentInvites})};
     },
-    window:{addEventListener(){}},
+    window:{addEventListener(){}},setTimeout,clearTimeout,
   });
   vm.runInContext(client,context,{filename:'account.js'});
   return {

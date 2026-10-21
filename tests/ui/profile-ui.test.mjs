@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 class Element {
   constructor(id = '') {
@@ -78,11 +78,11 @@ function summaryAccount(overrides = {}) {
   const achievements = ['founder','tavern_founder','developer','management','sponsor','co_creator','beta','player_tutorial','judge_tutorial'].map(earnedAchievement);
   return {...account,achievements,medals:[...achievements,...gameplayIds.map(earnedAchievement)].slice(0,15),gameplayAchievementTotal:gameplayIds.length,...overrides};
 }
-const gameplayPage = (page, ids = gameplayIds) => ({achievements:ids.slice((page - 1) * 9,page * 9).map(earnedAchievement),total:ids.length,page,pageSize:9,pageCount:Math.max(1,Math.ceil(ids.length / 9))});
+const gameplayPage = (page, ids = gameplayIds) => ({achievements:ids.slice((page - 1) * 6,page * 6).map(earnedAchievement),total:ids.length,page,pageSize:6,pageCount:Math.max(1,Math.ceil(ids.length / 6))});
 const renderedGameplayIds = h => [...h.get('account-gameplay-achievements').innerHTML.matchAll(/data-achievement-id="([^"]+)"/g)].map(match=>match[1]);
 const visibilityTarget = (id, hidden = false) => ({closest:selector => selector === '[data-achievement-visibility]' ? {dataset:{achievementVisibility:id,hidden:String(hidden)}} : null});
 
-function harness({ hash = '', pathname = '/profile', search = '', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true } = {}) {
+function harness({ hash = '#stats', pathname = '/profile', search = '', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true, withPanels = false } = {}) {
   let timerNow = 0, timerId = 0;
   const timers = new Map();
   function tick(milliseconds) {
@@ -94,15 +94,28 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
     }
     timerNow = until;
   }
-  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites','coin-distribution'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
+  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites','garden-analytics','coin-distribution'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-assets-help').parentElement = new Element();
   get('account-animal-sort').value = 'uses';
-  get('account-panel-achievements').parsedChildren = ['account-tutorial-achievements','account-gameplay-achievements','account-identity-achievements'].map(get);
-  const redirects = [], storageReads = [], replacements = [], distributionContexts = [];
+  get('account-panel-achievements').parsedChildren = ['account-gameplay-achievements','account-identity-achievements','account-tutorial-achievements'].map(get);
+  const redirects = [], storageReads = [], replacements = [], distributionContexts = [], analyticsContexts = [];
+  const controllers = new Map(), panelActivations = [];
+  const inactive = new AbortController(); inactive.abort();
+  const panels = {
+    get,
+    activate(names) {
+      panelActivations.push([...names]);
+      for (const [name, controller] of controllers) if (!names.includes(name)) { controller.abort(); controllers.delete(name); }
+      for (const name of names) if (!controllers.has(name)) controllers.set(name, new AbortController());
+    },
+    isActive:name => controllers.has(name),
+    signal:name => controllers.get(name)?.signal || inactive.signal,
+  };
   const location = { hash, pathname, search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
   const context = vm.createContext({
     ZooCoinDistribution:{setContext(value){distributionContexts.push(value);}},
+    ZooGardenAnalytics:{setContext(value){analyticsContexts.push(value);}},
     document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
     location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URL, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
     history:{ replaceState(state,title,path) { replacements.push(path); const url = new URL(path,location.origin); location.pathname = url.pathname; location.search = url.search; location.hash = url.hash; } },
@@ -120,11 +133,12 @@ function harness({ hash = '', pathname = '/profile', search = '', currentAccount
       return {ok:true,status:200,json:async()=>data};
     },
   });
+  if (withPanels) context.ZooProfilePanels = panels;
   if (viewerAccount !== undefined) context.ZooAccount = { account:viewerAccount };
   if (accountReady !== undefined || viewerAccount !== undefined) context.ZooAccountReady = accountReady ?? Promise.resolve(viewerAccount);
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,requestDetails,distributionContexts,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
+  return {get,requests,requestDetails,distributionContexts,analyticsContexts,panelActivations,panels,events,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
 }
 
 test('God Bureau privacy uses an initially hidden accessible switch in the account form', () => {
@@ -236,9 +250,89 @@ for (const initiallyHidden of [false,true]) test('pending God Bureau ' + (initia
   assert.equal(h.get('account-privacy-message').textContent,'隐私设置已保存。');
 });
 
-test('profile code tab keeps its route and places refresh coin distribution immediately after it', () => {
+test('profile code tab keeps its route and places garden analytics before refresh coin distribution', () => {
   const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
-  assert.match(html, /<a href="#invites" data-account-tab="invites" hidden>兑换码<\/a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币<\/a>/);
+  assert.match(html, /<a href="#invites" data-account-tab="invites" hidden>兑换码<\/a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据<\/a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币<\/a>/);
+});
+
+test('garden analytics uses the stored permission and mounts only when its owner opens the page', async () => {
+  for (const [inviteTier, canViewGardenAnalytics] of [['management',true],['developer',true],['founder',true],['management',false],['ordinary',false]]) {
+    const currentAccount = {...account,id:'garden-owner',inviteTier,canViewGardenAnalytics};
+    const h = harness({hash:'#stats',currentAccount,withPanels:true}); await settle();
+    assert.equal(h.get('account-garden-analytics').hidden,!canViewGardenAnalytics);
+    assert.equal(h.analyticsContexts.at(-1).active,false);
+    assert.deepEqual(h.panelActivations.at(-1),['stats']);
+    await h.open('garden-analytics');
+    assert.deepEqual(h.panelActivations.at(-1),[canViewGardenAnalytics ? 'garden-analytics' : 'achievements']);
+    assert.equal(h.analyticsContexts.at(-1).active,canViewGardenAnalytics);
+    assert.equal(h.get('account-panel-garden-analytics').hidden,!canViewGardenAnalytics);
+    if (canViewGardenAnalytics) assert.equal(h.tabs.find(link=>link.dataset.accountTab==='garden-analytics').getAttribute('aria-current'),'page');
+    await h.open('invites');
+    assert.equal(h.analyticsContexts.at(-1).active,false);
+    assert.deepEqual(h.panelActivations.at(-1),['invites']);
+  }
+});
+
+test('another management profile mounts only public statistics and achievements', async () => {
+  const currentAccount = {...account,id:'other',canViewGardenAnalytics:true,inviteTier:'management'};
+  const h = harness({pathname:'/p/' + encodeURIComponent(currentAccount.name),hash:'#garden-analytics',currentAccount,
+    viewerAccount:{...account,id:'viewer',name:'来访园长#5678'},withPanels:true}); await settle();
+  assert.deepEqual(h.panelActivations.at(-1),['stats','achievements']);
+  assert.equal(h.get('account-garden-analytics').hidden,true);
+  assert.equal(h.analyticsContexts.at(-1).allowed,false);
+  assert.equal(h.requests.some(path=>path.includes('/analytics') || path.includes('/refresh-coins')),false);
+});
+
+test('leaving and quickly returning to the wallet replaces the aborted read without accepting its old balance', async () => {
+  const reads = [];
+  const h = harness({hash:'#account',withPanels:true,currentAccount:{...account,id:'wallet-owner'},
+    viewerAccount:{...account,id:'wallet-owner',refreshCoinsEnabled:true},
+    handler:(path,options) => path === '/api/account/refresh-coins' ? new Promise(resolve=>reads.push({resolve,signal:options.signal})) : null});
+  await settle();
+  assert.equal(reads.length,1);
+  await h.open('invites');
+  assert.equal(reads[0].signal.aborted,true);
+  assert.equal(reads.length,2,'the new panel must not reuse a canceled wallet request');
+  reads[1].resolve(okResponse({wallet:{balance:12,daily:{checkedIn:false}}})); await settle();
+  reads[0].resolve(okResponse({wallet:{balance:2,daily:{checkedIn:true}}})); await settle();
+  assert.equal(h.get('account-assets-balance').textContent,'12');
+  assert.equal(h.get('account-assets').getAttribute('aria-busy'),'false');
+  await h.open('stats');
+  assert.equal(reads[1].signal.aborted,true);
+  const count = h.requests.length; h.tick(120000); await settle();
+  assert.equal(h.requests.length,count,'inactive asset timers must not fetch');
+});
+
+for (const [tab,path] of [['stats','/api/account/stats?view=summary'],['animals','/api/account/animals']]) test(`an aborted ${tab} read restarts after a quick return and ignores the late response`, async () => {
+  const reads = [];
+  const h = harness({hash:'#' + tab,withPanels:true,handler:(url,options) => url === path ? new Promise(resolve=>reads.push({resolve,signal:options.signal})) : null});
+  await settle(); assert.equal(reads.length,1);
+  await h.open('invites'); assert.equal(reads[0].signal.aborted,true);
+  await h.open(tab);
+  reads[0].resolve(okResponse(tab === 'stats' ? {summary:{rounds:999},matches:[]} : {animals:[{...animal,name:'过期动物'}]}));
+  await settle(); await settle();
+  assert.equal(reads.length,2);
+  reads[1].resolve(okResponse(tab === 'stats' ? {summary:{rounds:4},matches:[]} : {animals:[{...animal,name:'当前动物'}]}));
+  await settle();
+  assert.equal(h.get('account-panel-' + tab).getAttribute('aria-busy'),'false');
+  if (tab === 'stats') assert.equal(statValue(h.get('account-stats-summary').innerHTML,'rounds'),'4');
+  else { assert.match(h.get('account-animals').innerHTML,/当前动物/); assert.doesNotMatch(h.get('account-animals').innerHTML,/过期动物/); }
+});
+
+for (const [tab,path] of [['stats','/api/account/stats?view=summary'],['animals','/api/account/animals'],['achievements','/api/account/gameplay-achievements?page=1']]) test(`${tab} resumes an interrupted first read after browser history restores the document`, async () => {
+  const reads = [];
+  const h = harness({hash:'#' + tab,withPanels:true,currentAccount:summaryAccount(),handler:(url,options) => url === path ? new Promise(resolve=>reads.push({resolve,signal:options.signal})) : null});
+  await settle(); assert.equal(reads.length,1);
+  h.panels.activate([]);
+  h.events.get('pagehide')({persisted:true});
+  assert.equal(reads[0].signal.aborted,true);
+  reads[0].resolve(okResponse({})); await settle();
+  h.panels.activate([tab]);
+  h.events.get('pageshow')({persisted:true}); await settle();
+  assert.equal(reads.length,2,'restoring a page must restart reads canceled before it was cached');
+  reads[1].resolve(okResponse(tab === 'stats' ? {summary:{rounds:3},matches:[]} : tab === 'animals' ? {animals:[animal]} : gameplayPage(1)));
+  await settle();
+  assert.equal(h.get('account-panel-' + tab).hidden,false);
 });
 
 test('only the enabled developer sees refresh coin distribution throughout their own profile', async () => {
@@ -272,7 +366,7 @@ test('the developer distribution is an own-profile tab and forbidden identities 
     const h=harness({hash:'#coin-distribution',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled:enabled}});await settle();
     assert.equal(h.get('account-panel-coin-distribution').hidden,!allowed);
     assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').hidden,!allowed);
-    assert.equal(h.get('account-panel-stats').hidden,allowed);
+    assert.equal(h.get('account-panel-achievements').hidden,allowed);
     assert.equal(h.distributionContexts.at(-1).allowed,allowed);
     assert.equal(h.distributionContexts.at(-1).active,allowed);
     if(allowed)assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').attributes.get('aria-current'),'page');
@@ -331,7 +425,7 @@ test('own canonical profile waits for account identity and keeps private account
   assert.equal(h.get('account-panel-invites').hidden,true);
   assert.deepEqual(h.replacements,[], 'canonical own URLs stay unchanged');
   await h.open('stats');
-  assert.equal(h.requests.at(-1),'/api/account/stats');
+  assert.equal(h.requests.at(-1),'/api/account/stats?view=summary');
   assert.doesNotMatch(h.requests.join('\n'),/\/api\/profile/);
 });
 
@@ -339,9 +433,9 @@ test('canonical profiles compare normalized BattleTags before choosing private e
   const name = 'Café#1234', decomposed = 'Cafe\u0301#1234';
   const h = harness({pathname:'/p/' + encodeURIComponent(decomposed),viewerAccount:{...account,name},currentAccount:{...account,name}});
   await settle();
-  assert.deepEqual(h.requests,['/api/account?achievementView=summary','/api/account/stats']);
+  assert.deepEqual(h.requests,['/api/account?achievementView=summary','/api/account/stats?view=summary']);
   assert.equal(h.get('account-tabs').hidden,false);
-  assert.deepEqual(h.replacements,['/p/' + encodeURIComponent(name)]);
+  assert.deepEqual(h.replacements,['/p/' + encodeURIComponent(name) + '#stats']);
 });
 
 test('another canonical profile uses public endpoints and ignores account-only tabs', async () => {
@@ -353,7 +447,7 @@ test('another canonical profile uses public endpoints and ignores account-only t
   assert.equal(h.get('account-panel-account').hidden,true);
   assert.equal(h.get('account-panel-invites').hidden,true);
   assert.equal(h.get('account-animal-entry').hidden,true);
-  assert.equal(h.get('account-matches').hidden,true);
+  assert.equal(h.get('account-history').hidden,true);
   assert.equal(h.get('account-stats-private').hidden,false);
   await h.click('account-logout');
   assert.deepEqual(h.redirects,[]);
@@ -421,7 +515,7 @@ test('visiting another player requests their public profile, summary and global 
   assert.equal(h.get('account-panel-invites').hidden,true);
   assert.equal(h.get('account-animal-entry').hidden,true);
   assert.equal(h.get('account-match-heading').hidden,true);
-  assert.equal(h.get('account-matches').hidden,true);
+  assert.equal(h.get('account-history').hidden,true);
   assert.equal(h.get('account-stats-title').textContent,'比赛总结');
   assert.equal(statValue(h.get('account-stats-summary').innerHTML,'rounds'),'2');
   assert.deepEqual(h.storageReads,[]);
@@ -535,7 +629,7 @@ test('missing public profiles show a clear error without falling back to the sig
   assert.deepEqual(h.requests,['/api/profile' + query + '&achievementView=summary']);
   assert.equal(h.get('account-name').textContent,name);
   assert.match(h.get('account-message').textContent,/未找到/);
-  assert.match(h.get('account-matches').innerHTML,/未找到/);
+  assert.match(h.get('account-animals').innerHTML,/未找到/);
   assert.equal(h.get('account-stats-refresh').disabled,true);
   await h.open('animals'); await h.click('account-stats-refresh'); await h.click('account-animals-refresh');
   assert.deepEqual(h.requests,['/api/profile' + query + '&achievementView=summary']);
@@ -760,7 +854,7 @@ test('profile opens stats by default and only requests animal data after its ent
   const h = harness(); await settle();
   assert.equal(h.get('account-tabs').hidden,false);
   assert.equal(h.get('account-panel-achievements').hidden,true);
-  assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/stats']);
+  assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/stats?view=summary']);
   assert.equal(h.get('account-panel-stats').hidden, false);
   assert.equal(h.get('account-panel-account').hidden, true);
   assert.equal(h.tabs[0].attributes.get('aria-current'), 'page');
@@ -786,7 +880,7 @@ test('profile achievement aggregates load on first visible visit and share the p
   const h = harness({ currentAccount:{ ...account, achievements:ids.map((id,index) => ({ id, count:index === 0 ? 3 : 1 })) },
     handler:path => path === '/api/account/achievements' ? new Promise(resolve => { releaseStats = resolve; }) : null });
   await settle();
-  assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/stats']);
+  assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/stats?view=summary']);
   assert.match(h.get('account-achievements').innerHTML, /累计解锁 3 次/);
   assert.doesNotMatch(h.get('account-achievements').innerHTML, /累计解锁 1 次|×1/);
   await h.open('achievements');
@@ -837,7 +931,7 @@ test('deferred achievement statistics preserve fixed header rarity, medal nodes 
 test('renderer accepts a gameplay page separately from summary medals and retains hidden earned identities for the owner', () => {
   const currentAccount = summaryAccount({hiddenAchievementIds:['developer','being_targeted']});
   const h = harness();
-  const result = h.renderer.render(currentAccount,{includeHidden:true,editable:true,gameplayAchievements:gameplayPage(2).achievements});
+  const result = h.renderer.render(currentAccount,{includeHidden:true,editable:true,gameplayAchievements:[earnedAchievement('being_targeted')]});
   assert.deepEqual(Array.from(result.gameplay.items,item=>item.id),['being_targeted']);
   const identity = result.identity.items.find(item=>item.id === 'developer');
   assert.equal(identity.earned.id,'developer');
@@ -857,18 +951,18 @@ test('lightweight own profiles render bounded header medals and request gameplay
   const h = harness({currentAccount,handler:path => path === '/api/account/gameplay-achievements?page=1' ? okResponse(gameplayPage(1)) : null});
   await settle();
   assert.ok(currentAccount.achievements.every(item=>!gameplayIds.includes(item.id)));
-  assert.deepEqual(h.requests,['/api/account?achievementView=summary','/api/account/stats']);
+  assert.deepEqual(h.requests,['/api/account?achievementView=summary','/api/account/stats?view=summary']);
   const header = h.get('account-achievements').innerHTML;
   assert.equal(headerMedals(header).length,15);
   assert.match(header,/神·五德鸡/,'gameplay medals come from the bounded summary, before cards are loaded');
   assert.equal(h.get('account-panel-achievements').hidden,true);
   assert.deepEqual(renderedGameplayIds(h),[]);
   await h.open('achievements');
-  assert.deepEqual(h.requests.slice(0,2),['/api/account?achievementView=summary','/api/account/stats']);
+  assert.deepEqual(h.requests.slice(0,2),['/api/account?achievementView=summary','/api/account/stats?view=summary']);
   assert.deepEqual(h.requests.slice(2).sort(),['/api/account/achievements','/api/account/gameplay-achievements?page=1'].sort());
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
   assert.match(h.get('account-gameplay-achievements').innerHTML,/累计解锁 3 次/);
-  assert.equal(h.get('account-gameplay-page-status').textContent,'1–9 / 10 项');
+  assert.equal(h.get('account-gameplay-page-status').textContent,'1–6 / 10 项');
   assert.equal(h.get('account-gameplay-page-number').textContent,'第 1 / 2 页');
   assert.equal(h.get('account-gameplay-prev').disabled,true);
   assert.equal(h.get('account-gameplay-next').disabled,false);
@@ -890,19 +984,19 @@ test('gameplay next pages load on demand and coalesce repeated clicks and visits
   await settle();
   assert.equal(h.get('account-gameplay-next').disabled,true);
   assert.equal(h.get('account-gameplay-prev').disabled,true);
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
   await h.click('account-gameplay-next');
   await h.open('stats'); await h.open('achievements');
   assert.deepEqual(h.requests.slice(before).filter(path=>path.includes('/gameplay-achievements')),['/api/account/gameplay-achievements?page=2']);
   releaseNext(okResponse(gameplayPage(2))); await next;
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
-  assert.equal(h.get('account-gameplay-page-status').textContent,'10–10 / 10 项');
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6));
+  assert.equal(h.get('account-gameplay-page-status').textContent,'7–10 / 10 项');
   assert.equal(h.get('account-gameplay-page-number').textContent,'第 2 / 2 页');
   assert.equal(h.get('account-gameplay-next').disabled,true);
   assert.equal(h.get('account-gameplay-prev').disabled,false);
   await h.click('account-gameplay-prev');
   assert.equal(h.requests.at(-1),'/api/account/gameplay-achievements?page=1');
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
 });
 
 test('gameplay paging preserves header, tutorials, identities and existing management material canvases', async () => {
@@ -930,10 +1024,10 @@ test('gameplay paging preserves header, tutorials, identities and existing manag
   assert.equal(h.get('account-gameplay-next').disabled,true);
   assertPreserved();
   releaseNext(okResponse(gameplayPage(2))); await next;
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6));
   assertPreserved();
   await h.click('account-gameplay-prev');
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
   assertPreserved();
 });
 
@@ -955,7 +1049,7 @@ test('full account gameplay pagination works locally both initially and after sa
       }
     }});
     await settle();
-    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
     if (afterPasswordSave) {
       await h.open('account');
       const form = h.get('account-password-form'), submit = new Element();
@@ -971,7 +1065,7 @@ test('full account gameplay pagination works locally both initially and after sa
     const requests = [...h.requests];
     assert.equal(h.get('account-gameplay-next').disabled,false);
     await h.click('account-gameplay-next');
-    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
+    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6));
     assert.equal(h.get('account-gameplay-page-number').textContent,'第 2 / 2 页');
     assert.equal(h.get('account-gameplay-next').disabled,true);
     assert.equal(h.get('account-gameplay-prev').disabled,false);
@@ -985,14 +1079,14 @@ test('full account gameplay pagination works locally both initially and after sa
       assert.equal(summaryRefreshed,true);
       assert.equal(submit.disabled,false);
       assert.equal(h.requests.at(-1),'/api/account?achievementView=summary');
-      assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9),'a summary refresh retains the locally selected full-account page');
+      assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6),'a summary refresh retains the locally selected full-account page');
       assert.equal(h.get('account-gameplay-page-number').textContent,'第 2 / 2 页');
       await h.open('achievements');
-      assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9),'reopening achievements keeps the cards aligned with page two');
+      assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6),'reopening achievements keeps the cards aligned with page two');
       assert.equal(h.requests.filter(path=>path.includes('/gameplay-achievements')).length,1,'restoring a summary needs no duplicate page request');
     }
     await h.click('account-gameplay-prev');
-    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+    assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
     assert.equal(h.get('account-gameplay-page-number').textContent,'第 1 / 2 页');
     if (afterPasswordSave) assert.equal(h.requests.at(-1),'/api/account/gameplay-achievements?page=1');
     else assert.deepEqual(h.requests,requests,'complete account responses page locally without another network request');
@@ -1014,7 +1108,7 @@ test('failed next gameplay pages preserve the successful page and can be retried
   assert.match(h.get('account-message').textContent,/暂时无法读取下一页/);
   assert.equal(h.get('account-gameplay-next').disabled,false);
   await h.click('account-gameplay-next');
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6));
   assert.equal(attempts,2);
 });
 
@@ -1026,7 +1120,7 @@ test('a failed first gameplay page offers a retry that loads cards without reloa
   assert.match(h.get('account-gameplay-achievements').innerHTML,/data-achievements-retry/);
   assert.doesNotMatch(h.get('account-gameplay-achievements').innerHTML,/<img/);
   await h.click('account-gameplay-achievements',{closest:selector=>selector==='[data-achievements-retry]' ? {} : null});
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
   assert.equal(attempts,2);
   assert.equal(h.requests.filter(path=>path==='/api/account?achievementView=summary').length,1);
 });
@@ -1040,13 +1134,13 @@ test('lightweight public profiles page the named player and offer no achievement
   await settle();
   assert.equal(h.requests[0],'/api/profile' + query + '&achievementView=summary');
   assert.deepEqual(h.requests.slice(1).sort(),['/api/profile/stats' + query,'/api/account/achievements','/api/profile/gameplay-achievements' + query + '&page=1'].sort());
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
   for (const id of ['account-achievements','account-tutorial-achievements','account-identity-achievements','account-gameplay-achievements']) {
     assert.doesNotMatch(h.get(id).innerHTML,/data-achievement-visibility|data-sponsor-open|data-management-open|开始教程|回顾教程/);
   }
   await h.click('account-gameplay-next');
   assert.equal(h.requests.at(-1),'/api/profile/gameplay-achievements' + query + '&page=2');
-  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(9));
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(6));
   const before = h.requests.length;
   await h.click('account-panel-achievements',visibilityTarget('being_targeted'));
   await h.click('account-logout');
@@ -1324,7 +1418,7 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/);
   const sponsor = detail.match(/data-identity="sponsor"[\s\S]*?<\/article>/)[0];
   const beta = detail.match(/data-identity="beta"[\s\S]*?<\/article>/)[0];
-  const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/a>/)[0];
+  const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/article>/)[0];
   assert.match(sponsor,/data-material="liquid-gold"/);
   assert.doesNotMatch(sponsor,/<i style=|data-random-stars|account-static-stars/);
   assert.doesNotMatch(header,/data-random-stars|account-static-stars/);
@@ -1472,14 +1566,46 @@ test('比翼双飞 appears only after unlocking without promising gameplay point
   }
 });
 
-test('all tournament rows retain tournament rank and total labels after animal details are split out', async () => {
-  const matches = [1,2].map(place=>({title:'赛事'+place,place,totalScore:9,rounds:1,status:'finished',details:[]}));
-  const h = harness({handler:path=>path==='/api/account/stats' ? {ok:true,status:200,json:async()=>({summary:{},matches})} : null});
+test('statistics renders only summary data and leaves match details to the independent page', async () => {
+  const h = harness({handler:path=>path==='/api/account/stats?view=summary' ? okResponse({summary:{rounds:2,totalScore:9}}) : null});
   await settle();
-  const markup = h.get('account-matches').innerHTML;
-  assert.match(markup,/总排名第 1 名/);
-  assert.match(markup,/总排名第 2 名/);
-  assert.doesNotMatch(markup,/该动物积分/);
+  assert.equal(h.get('account-matches').innerHTML,'');
+  assert.ok(h.requests.includes('/api/account/stats?view=summary'));
+  const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
+  const section = html.slice(html.indexOf('<section id="account-panel-stats"'),html.indexOf('<section id="account-panel-animals"'));
+  assert.match(section,/id="account-history-entry"[^>]*href="\/matches"/);
+  assert.doesNotMatch(section,/id="account-match(?:es|-filters|-pagination)"/);
+});
+
+test('an own profile with no selected tab opens achievements first and requests six cards without loading match history', async () => {
+  const h = harness({hash:'',currentAccount:summaryAccount(),withPanels:true,
+    handler:path=>path==='/api/account/gameplay-achievements?page=1' ? okResponse(gameplayPage(1)) : null});
+  await settle();
+  assert.deepEqual(h.panelActivations.at(-1),['achievements']);
+  assert.equal(h.get('account-panel-achievements').hidden,false);
+  assert.equal(h.get('account-panel-stats').hidden,true);
+  assert.equal(h.tabs.find(link=>link.dataset.accountTab==='achievements').getAttribute('aria-current'),'page');
+  assert.equal(h.requests.some(path=>path.includes('/stats') || path.includes('/animals')),false);
+  assert.deepEqual(renderedGameplayIds(h),gameplayIds.slice(0,6));
+  assert.equal(h.get('account-gameplay-page-status').textContent,'1–6 / 10 项');
+  await h.open('stats');
+  assert.equal(h.requests.at(-1),'/api/account/stats?view=summary');
+  assert.equal(h.get('account-matches').innerHTML,'');
+});
+
+test('profile order is achievements then stats; achievements show gameplay and its pager before identity and certificates', () => {
+  const html = readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
+  const tabs = html.slice(html.indexOf('<nav id="account-tabs"'),html.indexOf('</nav>',html.indexOf('<nav id="account-tabs"')));
+  assert.ok(tabs.indexOf('data-account-tab="achievements"')<tabs.indexOf('data-account-tab="stats"'));
+  assert.ok(html.indexOf('id="account-panel-achievements"')<html.indexOf('id="account-panel-stats"'));
+  const order = ['account-gameplay-heading','account-gameplay-achievements','account-gameplay-pagination','account-identity-heading','account-identity-achievements','account-tutorial-heading','account-tutorial-achievements'].map(id=>html.indexOf('id="'+id+'"'));
+  assert.ok(order.every((position,index)=>position>=0 && (!index || order[index-1]<position)));
+  assert.match(html, /<section id="account-panel-achievements"[^>]+aria-labelledby="account-achievements-title">/);
+  assert.match(html, /<section id="account-panel-stats"[^>]+hidden>/);
+  const css = readFileSync(new URL('../../dist/css/account.css',import.meta.url),'utf8');
+  // The visible order must follow the same DOM order for accounts with or without identity badges.
+  const sectionRules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,selector])=> /#account-(?:gameplay|identity|tutorial)-(?:heading|achievements|pagination)\b/.test(selector));
+  for (const [,selector,declarations] of sectionRules) assert.doesNotMatch(declarations, /\border\s*:/,selector);
 });
 
 test('friendship invitation choices follow server permission and recipients get quota without an achievement', async () => {

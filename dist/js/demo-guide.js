@@ -577,7 +577,6 @@ window.ZooDemoGuide = class ZooDemoGuide {
     } else if (guide.step === 'start') {
       title = `${judge ? '欢迎来到裁判教程' : '欢迎来到选手教程'} ${this.tutorialVersionLabel(this.room.demo.mode)}`;
       copy = judge ? '认识技能确认、赛程推进与积分结算。裁判无需入座，点击“开始教程”，先了解选手入座流程。' : '从入座开始，认识抽签、技能发动与第二局选角。点击“开始教程”，先看选手座位区域。';
-      if (judge) note = '裁判教程累计更新 3 个版本后，裁判证过期，需重新完成当前教程认证。';
       button = '开始教程';
     } else if (guide.step === 'seats') {
       title = '先看选手座位区域';

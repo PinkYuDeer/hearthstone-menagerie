@@ -43,6 +43,36 @@
     }
     sheets.push({ name: `${profile}-cycle`, image: sheet.toDataURL('image/png').split(',')[1] });
   }
+  // Exercise the real transparent shield pass: routing-only mocks cannot catch
+  // missing textures or a CommonFX program silently losing its cracks/glow.
+  report.shields = [];
+  const shieldStates = ['ordinary', 'full', 'cracks-1', 'cracks-2'];
+  for (const profile of ['normal', 'gold']) {
+    const sheet = document.createElement('canvas'); sheet.width = times.length * 220; sheet.height = shieldStates.length * 270;
+    const context = sheet.getContext('2d'); context.fillStyle = '#211c16'; context.fillRect(0, 0, sheet.width, sheet.height);
+    const states = [];
+    for (const [row, state] of shieldStates.entries()) {
+      const effects = { golden: profile === 'gold', divineShield: true, shieldState: state === 'ordinary' ? null : state };
+      const hashes = [];
+      for (let step = 0; step <= 78; step++) {
+        engine.render(step / 10, { effects }); hashes.push(hash(read())); report.frames++;
+        const error = gl.getError(); if (error) report.glErrors.push({ profile, effect: state, time: step / 10, error });
+      }
+      if (new Set(hashes).size < 10) throw new Error(`${profile}/${state}: shield animation did not advance`);
+      states.push(hashes); report.shields.push({ profile, state, uniqueFrames: new Set(hashes).size });
+      for (const [col, time] of times.entries()) {
+        engine.render(time, { effects: {}, ...captured.get(profile) });
+        context.drawImage(canvas, col * 220, row * 270 + 25, 220, 242);
+        engine.render(time, { effects });
+        context.drawImage(canvas, col * 220, row * 270 + 25, 220, 242);
+        context.fillStyle = '#fff'; context.font = '14px sans-serif'; context.fillText(`${profile} ${state} ${time}s`, col * 220 + 5, row * 270 + 18);
+      }
+    }
+    for (let a = 0; a < states.length; a++) for (let b = a + 1; b < states.length; b++) {
+      if (states[a].every((value, i) => value === states[b][i])) throw new Error(`${profile}: ${shieldStates[a]} and ${shieldStates[b]} are identical`);
+    }
+    sheets.push({ name: `${profile}-shield-cycle`, image: sheet.toDataURL('image/png').split(',')[1] });
+  }
   for (const frame of document.querySelectorAll('.entity-frame[data-native-divine-shield="true"]')) {
     const shield = frame.querySelector('.entity-native-shield-canvas');
     const stats = frame.querySelector('.entity-stats'), backplates = frame.querySelector('.entity-stat-backplates');

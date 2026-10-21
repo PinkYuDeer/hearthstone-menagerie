@@ -129,6 +129,9 @@ test('global statistics reconcile actual supply across all credit sources and si
   assert.deepEqual(result.usage, { rerollCount: 4, rerollSpent: 7, uniqueRooms: 2, uniqueUsers: 2 });
   assert.equal(result.businessDay, '2026-10-18');
   assert.equal(result.timeZone, 'Asia/Shanghai');
+  assert.equal(Object.hasOwn(result, 'window'), false, 'omitting days preserves the legacy response shape');
+  assert.deepEqual(f.coins.statistics(f.developer, {}), result);
+  assert.deepEqual(f.coins.statistics(f.developer, { days: undefined }), result);
   assert.deepEqual(result.today, { day: '2026-10-18', income: 6, expense: 4, net: 2 });
   assert.equal(result.recentDays.length, 7);
   assert.deepEqual(result.recentDays[0], { day: '2026-10-12', income: 0, expense: 0, net: 0 });
@@ -157,6 +160,126 @@ test('empty global statistics include unused registered accounts, zero source ro
   assert.equal(result.sources.length, 6);
   assert.ok(result.sources.every(row => row.amount === 0 && row.entryCount === 0 && row.accountCount === 0));
   assert.ok(result.recentDays.every(row => row.income === 0 && row.expense === 0 && row.net === 0));
+  for (const days of [7, 30, 90]) {
+    const scoped = f.coins.statistics(f.developer, { days });
+    assert.equal(scoped.window.days, days);
+    assert.equal(scoped.window.startDay, scoped.recentDays[0].day);
+    assert.equal(scoped.window.endDay, '2026-10-17');
+    assert.equal(scoped.window.endAt, scoped.asOf);
+    assert.equal(scoped.recentDays.length, days);
+    assert.deepEqual(scoped.supply, result.supply);
+    assert.deepEqual(scoped.accounts, result.accounts);
+    assert.deepEqual(scoped.usage, { rerollCount: 0, rerollSpent: 0, uniqueRooms: 0, uniqueUsers: 0 });
+    assert.deepEqual(scoped.distribution, { directGrantCount: 0, directCredited: 0, codeCount: 0, activeCodeCount: 0,
+      redemptionCount: 0, codeCredited: 0, codeFaceValue: 0, activeCodePotential: 0 });
+    assert.deepEqual(scoped.sources, result.sources);
+    assert.ok(scoped.recentDays.every(row => row.income === 0 && row.expense === 0 && row.net === 0));
+  }
+  assert.deepEqual(f.snapshots(), before);
+});
+
+test('7/30/90-day statistics filter each event timestamp, normalize ISO offsets and exclude future receipts while retaining current wallets', t => {
+  const f = fixture(t), player = f.seed('player'), oldOnly = f.seed('old-only');
+  const now = '2026-10-21T08:00:00.250Z';
+  const slots = [
+    ['before-90', '2026-07-23T15:59:59.999Z'], ['start-90', '2026-07-23T16:00:00.000Z'],
+    ['before-30', '2026-09-21T15:59:59.999Z'], ['start-30', '2026-09-21T16:00:00.000Z'],
+    ['before-7', '2026-10-14T15:59:59.999Z'], ['start-7', '2026-10-14T16:00:00.000Z'],
+    ['now', now], ['future-ms', '2026-10-21T08:00:00.251Z'], ['future-day', '2026-10-21T16:00:00.000Z'],
+  ];
+  const codes = new Map();
+  for (const [key, at] of slots) {
+    f.setTime(at);
+    f.grant(f.developer, `grant-${key}`);
+    const code = f.code(f.developer, `code-${key}`, { expiresAt: '2027-01-01T00:00:00.000Z' });
+    codes.set(key, code);
+    f.coins.redeemCode(player.id, { code: code.code });
+    const outside = key === 'before-90' || key.startsWith('future');
+    f.coins.consume(outside ? oldOnly.id : player.id, { idempotencyKey: `reroll-${key}`, reason: '动物刷新', metadata: { roomId: `room-${key}` } });
+    f.coins.consume(f.developer.id, { idempotencyKey: `other-${key}`, reason: '其他消耗' });
+  }
+  // An older code redeemed in the period is still period income, whereas an
+  // in-period code's future redemption cannot reduce its current potential.
+  f.setTime(now);
+  f.coins.redeemCode(oldOnly.id, { code: codes.get('before-90').code });
+  f.setTime('2026-10-21T08:00:00.251Z');
+  f.coins.redeemCode(oldOnly.id, { code: codes.get('start-7').code });
+  f.db.prepare('UPDATE account_refresh_coin_codes SET expires_at=? WHERE id=?').run(now, codes.get('now').id);
+  f.db.prepare('UPDATE account_refresh_coin_codes SET expires_at=? WHERE id=?')
+    .run('2026-10-21T16:00:00.251+08:00', codes.get('start-7').id);
+  // Exercise timezone offsets, absent fractions and exact millisecond bounds
+  // in every timestamp-filtered table, including dates before each start.
+  for (const [index, [, at]] of slots.entries()) {
+    const local = new Date(Date.parse(at) + 8 * 3600000).toISOString().replace('Z', '+08:00');
+    const stamp = index % 2 ? local.replace('.000+08:00', '+08:00') : local;
+    for (const table of ['account_refresh_coin_ledger', 'account_refresh_coin_grants', 'account_refresh_coin_codes', 'account_refresh_coin_redemptions']) {
+      f.db.prepare(`UPDATE ${table} SET created_at=? WHERE created_at=?`).run(stamp, at);
+    }
+  }
+  f.setTime(now);
+  const before = f.snapshots();
+  f.db.exec('PRAGMA query_only = ON');
+  for (const [days, startDay, startAt, groups] of [
+    [7, '2026-10-15', '2026-10-14T16:00:00.000Z', 2],
+    [30, '2026-09-22', '2026-09-21T16:00:00.000Z', 4],
+    [90, '2026-07-24', '2026-07-23T16:00:00.000Z', 6],
+  ]) {
+    const result = f.coins.statistics(f.developer, { days });
+    assert.deepEqual(result.window, { days, startDay, endDay: '2026-10-21', startAt, endAt: now });
+    assert.equal(result.recentDays.length, days);
+    assert.deepEqual(result.supply, { outstandingBalance: 91, totalCredited: groups * 11 + 5, totalSpent: groups * 2, netIssued: groups * 9 + 5 });
+    assert.deepEqual(result.accounts, { registered: 3, holders: 3, spenders: 2, wallets: 3, averageBalance: 91 / 3 });
+    assert.deepEqual(result.usage, { rerollCount: groups, rerollSpent: groups, uniqueRooms: groups, uniqueUsers: 1 });
+    assert.deepEqual(result.distribution, { directGrantCount: groups, directCredited: groups * 6,
+      codeCount: groups, activeCodeCount: groups - 1, redemptionCount: groups + 1, codeCredited: groups * 5 + 5,
+      codeFaceValue: groups * 5, activeCodePotential: (groups - 1) * 10 });
+    assert.deepEqual(result.sources.filter(row => row.amount), [
+      { kind: 'developer_grant', amount: groups * 6, entryCount: groups * 3, accountCount: 3 },
+      { kind: 'code_redemption', amount: groups * 5 + 5, entryCount: groups + 1, accountCount: 2 },
+    ]);
+    assert.deepEqual(result.recentDays[0], { day: startDay, income: 11, expense: 2, net: 9 });
+    assert.deepEqual(result.today, { day: '2026-10-21', income: 16, expense: 2, net: 14 });
+    assert.equal(result.recentDays.reduce((total, row) => total + row.income, 0), result.supply.totalCredited);
+    assert.equal(result.recentDays.reduce((total, row) => total + row.expense, 0), result.supply.totalSpent);
+    assert.deepEqual(f.coins.statistics(f.developer, { days: String(days) }), result);
+  }
+  assert.deepEqual(f.snapshots(), before, 'all scoped reports must also work on a read-only database connection');
+});
+
+test('scoped statistics change Beijing today exactly at UTC+8 midnight without issuing bankruptcy protection', t => {
+  const f = fixture(t), player = f.seed('player');
+  f.coins.initializeRegistration(player.id);
+  f.coins.consume(player.id, { amount: 3, idempotencyKey: 'last', reason: '动物刷新', metadata: { roomId: 'before-midnight' } });
+  f.coins.consume(player.id, { idempotencyKey: 'gift', reason: '动物刷新', metadata: { roomId: 'before-midnight' } });
+  const before = f.snapshots(), justBefore = f.coins.statistics(f.developer, { days: 7 });
+  assert.deepEqual(justBefore.today, { day: '2026-10-17', income: 4, expense: 4, net: 0 });
+  assert.equal(justBefore.window.endAt, '2026-10-17T15:59:59.999Z');
+  f.setTime('2026-10-17T16:00:00.000Z');
+  f.db.exec('PRAGMA query_only = ON');
+  const atMidnight = f.coins.statistics(f.developer, { days: 7 });
+  assert.deepEqual(atMidnight.window, { days: 7, startDay: '2026-10-12', endDay: '2026-10-18',
+    startAt: '2026-10-11T16:00:00.000Z', endAt: '2026-10-17T16:00:00.000Z' });
+  assert.deepEqual(atMidnight.today, { day: '2026-10-18', income: 0, expense: 0, net: 0 });
+  assert.deepEqual(atMidnight.recentDays.at(-2), justBefore.today);
+  assert.deepEqual(atMidnight.supply, justBefore.supply);
+  assert.deepEqual(f.snapshots(), before, 'a new Beijing protection day is only observed, never restored');
+});
+
+test('scoped statistics validate ranges after stored authorization and allow management to read without developer grant rights', t => {
+  const f = fixture(t), player = f.seed('player'), manager = f.seed('manager', 'management');
+  const before = f.snapshots();
+  for (const days of [null, 0, 1, 6, 8, 29, 31, 89, 91, 7.1, NaN, Infinity, '07', ' 7', '7 ', '', true, [], {}]) {
+    assert.throws(() => f.coins.statistics(f.developer, { days }), { status: 400, code: 'REFRESH_COINS_STATISTICS_DAYS_INVALID' });
+  }
+  for (const actor of [player, { ...player, inviteTier: 'management' }, { ...player, inviteTier: 'developer' }]) {
+    assert.throws(() => f.coins.statistics(actor, { days: 7 }), { status: 403 });
+    assert.throws(() => f.coins.statistics(actor, { days: 8 }), { status: 403 });
+  }
+  assert.throws(() => f.coins.statistics(null, { days: 7 }), { status: 401 });
+  assert.equal(f.coins.statistics(manager, { days: 30 }).window.days, 30);
+  assert.throws(() => f.coins.distributionPage(manager), { status: 403 });
+  f.db.prepare("UPDATE accounts SET invite_tier='ordinary' WHERE id=?").run(manager.id);
+  assert.throws(() => f.coins.statistics(manager, { days: 30 }), { status: 403 });
   assert.deepEqual(f.snapshots(), before);
 });
 

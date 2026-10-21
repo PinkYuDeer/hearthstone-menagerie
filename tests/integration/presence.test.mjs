@@ -684,7 +684,7 @@ test('renaming and moving the same player preserve older legitimately claimed ta
   await h.waitFor(game.id, room => room.players.length === 0);
 });
 
-test('an explicitly departed seat requires confirmation before a same-name player inherits it', async t => {
+test('an explicitly departed lobby seat accepts the same name again without inheritance confirmation', async t => {
   const h = await harness(t);
   const game = await fixture(h);
   const original = await h.events(game.id, game.player);
@@ -692,13 +692,12 @@ test('an explicitly departed seat requires confirmation before a same-name playe
   const nextSession = await h.session(game.player.name);
   const history = (await h.room(game.id)).seatHistory['1'];
   assert.equal(history.name, game.player.name);
-  await h.action(game.id, nextSession, 'join', {
-    seat: 1,
-    inheritPlayerId: history.playerId,
-    confirmInheritance: true,
-  });
-  const newIdentity = (await h.room(game.id)).players[0].id;
+  await h.action(game.id, nextSession, 'join', { seat: 1 });
+  const joined = (await h.room(game.id)).players[0];
+  const newIdentity = joined.id;
   assert.notEqual(newIdentity, game.playerId);
+  assert.deepEqual(joined.lineageIds, [newIdentity]);
+  assert.equal(joined.inheritedFromPlayerId, undefined);
   const next = await h.events(game.id, nextSession);
   next.close();
   const departed = await h.waitFor(game.id, room => room.players.length === 0);

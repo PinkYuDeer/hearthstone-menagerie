@@ -8,17 +8,32 @@ sys.path.insert(0, str(ROOT / 'outputs/keyword-assets-research/client-effects/py
 from PIL import Image
 source = ROOT / 'outputs/locked-hand-2026-10-20'
 dest = ROOT / 'dist/assets/battlegrounds'
-frames = [Image.open(source / 'frames' / f'{i}.png').convert('RGBA') for i in range(100)]
+bake = json.loads((source / 'bake.json').read_text())
+assert bake['fps'] == 24 and bake['durationMs'] == 10000
+assert bake['frames'] == bake['fps'] * bake['durationMs'] // 1000
+frames = [Image.open(source / 'frames' / f'{i}.png').convert('RGBA') for i in range(bake['frames'])]
 assert all(frame.size == (256, 388) for frame in frames)
 assert all(frame.getbbox() for frame in frames)
-assert frames[0].tobytes() != frames[30].tobytes(), 'Source UV scrolling must be visible'
+hashes = [hashlib.sha256(frame.tobytes()).digest() for frame in frames]
+assert all(a != b for a, b in zip(hashes, hashes[1:])), 'Adjacent source samples must advance UV scrolling'
 frames[0].save(dest / 'client-hand-lock.png', optimize=True)
-animated = [frames[round(i * 1.25)].resize((192, 291), Image.Resampling.LANCZOS) for i in range(80)]
+animated = [frame.resize((192, 291), Image.Resampling.LANCZOS) for frame in frames]
+# Integer milliseconds must preserve the ten-second source cycle at 24fps.
+durations = [round((i + 1) * 1000 / bake['fps']) - round(i * 1000 / bake['fps']) for i in range(len(frames))]
+assert sum(durations) == bake['durationMs']
 animated[0].save(dest / 'client-hand-lock.webp', save_all=True, append_images=animated[1:],
-    duration=125, loop=0, quality=70, alpha_quality=100, method=5)
+    duration=durations, loop=0, quality=70, alpha_quality=100, method=5)
+with Image.open(dest / 'client-hand-lock.webp') as encoded:
+    assert encoded.n_frames == len(frames)
+    encoded_durations = []
+    for i in range(encoded.n_frames):
+        encoded.seek(i)
+        encoded.load()
+        encoded_durations.append(encoded.info['duration'])
+    assert encoded_durations == durations
 data = json.loads((dest / 'native-fx/native-keywords.json').read_text())
 report = {**data['handlock_source'], 'canvas': [256, 388], 'native_canvas': [744, 1040],
-    'origin': [390, 510], 'pixels_per_native_unit': 320, 'frames': 80, 'animated_canvas': [192, 291], 'duration_ms': 10000,
+    'origin': [390, 510], 'pixels_per_native_unit': 320, 'frames': len(frames), 'fps': bake['fps'], 'animated_canvas': [192, 291], 'duration_ms': bake['durationMs'],
     'source_sample_start': 1.2, 'projection': 'Original actor transforms and UVs, +Y orthographic hand camera',
     'files': [{'name': file.name, 'bytes': file.stat().st_size,
         'sha256': hashlib.sha256(file.read_bytes()).hexdigest()} for file in

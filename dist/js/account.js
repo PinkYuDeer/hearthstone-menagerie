@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const $ = id => document.getElementById(id);
+  const $ = id => globalThis.ZooProfilePanels?.get(id) || document.getElementById(id);
   const profileQuery = new URLSearchParams(location.search);
   const profilePath = location.pathname.startsWith('/p/');
   let profileName = (profileQuery.get('name') || '').trim(), publicProfile = profilePath || profileQuery.has('name');
@@ -22,7 +22,7 @@
   const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai' }).format(parsed) : '—'; };
   let account = null, invites = [], statsLoaded = false, statsLoading = false;
   let refreshCoinsEnabled = false;
-  let assetWallet = null, assetOwner = '', assetLoadedAt = 0, assetReadVersion = 0, assetRequest = null, assetRedeeming = false;
+  let assetWallet = null, assetOwner = '', assetLoadedAt = 0, assetReadVersion = 0, assetRequest = null, assetSignal = null, assetRedeeming = false;
   let rewardOwner = '', accountOwnerInvalid = false;
   let achievementStats = null, achievementStatsStarted = false;
   const inviteView = { query:'', status:'all', tier:'all', sort:'createdAt', direction:'desc', page:1, size:25, scope:'mine', issuer:'all' };
@@ -35,9 +35,7 @@
   const inviteTierLabel = invite => invite.label || tierLabels[invite.tier] || '内测园长';
   const inviteCollator = new Intl.Collator('zh-CN', { numeric:true, sensitivity:'base' });
   let animals = [], animalsLoaded = false, animalsLoading = false, selectedAnimal = null;
-  const matchHistory = { page:1, pageSize:5, total:0, pageCount:1, matches:[], allMatches:null };
-  const matchFilters = { score:'scored', role:'all' };
-  const achievementView = { page:1, pageSize:9, pageCount:1, total:0, items:[], loaded:false, loading:false };
+  const achievementView = { page:1, pageSize:6, pageCount:1, total:0, items:[], loaded:false, loading:false };
   let achievementVisibilitySaving = false;
   let privacySaving = false;
   globalThis.addEventListener?.('zoo:divine-office-updated', event => {
@@ -93,6 +91,13 @@
     if (response.status === 401) { location.replace('/auth?returnTo=' + encodeURIComponent(location.pathname + location.search + location.hash)); throw new Error('请重新登录。'); }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : data.message || '操作未完成，请稍后重试。');
+    return data;
+  }
+  async function panelApi(name, path) {
+    const signal = globalThis.ZooProfilePanels?.signal(name);
+    if (signal?.aborted) throw Object.assign(new Error('页面已切换'), {name:'AbortError'});
+    const data = await api(path, {signal});
+    if (signal?.aborted) throw Object.assign(new Error('页面已切换'), {name:'AbortError'});
     return data;
   }
   function post(path, body = {}) {
@@ -185,20 +190,23 @@
     renderAccountAssets();
     if (!accountAssetsActive() || assetRedeeming) return;
     if (!force && assetWallet && Date.now() - assetLoadedAt < 60000) return;
-    if (!force && assetRequest) return assetRequest;
+    if (!force && assetRequest && !assetSignal?.aborted) return assetRequest;
     const owner = assetOwner, version = ++assetReadVersion;
-    const current = () => version === assetReadVersion && !assetRedeeming && owner === assetAccountKey(account) && accountAssetsAllowed();
+    const tab = location.hash === '#invites' ? 'invites' : 'account';
+    const signal = globalThis.ZooProfilePanels?.signal(tab);
+    assetSignal = signal;
+    const current = () => !signal?.aborted && version === assetReadVersion && !assetRedeeming && owner === assetAccountKey(account) && accountAssetsActive();
     $('account-assets').setAttribute('aria-busy','true');
     $('account-assets-status').textContent = '正在读取余额…';
     const request = (async () => {
       try {
         if (revalidate && !await revalidateAccountAssetOwner(owner)) return;
         if (!current()) return;
-        const data = await api('/api/account/refresh-coins');
+        const data = await panelApi(tab, '/api/account/refresh-coins');
         if (current()) displayAccountWallet(data.wallet);
-      } catch (error) { if (current()) $('account-assets-status').textContent = error.message; }
+      } catch (error) { if (current() && error.name !== 'AbortError') $('account-assets-status').textContent = error.message; }
       finally {
-        if (version === assetReadVersion) { assetRequest = null; $('account-assets').setAttribute('aria-busy','false'); }
+        if (version === assetReadVersion) { assetRequest = null; assetSignal = null; $('account-assets').setAttribute('aria-busy','false'); }
       }
     })();
     assetRequest = request;
@@ -256,12 +264,15 @@
         const rarity = achievementRenderer.achievementRarity({id:medal.dataset.achievementId}, {achievementStats});
         if (rarity) medal.dataset.rarity = rarity.id;
       });
-      renderAchievements();
+      if (!globalThis.ZooProfilePanels || globalThis.ZooProfilePanels.isActive('achievements')) renderAchievements();
       schedulePrestigeMotion();
     });
   }
   function canDistributeCoins() {
     return accountAssetsAllowed() && Boolean(account.inviteTier === 'developer' || account.identities?.some(identity => (identity.id || identity.tier || identity) === 'developer'));
+  }
+  function canViewGardenAnalytics() {
+    return accountRewardsAllowed() && account.canViewGardenAnalytics === true;
   }
   function renderAccountTools() {
     renderAccountAssets();
@@ -269,20 +280,28 @@
     $('account-coin-grants').hidden = !allowed;
     $('account-panel-coin-distribution').hidden = !allowed || location.hash !== '#coin-distribution';
     globalThis.ZooCoinDistribution?.setContext({account,allowed,active:allowed && location.hash === '#coin-distribution'});
+    const analyticsAllowed = canViewGardenAnalytics();
+    $('account-garden-analytics').hidden = !analyticsAllowed;
+    globalThis.ZooGardenAnalytics?.setContext({account,allowed:analyticsAllowed,active:analyticsAllowed && location.hash === '#garden-analytics'});
   }
   function setTab() {
-    renderAccountTools();
     $('account-tabs').hidden = publicProfile;
     if (publicProfile) {
+      globalThis.ZooProfilePanels?.activate(['stats','achievements']);
+      renderAccountTools();
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
-      ['account','invites','stats','animals','achievements','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
+      ['account','invites','stats','animals','achievements','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
       if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); loadGameplayAchievements(); }
       return;
     }
-    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements',...(canDistributeCoins() ? ['coin-distribution'] : [])];
-    const tab = allowed.includes(raw) ? raw : 'stats';
-    document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = link.dataset.accountTab === 'coin-distribution' ? !canDistributeCoins() : publicProfile && ['account','invites'].includes(link.dataset.accountTab); if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
-    ['account','invites','stats','animals','achievements','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
+    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements',...(canViewGardenAnalytics() ? ['garden-analytics'] : []),...(canDistributeCoins() ? ['coin-distribution'] : [])];
+    const tab = allowed.includes(raw) ? raw : 'achievements';
+    globalThis.ZooProfilePanels?.activate([tab]);
+    renderAccountTools();
+    document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = link.dataset.accountTab === 'coin-distribution' ? !canDistributeCoins() : link.dataset.accountTab === 'garden-analytics' ? !canViewGardenAnalytics() : false; if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
+    ['account','invites','stats','animals','achievements','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
+    if (tab !== 'account') $('account-coin-receipt').close();
+    if (tab !== 'invites') $('account-quota-dialog').close();
     if (tab === 'stats' && account && !statsLoaded) loadStats();
     if (tab === 'animals' && account && !animalsLoaded) loadAnimals();
     if (tab === 'achievements' && account) { loadAchievementStats(); loadGameplayAchievements(); }
@@ -450,18 +469,20 @@
     if (!account || account.gameplayAchievementTotal === undefined || hiddenAchievements() || achievementView.loading
       || (achievementView.loaded && page === achievementView.page)) return;
     achievementView.loading = true;
+    const signal = globalThis.ZooProfilePanels?.signal('achievements');
     $('account-gameplay-achievements').setAttribute('aria-busy','true');
     renderAchievements({gameplayOnly:true});
     try {
       const path = profileApi('gameplay-achievements');
-      const data = await api(path + (publicProfile ? '&' : '?') + 'page=' + page);
+      const data = await panelApi('achievements', path + (publicProfile ? '&' : '?') + 'page=' + page);
       Object.assign(achievementView, {items:data.achievements, page:data.page, total:data.total, pageCount:data.pageCount, loaded:true});
-    } catch (error) { notify(error.message); }
+    } catch (error) { if (error.name !== 'AbortError') notify(error.message); }
     finally {
       achievementView.loading = false;
       renderAchievements({gameplayOnly:true});
       schedulePrestigeMotion();
       $('account-gameplay-achievements').setAttribute('aria-busy','false');
+      if (signal?.aborted && globalThis.ZooProfilePanels?.isActive('achievements') && !achievementView.loaded) void loadGameplayAchievements(page);
     }
   }
   async function changeAchievementPage(page) {
@@ -541,86 +562,17 @@
     if (!['mine','all'].includes(scope) || scope === inviteView.scope) return;
     inviteScopeLoading = true; $('account-invite-scope').disabled = true; $('account-invite-list').setAttribute('aria-busy','true');
     try {
-      const data = await api('/api/account/invites?scope=' + scope);
+      const data = await panelApi('invites', '/api/account/invites?scope=' + scope);
       invites = Array.isArray(data.invites) ? data.invites : [];
       inviteView.scope = scope; inviteView.issuer = 'all'; inviteView.page = 1; renderInvites();
-    } catch (error) { $('account-invite-scope').value = inviteView.scope; notify(error.message); }
+    } catch (error) { $('account-invite-scope').value = inviteView.scope; if (error.name !== 'AbortError') notify(error.message); }
     finally { inviteScopeLoading = false; $('account-invite-scope').disabled = false; $('account-invite-list').setAttribute('aria-busy','false'); }
   }
   async function copy(text) {
     if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return; }
     const field = document.createElement('textarea'); field.value = text; field.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.append(field); field.select(); const result = document.execCommand('copy'); field.remove(); if (!result) throw new Error('复制失败，请手动复制邀请码。');
   }
-  function skillMarkup(detail) {
-    const list = Array.isArray(detail.skillDetails) ? detail.skillDetails : [];
-    if (!list.length) return '<p class="account-muted">本局没有技能加减分。</p>';
-    return '<ul class="account-skill-list">' + list.map(item => {
-      if (typeof item === 'string') return '<li><span>' + escape(item) + '</span></li>';
-      const label = item.label || item.name || item.skillName || item.reason || item.description || '技能积分';
-      const points = item.score ?? item.points ?? item.delta ?? item.amount;
-      return `<li><span>${escape(label)}${item.description && item.description !== label ? ' · ' + escape(item.description) : ''}</span>${points !== undefined ? `<strong>${escape(signedScore(points))}</strong>` : ''}</li>`;
-    }).join('') + '</ul>';
-  }
-  function matchMarkup(match, animalOnly = false) {
-    const statuses = {settlement:'已结算',finished:'已结束',completed:'已结束',ended:'已结束',playing:'进行中',postgame:'局后技能',preparation:'赛前准备',draft:'选角中',seating:'入座中',disbanded:'已解散'};
-    const role = match.role === 'judge' ? '裁判' : match.role === 'god' ? '上帝' : '选手';
-    const details = Array.isArray(match.details) ? match.details : [];
-    const god = match.role === 'god', judge = match.role === 'judge';
-    const sum = key => details.reduce((total, detail) => total + (Number.isFinite(Number(detail[key])) ? Number(detail[key]) : 0), 0);
-    const scores = details.map(detail => detail.finalScore).filter(value => typeof value === 'number' && Number.isFinite(value));
-    const hasScores = !judge && scores.length > 0;
-    const metric = (label,value,tone = '') => `<div><dt>${label}</dt><dd${tone ? ` class="${tone}"` : ''}>${escape(value)}</dd></div>`;
-    const scoreLabel = judge ? '赛事执裁' : animalOnly ? '该动物积分' : god ? '共生积分' : '累计积分';
-    const skillScore = sum('skillScore') + sum('adjustment');
-    const scoreGroup = `<div class="account-match-score-group"><div class="account-match-score"><strong>${judge ? '—' : escape(score(match.totalScore))}</strong><span>${scoreLabel}</span></div>${hasScores ? `<dl class="account-match-metrics">${metric(god ? '共生名次' : '名次积分',score(sum('baseScore')))}${metric('技能奖惩',signedScore(skillScore),scoreTone(skillScore))}</dl>` : ''}</div>`;
-    const averageGroup = hasScores ? `<div class="account-match-average-group"><dl class="account-match-average">${metric('场均积分',score(sum('finalScore') / scores.length))}</dl><dl class="account-match-metrics">${metric('单局最高',score(Math.max(...scores)))}${metric('单局最低',score(Math.min(...scores)))}</dl></div>` : '';
-    const roleBadge = `<span class="account-match-role${god ? ' is-god' : ''}">${god ? '<span aria-hidden="true">✦</span> 上帝 · 共生' : role}</span>`;
-    const animals = (Array.isArray(match.animals) ? match.animals : []).map(item => typeof item === 'string' ? item : item.name || item.animal || item.roleId).filter(Boolean).join('、');
-    const url = match.joinCode ? '/arena?r=' + encodeURIComponent(match.joinCode) : '/arena?view=history';
-    return `<details class="account-match${god ? ' account-match-god' : ''}${hasScores ? '' : ' account-match-no-scores'}"><summary><div class="account-match-title"><div class="account-match-name">${roleBadge}<strong>${escape(match.title || '动物园大乱斗')}</strong></div><small>${escape(statuses[match.status] || match.status || '赛事记录')} · ${escape(score(match.rounds))} 局${!animalOnly && match.place ? ' · 总排名' + (match.tied ? '并列' : '') + '第 ' + escape(match.place) + ' 名' : ''}</small></div>${scoreGroup}${averageGroup}</summary><div class="account-match-content"><div class="account-match-actions">${match.status !== 'disbanded' ? `<a class="account-button" href="${escape(url)}">查看对局</a>` : ''}${animals ? `<span class="account-muted">${god ? '借用动物' : '使用动物'}：${escape(animals)}</span>` : ''}</div><div class="account-rounds">${details.length ? details.map(detail => `<details class="account-round"><summary><strong>第 ${escape(detail.round)} 局</strong><span>${escape(detail.animal || detail.roleId || '—')}</span><span>${detail.rank ? (god ? '共生者第 ' : '第 ') + escape(detail.rank) + ' 名' : '名次未登记'}</span><strong class="account-round-score">${escape(score(detail.finalScore))} 分</strong></summary><div class="account-round-content"><dl class="account-score-breakdown"><div><dt>${god ? '共生名次积分' : '名次积分'}</dt><dd>${escape(score(detail.baseScore))}</dd></div><div><dt>${god ? '共生技能积分' : '技能积分'}</dt><dd>${escape(signedScore(detail.skillScore))}</dd></div><div><dt>裁判修正</dt><dd>${escape(signedScore(detail.adjustment))}</dd></div></dl>${skillMarkup(detail)}</div></details>`).join('') : '<p class="account-empty">这场比赛暂时没有已结算的单局记录。</p>'}</div></div></details>`;
-  }
-  function renderMatchHistory() {
-    if (matchHistory.allMatches) {
-      const visible = filteredHistory(matchHistory.allMatches, matchFilters);
-      matchHistory.total = visible.length;
-      matchHistory.pageCount = Math.max(1, Math.ceil(visible.length / matchHistory.pageSize));
-      matchHistory.page = Math.min(matchHistory.page, matchHistory.pageCount);
-    }
-    const {page,pageSize,total,pageCount} = matchHistory;
-    const matches = matchHistory.allMatches ? filteredHistory(matchHistory.allMatches, matchFilters).slice((page - 1) * pageSize, page * pageSize) : matchHistory.matches;
-    const empty = !matchHistory.participation ? '还没有赛事记录。到对战大厅，开始你的第一场比赛。'
-      : matchFilters.role !== 'all' ? `暂无${matchFilters.role === 'god' ? '上帝' : '选手'}${matchFilters.score === 'scored' ? '已计分' : ''}比赛，可切换筛选查看其他记录。`
-      : matchFilters.score === 'scored' ? '暂无已计分比赛，可切换为全部比赛查看。' : '暂无比赛记录。';
-    $('account-matches').innerHTML = matches.length ? matches.map(match => matchMarkup(match)).join('') : `<p class="account-empty">${empty}</p>`;
-    $('account-match-pagination').hidden = publicProfile || pageCount <= 1;
-    $('account-match-page-status').textContent = total ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} / ${total} 场` : '';
-    $('account-match-page-number').textContent = `第 ${page} / ${pageCount} 页`;
-    $('account-match-prev').disabled = statsLoading || page <= 1;
-    $('account-match-next').disabled = statsLoading || page >= pageCount;
-  }
-  function filteredHistory(matches, filters) {
-    return matches.filter(match => (filters.score === 'all' || Number(match.rounds) > 0) && (filters.role === 'all' || match.role === filters.role));
-  }
-  async function changeMatchFilters() {
-    if (publicProfile || statsLoading) return;
-    const filters = {score:$('account-match-scope').value,role:$('account-match-role').value};
-    if (!['scored','all'].includes(filters.score) || !['all','player','god'].includes(filters.role)) return;
-    if (filters.score === matchFilters.score && filters.role === matchFilters.role) return;
-    await loadStats(1, filters);
-  }
-  async function changeMatchPageSize() {
-    if (publicProfile || statsLoading) return;
-    const pageSize = Number($('account-match-page-size').value);
-    if (![5,10,15].includes(pageSize) || pageSize === matchHistory.pageSize) return;
-    await loadStats(1, matchFilters, pageSize);
-  }
-  async function changeMatchPage(page) {
-    if (publicProfile || statsLoading || !Number.isSafeInteger(page) || page < 1 || page > matchHistory.pageCount || page === matchHistory.page) return;
-    if (matchHistory.allMatches) { matchHistory.page = page; renderMatchHistory(); }
-    else if (!await loadStats(page)) return;
-    $('account-match-heading').scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:'start' });
-    $('account-match-page-number').focus({ preventScroll:true });
-  }
+  const matchMarkup = (...args) => globalThis.ZooMatchRecords.matchMarkup(...args);
   function renderStatsSummary(data) {
     const separated = data.roleSummaries && typeof data.roleSummaries === 'object';
     const roles = separated ? ['player', 'god'] : ['all'];
@@ -692,48 +644,31 @@
       return `<section class="account-role-stats" data-stat-role="${role}" aria-labelledby="account-${role}-stats-title"><header class="account-role-stats-heading"><h3 id="account-${role}-stats-title"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[role]}</svg>${titles[role]}</h3><p title="赛事数包含已参与但尚未结算的赛事">${count('tournaments')} 场赛事<span aria-hidden="true"> · </span>${count('rounds')} 局结算</p></header>${god ? '<p class="account-role-context">名次表现按共生者统计</p>' : ''}<dl class="account-role-placements${hasWinRate ? '' : ' account-role-placements-no-wins'}">${placement}</dl><details class="account-role-details"><summary aria-label="${titles[role]}：积分明细与技能影响">积分明细与技能影响<span aria-hidden="true">＋</span></summary><div class="account-role-scores"><div><dl class="account-role-score-main">${total}</dl><dl class="account-role-score-breakdown">${composition}</dl></div><div><dl class="account-role-score-main">${average}</dl><dl class="account-role-score-breakdown">${extremes}</dl></div></div>${skillImpact(summary.skillImpact, role)}</details></section>`;
     }).join('');
   }
-  async function loadStats(page = matchHistory.page, filters = matchFilters, pageSize = matchHistory.pageSize) {
-    if (!account || statsLoading || hiddenStats()) return; statsLoading = true; $('account-stats-refresh').disabled = true;
-    $('account-match-prev').disabled = $('account-match-next').disabled = true;
-    $('account-match-scope').disabled = $('account-match-role').disabled = $('account-match-page-size').disabled = true;
+  async function loadStats() {
+    if (!account || statsLoading || hiddenStats()) return;
+    statsLoading = true;
+    $('account-stats-refresh').disabled = true;
+    const signal = globalThis.ZooProfilePanels?.signal('stats');
     $('account-panel-stats').setAttribute('aria-busy','true');
-    const requested = {...filters};
     try {
-      const query = new URLSearchParams();
-      if (!publicProfile) {
-        if (page > 1) query.set('page', page);
-        if (pageSize !== 5) query.set('pageSize', pageSize);
-        if (requested.score !== 'scored') query.set('score', requested.score);
-        if (requested.role !== 'all') query.set('role', requested.role);
-      }
-      const path = profileApi('stats') + (query.size ? '?' + query : '');
-      const data = await api(path), summary = data.summary || {};
+      const data = await panelApi('stats', profileApi('stats') + (publicProfile ? '' : '?view=summary'));
       if (publicProfile && data.hidden) {
         account.privacy = {...account.privacy, hideStats:true};
         statsLoaded = true; renderPublicPrivacy(); notify(''); return true;
       }
       renderStatsSummary(data);
-      if (!publicProfile) {
-        Object.assign(matchFilters, requested);
-        const matches = Array.isArray(data.matches) ? data.matches : [];
-        matchHistory.participation = Number(summary.tournaments) || matches.length;
-        if (data.pagination) Object.assign(matchHistory, data.pagination, {matches,allMatches:null});
-        else {
-          Object.assign(matchHistory, {matches,allMatches:matches,page,pageSize});
-        }
-      }
       statsLoaded = true;
       animalsLoaded = false;
       notify('');
       return true;
-    } catch (error) { notify(error.message); if (!statsLoaded) $('account-matches').innerHTML = '<p class="account-empty">暂时无法读取赛事记录，请点击刷新统计重试。</p>'; return false; }
-    finally {
-      statsLoading = false; $('account-stats-refresh').disabled = false;
-      $('account-match-scope').disabled = $('account-match-role').disabled = $('account-match-page-size').disabled = false;
-      $('account-match-scope').value = matchFilters.score; $('account-match-role').value = matchFilters.role;
-      $('account-match-page-size').value = String(matchHistory.pageSize);
-      if (!publicProfile && statsLoaded) renderMatchHistory();
+    } catch (error) {
+      if (error.name !== 'AbortError') notify(error.message);
+      return false;
+    } finally {
+      statsLoading = false;
+      $('account-stats-refresh').disabled = false;
       $('account-panel-stats').setAttribute('aria-busy','false');
+      if (signal?.aborted && globalThis.ZooProfilePanels?.isActive('stats') && !statsLoaded) void loadStats();
     }
   }
   function renderAnimals() {
@@ -752,21 +687,23 @@
   async function loadAnimals() {
     if (publicProfile || !account || animalsLoading) return;
     animalsLoading = true; $('account-animals-refresh').disabled = true;
+    const signal = globalThis.ZooProfilePanels?.signal('animals');
     $('account-panel-animals').setAttribute('aria-busy','true');
     $('account-animal-toolbar').hidden = true; $('account-animal-history').hidden = true;
     $('account-animals').innerHTML = '<p class="account-empty" role="status">正在读取动物记录…</p>';
     try {
-      const data = await api(profileApi('animals'));
+      const data = await panelApi('animals', profileApi('animals'));
       animals = Array.isArray(data.animals) ? data.animals : [];
       if (!animals.some(item => item.roleId === selectedAnimal)) selectedAnimal = null;
       animalsLoaded = true;
       renderAnimals();
     } catch (error) {
       animalsLoaded = false;
-      $('account-animals').innerHTML = `<div class="account-empty" role="status"><p>${escape(error.message)}</p><button class="account-button" type="button" data-animals-retry>重新加载</button></div>`;
+      if (error.name !== 'AbortError') $('account-animals').innerHTML = `<div class="account-empty" role="status"><p>${escape(error.message)}</p><button class="account-button" type="button" data-animals-retry>重新加载</button></div>`;
     } finally {
       animalsLoading = false; $('account-animals-refresh').disabled = false;
       $('account-panel-animals').setAttribute('aria-busy','false');
+      if (signal?.aborted && globalThis.ZooProfilePanels?.isActive('animals') && !animalsLoaded) void loadAnimals();
     }
   }
   $('account-details-panel').hidden = false;
@@ -838,7 +775,12 @@
     if (document.hidden) { clearTimeout(assetProtectionTimer); assetProtectionTimer = null; }
     else if (accountAssetsActive()) void loadAccountAssets({force:true,revalidate:true});
   });
-  window.addEventListener('pageshow', event => { if (event.persisted && accountAssetsActive()) void loadAccountAssets({force:true,revalidate:true}); });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    if (accountAssetsActive()) void loadAccountAssets({force:true,revalidate:true});
+    else setTab();
+  });
+  window.addEventListener('pagehide', () => { clearTimeout(assetProtectionTimer); assetProtectionTimer = null; });
   $('account-invite-list').addEventListener('click', async event => {
     const sortButton = event.target.closest('[data-invite-sort]');
     if (sortButton?.dataset.inviteSort) {
@@ -867,11 +809,6 @@
     $('account-invite-search').value = ''; $('account-invite-status-filter').value = 'all'; $('account-invite-tier-filter').value = 'all'; $('account-invite-page-size').value = '25'; renderInvites();
   });
   $('account-stats-refresh').addEventListener('click', () => loadStats());
-  $('account-match-prev').addEventListener('click', () => changeMatchPage(matchHistory.page - 1));
-  $('account-match-next').addEventListener('click', () => changeMatchPage(matchHistory.page + 1));
-  $('account-match-scope').addEventListener('change', changeMatchFilters);
-  $('account-match-role').addEventListener('change', changeMatchFilters);
-  $('account-match-page-size').addEventListener('change', changeMatchPageSize);
   $('account-gameplay-prev').addEventListener('click', () => changeAchievementPage(achievementView.page - 1));
   $('account-gameplay-next').addEventListener('click', () => changeAchievementPage(achievementView.page + 1));
   $('account-gameplay-achievements').addEventListener('click', event => {
@@ -914,9 +851,9 @@
       $('account-main').dataset.publicProfile = 'true';
       $('account-name').textContent = profileName || '个人主页';
       $('account-eyebrow').textContent = 'PLAYER PROFILE';
-      $('account-stats-eyebrow').textContent = '01 / GAMES';
+      $('account-stats-eyebrow').textContent = '02 / GAMES';
       $('account-stats-title').textContent = '比赛总结';
-      ['account-history','account-animal-entry','account-match-heading','account-match-filters','account-matches','account-match-pagination'].forEach(id => { $(id).hidden = true; });
+      ['account-history','account-animal-entry','account-match-heading','account-history-entry'].forEach(id => { $(id).hidden = true; });
       $('account-animals-eyebrow').textContent = 'ANIMAL ARCHIVE';
       $('account-achievements-title').textContent = '成就与认证';
       $('account-achievements-caption').textContent = '记录园长的参赛证书与身份荣誉，赛事成就在结算确认后自动解锁。';
@@ -928,10 +865,10 @@
     $('account-main').setAttribute('aria-busy','false'); setTab();
   }
   window.addEventListener('hashchange', setTab);
+  window.addEventListener('zoo:profile-panels-changed', schedulePrestigeMotion);
   initializeProfile().catch(error => {
     $('account-main').setAttribute('aria-busy','false'); notify(error.message);
     $('account-since').textContent = '暂时无法读取个人资料。';
-    $('account-matches').innerHTML = `<p class="account-empty">${escape(error.message)}</p>`;
     $('account-animals').innerHTML = `<p class="account-empty">${escape(error.message)}</p>`;
     $('account-stats-refresh').disabled = $('account-animals-refresh').disabled = true;
   });

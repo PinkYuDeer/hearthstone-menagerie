@@ -27,7 +27,9 @@ test('native HTTP login requires privacy consent, bounds credentials and rate li
   };
   const app = await createPlatformApp({ store, internalToken: secret, pairingSecret: secret, nativeLoginIpLimit: 50, nativeLoginAccountLimit: 2,
     bridge: async (action, body, headers) => {
-      assert.equal(action, 'native-login'); assert.deepEqual(body, { name: loginBody.name, password: loginBody.password }); assert.deepEqual(headers, {}); logins++;
+      assert.equal(action, 'native-login'); assert.deepEqual(body, { name: loginBody.name, password: loginBody.password });
+      assert.deepEqual(Object.keys(headers), ['x-platform-native-context']);
+      assert.equal(typeof headers['x-platform-native-context'], 'string'); logins++;
       return principal;
     },
   });

@@ -12,6 +12,5 @@
 .account-unlock-preview-card>.account-prestige-effect{filter:none;opacity:1}
 .account-unlock-preview-hint{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--account-line);color:var(--account-muted);font-size:12px;line-height:1.8}
 .account-identity-locked:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px}
-.account-body a.account-prestige-contributor{color:var(--prestige-violet)}
 @media(max-width:680px){.account-achievement-inspect>.account-unlock-preview{right:auto;left:-1px}}
 @media(prefers-reduced-motion:reduce){.account-unlock-preview{transition:none}}

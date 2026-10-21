@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const ordinary = { name:'邀请测试#1234', inviteTier:'ordinary', inviteLimit:0, remaining:0, achievements:[], createdAt:'2026-10-12T00:00:00Z' };
@@ -19,6 +19,7 @@ class Element {
   setAttribute() {}
   removeAttribute() {}
   querySelector() { return null; }
+  close() { this.open = false; }
   focus() {}
   reset() { for (const field of Object.values(this.elements)) field.value = ''; }
 }

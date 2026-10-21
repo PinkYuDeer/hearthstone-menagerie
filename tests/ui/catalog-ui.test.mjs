@@ -80,7 +80,7 @@ function fixture({ roles = animals, achievements, accountReady = Promise.resolve
   for (const role of roles) elements.set('role-' + role.id, new Element('role-' + role.id));
   const get = id => elements.get(id) || null;
   const tabs = ['animals', 'achievements'].map(name => new Element('catalog-tab-' + name, { catalogTab: name }));
-  const filters = ['all', 'gameplay', 'tutorial', 'identity'].map(name => new Element('', { achievementFilter: name }));
+  const filters = ['all', 'gameplay', 'identity', 'tutorial'].map(name => new Element('', { achievementFilter: name }));
   filters.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.achievementFilter === 'all')));
   const windowListeners = new Map();
   const dispatchWindow = type => {
@@ -396,7 +396,8 @@ test('achievement kinds remain in separate sections and only gameplay is sorted 
   assertOrder();
   assert.equal(cards(f, 'identity').length, 4);
   const sections = [...html.matchAll(/<section\b[^>]*id="catalog-category-(gameplay|tutorial|identity)"/g)].map(match => match[1]);
-  assert.deepEqual(sections, ['gameplay','tutorial','identity']);
+  assert.deepEqual(sections, ['gameplay','identity','tutorial']);
+  assert.deepEqual([...html.matchAll(/data-achievement-filter="([^"]+)"/g)].map(match => match[1]), ['all','gameplay','identity','tutorial']);
   assert.match(html, /id="catalog-achievement-groups" class="account-body"/);
   assert.match(html, /id="catalog-gameplay-achievements" class="catalog-achievement-grid"/);
   assert.match(html, /id="catalog-tutorial-achievements" class="account-tutorial-achievements"/);

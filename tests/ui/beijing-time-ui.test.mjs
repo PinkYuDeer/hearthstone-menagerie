@@ -85,9 +85,11 @@ async function checkTimezone() {
       this.elements = Object.fromEntries(['currentPassword', 'password', 'confirmation', 'tier', 'expiresAt', 'inviteCode'].map(name => [name, { value: '' }]));
     }
     addEventListener(name, listener) { this.listeners.set(name, listener); }
+    reset() { for (const field of Object.values(this.elements)) field.value = ''; }
     setAttribute() {}
     removeAttribute() {}
     querySelector() { return null; }
+  close() { this.open = false; }
     focus() {}
     showModal() { this.open = true; }
   }
@@ -100,7 +102,7 @@ async function checkTimezone() {
     const get = id => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
     const tabs = ['stats', 'achievements', 'account', 'invites'].map(name => Object.assign(new Element(), { dataset: { accountTab: name } }));
     const account = { name: '北京时间#1234', inviteTier: 'developer', inviteLimit: null, remaining: null, achievements: [], createdAt: instant };
-    runInNewContext(['achievements.js', 'achievement-renderer.js', 'account.js'].map(source).join('\n'), {
+    runInNewContext(['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js'].map(source).join('\n'), {
       document: { getElementById: get, querySelectorAll: () => tabs, querySelector: selector => tabs.find(tab => selector.includes('"' + tab.dataset.accountTab + '"')) },
       location: { hash: '#invites', search: '', pathname: '/profile', origin: 'http://localhost', replace() {} },
       window: { addEventListener() {} }, sessionStorage: { getItem: () => null }, navigator: {},

@@ -193,6 +193,50 @@ test('many settled rounds in one tournament earn one participation and use the e
   assert.equal(judge.lastServedAt, instant(30));
 });
 
+test('profile honor progress counts current distinct tournaments across primary and auxiliary attendance', async t => {
+  const f = await fixture(t, [OLD, NEXT]);
+  const user = f.users.get(OLD);
+  f.grant([...candidates(OLD, 5),
+    { ...candidate(OLD, 1, 'auxiliary-one'), role: 'auxiliary' },
+    { ...candidate(OLD, 1, 'auxiliary-two'), role: 'auxiliary' },
+    candidate(OLD, 2, 'auxiliary-one'),
+    { ...candidate(OLD, 2, 'service-room-1'), role: 'auxiliary' },
+    ...candidates(NEXT, 15)]);
+
+  const profile = f.accounts.profile(user.id), honor = honors(profile)[0];
+  assert.equal(honor.id, 'god_service_junior');
+  assert.equal(honor.completedTournaments, 7, 'the actual total exceeds the five-tournament award threshold');
+  assert.equal(profile.canJudge, false, 'permanent honor progress does not require a current certificate');
+  assert.equal(honors(f.accounts.achievementSummary(profile))[0].completedTournaments, 7);
+  assert.equal(f.accounts.achievementSummary(profile).medals.find(item => item.id === honor.id).completedTournaments, 7);
+  assert.deepEqual(honors(f.accounts.publicProfile(OLD))[0], honor);
+
+  assert.deepEqual(f.grant([candidate(OLD, 1, 'later-tournament', 30)]), [], 'an additional tournament need not unlock another grade');
+  const updated = honors(f.accounts.profile(user.id))[0];
+  assert.equal(updated.id, honor.id);
+  assert.equal(updated.earnedAt, honor.earnedAt);
+  assert.equal(updated.completedTournaments, 8, 'each profile read refreshes progress without changing the honor');
+  assert.equal(honors(f.accounts.publicProfile(OLD))[0].completedTournaments, 8);
+});
+
+test('honor progress remains visible with private stats and bureau membership, and follows achievement privacy', async t => {
+  const f = await fixture(t, [OLD]);
+  const user = f.users.get(OLD);
+  f.grant(candidates(OLD, 7));
+  f.accounts.updatePrivacy(user.id, { hideStats: true, hideAchievements: false, hideGodBureau: true });
+  assert.equal(honors(f.accounts.publicProfile(OLD))[0].completedTournaments, 7);
+  assert.equal(honors(f.accounts.achievementSummary(f.accounts.publicProfile(OLD)))[0].completedTournaments, 7);
+
+  f.accounts.setAchievementVisibility(user.id, 'god_service_junior', true);
+  assert.deepEqual(honors(f.accounts.publicProfile(OLD)), []);
+  assert.doesNotMatch(JSON.stringify(f.accounts.publicProfile(OLD)), /completedTournaments/);
+  assert.equal(honors(f.accounts.profile(user.id))[0].completedTournaments, 7);
+  f.accounts.setAchievementVisibility(user.id, 'god_service_junior', false);
+  f.accounts.updatePrivacy(user.id, { hideStats: true, hideAchievements: true });
+  assert.doesNotMatch(JSON.stringify(f.accounts.publicProfile(OLD)), /completedTournaments/);
+  assert.equal(honors(f.accounts.profile(user.id))[0].completedTournaments, 7);
+});
+
 test('old single-owner schema migrates without data loss and old round grades correct once after complete auxiliary backfill', async t => {
   const oldRounds = Array.from({ length: 30 }, (_, index) => candidate(OLD, index + 1, 'old-room'));
   const f = await fixture(t, [OLD], { legacyEvents: oldRounds });
@@ -233,6 +277,7 @@ test('old single-owner schema migrates without data loss and old round grades co
   f.db.prepare('DELETE FROM account_god_service WHERE room_id <> ?').run('old-room');
   transaction(f.db, () => restarted.grantGodService([]));
   assert.equal(honors(restarted.profile(user.id))[0].id, 'god_service_junior', 'after the one-time unit correction future earned honors remain permanent');
+  assert.equal(honors(restarted.profile(user.id))[0].completedTournaments, 1, 'current progress is not inflated to a permanent honor threshold');
   assert.equal(restarted.godBureau().judges[0].level.id, 'god_service_junior');
 });
 
@@ -246,6 +291,7 @@ test('failed correction notification restores old grades, notices and migration 
   f.failFor(OLD);
   assert.throws(() => f.grant([candidate(OLD, 1)]), /God notification failed/);
   assert.equal(honors(f.accounts.profile(user.id))[0].id, 'god_service_master');
+  assert.equal(honors(f.accounts.profile(user.id))[0].completedTournaments, 0, 'a known zero total remains zero');
   assert.equal(f.db.prepare('SELECT COUNT(*) AS count FROM account_god_service').get().count, 0);
   assert.equal(f.db.prepare('SELECT value FROM account_meta WHERE key = ?').get('god_service_tournaments_v1'), undefined);
   assert.equal(f.notifications.list(user.id).items[0].title, '宗师上帝');

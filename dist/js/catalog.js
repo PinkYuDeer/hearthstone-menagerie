@@ -61,7 +61,7 @@
     page = result.page; pageCount = result.pageCount;
     $('catalog-achievement-count').textContent = $('catalog-achievement-tab-count').textContent = result.collectionTotal;
     let total = 0, unlocked = 0;
-    for (const category of ['gameplay', 'tutorial', 'identity']) {
+    for (const category of ['gameplay', 'identity', 'tutorial']) {
       const section = sections[category];
       const count = category === 'gameplay' ? result.total : section.total;
       const earned = category === 'gameplay' ? result.unlocked : section.items.filter(item => item.earned).length;

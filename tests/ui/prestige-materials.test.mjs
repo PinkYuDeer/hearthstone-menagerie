@@ -54,7 +54,7 @@ class Canvas extends Events {
     super(); this.gl = gl; this.isConnected = connected;
     this.dataset = {material};
     this.parentElement = {dataset:{}, hidden, borderTopLeftRadius:radius, plushFringe:fringe}; this.width = 300; this.height = 150;
-    this.box = {width:240,height:72}; this.contextRequests = 0; this.contextOptions = [];
+    this.box = {width:240,height:72,top:20,bottom:92,left:10,right:250}; this.contextRequests = 0; this.contextOptions = [];
   }
   getContext(kind, options) { this.contextRequests++; this.contextOptions.push({kind,options}); if (this.gl instanceof Error) throw this.gl; return this.gl; }
   getBoundingClientRect() { return this.box; }
@@ -65,6 +65,8 @@ class Canvas extends Events {
 
 function harness({reduced = false, observers = true, computedStyle = true} = {}) {
   const document = new Events(), window = new Events(), preference = new Events();
+  window.innerWidth = 1280; window.innerHeight = 800;
+  const retained = new Set();
   document.hidden = false; document.documentElement = {dataset:{theme:'dark'}};
   preference.matches = reduced;
   const frames = new Map(), intersectionObservers = [], resizeObservers = [], mutationObservers = [];
@@ -76,7 +78,7 @@ function harness({reduced = false, observers = true, computedStyle = true} = {})
     unobserve(target) { this.observed.delete(target); }
   }
   const globals = {
-    document, window, matchMedia:() => preference, devicePixelRatio:2,
+    document, window, ZooProfilePanels:{retains:canvas=>retained.has(canvas)}, matchMedia:() => preference, devicePixelRatio:2,
     requestAnimationFrame(callback) { const id = ++serial; frames.set(id,callback); return id; },
     cancelAnimationFrame(id) { frames.delete(id); },
     MutationObserver:class extends Observer { constructor(callback) { super(callback); mutationObservers.push(this); } },
@@ -91,7 +93,7 @@ function harness({reduced = false, observers = true, computedStyle = true} = {})
   });
   vm.runInNewContext(client, globals, {filename:'prestige-materials.js'});
   return {
-    window, document, frames, intersectionObservers, resizeObservers,
+    window, document, retained, frames, intersectionObservers, resizeObservers,
     mount(canvases) { currentCanvases = canvases; window.ZooPrestigeMaterials.mount(canvases); },
     intersect(entries) { intersectionObservers[0].callback(entries.map(([target,isIntersecting]) => ({target,isIntersecting}))); },
     frame(now = 100) { const pending = [...frames.values()]; frames.clear(); for (const callback of pending) callback(now); },
@@ -117,8 +119,11 @@ test('unsupported WebGL and failed resource creation retain the CSS fallback wit
 
 test('only visible connected surfaces outside hidden panels draw, sharing one frame loop', () => {
   const h = harness(), visible = new Canvas(), offscreen = new Canvas(), hidden = new Canvas(new WebGL(),{hidden:true});
+  offscreen.box = {...offscreen.box,top:1000,bottom:1072};
   h.mount([visible,offscreen,hidden]);
-  assert.equal(h.frames.size,0);
+  assert.equal(h.frames.size,1);
+  assert.equal(visible.parentElement.dataset.materialReady,'true','the visible badge must render before an asynchronous visibility callback');
+  assert.equal(visible.gl.draws.length,1);
   h.intersect([[visible,true],[hidden,true],[offscreen,false]]);
   assert.equal(h.frames.size,1);
   h.frame();
@@ -175,6 +180,42 @@ test('repeated mounts reuse WebGL resources and removing a surface frees observe
   h.mount([]);
   assert.equal(b.gl.programs.size + b.gl.buffers.size,0);
   assert.equal(h.frames.size,0);
+});
+
+test('retained profile badges resume completely across tab switches without drawing while detached', () => {
+  for (const reduced of [false,true]) for (const observers of [false,true]) {
+    const h = harness({reduced,observers});
+    const canvases = ['liquid-gold','brushed-gold','plush-iridescent','plush-champagne'].map(material=>new Canvas(new WebGL(),{material}));
+    canvases.forEach(canvas=>h.retained.add(canvas));
+    h.mount(canvases);
+    for (let cycle=0;cycle<5;cycle++) {
+      const draws = canvases.map(canvas=>canvas.gl.draws.length);
+      canvases.forEach(canvas=>{canvas.isConnected=false;canvas.parentElement.hidden=true;});
+      h.mount([]);
+      if (observers) h.intersect(canvases.map(canvas=>[canvas,false]));
+      h.frame(100+cycle*100);
+      assert.equal(h.frames.size,0);
+      canvases.forEach((canvas,index)=>{
+        assert.equal(canvas.gl.draws.length,draws[index]);
+        assert.equal(canvas.gl.losses,0);
+        canvas.isConnected=true;canvas.parentElement.hidden=false;
+      });
+      h.mount(canvases);
+      canvases.forEach((canvas,index)=>{
+        assert.equal(canvas.contextRequests,1);
+        assert.equal(canvas.parentElement.dataset.materialReady,'true');
+        assert.ok(canvas.gl.draws.length>draws[index],'returning paints the complete retained material immediately');
+        assert.equal(canvas.gl.programs.size,1);
+      });
+      assert.equal(h.frames.size,reduced?0:1);
+    }
+    // Replaced content and removed previews must still release their resources.
+    h.retained.clear();
+    canvases.forEach(canvas=>{canvas.isConnected=false;});
+    h.mount([]);
+    assert.equal(h.frames.size,0);
+    canvases.forEach(canvas=>assert.equal(canvas.gl.losses,1));
+  }
 });
 
 test('visibility changes suspend all work and theme changes redraw even a static surface', () => {

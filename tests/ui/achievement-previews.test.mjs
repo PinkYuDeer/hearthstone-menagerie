@@ -165,7 +165,9 @@ test('own locked identities provide inert full-color previews, keyboard descript
   assert.match(management,/联系萌友小酒馆管理沟通建设想法/);
   const creator = identityCard(result.identity.html,'co_creator');
   assert.doesNotMatch(creator,/data-(?:sponsor|management)-open/);
-  assert.match(creator,/^<a\b/);
+  assert.match(creator,/^<article\b/);
+  assert.doesNotMatch(creator,/^<article[^>]*\bhref=/);
+  assert.match(creator,/<a class="account-identity-link"/);
   assert.match(creator,/href="\/discussions" aria-label="共同创作者，前往动物议事厅"/);
   assert.deepEqual(requests,[]);
 });
@@ -182,10 +184,26 @@ test('earned identities retain their actual appearance and their private applica
     assert.doesNotMatch(markup,/account-identity-locked|data-achievement-preview|<template>/);
     if (id === 'co_creator') {
       assert.doesNotMatch(markup,/data-sponsor-open|data-management-open/);
-      assert.match(markup,/^<a\b/);
+      assert.match(markup,/^<article\b/);
+      assert.doesNotMatch(markup,/^<article[^>]*\bhref=/);
+      assert.match(markup,/<a class="account-identity-link"/);
       assert.match(markup,/href="\/discussions"/);
     }
     else assert.match(markup,new RegExp('data-' + id + '-open role="button" tabindex="0"'));
+  }
+});
+
+test('co-creator discussion entry is an independent link on public and catalog cards too', () => {
+  const {renderer} = rendererFixture();
+  const account = {achievements:[{id:'co_creator',earnedAt:'2026-10-14T12:00:00Z'}]};
+  for (const options of [{publicProfile:true}, {mode:'catalog'}]) {
+    for (const current of [account, null]) {
+      const markup = identityCard(renderer.render(current,options).identity.html,'co_creator');
+      if (!markup) { assert.equal(options.publicProfile,true); continue; }
+      assert.match(markup,/^<article\b/);
+      assert.doesNotMatch(markup,/^<article[^>]*\bhref=/);
+      assert.match(markup,/<a class="account-identity-link" href="\/discussions"[^>]*>动物议事厅/);
+    }
   }
 });
 

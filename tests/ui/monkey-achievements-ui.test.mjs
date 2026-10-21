@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 const monkeyAchievements = [
   { id:'great_sage_monkey', title:'齐天大圣', description:'在同一局的猴子竞猜中，全部猜中选手最终名次。' },
@@ -23,6 +23,8 @@ class Element {
   setAttribute(name, value) { this.attributes.set(name, value); }
   removeAttribute(name) { this.attributes.delete(name); }
   querySelector() { return null; }
+  close() { this.open = false; }
+  reset() { for (const field of Object.values(this.elements)) field.value = ''; }
 }
 
 async function profile({ achievements = [], publicProfile = false, privacy = {} } = {}) {
@@ -43,7 +45,7 @@ async function profile({ achievements = [], publicProfile = false, privacy = {} 
   vm.runInNewContext(client, {
     document:{getElementById:get,querySelectorAll:()=>tabs,querySelector:selector=>tabs.find(tab=>selector.includes('"' + tab.dataset.accountTab + '"'))},
     location, URL, URLSearchParams, Date, Intl, matchMedia:()=>({matches:true}),
-    sessionStorage:{getItem:()=>null}, history:{replaceState() {}}, window:{addEventListener() {}},
+    sessionStorage:{getItem:()=>null}, history:{replaceState() {}}, window:{addEventListener() {}},setTimeout,clearTimeout,
     ZooAccountReady:Promise.resolve(publicProfile ? {...baseAccount,name:'另一位选手#5678'} : account),
     async fetch(path) {
       requests.push(path);

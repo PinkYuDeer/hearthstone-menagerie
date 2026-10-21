@@ -22,6 +22,8 @@ import { ManagementApplicationStore, ManagementApplicationError } from './lib/ma
 import { AnimalFeedbackStore, AnimalFeedbackError } from './lib/animal-feedback.mjs';
 import { AnimalCatalogStore, readAnimalCatalogSeed } from './lib/animal-catalog.mjs';
 import { createAccountHttp } from './lib/account-http.mjs';
+import { createOracleGate } from './lib/oracle-gate.mjs';
+import { createOracleHttp, oracleAction, oracleConfig } from './lib/oracle-http.mjs';
 import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account-stats.mjs';
 import { animalStats } from './lib/animal-stats.mjs';
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from './lib/gameplay-achievements.mjs';
@@ -29,7 +31,9 @@ import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from './li
 import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from './lib/god-bureau.mjs';
 import { applyGodBureauTopic } from './lib/migrations/god-bureau-topic.mjs';
 import { restoreKnownAssistantReferees } from './lib/migrations/assistant-referees.mjs';
+import { recoverScoredDisbandedMatches, recoveredLegacyMatches } from './lib/migrations/scored-disbanded-matches.mjs';
 import { applyRefreshCoinTopic } from './lib/migrations/refresh-coin-topic.mjs';
+import { GardenAnalyticsStore } from './lib/garden-analytics.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 import { createPlatformBridge } from './lib/platform-bridge.mjs';
@@ -76,7 +80,7 @@ function json(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-async function bodyJson(request) {
+async function readBodyJson(request) {
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
@@ -284,6 +288,7 @@ function persistFullState(store, state) {
 }
 
 export async function createServer(options = {}) {
+  const oracleOptions = oracleConfig(options.oracleGate);
   let mengConfig = options.mengConfig;
   if (mengConfig === undefined) {
     try { mengConfig = JSON.parse(await readFile(resolve(ROOT, 'data/meng-local.json'), 'utf8')); }
@@ -434,6 +439,10 @@ export async function createServer(options = {}) {
     discussionStore.reconcileAdoptionNotifications();
   }
   discussionDb.exec('CREATE TABLE IF NOT EXISTS account_match_history (room_id TEXT PRIMARY KEY, state TEXT NOT NULL)');
+  const recoveredMatches = recoverScoredDisbandedMatches(discussionDb, { currentRooms: engine.rooms });
+  const recoveredRooms = store ? recoveredMatches.restored : recoveredLegacyMatches(discussionDb, engine.rooms);
+  for (const room of recoveredRooms) engine.rooms[room.id] = room;
+  if (recoveredRooms.length && !store) await saveState(dataFile, engine.serialize());
   // Repair the two confirmed event rosters before importing service history.
   // Historical participation never re-enrolls a referee or restores authority.
   let repairedReferees = false;
@@ -487,8 +496,19 @@ export async function createServer(options = {}) {
     }
   }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
+  const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
+  const oracleResponses = new WeakMap();
+  async function bodyJson(request) {
+    const payload = await readBodyJson(request);
+    const action = oracleOptions.enabled && oracleAction(request, payload);
+    if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
+    return payload;
+  }
+  const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory,
+    json, bodyJson: readBodyJson, fetchImpl: oracleOptions.fetchImpl });
+  const gardenAnalytics = new GardenAnalyticsStore(discussionDb, {engine, refreshCoins});
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins,
+    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
     afterRegistration: account => {
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
@@ -1043,11 +1063,13 @@ export async function createServer(options = {}) {
     origin: options.platformApiOrigin ?? process.env.PLATFORM_API_ORIGIN,
     accountCookieName: options.platformAccountCookieName,
     nativeAccountAuthority: options.platformNativeAccountAuthority,
+    oracleGate,
     matchSummary: options.platformMatchSummary });
   const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
     broadcast: room => publish(room) });
   const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory });
   const server = httpCreateServer(async (request, response) => {
+    oracleResponses.set(request, response);
     try {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
@@ -1068,6 +1090,7 @@ export async function createServer(options = {}) {
         return json(response, 200, detail);
       }
       await accountHttp.authenticate(request, response);
+      if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
       if (path === '/n' || path === '/p' || path.startsWith('/p/')) {
         response.setHeader('Cache-Control', 'private, no-store');
@@ -1178,6 +1201,7 @@ export async function createServer(options = {}) {
           const actor = discussionActor(request);
           const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
           const payload = hasBody ? await bodyJson(request) : {};
+          if (!hasBody && oracleOptions.enabled) await oracleGate.protect(request, response, { action: 'discussion.write', payload });
           // Legacy retries may omit the desired state. Treat them as support;
           // cancellation must be explicit so a retry cannot remove a vote.
           const discussion = await queueMutation(() => discussionStore.setVote(topicId, actor,
@@ -1541,7 +1565,7 @@ export async function createServer(options = {}) {
         return response.end(request.method === 'HEAD' ? undefined : script);
       }
       let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
+      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
       catch { throw new TournamentError('路径无效'); }
       const file = resolve(staticDirectory, `.${pathname}`);
       const inside = relative(staticDirectory, file);
@@ -1557,14 +1581,17 @@ export async function createServer(options = {}) {
       stream.pipe(response);
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
-      if (!response.headersSent) json(response, status, { error: status >= 500 && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
+      const oracleError = error.code?.startsWith('ORACLE_');
+      if (!response.headersSent && oracleError && error.retryAfter) response.setHeader('Retry-After', String(error.retryAfter));
+      if (!response.headersSent) json(response, status, { error: status >= 500 && !oracleError && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(oracleError ? { code: error.code, ...(error.oracle ? { oracle: error.oracle } : {}), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
       else response.end();
-      if (status >= 500) console.error(error);
+      if (status >= 500 && !oracleError) console.error(error);
     }
   });
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.oracleGate = oracleGate;
   server.refreshCoins = refreshCoins;
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
@@ -1596,6 +1623,7 @@ export async function createServer(options = {}) {
     return closeServer.call(server, error => {
       const pending = [...mutationQueues.values()];
       void Promise.allSettled(pending).then(() => {
+        oracleGate.close();
         if (ownsDiscussionDb) discussionDb.close();
         store?.db.close();
         callback?.(error);

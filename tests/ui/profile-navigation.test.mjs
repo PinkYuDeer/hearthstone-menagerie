@@ -214,7 +214,8 @@ test('keyboard focus keeps the menu available while pointer focus does not inver
 
 test('the account menu includes history and gives every option a decorative SVG icon', async () => {
   const h = await harness('选手#1234');
-  assert.equal(h.menu.querySelector('[data-account-history]').href,'/arena?view=history');
+  assert.equal(h.menu.querySelector('[data-account-history]').href,'/matches');
+  assert.doesNotMatch(h.menu.innerHTML,/data-hall-view/,'personal history uses native page navigation from the arena');
   const entries = [...h.menu.innerHTML.matchAll(/<(a|button)\b([^>]*)>([\s\S]*?)<\/\1>/g)];
   assert.equal(entries.length,5);
   for (const [, ,attributes,body] of entries) {
@@ -222,6 +223,24 @@ test('the account menu includes history and gives every option a decorative SVG 
     assert.match(body,/<svg\b[^>]*aria-hidden="true"[^>]*>/);
     assert.match(body,/<svg\b[^>]*focusable="false"[^>]*>/);
     assert.match(body,/[\u4e00-\u9fff]/,'icons retain their readable option label');
+  }
+});
+
+test('personal history alone highlights its account menu entry and refresh clears a previous page highlight', async () => {
+  for (const pathname of ['/matches', '/matches.html']) {
+    const h = await harness('本人#1234', { pathname, search: '' });
+    const link = h.menu.querySelector('[data-account-history]');
+    assert.equal(link.getAttribute('aria-current'), 'page', pathname);
+    assert.equal(link.listeners.has('click'), false, 'the personal page keeps native link navigation');
+    assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'), null);
+    assert.equal(h.menu.querySelector('[data-account-role]').getAttribute('aria-current'), null);
+    h.context.location.pathname = '/arena'; h.context.location.search = '?view=history';
+    h.context.ZooAccountNavigation.refresh();
+    assert.equal(link.getAttribute('aria-current'), null, 'the full-server archive is a separate destination');
+  }
+  for (const [pathname, search] of [['/arena', '?view=history'], ['/arena', '?r=ABC123'], ['/profile', '']]) {
+    const h = await harness('本人#1234', { pathname, search });
+    assert.equal(h.menu.querySelector('[data-account-history]').getAttribute('aria-current'), null);
   }
 });
 

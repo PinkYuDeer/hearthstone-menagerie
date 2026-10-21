@@ -1,5 +1,47 @@
 (() => {
   'use strict';
+  // Install before page clients run. Verification code and assets stay lazy.
+  if (typeof fetch === 'function' && typeof Request === 'function' && !fetch.zooOracleGateAdapter) {
+    const rawFetch = fetch.bind(globalThis);
+    let oracleLoading;
+    function oracleResource(tag, id, url) {
+      return new Promise((resolve, reject) => {
+        const existing = document.getElementById(id);
+        if (existing?.dataset.oracleReady === 'true') { resolve(); return; }
+        const node = document.createElement(tag); node.id = id;
+        if (tag === 'link') { node.rel = 'stylesheet'; node.href = url; }
+        else { node.src = url; node.async = true; }
+        let timer;
+        const finish = error => { clearTimeout(timer); node.onload = node.onerror = null; if (error) { node.remove(); reject(error); } else { node.dataset.oracleReady = 'true'; resolve(); } };
+        node.onload = () => finish();
+        node.onerror = () => finish(new Error('神谕之门暂时无法开启，请稍后重试。'));
+        timer = setTimeout(() => finish(new Error('神谕之门响应超时，请稍后重试。')), 15000);
+        document.head.append(node);
+      });
+    }
+    function loadOracle() {
+      if (!oracleLoading) oracleLoading = Promise.all([
+        oracleResource('link', 'zoo-oracle-gate-style', '/css/oracle-gate.css'),
+        oracleResource('script', 'zoo-oracle-gate-script', '/js/oracle-gate.js'),
+      ]).then(() => {
+        if (typeof globalThis.ZooOracleGate?.handleResponse !== 'function') throw new Error('神谕之门暂时无法开启，请稍后重试。');
+        return globalThis.ZooOracleGate;
+      }).catch(error => { oracleLoading = null; throw error; });
+      return oracleLoading;
+    }
+    const adapter = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || url.pathname.startsWith('/api/oracle-gate/')) return rawFetch(input, init);
+      const request = new Request(input instanceof Request ? input : url.href, init), original = request.clone();
+      const response = await rawFetch(request);
+      if (response.status !== 428 || original.headers.has('X-Oracle-Pass')) return response;
+      const data = await response.clone().json().catch(() => null);
+      if (data?.code !== 'ORACLE_REQUIRED') return response;
+      return (await loadOracle()).handleResponse(response, original, rawFetch);
+    };
+    adapter.zooOracleGateAdapter = true; adapter.zooOracleRawFetch = rawFetch;
+    globalThis.fetch = adapter;
+  }
   const icons = {
     catalog: '<path d="M12 5.5v15M3 4.5h4a7 7 0 0 1 5 2 7 7 0 0 1 5-2h4v14h-4a7 7 0 0 0-5 2 7 7 0 0 0-5-2H3z"/>',
     arena: '<path d="M7 7h10a4 4 0 0 1 4 3.4l1 6a2.5 2.5 0 0 1-4.4 2l-2.1-2.4h-7L6.4 18.4a2.5 2.5 0 0 1-4.4-2l1-6A4 4 0 0 1 7 7Z"/><path d="M7 10v4M5 12h4M16 11h.01M19 13h.01"/>',
@@ -82,7 +124,7 @@
     menu.className = 'nav-account-menu';
     menu.setAttribute('role', 'navigation');
     menu.setAttribute('aria-label', '账户菜单');
-    menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="history-link" data-account-history data-hall-view="history" href="/arena?view=history">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
+    menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="personal-history-link" data-account-history href="/matches">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
     wrapper.append(menu);
     label.setAttribute('aria-controls', menu.id);
     let menuOpen = false;
@@ -125,6 +167,9 @@
       profileLink.href = ownProfileUrl();
       if (ownProfilePage()) profileLink.setAttribute('aria-current', 'page');
       else profileLink.removeAttribute('aria-current');
+      const historyLink = menu.querySelector('[data-account-history]');
+      if (['/matches', '/matches.html'].includes(location.pathname)) historyLink.setAttribute('aria-current', 'page');
+      else historyLink.removeAttribute('aria-current');
       const identityPage = label.dataset.identityPage === undefined
         ? ['/arena', '/tournament.html'].includes(location.pathname) && new URLSearchParams(location.search).get('identity') === 'choose'
         : label.dataset.identityPage === 'true';

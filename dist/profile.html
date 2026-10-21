@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/css/theme-controls.css">
   <link rel="stylesheet" href="/css/refresh-coin.css">
   <link rel="stylesheet" href="/css/coin-distribution.css">
+  <link rel="stylesheet" href="/css/garden-analytics.css">
   <script src="/js/refresh-coin.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
@@ -26,7 +27,11 @@
   <script src="/js/achievement-renderer.js" defer></script>
   <script src="/js/achievement-previews.js" defer></script>
   <script src="/js/divine-office.js" defer id="zoo-divine-office-script"></script>
+  <script src="/js/profile-panels.js" defer></script>
+  <script src="/js/coin-economy.js" defer></script>
+  <script src="/js/garden-analytics.js" defer></script>
   <script src="/js/coin-distribution.js" defer></script>
+  <script src="/js/match-records.js" defer></script>
   <script src="/js/account.js" defer></script>
   <script src="/js/sponsorship.js" defer></script>
   <script src="/js/management-application.js" defer></script>
@@ -38,7 +43,7 @@
   <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆·个人主页</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
   <main class="account-main" id="account-main" aria-busy="true">
     <section class="account-hero" aria-labelledby="account-name"><div><p id="account-eyebrow" class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取个人资料…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
-    <nav id="account-tabs" class="account-tabs" aria-label="个人主页栏目"><a href="#stats" data-account-tab="stats" aria-current="page">赛事统计</a><a href="#achievements" data-account-tab="achievements">成就</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>兑换码</a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币</a></nav>
+    <nav id="account-tabs" class="account-tabs" aria-label="个人主页栏目"><a href="#achievements" data-account-tab="achievements" aria-current="page">成就</a><a href="#stats" data-account-tab="stats">赛事统计</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>兑换码</a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据</a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币</a></nav>
     <p id="account-message" class="account-message" role="status" aria-live="polite" hidden></p>
     <section id="account-panel-account" class="account-panel" aria-labelledby="account-section-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">03 / ACCOUNT</p><h2 id="account-section-title">账户与安全</h2></div><span id="account-tier" class="account-tier"></span></div>
@@ -92,23 +97,45 @@
         <div id="coin-distribution-table" class="coin-table-scroll" tabindex="0" role="region" aria-label="刷新币分发记录，可横向滚动"></div>
         <nav class="coin-records-pagination" aria-label="我的分发记录分页"><span id="coin-records-total"></span><div><button id="coin-records-prev" class="account-button account-subtle" type="button" disabled>上一页</button><span id="coin-records-page">第 1 / 1 页</span><button id="coin-records-next" class="account-button account-subtle" type="button" disabled>下一页</button></div></nav>
       </section>
+
+    </section>
+    <section id="account-panel-garden-analytics" class="account-panel garden-analytics" aria-labelledby="garden-title" hidden>
+      <header class="garden-heading">
+        <div><p class="account-eyebrow">THE ZOO / IN NUMBERS</p><h2 id="garden-title">全园大数据<span aria-hidden="true">.</span></h2><p class="account-muted">人来人往，热爱有迹可循。</p></div>
+        <div class="garden-controls"><div class="garden-periods" role="group" aria-label="统计时间范围"><button type="button" data-garden-days="7" aria-pressed="true">7 天</button><button type="button" data-garden-days="30" aria-pressed="false">30 天</button><button type="button" data-garden-days="90" aria-pressed="false">90 天</button></div><button id="garden-reload" class="account-button account-subtle" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M19 11a7 7 0 0 0-12-5L4 9m16 6-3 3a7 7 0 0 1-12-5"/></svg>更新数据</button></div>
+      </header>
+      <p id="garden-status" class="garden-status" role="status" aria-live="polite">打开此页时读取全园数据。</p>
+      <div id="garden-content"></div>
       <section class="coin-admin-section coin-economy" aria-labelledby="coin-economy-title" id="coin-economy" aria-busy="false">
-        <header class="account-section-heading"><div><p class="account-eyebrow">03 / COINS IN CIRCULATION</p><h2 id="coin-economy-title">全服刷新币</h2></div><button id="coin-economy-reload" class="account-button account-subtle" type="button">更新统计</button></header>
+        <header class="account-section-heading"><div><p class="account-eyebrow">06 / COINS IN CIRCULATION</p><h2 id="coin-economy-title">全服刷新币</h2></div><button id="coin-economy-reload" class="account-button account-subtle" type="button">更新统计</button></header>
         <p id="coin-economy-status" class="coin-admin-note" role="status" aria-live="polite">打开此页时读取全服统计。</p>
         <div id="coin-economy-content"></div>
       </section>
+      <details id="garden-methods" class="garden-methods" hidden><summary>数据口径与覆盖范围<span aria-hidden="true">＋</span></summary><ul id="garden-method-notes"></ul></details>
     </section>
-    <section id="account-panel-stats" class="account-panel" aria-labelledby="account-stats-title">
+    <section id="account-panel-achievements" class="account-panel" aria-labelledby="account-achievements-title">
+      <div class="account-section-heading account-achievements-heading"><div><p class="account-eyebrow">01 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p id="account-achievements-caption" class="account-muted">记录园长的参赛证书与身份荣誉，赛事成就在结算确认后自动解锁。</p></div><a class="account-achievement-catalog-link" href="/catalog#achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m8 14-2 7 6-3 6 3-2-7M12 6v6M9 9h6"/></svg><span><strong>成就图鉴</strong><small>查看解锁条件 <span aria-hidden="true">↗</span></small></span></a></div>
+        <p id="account-achievements-private" class="account-empty" hidden>该园长已隐藏赛事成就与身份徽章。</p>
+      <div id="account-gameplay-heading" class="account-section-subheading"><h3>赛事成就</h3><span class="account-muted">复制或借用动物身份，同样可以达成对应成就。</span></div>
+      <div id="account-gameplay-achievements" class="account-gameplay-achievements"></div>
+      <nav id="account-gameplay-pagination" class="account-achievement-pagination" aria-label="赛事成就分页" hidden>
+        <span id="account-gameplay-page-status" role="status" aria-live="polite"></span>
+        <div><button class="account-button" id="account-gameplay-prev" type="button" aria-controls="account-gameplay-achievements">上一页</button><span id="account-gameplay-page-number" tabindex="-1"></span><button class="account-button" id="account-gameplay-next" type="button" aria-controls="account-gameplay-achievements">下一页</button></div>
+      </nav>
+      <div id="account-identity-heading" class="account-section-subheading"><h3>身份成就</h3><span class="account-muted">记录支持与贡献</span></div>
+      <div id="account-identity-achievements" class="account-identity-achievements"></div>
+      <div id="account-tutorial-heading" class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>
+      <div id="account-tutorial-achievements" class="account-tutorial-achievements"></div>
+    </section>
+    <section id="account-panel-stats" class="account-panel" aria-labelledby="account-stats-title" hidden>
       <div id="account-statistics-overview" class="account-statistics-overview">
-      <div class="account-section-heading"><div><p id="account-stats-eyebrow" class="account-eyebrow">01 / YOUR GAMES</p><h2 id="account-stats-title">每一局，都有迹可循</h2></div><button class="account-button account-subtle" id="account-stats-refresh" type="button">刷新统计</button></div>
+      <div class="account-section-heading"><div><p id="account-stats-eyebrow" class="account-eyebrow">02 / YOUR GAMES</p><h2 id="account-stats-title">每一局，都有迹可循</h2></div><button class="account-button account-subtle" id="account-stats-refresh" type="button">刷新统计</button></div>
       <div id="account-stats-summary" class="account-stats-summary"></div>
       <p id="account-stats-private" class="account-empty" hidden>该园长已隐藏赛事统计。</p>
       </div>
       <section id="account-history" class="account-history" aria-labelledby="account-history-title">
-      <div id="account-match-heading" class="account-section-subheading"><div><p class="account-eyebrow">02 / MATCH HISTORY</p><h3 id="account-history-title">历次比赛</h3><p class="account-muted">展开查看每局与小分明细</p></div><a id="account-animal-entry" class="account-animal-entry" href="#animals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2 2-2h6v15h-6l-2 2-2-2H4zM12 7v15M7 9h2m-2 4h2m6-4h2m-2 4h2"/></svg><span class="account-animal-entry-copy"><strong>使用过的动物</strong><span>查看出场与积分 <span aria-hidden="true">↗</span></span></span></a></div>
-      <div id="account-match-filters" class="account-match-filters"><label><span>比赛范围</span><select id="account-match-scope" aria-controls="account-matches"><option value="scored">已计分比赛</option><option value="all">全部比赛</option></select></label><label><span>参赛身份</span><select id="account-match-role" aria-controls="account-matches"><option value="all">全部身份</option><option value="player">选手</option><option value="god">上帝</option></select></label><label><span>每页显示</span><select id="account-match-page-size" aria-controls="account-matches"><option value="5">5 场</option><option value="10">10 场</option><option value="15">15 场</option></select></label></div>
-      <div id="account-matches" class="account-matches"><p class="account-empty" role="status">正在读取赛事记录…</p></div>
-      <nav id="account-match-pagination" class="account-match-pagination" aria-label="历次比赛分页" hidden><span id="account-match-page-status" role="status" aria-live="polite"></span><div><button class="account-button" id="account-match-prev" type="button" aria-controls="account-matches">上一页</button><span id="account-match-page-number" tabindex="-1"></span><button class="account-button" id="account-match-next" type="button" aria-controls="account-matches">下一页</button></div></nav>
+      <div id="account-match-heading" class="account-section-subheading"><div><p class="account-eyebrow">02 / MATCH HISTORY</p><h3 id="account-history-title">历次比赛</h3><p class="account-muted">每场相遇，都有记录</p></div><a id="account-animal-entry" class="account-animal-entry" href="#animals"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2 2-2h6v15h-6l-2 2-2-2H4zM12 7v15M7 9h2m-2 4h2m6-4h2m-2 4h2"/></svg><span class="account-animal-entry-copy"><strong>使用过的动物</strong><span>查看出场与积分 <span aria-hidden="true">↗</span></span></span></a></div>
+      <a id="account-history-entry" class="account-history-entry" href="/matches"><span><strong>查看我的历次比赛</strong><small>筛选参赛身份，回看每局积分与技能明细</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
       </section>
     </section>
     <section id="account-panel-animals" class="account-panel" aria-labelledby="account-animals-title" hidden>
@@ -118,20 +145,7 @@
       <div id="account-animals" class="account-animals" aria-live="polite"><p class="account-empty" role="status">正在读取动物记录…</p></div>
       <section id="account-animal-history" class="account-animal-history" aria-labelledby="account-animal-history-title" hidden><div class="account-section-subheading"><div><h3 id="account-animal-history-title"></h3><p class="account-muted">展开查看每局与技能小分</p></div></div><div id="account-animal-matches" class="account-matches"></div></section>
     </section>
-    <section id="account-panel-achievements" class="account-panel" aria-labelledby="account-achievements-title" hidden>
-      <div class="account-section-heading account-achievements-heading"><div><p class="account-eyebrow">02 / MILESTONES</p><h2 id="account-achievements-title">在动物园，留下你的印记</h2><p id="account-achievements-caption" class="account-muted">记录园长的参赛证书与身份荣誉，赛事成就在结算确认后自动解锁。</p></div><a class="account-achievement-catalog-link" href="/catalog#achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m8 14-2 7 6-3 6 3-2-7M12 6v6M9 9h6"/></svg><span><strong>成就图鉴</strong><small>查看解锁条件 <span aria-hidden="true">↗</span></small></span></a></div>
-        <p id="account-achievements-private" class="account-empty" hidden>该园长已隐藏赛事成就与身份徽章。</p>
-      <div id="account-identity-heading" class="account-section-subheading"><h3>身份成就</h3><span class="account-muted">记录支持与贡献</span></div>
-      <div id="account-identity-achievements" class="account-identity-achievements"></div>
-      <div id="account-tutorial-heading" class="account-section-subheading"><h3>参赛证书</h3><span class="account-muted">完成教程，取得参赛认证</span></div>
-      <div id="account-tutorial-achievements" class="account-tutorial-achievements"></div>
-      <div id="account-gameplay-heading" class="account-section-subheading"><h3>赛事成就</h3><span class="account-muted">复制或借用动物身份，同样可以达成对应成就。</span></div>
-      <div id="account-gameplay-achievements" class="account-gameplay-achievements"></div>
-      <nav id="account-gameplay-pagination" class="account-achievement-pagination" aria-label="赛事成就分页" hidden>
-        <span id="account-gameplay-page-status" role="status" aria-live="polite"></span>
-        <div><button class="account-button" id="account-gameplay-prev" type="button" aria-controls="account-gameplay-achievements">上一页</button><span id="account-gameplay-page-number" tabindex="-1"></span><button class="account-button" id="account-gameplay-next" type="button" aria-controls="account-gameplay-achievements">下一页</button></div>
-      </nav>
-    </section>
+
   </main>
   <dialog class="account-quota-dialog" id="account-quota-dialog" aria-labelledby="account-quota-title" aria-describedby="account-quota-caption"><div class="account-quota-dialog-content"><div class="account-section-heading"><h2 id="account-quota-title">邀请码额度</h2><button class="account-quota-help account-quota-close" id="account-quota-close" type="button" aria-label="关闭额度介绍"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div><p class="account-muted" id="account-quota-caption">身份与参与贡献，都能为你带来邀请额度。</p><dl class="account-quota-guide"><div><dt>成为小酒馆管理</dt><dd>+ 8 枚</dd></div><div><dt>赞助动物园赛事</dt><dd>+ 5 枚</dd></div><div><dt>自己的议题被采纳<small id="account-topic-progress" hidden></small></dt><dd>+ 1 枚 / 1 次</dd></div><div><dt>支持的议题被采纳<small id="account-support-progress" hidden></small></dt><dd>+ 1 枚 / 5 次</dd></div><div><dt>留言被议题主采纳<small id="account-comment-progress" hidden></small></dt><dd>+ 1 枚 / 3 次</dd></div></dl><div class="account-quota-rules"><p>不同身份的额度可以叠加，每种身份只计一次。每枚邀请码只能兑换一次。</p><p>议事厅奖励包含历史已采纳或已应用议题，三类奖励分别计数、独立计算；参与留言的议题被采纳不算留言采纳。留言必须由议题主主动采纳，撤回后不再计数，自己采纳自己的留言不获奖励。</p><p>撤回邀请码会返还发起人的分发额度。已兑换的邀请，仅撤销其授予的身份与额度，账户及其他权限保留。</p></div></div></dialog>
   <dialog class="account-quota-dialog account-sponsor-dialog" id="account-sponsor-dialog" aria-labelledby="account-sponsor-title" aria-describedby="account-sponsor-intro">

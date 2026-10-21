@@ -72,7 +72,7 @@ test('the shared progress component preserves first-round and later-round ban co
   const ready=later.html();assert.match(ready,/等待裁判确认/);assert.match(ready,/<strong>2<small> \/ 2<\/small>/);assert.doesNotMatch(ready,/pick-progress/);
 });
 
-function layout(phase,count=8){
+function layoutHarness(phase,count=8){
   const f=fixture();f.room.phase=phase;f.room.players=f.room.players.slice(0,count);
   const app={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
   const element={textContent:'',title:'',dataset:{},setAttribute(){},removeAttribute(){}};
@@ -84,8 +84,29 @@ function layout(phase,count=8){
     demoClient:{active:false},demoRenderer:null,demoToolbarMarkup:()=>'',identityNeedsBattleTag:()=>false,
     restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},syncPufferfishOrder(){},
   });
-  runInContext(render,createContext(f.scope));f.scope.renderContents();return app.innerHTML;
+  runInContext(render,createContext(f.scope));return f.scope;
 }
+function layout(phase,count=8){const scope=layoutHarness(phase,count);scope.renderContents();return scope.app.innerHTML;}
+
+test('live draft updates reuse the mounted renderer across selections and ready changes',()=>{
+  for(const phase of ['ban','pick']){
+    const scope=layoutHarness(phase),calls=[];
+    scope.demoRenderer={clear:()=>assert.fail('same-phase updates must retain the mounted cards'),render:(...args)=>calls.push(args)};
+    scope.renderContents();
+    scope.room.current.picks.p4=21;scope.renderContents();
+    scope.room.current.pickReady={p4:true};scope.renderContents();
+    scope.room.current.pickReady.p4=false;scope.renderContents();
+    assert.equal(calls.length,4);
+    assert.ok(calls.every(call=>call[1]===calls[0][1]));
+    assert.ok(calls.every(call=>call[2]===undefined),'formal controls never receive tutorial locks');
+    assert.equal(scope.app.innerHTML,'','normal snapshots must not replace the page HTML');
+    scope.session={name:'另一位裁判',role:'judge'};scope.renderContents();
+    assert.notEqual(calls.at(-1)[1],calls[0][1],'changing identity resets private view state');
+    scope.room.phase='pregame';scope.matchPhaseMarkup=()=>'';
+    let cleared=false;scope.demoRenderer.clear=()=>{cleared=true;};scope.renderContents();
+    assert.equal(cleared,true,'leaving the draft drops its cached tree');
+  }
+});
 
 test('pick pages place choices, God and referee seats in order, even when a player is temporarily absent',()=>{
   for(const count of [7,8]){

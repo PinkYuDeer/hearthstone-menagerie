@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { PlatformStore } from './store.ts';
 import { COMPACT_EVENT_WIRE_VERSION, decodeCompactEvents } from './compact-events.ts';
 import { PROFILE, PROFILE_DIGEST, fail, equalSecret, sha, text, object, validateFrame, validateObservation, validateObservationBatch } from './contracts.ts';
+import { createOracleNativeContext, readOracleNativeContext } from '../../lib/oracle-gate.mjs';
 
 const unzip = promisify(gunzip);
 const PRIVACY_VERSION = '2026-10-16';
@@ -21,17 +22,20 @@ export async function createPlatformApp(options: any = {}) {
   const logger = options.logger ? { ...(typeof options.logger === 'object' ? options.logger : {}), redact: { paths: [
     'req.headers.authorization', 'req.headers.cookie', 'req.headers["x-platform-internal-token"]', 'req.headers["x-platform-cookie"]',
     'req.headers["x-platform-authorization"]', 'req.body.password', 'body.password', 'password',
+    'req.headers["x-platform-native-context"]',
     'req.body.resumeDeviceToken', 'body.resumeDeviceToken', 'resumeDeviceToken', 'sessionToken', 'deviceToken', 'accountProof', 'token',
   ], remove: true } } : false;
-  const app = Fastify({ logger, bodyLimit: 2 * 1048576, requestTimeout: 30000, connectionTimeout: 30000 });
+  const app = Fastify({ logger, trustProxy: false, bodyLimit: 2 * 1048576, requestTimeout: 30000, connectionTimeout: 30000 });
   app.decorate('platformStore', store);
   app.addHook('onClose', async () => { if (!options.store) await store.close(); });
   await app.register(multipart, { limits: { fileSize: store.limits.maxCompressedFrameBytes, fieldSize: 16384, fields: 1, files: 1, parts: 2 }, throwFileSizeLimit: true });
   app.setErrorHandler((error: any, request, reply) => {
-    const status = error.statusCode ?? (String(error.code).startsWith('FST_') ? 400 : 503);
-    if (status >= 500) request.log.error({ err: error }, 'platform request failed');
+    const status = error.statusCode ?? error.status ?? (String(error.code).startsWith('FST_') ? 400 : 503);
+    const oracle = String(error.code).startsWith('ORACLE_');
+    if (status >= 500 && !oracle) request.log.error({ err: error }, 'platform request failed');
     const authorityUnavailable = status >= 500 && error.code === 'account_authority_unavailable';
-    reply.code(status).send({ status: status >= 500 || status === 429 ? 'retryable' : 'error', code: authorityUnavailable ? 'account_authority_unavailable' : status >= 500 ? 'platform_temporarily_unavailable' : error.code ?? 'invalid_request', error: authorityUnavailable ? '网站账号服务未连接，请启动网站或稍后重试' : status >= 500 ? '平台暂时不可用，请保留本地数据并重试' : error.message, serverRecoveryEpoch: store.epoch, ...(Number.isInteger(error.observationIndex) ? { observationIndex: error.observationIndex } : {}) });
+    if (oracle && error.retryAfter) reply.header('Retry-After', String(error.retryAfter));
+    reply.code(status).send({ status: status >= 500 || status === 429 ? 'retryable' : 'error', code: oracle ? error.code : authorityUnavailable ? 'account_authority_unavailable' : status >= 500 ? 'platform_temporarily_unavailable' : error.code ?? 'invalid_request', error: oracle ? error.message : authorityUnavailable ? '网站账号服务未连接，请启动网站或稍后重试' : status >= 500 ? '平台暂时不可用，请保留本地数据并重试' : error.message, ...(oracle && error.oracle ? { oracle: error.oracle } : {}), ...(oracle && error.retryAfter ? { retryAfter: error.retryAfter } : {}), serverRecoveryEpoch: store.epoch, ...(Number.isInteger(error.observationIndex) ? { observationIndex: error.observationIndex } : {}) });
   });
   const attempts = new Map<string, { count: number, until: number }>();
   const loginAttempts = new Map<string, { count: number, until: number }>();
@@ -49,7 +53,6 @@ export async function createPlatformApp(options: any = {}) {
     if (active >= (options.maxConcurrentRequests ?? 64)) fail(429, 'request_concurrency_limit');
     active++; request.platformSlot = true;
     const isPair = request.url.startsWith('/collector/v1/pairings');
-    if (request.url.split('?')[0] === '/collector/v1/sessions/login') limitLogin('ip:' + request.ip, options.nativeLoginIpLimit ?? 20);
     if (isPair) {
       const now = Date.now(); for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
       const key = request.ip, entry = attempts.get(key) ?? { count: 0, until: now + 60000 };
@@ -65,7 +68,10 @@ export async function createPlatformApp(options: any = {}) {
     try { response = await fetch(new URL('/internal/platform/v1/' + action, legacyOrigin), { method: 'POST', headers: { 'content-type': 'application/json', 'x-platform-internal-token': internalToken, ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); }
     catch { fail(503, 'legacy_authority_unavailable'); }
     const result = await response!.json();
-    if (!response!.ok) fail(response!.status, result.code ?? result.error ?? 'legacy_authority_rejected');
+    if (!response!.ok) {
+      if (typeof result.code === 'string' && result.code.startsWith('ORACLE_')) throw Object.assign(new Error(result.error || '请在网页登录验证后通过采集器配对连接'), { statusCode: response!.status, code: result.code, ...(result.oracle ? { oracle: result.oracle } : {}), ...(result.retryAfter ? { retryAfter: result.retryAfter } : {}) });
+      fail(response!.status, result.code ?? result.error ?? 'legacy_authority_rejected');
+    }
     return result;
   }
   async function webPrincipal(request: any, roomId?: string) {
@@ -110,6 +116,14 @@ export async function createPlatformApp(options: any = {}) {
       if (body.privacyVersion !== PRIVACY_VERSION) fail(400, 'privacy_consent_required');
       const name = text(body.name, 'name', 100), deviceName = text(body.deviceName, 'deviceName', 100), clientVersion = body.clientVersion === undefined ? 'native/1' : text(body.clientVersion, 'clientVersion', 80);
       if (typeof body.password !== 'string' || !body.password.length || body.password.length > 1024) fail(400, 'invalid_password');
+      const credentials = { name, password: body.password };
+      const forwarded = request.headers['x-platform-native-context'];
+      const client = forwarded === undefined ? null : readOracleNativeContext(forwarded, { credentials, audience: 'proxy', secret: internalToken });
+      if (forwarded !== undefined && !client) fail(400, 'native_login_context_invalid');
+      // Fastify has trustProxy disabled: direct callers use the socket IP.
+      // Only the website proxy's credential-bound signed context overrides it.
+      const clientIp = client?.ip ?? request.ip;
+      limitLogin('ip:' + sha(clientIp), options.nativeLoginIpLimit ?? 20);
       const suppliedBearer = /^Bearer\s+(\S+)$/.exec(request.headers.authorization ?? '')?.[1];
       const previousToken = suppliedBearer?.startsWith('zsession_') ? suppliedBearer : undefined;
       const resumeDeviceToken = body.resumeDeviceToken === undefined ? undefined : text(body.resumeDeviceToken, 'resumeDeviceToken', 100);
@@ -118,7 +132,8 @@ export async function createPlatformApp(options: any = {}) {
       if (activeLogins >= (options.nativeLoginConcurrency ?? 4)) fail(429, 'native_login_concurrency_limit');
       activeLogins++;
       try {
-        const identity = await bridge('native-login', { name, password: body.password });
+        const context = createOracleNativeContext({ ip: clientIp, ...(client ? { userAgentHash: client.userAgentHash } : { userAgent: request.headers['user-agent'] ?? '' }), credentials, audience: 'authority' }, internalToken);
+        const identity = await bridge('native-login', credentials, { 'x-platform-native-context': context });
         return await store.newNativeSession(identity, deviceName, clientVersion, PRIVACY_VERSION, previousToken, resumeDeviceToken);
       } finally { activeLogins--; }
     });
