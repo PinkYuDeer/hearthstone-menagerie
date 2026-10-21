@@ -1,0 +1,27 @@
+(() => {
+  'use strict';
+  const $ = id => globalThis.ZooProfilePanels?.get(id) || document.getElementById(id);
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+  const number = value => new Intl.NumberFormat('zh-CN', {maximumFractionDigits:2}).format(Number(value) || 0);
+  const date = value => value && Number.isFinite(Date.parse(value)) ? new Intl.DateTimeFormat('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai'}).format(new Date(value)) : '—';
+  const sourceLabels = {registration:'新人加入礼',registration_bonus:'新人加入礼',check_in:'议事厅签到',daily_check_in:'议事厅签到',developer_grant:'全服发放',grant:'全服发放',code_redemption:'兑换码领取',tutorial_reward:'教程毕业礼',bankruptcy_protection:'破产保护'};
+  const metric = (label, value, unit, hint = '') => `<div class="coin-economy-metric"><dt>${label}</dt><dd>${number(value)}<span>${unit}</span></dd>${hint ? `<small>${hint}</small>` : ''}</div>`;
+  function renderStats(data) {
+    const {supply = {},accounts = {},usage = {},today = {},distribution = {}} = data;
+    const windowDays = [7,30,90].includes(Number(data.window?.days)) ? Number(data.window.days) : null;
+    const period = windowDays ? `近 ${windowDays} 天` : '累计', dense = (data.recentDays?.length || 0) > 7;
+    const ratio = (value, total) => total > 0 ? number(value / total * 100) + '%' : '—';
+    const sources = data.sources || [], maxSource = Math.max(1,...sources.map(source => source.amount));
+    const days = data.recentDays || [], maxDay = Math.max(1,...days.flatMap(day => [day.income,day.expense]));
+    $('coin-economy-content').innerHTML = `
+      <div class="coin-economy-supply"><dl class="coin-economy-stock"><dt>全服持有</dt><dd>${number(supply.outstandingBalance)}<span>枚</span></dd><small>当前 ${number(accounts.holders)} 人持有 · 全服人均 ${number(accounts.averageBalance)} 枚</small></dl><dl class="coin-economy-flow"><div><dt>${period}到账</dt><dd>${number(supply.totalCredited)}<span>枚</span></dd></div><div><dt>${period}消耗</dt><dd>${number(supply.totalSpent)}<span>枚</span></dd></div><div><dt>消耗占比</dt><dd>${ratio(supply.totalSpent,supply.totalCredited)}</dd></div></dl></div>
+      <dl class="coin-economy-metrics">${metric('刷新动物',usage.rerollCount,'次',`${number(usage.uniqueRooms)} 个房间 · ${number(usage.uniqueUsers)} 位玩家`)}${metric('参与使用',accounts.spenders,'人',`占 ${number(accounts.registered)} 位注册玩家的 ${ratio(accounts.spenders,accounts.registered)}`)}${windowDays ? metric('期间净流入',supply.totalCredited-supply.totalSpent,'枚',`${period}到账 − 消耗`) : metric('今日消耗',today.expense,'枚',`今日到账 ${number(today.income)} 枚`)}${metric('活动奖励到账',(distribution.directCredited || 0) + (distribution.codeCredited || 0),'枚',`直接发放 ${number(distribution.directGrantCount)} 次 · 兑换领取 ${number(distribution.redemptionCount)} 次`)}</dl>
+      <div class="coin-economy-analysis"><section class="coin-source-analysis" aria-labelledby="coin-sources-title"><header><p class="account-eyebrow">INCOME / SOURCES</p><h3 id="coin-sources-title">每一枚的来处</h3></header><ol class="coin-source-breakdown">${sources.map(source => `<li><div><span>${escape(sourceLabels[source.kind] || source.kind)}</span><strong>${number(source.amount)}<small>枚</small></strong></div><span class="coin-source-track" aria-hidden="true"><span style="width:${Math.max(0,Math.min(100,source.amount / maxSource * 100))}%"></span></span><small>${number(source.accountCount)} 人 · ${ratio(source.amount,supply.totalCredited)}</small></li>`).join('') || '<li class="coin-admin-note">暂无到账记录。</li>'}</ol></section><section class="coin-trend-analysis" aria-labelledby="coin-trend-title"><header><div><p class="account-eyebrow">DAILY FLOW</p><h3 id="coin-trend-title">${windowDays ? `近 ${windowDays} 日流动` : '近七日流动'}</h3></div><p class="coin-chart-legend"><span>到账</span><span>消耗</span></p></header><ol class="coin-trend${dense ? ' is-dense' : ''}" style="--coin-days:${Math.max(1,days.length)}">${days.map(day => {
+        const label = `${day.day}，到账 ${number(day.income)} 枚，消耗 ${number(day.expense)} 枚`;
+        return `<li aria-label="${escape(label)}" title="${escape(label)}"><div class="coin-trend-values"><span>${number(day.income)}</span><span>${number(day.expense)}</span></div><div class="coin-trend-bars" aria-hidden="true"><span style="height:${Math.max(0,day.income) / maxDay * 100}%"></span><span style="height:${Math.max(0,day.expense) / maxDay * 100}%"></span></div><time datetime="${escape(day.day)}">${escape(day.day.slice(5).replace('-','/'))}</time></li>`;
+      }).join('')}</ol>${dense ? `<div class="coin-trend-axis"><time>${escape(days[0]?.day)}</time><span>每日流动 · 北京时间</span><time>${escape(days.at(-1)?.day)}</time></div>` : ''}<div class="coin-code-summary"><span>${windowDays ? '期内创建的有效码' : '有效兑换码'}<strong>${number(distribution.activeCodeCount)}<small>个</small></strong></span><span>${windowDays ? '期内兑换到账' : '兑换实际到账'}<strong>${number(distribution.codeCredited)}<small>枚</small></strong></span></div></section></div>
+      <p class="coin-admin-note coin-economy-footnote">${windowDays ? `到账、消耗、来源与使用统计均为${period}；余额、持有人数与人均余额为当前快照。` : ''}按实际到账与扣款统计，未领取兑换码不计入发放。每日以北京时间 00:00 划分。</p>`;
+    $('coin-economy-status').textContent = `${windowDays ? `${data.window.startDay} — ${data.window.endDay} · ` : ''}更新于 ${date(data.asOf)} · 北京时间`;
+  }
+  globalThis.ZooCoinEconomy = Object.freeze({render:renderStats});
+})();
