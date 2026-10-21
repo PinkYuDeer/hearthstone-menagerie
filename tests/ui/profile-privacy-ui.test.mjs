@@ -109,19 +109,29 @@ test('an independently hidden achievement section still permits public statistic
   assert.equal(changed.get('account-achievements-private').hidden, true);
 });
 
-test('password forms require an explicit click, focus the proper input and clear entries when closed', async () => {
+test('password replaces the account summary, focuses the proper input and returns without retaining passwords', async () => {
   for (const setup of [false, true]) {
     const h = harness({ currentAccount: { ...owner, passwordSetupRequired: setup } }); await settle();
     assert.equal(h.get('account-password-panel').hidden, true);
+    assert.equal(h.get('account-details-panel').hidden, false);
     assert.equal(h.get('account-password-toggle').textContent, setup ? '设置密码' : '修改密码');
     await h.click('account-password-toggle');
     assert.equal(h.get('account-password-panel').hidden, false);
+    assert.equal(h.get('account-details-panel').hidden, true);
     assert.equal(h.get('account-password-toggle').attributes.get('aria-expanded'), 'true');
     const form = h.get('account-password-form');
     assert.equal(form.elements[setup ? 'password' : 'currentPassword'].focused, true);
-    form.elements.password.value = 'not-saved'; await h.click('account-password-toggle');
+    form.elements.currentPassword.value = 'previous-password';
+    form.elements.password.value = form.elements.confirmation.value = 'not-saved';
+    await h.click('account-password-back');
+    assert.equal(form.elements.currentPassword.value, '');
     assert.equal(form.elements.password.value, '');
+    assert.equal(form.elements.confirmation.value, '');
     assert.equal(h.get('account-password-panel').hidden, true);
+    assert.equal(h.get('account-details-panel').hidden, false);
+    assert.equal(h.get('account-password-toggle').attributes.get('aria-expanded'), 'false');
+    assert.equal(h.get('account-password-toggle').focused, true);
+    assert.equal(h.requests.filter(request => request.path === '/api/account/password').length, 0);
   }
 });
 
@@ -134,12 +144,51 @@ test('successful password changes close and clear the form while failures remain
   form.elements.currentPassword.value = 'previous-password'; form.elements.password.value = form.elements.confirmation.value = 'next-password';
   await h.submit('account-password-form');
   assert.equal(h.get('account-password-panel').hidden, false);
+  assert.equal(h.get('account-details-panel').hidden, true);
   assert.equal(form.elements.password.value, 'next-password');
   assert.equal(h.get('account-password-message').textContent, '当前密码不正确');
   fail = false; await h.submit('account-password-form');
   assert.equal(h.get('account-password-panel').hidden, true);
+  assert.equal(h.get('account-details-panel').hidden, false);
   assert.equal(form.elements.currentPassword.value, '');
   assert.equal(form.elements.password.value, '');
   assert.equal(h.get('account-password-message').textContent, '密码已更新。');
   assert.equal(h.get('account-password-message').hidden, false);
+  assert.equal(h.get('account-password-toggle').focused, true);
+});
+
+test('password submission disables save and return until it completes and prevents duplicate saves', async () => {
+  let finish;
+  const waiting = new Promise(resolve => { finish = resolve; });
+  const h = harness({ handler: path => path === '/api/account/password' ? waiting : null });
+  await settle(); await h.click('account-password-toggle');
+  const form = h.get('account-password-form');
+  form.elements.currentPassword.value = 'previous-password';
+  form.elements.password.value = form.elements.confirmation.value = 'next-password';
+  const saving = h.submit('account-password-form');
+  await settle();
+  assert.equal(form.submit.disabled, true);
+  assert.equal(h.get('account-password-back').disabled, true);
+  await h.click('account-password-back');
+  await h.submit('account-password-form');
+  assert.equal(h.get('account-password-panel').hidden, false);
+  assert.equal(form.elements.password.value, 'next-password');
+  assert.equal(h.requests.filter(request => request.path === '/api/account/password').length, 1);
+  finish({ ok: true, status: 200, json: async () => ({ account: owner }) });
+  await saving;
+  assert.equal(form.submit.disabled, false);
+  assert.equal(h.get('account-password-back').disabled, false);
+  assert.equal(h.get('account-details-panel').hidden, false);
+  assert.equal(h.get('account-password-panel').hidden, true);
+});
+
+test('the password form belongs to the account card and replaces the old standalone card', () => {
+  const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
+  const card = html.match(/<article[^>]*id="account-details-card"[\s\S]*?<\/article>/)?.[0];
+  assert.ok(card);
+  for (const id of ['account-details-panel', 'account-password-toggle', 'account-password-panel', 'account-password-form', 'account-password-back', 'account-password-message', 'account-logout']) {
+    assert.match(card, new RegExp(`id="${id}"`));
+    assert.equal(html.split(`id="${id}"`).length - 1, 1);
+  }
+  assert.doesNotMatch(html, /account-password-card/);
 });

@@ -61,9 +61,10 @@
   function inlineMessage(text, kind = 'error') { $('account-password-message').textContent = text; $('account-password-message').dataset.kind = kind; $('account-password-message').hidden = !text; }
   const schedulePrestigeMotion = () => achievementRenderer.mount();
   function setPasswordPanel(open, clear = true) {
+    $('account-details-panel').hidden = open;
     $('account-password-panel').hidden = !open;
     $('account-password-toggle').setAttribute('aria-expanded', String(open));
-    $('account-password-toggle').textContent = open ? '收起' : account?.passwordSetupRequired ? '设置密码' : '修改密码';
+    $('account-password-toggle').textContent = account?.passwordSetupRequired ? '设置密码' : '修改密码';
     if (!open) $('account-password-form').reset();
     if (clear) inlineMessage('');
   }
@@ -768,12 +769,17 @@
       $('account-panel-animals').setAttribute('aria-busy','false');
     }
   }
+  $('account-details-panel').hidden = false;
   $('account-password-panel').hidden = true;
   $('account-password-toggle').addEventListener('click', () => {
     if (publicProfile || !account || $('account-password-toggle').disabled) return;
-    const open = $('account-password-panel').hidden;
-    setPasswordPanel(open);
-    if (open) $('account-password-form').elements[account.passwordSetupRequired ? 'password' : 'currentPassword'].focus();
+    setPasswordPanel(true);
+    $('account-password-form').elements[account.passwordSetupRequired ? 'password' : 'currentPassword'].focus();
+  });
+  $('account-password-back').addEventListener('click', () => {
+    if (publicProfile || !account || $('account-password-back').disabled) return;
+    setPasswordPanel(false);
+    $('account-password-toggle').focus();
   });
   $('account-privacy-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -793,9 +799,9 @@
     event.preventDefault(); const form = event.currentTarget, button = form.querySelector('button[type=submit]');
     if (publicProfile || !account || button.disabled) return;
     if (form.elements.password.value !== form.elements.confirmation.value) { inlineMessage('两次输入的密码不一致。'); form.elements.confirmation.focus(); return; }
-    button.disabled = true; $('account-password-toggle').disabled = true; inlineMessage('正在保存…', 'success');
+    button.disabled = true; $('account-password-toggle').disabled = true; $('account-password-back').disabled = true; inlineMessage('正在保存…', 'success');
     try { const data = await post('/api/account/password', {currentPassword:account?.passwordSetupRequired ? '' : form.elements.currentPassword.value, password:form.elements.password.value}); if (data.account) account = data.account; else account.passwordSetupRequired = false; setPasswordPanel(false); notify(''); updateAccount(); inlineMessage('密码已更新。', 'success'); }
-    catch (error) { inlineMessage(error.message); } finally { button.disabled = false; $('account-password-toggle').disabled = false; }
+    catch (error) { inlineMessage(error.message); } finally { button.disabled = false; $('account-password-toggle').disabled = false; $('account-password-back').disabled = false; if ($('account-password-panel').hidden) $('account-password-toggle').focus(); }
   });
   $('account-logout').addEventListener('click', async event => { const button = event.currentTarget; button.disabled = true; try { await post('/api/auth/logout'); location.replace('/auth?returnTo=' + encodeURIComponent('/profile')); } catch (error) { notify(error.message); button.disabled = false; } });
   $('account-invite-form').addEventListener('submit', async event => {
