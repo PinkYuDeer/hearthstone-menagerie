@@ -149,6 +149,7 @@ try {
         Remove-Item -LiteralPath $symbolPath -Force
     }
     & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stagePath 'Zoo.exe')
+    & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stageApp 'Zoo.Update.exe') -UpdateWorker
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $stageApp 'README.md') -Force
 
     # Custom files are preserved under legacy and are never exposed as public

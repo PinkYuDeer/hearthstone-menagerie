@@ -17,7 +17,17 @@ namespace Zoo.Launcher
         {
             try
             {
+#if UPDATE_WORKER
+                // This signed, self-contained Framework worker is copied out of
+                // app/ before installation, so it cannot lock the tree it swaps.
+                string workerDirectory = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+                if (!String.Equals(Path.GetFileName(workerDirectory), ".update", StringComparison.OrdinalIgnoreCase))
+                    return ShowError("请从伴侣内启动应用更新。");
+                UpdateEngine updates = new UpdateEngine(Path.GetDirectoryName(workerDirectory));
+                if (arguments.Length == 0 || arguments[0] != "--apply-update") return ShowError("更新启动参数无效。");
+#else
                 UpdateEngine updates = new UpdateEngine(AppDomain.CurrentDomain.BaseDirectory);
+#endif
                 if (arguments.Length > 0 && arguments[0] == "--apply-update")
                 {
                     int desktopPid;
@@ -32,9 +42,10 @@ namespace Zoo.Launcher
                     }
                     catch (Exception error)
                     {
-                        try { updates.WriteResult(false, "更新未完成。原应用或已下载更新已保留，请重新打开伴侣后重试。错误代码：" + error.HResult); }
-                        catch (Exception) { }
-                        return ShowError("更新未完成，请重新打开伴侣后重试。错误代码：" + error.HResult);
+                        string detail;
+                        try { detail = updates.RecordFailure(error); }
+                        catch (Exception) { detail = "更新未完成，请重新打开伴侣后重试。错误代码：" + error.HResult; }
+                        return ShowError(detail);
                     }
                 }
                 updates.Recover();

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$OutputPath)
+param([Parameter(Mandatory = $true)][string]$OutputPath, [switch]$UpdateWorker)
 $ErrorActionPreference = 'Stop'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
@@ -7,9 +7,15 @@ if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
 }
 $launcherOutput = [IO.Path]::GetFullPath($OutputPath)
 New-Item -ItemType Directory -Path (Split-Path -Parent $launcherOutput) -Force | Out-Null
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /debug- `
+$compilerOptions = @()
+$manifest = Join-Path $PSScriptRoot 'app.manifest'
+if ($UpdateWorker) {
+    $compilerOptions += '/define:UPDATE_WORKER'
+    $manifest = Join-Path $PSScriptRoot 'worker.manifest'
+}
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /debug- @compilerOptions `
     /reference:System.Runtime.Serialization.dll `
-    "/out:$launcherOutput" "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')" `
+    "/out:$launcherOutput" "/win32manifest:$manifest" `
     "/win32icon:$(Join-Path $PSScriptRoot '../Zoo.Desktop/Assets/zoo-logo.ico')" `
     (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs')
 if ($LASTEXITCODE -ne 0) { throw "启动入口编译失败：$LASTEXITCODE" }

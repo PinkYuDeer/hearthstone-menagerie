@@ -108,6 +108,7 @@ public sealed partial class MainWindow
         C<Button>("InstallUpdateButton").IsEnabled = _workspaceAllowed && !busy && UpdatePresentation.RestartBlockedReason(_latestStatus) is null;
         C<Button>("CancelUpdateButton").IsVisible = _updateDownloading;
         C<ProgressBar>("UpdateProgressBar").IsVisible = _updateDownloading;
+        C<TextBlock>("LoadingStageText").IsVisible = _initializing;
         C<TextBlock>("UpdateSafetyText").Text = UpdatePresentation.RestartBlockedReason(_latestStatus) ?? "仅在你点击重启后安装，登录偏好与配置会保留。";
         C<StackPanel>("StartupUpdatePanel").IsVisible = !_initializing && _startupUpdateOffered;
         C<Button>("StartupExitButton").IsVisible = !_initializing && (_startupUpdateOffered || !_statusLoaded);
@@ -177,7 +178,7 @@ public sealed partial class MainWindow
             C<TextBlock>("UpdateDetailText").Text = "文件已校验。你可以在方便时重启安装。";
         }
         catch (OperationCanceledException) { if (!_updatesClosed) C<TextBlock>("UpdateStatusText").Text = "下载已取消，可以重新下载。"; }
-        catch (Exception e) { if (!_updatesClosed) UpdateError("更新未准备完成，当前版本继续使用", e); }
+        catch (Exception e) { if (!_updatesClosed) UpdateError("更新未准备完成，请重试或退出", e); }
         finally { _updateCancellation?.Dispose(); _updateCancellation = null; _updateDownloading = false; if (!_updatesClosed) UpdateControls(); }
     }
 
@@ -187,7 +188,10 @@ public sealed partial class MainWindow
         _updateInstalling = true; UpdateControls(); _timer.Stop();
         try
         {
-            var status = await _session.SendAsync("getStatus");
+            // A failed installer handoff may have already stopped the Agent.
+            // Retry can restart only that backend, without requiring a login
+            // or reopening the blocked old-version workspace.
+            var status = await _session.SendAsync("getStatus", startIfNeeded: true);
             if (UpdatePresentation.RestartBlockedReason(status) is { } blocked) { SetStatus(blocked); return; }
             var dialog = new Window { Title = "重启更新", Icon = WebsiteBrand.CreateIcon(), Width = 450, Height = 235, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var content = new StackPanel { Margin = new Thickness(24), Spacing = 17 };
@@ -195,7 +199,7 @@ public sealed partial class MainWindow
             content.Children.Add(new TextBlock { Text = "伴侣将同步已采集事件并重启。配置与登录偏好保留；\n未勾选“记住我”时，重启后需要重新登录。", FontSize = 12, LineHeight = 21, Foreground = new SolidColorBrush(Color.Parse("#B6ACA0")), TextWrapping = TextWrapping.Wrap });
             var buttons = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10 };
             var confirm = new Button { Content = "重启并更新" }; confirm.Classes.Add("primary");
-            var cancel = new Button { Content = "稍后" };
+            var cancel = new Button { Content = "返回" };
             confirm.Click += (_, _) => dialog.Close(true); cancel.Click += (_, _) => dialog.Close(false);
             buttons.Children.Add(confirm); buttons.Children.Add(cancel); content.Children.Add(buttons); dialog.Content = content;
             if (!await dialog.ShowDialog<bool>(this)) return;

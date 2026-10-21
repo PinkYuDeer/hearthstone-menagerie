@@ -18,7 +18,7 @@ public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalByte
 public sealed class CompanionUpdateClient
 {
     private readonly UpdateEngine engine;
-    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.2";
+    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.3";
     public long CurrentBuild { get; private set; }
     public string? ReadyVersion { get; private set; }
     public bool IsAvailable { get; private set; }
@@ -52,6 +52,13 @@ public sealed class CompanionUpdateClient
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
         var release = await Task.Run(() => engine.Check(cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (release is not null && ReadyVersion is not null)
+        {
+            // A cached older candidate must not hide the download button for
+            // the server's newer build (including corrections of one version).
+            var prepared = engine.Prepared();
+            if (prepared is null || prepared.Manifest.Build < release.Manifest.Build) ReadyVersion = null;
+        }
         return release is null ? null : new CompanionUpdateRelease(release);
     }
 
@@ -79,7 +86,9 @@ public sealed class CompanionUpdateClient
         using var current = Process.GetCurrentProcess();
         var start = new ProcessStartInfo
         {
-            FileName = Path.Combine(engine.Root, "Zoo.exe"),
+            // The signed worker ships with app updates. The original outer
+            // launcher cannot otherwise receive fixes through an app-only feed.
+            FileName = engine.StageInstaller(),
             WorkingDirectory = engine.Root,
             UseShellExecute = false,
             Arguments = $"--apply-update {current.Id} {current.StartTime.ToUniversalTime().Ticks}"
@@ -92,7 +101,8 @@ public sealed class CompanionUpdateClient
         try
         {
             var result = engine.LastResult();
-            return result is null ? null : $"{result.Utc} · {result.Message}";
+            return result is null ? null : $"{result.Utc} · {result.Message}" +
+                (result.Stage is null ? "" : $"\n阶段：{result.Stage} · 错误代码：{result.ErrorCode} / Windows {result.NativeError}");
         }
         catch (Exception) { return "上次更新记录无法读取。"; }
     }

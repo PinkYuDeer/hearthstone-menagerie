@@ -7,12 +7,14 @@
 #endif
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -80,6 +82,9 @@ namespace Zoo.Update
         [DataMember(Name = "success")] public bool Success;
         [DataMember(Name = "message")] public string Message;
         [DataMember(Name = "utc")] public string Utc;
+        [DataMember(Name = "stage", EmitDefaultValue = false)] public string Stage;
+        [DataMember(Name = "errorCode", EmitDefaultValue = false)] public int ErrorCode;
+        [DataMember(Name = "nativeError", EmitDefaultValue = false)] public int NativeError;
     }
 
     public static class UpdateSecurity
@@ -279,6 +284,7 @@ namespace Zoo.Update
 
     public sealed class UpdateEngine
     {
+        public string Stage { get; private set; }
         public readonly string Root;
         public string App { get { return Path.Combine(Root, "app"); } }
         public string Work { get { return Path.Combine(Root, ".update"); } }
@@ -435,6 +441,46 @@ namespace Zoo.Update
         private static byte[] Fetch(Uri uri, int maximum, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
+#if NET
+            // The desktop runtime must cancel both response headers and body
+            // reads. HttpWebRequest's synchronous Abort path can wait for its
+            // 30-second socket timeout on a silent peer in modern .NET.
+            UpdateSecurity.ValidateSource(new Uri(uri.GetLeftPart(UriPartial.Authority)).AbsoluteUri);
+            using (System.Net.Http.HttpClientHandler handler = new System.Net.Http.HttpClientHandler())
+            {
+                handler.AllowAutoRedirect = false;
+                handler.AutomaticDecompression = DecompressionMethods.None;
+                handler.UseDefaultCredentials = false;
+                handler.UseProxy = false;
+                handler.MaxResponseHeadersLength = 64;
+                using (System.Net.Http.HttpClient client = new System.Net.Http.HttpClient(handler))
+                {
+                    client.Timeout = TimeSpan.FromSeconds(30);
+                    try
+                    {
+                        using (System.Net.Http.HttpRequestMessage request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, uri))
+                        using (System.Net.Http.HttpResponseMessage response = client.SendAsync(request,
+                            System.Net.Http.HttpCompletionOption.ResponseHeadersRead, token).GetAwaiter().GetResult())
+                        {
+                            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > maximum)
+                                throw new InvalidDataException("更新服务返回无效响应。");
+                            using (Stream input = response.Content.ReadAsStream(token))
+                            using (MemoryStream output = new MemoryStream())
+                            {
+                                byte[] buffer = new byte[16384]; int count;
+                                while ((count = input.ReadAsync(buffer, 0, buffer.Length, token).GetAwaiter().GetResult()) > 0)
+                                {
+                                    if (output.Length + count > maximum) throw new InvalidDataException("更新服务返回无效响应。");
+                                    output.Write(buffer, 0, count);
+                                }
+                                return output.ToArray();
+                            }
+                        }
+                    }
+                    catch (System.Net.Http.HttpRequestException) { token.ThrowIfCancellationRequested(); throw new IOException("无法连接更新服务，请稍后重试。"); }
+                }
+            }
+#else
             HttpWebRequest request = Request(uri);
             using (token.Register(delegate { request.Abort(); }))
             {
@@ -448,6 +494,7 @@ namespace Zoo.Update
                 }
                 catch (WebException) { token.ThrowIfCancellationRequested(); throw new IOException("无法连接更新服务，请稍后重试。"); }
             }
+#endif
         }
         private void DownloadFile(Uri uri, string target, UpdateFile file, long prior, long total, Action<DownloadProgress> progress, CancellationToken token)
         {
@@ -508,25 +555,88 @@ namespace Zoo.Update
         public void WaitForDesktopExit(int pid, long startTicks, int timeoutMilliseconds)
         {
             if (pid <= 0 || startTicks <= 0) throw new InvalidDataException("无效的原进程标识。");
-            Process process;
-            try { process = Process.GetProcessById(pid); }
-            catch (ArgumentException) { return; }
-            using (process)
+            Stage = "waiting-desktop-exit";
+            // Pin one kernel process object. MainModule reads remote module
+            // memory and throws ERROR_PARTIAL_COPY while a Desktop exits.
+            // Limited-information queries still work on an exited process and
+            // retaining this handle also prevents PID reuse during validation.
+            Stopwatch elapsed = Stopwatch.StartNew();
+            IntPtr process;
+            while ((process = OpenProcess(0x00100000 | 0x1000, false, pid)) == IntPtr.Zero)
             {
-                try
+                int error = Marshal.GetLastWin32Error();
+                if (error == 87) return; // This process no longer exists.
+                // Windows can temporarily deny all new process handles while
+                // the final thread exits. Never treat access denied as proof of
+                // exit: retry until the PID disappears or a handle is obtained.
+                if (error == 5 && elapsed.ElapsedMilliseconds < timeoutMilliseconds)
                 {
-                    if (process.StartTime.ToUniversalTime().Ticks != startTicks) return; // PID was reused.
-                    if (!String.Equals(Path.GetFullPath(process.MainModule.FileName), Path.Combine(App, "Zoo.Desktop.exe"), StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("退出等待目标不是此安装的伴侣程序。");
-                    if (!process.WaitForExit(timeoutMilliseconds)) throw new IOException("伴侣尚未退出，更新已保留，请退出后重试。");
+                    Thread.Sleep((int)Math.Min(25, Math.Max(1, timeoutMilliseconds - elapsed.ElapsedMilliseconds)));
+                    continue;
                 }
-                catch (InvalidOperationException) { return; }
+                throw new Win32Exception(error);
+            }
+            try
+            {
+                Stage = "waiting-desktop-identity";
+                long created, exited, kernel, user;
+                if (!GetProcessTimes(process, out created, out exited, out kernel, out user)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (DateTime.FromFileTimeUtc(created).Ticks != startTicks) return;
+                if (WaitForSingleObject(process, 0) == 0) return;
+                Stage = "waiting-desktop-image";
+                StringBuilder image = new StringBuilder(32768);
+                int size = image.Capacity;
+                while (!QueryFullProcessImageName(process, 0, image, ref size))
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    // During termination the handle remains unsignalled for a
+                    // few scheduler ticks after image queries become denied.
+                    // Wait on that same object; never infer exit from the error.
+                    uint state = WaitForSingleObject(process, (uint)Math.Min(25, Math.Max(0, timeoutMilliseconds - elapsed.ElapsedMilliseconds)));
+                    if (state == 0) return;
+                    if (state == 258 && (error == 5 || error == 299) && elapsed.ElapsedMilliseconds < timeoutMilliseconds)
+                    { size = image.Capacity; continue; }
+                    throw new Win32Exception(error);
+                }
+                if (!String.Equals(Path.GetFullPath(image.ToString()), Path.Combine(App, "Zoo.Desktop.exe"), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("退出等待目标不是此安装的伴侣程序。");
+                Stage = "waiting-desktop-exit";
+                uint wait = WaitForSingleObject(process, (uint)Math.Max(0, timeoutMilliseconds - elapsed.ElapsedMilliseconds));
+                if (wait == 258) throw new IOException("伴侣尚未退出，更新已保留，请退出后重试。");
+                if (wait != 0) throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            finally { CloseHandle(process); }
+        }
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder image, ref int size);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+
+        public string StageInstaller()
+        {
+            using (Acquire())
+            {
+                VerifiedRelease installed = Installed();
+                UpdateFile worker = Array.Find(installed.Manifest.Files, file => file.Path == "Zoo.Update.exe");
+                if (worker == null) throw new InvalidDataException("此安装缺少签名更新器，请通过完整安装包修复。");
+                string source = Path.Combine(App, "Zoo.Update.exe");
+                if (!UpdateSecurity.Matches(source, worker)) throw new InvalidDataException("更新器不符合已安装版本的签名清单。");
+                string staged = Path.Combine(Work, "Zoo.Update.exe");
+                if (!UpdateSecurity.Matches(staged, worker))
+                {
+                    DeleteOwnedFile(staged);
+                    File.Copy(source, staged, false);
+                }
+                if (!UpdateSecurity.Matches(staged, worker)) throw new InvalidDataException("更新器复制校验失败。");
+                return staged;
             }
         }
         public void ApplyAndLaunch()
         {
             using (Acquire())
             {
+                Stage = "validating-installation";
                 ValidateConfiguredDataLocation();
                 RecoverLocked();
                 VerifiedRelease installed = Installed();
@@ -542,6 +652,7 @@ namespace Zoo.Update
                 DeleteOwnedFile(Path.Combine(ReadyApp, "update-installed.json"));
                 VerifyTree(ReadyApp, release, false);
                 UpdateSecurity.AssertTreeNoLinks(App);
+                Stage = "waiting-files-unlocked";
                 WaitUntilUnlocked(App, 15000);
                 DeleteOwnedDirectory(Previous);
                 CopyPreserved();
@@ -553,11 +664,14 @@ namespace Zoo.Update
                 bool committed = false;
                 try
                 {
+                    Stage = "switching-application";
                     Directory.Move(App, Previous);
                     WriteTransaction("old-moved", release.Manifest.ReleaseId);
                     Directory.Move(ReadyApp, App);
                     WriteTransaction("new-moved", release.Manifest.ReleaseId);
+                    Stage = "starting-updated-application";
                     LaunchAndObserve();
+                    Stage = "committing-installation";
                     WriteTransaction("committed", release.Manifest.ReleaseId);
                     committed = true;
                     WriteResult(true, "已安装版本 " + release.Manifest.Version + "。上一个应用目录保留用于恢复。");
@@ -687,6 +801,20 @@ namespace Zoo.Update
             // command lines, deployment secrets, or exception stack traces.
             if (message.Length > 2000) message = message.Substring(0, 2000);
             AtomicWrite(Path.Combine(Work, "result.json"), UpdateSecurity.Json(new UpdateResult { Success = success, Message = message, Utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }));
+        }
+        public string RecordFailure(Exception error)
+        {
+            string phase = Stage ?? "starting-updater";
+            string message = phase.StartsWith("waiting-desktop-", StringComparison.Ordinal) ? "等待旧版退出时失败，更新文件已保留。"
+                : phase == "waiting-files-unlocked" ? "程序文件仍被占用，更新文件已保留。"
+                : phase == "starting-updated-application" ? "新版启动失败，已尝试恢复原版。"
+                : "更新未完成，原应用或已下载更新已保留。";
+            Win32Exception native = error as Win32Exception;
+            AtomicWrite(Path.Combine(Work, "result.json"), UpdateSecurity.Json(new UpdateResult {
+                Success = false, Message = message, Utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
+                Stage = phase, ErrorCode = error.HResult, NativeError = native == null ? 0 : native.NativeErrorCode }));
+            return message + "\n阶段：" + phase + "\n错误代码：" + error.HResult +
+                (native == null ? "" : " / Windows " + native.NativeErrorCode);
         }
         public UpdateResult LastResult()
         {

@@ -198,6 +198,60 @@ internal static class Tests
         Reject(delegate { UpdateSecurity.VerifyEnvelope(Sign(valid), key); }, "Oversized file accepted.");
         Console.WriteLine("PASS: signatures, fixed source policy, Windows path/device/case/size validation");
     }
+    private static void ExitHandoffAndWorker()
+    {
+        using (LoopbackServer server = new LoopbackServer())
+        {
+            UpdateEngine engine = Installation("exit-handoff", server);
+            File.WriteAllBytes(Path.Combine(engine.App, "Zoo.Desktop.exe"), good);
+            using (Process desktop = Process.Start(new ProcessStartInfo {
+                FileName = Path.Combine(engine.App, "Zoo.Desktop.exe"), UseShellExecute = false, CreateNoWindow = true }))
+            {
+                long ticks = desktop.StartTime.ToUniversalTime().Ticks;
+                Reject(delegate { engine.WaitForDesktopExit(desktop.Id, ticks, 1); }, "Live Desktop wait must time out.");
+                engine.WaitForDesktopExit(desktop.Id, ticks + 1, 1);
+                Assert(!desktop.HasExited, "PID reuse check must not stop another process.");
+                engine.WaitForDesktopExit(desktop.Id, ticks, 7000);
+                Assert(desktop.HasExited, "Desktop exit must be observed through its stable handle.");
+                engine.WaitForDesktopExit(desktop.Id, ticks, 1);
+                Assert(true, "Already exited Desktop must not require a remote module read.");
+            }
+            using (Process different = Process.Start(new ProcessStartInfo {
+                FileName = Path.Combine(testRoot, "Good.exe"), UseShellExecute = false, CreateNoWindow = true }))
+            {
+                Reject(delegate { engine.WaitForDesktopExit(different.Id, different.StartTime.ToUniversalTime().Ticks, 1); }, "Live unrelated image must be rejected.");
+                Assert(different.WaitForExit(7000), "Identity fixture must finish.");
+            }
+            // Frequent, immediate exits exercise the handoff that previously
+            // queried MainModule as the target unloaded its module list.
+            File.WriteAllBytes(Path.Combine(engine.App, "Zoo.Desktop.exe"), bad);
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                using (Process desktop = Process.Start(new ProcessStartInfo {
+                    FileName = Path.Combine(engine.App, "Zoo.Desktop.exe"), UseShellExecute = false, CreateNoWindow = true }))
+                {
+                    long ticks = desktop.StartTime.ToUniversalTime().Ticks;
+                    engine.WaitForDesktopExit(desktop.Id, ticks, 7000);
+                    Assert(desktop.WaitForExit(7000), "Immediate exit handoff failed.");
+                }
+            }
+            Reject(delegate { engine.StageInstaller(); }, "Unsigned/missing worker must not be staged.");
+            var files = new Dictionary<string, byte[]> { { "Zoo.Desktop.exe", bad }, { "Zoo.Update.exe", good } };
+            File.WriteAllBytes(Path.Combine(engine.App, "Zoo.Update.exe"), good);
+            File.WriteAllBytes(Path.Combine(engine.App, "update-installed.json"), Sign(Manifest(1, files)));
+            string staged = engine.StageInstaller();
+            Assert(staged == Path.Combine(engine.Work, "Zoo.Update.exe") && Hash(File.ReadAllBytes(staged)) == Hash(good), "Verified worker must run outside app/.");
+            File.WriteAllText(staged, "damaged staging");
+            Assert(Hash(File.ReadAllBytes(engine.StageInstaller())) == Hash(good), "Damaged worker staging must be rebuilt from verified installed bytes.");
+            File.WriteAllText(Path.Combine(engine.App, "Zoo.Update.exe"), "tampered source");
+            Reject(delegate { engine.StageInstaller(); }, "Altered installed worker must be rejected.");
+            string description = engine.RecordFailure(new System.ComponentModel.Win32Exception(5));
+            var result = engine.LastResult();
+            Assert(result.Stage.StartsWith("waiting-desktop-", StringComparison.Ordinal) && result.NativeError == 5 && result.ErrorCode == -2147467259 &&
+                description.Contains("Windows 5"), "Failure record must preserve safe stage and native error without exception text.");
+        }
+        Console.WriteLine("PASS: live/terminated/rapid-exit identity handoff, signed staged worker, bounded native failure diagnostics");
+    }
     private static void EndToEnd()
     {
         using (LoopbackServer server = new LoopbackServer())
@@ -395,6 +449,7 @@ internal static class Tests
                 RSAParameters parameters = signer.ExportParameters(false);
                 key = new UpdateKey { Modulus = Convert.ToBase64String(parameters.Modulus), Exponent = Convert.ToBase64String(parameters.Exponent) };
                 SafetyChecks();
+                ExitHandoffAndWorker();
                 EndToEnd();
                 InstallRejectionsAndRollback();
                 Downloads();

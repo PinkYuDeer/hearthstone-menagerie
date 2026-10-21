@@ -10,6 +10,45 @@ namespace Zoo.Desktop;
 public sealed partial class MainWindow
 {
     private bool _isPreview;
+    private bool _initializationFrameVisible;
+
+    private async Task<bool> TrySmokeUpdateHandoffAsync()
+    {
+        if (AgentSession.ArgumentValue(_session.Arguments, "--smoke-update-report") is not { } report) return false;
+        // This crosses the real tray, IPC shutdown and signed installer path.
+        // Never exercise a player's install or an authenticated data directory.
+        var root = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!.FullName;
+        var fixture = Path.GetDirectoryName(Path.GetFullPath(report))!;
+        if (!_session.Arguments.Contains("--smoke-ui") ||
+            AgentSession.ArgumentValue(_session.Arguments, "--data-dir") != _session.DataDirectory ||
+            !root.StartsWith(fixture + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !_session.DataDirectory.StartsWith(fixture + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(Path.Combine(fixture, "isolated-update-fixture")) ||
+            ConnectionPresentation.HasAccount(_latestStatus) || !_statusLoaded || _updates?.ReadyVersion is null ||
+            UpdatePresentation.RestartBlockedReason(_latestStatus) is not null || ExitForUpdateAsync is null)
+            throw new InvalidOperationException("更新交接验收必须使用无账号的独立安装和数据目录。");
+        File.WriteAllText(report, JsonSerializer.Serialize(new { phase = "handoff-requested", version = _updates.CurrentVersion,
+            nextVersion = _updates.ReadyVersion, source = "production DesktopTray -> AgentExit -> CompanionUpdateClient -> signed worker" }));
+        await ExitForUpdateAsync(_updates.StartInstaller);
+        return true;
+    }
+
+    private void ObserveInitializationFrame()
+    {
+        if (!_session.Arguments.Contains("--smoke-ui") ||
+            AgentSession.ArgumentValue(_session.Arguments, "--initialization-report") is not { } report ||
+            AgentSession.ArgumentValue(_session.Arguments, "--data-dir") is null) return;
+        var frame = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        frame.Tick += (_, _) =>
+        {
+            frame.Stop();
+            _initializationFrameVisible = _initializing && C<StackPanel>("LoadingPage").IsEffectivelyVisible &&
+                C<TextBlock>("LoadingMessage").Bounds.Height > 0 && C<TextBlock>("LoadingMessage").Text == "正在初始化" &&
+                C<TextBlock>("LoadingStageText").IsEffectivelyVisible && !C<Grid>("LoginPage").IsVisible && !_workspaceAllowed;
+            SaveScreenshot(Path.ChangeExtension(report, ".initializing.png"));
+        };
+        frame.Start();
+    }
 
     // Explicit smoke-only scenes render the production window and task controls.
     // They never start an Agent, call the website, or read a player's saved state.
@@ -227,6 +266,7 @@ public sealed partial class MainWindow
         var checks = new Dictionary<string, bool>
         {
             ["both-checks-settled"] = !_initializing && !_initializationRunning && _statusLoaded,
+            ["initialization-prompt-rendered-before-result"] = _initializationFrameVisible,
             ["no-saved-account-used"] = !ConnectionPresentation.HasAccount(_latestStatus),
             ["no-old-version-bypass"] = this.FindControl<Button>("StartupContinueButton") is null
         };

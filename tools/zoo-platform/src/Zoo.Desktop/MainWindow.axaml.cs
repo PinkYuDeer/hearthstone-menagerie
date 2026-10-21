@@ -90,7 +90,8 @@ public sealed partial class MainWindow : Window
         _timer.Tick += async (_, _) => { if (IsVisible && !IsMinimized()) await RefreshAsync(false); };
         Opened += async (_, _) =>
         {
-            if (!ApplyPreviewScene()) await InitializeApplicationAsync();
+            if (!ApplyPreviewScene()) { ObserveInitializationFrame(); await InitializeApplicationAsync(); }
+            if (await TrySmokeUpdateHandoffAsync()) return;
             if (!_workspaceAllowed && _statusLoaded) C<TextBox>("AccountNameInput").Focus();
             C<ScrollViewer>("ContentScroll").Offset = default;
             if (!_isPreview) _timer.Start();
