@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { once } from 'node:events';
+import { createServer } from '../../server.mjs';
+
+test('personal match page and its assets stay behind the authentication gate, then use the authenticated owner', async t => {
+  const directory = await mkdtemp(join(tmpdir(),'zoo-personal-matches-http-'));
+  const server = await createServer({dataFile:join(directory,'rooms.json'),mengConfig:null});
+  t.after(async()=>{server.closeEventStreams?.();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const blocked = await fetch(base+'/matches');
+  assert.match(await blocked.text(),/id="auth-form"/);
+  const asset = await fetch(base+'/js/match-history.js');
+  assert.equal(asset.status,401);
+  const auth = await server.accounts.register({name:'个人战绩#1234',password:'Match-History-Test!2026',inviteCode:server.accounts.pendingBootstrapInvite().code});
+  const headers = {cookie:`zoo_account=${auth.token}`};
+  const page = await fetch(base+'/matches?name='+encodeURIComponent('其他园长#9999'),{headers});
+  assert.equal(page.status,200);
+  assert.match(await page.text(),/<h1 id="match-history-title">我的历次比赛<\/h1>/);
+  const script = await fetch(base+'/js/match-history.js',{headers});
+  assert.equal(script.status,200);
+  const summary = await fetch(base+'/api/account/stats?view=summary',{headers});
+  assert.equal(summary.status,200);
+  assert.deepEqual(Object.keys(await summary.json()).sort(),['roleSummaries','summary']);
+  const history = await fetch(base+'/api/account/stats',{headers});
+  assert.equal(history.status,200);
+  assert.ok(Object.hasOwn(await history.json(),'pagination'));
+});
