@@ -1,0 +1,73 @@
+name: zoo-oracle-gate
+
+services:
+  cap:
+    image: tiago2/cap:3.1.15@sha256:7327a1447d88f7ddd3304359e7095afb4efd00f1f9a1d5de2d00eb27715fa02b
+    # The host app alone proxies a fixed pair of browser challenge routes.
+    ports:
+      - "127.0.0.1:${ORACLE_CAP_PORT:-3300}:3000"
+    environment:
+      ADMIN_KEY: ${ORACLE_CAP_ADMIN_KEY:?Set a unique dashboard key of at least 32 characters}
+      REDIS_URL: redis://valkey:6379
+      REDIS_PREFIX: "oracle-cap:"
+      CORS_ORIGIN: ${ORACLE_PUBLIC_ORIGIN:?Set the exact HTTPS zoo origin}
+      RATELIMIT_IP_HEADER: x-oracle-client-ip
+      ENABLE_ASSETS_SERVER: "false"
+      DISABLE_ERROR_LOGGING: "false"
+      SHOW_ERRORS: "false"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        [ "$${#ADMIN_KEY}" -ge 32 ] || { echo 'ADMIN_KEY must be at least 32 characters' >&2; exit 1; }
+        exec bun run ./src/index.js
+    depends_on:
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+      start_period: 20s
+    mem_limit: 384m
+    cpus: 1.0
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    restart: unless-stopped
+    networks: [oracle-private, oracle-ingress]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  valkey:
+    image: valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11
+    # No host port. This isolated store contains Cap keys, nonces and tokens.
+    command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", "60", "1", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction", "--loglevel", "warning"]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    mem_limit: 320m
+    cpus: 0.5
+    pids_limit: 64
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [oracle-private]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  oracle-private:
+    internal: true
+  # A separate bridge permits Docker's loopback port publication. Only Cap joins it.
+  oracle-ingress:
+    driver: bridge
+
+volumes:
+  valkey-data:

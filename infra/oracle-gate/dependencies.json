@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-10-20",
+  "capImage": "tiago2/cap:3.1.15@sha256:7327a1447d88f7ddd3304359e7095afb4efd00f1f9a1d5de2d00eb27715fa02b",
+  "valkeyImage": "valkey/valkey:9.1.2-alpine@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11",
+  "imageSources": [
+    "https://hub.docker.com/v2/repositories/tiago2/cap/tags/3.1.15",
+    "https://hub.docker.com/v2/repositories/valkey/valkey/tags/9.1.2-alpine"
+  ],
+  "upstreamCommit": "29bbe6fbe284786cdb0d4489e5040aee6042b2a4",
+  "apacheLicense": {
+    "url": "https://raw.githubusercontent.com/tiagozip/cap/29bbe6fbe284786cdb0d4489e5040aee6042b2a4/LICENSE",
+    "sha256": "69acdeead2435cb91bd0d94aaadc8ee2d0fa7e30a789cdeeb9aa2e0d4a986318"
+  },
+  "packages": [
+    {
+      "name": "@cap.js/widget",
+      "version": "0.1.58",
+      "license": "Apache-2.0",
+      "tarball": "https://registry.npmjs.org/@cap.js/widget/-/widget-0.1.58.tgz",
+      "integrity": "sha512-snNjlYZLx1XddDH7DPZF9uedynSXTPPeRl/nExDlMjw0pCHiu/Fm1NKjRcT4HmqpOBf0TZRvio1HhkTMWg9p9A==",
+      "files": {
+        "cap.min.js": "widget.js",
+        "LICENSE": "LICENSE-CAP-NOTICE.txt"
+      }
+    },
+    {
+      "name": "@cap.js/wasm",
+      "version": "0.0.8",
+      "license": "Apache-2.0",
+      "tarball": "https://registry.npmjs.org/@cap.js/wasm/-/wasm-0.0.8.tgz",
+      "integrity": "sha512-rX+4/v2sz4GKLnygXHOS89O7c4GM2qNQcDJP6Y2cyGwoKjg83bsfWHt1TWr9GBzHpFADvju5fvLWYds21nS8sA==",
+      "files": {
+        "browser/cap_wasm_bg.wasm": "cap_wasm_bg.wasm",
+        "browser/hashwx.wasm": "hashwx.wasm",
+        "browser/cap_wasm.js": "cap_wasm.js"
+      }
+    },
+    {
+      "name": "pako",
+      "version": "2.1.0",
+      "license": "(MIT AND Zlib)",
+      "tarball": "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz",
+      "integrity": "sha512-w+eufiZ1WuJYgPXbV/PO3NCMEc3xqylkKHzp8bxp1uW4qaSNQUkwmLLEc3kKsfz8lpV1F8Ht3U1Cm+9Srog2ug==",
+      "files": {
+        "dist/pako_inflate.min.js": "pako_inflate.min.js",
+        "LICENSE": "LICENSE-PAKO-MIT.txt",
+        "lib/zlib/inflate.js": "LICENSE-PAKO-ZLIB.txt"
+      }
+    }
+  ]
+}
