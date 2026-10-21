@@ -62,6 +62,7 @@
   const topicSaves = new WeakSet();
   let recommendationCooldownTimer = null;
   let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
+  let pendingTopicView = null;
   let listReturnPoint = null;
   const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'animalId', 'newTopicId', 'query'];
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
@@ -78,6 +79,9 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const attr = value => esc(value).replace(/`/g, '&#96;');
   const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }).format(new Date(value)) : '';
+  const topicViewCount = topic => Number.isSafeInteger(topic?.viewCount) && topic.viewCount >= 0 ? topic.viewCount : 0;
+  const renderTopicViews = topic => `<span class="topic-view-count" data-topic-views="${attr(topic.id)}" role="img" aria-label="${topicViewCount(topic)} 次浏览" title="浏览数；打开详情计入，同一账号每个议题在 1 小时内只计一次"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-topic-view-value>${topicViewCount(topic)}</span></span>`;
+  const renderTopicComments = topic => `<span class="topic-comment-count" role="img" aria-label="${topic.commentCount || 0} 条留言" title="留言数"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span>${topic.commentCount || 0}</span></span>`;
   const profileNameMarkup = name => battleTag.isValid(name)
     ? `<a class="discussion-profile-link" data-profile-link href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
     : esc(name || '匿名');
@@ -234,7 +238,7 @@
     target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, { silent = false } = {}) {
     const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.session?.token && !(currentAccount()&&path==='/api/session'&&options.method==='POST') ? { Authorization: `Bearer ${state.session.token}` } : {}) };
     const response = await fetch(path, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
     let data = {};
@@ -242,6 +246,7 @@
     if (!response.ok) {
       const error = new Error(data.error || '操作没有完成，请稍后再试');
       error.status = response.status; error.code = data.code;
+      if (silent) throw error;
       if(data.code==='JUDGE_TUTORIAL_REQUIRED'){if(currentAccount())currentAccount().canJudge=false;state.session=null;openIdentity();}
       if(data.code==='ACCOUNT_REQUIRED')location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));
       if (response.status === 428 && data.code === 'BATTLETAG_REQUIRED') {
@@ -253,6 +258,25 @@
     return data;
   }
   const discussion = data => data?.discussion || data;
+  async function recordTopicView(id, navigation, identity) {
+    const stillCurrent = () => navigation === navigationVersion && identity === readIdentityKey() && state.selectedId === id;
+    if (!state.session?.token || !stillCurrent()) return;
+    try {
+      const data = await request(`/api/discussions/${encodeURIComponent(id)}/views`, { method: 'POST', body: {} }, { silent: true });
+      if (!stillCurrent() || !Number.isSafeInteger(data.viewCount) || data.viewCount < 0) return;
+      for (const topic of [state.selected, ...state.topics, ...(state.recommendations || [])]) {
+        if (topic?.id === id) topic.viewCount = Math.max(topicViewCount(topic), data.viewCount);
+      }
+      // Update counters in place so late recording responses preserve readers' drafts.
+      for (const counter of app.querySelectorAll('[data-topic-views]')) {
+        if (counter.dataset.topicViews === id) {
+          const count = topicViewCount(state.selected);
+          counter.querySelector('[data-topic-view-value]').textContent = String(count);
+          counter.setAttribute('aria-label', `${count} 次浏览`);
+        }
+      }
+    } catch { /* A failed view record must never interrupt reading or open identity prompts. */ }
+  }
   function flash(message, isError = false) {
     status.textContent = message || '';
     status.classList.toggle('error', !!isError);
@@ -393,12 +417,12 @@
     const cardTitle = `<h3${cardName !== name ? ` title="${attr(name)}"` : ''}>${esc(cardName)}</h3>`;
     const intro = kind === 'change' ? (topic.title || '修改建议') : (topic.animalName || '暂未填写一句话介绍');
     const voted = topic.votedByMe ? ' voted' : '';
-    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span class="topic-comment-count">${topic.commentCount || 0} 条留言</span></div>`;
+    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time>${renderTopicComments(topic)}${renderTopicViews(topic)}</div>`;
     const voteButton = renderTopicVote(topic);
     const kindLabel = topicKindLabel(topic);
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
     const footer = `<div class="topic-card-footer">${meta}${statusBadge}</div>`;
-    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span>${footer}</div></div></article>`;
+    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span>${footer}</div></div></article>`;
   }
   function renderTopicVote(topic) {
     const voted = topic.votedByMe ? ' voted' : '';
@@ -450,7 +474,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}${renderTopicViews(topic)}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -613,8 +637,9 @@
     if (moderating) deleteDialog.querySelector('[name="reason"]')?.focus();
   }
 
-  async function loadTopics({ reloadSelected = true, reshuffleRecommendations = false } = {}) {
+  async function loadTopics({ reloadSelected = true, reshuffleRecommendations = false, recordSelectedView = false } = {}) {
     const version = ++listReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    if (recordSelectedView && state.selectedId) pendingTopicView = { id: state.selectedId, navigation, identity };
     const stillCurrent = () => version === listReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     const recommendationMode = reshuffleRecommendations || state.shufflingRecommendations || state.recommendations === null ? 'random' : 'selected';
     state.busy = true;
@@ -656,6 +681,7 @@
   }
   async function loadTopic(id, push = true, card = null) {
     const revealDetail = push && state.selectedId !== id;
+    const carryPendingView = push && pendingTopicView?.id === id && pendingTopicView.navigation === navigationVersion && pendingTopicView.identity === readIdentityKey();
     if (state.selectedId !== id) state.editingComment = null;
     if (push) {
       if (!state.selectedId) rememberListPosition(id, card);
@@ -668,6 +694,7 @@
       }
     }
     const version = ++detailReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    if (revealDetail || carryPendingView) pendingTopicView = { id, navigation, identity };
     const stillCurrent = () => version === detailReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     try {
       const data = await request(`/api/discussions/${encodeURIComponent(id)}`);
@@ -678,6 +705,10 @@
       if (revealDetail) app.querySelector('.discussion-content')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       if (push) syncUrl();
       focusLinkedComment();
+      if (pendingTopicView?.id === id && pendingTopicView.navigation === navigation && pendingTopicView.identity === identity) {
+        pendingTopicView = null;
+        void recordTopicView(id, navigation, identity);
+      }
     } catch (error) { if (stillCurrent()) { stopExpiryCountdown(); state.editingComment = null; await closeTopic(); flash(error.message, true); } }
   }
   async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
@@ -1032,12 +1063,12 @@
   });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
   window.addEventListener?.('hashchange', focusLinkedComment);
+  window.addEventListener?.('popstate', () => { void restoreTopicLocation(); });
   window.addEventListener?.('pagehide', stopExpiryCountdown);
   window.addEventListener?.('pageshow', syncExpiryCountdown);
 
   globalThis.ZooChooseIdentity=()=>{if(currentAccount())location.assign('/arena?identity=choose');else openIdentity();};
-  async function bootstrap() {
-    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+  function readLocationState() {
     const params = new URLSearchParams(location.search);
     state.topicStatus = topicFilterStatus(params.get('status'));
     state.kind = Object.hasOwn(topicKindLabels, params.get('kind')) ? params.get('kind') : '';
@@ -1046,13 +1077,28 @@
     state.newTopicId = params.get('newTopic') || null;
     state.query = params.get('q') || '';
     state.selectedId = params.get('topic') || null;
+  }
+  async function restoreTopicLocation() {
+    const previousId = state.selectedId;
+    navigationVersion++;
+    listReturnPoint = null;
+    readLocationState();
+    const recordSelectedView = !!state.selectedId && state.selectedId !== previousId;
+    if (state.selected?.id !== state.selectedId) state.selected = null;
+    state.replyTarget = null; state.editingComment = null;
+    renderShell();
+    await loadTopics({ recordSelectedView });
+  }
+  async function bootstrap() {
+    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+    readLocationState();
     let remembered = readIdentity();
     remembered=accountIdentity(remembered);
     if (remembered) {
       try { await restoreIdentity(remembered); }
       catch { state.session = null; }
     }
-    identityLabel(); renderShell(); await loadTopics();
+    identityLabel(); renderShell(); await loadTopics({ recordSelectedView: !!state.selectedId });
   }
   bootstrap();
 })();

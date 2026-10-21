@@ -167,8 +167,8 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .topic-back-body { margin-top: 14px; color: var(--d-ink); font-size: 12px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
 .discussion-body .topic-back-hint { display: block; flex-shrink: 0; margin-top: 10px; color: var(--d-gold); font-size: 11px; }
 .discussion-body .topic-card-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--d-line); }
-.discussion-body .topic-card .topic-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); min-width: 0; position: static; margin: 0; padding: 0; border: 0; gap: 6px 10px; font-size: 10px; }
-.discussion-body .topic-card-author { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; min-width: 0; }
+.discussion-body .topic-card .topic-meta { display: flex; flex-wrap: wrap; min-width: 0; position: static; margin: 0; padding: 0; border: 0; gap: 4px 8px; font-size: 10px; }
+.discussion-body .topic-card-author { display: flex; align-items: center; gap: 6px; flex-basis: 100%; min-width: 0; }
 .discussion-body .topic-card-author .identity-chip { display: block; flex: 0 1 auto; min-width: 0; }
 .discussion-body .topic-card-author .topic-owner { flex-shrink: 0; color: var(--d-faint); font-size: 9px; }
 .discussion-body .topic-card .topic-meta time, .discussion-body .topic-comment-count { white-space: nowrap; }
@@ -197,6 +197,8 @@ html[data-theme="dark"] .discussion-body .topic-status.applied { color: #9edab8;
 .discussion-body .topic-card-footer .topic-status { justify-self: end; }
 .discussion-body .topic-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 16px; margin-top: 15px; color: var(--d-muted); font-size: 11px; line-height: 1.7; }
 .discussion-body .topic-meta time { font-variant-numeric: tabular-nums; }
+.discussion-body .topic-view-count, .discussion-body .topic-comment-count { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.discussion-body .topic-stat-icon { display: block; width: 13px; height: 13px; flex: 0 0 13px; opacity: .8; }
 .discussion-body .topic-meta .identity-chip { padding: 0; border: 0; background: transparent; font-size: inherit; }
 .discussion-body .topic-preview { margin-top: 11px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--d-ink); font-size: 12px; line-height: 1.75; overflow-wrap: anywhere; }
 .discussion-body .topic-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
