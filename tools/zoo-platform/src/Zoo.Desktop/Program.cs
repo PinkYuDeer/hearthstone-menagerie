@@ -14,7 +14,7 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp()
     {
-        var builder = AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace();
+        var builder = AppBuilder.Configure<App>().UseHarfBuzz().UseWin32().UseSkia().WithInterFont().LogToTrace();
         // These windows contain static text and forms. A software framebuffer avoids
         // keeping a separate D3D/ANGLE device and texture cache alive in each UI process.
         if (OperatingSystem.IsWindows() && !Arguments.Contains("--gpu-rendering"))

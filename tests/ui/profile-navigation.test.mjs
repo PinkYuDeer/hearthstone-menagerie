@@ -37,19 +37,19 @@ class Element {
   matches(selector) { return selector === ':focus-visible' && Boolean(this.focusVisible); }
   focus() { this.focused = true; }
 }
-async function harness(name, { pathname = '/arena', search = '?r=ABC123', hash = '', coarse = false, hoverNone = false, width = 1280 } = {}) {
-  const label = new Element(), wrapper = new Element(), head = new Element(), assigned = [], requests = [], events = new Map(), documentEvents = new Map();
+async function harness(name, { pathname = '/arena', search = '?r=ABC123', hash = '', coarse = false, hoverNone = false, width = 1280, accountId } = {}) {
+  const label = new Element(), wrapper = new Element(), head = new Element(), assigned = [], requests = [], requestOptions = [], events = new Map(), documentEvents = new Map();
   const navLinks = ['catalog','arena','discussions'].map(name=>{ const link = new Element();link.dataset.navIcon=name;link.innerHTML='<span>页面入口</span>';return link; });
   label.id = 'session-identity-label'; label.tagName = 'A'; label.closest = () => wrapper; label.parentElement = wrapper;
   wrapper.queries.set('#' + label.id,label);
   const document = {cookie:'',head,activeElement:null,getElementById:id=>id === label.id ? label : null,createElement:()=>new Element(),querySelector:()=>null,querySelectorAll:selector=>selector==='[data-nav-icon]' ? navLinks : [],addEventListener:(name,listener)=>documentEvents.set(name,listener)};
-  const context = vm.createContext({document,location:{pathname,search,hash,assign:path=>assigned.push(path)},URLSearchParams,addEventListener:(name,listener)=>events.set(name,listener),sessionStorage:{removeItem(){}},
+  const context = vm.createContext({document,location:{pathname,search,hash,assign:path=>assigned.push(path)},URLSearchParams,addEventListener:(name,listener)=>{const previous=events.get(name);events.set(name,previous?(...args)=>{previous(...args);listener(...args);}:listener);},sessionStorage:{removeItem(){}},
     innerWidth:width,matchMedia:query=>({matches:(/hover:\s*none/.test(query)&&hoverNone)||(/pointer:\s*coarse/.test(query)&&coarse)||(/max-width:\s*(\d+)/.test(query)&&width<=Number(query.match(/max-width:\s*(\d+)/)[1])),addEventListener(){}}),
-    fetch:async(path)=>{requests.push(path);return {ok:true,json:async()=>({enabled:true,account:{name}})};},
+    fetch:async(path,options)=>{requests.push(path);requestOptions.push(options);return {ok:true,json:async()=>({enabled:true,account:{name,...(accountId?{id:accountId}:{})}})};},
   });
   vm.runInContext(client,context,{filename:'navigation.js'});
   await context.ZooAccountReady;
-  return {label,wrapper,menu:wrapper.children[0],context,assigned,requests,events,documentEvents,navLinks,clickLabel(extra={}){
+  return {label,wrapper,menu:wrapper.children[0],context,assigned,requests,requestOptions,events,documentEvents,navLinks,clickLabel(extra={}){
     const event = {currentTarget:label,target:label,preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;},...extra};
     label.listeners.get('click')(event);return event;
   }};
@@ -335,4 +335,16 @@ test('logging out from an own profile also uses an account-relative return desti
   assert.deepEqual(h.requests, ['/api/auth/me?achievementView=summary', '/api/auth/logout']);
   const link = new URL(h.assigned[0], 'https://web.pinkyudeer.asia');
   assert.equal(link.searchParams.get('returnTo'), '/profile#account');
+});
+
+
+test('visible page footprints bind the current account and record section changes without polling',async()=>{
+  const h=await harness('浏览#1234',{pathname:'/profile',hash:'#stats',accountId:'account-one'});
+  let index=h.requests.lastIndexOf('/api/account/visit');assert.ok(index>=0);
+  assert.deepEqual(JSON.parse(h.requestOptions[index].body),{page:'/profile?r=ABC123#stats',expectedAccountId:'account-one'});
+  const count=h.requests.length;h.events.get('pageshow')();assert.equal(h.requests.length,count,'repeated restoration is throttled');
+  h.context.location.hash='#account';h.events.get('hashchange')();
+  index=h.requests.lastIndexOf('/api/account/visit');assert.equal(JSON.parse(h.requestOptions[index].body).page,'/profile?r=ABC123#account');
+  h.context.document.hidden=true;h.context.location.hash='#invites';const before=h.requests.length;h.documentEvents.get('visibilitychange')();assert.equal(h.requests.length,before);
+  h.context.document.hidden=false;h.documentEvents.get('visibilitychange')();index=h.requests.lastIndexOf('/api/account/visit');assert.match(JSON.parse(h.requestOptions[index].body).page,/#invites$/);
 });

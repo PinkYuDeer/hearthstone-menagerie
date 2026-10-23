@@ -211,7 +211,6 @@ public sealed partial class AgentHost
             if (gameSession is not null) request["gameSessionId"] = gameSession;
             if (!string.IsNullOrWhiteSpace(boundGameSession)) request["previousGameSessionId"] = boundGameSession;
             if (semantic?.PendingRestoredSnapshot == true) request["restoredGameSnapshot"] = true;
-            if (semantic?.PendingJoinedInProgress == true) request["joinedInProgress"] = true;
             if (semantic?.PendingGameUuid is string uuid) request["gameUuid"] = uuid;
             if (preparingSimulation) request["simulation"] = new { runId = simulationRunId, setupOnly = true };
             else if (IsSimulation && gameSession is not null && (candidate is not null || gameSession == simulationBoundSession)) request["simulation"] = new { runId = simulationRunId };

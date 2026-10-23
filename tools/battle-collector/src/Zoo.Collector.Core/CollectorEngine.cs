@@ -36,6 +36,10 @@ public sealed partial class CollectorEngine
     private readonly Dictionary<string, int> playerAliases = new(StringComparer.Ordinal);
     private readonly HashSet<(int PlayerId, int From, int To, int Round)> upgrades = [];
     private readonly Dictionary<int, string> combatPlayerNames = [];
+    // DebugPrintGame may list lobby players before their heroes/account entities.
+    // PlayerID is meaningful only within this CREATE_GAME and its log source.
+    private readonly Dictionary<int, string> powerPlayerNames = [];
+    private string? sessionSourceId;
     private IReadOnlyList<LobbyParticipant> lobbyPlayers = [];
     private string? lobbySessionId;
     private IdentityObservation? identity;
@@ -165,7 +169,7 @@ public sealed partial class CollectorEngine
         {
             FlushPowerObservations(); ResetPowerObservations();
             if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
-            entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
+            entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); powerPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
             playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
             current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
             sessionWasSpectated = spectating == true;
@@ -187,8 +191,9 @@ public sealed partial class CollectorEngine
             ResetEconomy();
             ResetPlayerLoadouts();
             pendingHeroSettlements.Clear();
+            if (identity?.Source == "battlegrounds_log_local") identity = null;
             ResetRecruitmentCounters();
-            sessionId = StableId(input.SourceId + ":" + input.Offset); sessionGameUuid = null; active = true;
+            sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; sessionGameUuid = null; active = true;
             Emit("game_started", new { identityPending = true, gameBuild }); return true;
         }
         var m = Match(line, @"GameEntity EntityID=(\d+)");
@@ -204,20 +209,36 @@ public sealed partial class CollectorEngine
             EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
             BeginEconomyDefinition(current);
             current.DefinitionStarted = true; current.DefinitionComplete = false;
-            current.Account = new(m.Groups[3].Value, m.Groups[4].Value); ResolveLocal();
+            current.Account = new(m.Groups[3].Value, m.Groups[4].Value);
+            if (input.SourceId == sessionSourceId)
+                current.Name = ParticipantName(powerPlayerNames.GetValueOrDefault(current.PlayerId.Value), current.Name);
+            ResolveLocal();
             Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
         }
-        m = Match(line, @"PlayerID=(\d+), PlayerName=(.+)$");
+        m = Match(line, @"^\s*(?:[A-Z]\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?GameState\.DebugPrintGame\(\)\s*-\s*PlayerID=(\d+), PlayerName=(.+)$");
         if (m.Success)
         {
-            var id = int.Parse(m.Groups[1].Value);
+            if (input.SourceId != sessionSourceId || !int.TryParse(m.Groups[1].Value, out var id) || id <= 0) return true;
+            var name = ParticipantName(m.Groups[2].Value.Trim(), powerPlayerNames.GetValueOrDefault(id));
+            if (name == null) return true;
+            var changed = powerPlayerNames.GetValueOrDefault(id) != name;
+            powerPlayerNames[id] = name;
             var previousPerspective = spectating == true ? Perspective() : null;
             // A restored CREATE_GAME lists heroes before DebugPrintGame emits PlayerName.
             // PLAYER_ID is shared by those heroes; only the declared player entity owns a BattleTag.
-            foreach (var e in entities.Values.Where(e => e.Account != null && e.PlayerId == id)) e.Name = m.Groups[2].Value.Trim();
+            foreach (var e in entities.Values.Where(e => e.Account != null && e.PlayerId == id)) e.Name = ParticipantName(name, e.Name);
+            if (changed) Emit("player_name_observed", new { playerId = id, name, source = "power_debug_print_game" });
             pendingPlayerHistoryObservation = true;
             ResolveLocal();
             if (previousPerspective != null && previousPerspective != Perspective()) Emit("perspective_changed", Perspective());
+            if (changed && !initialPlayerFrame)
+            {
+                // Names can arrive before any hero. Publish them over the existing
+                // snapshot channel without claiming the first stable life-total frame.
+                var players = HistoryPlayers();
+                if (players.Any(p => p.PlayerId == id))
+                    Emit("player_snapshot", new PlayerStateFrame("identity_observed", players, Perspective(), PlayerHistoryQuality(players)));
+            }
             return true;
         }
         m = Match(line, @"FULL_ENTITY - (?:Creating ID=(\d+)|Updating (\[.*?\]|\d+)).*?CardID=(\S*)");
@@ -581,7 +602,7 @@ public sealed partial class CollectorEngine
     private void EnsureSession()
     {
         if (sessionId != null) return;
-        sessionId = StableId(input.SourceId + ":" + input.Offset); active = true; coverageGap = true;
+        sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; active = true; coverageGap = true;
         Diagnose("started_mid_log"); Emit("coverage_gap", new { reason = "missing_create_game" });
     }
     private void ResolveLocal()
@@ -601,21 +622,24 @@ public sealed partial class CollectorEngine
             && Get(gameId).Tag("BACON_BARTENDER_CARD_ID") != null)
         {
             var real = BattlegroundsPerspectivePlayer();
-            if (real != null && (identity?.Account != real.Account || identity?.BattleTag != real.Name))
+            var battleTag = IsFullBattleTag(real?.Name) ? real!.Name : null;
+            if (real != null && (identity?.Account != real.Account || identity?.BattleTag != battleTag))
             {
-                identity = new(real.Name, real.Account, null, identity?.Players ?? [], "battlegrounds_log_local", input.ObservedAt,
+                identity = new(battleTag, real.Account, null, identity?.Players ?? [], "battlegrounds_log_local", input.ObservedAt,
                     "local_identity_from_battlegrounds_log", identity?.Account != null && identity.Account != real.Account
                         ? null : identity?.Rating);
-                if (real.Name != null) lastVerifiedBattleTag = real.Name;
+                if (battleTag != null) lastVerifiedBattleTag = battleTag;
                 Diagnose("local_identity_from_battlegrounds_log");
                 Emit("identity_observed", identity);
             }
         }
         if (identity == null) { localPlayer = null; return; }
         var matches = identity.Account != null
-            ? entities.Values.Where(e => e.Account == identity.Account && e.PlayerId != null).ToArray()
-            : identity.BattleTag is { } tag && Regex.IsMatch(tag, @"^.+#\d+$")
-                ? entities.Values.Where(e => e.Account != null && e.Name == tag && e.PlayerId != null).ToArray()
+            ? entities.Values.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
+                && e.Account == identity.Account && e.PlayerId is > 0).ToArray()
+            : IsFullBattleTag(identity.BattleTag)
+                ? entities.Values.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
+                    && e.Name == identity.BattleTag && e.PlayerId is > 0).ToArray()
                 : [];
         localPlayer = matches.Length == 1 ? matches[0].PlayerId : null;
     }
@@ -623,8 +647,8 @@ public sealed partial class CollectorEngine
     {
         if (Get(gameId).Tag("BACON_BARTENDER_CARD_ID") == null) return null;
         var players = entities.Values.Where(e => e.Account != null && e.PlayerId != null).ToArray();
-        var real = players.Where(e => e.Account != new AccountKey("0", "0") && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
-        var dummy = players.Where(e => e.Account == new AccountKey("0", "0") && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
+        var real = players.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
+        var dummy = players.Where(e => !IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
         return players.Length == 2 && real.Length == 1 && dummy.Length == 1 ? real[0] : null;
     }
     private void SetSpectating(bool value, string source)
@@ -678,10 +702,13 @@ public sealed partial class CollectorEngine
     private IReadOnlyList<PlayerSnapshot> Players()
     {
         var result = new List<PlayerSnapshot>();
-        var registered = entities.Values.Where(e => e.Account != null && e.PlayerId != null
-            && e.Tag("BACON_DUMMY_PLAYER") != "1" && e.Account != new AccountKey("0", "0")).ToArray();
+        var registered = entities.Values.Where(e => IsRealAccount(e.Account) && e.PlayerId is > 0
+            && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
+        var virtualPlayerIds = entities.Values.Where(e => e.Account != null && (!IsRealAccount(e.Account)
+            || e.Tag("BACON_DUMMY_PLAYER") == "1")).Select(e => e.PlayerId).ToHashSet();
         var playerIds = registered.Select(e => e.PlayerId!.Value).Concat(entities.Values
-            .Where(e => RealHero(e) && e.PlayerId is > 0).Select(e => e.PlayerId!.Value)).Distinct().Order();
+            .Where(e => RealHero(e) && e.PlayerId is > 0).Select(e => e.PlayerId!.Value))
+            .Concat(powerPlayerNames.Keys).Where(id => !virtualPlayerIds.Contains(id)).Distinct().Order();
         foreach (var id in playerIds)
         {
             var p = registered.FirstOrDefault(e => e.PlayerId == id);
@@ -694,7 +721,7 @@ public sealed partial class CollectorEngine
                 .OrderBy(e => e.Id).FirstOrDefault();
             hero ??= entities.Values.FirstOrDefault(e => RealHero(e) && Owner(e) == id);
             var lobby = LobbyPlayer(id, p, hero);
-            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? lobby?.Account, hero?.Id,
+            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, powerPlayerNames.GetValueOrDefault(id), lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? lobby?.Account, hero?.Id,
                 hero?.CardId ?? lobby?.HeroCardId, hero?.Hp, hero == null ? null : ObservedArmor(hero),
                 hero?.Number("PLAYER_LEADERBOARD_PLACE"), hero == null ? p == null ? null : ObservedTavernTier(p)
                     : ObservedTavernTier(hero) ?? (p == null ? null : ObservedTavernTier(p)),
@@ -774,7 +801,7 @@ public sealed partial class CollectorEngine
             var lobby = LobbyPlayer(player.PlayerId, declared, hero);
             result.Add(WithPlayerLoadout(player with
             {
-                Name = ParticipantName(declared?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(player.PlayerId)),
+                Name = ParticipantName(declared?.Name, powerPlayerNames.GetValueOrDefault(player.PlayerId), lobby?.Name, combatPlayerNames.GetValueOrDefault(player.PlayerId)),
                 Account = declared?.Account ?? lobby?.Account,
                 HeroEntityId = hero.Id, HeroCardId = hero.CardId ?? lobby?.HeroCardId,
                 Health = hero.Hp, Armor = ObservedArmor(hero), MaxHealth = hero.Number("HEALTH"), Damage = hero.Number("DAMAGE"),
@@ -785,7 +812,7 @@ public sealed partial class CollectorEngine
         return result;
     }
     private string PlayerHistoryQuality(IReadOnlyList<PlayerSnapshot> players) => coverageGap ? "coverage_gap"
-        : players.Count < 8 || players.Any(p => p.HeroCardId == null || p.Health == null || p.Name == null)
+        : players.Count < 8 || players.Any(p => p.HeroCardId == null || p.Health == null || !IsFullBattleTag(p.Name))
             ? "observed_partial" : "observed";
     private void CapturePlayerBoundary()
     {
@@ -829,6 +856,9 @@ public sealed partial class CollectorEngine
     private static bool HasDisplayName(string? name) => !string.IsNullOrWhiteSpace(name)
         && !name.Equals("UNKNOWN ENTITY", StringComparison.OrdinalIgnoreCase)
         && !name.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase);
+    private static bool IsFullBattleTag(string? name) => HasDisplayName(name) && Regex.IsMatch(name!, @"^.+#[0-9]+$");
+    private static bool IsRealAccount(AccountKey? account) => account != null
+        && !(account.Hi.All(c => c == '0') && account.Lo.All(c => c == '0'));
     private EntitySnapshot Snapshot(Entity e)
     {
         var gifts = EntityDarkGifts(e);

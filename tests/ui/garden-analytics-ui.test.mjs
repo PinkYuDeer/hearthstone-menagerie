@@ -123,6 +123,41 @@ const allAnalyticsReads = h => {
   }
 };
 
+test('check-in series shows daily people and summed person-days, retaining empty and older payload support', async () => {
+  const h = run();
+  await h.boot(analytics({ trend: [
+    { day: '2026-10-20', checkIns: 20 }, { day: '2026-10-21', checkIns: 9 },
+  ] }));
+  const markup = h.get('garden-content').innerHTML;
+  assert.match(markup, /签到人数<\/span><strong>29<small>人次<\/small>/);
+  assert.match(markup, /aria-label="2026-10-20 · 签到人数 20 人"/);
+  assert.match(markup, /签到按每日账户去重，跨日合计为人次/);
+  const legacy = run(); await legacy.boot();
+  assert.match(legacy.get('garden-content').innerHTML, /签到人数<\/span><strong>0<small>人次<\/small>/);
+  assert.match(legacy.get('garden-content').innerHTML, /签到人数 0 人/);
+  const empty = run(); await empty.boot(analytics({ trend: [] }));
+  assert.match(empty.get('garden-content').innerHTML, /签到人数<\/span><strong>0<small>人次<\/small>/);
+});
+
+test('discussion activity is grouped together and engagement and all-animal details have dedicated entries', async () => {
+  const h = run(); await h.boot(analytics({ engagement: { registeredAccounts: 12, playedAccounts: 6, playRate: 50,
+    multiDayVisitors: 3, multiDayVisitRate: 25, multiDayPlayers: 2, multiDayPlayRate: 16.67 } }));
+  const html = h.get('garden-content').innerHTML;
+  const community = html.slice(html.indexOf('class="garden-surface garden-discussions"'));
+  const trends = html.slice(html.indexOf('class="garden-surface garden-trends"'), html.indexOf('class="garden-surface garden-visits"'));
+  for (const label of ['发起议题','留下评论','助推次数']) assert.match(community, new RegExp(label));
+  assert.doesNotMatch(trends, /发起议题|留下评论/);
+  assert.match(trends, /签到人数/);
+  assert.doesNotMatch(community, /签到人数/);
+  assert.doesNotMatch(community, /身份可同时拥有/);
+  assert.match(html, /href="\/garden-data\?view=animals&days=7"/);
+  for (const filter of ['played','multi-day-visits','multi-day-plays']) assert.match(html, new RegExp('href="/garden-data\\?view=members&filter=' + filter + '"'));
+  assert.match(html, /入园园长游玩比例/);
+  assert.match(html, /二日以上来访比例/);
+  assert.match(html, /二日以上游玩比例/);
+  assert.match(html, /50<small>%/);
+});
+
 test('coin economy belongs to the new hidden garden panel and is loaded before its controller', () => {
   const sections = [], owners = new Map();
   for (const [token] of profile.matchAll(/<\/?section\b[^>]*>/gi)) {

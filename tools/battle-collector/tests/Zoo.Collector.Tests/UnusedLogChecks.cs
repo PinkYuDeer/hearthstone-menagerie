@@ -24,6 +24,7 @@ internal static class UnusedLogChecks
         "TAG_CHANGE Entity=未能关联的名字 tag=NEW_FIELD value=7",
         "tag=ORPHAN_FIELD value=9"
     ];
+    public static string FormatLine(string line) => $"D 12:00:00.0000000 GameState.{(line.StartsWith("PlayerID=", StringComparison.Ordinal) ? "DebugPrintGame" : "DebugPrintPower")}() - {line}";
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
@@ -31,7 +32,7 @@ internal static class UnusedLogChecks
         {
             var sink = new Sink(); var engine = new CollectorEngine(sink); long offset = 0;
             foreach (var line in Fixture())
-                engine.Feed(new("D 12:00:00.0000000 GameState.DebugPrintPower() - " + line, "audit-fixture", ++offset, DateTimeOffset.UtcNow, true));
+                engine.Feed(new(FormatLine(line), "audit-fixture", ++offset, DateTimeOffset.UtcNow, true));
             var audit = sink.Events.Where(e => e.Kind == "unused_log_entry").ToArray();
             var tags = audit.Select(e => e.Data).OfType<UnusedLogEntry>().Where(e => e.Tag == "UNIMPLEMENTED_FEATURE").ToArray();
             Require(tags.Length == 3 && tags[0].PreviousValue == null && tags[1].PreviousValue == "17" && tags[2].PreviousValue == "18", "初始化或重复未知字段丢失");

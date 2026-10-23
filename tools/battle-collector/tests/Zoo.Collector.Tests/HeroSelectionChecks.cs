@@ -22,7 +22,7 @@ internal static class HeroSelectionChecks
             if (battlegrounds) Feed("tag=BACON_BARTENDER_CARD_ID value=131115");
             Feed("Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]"); Feed("tag=CARDTYPE value=PLAYER");
             Feed("Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]"); Feed("tag=BACON_DUMMY_PLAYER value=1");
-            Feed("PlayerID=1, PlayerName=开局测试#1000");
+            Choice("DebugPrintGame", "PlayerID=1, PlayerName=开局测试#1000");
         }
 
         public void Feed(string text) => Raw("D 12:00:00.0000000 GameState.DebugPrintPower() - " + text);

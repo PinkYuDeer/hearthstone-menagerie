@@ -194,6 +194,7 @@ internal static class Program
             observation.GameUuid = SafeValue(lobby, "GameUuid", errors)?.ToString();
             if(SafeValue(lobby, "Players", errors) is IEnumerable participants)
             {
+                var presence = new PresenceIdentityReader(reader);
                 foreach(var participant in participants)
                 {
                     var participantAccount = SafeValue(participant, "AccountId", errors);
@@ -202,16 +203,36 @@ internal static class Program
                         Name = SafeValue(participant, "Name", errors)?.ToString(),
                         HeroCardId = SafeValue(participant, "HeroCardId", errors)?.ToString()
                     };
+                    entry.RawName = entry.Name;
+                    entry.NameSource = ParticipantIdentityFallback.IsFullBattleTag(entry.Name) ? "lobby_name_full_tag" : "lobby_name_partial";
                     try { entry.Account = Account(participantAccount); }
                     catch(Exception ex) { errors.Add("lobby_account:" + Describe(ex)); }
                     if(entry.Account != null)
-                        entry.Name = ParticipantIdentityFallback.Resolve(reader, participantAccount, entry.Name, errors);
+                    {
+                        entry.Name = ParticipantIdentityFallback.Resolve(reader, participantAccount, entry.Name, errors, presence, out var nameSource);
+                        entry.NameSource = nameSource;
+                    }
                     observation.Players.Add(entry);
+                }
+            }
+            if(observation.Players.Any(p => p.NameSource?.StartsWith("presence_", StringComparison.Ordinal) == true))
+            {
+                // Presence maps and the lobby are separate memory reads. Discard
+                // an enriched roster when the game changed while we were reading.
+                var checkedLobby = Invoke(reader, "GetBattlegroundsLobbyInfo", errors);
+                var checkedUuid = SafeValue(checkedLobby, "GameUuid", errors)?.ToString();
+                if(string.IsNullOrWhiteSpace(observation.GameUuid) || checkedUuid != observation.GameUuid)
+                {
+                    observation.Players.Clear();
+                    observation.GameUuid = null;
+                    errors.Add("lobby_changed_during_presence_read");
                 }
             }
             if(lobby == null) errors.Add("lobby_unavailable");
             else if(observation.Players.Count == 0) errors.Add("lobby_players_unavailable");
             else if(observation.Players.Any(p => string.IsNullOrWhiteSpace(p.Name))) errors.Add("lobby_player_names_incomplete");
+            if(observation.Players.Any(p => p.Account != null && !ParticipantIdentityFallback.IsFullBattleTag(p.Name)))
+                errors.Add("lobby_battle_tags_incomplete");
             // Never infer the local account by matching a display name. Hi AND Lo form its key.
             if(observation.IsSpectating != true && observation.Account != null && observation.Players.Count > 0 && !observation.Players.Any(p =>
                 p.Account?.Hi == observation.Account.Hi && p.Account?.Lo == observation.Account.Lo))
@@ -360,6 +381,8 @@ internal static class Program
     {
         public int? PlayerId { get; set; }
         public string? Name { get; set; }
+        public string? RawName { get; set; }
+        public string? NameSource { get; set; }
         public AccountDto? Account { get; set; }
         public string? HeroCardId { get; set; }
     }

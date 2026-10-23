@@ -40,7 +40,6 @@ public static class ConnectionPresentation
         "waiting_room" => "等待加入房间",
         "ambiguous_room" => "房间待确认",
         "waiting_game" => "等待游戏开始",
-        "reading_current_game" => "正在读取当前对局",
         "in_game" => "对局进行中",
         "paused" => "已暂停",
         "authorization_required" => "请重新登录",
@@ -64,7 +63,6 @@ public static class ConnectionPresentation
         "waiting_room" => "还没有加入房间。",
         "ambiguous_room" => "找到了多个可加入房间。",
         "waiting_game" => "房间已连接，静候开局。",
-        "reading_current_game" => "已发现正在进行的对局。",
         "in_game" => status.Flag("captureEnabled") ? "采集在安静进行。" : "对局状态同步中。",
         "paused" => "采集已暂停。",
         _ => "连接正在恢复。"
@@ -81,7 +79,6 @@ public static class ConnectionPresentation
         "waiting_game" => NeedsDirectoryConfiguration(status)
             ? "房间已自动连接。自动识别游戏目录失败，请在设置中选择目录，\n之后游戏开始时会自动采集。"
             : "房间已自动连接。游戏开始后会自动读取日志，\n同步房间所需的对局事件。",
-        "reading_current_game" => "正在本地恢复当前回合与阵容。\n只同步必要状态，先前未采集的过程会标记为不完整。",
         "in_game" => status.Items("sources").Length == 0
             ? "已进入对局，正在等待游戏生成日志。\n关闭此窗口，后台仍会继续等待。"
             : "已发现游戏日志，正在同步必要的对局事件。\n关闭此窗口，采集仍会在后台继续。",

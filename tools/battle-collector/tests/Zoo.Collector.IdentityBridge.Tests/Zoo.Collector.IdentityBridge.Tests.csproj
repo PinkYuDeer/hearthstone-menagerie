@@ -2,5 +2,6 @@
   <PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/ParticipantIdentityFallback.cs" Link="ParticipantIdentityFallback.cs" />
+    <Compile Include="../../src/Zoo.Collector.IdentityBridge/PresenceIdentityReader.cs" Link="PresenceIdentityReader.cs" />
   </ItemGroup>
 </Project>

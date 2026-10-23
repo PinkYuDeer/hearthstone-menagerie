@@ -4,7 +4,7 @@
 
 ## 结论
 
-**HDT 插件与独立 EXE 均可作为桌面采集方案。HDT 插件容易复用成熟战斗解析；自研 EXE 可参考 bg_tool 的日志、账号与大厅读取结构，按安装体验和依赖维护需求选择。HSMod 可参考对象访问与事件时机，但不建议直接用完整 HSMod 作为参赛采集器。普通手机端无法直接复用这些桌面程序。**
+**正式方案采用独立桌面采集器，通过游戏日志与可选的外部只读状态读取采集信息，所有玩家均不安装游戏插件。** HDT 的解析与事件接口保留为历史研究参考；普通手机端无法直接复用这些桌面程序。
 
 补充用户提供的 bg_tool 0.5.8 后，独立 EXE 已有具体参考样本：它用 Power 日志 + HearthMirror 获取完整本人 BattleTag、大厅账号与英雄，并做联赛配对与重连记录。因此自研 EXE 也可作为第一版候选。其重连识别、同名匹配、UUID 传递与持久化存在边界，不能直接照搬；详见 [bg_tool 专项调查](bg-tool-analysis-0.5.8.md)。
 
@@ -14,9 +14,9 @@
 
 HDT 当前是 Windows/WPF/.NET Framework 程序；Mac 使用另一项目 HSTracker，不能直接加载 HDT 的 Windows C# 插件。若采取现成跟踪器集成路线，需要维护 HDT 插件和单独的 HSTracker 集成，两套客户端生命周期与版本适配。
 
-本次新增审查 HSTracker `58643b0427de75a4661ec5eed5433b05f832df60`（2026-10-11，3.6.14）。其源码已有 Power 日志消费、macOS 日志配置、BattleTag/账号读取、大厅 GameUuid 与对手战棋快照，项目许可证为 MIT。[13] 这证明 Mac 路线有具体参考，不代表独立 App 已在目标系统实测。
+本次新增审查 HSTracker `58643b0427de75a4661ec5eed5433b05f832df60`（2026-10-11，3.6.14）。其源码已有 Power 日志消费、macOS 日志配置、BattleTag/账号读取、大厅 GameUuid 与对手战棋快照，项目许可证为 MIT。[11] 这证明 Mac 路线有具体参考，不代表独立 App 已在目标系统实测。
 
-推荐结构：共享“日志 → 实体 → 回合/阶段 → 战斗快照/结算 → 本地持久化 → 上传”核心；Windows/macOS 适配器负责日志目录、进程会话、安装与平台身份读取。Mac 的日志配置在 `~/Library/Preferences/Blizzard/Hearthstone/log.config`。身份与大厅信息需要内存读取时，Mac 使用自己的 HearthMirror framework 和进程访问权限，Windows 使用相应的 Windows 依赖，不能直接把 bg_tool 的 x86 DLL 搬过去。[14]
+推荐结构：共享“日志 → 实体 → 回合/阶段 → 战斗快照/结算 → 本地持久化 → 上传”核心；Windows/macOS 适配器负责日志目录、进程会话、安装与平台身份读取。Mac 的日志配置在 `~/Library/Preferences/Blizzard/Hearthstone/log.config`。身份与大厅信息需要内存读取时，Mac 使用自己的 HearthMirror framework 和进程访问权限，Windows 使用相应的 Windows 依赖，不能直接把 bg_tool 的 x86 DLL 搬过去。[12]
 
 独立程序的代价是自己承担日志/机制更新、安装包签名、自动更新和双平台回归；它不会自动比 HDT 更准确。优势是统一的网站配对、友谊赛识别、重连证据持久化和阵容归档，且玩家只需安装赛事采集器。Mac 上若要复用 MIT 代码需保留许可，单独的二进制 framework 仍要核对其条款。
 
@@ -24,7 +24,7 @@ HDT 当前是 Windows/WPF/.NET Framework 程序；Mac 使用另一项目 HSTrack
 
 八名玩家都登录网站，只解决网站身份与赛事席位的关联。还需要各人的采集器、对手视角、观战视角或录像提供实际数据。全员电脑并正常运行采集器时，有望拼出每回合全桌战斗与阵容；包含手机玩家时，应逐场计算覆盖，不能承诺单个电脑获得整桌完整数据。
 
-本调查完成了网站模型、当前 HDT 与 HSMod 源码的静态审查，并核对手机平台官方资料。**尚未用当前国服客户端、八人好友战棋、手机设备完成端到端实测**；“源码具备基础”与“已验证比赛中可靠”在下文分开说明。
+本调查完成了网站模型与当前 HDT 源码的静态审查，并核对手机平台官方资料。**尚未用当前国服客户端、八人好友战棋、手机设备完成端到端实测**；“源码具备基础”与“已验证比赛中可靠”在下文分开说明。
 
 ## 一、HDT 插件能怎么做
 
@@ -83,36 +83,23 @@ HDT 的预伤害事件不能直接当最终伤害；现有掉甲 handler 对 `va
 
 **许可差异会影响分发**：当前 HDT README 与项目文件声明 `All Rights Reserved`。代码公开可读不等于允许复制主程序、Bob’s Buddy 或 HearthMirror DLL 后重新分发。自写插件与复制 HDT 是不同路线，依赖仍需逐项核对。独立 EXE 优先自写采集核心，而不是把 HDT 改名。[1]
 
-## 四、HSMod 源码提供了什么
+## 四、正式采集边界
 
-审查仓库为 `Pik-4/HsMod`，不是同名配置工具。它是 BepInEx + Harmony 的游戏进程内 DLL，当前项目引用炉石 `Assembly-CSharp`、Unity 与客户端库；不是一个普通外部 EXE。[7]
+正式安装仅包含独立伴侣，所有玩家均无需游戏插件。日志负责对局事实；可选的外部只读适配器只补充已验证的账号与大厅信息，不向游戏进程注入代码、不修改游戏状态。缺少完整 BattleTag 或同局依据时保持未知，并使用网站绑定与人工核对。
 
-有价值的参考：
-
-- 从 `GameState`、`Entity.GetTag()`、本地玩家/英雄与排行榜读取状态。
-- 通过游戏生命周期 hooks 确定开局、结算和界面变更时机。
-- 用账号对象还原完整战网昵称，关闭主播名字替换等显示干扰。
-- CSV 统计、桌面多平台适配的结构。
-
-关键限制：**现成 `BgSessionStats` 明确排除 `IsFriendlyBattlegrounds()`，只采集排位单人/双人战棋结果。** 因此不能把它的现成 CSV 模块直接用于网站的八人好友战棋；需要自写友谊赛采集与逐回合记录。[8]
-
-HSMod 可读取客户端已持有对象，不代表服务器会给它全桌隐藏数据；没有找到它能获取未交手玩家本回合完整随从阵容的证据。它文档的 Android/iOS 项目属于设备伪装功能，不是移动端安装支持。当前声明平台为 Windows/macOS/Linux。
-
-另一个源码细节：生成 `[Power] log.config` 的逻辑在 `PatchHearthstone.cs:535` 起整段被注释；活动代码主要开放 BepInEx/Unity 日志与 LoadingScreen 调试日志。因此 HSMod 文档中的“生成日志”不能理解为现成逐回合 Power 战斗采集。`Helpers.cs:68` 的玩家 ID → 账号对象映射和 `WebPage.cs:125` 的本人完整 BattleTag 更适合直接参考。
-
-HSMod 使用 AGPL-3.0，复制代码形成衍生程序的分发/服务义务需要按实际使用方式核对。并且作者明确指出国服反作弊与账号风险。作为赛事统一安装基础，这比日志插件增加了客户端修改和兼容负担。建议参考对象字段与生命周期，在自己的采集模块中实现必要功能；不把其反作弊处理、自动操作、WebShell 等无关功能带入方案。[7]
+对局中启动或重启伴侣后等待下一次真实开局，不能依靠旧日志推断当前仍在对局。已持久化的待传事件继续同步。
 
 ## 五、手机端与混合比赛
 
 ### Android
 
-旧 Arcane Tracker 证明历史上可以读取手机炉石日志，但项目明确停止维护。HearthSim 2020 年公告指出 Android 11 的 Scoped Storage 使它无法继续跟踪；Android 官方文档确认普通应用不能访问其他应用专属外部目录，并限制选择 `Android/data`。[9][10]
+旧 Arcane Tracker 证明历史上可以读取手机炉石日志，但项目明确停止维护。HearthSim 2020 年公告指出 Android 11 的 Scoped Storage 使它无法继续跟踪；Android 官方文档确认普通应用不能访问其他应用专属外部目录，并限制选择 `Android/data`。[7][8]
 
 因此，不能承诺在普通现代 Android 手机上安装一个 APK 就能稳定读取炉石日志。ADB、Root 或特殊系统权限有可能形成设备限定的实验路线，仍需验证目标设备、游戏日志生成、访问权限与部署操作；不能当全员易安装的通用方案。
 
 ### iPhone/iPad
 
-Apple 明确规定第三方应用沙箱隔离，不能直接收集其他应用存储或任意修改其他应用。普通 iOS 应用不能照搬 Windows 文件日志/对象读取方案。[11]
+Apple 明确规定第三方应用沙箱隔离，不能直接收集其他应用存储或任意修改其他应用。普通 iOS 应用不能照搬 Windows 文件日志/对象读取方案。[9]
 
 手机可考虑录屏上传后解析，或另做用户授权的屏幕采集应用；这只有画面可见信息，需要处理系统授权、后台限制、分辨率、动画遮挡与 OCR。网站浏览器登录本身不能读取炉石沙箱日志，也不能把网页当成自动后台全屏采集器。
 
@@ -198,7 +185,7 @@ leaderboardSnapshot, alivePlayerIds, elimination, completeness
 
 新增附件来源：用户的 `bg_tool 0.5.8.rar`；已静态反编译并完成六组隔离解析器验证，详见专项调查。它未实现完整回合、伤害、阵容采集；恢复标记不能自动裁定人为拔线。
 
-HDT：`3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba`，提交日期 2026-10-09，版本 1.58.10。HSMod：`4cc34534758ed9c6fd29b9f76fccc76d28dc693a`，提交日期 2026-10-03。Arcane Tracker：`59c4be062afda9fa7b0cba5b0cb27b90f05e93bc`，README 明确停止维护。
+HDT：`3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba`，提交日期 2026-10-09，版本 1.58.10。Arcane Tracker：`59c4be062afda9fa7b0cba5b0cb27b90f05e93bc`，README 明确停止维护。
 
 1. [HDT 当前 README 与许可声明](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/README.md#L59)；[实际运行时项目文件](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/Hearthstone%20Deck%20Tracker.csproj#L7)。
 2. [插件接口](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/Plugins/IPlugin.cs)；[原始日志事件](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/API/LogEvents.cs#L9)；[解析与回调顺序](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/LogReader/LogWatcherManager.cs#L184)。
@@ -206,12 +193,9 @@ HDT：`3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba`，提交日期 2026-10-09，版
 4. [对手阵容快照与 last-known 状态](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/Hearthstone/BattlegroundsBoardState.cs#L20)；[开战阶段与快照窗口](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/LogReader/Handlers/TagChangeActions.cs#L199)。
 5. [大厅 GameUuid 与玩家 metadata](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/HsReplay/UploadMetaDataGenerator.cs#L88)；[HearthMirror 读取大厅](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/Hearthstone/Watchers.cs#L561)；[本地随机 GameId](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/Stats/GameStats.cs#L77)。
 6. [预伤害与攻击处理](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/GameEventHandler.cs#L344)；[护甲 handler](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/LogReader/Handlers/TagChangeActions.cs#L813)；[伤害上限](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/3e4ba05d6880c054be6beb7f9dac4f190ad1c2ba/Hearthstone%20Deck%20Tracker/BobsBuddy/BobsBuddyInvoker.cs#L913)。
-7. [HSMod 文档、平台、许可与国服风险说明](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/ReadMe.md)；[HSMod 项目文件](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/HsMod/HsMod.csproj)。
-8. [HSMod 排除好友战棋](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/HsMod/BgSessionStats.cs#L168)。
-   [完整 BattleTag](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/HsMod/WebPage.cs#L125)；[玩家实体与账号映射](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/HsMod/Patches/Helpers.cs#L68)；[已注释的 Power 日志配置](https://github.com/Pik-4/HsMod/blob/4cc34534758ed9c6fd29b9f76fccc76d28dc693a/HsMod/Patches/PatchHearthstone.cs#L535)。
-9. [HearthSim：Arcane Tracker 停用公告](https://articles.hsreplay.net/2020/08/19/arcane-tracker-to-be-phased-out-on-august-31st/)；[Arcane Tracker 停止维护说明](https://github.com/HearthSim/Arcane-Tracker)。
-10. [Android 官方：存储限制与 Android/data](https://developer.android.com/about/versions/11/privacy/storage)。
-11. [Apple 官方：iOS/iPadOS 第三方应用沙箱](https://support.apple.com/guide/security/security-of-runtime-process-sec15bfe098e/web)。
-12. [暴雪官方 Hearthstone Game Data APIs](https://community.developer.battle.net/documentation/hearthstone/game-data-apis)：当前列出的接口是卡牌、卡背、卡组和元数据，没有列出实时私人战棋对局数据接口。不能靠 BattleTag 登录或普通 OAuth 自动拉取八人每回合战斗。
-13. [HSTracker macOS 项目及 MIT 声明](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/README.md)；[MIT 许可证](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/LICENSE)；[对手战棋快照](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/Hearthstone/BattlegroundsBoardState.swift#L20)。
-14. [Mac 日志配置路径](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/Logging/CoreManager.swift#L560)；[Mac 内存访问权限与 BattleTag](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/HearthMirror/MirrorHelper.swift#L38)；[Mac 大厅读取](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/HearthMirror/MirrorHelper.swift#L618)。
+7. [HearthSim：Arcane Tracker 停用公告](https://articles.hsreplay.net/2020/08/19/arcane-tracker-to-be-phased-out-on-august-31st/)；[Arcane Tracker 停止维护说明](https://github.com/HearthSim/Arcane-Tracker)。
+8. [Android 官方：存储限制与 Android/data](https://developer.android.com/about/versions/11/privacy/storage)。
+9. [Apple 官方：iOS/iPadOS 第三方应用沙箱](https://support.apple.com/guide/security/security-of-runtime-process-sec15bfe098e/web)。
+10. [暴雪官方 Hearthstone Game Data APIs](https://community.developer.battle.net/documentation/hearthstone/game-data-apis)：当前列出的接口是卡牌、卡背、卡组和元数据，没有列出实时私人战棋对局数据接口。不能靠 BattleTag 登录或普通 OAuth 自动拉取八人每回合战斗。
+11. [HSTracker macOS 项目及 MIT 声明](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/README.md)；[MIT 许可证](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/LICENSE)；[对手战棋快照](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/Hearthstone/BattlegroundsBoardState.swift#L20)。
+12. [Mac 日志配置路径](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/Logging/CoreManager.swift#L560)；[Mac 内存访问权限与 BattleTag](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/HearthMirror/MirrorHelper.swift#L38)；[Mac 大厅读取](https://github.com/HearthSim/HSTracker/blob/58643b0427de75a4661ec5eed5433b05f832df60/HSTracker/HearthMirror/MirrorHelper.swift#L618)。

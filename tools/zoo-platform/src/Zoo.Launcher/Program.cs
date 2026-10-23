@@ -37,6 +37,12 @@ namespace Zoo.Launcher
                     try
                     {
                         updates.WaitForDesktopExit(desktopPid, startTicks, 90000);
+                        // A legacy full package can migrate to the lightweight
+                        // package only after its shared runtime is available.
+                        var prepared = updates.Prepared();
+                        if (prepared == null) return ShowError("没有已准备好的应用更新。");
+                        updates.VerifyTree(updates.ReadyApp, prepared, true);
+                        if (!RuntimeSetupDialog.EnsureAvailable(updates.ReadyApp)) return 0;
                         updates.ApplyAndLaunch();
                         return 0;
                     }
@@ -52,6 +58,7 @@ namespace Zoo.Launcher
                 ProcessStartInfo start = CreateStartInfo(AppDomain.CurrentDomain.BaseDirectory, arguments);
                 if (!File.Exists(start.FileName))
                     return ShowError("未找到 app 文件夹中的伴侣程序，请保留完整的应用文件夹。");
+                if (!RuntimeSetupDialog.EnsureAvailable(start.WorkingDirectory)) return 0;
                 using (Process process = Process.Start(start))
                 {
                     if (process == null) return ShowError("无法启动伴侣程序，请确认应用文件完整。");

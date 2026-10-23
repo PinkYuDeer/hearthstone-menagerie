@@ -53,6 +53,20 @@
 .garden-visit-ratio{display:flex;align-items:baseline;justify-content:space-between;gap:12px;border-top:1px solid var(--account-line);padding-top:16px;margin-top:22px;color:var(--account-muted);font-size:10px}
 .garden-visit-ratio strong{font-size:17px;font-weight:450;color:var(--account-gold)}
 .garden-note{font-size:10px;color:var(--account-muted);line-height:1.8;margin-top:18px!important}
+.garden-engagement-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.garden-engagement-card{display:grid;gap:11px;padding:5px 24px;text-decoration:none;color:inherit;border-left:1px solid var(--account-line)}
+.garden-engagement-card:first-child{padding-left:0;border:0}
+.garden-engagement-card>span:first-child{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--account-muted)}
+.garden-engagement-card>strong{font-size:36px;line-height:1.3;font-weight:450;letter-spacing:-1px;color:var(--account-gold)}
+.garden-engagement-card>strong small{font-size:12px;margin-left:5px}
+.garden-engagement-card>span{font-size:12px}.garden-engagement-card>small{font-size:10px;color:var(--account-muted);line-height:1.7}
+.garden-engagement-card:hover>span:first-child,.garden-detail-link:hover{color:var(--account-gold)}
+.garden-detail-link{display:inline-flex;align-items:center;gap:18px;font-size:11px;color:var(--account-gold);text-decoration:none;margin-top:15px;padding-block:6px}
+.garden-engagement-footer{display:grid;gap:15px;margin-top:12px}.garden-engagement-footer details{font-size:11px;color:var(--account-muted)}
+.garden-engagement-footer summary{cursor:pointer;padding-block:8px}.garden-engagement-footer details>section{margin-top:15px}
+.garden-discussion-trends{padding:22px 0;border-bottom:1px solid var(--account-line);margin-bottom:25px}
+.garden-discussions .garden-community-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:680px){.garden-engagement-grid{grid-template-columns:1fr;gap:20px}.garden-engagement-card{padding:18px 0 0;border-left:0;border-top:1px solid var(--account-line)}.garden-engagement-card:first-child{padding-top:0}.garden-discussions .garden-community-grid{grid-template-columns:1fr}}
 .garden-match-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .garden-match-groups>div{padding:0 28px;border-left:1px solid var(--account-line);min-width:0}
 .garden-match-groups>div:first-child{padding-left:0;border:0}
@@ -91,7 +105,7 @@
 .garden-animal-track{grid-column:2/-1;height:2px;margin-top:9px;background:var(--account-line);border-radius:2px;overflow:hidden}
 .garden-animal-track>i{display:block;height:100%;background:var(--animal-tone);opacity:.65}
 .garden-animal-empty{color:var(--account-muted);font-size:10px;line-height:1.8;padding-block:10px}
-.garden-discussion-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 27px;padding:0 0 24px;border-bottom:1px solid var(--account-line)}
+.garden-discussion-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:0 0 27px;padding:0 0 24px;border-bottom:1px solid var(--account-line)}
 .garden-discussion-metrics>div{border-left:1px solid var(--account-line);padding:0 22px}
 .garden-discussion-metrics>div:first-child{padding-left:0;border:0}
 .garden-discussion-metrics dt{font-size:10px;color:var(--account-muted)}
@@ -131,3 +145,6 @@
 @media(max-width:980px){.garden-kpi{padding:0 20px}.garden-heading{align-items:start}.garden-controls{justify-content:flex-end}.garden-surface{padding:24px}.garden-overview{padding:20px 0 23px}.garden-overview-caption{padding-inline:24px}.garden-pulse-grid{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.garden-match-groups>div{padding-inline:20px}.garden-community-grid{gap:23px}}
 @media(max-width:680px){.garden-analytics,#garden-content{gap:16px}.garden-heading{display:block}.garden-heading h2{font-size:32px}.garden-controls{justify-content:space-between;margin-top:21px;gap:10px}.garden-controls .account-button{font-size:10px!important;padding:8px 11px}.garden-status{font-size:9px;margin-top:-3px!important}.garden-surface{padding:22px 20px;border-radius:14px}.garden-overview{padding:18px 0 22px}.garden-overview-caption{padding:0 20px 16px;font-size:8px}.garden-overview-caption small{font-size:8px}.garden-overview>dl{grid-template-columns:1fr 1fr;gap:22px 0;margin-top:22px}.garden-kpi{padding:0 20px}.garden-kpi:nth-child(odd){border-left:0}.garden-kpi dt{font-size:10px;gap:8px}.garden-kpi dd{font-size:33px;margin-top:10px}.garden-kpi p{font-size:9px}.garden-pulse-grid{grid-template-columns:1fr;gap:16px}.garden-section-heading{gap:10px;margin-bottom:23px}.garden-section-heading h3{font-size:16px;gap:11px}.garden-section-heading>small{font-size:8px;text-align:right;max-width:48%}.garden-trend-row{grid-template-columns:66px minmax(0,1fr);gap:15px}.garden-chart-axis{margin-left:81px;font-size:7px;gap:5px}.garden-chart-axis>span{font-size:7px}.garden-bars{gap:2px}.garden-visit-numbers{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.garden-visit-numbers>div{display:block}.garden-visit-numbers dt{font-size:9px;margin-bottom:12px}.garden-visit-numbers dd{font-size:26px}.garden-visit-ratio{margin-top:23px}.garden-match-groups{grid-template-columns:1fr;gap:23px}.garden-match-groups>div{padding:21px 0 0!important;border-left:0;border-top:1px solid var(--account-line)}.garden-match-groups>div:first-child{padding-top:0!important}.garden-match-groups h4{margin-bottom:15px}.garden-match-groups dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.garden-match-groups dl>div{display:block}.garden-match-groups dt{font-size:9px;line-height:1.6;min-height:1.6em}.garden-match-groups dd{margin-top:8px;font-size:22px}.garden-match-groups dd>span{display:inline;font-size:8px;margin-left:5px}.garden-discussion-metrics{grid-template-columns:1fr 1fr;gap:22px 0;padding-bottom:22px}.garden-discussion-metrics>div{padding:0 18px}.garden-discussion-metrics>div:nth-child(odd){padding-left:0;border:0}.garden-community-grid{grid-template-columns:1fr;gap:27px}.garden-community-grid>section+section{border-top:1px solid var(--account-line);padding-top:22px}.garden-community-grid h4{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:19px}.garden-community-grid h4>span{margin-top:0}.garden-distribution{gap:13px}.garden-identities{grid-template-columns:1fr 1fr;gap:15px 24px}.garden-identities li{font-size:9px}.garden-note{font-size:9px}.garden-methods{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.garden-periods button{transition:none}}
+
+@media(min-width:681px) and (max-width:1000px){.garden-discussion-metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 0}.garden-discussion-metrics>div:nth-child(3n+1){padding-left:0;border-left:0}}
+@media(max-width:680px){.garden-discussion-metrics>div:last-child{grid-column:1 / -1;padding-top:18px;border-top:1px solid var(--account-line)}}

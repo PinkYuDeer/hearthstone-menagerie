@@ -10,8 +10,10 @@ import { deliverLiveTestFacts } from '../../services/platform/live-test-consumer
 import { createLiveTestHttp } from '../../lib/live-test-http.mjs';
 import { matchSummary } from '../../lib/live-test-room.mjs';
 import { createNativeAccountAuthority } from '../../lib/native-account-authority.mjs';
+import { assertLegacyTestEnvironment } from './environment-guard.mjs';
 
 const execute = promisify(execFile), root = resolve(import.meta.dirname, '../..');
+assertLegacyTestEnvironment(root);
 const dir = resolve(root, 'data/live-test'); await mkdir(dir, { recursive: true });
 let config;
 try { config = JSON.parse(await readFile(resolve(dir, 'runtime.json'), 'utf8')); }

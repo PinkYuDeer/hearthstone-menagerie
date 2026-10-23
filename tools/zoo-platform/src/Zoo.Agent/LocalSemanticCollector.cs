@@ -84,8 +84,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     public string? PendingGameSessionId => !HasPendingCommit && nativeDefinitionReady ? nativePending?.Events.LastOrDefault(e => e.Kind == "game_started")?.SessionId : null;
     public bool PendingRestoredSnapshot => nativePending?.Events.Any(e => e.Kind == "coverage_gap"
         && AgentJson.Element(e.Data).TryGetProperty("reason", out var reason) && reason.GetString() == "restored_game_snapshot") == true;
-    public bool PendingJoinedInProgress => nativePending?.Events.Any(e => e.Kind == "coverage_gap"
-        && AgentJson.Element(e.Data).TryGetProperty("reason", out var reason) && reason.GetString() == "started_mid_game") == true;
     public string? PendingGameUuid => engine.GetStatus().GameUuid;
     public void EnableNativeRouting(string? boundSession = null) { nativeRouting = true; boundNativeSession = boundSession; }
     public void ArmNativeInput(string? selectedDirectory)
@@ -134,10 +132,10 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         }, events, pending.Inputs, before.Epoch, sessionId);
     }
     private long VisibleLength(FileStream file) => readLimit is null ? file.Length : Math.Min(file.Length, Math.Max(0, readLimit()));
-    public bool CaughtUp => !HasPendingCommit && bootstrap is null && active.Count > 0 && active.Values.All(s => s.State.Offset == VisibleLength(s.Stream) && s.State.PendingLine.Length == 0);
+    public bool CaughtUp => !HasPendingCommit && active.Count > 0 && active.Values.All(s => s.State.Offset == VisibleLength(s.Stream) && s.State.PendingLine.Length == 0);
     // An unterminated line is already read: waiting for its newline must not spin.
     // A classified native start waits for routing, not more log bytes.
-    public bool HasUnreadInput => HasPendingCommit || bootstrap is not null || (nativePending is { } pending
+    public bool HasUnreadInput => HasPendingCommit || (nativePending is { } pending
         ? !nativeDefinitionReady && pending.After.Offset < VisibleLength(pending.Source.Stream)
         : active.Values.Any(s => s.State.Offset < VisibleLength(s.Stream)));
     public bool ContinueCatchUp()
@@ -145,7 +143,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         if (HasPendingCommit) return false;
         // Fix a finite horizon for this upload opportunity. A log that keeps
         // growing faster than parsing must not starve uploads or plan polling.
-        if (bootstrap is not null) return true; // Bootstrap already pins End.
         if (nativePending is not null && nativeDefinitionReady) { catchUpTargets = null; return false; }
         catchUpTargets ??= [];
         foreach (var source in active.Values) catchUpTargets.TryAdd(source.State.Epoch, VisibleLength(source.Stream));
@@ -157,17 +154,13 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     }
     public bool HasPendingNativeInput => nativePending is not null;
     public long ConsumedInputBytes => active.Values.Select(s => s.State.Offset).DefaultIfEmpty(0).Max();
-    public CollectorStatus CurrentStatus => bootstrap is null ? engine.GetStatus()
-        : engine.GetStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
+    public CollectorStatus CurrentStatus => engine.GetStatus();
     public IdentityObservation? IdentityCandidate { get; private set; }
 
-    public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? fileIdentity = null, Func<long>? readLimit = null,
-        Func<IdentityObservation?>? currentGameIdentity = null)
+    public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? fileIdentity = null, Func<long>? readLimit = null)
     {
         this.store = store; this.options = options; identity = fileIdentity ?? WindowsFileIdentity.Read; this.readLimit = readLimit;
         buffer = new byte[options.FrameBytes]; captureId = store.CaptureId;
-        bootstrapIdentity = currentGameIdentity ?? ReadActiveGameIdentity;
-        allowCurrentGameBootstrap = options.FixtureInput is null || currentGameIdentity is not null;
         engine = new(sink); Restore();
         if (options.SimulationRunId is null && !options.PersistSemanticJournal && store.SemanticSources().Any(s => s.Status == "open"))
         { store.SetSetting("semanticSkipResume", "true"); waitForFreshGame = true; lostContinuitySession = store.GetSetting("nativeGameSessionId"); }
@@ -226,8 +219,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     {
         if (RetryPendingCommit()) return;
         var desired = DesiredSources(selectedDirectory);
-        if (bootstrap is not null) { AdvanceBootstrap(desired); return; }
-        if (nativePending is null && active.Values.Any(TryBeginBootstrap)) { AdvanceBootstrap(desired); return; }
         if (nativePending is not null)
         {
             var pending = nativePending;
@@ -300,7 +291,9 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                     state = store.OpenSemanticSource(pair.Key, pair.Value, id, WindowsFileIdentity.Fingerprint(stream), offset, partial);
                 }
                 var source = new Source(stream, state); active.Add(pair.Key, source);
-                if (tailExisting && TryBeginBootstrap(source)) { AdvanceBootstrap(desired); return; }
+                // Existing bytes were skipped at authorization. Without an
+                // observed game start, later turn lines cannot establish one.
+                if (tailExisting && pair.Value == "power-log" && !engine.GetStatus().Active) waitForFreshGame = true;
                 ReadOne(source);
                 if (nativePending is not null) return;
             }
@@ -311,8 +304,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         firstTick = false;
         authorizedTails = null;
         if (resumed) store.SetSetting("semanticSkipResume", "false");
-        // Optional fixed JSON from the separately installed, read-only game bridge.
-        if (CaughtUp && options.FixtureInput is null) ReadGameBridgeSnapshot();
     }
 
     private void ReadOne(Source source)
@@ -519,7 +510,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     private void RecoverParserAfterFailure(bool force = false)
     {
-        bootstrap = null;
         if (options.PersistSemanticJournal && !force) { Restore(); return; }
         lostContinuitySession = pendingCommit?.SessionId ?? boundNativeSession ?? engine.GetStatus().SessionId;
         nativePending = null; nativeDefinitionReady = false;
@@ -528,22 +518,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         waitForFreshGame = true;
     }
     private bool waitForFreshGame;
-
-    private void ReadGameBridgeSnapshot()
-    {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "GameBridge", "identity.json");
-        try
-        {
-            if (!File.Exists(path)) return;
-            using var stream = Open(path);
-            if (stream.Length > 65536) return;
-            using var document = JsonDocument.Parse(stream);
-            if (!document.RootElement.TryGetProperty("active", out var enabled) || enabled.ValueKind != JsonValueKind.True) return;
-            var snapshot = document.RootElement.Deserialize<IdentityObservation>(AgentJson.Options);
-            if (snapshot is not null && snapshot.Source == "hsmod_presence_bridge" && snapshot.Players is not null) ObserveFreshIdentity(snapshot);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
-    }
 
     public void Stop()
     {

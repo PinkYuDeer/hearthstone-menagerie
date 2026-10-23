@@ -16,6 +16,7 @@ function Get-Snapshot([string]$Path) {
 # application is started; the real Framework launcher compiler still runs.
 function dotnet {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+    Assert-Check ($Arguments[[Array]::IndexOf($Arguments, '--self-contained') + 1] -eq 'false') 'The Windows package must use the shared .NET runtime.'
     if ($Arguments[0] -eq 'build') { $global:LASTEXITCODE = 0; return }
     Assert-Check ($Arguments[0] -eq 'publish') 'Unexpected dotnet invocation.'
     $destination = $Arguments[[Array]::IndexOf($Arguments, '-o') + 1]
@@ -23,7 +24,7 @@ function dotnet {
     $project = [IO.Path]::GetFileNameWithoutExtension($Arguments[1])
     Set-Content -LiteralPath (Join-Path $destination "$project.exe") -Value "fixture $project"
     Set-Content -LiteralPath (Join-Path $destination "$project.dll") -Value "fixture $project library"
-    Set-Content -LiteralPath (Join-Path $destination 'System.Runtime.dll') -Value 'fixture runtime'
+    Set-Content -LiteralPath (Join-Path $destination 'Avalonia.Base.dll') -Value 'fixture UI dependency'
     Set-Content -LiteralPath (Join-Path $destination 'native.pdb') -Value 'fixture symbols'
     $global:LASTEXITCODE = 0
 }
@@ -55,7 +56,7 @@ try {
     $deployment = Get-Content -LiteralPath (Join-Path $package 'app/deployment.json') -Raw | ConvertFrom-Json
     Assert-Check ($deployment.serverUrl -eq 'http://127.0.0.1:4175') 'The deployment server was not applied.'
     Assert-Check (@($deployment.PSObject.Properties).Count -eq 2 -and $deployment.updatePublicKey.modulus) 'Deployment must contain only serverUrl and update public key.'
-    Assert-Check (Test-Path -LiteralPath (Join-Path $package 'app/plugins/Custom.dll')) 'The custom plugin was not preserved.'
+    Assert-Check (-not (Test-Path -LiteralPath (Join-Path $package 'app/plugins'))) 'Retired game extensions were carried into the package.'
     Assert-Check (Test-Path -LiteralPath (Join-Path $package 'app/legacy/notes.json')) 'The unknown configuration was not preserved.'
     Assert-Check (-not (Test-Path -LiteralPath (Join-Path $package 'app/legacy/obsolete.dll'))) 'An obsolete build output was preserved.'
     Assert-Check (@(Get-ChildItem -LiteralPath $package -Filter '*.pdb' -File -Recurse).Count -eq 0) 'Symbols should not be distributed.'
@@ -64,7 +65,12 @@ try {
         Assert-Check ((Get-FileHash -LiteralPath (Join-Path $package $file.name)).Hash.ToLowerInvariant() -eq $file.sha256) "Manifest hash mismatch: $($file.name)"
     }
 
+    foreach ($extensionDirectory in @('app/plugins', 'app/legacy/plugins')) {
+        New-Item -ItemType Directory -Path (Join-Path $package $extensionDirectory) -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $package "$extensionDirectory/Retired.dll") -Value 'obsolete game extension'
+    }
     & $publisher @publishOptions
+    Assert-Check (@(Get-ChildItem -LiteralPath $package -File -Recurse | Where-Object { $_.FullName -match '[\\/]plugins[\\/]' }).Count -eq 0) 'A repeated update preserved an obsolete extension directory.'
     Assert-Check ((Get-Content -LiteralPath (Join-Path $package 'Zoo.config.json') -Raw | ConvertFrom-Json).dataDirectory -eq '../user-data') 'Updating a package changed the configured data directory.'
     $beforeLockedUpdate = Get-Snapshot $package
     $locked = [IO.File]::Open((Join-Path $package 'app/Zoo.Desktop.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
@@ -78,7 +84,7 @@ try {
     Assert-Check ((Get-Snapshot $package) -eq $beforeLockedUpdate) 'A rejected update changed the existing package.'
     Assert-Check ((Get-Snapshot $data) -eq $dataBefore) 'Agent credentials or pending events changed.'
     Assert-Check (@(Get-ChildItem -LiteralPath $testRoot -Directory -Filter '.dist.*').Count -eq 0) 'A temporary package directory was left behind.'
-    Write-Output 'Package checks passed: flat migration, clean root, config and plugin preservation, manifest hashes, repeat update, locked-file refusal, and untouched Agent data.'
+    Write-Output 'Package checks passed: flat migration, clean root, config preservation, extension removal, manifest hashes, repeat update, locked-file refusal, and untouched Agent data.'
 }
 finally {
     $absolute = [IO.Path]::GetFullPath($testRoot)

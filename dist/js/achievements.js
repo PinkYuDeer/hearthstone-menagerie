@@ -371,6 +371,22 @@
       "hint": "点击填写表单告知意愿或直接联系管理沟通具体事项。"
     },
     {
+      "id": "zoo_chair",
+      "title": "动物园议长",
+      "category": "identity",
+      "rarity": "epic",
+      "hiddenUntilEarned": true,
+      "descriptionLines": [
+        "共议百兽新章，守望动物园的每一个好点子。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M7 18H5l-3 3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-2M9 12c-1.5 1-2 3 0 3.5 1 .3 2-.5 3-.5s2 1 3 .5c2-.5 1.5-2.5 0-3.5-1-.8-1.5-2-3-2s-2 1.2-3 2ZM6.5 9l.5 1m3-4 .5 1m3-1-.5 1m4 2-.5 1"
+      },
+      "actionHref": "/discussions",
+      "actionLabel": "前往动物议事厅"
+    },
+    {
       "id": "co_creator",
       "title": "共同创作者",
       "category": "identity",

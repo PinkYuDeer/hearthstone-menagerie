@@ -1,3 +1,4 @@
+import { footprintPage } from './lib/page-footprints.mjs';
 import './lib/server-timezone.mjs';
 import { createServer as httpCreateServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename, unlink, stat } from 'node:fs/promises';
@@ -28,6 +29,7 @@ import { accountAnimals, accountPlayerRounds, accountStats } from './lib/account
 import { animalStats } from './lib/animal-stats.mjs';
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from './lib/gameplay-achievements.mjs';
 import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from './lib/commemorative-achievements.mjs';
+import { ZOO_CHAIR_ACHIEVEMENTS } from './lib/zoo-chair-achievements.mjs';
 import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from './lib/god-bureau.mjs';
 import { applyGodBureauTopic } from './lib/migrations/god-bureau-topic.mjs';
 import { restoreKnownAssistantReferees } from './lib/migrations/assistant-referees.mjs';
@@ -380,6 +382,7 @@ export async function createServer(options = {}) {
         : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
         : GAMEPLAY_ACHIEVEMENTS[achievement.id] ? GAMEPLAY_ACHIEVEMENTS[achievement.id].description
         : COMMEMORATIVE_ACHIEVEMENTS[achievement.id] ? COMMEMORATIVE_ACHIEVEMENTS[achievement.id].description
+        : ZOO_CHAIR_ACHIEVEMENTS[achievement.id] ? ZOO_CHAIR_ACHIEVEMENTS[achievement.id].description
         : GOD_SERVICE_ACHIEVEMENTS[achievement.id] ? GOD_SERVICE_ACHIEVEMENTS[achievement.id].description
         : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
         : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
@@ -485,7 +488,7 @@ export async function createServer(options = {}) {
     try { accounts.grantGodService(godServiceEvents(accountHistory())); discussionDb.exec('COMMIT'); }
     catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
   };
-  if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
+  if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); accounts.grantZooChairs(); reconcileGodService(); }
   function reconcileJudgeCertifications() {
     let history;
     for (const account of discussionDb.prepare(`SELECT a.id,a.name FROM accounts a
@@ -507,11 +510,14 @@ export async function createServer(options = {}) {
   const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory,
     json, bodyJson: readBodyJson, fetchImpl: oracleOptions.fetchImpl });
   const gardenAnalytics = new GardenAnalyticsStore(discussionDb, {engine, refreshCoins});
+  gardenAnalytics.reconcileHistory();
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
     afterRegistration: account => {
+      gardenAnalytics.reconcileHistory();
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
+      accounts.grantZooChairs(account.name);
       discussionStore.reconcileQuotaRewards();
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
@@ -1115,6 +1121,7 @@ export async function createServer(options = {}) {
         name = cleanBattleTag(name);
         if (profilePath) {
           const html = await readFile(resolve(staticDirectory, 'profile.html'));
+          if (request.method === 'GET' && request.account) accounts.recordPageVisit(request.account.id, path);
           response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length,
             'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
           response.end(request.method === 'HEAD' ? undefined : html); return;
@@ -1497,6 +1504,7 @@ export async function createServer(options = {}) {
                 accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
                 accounts.grantGodService(godServiceEvents(engine.getPrivateRoom(id)));
                 reconcileJudgeCertifications();
+                gardenAnalytics.reconcileHistory({room: engine.getPrivateRoom(id)});
               }
               if (archive && result.deleted) {
                 archive.phase = 'disbanded';
@@ -1565,7 +1573,7 @@ export async function createServer(options = {}) {
         return response.end(request.method === 'HEAD' ? undefined : script);
       }
       let pathname;
-      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
+      try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/garden-data' ? '/garden-data.html' : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
       catch { throw new TournamentError('路径无效'); }
       const file = resolve(staticDirectory, `.${pathname}`);
       const inside = relative(staticDirectory, file);
@@ -1574,6 +1582,7 @@ export async function createServer(options = {}) {
       try { fileStat = await stat(file); }
       catch (error) { if (error.code === 'ENOENT') return json(response, 404, { error: '文件不存在' }); throw error; }
       if (!fileStat.isFile()) return json(response, 404, { error: '文件不存在' });
+      if (request.method === 'GET' && request.account && extname(file).toLowerCase() === '.html' && footprintPage(request.url)) accounts.recordPageVisit(request.account.id, request.url);
       response.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': fileStat.size, 'Cache-Control': authEnabled ? 'private, no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff' });
       if (request.method === 'HEAD') return response.end();
       const stream = createReadStream(file);

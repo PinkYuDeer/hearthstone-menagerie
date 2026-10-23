@@ -34,7 +34,7 @@ internal static class HomePresentationChecks
             && HomePresentation.Page(true, Status(connection: "authorization_required")) == "login",
             "missing identity, missing consent and expired authorization return to login");
 
-        foreach (var state in new[] { "waiting_room", "ambiguous_room", "waiting_game", "reading_current_game", "in_game" })
+        foreach (var state in new[] { "waiting_room", "ambiguous_room", "waiting_game", "in_game" })
             check(HomePresentation.Connection(Status(connection: state)) == "已连接",
                 "website connection remains distinct from game readiness in " + state);
         var disconnected = new[] { "connecting", "consent_required", "login_required", "authorization_required", "paused", "offline", "future_state" }

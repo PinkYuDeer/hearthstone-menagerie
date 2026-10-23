@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#141321">
+  <meta name="robots" content="noindex,nofollow">
+  <title>全园数据详情 · 动物园里有什么？</title>
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/navigation.css">
+  <link rel="stylesheet" href="/css/account.css">
+  <link rel="stylesheet" href="/css/account-world.css">
+  <link rel="stylesheet" href="/css/theme-controls.css">
+  <link rel="stylesheet" href="/css/garden-data.css">
+  <script src="/js/navigation.js" defer></script>
+  <script src="/js/account-world.js" defer></script>
+  <script src="/js/garden-data.js" defer></script>
+</head>
+<body class="account-body profile-body garden-data-body">
+  <div class="account-world-foreground" aria-hidden="true"></div>
+  <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆 · 全园大数据</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
+  <main id="account-main" class="account-main garden-data-main" aria-busy="true">
+    <a class="garden-data-back" href="/profile#garden-analytics">← 返回全园大数据</a>
+    <header class="garden-data-heading"><div><p class="account-eyebrow">THE ZOO / DATA EXPLORER</p><h1 id="garden-data-title">全园数据详情</h1><p id="garden-data-description">在每一次登场与来访之间，读懂动物园。</p></div><span class="garden-data-access">数据视角</span></header>
+    <p id="garden-data-status" class="garden-data-status" role="status" aria-live="polite">正在核验数据访问权限…</p>
+    <div class="garden-data-status-actions"><button id="garden-data-retry" class="account-button account-subtle" type="button" hidden>重试</button><a id="garden-data-login" class="account-button account-primary" href="/auth?returnTo=%2Fgarden-data" hidden>登录账户</a></div>
+    <div id="garden-data-authorized" hidden>
+      <nav class="garden-data-tabs" aria-label="数据详情类型"><a id="garden-data-animals-link" href="/garden-data?view=animals">动物数据</a><a id="garden-data-members-link" href="/garden-data?view=members&amp;filter=all">园长参与</a></nav>
+      <section id="garden-data-animals-controls" class="garden-data-toolbar" aria-label="动物数据筛选" hidden><div id="garden-data-periods" class="garden-data-periods" role="group" aria-label="统计周期"><button type="button" data-days="7" aria-pressed="true">近 7 天</button><button type="button" data-days="30" aria-pressed="false">近 30 天</button><button type="button" data-days="90" aria-pressed="false">近 90 天</button></div><label class="garden-data-field"><span>排序</span><select id="garden-data-sort"><option value="selectionRate">选择率</option><option value="banRate">禁用率</option><option value="averageSelfDelta">技能净分 · 自身</option></select></label></section>
+      <form id="garden-data-members-controls" class="garden-data-toolbar" role="search" hidden><label class="garden-data-field"><span>身份</span><select id="garden-data-identity"><option value="all">全部身份</option><option value="developer">网站开发者</option><option value="management">小酒馆管理</option><option value="zoo_chair">动物园议长</option><option value="sponsor">赞助者</option><option value="beta">初创园长</option><option value="ordinary">内测园长</option></select></label><label class="garden-data-field"><span>参与情况</span><select id="garden-data-filter"><option value="all">全部注册园长</option><option value="played">有过游玩</option><option value="multi-day-visits">跨日来访</option><option value="multi-day-plays">跨日游玩</option></select></label><label class="garden-data-field"><span>排序</span><select id="garden-data-member-sort"><option value="lastSeenAt">上次上线</option><option value="lastPlayedAt">上次游玩</option><option value="joinedAt">加入时间</option><option value="playedRounds">累计游玩局数</option><option value="playedTournaments">参与赛事数</option><option value="played7dRounds">近七日游玩局数</option><option value="visitDays">来访天数</option><option value="playDays">游玩天数</option><option value="discussion">议事厅互动次数</option><option value="checkIns">签到次数</option></select></label><label class="garden-data-field"><span>顺序</span><select id="garden-data-direction"><option value="desc">从多到少 / 从新到旧</option><option value="asc">从少到多 / 从旧到新</option></select></label><label class="garden-data-field garden-data-search"><span>搜索战网 ID</span><input id="garden-data-query" type="search" placeholder="输入完整或部分战网 ID" autocomplete="off" maxlength="100"></label><button class="account-button account-subtle" type="submit">搜索</button></form>
+      <div id="garden-data-summary" class="garden-data-summary" hidden></div>
+      <section class="garden-data-surface" aria-labelledby="garden-data-results-title"><header class="garden-data-results-heading"><h2 id="garden-data-results-title">数据明细</h2><span id="garden-data-count"></span></header><div id="garden-data-results"></div></section>
+      <nav id="garden-data-pagination" class="garden-data-pagination" aria-label="园长列表分页" hidden><button id="garden-data-prev" class="account-button account-subtle" type="button">上一页</button><span id="garden-data-page"></span><button id="garden-data-next" class="account-button account-subtle" type="button">下一页</button></nav>
+      <p id="garden-data-notes" class="garden-data-notes"></p>
+    </div>
+  </main>
+  <footer class="account-footer">萌友小酒馆 · 动物园里有什么？</footer>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false"><svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"/></svg><svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><span class="theme-toggle-label">暗色</span></button>
+</body>
+</html>

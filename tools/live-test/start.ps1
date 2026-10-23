@@ -2,6 +2,8 @@
 param()
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+& node (Join-Path $PSScriptRoot 'environment-guard.mjs')
+if ($LASTEXITCODE -ne 0) { throw '旧测试入口已停用，请使用正式内测工作区启动服务。' }
 $env:MSBuildEnableWorkloadResolver = 'false'
 & dotnet build (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Parser.Worker/Zoo.Parser.Worker.csproj') -c Release -m:1
 if ($LASTEXITCODE -ne 0) { throw 'Parser build failed' }

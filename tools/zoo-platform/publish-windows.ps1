@@ -6,7 +6,6 @@ param(
     [string]$InstalledPackageDirectory,
     [string]$UpdateRepositoryDirectory,
     [string]$UpdateSigningDirectory,
-    [string]$PluginSourceDirectory,
     [string]$CertificateThumbprint,
     [string]$SignToolPath,
     [switch]$SkipTests,
@@ -139,9 +138,9 @@ try {
     }
     # Release packages must contain current sources even if an old build was
     # produced with a clock ahead of this machine. Desktop also builds Agent.
-    Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'true', '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
+    Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
-        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'true', '--no-build', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
+        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--no-build', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
     }
     # Native package symbols are unnecessary for running the application.
     foreach ($symbol in Get-ChildItem -LiteralPath $stageApp -Filter '*.pdb' -File -Recurse) {
@@ -171,18 +170,17 @@ try {
     if (Test-Path -LiteralPath $releasePath -PathType Container) {
         foreach ($file in Get-ChildItem -LiteralPath $releasePath -File -Force -Recurse) {
             $relative = [IO.Path]::GetRelativePath($releasePath, $file.FullName)
+            # Retired game extensions must never migrate into a fresh package,
+            # including copies kept under legacy by an earlier publisher.
+            if ($relative -match '(^|\\)plugins\\') { continue }
             if ($relative.StartsWith('app\', [StringComparison]::OrdinalIgnoreCase)) {
                 $appRelative = $relative.Substring(4)
                 if ($appRelative -in @('README.md', 'release-manifest.json', 'deployment.json', 'update-installed.json') -or $generatedFiles.Contains($appRelative) -or
-                    ($previousBuildFiles.Contains($relative) -and -not $appRelative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase) -and
-                        -not $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase))) { continue }
-                if ($appRelative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase) -or $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase)) {
+                    ($previousBuildFiles.Contains($relative) -and -not $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase))) { continue }
+                if ($appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase)) {
                     Copy-PreservedFile $file.FullName (Join-Path $stageApp $appRelative)
                 }
                 else { Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'legacy') $appRelative) }
-            }
-            elseif ($relative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase)) {
-                Copy-PreservedFile $file.FullName (Join-Path $stageApp $relative)
             }
             elseif ($relative -eq 'Start-Server.cmd') {
                 # This workspace entry point resolves the server relative to dist.
@@ -196,14 +194,6 @@ try {
     }
     if ($configurationSource -eq $existingConfig -and @($savedConfiguration.PSObject.Properties.Name | Where-Object { $_ -ne 'dataDirectory' }).Count -gt 0) {
         Copy-PreservedFile $existingConfig (Join-Path $stageApp 'legacy/Zoo.config.previous.json')
-    }
-    if ($PluginSourceDirectory) {
-        $pluginRoot = [IO.Path]::GetFullPath($PluginSourceDirectory)
-        Assert-NoReparsePoints $pluginRoot
-        if (-not (Test-Path -LiteralPath $pluginRoot -PathType Container)) { throw "插件源目录不存在：$pluginRoot" }
-        foreach ($file in Get-ChildItem -LiteralPath $pluginRoot -File -Recurse) {
-            Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'plugins') ([IO.Path]::GetRelativePath($pluginRoot, $file.FullName)))
-        }
     }
     if ($configurationSource -eq $existingConfig) {
         Copy-PreservedFile $existingConfig (Join-Path $stagePath 'Zoo.config.json')
@@ -230,7 +220,7 @@ try {
     $releaseFiles = @(Get-ChildItem -LiteralPath $stagePath -File -Recurse | Where-Object { $_.FullName -ne $manifestPath } | Sort-Object FullName | ForEach-Object {
         [ordered]@{ name = [IO.Path]::GetRelativePath($stagePath, $_.FullName).Replace('\','/'); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
     })
-    [ordered]@{ product = 'Zoo Companion'; version = $releaseVersion; rid = 'win-x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; files = $releaseFiles } |
+    [ordered]@{ product = 'Zoo Companion'; version = $releaseVersion; rid = 'win-x64'; deployment = 'framework-dependent'; requiredRuntime = 'Microsoft.NETCore.App 10.0 x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; files = $releaseFiles } |
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
     # Never publish over mapped executables or runtime files. The old directory

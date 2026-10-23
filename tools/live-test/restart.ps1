@@ -2,6 +2,8 @@
 param()
 $ErrorActionPreference = 'Stop'
 $testRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+& node (Join-Path $PSScriptRoot 'environment-guard.mjs')
+if ($LASTEXITCODE -ne 0) { throw '旧测试入口已停用，请使用正式内测工作区重启服务。' }
 $testRunner = (Join-Path $PSScriptRoot 'run.mjs').Replace('\', '/')
 $testWorker = (Join-Path $testRoot 'tools/zoo-platform/src/Zoo.Parser.Worker/bin/Release/net10.0/Zoo.Parser.Worker.dll').Replace('\', '/')
 $normalOwners = @(Get-NetTCPConnection -State Listen -LocalPort 4173 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique)

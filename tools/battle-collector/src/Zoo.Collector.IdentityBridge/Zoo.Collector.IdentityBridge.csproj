@@ -8,6 +8,7 @@
     <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\work\research-bgtool\bg_tool 0.5.8</HearthMirrorLibraryDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.CSharp" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <!-- This reference never packages the user-owned external library. Calls use runtime

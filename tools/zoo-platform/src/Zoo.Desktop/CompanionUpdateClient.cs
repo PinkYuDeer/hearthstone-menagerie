@@ -18,7 +18,7 @@ public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalByte
 public sealed class CompanionUpdateClient
 {
     private readonly UpdateEngine engine;
-    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.3";
+    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.4";
     public long CurrentBuild { get; private set; }
     public string? ReadyVersion { get; private set; }
     public bool IsAvailable { get; private set; }
@@ -82,6 +82,7 @@ public sealed class CompanionUpdateClient
             // installer discards and recopies these from the current app before
             // its strict verification; allow that same retry from the UI.
             engine.VerifyTree(engine.ReadyApp, ready, true);
+            RuntimePrerequisite.RequireAvailable(engine.ReadyApp);
         }
         using var current = Process.GetCurrentProcess();
         var start = new ProcessStartInfo

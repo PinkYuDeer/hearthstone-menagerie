@@ -5,7 +5,7 @@ import { AccountStore } from '../../lib/accounts.mjs';
 import { RefreshCoinStore } from '../../lib/refresh-coins.mjs';
 import { GardenAnalyticsStore, canViewGardenAnalytics } from '../../lib/garden-analytics.mjs';
 import { createAccountHttp } from '../../lib/account-http.mjs';
-import { GOD_ROLE_ID } from '../../lib/skills.mjs';
+import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import { animalStats } from '../../lib/animal-stats.mjs';
 
 const DAY = 86400000;
@@ -73,6 +73,29 @@ const round = (number, at, results = [result('p1')], extra = {}) => ({ number, c
 const room = (id, rounds = [], extra = {}) => ({ id, phase: 'finished', roundNumber: rounds.at(-1)?.number ?? 1,
   createdAt: '2026-10-01T00:00:00Z', players: [{ id: 'p1', name: '选手甲#4567' }], rounds, ...extra });
 
+test('chair honor grants read-only analytics based on stored achievement and refreshes after revocation', async t => {
+  const f = fixture(t), chair = f.seed('chair'), ordinary = f.seed('ordinary');
+  const router = f.http();
+  assert.equal(f.store.canView(chair),false);
+  assert.equal(f.store.canView({...ordinary,achievements:[{id:'zoo_chair'}],canViewGardenAnalytics:true}),false);
+  f.identity(chair,'zoo_chair');
+  assert.equal(f.store.canView(chair),true,'prepared permission reads current honor rows');
+  for (const path of ['/api/auth/me']) {
+    assert.equal((await f.invoke(router,path,{actor:chair})).body.account.canViewGardenAnalytics,true);
+  }
+  for (const path of ['/api/account/analytics','/api/account/analytics/animals','/api/account/analytics/members']) {
+    assert.equal((await f.invoke(router,path,{actor:chair})).status,200);
+    await assert.rejects(f.invoke(router,path,{actor:ordinary}),{status:403});
+  }
+  assert.equal(f.accounts.profile(chair.id).canInvite,false);
+  f.db.prepare("DELETE FROM account_achievements WHERE account_id=? AND tier='zoo_chair'").run(chair.id);
+  assert.equal(f.store.canView(chair),false);
+  await assert.rejects(f.invoke(router,'/api/account/analytics',{actor:chair}),{status:403});
+  const unregistered = f.seed('unregistered-chair','ordinary',{registered:false});
+  f.identity(unregistered,'zoo_chair');
+  assert.equal(f.store.canView(unregistered),false);
+});
+
 test('current stored identities authorize combined roles, active grants and revocations without trusting profile flags', t => {
   const f = fixture(t), founder = f.seed('founder', 'founder'), ordinary = f.seed('ordinary');
   f.identity(founder, 'management');
@@ -101,13 +124,55 @@ test('empty data returns explicit zero aggregates and coverage without creating 
   assert.equal(stats.overview.newAccounts, 0);
   assert.equal(stats.coinEconomy, null);
   assert.equal(stats.trend.length, 7);
-  assert.ok(stats.trend.every(item => item.newAccounts === 0 && item.settledRounds === 0 && item.topics === 0 && item.comments === 0));
+  assert.ok(stats.trend.every(item => item.newAccounts === 0 && item.checkIns === 0 && item.settledRounds === 0 && item.topics === 0 && item.comments === 0));
+  assert.equal(stats.coverage.checkIns.available, false);
   assert.ok(stats.trend.every(item => !Object.hasOwn(item, 'activeAccounts') && !Object.hasOwn(item, 'dau')));
   assert.equal(stats.tournaments.settledRounds, 0);
   assert.equal(stats.discussions.participants, 0);
   assert.equal(stats.coverage.discussions.available, false);
   assert.equal(stats.coverage.activity.earliestLastSeenAt, null);
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM accounts').get().n, before);
+});
+
+test('check-in trend counts unique verified accounts per Beijing day, independently of rolling visits and coin amounts', t => {
+  const f = fixture(t), first = f.seed('first'), second = f.seed('second');
+  const unverified = f.seed('unverified', 'ordinary', { registered: false });
+  // A legacy-shaped table permits duplicate receipts to exercise deduplication.
+  f.db.exec(`CREATE TABLE account_refresh_coin_ledger(account_id TEXT,kind TEXT,amount REAL,business_day TEXT,created_at TEXT)`);
+  const insert = (actor, at, day, kind = 'check_in', amount = 1) => f.db.prepare('INSERT INTO account_refresh_coin_ledger VALUES(?,?,?,?,?)')
+    .run(actor.id, kind, amount, day, at);
+  insert(first, '2026-10-14T15:59:59.999Z', '2026-10-14');
+  insert(first, '2026-10-14T16:00:00Z', '2026-10-15');
+  insert(first, '2026-10-20T00:00:00+08:00', '2026-10-20', 'check_in', 5);
+  insert(first, '2026-10-20T01:00:00+08:00', '2026-10-20');
+  insert(second, '2026-10-20 08:00:00', '2026-10-20');
+  insert(second, '2026-10-21T08:00:00.000Z', '2026-10-21');
+  insert(unverified, '2026-10-21T00:00:00Z', '2026-10-21');
+  insert(first, '2026-10-21T08:00:00.001Z', '2026-10-21');
+  insert(first, 'invalid', '2026-10-21');
+  insert(first, '2026-10-21T07:00:00Z', '2026-10-20');
+  insert(first, '2026-10-21T07:00:00Z', '2026-10-21', 'developer_grant');
+  insert(first, '2026-10-21T07:00:00Z', '2026-10-21', 'check_in', 0);
+  f.activity(first, '2026-10-20T01:00:00Z');
+  f.activity(second, '2026-10-21T08:00:00Z');
+  const before = f.db.prepare('SELECT * FROM account_refresh_coin_ledger').all();
+  const stats = f.statistics();
+  assert.deepEqual(stats.trend.map(row => row.checkIns), [1, 0, 0, 0, 0, 2, 1]);
+  assert.equal(stats.overview.active24h, 1, 'yesterday midnight is outside the current rolling 24h');
+  assert.equal(stats.coverage.checkIns.available, true);
+  assert.equal(f.statistics(30).trend.at(-2).checkIns, 2);
+  assert.equal(f.statistics(90).trend.at(-1).checkIns, 1);
+  assert.deepEqual(f.db.prepare('SELECT * FROM account_refresh_coin_ledger').all(), before);
+});
+
+test('successful daily check-in receipts feed the admin trend without provisioning or changing any wallets', t => {
+  const f = fixture(t, { coinsEnabled: true }), actor = f.seed('checked');
+  f.coins.checkIn(actor.id);
+  f.coins.checkIn(actor.id);
+  const before = f.snapshots(), stats = f.statistics();
+  assert.equal(stats.trend.at(-1).checkIns, 1);
+  assert.equal(stats.coverage.checkIns.available, true);
+  assert.deepEqual(f.snapshots(), before);
 });
 
 test('Beijing natural dates and rolling last-seen windows include their exact boundaries but omit missing or future activity', t => {
@@ -412,6 +477,53 @@ test('analytics HTTP enforces authentication, live authority, method, expected a
   await assert.rejects(f.invoke(router, path), { status: 403 });
 });
 
+test('all-animal detail reuses native selection and attributed scoring, with unknown samples kept separate', t => {
+  const f = fixture(t);
+  const results = [result('p1', { roleId: 1, skillScore: 1 }), result('p2', { roleId: 2, skillScore: -2 })];
+  f.archive(room('detail', [round(1, '2026-10-20T16:00:00Z', results, { picks: { p1: 1, p2: 2 }, bans: { p7: [3, 3] },
+    skillTrace: [{ sourceId: 'p1', playerId: 'p1', roleId: 1, delta: 1 }, { sourceId: 'p1', playerId: 'p2', roleId: 1, delta: -2 }] }),
+    round(2, '2026-10-21T00:00:00Z', results, { picks: { p1: 1, p2: 2 } })],
+  { players: [{ id: 'p1', name: 'a#1234' }, { id: 'p2', name: 'b#1234' }] }));
+  const report = f.store.animals(f.manager), first = report.animals.find(item => item.roleId === 1);
+  assert.equal(report.animals.length, ANIMAL_ROLE_COUNT);
+  assert.equal(first.selectionRate, 100);
+  assert.equal(first.averageSelfDelta, 1);
+  assert.equal(first.averageOpponentDelta, -2);
+  assert.equal(first.averageOpponentCount, 1);
+  assert.equal(first.scoreSamples, 1);
+  assert.equal(first.unknownScoreSamples, 1, 'a missing historical trace is excluded from scoring averages');
+  assert.equal(report.animals.find(item => item.roleId === 3).banRate, 100);
+  assert.equal(report.animals.find(item => item.roleId === 3).averageSelfDelta, null);
+  first.totalSelfDelta = 999;
+  assert.equal(f.store.animals(f.manager).animals[0].totalSelfDelta, 1, 'cache data cannot be mutated by a caller');
+});
+
+test('member detail is paged, searchable and independently authorized without leaking all rows in the summary', async t => {
+  const f = fixture(t), ordinary = f.seed('ordinary');
+  for (let i = 0; i < 42; i++) f.seed('person' + i);
+  const router = f.http();
+  const summary = f.statistics();
+  assert.equal(summary.engagement.registeredAccounts, 44);
+  assert.equal(Object.hasOwn(summary, 'members'), false);
+  const first = await f.invoke(router, '/api/account/analytics/members?expectedAccountId=manager');
+  assert.equal(first.body.members.length, 20);
+  assert.equal(first.body.pagination.total, 44);
+  assert.equal((await f.invoke(router, '/api/account/analytics/members?page=3')).body.members.length, 4);
+  assert.equal((await f.invoke(router, '/api/account/analytics/members?q=person41')).body.members[0].name, 'person41#1234');
+  assert.equal((await f.invoke(router, '/api/account/analytics/members?filter=played')).body.pagination.total, 0);
+  for (const suffix of ['/members', '/animals']) {
+    await assert.rejects(f.invoke(router, '/api/account/analytics' + suffix, { actor: ordinary }), { status: 403 });
+    await assert.rejects(f.invoke(router, '/api/account/analytics' + suffix + '?expectedAccountId=old'), { status: 409 });
+    await assert.rejects(f.invoke(router, '/api/account/analytics' + suffix, { method: 'POST' }), { status: 405 });
+  }
+  for (const params of ['page=0', 'page=1.5', 'pageSize=10000', 'filter=unknown']) {
+    await assert.rejects(f.invoke(router, '/api/account/analytics/members?' + params), { status: 400 });
+  }
+  f.db.prepare("UPDATE accounts SET invite_tier='ordinary' WHERE id=?").run(f.manager.id);
+  assert.throws(() => f.store.members(f.manager), { status: 403 });
+  assert.throws(() => f.store.animals(f.manager), { status: 403 });
+});
+
 test('analytics and coin statistics GET authentication never restores bankrupt wallets, including stale and rejected reads', async t => {
   const f = fixture(t, { coinsEnabled: true });
   f.coins.initializeRegistration(f.manager.id);
@@ -424,6 +536,8 @@ test('analytics and coin statistics GET authentication never restores bankrupt w
   assert.deepEqual(report.body.coinEconomy, f.coins.statistics(f.manager, { days: 7 }));
   assert.equal(report.body.coinEconomy.supply.outstandingBalance, 0);
   assert.equal((await f.invoke(router, '/api/account/refresh-coins/statistics')).status, 200);
+  assert.equal((await f.invoke(router, '/api/account/analytics/members')).status, 200);
+  assert.equal((await f.invoke(router, '/api/account/analytics/animals')).status, 200);
   await assert.rejects(f.invoke(router, '/api/account/analytics?expectedAccountId=previous'), { status: 409 });
   await assert.rejects(f.invoke(router, '/api/account/analytics?days=10'), { status: 400 });
   assert.deepEqual(f.snapshots(), before);
@@ -467,4 +581,71 @@ test('own account mutations preserve current analytics access and invitation red
   assert.equal((await f.invoke(router,'/api/account/redeem',{actor:legacy,method:'POST',payload:{inviteCode:second.code}})).body.account.canViewGardenAnalytics,true);
   f.invite(f.manager,'management',{revoked:true});
   assert.equal((await f.invoke(router,'/api/account/privacy',{method:'POST',payload:{hideStats:false,hideAchievements:false}})).body.account.canViewGardenAnalytics,false,'capability is recomputed rather than copying a stale flag');
+});
+
+
+test('member identities respect combined grants, revoked identities and exclude founder filters', async t => {
+  const f = fixture(t), combined = f.seed('combined','founder'), revoked = f.seed('revoked','sponsor');
+  f.identity(combined,'management'); f.invite(combined,'sponsor');
+  f.identity(revoked,'sponsor'); f.invite(revoked,'sponsor',{revoked:true});
+  f.seed('founder-only','tavern_founder');
+  f.invite(combined,'beta',{grantTier:'friendship'});
+  const router = f.http();
+  const sponsors = await f.invoke(router,'/api/account/analytics/members?identity=sponsor');
+  assert.deepEqual(sponsors.body.members.map(row => row.id),['combined']);
+  assert.deepEqual(new Set(sponsors.body.members[0].identities),new Set(['management','sponsor']));
+  assert.equal((await f.invoke(router,'/api/account/analytics/members?identity=management')).body.pagination.total,2);
+  assert.equal((await f.invoke(router,'/api/account/analytics/members?identity=sponsor&q=revoked')).body.pagination.total,0);
+  assert.equal((await f.invoke(router,'/api/account/analytics/members?identity=beta')).body.pagination.total,0);
+  assert.equal((await f.invoke(router,'/api/account/analytics/members')).body.pagination.total,4,'all includes founders without exposing them as an identity');
+  for (const params of ['identity=founder','identity=tavern_founder','identity=toString','sort=unknown','direction=sideways']) {
+    await assert.rejects(f.invoke(router,'/api/account/analytics/members?' + params),{status:400});
+  }
+});
+
+test('member sorting is global before pagination and missing timestamps trail in both directions', async t => {
+  const f = fixture(t);
+  for (let i=0;i<25;i++) { const person=f.seed('sorted' + String(i).padStart(2,'0')); f.activity(person,new Date(INITIAL_TIME-i*3600000).toISOString()); }
+  const router=f.http();
+  const descending=(await f.invoke(router,'/api/account/analytics/members?identity=ordinary&sort=lastSeenAt&direction=desc')).body;
+  assert.equal(descending.members[0].id,'sorted00'); assert.equal(descending.members[19].id,'sorted19');
+  assert.equal((await f.invoke(router,'/api/account/analytics/members?identity=ordinary&sort=lastSeenAt&direction=desc&page=2')).body.members[0].id,'sorted20');
+  const ascending=(await f.invoke(router,'/api/account/analytics/members?sort=lastSeenAt&direction=asc')).body;
+  assert.equal(ascending.members[0].id,'sorted24');
+  for (const direction of ['asc','desc']) {
+    const end=(await f.invoke(router,'/api/account/analytics/members?sort=lastSeenAt&direction='+direction+'&page=2')).body.members.at(-1);
+    assert.equal(end.id,'manager','no visit time always follows dated members');
+  }
+});
+
+test('member numeric sorting supports play, visit and discussion dimensions with deterministic ties', t => {
+  const f=fixture(t), a=f.seed('activeA'), b=f.seed('activeB');
+  // Inject representative cached aggregates to exercise each public comparator without
+  // repeating the separately covered attendance and discussion aggregation fixtures.
+  f.store.members(f.manager);
+  const members=f.store.memberCache.data.members;
+  for (const member of members) {
+    for (const field of ['playedRounds','playedTournaments','played7dRounds','visitDays','playDays']) member[field]=member.id===a.id?7:member.id===b.id?3:0;
+    member.discussion={topics:member.id===a.id?8:2,comments:1,topicVotes:0,commentVotes:0,boosts:0,checkIns:member.id===b.id?9:0};
+  }
+  for (const sort of ['playedRounds','playedTournaments','played7dRounds','visitDays','playDays','discussion']) {
+    assert.equal(f.store.members(f.manager,{sort}).members[0].id,a.id,sort);
+    assert.equal(f.store.members(f.manager,{sort,direction:'asc'}).members.at(-1).id,a.id,sort);
+  }
+  assert.equal(f.store.members(f.manager,{sort:'checkIns'}).members[0].id,b.id);
+  assert.deepEqual(f.store.members(f.manager,{sort:'checkIns',q:'active',filter:'played',identity:'ordinary'}).members.map(m=>m.id),[b.id,a.id]);
+});
+
+
+test('historical participation corrects visit inclusion and join trends without changing account creation', t=>{
+  const f=fixture(t),person=f.seed('historical','ordinary',{createdAt:'2026-10-21T00:00:00Z'});
+  const old=room('old',[round(1,'2026-09-27T10:00:00Z',[result('p')]),round(2,'2026-09-28T10:00:00Z',[result('p')])],{players:[{id:'p',accountId:person.id,name:person.name}]});
+  f.archive(old);
+  f.engine.rooms.old={...old,rounds:[old.rounds[1]]};
+  const report=f.store.reconcileHistory();assert.equal(report.visitDaysAdded,2);
+  assert.equal(f.db.prepare('SELECT created_at FROM accounts WHERE id=?').get(person.id).created_at,'2026-10-21T00:00:00Z');
+  const stats=f.statistics();assert.equal(stats.engagement.multiDayPlayers,1);assert.ok(stats.engagement.multiDayVisitors>=stats.engagement.multiDayPlayers);
+  assert.equal(stats.overview.newAccounts,0);assert.equal(stats.trend.find(row=>row.day==='2026-10-21').newAccounts,0);
+  const member=f.store.members(f.manager,{q:'historical'}).members[0];assert.equal(member.playDays,2);assert.equal(member.visitDays,2);assert.equal(member.joinedAt,'2026-09-27T10:00:00.000Z');
+  assert.equal(f.store.reconcileHistory().visitDaysAdded,0);
 });

@@ -542,18 +542,18 @@ test('native test actions use the selected identity and preserve skill choices, 
   assert.equal(reach(g, 'finished', 3).rounds.length, 3);
 });
 
-test('native test settlement corrections truncate redo and automatically pause a running simulation', () => {
+test('native test fractional settlement corrections truncate redo and automatically pause a running simulation', () => {
   const g = setup('test');
   let room = reach(g, 'settlement');
   const source = room.players[0];
-  room = g.action({ type: 'adjust', playerId: source.id, value: -5, note: '违规一次', revision: room.revision });
-  assert.equal(room.current.adjustments[source.id], -5);
+  room = g.action({ type: 'adjust', playerId: source.id, value: -5.25, note: '小数修正一次', revision: room.revision });
+  assert.equal(room.current.adjustments[source.id], -5.25);
   assert.equal(room.demo.paused, true);
   const historyIndex = room.demo.observer.stepIndex;
   g.action({ type: 'demo_observer_step', direction: -1 });
   room = g.read();
-  room = g.action({ type: 'adjust', playerId: source.id, value: -10, note: '违规两次', revision: room.revision });
-  assert.equal(room.current.adjustments[source.id], -10);
+  room = g.action({ type: 'adjust', playerId: source.id, value: -10.125, note: '小数修正两次', revision: room.revision });
+  assert.equal(room.current.adjustments[source.id], -10.125);
   assert.equal(room.demo.observer.stepIndex, historyIndex);
   assert.equal(g.entry.observer.history.length, g.entry.observer.index + 1);
 });

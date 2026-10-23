@@ -42,32 +42,12 @@ if ($PublishUpdate) {
         }
     }
 }
-$pluginSource = Join-Path $workspaceRoot 'tools/game-bridge/artifacts/plugins/Zoo.GameBridge.dll'
-if (-not (Test-Path -LiteralPath $pluginSource -PathType Leaf)) {
-    & (Join-Path $workspaceRoot 'tools/game-bridge/build.ps1')
-    if ($LASTEXITCODE -ne 0) { throw 'GameBridge build failed' }
-}
-# Stage the plugin separately so the publisher can install the complete package
-# in one directory swap without modifying files belonging to a running app.
-$pluginStage = Join-Path ([IO.Path]::GetTempPath()) ('zoo-plugins-' + [Guid]::NewGuid().ToString('N'))
-try {
-    New-Item -ItemType Directory -Path $pluginStage -Force | Out-Null
-    Copy-Item -LiteralPath $pluginSource -Destination (Join-Path $pluginStage 'Zoo.GameBridge.dll') -Force
-    Copy-Item -LiteralPath (Join-Path $workspaceRoot 'tools/game-bridge/README.md') -Destination (Join-Path $pluginStage 'README.md') -Force
-    $publishOptions = @{ OutputDirectory = $outputPath; ServerUrl = 'http://127.0.0.1:4175';
-        DataDirectory = [IO.Path]::GetRelativePath($outputPath, $cachePath); PluginSourceDirectory = $pluginStage;
-        UpdateRepositoryDirectory = $updateRepository; UpdateSigningDirectory = $signingDirectory;
-        SkipTests = $SkipTests; SkipUpdatePublication = $true }
-    if ($PublishUpdate) { $publishOptions.InstalledPackageDirectory = $distPath }
-    & (Join-Path $workspaceRoot 'tools/zoo-platform/publish-windows.ps1') @publishOptions
-}
-finally {
-    $pluginStageAbsolute = [IO.Path]::GetFullPath($pluginStage)
-    $tempPrefix = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if (-not $pluginStageAbsolute.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase) -or
-        (Split-Path -Leaf $pluginStageAbsolute) -notmatch '^zoo-plugins-[a-f0-9]{32}$') { throw '插件暂存目录校验失败，未执行清理。' }
-    if (Test-Path -LiteralPath $pluginStageAbsolute -PathType Container) { Remove-Item -LiteralPath $pluginStageAbsolute -Recurse -Force }
-}
+$publishOptions = @{ OutputDirectory = $outputPath; ServerUrl = 'http://127.0.0.1:4175';
+    DataDirectory = [IO.Path]::GetRelativePath($outputPath, $cachePath);
+    UpdateRepositoryDirectory = $updateRepository; UpdateSigningDirectory = $signingDirectory;
+    SkipTests = $SkipTests; SkipUpdatePublication = $true }
+if ($PublishUpdate) { $publishOptions.InstalledPackageDirectory = $distPath }
+& (Join-Path $workspaceRoot 'tools/zoo-platform/publish-windows.ps1') @publishOptions
 if ($PublishUpdate) {
     Write-Output "Update candidate prepared: $candidatePath"
     Write-Output 'Installed client and both update feeds unchanged. Review the candidate before publishing it separately.'

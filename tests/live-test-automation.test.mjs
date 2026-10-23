@@ -765,7 +765,7 @@ function midgameFacts(sessionId = 'joined', sequence = 10, gameRound = 7) {
     health: playerId === 8 ? 22 : 30, placement: null }));
   const next = (kind, data, extra = {}) => fact(sequence++, kind, data, { sessionId, ...extra });
   return [next('game_started', { identityPending: true }), next('coverage_gap', { reason: 'started_mid_game' }),
-    next('identity_observed', { account: localAccount, battleTag: '本机#1000', players, source: 'hsmod_presence_bridge' }, { gameRound, phase: 'recruit' }),
+    next('identity_observed', { account: localAccount, battleTag: '本机#1000', players, source: 'windows_hearthmirror_bridge' }, { gameRound, phase: 'recruit' }),
     next('round_changed', { round: gameRound, turn: gameRound * 2 - 1, phase: 'recruit' }, { gameRound, phase: 'recruit' }),
     next('player_snapshot', { boundary: 'midgame_start', quality: 'coverage_gap', players }, { gameRound, phase: 'recruit' })];
 }

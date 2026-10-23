@@ -26,7 +26,7 @@ public sealed partial class AgentHost
                     throw new InvalidOperationException("日志模拟或测试输入期间不能更换游戏日志目录，请先返回实战。");
                 if (collector is not LocalSemanticCollector semantic)
                     throw new InvalidOperationException("原始日志诊断模式不支持在线更换目录，请先停止采集。");
-                if (semantic.CurrentStatus.Active || semantic.IsBootstrapping || semantic.HasPendingNativeInput)
+                if (semantic.CurrentStatus.Active || semantic.HasPendingNativeInput)
                     throw new InvalidOperationException("当前对局仍在进行或正在识别开局，请在对局结束后更换日志目录。");
                 // A parsed batch is evidence too. Commit it or reject the change;
                 // ResetNativeUser must never discard a volatile pending batch.

@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Zoo.Update;
 
 namespace Zoo.Launcher
 {
@@ -30,6 +31,7 @@ namespace Zoo.Launcher
             if (!value) throw new Exception(message);
         }
 
+        [STAThread]
         private static int Main(string[] arguments)
         {
             string[] values = { "", "plain", "有 空格", "\t", "a\"b", "\\", "C:\\目录 with space\\", "\\\\server\\share\\", "slashes\\\\\"quoted\"\\", "https://example.test/path?a=1&b=two words" };
@@ -67,8 +69,73 @@ namespace Zoo.Launcher
                     FindResourceW(module, new IntPtr(1), new IntPtr(14)) != IntPtr.Zero, "The launcher must embed the Zoo icon.");
             }
             finally { FreeLibrary(module); }
+            RuntimeChecks();
             Console.WriteLine("Launcher checks passed: app path, inherited elevation, argument round trip, embedded administrator manifest and logo.");
             return 0;
+        }
+        private static void ImageFile(string path, ushort machine)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            using (var stream = File.Create(path))
+            using (var writer = new BinaryWriter(stream))
+            {
+                writer.Write((ushort)0x5a4d); stream.Position = 60; writer.Write(64);
+                writer.Write(0x00004550); writer.Write(machine);
+            }
+        }
+        private static void RuntimeChecks()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "zoo-runtime-tests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var required = new Version(10, 0, 7);
+                Require(!RuntimePrerequisite.IsAvailable(root, required), "Missing runtime must not pass detection.");
+                ImageFile(Path.Combine(root, "dotnet.exe"), 0x8664);
+                ImageFile(Path.Combine(root, "host/fxr/10.0.10/hostfxr.dll"), 0x8664);
+                foreach (string version in new[] { "9.0.10", "10.0.6", "11.0.0", "10.0.20-preview.1", "10.0.10" })
+                {
+                    string runtime = Path.Combine(root, "shared/Microsoft.NETCore.App", version);
+                    ImageFile(Path.Combine(runtime, "coreclr.dll"), (ushort)(version == "10.0.10" ? 0x014c : 0x8664));
+                    ImageFile(Path.Combine(runtime, "hostpolicy.dll"), 0x8664);
+                    File.WriteAllText(Path.Combine(runtime, "System.Private.CoreLib.dll"), "fixture");
+                }
+                Require(!RuntimePrerequisite.IsAvailable(root, required), "Wrong major, old patch, preview and x86 runtime must all fail.");
+                ImageFile(Path.Combine(root, "shared/Microsoft.NETCore.App/10.0.10/coreclr.dll"), 0x8664);
+                Require(RuntimePrerequisite.IsAvailable(root, required), "Compatible x64 patch must pass.");
+                ImageFile(Path.Combine(root, "dotnet.exe"), 0x014c);
+                Require(!RuntimePrerequisite.IsAvailable(root, required), "x86 host must fail even with x64 runtime files.");
+                string app = Path.Combine(root, "app"); Directory.CreateDirectory(app);
+                File.WriteAllText(Path.Combine(app, "Zoo.Desktop.runtimeconfig.json"), "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.7\"},\"rollForward\":\"LatestPatch\"}}");
+                File.WriteAllText(Path.Combine(app, "Zoo.Agent.runtimeconfig.json"), "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.9\"},\"rollForward\":\"LatestPatch\"}}");
+                Require(RuntimePrerequisite.RequiredVersion(app) == new Version(10, 0, 9), "Both Desktop and Agent requirements must be considered.");
+                File.Delete(Path.Combine(app, "Zoo.Agent.runtimeconfig.json"));
+                File.WriteAllText(Path.Combine(app, "Zoo.Desktop.runtimeconfig.json"), "{\"runtimeOptions\":{\"includedFrameworks\":[{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.10\"}]}}");
+                Require(RuntimePrerequisite.RequiredVersion(app) == null, "Legacy bundled runtime must not require shared installation.");
+
+                bool available = false; int downloads = 0;
+                using (var dialog = RuntimeSetupDialog.Create(delegate { return available; }, delegate { downloads++; }))
+                {
+                    System.Windows.Forms.Button retry = null, download = null, close = null;
+                    foreach (System.Windows.Forms.Control control in dialog.Controls)
+                    {
+                        if (control.Text == "重新检测") retry = control as System.Windows.Forms.Button;
+                        if (control.Text == "前往微软下载 ↗") download = control as System.Windows.Forms.Button;
+                        if (control.Text == "退出") close = control as System.Windows.Forms.Button;
+                    }
+                    Require(retry != null && download != null && close != null, "Setup must offer download, retry and exit.");
+                    // Invoke handlers without displaying a user window or opening a browser.
+                    var click = typeof(System.Windows.Forms.Control).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    click.Invoke(download, new object[] { EventArgs.Empty });
+                    Require(downloads == 1, "Download must happen only after an explicit click.");
+                    click.Invoke(retry, new object[] { EventArgs.Empty });
+                    Require(dialog.DialogResult != System.Windows.Forms.DialogResult.OK, "Missing runtime cannot continue.");
+                    available = true; click.Invoke(retry, new object[] { EventArgs.Empty });
+                    Require(dialog.DialogResult == System.Windows.Forms.DialogResult.OK, "Installing runtime must allow retry to continue.");
+                }
+                Console.WriteLine("Runtime checks passed: absent/version/patch/preview/x86, both apps, bundled compatibility, download/retry gating.");
+            }
+            finally { Directory.Delete(root, true); }
         }
     }
 }

@@ -89,8 +89,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                 // Drain a ready backlog at network speed. Idle/retry polling keeps
                 // the normal interval; every pass still observes stop/shutdown.
                 if (progressed) await Task.Yield();
-                else await Task.Delay(collector is LocalSemanticCollector { IsBootstrapping: true }
-                    ? TimeSpan.FromMilliseconds(50) : IsSimulation && simulationState == "playing" ? TimeSpan.FromMilliseconds(100) : options.PollInterval, ct);
+                else await Task.Delay(IsSimulation && simulationState == "playing" ? TimeSpan.FromMilliseconds(100) : options.PollInterval, ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -371,7 +370,6 @@ public sealed partial class AgentHost : IAsyncDisposable
         var oldest = new[] { pending.Oldest, semanticPending.Oldest }.Where(t => t.HasValue).OrderBy(t => t).FirstOrDefault();
         var game = (collector as LocalSemanticCollector)?.CurrentStatus;
         string connection = nativeConnectionState;
-        if (captureEnabled && collector is LocalSemanticCollector { IsBootstrapping: true }) connection = "reading_current_game";
         if (accountSession is not null && connection == "waiting_game" && game?.Active == true && game.Round > 0) connection = "in_game";
         return new(AgentBuild.Version, captureEnabled, logDirectory, serverUrl, state, deviceName, credential?.CaptureId,
             pending.Frames + semanticPending.Count + (volatilePending?.PendingCommitEvents ?? 0),

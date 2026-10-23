@@ -16,7 +16,7 @@ public static class HomePresentation
         if (!HasStatus(status)) return "正在检查连接";
         return ConnectionPresentation.State(status) switch
         {
-            "waiting_room" or "ambiguous_room" or "waiting_game" or "reading_current_game" or "in_game" => "已连接",
+            "waiting_room" or "ambiguous_room" or "waiting_game" or "in_game" => "已连接",
             "connecting" => "正在连接",
             "consent_required" => "等待隐私同意",
             "login_required" => "未登录",

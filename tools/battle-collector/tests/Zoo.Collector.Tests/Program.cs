@@ -33,7 +33,7 @@ if (args.Length == 2 && args[0] == "--write-trinket-fixture")
 
 if (args.Length == 2 && args[0] == "--write-unused-fixture")
 {
-    File.WriteAllLines(args[1], UnusedLogChecks.Fixture().Select(line => "D 12:00:00.0000000 GameState.DebugPrintPower() - " + line), new UTF8Encoding(false));
+    File.WriteAllLines(args[1], UnusedLogChecks.Fixture().Select(UnusedLogChecks.FormatLine), new UTF8Encoding(false));
     return 0;
 }
 
@@ -89,6 +89,7 @@ PowerMetadataChecks.Register(Run);
 LogFieldCatalogChecks.Register(Run);
 ExtendedObservationChecks.Register(Run);
 IdentityMetadataChecks.Register(Run);
+PowerIdentityChecks.Register(Run);
 BattlestreamClassificationChecks.Register(Run);
 ParserCompatibilityChecks.Register(Run);
 EventSemanticsChecks.Register(Run);
@@ -559,8 +560,8 @@ Run("重连的延迟PlayerName和同名英雄不会把双方阵容合并为本�
         if (line.Text.Contains("DebugPrintGame()")) continue;
         if (line.Text.Contains("tag=TURN value=4"))
         {
-            Feed(engine, "GameState.DebugPrintGame() - PlayerID=8, PlayerName=本机#1000");
-            Feed(engine, "GameState.DebugPrintGame() - PlayerID=16, PlayerName=旅店老板");
+            engine.Feed(line with { Text = "D 19:18:53.3246175 GameState.DebugPrintGame() - PlayerID=8, PlayerName=本机#1000", Offset = line.Offset - 2 });
+            engine.Feed(line with { Text = "D 19:18:53.3246175 GameState.DebugPrintGame() - PlayerID=16, PlayerName=旅店老板", Offset = line.Offset - 1 });
             Feed(engine, "TAG_CHANGE Entity=[entityName=对手#2000 id=174 zone=SETASIDE zonePos=0 cardId=TB_BaconShop_HERO_72 player=16] tag=ARMOR value=12");
         }
         engine.Feed(line);
@@ -737,7 +738,8 @@ Run("晚到玩家名字保留为新变化，不回填或覆盖初始历史", () 
     var engine = NewEngine(out var sink); StartPlayerHistory(engine);
     Feed(engine, "TAG_CHANGE Entity=GameEntity tag=TURN value=1");
     var initial = (PlayerStateFrame)sink.Events.First(e => e.Kind == "player_snapshot").Data;
-    Feed(engine, "GameState.DebugPrintGame() - PlayerID=1, PlayerName=后来读到#1234");
+    engine.Feed(new("D 10:00:00.0000000 GameState.DebugPrintGame() - PlayerID=1, PlayerName=后来读到#1234",
+        "inline", Interlocked.Increment(ref InlineOffsets.Value), DateTimeOffset.UtcNow));
     Equal<string?>(null, initial.Players.Single().Name);
     var change = (PlayerStateChange)sink.Events.Last(e => e.Kind == "player_changed").Data;
     Equal<string?>(null, change.Before?.Name); Equal("后来读到#1234", change.After.Name);

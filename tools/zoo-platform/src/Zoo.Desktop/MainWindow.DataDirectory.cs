@@ -155,7 +155,7 @@ public sealed partial class MainWindow
             return "请先结束日志模拟并返回实战，再更改数据目录。";
         var blocked = UpdatePresentation.RestartBlockedReason(status);
         if (blocked is null) return null;
-        if (status.Flag("gameActive") || ConnectionPresentation.State(status) is "in_game" or "reading_current_game")
+        if (status.Flag("gameActive") || ConnectionPresentation.State(status) is "in_game")
             return "正在对局中，请在对局结束后更改数据目录。";
         return "请先连接采集后台，确认当前对局与模拟状态后再更改数据目录。";
     }

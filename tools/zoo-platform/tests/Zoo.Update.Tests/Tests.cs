@@ -123,7 +123,7 @@ internal static class Tests
         File.WriteAllBytes(Path.Combine(app, "deployment.json"), UpdateSecurity.Json(new Deployment { ServerUrl = server.Url, PublicKey = key }));
         File.WriteAllText(Path.Combine(root, "Zoo.config.json"), "{\"dataDirectory\":\"../external-data\",\"login\":\"preserve-test-value\"}");
         Directory.CreateDirectory(Path.Combine(app, "plugins"));
-        File.WriteAllText(Path.Combine(app, "plugins/custom.dat"), "preserve-plugin");
+        File.WriteAllText(Path.Combine(app, "plugins/obsolete.dll"), "obsolete-game-plugin");
         Directory.CreateDirectory(Path.Combine(app, "legacy"));
         File.WriteAllText(Path.Combine(app, "legacy/notes.json"), "preserve-notes");
         return new UpdateEngine(root);
@@ -170,7 +170,7 @@ internal static class Tests
     }
     private static void SafetyChecks()
     {
-        foreach (string path in new[] { "../outside", "/absolute", "a\\b", "a:b", "CON.txt", "com1", "COM¹.dll", "a./b", "a /b", "a//b", "x/../b", "x\n.exe", "plugins/x", "legacy/x", "deployment.json", "UPDATE-INSTALLED.JSON", "release-manifest.json", "a?b", "CONIN$.txt" })
+        foreach (string path in new[] { "../outside", "/absolute", "a\\b", "a:b", "CON.txt", "com1", "COM¹.dll", "a./b", "a /b", "a//b", "x/../b", "x\n.exe", "plugins/x", "PLUGINS/x", "legacy/x", "deployment.json", "UPDATE-INSTALLED.JSON", "release-manifest.json", "a?b", "CONIN$.txt" })
             Reject(delegate { UpdateSecurity.ValidatePath(path); }, "Unsafe path accepted: " + path);
         foreach (string url in new[] { "http://example.com", "file:///tmp/x", "https://user:secret@example.com", "https://example.com/subpath", "https://example.com/?x=1", "http://127.0.0.1@evil.test" })
             Reject(delegate { UpdateSecurity.ValidateSource(url); }, "Unsafe source accepted.");
@@ -264,6 +264,7 @@ internal static class Tests
             Assert(checkedRelease != null && checkedRelease.DownloadBytes == good.Length + Bytes("new-content").Length, "Actual-hash differential estimate incorrect.");
             engine.Prepare(checkedRelease, null, CancellationToken.None);
             Assert(server.Count("/companion/v1/updates/blobs/" + Hash(Bytes("unchanged"))) == 0, "Unchanged file was downloaded.");
+            Assert(!Directory.Exists(Path.Combine(engine.ReadyApp, "plugins")), "Prepared update copied obsolete plugins from the old application.");
             Assert(Install(engine, "apply") == 0, "Real installer process did not install.");
             Assert(engine.Installed().Manifest.Build == 2, "Installed version not switched.");
             Assert(File.Exists(Path.Combine(engine.App, "fixture-started.txt")), "New executable did not actually run.");
@@ -271,12 +272,13 @@ internal static class Tests
             Assert(File.Exists(Path.Combine(engine.Previous, "obsolete.dat")), "Rollback version missing.");
             Assert(File.ReadAllText(Path.Combine(engine.Root, "Zoo.config.json")) == config, "Root config changed.");
             Assert(File.ReadAllText(Path.Combine(engine.App, "deployment.json")) == deployment, "Trusted deployment changed.");
-            Assert(File.ReadAllText(Path.Combine(engine.App, "plugins/custom.dat")) == "preserve-plugin", "Plugin lost.");
+            Assert(!Directory.Exists(Path.Combine(engine.App, "plugins")), "Obsolete plugins were carried forward into the updated application.");
+            Assert(File.ReadAllText(Path.Combine(engine.Previous, "plugins/obsolete.dll")) == "obsolete-game-plugin", "Rollback copy of the old application changed.");
             Assert(File.ReadAllText(Path.Combine(engine.App, "legacy/notes.json")) == "preserve-notes", "Legacy data lost.");
             Assert(!Directory.Exists(engine.Ready), "Finished staging not cleaned.");
             Assert(engine.Check(CancellationToken.None) == null, "Same release reoffered.");
             FinishFixture(engine);
-            Console.WriteLine("PASS: real child installer and executable launch, full switch, differential reuse, config/data/plugin preservation");
+            Console.WriteLine("PASS: real child installer and executable launch, full switch, differential reuse, config/data preservation and obsolete plugin removal");
         }
     }
     private static void InstallRejectionsAndRollback()
@@ -314,6 +316,17 @@ internal static class Tests
                 Assert(Install(locked, "apply") != 0 && locked.Installed().Manifest.Build == 1, "Locked installation was changed.");
             Assert(Directory.Exists(locked.ReadyApp), "Lock refusal discarded prepared download.");
 
+            UpdateEngine missingRuntime = Installation("installer-runtime", server);
+            var runtimeFiles = new Dictionary<string, byte[]> { { "Zoo.Desktop.exe", good },
+                { "Zoo.Desktop.runtimeconfig.json", Bytes("{\"runtimeOptions\":{\"rollForward\":\"LatestPatch\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.99999\"}}}") } };
+            Directory.CreateDirectory(missingRuntime.ReadyApp);
+            foreach (var file in runtimeFiles) File.WriteAllBytes(Path.Combine(missingRuntime.ReadyApp, file.Key), file.Value);
+            File.WriteAllBytes(Path.Combine(missingRuntime.Ready, "update.json"), Sign(Manifest(2, runtimeFiles)));
+            Assert(Install(missingRuntime, "apply") != 0 && missingRuntime.Installed().Manifest.Build == 1,
+                "Missing target runtime must block before changing installed version.");
+            Assert(Directory.Exists(missingRuntime.ReadyApp) && !Directory.Exists(missingRuntime.Previous) &&
+                !File.Exists(Path.Combine(missingRuntime.Work, "transaction.json")), "Runtime rejection must retain candidate and start no directory transaction.");
+
             foreach (string location in new[] { "app/private-data", ".update/private-data" })
             {
                 UpdateEngine localData = Installation("installer-local-data-" + Guid.NewGuid().ToString("N"), server);
@@ -327,10 +340,16 @@ internal static class Tests
             }
 
             UpdateEngine failed = Installation("installer-start-failure", server);
+            string failedConfig = File.ReadAllText(Path.Combine(failed.Root, "Zoo.config.json"));
+            string failedDeployment = File.ReadAllText(Path.Combine(failed.App, "deployment.json"));
             VerifiedRelease badRelease = Publish(server, bad, 2);
             failed.Prepare(badRelease, null, CancellationToken.None);
             Assert(Install(failed, "apply") != 0, "Immediate executable failure not detected.");
             Assert(failed.Installed().Manifest.Build == 1 && File.Exists(Path.Combine(failed.App, "obsolete.dat")), "Failed launch did not restore complete old application.");
+            Assert(File.ReadAllText(Path.Combine(failed.App, "plugins/obsolete.dll")) == "obsolete-game-plugin", "Failed update did not restore the complete previous package.");
+            Assert(File.ReadAllText(Path.Combine(failed.Root, "Zoo.config.json")) == failedConfig &&
+                File.ReadAllText(Path.Combine(failed.App, "deployment.json")) == failedDeployment &&
+                File.ReadAllText(Path.Combine(failed.App, "legacy/notes.json")) == "preserve-notes", "Rollback changed configuration or user data.");
             Assert(failed.LastResult() != null && !failed.LastResult().Success, "Failure outcome missing.");
 
             UpdateEngine notExecutable = Installation("installer-no-exe", server);
@@ -359,8 +378,11 @@ internal static class Tests
             server.Responses[executablePath] = good;
             engine.Prepare(release, null, CancellationToken.None);
             int before = server.Count(executablePath);
+            Directory.CreateDirectory(Path.Combine(engine.ReadyApp, "plugins"));
+            File.WriteAllText(Path.Combine(engine.ReadyApp, "plugins/stale.dll"), "obsolete staged plugin");
             engine.Prepare(release, null, CancellationToken.None);
             Assert(server.Count(executablePath) == before, "Verified cached staging file was downloaded again.");
+            Assert(!Directory.Exists(Path.Combine(engine.ReadyApp, "plugins")), "Preparing a cached update retained obsolete staged plugins.");
             using (engine.Acquire()) Reject(delegate { engine.Prepare(release, null, CancellationToken.None); }, "Concurrent staging permitted.");
             Assert(engine.Installed().Manifest.Build == 1, "Download failure modified current app.");
 
@@ -406,10 +428,10 @@ internal static class Tests
                     File.WriteAllText(Path.Combine(engine.ReadyApp, "plugins/stale.dat"), "discard me");
                     File.WriteAllText(Path.Combine(engine.ReadyApp, "deployment.json"), "untrusted stale deployment");
                     File.WriteAllText(Path.Combine(engine.ReadyApp, "update-installed.json"), "stale metadata");
-                    engine.VerifyTree(engine.ReadyApp, release, true);
+                    Reject(delegate { engine.VerifyTree(engine.ReadyApp, release, true); }, "Obsolete plugins were accepted as preserved data.");
                     Assert(Install(engine, "apply") == 0 && engine.Installed().Manifest.Build == 2, "Recovered prepared update could not be retried.");
-                    Assert(!File.Exists(Path.Combine(engine.App, "plugins/stale.dat")) &&
-                        File.ReadAllText(Path.Combine(engine.App, "plugins/custom.dat")) == "preserve-plugin", "Retry trusted stale staging instead of current preserved files.");
+                    Assert(!Directory.Exists(Path.Combine(engine.App, "plugins")), "Retry restored obsolete plugins from staging or the old package.");
+                    Assert(File.ReadAllText(Path.Combine(engine.App, "legacy/notes.json")) == "preserve-notes", "Retry discarded preserved user data.");
                     Assert(engine.LoadDeployment().ServerUrl == server.Url, "Retry trusted stale deployment bytes.");
                     FinishFixture(engine);
                 }

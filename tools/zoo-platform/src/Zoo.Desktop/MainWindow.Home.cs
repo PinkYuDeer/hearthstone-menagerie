@@ -37,7 +37,7 @@ public sealed partial class MainWindow
         if (!_statusLoaded) return;
         var status = _latestStatus;
         var state = ConnectionPresentation.State(status);
-        var connected = !_backendUnavailable && state is "waiting_room" or "ambiguous_room" or "waiting_game" or "reading_current_game" or "in_game";
+        var connected = !_backendUnavailable && state is "waiting_room" or "ambiguous_room" or "waiting_game" or "in_game";
         C<TextBlock>("HomeAccount").Text = status.Text("accountName");
         C<TextBlock>("HomeConnection").Text = _backendUnavailable ? "采集后台未连接" : HomePresentation.Connection(status);
         C<Avalonia.Controls.Shapes.Ellipse>("HomeConnectionDot").Fill = new SolidColorBrush(Color.Parse(connected ? "#B9C59D" : "#D2AA82"));
@@ -55,7 +55,6 @@ public sealed partial class MainWindow
             "ambiguous_room" => "你加入了多个房间，请先在网页确认。",
             "offline" => "连接恢复后，会继续同步已采集的对局。",
             "paused" => "采集已暂停，可点击重连恢复。",
-            "reading_current_game" => "正在读取当前对局，较早的回合可能不完整。",
             _ when _directoryNeedsConfiguration => "未找到游戏日志，请在设置中选择目录。",
             _ when status.Flag("gameActive") => status.Text("roomTitle", "正在自动同步对局。"),
             _ => status.Text("gamePhase") is "complete" or "ended" ? "等待下一局开始，会自动继续采集。" : "准备就绪，开局后自动同步。"

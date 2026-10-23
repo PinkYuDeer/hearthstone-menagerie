@@ -10,9 +10,9 @@
 
 更新源来自既有 app/deployment.json 的 serverUrl，不能由网页或用户输入其他地址。HTTPS 可用；HTTP 仅允许回环地址。GET /companion/v1/updates/windows-x64/stable 返回 UTF-8 JSON 信封：{schemaVersion:1,payload:"base64",signature:"base64"}。payload 解码为 UTF-8 JSON，签名为对原始 payload 字节的 RSA PKCS#1 v1.5 SHA256；密钥至少 2048 位，新生成密钥为 3072 位。app/deployment.json 的 updatePublicKey 为 {modulus:"base64",exponent:"base64"}，只含公钥，构建时固定。拒绝不可信重定向。
 
-payload 固定形状：{schemaVersion:1,product:"Zoo Companion",rid:"win-x64",channel:"stable",version:"0.1.1",build:整数毫秒时间戳,releaseId:"小写十六进制32字符",files:[{path:"Zoo.Desktop.exe",bytes:整数,sha256:"小写64位十六进制"}]}。path 相对 app/，使用 /；只允许规范相对路径，拒绝大小写重复、路径穿越、Windows 保留名/ADS/反斜线/reparse points。bytes >= 0，总数与总大小有上限。部署/用户配置/插件不由补丁覆盖：禁止 deployment.json、update-installed.json、release-manifest.json、plugins/、legacy/ 路径。
+payload 固定形状：{schemaVersion:1,product:"Zoo Companion",rid:"win-x64",channel:"stable",version:"0.1.1",build:整数毫秒时间戳,releaseId:"小写十六进制32字符",files:[{path:"Zoo.Desktop.exe",bytes:整数,sha256:"小写64位十六进制"}]}。path 相对 app/，使用 /；只允许规范相对路径，拒绝大小写重复、路径穿越、Windows 保留名/ADS/反斜线/reparse points。bytes >= 0，总数与总大小有上限。部署/用户配置不由补丁覆盖，已停用的扩展目录不得发布：禁止 deployment.json、update-installed.json、release-manifest.json、plugins/、legacy/ 路径。
 
-GET /companion/v1/updates/blobs/{sha256} 返回原始文件。所有清单签名覆盖完整的目标 app 文件集合。客户端按当前文件实际 SHA256 复用未变化文件，其他从固定源下载；每份文件必须满足签名清单中的长度和 SHA256。旧版本管理文件不在目标集合即删除；仅保留 deployment.json、plugins/、legacy/ 和必要的本地更新元数据，root Zoo.config.json 与外部 Agent 数据目录始终不动。
+GET /companion/v1/updates/blobs/{sha256} 返回原始文件。所有清单签名覆盖完整的目标 app 文件集合。客户端按当前文件实际 SHA256 复用未变化文件，其他从固定源下载；每份文件必须满足签名清单中的长度和 SHA256。旧版本管理文件不在目标集合即删除；仅保留 deployment.json、legacy/ 和必要的本地更新元数据；旧 plugins/ 目录不迁移，root Zoo.config.json 与外部 Agent 数据目录始终不动。
 
 app/update-installed.json 保存安装的完整签名信封；build 必须严格递增且同 releaseId 不重复安装。初始包由同一发布工具生成该信封；根目录 Zoo.exe 仍是稳定启动入口，不由 app 补丁覆盖。0.1.3 起，app/Zoo.Update.exe 作为普通文件受安装清单签名保护，桌面更新时验证其大小与 SHA256，复制到 .update/Zoo.Update.exe 再执行。更新器继承桌面权限，在 app 之外运行，不会锁住待替换目录；后续可随 app 补丁升级更新器。
 
@@ -25,6 +25,14 @@ app/update-installed.json 保存安装的完整签名信封；build 必须严格
 签名篡改、哈希不符、截断下载、非法路径/链接、旧版本、同版本、文件锁、替换失败与恢复、保留登录配置、相同文件不下载、缓存/重试、HTTP 白名单；用隔离临时目录与无 UI 子进程验收，不操作游戏或用户桌面。
 
 ## 操作与边界
+
+### 0.1.4 轻量版运行环境边界
+
+Windows 包改用系统共享的 `Microsoft.NETCore.App 10.0` x64，`LatestPatch`，apphost 仅搜索全局安装。根入口通过 Windows 自带 Framework 检查全局 x64 注册表及默认安装目录，缺少时提供微软下载、重新检测与退出。只需 Runtime，无需 SDK；不自动下载安装系统组件。Desktop 和 Agent 的 runtimeconfig 均参与最低补丁版本检查。更新器在验签及文件校验后、目录切换前检查目标要求；拒绝时保留现有应用和准备版本。
+
+首次迁移交付包含新 `Zoo.exe` 的完整工作目录包，不直接向既有 stable 源发布轻量 app 补丁。0.1.3 旧安装器会把持续超过 2 秒的原生缺环境对话框误认为启动成功，目标包里附带新更新器不能修复执行本次升级的旧更新器。服务器推送前必须通过过渡版完成预检能力部署，或确认所有接收安装都满足共享运行环境要求；仅验证开发机器不构成发布条件。根入口仍不属于 app 补丁，首次迁移需要完整包。当前 stable 0.1.3 保留，正常更新源未修改。
+
+0.1.4 包仅移除内置 .NET 及非 Windows 专用依赖；不压缩卡表、不在启动或读取时解压。字体、GPU 兼容与完整卡表保留。后续已迁移的轻量版仍可走现有签名 app 更新流程。
 
 0.1.3 启动显示「正在初始化 / 正在检查登录状态与应用版本」，并行检查；确认有新版后仅可更新或退出，版本核验失败仅可重试或退出，记住登录不能绕过。之后每 6 小时检查，不自动安装。对局、当前对局恢复和日志模拟期间禁用安装，点击确认后再次读取 Agent 状态，停止采集、排空事件、退出后台，最后启动安装器。未记住登录的会话在重启后重新登录。
 

@@ -103,7 +103,7 @@
 
 ### HearthMirror 的读取范围与依赖
 
-底层 [Mirror.cs:31](</C:/Users/pinky/Documents/ChatGPT/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Mirror.cs:31>) 通过 Scry 连接炉石进程；原生依赖导入 `OpenProcess/ReadProcessMemory/VirtualQueryEx`。已见调用链属于外部进程内存读取，与 HSMod 的进程内 Harmony 修改路线不同；仅靠未发现写入导入不能证明整个程序所有行为。
+底层 [Mirror.cs:31](</C:/Users/pinky/Documents/ChatGPT/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Mirror.cs:31>) 通过 Scry 连接炉石进程；原生依赖导入 `OpenProcess/ReadProcessMemory/VirtualQueryEx`。已见调用链属于外部进程内存读取，仅靠未发现写入导入不能证明整个程序所有行为。
 
 主程序与 HearthMirror 是要求 32 位承载的 PE，Scry 包含 x86 native 代码，不能原样加载进 x64 自研程序。但库内同时存在 Win32/Win64 相关路径，**不能仅凭工具为 x86 就断言无法读取 x64 游戏**。应实测目标游戏并使用匹配架构、版本的依赖；`Mirror.cs:43` 的固定 Unity 版本参数也需纳入兼容检查。
 

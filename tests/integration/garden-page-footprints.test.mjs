@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createServer } from '../../server.mjs';
+
+test('browsing authenticated HTML records pages, assets and rejected visits do not create page records',async t=>{
+  const directory=await mkdtemp(join(tmpdir(),'zoo-page-footprints-'));
+  const server=await createServer({dataFile:join(directory,'rooms.json'),mengConfig:null});
+  t.after(async()=>{server.closeEventStreams?.();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await rm(directory,{recursive:true,force:true});});
+  server.listen(0,'127.0.0.1');await once(server,'listening');const base=`http://127.0.0.1:${server.address().port}`;
+  const auth=await server.accounts.register({name:'浏览足迹#1234',password:'Visit-Pages!2026',inviteCode:server.accounts.pendingBootstrapInvite().code});
+  const headers={cookie:`zoo_account=${auth.token}`},db=server.accounts.db;
+  const pages=()=>db.prepare('SELECT page_key FROM account_website_page_days ORDER BY page_key').all().map(x=>x.page_key);
+  assert.equal((await fetch(base+'/catalog',{headers})).status,200);
+  assert.equal((await fetch(base+'/manual.html',{headers})).status,200);
+  assert.equal((await fetch(base+'/js/navigation.js',{headers})).status,200);
+  assert.equal((await fetch(base+'/matches',{headers,method:'HEAD'})).status,200);
+  assert.equal((await fetch(base+'/missing.html',{headers})).status,404);
+  assert.deepEqual(pages(),['/catalog','/manual.html']);
+  const post=(body,extra={})=>fetch(base+'/api/account/visit',{method:'POST',headers:{...headers,'Content-Type':'application/json',...extra},body:JSON.stringify(body)});
+  assert.equal((await post({page:'/p/Private%231234#stats'})).status,200);
+  assert.equal((await post({page:'/catalog.html?inviteCode=secret'})).status,200);
+  assert.equal((await post({page:'/api/account'})).status,400);
+  assert.equal((await post({page:'/arena',expectedAccountId:'stale-account'})).status,409);
+  assert.equal((await post({page:'/arena'},{origin:'https://evil.example'})).status,403);
+  assert.equal((await fetch(base+'/api/account/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"page":"/arena"}'})).status,401);
+  assert.deepEqual(pages(),['/catalog','/manual.html','/profile#stats']);
+  const detail=await fetch(base+'/api/account/analytics/members',{headers});assert.equal(detail.status,200);
+  const member=(await detail.json()).members.find(x=>x.id===auth.account.id);assert.ok(member.pageFootprints.some(x=>x.pageKey==='/profile#stats'&&x.days===1));
+  assert.equal(member.visitDays,1);
+});

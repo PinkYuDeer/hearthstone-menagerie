@@ -10,7 +10,8 @@ try {
     $testRunner = Join-Path $testDirectory 'Launcher.Tests.exe'
     & $compiler /nologo /target:exe /platform:x64 /main:Zoo.Launcher.Tests "/out:$testRunner" `
         /reference:System.Runtime.Serialization.dll `
-        (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot 'Tests.cs')
+        /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
+        (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'RuntimeSetupDialog.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot 'Tests.cs')
     if ($LASTEXITCODE -ne 0) { throw '启动入口测试编译失败。' }
     & $testRunner $launcher
     if ($LASTEXITCODE -ne 0) { throw '启动入口测试失败。' }
