@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const renderer = source.slice(source.indexOf('function pufferfishOrderMarkup('), source.indexOf('function matchPhaseMarkup('));
 function fixture({ judge = true, mine = 'p3', phase = 'playing', confirmed = false } = {}) {
   const room = { phase, players: Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `选手${i + 1}` })), current: {

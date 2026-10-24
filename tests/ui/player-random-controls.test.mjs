@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const ui = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const ui = readTournamentSource();
 const sampling = readFileSync(new URL('../../dist/js/random-player-selection.js', import.meta.url), 'utf8');
 function between(start, end) {
   const from = ui.indexOf(start), to = ui.indexOf(end, from + start.length);

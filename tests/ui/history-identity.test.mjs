@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import vm from 'node:vm';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
-const client = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const client = readTournamentSource();
 const reminderAudio = await readFile(new URL('../../dist/js/reminder-audio.js', import.meta.url), 'utf8');
 const homeNavigation = await readFile(new URL('../../dist/js/navigation.js', import.meta.url), 'utf8');
 const entryAnimation = await readFile(new URL('../../dist/js/arena-entry.js', import.meta.url), 'utf8');

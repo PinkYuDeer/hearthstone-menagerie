@@ -1,5 +1,7 @@
 # 当前架构与分支边界
 
+赛事浏览器入口现为 `dist/js/tournament/main.js` 原生ES module；runtime保存共享状态和actions依赖，composition集中装配，各功能模块分别负责席位、选禁、赛前、登记、结算、SSE和教程适配。依赖使用viewActions/viewState别名，避免与原表单局部变量重名。经典script的tournament.js仅动态导入同一入口；测试源码loader只服务历史切片用例，真实原生导入与完整房间渲染另有覆盖。永久animalKey与历史数字按规则版本显式映射，业务模型的完整animalKey迁移尚未完成。正式模块打包/新传输量与实际启用状态见总进度。
+
 核对日期：2026-10-24（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文记录已经存在的实现；未交付设计不得写成现状。
 
 ## 主站

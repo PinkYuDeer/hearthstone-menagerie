@@ -1,0 +1,86 @@
+import * as animalIdentity from './animal-identity.js';
+/* Composition root: dependencies are installed before state or browser handlers run. */
+import { actions } from './runtime.js';
+import * as feature0 from './initialize-state.js';
+import * as feature1 from './demo-adapter.js';
+import * as feature2 from './utils.js';
+import * as feature3 from './standings.js';
+import * as feature4 from './identity.js';
+import * as feature5 from './achievements.js';
+import * as feature6 from './render.js';
+import * as feature7 from './draw-animation.js';
+import * as feature8 from './draw-refresh.js';
+import * as feature9 from './room-sync.js';
+import * as feature10 from './collaboration.js';
+import * as feature11 from './lobby.js';
+import * as feature12 from './phase-controls.js';
+import * as feature13 from './room-header.js';
+import * as feature14 from './seats.js';
+import * as feature15 from './draft.js';
+import * as feature16 from './lineup.js';
+import * as feature17 from './elimination.js';
+import * as feature18 from './god-panel.js';
+import * as feature19 from './combat-registration.js';
+import * as feature20 from './settlement.js';
+import * as feature21 from './player-pickers.js';
+import * as feature22 from './skill-forms.js';
+import * as feature23 from './events-submit.js';
+import * as feature24 from './events-interface.js';
+import * as feature25 from './events-click.js';
+import * as feature26 from './skill-workflow.js';
+import * as feature27 from './pregame.js';
+import * as feature28 from './postgame.js';
+import * as feature29 from './skill-dialogs.js';
+import * as feature30 from './skill-records.js';
+import * as feature31 from './combat-skills.js';
+import * as feature32 from './form-drafts.js';
+import * as feature33 from './events-lifecycle.js';
+
+export function composeTournament(){
+  Object.assign(actions, animalIdentity, feature1, feature2, feature3, feature4, feature5, feature6, feature7, feature8, feature9, feature10, feature11, feature12, feature13, feature14, feature15, feature16, feature17, feature18, feature19, feature20, feature21, feature22, feature26, feature27, feature28, feature29, feature30, feature31, feature32);
+}
+
+export function startTournament(){
+  composeTournament();
+  feature0.initializeState();
+  feature23.register1();
+  feature24.register2();
+  feature24.register3();
+  feature25.register4();
+  feature24.register5();
+  feature24.register6();
+  feature24.register7();
+  feature24.register8();
+  feature24.register9();
+  feature24.register10();
+  feature24.register11();
+  feature24.register12();
+  feature24.register13();
+  feature24.register14();
+  feature24.register15();
+  feature24.register16();
+  feature24.register17();
+  feature24.register18();
+  feature24.register19();
+  feature24.register20();
+  feature24.register21();
+  feature24.register22();
+  feature24.register23();
+  feature24.register24();
+  feature24.register25();
+  feature24.register26();
+  feature24.register27();
+  feature24.register28();
+  feature33.register29();
+  feature33.register30();
+  feature33.register31();
+  feature33.register32();
+  feature33.register33();
+  feature33.register34();
+  feature33.register35();
+  feature33.register36();
+  feature33.register37();
+  feature33.register38();
+  feature33.register39();
+  feature33.register40();
+}

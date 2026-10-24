@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const client=await readFile(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const client=readTournamentSource();
 const connectionCode=client.slice(client.indexOf('function connectRoomEvents('),client.indexOf('async function enterRoom('));
 const acceptCode=client.slice(client.indexOf('function acceptRoom('),client.indexOf('function drawAssigned('));
 const ownershipCode=client.slice(client.indexOf('async function recoverOwnership('),client.indexOf('function connectRoomEvents('));

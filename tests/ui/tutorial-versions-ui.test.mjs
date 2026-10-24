@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import vm from 'node:vm';
 
 const read = path => readFile(new URL('../../' + path, import.meta.url), 'utf8');
 const [tournament, versions, guide, achievements, renderer, entry] = await Promise.all([
-  read('dist/js/tournament.js'), read('dist/js/tutorial-versions.js'), read('dist/js/demo-guide.js'),
+  readTournamentSource(), read('dist/js/tutorial-versions.js'), read('dist/js/demo-guide.js'),
   read('dist/js/achievements.js'), read('dist/js/achievement-renderer.js'), read('dist/js/tutorial-entry.js'),
 ]);
 const section = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end));

@@ -2,14 +2,15 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
+import { tmpdir, availableParallelism } from 'node:os';
 import { smokeFiles, smokeGroups } from './smoke-manifest.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const mode = process.argv[2] ?? 'smoke';
 if (!['smoke', 'all'].includes(mode)) throw new Error('Usage: node tools/testing/run-tests.mjs [smoke|all]');
 const startedAt = new Date();
-const concurrency = 4;
+const concurrency = Number(process.env.ZOO_TEST_CONCURRENCY ?? Math.min(4, availableParallelism()));
+if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new Error('ZOO_TEST_CONCURRENCY must be an integer from 1 to 8');
 const fileTimeoutMs = mode === 'smoke' ? 25000 : 45000;
 const budgetMs = mode === 'smoke' ? 55000 : 20 * 60 * 1000;
 const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? (process.platform === 'win32'
@@ -64,9 +65,10 @@ const budgetTimer = setTimeout(() => {
 async function runFile(file) {
   const start = performance.now();
   const longIntegration = mode === 'all' && longIntegrationFiles.has(file);
-  // Presence deliberately waits through 39 reconnect/departure scenarios.
-  // Its healthy Windows run takes roughly 45 seconds under parallel load.
-  const deadlineMs = longIntegration ? 180000 : mode === 'all' && file === 'tests/integration/presence.test.mjs' ? 90000 : fileTimeoutMs;
+  // Presence waits through reconnect scenarios; demo views runs 64 complete
+  // tutorial/action chains (40 seconds alone). Keep explicit full-suite limits.
+  const extendedRoomFlow = mode === 'all' && ['tests/integration/presence.test.mjs', 'tests/integration/demo-views.test.mjs'].includes(file);
+  const deadlineMs = longIntegration ? 180000 : extendedRoomFlow ? 90000 : fileTimeoutMs;
   const testTimeoutMs = longIntegration ? 90000 : mode === 'smoke' ? 20000 : 30000;
   const child = spawn(process.execPath, ['--test', '--test-concurrency=1', `--test-timeout=${testTimeoutMs}`, '--test-reporter=tap', file], {
     cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',

@@ -1,10 +1,11 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 
-const uiSource = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const uiSource = readTournamentSource();
 const helperStart = uiSource.indexOf('function nextEliminationRank(');
 const helperEnd = uiSource.indexOf('function draftAnimalMarkup(', helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart);

@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const oneLine = name => source.split('\n').find(line => line.startsWith(name));
 const controls = source.slice(source.indexOf('function prepareDemoStageControls('), source.indexOf('const playerRandomIcon='));
 const warning = '除非对局数据作废处理，否则应该选择完赛本局。确认解散？';

@@ -19,7 +19,8 @@ async function checkTimezone() {
   const { default: assert } = await import('node:assert/strict');
   const { readFileSync } = await import('node:fs');
   const { runInNewContext } = await import('node:vm');
-  const source = file => readFileSync('dist/js/' + file, 'utf8');
+  const { readTournamentSource } = await import('./tests/helpers/tournament-source.mjs');
+  const source = file => file === 'tournament.js' ? readTournamentSource() : readFileSync('dist/js/' + file, 'utf8');
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const instant = '2026-12-31T16:05:06.000Z';
   const functionSource = (file, name, indent = '') => {

@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -6,7 +7,7 @@ import {standingStats as archivedStats} from '../../lib/standings.mjs';
 import {TournamentEngine} from '../../lib/tournament.mjs';
 import {prepareEntryNotices,completeEntryNotices} from '../helpers/integration-entry-notices.mjs';
 
-const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const source=readTournamentSource();
 const standings=source.slice(source.indexOf('function standingStats('),source.indexOf('const settlementRevealed'));
 const results=source.slice(source.indexOf('function currentResults('),source.indexOf('function traceMarkup('));
 const trace=source.slice(source.indexOf('function traceMarkup('),source.indexOf('function finishedScoreDetailsMarkup('));

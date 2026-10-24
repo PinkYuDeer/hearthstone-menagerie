@@ -1,8 +1,9 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
-const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const source=readTournamentSource();
 const progressMarkup=source.slice(source.indexOf('function stageProgressMarkup('),source.indexOf('function roundReviewProgressState('));
 const helpers=source.slice(source.indexOf('function pregameCueClass('),source.indexOf('function stepperMarkup('));
 function fixture(progress){

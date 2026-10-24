@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = (await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+const source = (readTournamentSource()).replace(/\r\n/g, '\n');
 const rules = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
 function block(from, to) {
   const start = source.indexOf(from), end = source.indexOf(to, start + from.length);

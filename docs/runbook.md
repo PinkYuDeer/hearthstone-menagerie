@@ -4,6 +4,8 @@
 
 ## 启动与数据位置
 
+赛事模块修改入口为dist/js/tournament/main.js及功能子模块；预览浏览器直接加载原生模块，旧tournament.js经典script桥仍指向同一入口。新增交叉调用在composition装配，不复建另一套教程控件。发布前除smoke还需原生tournament-modules专项和真实教程房间渲染；历史切片loader不能替代浏览器模块作用域验收。
+
 已注册 `Zoo-Main-Site` 用户登录任务，读取 `C:/zoo-work/config/main-site.json`，Node固定到 `C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe`。监督器只管理自己创建的子进程，正常停服用配置stateFile旁的 `.stop` 文件；等待任务退出后再启动，不能按端口杀未知进程。当前生产启用状态以总进度为准。每日备份任务也已换用该Node24；系统PATH默认Node26尚未替换，交互命令需显式Node24或设置ZOO_NODE_PATH。
 
 30日归档入口为 `powershell.exe -NoProfile -File tools/maintenance/archive-workspaces.ps1 -NodePath <绝对Node24>`，默认只读预览；`-RegisterTask -Apply`预检后注册每日05:10登录用户任务，`-Apply`执行并将日志写到外部logs/archives。只对30日未更新的work/outputs直属产品目录做已校验ZIP归档和源清理，恢复按manifest的SHA清单到新隔离目录。无符合年龄项时返回成功但不会创建ZIP；该结果不能写成实际压缩过历史数据。

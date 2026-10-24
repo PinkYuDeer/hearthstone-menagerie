@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const client=await readFile(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const client=readTournamentSource();
 const entry=client.slice(client.indexOf('async function rejoinPlayerMembership('),client.indexOf('async function refreshRooms('));
 const roomURL=client.slice(client.indexOf('function roomURL('),client.indexOf('function clearRoomView('));
 const player=(membership='active',seat=3)=>({id:'returning-player',name:'回房选手',membership,seat});

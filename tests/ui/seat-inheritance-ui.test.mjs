@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const css = await readFile(new URL('../../dist/css/tournament.css', import.meta.url), 'utf8');
 
 test('seat cards expose previous occupants and the explicit inheritance confirmation flow', () => {

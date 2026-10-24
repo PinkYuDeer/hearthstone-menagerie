@@ -6,6 +6,10 @@ param(
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
+$taskUtf8 = [Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = $taskUtf8
+[Console]::OutputEncoding = $taskUtf8
+$OutputEncoding = $taskUtf8
 function Assert-TaskPath([string]$Value) {
     if ($Value -notmatch '^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])' -or $Value -match '["\r\n\x00]' -or $Value.EndsWith('\')) {
         throw 'Use fully qualified paths without quotes or control characters.'

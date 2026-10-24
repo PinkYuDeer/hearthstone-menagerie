@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-const source = read('dist/js/demo-loader.js'), tournament = read('dist/js/tournament.js');
+const source = read('dist/js/demo-loader.js'), tournament = readTournamentSource();
 const ensure = tournament.slice(tournament.indexOf('async function ensureDemoGuide('), tournament.indexOf('let creatingDemo ='));
 const enter = tournament.slice(tournament.indexOf('async function enterDemoRoom('), tournament.indexOf('function demoToolbarDescription('));
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -28,7 +29,7 @@ test('ordinary arena pages only load the small indirection; guidance is deferred
   await f.loader.load(); assert.equal(f.scripts.length, 1);
   const html = read('dist/tournament.html');
   assert.doesNotMatch(html, /src="(?:\/)?js\/demo-guide\.js"/);
-  assert.ok(html.indexOf('js/demo-loader.js') < html.indexOf('js/tournament.js'));
+  assert.ok(html.indexOf('js/demo-loader.js') < html.indexOf('js/tournament/main.js'));
 });
 for (const kind of ['network', 'timeout', 'invalid']) test(`a ${kind} failure removes the script and permits explicit retry`, async () => {
   const f = fixture(), pending = f.loader.load();

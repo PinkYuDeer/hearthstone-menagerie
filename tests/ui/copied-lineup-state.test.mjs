@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 import { projectRoom } from '../../lib/visibility.mjs';
 import { ROLE_SKILL_STAGES, PASSIVE_ROLE_IDS } from '../../lib/skills.mjs';
 
-const source = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const stateHelpers = source.slice(source.indexOf('function skillUsage('), source.indexOf('function nextEliminationRank('));
 const bindingHelper = source.slice(source.indexOf('function lineupBindingMarkup('), source.indexOf('function lineupMarkup('));
 const historyHelper = source.slice(source.indexOf('function roundAnimalInfo('), source.indexOf('function animalHistoryMarkup('));
