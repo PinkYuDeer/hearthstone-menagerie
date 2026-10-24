@@ -23,6 +23,7 @@
     "node": ">=24.0.0 <25"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "eslint": "10.13.0",
     "eslint-scope": "9.1.2",
     "espree": "11.2.0"

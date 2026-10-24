@@ -53,6 +53,8 @@ node tools/release/rollback.mjs
 
 publish先跑smoke，再构建/校验/原子切换pointer.json并追加history.jsonl；失败不会覆盖旧版本。current/previous是pointer内的逻辑槽，实际文件位于versions。只构建隔离验收可加 `--build-only --release-root C:/zoo-work/releases/<name>`；`--skip-smoke`只允许build-only/dry-run，正式发布不可跳过冒烟。多版本保留旧hash资源给已打开页面，暂不自动清理旧版本。
 
+赛事静态模块在发布快照内合并，之后才计算hash和br/gz；不手工合并dist源码。修改发布打包时运行 `node --test tests/release-module-bundle.test.mjs tests/release-pipeline.test.mjs tests/integration/release-http.test.mjs`，并重新测量浏览器传输。新增计算式import、模块循环或共享状态的懒加载前，补相应行为验证；当前打包测试覆盖现有依赖图与五视角一致性。
+
 发布后检查首页、arena、profile、动物详情与教程；验证Content-Encoding/Vary、HTML ETag/304、hash immutable、预览no-store，确认页面足迹仍记录。认证及Oracle专用资源仍no-store。浏览器测量工具 `node tools/maintenance/measure-pages.mjs --release-root <隔离发布根> --output <仓库外JSON>` 默认创建真实后端的临时账户/数据库，不访问生产账号；指定origin时需仓库外cookie文件，工具不在日志输出秘密。传输表分别列HTML/JS/CSS/JSON、API和包含图片的总量，不混用口径。
 
 ## Node24与无人值守运行

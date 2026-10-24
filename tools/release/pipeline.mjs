@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertReleaseId, readReleasePointer, readReleaseManifest } from './state.mjs';
 import { readTree, buildRelease, writeReleaseTree, verifyVersionDirectory } from './build.mjs';
+import { bundleTournamentModules } from './bundle.mjs';
 
 export const DEFAULT_REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const DEFAULT_ENTRIES = ['index.html', 'tournament.html', 'profile.html'];
@@ -82,7 +83,8 @@ export async function publishRelease(rawOptions = {}) {
   if (!options.skipSmoke) await (options.runSmoke || smoke)(options.repo);
   const id = assertReleaseId(options.id || new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID().slice(0, 8));
   const source = await readTree(options.sourceRoot);
-  const built = buildRelease(source, { id, commit: options.commit ?? gitCommit(options.repo), entries: options.entries });
+  const bundled = await bundleTournamentModules(source);
+  const built = buildRelease(bundled, { id, commit: options.commit ?? gitCommit(options.repo), entries: options.entries });
   if (options.dryRun) return { dryRun: true, ...built.manifest };
   return withReleaseLock(options.releaseRoot, async () => {
     const staging = path.join(options.releaseRoot, 'staging', id), destination = path.join(options.releaseRoot, 'versions', id);
