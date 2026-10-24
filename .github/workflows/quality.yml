@@ -22,8 +22,6 @@ jobs:
         target: ${{ fromJSON(github.event_name == 'schedule' && '["master","codex/formal-room-companion-beta"]' || '["current"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    env:
-      ZOO_TEST_LOG_DIR: ${{ runner.temp }}/zoo-work/logs/node-${{ matrix.target == 'current' && 'push' || (matrix.target == 'master' && 'main' || 'beta') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,8 +34,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Set external evidence directory
+        shell: bash
+        run: echo "ZOO_TEST_LOG_DIR=${{ runner.temp }}/zoo-work/logs/node-${{ matrix.target == 'current' && 'push' || (matrix.target == 'master' && 'main' || 'beta') }}" >> "$GITHUB_ENV"
       - run: npm ci --no-audit --no-fund
       - run: npm run check:runtime
+      - run: npm run check:lint
       - name: Validate maintenance safety with isolated fixtures
         shell: bash
         run: |

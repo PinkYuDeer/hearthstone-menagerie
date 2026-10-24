@@ -11,7 +11,8 @@
     "test:platform": "node --test tests/platform/*.test.mjs",
     "check:runtime": "node tools/maintenance/check-runtime.mjs",
     "check:source": "node tools/maintenance/check-source-limits.mjs",
-    "work:archive": "node tools/maintenance/archive-work-products.mjs"
+    "work:archive": "node tools/maintenance/archive-work-products.mjs",
+    "check:lint": "eslint . --max-warnings=0"
   },
   "dependencies": {
     "@fastify/multipart": "10.1.4",
@@ -20,5 +21,10 @@
   },
   "engines": {
     "node": ">=24.0.0 <25"
+  },
+  "devDependencies": {
+    "eslint": "10.13.0",
+    "eslint-scope": "9.1.2",
+    "espree": "11.2.0"
   }
 }

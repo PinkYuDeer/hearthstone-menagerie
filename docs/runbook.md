@@ -4,6 +4,10 @@
 
 ## 启动与数据位置
 
+已注册 `Zoo-Main-Site` 用户登录任务，读取 `C:/zoo-work/config/main-site.json`，Node固定到 `C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe`。监督器只管理自己创建的子进程，正常停服用配置stateFile旁的 `.stop` 文件；等待任务退出后再启动，不能按端口杀未知进程。当前生产启用状态以总进度为准。每日备份任务也已换用该Node24；系统PATH默认Node26尚未替换，交互命令需显式Node24或设置ZOO_NODE_PATH。
+
+30日归档入口为 `powershell.exe -NoProfile -File tools/maintenance/archive-workspaces.ps1 -NodePath <绝对Node24>`，默认只读预览；`-RegisterTask -Apply`预检后注册每日05:10登录用户任务，`-Apply`执行并将日志写到外部logs/archives。只对30日未更新的work/outputs直属产品目录做已校验ZIP归档和源清理，恢复按manifest的SHA清单到新隔离目录。无符合年龄项时返回成功但不会创建ZIP；该结果不能写成实际压缩过历史数据。
+
 - 主站：`npm start`，或仓库根 `启动赛事.ps1`；端口4173，SQLite `data/rooms.json.sqlite`，附件 `data/attachments/`。
 - 内测：在相邻内测工作区运行 `node tools/formal-beta/run.mjs --check` 检查配置。新启动器默认语义事件和SQLite，`--with-parser`保留旧PG/Worker恢复路径；正式迁移切线前须按内测手册准备完整副本。网站4175、兼容平台4182、预览4177。旧容器55435目前保留，未验收前不能删除。
 - 本批启动快照代码已验证，只有正常维护重启后才在运行服务中生效；不为验收而强停正在比赛的服务。
