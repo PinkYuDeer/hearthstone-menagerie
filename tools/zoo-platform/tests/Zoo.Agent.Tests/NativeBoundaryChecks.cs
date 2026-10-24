@@ -70,4 +70,24 @@ internal static class NativeBoundaryChecks
         }
         return Task.CompletedTask;
     }
+
+    public static Task UnassignedGameIsDiscarded()
+    {
+        using var f = new Fixture(); string path = f.PowerFile(Game);
+        var options = f.Options with { FixtureInput = path, PersistSemanticJournal = false };
+        using var store = new SpoolStore(options); using var collector = new LocalSemanticCollector(store, options);
+        collector.EnableNativeRouting(); collector.Tick(f.Directory);
+        string rejected = collector.PendingGameSessionId!;
+        Require(rejected is not null && collector.PendingGameStartedAt is not null, "Game start timestamp was not preserved.");
+        collector.RejectPendingNativeSession(rejected!);
+        Require(!collector.CurrentStatus.Active && collector.PendingGameSessionId is null && Drain(store).Count == 0,
+            "Unassigned game entered the old receiver or remained active.");
+        File.AppendAllText(path, Line("TAG_CHANGE Entity=GameEntity tag=TURN value=11")); collector.Tick(f.Directory);
+        Require(!collector.CurrentStatus.Active && Drain(store).Count == 0, "Rejected game's later turns leaked.");
+        File.AppendAllText(path, Game); collector.Tick(f.Directory);
+        Require(collector.PendingGameSessionId is string fresh && fresh != rejected, "Fresh game could not follow a rejected game.");
+        collector.CommitNativeSession(collector.PendingGameSessionId!);
+        Require(Drain(store).Count(o => Kind(o) == "game_started") == 1, "Rejected game's start was replayed in the new receiver.");
+        return Task.CompletedTask;
+    }
 }

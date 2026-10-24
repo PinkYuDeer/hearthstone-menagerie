@@ -7,6 +7,81 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-public-combat-memory"])
+{
+    await PublicCombatMemoryChecks.CompactAndDurable();
+    await PublicCombatMemoryChecks.TerminalAndBoundaries();
+    Console.WriteLine("PASS optional memory combat cache compact transport, durable replay, terminal boundaries and no adjudication.");
+    return 0;
+}
+
+if (args is ["--check-update-shutdown"])
+{
+    await UpdateShutdownChecks.OfflineActiveGameAndRestart();
+    await UpdateShutdownChecks.InFlightHandshakeCannotUndoExit();
+    await PendingCommitChecks.HostStopAndOwnership();
+    Console.WriteLine("PASS explicit update active-game offline outbox, native restart, in-flight fences and unsaved evidence boundaries.");
+    return 0;
+}
+
+if (args is ["--check-native-connection-identity"])
+{
+    await NativeConnectionIdentityChecks.BoundedProofAndContinuity();
+    await NativeConnectionIdentityChecks.UnsafeSourcesFailClosed();
+    await NativeConnectionIdentityChecks.ActualStagingAndColdSavedReceiver();
+    await NativeConnectionIdentityChecks.HostLateProofWhilePaused();
+    Console.WriteLine("PASS native connection proof continuity, bounded sources, privacy, paused recovery and cold saved receiver checks.");
+    return 0;
+}
+
+if (args is ["--check-game-bridge-links"])
+{
+    await GameBridgeInstallerChecks.LinksRejected();
+    Console.WriteLine("PASS game bridge sandbox junction and hard-link rejection checks.");
+    return 0;
+}
+if (args is ["--check-pending-native-recovery"])
+{
+    await LargeNativeDefinitionChecks.DenseDefinitionAndApproval();
+    await LargeNativeDefinitionChecks.ColdCompletedBoundary();
+    await LargeNativeDefinitionChecks.SavedPendingSourceValidation();
+    await LargeNativeDefinitionChecks.OversizedSavedInputPausesWithoutReread();
+    await LargeNativeDefinitionChecks.HostColdOversizedInputKeepsControlAlive();
+    await CollectorFailureChecks.InvalidDataDoesNotExitHost();
+    await PendingNativeRecoveryChecks.LateBridgePreservesQueueAndCursor();
+    await PendingNativeRecoveryChecks.IdentityAndStartBoundaries();
+    await PendingNativeRecoveryChecks.FixedTailRetryAndCleanup();
+    await PendingNativeRecoveryChecks.FreshGameIsolation();
+    await PendingNativeRecoveryChecks.HostRecoversWhileCapturePaused();
+    Console.WriteLine("PASS pending native reconnect recovery, fixed-tail proof, queue/cursor isolation and paused-host continuation checks.");
+    return 0;
+}
+if (args is ["--check-closed-native-game"])
+{
+    await ClosedNativeGameChecks.NextGameAndBacklog();
+    await ClosedNativeGameChecks.ClosedPendingCannotReturn();
+    await ClosedNativeGameChecks.StopAndAuthorizationBoundaries();
+    await ClosedNativeGameChecks.RecoverableOldAuthorizationStillDrains();
+    await ClosedNativeGameChecks.ReplacementFileStartsAtItsOwnBoundary();
+    Console.WriteLine("PASS closed native game discovery, old queue isolation, fresh next starts and authorization boundaries.");
+    return 0;
+}
+if (args is ["--check-game-bridge"])
+{
+    await GameBridgeIdentityChecks.DiagnosticsAndBinding();
+    await GameBridgeIdentityChecks.HostStatus();
+    await GameBridgeInstallerChecks.VerifiedInstallAndNoop();
+    await GameBridgeInstallerChecks.WaitAndRetry();
+    await GameBridgeInstallerChecks.SignatureAndManifestBoundaries();
+    await GameBridgeInstallerChecks.InstallationBoundaries();
+    await GameBridgeInstallerChecks.LinksRejected();
+    await GameBridgeInstallerChecks.HostAuthorizationAndRetry();
+    await SemanticChecks.Identity();
+    await PublicCombatHistoryChecks.FreshIdentityBoundaries();
+    Console.WriteLine("PASS game bridge identity diagnostics, binding, history boundaries and signed installer checks.");
+    return 0;
+}
+
 if (args.Length == 2 && args[0] == "--child-spool")
 {
     using var childSpool = new SpoolStore(new AgentOptions { DataDirectory = args[1] });
@@ -17,6 +92,18 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("explicit update preserves an offline active-game outbox and resumes the same native receiver after restart", UpdateShutdownChecks.OfflineActiveGameAndRestart),
+    ("in-flight native handshakes cannot undo an acknowledged update shutdown", UpdateShutdownChecks.InFlightHandshakeCannotUndoExit),
+    ("native connection proof preserves exact original continuity across reconnects and cold bounded reads", NativeConnectionIdentityChecks.BoundedProofAndContinuity),
+    ("native connection proof rejects missing malformed spectating rotated and unbounded sources", NativeConnectionIdentityChecks.UnsafeSourcesFailClosed),
+    ("native real-file staging and cold saved receivers use separate connection proof without a UUID", NativeConnectionIdentityChecks.ActualStagingAndColdSavedReceiver),
+    ("paused native handshakes adopt late connection proof without reading before privacy consent", NativeConnectionIdentityChecks.HostLateProofWhilePaused),
+    ("pregame queue progresses without a game session and clears on cancellation handoff stop and new attempt", MatchmakingChecks.Progression),
+    ("explicit cancellation and matchmaking failures close attempts and requeue with fresh identities", MatchmakingChecks.CancellationAndFailureRequeue),
+    ("network log fallback bounds split lines midnight staleness channel switches and consent cursors", MatchmakingChecks.FallbackAndBoundaries),
+    ("matchmaking handshake sends only authorized semantic state under the current capture", MatchmakingChecks.AuthenticatedHandshake),
+    ("a new Hearthstone process retains fresh queue events written after companion authorization", MatchmakingChecks.SessionRotation),
+    ("long matchmaking queues and rotated logs resume only on fresh connection evidence", MatchmakingChecks.RotationAndLongQueue),
     ("FULL WAL and cursor/payload survive reopen without changing epoch", Durability),
     ("pasted room links normalize to the website origin across configuration and restart", WebsiteOrigin),
     ("fixed companion website and directory save preserve transport, credentials and pending evidence", DirectoryConnectionChecks.FixedWebsiteAndDirectorySave),
@@ -51,6 +138,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("slow upload cannot block user stop authorization", SlowUpload),
     ("explicit local reset clears test session and unbinds device", ResetLocal),
     ("semantic default emits compact game events without raw frames", SemanticChecks.DefaultCapture),
+    ("selection preview plans collect only disclosed hero trinket and gift choices in their actual phases", SelectionPreviewPlanChecks.CategoryAndPhaseBoundaries),
+    ("local parser contexts join only files from the same directory and never enter upload events", SemanticSourceContextChecks.LocalSourceBoundaries),
     ("confirmed elimination reaches compact numeric-field transport in the same round without raw logs", SemanticChecks.ImmediateOutcome),
     ("every card snapshot carries only observed keyword hex bits and clears consumed shields", KeywordProjectionChecks.Projection),
     ("reinforced shield cracks and exhaustion survive JSON, durable spool and compact numeric-field transport", KeywordProjectionChecks.ReinforcedShieldTransport),
@@ -62,7 +151,24 @@ var tests = new (string Name, Func<Task> Run)[]
     ("semantic from-now and stop discard unauthorized historical intervals", SemanticChecks.FromNowAndStop),
     ("default uploader freezes legacy raw queue and retries identical semantic observation", SemanticChecks.UploadMigration),
     ("capture plan permits only known detail kinds and round/player subscriptions", SemanticChecks.Plan),
+    ("upgrade verdicts and combat tiers preserve unknown, review snapshots and explicit maxima through durable compact transport", UpgradeBoundaryTransportChecks.DecisionEvidence),
+    ("formal basics preserve public loadout changes without development counters or repeated full roster frames", SemanticChecks.FormalBasics),
     ("fresh identity requires current log/account anchor and rejects old/different games", SemanticChecks.Identity),
+    ("bridge diagnostics distinguish missing/stale/inactive/rejected and consume explicit full tags safely", GameBridgeIdentityChecks.DiagnosticsAndBinding),
+    ("agent status includes bridge readiness without exposing participant identities", GameBridgeIdentityChecks.HostStatus),
+    ("public combat history emits compact changed rounds and stays deduplicated after durable replay", PublicCombatHistoryChecks.CompactAndDurable),
+    ("optional memory combat cache remains supplementary through compact transport and durable replay", PublicCombatMemoryChecks.CompactAndDurable),
+    ("optional memory combat cache terminal allowance keeps freshness source and UUID boundaries", PublicCombatMemoryChecks.TerminalAndBoundaries),
+    ("public history rejects stale, untrusted, spectating, mismatched and malformed identities", PublicCombatHistoryChecks.FreshIdentityBoundaries),
+    ("same-game late terminal history includes own death round and excludes later combat", PublicCombatHistoryChecks.TerminalAndElimination),
+    ("fresh real games clear public round dedup without inheriting previous UUID", PublicCombatHistoryChecks.NewGameResetsRoundDedup),
+    ("completed public history cannot bootstrap an old game or queue unbound facts", PublicCombatHistoryChecks.CompletedHistoryCannotBootstrap),
+    ("release-signed bundled bridge installs only its fixed game plugin and identical DLL stays untouched", GameBridgeInstallerChecks.VerifiedInstallAndNoop),
+    ("running or locked Hearthstone defers bridge replacement and retries after exit without backups", GameBridgeInstallerChecks.WaitAndRetry),
+    ("bridge installation rejects tampered signatures, unbounded payloads and ambiguous or escaped signed paths", GameBridgeInstallerChecks.SignatureAndManifestBoundaries),
+    ("bridge target requires identified Logs with Hearthstone and existing BepInEx without installing a loader", GameBridgeInstallerChecks.InstallationBoundaries),
+    ("bridge sources, metadata and targets reject sandbox junctions and hard links", GameBridgeInstallerChecks.LinksRejected),
+    ("bridge updates require production consent and login or explicit capture, retry at ten seconds and cannot stop capture", GameBridgeInstallerChecks.HostAuthorizationAndRetry),
     ("semantic cursor and selected events roll back together on stale writes", SemanticChecks.Atomic),
     ("semantic event offsets migrate to safe strings and retry immediately", SemanticChecks.OffsetMigration),
     ("bounded semantic batches drain ordered backlog with fewer HTTP requests", BatchChecks.BoundedThroughput),
@@ -91,20 +197,57 @@ var tests = new (string Name, Func<Task> Run)[]
     ("host drains successful batches without sleeping for its poll interval", BatchChecks.HostDrainsWithoutPollSleep),
     ("a batch quota failure drains its acceptable prefix and retains the rest", BatchChecks.QuotaPrefix),
     ("native privacy login automatically binds rooms without leaking new-game events", NativeChecks.LoginAndRooms),
+    ("upload authorization recovery preserves the original parser cursor and queued receiver", UploadAuthorizationRecoveryChecks.SameScopeResumesCursorAndQueue),
+    ("repeated upload authorization refusal retries at most once per five seconds", UploadAuthorizationRecoveryChecks.RepeatedRefusalIsThrottled),
+    ("authorization recovery cannot bypass revocation, identity, recovery, protocol or manual stop", UploadAuthorizationRecoveryChecks.RecoveryCannotCrossBoundaries),
+    ("legacy authorization pause safely drains the original persisted queue after restart", UploadAuthorizationRecoveryChecks.LegacyPauseRestoresOnlyItsQueue),
+    ("approved browser and password login allow updates while revoked receiver evidence remains locked", UploadAuthorizationRecoveryChecks.FreshLoginSeparatesAccountFromRevokedQueue),
+    ("a pending new game cannot deadlock authorization recovery or inherit old receiver evidence", UploadAuthorizationRecoveryChecks.PendingNextGameDoesNotBlockOldQueueRecovery),
+    ("formal settled elimination transport retains rank group and boundary", EliminationSettlementTransportChecks.FormalContract),
+    ("membership task rejection preserves account authority and recovers only after a fresh room handshake", NativeTaskBindingChecks.TaskRejectionAndRecovery),
+    ("departed drained receivers release old game pins without leaking active or ended games into new rooms", NativeTaskBindingChecks.DepartedReceiverCannotPinOrLeakGame),
+    ("rejected cold-start receivers cannot bootstrap their unopened old active game into a new room", CurrentGameBootstrapChecks.RejectedReceiverBeforeFirstRead),
+    ("membership recovery keeps pending rejected evidence in its original immutable receiver", NativeTaskBindingChecks.PendingEvidenceKeepsOriginalScope),
+    ("round-bound handshake waits explain the blocked game and resume the same staged events only after approval", NativeHandshakeWaitChecks.PendingGameRetainedAndApproved),
+    ("non-ready handshake presentation preserves queued evidence and its original receiver", NativeHandshakeWaitChecks.QueuedReceiverUnchanged),
+    ("handshake waits distinguish room conflict closure early starts and ambiguity without exposing responses", NativeHandshakeWaitChecks.DistinctSafeReasons),
+    ("Oracle verification and cooldown guide website pairing without creating a native session or retrying credentials", OracleLoginChecks.VerificationDoesNotCreateSession),
     ("server downtime at launch preserves consented game starts and isolates following rooms", NativeStartupChecks.DelayedServer),
-    ("midgame launch reconstructs only current state with bounded semantic transfer and no raw cache", CurrentGameBootstrapChecks.CurrentStateOnly),
-    ("launch during hero selection binds round zero and sends only current offered candidates", CurrentGameBootstrapChecks.HeroSelectionBeforeRecruitment),
+    ("midgame launch backfills only current-match rounds, real combat and final placements without raw cache", CurrentGameBootstrapChecks.CurrentStateOnly),
+    ("launch during hero selection binds round zero and preserves observed offers and decisions", CurrentGameBootstrapChecks.HeroSelectionBeforeRecruitment),
     ("midgame launch rejects completed logs and missing stale or conflicting live identities", CurrentGameBootstrapChecks.SafeBoundaries),
     ("midgame bootstrap handles cross-block markers replay noise and split UTF8 tails", CurrentGameBootstrapChecks.ScannerAndPartialTail),
     ("midgame bootstrap anchors the local account and enriches missing remote accounts from live identity", CurrentGameBootstrapChecks.RemoteAccountEnrichment),
+    ("current-match semantic backfill obeys newly confirmed subscriptions and compact projection", CurrentGameBootstrapChecks.PlanAtCommit),
+    ("formal midgame backfill excludes thousands of unused details before bounded allocation while preserving real outcomes", CurrentGameBootstrapChecks.FormalIrrelevantDetails),
+    ("current-match backfill pins its tail and fails closed when identity or source changes", CurrentGameBootstrapChecks.FixedTailAndFreshIdentity),
+    ("current-match backfill rejects oversized semantic buffers and scans without raw or partial commits", CurrentGameBootstrapChecks.BoundedBackfill),
+    ("repeated current-game parser restarts retain bounded facts and durable sequence under new receiver confirmation", CurrentGameBootstrapChecks.RestartBackfill),
     ("legacy migration, queued same-account recovery and offline logout respect account authorization", NativeChecks.AuthenticationBoundaries),
     ("remember me defaults preserve old sessions while temporary login clears saved account credentials", RememberMeChecks.CompatibilityAndChoices),
     ("temporary restart requires account login and preserves original queued capture ownership", RememberMeChecks.RestartQueueRecovery),
     ("split restored GameEntity waits for classification and preserves old interruption evidence", NativeChecks.SplitRestoration),
+    ("dense restored definitions stage bounded complete-line prefixes and preserve choices/final state", LargeNativeDefinitionChecks.DenseDefinitionAndApproval),
+    ("cold saved CREATE_GAME boundaries resume completed games only with unchanged native connection proof", LargeNativeDefinitionChecks.ColdCompletedBoundary),
+    ("saved pending recovery revalidates directory physical identity and staged fingerprints before reading", LargeNativeDefinitionChecks.SavedPendingSourceValidation),
+    ("oversized saved native input pauses without cursor advancement or repeated raw reads", LargeNativeDefinitionChecks.OversizedSavedInputPausesWithoutReread),
+    ("cold native recovery keeps the backend alive and pauses malformed input before any authority request", LargeNativeDefinitionChecks.HostColdOversizedInputKeepsControlAlive),
+    ("invalid collector data stays visible while the backend and IPC remain alive", CollectorFailureChecks.InvalidDataDoesNotExitHost),
+    ("pending restored game accepts a late bridge without changing its old receiver queue or cursor", PendingNativeRecoveryChecks.LateBridgePreservesQueueAndCursor),
+    ("pending restored recovery rejects stale conflicting spectating identities and different latest starts", PendingNativeRecoveryChecks.IdentityAndStartBoundaries),
+    ("pending restored backfill pins the tail preserves aborted definitions and retries or stops cleanly", PendingNativeRecoveryChecks.FixedTailRetryAndCleanup),
+    ("fresh pending games cannot inherit restored bootstrap UUIDs or receiver authority", PendingNativeRecoveryChecks.FreshGameIsolation),
+    ("paused native host resumes the same capture after verified reconnect identity arrives", PendingNativeRecoveryChecks.HostRecoversWhileCapturePaused),
+    ("explicit closed-game authority drains the original receiver and automatically reads the next fresh game", ClosedNativeGameChecks.NextGameAndBacklog),
+    ("closed restored snapshots cannot return as a new receiver's game", ClosedNativeGameChecks.ClosedPendingCannotReturn),
+    ("closed-game recovery cannot bypass manual stop or account device and recovery refusals", ClosedNativeGameChecks.StopAndAuthorizationBoundaries),
+    ("closed receivers recover eligible original device authorization before draining and discovering the next game", ClosedNativeGameChecks.RecoverableOldAuthorizationStillDrains),
+    ("closed-game fences preserve a replacement file's next fresh start at offset zero", ClosedNativeGameChecks.ReplacementFileStartsAtItsOwnBoundary),
     ("normal capture stores no raw replay and fails closed on parser commit loss", NativeChecks.NoRawCacheAndFailClosed),
     ("incomplete staged game survives log replacement without pinning the old source", NativeBoundaryChecks.IncompleteRotation),
     ("pause before native game binding cannot send the new game into the old receiver", NativeBoundaryChecks.PauseBeforeBinding),
     ("new room initial events follow its own subscription in both directions", NativeBoundaryChecks.NewRoomPlan),
+    ("unassigned game is dropped without upload and only a fresh game may enter the next receiver", NativeBoundaryChecks.UnassignedGameIsDiscarded),
     ("simulation playback advances only due log lines and preserves the source", SimulationChecks.PlaybackTimeline),
     ("simulation seats eight players before reading and waits for server animal allocation", SimulationRoomChecks.SeatingBeforeInput),
     ("simulation pause, speed and partial tails stay explicit", SimulationChecks.PlaybackPauseSpeedAndPartialTail),

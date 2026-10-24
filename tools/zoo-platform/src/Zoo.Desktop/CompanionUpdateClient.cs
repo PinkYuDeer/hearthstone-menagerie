@@ -10,27 +10,42 @@ public sealed class CompanionUpdateRelease
     public long Build => Release.Manifest.Build;
     public string ReleaseId => Release.Manifest.ReleaseId;
     public long DownloadBytes => Release.DownloadBytes;
+    public long ApplicationBytes => Release.Manifest.Files.Sum(file => file.Bytes);
     internal CompanionUpdateRelease(VerifiedRelease release) => Release = release;
 }
 
-public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalBytes, string FileName);
+public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalBytes, string FileName,
+    long PreparedBytes, long ApplicationBytes, long ReusedBytes, string Phase)
+{
+    public double DownloadPercent => Phase == "ready" || TotalBytes == 0 ? 100
+        : Math.Clamp(CompletedBytes * 100d / TotalBytes, 0, 100);
+    public double PreparationPercent => Phase == "ready" ? 100
+        : ApplicationBytes > 0 ? Math.Clamp(PreparedBytes * 100d / ApplicationBytes, 0, 100) : 0;
+    public string Description => $"已下载 {TaskPresentation.FormatBytes(CompletedBytes)} / {TaskPresentation.FormatBytes(TotalBytes)} · 本地复用 {TaskPresentation.FormatBytes(ReusedBytes)}" +
+        (Phase == "verifying" ? " · 正在校验" : Phase == "preparing" ? " · 正在整理文件" : "");
+}
 
 public sealed class CompanionUpdateClient
 {
     private readonly UpdateEngine engine;
-    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.2";
+    private readonly Func<CancellationToken, Task<string>>? downloadAccess;
+    private readonly string actualDataDirectory;
+    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.3";
     public long CurrentBuild { get; private set; }
     public string? ReadyVersion { get; private set; }
     public bool IsAvailable { get; private set; }
     public string? AvailabilityError { get; private set; }
 
-    public CompanionUpdateClient(string applicationDirectory, string? dataDirectory = null)
+    public CompanionUpdateClient(string applicationDirectory, string? dataDirectory = null,
+        Func<CancellationToken, Task<string>>? downloadAccess = null)
     {
+        this.downloadAccess = downloadAccess;
+        actualDataDirectory = dataDirectory ?? "";
         string app = Path.GetFullPath(applicationDirectory).TrimEnd(Path.DirectorySeparatorChar);
         engine = new UpdateEngine(Path.GetDirectoryName(app) ?? throw new IOException("无法识别应用安装目录。"));
         try
         {
-            engine.ValidateDataLocation(dataDirectory ?? "");
+            engine.ValidateDataLocation(actualDataDirectory);
             // The installer holds its lock during the new process's startup
             // observation. These are read-only, atomically installed metadata;
             // taking that same lock here would disable updates after every upgrade.
@@ -48,22 +63,93 @@ public sealed class CompanionUpdateClient
         }
     }
 
+    public async Task RefreshLauncherAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // The Agent's actual --data-dir may override an empty root config.
+        // Never turn a local-data safety refusal into availability merely by
+        // repairing the root launcher. Validate before touching any root file.
+        engine.ValidateDataLocation(actualDataDirectory);
+        // Unpackaged development builds have no installed signed payload.
+        // Historical signed releases without a launcher remain a verified no-op.
+        if (!File.Exists(Path.Combine(engine.App, "update-installed.json")) &&
+            !File.Exists(Path.Combine(engine.App, "Zoo.Launcher.exe"))) return;
+        var watch = Stopwatch.StartNew();
+        var retryWindow = TimeSpan.FromSeconds(8);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await Task.Run(engine.RefreshInstalledLauncher, cancellationToken).ConfigureAwait(false);
+                IsAvailable = File.Exists(Path.Combine(engine.Root, "Zoo.exe"));
+                if (IsAvailable) AvailabilityError = null;
+                return;
+            }
+            catch (IOException error) when (IsSharingViolation(error) && watch.Elapsed < retryWindow)
+            {
+                // Only OS sharing/lock conflicts can clear without changing the
+                // trusted payload. Invalid signatures, paths and hashes fail once.
+                var remaining = retryWindow - watch.Elapsed;
+                if (remaining <= TimeSpan.Zero) throw;
+                await Task.Delay(remaining < TimeSpan.FromMilliseconds(200) ? remaining : TimeSpan.FromMilliseconds(200),
+                    cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static bool IsSharingViolation(IOException error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            var code = current.HResult & 0xffff;
+            if (current is IOException && (code == 32 || code == 33)) return true;
+        }
+        return false;
+    }
+
     public async Task<CompanionUpdateRelease?> CheckAsync(CancellationToken cancellationToken = default)
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
-        var release = await Task.Run(() => engine.Check(cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (downloadAccess is null) throw new InvalidOperationException("请先登录网站账户，再检查伴侣更新。");
+        engine.DownloadAccessProvider = () => downloadAccess(cancellationToken).GetAwaiter().GetResult();
+        VerifiedRelease? release;
+        try { release = await Task.Run(() => engine.Check(cancellationToken), cancellationToken).ConfigureAwait(false); }
+        finally { engine.DownloadAccessProvider = null; }
+        if (release is not null && ReadyVersion is not null)
+        {
+            // A cached older candidate must not hide the download button for
+            // the server's newer build (including corrections of one version).
+            var prepared = engine.Prepared();
+            if (prepared is null || prepared.Manifest.Build < release.Manifest.Build) ReadyVersion = null;
+        }
         return release is null ? null : new CompanionUpdateRelease(release);
     }
 
-    public async Task PrepareAsync(CompanionUpdateRelease release, IProgress<CompanionUpdateProgress>? progress,
+    public async Task<CompanionUpdateProgress> PrepareAsync(CompanionUpdateRelease release, IProgress<CompanionUpdateProgress>? progress,
         CancellationToken cancellationToken = default)
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
+        if (downloadAccess is null) throw new InvalidOperationException("请先登录网站账户，再下载伴侣更新。");
         ReadyVersion = null;
-        await Task.Run(() => engine.Prepare(release.Release,
-            update => progress?.Report(new CompanionUpdateProgress(update.CompletedBytes, update.TotalBytes, update.FileName)), cancellationToken),
-            cancellationToken).ConfigureAwait(false);
+        // Refresh for each missing file. A long download does not persist a
+        // bearer or require sending the account session to the update worker.
+        engine.DownloadAccessProvider = downloadAccess is null ? null : () => downloadAccess(cancellationToken).GetAwaiter().GetResult();
+        CompanionUpdateProgress? completed = null;
+        try
+        {
+            await Task.Run(() => engine.Prepare(release.Release,
+                update =>
+                {
+                    completed = new CompanionUpdateProgress(update.CompletedBytes, update.TotalBytes, update.FileName,
+                        update.PreparedBytes, update.ApplicationBytes, update.ReusedBytes, update.Phase);
+                    progress?.Report(completed);
+                }, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally { engine.DownloadAccessProvider = null; }
         ReadyVersion = release.Version;
+        return completed ?? throw new IOException("更新准备结果缺失，请重试。");
     }
 
     public void StartInstaller()
@@ -79,7 +165,9 @@ public sealed class CompanionUpdateClient
         using var current = Process.GetCurrentProcess();
         var start = new ProcessStartInfo
         {
-            FileName = Path.Combine(engine.Root, "Zoo.exe"),
+            // The signed worker ships with app updates. The original outer
+            // launcher cannot otherwise receive fixes through an app-only feed.
+            FileName = engine.StageInstaller(),
             WorkingDirectory = engine.Root,
             UseShellExecute = false,
             Arguments = $"--apply-update {current.Id} {current.StartTime.ToUniversalTime().Ticks}"
@@ -92,7 +180,8 @@ public sealed class CompanionUpdateClient
         try
         {
             var result = engine.LastResult();
-            return result is null ? null : $"{result.Utc} · {result.Message}";
+            return result is null ? null : $"{result.Utc} · {result.Message}" +
+                (result.Stage is null ? "" : $"\n阶段：{result.Stage} · 错误代码：{result.ErrorCode} / Windows {result.NativeError}");
         }
         catch (Exception) { return "上次更新记录无法读取。"; }
     }

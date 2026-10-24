@@ -1324,7 +1324,7 @@ test('identity cards and medals follow prestige order and use the renamed foundi
   assert.match(detail,/account-star-chain/); assert.match(detail,/account-gold-sweep/); assert.match(detail,/account-shift-stars/);
   const sponsor = detail.match(/data-identity="sponsor"[\s\S]*?<\/article>/)[0];
   const beta = detail.match(/data-identity="beta"[\s\S]*?<\/article>/)[0];
-  const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/a>/)[0];
+  const creator = detail.match(/data-identity="co_creator"[\s\S]*?<\/article>/)[0];
   assert.match(sponsor,/data-material="liquid-gold"/);
   assert.doesNotMatch(sponsor,/<i style=|data-random-stars|account-static-stars/);
   assert.doesNotMatch(header,/data-random-stars|account-static-stars/);

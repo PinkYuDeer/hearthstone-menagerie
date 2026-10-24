@@ -8,13 +8,14 @@ const draft=source.slice(source.indexOf('function stageProgressMarkup('),source.
 const cards=source.slice(source.indexOf('function draftAnimalMarkup('),source.indexOf('function setArenaFlip('));
 const workflow=source.slice(source.indexOf('function draftPhaseMarkup('),source.indexOf('function resultsMarkup('));
 const render=source.slice(source.indexOf('function renderContents('),source.indexOf('const playerRandomIcon='));
+const selectionHosts=source.slice(source.indexOf('function selectionPreviewHostsMarkup('),source.indexOf('function syncSelectionPreviews('));
 const roleScope={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const roles=roleScope.window.ZOO_ROLES;
 
 function fixture({judge=true,selected=3}={}){
   const players=Array.from({length:8},(_,i)=>({id:`p${i+1}`,name:`选手${i+1}`,seat:i+1,number:i+1,membership:'active'}));
   const room={phase:'pick',roundNumber:2,workflowVersion:2,players,current:{pickOrder:players.map(p=>p.id),banOrder:['p8','p7'],picks:Object.fromEntries(players.slice(0,selected).map((p,i)=>[p.id,i+1])),bans:{p8:[13,14,15,16],p7:[17,18,19,20]}}};
-  const scope={room,roles,editingPlayerId:null,selectionKey:'',banSelection:new Set(),
+  const scope={room,roles,roomAnimalRoles:()=>roles,editingPlayerId:null,selectionKey:'',banSelection:new Set(),
     isJudge:()=>judge,myPlayer:()=>judge?undefined:players[7],
     playerById:id=>players.find(p=>p.id===id),playerName:id=>players.find(p=>p.id===id)?.name||id,
     roleById:id=>roles.find(role=>role.id===Number(id)),escapeHTML:value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
@@ -72,7 +73,7 @@ test('the shared progress component preserves first-round and later-round ban co
   const ready=later.html();assert.match(ready,/等待裁判确认/);assert.match(ready,/<strong>2<small> \/ 2<\/small>/);assert.doesNotMatch(ready,/pick-progress/);
 });
 
-function layout(phase,count=8){
+function layoutHarness(phase,count=8){
   const f=fixture();f.room.phase=phase;f.room.players=f.room.players.slice(0,count);
   const app={innerHTML:'',contains:()=>false,querySelectorAll:()=>[]};
   const element={textContent:'',title:'',dataset:{},setAttribute(){},removeAttribute(){}};
@@ -84,8 +85,29 @@ function layout(phase,count=8){
     demoClient:{active:false},demoRenderer:null,demoToolbarMarkup:()=>'',identityNeedsBattleTag:()=>false,
     restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},syncPufferfishOrder(){},
   });
-  runInContext(render,createContext(f.scope));f.scope.renderContents();return app.innerHTML;
+  runInContext(selectionHosts+render,createContext(f.scope));return f.scope;
 }
+function layout(phase,count=8){const scope=layoutHarness(phase,count);scope.renderContents();return scope.app.innerHTML;}
+
+test('live draft updates reuse the mounted renderer across selections and ready changes',()=>{
+  for(const phase of ['ban','pick']){
+    const scope=layoutHarness(phase),calls=[];
+    scope.demoRenderer={clear:()=>assert.fail('same-phase updates must retain the mounted cards'),render:(...args)=>calls.push(args)};
+    scope.renderContents();
+    scope.room.current.picks.p4=21;scope.renderContents();
+    scope.room.current.pickReady={p4:true};scope.renderContents();
+    scope.room.current.pickReady.p4=false;scope.renderContents();
+    assert.equal(calls.length,4);
+    assert.ok(calls.every(call=>call[1]===calls[0][1]));
+    assert.ok(calls.every(call=>call[2]===undefined),'formal controls never receive tutorial locks');
+    assert.equal(scope.app.innerHTML,'','normal snapshots must not replace the page HTML');
+    scope.session={name:'另一位裁判',role:'judge'};scope.renderContents();
+    assert.notEqual(calls.at(-1)[1],calls[0][1],'changing identity resets private view state');
+    scope.room.phase='pregame';scope.matchPhaseMarkup=()=>'';
+    let cleared=false;scope.demoRenderer.clear=()=>{cleared=true;};scope.renderContents();
+    assert.equal(cleared,true,'leaving the draft drops its cached tree');
+  }
+});
 
 test('pick pages place choices, God and referee seats in order, even when a player is temporarily absent',()=>{
   for(const count of [7,8]){

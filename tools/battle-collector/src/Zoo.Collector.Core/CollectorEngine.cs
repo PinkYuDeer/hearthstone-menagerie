@@ -81,6 +81,10 @@ public sealed partial class CollectorEngine
         {
             if (lastOffsets.TryGetValue(value.SourceId, out var previous) && value.Offset <= previous) return;
             lastOffsets[value.SourceId] = value.Offset;
+            // Zone carries roster metadata, never authoritative Power history.
+            // Handle it before flushing/completing a live Power definition.
+            if (ObserveZoneLobbyInput(value)) return;
+            CheckZonePowerSource(value);
             if (value.Historical && !historicalFeed && perspectiveSource != "power_spectator_marker")
             {
                 // A current process mode cannot describe an older log replay, including
@@ -108,6 +112,7 @@ public sealed partial class CollectorEngine
                 && !Match(value.Text, @"DebugPrintPower\(\)\s+-\s+tag=\w+\s+value=").Success)
             { CompleteEntityDefinition(current); current = null; }
             if (!Parse(value.Text)) ObserveUnparsedLine(value.Text);
+            TryApplyZoneLobbyAccounts();
             if (current == null && initialPlayerFrame && pendingPlayerHistoryObservation)
             {
                 pendingPlayerHistoryObservation = false;
@@ -166,7 +171,7 @@ public sealed partial class CollectorEngine
             FlushPowerObservations(); ResetPowerObservations();
             if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
             entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
-            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
+            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); publicHistorySignatures.Clear(); ResetPublicCombatMemory(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
             current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
             sessionWasSpectated = spectating == true;
             gameId = 1; round = rawTurn = 0; phase = "unknown"; coverageGap = false;
@@ -188,8 +193,11 @@ public sealed partial class CollectorEngine
             ResetPlayerLoadouts();
             pendingHeroSettlements.Clear();
             ResetRecruitmentCounters();
+            ResetUpgradeAffordability();
             sessionId = StableId(input.SourceId + ":" + input.Offset); sessionGameUuid = null; active = true;
-            Emit("game_started", new { identityPending = true, gameBuild }); return true;
+            BeginZoneLobbyGame();
+            Emit("game_started", new { identityPending = true, gameBuild,
+                capabilities = new[] { "recruit-minion-play-v1", "combat-board-boundary-v1" } }); return true;
         }
         var m = Match(line, @"GameEntity EntityID=(\d+)");
         if (m.Success)
@@ -204,7 +212,9 @@ public sealed partial class CollectorEngine
             EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
             BeginEconomyDefinition(current);
             current.DefinitionStarted = true; current.DefinitionComplete = false;
-            current.Account = new(m.Groups[3].Value, m.Groups[4].Value); ResolveLocal();
+            current.Account = new(m.Groups[3].Value, m.Groups[4].Value);
+            publicMemoryLogAccounts[current.Id] = (current.PlayerId.Value, current.Account);
+            zoneLobbyRevalidate = true; ResolveLocal();
             Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
         }
         m = Match(line, @"PlayerID=(\d+), PlayerName=(.+)$");
@@ -496,6 +506,7 @@ public sealed partial class CollectorEngine
             if (a.Hero && d.Hero) StartAttack(a, d);
         }
         if (tag == "PLAYER_ID" && int.TryParse(value, out var p)) e.PlayerId = p;
+        if (e.Account != null && old != value && tag is "PLAYER_ID" or "BACON_DUMMY_PLAYER") zoneLobbyRevalidate = true;
         if (tag == "TURN" && e.Id == gameId && int.TryParse(value, out var turn))
         {
             if (turn > 0)
@@ -630,6 +641,7 @@ public sealed partial class CollectorEngine
     private void SetSpectating(bool value, string source)
     {
         var changed = spectating != value;
+        if (changed && (value || spectating == true)) ClearZoneLobbyAccounts(clearPending: true);
         spectating = value; perspectiveSource = source;
         if (value) sessionWasSpectated = true;
         if (value && identity?.Source == "battlegrounds_log_local")
@@ -680,7 +692,7 @@ public sealed partial class CollectorEngine
         var result = new List<PlayerSnapshot>();
         var registered = entities.Values.Where(e => e.Account != null && e.PlayerId != null
             && e.Tag("BACON_DUMMY_PLAYER") != "1" && e.Account != new AccountKey("0", "0")).ToArray();
-        var playerIds = registered.Select(e => e.PlayerId!.Value).Concat(entities.Values
+        var playerIds = registered.Select(e => e.PlayerId!.Value).Concat(zoneLobbyAccounts.Keys).Concat(entities.Values
             .Where(e => RealHero(e) && e.PlayerId is > 0).Select(e => e.PlayerId!.Value)).Distinct().Order();
         foreach (var id in playerIds)
         {
@@ -694,7 +706,7 @@ public sealed partial class CollectorEngine
                 .OrderBy(e => e.Id).FirstOrDefault();
             hero ??= entities.Values.FirstOrDefault(e => RealHero(e) && Owner(e) == id);
             var lobby = LobbyPlayer(id, p, hero);
-            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? lobby?.Account, hero?.Id,
+            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? ZoneLobbyAccount(id) ?? lobby?.Account, hero?.Id,
                 hero?.CardId ?? lobby?.HeroCardId, hero?.Hp, hero == null ? null : ObservedArmor(hero),
                 hero?.Number("PLAYER_LEADERBOARD_PLACE"), hero == null ? p == null ? null : ObservedTavernTier(p)
                     : ObservedTavernTier(hero) ?? (p == null ? null : ObservedTavernTier(p)),
@@ -754,6 +766,7 @@ public sealed partial class CollectorEngine
                         TavernTier = previousState.TavernTier, Placement = previousState.Placement,
                         HeroPowerDbId = coverageGap ? null : previousState.HeroPowerDbId,
                         HeroPowerCardId = coverageGap ? null : previousState.HeroPowerCardId,
+                        HeroPowers = coverageGap ? null : previousState.HeroPowers,
                         LesserTrinketDbId = coverageGap ? null : previousState.LesserTrinketDbId,
                         GreaterTrinketDbId = coverageGap ? null : previousState.GreaterTrinketDbId
                     });
@@ -775,7 +788,7 @@ public sealed partial class CollectorEngine
             result.Add(WithPlayerLoadout(player with
             {
                 Name = ParticipantName(declared?.Name, lobby?.Name, combatPlayerNames.GetValueOrDefault(player.PlayerId)),
-                Account = declared?.Account ?? lobby?.Account,
+                Account = declared?.Account ?? ZoneLobbyAccount(player.PlayerId) ?? lobby?.Account,
                 HeroEntityId = hero.Id, HeroCardId = hero.CardId ?? lobby?.HeroCardId,
                 Health = hero.Hp, Armor = ObservedArmor(hero), MaxHealth = hero.Number("HEALTH"), Damage = hero.Number("DAMAGE"),
                 Placement = hero.Number("PLAYER_LEADERBOARD_PLACE"),
@@ -860,7 +873,15 @@ public sealed partial class CollectorEngine
         EntitySnapshot[] Board(int? player) => player == null ? [] : entities.Values
             .Where(e => e.Tag("CARDTYPE") is "MINION" or "4" && e.Tag("ZONE") is "PLAY" or "1" && Owner(e) == player)
             .OrderBy(e => e.Number("ZONE_POSITION")).Select(Snapshot).ToArray();
-        lastBattle = new(round, phase, localPlayer, opponent, Board(localPlayer), Board(opponent), Players(), quality, Perspective(), reason);
+        var friendly = Board(localPlayer); var remote = Board(opponent);
+        bool Complete(int? player, EntitySnapshot[] board) => reason == "combat_setup_complete" && !coverageGap
+            && spectating != true && player is > 0 && board.Length <= 7
+            && board.All(e => e.DefinitionComplete == true && e.Position is > 0 and <= 7)
+            && board.Select(e => e.Position).Distinct().Count() == board.Length
+            && !entities.Values.Any(e => Owner(e) == player && e.Tag("ZONE") is "PLAY" or "1"
+                && (!e.DefinitionComplete || e.Tag("CARDTYPE") == null));
+        lastBattle = new(round, phase, localPlayer, opponent, friendly, remote, Players(), quality, Perspective(), reason,
+            Complete(localPlayer, friendly), Complete(opponent, remote));
         if (reason == "combat_setup_complete")
         {
             var initialIds = lastBattle.FriendlyBoard.Concat(lastBattle.OpponentBoard).Select(e => e.EntityId).ToHashSet();
@@ -961,6 +982,7 @@ public sealed partial class CollectorEngine
                 Players = observation.Players.Count > 0 ? observation.Players : previous?.Players ?? []
             };
             input = new("", observation.Source, observation.ObservedAt.UtcTicks, observation.ObservedAt); ordinal = 0; logTime = null;
+            var knownMemoryGame = sessionGameUuid != null && observation.GameUuid == sessionGameUuid;
             // Live memory metadata cannot identify an old game currently being replayed from disk.
             var compatibleGame = true;
             if (observation.GameUuid != null && !historicalFeed && active)
@@ -981,9 +1003,15 @@ public sealed partial class CollectorEngine
                     ? MergeLobbyParticipants(lobbyPlayers, observation.Players) : observation.Players;
                 lobbySessionId = sessionId;
             }
+            zoneLobbyRevalidate = true;
+            TryApplyZoneLobbyAccounts();
             ResolveLocal();
             if (observation.Diagnostic != null) Diagnose(observation.Diagnostic);
-            Emit("identity_observed", observation);
+            // Public history is emitted once per changed round, never repeated
+            // as part of every identity heartbeat.
+            if (!historicalFeed && compatibleGame) ObservePublicCombatHistory(observation);
+            if (!historicalFeed && compatibleGame && knownMemoryGame) ObservePublicCombatMemory(observation);
+            Emit("identity_observed", observation with { CombatHistory = null, CombatCache = null });
             if (initialPlayerFrame) ObservePlayerChanges("identity_metadata");
         }
     }
@@ -992,8 +1020,10 @@ public sealed partial class CollectorEngine
         lock (gate)
         {
             input = new("", sourceId, observedAt.UtcTicks, observedAt); ordinal = 0; logTime = null;
+            ClearZoneLobbyAccounts(clearPending: true); zonePowerSourceId = null;
             coverageGap = true; reconnects++; attack = null; blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); current = null;
             InvalidateEconomy();
+            RememberPublicMemoryDeathCutoffs();
             InvalidatePlayerOutcomes();
             InvalidatePlayerLoadouts();
             pendingHeroSettlements.Clear();
@@ -1021,5 +1051,6 @@ public sealed partial class CollectorEngine
         sink.Write(new(StableId($"{input.SourceId}:{input.Offset}:{ordinal++}:{kind}"), ++sequence, kind, sessionId,
             eventRound ?? (round > 0 || phase == "hero_selection" ? round : null), eventPhase ?? phase, input.ObservedAt, logTime, input.SourceId, input.Offset, input.Historical, data));
         if (kind != "recruitment_counters") ObserveRecruitmentCounters(kind, data);
+        if (kind != "tavern_upgrade_affordability") ObserveUpgradeAffordability(kind, data);
     }
 }

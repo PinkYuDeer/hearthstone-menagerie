@@ -4,15 +4,31 @@ namespace Zoo.Desktop;
 
 public static class UpdatePresentation
 {
-    public static string? RestartBlockedReason(JsonElement status)
+    public static string DownloadProgressText(CompanionUpdateProgress progress) => progress.Phase == "initializing"
+        ? "下载 · 正在核对所需文件"
+        : progress.TotalBytes == 0 ? "下载 · 无需下载，使用本地文件"
+        : $"下载 · {progress.DownloadPercent:0}% · {TaskPresentation.FormatBytes(progress.CompletedBytes)} / {TaskPresentation.FormatBytes(progress.TotalBytes)}";
+
+    public static string PreparationProgressText(CompanionUpdateProgress progress)
     {
-        if (status.ValueKind != JsonValueKind.Object ||
-            !status.TryGetProperty("gameActive", out var active) || active.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-            return "请先连接采集后台，确认当前对局状态。";
-        if (active.ValueKind == JsonValueKind.True || ConnectionPresentation.State(status) is "in_game" or "reading_current_game")
-            return "正在对局中。更新可提前下载，请在对局结束后重启安装。";
-        if (SimulationPresentation.State(status) is "playing" or "paused" or "syncing")
-            return "请先完成日志模拟或返回实战，再重启安装。";
-        return null;
+        var state = progress.Phase switch
+        {
+            "initializing" => "等待开始",
+            "verifying" => "正在校验",
+            "ready" => "已完成校验",
+            "cancelled" => "已取消，可重试",
+            "failed" => "未完成，可重试",
+            _ => $"本地复用 {TaskPresentation.FormatBytes(progress.ReusedBytes)}"
+        };
+        return $"整理文件 · {progress.PreparationPercent:0}% · {state}";
     }
+
+    public static bool CanDownload(JsonElement status) => status.ValueKind == JsonValueKind.Object &&
+        status.TryGetProperty("accountId", out var accountId) && accountId.ValueKind == JsonValueKind.String &&
+        !string.IsNullOrWhiteSpace(accountId.GetString()) && status.TryGetProperty("privacyAccepted", out var accepted) &&
+        accepted.ValueKind == JsonValueKind.True && ConnectionPresentation.State(status) != "authorization_required";
+
+    public static bool ShowStartupGate(bool initializing, bool updateOffered, bool checkFailed, JsonElement status) =>
+        initializing || updateOffered && (checkFailed || CanDownload(status));
+
 }

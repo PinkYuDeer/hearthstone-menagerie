@@ -27,7 +27,9 @@ test('native HTTP login requires privacy consent, bounds credentials and rate li
   };
   const app = await createPlatformApp({ store, internalToken: secret, pairingSecret: secret, nativeLoginIpLimit: 50, nativeLoginAccountLimit: 2,
     bridge: async (action, body, headers) => {
-      assert.equal(action, 'native-login'); assert.deepEqual(body, { name: loginBody.name, password: loginBody.password }); assert.deepEqual(headers, {}); logins++;
+      assert.equal(action, 'native-login'); assert.deepEqual(body, { name: loginBody.name, password: loginBody.password });
+      assert.deepEqual(Object.keys(headers), ['x-platform-native-context']);
+      assert.equal(typeof headers['x-platform-native-context'], 'string'); logins++;
       return principal;
     },
   });
@@ -89,6 +91,16 @@ test('native HTTP handshakes forward bounded mid-game joins and reject invalid o
   assert.deepEqual(contexts[0], { joinedInProgress: true, previousGameSessionId: 'previous-game', gameUuid: 'current-uuid', gameActive: true });
   assert.equal((await post({ ...body, joinedInProgress: false })).statusCode, 200);
   assert.equal(contexts[1].joinedInProgress, false);
+  for (const gameConnectionKey of [null, '', 'A'.repeat(64), ['a'.repeat(64)], 'short']) {
+    const response = await post({ ...body, gameConnectionKey });
+    assert.equal(response.statusCode, 400); assert.equal(response.json().code, 'invalid_game_connection_key');
+  }
+  const gameConnectionKey = 'a'.repeat(64);
+  assert.equal((await post({ ...body, gameConnectionKey })).statusCode, 200);
+  assert.equal(contexts.at(-1).gameConnectionKey, gameConnectionKey);
+  assert.equal((await post({ ...body, gameConnectionKey, gameSessionId: undefined })).json().code, 'invalid_game_connection_key');
+  assert.equal((await post({ ...body, gameConnectionKey,
+    simulation: { runId: '11111111-1111-4111-8111-111111111111' } })).json().code, 'invalid_game_connection_key');
 });
 
 test('native HTTP device recovery requires website password verification and rejects conflicting resume credentials', async t => {
@@ -138,7 +150,7 @@ test('PostgreSQL native sessions persist encrypted account authority, stable gam
   { skip: !process.env.PLATFORM_TEST_DATABASE_URL }, async t => {
   const id = randomUUID(), accountId = 'native-account-' + id, accountName = loginBody.name;
   const accountProof = 'real-account-proof-' + id;
-  let currentRoom = null, revoked = false, nativeResolveCount = 0;
+  let currentRoom = null, revoked = false, nativeResolveCount = 0, lastNativeBody;
   let upstreamLogoutOffline = false;
   const memberships = new Map();
   let restorePreviousGameSessionId;
@@ -154,7 +166,7 @@ test('PostgreSQL native sessions persist encrypted account authority, stable gam
       assert.equal(memberships.get(body.roomId), body.playerId);
       return { valid: true, tasks: [], capturePlan: { roomId: body.roomId } };
     }
-    assert.equal(action, 'native-handshake'); nativeResolveCount++;
+    assert.equal(action, 'native-handshake'); nativeResolveCount++; lastNativeBody = body;
     if (!currentRoom) return { status: 'waiting_room', accountId, accountName };
     if (currentRoom === 'ambiguous') return { status: 'ambiguous_room', accountId, accountName };
     return { status: 'ready', accountId, accountName, roomId: currentRoom, playerId: memberships.get(currentRoom),
@@ -176,6 +188,9 @@ test('PostgreSQL native sessions persist encrypted account authority, stable gam
   currentRoom = 'native-room-a-' + id; memberships.set(currentRoom, 'native-player-a');
   const first = await handshake('game-a'); assert.equal(first.body.status, 'ready'); assert.equal(first.body.binding.profileDigest, PROFILE_DIGEST);
   const original = first.body.binding;
+  await handshake('game-a', { gameActive: true });
+  assert.equal(lastNativeBody.gameActive, true, 'authenticated activity reaches the room authority');
+  assert.equal(lastNativeBody.captureId, original.captureId, 'capture authority comes from the saved binding');
   const concurrent = await Promise.all([handshake('game-a'), handshake('game-a')]);
   for (const result of concurrent) assert.deepEqual(result.body.binding, original);
   const device = await app.platformStore.device(original.deviceToken); assert.equal(device.nativeAccount, true); assert.equal(device.roomId, currentRoom);
@@ -185,7 +200,9 @@ test('PostgreSQL native sessions persist encrypted account authority, stable gam
   assert.equal((await app.platformStore.tasks(device)).tasks.some(task => task.actionKey === 'collector.confirm-ready'), false);
   const callsBefore = nativeResolveCount;
   currentRoom = 'native-room-b-' + id; memberships.set(currentRoom, 'native-player-b');
-  assert.deepEqual((await handshake('game-a')).body.binding, original); assert.equal(nativeResolveCount, callsBefore);
+  const staleGame = await handshake('game-a');
+  assert.equal(staleGame.status, 409); assert.equal(staleGame.body.code, 'native_binding_conflict');
+  assert.equal(nativeResolveCount, callsBefore + 1, 'pinned heartbeats recheck current room authority');
   const second = (await handshake('game-b')).body.binding; assert.notEqual(second.captureId, original.captureId); assert.equal(second.roomId, currentRoom);
   assert.equal((await app.platformStore.device(original.deviceToken)).roomId, original.roomId);
   restorePreviousGameSessionId = 'game-b';
@@ -193,7 +210,8 @@ test('PostgreSQL native sessions persist encrypted account authority, stable gam
   assert.deepEqual(restored.body.binding, second); restorePreviousGameSessionId = undefined;
   const third = (await handshake('game-c')).body.binding; assert.equal(third.roomId, second.roomId); assert.notEqual(third.captureId, second.captureId);
   await app.close(); app = await createPlatformApp(config);
-  assert.deepEqual((await handshake('game-a')).body.binding, original);
+  assert.equal((await handshake('game-a')).status, 409, 'restart cannot move an old game to a newly selected room');
+  assert.equal((await app.platformStore.device(original.deviceToken)).roomId, original.roomId, 'old queued evidence keeps its immutable upload scope');
   revoked = true; assert.equal((await handshake('game-a')).status, 403);
   revoked = false; await app.platformStore.revoke(device.deviceId, accountId); assert.equal((await handshake('game-a')).status, 401);
   assert.equal((await handshake()).status, 401);
@@ -337,7 +355,7 @@ test('PostgreSQL password login with a saved native device restores the original
   assert.equal(restoredSession.id, session.id); assert.equal(unseal(restoredSession.account_proof_cipher, secret), proof);
   assert.equal((await app.platformStore.device(original.deviceToken)).accountProof, proof);
   assert.equal((await app.platformStore.device(otherRoom.deviceToken)).accountProof, proof);
-  assert.deepEqual((await handshake(token, 'saved-game')).body.binding, original);
+  assert.equal((await handshake(token, 'saved-game')).status, 409, 'a saved game cannot reopen in the newly selected room');
   assert.deepEqual((await handshake(token, 'other-room-game')).body.binding, otherRoom);
   assert.equal((await handshake(oldToken, 'saved-game')).status, 401);
   assert.equal((await handshake(original.deviceToken, 'saved-game')).status, 401);

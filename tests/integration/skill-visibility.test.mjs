@@ -122,7 +122,7 @@ function statusOnly(value) {
 
 test('playing judge target revision broadcasts fresh collaboration only to the new recipient', async t => {
   const h = await harness(t);
-  const g = await fixture(h);
+  const g = await fixture(h, { roles: [9, 10, 11, 21, 13, 14, 15, 16] });
   const owner = g.actorFor(g.role(16));
   const previousTarget = g.actorFor(g.role(21));
   const nextTarget = g.actorFor(g.role(14));
@@ -448,7 +448,7 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
 
 test('multiple required evidence providers cannot see each other or each other\'s replies', async t => {
   const h = await harness(t, { autoConfirmScoreSkills: false });
-  const g = await fixture(h);
+  const g = await fixture(h, { roles: [9, 10, 11, 21, 13, 14, 15, 16] });
   const first = g.role(16);
   const second = g.role(21);
   const owner = g.actorFor(g.role(14));

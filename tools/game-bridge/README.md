@@ -4,7 +4,13 @@
 
 发生变化时及每两秒心跳时，插件原子覆盖 `%LOCALAPPDATA%\Zoo\GameBridge\identity.json`。输出兼容既有 `IdentityObservation`：`battleTag/account/gameUuid/players/source/observedAt/diagnostic/isSpectating`。玩家 `name` 优先为完整标签，同时单独提供 `fullBattleTag`；未获取后缀时该字段为 `null`，保留可用显示名。账户 Hi/Lo 始终为十进制字符串。`gameUuid` 只取实际 `GameEntity.Uuid`，空则为 `null`。本机账号只有明确存在于当前名单且不是观战时才提供。
 
-额外的 `bridgeRunId` 标记插件本次启动，`gameProcessId` 是游戏进程号，`gameInstanceId` 标记本次插件观察到的 GameState/GameEntity 实例，`active` 表示有正在进行的酒馆对局。`gameInstanceId` 不是游戏 UUID。离开对局、游戏结束或插件正常停止会写入空名单；进程崩溃后文件会停止心跳。读取端须校验心跳新鲜度，不能单凭文件存在绑定当前游戏。缓存尚未到齐时会明确报告缺失，不能保证首次读取即有 8 个完整标签。
+额外的 `bridgeRunId` 标记插件本次启动，`gameProcessId` 是游戏进程号，`gameInstanceId` 标记本次插件观察到的 GameState/GameEntity 实例，`active` 表示有正在进行的酒馆对局。`gameInstanceId` 不是游戏 UUID。离开对局或正常停止后会清空活动名单；同 UUID 的终局历史可保留最多 120 秒，此时 `active=false`，不能据此绑定新局。进程崩溃后文件会停止心跳。读取端须校验心跳新鲜度，不能单凭文件存在绑定当前游戏。缓存尚未到齐时会明确报告缺失，不能保证首次读取即有 8 个完整标签。
+
+0.1.2 增加固定发布标记 `bridgeBuildId`，以及缺少 UUID、本人账号不在名单、观战等诊断。这个标记不依赖裁剪版运行时缺失的程序集元数据 API。观战时始终不提供 `battleTag/account` 本人身份，即使被观战名单包含相同账号；没有活动名单时仍尽可能报告 `isSpectating`。已有身份字段和来源字符串保持兼容。
+
+伴侣的 `getStatus.bridgeIdentity` 提供安全摘要：文件及快照时间、心跳年龄、是否活动/观战、人数、完整标签数、账号数、是否有共享 UUID/本人账号、插件发布标记和明确的接收或拒绝状态。它不包含玩家名单、完整标签、账号值、UUID 值、文件路径或异常消息。`snapshot_missing` 只说明尚未收到文件；需要结合 `bridgeUpdateStatus/Message` 和 BepInEx 加载日志区分尚未安装、等待游戏退出后更新、尚未加载及插件写入失败。`current` 仅表示磁盘 DLL 校验通过，不代表运行中的游戏已加载它。`snapshot_stale`、`waiting_log_catchup`、`log_game_inactive`、`game_uuid_mismatch`、`account_conflict` 和 `account_anchor_missing` 分别保留原因，不能全部归为“在线”。
+
+读取端继续要求日志新鲜且存在实际玩家编号与账号的对应锚点；相同玩家编号出现冲突账号时拒绝快照。显式 `fullBattleTag` 通过格式验证后可补全短 `name`，不推测后缀。安装或更新运行中的游戏不会热加载插件；必须完全退出炉石后完成安装，再启动炉石。
 
 扫描不等待首轮战斗、回合变化或鼠标悬停：游戏场景和当前酒馆名单可用后即开始读取，缓存到齐的下一次扫描立即更新完整标签。同一局中已经从 presence 确认的完整标签，仅在实际玩家编号与账号 Hi/Lo 都一致时保留，防止短暂缓存缺失把完整标签退回昵称；换局、离开游戏场景、账号变更或名单移除会清除对应关联。
 

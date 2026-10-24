@@ -53,6 +53,8 @@ test('bridge native authority uses real external identity, leaves local pairing 
   const login = (await call('native-login', { name: account.name, password: 'website-password', accountId: 'forged' })).payload;
   assert.equal(login.accountId, account.id); assert.equal(login.nativeAccount, true); assert.equal(login.password, undefined);
   const identity = { accountProof: proof, accountId: account.id, nativeAccount: true };
+  assert.deepEqual((await call('native-update-access', identity)).payload, { valid: true, accountId: account.id });
+  await assert.rejects(call('native-update-access', { ...identity, nativeAccount: false }), { code: 'account_authorization_revoked' });
   const ready = (await call('native-handshake', { ...identity, roomId: 'forged-room' })).payload;
   assert.equal(ready.status, 'ready'); assert.equal(ready.roomId, room.id);
   await assert.rejects(call('validate', { ...identity, nativeAccount: false, roomId: room.id }), { code: 'account_authorization_revoked' });
@@ -63,5 +65,6 @@ test('bridge native authority uses real external identity, leaves local pairing 
   engine.rooms[room.id].liveTest = { retired: true }; engine.rooms[second.id].liveTest = { retired: true };
   assert.equal((await call('native-handshake', identity)).payload.status, 'waiting_room');
   valid = false;
+  await assert.rejects(call('native-update-access', identity), { code: 'account_authorization_revoked' });
   await assert.rejects(call('native-handshake', identity), { code: 'account_authorization_revoked' });
 });

@@ -43,7 +43,7 @@ test('God service is an earned-only permanent identity with four fixed tournamen
     assert.equal(definition.hint, undefined);
     assert.equal(definition.actionHref, '/god-bureau');
     assert.ok(definition.descriptionLines.includes(`累计以上帝或辅助裁判身份参与 ${requiredRounds} 场已有确认结算的赛事。`));
-    assert.match(definition.descriptionLines.join(''), /永久保留，仅作荣誉展示，不附带额外权限或邀请码额度/);
+    assert.doesNotMatch(definition.descriptionLines.join(''), /永久保留|邀请码额度/);
   }
   for (const options of [{}, { publicProfile:true }, { editable:true, includeHidden:true }]) {
     assert.doesNotMatch(allMarkup(renderer.render(null, options)), /god_service_|见习上帝|初级上帝|资深上帝|宗师上帝/);
@@ -112,7 +112,7 @@ test('cards and header medals share tiered vector identity, fixed rarity, and ac
       assert.ok(markup.includes(`id="${tooltipId}" role="tooltip"`));
       assert.ok(markup.includes(`累计以上帝或辅助裁判身份参与 ${requiredRounds} 场已有确认结算的赛事。`));
       assert.match(markup, /神明调度局 · 永久荣誉/);
-      assert.match(markup, /永久保留，仅作荣誉展示，不附带额外权限或邀请码额度/);
+      assert.doesNotMatch(markup, /永久保留|邀请码额度/);
       assert.doesNotMatch(markup, /account-achievement-global|% 已解锁|待解锁|未解锁|申请|兑换|data-achievement-visibility/);
     }
     assert.match(card, /<a class="account-god-service-link" href="\/god-bureau">/);
@@ -139,6 +139,28 @@ test('the standalone compass is safe to reuse and adds visible detail at each gr
   const markup = renderer.render({ achievements:[earned(ids[3])] }, { publicProfile:true, tooltipPrefix:'preview" onfocus="bad' }).identity.html;
   assert.doesNotMatch(markup, / onfocus="bad/);
   assert.match(markup, /preview&quot; onfocus=&quot;bad-god-service/);
+});
+
+test('service progress uses live tournament totals toward the next grade and stops upgrading at master', () => {
+  const { renderer } = fixture();
+  for (const [index, count] of [3, 9, 22, 42].entries()) {
+    const id = ids[index];
+    for (const options of [{}, {publicProfile:true}, {editable:true,includeHidden:true}]) {
+      const card = renderer.render({achievements:[earned(id,{completedTournaments:count})]},options).identity.html;
+      const progress = card.match(/class="account-god-service-progress">([^]*?)<\/span><a /)?.[1];
+      assert.ok(progress);
+      if (index < ids.length - 1) {
+        assert.equal(progress, `累积执裁 ${count} / ${grades[index + 1][2]} 场升下一等级`);
+      } else {
+        assert.equal(progress, `累积执裁 ${count} 场`);
+        assert.doesNotMatch(card,/升下一等级/);
+      }
+    }
+  }
+  const corrected = renderer.render({achievements:[earned(ids[1],{completedTournaments:0})]}).identity.html;
+  assert.match(corrected,/累积执裁 0 \/ 15 场/,'permanent honors do not inflate current counts to an old threshold');
+  const missing = renderer.render({achievements:[earned(ids[0])]}).identity.html;
+  assert.match(missing,/累积执裁 1 \/ 5 场/);
 });
 
 test('all four palettes support light and dark surfaces and new motion stops under reduced motion', () => {

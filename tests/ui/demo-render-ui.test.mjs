@@ -274,6 +274,35 @@ test('keyed animals can be added, reordered and removed without replacing surviv
   assert.deepEqual(grid.childNodes, [first, added]);
 });
 
+test('crowd selections and ready toggles retain animal cards, progress entries and ready controls', () => {
+  const draftPage = ({picked=false,ready=false}={}) => fragment(element('section', {class:'room-screen'},
+    element('section', {class:'panel draft-pick-phase'},
+      element('ol', {class:'turn-order'}, ['a','b'].map(id=>element('li', {'data-draft-player':id,class:id==='b'&&ready?'completed':''},
+        element('strong',{},id),element('small',{},id==='b'&&picked?ready?'已就绪':'待准备':'等待选择')))),
+      element('button', {class:'animal-ready-button','data-action':'confirm-pick-animal'},'准备就绪'),
+      element('div', {class:'draft-animal-grid'}, ['1','2'].map(id=>element('div', {'data-arena-flip':`draft-${id}`,class:`animal-choice is-draft-selectable ${id==='2'&&picked?'is-draft-raised':'is-draft-sunk'}`},
+        element('div', {class:'arena-card-scroll'},'技能详情'),
+        element('span', {class:'animal-state'},id==='2'&&picked?'已由 b 选择':'可选择')))))));
+  for(const mode of ['live','player','judge','auto','test']){
+    const h=harness(),scene=`room:${mode}:2:pick`;h.render(draftPage(),scene);
+    const animals=descendants(h.root).filter(node=>node.getAttribute('data-arena-flip'));
+    const entries=descendants(h.root).filter(node=>node.getAttribute('data-draft-player'));
+    const button=descendants(h.root).find(node=>node.getAttribute('data-action')==='confirm-pick-animal');
+    animals[0].classList.add('is-flipped');animals[0].firstChild.scrollTop=90;
+    h.document.activeElement=button;h.resetObservations();
+    for(const state of [{picked:true},{picked:true,ready:true},{picked:true,ready:false},{picked:false}]){
+      h.render(draftPage(state),scene);
+      assert.deepEqual(descendants(h.root).filter(node=>node.getAttribute('data-arena-flip')),animals,mode);
+      assert.deepEqual(descendants(h.root).filter(node=>node.getAttribute('data-draft-player')),entries,mode);
+      assert.strictEqual(h.document.activeElement,button);
+      assert.equal(animals[0].classList.contains('is-flipped'),true);
+      assert.equal(animals[0].firstChild.scrollTop,90);
+    }
+    assert.deepEqual(h.document.replacements,[]);
+    assert.ok(h.document.removed.every(node=>!node.contains(animals[0])&&!node.contains(button)));
+  }
+});
+
 test('removing a keyed form also removes its picker helpers without disturbing other panels', () => {
   const h = harness(); h.render(page());
   const form = byId(h.root, 'skill-battle-form-a'), select = byId(h.root, 'opponent'), animal = card(h.root, 'b');

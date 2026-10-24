@@ -128,6 +128,7 @@ function fixture(initial = room(), { samplesOpen = false, rankingsOpen = false, 
     visibility(hidden) { document.hidden = hidden; listeners.get('visibilitychange')(); },
     intersect(frame, visible) { for (const observer of observers) if (observer.frames.has(frame)) observer.callback([{ target: frame, isIntersecting: visible }]); },
     reduceMotion(value) { preference.matches = value; preference.handler?.(); },
+    pauseMotion(value) { context.ZooCardRenderer.setPaused(value); },
   };
 }
 
@@ -1619,6 +1620,9 @@ test('locked minions and spells use native hand chains while ordinary unplayabil
   const frame = chains[0].parentElement.parentElement;
   assert.match(chains[0].getAttribute('src'), /client-hand-lock\.png/);
   f.intersect(frame, true); assert.match(chains[0].getAttribute('src'), /client-hand-lock\.webp/);
+  f.intersect(chains[1].parentElement.parentElement, true);
+  f.pauseMotion(true); assert.ok(chains.every(chain => /client-hand-lock\.png/.test(chain.getAttribute('src'))));
+  f.pauseMotion(false); assert.ok(chains.every(chain => /client-hand-lock\.webp/.test(chain.getAttribute('src'))));
   f.reduceMotion(true); assert.match(chains[0].getAttribute('src'), /client-hand-lock\.png/);
   f.reduceMotion(false); assert.match(chains[0].getAttribute('src'), /client-hand-lock\.webp/);
   f.visibility(true); assert.match(chains[0].getAttribute('src'), /client-hand-lock\.png/);

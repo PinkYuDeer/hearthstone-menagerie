@@ -1,6 +1,17 @@
 using System.Text.Json;
 using Zoo.Desktop;
 
+if (AgentStartupChecks.RunChild(args)) return;
+if (args is ["--check-agent-startup"])
+{
+    await AgentStartupChecks.RunAsync((condition, message) =>
+    {
+        if (!condition) throw new Exception(message);
+        Console.WriteLine("PASS " + message);
+    });
+    return;
+}
+
 var passed = 0;
 void Check(bool condition, string message)
 {
@@ -9,13 +20,13 @@ void Check(bool condition, string message)
     passed++;
 }
 
-JsonElement Task(string fields, int schema = 1) => JsonSerializer.Deserialize<JsonElement>($$"""
+JsonElement TaskFixture(string fields, int schema = 1) => JsonSerializer.Deserialize<JsonElement>($$"""
 {"taskSchemaVersion":{{schema}},"fields":{{fields}}}
 """);
 
-Check(TaskPresentation.CanRender(Task("""[{"widget":"info"},{"widget":"choice"},{"widget":"integer"},{"widget":"confirmation"}]""")), "four supported widgets render together");
-Check(!TaskPresentation.CanRender(Task("""[{"widget":"choice"},{"widget":"player-grid","required":true}]""")), "one unknown widget sends entire task to web");
-Check(!TaskPresentation.CanRender(Task("[]", 2)), "unknown task schema falls back to web");
+Check(TaskPresentation.CanRender(TaskFixture("""[{"widget":"info"},{"widget":"choice"},{"widget":"integer"},{"widget":"confirmation"}]""")), "four supported widgets render together");
+Check(!TaskPresentation.CanRender(TaskFixture("""[{"widget":"choice"},{"widget":"player-grid","required":true}]""")), "one unknown widget sends entire task to web");
+Check(!TaskPresentation.CanRender(TaskFixture("[]", 2)), "unknown task schema falls back to web");
 Check(TaskPresentation.ResolveWebUri("https://zoo.example", "/rooms/room/tasks/task")?.Host == "zoo.example", "task browser fallback stays on configured origin");
 Check(TaskPresentation.ResolveWebUri("https://zoo.example", "//evil.example/path") is null, "network-path redirect rejected");
 Check(TaskPresentation.ResolveWebUri("https://zoo.example", "https://evil.example/path") is null, "absolute external task link rejected");
@@ -26,6 +37,11 @@ var labels = new[] { "sending", "accepted", "effective", "rejected", "unknown" }
 Check(labels.Distinct().Count() == labels.Length, "sending, accepted, effective, rejected and uncertain remain distinct");
 Check(AgentSession.ArgumentValue(["--data-dir", "C:\\Space Path\\Zoo"], "--data-dir") == "C:\\Space Path\\Zoo", "data directory argument retains spaces");
 Check(AgentSession.FriendlyError(new UnauthorizedAccessException("Could not connect to the pipe because it was not owned by the current user.")).Contains("Windows 账户"), "pipe ownership failure explains recovery without exposing an English runtime error");
+DefaultProfileChecks.Run(Check);
+CloseBehaviorChecks.Run(Check);
+await AgentStartupChecks.RunAsync(Check);
+ProtocolActivationChecks.Run(Check);
+await WebLoginChecks.RunAsync(Check);
 var workspaceFixture = Path.GetFullPath(Path.Combine("outputs", "zoo-workspace-launch-" + Guid.NewGuid()));
 Directory.CreateDirectory(workspaceFixture);
 try
@@ -107,16 +123,27 @@ var endedGame = JsonSerializer.SerializeToElement(new { accountId = "account", p
 Check(MatchPresentation.IsObservedGame(endedGame, liveSummary), "locally observed completed games remain available as previous-game records");
 SimulationPresentationChecks.Run(Check);
 HomePresentationChecks.Run(Check);
+OverlayOrbPresentationChecks.Run(Check);
+OverlayReceiptChecks.Run(Check);
+OrbWaveMotionChecks.Run(Check);
+OverlayOrbPlacementChecks.Run(Check);
+RoomLifecycleChecks.Run(Check);
 DataDirectoryMigrationChecks.Run(Check);
 UpdateClientChecks.Run(Check);
+var anonymousUpdateStatus = JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false });
+var signedInUpdateStatus = JsonSerializer.SerializeToElement(new { connectionState = "waiting_room", accountId = "update-account", privacyAccepted = true });
+Check(!UpdatePresentation.CanDownload(anonymousUpdateStatus) && UpdatePresentation.CanDownload(signedInUpdateStatus), "update downloads require an authenticated private Agent session");
+Check(!UpdatePresentation.ShowStartupGate(false, true, false, anonymousUpdateStatus), "a public update announcement preserves access to the login form");
+Check(UpdatePresentation.ShowStartupGate(false, true, false, signedInUpdateStatus), "login opens the required update before the workspace");
+Check(UpdatePresentation.ShowStartupGate(true, false, false, anonymousUpdateStatus), "startup initialization remains visible until status and signed metadata settle");
 var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game", simulation = new { state = "idle" } });
-Check(UpdatePresentation.RestartBlockedReason(idleForUpdate) is null, "an observed lobby permits an explicit update restart");
-Check(UpdatePresentation.RestartBlockedReason(liveGame) is not null, "updates cannot restart during a locally observed game");
-Check(UpdatePresentation.RestartBlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "reading_current_game" })) is not null, "restoring an in-progress game blocks restart even before active flag settles");
-Check(UpdatePresentation.RestartBlockedReason(default) is not null, "missing Agent status never permits an update restart");
+Check(MaintenancePresentation.BlockedReason(idleForUpdate) is null, "an observed lobby permits maintenance");
+Check(MaintenancePresentation.BlockedReason(liveGame) is not null, "maintenance cannot change local data during a game");
+Check(MaintenancePresentation.BlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "reading_current_game" })) is not null, "restoring an in-progress game blocks restart even before active flag settles");
+Check(MaintenancePresentation.BlockedReason(default) is not null, "missing Agent status never permits local maintenance");
 foreach (var simulation in new[] { "playing", "paused", "syncing" })
-    Check(UpdatePresentation.RestartBlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, simulation = new { state = simulation } })) is not null,
-        "update restart preserves simulation state " + simulation);
+    Check(MaintenancePresentation.BlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, simulation = new { state = simulation } })) is not null,
+        "maintenance preserves simulation state " + simulation);
 using (var owner = System.Diagnostics.Process.GetCurrentProcess())
 {
     var ticks = owner.StartTime.ToUniversalTime().Ticks;

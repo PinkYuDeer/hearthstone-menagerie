@@ -202,8 +202,8 @@
     if (keywords.some(([kind]) => kind === 'hand-locked')) {
       const chain = el('img', 'entity-hand-lock'); chain.alt = ''; chain.setAttribute('aria-hidden', 'true');
       chain.setAttribute('decoding', 'async'); chain.setAttribute('data-native-effect-kind', 'hand-locked');
-      chain.setAttribute('data-static-src', '/assets/battlegrounds/client-hand-lock.png?v=20261020-1');
-      chain.setAttribute('data-animated-src', '/assets/battlegrounds/client-hand-lock.webp?v=20261020-1');
+      chain.setAttribute('data-static-src', '/assets/battlegrounds/client-hand-lock.png?v=20261020-2');
+      chain.setAttribute('data-animated-src', '/assets/battlegrounds/client-hand-lock.webp?v=20261020-2');
       chain.setAttribute('src', chain.getAttribute('data-static-src')); face.append(chain);
     }
     frame.append(face);

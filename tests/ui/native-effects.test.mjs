@@ -25,7 +25,17 @@ test('hand lock assets retain three original meshes, resolved source curves and 
     assert.equal(bytes.length, file.bytes);
   }
   assert.equal(registration.duration_ms, 10000);
-  assert.equal(registration.frames, 80);
+  assert.equal(registration.frames, 240);
+  assert.equal(registration.fps, 24);
+  const animation = readFileSync(new URL('client-hand-lock.webp', base)), durations = [];
+  for (let offset = 12; offset + 8 <= animation.length;) {
+    const size = animation.readUInt32LE(offset + 4);
+    if (animation.toString('ascii', offset, offset + 4) === 'ANMF') durations.push(animation.readUIntLE(offset + 20, 3));
+    offset += 8 + size + (size & 1);
+  }
+  assert.equal(durations.length, registration.frames, 'encoded frames must match the source samples');
+  assert.ok(durations.every(ms => ms === 41 || ms === 42), 'chains retain 24fps timing instead of the previous 125ms steps');
+  assert.equal(durations.reduce((sum, ms) => sum + ms, 0), registration.duration_ms, 'rounding must not slow the source cycle');
 });
 
 test('Reborn retains all native shards and samples their seven-second motion and fresnel pulses', () => {

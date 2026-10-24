@@ -54,6 +54,30 @@ void CheckSerialization(Func<IdentitySnapshot, string> serialize, string runtime
     using (var json = JsonDocument.Parse(serialize(new IdentitySnapshot())))
         Check(json.RootElement.GetProperty("players").GetArrayLength() == 0
             && json.RootElement.GetProperty("account").ValueKind == JsonValueKind.Null, runtime + ": empty snapshot is publishable at plugin startup");
+    value.Active = false; value.GameUuid = "finished-game-fixture";
+    value.CombatHistory = [new() { Round = 12, Players = [
+        new() { PlayerId = 1, OpponentPlayerId = 2, DamageTaken = 0 },
+        new() { PlayerId = 2, OpponentPlayerId = 1, DamageTaken = 16, Dead = true, DiedThisRound = true },
+        new() { PlayerId = 3, OpponentPlayerId = 0, DamageTaken = 0, Dead = true }
+    ] }];
+    using (var json = JsonDocument.Parse(serialize(value)))
+    {
+        var root = json.RootElement; var round = root.GetProperty("combatHistory")[0];
+        Check(!root.GetProperty("active").GetBoolean() && root.GetProperty("gameUuid").GetString() == value.GameUuid,
+            runtime + ": terminal history preserves exact same-game binding without marking the game active");
+        Check(round.GetProperty("round").GetInt32() == 12 && round.GetProperty("mode").GetString() == "solo",
+            runtime + ": round index and solo mode are explicit");
+        var victim = round.GetProperty("players")[1];
+        Check(victim.GetProperty("playerId").GetInt32() == 2 && victim.GetProperty("opponentPlayerId").GetInt32() == 1
+            && victim.GetProperty("damageTaken").GetInt32() == 16 && victim.GetProperty("dead").GetBoolean()
+            && victim.GetProperty("diedThisRound").GetBoolean(), runtime + ": terminal combat evidence survives the actual wire serializer");
+        Check(round.GetProperty("players")[2].GetProperty("dead").GetBoolean()
+            && !round.GetProperty("players")[2].GetProperty("diedThisRound").GetBoolean(), runtime + ": previously dead ghost remains distinct from this-round death");
+    }
+    value.CombatHistory = Enumerable.Range(1, 32).Select(round => new PublicCombatRound { Round = round,
+        Players = Enumerable.Range(1, 8).Select(id => new PublicCombatPlayer { PlayerId = id, OpponentPlayerId = 9 - id,
+            DamageTaken = 1000000, Dead = true, DiedThisRound = true }).ToList() }).ToList();
+    Check(System.Text.Encoding.UTF8.GetByteCount(serialize(value)) < 65536, runtime + ": maximum retained 32-round solo history fits bounded snapshot");
     var rejectedUtf8Size = false;
     try { serialize(new IdentitySnapshot { Diagnostic = new string('界', 22000) }); }
     catch (Exception ex) when (ex is InvalidDataException || ex is TargetInvocationException { InnerException: InvalidDataException }) { rejectedUtf8Size = true; }
@@ -121,6 +145,16 @@ foreach (var item in fixture.RootElement.GetProperty("players").EnumerateArray()
     snapshot.Players.Add(SnapshotRules.Player(item.GetProperty("playerId").GetInt32(), String(item, "name"),
         String(item, "battleTag"), SnapshotRules.AccountId(String(item, "hi"), String(item, "lo")), String(item, "heroCardId")));
 Check(snapshot.Players.Count == 8, "all actual map entries survive");
+var localIdentity = new IdentitySnapshot { IsSpectating = false, Players = snapshot.Players };
+SnapshotRules.SetLocalIdentity(localIdentity, snapshot.Players[0].Account);
+Check(localIdentity.Account == snapshot.Players[0].Account && localIdentity.BattleTag == snapshot.Players[0].FullBattleTag,
+    "local identity requires exact participation in the actual lobby");
+localIdentity.IsSpectating = true;
+SnapshotRules.SetLocalIdentity(localIdentity, snapshot.Players[0].Account);
+Check(localIdentity.Account == null && localIdentity.BattleTag == null, "spectator account is never exported as a participant, even if its account is in the map");
+localIdentity.IsSpectating = false;
+SnapshotRules.SetLocalIdentity(localIdentity, new Account { Hi = "1", Lo = "987654321" });
+Check(localIdentity.Account == null && localIdentity.BattleTag == null, "an account outside this lobby cannot become the local player");
 Check(snapshot.Players[0].PlayerId == 8 && snapshot.Players[6].PlayerId == 1, "actual IDs, never array position");
 Check(snapshot.Players[0].Account!.Lo == "9007199254740993", "account precision survives");
 Check(snapshot.Players[0].Account!.Hi == "18446744073709551600", "high account precision survives");

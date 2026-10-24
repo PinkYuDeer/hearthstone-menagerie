@@ -93,4 +93,22 @@ Assert(Payload(detailFacts.Single(f => f.Kind == "selection_picked")).GetPropert
     "Raw compatibility snapshots retain observed keyword hex flags without raw tag names");
 Assert(detailFacts.All(f => !JsonSerializer.SerializeToElement(f.Coverage).GetProperty("windowComplete").GetBoolean()),
     "Positive semantic details never certify a complete negative-condition window");
+var settlement = new EliminationSettlement("settled-12", 12, [new(4, 7, 6, 11), new(6, 6, 7, 11)]);
+semanticDetails.Write(Detail("player_outcome", new PlayerOutcome(4, 104, null, true, 7, "final",
+    ["complete_eight_player_settled_eliminations"], 7, settlement)) with { GameRound = 12 });
+var settledData = Payload(semanticDetails.DrainFacts().Single());
+Assert(settledData.GetProperty("settlement").GetProperty("players")[0].GetProperty("eliminationRound").GetInt32() == 11
+    && settledData.GetProperty("settlement").GetProperty("players")[0].GetProperty("previousRank").GetInt32() == 6,
+    "Raw compatibility worker retains settled elimination group and its separate original death round");
+using (var contractFixture = JsonDocument.Parse(File.ReadAllText("tests/fixtures/semantic-continuation-v1.json")))
+{
+    foreach (var sample in contractFixture.RootElement.EnumerateArray())
+    {
+        using var semanticParser = new StreamingParser(sample.GetProperty("runId").GetString()!);
+        semanticParser.Apply(sample.GetProperty("input"));
+        var semanticFact = semanticParser.DrainFacts().Single();
+        Assert(JsonElement.DeepEquals(JsonSerializer.SerializeToElement(semanticFact, CollectorJson.Options), sample.GetProperty("expected")),
+            "Worker semantic output matches the server continuation contract including Unicode identities and exact offsets");
+    }
+}
 Console.WriteLine($"{checks} parser invariants passed.");

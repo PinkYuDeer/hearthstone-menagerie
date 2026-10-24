@@ -18,9 +18,26 @@ namespace Zoo.GameBridge
         public string? Diagnostic { get; set; }
         public bool? IsSpectating { get; set; }
         public string BridgeRunId { get; set; } = "";
+        public string? BridgeBuildId { get; set; }
         public string? GameInstanceId { get; set; }
         public int GameProcessId { get; set; }
         public bool Active { get; set; }
+        public List<PublicCombatRound> CombatHistory { get; set; } = new List<PublicCombatRound>();
+    }
+
+    public sealed class PublicCombatRound
+    {
+        public int Round { get; set; }
+        public string Mode { get; set; } = "solo";
+        public List<PublicCombatPlayer> Players { get; set; } = new List<PublicCombatPlayer>();
+    }
+    public sealed class PublicCombatPlayer
+    {
+        public int PlayerId { get; set; }
+        public int OpponentPlayerId { get; set; }
+        public int DamageTaken { get; set; }
+        public bool Dead { get; set; }
+        public bool DiedThisRound { get; set; }
     }
 
     public sealed class Account
@@ -74,6 +91,14 @@ namespace Zoo.GameBridge
             return new Participant { PlayerId = actualPlayerId, Name = fullTag ?? Text(displayName),
                 FullBattleTag = fullTag, Account = account, HeroCardId = Text(hero) };
         }
+
+        public static void SetLocalIdentity(IdentitySnapshot snapshot, Account? mine)
+        {
+            snapshot.Account = null; snapshot.BattleTag = null;
+            if (snapshot.IsSpectating != false || mine == null) return;
+            var self = snapshot.Players.Find(player => player.Account != null && player.Account.SameAs(mine));
+            if (self != null) { snapshot.Account = mine; snapshot.BattleTag = self.FullBattleTag; }
+        }
     }
 
     public static class SnapshotJson
@@ -104,9 +129,30 @@ namespace Zoo.GameBridge
             json.Append(",\"diagnostic\":"); String(json, snapshot.Diagnostic);
             json.Append(",\"isSpectating\":").Append(snapshot.IsSpectating.HasValue ? snapshot.IsSpectating.Value ? "true" : "false" : "null");
             json.Append(",\"bridgeRunId\":"); String(json, snapshot.BridgeRunId);
+            json.Append(",\"bridgeBuildId\":"); String(json, snapshot.BridgeBuildId);
             json.Append(",\"gameInstanceId\":"); String(json, snapshot.GameInstanceId);
             json.Append(",\"gameProcessId\":").Append(snapshot.GameProcessId.ToString(CultureInfo.InvariantCulture));
-            json.Append(",\"active\":").Append(snapshot.Active ? "true" : "false").Append('}');
+            json.Append(",\"active\":").Append(snapshot.Active ? "true" : "false");
+            json.Append(",\"combatHistory\":[");
+            for (var i = 0; i < snapshot.CombatHistory.Count; i++)
+            {
+                if (i > 0) json.Append(',');
+                var round = snapshot.CombatHistory[i];
+                json.Append("{\"round\":").Append(round.Round.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"mode\":"); String(json, round.Mode); json.Append(",\"players\":[");
+                for (var j = 0; j < round.Players.Count; j++)
+                {
+                    if (j > 0) json.Append(',');
+                    var p = round.Players[j];
+                    json.Append("{\"playerId\":").Append(p.PlayerId.ToString(CultureInfo.InvariantCulture));
+                    json.Append(",\"opponentPlayerId\":").Append(p.OpponentPlayerId.ToString(CultureInfo.InvariantCulture));
+                    json.Append(",\"damageTaken\":").Append(p.DamageTaken.ToString(CultureInfo.InvariantCulture));
+                    json.Append(",\"dead\":").Append(p.Dead ? "true" : "false");
+                    json.Append(",\"diedThisRound\":").Append(p.DiedThisRound ? "true" : "false").Append('}');
+                }
+                json.Append("]}");
+            }
+            json.Append("]}");
             var result = json.ToString();
             if (Encoding.UTF8.GetByteCount(result) > 64 * 1024) throw new InvalidDataException("identity_snapshot_too_large");
             return result;

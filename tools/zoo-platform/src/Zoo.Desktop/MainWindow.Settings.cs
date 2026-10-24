@@ -64,12 +64,12 @@ public sealed partial class MainWindow
 
     private bool CanChangeLogDirectory => _workspaceAllowed && !_backendUnavailable && !_logDirectoryBusy &&
         !_latestStatus.Flag("isSimulation") &&
-        UpdatePresentation.RestartBlockedReason(_latestStatus) is null &&
+        MaintenancePresentation.BlockedReason(_latestStatus) is null &&
         AgentSession.ArgumentValue(_session.Arguments, "--preview-scene") is null;
 
     private void UpdateSettingsAvailability()
     {
-        var stateReady = !_latestStatus.Flag("isSimulation") && UpdatePresentation.RestartBlockedReason(_latestStatus) is null;
+        var stateReady = !_latestStatus.Flag("isSimulation") && MaintenancePresentation.BlockedReason(_latestStatus) is null;
         C<Button>("EditLogDirectoryButton").IsEnabled = _workspaceAllowed && !_backendUnavailable && !_logDirectoryBusy && stateReady;
         ToolTip.SetTip(C<Button>("EditLogDirectoryButton"), stateReady ? "编辑游戏日志目录" : "请在对局和日志模拟结束后编辑目录。");
         C<StackPanel>("ManualDirectoryPanel").IsVisible = _logDirectoryEditing;
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
 
     private void BeginLogDirectoryEdit()
     {
-        if (!_workspaceAllowed || _backendUnavailable || _logDirectoryBusy || _latestStatus.Flag("isSimulation") || UpdatePresentation.RestartBlockedReason(_latestStatus) is not null) return;
+        if (!_workspaceAllowed || _backendUnavailable || _logDirectoryBusy || _latestStatus.Flag("isSimulation") || MaintenancePresentation.BlockedReason(_latestStatus) is not null) return;
         if (!_logDirectoryEditing) C<TextBox>("LogInput").Text = _settingsLogDirectory;
         _logDirectoryEditing = true;
         UpdateSettingsAvailability();

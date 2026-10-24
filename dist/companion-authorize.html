@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>授权动物园伴侣 · 动物园里有什么？</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1732'/%3E%3Cpath d='M7 8h18v4L13 20h12v4H7v-4l12-8H7z' fill='%23edcb70'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/companion-authorize.css">
+  <script src="/js/navigation.js" defer></script>
+  <script src="/js/companion-authorize.js" defer></script>
+</head>
+<body>
+  <main>
+    <a class="brand" href="/">Z · 动物园里有什么？</a>
+    <section aria-labelledby="authorization-title">
+      <div class="seal" aria-hidden="true">Z</div>
+      <p class="eyebrow">ZOO COMPANION / CONNECT</p>
+      <h1 id="authorization-title">让伴侣与你同行。</h1>
+      <p class="intro">授权后，动物园伴侣将使用你的账号连接赛事、同步对局与个人任务。</p>
+      <div class="identity"><span>本次授权账号</span><strong id="account-name">正在确认身份…</strong></div>
+      <p class="notice">仅批准你自己在电脑上发起的请求。授权链接五分钟内有效。</p>
+      <p id="authorization-message" role="status" aria-live="polite"></p>
+      <button id="authorize" type="button" disabled>授权动物园伴侣</button>
+      <a id="open-app" class="primary" hidden>打开动物园伴侣 <span aria-hidden="true">↗</span></a>
+      <a id="switch-account" class="secondary" href="/auth">切换账户</a>
+    </section>
+    <footer>动物园伴侣 · 让每一局，都有迹可循。</footer>
+  </main>
+</body>
+</html>

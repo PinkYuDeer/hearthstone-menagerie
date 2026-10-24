@@ -5,6 +5,7 @@ using System.Text.Json;
 using Zoo.Collector.Core;
 using Zoo.Parser.Worker;
 
+if (args.Contains("--semantic-contract")) { Console.WriteLine("client.semantic.v1"); return 0; }
 if (args.Contains("--help"))
 {
     Console.WriteLine("Zoo.Parser.Worker 0.1.0\nEnvironment: PLATFORM_URL, PLATFORM_INTERNAL_TOKEN, PLATFORM_PARSER_BUILD_DIGEST, PLATFORM_CARD_DATA_DIGEST.\n--once processes one available capture and exits. Original input is replayed to the durable checkpoint on every lease.");

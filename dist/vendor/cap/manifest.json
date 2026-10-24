@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "lockSha256": "46d44f10e2628b8f3a0e42bbfa34f22146c917195d0f35e8fac502f74f05e41c",
+  "packages": [
+    {
+      "name": "@cap.js/widget",
+      "version": "0.1.58",
+      "license": "Apache-2.0",
+      "tarball": "https://registry.npmjs.org/@cap.js/widget/-/widget-0.1.58.tgz",
+      "integrity": "sha512-snNjlYZLx1XddDH7DPZF9uedynSXTPPeRl/nExDlMjw0pCHiu/Fm1NKjRcT4HmqpOBf0TZRvio1HhkTMWg9p9A=="
+    },
+    {
+      "name": "@cap.js/wasm",
+      "version": "0.0.8",
+      "license": "Apache-2.0",
+      "tarball": "https://registry.npmjs.org/@cap.js/wasm/-/wasm-0.0.8.tgz",
+      "integrity": "sha512-rX+4/v2sz4GKLnygXHOS89O7c4GM2qNQcDJP6Y2cyGwoKjg83bsfWHt1TWr9GBzHpFADvju5fvLWYds21nS8sA=="
+    },
+    {
+      "name": "pako",
+      "version": "2.1.0",
+      "license": "(MIT AND Zlib)",
+      "tarball": "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz",
+      "integrity": "sha512-w+eufiZ1WuJYgPXbV/PO3NCMEc3xqylkKHzp8bxp1uW4qaSNQUkwmLLEc3kKsfz8lpV1F8Ht3U1Cm+9Srog2ug=="
+    }
+  ],
+  "modifications": [
+    "widget.js: replace the three jsdelivr fallback URLs with same-origin /oracle-assets/ URLs; preserve explicit CAP_CUSTOM_WASM_URL, CAP_CUSTOM_HASHWX_URL and CAP_PAKO_URL overrides."
+  ],
+  "files": [
+    {
+      "name": "cap_wasm_bg.wasm",
+      "bytes": 22608,
+      "sha256": "e4f3c00246a775193661f9277ca1288cd310a6514de166ecc2176ccd26fb06a9",
+      "package": "@cap.js/wasm@0.0.8",
+      "sourcePath": "browser/cap_wasm_bg.wasm",
+      "originalSha256": "e4f3c00246a775193661f9277ca1288cd310a6514de166ecc2176ccd26fb06a9",
+      "modified": false
+    },
+    {
+      "name": "cap_wasm.js",
+      "bytes": 3446,
+      "sha256": "e90c7d94e5be5a3ede1ba96e24f35e0238a94faac140cae83ee03956101e9f06",
+      "package": "@cap.js/wasm@0.0.8",
+      "sourcePath": "browser/cap_wasm.js",
+      "originalSha256": "e90c7d94e5be5a3ede1ba96e24f35e0238a94faac140cae83ee03956101e9f06",
+      "modified": false
+    },
+    {
+      "name": "hashwx.wasm",
+      "bytes": 12541,
+      "sha256": "b1a0dbb3ef444d3c7069e0a5e0a0273ffa4cf8fef62cbbe43761c02f7cd6aff5",
+      "package": "@cap.js/wasm@0.0.8",
+      "sourcePath": "browser/hashwx.wasm",
+      "originalSha256": "b1a0dbb3ef444d3c7069e0a5e0a0273ffa4cf8fef62cbbe43761c02f7cd6aff5",
+      "modified": false
+    },
+    {
+      "name": "LICENSE-APACHE-2.0.txt",
+      "bytes": 10719,
+      "sha256": "69acdeead2435cb91bd0d94aaadc8ee2d0fa7e30a789cdeeb9aa2e0d4a986318",
+      "source": "https://raw.githubusercontent.com/tiagozip/cap/29bbe6fbe284786cdb0d4489e5040aee6042b2a4/LICENSE",
+      "modified": false
+    },
+    {
+      "name": "LICENSE-CAP-NOTICE.txt",
+      "bytes": 546,
+      "sha256": "bab8e7a6eef76a1d8d2ca51731eaf24dba863823e3a1ea12b10389f2bfe2250e",
+      "package": "@cap.js/widget@0.1.58",
+      "sourcePath": "LICENSE",
+      "originalSha256": "bab8e7a6eef76a1d8d2ca51731eaf24dba863823e3a1ea12b10389f2bfe2250e",
+      "modified": false
+    },
+    {
+      "name": "LICENSE-PAKO-MIT.txt",
+      "bytes": 1104,
+      "sha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
+      "package": "pako@2.1.0",
+      "sourcePath": "LICENSE",
+      "originalSha256": "a04665b3b2de56c66730c1f720f528175739e4104f79073614aa611da1e85539",
+      "modified": false
+    },
+    {
+      "name": "LICENSE-PAKO-ZLIB.txt",
+      "bytes": 909,
+      "sha256": "976b1cf2dcf7d71ad4dd7799d30da84d19323983500e4bb123d0d5414db876b3",
+      "package": "pako@2.1.0",
+      "sourcePath": "lib/zlib/inflate.js",
+      "originalSha256": "2375dd0e1a5eebf91fd75301b4cc8c120712978f513db8fedd2a5f3321f0145f",
+      "modified": true
+    },
+    {
+      "name": "pako_inflate.min.js",
+      "bytes": 21479,
+      "sha256": "fa226c8e1e3556993260e6a5c1fe94e225da59b3418a06811fdc51d308f8bb43",
+      "package": "pako@2.1.0",
+      "sourcePath": "dist/pako_inflate.min.js",
+      "originalSha256": "fa226c8e1e3556993260e6a5c1fe94e225da59b3418a06811fdc51d308f8bb43",
+      "modified": false
+    },
+    {
+      "name": "widget.js",
+      "bytes": 50696,
+      "sha256": "a0fa53a43a3bf544985477e8a0a009e6d8b888e176fbe01261120e801a2d6e6b",
+      "package": "@cap.js/widget@0.1.58",
+      "sourcePath": "cap.min.js",
+      "originalSha256": "97ed03b905a0bdb104f58fb971cfc1ffad72fa35c0b57dd6833f7fc3b48c77d7",
+      "modified": true
+    }
+  ]
+}

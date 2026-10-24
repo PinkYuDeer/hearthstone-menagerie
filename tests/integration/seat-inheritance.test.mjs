@@ -13,8 +13,8 @@ function action(engine, id, actor, type, payload = {}) {
   return engine.action(id, actor.token, { type, revision: revision(engine, id), ...payload });
 }
 
-test('automatic lobby departure leaves a visible seat history and requires confirmation to inherit', () => {
-  const { engine, judge, roomId } = fixture();
+test('a vacated lobby seat accepts a new entrant directly without inheriting the former identity', () => {
+  const { engine, roomId } = fixture();
   const original = engine.createSession({ name: '离线选手#1001', role: 'player' });
   action(engine, roomId, original, 'join', { seat: 1 });
   const old = engine.getPrivateRoom(roomId).players[0];
@@ -24,15 +24,50 @@ test('automatic lobby departure leaves a visible seat history and requires confi
   assert.equal(room.seatHistory['1'].name, original.name);
   assert.equal(room.seatHistory['1'].total, 0);
   const newcomer = engine.createSession({ name: '接替选手#1002', role: 'player' });
-  assert.throws(() => action(engine, roomId, newcomer, 'join', { seat: 1 }), error => error.status === 409);
-  room = action(engine, roomId, newcomer, 'join', {
-    seat: 1, inheritPlayerId: room.seatHistory['1'].playerId, confirmInheritance: true,
-  });
+  room = action(engine, roomId, newcomer, 'join', { seat: 1 });
   assert.equal(room.players.length, 1);
   assert.equal(room.players[0].name, newcomer.name);
   assert.equal(room.players[0].seat, 1);
   assert.notEqual(room.players[0].id, old.id);
   assert.equal(room.totals[room.players[0].id], 0);
+  assert.deepEqual(room.players[0].lineageIds, [room.players[0].id]);
+  assert.equal(room.players[0].inheritedFromPlayerId, undefined);
+  assert.equal(room.seatHistory['1'], undefined);
+  assert.equal(engine.getPrivateRoom(roomId).offlineDepartures[old.id], undefined);
+});
+
+for (const type of ['leave', 'kick']) {
+  test(`intentional lobby ${type} frees the seat and never automatically restores the former entrant`, () => {
+    const { engine, judge, roomId } = fixture();
+    const original = engine.createSession({ name: '离场选手#1003', role: 'player' });
+    action(engine, roomId, original, 'join', { seat: 1 });
+    const oldId = engine.getRoom(roomId).players[0].id;
+    action(engine, roomId, type === 'kick' ? judge : original, type, { playerId: oldId });
+    assert.equal(action(engine, roomId, original, 'rejoin').players.length, 0);
+    const newcomer = engine.createSession({ name: '普通入座#1004', role: 'player' });
+    const joined = action(engine, roomId, newcomer, 'join', { seat: 1 });
+    assert.equal(joined.players.length, 1);
+    assert.equal(joined.players[0].name, newcomer.name);
+    assert.deepEqual(joined.players[0].lineageIds, [joined.players[0].id]);
+    assert.deepEqual(joined.formerPlayers, []);
+  });
+}
+
+test('legacy lobby history and stale client inheritance fields cannot transfer old scores', () => {
+  const { engine, roomId } = fixture();
+  engine.getPrivateRoom(roomId).seatHistory['1'] = {
+    seat: 1, playerId: 'legacy-player', name: '之前选手#1005', total: 17, lastRoundScore: 9,
+  };
+  const restored = new TournamentEngine(engine.serialize());
+  const newcomer = restored.createSession({ name: '新选手#1006', role: 'player' });
+  const joined = action(restored, roomId, newcomer, 'join', {
+    seat: 1, inheritPlayerId: 'legacy-player', confirmInheritance: true,
+  });
+  const player = joined.players[0];
+  assert.equal(joined.totals[player.id], 0);
+  assert.deepEqual(player.lineageIds, [player.id]);
+  assert.equal(player.inheritedFromPlayerId, undefined);
+  assert.equal(joined.seatHistory['1'], undefined);
 });
 
 test('a disconnected locked seat stays reserved across rounds and may be replaced only after an explicit departure', () => {

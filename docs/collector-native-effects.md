@@ -24,6 +24,10 @@ shader 对照包括 `Hero_Additive_AdditiveFresnelScroll`、其 Inverse 版本�
 
 ## 后备与运行
 
+2026-10-20 修复：新增手牌锁链时遗漏了独立测试服务的公开资源清单。锁链 PNG／WebP 及三张源纹理返回 `ACCOUNT_REQUIRED`，共享引擎因纹理加载失败而整体退回后备图，强化圣盾因此失去原有实时光环和裂纹变化。现已明确放行这五个只读资源，保留其余账户和房间校验。强化圣盾仍采用原有独立 CommonFX 光环与两级裂纹动画。
+
+本次在预览与观测台验证恢复，普通／金色、普通圣盾／强化完整／一层裂纹／两层裂纹均分别采样，包含透明上层画布实际播放检查；扩充 `verify-browser.js` 以检出状态相同或动画不前进。94 项回归通过，预览 109 个图片元素无坏图，所有 63 个唯一同源图片／纹理请求成功；逐帧检查 1264 帧无 WebGL 错误。记录位于 `outputs/collector-shield-20261020/`。
+
 不支持 WebGL2、上下文丢失、加载失败时恢复完整 DOM 与 PNG／WebP。潜行置于边框下，复生在框上，金色前景花饰及圣盾层级与 GPU 一致。后备图采用 250×275 分辨率、100ms 采样；复生覆盖 7 秒，风怒保留各卷曲周期。multiply 阴影转为带覆盖率的黑色 source-over，便于透明 PNG 使用；这是与实时目标混色的近似。
 
 复现脚本：
@@ -57,8 +61,12 @@ shader 对照包括 `Hero_Additive_AdditiveFresnelScroll`、其 Inverse 版本�
 
 实装客户端 `TagVisualConfiguration` 将 `UNPLAYABLE_VISUALS`/2798 作为手牌状态路由到 SpellType229：添加触发 Birth1，移除触发 Death5。预制体为 `Card_Hand_LiterallyUnplayable.prefab:22035f1a229bd63479d0e060cbca2120`。实际日志已发现 HAND 随从同时具有 `LITERALLY_UNPLAYABLE` 和 `UNPLAYABLE_VISUALS`；只有后者或紧凑 bit16 (`10000`) 触发网页锁链。费用不足、卡牌文字、卡名和前者单独存在均不作为锁定证据。
 
-`update-locked-hand.py` 导出三段原始 Chain_Mesh、原始变换、UV、纹理、Birth/Death曲线及FX/CommonFX对应DXBC变体391/1496。`bake-locked-hand.mjs` 在隔离无登录浏览器中使用共享原生渲染器采样；`publish-locked-hand.py` 编码为50KB静态PNG和约1.3MB的80帧WebP（8fps、10秒滚动周期）。网页按缓存资源加载，不随事件传图片；手牌不增加WebGL上下文或JavaScript逐帧定时器。隐藏、离屏、暂停、减少动态效果时切回静态图。
+`update-locked-hand.py` 导出三段原始 Chain_Mesh、原始变换、UV、纹理、Birth/Death曲线及FX/CommonFX对应DXBC变体391/1496。`bake-locked-hand.mjs` 在隔离无登录浏览器中使用共享原生渲染器采样；`publish-locked-hand.py` 编码为50KB静态PNG和约3.86MB的240帧WebP（24fps、10秒滚动周期）。2026-10-20 将原8fps改为24fps，与其他原生动画一致；41／42ms帧时长合计严格为10000ms，保持原有滚动速度。静态／动态资源统一更新缓存版本到 `20261020-2`。共享CSS将锁链整体下移牌面高度的5%，普通随从与法术、桌面与窄屏采用同一比例。网页按缓存资源加载，不随事件传图片；手牌不增加WebGL上下文或JavaScript逐帧定时器。隐藏、离屏、暂停、减少动态效果时切回静态图。
 
 两个开发预览与实际手牌均复用 `ZooCardRenderer.entityCards`。锁定与解除参与阵容内容签名，即使实体ID、攻血和位置未变也更新锁链，不把无关到达时间作为重启动画的理由。来源与文件SHA见 `dist/assets/battlegrounds/hand-lock-registration.json`；标签路由、目标导出及截图在 `outputs/locked-hand-2026-10-20/`。预览截图通过 `bake-locked-hand.mjs <playwright模块路径> --verify` 生成，不操作用户桌面。
 
 保真边界：沿用正交手牌投影注册，展示源Birth稳定状态及原材质UV滚动，不重放完整出生/解除过渡、粒子和游戏透视摄像机。日志确认解除后即时移除锁链，不靠动画结束决定游戏状态。
+
+本次锁链调整验证94项相关回归通过，包含实际WebP帧数和时长、文件SHA、锁定／解除、暂停／继续、离屏／隐藏／减少动态效果。浏览器解码确认240帧、10000000微秒；预览和观测台在1440px／390px宽度验证同比例下移，窄屏无页面横向溢出。证据为 `outputs/locked-hand-2026-10-20/chain-adjustment-*`。正式选手／裁判教程和四个演示视角未引用此采集器组件，本轮不适用。
+
+用户提供的控制台堆栈来自Pagetual注入脚本；其加载提示包含内联style，可能与本站 `style-src 'self'` 冲突，缺少错误首行不能确证具体拦截项。按[Pagetual官方菜单说明](https://pagetual.hoothin.com/usage.html#the-command-menu)，可对 `127.0.0.1:4175` 选择“Disable on this site”。页面规则停用检查晚于加载提示创建，不能保证用站点脚本避免初始化报错，因此未加入无效覆盖或放宽CSP。无扩展浏览器中的预览控制台和页面错误均为空；`LanguageDetector` 行是Edge功能提示，仓库没有此API调用。

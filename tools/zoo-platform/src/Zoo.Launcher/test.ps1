@@ -7,10 +7,14 @@ try {
     $launcher = Join-Path $testDirectory 'Zoo.exe'
     & (Join-Path $PSScriptRoot 'build.ps1') -OutputPath $launcher
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
+    $fixtureApplication = Join-Path $testDirectory 'app'
+    New-Item -ItemType Directory -Path $fixtureApplication -Force | Out-Null
+    & $compiler /nologo /target:exe /platform:x64 "/out:$(Join-Path $fixtureApplication 'Zoo.Desktop.exe')" (Join-Path $PSScriptRoot 'ActivationFixture.cs')
+    if ($LASTEXITCODE -ne 0) { throw '浏览器回调测试fixture编译失败。' }
     $testRunner = Join-Path $testDirectory 'Launcher.Tests.exe'
     & $compiler /nologo /target:exe /platform:x64 /main:Zoo.Launcher.Tests "/out:$testRunner" `
         /reference:System.Runtime.Serialization.dll `
-        (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot 'Tests.cs')
+        (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot '../Shared/BrowserAuthorizationCallback.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot 'Tests.cs')
     if ($LASTEXITCODE -ne 0) { throw '启动入口测试编译失败。' }
     & $testRunner $launcher
     if ($LASTEXITCODE -ne 0) { throw '启动入口测试失败。' }

@@ -5,6 +5,24 @@ namespace Zoo.Agent;
 public static class AgentPaths
 {
     public static string DefaultDataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Agent");
+    public static string DataDirectoryForServer(string serverUrl)
+    {
+        var origin = CollectorApi.NormalizeServerUrl(serverUrl);
+        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(origin)))[..24];
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Sites", key, "Agent");
+    }
+    public static string ResolveDataDirectory(string? explicitDirectory, string? fixedServerUrl) => Path.GetFullPath(
+        explicitDirectory ?? (fixedServerUrl is null ? DefaultDataDirectory : DataDirectoryForServer(fixedServerUrl)));
+    public static string DeploymentDataDirectory(string packageDirectory)
+    {
+        var file = Path.Combine(packageDirectory, "app", "deployment.json");
+        if (!File.Exists(file)) return DefaultDataDirectory;
+        using var document = JsonDocument.Parse(File.ReadAllBytes(file));
+        if (document.RootElement.ValueKind != JsonValueKind.Object ||
+            !document.RootElement.TryGetProperty("serverUrl", out var server) || server.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("伴侣的固定网站配置缺失，未连接或更改本地数据。");
+        return DataDirectoryForServer(server.GetString()!);
+    }
 }
 
 public static class AgentJson
@@ -15,7 +33,8 @@ public static class AgentJson
 
 public sealed record AgentOptions
 {
-    public string DataDirectory { get; init; } = AgentPaths.DefaultDataDirectory;
+    private string? dataDirectory;
+    public string DataDirectory { get => AgentPaths.ResolveDataDirectory(dataDirectory, FixedServerUrl); init => dataDirectory = value; }
     public string ServerUrl { get; init; } = "http://127.0.0.1:4180";
     // Packaged companions supply this deployment value; IPC cannot change it.
     public string? FixedServerUrl { get; init; }
@@ -76,11 +95,37 @@ public sealed record AgentStatus(string ClientVersion, bool CaptureEnabled, stri
     public int GameRound { get; init; }
     public string GamePhase { get; init; } = "unknown";
     public bool CaptureReady { get; init; }
+    public bool TaskBindingReady { get; init; }
     public bool LogDirectoryAvailable { get; init; }
     public bool LogDirectoryNeedsConfiguration { get; init; }
+    public string BridgeUpdateStatus { get; init; } = "not_checked";
+    public string? BridgeUpdateMessage { get; init; }
+    public BridgeIdentityDiagnostics BridgeIdentity { get; init; } = new();
     public bool IsSimulation { get; init; }
     public SimulationStatus Simulation { get; init; } = new();
     public JsonElement IdleCoverageDiagnostics { get; init; }
+}
+// Only bounded bridge metadata is exposed here. Player names, accounts, UUID
+// values, paths and exception messages never belong in readiness diagnostics.
+public sealed record BridgeIdentityDiagnostics
+{
+    public string Status { get; init; } = "not_checked";
+    public string Message { get; init; } = "等待本地身份桥检查。";
+    public DateTimeOffset? CheckedAt { get; init; }
+    public DateTimeOffset? FileUpdatedAt { get; init; }
+    public DateTimeOffset? ObservedAt { get; init; }
+    public double? SnapshotAgeSeconds { get; init; }
+    public string? Source { get; init; }
+    public string? PluginDiagnostic { get; init; }
+    public string? PluginBuildId { get; init; }
+    public bool? Active { get; init; }
+    public bool? IsSpectating { get; init; }
+    public bool HasGameUuid { get; init; }
+    public bool HasLocalAccount { get; init; }
+    public int PlayerCount { get; init; }
+    public int FullBattleTagCount { get; init; }
+    public int AccountCount { get; init; }
+    public int? GameProcessId { get; init; }
 }
 public sealed record SimulationStatus
 {

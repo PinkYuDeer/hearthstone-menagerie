@@ -27,6 +27,45 @@ function wire(events, controlSeqs = []) {
 }
 const decoded = body => validateObservationBatch(decodeCompactEvents(body));
 
+test('settled elimination proof preserves extension fields and independent death round through compact transport', () => {
+  const settlement = { id: 'game-12-settlement', observationRound: 12, players: [
+    { playerId: 4, rank: 7, previousRank: 6, eliminationRound: 11 }, { playerId: 6, rank: 6, previousRank: 7, eliminationRound: 11 }] };
+  const value = event(1, { kind: 'player_outcome', gameRound: 12, phase: 'recruit', data: { playerId: 4,
+    placement: 7, finalPlacement: 7, eliminated: true, placementStatus: 'final', settlement,
+    evidence: ['complete_eight_player_settled_eliminations', 'stable_outcome_boundary:recruit_settlement'] } });
+  assert.deepEqual(decoded(wire([value])), [observation(value)]);
+  const death = event(2, { kind: 'player_outcome', gameRound: 12, phase: 'combat', data: { playerId: 8,
+    placement: 3, finalPlacement: null, eliminated: true, placementStatus: 'observed_leaderboard', evidence: ['persistent_hero_lethal_transition'] } });
+  assert.deepEqual(decoded(wire([death])), [observation(death)]);
+});
+
+test('public solo combat history appends IDs and preserves double-sided deaths and exact damage', () => {
+  assert.equal(COMPACT_EVENT_KINDS.indexOf('public_combat_history') + 1, 38);
+  for (const [field, id] of [['dbId', 208], ['damageTaken', 209], ['dead', 210], ['diedThisRound', 211]])
+    assert.equal(COMPACT_EVENT_FIELDS.indexOf(field) + 1, id);
+  const value = event(1, { kind: 'public_combat_history', gameRound: 12, data: {
+    round: 12, mode: 'solo', evidence: 'game_round_history', gameUuid: 'game-a', players: [
+      { playerId: 3, opponentPlayerId: 4, damageTaken: 0, dead: false, diedThisRound: false },
+      { playerId: 4, opponentPlayerId: 3, damageTaken: 16, dead: true, diedThisRound: true },
+    ],
+  } });
+  const packed = wire([value]);
+  assert.deepEqual(decoded(packed), [observation(value)]);
+  assert.doesNotMatch(JSON.stringify(packed), /public_combat_history|damageTaken|diedThisRound/);
+});
+
+test('multi-power fields append stable IDs and round trip nested lists and explicit empty removals', () => {
+  const previous = COMPACT_EVENT_FIELDS.indexOf('heroPowerCardId');
+  assert.equal(COMPACT_EVENT_FIELDS.indexOf('heroPowers'), previous + 1);
+  assert.equal(COMPACT_EVENT_FIELDS.indexOf('dbId'), previous + 2);
+  for (const powers of [[{ dbId: 63320, cardId: null }, { dbId: 117410, cardId: null }], [], null]) {
+    const value = event(1, { kind: 'player_changed', data: { playerId: 3,
+      after: { heroEntityId: 228, heroPowerDbId: 63320, heroPowers: powers } } });
+    assert.deepEqual(decoded(wire([value]))[0], observation(value));
+    assert.equal(JSON.stringify(wire([value])).includes('heroPowers'), false);
+  }
+});
+
 test('compact event IDs and recursive field packing round trip every event kind, null, extensions and precise offsets', () => {
   assert.deepEqual([...COMPACT_EVENT_KINDS].sort(), [...GAME_EVENT_KINDS].sort());
   const data = JSON.parse('{"playerId":8,"players":[{"name":null,"golden":false,"tags":[1,"text",null]}],"extension":{"9":true,"_custom":null,"__proto__":{"playerId":4}},"empty":{}}');

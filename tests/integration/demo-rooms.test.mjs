@@ -77,7 +77,15 @@ test('test screenshots follow the observed identity and survive reply undo witho
   assert.equal(room.current.skills.find(item => item.id === request.id).replies[0].attachments[0].url, attachment.url);
   const image = await fetch(`${base}${attachment.url}`);
   assert.equal(image.status, 200);
+  assert.equal(image.headers.get('cross-origin-resource-policy'), 'same-origin');
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  for (const method of ['GET', 'HEAD']) for (const source of [{ 'Sec-Fetch-Site': 'cross-site' }, { Origin: 'https://attacker.example' }]) {
+    const denied = await fetch(`${base}${attachment.url}`, { method, headers: { ...source, Range: 'bytes=0-10', 'If-None-Match': '*' } });
+    assert.equal(denied.status, 403, method + ' cross-site demo attachment'); assert.equal(denied.headers.get('etag'), null);
+    assert.doesNotMatch(denied.headers.get('content-type') ?? '', /image/); await denied.body?.cancel();
+  }
+  const sameOrigin = await fetch(`${base}${attachment.url}`, { method: 'HEAD', headers: { Origin: base, 'Sec-Fetch-Site': 'same-origin' } });
+  assert.equal(sameOrigin.status, 200);
   await action({ type: 'demo_observer_step', direction: -1 });
   assert.equal(room.current.skills.find(item => item.id === request.id).replies?.length ?? 0, 0);
   await action({ type: 'demo_observer_step', direction: 1 });

@@ -381,7 +381,7 @@ public static class DataDirectoryMigration
             if (document.RootElement.TryGetProperty("dataDirectory", out var value) && !string.IsNullOrWhiteSpace(value.GetString()))
                 return CanonicalDirectory(Path.GetFullPath(value.GetString()!, root));
         }
-        return CanonicalDirectory(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Agent"));
+        return CanonicalDirectory(Zoo.Agent.AgentPaths.DeploymentDataDirectory(root));
     }
 
     private static string DecodeConfiguration(byte[] bytes)

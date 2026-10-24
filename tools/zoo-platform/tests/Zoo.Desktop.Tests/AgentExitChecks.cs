@@ -50,6 +50,26 @@ internal static class AgentExitChecks
         }
         catch (InvalidOperationException) { check(true, "missing shutdown acknowledgement cannot be reported as a successful exit"); }
 
+        operations.Clear();
+        running = true;
+        await AgentExit.ShutdownForUpdateAsync(operation =>
+        {
+            operations.Add(operation);
+            if (operation != "shutdownForUpdate") throw new Exception("Update must not stop the parser or drain the network queue.");
+            running = false;
+            return System.Threading.Tasks.Task.FromResult(Json("""{"shuttingDown":true,"pendingFrames":400}"""));
+        }, () => running);
+        check(operations.SequenceEqual(["shutdownForUpdate"]), "update exits with a nonempty durable queue without stop, phase lookup or network drain");
+        foreach (var response in new[] { "{}", "{\"shuttingDown\":false}" })
+        {
+            try
+            {
+                await AgentExit.ShutdownForUpdateAsync(_ => System.Threading.Tasks.Task.FromResult(Json(response)), () => false);
+                check(false, "update requires the local durability and exit acknowledgement");
+            }
+            catch (InvalidOperationException) { check(true, "an unacknowledged update shutdown preserves the application"); }
+        }
+
         var directory = Path.GetFullPath(Path.Combine("outputs", "zoo-exit-check-" + Guid.NewGuid()));
         Directory.CreateDirectory(directory);
         var cache = Path.Combine(directory, "pending-cache.bin");
@@ -69,6 +89,7 @@ internal static class AgentExitChecks
                 }
                 catch (TimeoutException) { check(true, "unresponsive live Agent preserves application and reports error"); }
             }
+            await AgentExit.ShutdownForUpdateAsync(_ => throw new TimeoutException(), () => AgentExit.IsRunning(directory));
             await AgentExit.StopAndShutdownAsync(_ => throw new IOException(), () => AgentExit.IsRunning(directory));
             check(File.ReadAllText(cache) == "saved pending evidence", "exit keeps previously saved local cache intact");
         }

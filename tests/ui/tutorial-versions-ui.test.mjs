@@ -30,6 +30,60 @@ const expiredAccount = () => ({name:'复训裁判#1234', canJudge:false, hasJudg
   judgeCertificate:{certified:true,expired:true,currentVersion:4,completedVersion:1,versionGap:3},
   judgeCertification:{completedPlayerRounds:0}, achievements:[{id:'judge_tutorial',earnedAt:'2026-10-10T00:00:00Z'}]});
 
+function certificate(account, id, options = {}) {
+  const context = vm.createContext({Intl,Date});
+  for (const source of [versions, achievements, renderer]) vm.runInContext(source, context);
+  const markup = context.ZooAchievementRenderer.render(account, options).tutorial.html;
+  return [...markup.matchAll(/<article\b[^]*?<\/article>/g)].map(match => match[0])
+    .find(card => card.includes(`data-achievement-id="${id}"`));
+}
+
+test('unawarded certificates are compact tutorial entries with referee progress in a disabled action', () => {
+  for (const mode of ['profile','catalog']) {
+    for (const rounds of [0,2,3]) {
+      const account = {name:'新园长#1234',tutorialVersions:{player:2,judge:4},judgeCertification:{completedPlayerRounds:rounds}};
+      const player = certificate(account,'player_tutorial',{mode});
+      const judge = certificate(account,'judge_tutorial',{mode});
+      for (const card of [player,judge]) {
+        assert.match(card,/account-tutorial-entry/);
+        assert.doesNotMatch(card,/account-certificate-sheet|account-certificate-recipient|account-cert-stamp|兹授予|待授予/);
+      }
+      assert.match(player,/href="\/arena\?demo=player"[^>]*>开始教程 V2/);
+      if (rounds < 3) {
+        assert.match(judge,new RegExp(`<button[^>]+disabled[^>]*>选手比赛 ${rounds} / 3 局</button>`));
+        assert.doesNotMatch(judge,/href="\/arena\?demo=judge"/);
+      } else assert.match(judge,/href="\/arena\?demo=judge"[^>]*>开始教程 V4/);
+      for (const id of ['player_tutorial','judge_tutorial']) {
+        const publicCard = certificate(account,id,{mode,publicProfile:true});
+        assert.match(publicCard,/尚未获得此项认证。/);
+        assert.doesNotMatch(publicCard,/<button|href=|account-certificate-sheet/);
+      }
+    }
+  }
+});
+
+test('earned certificates weave completed versions into prose and offer review or further study', () => {
+  for (const mode of ['profile','catalog']) for (const role of ['player','judge']) {
+    const id = role + '_tutorial';
+    for (const currentVersion of [1,2]) {
+      const account = {name:'毕业园长#1234',tutorialVersions:{[role]:currentVersion},
+        tutorialCompletions:{[role]:{version:1,completedAt:'2026-10-10T00:00:00Z'}},
+        achievements:[{id,earnedAt:'2026-10-10T00:00:00Z'}]};
+      const card = certificate(account,id,{mode});
+      assert.match(card,new RegExp(`你已掌握${role === 'judge' ? '裁判' : '选手'}的版本 V1 比赛流程。`));
+      assert.match(card,new RegExp(`>${currentVersion === 1 ? '回顾教程' : '进修教程'} V${currentVersion}<svg`));
+      assert.match(card,/account-certificate-sheet/);
+      assert.doesNotMatch(card,/account-tutorial-entry|累计更新|当前教程|已完成 V1 · 当前|参赛认证 · V/);
+      const publicCard = certificate(account,id,{mode,publicProfile:true});
+      assert.match(publicCard,/已掌握/);
+      assert.doesNotMatch(publicCard,/href=|回顾教程|进修教程/);
+    }
+  }
+  const legacy = certificate({achievements:[{id:'judge_tutorial'}],tutorialVersions:{judge:2}},'judge_tutorial');
+  assert.match(legacy,/版本 V1 比赛流程。/);
+  assert.match(legacy,/进修教程 V2/);
+});
+
 test('arena entries and administrator chooser show independently current tutorial versions', () => {
   const h = arena({...expiredAccount(),canUseDemoRooms:true});
   assert.match(h.run('demoEntryMarkup()'), /选手教程 V2.*裁判教程 V4/s);
@@ -39,6 +93,7 @@ test('arena entries and administrator chooser show independently current tutoria
   assert.match(chooser, /data-mode="auto"/);
   assert.match(chooser, /data-mode="test"/);
   assert.doesNotMatch(chooser, /自动演示 V\d|测试视角 V\d/);
+  assert.doesNotMatch(chooser, /累计更新|重新认证/);
 });
 
 test('expired certificate holders can renew below three rounds while new players remain gated', () => {
@@ -58,7 +113,7 @@ test('expired certificate holders can renew below three rounds while new players
   assert.doesNotMatch(newcomer.run('demoEntryMarkup()'), /demo=judge/);
 });
 
-test('tutorial welcome labels use each tutorial version and explain version-based judge renewal', () => {
+test('tutorial welcome labels use each tutorial version without a standing renewal warning', () => {
   const context = vm.createContext({window:{},ZooAccount:{account:expiredAccount()}});
   vm.runInContext(versions, context);
   vm.runInContext(guide, context);
@@ -68,7 +123,7 @@ test('tutorial welcome labels use each tutorial version and explain version-base
     view.room = {demo:{mode},players:[]};
     const welcome = view.milestoneMarkup({kind:'orientation',step:'start'});
     assert.match(welcome, new RegExp(`欢迎来到${mode === 'judge' ? '裁判' : '选手'}教程 V${version}`));
-    if (mode === 'judge') assert.match(welcome, /累计更新 3 个版本后.*裁判证过期.*重新完成当前教程认证/);
+    assert.doesNotMatch(welcome, /累计更新|裁判证过期|重新认证/);
     assert.doesNotMatch(welcome, /\d+ 天后|有效期.*天/);
   }
 });
@@ -121,9 +176,10 @@ test('catalogue and profile certificate cards expose expired recertification and
     const result = context.ZooAchievementRenderer.render(expiredAccount(), {mode});
     const judge = [...result.tutorial.html.matchAll(/<article\b[^]*?<\/article>/g)]
       .map(match => match[0]).find(card => card.includes('data-achievement-id="judge_tutorial"'));
-    assert.match(judge, /已完成 V1 · 当前 V4/);
+    assert.match(judge, /你已掌握裁判的版本 V1 比赛流程。/);
     assert.match(judge, /已过期 · 待重新认证/);
-    assert.match(judge, /href="\/arena\?demo=judge"[^>]*>重新认证 V4/);
+    assert.match(judge, /href="\/arena\?demo=judge"[^>]*>进修教程 V4/);
+    assert.doesNotMatch(judge, /累计更新|已完成 V1 · 当前|参赛认证 · V4/);
     assert.doesNotMatch(judge, /<span>已通过<\/span>|裁判身份已解锁/);
     const publicCards = context.ZooAchievementRenderer.render(expiredAccount(), {mode,publicProfile:true}).tutorial.html;
     assert.doesNotMatch(publicCards, /href="\/arena\?demo=/);

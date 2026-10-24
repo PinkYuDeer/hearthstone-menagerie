@@ -435,7 +435,7 @@ test('test next step starts with one-click seating and includes identity and sym
     labels.push(room.demo.observer.nextLabel);
     room = g.action({ type: 'demo_observer_step', direction: 1 });
   }
-  assert.ok(labels.some(label => label.includes('上帝确认共生对象')));
+  assert.ok(labels.some(label => label.includes('上帝补录完整八人末位共生')));
   assert.equal(room.phase, 'finished');
   assert.equal(room.demo.observer.canNext, false);
   assert.equal(room.demo.observer.canNextPage, false);

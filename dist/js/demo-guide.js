@@ -305,12 +305,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
       waiting = guide.step === 'adjustment';
     } else if (guide.kind === 'god') {
       title = '上帝共生 · 先选择借用动物';
-      copy = `上帝借用未禁用的动物技能；除臭鼬外，不可与选手重复。本次演示借用「${animal}」。首局第 8 回合确认共生对象，第 9 回合起生效。`;
+      copy = `上帝借用未禁用的动物技能；除臭鼬外，不可与选手重复。本次演示借用「${animal}」。首局第 8 回合开始时自动绑定完整八人排名末位，包含已淘汰选手，第 9 回合起生效。`;
       button = '确认演示中的借用选择';
       if (this.room.demo.mode === 'judge') {
         const introduction = guide.step === 'intro';
         title = introduction ? '上帝共生 · 借用与共生' : '上帝共生 · 确认借用臭鼬';
-        copy = introduction ? '抽签结束后，上帝需要选择借用的动物。第一局默认与第 8 回合的最后一名共生；之后与每局的最后一名共生。首局借用技能从第 9 回合起生效。'
+        copy = introduction ? '抽签结束后，上帝需要选择借用的动物。第一局第 8 回合开始时，服务器自动与完整八人排名的最后一名共生，包含已淘汰选手；之后每局赛前与累计总积分最后一名共生。首局借用技能从第 9 回合起生效。'
           : '本次演示借用臭鼬。选单已为你选择臭鼬，点击黄色闪烁的“确认借用技能”。正式比赛中可自行选择可借用的动物。';
         waiting = !introduction;
         button = introduction ? '我已知晓' : '请点击高亮的确认借用技能';
@@ -372,7 +372,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const request = this.room.current.skills.find(item => item.id === guide.requestId);
       const automatic = request?.automatic && request?.status === 'approved' && request?.automaticReason !== 'entry_execution';
       title = `${number}裁判确认`;
-      copy = guide.actionType === 'bind_god' ? '首局第 8 回合开始时，确认场上最后一名作为共生者。请在高亮的选单中选择，再确认共生。'
+      copy = guide.actionType === 'bind_god' ? '真实房间在首局第 8 回合开始时，由服务器根据完整八人排名自动绑定最后一名作为共生者，包含已淘汰选手，无需主动确认。缺少可靠证据时才由裁判补录。本演示没有真实采集，请在高亮的正式选单中选择完整八人末位，再补录共生；技能仍从第 9 回合起生效。'
         : guide.actionType === 'set_elimination_round' ? '补录这名选手实际出局的回合，用来核对共生能力的生效时间。'
         : guide.reportId ? '选手已登记战斗事实。核对作用人、回合和结果后，点击高亮的确认按钮。'
         : automatic ? '这项技能只影响结算，系统已自动确认。裁判仍可在这里查看选手的选择。' : request?.status === 'pending' ? '请在高亮的裁判确认区核对选手的选择，再点击确认收到；相关模拟选手会自动确认通知。' : request?.collaboration?.autoCompleteOnAcknowledgement ? request.collaboration.completedAt ? '相关选手已全部确认收到，通知已自动完成。' : '相关选手已收到通知。在协作台查看确认名单，全部确认收到后自动完成。' : '相关选手已收到通知。技能实际生效后，点击确认完成。';
@@ -380,12 +380,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
       button = waiting ? '等待你在确认区处理' : '查看进度';
       if (this.room.demo.mode === 'judge' && guide.roleId === 13 && guide.step === 'viper-live') {
         title = '蝮蛇 · 留心指定回合的实时名次';
-        copy = '蝮蛇的回合与名次声明会自动收录，但实际中毒对象不会自动确认。这个技能与对局实时过程有关：请留心选手声明的回合，在该回合开始时核对场上名次，再按实际情况填写中毒选手。';
+        copy = '蝮蛇的回合与名次声明会自动收录。真实房间有完整回合开始榜位时会自动补全中毒目标；待登记区选手仅看本人，裁判可看全员。缺少可靠证据时仍需手动确认。本演示没有真实采集，请留心声明回合开始时的场上名次，再按实际情况填写中毒选手。';
         waiting = false;
         button = '我已知晓';
       } else if (this.room.demo.mode === 'judge' && guide.actionType === 'confirm_viper_target') {
         title = '蝮蛇 · 按实际情况填写中毒对象';
-        copy = `核对第 ${Number(request?.payload?.gameRound || 0)} 回合开始时的场上第 ${Number(request?.payload?.targetRank || 0)} 名。点击高亮的“确认毒液目标”，在选单中选择当时实际对应的选手并确认。系统不会替裁判判断实时名次。`;
+        copy = `核对第 ${Number(request?.payload?.gameRound || 0)} 回合开始时的场上第 ${Number(request?.payload?.targetRank || 0)} 名。点击高亮的“确认毒液目标”，在选单中选择当时实际对应的选手并确认。本演示不接收真实采集；真实房间缺少完整榜位时也保留此手动确认流程。可信血量、护甲、入血和击杀会自动登记，未知与冲突由裁判核对。`;
         waiting = true;
       } else if (this.judgePregameLesson() && guide.roleId === 4 && guide.step === 'automatic') {
         title = '小鹿 · 技能自动确认';
@@ -404,7 +404,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     } else {
       title = `${number}${animal} · ${secondRabbit ? '第二次发动' : guide.step === 'operate' && guide.actionType === 'request_skill' ? '发动技能' : this.phaseFor(guide.roleId)}`;
       const passive = this.phaseFor(guide.roleId) === '被动技能';
-      copy = guide.step === 'operate' ? this.room.demo.mode === 'player' ? '点击高亮的“发起技能”，在正式技能表单中选择目标或回合，再提交。裁判会自动确认，申请状态在原位置同步。' : '打开该选手的技能页面，填写目标或回合。提交后回到裁判确认位置。' : secondRabbit ? '两次都须在生效前一回合的战斗阶段申报，由裁判确认。接下来填写第二次生效回合。' : this.escape(guide.detailed ? role?.rules || role?.brief : role?.brief || role?.rules);
+      copy = guide.step === 'operate' ? this.room.demo.mode === 'player' ? '点击高亮的“发起技能”，在正式技能表单中选择目标或回合，再提交。裁判会自动确认，申请状态在原位置同步。' : '打开该选手的技能页面，填写目标或回合。提交后回到裁判确认位置。' : secondRabbit ? '在战斗阶段提前申报：真实房间按伴侣回合校验，默认下一回合，也可选择更后回合；教程使用独立模拟回合。接下来填写第二次生效回合。' : this.escape(guide.detailed ? role?.rules || role?.brief : role?.brief || role?.rules);
       if (guide.step !== 'operate') {
         const stage = { pregame: 'pre', playing: 'during', postgame: 'post' }[this.room.phase];
         const available = this.env.skillStages(guide.roleId).includes(stage) && !passive;
@@ -539,6 +539,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
     return `<p class="eyebrow muted">选手教程 · 模拟练习</p><h3>${title}</h3><p class="demo-guide-copy">${copy}</p><p class="demo-guide-copy" role="status"><strong>${status}</strong></p><button type="button" class="button gold small" data-demo-refresh-control ${this.pending || revealing ? 'disabled' : ''}>${ready ? '前往手动准备' : '前往刷新动物'}</button><p class="demo-guide-note"><strong>本次模拟不扣除账户刷新币。</strong><br>首次完成选手教程，赠送 5 枚刷新币。</p>`;
   }
 
+  selectionPreviewCopy() {
+    return ['对局实时信息从入座起显示房间姓名。英雄候选显示在所属选手栏位右侧，至少展示 10 秒后再显示已选结果；饰品与黑暗之赐候选至少展示 5 秒后再显示结果。结果展示 5 秒后收起，栏位保留。', '点击候选卡上的“查看英雄技能”或“查看详情”可展开说明；也可以用键盘聚焦后按 Enter 展开。实际选择仍需回到炉石游戏内完成，网页只显示已观测的候选与确认结果。同步时保留卡片与展开状态。', this.room.demo.mode === 'judge' ? '裁判按各人的栏位核对已验证选手的候选与选择结果；已连接但候选尚未到达的选手显示等待状态。其他选手只能查看本人候选。当前教学使用独立模拟数据，不扣除真实账户资产。' : '你的候选只向本人和裁判展示。当前教学使用独立模拟数据，不扣除真实账户资产。'];
+  }
+
   milestoneMarkup(guide) {
     let title, copy, note = '', button = '我已知晓', waiting = !!guide.waiting;
     const judge = this.room.demo.mode === 'judge';
@@ -548,12 +552,14 @@ window.ZooDemoGuide = class ZooDemoGuide {
       note = '若浏览器尚未允许声音，先点击页面中的“开启声音提醒”。';
       button = null;
     } else if (guide.kind === 'elimination') {
-      title = '登记出局 · 看角色卡区域';
-      copy = this.room.demo.mode === 'player' ? '自己出局时，在自己的角色卡上点击“登记出局”，按实际顺序记录名次；裁判也可以代为登记。接下来演示一次出局登记。' : '选手出局后，在角色卡上点击“登记出局”，按实际出局顺序记录名次。选手可登记自己，裁判可代为登记。';
-      note = '后续出局会依次记录，直到八人的名次齐全。';
+      const live = !!document.querySelector('.formal-roster');
+      title = live ? '登记出局 · 看实时信息区域' : '登记出局 · 看角色卡区域';
+      copy = live ? '伴侣确认的出局会自动登记。缺少记录时，在实时信息中点击“登记出局”，按实际顺序补齐；也可在下方名次表核对和调整。接下来演示一次补录。'
+        : this.room.demo.mode === 'player' ? '自己出局时，在自己的角色卡上点击“登记出局”，按实际顺序记录名次；裁判也可以代为登记。真实伴侣房间会自动登记可信出局和最终名次，缺证据时才补录。接下来演示一次手动补录。' : '选手出局后，在角色卡上点击“登记出局”，按实际出局顺序记录名次。选手可登记自己，裁判可代为登记。';
+      note = live ? '每位选手右侧直接显示英雄技能与饰品效果；黑暗之赐显示最近观测到的场上词条。效果变化会淡入淡出。后续出局依次记录，直到名次齐全。' : '后续出局会依次记录，直到八人的名次齐全。';
     } else if (judge && guide.step === 'pregame-progress') {
       title = '赛前准备 · 先看进度区域';
-      copy = '这里显示赛前技能还有多少人未完成，以及正在等待选手发动、裁判确认或相关选手确认收到。进度全部完成后，再由裁判确认开局。';
+      copy = ['这里显示赛前技能还有多少人未完成，以及正在等待选手发动、裁判确认或相关选手确认收到。进度全部完成后，再由裁判确认开局。', '开局后主进度会依次显示“匹配中”“正在连接对局”“等待英雄选择”；房间首位选手的伴侣提供可信进度后，全房玩家与裁判同步看到。英雄候选到达后，在同一区域查看真实选择卡。', ...this.selectionPreviewCopy()];
       note = '此时可以继续拉炉石房间，但不要开始游戏。';
     } else if (judge && guide.step === 'pregame-players') {
       title = '选手区域 · 留意等待状态';
@@ -567,17 +573,16 @@ window.ZooDemoGuide = class ZooDemoGuide {
       copy = '上方进度条已走满。此时应该已经在炉石中拉完所有玩家，裁判确认开局后，就可以开始游戏了。';
       note = '点击“我已知晓”，由演示裁判确认开局，进入游戏进行阶段。';
     } else if (guide.step === 'playing-start') {
-      title = '等待出局登记 · 炉石对局可以开始了';
-      copy = ['留意高亮的进度提示：<strong>等待出局登记</strong>。出现这个状态，意味着赛前准备已完成，炉石内的游戏可以开始了。', '对局期间仍可能发动局中技能，或受到其他选手技能的影响，请继续留意网站的技能记录与通知。'];
+      title = '匹配与选英雄 · 留意实时进度';
+      copy = ['赛前准备完成后可开始炉石对局。留意高亮进度：<strong>匹配中</strong>、<strong>正在连接对局</strong>、<strong>等待英雄选择</strong>；房间首位选手的伴侣提供可信信号后，全房同步看到。候选到达时展开卡牌，实际选择在炉石内完成。', '对局期间仍可能发动局中技能，或受到其他选手技能的影响，请继续留意网站的技能记录与通知。', ...this.selectionPreviewCopy(), '兔子在生效轮招募开始计算能否升本，饰品选择结束后固定阵容、手牌和反弹者的酒馆本数；同轮开战核对实际升本或未升本。默认无法升本时在本局信息登记查看证据，裁判可直接复核，无需上传截图。已达最高本数时会明确说明本轮无法继续升本。', '狐狸在生效轮招募开始绑定实际对位并通知，开战检查最多 6 个随从，违规一次扣 3 分；再下一招募开始结束。狮子绑定下一回合招募开始时的末位存活者并通知，开战检查是否已投降出局。孔雀在所选回合开战时核对种族数量。可靠日志已证明执行时自动通过，违规扣分可由裁判复核。', judge ? '本局信息登记中的“开战执行证据冲突”使用正式复核表单：狐狸填实际开战随从数；穿山甲还须核对整回合是否使用过随从，使用后卖掉也算使用。目标或初甲差异先点“打开原技能修改控件”，修正后再确认当前登记并留下说明。' : '本局信息登记只向你显示本人的执行冲突，裁判会核对真实执行并保存说明。使用随从后卖掉也算已使用；通知收到与裁判复核分别记录。'];
       note = '点击“我已知晓”，继续学习局中技能。';
     } else if (guide.step === 'rabbit-receipts') {
       title = '技能已发出 · 留意确认情况';
       const request = this.room.current.skills.find(item => item.id === guide.requestId);
-      copy = [request?.collaboration?.autoCompleteOnAcknowledgement === false ? '在技能协作台查看本次申请的确认情况：裁判已收到，相关选手还需要确认收到，实际生效后再由裁判确认完成。' : '在技能协作台查看本次申请的确认情况：已通知相关选手，名单分别显示等待确认与已确认的人；全部确认收到后自动完成。', '发动者已知晓自己的申报，无需再接收自己的通知。点击“我已知晓”后，其余选手会在 2 秒内陆续随机确认。'];
+      copy = ['兔子的必升通知只在生效前一回合和生效回合提示，这两个回合内确认一次即可；更早或超时无需确认。当前演示使用独立的模拟回合。', request?.collaboration?.autoCompleteOnAcknowledgement === false ? '在技能协作台查看本次申请的确认情况：裁判已收到，相关选手还需要确认收到；生效轮同轮开战核对真实执行，可靠日志已证明时自动通过，缺失或冲突再由裁判核对。' : '在技能协作台查看本次申请的确认情况：已通知相关选手，名单分别显示等待确认与已确认的人；全部确认收到后自动完成。', '发动者已知晓自己的申报，无需再接收自己的通知。点击“我已知晓”后，其余选手会在 2 秒内陆续随机确认。'];
     } else if (guide.step === 'start') {
       title = `${judge ? '欢迎来到裁判教程' : '欢迎来到选手教程'} ${this.tutorialVersionLabel(this.room.demo.mode)}`;
       copy = judge ? '认识技能确认、赛程推进与积分结算。裁判无需入座，点击“开始教程”，先了解选手入座流程。' : '从入座开始，认识抽签、技能发动与第二局选角。点击“开始教程”，先看选手座位区域。';
-      if (judge) note = '裁判教程累计更新 3 个版本后，裁判证过期，需重新完成当前教程认证。';
       button = '开始教程';
     } else if (guide.step === 'seats') {
       title = '先看选手座位区域';
@@ -682,14 +687,14 @@ window.ZooDemoGuide = class ZooDemoGuide {
     if (guide.kind === 'receipt') return document.querySelector(`.collaboration-alert [data-action="acknowledge-collaboration"][data-request="${guide.requestId}"]`)
       || document.getElementById(`skill-request-${guide.requestId}`)?.querySelector('[data-action="acknowledge-collaboration"]')
       || document.querySelector('.collaboration-alert [data-action="acknowledge-collaboration"]');
-    if (guide.kind === 'elimination') return document.querySelector('.playing-lineup [data-elimination-player]') || document.querySelector('.playing-lineup');
+    if (guide.kind === 'elimination') return document.querySelector('.formal-roster [data-action="record-roster-elimination"]') || document.querySelector('.formal-roster') || document.querySelector('.playing-lineup [data-elimination-player]') || document.querySelector('.playing-lineup');
     if (guide.kind === 'settlement') return guide.step === 'overview' ? document.querySelector('.phase-panel') || document.querySelector('.settlement-table') : guide.step === 'skill-details' ? document.querySelector('.public-skill-center') || document.querySelector('.skill-center') : guide.step === 'adjustment' ? document.querySelector(`.adjust-form[data-player="${guide.playerId}"]`) || document.querySelector('[data-action="toggle-settlement-adjustments"]')
       : guide.step === 'adjustment-review' ? document.querySelector(`[data-settlement-player="${guide.playerId}"] ~ .score-total .score-total-value`) || document.querySelector('.settlement-table')
       : document.querySelector('.settlement-table .score-trace') || document.querySelector('.settlement-table');
     if (guide.kind === 'god') return this.room.demo.mode === 'judge' && guide.step === 'operate' ? document.querySelector('#god-role-form [data-submit]') || document.querySelector('#god-role-form button[type="submit"]')
       : document.querySelector('#god-role-form')?.closest('.god-panel') || document.getElementById('god-role-form');
     if (this.room.demo.mode === 'player' && guide.playerId && (guide.kind === 'review' || guide.kind === 'player' && guide.step === 'operate')) {
-      if (this.activeSkillLesson() && this.skillCenterKey !== guide.key) return document.querySelector(`[data-arena-flip="lineup-${guide.playerId}"]`);
+      if (this.activeSkillLesson() && this.skillCenterKey !== guide.key) return document.querySelector(`[data-arena-flip="lineup-${guide.playerId}"]`) || document.querySelector(`.formal-roster-player[data-player="${guide.playerId}"]`) || document.querySelector('.skill-center');
       const controls = guide.kind === 'review' ? document.getElementById(`skill-request-${guide.requestId}`) || document.querySelector('.skill-center')
         : guide.actionType === 'report_skunk_damage' ? document.querySelector('.skunk-damage-form')
         : guide.actionType === 'record_skill_battle' ? document.querySelector('.skill-battle-form')
@@ -716,7 +721,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     if (guide.kind === 'draft') return this.draftReady(guide) ? document.querySelector('.draft-stage-phase .phase-actions [data-action="confirm-stage-draft"]')
       || document.querySelector('.draft-stage-phase [data-action="confirm-stage-draft"]') : document.querySelector('.draft-stage-phase, .draft-pick-phase') || document.querySelector(`[data-arena-flip="draft-${guide.payload?.roleId}"]`);
     if (guide.kind === 'progress') return document.querySelector('.stage-progress-group, .elimination-progress, .draw-progress, .ban-progress');
-    return document.querySelector(`[data-arena-flip="lineup-${guide.playerId}"]`) || document.querySelector('.round-flow');
+    return document.querySelector(`[data-arena-flip="lineup-${guide.playerId}"]`) || document.querySelector(`.formal-roster-player[data-player="${guide.playerId}"]`) || document.querySelector('.round-flow');
   }
 
   removeHighlight() { this.highlight?.classList.remove('demo-spotlight'); this.highlight = null; }

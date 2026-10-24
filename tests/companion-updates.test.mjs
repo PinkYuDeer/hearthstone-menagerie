@@ -26,7 +26,7 @@ async function fixture(t) {
   return { directory, app, ...parameters, parameters };
 }
 async function serve(t, options) {
-  const handler = createCompanionUpdateHttp(options);
+  const handler = createCompanionUpdateHttp({ authorize: () => true, ...options });
   const server = createServer(async (request, response) => {
     if (!await handler(request, response, new URL(request.url, 'http://localhost'))) { response.writeHead(418); response.end('other route'); }
   });
@@ -86,6 +86,24 @@ test('package preparation signs a complete managed app, excludes private/configu
   const later = JSON.parse(Buffer.from(JSON.parse(await readFile(join(f.app, 'update-installed.json'), 'utf8')).payload, 'base64'));
   assert.equal(later.build, payload.build + 1); assert.notEqual(later.releaseId, payload.releaseId);
   for (const name of await readdir(f.app)) assert.doesNotMatch(name, /private|signing|\.pem/);
+});
+
+test('official bundled bridge is signed and updated while user plugin files stay preserved', async t => {
+  const f = await fixture(t);
+  await mkdir(join(f.app, 'plugins')); await mkdir(join(f.app, 'bundled-plugins'));
+  await writeFile(join(f.app, 'plugins/Zoo.GameBridge.dll'), 'preserved-legacy-bridge');
+  await writeFile(join(f.app, 'bundled-plugins/Zoo.GameBridge.dll'), 'official-managed-bridge');
+  const first = await prepareCompanionUpdate({ ...f.parameters, version: '0.1.9' });
+  const bridge = first.payload.files.find(file => file.path === 'bundled-plugins/Zoo.GameBridge.dll');
+  assert.equal(bridge.bytes, Buffer.byteLength('official-managed-bridge'));
+  assert.ok(first.payload.files.every(file => !file.path.startsWith('plugins/')));
+  await publishCompanionUpdate(f.parameters);
+  assert.equal(await readFile(join(f.repositoryDirectory, 'blobs', bridge.sha256), 'utf8'), 'official-managed-bridge');
+  await writeFile(join(f.app, 'bundled-plugins/Zoo.GameBridge.dll'), 'official-managed-bridge-v2');
+  const next = await prepareCompanionUpdate({ ...f.parameters, version: '0.1.9' });
+  assert.ok(next.payload.build > first.payload.build);
+  assert.notEqual(next.payload.files.find(file => file.path === bridge.path).sha256, bridge.sha256);
+  assert.equal(await readFile(join(f.app, 'plugins/Zoo.GameBridge.dll'), 'utf8'), 'preserved-legacy-bridge');
 });
 
 test('signature, payload, hashes, canonical Windows paths and file collisions are validated before publication', async t => {
@@ -187,13 +205,15 @@ test('first signing-key creation refuses an active lock and recovers an empty lo
   assert.deepEqual(await readFile(join(f.signingDirectory, 'private-key.pem')), original);
 });
 
-test('HTTP delivers public signed metadata and streaming blobs with exact routes, HEAD and ETags', async t => {
+test('HTTP delivers public signed metadata and authorized streaming blobs with exact routes, HEAD and ETags', async t => {
   const f = await fixture(t), release = await prepareCompanionUpdate(f.parameters);
   await publishCompanionUpdate(f.parameters);
   const origin = await serve(t, { repositoryDirectory: f.repositoryDirectory });
   for (const path of [COMPANION_UPDATE_MANIFEST_PATH, ...release.payload.files.map(file => COMPANION_UPDATE_BLOB_PREFIX + file.sha256)]) {
     const get = await rawRequest(origin, path), head = await rawRequest(origin, path, 'HEAD');
     assert.equal(get.status, 200); assert.equal(head.status, 200);
+    assert.equal(get.headers['cache-control'], 'private, no-store');
+    assert.equal(get.headers.vary, 'Cookie, Authorization');
     assert.equal(get.headers['content-length'], String(get.bytes.length));
     assert.equal(head.headers['content-length'], get.headers['content-length']); assert.equal(head.bytes.length, 0);
     assert.equal(get.headers['set-cookie'], undefined); assert.equal(get.headers['x-content-type-options'], 'nosniff');
@@ -223,6 +243,43 @@ test('HTTP delivers public signed metadata and streaming blobs with exact routes
   assert.equal((await rawRequest(origin, '/unrelated')).status, 418);
   const response = await fetch(origin + COMPANION_UPDATE_BLOB_PREFIX + release.payload.files[1].sha256);
   await response.body.cancel();
+  assert.equal((await rawRequest(origin, COMPANION_UPDATE_MANIFEST_PATH, 'HEAD')).status, 200);
+});
+
+test('blob authorization happens before file access, HEAD, conditional responses and Range requests', async t => {
+  const f = await fixture(t), release = await prepareCompanionUpdate(f.parameters);
+  await publishCompanionUpdate(f.parameters);
+  let checks = 0;
+  const origin = await serve(t, { repositoryDirectory: f.repositoryDirectory, authorize: request => {
+    checks++; return request.headers.authorization === 'Bearer fixture-access';
+  } });
+  const path = COMPANION_UPDATE_BLOB_PREFIX + release.payload.files[0].sha256;
+  for (const [method, headers] of [ ['GET', {}], ['HEAD', {}],
+    ['GET', { Range: 'bytes=0-1' }], ['GET', { 'If-None-Match': '*' }],
+    ['GET', { Cookie: 'zoo_account=expired', Authorization: 'Bearer invalid' }] ]) {
+    const denied = await rawRequest(origin, path, method, headers);
+    assert.equal(denied.status, 401); assert.equal(denied.headers['cache-control'], 'no-store');
+    assert.equal(denied.headers.etag, undefined);
+    if (method === 'HEAD') assert.equal(denied.bytes.length, 0);
+    else assert.equal(JSON.parse(denied.bytes).code, 'UPDATE_ACCOUNT_REQUIRED');
+  }
+  assert.equal(checks, 5);
+  const authorized = await rawRequest(origin, path, 'GET', { Authorization: 'Bearer fixture-access' });
+  assert.equal(authorized.status, 200); assert.equal(sha(authorized.bytes), release.payload.files[0].sha256);
+  assert.equal((await rawRequest(origin, path, 'GET', { Authorization: 'Bearer fixture-access', 'If-None-Match': authorized.headers.etag })).status, 304);
+  const closedByDefault = await serve(t, { repositoryDirectory: f.repositoryDirectory, authorize: undefined });
+  assert.equal((await rawRequest(closedByDefault, path)).status, 401);
+  assert.equal((await rawRequest(closedByDefault, COMPANION_UPDATE_MANIFEST_PATH)).status, 200);
+});
+
+test('anonymous signed metadata is rate limited and recovers when its window expires', async t => {
+  const f = await fixture(t); await prepareCompanionUpdate(f.parameters); await publishCompanionUpdate(f.parameters);
+  let now = 1000000;
+  const origin = await serve(t, { repositoryDirectory: f.repositoryDirectory, now: () => now });
+  for (let count = 0; count < 60; count++) assert.equal((await rawRequest(origin, COMPANION_UPDATE_MANIFEST_PATH, 'HEAD')).status, 200);
+  const denied = await rawRequest(origin, COMPANION_UPDATE_MANIFEST_PATH);
+  assert.equal(denied.status, 429); assert.equal(denied.headers['retry-after'], '60');
+  now += 60000;
   assert.equal((await rawRequest(origin, COMPANION_UPDATE_MANIFEST_PATH, 'HEAD')).status, 200);
 });
 

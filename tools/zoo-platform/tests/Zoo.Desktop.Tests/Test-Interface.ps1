@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$DesktopPath = (Join-Path $PSScriptRoot '../../src/Zoo.Desktop/bin/Release/net10.0/Zoo.Desktop.exe'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../../../outputs/companion-refinement-2026-10-20')
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../../../outputs/companion-refinement-2026-10-20'),
+    [string[]]$Scenes = @()
 )
 $ErrorActionPreference = 'Stop'
 $desktop = [IO.Path]::GetFullPath($DesktopPath)
@@ -9,12 +10,20 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $desktop -PathType Leaf)) { throw '请先构建 Zoo.Desktop Release。' }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $results = @()
-foreach ($scene in @('loading','startup-update','startup-failed','login','login-error','logout','waiting','hero-selection','recruit','combat','tasks','received','passive','owl-used','offline','settings','settings-edit','settings-diagnostics','simulation','simulation-seating','tasks-small','login-small','settings-small')) {
+$updateScenes = @(foreach ($surface in @('startup', 'settings')) {
+    foreach ($phase in @('downloading', 'preparing', 'verifying', 'reused', 'cancelled', 'failed', 'retry')) {
+        "$surface-progress-$phase"
+        "$surface-progress-$phase-small"
+    }
+})
+foreach ($scene in @('loading','startup-update','startup-failed','startup-launcher-failed','startup-launcher-failed-small','login','login-error','login-password','login-web-pending','login-web-retry','login-web-expired','login-backend-failure','logout','waiting','membership-recovery','bridge-update','hero-selection','recruit','combat','tasks','received','passive','owl-used','eliminated-needs-info','waiting-players','postgame','settlement','finished','settlement-small','overlay','overlay-idle','overlay-wave','overlay-wave-left','overlay-wave-right','overlay-wave-up','overlay-wave-down','overlay-ready','overlay-attention','overlay-hover','overlay-hover-cycle','overlay-offline','overlay-eliminated-needs-info','overlay-waiting-players','overlay-postgame','overlay-settlement','overlay-finished','offline','settings','settings-edit','settings-diagnostics','simulation','simulation-seating','tasks-small','bridge-update-small','login-small','login-password-small','login-web-pending-small','login-web-retry-small','settings-small') + $updateScenes) {
+    if ($Scenes.Count -gt 0 -and $scene -notin $Scenes) { continue }
     $fixture = $scene.Replace('-small', '')
     $image = Join-Path $output ($scene + '.png')
     $report = Join-Path $output ($scene + '.json')
     $state = Join-Path $output ('state-' + $scene)
     $arguments = @('--smoke-ui','--preview-scene',$fixture,'--data-dir',$state,'--screenshot',$image,'--preview-report',$report)
+    if ($scene.StartsWith('overlay')) { $arguments += '--overlay' }
     if ($scene.EndsWith('-small')) { $arguments += @('--width','920','--height','650') }
     $startInfo = [Diagnostics.ProcessStartInfo]::new($desktop)
     $startInfo.UseShellExecute = $false

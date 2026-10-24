@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Zoo.Desktop.MainWindow"
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:Zoo.Desktop" x:Class="Zoo.Desktop.MainWindow"
         Title="动物园 / Zoo Companion" Icon="/Assets/zoo-logo.ico" Width="1100" Height="760" MinWidth="920" MinHeight="650" WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="TextBlock.eyebrow"><Setter Property="FontSize" Value="10" /><Setter Property="LetterSpacing" Value="1.1" /><Setter Property="Foreground" Value="#A99F92" /></Style>
@@ -40,11 +40,18 @@
           <TextBlock Text="动物园" FontSize="27" FontWeight="SemiBold" LetterSpacing="3" HorizontalAlignment="Center" />
           <ProgressBar x:Name="LoadingProgress" IsIndeterminate="True" Width="160" Height="2" Foreground="#D2AA82" Background="#302A23" HorizontalAlignment="Center" />
           <TextBlock x:Name="LoadingMessage" Text="正在初始化" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" TextAlignment="Center" />
+          <TextBlock x:Name="LoadingStageText" Text="正在检查登录状态与应用版本…" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12">
             <TextBlock x:Name="StartupUpdateMessage" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock x:Name="StartupUpdateDetail" FontSize="11" Foreground="#B6ACA0" TextAlignment="Center" TextWrapping="Wrap" />
-            <ProgressBar x:Name="StartupUpdateProgress" IsVisible="False" Height="2" Minimum="0" Maximum="100" />
+            <StackPanel x:Name="StartupUpdateProgressPanel" IsVisible="False" Spacing="7" MinWidth="280">
+              <TextBlock x:Name="StartupUpdateDownloadProgressText" FontSize="11" Foreground="#B6ACA0" TextWrapping="Wrap" />
+              <ProgressBar x:Name="StartupUpdateProgress" Height="5" Minimum="0" Maximum="100" Foreground="#BEA68D" Background="#494039" AutomationProperties.Name="应用更新下载进度" />
+              <TextBlock x:Name="StartupUpdatePreparationProgressText" FontSize="11" Foreground="#B6ACA0" TextWrapping="Wrap" Margin="0,3,0,0" />
+              <ProgressBar x:Name="StartupUpdatePreparationProgress" Height="5" Minimum="0" Maximum="100" Foreground="#92AF9F" Background="#494039" AutomationProperties.Name="应用更新文件整理进度" />
+            </StackPanel>
             <Button x:Name="StartupUpdateButton" Content="下载更新" Classes="primary" HorizontalAlignment="Center" />
+            <Button x:Name="StartupCancelUpdateButton" Content="取消准备" IsVisible="False" HorizontalAlignment="Center" />
           </StackPanel>
           <Button x:Name="LoadingRetryButton" Content="重试初始化" IsVisible="False" HorizontalAlignment="Center" />
           <Button x:Name="StartupExitButton" Content="退出应用" Classes="textLink" IsVisible="False" HorizontalAlignment="Center" />
@@ -61,19 +68,28 @@
           <Border Grid.Column="2" Classes="panel" Padding="32,35">
             <StackPanel Spacing="12">
               <TextBlock x:Name="LoginTitle" Text="欢迎回来" FontSize="27" FontWeight="SemiBold" Margin="0,0,0,2" />
-              <TextBlock x:Name="LoginDescription" Text="使用动物园网站的战网 ID 与密码。" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" Margin="0,0,0,14" />
-              <StackPanel x:Name="LoginForm" Spacing="10">
+              <TextBlock x:Name="LoginDescription" Text="登录动物园账号，按网页提示完成安全验证。" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" Margin="0,0,0,8" />
+              <StackPanel x:Name="LoginForm" IsVisible="False" Spacing="10">
                 <TextBlock Text="战网 ID" FontSize="12" />
                 <TextBox x:Name="AccountNameInput" PlaceholderText="小鹿#5210" MinHeight="48" VerticalContentAlignment="Center" AutomationProperties.Name="战网 ID" />
                 <TextBlock Text="密码" FontSize="12" Margin="0,8,0,0" />
                 <TextBox x:Name="AccountPasswordInput" PasswordChar="●" PlaceholderText="网站账号密码" MinHeight="48" VerticalContentAlignment="Center" AutomationProperties.Name="密码" />
-                <CheckBox x:Name="RememberMeCheck" Content="记住我" IsChecked="True" FontSize="11" Margin="0,3,0,0" ToolTip.Tip="下次自动登录；登录会话由 Windows 加密保存，不保存密码。" />
               </StackPanel>
+              <CheckBox x:Name="RememberMeCheck" Content="记住我" IsChecked="True" FontSize="11" Margin="0,3,0,0" ToolTip.Tip="下次自动登录；登录会话由 Windows 加密保存，不保存密码。" />
               <StackPanel x:Name="PrivacyPanel" Margin="0,-3,0,0" Orientation="Horizontal" Spacing="0">
                 <CheckBox x:Name="PrivacyCheck" Content="我已阅读并同意 " FontSize="11" Foreground="#B6ACA0" AutomationProperties.Name="同意隐私政策" />
                 <Button x:Name="PrivacyLink" Content="隐私政策 ↗" Classes="textLink" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
-              <Button x:Name="LoginButton" Content="登录并继续 →" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="49" IsEnabled="False" Margin="0,9,0,0" />
+              <Button x:Name="LoginButton" Content="登录并继续 →" Classes="primary" IsVisible="False" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="49" IsEnabled="False" Margin="0,9,0,0" />
+              <Button x:Name="WebLoginButton" Content="在网页验证并登录 ↗" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="49" IsEnabled="False" Margin="0,9,0,0" />
+              <Button x:Name="PasswordLoginToggleButton" Content="使用账号密码登录" Classes="textLink" HorizontalAlignment="Center" FontSize="11" />
+              <StackPanel x:Name="WebLoginPendingPanel" IsVisible="False" Spacing="8">
+                <TextBlock x:Name="WebLoginPendingMessage" Text="请在浏览器完成安全验证并确认登录。完成后会自动返回伴侣。" FontSize="11" Foreground="#B6ACA0" TextWrapping="Wrap" LineHeight="19" />
+                <StackPanel Orientation="Horizontal" Spacing="18">
+                  <Button x:Name="WebLoginOpenButton" Content="重新打开验证页 ↗" Classes="textLink" FontSize="11" />
+                  <Button x:Name="WebLoginCancelButton" Content="取消登录" Classes="textLink" FontSize="11" />
+                </StackPanel>
+              </StackPanel>
               <Button x:Name="LoginFeedbackCopyButton" Classes="textLink" HorizontalContentAlignment="Stretch" ToolTip.Tip="点击复制错误详情"><TextBlock x:Name="LoginFeedback" IsVisible="False" FontSize="11" Foreground="#E1BBA1" TextWrapping="Wrap" LineHeight="19" /></Button>
             </StackPanel>
           </Border>
@@ -101,6 +117,8 @@
                   <TextBlock Text="当前对局" Classes="eyebrow" />
                   <TextBlock x:Name="HomeStage" Text="等待进入房间" FontSize="35" FontWeight="SemiBold" LetterSpacing="-0.7" TextWrapping="Wrap" LineHeight="47" />
                   <TextBlock x:Name="HomePhase" Text="房间连接后会自动同步。" FontSize="13" Foreground="#C8BBAA" TextWrapping="Wrap" LineHeight="22" />
+                  <TextBlock x:Name="BridgeUpdateNotice" FontSize="12" Foreground="#D2AA82" TextWrapping="Wrap" LineHeight="20" IsVisible="False" />
+                  <Button x:Name="HomeInformationButton" Content="前往网页补充资料 ↗" Classes="primary" HorizontalAlignment="Left" IsVisible="False" />
                   <Button x:Name="HomeRecoveryButton" Content="打开设置 →" Classes="textLink" HorizontalAlignment="Left" IsVisible="False" />
                 </StackPanel>
                 <Rectangle Grid.Row="3" Height="1" Fill="#393127" />
@@ -114,7 +132,8 @@
               </Grid>
             </Border>
             <StackPanel Grid.Column="2" Spacing="25">
-              <StackPanel Spacing="16">
+              <local:RoomStandingsPanel x:Name="HomeStandings" />
+              <StackPanel x:Name="HomeSkillSection" Spacing="16">
                 <TextBlock Text="技能与通知" Classes="eyebrow" />
                 <StackPanel x:Name="SkillHost" Spacing="18" />
                 <StackPanel x:Name="SkillEmpty" Spacing="12">
@@ -123,7 +142,7 @@
                   <Button x:Name="SkillWebButton" Content="前往网页发动技能 ↗" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="False" />
                 </StackPanel>
               </StackPanel>
-              <Rectangle Height="1" Fill="#3A3229" />
+              <Rectangle x:Name="HomeSkillSeparator" Height="1" Fill="#3A3229" />
               <StackPanel Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="来自其他玩家" Classes="eyebrow" />
@@ -193,8 +212,13 @@
                   <TextBlock Text="应用更新" FontSize="19" FontWeight="Medium" />
                   <TextBlock x:Name="UpdateStatusText" Text="正在读取当前版本…" FontSize="12" LineHeight="21" Foreground="#E7D6B9" TextWrapping="Wrap" />
                   <Button x:Name="UpdateDetailCopyButton" Classes="statusCopy" HorizontalAlignment="Stretch" AutomationProperties.Name="复制应用更新信息" ToolTip.Tip="点击复制更新信息"><TextBlock x:Name="UpdateDetailText" Text="仅下载变化的文件。准备完成后，由你选择重启时间。" FontSize="10" LineHeight="19" Foreground="#B6ACA0" TextWrapping="Wrap" /></Button>
-                  <ProgressBar x:Name="UpdateProgressBar" IsVisible="False" Minimum="0" Maximum="100" Height="5" Foreground="#BEA68D" Background="#494039" AutomationProperties.Name="应用更新下载进度" />
-                  <WrapPanel><Button x:Name="CheckUpdateButton" Content="检查更新" FontSize="11" Margin="0,0,8,8" /><Button x:Name="DownloadUpdateButton" Content="下载更新" Classes="primary" FontSize="11" IsVisible="False" Margin="0,0,8,8" /><Button x:Name="InstallUpdateButton" Content="重启并更新" Classes="primary" FontSize="11" IsVisible="False" Margin="0,0,8,8" /><Button x:Name="CancelUpdateButton" Content="取消下载" FontSize="11" IsVisible="False" Margin="0,0,0,8" /></WrapPanel>
+                  <StackPanel x:Name="UpdateProgressPanel" IsVisible="False" Spacing="7">
+                    <TextBlock x:Name="UpdateDownloadProgressText" FontSize="11" Foreground="#B6ACA0" TextWrapping="Wrap" />
+                    <ProgressBar x:Name="UpdateProgressBar" Minimum="0" Maximum="100" Height="5" Foreground="#BEA68D" Background="#494039" AutomationProperties.Name="应用更新下载进度" />
+                    <TextBlock x:Name="UpdatePreparationProgressText" FontSize="11" Foreground="#B6ACA0" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    <ProgressBar x:Name="UpdatePreparationProgressBar" Minimum="0" Maximum="100" Height="5" Foreground="#92AF9F" Background="#494039" AutomationProperties.Name="应用更新文件整理进度" />
+                  </StackPanel>
+                  <WrapPanel><Button x:Name="CheckUpdateButton" Content="检查更新" FontSize="11" Margin="0,0,8,8" /><Button x:Name="DownloadUpdateButton" Content="下载更新" Classes="primary" FontSize="11" IsVisible="False" Margin="0,0,8,8" /><Button x:Name="InstallUpdateButton" Content="重启并更新" Classes="primary" FontSize="11" IsVisible="False" Margin="0,0,8,8" /><Button x:Name="CancelUpdateButton" Content="取消准备" FontSize="11" IsVisible="False" Margin="0,0,0,8" /></WrapPanel>
                   <TextBlock x:Name="UpdateSafetyText" Text="对局中不会自动重启。" FontSize="10" LineHeight="19" Foreground="#B6ACA0" TextWrapping="Wrap" />
                 </StackPanel>
               </Border>

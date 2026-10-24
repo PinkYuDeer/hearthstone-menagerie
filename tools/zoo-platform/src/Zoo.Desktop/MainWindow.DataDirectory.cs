@@ -153,7 +153,7 @@ public sealed partial class MainWindow
     {
         if (status.Flag("isSimulation") || SimulationPresentation.State(status) is "playing" or "paused" or "syncing")
             return "请先结束日志模拟并返回实战，再更改数据目录。";
-        var blocked = UpdatePresentation.RestartBlockedReason(status);
+        var blocked = MaintenancePresentation.BlockedReason(status);
         if (blocked is null) return null;
         if (status.Flag("gameActive") || ConnectionPresentation.State(status) is "in_game" or "reading_current_game")
             return "正在对局中，请在对局结束后更改数据目录。";

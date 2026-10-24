@@ -37,7 +37,10 @@
     "economy_changed",
     "combat_trace",
     "game_build_observed",
-    "recruitment_counters"
+    "recruitment_counters",
+    "public_combat_history",
+    "tavern_upgrade_affordability",
+    "public_combat_memory"
   ],
   "fields": [
     "playerId",
@@ -245,6 +248,31 @@
     "heroPowerDbId",
     "lesserTrinketDbId",
     "greaterTrinketDbId",
-    "heroPowerCardId"
+    "heroPowerCardId",
+    "heroPowers",
+    "dbId",
+    "damageTaken",
+    "dead",
+    "diedThisRound",
+    "canUpgrade",
+    "upgradeCost",
+    "boardMinionCount",
+    "handMinionCount",
+    "coinSpellCount",
+    "bloodCoinSpellCount",
+    "corruptedCoinSpellCount",
+    "shortfall",
+    "boardComplete",
+    "handComplete",
+    "maximumTavernTier",
+    "entries",
+    "ownerId",
+    "opponentId",
+    "listOrdinal",
+    "damageTarget",
+    "isDefeated",
+    "roundAssociation",
+    "autoAdjudication",
+    "gameBinding"
   ]
 }

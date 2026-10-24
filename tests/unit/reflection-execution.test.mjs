@@ -5,6 +5,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { runtimeSkillEffect } from '../../lib/skills.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 
 function fixture(roleId = 16, { first = false } = {}) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, attachmentResolver: (_room, _actor, _request, ids) => ids.map(id => ({ id, url: `/test/${id}`, mimeType: 'image/png' })) });
@@ -15,6 +16,7 @@ function fixture(roleId = 16, { first = false } = {}) {
   const act = (actor, type, payload = {}) => engine.action(roomId, actor.token, hawkArmorAction(room(), actor, { type, revision: room().revision, ...payload }));
   actors.forEach((actor, index) => act(actor, 'join', { seat: index + 1 }));
   const ids = room().players.map(player => player.id);
+  setTrustedTavernRound(engine, roomId, 8);
   room().phase = 'pregame'; room().roundNumber = first ? 1 : 2;
   room().current.picks = Object.fromEntries(ids.map((id, index) => [id, [roleId, 12, 7, 11, 20, 21, 4, 6][index]]));
   room().current.god.borrowedRoleId = 6;

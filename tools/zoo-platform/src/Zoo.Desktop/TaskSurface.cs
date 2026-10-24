@@ -17,6 +17,20 @@ public sealed class TaskSurface
     private readonly Dictionary<string, JsonElement> _notificationHistory = [];
     private string _fingerprint = "";
     private int _pendingCursor;
+    public event Action? StateChanged;
+
+    // A local receipt closes the action immediately, even before the next task
+    // snapshot arrives. No command is manufactured or retried by the indicator.
+    public JsonElement[] WithLocalReceipts(JsonElement[] tasks) => tasks.Select(task =>
+    {
+        _drafts.TryGetValue(DraftKey(task), out var draft);
+        if (draft?.CommandId is null)
+            draft = _drafts.Values.FirstOrDefault(d => d.TaskId == task.Text("taskId") && d.CommandId is not null && !d.Terminal);
+        if (draft is null || draft.CommandId is null) return task;
+        var fields = task.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.Clone());
+        fields["status"] = JsonSerializer.SerializeToElement(draft.State == "effective" ? "effective" : "pending");
+        return JsonSerializer.SerializeToElement(fields);
+    }).ToArray();
     public TaskSurface(AgentSession session, Func<string> server, Action<string> status, bool paper = false)
     { _session = session; _server = server; _status = status; _paper = paper; }
 
@@ -59,6 +73,7 @@ public sealed class TaskSurface
                 draft.State = nextState;
                 draft.Terminal = draft.State is "effective" or "rejected";
                 _fingerprint = "";
+                StateChanged?.Invoke();
             }
             catch (Exception e) { _status(AgentSession.FriendlyError(e)); }
         }
@@ -170,6 +185,7 @@ public sealed class TaskSurface
             {
                 var minimum = field.Text("minimum", field.Text("min"));
                 var maximum = field.Text("maximum", field.Text("max"));
+                if (!draft.Values.ContainsKey(key) && long.TryParse(field.Text("defaultValue"), out var defaultNumber)) draft.Values[key] = defaultNumber;
                 var input = new TextBox { PlaceholderText = minimum.Length > 0 && maximum.Length > 0 ? $"{minimum} – {maximum}" : "输入整数", Text = draft.Values.TryGetValue(key, out var n) ? n?.ToString() : "" };
                 input.TextChanged += (_, _) => { if (long.TryParse(input.Text, out var value)) draft.Values[key] = value; else draft.Values.Remove(key); };
                 validators.Add(() =>
@@ -215,6 +231,7 @@ public sealed class TaskSurface
             submit.IsEnabled = false;
             query.IsVisible = true;
             receipt.Text = TaskPresentation.ReceiptLabel("sending");
+            StateChanged?.Invoke();
             try
             {
                 var result = await _session.SendAsync("submitCommand", new
@@ -228,6 +245,7 @@ public sealed class TaskSurface
                 query.IsVisible = !draft.Terminal;
                 UpdateNotification(draft.State == "effective");
                 _fingerprint = "";
+                StateChanged?.Invoke();
             }
             catch (Exception e) { receipt.Text = draft.Receipt = TaskPresentation.ReceiptLabel("unknown"); _status(AgentSession.FriendlyError(e)); }
         };
@@ -242,6 +260,7 @@ public sealed class TaskSurface
                 draft.State = result.Text("status", result.Text("state")); draft.Terminal = draft.State is "effective" or "rejected";
                 query.IsVisible = !draft.Terminal; UpdateNotification(draft.State == "effective");
                 _fingerprint = "";
+                StateChanged?.Invoke();
             }
             catch (Exception e) { receipt.Text = draft.Receipt = TaskPresentation.ReceiptLabel("unknown"); _status(AgentSession.FriendlyError(e)); }
             finally { query.IsEnabled = true; }

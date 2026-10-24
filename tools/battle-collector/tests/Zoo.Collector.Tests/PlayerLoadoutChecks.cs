@@ -57,6 +57,37 @@ internal static class PlayerLoadoutChecks
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
+        run("多英雄技能通过明确指针采集，额外技能移除和延迟定义不残留", () =>
+        {
+            var f = new Case();
+            void Power(int id, string card, int controller = 1)
+            {
+                f.Feed($"FULL_ENTITY - Creating ID={id} CardID={card}");
+                f.Feed("tag=CARDTYPE value=HERO_POWER"); f.Feed("tag=ZONE value=SETASIDE");
+                f.Feed($"tag=CONTROLLER value={controller}"); f.Feed("definition_end");
+            }
+            Power(80, "TB_BaconShop_HP_080"); Power(81, "BG31_HERO_005p");
+            f.Feed("TAG_CHANGE Entity=4 tag=HERO_POWER_ENTITY value=80");
+            f.Feed("TAG_CHANGE Entity=4 tag=ADDITIONAL_HERO_POWER_ENTITY_1 value=81");
+            Require(f.Player().HeroPowers is { Count: 2 } powers && powers[0].DbId == 63320 && powers[1].DbId == 117410,
+                "明确主/附加技能没有保留顺序或DBID");
+            var count = f.Sink.Events.Count(e => e.Kind == "player_changed");
+            f.Feed("TAG_CHANGE Entity=4 tag=ADDITIONAL_HERO_POWER_ENTITY_1 value=81");
+            Require(f.Sink.Events.Count(e => e.Kind == "player_changed") == count, "相同技能重复发送");
+            f.Feed("TAG_CHANGE Entity=4 tag=ADDITIONAL_HERO_POWER_ENTITY_2 value=81");
+            Require(f.Player().HeroPowers?.Count == 2, "同一个技能实体重复展示");
+            Power(82, "UNLINKED_POWER");
+            Require(f.Player().HeroPowers?.Count == 2, "共享controller的无关技能被加入");
+            f.Feed("TAG_CHANGE Entity=81 tag=ZONE value=REMOVEDFROMGAME");
+            Require(f.Player().HeroPowers is { Count: 1 } only && only[0].DbId == 63320, "已移除的附加技能残留");
+            f.Feed("TAG_CHANGE Entity=4 tag=ADDITIONAL_HERO_POWER_ENTITY_1 value=83");
+            Require(f.Player().HeroPowers == null, "未完成的实体被当成完整技能列表");
+            Power(83, "FUTURE_EXTRA_POWER");
+            Require(f.Player().HeroPowers is { Count: 2 } future && future[1].CardId == "FUTURE_EXTRA_POWER", "延迟定义没有补齐未知卡ID");
+            f.Feed("TAG_CHANGE Entity=4 tag=ADDITIONAL_HERO_POWER_ENTITY_1 value=0");
+            f.Feed("TAG_CHANGE Entity=4 tag=HERO_POWER_ENTITY value=0");
+            Require(f.Player().HeroPowers is { Count: 0 }, "显式清空未覆盖旧技能");
+        });
         run("玩家装备在首次、即时变化与回合快照保留固定槽位和当前技能ID", () =>
         {
             var f = new Case();
@@ -197,7 +228,7 @@ internal static class PlayerLoadoutChecks
         Console.WriteLine(CollectorJson.Serialize(new { rawLogsWritten = false, lines = line,
             snapshots = sink.Snapshots, changes = sink.Changes, loadoutChanges = sink.LoadoutChanges,
             games = sink.Players.Select(game => new { sessionId = game.Key, players = game.Value.Values.OrderBy(p => p.PlayerId).Select(p => new {
-                p.PlayerId, p.Placement, p.HeroCardId, p.HeroPowerDbId, p.HeroPowerCardId, p.LesserTrinketDbId, p.GreaterTrinketDbId }) }) }));
+                p.PlayerId, p.Placement, p.HeroCardId, p.HeroPowerDbId, p.HeroPowerCardId, p.HeroPowers, p.LesserTrinketDbId, p.GreaterTrinketDbId }) }) }));
     }
     private sealed class AuditSink : IEventSink
     {

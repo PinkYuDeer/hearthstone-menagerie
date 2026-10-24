@@ -26,7 +26,14 @@ const execute = promisify(execFile), outputsDirectory = resolve('outputs');
 const agentExe = resolve(process.env.ZOO_AGENT_EXE);
 const workerDll = resolve(process.env.ZOO_PARSER_WORKER_DLL
   ?? 'tools/zoo-platform/src/Zoo.Parser.Worker/bin/Release/net10.0/Zoo.Parser.Worker.dll');
-const sampleId = 'baseline-20261016-10-rounds';
+const approvedSamples = {
+  'baseline-20261016-10-rounds': { sha256: 'aaeb0dd63dba926d6508b7a5545e2449922f48d3b7a7fe2e572be2c7f62acb23', rounds: 10, creates: 1 },
+  'reconnect-20261024-13-rounds': { sha256: '99d232d109635c2356bd29dd39c2d0e51ec498e385c9cc9ee8b86a38ab613562', rounds: 13, creates: 8 },
+};
+const sampleId = process.env.ZOO_E2E_SAMPLE_ID ?? 'baseline-20261016-10-rounds';
+const approved = Object.hasOwn(approvedSamples, sampleId) ? approvedSamples[sampleId] : null;
+assert.ok(approved, 'Only the two explicitly audited fixed samples are accepted.');
+const reconnectDiagnostic = sampleId === 'reconnect-20261024-13-rounds';
 const sampleDirectory = resolve('data/live-test/replay-samples');
 const catalog = JSON.parse(await readFile(join(sampleDirectory, 'catalog.json'), 'utf8'));
 const sample = catalog.samples.find(row => row.id === sampleId);
@@ -35,11 +42,17 @@ assert.equal(sample.file, basename(sample.file));
 const logPath = join(sampleDirectory, sample.file);
 await Promise.all([access(agentExe), access(workerDll), access(logPath)]);
 const original = await readFile(logPath), sourceHash = createHash('sha256').update(original).digest('hex');
-assert.equal(sourceHash, 'aaeb0dd63dba926d6508b7a5545e2449922f48d3b7a7fe2e572be2c7f62acb23');
+assert.equal(sourceHash, approved.sha256); assert.equal(sample.sha256, approved.sha256);
 assert.equal(original.length, sample.byteLength);
+assert.equal(sample.rounds, approved.rounds); assert.equal(sample.audit.createGameCount, approved.creates);
+if (reconnectDiagnostic) {
+  assert.equal(sample.sampleType, 'single-perspective-reconnect-diagnostic');
+  assert.equal(sample.audit.localGameComplete, false); assert.deepEqual(sample.audit.missingTurns, [19, 20, 21, 25]);
+  assert.equal(sample.diagnostic.perspectiveCount, 1); assert.equal(sample.diagnostic.fullTableComplete, false);
+}
 // Explicit transport-only mode also works when a separate manual combat audit
 // artifact is unavailable. It never claims independent outcome verification.
-const independentCombatAudit = process.env.ZOO_E2E_TRANSPORT_ONLY !== '1';
+const independentCombatAudit = !reconnectDiagnostic && process.env.ZOO_E2E_TRANSPORT_ONLY !== '1';
 const reference = independentCombatAudit ? JSON.parse(await readFile(resolve('outputs/combat-audit-current/report.json'), 'utf8')) : null;
 if (reference) { assert.equal(reference.sourceBytes, original.length); assert.equal(reference.results.length, 10); }
 const expectedBattles = reference?.results.map(({ round, outcome }) => ({ round, outcome }));
@@ -56,17 +69,30 @@ const password = randomBytes(24).toString('base64url'), secret = randomBytes(32)
 const database = 'zoo_replay_agent_e2e_' + randomUUID().replaceAll('-', '');
 const admin = new pg.Pool({ connectionString: dbUrl.href }); dbUrl.pathname = '/' + database;
 await mkdir(outputsDirectory, { recursive: true });
-const directory = await mkdtemp(join(outputsDirectory, 'replay-agent-e2e-')), dataDir = join(directory, 'agent');
+const outputPrefix = reconnectDiagnostic ? 'current-match-2026-10-24-agent-e2e' : 'replay-agent-e2e';
+const directory = await mkdtemp(join(outputsDirectory, outputPrefix + '-')), dataDir = join(directory, 'agent');
+const versionResult = await execute('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+  '$e2eVersionFile = [System.Diagnostics.FileVersionInfo]::GetVersionInfo([IO.Path]::ChangeExtension($env:ZOO_AGENT_EXE, ".dll")); @{ fileVersion = $e2eVersionFile.FileVersion; productVersion = $e2eVersionFile.ProductVersion } | ConvertTo-Json -Compress'],
+{ windowsHide: true, timeout: 15000 });
+const versionInfo = JSON.parse(versionResult.stdout);
 const report = { startedAt: new Date().toISOString(), status: 'running', checks: [],
-  agent: { fileName: basename(agentExe), sha256: createHash('sha256').update(await readFile(agentExe)).digest('hex') },
-  sample: { id: sampleId, bytes: original.length, sha256: sourceHash, rounds: 10 }, runs: [], handshakes: [] };
+  agent: { fileName: basename(agentExe), sha256: createHash('sha256').update(await readFile(agentExe)).digest('hex'),
+    ...versionInfo,
+    dllSha256: createHash('sha256').update(await readFile(join(dirname(agentExe), 'Zoo.Agent.dll'))).digest('hex'),
+    collectorSha256: createHash('sha256').update(await readFile(join(dirname(agentExe), 'Zoo.Collector.Core.dll'))).digest('hex') },
+  worker: { fileName: basename(workerDll), sha256: createHash('sha256').update(await readFile(workerDll)).digest('hex') },
+  sample: { id: sampleId, bytes: original.length, sha256: sourceHash, rounds: approved.rounds,
+    createGameCount: approved.creates, localGameComplete: sample.audit.localGameComplete, missingTurns: sample.audit.missingTurns,
+    perspectiveCount: reconnectDiagnostic ? 1 : null, fullTableComplete: false },
+  independentCombatAudit, runs: [], handshakes: [] };
 const transport = { compactRequests: 0, legacyRequests: 0, rawRequests: 0, observations: 0 };
 const states = new Set();
 let accountServer, web, platform, agent, webOrigin, platformOrigin, cookie, webEngine, created = false;
 let agentOutput = '';
 const delay = ms => new Promise(resolveDelay => setTimeout(resolveDelay, ms));
 const check = label => { report.checks.push(label); console.log('PASS', label); };
-const scrub = value => String(value).replaceAll(password, '[redacted]').replaceAll(secret, '[redacted]')
+const scrub = value => [password, secret, decodeURIComponent(dbUrl.password), accountName].filter(Boolean)
+  .reduce((text, credential) => text.replaceAll(credential, '[redacted]'), String(value))
   .replace(/z(?:session|dev)_[A-Za-z0-9_-]+/g, '[redacted]');
 const battleValues = summary => summary.battles.map(({ gameRound, outcome }) => ({ round: gameRound, outcome }));
 function progress(status) {
@@ -185,6 +211,7 @@ try {
     const context = args[4] ?? {};
     const result = await handshake(...args);
     report.handshakes.push({ gameSessionId: args[2] ?? null, gameActive: context.gameActive,
+      restoredGameSnapshot: context.restoredGameSnapshot === true, previousGameSessionId: context.previousGameSessionId ?? null,
       simulation: context.simulation ? structuredClone(context.simulation) : null,
       roomId: result.binding?.roomId ?? null, captureId: result.binding?.captureId ?? null,
       status: result.status, simulationReady: result.simulationReady ?? null });
@@ -222,11 +249,11 @@ try {
   const originalRoom = signed.roomId;
   assert.ok(originalRoom); const liveBefore = matchSummary(webEngine.getPrivateRoom(originalRoom));
   const available = await ipc('simulationSamples');
-  assert.equal(available.enabled, true); assert.equal(available.samples.length, 3);
+  assert.equal(available.enabled, true); assert.equal(available.samples.length, catalog.samples.length);
   assert.ok(available.samples.every(row => row.available)); assert.ok(available.samples.some(row => row.id === sampleId));
   let status = await ipc('simulationSelect', { sampleId });
   assert.equal(status.simulation.state, 'ready'); assert.equal(Number(status.simulation.totalBytes), original.length);
-  check('The isolated real Agent authenticates and discovers the three fixed local samples; explicit selection keeps live mode active.');
+  check(`The isolated real Agent authenticates and discovers ${catalog.samples.length} fixed local samples; explicit selection keeps live mode active.`);
 
   const started = await ipc('simulationStart', { authorized: true, speed: 64 });
   const runId = started.simulation.runId;
@@ -274,7 +301,7 @@ try {
   status = await ipc('simulationResume'); assert.equal(status.simulation.state, 'playing');
   assert.equal(status.simulation.runId, runId); check('Pause freezes the actual input cursor; changing speed preserves pause and resume retains the run.');
 
-  const completed = await waitFor('ten-round replay completion and durable empty queue', async () => {
+  const completed = await waitFor(`${approved.rounds}-round replay completion and durable empty queue`, async () => {
     const snapshot = await ipc('getStatus'); states.add(snapshot.simulation.state);
     if (snapshot.simulation.state === 'failed') throw new Error('Simulation failed: ' + scrub(snapshot.simulation.error ?? snapshot.lastError));
     return snapshot.simulation.state === 'completed' && snapshot.pendingFrames === 0 ? snapshot : false;
@@ -288,11 +315,25 @@ try {
   const pinned = (await platform.platformStore.pool.query(`SELECT d.room_id,c.id AS capture_id FROM platform_native_game_bindings b
     JOIN platform_devices d ON d.id=b.device_id JOIN platform_captures c ON c.device_id=d.id WHERE b.game_session_id=$1`, [binding.gameSessionId])).rows;
   assert.ok(pinned.length > 0 && pinned.every(row => row.room_id === seating.roomId && row.capture_id === completed.captureId));
+  const gameHandshakes = report.handshakes.filter(row => row.simulation?.runId === runId && row.gameSessionId);
+  const firstBindings = [...new Map(gameHandshakes.map(row => [row.gameSessionId, gameHandshakes.find(first => first.gameSessionId === row.gameSessionId)])).values()];
+  report.completedInput = { ...progress(completed), roomId: completed.roomId, captureId: completed.captureId, gameBindings: firstBindings };
+  assert.equal(firstBindings.length, approved.creates, 'Every original CREATE boundary must produce exactly one distinct parser binding.');
+  assert.ok(gameHandshakes.every(row => row.status === 'ready' && row.roomId === seating.roomId && row.captureId === completed.captureId),
+    'All CREATE/recovery handshakes must retain one simulation room and capture.');
+  if (reconnectDiagnostic) {
+    assert.equal(firstBindings[0].restoredGameSnapshot, false);
+    assert.ok(firstBindings.slice(1).every((row, index) => row.restoredGameSnapshot
+      && row.previousGameSessionId === firstBindings[index].gameSessionId), 'Seven restored bindings must form the same-game predecessor chain.');
+  }
   await parseAndDeliver();
   const summary = await current(seating.roomId), dev = await developer();
-  assert.equal(summary.simulation.runId, runId); assert.equal(summary.gameRound, 10); assert.equal(summary.phase, 'complete');
+  report.webCompletion = { gameRound: summary.gameRound, phase: summary.phase, status: summary.status,
+    observedBattleRounds: summary.battles.map(row => row.gameRound), issues: summary.issues };
+  assert.equal(summary.simulation.runId, runId); assert.equal(summary.gameRound, approved.rounds); assert.equal(summary.phase, 'complete');
   if (expectedBattles) assert.deepEqual(battleValues(summary), expectedBattles, 'The webpage must show the independently audited outcomes.');
-  else assert.deepEqual(summary.battles.map(row => row.gameRound), [1,2,3,4,5,6,7,8,9,10], 'All ten combat rounds must reach the webpage.');
+  else if (!reconnectDiagnostic) assert.deepEqual(summary.battles.map(row => row.gameRound), [1,2,3,4,5,6,7,8,9,10], 'All ten combat rounds must reach the webpage.');
+  else assert.ok(summary.battles.length > 0, 'Observed combat records must reach the webpage without inventing missing outcomes.');
   assert.equal(dev.simulation.runId, runId); assert.equal(dev.roomId, seating.roomId);
   for (const collection of ['economySnapshots', 'combatStarts', 'cardSnapshots', 'combatSteps', 'outcomes']) assert.ok(dev[collection]?.length > 0, `${collection} must reach the developer page.`);
   const rawResults = (await platform.platformStore.pool.query(`SELECT body->'data' AS data,body->>'gameRound' AS round FROM platform_game_events
@@ -300,15 +341,18 @@ try {
   if (reference) assert.deepEqual(rawResults.map(({ round, data }) => ({ round: Number(round), outcome: data.outcome,
     damage: data.damageApplied, health: data.healthLost, armor: data.armorLost, opponent: data.opponentPlayerId })),
   reference.results.map(({ round, outcome, damage, health, armor, opponent }) => ({ round, outcome, damage, health, armor, opponent })));
-  const coinTotals = (await platform.platformStore.pool.query(`SELECT DISTINCT ON ((body->'data'->>'round')::int)
-    body->'data' AS data FROM platform_game_events WHERE capture_id=$1 AND body->>'kind'='recruitment_counters'
+  const coinTotalRows = (await platform.platformStore.pool.query(`SELECT DISTINCT ON ((body->'data'->>'round')::int)
+    body FROM platform_game_events WHERE capture_id=$1 AND body->>'kind'='recruitment_counters'
     AND (body->'data'->>'playerId')::int=$2 AND (body->'data'->>'round')::int>0
-    ORDER BY (body->'data'->>'round')::int,event_num DESC`, [completed.captureId, localGamePlayerId])).rows.map(row => row.data);
-  assert.deepEqual(coinTotals.map(row => row.coinsSpentThisRound), [3, 4, 6, 7, 7, 9, 9, 16, 23, 18],
-    'Independently audited spending includes the five temporary coins in round eight.');
-  assert.equal(coinTotals.at(-1).coinsSpentThisGame, 102);
-  assert.equal(dev.matchPlayers.find(player => player.playerId === localGamePlayerId).coinsSpentThisGame, 102,
-    'The developer page must receive the client conclusion without reconstructing payment from raw logs.');
+    ORDER BY (body->'data'->>'round')::int,event_num DESC`, [completed.captureId, localGamePlayerId])).rows.map(row => row.body);
+  const coinTotals = coinTotalRows.map(row => row.data);
+  if (!reconnectDiagnostic) {
+    assert.deepEqual(coinTotals.map(row => row.coinsSpentThisRound), [3, 4, 6, 7, 7, 9, 9, 16, 23, 18],
+      'Independently audited spending includes the five temporary coins in round eight.');
+    assert.equal(coinTotals.at(-1).coinsSpentThisGame, 102);
+    assert.equal(dev.matchPlayers.find(player => player.playerId === localGamePlayerId).coinsSpentThisGame, 102,
+      'The developer page must receive the client conclusion without reconstructing payment from raw logs.');
+  }
   const heroChoices = (await platform.platformStore.pool.query(`SELECT body FROM platform_game_events
     WHERE capture_id=$1 AND body->>'kind' IN ('selection_snapshot','selection_picked')
     AND body->'data'->>'category'='hero_selection' ORDER BY event_num`, [completed.captureId])).rows.map(row => row.body);
@@ -316,14 +360,95 @@ try {
   const heroCandidateCount = Math.max(...heroChoices.map(row => row.data.candidates.length));
   assert.ok([2, 4].includes(heroCandidateCount));
   assert.ok(heroChoices.some(row => row.kind === 'selection_picked' && row.data.selected.length === 1));
+  const selectionRows = (await platform.platformStore.pool.query(`SELECT body FROM platform_game_events
+    WHERE capture_id=$1 AND body->>'kind' IN ('selection_snapshot','selection_picked') ORDER BY event_num`, [completed.captureId])).rows.map(row => row.body);
+  const selections = Object.fromEntries(['hero_selection', 'trinket', 'discover'].map(category => [category, {
+    events: selectionRows.filter(row => row.data.category === category).length,
+    picked: selectionRows.filter(row => row.data.category === category && row.kind === 'selection_picked').length,
+    distinctChoices: [...new Set(selectionRows.filter(row => row.data.category === category).map(row => `${row.sessionId}:${row.data.choiceId}`))].length,
+    developerEvents: (dev.selections ?? []).filter(row => row.data?.category === category).length,
+    developerPicked: (dev.selections ?? []).filter(row => row.data?.category === category && row.kind === 'selection_picked').length,
+  }]));
+  report.selections = selections;
+  const diagnosticFailures = [];
+  if (reconnectDiagnostic) for (const [category, count] of Object.entries(selections))
+    if (!(count.events > 0 && count.picked > 0 && count.developerEvents === count.events && count.developerPicked === count.picked))
+      diagnosticFailures.push(`${category} candidates and confirmation must reach developer view: ${JSON.stringify(count)}`);
+  const coverageGaps = (await platform.platformStore.pool.query(`SELECT body FROM platform_game_events
+    WHERE capture_id=$1 AND body->>'kind'='coverage_gap' ORDER BY event_num`, [completed.captureId])).rows.map(row => ({
+      gameRound: row.body.gameRound, reason: row.body.data.reason, sessionId: row.body.sessionId }));
+  if (reconnectDiagnostic) {
+    assert.ok(coverageGaps.filter(row => row.reason === 'restored_game_snapshot').length >= 7, 'All seven restorations must retain a coverage gap.');
+    assert.ok(webEngine.getPrivateRoom(seating.roomId).liveTest.automation.issues.some(issue => issue.startsWith('coverage_gap:')),
+      'The room authority must retain interrupted coverage warnings.');
+  }
+  const terminalRows = (await platform.platformStore.pool.query(`SELECT body FROM platform_game_events
+    WHERE capture_id=$1 AND body->>'kind'='player_outcome' ORDER BY event_num`, [completed.captureId])).rows.map(row => row.body);
+  const latestTerminal = [...new Map(terminalRows.map(row => [row.data.playerId, row])).values()]
+    .map(row => ({ playerId: row.data.playerId, gameRound: row.gameRound, placement: row.data.placement ?? null,
+      finalPlacement: row.data.finalPlacement ?? null, placementStatus: row.data.placementStatus, eliminated: row.data.eliminated ?? null }));
+  const actorRoom = webEngine.getPrivateRoom(seating.roomId);
+  report.finalPlacementEvidence = {
+    semanticLatest: latestTerminal,
+    semanticFinalCount: latestTerminal.filter(row => row.finalPlacement > 0 && row.placementStatus === 'final').length,
+    summaryParticipants: summary.participants.map(row => ({ seat: row.seat, rank: row.rank, eliminated: row.eliminated,
+      eliminationStatus: row.eliminationStatus, eliminationRound: row.eliminationRound })),
+    summaryRankedCount: summary.participants.filter(row => row.rank > 0).length,
+    actorRankedCount: actorRoom.current.rankings.filter(Boolean).length,
+    actorObservedParticipants: Object.values(actorRoom.liveTest.automation.participants ?? {}).map(row => ({
+      playerId: row.playerId ?? row.gamePlayerId ?? null, placement: row.placement ?? null,
+      finalPlacement: row.finalPlacement ?? null, placementStatus: row.placementStatus ?? null,
+      eliminated: row.eliminated ?? null })),
+    developerOutcomeCount: dev.outcomes?.length ?? 0,
+    developerMatchPlayers: (dev.matchPlayers ?? []).map(row => ({ playerId: row.playerId, finalPlacement: row.finalPlacement ?? null,
+      placement: row.placement ?? null, placementStatus: row.placementStatus ?? null })),
+    singlePerspectiveWithCoverageGaps: reconnectDiagnostic,
+    simulatedActorsOnly: true,
+    guardAnalysis: { observedFinalPlacements: latestTerminal.filter(row => row.placementStatus === 'final').length,
+      automaticallyAppliedRanks: actorRoom.current.rankings.filter(Boolean).length, missingDeathRoundsNotInvented: true,
+      design: 'Automatic terminal rankings also register elimination rounds; observed final places do not establish missing original death rounds.',
+      sourceGuards: ['lib/live-test-rankings.mjs:19', 'lib/live-test-automation.mjs:217', 'lib/live-test-automation.mjs:634', 'lib/live-test-room.mjs:296', 'lib/live-test-room.mjs:477'] },
+  };
+  if (reconnectDiagnostic) {
+    assert.equal(report.finalPlacementEvidence.semanticFinalCount, 8, 'All eight explicit terminal outcomes must remain observed.');
+    assert.equal(report.finalPlacementEvidence.summaryRankedCount, 0, 'Interrupted coverage must not invent formal ranking effects.');
+    assert.equal(report.finalPlacementEvidence.actorRankedCount, 0, 'Observed finals do not establish missing original death rounds.');
+    const observedFinals = latestTerminal.map(row => ({ playerId: row.playerId, finalPlacement: row.finalPlacement })).sort((a, b) => a.playerId - b.playerId);
+    assert.deepEqual(report.finalPlacementEvidence.developerMatchPlayers.filter(row => row.playerId >= 1 && row.playerId <= 8)
+      .map(row => ({ playerId: row.playerId, finalPlacement: row.finalPlacement })).sort((a, b) => a.playerId - b.playerId), observedFinals);
+  }
+  const developerCounters = dev.matchPlayers.find(player => player.playerId === localGamePlayerId);
+  report.counterEvidence = { semanticRoundTotals: coinTotalRows.map(row => ({ ...row.data,
+    sessionId: row.sessionId, sourceId: row.sourceId, sequence: row.sequence, offset: row.offset })),
+    latestSemantic: coinTotalRows.at(-1) ?? null,
+    developerLocal: { playerId: localGamePlayerId, coinsSpentThisGame: developerCounters?.coinsSpentThisGame ?? null,
+      coinsSpentThisRound: developerCounters?.coinsSpentThisRound ?? null,
+      recruitmentCounterMode: developerCounters?.recruitmentCounterMode ?? null,
+      recruitmentCounters: developerCounters?.recruitmentCounters ?? null },
+    interpretation: reconnectDiagnostic ? 'The developer view takes the maximum observed client lower bound, never the sum of restored segments. The latest parser segment has 34 spent coins; the maximum observed lower bound is 68. Known gaps keep the global game incomplete and partial; no independent spending audit.' : 'Independently audited baseline spending.' };
+  report.coverageGaps = coverageGaps;
+  if (reconnectDiagnostic) {
+    assert.equal(developerCounters?.coinsSpentThisRound, 34, 'Round thirteen must continue updating after a restored parser session resets its segment counters.');
+    assert.equal(developerCounters?.coinsSpentThisGame, 68, 'The developer total is the maximum observed lower bound, never a sum across restored segments.');
+    assert.equal(developerCounters?.recruitmentCounters?.gameComplete, false, 'Known reconnect gaps must keep global spending incomplete.');
+    assert.equal(developerCounters?.recruitmentCounters?.quality, 'partial');
+    assert.equal(coinTotals.at(-1)?.coinsSpentThisRound, 34);
+    assert.equal(coinTotals.at(-1)?.coinsSpentThisGame, 34);
+    assert.equal(coinTotals.at(-1)?.gameComplete, false);
+    assert.equal(coinTotals.at(-1)?.quality, 'partial');
+    assert.ok(coinTotals.at(-1)?.evidence?.includes('totals:observed_lower_bound'));
+    assert.equal(coverageGaps.length, 7, 'All seven restored-snapshot coverage gaps must survive counter projection.');
+    check('Round thirteen remains 34 observed spent coins after restoration; the developer maximum 68 is explicitly partial with seven coverage gaps and gameComplete=false.');
+  }
   const immutable = await captureDigest(completed.captureId); assert.ok(immutable.count > 0);
   report.runs.push({ runId, roomId: completed.roomId, captureId: completed.captureId, state: 'completed',
     inputBytes: Number(completed.simulation.positionBytes), pendingFrames: completed.pendingFrames, battles: battleValues(summary),
-    coinsSpentThisRound: coinTotals.map(row => row.coinsSpentThisRound), coinsSpentThisGame: 102,
-    heroCandidateCount,
+    coinsSpentThisRound: coinTotals.map(row => row.coinsSpentThisRound), coinsSpentThisGame: coinTotals.at(-1)?.coinsSpentThisGame ?? null,
+    heroCandidateCount, selections, coverageGaps, gameBindings: firstBindings,
     developerCounts: Object.fromEntries(['economySnapshots', 'combatStarts', 'cardSnapshots', 'combatSteps', 'outcomes'].map(key => [key, dev[key].length])) });
   report.independentCombatAudit = independentCombatAudit;
-  check('The real 64x Agent finishes all ten rounds with an empty durable queue, four hero choices and 102 observed spent coins; its game ID stays in the prepared room.'
+  check((reconnectDiagnostic ? 'The real 64x Agent finishes thirteen rounds with an empty queue; eight CREATE bindings and seven recoveries retain one room/capture and preserve coverage warnings.'
+    : 'The real 64x Agent finishes all ten rounds with an empty durable queue, four hero choices and 102 observed spent coins; its game ID stays in the prepared room.')
     + (independentCombatAudit ? ' Worker/consumer/web outcomes match the independent audit.' : ' This run verifies delivery, without an independent combat-outcome audit.'));
 
   const returned = await ipc('simulationLive');
@@ -362,6 +487,11 @@ try {
   report.transport = { ...transport, rawBytes: metrics.raw, eventBytes: metrics.events };
   report.observedStates = [...states];
   check('Only compact parsed events traverse disposable services; no raw transport/journal or saved account password is created, and the fixed source remains byte-identical.');
+  if (diagnosticFailures.length) {
+    report.diagnosticFailures = diagnosticFailures;
+    assert.fail(diagnosticFailures.join('; '));
+  }
+  if (reconnectDiagnostic) check('Hero, trinket and discover candidates and confirmations remain available in the final developer view.');
   report.status = 'passed';
 } catch (error) {
   report.status = 'failed'; report.error = scrub(error.stack ?? error);
@@ -372,9 +502,9 @@ try {
   for (const server of [web, accountServer]) if (server) { server.closeAllConnections(); await new Promise(resolveClose => server.close(resolveClose)); }
   if (created) await admin.query('DROP DATABASE ' + database + ' WITH (FORCE)');
   await admin.end();
-  assert.equal(dirname(resolve(directory)), outputsDirectory); assert.ok(basename(directory).startsWith('replay-agent-e2e-'));
+  assert.equal(dirname(resolve(directory)), outputsDirectory); assert.ok(basename(directory).startsWith(outputPrefix + '-'));
   try { await rm(directory, { recursive: true, force: true }); }
   catch (error) { report.cleanup = { temporaryDirectoryRetained: true, code: error.code ?? error.name }; }
   report.finishedAt = new Date().toISOString();
-  await writeFile(join(outputsDirectory, 'replay-agent-e2e-report.json'), JSON.stringify(report, null, 2));
+  await writeFile(join(outputsDirectory, outputPrefix + '-report.json'), JSON.stringify(report, null, 2));
 }

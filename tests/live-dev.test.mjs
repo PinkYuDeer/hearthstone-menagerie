@@ -65,6 +65,61 @@ test('the first received shop per round stays distinct from later refreshes and 
  assert.equal(state.sessionId,'new-session'); assert.equal(state.lastShop,null);
 });
 
+test('authenticated same-capture reconnects retain earlier choices and final outcomes with their original provenance',()=>{
+ const ordinaryMeta=meta('c1','1');
+ const restoredMeta={...ordinaryMeta,nativeGameSessionIds:['session','restored']};
+ let state=reduceDevStream(null,event('game_started',1,{gameUuid:'game-1',players:[{playerId:1,health:30}]}),ordinaryMeta);
+ state=reduceDevStream(state,event('selection_snapshot',2,{category:'hero_selection',choiceId:1,candidates:[{cardId:'HERO_01'}]}),ordinaryMeta);
+ state=reduceDevStream(state,event('selection_picked',3,{category:'hero_selection',choiceId:1,selected:[{cardId:'HERO_01'}]}),ordinaryMeta);
+ state=reduceDevStream(state,event('player_outcome',4,{playerId:2,placement:8,finalPlacement:8,placementStatus:'final',eliminated:true}),ordinaryMeta);
+ state=reduceDevStream(state,{...event('game_started',5,{},6),sessionId:'restored'},restoredMeta);
+ state=reduceDevStream(state,{...event('selection_picked',6,{category:'trinket',choiceId:5,selected:[{cardId:'BG30_MagicItem_847'}]},6),sessionId:'restored'},restoredMeta);
+ state=reduceDevStream(state,{...event('player_names_restored',7,{expectedSessionId:'restored',players:[{playerId:2,fullBattleTag:'对手#2000'}]},6),sessionId:'restored'},restoredMeta);
+ const view=project([state]);
+ assert.equal(state.sessionId,'session'); assert.equal(state.gameUuid,'game-1');
+ assert.equal(view.selections.length,3); assert.equal(state.players[2].finalPlacement,8);
+ assert.equal(state.players[2].fullBattleTag,'对手#2000');
+ assert.deepEqual(view.selections.map(row=>row.sessionId),['session','session','restored']);
+ assert.equal(view.outcomes[0].sessionId,'session');
+ const newGame=reduceDevStream(state,{...event('game_started',8,{gameUuid:'game-2'},0),sessionId:'new-game'},restoredMeta);
+ assert.equal(newGame.sessionId,'new-game'); assert.equal(newGame.selections.length,0); assert.deepEqual(newGame.players,{});
+});
+
+test('event claims, UUID reuse, another binding or a conflicting UUID cannot preserve an unrelated session',()=>{
+ const ordinaryMeta=meta('c1','1');
+ let state=reduceDevStream(null,event('game_started',1,{gameUuid:'game-1'}),ordinaryMeta);
+ state=reduceDevStream(state,event('selection_picked',2,{category:'hero_selection',selected:[{cardId:'HERO_01'}]}),ordinaryMeta);
+ const reconnect={...event('game_started',3,{gameUuid:'game-1',nativeGameSessionIds:['session','restored']},6),sessionId:'restored'};
+ for(const binding of [undefined,['foreign','restored'],Array(257).fill('session')]) {
+  const next=reduceDevStream(state,reconnect,{...ordinaryMeta,nativeGameSessionIds:binding});
+  assert.equal(next.sessionId,'restored'); assert.equal(next.selections.length,0);
+ }
+ const conflicting=reduceDevStream(state,{...reconnect,data:{gameUuid:'another-game'}},{...ordinaryMeta,nativeGameSessionIds:['session','restored']});
+ assert.equal(conflicting.sessionId,'restored'); assert.equal(conflicting.selections.length,0);
+});
+
+test('retained reconnect facts and the real latest-event feed share one game without losing session provenance',()=>{
+ for (const gameUuid of ['game-1',null]) {
+  const ordinary=meta('c1','1'), trusted={...ordinary,nativeGameSessionIds:['session','restored']};
+  let state=reduceDevStream(null,event('game_started',1,gameUuid?{gameUuid}:{}),ordinary);
+  state=reduceDevStream(state,{...event('game_started',2,{},6),sessionId:'restored'},trusted);
+  const pick={...event('selection_picked',3,{category:'trinket',choiceId:5,selected:[{cardId:'BG30_MagicItem_847'}]},6),sessionId:'restored'};
+  state=reduceDevStream(state,pick,trusted);
+  const row={...ordinary,event:pick,cursor:'3'};
+  const view=projectDevRoom({roomId:'room',streams:[JSON.parse(JSON.stringify(state))],events:[row],totals:{},lastCursor:'3'});
+  assert.equal(view.selections.length,1);
+  assert.equal(view.selections[0].sessionId,'restored');
+  const gameKey=gameUuid??'unassociated:c1:session';
+  assert.equal(view.selections[0].gameKey,gameKey);
+  assert.ok(view.coverageScopes.every(scope=>scope.gameKey===gameKey));
+  assert.equal(view.coverageScopes.filter(scope=>scope.sessionId==='restored').length,1);
+  assert.equal(view.coverageScopes.find(scope=>scope.sessionId==='restored').fields['gifts.selected'].count,1);
+  const foreign={...row,event:{...pick,eventId:'foreign',sessionId:'foreign',sequence:4}};
+  const separate=projectDevRoom({roomId:'room',streams:[state],events:[foreign],totals:{},lastCursor:'4'});
+  assert.equal(separate.selections.find(fact=>fact.eventId==='foreign').gameKey,'unassociated:c1:foreign');
+ }
+});
+
 test('a delayed unknown game start cannot reset a later session',()=>{
  let state=reduceDevStream(null,{...event('game_started',20,{gameUuid:'current'},0),sessionId:'current'},meta('c1','1'));
  state=reduceDevStream(state,{...event('game_started',10,{gameUuid:'old'},0),sessionId:'old'},meta('c1','1'));
@@ -688,6 +743,57 @@ const recruitmentEvent = (sequence, overrides = {}, envelope = {}) => ({
  ...event('recruitment_counters', sequence, recruitmentTotals(overrides), overrides.round ?? 3), phase: 'recruit', ...envelope });
 const counterStart = (capture = 'a', overrides = {}) => reduceDevStream(null,
  event('game_started', 1, { gameUuid: 'g-1', localPlayerId: 1, players: [{ playerId: 1 }, { playerId: 2 }], ...overrides }), meta(capture, capture));
+
+test('trusted reconnect client counters retain monotonic totals, account scope, gaps and original sessions',()=>{
+ const ordinary=meta('a','a'), trusted={...ordinary,nativeGameSessionIds:['session','restored']};
+ for (const prior of [false,true]) {
+  let state=counterStart();
+  if(prior) state=reduceDevStream(state,recruitmentEvent(2),ordinary);
+  state=reduceDevStream(state,{...event('game_started',3,{},3),sessionId:'restored'},trusted);
+  const resumed=(seq,values={})=>recruitmentEvent(seq,values,{sessionId:'restored'});
+  state=reduceDevStream(state,resumed(4,{refreshesThisRound:3,refreshesThisGame:8}),trusted);
+  assert.equal(state.players[1].refreshesThisRound,3);
+  assert.equal(Object.values(state.recruitmentCounterReports[1]).sort((a,b)=>a.sequence-b.sequence).at(-1).sessionId,'restored');
+  state=reduceDevStream(state,resumed(5,{refreshesThisRound:1,refreshesThisGame:7}),trusted);
+  assert.equal(state.players[1].refreshesThisRound,3,'a restore cannot regress a counter');
+  state=reduceDevStream(state,{...event('coverage_gap',6,{reason:'reconnect'},3),sessionId:'restored'},trusted);
+  state=reduceDevStream(state,resumed(7,{refreshesThisRound:4,refreshesThisGame:9}),trusted);
+  assert.equal(state.players[1].refreshesThisRound,4);
+  assert.equal(state.players[1].recruitmentCounters.roundComplete,false);
+  assert.equal(state.players[1].recruitmentCounters.gameComplete,false);
+  state=reduceDevStream(state,recruitmentEvent(8,{refreshesThisRound:5,refreshesThisGame:10},{sessionId:'foreign'}),trusted);
+  assert.equal(state.players[1].refreshesThisRound,4);
+ }
+});
+
+test('restored counter segments keep fresh round values while whole-game totals remain incomplete lower bounds',()=>{
+ const ordinary=meta('a','a'), trusted={...ordinary,nativeGameSessionIds:['session','restored']};
+ let state=reduceDevStream(counterStart(),recruitmentEvent(2,{round:12,refreshesThisRound:4,refreshesThisGame:9,
+  coinsSpentThisRound:44,coinsSpentThisGame:68}),ordinary);
+ state=reduceDevStream(state,{...event('game_started',3,{},13),sessionId:'restored'},trusted);
+ state=reduceDevStream(state,{...event('coverage_gap',4,{reason:'restored_game_snapshot'},13),sessionId:'restored'},trusted);
+ state=reduceDevStream(state,recruitmentEvent(5,{round:13,refreshesThisRound:2,refreshesThisGame:2,
+  coinsSpentThisRound:34,coinsSpentThisGame:34,gameComplete:false,quality:'partial'},{sessionId:'restored'}),trusted);
+ const view=player(project([state]),1).recruitmentCounters;
+ assert.equal(view.coinsSpentThisRound,34); assert.equal(view.coinsSpentThisGame,68);
+ assert.equal(view.refreshesThisRound,2); assert.equal(view.refreshesThisGame,9);
+ assert.equal(view.gameComplete,false); assert.equal(view.roundComplete,false); assert.equal(view.quality,'partial');
+ assert.deepEqual(new Set(view.reports.map(report=>report.sessionId)),new Set(['session','restored']));
+ assert.ok(view.reports.every(report=>!report.gameComplete));
+ state=reduceDevStream(state,recruitmentEvent(6,{round:13,refreshesThisRound:1,refreshesThisGame:1,
+  coinsSpentThisRound:33,coinsSpentThisGame:33},{sessionId:'restored'}),trusted);
+ assert.equal(state.players[1].coinsSpentThisRound,34,'the restored segment still rejects a decreasing total');
+ // A reconnect in the same round must not overwrite the original segment.
+ let sameRound=reduceDevStream(counterStart(),recruitmentEvent(2,{coinsSpentThisRound:40,coinsSpentThisGame:68}),ordinary);
+ sameRound=reduceDevStream(sameRound,{...event('game_started',3,{},3),sessionId:'restored'},trusted);
+ sameRound=reduceDevStream(sameRound,{...event('coverage_gap',4,{reason:'restored_game_snapshot'},3),sessionId:'restored'},trusted);
+ sameRound=reduceDevStream(sameRound,recruitmentEvent(5,{coinsSpentThisRound:4,coinsSpentThisGame:4,
+  refreshesThisRound:0,refreshesThisGame:0,roundComplete:false,gameComplete:false,quality:'partial'},{sessionId:'restored'}),trusted);
+ assert.equal(Object.keys(sameRound.recruitmentCounterReports[1]).length,2);
+ assert.equal(sameRound.players[1].coinsSpentThisRound,40,'overlapping segments are lower bounds and cannot be summed');
+ assert.equal(sameRound.players[1].coinsSpentThisGame,68);
+ assert.equal(sameRound.players[1].recruitmentCounters.gameComplete,false);
+});
 
 test('client cumulative recruitment conclusions survive retention and supersede both detailed refresh descriptions',()=>{
  let state=counterStart();

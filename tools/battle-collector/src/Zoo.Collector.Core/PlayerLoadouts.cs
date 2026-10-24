@@ -8,11 +8,13 @@ public sealed partial class CollectorEngine
     // Ice Block Magnet (BG30_MagicItem_545 / 112397) grants Magnetic minions.
     private const int SafetyBadgeDbId = 130838;
     private const string SafetyBadgeCardId = "BG35_MagicItem_820";
-    private static readonly string[] LoadoutTags = ["HERO_POWER", "HERO_POWER_ENTITY", LesserTrinketTag, GreaterTrinketTag];
+    private static readonly string[] AdditionalPowerTags = Enumerable.Range(1, 8).Select(i => $"ADDITIONAL_HERO_POWER_ENTITY_{i}").ToArray();
+    private static readonly string[] LoadoutTags = ["HERO_POWER", "HERO_POWER_ENTITY", LesserTrinketTag, GreaterTrinketTag, .. AdditionalPowerTags];
     private readonly HashSet<int> loadoutZeroDefaults = [];
     private readonly Dictionary<int, HashSet<string>> loadoutAfterGap = [];
     private readonly Dictionary<(int EntityId, string Tag), long> loadoutTagLines = [];
     private readonly Dictionary<int, long> loadoutCardLines = [];
+    private readonly Dictionary<int, IReadOnlyList<HeroPowerSnapshot>> playerPowerLists = [];
     private readonly Dictionary<int, bool> observedIceBlock = [];
     private readonly HashSet<int> pendingSafetyBadgeGrants = [];
     private readonly Dictionary<int, int> iceBlockGrantBlocks = [];
@@ -24,6 +26,7 @@ public sealed partial class CollectorEngine
     private void ResetPlayerLoadouts()
     {
         loadoutZeroDefaults.Clear(); loadoutAfterGap.Clear(); loadoutTagLines.Clear(); loadoutCardLines.Clear();
+        playerPowerLists.Clear();
         observedIceBlock.Clear(); freshIceBlockEntities.Clear(); iceBlockObservationGap = false;
         pendingSafetyBadgeGrants.Clear(); iceBlockGrantBlocks.Clear(); iceBlockSecretOwners.Clear(); consumedIceBlockEntities.Clear();
     }
@@ -48,6 +51,11 @@ public sealed partial class CollectorEngine
     }
     private void ObservePlayerLoadoutTag(Entity entity, string tag, string value, string? previous)
     {
+        if (entity.Tag("CARDTYPE") is "HERO_POWER" or "10" && tag is "ZONE" or "CONTROLLER" or "CARDTYPE" or "TRANSIENT_ENTITY" or "BACON_COMBAT_PHASE_HERO")
+        {
+            loadoutTagLines[(entity.Id, tag)] = lines;
+            pendingPlayerHistoryObservation = true;
+        }
         if (!LoadoutTags.Contains(tag, StringComparer.Ordinal)) return;
         loadoutTagLines[(entity.Id, tag)] = lines;
         if (loadoutAfterGap.TryGetValue(entity.Id, out var fresh)) fresh.Add(tag);
@@ -88,7 +96,7 @@ public sealed partial class CollectorEngine
         string? powerCardId = null;
         if (hero != null && LoadoutNumber(hero, "HERO_POWER_ENTITY") is > 0 and var powerId
             && entities.TryGetValue(powerId, out var power) && power.DefinitionComplete
-            && power.Tag("CARDTYPE") is "HERO_POWER" or "10"
+            && LinkedPower(hero, power)
             && power.Tag("ZONE") is not ("REMOVEDFROMGAME" or "5" or "GRAVEYARD" or "4")
             && !string.IsNullOrEmpty(power.CardId))
         {
@@ -101,9 +109,43 @@ public sealed partial class CollectorEngine
                 if (powerDbId == null) powerCardId = power.CardId;
             }
         }
+        // A removed primary entity is an observed removal, not permission to
+        // resurrect the older HERO_POWER DBF tag while its pointer catches up.
+        if (hero != null && hero.Number("HERO_POWER_ENTITY") is > 0 and var removedId
+            && entities.TryGetValue(removedId, out var removed)
+            && removed.Tag("ZONE") is "REMOVEDFROMGAME" or "5" or "GRAVEYARD" or "4"
+            && loadoutTagLines.GetValueOrDefault((removed.Id, "ZONE")) > loadoutTagLines.GetValueOrDefault((hero.Id, "HERO_POWER")))
+        { powerDbId = 0; powerCardId = null; }
+        if (hero != null && LoadoutNumber(hero, "HERO_POWER_ENTITY") == 0
+            && loadoutTagLines.GetValueOrDefault((hero.Id, "HERO_POWER_ENTITY")) > loadoutTagLines.GetValueOrDefault((hero.Id, "HERO_POWER")))
+        { powerDbId = 0; powerCardId = null; }
         return player with { HeroPowerDbId = powerDbId, HeroPowerCardId = powerCardId,
+            HeroPowers = CurrentHeroPowers(hero, powerDbId, powerCardId),
             LesserTrinketDbId = LoadoutNumber(hero, LesserTrinketTag, defaultZero: true),
             GreaterTrinketDbId = LoadoutNumber(hero, GreaterTrinketTag, defaultZero: true) };
+    }
+    private static bool LinkedPower(Entity hero, Entity power) => power.Tag("CARDTYPE") is "HERO_POWER" or "10"
+        && power.Tag("TRANSIENT_ENTITY") != "1" && power.Tag("BACON_COMBAT_PHASE_HERO") != "1"
+        && (power.Number("CONTROLLER") is not int controller || hero.Number("CONTROLLER") is not int owner || controller == owner);
+
+    private IReadOnlyList<HeroPowerSnapshot>? CurrentHeroPowers(Entity? hero, int? primaryDbId, string? primaryCardId)
+    {
+        if (hero == null || loadoutAfterGap.ContainsKey(hero.Id)) return null;
+        var powers = new List<HeroPowerSnapshot>();
+        if (primaryDbId is > 0 || primaryCardId != null) powers.Add(new(primaryDbId, primaryCardId));
+        else if (primaryDbId != 0) return null;
+        foreach (var tag in AdditionalPowerTags)
+        {
+            if (LoadoutNumber(hero, tag) is not int powerId || powerId <= 0) continue;
+            if (!entities.TryGetValue(powerId, out var power) || !power.DefinitionComplete) return null;
+            if (!LinkedPower(hero, power) || power.Tag("ZONE") is not ("PLAY" or "1" or "SETASIDE" or "6")) continue;
+            if (string.IsNullOrEmpty(power.CardId)) return null;
+            int? dbId = CardNameCatalog.ResolveCardIdDbId(power.CardId);
+            var item = new HeroPowerSnapshot(dbId, dbId == null ? power.CardId : null);
+            if (!powers.Contains(item) && powers.Count < 9) powers.Add(item);
+        }
+        if (playerPowerLists.TryGetValue(hero.Id, out var previous) && previous.SequenceEqual(powers)) return previous;
+        return playerPowerLists[hero.Id] = powers.ToArray();
     }
     private void ObserveIceBlock(Entity entity, string? tag, string? previous)
     {

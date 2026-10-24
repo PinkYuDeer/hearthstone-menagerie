@@ -141,11 +141,11 @@ internal static class PendingCommitChecks
             Require(store.IsDrained && status.GetProperty("pendingFrames").GetInt32() > 0
                 && !status.GetProperty("captureEnabled").GetBoolean() && status.GetProperty("lastError").GetString()!.Contains("等待落盘", StringComparison.Ordinal),
                 "Stop presented volatile combat evidence as drained/durable.");
-            foreach (string operation in new[] { "pair", "logout", "shutdown" })
+            foreach (string operation in new[] { "pair", "logout", "shutdown", "shutdownForUpdate" })
             {
                 bool rejected = false;
                 try { await host.ExecuteAsync(operation, AgentJson.Element(new { deviceName = "test" })); }
-                catch (InvalidOperationException) { rejected = true; }
+                catch (Exception error) when (error is InvalidOperationException or IOException or SqliteException) { rejected = true; }
                 Require(rejected, $"{operation} discarded or reassigned a volatile pending batch.");
             }
             File.AppendAllText(path, game.End);

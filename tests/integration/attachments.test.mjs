@@ -98,12 +98,20 @@ test('screenshots are authorized, safely served, attached to replies and availab
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/png');
   assert.equal(image.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(image.headers.get('cross-origin-resource-policy'), 'same-origin');
   assert.ok(image.headers.get('content-disposition').startsWith('inline;'));
   assert.ok(image.headers.get('content-disposition').includes(encodeURIComponent('阵容截图.png')));
   assert.deepEqual(Buffer.from(await image.arrayBuffer()), PNG);
   const head = await fetch(`${h.base}${attachment.url}`, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal((await head.arrayBuffer()).byteLength, 0);
+  for (const method of ['GET', 'HEAD']) for (const source of [{ 'Sec-Fetch-Site': 'cross-site' }, { Origin: 'https://attacker.example' }]) {
+    const denied = await fetch(`${h.base}${attachment.url}`, { method, headers: { ...source, Range: 'bytes=0-10', 'If-None-Match': '*' } });
+    assert.equal(denied.status, 403, method + ' cross-site attachment'); assert.equal(denied.headers.get('etag'), null);
+    assert.doesNotMatch(denied.headers.get('content-type') ?? '', /image/); await denied.body?.cancel();
+  }
+  const sameOrigin = await fetch(`${h.base}${attachment.url}`, { method: 'HEAD', headers: { Origin: h.base, 'Sec-Fetch-Site': 'same-origin' } });
+  assert.equal(sameOrigin.status, 200);
   await game.action(game.judge, 'require_skill_evidence', { requestId: game.requestId, required: true });
   await game.action(game.judge, 'resolve_skill', { requestId: game.requestId, approved: true }, 409);
   await game.action(actor, 'reply_skill', { requestId: game.requestId, note: '当前阵容已提交', attachments: [attachment.id] });

@@ -46,17 +46,18 @@ try {
       'vec2 s=vec2(aPosition.x*320.+390.,-aPosition.z*320.+510.);gl_Position=vec4(s.x/372.-1.,1.-s.y/520.,0.,1.);'));
     const renderer = await NativeKeywordRenderer.create(canvas, { assetBase: '/assets/battlegrounds/native-fx/' });
     const frames = [];
-    for (let i = 0; i < 100; i++) {
-      renderer.render(1.2 + i / 10, { effects: { handLock: true } });
+    const fps = 24, durationMs = 10000, frameCount = fps * durationMs / 1000;
+    for (let i = 0; i < frameCount; i++) {
+      renderer.render(1.2 + i / fps, { effects: { handLock: true } });
       if (gl.getError()) throw new Error('Native hand lock shader failure');
       frames.push(canvas.toDataURL('image/png').split(',')[1]);
     }
-    renderer.destroy(); return { width: canvas.width, height: canvas.height, frames };
+    renderer.destroy(); return { width: canvas.width, height: canvas.height, fps, durationMs, frames };
   });
   await mkdir(out, { recursive: true });
   for (const [i, frame] of result.frames.entries()) await writeFile(resolve(out, `${i}.png`), Buffer.from(frame, 'base64'));
   await writeFile(resolve(out, '../bake.json'), JSON.stringify({ width: result.width, height: result.height, frames: result.frames.length,
-    durationMs: 10000, sourceStart: 1.2, sourceShader: 'FX/CommonFX DXBC variants391/1496' }, null, 2));
+    fps: result.fps, durationMs: result.durationMs, sourceStart: 1.2, sourceShader: 'FX/CommonFX DXBC variants391/1496' }, null, 2));
   console.log(`Rendered ${result.frames.length} original chain frames`);
   }
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

@@ -39,6 +39,50 @@
   <footer class="auth-footer"><span>© 2026 PinkYuDeer.</span>网站开发与所有权归 PinkYuDeer 所有。All Rights Reserved（保留所有权利）。</footer>
   <noscript><p style="text-align:center">请启用 JavaScript 后登录。</p></noscript>
   <script>
+  // Auth stays self-contained until a protected request receives a challenge.
+  (() => {
+    'use strict';
+    if (typeof fetch !== 'function' || typeof Request !== 'function' || fetch.zooOracleGateAdapter) return;
+    const rawFetch = fetch.bind(globalThis);
+    let oracleLoading;
+    function oracleResource(tag, id, url) {
+      return new Promise((resolve, reject) => {
+        const existing = document.getElementById(id);
+        if (existing?.dataset.oracleReady === 'true') { resolve(); return; }
+        const node = document.createElement(tag); node.id = id;
+        if (tag === 'link') { node.rel = 'stylesheet'; node.href = url; }
+        else { node.src = url; node.async = true; }
+        let timer;
+        const finish = error => { clearTimeout(timer); node.onload = node.onerror = null; if (error) { node.remove(); reject(error); } else { node.dataset.oracleReady = 'true'; resolve(); } };
+        node.onload = () => finish();
+        node.onerror = () => finish(new Error('神谕之门暂时无法开启，请稍后重试。'));
+        timer = setTimeout(() => finish(new Error('神谕之门响应超时，请稍后重试。')), 15000);
+        document.head.append(node);
+      });
+    }
+    function loadOracle() {
+      if (!oracleLoading) oracleLoading = Promise.all([
+        oracleResource('link', 'zoo-oracle-gate-style', '/css/oracle-gate.css'),
+        oracleResource('script', 'zoo-oracle-gate-script', '/js/oracle-gate.js'),
+      ]).then(() => {
+        if (typeof globalThis.ZooOracleGate?.handleResponse !== 'function') throw new Error('神谕之门暂时无法开启，请稍后重试。');
+        return globalThis.ZooOracleGate;
+      }).catch(error => { oracleLoading = null; throw error; });
+      return oracleLoading;
+    }
+    const adapter = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      if (url.origin !== location.origin || !url.pathname.startsWith('/api/') || url.pathname.startsWith('/api/oracle-gate/')) return rawFetch(input, init);
+      const request = new Request(input instanceof Request ? input : url.href, init), original = request.clone();
+      const response = await rawFetch(request);
+      if (response.status !== 428 || original.headers.has('X-Oracle-Pass')) return response;
+      const data = await response.clone().json().catch(() => null);
+      if (data?.code !== 'ORACLE_REQUIRED') return response;
+      return (await loadOracle()).handleResponse(response, original, rawFetch);
+    };
+    adapter.zooOracleGateAdapter = true; adapter.zooOracleRawFetch = rawFetch;
+    globalThis.fetch = adapter;
+  })();
   (() => {
     'use strict';
     const $ = id => document.getElementById(id);

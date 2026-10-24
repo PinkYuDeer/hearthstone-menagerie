@@ -7,7 +7,7 @@ using Avalonia.Threading;
 namespace Zoo.Desktop;
 
 /// <summary>The main UI owns one tray; the independent overlay never owns one.</summary>
-internal sealed class DesktopTray : IDisposable
+internal sealed partial class DesktopTray : IDisposable
 {
     private readonly Application _application;
     private readonly IClassicDesktopStyleApplicationLifetime _desktop;
@@ -15,6 +15,9 @@ internal sealed class DesktopTray : IDisposable
     private readonly AgentSession _session;
     private readonly TrayIcon _icon;
     private readonly NativeMenuItem _exitItem;
+    private readonly CloseBehaviorStore _closeBehavior;
+    private CloseChoiceDialog? _closeChoiceDialog;
+    private bool _closeChoiceInProgress;
     private bool _exiting;
     private bool _exitInProgress;
     private bool _smokeCloseRequested;
@@ -23,6 +26,7 @@ internal sealed class DesktopTray : IDisposable
         MainWindow window, AgentSession session)
     {
         _application = application; _desktop = desktop; _window = window; _session = session;
+        _closeBehavior = new CloseBehaviorStore(session.DataDirectory);
         desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var open = new NativeMenuItem("打开主界面");
         var web = new NativeMenuItem("打开网页");
@@ -40,13 +44,15 @@ internal sealed class DesktopTray : IDisposable
         _icon.Clicked += (_, _) => Restore();
         TrayIcon.SetIcons(application, new TrayIcons { _icon });
         window.ExitApplicationAsync = () => StopAndExitAsync();
-        window.ExitForUpdateAsync = action => StopAndExitAsync(() => { action(); return Task.CompletedTask; });
+        window.ExitForUpdateAsync = action => StopAndExitCoreAsync(_previewStopAgent ?? _session.ShutdownForUpdateAsync,
+            _previewShutdown ?? (() => _desktop.Shutdown()), () => { action(); return Task.CompletedTask; });
         window.ExitForDataDirectoryChangeAsync = action => StopAndExitAsync(action);
         window.Closing += OnWindowClosing;
         window.Closed += (_, _) => { if (session.Arguments.Contains("--smoke-ui")) desktop.Shutdown(); };
         desktop.Exit += (_, _) => Dispose();
         if (AgentSession.ArgumentValue(session.Arguments, "--smoke-tray-report") is { } reportPath)
             window.Opened += async (_, _) => await VerifyLifecycleAsync(reportPath);
+        InitializeCloseChoicePreview();
     }
 
     public void Restore()
@@ -59,33 +65,57 @@ internal sealed class DesktopTray : IDisposable
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_exiting ||
-            e.CloseReason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown) return;
+        if (BypassCloseChoice(_exiting, e.CloseReason))
+        {
+            _closeChoiceDialog?.Close();
+            return;
+        }
         e.Cancel = true;
         if (AgentSession.ArgumentValue(_session.Arguments, "--smoke-tray-report") is not null)
         {
             _smokeCloseRequested = true;
             return;
         }
-        if (_session.Arguments.Contains("--smoke-ui")) { e.Cancel = false; return; }
-        if (_exitInProgress || _window.IsChangingDataDirectory) return;
+        if (_session.Arguments.Contains("--smoke-ui") && _previewStopAgent is null) { e.Cancel = false; return; }
+        if (_exitInProgress || _closeChoiceInProgress || _window.IsChangingDataDirectory) return;
+        _closeChoiceInProgress = true;
         _ = ExitFromCloseAsync();
     }
 
+    private static bool BypassCloseChoice(bool exiting, WindowCloseReason reason) => exiting ||
+        reason is WindowCloseReason.OSShutdown or WindowCloseReason.ApplicationShutdown;
+
     private async Task ExitFromCloseAsync()
     {
-        try { await StopAndExitAsync(); }
+        try
+        {
+            var behavior = _closeBehavior.Load();
+            if (behavior is null)
+            {
+                var dialog = _closeChoiceDialog = new CloseChoiceDialog(_closeBehavior);
+                var choice = await dialog.ShowDialog<CloseChoice?>(_window);
+                _closeChoiceDialog = null;
+                if (choice is null || _exiting || _exitInProgress) return;
+                behavior = choice.Behavior;
+            }
+            if (behavior == CloseBehavior.MinimizeToTray) _window.Hide();
+            else await StopAndExitAsync();
+        }
         catch (Exception e) { Restore(); _window.ReportExitFailure(e); }
+        finally { _closeChoiceDialog = null; _closeChoiceInProgress = false; }
     }
 
     private Task StopAndExitAsync(Func<Task>? beforeShutdown = null)
-        => StopAndExitCoreAsync(_session.StopAndShutdownAsync, () => _desktop.Shutdown(), beforeShutdown);
+        => StopAndExitCoreAsync(_previewStopAgent ?? _session.StopAndShutdownAsync,
+            _previewShutdown ?? (() => _desktop.Shutdown()), beforeShutdown);
 
     private async Task StopAndExitCoreAsync(Func<Task> stopAgent, Action shutdown, Func<Task>? beforeShutdown = null)
     {
         if (_exiting) return;
         if (_window.IsChangingDataDirectory && beforeShutdown is null) throw new InvalidOperationException("数据目录正在迁移，请等待完成后关闭应用。");
         if (_exitInProgress) throw new InvalidOperationException("应用正在退出，请稍候。");
+        // Tray exit, updater handoff and migration are already explicit actions.
+        _closeChoiceDialog?.Close();
         var windowWasEnabled = _window.IsEnabled;
         var exitWasEnabled = _exitItem.IsEnabled;
         var tooltip = _icon.ToolTipText;

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createCompanionUpdateHttp, prepareCompanionUpdate, publishCompanionUpdate,
   verifyCompanionUpdateEnvelope, COMPANION_UPDATE_BLOB_PREFIX } from '../lib/companion-updates.mjs';
+import { issueCompanionUpdateAccess, verifyCompanionUpdateAccess } from '../lib/companion-update-access.mjs';
 
 const execute = promisify(execFile);
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
@@ -18,10 +19,14 @@ test('Windows Framework client downloads a real Node-signed differential release
     const directory = await mkdtemp(join(tmpdir(), 'zoo-update-protocol-e2e-'));
     const installed = join(directory, 'installed'), candidate = join(directory, 'candidate');
     const repositoryDirectory = join(directory, 'public'), signingDirectory = join(directory, 'private');
-    const app = join(installed, 'app'), requests = [];
-    const handler = createCompanionUpdateHttp({ repositoryDirectory });
+    const app = join(installed, 'app'), requests = [], headers = [];
+    const accessSecret = 'protocol-fixture-access-secret-123456';
+    const access = issueCompanionUpdateAccess({ secret: accessSecret, accountId: 'fixture-account' });
+    const handler = createCompanionUpdateHttp({ repositoryDirectory, authorize: request =>
+      Boolean(verifyCompanionUpdateAccess(request.headers.authorization?.replace(/^Bearer /, ''), { secret: accessSecret })) });
     const server = createServer(async (request, response) => {
       requests.push(request.url);
+      headers.push(request.headers.authorization);
       if (!await handler(request, response, new URL(request.url, 'http://localhost'))) {
         response.writeHead(404); response.end();
       }
@@ -58,19 +63,27 @@ test('Windows Framework client downloads a real Node-signed differential release
       const release = await prepareCompanionUpdate({ ...parameters, packageDirectory: candidate,
         installedDirectory: installed, now: 1001 });
       await publishCompanionUpdate({ ...parameters, packageDirectory: candidate });
-      const prepared = await execute(driver, [installed, 'prepare'], { timeout: 15000 });
+      await assert.rejects(execute(driver, [installed, 'prepare'], { timeout: 15000 }), error => /登录/.test(error.stdout));
+      assert.equal(requests.some(path => path.startsWith(COMPANION_UPDATE_BLOB_PREFIX)), true, 'old clients receive a recoverable denial');
+      requests.length = 0; headers.length = 0;
+      const prepared = await execute(driver, [installed, 'prepare'], { timeout: 15000,
+        env: { ...process.env, ZOO_TEST_UPDATE_ACCESS: access.token } });
       const changedBytes = release.payload.files.filter(file => file.path !== 'shared.dat').reduce((sum, file) => sum + file.bytes, 0);
       assert.match(prepared.stdout, new RegExp(`prepared-download-bytes=${changedBytes}\\b`));
       const shared = old.payload.files.find(file => file.path === 'shared.dat');
       assert.ok(!requests.includes(COMPANION_UPDATE_BLOB_PREFIX + shared.sha256));
       for (const file of release.payload.files.filter(file => file.path !== 'shared.dat'))
         assert.ok(requests.includes(COMPANION_UPDATE_BLOB_PREFIX + file.sha256));
+      for (let index = 0; index < requests.length; index++)
+        assert.ok(headers[index] === `Bearer ${access.token}`, 'Authenticated checks and blob downloads use the scoped bearer header');
       await execute(driver, [installed, 'apply'], { timeout: 15000 });
       const envelope = JSON.parse(await readFile(join(app, 'update-installed.json'), 'utf8'));
       const payload = verifyCompanionUpdateEnvelope(envelope, JSON.parse(deployment).updatePublicKey);
       assert.equal(payload.releaseId, release.payload.releaseId);
       assert.equal(await readFile(join(app, 'new.dat'), 'utf8'), 'new managed asset');
       await assert.rejects(readFile(join(app, 'obsolete.dat')), { code: 'ENOENT' });
+      await assert.rejects(readFile(join(installed, '.update', 'previous-app', 'update-installed.json')), { code: 'ENOENT' });
+      await assert.rejects(readFile(join(app, 'fixture-backup-observed.txt')), { code: 'ENOENT' });
       assert.deepEqual(await readFile(join(app, 'deployment.json')), deployment);
       assert.equal(await readFile(join(installed, 'Zoo.config.json'), 'utf8'), config);
       assert.equal(await readFile(join(app, 'plugins', 'custom.dat'), 'utf8'), 'custom plugin');

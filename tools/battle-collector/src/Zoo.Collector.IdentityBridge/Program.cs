@@ -87,6 +87,7 @@ internal static class Program
         {
             observation.Diagnostic = "bridge_error:" + Describe(ex);
         }
+        observation.ObservedAt = DateTimeOffset.UtcNow;
         output.WriteLine(JsonConvert.SerializeObject(observation, new JsonSerializerSettings
         {
             ContractResolver = new CamelCasePropertyNamesContractResolver(),
@@ -217,6 +218,35 @@ internal static class Program
                 p.Account?.Hi == observation.Account.Hi && p.Account?.Lo == observation.Account.Lo))
                 errors.Add("local_account_not_in_lobby");
 
+            if(!metadataOnly && observation.Account != null && observation.IsSpectating == false)
+            {
+                var cache = PublicCombatCacheReader.Read(reader, observation.GameUuid, errors);
+                if(cache != null)
+                {
+                    if(string.IsNullOrEmpty(observation.GameUuid)) observation.GameUuid = cache.GameUuid;
+                    // A legacy lobby API may fail on a changed field name. Its
+                    // absence does not invalidate the separately checked raw map.
+                    // Raw IDs/accounts are enough; other players' names stay unknown.
+                    if(observation.Players.Count == 0)
+                        foreach(var player in cache.Players)
+                            observation.Players.Add(new Participant { PlayerId = player.PlayerId,
+                                Account = new AccountDto { Hi = player.Hi, Lo = player.Lo },
+                                Name = player.Hi == observation.Account.Hi && player.Lo == observation.Account.Lo ? observation.BattleTag : null });
+                    // Bind actual game player IDs through BOTH account words, never
+                    // names, hero choice, leaderboard position or array order.
+                    var mapped = observation.Players.Select(p => cache.Players.SingleOrDefault(c =>
+                        c.Hi == p.Account?.Hi && c.Lo == p.Account?.Lo)).ToList();
+                    if(mapped.Count == cache.Players.Count && mapped.All(p => p != null)
+                        && mapped.Select(p => p!.PlayerId).Distinct().Count() == mapped.Count
+                        && cache.Players.Any(p => p.Hi == observation.Account.Hi && p.Lo == observation.Account.Lo))
+                    {
+                        for(var index = 0; index < mapped.Count; index++) observation.Players[index].PlayerId = mapped[index]!.PlayerId;
+                        if(cache.Entries.Count > 0) observation.CombatCache = cache.Entries;
+                    }
+                    else errors.Add("public_combat_cache:roster_mismatch");
+                }
+            }
+
             var rating = Invoke(reader, "GetBattlegroundRatingInfo", errors);
             var solo = IntegerValue(rating, "Rating", errors);
             var duos = IntegerValue(rating, "DuosRating", errors);
@@ -335,6 +365,7 @@ internal static class Program
         public string? Diagnostic { get; set; }
         public RatingDto? Rating { get; set; }
         public bool? IsSpectating { get; set; }
+        public List<PublicCombatCacheReader.Entry>? CombatCache { get; set; }
     }
 
     private sealed class Options

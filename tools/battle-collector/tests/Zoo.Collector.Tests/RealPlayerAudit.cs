@@ -21,6 +21,7 @@ internal static class RealPlayerAudit
                     p.PlayerId, hasName = !string.IsNullOrWhiteSpace(p.Name), fullBattleTag = p.Name?.Contains('#') == true,
                     p.Health, p.Placement, outcome = pair.Value.Outcomes.GetValueOrDefault(p.PlayerId),
                     firstDeath = pair.Value.FirstDeaths.GetValueOrDefault(p.PlayerId),
+                    firstEliminated = pair.Value.FirstEliminated.GetValueOrDefault(p.PlayerId),
                     firstFinal = pair.Value.FirstFinals.GetValueOrDefault(p.PlayerId) }) }) }));
     }
     private sealed class Game
@@ -29,6 +30,7 @@ internal static class RealPlayerAudit
         public Dictionary<int, PlayerSnapshot> Players { get; } = [];
         public Dictionary<int, PlayerOutcome> Outcomes { get; } = [];
         public Dictionary<int, object> FirstDeaths { get; } = [];
+        public Dictionary<int, object> FirstEliminated { get; } = [];
         public Dictionary<int, object> FirstFinals { get; } = [];
     }
     private sealed class Sink : IEventSink
@@ -47,6 +49,8 @@ internal static class RealPlayerAudit
             if (value.Data is PlayerOutcome outcome)
             {
                 game.Outcomes[outcome.PlayerId] = outcome;
+                if (outcome.Eliminated == true) game.FirstEliminated.TryAdd(outcome.PlayerId, new {
+                    outcome.FinalPlacement, value.GameRound, value.Phase, value.Offset, value.LogTime });
                 if (outcome.FinalPlacement != null) game.FirstFinals.TryAdd(outcome.PlayerId, new {
                     outcome.FinalPlacement, value.GameRound, value.Phase, value.Offset, value.LogTime });
             }

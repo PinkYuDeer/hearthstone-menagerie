@@ -13,7 +13,7 @@ const failure=(status,message)=>Object.assign(new Error(message),{status});
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 function connectionHarness(responses=[],{role='player'}={}){
-  const requests=[],accepted=[],toasts=[],streams=[],timers=new Map(),pending=[...responses];
+  const requests=[],accepted=[],toasts=[],streams=[],timers=new Map(),intervals=new Map(),listeners=new Map(),pending=[...responses];
   const label={textContent:''};let nextTimer=0,exits=0,judgeEntries=0;
   class EventSource {
     static CONNECTING=0;static OPEN=1;static CLOSED=2;
@@ -25,9 +25,12 @@ function connectionHarness(responses=[],{role='player'}={}){
   }
   const context=vm.createContext({
     session:{name:'断线选手',role,token:'retained-token'},room:state(),stream:null,needsOwnershipRecovery:false,demoClient:{active:false},
-    EventSource,document:{getElementById:()=>label},encodeURIComponent,
+    EventSource,document:{getElementById:()=>label,visibilityState:'visible',
+      addEventListener(name,callback){listeners.set(name,callback);},removeEventListener(name,callback){if(listeners.get(name)===callback)listeners.delete(name);}},encodeURIComponent,
     setTimeout(callback,delay){const id=++nextTimer;timers.set(id,{callback,delay});return id;},
     clearTimeout(id){timers.delete(id);},
+    setInterval(callback,delay){const id=++nextTimer;intervals.set(id,{callback,delay});return id;},
+    clearInterval(id){intervals.delete(id);},
     async api(path,body){
       requests.push({path,body});const item=pending.shift();
       if(item instanceof Error)throw item;
@@ -41,7 +44,7 @@ function connectionHarness(responses=[],{role='player'}={}){
     toast(message){toasts.push(message);},
   });
   vm.runInContext(connectionCode,context);
-  return {context,streams,requests,accepted,toasts,label,timers,pending,
+  return {context,streams,requests,accepted,toasts,label,timers,intervals,listeners,pending,
     connect:()=>context.connectRoomEvents('retained-room'),
     runTimers(){for(const [id,{callback}] of [...timers]){timers.delete(id);callback();}},
     get exits(){return exits;},get judgeEntries(){return judgeEntries;},
@@ -247,4 +250,51 @@ test('browser history restoration and returning online resume synchronization wi
   assert.deepEqual(events.slice(-2),['collaboration','connect:retained-room']);
   const previous=events.length;context.room=null;listeners.get('online')();listeners.get('pageshow')({persisted:false});
   assert.equal(events.length,previous);
+});
+
+
+test('open live streams calibrate late rounds and final eliminated-player observations without reclaiming a seat', async () => {
+  const final = response(12); final.room.formalCompanion = { enabled: true, rosterStatus: { gameRound: 12,
+    players: [{ playerId: 'retained-player', health: -6, armor: 0, gameRank: 4, eliminated: true }] } };
+  const h = connectionHarness([final]); h.context.room.formalCompanion = { enabled: true };
+  h.connect(); h.streams[0].readyState = h.context.EventSource.OPEN;
+  assert.equal(h.intervals.size, 1);
+  const calibration = [...h.intervals.values()][0]; assert.equal(calibration.delay, 10000);
+  calibration.callback(); await settle();
+  assert.equal(h.requests.length, 1); assert.equal(h.requests[0].body, undefined);
+  assert.equal(h.context.room.formalCompanion.rosterStatus.gameRound, 12);
+  assert.equal(h.context.room.formalCompanion.rosterStatus.players[0].eliminated, true);
+  assert.equal(h.accepted[0].force, false);
+  h.context.exitRoom(); assert.equal(h.intervals.size, 0); assert.equal(h.listeners.size, 0);
+});
+
+test('calibration skips hidden pages and non-game screens, resumes immediately, and coalesces pending reads', async () => {
+  let resolve;
+  const h = connectionHarness([() => new Promise(done => { resolve = done; })]);
+  h.context.room.formalCompanion = { enabled: true }; h.connect();
+  const tick = [...h.intervals.values()][0].callback;
+  h.context.document.visibilityState = 'hidden'; tick(); assert.equal(h.requests.length, 0);
+  h.context.document.visibilityState = 'visible'; h.context.room.phase = 'lobby'; tick(); assert.equal(h.requests.length, 0);
+  h.context.room.phase = 'playing'; h.listeners.get('visibilitychange')(); tick(); tick();
+  assert.equal(h.requests.length, 1, 'only one concurrent snapshot request');
+  const next = response(8); next.room.formalCompanion = { enabled: true };
+  h.pending.push(next); resolve(next); await settle();
+  assert.equal(h.requests.length, 2, 'multiple wakeups coalesce into one follow-up');
+  h.connect(); assert.equal(h.intervals.size, 1, 'reconnection replaces the old calibration timer');
+});
+
+test('same-revision companion refreshes apply changed live data and heartbeat state but identical snapshots never repaint', () => {
+  const h = acceptanceHarness();
+  const next = state(); next.formalCompanion = { enabled: true, connections: [{ playerId: 'retained-player', connected: true, verified: true }],
+    rosterStatus: { gameRound: 11, players: [{ playerId: 'retained-player', health: 10 }] } };
+  h.accept(next); assert.equal(h.events.length, 1);
+  h.accept(structuredClone(next)); assert.equal(h.events.length, 1);
+  const final = structuredClone(next); final.formalCompanion.rosterStatus = { gameRound: 12,
+    players: [{ playerId: 'retained-player', health: -6, gameRank: 4, eliminated: true }] };
+  h.accept(final); assert.equal(h.events.length, 2); assert.equal(h.context.room.formalCompanion.rosterStatus.gameRound, 12);
+  const offline = structuredClone(final); offline.formalCompanion.connections[0].connected = false;
+  h.accept(offline); assert.equal(h.events.length, 3);
+  h.accept(structuredClone(offline)); assert.equal(h.events.length, 3);
+  const stale = structuredClone(next); stale.revision--;
+  h.accept(stale); assert.equal(h.events.length, 3); assert.equal(h.context.room.formalCompanion.rosterStatus.gameRound, 12);
 });

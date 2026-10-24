@@ -358,7 +358,7 @@ test('restoring an ongoing draft preserves committed choices and historical roun
   assert.deepEqual(restored.serialize().rooms[g.room.id].rounds, history);
 });
 
-test('first-game God binds from only playerId, derives round-eight presence, and keeps the binding locked', () => {
+test('first-game God can bind an eliminated player while preserving separate round-eight presence and locking', () => {
   const g = game();
   firstPlaying(g);
   const [host, , , lateDeath, roundEightDeath, earlyDeath, rankedDeath, confirmedEarlyDeath] = g.ids;
@@ -371,9 +371,8 @@ test('first-game God binds from only playerId, derives round-eight presence, and
   rejects(g, g.judge, 'bind_god', { gameRound: 7, playerId: host });
   rejects(g, g.judge, 'bind_god', { gameRound: 9, playerId: host });
   rejects(g, g.judge, 'bind_god', { gameRound: 8, playerId: 'foreign' }, 400);
-  for (const playerId of [earlyDeath, rankedDeath, confirmedEarlyDeath]) rejects(g, g.judge, 'bind_god', { gameRound: 8, playerId });
-  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host });
-  assert.equal(g.room.current.god.boundPlayerId, host);
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: confirmedEarlyDeath });
+  assert.equal(g.room.current.god.boundPlayerId, confirmedEarlyDeath);
   assert.equal(g.room.current.god.boundAtGameRound, 8);
   assert.equal(g.room.current.god.effectStartRound, 9);
   assert.deepEqual(g.room.current.god.alivePlayerIds, g.ids.slice(0, 5));
@@ -389,7 +388,6 @@ test('God presence uses actual elimination rounds despite final rankings or nonc
   g.action(g.judge, 'record_combat', { killerId: killer, victimId: earlyDeath, gameRound: 10 });
   g.action(g.judge, 'record_combat', { killerId: killer, victimId: earlyDeath, gameRound: 7 });
   g.action(g.judge, 'record_combat', { killerId: killer, victimId: nonlethal, gameRound: 6, lethal: false });
-  rejects(g, g.judge, 'bind_god', { gameRound: 8, playerId: earlyDeath });
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host });
   assert.equal(g.room.current.god.alivePlayerIds.includes(host), true);
   assert.equal(g.room.current.god.alivePlayerIds.includes(earlyDeath), false);

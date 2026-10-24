@@ -10,10 +10,10 @@ public static class SemanticEventProjection
         "round_changed", "combat_started", "combat_pairing", "combat_result", "player_registered",
         "player_name_observed", "player_names_restored", "player_snapshot", "player_changed",
         "tavern_upgraded", "player_activity", "identity_observed", "perspective_changed",
-        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters"];
+        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters", "public_combat_history", "public_combat_memory"];
     public static readonly string[] DetailKinds = ["board_snapshot", "shop_snapshot", "shop_action",
         "recruitment_snapshot", "recruitment_trace", "selection_snapshot", "selection_picked", "dark_gift_opportunity",
-        "economy_snapshot", "economy_changed", "combat_trace"];
+        "economy_snapshot", "economy_changed", "combat_trace", "tavern_upgrade_affordability"];
     public const int MaximumTraceChanges = 64;
     public const int MaximumTraceSteps = 32;
 
@@ -42,6 +42,12 @@ public static class SemanticEventProjection
     {
         BattleSnapshot b => value with { Data = b with { FriendlyBoard = b.FriendlyBoard.Select(CompactEntity).ToArray(), OpponentBoard = b.OpponentBoard.Select(CompactEntity).ToArray() } },
         ShopSnapshot s => value with { Data = s with { Offers = s.Offers.Select(CompactEntity).ToArray() } },
+        TavernUpgradeAffordability { CanUpgrade: true } a => value with { Data = new { a.Round, a.PlayerId,
+            a.Trigger, a.Quality, a.CanUpgrade, a.UpgradeCost, a.AvailableCoins, a.BoardMinionCount,
+            a.HandMinionCount, a.CoinSpellCount, a.BloodCoinSpellCount, a.CorruptedCoinSpellCount,
+            a.Shortfall, a.BoardComplete, a.HandComplete, a.Evidence, a.Perspective, a.PlayerAccountId,
+            a.TavernTier, a.MaximumTavernTier } },
+        TavernUpgradeAffordability a => value with { Data = a with { Board = a.Board.Select(CompactEntity).ToArray(), Hand = a.Hand.Select(CompactEntity).ToArray() } },
         RecruitmentStateFrame r => value with { Data = r with { Board = r.Board.Select(CompactEntity).ToArray(),
             Hand = r.Hand.Select(CompactEntity).ToArray(), Shop = r.Shop.Select(CompactEntity).ToArray() } },
         SelectionFrame s => value with { Data = s with { Source = s.Source is null ? null : CompactEntity(s.Source), Candidates = s.Candidates.Select(CompactEntity).ToArray(), Selected = s.Selected.Select(CompactEntity).ToArray() } },

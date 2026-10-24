@@ -22,7 +22,8 @@ test('player toolbar follows every match phase instead of retaining the mode int
   assert.equal(new Set(descriptions).size, phases.length);
   assert.match(descriptions[0], /拉房间.*不要开始游戏/);
   assert.match(descriptions[2], /先选再禁/);
-  assert.match(descriptions[4], /赛前申报/);
+  assert.match(descriptions[4], /被动、局中、局后技能及已发动的赛前技能自动完成准备/);
+  assert.match(descriptions[4], /只有未发动的赛前主动技能需要申报，或确认本局不发动/);
   assert.match(descriptions[5], /出局登记/);
   assert.match(descriptions[6], /局后技能/);
   assert.match(descriptions[7], /每条.*记录/);
@@ -55,7 +56,7 @@ test('orientation descriptions match the explicit acknowledgement gates', () => 
   assert.match(identities, /我已知晓.*赛前准备/);
   const prepared = describe('pregame', { guide: { kind: 'orientation', step: 'pregame-ready' } });
   assert.match(prepared, /全部完成.*走满.*我已知晓.*确认开局/);
-  assert.match(describe('playing', { guide: { kind: 'orientation', step: 'playing-start' } }), /等待出局登记.*炉石内游戏.*可以开始.*局中技能.*留意网站/);
+  assert.match(describe('playing', { guide: { kind: 'orientation', step: 'playing-start' } }), /匹配中.*正在连接对局.*等待英雄选择.*实时信息.*英雄技能.*饰品.*黑暗之赐.*淡入淡出.*留意技能/);
   assert.match(describe('playing', { guide: { kind: 'orientation', step: 'rabbit-receipts' } }), /技能协作台.*确认情况.*我已知晓.*2 秒.*随机确认/);
   const testSetup = describe('lobby', { mode: 'test', guide: { kind: 'orientation', step: 'room-setup' } });
   assert.match(testSetup, /确认入座，随机动物与序号/);
@@ -107,7 +108,7 @@ test('second-round skill details explain the animal records and acknowledgement 
 });
 
 test('judge viper descriptions require live target selection instead of implying the effect is automatic', () => {
-  assert.match(describe('pregame', { mode: 'judge', guide: { kind: 'review', step: 'viper-live', roleId: 13 } }), /声明自动收录.*实际中毒对象需裁判.*实时名次填写/);
+  assert.match(describe('pregame', { mode: 'judge', guide: { kind: 'review', step: 'viper-live', roleId: 13 } }), /完整回合开始榜位.*自动补全目标.*本演示没有真实采集.*实时名次填写/);
   assert.match(describe('playing', { mode: 'judge', automation: { manual: true, kind: 'judge', payload: { type: 'confirm_viper_target' } } }), /回合开始.*场上名次.*确认毒液目标.*实际情况/);
 });
 
@@ -220,5 +221,21 @@ test('tutorial fill control is exclusive to the guide instead of the native seat
     seatContext.room.demo.guide.step = step;
     assert.doesNotMatch(seatContext.demoToolbarMarkup(), /data-action="demo_fill"/);
     assert.doesNotMatch(seatContext.seatPhaseMarkup(), /data-action="demo_fill"/);
+  }
+});
+
+
+test('companion-backed elimination explanations use the live information area in all four perspectives', async () => {
+  vm.runInContext(await readFile(new URL('../../dist/js/formal-companion.js', import.meta.url), 'utf8'), context);
+  for (const mode of ['player', 'judge', 'auto', 'test']) {
+    const fixture = room('playing', { mode, guide: { kind: 'elimination' } });
+    fixture.players.forEach((person, index) => { person.seat = index + 1; });
+    fixture.formalCompanion = { enabled: true, connections: [{ playerId: 'p0', connected: true, verified: true }] };
+    assert.match(context.demoToolbarDescription(fixture), /实时信息区域/);
+    assert.doesNotMatch(context.demoToolbarDescription(fixture), /角色卡区域/);
+    fixture.formalCompanion.connections[0].connected = false;
+    assert.match(context.demoToolbarDescription(fixture), /实时信息区域/);
+    fixture.formalCompanion.enabled = false;
+    assert.match(context.demoToolbarDescription(fixture), /角色卡区域/);
   }
 });

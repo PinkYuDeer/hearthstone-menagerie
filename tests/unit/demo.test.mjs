@@ -301,6 +301,24 @@ test('random demonstrations complete across different copy, reflection and God c
   }
 });
 
+test('God fallback rehearsal uses the last of all eight rankings even if eliminated before turn eight', () => {
+  const g = fixture(); fill(g);
+  const ids = g.room.players.map(player => player.id), eliminated = ids[2];
+  g.room.phase = 'playing';
+  g.room.current.god = { borrowedRoleId: 12, boundPlayerId: null };
+  g.room.current.rankings = [null, null, null, null, null, null, null, eliminated];
+  g.room.current.eliminationRounds = { [eliminated]: 6 };
+  const before = structuredClone(g.room), plan = g.controller.judgePlan(g.room, g.judge.token);
+  assert.deepEqual(plan.payload, { type: 'bind_god', gameRound: 8, playerId: eliminated });
+  assert.equal(plan.lesson, 'god-binding');
+  assert.match(g.controller.waiting(g.room), /完整八人排名末位.*已淘汰/);
+  assert.deepEqual(g.room, before, 'planning neither binds nor manufactures capture evidence');
+  g.controller.applyPlan(g.id, g.judge.token, plan);
+  assert.equal(g.room.current.god.boundPlayerId, eliminated);
+  assert.equal(g.room.current.god.effectStartRound, 9);
+  assert.equal(g.room.current.god.bindingEvidence, undefined);
+});
+
 test('room authorization is enforced and a driver never controls human seats', () => {
   const g = fixture();
   const otherJudge = g.engine.createSession({ name: '其他裁判', role: 'judge' });

@@ -1,6 +1,6 @@
 'use strict';
 
-// Keep the live demo's unchanged cards, forms and animations mounted. Compare
+// Keep demo and live draft cards, forms and animations mounted. Compare
 // generated markup, rather than live DOM, so hover, drafts and picker helpers
 // added by the tournament page are left alone.
 window.ZooDemoRenderer = class ZooDemoRenderer {
@@ -25,7 +25,7 @@ window.ZooDemoRenderer = class ZooDemoRenderer {
 
   key(node) {
     if (node.nodeType !== 1) return null;
-    for (const name of ['id', 'data-arena-flip', 'data-request', 'data-player', 'data-seat']) {
+    for (const name of ['id', 'data-arena-flip', 'data-request', 'data-draft-player', 'data-player', 'data-seat']) {
       const value = node.getAttribute(name);
       if (value) return `${node.tagName}:${name}:${value}`;
     }

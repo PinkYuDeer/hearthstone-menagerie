@@ -63,6 +63,7 @@ public sealed partial class MainWindow : Window
         C<Button>("LoadingErrorCopyButton").Click += async (_, _) => await CopyStatus();
         C<Button>("HomeReconnectButton").Click += async (_, _) => await Reconnect();
         C<Button>("HomeRecoveryButton").Click += (_, _) => ShowSettings(true);
+        C<Button>("HomeInformationButton").Click += (_, _) => OpenInformationPage();
         C<Button>("SkillWebButton").Click += (_, _) => TryOpenWeb();
         C<Button>("OverviewNav").Click += (_, _) => ShowSettings(false);
         C<Button>("ConnectionNav").Click += (_, _) => ShowSettings(true);
@@ -76,6 +77,10 @@ public sealed partial class MainWindow : Window
             if (e.Key == Avalonia.Input.Key.Enter && C<Button>("LoginButton").IsEnabled) { e.Handled = true; await Login(); }
         };
         C<Button>("LoginButton").Click += async (_, _) => await Login();
+        C<Button>("WebLoginButton").Click += async (_, _) => await Login(webOnly: true);
+        C<Button>("PasswordLoginToggleButton").Click += (_, _) => TogglePasswordLogin();
+        C<Button>("WebLoginOpenButton").Click += (_, _) => ReopenWebLogin();
+        C<Button>("WebLoginCancelButton").Click += (_, _) => CancelCurrentWebLogin();
         C<Button>("LogoutButton").Click += async (_, _) => await Logout();
         C<Button>("StatusCopyButton").Click += async (_, _) => await CopyStatus();
         C<Button>("LoginFeedbackCopyButton").Click += async (_, _) => await CopyStatus();
@@ -90,7 +95,8 @@ public sealed partial class MainWindow : Window
         _timer.Tick += async (_, _) => { if (IsVisible && !IsMinimized()) await RefreshAsync(false); };
         Opened += async (_, _) =>
         {
-            if (!ApplyPreviewScene()) await InitializeApplicationAsync();
+            if (!ApplyPreviewScene()) { ObserveInitializationFrame(); await InitializeApplicationAsync(); }
+            if (await TrySmokeUpdateHandoffAsync()) return;
             if (!_workspaceAllowed && _statusLoaded) C<TextBox>("AccountNameInput").Focus();
             C<ScrollViewer>("ContentScroll").Offset = default;
             if (!_isPreview) _timer.Start();
@@ -109,13 +115,15 @@ public sealed partial class MainWindow : Window
                 delay.Start();
             }
         };
-        Closed += (_, _) => _timer.Stop();
+        Closed += (_, _) => { _timer.Stop(); CancelCurrentWebLogin(); };
+        Activated += async (_, _) => { if (!_isPreview && _statusLoaded && !_initializing) await RefreshAsync(false); };
     }
 
     private T C<T>(string name) where T : Control => this.FindControl<T>(name) ?? throw new InvalidOperationException(name);
     private bool IsMinimized() => WindowState == WindowState.Minimized;
     private void SetStatus(string text)
     {
+        _taskFeedStatus.Forget();
         _hasOperationStatus = true;
         DisplayStatus(text);
     }
@@ -162,7 +170,8 @@ public sealed partial class MainWindow : Window
     }
     private void UpdatePageVisibility()
     {
-        var page = _initializing || _startupUpdateOffered ? "loading" : HomePresentation.Page(_statusLoaded, _latestStatus);
+        var page = UpdatePresentation.ShowStartupGate(_initializing, _startupUpdateOffered, _startupVersionCheckFailed, _latestStatus)
+            ? "loading" : HomePresentation.Page(_statusLoaded, _latestStatus);
         var workspaceVisible = _workspaceAllowed && page == "home";
         C<StackPanel>("LoadingPage").IsVisible = page == "loading";
         C<Grid>("LoginPage").IsVisible = page == "login";
@@ -197,6 +206,17 @@ public sealed partial class MainWindow : Window
                 try
                 {
                     var snapshot = await _session.SendAsync("getTasks");
+                    if (snapshot.Flag("roomBindingRequired"))
+                    {
+                        ClearTaskState();
+                        ApplyMatchSummary(snapshot);
+                        ApplyStatus(await _session.SendAsync("getStatus"));
+                        _statusFingerprint = null;
+                        _tasksUnavailable = true;
+                        SetTaskFeedStatus(snapshot.Text("message", "当前房间任务正在重新确认。"));
+                        RenderHomeSummary();
+                        return;
+                    }
                     ApplyMatchSummary(snapshot);
                     _lastTasks = snapshot.Items("tasks");
                     if (!_pendingRestored)
@@ -207,6 +227,7 @@ public sealed partial class MainWindow : Window
                     await _tasks.QueryPendingAsync();
                     await _skillTasks.QueryPendingAsync();
                     _tasksUnavailable = false;
+                    RecoverTaskFeedStatus();
                     RenderHomeTasks();
                     RenderHomeSummary();
                 }
@@ -214,7 +235,7 @@ public sealed partial class MainWindow : Window
                 {
                     _tasksUnavailable = true;
                     RenderHomeSummary();
-                    SetStatus("任务暂时无法更新，操作已暂停。" + AgentSession.FriendlyError(e));
+                    SetTaskFeedStatus("任务暂时无法更新，操作已暂停。" + AgentSession.FriendlyError(e));
                 }
             }
         }
@@ -248,10 +269,11 @@ public sealed partial class MainWindow : Window
         var accountId = status.Text("accountId");
         var roomId = status.Text("roomId");
         _connectionState = ConnectionPresentation.State(status);
-        var canQueryTasks = ConnectionPresentation.CanEnterWorkspace(status) && !_initializing && !_startupUpdateOffered;
-        bool entered = !_workspaceAllowed && canQueryTasks;
-        bool left = _workspaceAllowed && !canQueryTasks;
-        _workspaceAllowed = canQueryTasks;
+        var canEnterWorkspace = ConnectionPresentation.CanEnterWorkspace(status) && !_initializing && !_startupUpdateOffered;
+        var canQueryTasks = canEnterWorkspace && ConnectionPresentation.CanQueryTasks(status);
+        bool entered = !_workspaceAllowed && canEnterWorkspace;
+        bool left = _workspaceAllowed && !canEnterWorkspace;
+        _workspaceAllowed = canEnterWorkspace;
         UpdateControls();
         if (entered || left) _editingSettings = false;
         if (entered && _openSettingsOnLogin) { _editingSettings = true; _openSettingsOnLogin = false; }
@@ -262,7 +284,7 @@ public sealed partial class MainWindow : Window
             C<CheckBox>("PrivacyCheck").IsChecked = false;
         }
         UpdatePageVisibility();
-        if (_accountId != accountId || _roomId != roomId || _observedSessionId != status.Text("gameSessionId") || (_paired && !canQueryTasks))
+        if (_accountId != accountId || _roomId != roomId || _observedSessionId != status.Text("gameSessionId") || (_paired && !ConnectionPresentation.HasTaskBinding(status)))
         {
             ClearTaskState();
             _lastMatchSummary = default; _companionContext = default;
@@ -287,10 +309,11 @@ public sealed partial class MainWindow : Window
         C<TextBlock>("QueueSummary").Text = pending == 0 ? "本地待传队列为空" : $"{pending} 条记录待同步 · {TaskPresentation.FormatBytes(status.Number("pendingBytes"))}";
         C<TextBlock>("DiskSummary").Text = $"{TaskPresentation.FormatBytes(status.Number("diskBytes"))} / {TaskPresentation.FormatBytes(status.Number("hardLimitBytes"))}";
         C<TextBlock>("DiskSummary").IsVisible = true;
-        C<Button>("ResetLocalButton").IsEnabled = !_backendUnavailable && UpdatePresentation.RestartBlockedReason(status) is null;
+        C<Button>("ResetLocalButton").IsEnabled = !_backendUnavailable && MaintenancePresentation.BlockedReason(status) is null;
         UpdateLoginForm();
         var error = status.Text("lastError");
-        if (error.Length > 0) SetStatus(error);
+        if (error.Length > 0 && status.TryGetProperty("taskBindingReady", out var ready) && ready.ValueKind == JsonValueKind.False) SetTaskFeedStatus(error);
+        else if (error.Length > 0) SetStatus(error);
         else SetBackgroundStatus(ConnectionPresentation.Badge(status));
         ApplySimulationStatus(status);
         RenderMatchSummary();
@@ -338,10 +361,22 @@ public sealed partial class MainWindow : Window
     {
         C<StackPanel>("PrivacyPanel").IsVisible = true;
         C<TextBlock>("LoginTitle").Text = _connectionState == "authorization_required" ? "重新登录" : "欢迎回来";
-        C<TextBlock>("LoginDescription").Text = _connectionState == "authorization_required" ? "登录已失效，请验证你的动物园网站账号。" : "使用动物园网站相同的战网 ID 和密码。";
-        C<Button>("LoginButton").Content = _loggingIn ? "正在登录…" : "登录并继续 →";
-        C<Button>("LoginButton").IsEnabled = !_loggingIn && C<CheckBox>("PrivacyCheck").IsChecked == true
+        C<TextBlock>("LoginDescription").Text = _connectionState == "authorization_required" ? "登录已失效，请验证你的动物园网站账号。" : "登录动物园账号，按网页提示完成安全验证。";
+        var waitingForWeb = _webLoginCancellation is not null;
+        var consent = C<CheckBox>("PrivacyCheck").IsChecked == true;
+        C<StackPanel>("LoginForm").IsVisible = _passwordLoginMode && !waitingForWeb;
+        C<Button>("LoginButton").IsVisible = _passwordLoginMode;
+        C<Button>("WebLoginButton").IsVisible = !_passwordLoginMode;
+        C<Button>("WebLoginButton").Content = waitingForWeb ? "等待网页确认…" : _loggingIn ? "正在打开网页…" : "在网页验证并登录 ↗";
+        C<Button>("PasswordLoginToggleButton").Content = _passwordLoginMode ? "返回网页登录" : "使用账号密码登录";
+        C<Button>("PasswordLoginToggleButton").IsEnabled = !_loggingIn;
+        C<Button>("LoginButton").Content = waitingForWeb ? "等待网页确认…" : _loggingIn ? "正在登录…" : "登录并继续 →";
+        C<Button>("LoginButton").IsEnabled = _passwordLoginMode && !_loggingIn && consent
             && !string.IsNullOrWhiteSpace(C<TextBox>("AccountNameInput").Text) && !string.IsNullOrEmpty(C<TextBox>("AccountPasswordInput").Text);
+        C<Button>("WebLoginButton").IsEnabled = !_loggingIn && consent;
+        C<StackPanel>("WebLoginPendingPanel").IsVisible = waitingForWeb;
+        C<Button>("WebLoginCancelButton").IsEnabled = waitingForWeb && !_webLoginCancellation!.IsCancellationRequested;
+        C<Button>("WebLoginOpenButton").IsEnabled = waitingForWeb && !_webLoginCancellation!.IsCancellationRequested;
         C<TextBox>("AccountNameInput").IsEnabled = !_loggingIn;
         C<TextBox>("AccountPasswordInput").IsEnabled = !_loggingIn;
         C<CheckBox>("PrivacyCheck").IsEnabled = !_loggingIn;
@@ -349,7 +384,7 @@ public sealed partial class MainWindow : Window
         C<Button>("LogoutButton").IsEnabled = !_loggingIn && !_loggingOut;
     }
 
-    private async Task Login()
+    private async Task Login(bool webOnly = false)
     {
         if (_loggingIn) return;
         var password = C<TextBox>("AccountPasswordInput").Text ?? "";
@@ -358,20 +393,32 @@ public sealed partial class MainWindow : Window
         {
             if (C<CheckBox>("PrivacyCheck").IsChecked != true)
                 throw new InvalidOperationException("请先阅读并同意当前网站的数据使用说明。");
-            var name = C<TextBox>("AccountNameInput").Text?.Trim() ?? "";
-            if (name.Length == 0 || password.Length == 0) throw new InvalidOperationException("请输入与网页相同的战网昵称和密码。");
+            var name = webOnly ? "" : C<TextBox>("AccountNameInput").Text?.Trim() ?? "";
+            if (!webOnly && (name.Length == 0 || password.Length == 0)) throw new InvalidOperationException("请输入与网页相同的战网昵称和密码。");
             _loggingIn = true;
             UpdateLoginForm();
             var rememberMe = C<CheckBox>("RememberMeCheck").IsChecked == true;
-            var signedIn = await _session.SendAsync("login", new { name, password, rememberMe, privacyAccepted = true,
-                privacyVersion = ConnectionPresentation.PrivacyVersion, deviceName = Environment.MachineName }, true);
+            var signedIn = webOnly
+                ? await _session.SendAsync("beginWebLogin", WebLoginFlow.CreateRequest(rememberMe), true)
+                : await _session.SendAsync("login", new { name, password, rememberMe, privacyAccepted = true,
+                    privacyVersion = ConnectionPresentation.PrivacyVersion, deviceName = Environment.MachineName }, true);
+            if (signedIn.Text("status") == "web_authorization_required") signedIn = await AwaitWebLoginAsync(signedIn);
+            if (!ConnectionPresentation.CanEnterWorkspace(signedIn))
+                throw new InvalidOperationException("尚未确认网站账号身份，请重新发起登录。");
+            // Keep the workspace behind initialization until the authenticated
+            // version check settles, including after a browser authorization.
+            _initializing = true;
             ApplyStatus(signedIn);
             _statusFingerprint = null;
             _hasOperationStatus = false;
-            await RefreshAsync(false);
+            await InitializeApplicationAsync();
             ShowSettings(false);
             _hasOperationStatus = false;
             DisplayStatus("");
+        }
+        catch (OperationCanceledException) when (_webLoginCancelled)
+        {
+            SetStatus("已取消网页登录，可重新发起。");
         }
         catch (Exception e)
         {
@@ -382,6 +429,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             _loggingIn = false;
+            _webLoginCancelled = false;
             C<TextBox>("AccountPasswordInput").Text = "";
             C<CheckBox>("PrivacyCheck").IsChecked = false;
             UpdateLoginForm();
@@ -455,7 +503,7 @@ public sealed partial class MainWindow : Window
         try
         {
             var status = await _session.SendAsync("getStatus", startIfNeeded: true);
-            if (UpdatePresentation.RestartBlockedReason(status) is { } blocked) throw new InvalidOperationException(blocked);
+            if (MaintenancePresentation.BlockedReason(status) is { } blocked) throw new InvalidOperationException(blocked);
             await _session.SendAsync("stop");
             var reset = await _session.SendAsync("resetLocal", new { confirmed = true }, true);
             ApplyStatus(reset);
@@ -506,6 +554,9 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            // Preview assertions can change the visible page immediately
+            // before capture; render the same final layout they verified.
+            UpdateLayout();
             var size = new PixelSize((int)(Bounds.Width * RenderScaling), (int)(Bounds.Height * RenderScaling));
             using var image = new RenderTargetBitmap(size, new Vector(96 * RenderScaling, 96 * RenderScaling));
             image.Render(this);

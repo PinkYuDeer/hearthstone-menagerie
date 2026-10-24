@@ -13,6 +13,7 @@ public sealed partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var session = new AgentSession(Program.Arguments);
+            desktop.Exit += (_, _) => session.Dispose();
             if (Program.Arguments.Contains("--overlay"))
                 desktop.MainWindow = new OverlayWindow(session);
             else
@@ -20,6 +21,10 @@ public sealed partial class App : Application
                 var window = new MainWindow(session);
                 desktop.MainWindow = window;
                 _tray = new DesktopTray(this, desktop, window, session);
+                Program.Activation?.Listen(state => {
+                    if (state == "open") _tray.Restore();
+                    else window.TryActivateWebLogin(state);
+                });
             }
         }
         base.OnFrameworkInitializationCompleted();

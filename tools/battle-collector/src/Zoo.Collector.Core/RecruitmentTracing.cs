@@ -132,6 +132,7 @@ public sealed partial class CollectorEngine
     }
     private void ObserveRecruitmentBlock(string type, Entity? actor, Entity? target)
     {
+        BeforeUpgradeAffordabilityAction(type, actor);
         if (recruitmentBatch == null || phase != "recruit") return;
         var trinket = actor != null && type is "TRIGGER" or "POWER" && ProviderKind(actor) == "trinket";
         // A root block may stay open for an entire recruit phase. Give each
@@ -188,6 +189,9 @@ public sealed partial class CollectorEngine
         };
         if (action != null && actor.Number("CONTROLLER") == localPlayer && !string.IsNullOrEmpty(actor.CardId))
         {
+            if (action == "play_minion" && round <= 2 && localPlayer is int playedBy)
+                Emit("player_activity", new PlayerActivity(playedBy, null, "play_minion", null, null,
+                    "gamestate_play_block"));
             actionBatch.Actions.Add(new(action, "play_record", Owner(actor), actor.Id,
                 target?.Id, actor.CardId, Snapshot(actor).Name, "gamestate_play_block", target?.CardId,
                 target == null ? null : Snapshot(target).Name));
@@ -242,6 +246,7 @@ public sealed partial class CollectorEngine
             if (active && phase == "recruit" && current == null && blocks.Count > 0)
                 FlushOpenRecruitmentObservation();
             FlushRecruitmentPending("observation_batch_end");
+            CaptureUpgradeAffordability();
         }
     }
     private void FlushOpenRecruitmentObservation()

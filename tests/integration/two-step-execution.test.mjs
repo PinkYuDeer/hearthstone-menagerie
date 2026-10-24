@@ -12,6 +12,7 @@ import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
 import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 import { activatePassiveSkills, runtimeSkillEffect } from '../../lib/skills.mjs';
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 
 function fixture(roleId = 15, options = {}, engineOverride) {
   const engine = engineOverride ?? new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, ...options });
@@ -33,6 +34,7 @@ function fixture(roleId = 15, options = {}, engineOverride) {
   room().current.picks = Object.fromEntries(room().players.map((player, index) => [player.id, [roleId, 11, 20, 21, 1, 2, 6, 8][index]]));
   room().current.god.borrowedRoleId = 6;
   const ids = room().players.map(player => player.id);
+  setTrustedTavernRound(engine, roomId, 3);
   const request = (payload = { targetId: ids[5] }) => {
     action(actors[0], 'request_skill', { payload });
     return room().current.skills.at(-1).id;
@@ -157,7 +159,7 @@ for (const role of [1, 8, 9]) test(`in-game execution ${role} auto-completes fie
   const id = g.request(role === 1 ? { targetId: g.ids[5], gameRound: 10 } : { effectiveRound: 3 });
   g.action(g.judge, 'acknowledge_skill', { requestId: id });
   assert.equal(g.skill(id).collaboration.mode, 'two_step');
-  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
+  if (role !== 9) g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
   const recipients = role === 1 ? [g.ids[5]] : g.ids.filter(playerId => playerId !== g.ids[1]);
   assert.deepEqual(g.skill(id).collaboration.playerIds, recipients);
   for (const playerId of recipients) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
@@ -197,7 +199,6 @@ for (const copied of [false, true]) test(`${copied ? 'parrot-copied' : 'native'}
   assert.equal(recipient.notificationRoleId, 9, 'the received notice identifies rabbit even when it is copied');
   assert.equal(Object.hasOwn(recipient, 'payload'), false, 'ability naming keeps the private declaration hidden');
   assert.equal(Object.hasOwn(g.view(g.actors[1]).current.skills.find(item => item.id === id), 'notificationRoleId'), false, 'the immune bear receives no ability disclosure');
-  g.reject(g.judge, 'complete_skill_collaboration', { requestId: id });
   for (const playerId of outstanding) g.action(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: id });
   assert.ok(g.skill(id).collaboration.completedAt, 'the last receipt finishes the field-wide notification without another judge action');
   assert.deepEqual([...g.skill(id).collaboration.completedPlayerIds].sort(), [...g.skill(id).collaboration.playerIds].sort());
@@ -240,6 +241,7 @@ test('God borrowing rabbit still notifies the symbiotic player because the judge
   g.action(g.judge, 'start_game');
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[5] });
   g.action(g.judge, 'request_god_skill', { payload: { effectiveRound: 9 } });
+  setTrustedTavernRound(g.engine, g.roomId, 8);
   const id = g.room.current.skills.find(item => item.actorType === 'god' && item.roleId === 9).id;
   g.action(g.judge, 'acknowledge_skill', { requestId: id });
   const received = g.view(g.actors[5]).current.skills.find(item => item.id === id);

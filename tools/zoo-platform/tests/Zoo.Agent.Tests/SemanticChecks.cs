@@ -207,6 +207,49 @@ internal static class SemanticChecks
         Require(store.NextObservation()!.Metadata.Kind == "source_opened", "Legacy raw control was discarded.");
     }
 
+    public static Task FormalBasics()
+    {
+        var formal = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal", playerFields = "room-basics-v1",
+            baseEventKinds = SemanticCapturePlan.BaseKinds.Except(["player_activity", "recruitment_counters"]).ToArray() }));
+        var player = new PlayerSnapshot(1, "fixture#1000", null, 777, "BG20_HERO_201", 29, 0, 2, 4,
+            MaxHealth: 40, Damage: 11, HeroPowerDbId: 71464, LesserTrinketDbId: 112397, GreaterTrinketDbId: 0, HeroPowerCardId: "BG20_HERO_201p");
+        CollectorEvent Event(string kind, object data) => new("fixture", 1, kind, "session", 3, "recruit", DateTimeOffset.UtcNow, null, "fixture", 0, false, data);
+        var snapshot = Event("player_snapshot", new PlayerStateFrame("round_start", [player], null, "observed_entities"));
+        var basic = AgentJson.Element(formal.Project(snapshot).Data).GetProperty("players")[0];
+        Require(basic.GetProperty("health").GetInt32() == 29 && basic.GetProperty("armor").GetInt32() == 0
+            && basic.GetProperty("tavernTier").GetInt32() == 4 && basic.GetProperty("heroPowerDbId").GetInt32() == 71464,
+            "Formal room lost live health/armor/tier/current power.");
+        Require(basic.GetProperty("heroEntityId").GetInt32() == 777, "Formal facts lost the hero identity needed to verify third-party attack sources.");
+        foreach (var field in new[] { "maxHealth", "damage", "tags" })
+            Require(!basic.TryGetProperty(field, out _), "Formal basic state leaked development fields: " + field);
+        Require(!formal.Allows(Event("player_activity", new { action = "refresh" }))
+            && !formal.Allows(Event("recruitment_counters", new { refreshes = 6 })), "Formal baseline transmitted development counters.");
+        Require(!formal.Allows(snapshot with { Data = new PlayerStateFrame("intra_round_change", [player], null, "observed_entities") }),
+            "A single player's update resent all eight players.");
+        Require(!formal.Allows(Event("player_changed", new PlayerStateChange(1, player, player with { MaxHealth = 50, Damage = 21 }, "diagnostic_change"))),
+            "Excluded diagnostic changes resent unchanged formal player state.");
+        Require(formal.Allows(Event("player_changed", new PlayerStateChange(1, player, player with { HeroEntityId = 778 }, "hero_changed"))),
+            "Changed persistent hero identity was suppressed.");
+        var dual = player with { HeroPowers = [new(63320, null), new(117410, null)] };
+        var dualChange = Event("player_changed", new PlayerStateChange(1, player, dual, "additional_power"));
+        Require(formal.Allows(dualChange) && AgentJson.Element(formal.Project(dualChange).Data).GetProperty("after")
+            .GetProperty("heroPowers").GetArrayLength() == 2, "Extra power was filtered from formal transport.");
+        Require(!formal.Allows(Event("player_changed", new PlayerStateChange(1, dual, dual with { HeroPowers = [new(63320, null), new(117410, null)] }, "same_powers"))),
+            "Equivalent power arrays caused repeated traffic.");
+        var cleared = Event("player_changed", new PlayerStateChange(1, dual, dual with { HeroPowers = [] }, "power_removed"));
+        Require(formal.Allows(cleared) && AgentJson.Element(formal.Project(cleared).Data).GetProperty("after").GetProperty("heroPowers").GetArrayLength() == 0,
+            "Explicit empty power set was suppressed.");
+        var changed = Event("player_changed", new PlayerStateChange(1, player, player with { HeroPowerDbId = 0, HeroPowerCardId = null, LesserTrinketDbId = null }, "loadout_changed"));
+        var after = AgentJson.Element(formal.Project(changed).Data).GetProperty("after");
+        Require(formal.Allows(changed) && after.GetProperty("heroPowerDbId").GetInt32() == 0
+            && after.GetProperty("heroPowerCardId").ValueKind == JsonValueKind.Null
+            && after.GetProperty("lesserTrinketDbId").ValueKind == JsonValueKind.Null, "Loadout clear/unknown was lost from compact state.");
+        var debug = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "test" }));
+        Require(AgentJson.Element(debug.Project(snapshot).Data).GetProperty("players")[0].GetProperty("heroEntityId").GetInt32() == 777,
+            "Formal field projection changed the development test receiver.");
+        return Task.CompletedTask;
+    }
+
     public static Task Plan()
     {
         var plan = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal", revision = "r1",
@@ -276,6 +319,32 @@ internal static class SemanticChecks
             && !combatPlan.Allows(Event("combat_trace", 2, combat)), "Player-specific combat detail escaped round/view restrictions.");
         using var malformed = JsonDocument.Parse("{\"schemaVersion\":\"1\",\"mode\":123}");
         Require(!SemanticCapturePlan.Parse(malformed.RootElement).Allows(Event("board_snapshot", 1, activity)), "Malformed plan did not safely retain base-only capture.");
+        var battleStarts = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal",
+            subscriptions = new[] { new { fromGameRound = 3, throughGameRound = 9, phase = "combat",
+                triggers = new[] { "combat_setup_complete" }, eventKinds = new[] { "board_snapshot" } } } }));
+        var prepared = battle with { Trigger = "combat_setup_complete" };
+        Require(battleStarts.Allows(Event("board_snapshot", 3, prepared) with { Phase = "combat" })
+            && battleStarts.Allows(Event("board_snapshot", 9, prepared) with { Phase = "combat" }), "Animal battle-start range dropped inclusive boundary proof.");
+        Require(!battleStarts.Allows(Event("board_snapshot", 2, prepared) with { Phase = "combat" })
+            && !battleStarts.Allows(Event("board_snapshot", 10, prepared) with { Phase = "combat" })
+            && !battleStarts.Allows(Event("board_snapshot", 3, prepared))
+            && !battleStarts.Allows(Event("board_snapshot", 3, battle) with { Phase = "combat" })
+            && !battleStarts.Allows(Event("recruitment_snapshot", 3, frame)), "Animal scope admitted an unrelated round, phase, trigger, hand or shop snapshot.");
+        var peacock = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal",
+            subscriptions = new[] { new { gameRound = 4, phase = "combat", triggers = new[] { "combat_setup_complete" }, eventKinds = new[] { "board_snapshot" } } } }));
+        Require(peacock.Allows(Event("board_snapshot", 4, prepared) with { Phase = "combat" })
+            && !peacock.Allows(Event("board_snapshot", 5, prepared) with { Phase = "combat" }), "Peacock captured a non-declared board round.");
+        var goshawk = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal",
+            subscriptions = new[] { new { fromGameRound = 1, throughGameRound = 100, phase = "recruit",
+                selectionOrigins = new[] { "active_dark_gift" }, eventKinds = new[] { "selection_snapshot", "selection_picked", "dark_gift_opportunity" } } } }));
+        Require(goshawk.Allows(Event("selection_picked", 4, new { playerId = 1, origin = new { kind = "active_dark_gift" } }))
+            && goshawk.Allows(Event("dark_gift_opportunity", 4, new DarkGiftOpportunity(1, 50, 3, 0, "fixture"))), "Goshawk lost active gift choice or opportunity proof.");
+        Require(!goshawk.Allows(Event("selection_picked", 4, new { playerId = 1, origin = new { kind = "hero_power" } }))
+            && !goshawk.Allows(Event("selection_snapshot", 4, new { playerId = 1 }))
+            && !goshawk.Allows(Event("selection_picked", 0, new { origin = new { kind = "active_dark_gift" } }) with { Phase = "hero_selection" }),
+            "Goshawk subscribed to unrelated discover, unknown source or hero selection.");
+        using var malformedScope = JsonDocument.Parse("{\"schemaVersion\":1,\"mode\":\"formal\",\"subscriptions\":[{\"fromGameRound\":3,\"throughGameRound\":2,\"eventKinds\":[\"board_snapshot\"]},{\"gameRound\":\"3\",\"eventKinds\":[\"board_snapshot\"]},{\"gameRound\":3,\"phase\":123,\"eventKinds\":[\"board_snapshot\"]}]}");
+        Require(!SemanticCapturePlan.Parse(malformedScope.RootElement).Allows(Event("board_snapshot", 3, prepared) with { Phase = "combat" }), "Malformed animal scope broadened capture.");
         return Task.CompletedTask;
     }
 

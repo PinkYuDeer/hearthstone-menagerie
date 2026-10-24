@@ -1,0 +1,14 @@
+# Example only; not installed or started by the formal-beta scripts.
+# Forward a TLS-capable tunnel to 127.0.0.1:8443, retaining the original Host.
+# Existing HTTP-only SakuraFrp tunnelling does not provide HTTPS by itself.
+https://test.pinkyudeer.asia:8443 {
+    bind 127.0.0.1
+    tls "{$ZOO_FORMAL_CERT_CHAIN}" "{$ZOO_FORMAL_CERT_KEY}"
+    @private path /internal/* /live-test.html /live-dev.html /api/live-test/*
+    respond @private 404
+    reverse_proxy 127.0.0.1:4175 {
+        header_up Host test.pinkyudeer.asia
+        header_up X-Forwarded-Proto https
+        header_up X-Zoo-Https-Proxy {$ZOO_FORMAL_HTTPS_PROXY_TOKEN}
+    }
+}

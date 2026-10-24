@@ -294,7 +294,8 @@ test('毒到自己但技能主体受共生巨型保护：退化为免疫 0 事�
 
 test('回归：仍然受限的指向型角色对免疫目标一律 409 免疫保护并保持状态字节一致', () => {
   const cases = [
-    { roleId: 1, phase: 'playing', payload: (target, ids) => ({ targetId: target, gameRound: 10 }), control: ids => ({ targetId: ids[2], gameRound: 10 }) },
+    // Lion's factual last-survivor binding, like Viper's rank, must not be
+    // rewritten to avoid Bear. runtimeSkillEffect handles its immunity.
     { roleId: 3, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 4, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 6, phase: 'postgame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },

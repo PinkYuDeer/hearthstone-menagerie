@@ -12,6 +12,7 @@
     <Compile Include="src/*.cs" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="BepInEx"><HintPath>$(BepInExReferences)\BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(BepInExReferences)\0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Assembly-CSharp"><HintPath>$(GameReferences)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="blizzard.bgsclient"><HintPath>$(GameReferences)\blizzard.bgsclient.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="blizzard.bgssdk"><HintPath>$(GameReferences)\blizzard.bgssdk.dll</HintPath><Private>false</Private></Reference>

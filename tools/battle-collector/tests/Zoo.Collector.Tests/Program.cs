@@ -1,6 +1,18 @@
 using System.Text;
 using Zoo.Collector.Core;
 
+if (args.Length == 2 && args[0] == "--audit-selection")
+{
+    SelectionReplayChecks.Audit(args[1]);
+    return 0;
+}
+
+if (args.Length == 2 && args[0] == "--audit-zone-accounts")
+{
+    ZoneLobbyAccountsChecks.Audit(args[1]);
+    return 0;
+}
+
 if (args.Length == 2 && args[0] == "--audit-recruitment")
 {
     RecruitmentCounterAudit.Run(args[1]);
@@ -22,6 +34,12 @@ if (args.Length == 2 && args[0] == "--audit-loadouts")
 if (args.Length == 2 && args[0] == "--audit-economy")
 {
     RealEconomyAudit.Run(args[1]);
+    return 0;
+}
+
+if (args.Length == 2 && args[0] == "--audit-upgrade-affordability")
+{
+    TavernUpgradeAffordabilityChecks.Audit(args[1]);
     return 0;
 }
 
@@ -89,16 +107,21 @@ PowerMetadataChecks.Register(Run);
 LogFieldCatalogChecks.Register(Run);
 ExtendedObservationChecks.Register(Run);
 IdentityMetadataChecks.Register(Run);
+PublicCombatHistoryChecks.Register(Run);
+PublicCombatMemoryChecks.Register(Run);
+ZoneLobbyAccountsChecks.Register(Run);
 BattlestreamClassificationChecks.Register(Run);
 ParserCompatibilityChecks.Register(Run);
 EventSemanticsChecks.Register(Run);
 SemanticFactChecks.Register(Run);
+EliminationEvidenceChecks.Register(Run);
 PlayerLoadoutChecks.Register(Run);
 HeroCombatSettlementChecks.Register(Run);
 GrowthCounterChecks.Register(Run);
 EntityKeywordChecks.Register(Run);
 HandLockChecks.Register(Run);
 HeroSelectionChecks.Register(Run);
+TavernUpgradeAffordabilityChecks.Register(Run);
 Run("回放状态增量、序列去重和JSON协议可还原实体", ReplayStateChecks.VerifyBasics);
 Run("变形更新卡名，隐藏后属性变化不会泄漏旧卡牌可见值", () =>
 {

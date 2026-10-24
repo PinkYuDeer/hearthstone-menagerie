@@ -19,6 +19,14 @@ public static class ConnectionPresentation
     public static bool CanEnterWorkspace(JsonElement status) => HasAccount(status) && status.Flag("privacyAccepted") &&
         State(status) is not ("consent_required" or "login_required" or "authorization_required");
 
+    // A remembered receiver can still own queued evidence after its seat has
+    // gone away. Account login alone does not authorize that room's task feed.
+    public static bool HasTaskBinding(JsonElement status) => CanEnterWorkspace(status) &&
+        !string.IsNullOrWhiteSpace(status.Text("roomId")) && State(status) is not ("waiting_room" or "ambiguous_room") &&
+        (!status.TryGetProperty("taskBindingReady", out var ready) || ready.ValueKind == JsonValueKind.True);
+
+    public static bool CanQueryTasks(JsonElement status) => HasTaskBinding(status) && State(status) is not ("offline" or "connecting");
+
     public static bool NeedsDirectoryConfiguration(JsonElement status) =>
         status.ValueKind == JsonValueKind.Object && status.TryGetProperty("logDirectoryNeedsConfiguration", out _)
             ? status.Flag("logDirectoryNeedsConfiguration")
@@ -72,9 +80,9 @@ public static class ConnectionPresentation
 
     public static string Description(JsonElement status) => State(status) switch
     {
-        "consent_required" => "阅读并同意一次隐私说明，再使用网页的战网昵称与密码登录。\n之后伴侣会自动连接房间、等待游戏并采集对局事件。",
-        "login_required" => "使用与动物园网页相同的战网昵称（BattleTag）和密码。\n登录后，伴侣会自动发现你加入的房间。",
-        "authorization_required" => "登录已失效。请使用网页账号重新登录，\n连接恢复后会自动继续。",
+        "consent_required" => "阅读并同意隐私说明，再在网页完成安全验证和登录授权。\n也可以切换账号密码登录；之后伴侣会自动连接房间。",
+        "login_required" => "在网页完成安全验证并授权伴侣登录，也可切换账号密码。\n登录后，伴侣会自动发现你加入的房间。",
+        "authorization_required" => "登录已失效。请在网页重新验证并授权登录，也可切换账号密码。\n连接恢复后会自动继续。",
         "connecting" => "正在连接网站并查找你加入的房间。\n准备完成后会自动开始，无需额外确认。",
         "waiting_room" => "登录已保存。加入网页房间后，伴侣会自动连接。\n你可以收起窗口，继续在网页准备对局。",
         "ambiguous_room" => "当前账号同时出现在多个房间中。\n请在网页确认要继续的房间，伴侣会重新查找。",

@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { DEFAULT_LIMITS, PROFILE_DIGEST, digest, fail, sha, token, seal, unseal, object, text, decimal, validateObservationBatch } from './contracts.ts';
 import { legacyRuleset } from './rules.ts';
 import { reduceDevStream } from '../../lib/live-dev.mjs';
+import { SEMANTIC_CONTRACT, proveSemanticContinuation } from './parser-continuation.ts';
 
 // Keep native presentation metadata explicit. A fixed confirmation payload is
 // allowed only for the existing acknowledgement action, never skill activation.
@@ -19,12 +20,14 @@ function taskDescription(task: any) {
 export class PlatformStore {
   pool: any; secret: string; limits: typeof DEFAULT_LIMITS; epoch = ''; ruleset: any;
   parserBuildDigest: string; cardDataDigest: string;
+  parserContinuationContract: string | undefined;
   constructor(options: any) {
     if (!options.connectionString) throw new Error('DATABASE_URL is required; production never uses an in-memory inbox');
     this.pool = new pg.Pool({ connectionString: options.connectionString, max: options.maxConnections ?? 8, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
     this.secret = options.secret; this.limits = { ...DEFAULT_LIMITS, ...options.limits };
     this.parserBuildDigest = options.parserBuildDigest ?? 'development-core-v01';
     this.cardDataDigest = options.cardDataDigest ?? 'development-card-data';
+    this.parserContinuationContract = options.parserContinuationContract;
   }
   async init() {
     const version = await this.pool.query('SHOW server_version_num');
@@ -38,7 +41,40 @@ export class PlatformStore {
       this.epoch = (await db.query("SELECT value FROM platform_meta WHERE key='serverRecoveryEpoch'")).rows[0].value;
       await db.query('INSERT INTO platform_rulesets(digest,manifest) VALUES($1,$2) ON CONFLICT DO NOTHING', [this.ruleset.digest, this.ruleset]);
     });
+    if (this.parserContinuationContract === SEMANTIC_CONTRACT) await this.continueSemanticRuns();
     return this;
+  }
+  async continueSemanticRuns() {
+    const candidates = (await this.pool.query(`SELECT r.id FROM platform_parser_runs r
+      JOIN platform_captures c ON c.id=r.capture_id JOIN platform_devices d ON d.id=c.device_id
+      WHERE NOT c.sealed AND d.revoked_at IS NULL AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2)`,
+    [this.parserBuildDigest, this.cardDataDigest])).rows;
+    for (const candidate of candidates) await this.tx(async db => {
+      await db.query('SELECT pg_advisory_xact_lock(864702405)');
+      const run = (await db.query(`SELECT r.*,c.input_seq FROM platform_parser_runs r
+        JOIN platform_captures c ON c.id=r.capture_id WHERE r.id=$1 FOR UPDATE OF r,c`, [candidate.id])).rows[0];
+      if (!run || run.parser_build_digest === this.parserBuildDigest && run.card_data_digest === this.cardDataDigest) return;
+      const target = (await db.query(`SELECT 1 FROM platform_parser_runs WHERE capture_id=$1
+        AND parser_build_digest=$2 AND card_data_digest=$3 AND id!=$4`,
+      [run.capture_id, this.parserBuildDigest, this.cardDataDigest, run.id])).rowCount;
+      const proof = target ? null : await proveSemanticContinuation(db, run, run.input_seq);
+      if (!proof) { console.error('PLATFORM_PARSER_CONTINUATION_REQUIRES_REVIEW ' + run.id); return; }
+      await db.query(`INSERT INTO platform_parser_continuations(id,run_id,from_parser_digest,from_card_digest,
+        to_parser_digest,to_card_digest,contract,verified_through_seq,verified_facts,prefix_digest)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [randomUUID(), run.id, run.parser_build_digest, run.card_data_digest,
+        this.parserBuildDigest, this.cardDataDigest, SEMANTIC_CONTRACT, proof.throughInputSeq, proof.facts, proof.prefixDigest]);
+      await db.query(`UPDATE platform_parser_runs SET parser_build_digest=$2,card_data_digest=$3,
+        fencing_token=fencing_token+1,worker_id=NULL,lease_until=NULL WHERE id=$1`, [run.id, this.parserBuildDigest, this.cardDataDigest]);
+    });
+  }
+  async parserHealth() {
+    const row = (await this.pool.query(`SELECT
+      COALESCE(sum(c.input_seq-r.committed_seq),0)::text AS pending_inputs,
+      count(*) FILTER (WHERE r.committed_seq<c.input_seq AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2))::int AS incompatible_runs,
+      min(c.updated_at) FILTER (WHERE r.committed_seq<c.input_seq) AS oldest_pending_at
+      FROM platform_parser_runs r JOIN platform_captures c ON c.id=r.capture_id
+      JOIN platform_devices d ON d.id=c.device_id WHERE d.revoked_at IS NULL`, [this.parserBuildDigest, this.cardDataDigest])).rows[0];
+    return { pendingInputs: row.pending_inputs, incompatibleRuns: row.incompatible_runs, oldestPendingAt: row.oldest_pending_at };
   }
   async close() { await this.pool.end(); }
   async tx(fn: any) {
@@ -52,7 +88,75 @@ export class PlatformStore {
     await this.pool.query('INSERT INTO platform_pairings(id,user_code,poll_hash,device_name,client_version,expires_at) VALUES($1,$2,$3,$4,$5,$6)', [id, userCode, sha(pollToken), deviceName, clientVersion, expiresAt]);
     return { pairingId: id, userCode, pollToken, expiresAt };
   }
-  async newNativeSession(principal: any, deviceName: string, clientVersion: string, privacyVersion: string, previousSessionToken?: string, resumeDeviceToken?: string) {
+  async limitNativeAuthorization(kind: 'create' | 'poll' | 'approve', address: string) {
+    const limit = { create: 60, poll: 600, approve: 30 }[kind];
+    const bucket = Number.parseInt(sha(address).slice(0, 8), 16) % 4096;
+    const row = (await this.pool.query(`INSERT INTO platform_native_authorization_rates(kind,bucket,count,expires_at)
+      VALUES($1,$2,1,statement_timestamp()+interval '1 minute') ON CONFLICT(kind,bucket) DO UPDATE SET
+      count=CASE WHEN platform_native_authorization_rates.expires_at<=statement_timestamp() THEN 1 ELSE LEAST(platform_native_authorization_rates.count+1,$3+1) END,
+      expires_at=CASE WHEN platform_native_authorization_rates.expires_at<=statement_timestamp() THEN statement_timestamp()+interval '1 minute' ELSE platform_native_authorization_rates.expires_at END RETURNING count`, [kind, bucket, limit])).rows[0];
+    if (row.count > limit) fail(429, 'native_authorization_rate_limit');
+  }
+  async cleanupNativeAuthorizations() {
+    await this.pool.query('DELETE FROM platform_native_authorizations WHERE expires_at<=clock_timestamp()');
+    await this.pool.query('DELETE FROM platform_native_authorization_rates WHERE expires_at<=clock_timestamp()');
+  }
+  async newNativeAuthorization(deviceName: string, clientVersion: string, privacyVersion: string, name?: string, previousSessionToken?: string, resumeDeviceToken?: string) {
+    if (previousSessionToken !== undefined && resumeDeviceToken !== undefined) fail(400, 'native_resume_credential_conflict');
+    if (previousSessionToken !== undefined && !/^zsession_[A-Za-z0-9_-]{43}$/.test(previousSessionToken)
+      || resumeDeviceToken !== undefined && !/^zdev_[A-Za-z0-9_-]{43}$/.test(resumeDeviceToken)) fail(409, 'native_session_resume_not_available');
+    const authorizationId = randomUUID(), userCode = token().slice(0, 12).toUpperCase(), pollToken = token();
+    const expiresAt = new Date(Date.now() + 300000).toISOString();
+    await this.tx(async db => {
+      // A single admission lock keeps the live secret-delivery pool bounded
+      // across every ingest process; expired approvals retain no bearer secret.
+      await db.query('SELECT pg_advisory_xact_lock(864702404)');
+      await db.query('DELETE FROM platform_native_authorizations WHERE expires_at<=clock_timestamp()');
+      if ((await db.query('SELECT count(*)::int AS n FROM platform_native_authorizations')).rows[0].n >= 10000) fail(429, 'native_authorization_capacity');
+      await db.query(`INSERT INTO platform_native_authorizations(id,user_code_hash,poll_hash,device_name,client_version,privacy_version,requested_name,previous_session_cipher,resume_device_cipher,expires_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [authorizationId, sha(userCode), sha(pollToken), deviceName, clientVersion, privacyVersion, name ?? null,
+        previousSessionToken === undefined ? null : seal(previousSessionToken, this.secret), resumeDeviceToken === undefined ? null : seal(resumeDeviceToken, this.secret), expiresAt]);
+    });
+    return { authorizationId, pollToken, userCode, expiresAt };
+  }
+  async approveNativeAuthorization(userCode: string, principal: any) {
+    return this.tx(async db => {
+      const row = (await db.query('SELECT * FROM platform_native_authorizations WHERE user_code_hash=$1 FOR UPDATE', [sha(userCode.trim().toUpperCase())])).rows[0];
+      if (!row || new Date(row.expires_at).getTime() <= Date.now()) fail(410, 'native_authorization_expired');
+      if (row.approved_at) fail(409, 'native_authorization_used');
+      if (row.requested_name && row.requested_name.trim().normalize('NFC').toLowerCase() !== principal.accountName?.trim().normalize('NFC').toLowerCase()) fail(409, 'native_account_mismatch');
+      const result = await this.newNativeSession(principal, row.device_name, row.client_version, row.privacy_version,
+        row.previous_session_cipher ? unseal(row.previous_session_cipher, this.secret) : undefined,
+        row.resume_device_cipher ? unseal(row.resume_device_cipher, this.secret) : undefined, db);
+      const approved = await db.query(`UPDATE platform_native_authorizations SET approved_at=clock_timestamp(),account_id=$2,result_cipher=$3,
+        previous_session_cipher=NULL,resume_device_cipher=NULL WHERE id=$1 AND expires_at>clock_timestamp()`, [row.id, principal.accountId, seal(JSON.stringify(result), this.secret)]);
+      if (!approved.rowCount) fail(410, 'native_authorization_expired');
+      return { status: 'approved', authorizationId: row.id, account: result.account, expiresAt: row.expires_at.toISOString() };
+    });
+  }
+  async pollNativeAuthorization(authorizationId: string, pollToken: string) {
+    const row = (await this.pool.query('SELECT * FROM platform_native_authorizations WHERE id=$1', [authorizationId])).rows[0];
+    if (!row) fail(410, 'native_authorization_expired');
+    if (sha(pollToken) !== row.poll_hash) fail(403, 'native_authorization_poll_invalid');
+    if (new Date(row.expires_at).getTime() <= Date.now()) {
+      await this.pool.query('DELETE FROM platform_native_authorizations WHERE id=$1 AND expires_at<=clock_timestamp()', [authorizationId]);
+      fail(410, 'native_authorization_expired');
+    }
+    // Allocate the fine-grained counter only inside an existing grant after
+    // checking its capability. Arbitrary ids and guessed secrets create no keys.
+    const delivery = (await this.pool.query(`UPDATE platform_native_authorizations SET
+      poll_count=CASE WHEN poll_window_started_at IS NULL OR poll_window_started_at<=statement_timestamp()-interval '1 minute'
+        THEN 1 ELSE LEAST(poll_count+1,181) END,
+      poll_window_started_at=CASE WHEN poll_window_started_at IS NULL OR poll_window_started_at<=statement_timestamp()-interval '1 minute'
+        THEN statement_timestamp() ELSE poll_window_started_at END
+      WHERE id=$1 AND poll_hash=$2 AND expires_at>statement_timestamp() RETURNING *`, [authorizationId, sha(pollToken)])).rows[0];
+    if (!delivery) fail(410, 'native_authorization_expired');
+    if (delivery.poll_count > 180) fail(429, 'native_authorization_rate_limit');
+    return delivery.approved_at ? { status: 'approved', ...JSON.parse(unseal(delivery.result_cipher, this.secret)) } : { status: 'pending' };
+  }
+  async newNativeSession(principal: any, deviceName: string, clientVersion: string, privacyVersion: string, previousSessionToken?: string, resumeDeviceToken?: string, transactionDb?: any): Promise<any> {
+    if (!transactionDb) return this.tx(db => this.newNativeSession(principal, deviceName, clientVersion, privacyVersion, previousSessionToken, resumeDeviceToken, db));
+    const db = transactionDb;
     const sessionToken = 'zsession_' + token(), id = randomUUID();
     text(principal.accountId, 'accountId'); text(principal.accountName, 'accountName'); text(principal.accountProof, 'accountProof');
     const expires = Date.parse(principal.expiresAt);
@@ -63,50 +167,56 @@ export class PlatformStore {
     if (previousSessionToken !== undefined || resumeDeviceToken !== undefined) {
       if (previousSessionToken !== undefined && !/^zsession_[A-Za-z0-9_-]{43}$/.test(previousSessionToken)) fail(409, 'native_session_resume_not_available');
       if (resumeDeviceToken !== undefined && !/^zdev_[A-Za-z0-9_-]{43}$/.test(resumeDeviceToken)) fail(409, 'native_session_resume_not_available');
-      await this.tx(async db => {
-        const previousHash = previousSessionToken === undefined ? undefined : sha(previousSessionToken);
-        const deviceHash = resumeDeviceToken === undefined ? undefined : sha(resumeDeviceToken);
-        // Previous hashes are lookup aliases exclusively for this password-
-        // verified login path. Handshakes and uploads never accept these aliases.
-        const lookup = previousHash !== undefined ? (await db.query(`SELECT id FROM platform_native_sessions WHERE token_hash=$1 OR id=(
-          SELECT session_id FROM platform_native_session_resume_tokens WHERE token_hash=$1)`, [previousHash])).rows[0]
-          : (await db.query('SELECT native_session_id AS id FROM platform_devices WHERE token_hash=$1', [deviceHash])).rows[0];
-        const session = lookup ? (await db.query('SELECT * FROM platform_native_sessions WHERE id=$1 FOR UPDATE', [lookup.id])).rows[0] : null;
-        if (!session || session.revoked_at) fail(409, 'native_session_resume_not_available');
-        if (session.account_id !== principal.accountId) fail(409, 'native_account_mismatch');
-        if (deviceHash !== undefined) {
-          // Match the logout/revoke lock order, then recheck the device after
-          // acquiring the session lock so a concurrent revocation wins.
-          const device = (await db.query('SELECT * FROM platform_devices WHERE token_hash=$1 FOR UPDATE', [deviceHash])).rows[0];
-          if (!device || device.revoked_at || !device.native_account || device.native_session_id !== session.id) fail(409, 'native_session_resume_not_available');
-          if (device.account_id !== principal.accountId) fail(409, 'native_account_mismatch');
-        }
-        // A committed HTTP response or DPAPI save may be lost. Keep the token
-        // still held by that client usable for another password-authenticated
-        // recovery, without keeping any bearer secret in plaintext.
-        await db.query(`INSERT INTO platform_native_session_resume_tokens(token_hash,session_id)
-          SELECT value,$2 FROM unnest($1::text[]) AS value
-          ON CONFLICT(token_hash) DO UPDATE SET created_at=clock_timestamp()`, [[...new Set([session.token_hash, ...(previousHash === undefined ? [] : [previousHash])])], session.id]);
-        await db.query(`DELETE FROM platform_native_session_resume_tokens WHERE session_id=$1 AND token_hash IN (
-          SELECT token_hash FROM platform_native_session_resume_tokens WHERE session_id=$1 ORDER BY created_at DESC,token_hash DESC OFFSET 16)`, [session.id]);
-        // Password verification happened at the website before entering this
-        // transaction. Expiration alone does not discard queued game evidence.
-        await db.query(`UPDATE platform_native_sessions SET token_hash=$2,account_name=$3,account_proof_cipher=$4,
-          device_name=$5,client_version=$6,privacy_version=$7,expires_at=$8,last_seen_at=now() WHERE id=$1`,
-        [session.id, sha(sessionToken), principal.accountName, proofCipher, deviceName, clientVersion, privacyVersion, expiresAt]);
-        await db.query(`UPDATE platform_devices SET account_proof_cipher=$2
-          WHERE native_session_id=$1 AND native_account AND revoked_at IS NULL`, [session.id, proofCipher]);
-      });
+      const previousHash = previousSessionToken === undefined ? undefined : sha(previousSessionToken);
+      const deviceHash = resumeDeviceToken === undefined ? undefined : sha(resumeDeviceToken);
+      // Previous hashes are lookup aliases exclusively after fresh website
+      // authentication. Handshakes and uploads never accept these aliases.
+      const lookup = previousHash !== undefined ? (await db.query(`SELECT id FROM platform_native_sessions WHERE token_hash=$1 OR id=(
+        SELECT session_id FROM platform_native_session_resume_tokens WHERE token_hash=$1)`, [previousHash])).rows[0]
+        : (await db.query('SELECT native_session_id AS id FROM platform_devices WHERE token_hash=$1', [deviceHash])).rows[0];
+      const session = lookup ? (await db.query('SELECT * FROM platform_native_sessions WHERE id=$1 FOR UPDATE', [lookup.id])).rows[0] : null;
+      if (!session || session.revoked_at) fail(409, 'native_session_resume_not_available');
+      if (session.account_id !== principal.accountId) fail(409, 'native_account_mismatch');
+      if (deviceHash !== undefined) {
+        // Match the logout/revoke lock order, then recheck the device after
+        // acquiring the session lock so a concurrent revocation wins.
+        const device = (await db.query('SELECT * FROM platform_devices WHERE token_hash=$1 FOR UPDATE', [deviceHash])).rows[0];
+        if (!device || device.revoked_at || !device.native_account || device.native_session_id !== session.id) fail(409, 'native_session_resume_not_available');
+        if (device.account_id !== principal.accountId) fail(409, 'native_account_mismatch');
+      }
+      // A committed HTTP response or DPAPI save may be lost. Keep the token
+      // still held by that client usable for another website-authenticated
+      // recovery, without keeping any bearer secret in plaintext.
+      await db.query(`INSERT INTO platform_native_session_resume_tokens(token_hash,session_id)
+        SELECT value,$2 FROM unnest($1::text[]) AS value
+        ON CONFLICT(token_hash) DO UPDATE SET created_at=clock_timestamp()`, [[...new Set([session.token_hash, ...(previousHash === undefined ? [] : [previousHash])])], session.id]);
+      await db.query(`DELETE FROM platform_native_session_resume_tokens WHERE session_id=$1 AND token_hash IN (
+        SELECT token_hash FROM platform_native_session_resume_tokens WHERE session_id=$1 ORDER BY created_at DESC,token_hash DESC OFFSET 16)`, [session.id]);
+      // Fresh authentication happened at the website before entering this
+      // transaction. Expiration alone does not discard queued game evidence.
+      await db.query(`UPDATE platform_native_sessions SET token_hash=$2,account_name=$3,account_proof_cipher=$4,
+        device_name=$5,client_version=$6,privacy_version=$7,expires_at=$8,last_seen_at=now() WHERE id=$1`,
+      [session.id, sha(sessionToken), principal.accountName, proofCipher, deviceName, clientVersion, privacyVersion, expiresAt]);
+      await db.query(`UPDATE platform_devices SET account_proof_cipher=$2
+        WHERE native_session_id=$1 AND native_account AND revoked_at IS NULL`, [session.id, proofCipher]);
     } else {
-      await this.pool.query(`INSERT INTO platform_native_sessions(id,token_hash,account_id,account_name,account_proof_cipher,device_name,client_version,privacy_version,expires_at)
+      await db.query(`INSERT INTO platform_native_sessions(id,token_hash,account_id,account_name,account_proof_cipher,device_name,client_version,privacy_version,expires_at)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [id, sha(sessionToken), principal.accountId, principal.accountName, proofCipher, deviceName, clientVersion, privacyVersion, expiresAt]);
     }
     return { sessionToken, account: { id: principal.accountId, name: principal.accountName }, serverRecoveryEpoch: this.epoch, privacyVersion, expiresAt };
   }
+  async nativeSessionIdentity(sessionToken: string) {
+    if (!/^zsession_[A-Za-z0-9_-]{43}$/.test(sessionToken)) fail(401, 'native_session_invalid');
+    const session = (await this.pool.query('SELECT * FROM platform_native_sessions WHERE token_hash=$1', [sha(sessionToken)])).rows[0];
+    if (!session || session.revoked_at || new Date(session.expires_at).getTime() <= Date.now()) fail(401, 'native_session_invalid');
+    return { accountId: session.account_id, accountName: session.account_name,
+      accountProof: unseal(session.account_proof_cipher, this.secret), nativeAccount: true, nativeSessionId: session.id };
+  }
   async nativeHandshake(sessionToken: string, accountId: string, gameSessionId: string | undefined, resolve: any, gameContext: any = {}) {
     if (!/^zsession_[A-Za-z0-9_-]{43}$/.test(sessionToken)) fail(401, 'native_session_invalid');
     return this.tx(async db => {
-      const { gameActive, ...bindingContext } = gameContext;
+      const { gameActive, matchmaking, captureId: requestedCaptureId, ...bindingContext } = gameContext;
+      if (typeof gameActive === 'boolean') bindingContext.gameActive = gameActive;
       // Serialize discovery and game pinning for this session. A room switch
       // creates a fresh device/capture; queued old evidence keeps its scope.
       const session = (await db.query('SELECT * FROM platform_native_sessions WHERE token_hash=$1 FOR UPDATE', [sha(sessionToken)])).rows[0];
@@ -116,25 +226,46 @@ export class PlatformStore {
       const pinned = gameSessionId ? (await db.query(`SELECT b.token_cipher,d.*,c.id AS capture_id FROM platform_native_game_bindings b
         JOIN platform_devices d ON d.id=b.device_id JOIN platform_captures c ON c.device_id=d.id
         WHERE b.session_id=$1 AND b.game_session_id=$2`, [session.id, gameSessionId])).rows[0] : null;
-      let binding, authority;
+      let binding, authority, gameClosed = false;
       if (pinned) {
         if (pinned.revoked_at) fail(403, 'device_revoked');
+        // Validate/query stays read-only. The actual heartbeat separately
+        // refreshes authenticated presence and a newly observed game UUID.
+        if (bindingContext.simulation === undefined) {
+          const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext, captureId: pinned.capture_id,
+            ...(matchmaking && requestedCaptureId === pinned.capture_id ? { matchmaking } : {}) });
+          if (checked.accountId !== identity.accountId || checked.accountName !== identity.accountName) fail(403, 'native_account_mismatch');
+          if (!['ready', 'waiting_room', 'ambiguous_room'].includes(checked.status)) fail(503, 'native_authority_invalid');
+          if (checked.status === 'ready' && (checked.roomId !== pinned.room_id || checked.playerId !== pinned.player_id)) fail(409, 'native_binding_conflict');
+          // A saved receiver owns historical evidence, not a current seat.
+          // Do not turn a legitimate membership wait into an authorization
+          // error by validating its departed seat again. Closed games alone
+          // retain the existing read path for settlement tasks; validate below
+          // must still prove that this account owns that seat.
+          if (checked.status !== 'ready' && !(checked.status === 'waiting_room' && checked.reason === 'saved_game_closed'))
+            return { status: checked.status, accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
+              ...(checked.discardGame === true ? { discardGame: true } : {}),
+              ...(typeof checked.reason === 'string' ? { reason: checked.reason.slice(0, 160) } : {}) };
+          gameClosed = checked.status === 'waiting_room' && checked.reason === 'saved_game_closed';
+        }
         // Simulation provenance belongs to the room authority, including on a
         // retry whose platform binding already exists. Never relabel a saved
         // live game by bypassing the authority through this binding cache.
         if (bindingContext.simulation !== undefined) {
-          const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext });
+          const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext, captureId: pinned.capture_id });
           if (checked.status !== 'ready' || checked.accountId !== identity.accountId || checked.accountName !== identity.accountName
               || checked.roomId !== pinned.room_id || checked.playerId !== pinned.player_id) fail(409, 'simulation_binding_conflict');
         }
-        authority = await resolve('validate', { ...identity, roomId: pinned.room_id, playerId: pinned.player_id, deviceId: pinned.id, captureId: pinned.capture_id });
+        authority = await resolve('validate', { ...identity, roomId: pinned.room_id, playerId: pinned.player_id, deviceId: pinned.id, captureId: pinned.capture_id, gameSessionId, ...bindingContext });
         if (authority.valid !== true) fail(403, 'native_binding_invalid');
         binding = { deviceToken: unseal(pinned.token_cipher, this.secret), captureId: pinned.capture_id, roomId: pinned.room_id, playerId: pinned.player_id };
       } else {
-        authority = await resolve('native-handshake', { ...identity, ...(gameSessionId ? { gameSessionId } : {}), ...bindingContext });
+        authority = await resolve('native-handshake', { ...identity, ...(gameSessionId ? { gameSessionId } : {}), ...bindingContext,
+          ...(matchmaking ? { bindingDiscovery: true } : {}) });
         if (authority.accountId !== identity.accountId || authority.accountName !== identity.accountName) fail(403, 'native_account_mismatch');
         if (!['ready', 'waiting_room', 'ambiguous_room'].includes(authority.status)) fail(503, 'native_authority_invalid');
         if (authority.status !== 'ready') return { status: authority.status, accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
+          ...(authority.discardGame === true ? { discardGame: true } : {}),
           ...(typeof authority.reason === 'string' ? { reason: authority.reason.slice(0, 160) } : {}) };
         text(authority.roomId, 'roomId'); text(authority.playerId, 'playerId');
         const existing = (await db.query(`SELECT b.token_cipher,d.*,c.id AS capture_id,c.sealed,c.created_at AS capture_created_at FROM platform_native_bindings b
@@ -163,6 +294,14 @@ export class PlatformStore {
         if (gameSessionId) await db.query(`INSERT INTO platform_native_game_bindings(session_id,game_session_id,device_id,token_cipher)
           SELECT $1,$2,id,$4 FROM platform_devices WHERE token_hash=$3`, [session.id, gameSessionId, sha(binding.deviceToken), seal(binding.deviceToken, this.secret)]);
       }
+      // Discovery selects the authoritative current-room capture first. Never
+      // let a queued pregame observation relabel an old capture into that room.
+      if (!pinned && matchmaking) {
+        const checked = await resolve('native-handshake', { ...identity, ...(gameSessionId ? { gameSessionId } : {}),
+          ...bindingContext, captureId: binding.captureId, ...(requestedCaptureId === binding.captureId ? { matchmaking } : {}) });
+        if (checked.status !== 'ready' || checked.roomId !== binding.roomId || checked.playerId !== binding.playerId
+            || checked.accountId !== identity.accountId || checked.accountName !== identity.accountName) fail(409, 'native_binding_conflict');
+      }
       await this.autoCollectorReady({ ...identity, roomId: binding.roomId, playerId: binding.playerId }, db);
       await db.query('UPDATE platform_native_sessions SET last_seen_at=now() WHERE id=$1', [session.id]);
       // Heartbeats belong to the selected binding. Session-wide activity must
@@ -172,9 +311,10 @@ export class PlatformStore {
       // an old client retaining an ID cannot prove whether that game is active.
       await db.query(`UPDATE platform_captures SET updated_at=now(),game_active=$2,
         game_session_id=$3,game_presence_at=now() WHERE id=$1`,
-      [binding.captureId, typeof gameActive === 'boolean' ? gameActive : gameSessionId ? null : false, gameSessionId ?? null]);
+      [binding.captureId, gameClosed ? false : typeof gameActive === 'boolean' ? gameActive : gameSessionId ? null : false, gameSessionId ?? null]);
       return { status: 'ready', accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
         binding: { ...binding, profileDigest: PROFILE_DIGEST, serverRecoveryEpoch: this.epoch },
+        ...(gameClosed ? { gameClosed: true } : {}),
         ...(typeof authority.simulationReady === 'boolean' ? { simulationReady: authority.simulationReady } : {}),
         ...(authority.capturePlan ? { capturePlan: authority.capturePlan } : {}), ...(authority.matchSummary ? { matchSummary: authority.matchSummary } : {}) };
     });
@@ -353,8 +493,17 @@ export class PlatformStore {
             context.deviceName = (await db.query('SELECT device_name FROM platform_devices WHERE id=$1', [principal.deviceId])).rows[0].device_name;
             context.stateLoaded = true;
           }
+          if (context.nativeGameSessionIds === undefined) {
+            // Restored parser sessions share a device/capture only after the
+            // room authority approved the exact prior game. Client event data
+            // cannot choose this relationship or merge unrelated captures.
+            context.nativeGameSessionIds = (await db.query(`SELECT DISTINCT game_session_id
+              FROM platform_native_game_bindings WHERE device_id=$1 LIMIT 257`, [capture.device_id])).rows
+              .map((row: any) => row.game_session_id);
+          }
           context.state = reduceDevStream(context.state, p.event, { captureId, observerPlayerId: principal.playerId,
-            deviceName: context.deviceName, transportBytes: bytes, receivedAt: new Date().toISOString(), providerVersion: observation.providerVersion });
+            deviceName: context.deviceName, transportBytes: bytes, receivedAt: new Date().toISOString(), providerVersion: observation.providerVersion,
+            nativeGameSessionIds: context.nativeGameSessionIds });
           context.stateChanged = true;
         }
       } else if (observation.kind === 'source_opened') {

@@ -24,6 +24,7 @@ class Element {
   removeAttribute(name) { this.attributes.delete(name); }
   querySelectorAll() { return []; }
   querySelector() { return null; }
+  matches() { return false; }
   contains() { return false; }
   append() {}
   focus() {}

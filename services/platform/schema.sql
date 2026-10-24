@@ -23,6 +23,24 @@ CREATE TABLE IF NOT EXISTS platform_native_session_resume_tokens (
  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX IF NOT EXISTS platform_native_session_resume_order ON platform_native_session_resume_tokens(session_id,created_at DESC);
+CREATE TABLE IF NOT EXISTS platform_native_authorizations (
+ id text PRIMARY KEY, user_code_hash text NOT NULL UNIQUE, poll_hash text NOT NULL,
+ device_name text NOT NULL, client_version text NOT NULL, privacy_version text NOT NULL, requested_name text,
+ previous_session_cipher text, resume_device_cipher text, account_id text, result_cipher text,
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(), expires_at timestamptz NOT NULL,
+ approved_at timestamptz,
+ CHECK (previous_session_cipher IS NULL OR resume_device_cipher IS NULL),
+ CHECK ((approved_at IS NULL AND account_id IS NULL AND result_cipher IS NULL)
+   OR (approved_at IS NOT NULL AND account_id IS NOT NULL AND result_cipher IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS platform_native_authorization_expiry ON platform_native_authorizations(expires_at);
+ALTER TABLE platform_native_authorizations ADD COLUMN IF NOT EXISTS poll_window_started_at timestamptz;
+ALTER TABLE platform_native_authorizations ADD COLUMN IF NOT EXISTS poll_count integer NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS platform_native_authorization_rates (
+ kind text NOT NULL CHECK (kind IN ('create','poll','approve')),
+ bucket integer NOT NULL CHECK (bucket >= 0 AND bucket < 4096),
+ count integer NOT NULL, expires_at timestamptz NOT NULL, PRIMARY KEY(kind,bucket)
+);
 ALTER TABLE platform_devices ADD COLUMN IF NOT EXISTS native_session_id text REFERENCES platform_native_sessions(id);
 CREATE INDEX IF NOT EXISTS platform_native_devices_session ON platform_devices(native_session_id);
 UPDATE platform_devices d SET native_session_id=s.id FROM platform_native_sessions s
@@ -93,6 +111,13 @@ CREATE TABLE IF NOT EXISTS platform_parser_commits (
  run_id text NOT NULL REFERENCES platform_parser_runs(id), through_seq bigint NOT NULL, digest text NOT NULL,
  PRIMARY KEY(run_id,through_seq)
 );
+CREATE TABLE IF NOT EXISTS platform_parser_continuations (
+ id text PRIMARY KEY, run_id text NOT NULL REFERENCES platform_parser_runs(id),
+ from_parser_digest text NOT NULL, from_card_digest text NOT NULL,
+ to_parser_digest text NOT NULL, to_card_digest text NOT NULL,
+ contract text NOT NULL, verified_through_seq bigint NOT NULL, verified_facts bigint NOT NULL,
+ prefix_digest text NOT NULL, continued_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
 CREATE TABLE IF NOT EXISTS platform_tasks (
  id text PRIMARY KEY, room_id text NOT NULL REFERENCES platform_rooms(id), account_id text NOT NULL, player_id text NOT NULL,
  action_key text NOT NULL, revision integer NOT NULL DEFAULT 1, status text NOT NULL DEFAULT 'open',
@@ -107,3 +132,8 @@ CREATE TABLE IF NOT EXISTS platform_outbox (
  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS platform_live_test_deliveries (id text PRIMARY KEY REFERENCES platform_outbox(id), delivered_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS platform_room_delivery_retries (
+ id text PRIMARY KEY REFERENCES platform_outbox(id), attempts integer NOT NULL CHECK(attempts>0),
+ next_attempt_at timestamptz NOT NULL, last_status integer CHECK(last_status BETWEEN 100 AND 599),
+ last_code text NOT NULL CHECK(length(last_code) BETWEEN 1 AND 80)
+);

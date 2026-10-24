@@ -73,6 +73,23 @@ public sealed class CollectorApi : IDisposable
         => JsonAsync(HttpMethod.Post, "collector/v1/pairings", new { deviceName, clientVersion = AgentBuild.Version }, null, ct);
     public Task<(HttpStatusCode Code, JsonElement Json)> PollAsync(string pairingId, string pollToken, CancellationToken ct)
         => JsonAsync(HttpMethod.Post, $"collector/v1/pairings/{Uri.EscapeDataString(pairingId)}/token", new { pollToken }, null, ct);
+    public async Task<JsonElement> BeginWebLoginAsync(object body, AccountSessionCredential? previous, CancellationToken ct)
+    {
+        using var request = Request(HttpMethod.Post, "collector/v1/authorizations", null);
+        if (previous is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", previous.SessionToken);
+        request.Content = new StringContent(JsonSerializer.Serialize(body, AgentJson.Options), Encoding.UTF8, "application/json");
+        return await SendSuccessfulAsync(request, ct);
+    }
+    public async Task<(HttpStatusCode Code, JsonElement Json)> PollWebLoginAsync(string authorizationId, string pollToken, CancellationToken ct)
+    {
+        using var request = Request(HttpMethod.Post, $"collector/v1/authorizations/{Uri.EscapeDataString(authorizationId)}/token", null);
+        request.Content = new StringContent(JsonSerializer.Serialize(new { pollToken }, AgentJson.Options), Encoding.UTF8, "application/json");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var result = await ReadLimitedAsync(response, ct);
+        try { if (response.StatusCode != HttpStatusCode.Gone) RequireSuccess(response.StatusCode, result); }
+        catch (HttpRequestException error) { PreserveRetryAfter(error, response); throw; }
+        return (response.StatusCode, result);
+    }
     public async Task<JsonElement> LoginAsync(object body, CancellationToken ct, AccountSessionCredential? previous = null)
     {
         using var request = Request(HttpMethod.Post, "collector/v1/sessions/login", null);
@@ -89,6 +106,13 @@ public sealed class CollectorApi : IDisposable
         compactEvents = !compactRejected && result.TryGetProperty("eventWireVersion", out var version) && version.ValueKind == JsonValueKind.Number
             && version.TryGetInt32(out int wireVersion) && wireVersion == 1;
         return result;
+    }
+    public async Task<JsonElement> UpdateAccessAsync(AccountSessionCredential session, CancellationToken ct)
+    {
+        using var request = Request(HttpMethod.Post, "collector/v1/sessions/update-access", null);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.SessionToken);
+        request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        return await SendSuccessfulAsync(request, ct);
     }
     public async Task LogoutAsync(AccountSessionCredential session, CancellationToken ct)
     {
@@ -174,7 +198,19 @@ public sealed class CollectorApi : IDisposable
     private static HttpRequestMessage Request(HttpMethod method, string path, DeviceCredential? credential)
     { var request = new HttpRequestMessage(method, path); if (credential is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.DeviceToken); return request; }
     private async Task<JsonElement> SendSuccessfulAsync(HttpRequestMessage request, CancellationToken ct)
-    { using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct); var result = await ReadLimitedAsync(response, ct); RequireSuccess(response.StatusCode, result); return result; }
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var result = await ReadLimitedAsync(response, ct);
+        try { RequireSuccess(response.StatusCode, result); }
+        catch (HttpRequestException error) { PreserveRetryAfter(error, response); throw; }
+        return result;
+    }
+    private static void PreserveRetryAfter(HttpRequestException error, HttpResponseMessage response)
+    {
+        var header = response.Headers.RetryAfter;
+        double? seconds = header?.Delta?.TotalSeconds ?? (header?.Date - DateTimeOffset.UtcNow)?.TotalSeconds;
+        if (seconds is > 0) error.Data["retryAfter"] = (int)Math.Clamp(Math.Ceiling(seconds.Value), 1, 3600);
+    }
     private static async Task<JsonElement> ReadLimitedAsync(HttpResponseMessage response, CancellationToken ct)
     {
         await using var stream = await response.Content.ReadAsStreamAsync(ct); using var output = new MemoryStream();
@@ -192,25 +228,36 @@ public sealed class CollectorApi : IDisposable
     private static void RequireSuccess(HttpStatusCode code, JsonElement json)
     {
         if ((int)code is >= 200 and < 300) return;
-        var error = new HttpRequestException($"服务器返回 {(int)code}：{json}", null, code);
+        string? platformCode = json.ValueKind == JsonValueKind.Object && json.TryGetProperty("code", out var platformReason)
+            && platformReason.ValueKind == JsonValueKind.String ? platformReason.GetString() : null;
+        platformCode = UploadAuthorizationFailure.SafeCode(platformCode);
+        string message = $"服务器返回 {(int)code}：{platformCode}";
+        if ((int)code == 428 && platformCode == "ORACLE_REQUIRED")
+            message = "登录需要在网站完成神谕之门验证。请使用伴侣的“在网页验证并登录”，批准本次登录后会自动连接；本地待同步记录已保留。";
+        else if (code == HttpStatusCode.TooManyRequests && platformCode is "ORACLE_COOLDOWN" or "ORACLE_RATE_LIMITED")
+            message = "登录尝试过于频繁，请稍后重试。也可使用伴侣的“在网页验证并登录”，在网站验证并批准本次登录；本地待同步记录已保留。";
+        var error = new HttpRequestException(message, null, code);
         if (json.ValueKind == JsonValueKind.Object)
         {
             if (json.TryGetProperty("code", out var reason) && reason.ValueKind == JsonValueKind.String)
-                error.Data["platformCode"] = reason.GetString();
+                error.Data["platformCode"] = platformCode;
             if (json.TryGetProperty("observationIndex", out var index) && index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out int number))
                 error.Data["observationIndex"] = number;
+            if (json.TryGetProperty("retryAfter", out var retry) && retry.ValueKind == JsonValueKind.Number && retry.TryGetInt32(out int seconds) && seconds > 0)
+                error.Data["retryAfter"] = seconds;
         }
         throw error;
     }
     public void Dispose() => http.Dispose();
 }
 
-public sealed class UploadWorker(SpoolStore store, CollectorApi api, Func<DeviceCredential?> credential, bool allowRaw = false)
+public sealed class UploadWorker(SpoolStore store, CollectorApi api, Func<DeviceCredential?> credential, bool allowRaw = false, Func<DateTimeOffset>? clock = null)
 {
     private readonly SemaphoreSlim sendGate = new(1, 1);
     private bool batchSupported = true;
     private int batchCount = CollectorApi.MaximumObservationBatchCount;
     public string? LastError { get; private set; }
+    public void AuthorizationRecovered() => LastError = null;
     public async Task<bool> TickAsync(CancellationToken ct = default)
     {
         if (!await sendGate.WaitAsync(0, ct)) return false;
@@ -269,8 +316,11 @@ public sealed class UploadWorker(SpoolStore store, CollectorApi api, Func<Device
                 }
                 if (ex is HttpRequestException http && http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict or HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.Gone)
                 {
+                    UploadAuthorizationFailure? failure = http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
+                        ? UploadAuthorizationFailure.Save(store, auth, http, clock?.Invoke() ?? DateTimeOffset.UtcNow) : null;
                     LastError = http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
                         ? "authorization_required：设备授权失效或被撤销；采集与上传已暂停，未上传缓存保留。请恢复授权后重试。"
+                            + $"（HTTP {failure!.HttpStatus}，{failure.Code}）"
                         : "protocol_conflict：服务器拒绝事件或帧；上传已暂停，缓存保留，请联系支持对账。"
                             + (observations.Length > 0 ? $" 事件 {observations[0].Metadata.ObservationId}，controlSeq={observations[0].Metadata.ControlSeq}。" : "")
                             + " " + ex.Message;

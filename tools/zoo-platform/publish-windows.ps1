@@ -102,7 +102,8 @@ if ($configurationSource) {
         $DataDirectory = [string]$savedConfiguration.dataDirectory
     }
 }
-if ([string]::IsNullOrWhiteSpace($DataDirectory)) {
+$hasExplicitDataDirectory = -not [string]::IsNullOrWhiteSpace($DataDirectory)
+if (-not $hasExplicitDataDirectory) {
     $DataDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Zoo/Agent'
 }
 $resolvedDataDirectory = if ([IO.Path]::IsPathRooted($DataDirectory)) { [IO.Path]::GetFullPath($DataDirectory) }
@@ -118,6 +119,7 @@ if (Test-Path -LiteralPath $releasePath -PathType Container) {
 $stagePath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.stage.' + [Guid]::NewGuid().ToString('N'))) $packageParent
 $previousPath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.previous.' + [Guid]::NewGuid().ToString('N'))) $packageParent
 $stageApp = Join-Path $stagePath 'app'
+$compilationRoot = Assert-ChildPath (Join-Path ([IO.Path]::GetTempPath()) ('zoo-windows-build-' + [Guid]::NewGuid().ToString('N'))) ([IO.Path]::GetTempPath())
 $installed = $false
 $previousMoved = $false
 try {
@@ -128,27 +130,36 @@ try {
             if (-not (Test-Path -LiteralPath $testPath)) { throw "Required test project is missing: $testPath" }
             # The running test service may hold its parser build open. Keep
             # acceptance binaries separate instead of disturbing that service.
-            $testOutput = (Join-Path $stagePath 'checks') + [IO.Path]::DirectorySeparatorChar
-            Invoke-Dotnet -Arguments @('build', $testPath, '-c', 'Release', '-m:1', '-t:Rebuild', "-p:BaseOutputPath=$testOutput")
-            Invoke-Dotnet -Arguments @('run', '--project', $testPath, '-c', 'Release', '--no-build', "-p:BaseOutputPath=$testOutput")
+            $testOutput = (Join-Path $compilationRoot 'checks') + [IO.Path]::DirectorySeparatorChar
+            Invoke-Dotnet -Arguments @('build', $testPath, '-c', 'Release', '-m:1', '-t:Rebuild', '--artifacts-path', $testOutput)
+            Invoke-Dotnet -Arguments @('run', '--project', $testPath, '-c', 'Release', '--no-build', '--artifacts-path', $testOutput)
         }
         & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/test.ps1')
         & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Tests/test.ps1')
-        $checksPath = Assert-ChildPath (Join-Path $stagePath 'checks') $stagePath
+        $checksPath = Assert-ChildPath (Join-Path $compilationRoot 'checks') $compilationRoot
         if (Test-Path -LiteralPath $checksPath -PathType Container) { Remove-Item -LiteralPath $checksPath -Recurse -Force }
     }
     # Release packages must contain current sources even if an old build was
     # produced with a clock ahead of this machine. Desktop also builds Agent.
-    Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'true', '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
+    $buildArtifacts = Join-Path $compilationRoot 'release'
+    Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
-        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'true', '--no-build', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
+        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
     }
+    [void](Assert-ChildPath $buildArtifacts $compilationRoot)
+    Remove-Item -LiteralPath $buildArtifacts -Recurse -Force
     # Native package symbols are unnecessary for running the application.
     foreach ($symbol in Get-ChildItem -LiteralPath $stageApp -Filter '*.pdb' -File -Recurse) {
         $symbolPath = Assert-ChildPath $symbol.FullName $stagePath
         Remove-Item -LiteralPath $symbolPath -Force
     }
+    & node (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $stageApp
+    if ($LASTEXITCODE -ne 0) { throw 'Windows 轻量发布依赖检查失败。' }
     & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stagePath 'Zoo.exe')
+    # The signed app can refresh an older root launcher before writing a newer
+    # replacement journal. This small copy uses the existing release trust root.
+    Copy-Item -LiteralPath (Join-Path $stagePath 'Zoo.exe') -Destination (Join-Path $stageApp 'Zoo.Launcher.exe')
+    & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stageApp 'Zoo.Update.exe') -UpdateWorker
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'README.md') -Destination (Join-Path $stageApp 'README.md') -Force
 
     # Custom files are preserved under legacy and are never exposed as public
@@ -201,14 +212,22 @@ try {
         Assert-NoReparsePoints $pluginRoot
         if (-not (Test-Path -LiteralPath $pluginRoot -PathType Container)) { throw "插件源目录不存在：$pluginRoot" }
         foreach ($file in Get-ChildItem -LiteralPath $pluginRoot -File -Recurse) {
+            if ($file.Extension -eq '.pdb') { continue }
             Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'plugins') ([IO.Path]::GetRelativePath($pluginRoot, $file.FullName)))
+        }
+        # User plugins remain preserved. The official bridge also has a separate
+        # managed copy covered by the signed, differential application update.
+        $officialBridge = Join-Path $pluginRoot 'Zoo.GameBridge.dll'
+        if (Test-Path -LiteralPath $officialBridge -PathType Leaf) {
+            Copy-PreservedFile $officialBridge (Join-Path $stageApp 'bundled-plugins/Zoo.GameBridge.dll')
         }
     }
     if ($configurationSource -eq $existingConfig) {
         Copy-PreservedFile $existingConfig (Join-Path $stagePath 'Zoo.config.json')
     }
     else {
-        [ordered]@{ dataDirectory = $DataDirectory } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stagePath 'Zoo.config.json') -Encoding utf8
+        $configuration = if ($hasExplicitDataDirectory) { [ordered]@{ dataDirectory = $DataDirectory } } else { [ordered]@{} }
+        $configuration | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stagePath 'Zoo.config.json') -Encoding utf8
     }
 
     $signatureState = 'unsigned'
@@ -222,6 +241,9 @@ try {
         if ($LASTEXITCODE -ne 0) { throw '启动入口签名失败。' }
         & $SignToolPath verify /pa /all (Join-Path $stagePath 'Zoo.exe')
         if ($LASTEXITCODE -ne 0) { throw '启动入口签名验证失败。' }
+        # Timestamped Authenticode signatures differ between invocations; the
+        # root and signed update copy must use the exact same signed bytes.
+        Copy-Item -LiteralPath (Join-Path $stagePath 'Zoo.exe') -Destination (Join-Path $stageApp 'Zoo.Launcher.exe') -Force
         $signatureState = 'signed'
     }
     $updateRelease = Invoke-UpdateTool -Arguments @('prepare', '--package', $stagePath, '--installed', $installedPath, '--server-url', $ServerUrl, '--version', $releaseVersion)
@@ -268,6 +290,11 @@ try {
     else { Write-Output "Update: $($publishedUpdate.version) / $($publishedUpdate.build) / $($publishedUpdate.releaseId)" }
 }
 finally {
+    if (Test-Path -LiteralPath $compilationRoot -PathType Container) {
+        [void](Assert-ChildPath $compilationRoot ([IO.Path]::GetTempPath()))
+        Assert-NoReparsePoints $compilationRoot
+        Remove-Item -LiteralPath $compilationRoot -Recurse -Force
+    }
     if (-not $installed -and (Test-Path -LiteralPath $stagePath -PathType Container)) {
         [void](Assert-ChildPath $stagePath $packageParent)
         Assert-NoReparsePoints $stagePath

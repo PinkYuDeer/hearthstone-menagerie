@@ -21,31 +21,42 @@ public static class AgentExit
         catch (IOException) { return true; }
     }
 
-    public static async Task StopAndShutdownAsync(Func<string, Task<JsonElement>> send, Func<bool> isRunning)
+    public static Task StopAndShutdownAsync(Func<string, Task<JsonElement>> send, Func<bool> isRunning)
+        => ShutdownAsync(send, isRunning, forUpdate: false);
+
+    // Update keeps the durable outbox and authorization intact. It must not
+    // depend on network delivery or turn a restart into a manual capture pause.
+    public static Task ShutdownForUpdateAsync(Func<string, Task<JsonElement>> send, Func<bool> isRunning)
+        => ShutdownAsync(send, isRunning, forUpdate: true);
+
+    private static async Task ShutdownAsync(Func<string, Task<JsonElement>> send, Func<bool> isRunning, bool forUpdate)
     {
         try
         {
-            var stopped = await send("stop");
-            if (!stopped.TryGetProperty("captureEnabled", out var capture) || capture.ValueKind != JsonValueKind.False)
-                throw new InvalidOperationException("后台尚未确认停止采集，请重试。");
-
-            // Stopping capture only prevents new reads. The Agent must stay
-            // alive long enough to deliver the immutable local journal before
-            // the UI asks it to exit; otherwise a normal tray exit strands
-            // semantic events and blocks the next pairing forever.
-            var drainUntil = DateTimeOffset.UtcNow + DrainTimeout;
-            while (true)
+            if (!forUpdate)
             {
-                var status = await send("getStatus");
-                if (!status.TryGetProperty("pendingFrames", out var pending) ||
-                    (pending.ValueKind != JsonValueKind.Number && pending.ValueKind != JsonValueKind.String) ||
-                    !long.TryParse(pending.ToString(), out var count) || count <= 0) break;
-                if (DateTimeOffset.UtcNow >= drainUntil)
-                    throw new InvalidOperationException("采集已停止，但旧会话仍有待同步数据。请保持应用运行并检查网络后重试；本地缓存已保留。");
-                await Task.Delay(500);
+                var stopped = await send("stop");
+                if (!stopped.TryGetProperty("captureEnabled", out var capture) || capture.ValueKind != JsonValueKind.False)
+                    throw new InvalidOperationException("后台尚未确认停止采集，请重试。");
+
+                // Stopping capture only prevents new reads. The Agent must stay
+                // alive long enough to deliver the immutable local journal before
+                // the UI asks it to exit; otherwise a normal tray exit strands
+                // semantic events and blocks the next pairing forever.
+                var drainUntil = DateTimeOffset.UtcNow + DrainTimeout;
+                while (true)
+                {
+                    var status = await send("getStatus");
+                    if (!status.TryGetProperty("pendingFrames", out var pending) ||
+                        (pending.ValueKind != JsonValueKind.Number && pending.ValueKind != JsonValueKind.String) ||
+                        !long.TryParse(pending.ToString(), out var count) || count <= 0) break;
+                    if (DateTimeOffset.UtcNow >= drainUntil)
+                        throw new InvalidOperationException("采集已停止，但旧会话仍有待同步数据。请保持应用运行并检查网络后重试；本地缓存已保留。");
+                    await Task.Delay(500);
+                }
             }
 
-            var shutdown = await send("shutdown");
+            var shutdown = await send(forUpdate ? "shutdownForUpdate" : "shutdown");
             if (!shutdown.TryGetProperty("shuttingDown", out var acknowledged) || acknowledged.ValueKind != JsonValueKind.True)
                 throw new InvalidOperationException("后台未确认退出请求，请重试。");
         }

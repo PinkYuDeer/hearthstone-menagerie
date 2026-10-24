@@ -26,6 +26,7 @@ class Form {
     };
     this.elements.forEach(field => { field.closest = selector => selector === 'form' ? this : null; });
   }
+  matches(selector) { return selector.split(',').some(value => value.trim().startsWith('.') && this.classList.contains(value.trim().slice(1))); }
   field(name, value) { return this.elements.find(field => field.name === name && (value === undefined || field.value === value)); }
 }
 

@@ -34,6 +34,48 @@ internal static class HomePresentationChecks
             && HomePresentation.Page(true, Status(connection: "authorization_required")) == "login",
             "missing identity, missing consent and expired authorization return to login");
 
+        JsonElement Bridge(string state, bool simulation = false) => JsonSerializer.SerializeToElement(new {
+            accountId = "account-1", privacyAccepted = true, connectionState = "waiting_game",
+            bridgeUpdateStatus = state, bridgeUpdateMessage = "请在本局结束后退出炉石，插件会自动更新。", isSimulation = simulation });
+        check(HomePresentation.BridgeNotice(Bridge("waiting_game_exit")).Contains("退出炉石")
+            && HomePresentation.BridgeNotice(Bridge("current")) == "" && HomePresentation.BridgeNotice(Bridge("updated")) == "",
+            "bridge update notice disappears automatically when installation completes without acknowledgement");
+        check(HomePresentation.BridgeNotice(Bridge("waiting_game_exit", true)) == "" && HomePresentation.BridgeNotice(default) == "",
+            "simulation and unauthenticated views do not show a game plugin installation request");
+        JsonElement IdentityBridge(string identityState, bool active = true, bool spectator = false, string update = "current",
+            bool local = true, bool uuid = true, int players = 8, int tags = 8) => JsonSerializer.SerializeToElement(new {
+                accountId = "account-1", privacyAccepted = true, connectionState = "in_game", gameActive = active,
+                bridgeUpdateStatus = update, bridgeUpdateMessage = "请退出炉石后自动更新插件。",
+                bridgeIdentity = new { status = identityState, isSpectating = spectator, hasLocalAccount = local,
+                    hasGameUuid = uuid, playerCount = players, fullBattleTagCount = tags,
+                    message = "private-player#1234 private-account-value" } });
+        check(HomePresentation.BridgeNotice(IdentityBridge("accepted")) == ""
+            && HomePresentation.BridgeNotice(IdentityBridge("ready")) == ""
+            && HomePresentation.BridgeNotice(IdentityBridge("already_observed")) == "",
+            "verified current complete bridge identity keeps the existing notice hidden");
+        check(HomePresentation.BridgeNotice(IdentityBridge("snapshot_missing", update: "log_only")) == ""
+            && HomePresentation.BridgeNotice(IdentityBridge("snapshot_missing")) == "",
+            "ordinary log collection does not demand an optional plugin when no bridge file exists");
+        foreach (string reason in new[] { "snapshot_stale", "snapshot_future", "snapshot_invalid",
+            "snapshot_unreadable", "waiting_log_catchup", "log_game_inactive", "game_uuid_mismatch", "account_conflict", "account_anchor_missing", "no_active_lobby" })
+        {
+            string notice = HomePresentation.BridgeNotice(IdentityBridge(reason));
+            check(notice.Length > 0 && !notice.Contains("private-"), "live bridge notice explains " + reason + " without raw identity text");
+            check(HomePresentation.BridgeNotice(IdentityBridge(reason, active: false)) == ""
+                && HomePresentation.BridgeNotice(IdentityBridge(reason, spectator: true)) == "",
+                "lobby and observer suppress the live-player warning for " + reason);
+        }
+        check(HomePresentation.BridgeNotice(IdentityBridge("account_conflict", update: "waiting_game_exit")).Contains("退出炉石")
+            && HomePresentation.BridgeNotice(IdentityBridge("snapshot_missing", active: false, update: "waiting_game_exit")).Contains("退出炉石"),
+            "pending plugin installation takes priority over identity warnings and remains actionable in the lobby");
+        check(HomePresentation.BridgeNotice(IdentityBridge("accepted", local: false)).Contains("本人账号")
+            && HomePresentation.BridgeNotice(IdentityBridge("accepted", uuid: false)).Contains("对局标识")
+            && HomePresentation.BridgeNotice(IdentityBridge("accepted", players: 7, tags: 7)).Contains("八人完整身份")
+            && HomePresentation.BridgeNotice(IdentityBridge("accepted", tags: 1)).Contains("八人完整身份"),
+            "accepted partial identity still explains missing local account, shared game identity and complete eight-player tags");
+        check(HomePresentation.BridgeNotice(IdentityBridge("spectating")) == "",
+            "explicit spectator status never becomes a participant bridge failure");
+
         foreach (var state in new[] { "waiting_room", "ambiguous_room", "waiting_game", "reading_current_game", "in_game" })
             check(HomePresentation.Connection(Status(connection: state)) == "已连接",
                 "website connection remains distinct from game readiness in " + state);
@@ -94,6 +136,26 @@ internal static class HomePresentationChecks
             JsonSerializer.SerializeToElement(new { accountId = account, roomId = room, playerId = "player-1", phase, animalId = animalId ?? 23, animalName = "猫头鹰" });
         check(HomePresentation.ContextAnimal(Status(), Context()) == "猫头鹰",
             "current room assignment can show an animal before Hearthstone starts");
+        foreach (var state in new[] { "waiting_room", "ambiguous_room", "connecting" })
+        {
+            var recovering = JsonSerializer.SerializeToElement(new { accountId = "account-1", privacyAccepted = true,
+                connectionState = state, roomId = "room-1", taskBindingReady = false });
+            check(ConnectionPresentation.CanEnterWorkspace(recovering) && !ConnectionPresentation.CanQueryTasks(recovering)
+                && !ConnectionPresentation.HasTaskBinding(recovering) && !HomePresentation.MatchesContext(recovering, Context()),
+                "membership recovery keeps the account workspace but revokes stale task and animal context in " + state);
+        }
+        check(ConnectionPresentation.CanQueryTasks(Status()) && ConnectionPresentation.CanQueryTasks(live)
+            && !ConnectionPresentation.CanQueryTasks(Status(connection: "offline")),
+            "older confirmed room snapshots remain compatible while disconnected task actions stay paused");
+        var feedback = new TaskFeedStatus();
+        const string membershipFailure = "任务暂时无法更新。active_player_membership_required";
+        feedback.Record(membershipFailure);
+        check(feedback.Recover(membershipFailure) && !feedback.Recover(membershipFailure),
+            "a successful feed recovery clears its own membership footer once");
+        feedback.Record(membershipFailure); feedback.Forget();
+        check(!feedback.Recover("日志目录已保存。"), "task feed recovery preserves newer user operation feedback");
+        feedback.Record(membershipFailure);
+        check(!feedback.Recover("设备授权已撤销。device_revoked"), "task feed recovery cannot clear a different real authorization rejection");
         check(HomePresentation.ContextAnimal(Status(), Context(account: "other")) == ""
             && HomePresentation.ContextAnimal(Status(), Context(room: "old-room")) == ""
             && HomePresentation.ContextAnimal(Status(), Context(phase: "finished")) == ""

@@ -10,13 +10,31 @@ internal static class InstallerDriver
         try
         {
             UpdateEngine engine = new UpdateEngine(args[0]);
-            if (args.Length > 1 && args[1] == "prepare")
+            string access = Environment.GetEnvironmentVariable("ZOO_TEST_UPDATE_ACCESS");
+            if (!String.IsNullOrEmpty(access)) engine.DownloadAccessProvider = delegate { return access; };
+            if (args.Length > 1 && args[1] == "repair")
+            {
+                engine.Recover();
+                var candidate = engine.Check(System.Threading.CancellationToken.None);
+                if (candidate != null)
+                {
+                    Console.WriteLine("Downloading verified release " + candidate.Manifest.Version);
+                    engine.Prepare(candidate, null, System.Threading.CancellationToken.None);
+                }
+                var prepared = engine.Prepared();
+                if (prepared == null || Array.Find(prepared.Manifest.Files, file => file.Path == "Zoo.Update.exe") == null)
+                    throw new Exception("No newer verified release with the repaired updater is prepared.");
+                engine.ApplyAndLaunch();
+            }
+            else if (args.Length > 1 && args[1] == "prepare")
             {
                 var candidate = engine.Check(System.Threading.CancellationToken.None);
                 if (candidate == null) throw new Exception("Expected a newer signed release.");
                 engine.Prepare(candidate, null, System.Threading.CancellationToken.None);
                 Console.WriteLine("prepared-download-bytes=" + candidate.DownloadBytes);
             }
+            else if (args.Length > 1 && args[1] == "wait")
+                engine.WaitForDesktopExit(Int32.Parse(args[2]), Int64.Parse(args[3]), 15000);
             else if (args.Length > 1 && args[1] == "recover") engine.Recover();
             else engine.ApplyAndLaunch();
             Console.WriteLine("installer-success");
@@ -24,7 +42,9 @@ internal static class InstallerDriver
         }
         catch (Exception exception)
         {
-            Console.WriteLine(exception.GetType().Name + ": " + exception.Message);
+            Console.WriteLine(exception.ToString());
+            var native = exception as System.ComponentModel.Win32Exception;
+            if (native != null) Console.WriteLine("native-error=" + native.NativeErrorCode);
             return 1;
         }
     }

@@ -206,7 +206,7 @@ test('old draw states without complete results cannot borrow, while stored activ
   reject(g, g.judge, 'draw', {}, 409);
 });
 
-test('first-round binding fixes round eight, validates the complete living order, and locks the target', () => {
+test('first-round binding uses the complete round-eight order including eliminated players and locks the target', () => {
   const g = game();
   firstPregame(g);
   reject(g, g.judge, 'bind_god', { gameRound: 8, alivePlayerIds: g.ids }, 409);
@@ -220,13 +220,15 @@ test('first-round binding fixes round eight, validates the complete living order
   g.action(g.judge, 'rank', { rank: 8, playerId: g.ids[7] });
   g.action(g.judge, 'record_combat', { killerId: g.ids[0], victimId: g.ids[6], gameRound: 7, lethal: true });
   g.action(g.judge, 'record_combat', { killerId: g.ids[0], victimId: g.ids[5], gameRound: 8, lethal: true });
-  reject(g, g.judge, 'bind_god', { gameRound: 8, alivePlayerIds: g.ids }, 409);
   const livingOrder = [g.ids[5], g.ids[4], g.ids[3], g.ids[2], g.ids[0], g.ids[1]];
-  bindFirst(g, livingOrder);
-  assert.equal(g.room.current.god.boundPlayerId, g.ids[1]);
+  reject(g, g.judge, 'bind_god', { gameRound: 8, alivePlayerIds: livingOrder }, 409);
+  const completeOrder = [...livingOrder, g.ids[6], g.ids[7]];
+  bindFirst(g, completeOrder);
+  assert.equal(g.room.current.god.boundPlayerId, g.ids[7]);
   assert.equal(g.room.current.god.boundAtGameRound, 8);
   assert.equal(g.room.current.god.bindingSource, 'round-eight');
   assert.deepEqual(g.room.current.god.alivePlayerIds, livingOrder);
+  assert.deepEqual(g.room.current.god.rankingsAtBinding, completeOrder);
   reject(g, g.judge, 'bind_god', { gameRound: 8, alivePlayerIds: [...livingOrder].reverse() }, 409);
 });
 
@@ -463,7 +465,9 @@ test('first-round God does not reopen expired opening skills, and panda never re
   g.action(g.judge, 'start_game');
   const eliminated = g.ids[6];
   g.action(g.judge, 'rank', { rank: 8, playerId: eliminated });
-  bindFirst(g, g.ids.filter((id) => id !== eliminated));
+  // This timing-only fixture uses the referee's explicit fallback. Complete
+  // leaderboard selection, including eliminated players, is covered separately.
+  g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
   const bound = g.room.current.god.boundPlayerId;
   const rankings = [bound, ...g.ids.filter((id) => ![bound, eliminated].includes(id)), eliminated];
   finish(g, rankings);

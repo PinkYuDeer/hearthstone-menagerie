@@ -452,6 +452,7 @@ for (const remembered of [true, false]) test(`reviewing a finished tutorial then
     window: { scrollTo() {} }, document: { cookie: 'zoo_name=real-name', getElementById: id => id === 'skill-dialog' ? dialog : status },
     sessionStorage: { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key) },
     clearTimeout() {},
+    clearSelectionPreviewMounts() {}, selectionPresentationClock: { clear() {} },
     async fetch(url, options) { calls.push({ url, options }); return { ok: true, json: async () => ({ room: nextRoom, session: nextSession }) }; },
     creatingDemo: false, identityGeneration: 0, sessionRestorePending: false,
     demoRoomsAllowed: () => true,
@@ -980,14 +981,14 @@ test('a visible manual control is highlighted without being scrolled to the cent
   assert.equal(h.target.scrolled, 0);
 });
 
-test('the first playing explanation highlights waiting for eliminations and holds the lesson through polls', async () => {
+test('the first playing explanation highlights live matchmaking and holds the lesson through polls', async () => {
   const h = harness(), progress = new Element();
   h.targets.set('.elimination-progress', progress);
   const lesson = guide({ key: 'playing:start', kind: 'orientation', step: 'playing-start', playerId: null, number: null });
   const state = viewRoom(lesson, 'player', { key: lesson.key, kind: 'guide', manual: true }, { phase: 'playing', roundNumber: 1 });
   h.instance.sync(state, h.env);
   assert.equal(h.instance.highlight, progress);
-  assert.match(h.instance.panel.innerHTML, /等待出局登记.*炉石内.*可以开始.*局中技能.*留意网站/s);
+  assert.match(h.instance.panel.innerHTML, /赛前准备完成后可开始炉石.*匹配中.*正在连接对局.*等待英雄选择.*全房同步.*实际选择在炉石内.*局中技能.*留意网站/s);
   assert.match(h.instance.panel.innerHTML, /data-demo-next[^>]*>我已知晓/);
   assert.equal(h.instance.dialog.open, false);
   assert.equal(progress.scrolled, 1);
@@ -1386,6 +1387,25 @@ test('judge filling guides the camera to the seats once, then highlights the rea
   h.instance.clear();
 });
 
+test('God binding lesson explains automatic full-roster selection and practices the native evidence-gap form', async () => {
+  for (const mode of ['player', 'judge']) {
+    const h = harness(), form = new Element('form'), submit = new Element('button');
+    form.children.set('button[type="submit"]', submit);
+    h.targets.set('god-bind-form', form);
+    const binding = guide({ kind: 'review', key: `${mode}:god:binding`, playerId: null, roleId: null,
+      actionType: 'bind_god', waiting: true, payload: { playerId: 'player-8', gameRound: 8 } });
+    h.instance.sync(viewRoom(binding, mode, { key: binding.key, kind: 'judge', manual: true }, { roundNumber: 1, phase: 'playing' }), h.env);
+    const html = h.instance.panel.innerHTML;
+    assert.match(html, /第 8 回合开始时.*服务器根据完整八人排名自动绑定最后一名.*已淘汰选手，无需主动确认/s);
+    assert.match(html, /缺少可靠证据时才由裁判补录.*本演示没有真实采集.*高亮的正式选单.*第 9 回合起生效/s);
+    assert.equal(h.instance.highlight, form);
+    await h.advance(10000);
+    assert.deepEqual(h.requests, []);
+    assert.deepEqual(h.autoRequests, []);
+    h.instance.clear();
+  }
+});
+
 test('judge God borrowing has a separate introduction and native skunk confirmation', async () => {
   const h = harness(), confirm = new Element('button');
   h.targets.set('#god-role-form [data-submit]', confirm);
@@ -1393,7 +1413,7 @@ test('judge God borrowing has a separate introduction and native skunk confirmat
   const state = viewRoom(intro, 'judge', { key: intro.key, kind: 'guide', manual: true }, { roundNumber: 1, phase: 'draw' });
   h.instance.sync(state, h.env);
   assert.equal(h.instance.highlight, h.target);
-  assert.match(h.instance.panel.innerHTML, /抽签结束后.*选择借用的动物.*第 8 回合的最后一名.*之后与每局的最后一名/s);
+  assert.match(h.instance.panel.innerHTML, /抽签结束后.*选择借用的动物.*第 8 回合开始时.*服务器自动与完整八人排名的最后一名.*已淘汰选手.*之后每局赛前与累计总积分最后一名/s);
   assert.match(h.instance.panel.innerHTML, /data-demo-next[^>]*>我已知晓/);
   await h.advance(10000);
   assert.equal(h.godSelect.value, '', 'the introduction does not yet manipulate the selection');
@@ -1496,7 +1516,7 @@ test('judge viper lessons distinguish recorded declarations from actual live tar
   const introduction = guide({ kind: 'review', step: 'viper-live', key: 'viper:live-intro', roleId: 13, playerId: request.playerId, number: 5, requestId: request.id });
   h.instance.sync(viewRoom(introduction, 'judge', { key: introduction.key, kind: 'guide', manual: true }, { roundNumber: 1, phase: 'pregame', current: { skills: [request] } }), h.env);
   assert.equal(h.instance.highlight, record);
-  assert.match(h.instance.panel.innerHTML, /蝮蛇.*实时名次.*声明会自动收录.*实际中毒对象不会自动确认.*按实际情况填写.*我已知晓/s);
+  assert.match(h.instance.panel.innerHTML, /蝮蛇.*实时名次.*声明会自动收录.*完整回合开始榜位.*自动补全中毒目标.*本演示没有真实采集.*按实际情况填写.*我已知晓/s);
   assert.doesNotMatch(h.instance.panel.innerHTML, /这项技能只影响结算|无需再次点击批准/);
   await h.advance(10000);
   assert.deepEqual(h.autoRequests, []);
@@ -1504,7 +1524,7 @@ test('judge viper lessons distinguish recorded declarations from actual live tar
   assert.deepEqual(h.requests, [introduction.key]);
   h.instance.sync(viewRoom(null, 'judge', { key: 'viper:actual-target', kind: 'judge', manual: true, roleId: 13, playerId: request.playerId, payload: { type: 'confirm_viper_target', requestId: request.id } }, { roundNumber: 1, phase: 'playing', current: { skills: [request] } }), h.env);
   assert.equal(h.instance.highlight, confirm);
-  assert.match(h.instance.panel.innerHTML, /第 7 回合.*第 3 名.*确认毒液目标.*实际对应.*不会替裁判判断/s);
+  assert.match(h.instance.panel.innerHTML, /第 7 回合.*第 3 名.*确认毒液目标.*实际对应.*本演示不接收真实采集.*保留此手动确认流程/s);
   assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null);
   assert.equal(h.instance.dialog.open, false);
   await h.advance(10000);
@@ -2101,3 +2121,18 @@ for (const width of [1280, 390]) {
     }
   });
 }
+
+
+test('elimination tutorials highlight the shared live roster and explain the manual fallback when a companion is connected', async () => {
+  for (const mode of ['player', 'judge']) {
+    const h = harness(), live = new Element();
+    h.targets.set('.formal-roster', live);
+    const current = guide({ kind: 'elimination', key: `elimination-live-${mode}`, actionType: 'record_elimination' });
+    h.instance.sync(viewRoom(current, mode, { key: current.key, kind: 'guide', manual: true }, { phase: 'playing' }), h.env);
+    assert.equal(h.instance.highlight, live);
+    assert.match(h.instance.panel.innerHTML, /实时信息区域/);
+    assert.match(h.instance.panel.innerHTML, /伴侣确认的出局会自动登记/);
+    assert.doesNotMatch(h.instance.panel.innerHTML, /自己的角色卡/);
+    await h.advance(10000); assert.deepEqual(h.autoRequests, []);
+  }
+});

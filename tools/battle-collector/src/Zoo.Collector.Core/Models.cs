@@ -16,13 +16,20 @@ public static class CollectorJson
 }
 
 public sealed record LogInput(string Text, string SourceId, long Offset, DateTimeOffset ObservedAt,
-    bool Historical = false, string? LogDate = null);
+    bool Historical = false, string? LogDate = null, string? SourceKind = null, string? SourceSessionId = null);
 public sealed record AccountKey(string Hi, string Lo);
 public sealed record LobbyParticipant(int? PlayerId, string? Name, AccountKey? Account, string? HeroCardId);
 public sealed record BattlegroundsRating(int? Solo, int? Duos);
 public sealed record IdentityObservation(string? BattleTag, AccountKey? Account, string? GameUuid,
     IReadOnlyList<LobbyParticipant> Players, string Source, DateTimeOffset ObservedAt, string? Diagnostic = null,
-    BattlegroundsRating? Rating = null, bool? IsSpectating = null);
+    BattlegroundsRating? Rating = null, bool? IsSpectating = null, IReadOnlyList<PublicCombatRound>? CombatHistory = null,
+    IReadOnlyList<MemoryCombatCacheEntry>? CombatCache = null);
+public sealed record MemoryCombatCacheEntry(int OwnerId, int OpponentId, int ListOrdinal,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Damage,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? DamageTarget,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? IsDefeated);
+public sealed record PublicCombatPlayer(int PlayerId, int OpponentPlayerId, int DamageTaken, bool Dead, bool DiedThisRound);
+public sealed record PublicCombatRound(int Round, string Mode, IReadOnlyList<PublicCombatPlayer> Players);
 public sealed record CollectorEvent(string EventId, long Sequence, string Kind, string? SessionId,
     int? GameRound, string Phase, DateTimeOffset ObservedAt, string? LogTime, string SourceId,
     long Offset, bool Historical, object Data);
@@ -47,11 +54,14 @@ public sealed record EconomyChange(int PlayerId, int EntityId, string Tag, strin
     EconomySnapshot After, string Evidence);
 public sealed record CombatStartPlayerProtection(int PlayerId, int? HeroEntityId, int? Health, int? Armor,
     int? DamageCap, bool? DamageCapEnabled, bool? Immune, bool? IceBlock,
-    IReadOnlyList<int> IceBlockEntityIds, IReadOnlyList<string> Evidence);
+    IReadOnlyList<int> IceBlockEntityIds, IReadOnlyList<string> Evidence, int? TavernTier = null);
 public sealed record CombatStartProtection(int Round, string Trigger, string Quality,
     IReadOnlyList<CombatStartPlayerProtection> Players);
 public sealed record PlayerOutcome(int PlayerId, int EntityId, string? PlayState, bool? Eliminated,
-    int? Placement, string PlacementStatus, IReadOnlyList<string> Evidence, int? FinalPlacement = null);
+    int? Placement, string PlacementStatus, IReadOnlyList<string> Evidence, int? FinalPlacement = null,
+    EliminationSettlement? Settlement = null);
+public sealed record EliminationSettlementPlayer(int PlayerId, int Rank, int PreviousRank, int EliminationRound);
+public sealed record EliminationSettlement(string Id, int ObservationRound, IReadOnlyList<EliminationSettlementPlayer> Players);
 public sealed record EntityOrigin(string Kind, int? SourceEntityId, string? SourceCardId, string? SourceName,
     int Round, long Order, string Evidence);
 public sealed record EntityOriginObservation(int EntityId, IReadOnlyList<EntityOrigin> Origins);
@@ -60,13 +70,15 @@ public sealed record RefreshDetails(IReadOnlyList<string> Kinds, int? ButtonCost
     IReadOnlyList<EntityOrigin> Sources, string Evidence);
 public sealed record EntityEffectSnapshot(string Kind, int? EntityId, string? CardId, string? Name,
     string? Text, IReadOnlyList<string> DefinedKeywords, string Evidence);
+public sealed record HeroPowerSnapshot(int? DbId, string? CardId);
 public sealed record PlayerSnapshot(int PlayerId, string? Name, AccountKey? Account,
     int? HeroEntityId, string? HeroCardId, int? Health, int? Armor, int? Placement, int? TavernTier,
     int? MaxHealth = null, int? Damage = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? HeroPowerDbId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? LesserTrinketDbId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? GreaterTrinketDbId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeroPowerCardId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeroPowerCardId = null,
+    IReadOnlyList<HeroPowerSnapshot>? HeroPowers = null);
 public sealed record PlayerStateFrame(string Boundary, IReadOnlyList<PlayerSnapshot> Players,
     ObservationPerspective? Perspective, string Quality);
 public sealed record PlayerStateSource(string Kind, int? ActorEntityId, int? TargetEntityId,
@@ -76,7 +88,7 @@ public sealed record PlayerStateChange(int PlayerId, PlayerSnapshot? Before, Pla
 public sealed record BattleSnapshot(int Round, string Phase, int? LocalPlayerId, int? OpponentPlayerId,
     IReadOnlyList<EntitySnapshot> FriendlyBoard, IReadOnlyList<EntitySnapshot> OpponentBoard,
     IReadOnlyList<PlayerSnapshot> Players, string Quality, ObservationPerspective? Perspective = null,
-    string? Trigger = null);
+    string? Trigger = null, bool? FriendlyBoardComplete = null, bool? OpponentBoardComplete = null);
 public sealed record CombatSummary(int Round, int? LocalPlayerId, int? OpponentPlayerId, string Outcome,
     int? AttackerEntityId, int? DefenderEntityId, int? AttackValue, int? DamageApplied,
     int? HealthLost, int? ArmorLost, int? DamageCap, bool? Lethal, string Quality,

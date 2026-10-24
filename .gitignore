@@ -14,3 +14,39 @@ outputs/
 
 *.pyc
 __pycache__/
+
+# Local build, package, test and investigation outputs are not source assets.
+artifacts/
+**/bin/
+**/obj/
+**/TestResults/
+/build/
+/build-stage/
+/publish/
+/packages/
+/releases/
+*.zip
+*.7z
+*.msi
+*.msix
+*.nupkg
+*.snupkg
+
+# Private runtime state and credentials must stay outside the Git index.
+/runtime/
+/secrets/
+/credentials/
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.key
+*.pem
+*.pfx
+*.p12
+*.jks
+
+# Real captures remain private; curated, reviewed fixtures stay versioned.
+/private-game-logs/
+/raw-game-logs/
+/collected-games/

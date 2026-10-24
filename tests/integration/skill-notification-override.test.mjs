@@ -5,6 +5,7 @@ import { activatePassiveSkills } from '../../lib/skills.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 
 function fixture(roleId = 16, options = {}) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, ...options });
@@ -26,6 +27,7 @@ function fixture(roleId = 16, options = {}) {
   room().current.picks = Object.fromEntries(room().players.map((player, index) => [player.id, [roleId, 11, 20, 21, 1, 2, 6, 8][index]]));
   room().current.god.borrowedRoleId = 6;
   const ids = room().players.map(player => player.id);
+  setTrustedTavernRound(engine, roomId, 3);
   const request = payload => { action(actors[0], 'request_skill', { payload }); return room().current.skills.at(-1).id; };
   const skill = id => room().current.skills.find(item => item.id === id);
   const view = actor => projectRoom(room(), roomViewer(engine, room(), actor));

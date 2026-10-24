@@ -827,3 +827,72 @@ test('saved mid-game journals upgrade using the current authority alias map and 
   assert.equal(restarted.gameRound, 9); assert.deepEqual(restarted.aliasSessionIds, ['joined', 'restarted']);
   assert.equal(restarted.battles[2].evidenceFactId, 'fact-7'); assert.deepEqual(restarted.effects, []);
 });
+
+test('approved full-match restart backfill advances its tail without replaying old deaths or scoring proof', () => {
+  const original = [...base(), result(), death(8, 2), finalOutcome(9, {}, 2)];
+  original[4].payload.data.players[1].account = remoteAccount;
+  for (const [index, item] of original.entries()) Object.assign(item.payload, {
+    sourceId: 'old-log-epoch', offset: String(index * 100), logTime: `12:00:00.${String(index).padStart(7, '0')}`,
+  });
+  let state = project(original);
+  assert.equal(state.participants[4].finalPlacement, 7);
+  assert.equal(state.battles[2].status, 'proven');
+  const firstBattleProof = state.battles[2].evidenceFactId, firstDeathProof = state.participants[4].deathEvidenceFactId;
+  const aliases = {}, replayed = [...original];
+  let sequence = 20;
+  for (const [sessionId, gameRound] of [['joined', 7], ['restarted', 9]]) {
+    aliases[sessionId] = 'session';
+    const replay = replayed.map(item => structuredClone(item));
+    replay.splice(1, 0, fact(0, 'coverage_gap', { reason: 'started_mid_game' }));
+    for (const item of replay) {
+      item.factId = `${sessionId}-${sequence}`;
+      Object.assign(item.payload, { eventId: item.factId, sequence: sequence++, sessionId, sourceId: `${sessionId}-log-epoch` });
+    }
+    const current = midgameFacts(sessionId, sequence, gameRound).slice(2);
+    for (const item of current) for (const player of item.payload.data.players ?? []) if (player.playerId === 4) player.health = 0;
+    sequence = current.at(-1).payload.sequence + 1;
+    state = project([...replay, ...current], state, { gameSessionAliases: aliases });
+    assert.equal(state.gameRound, gameRound);
+    assert.equal(state.phase, 'recruit');
+    assert.equal(state.battles[2].status, 'proven');
+    assert.equal(state.battles[2].evidenceFactId, firstBattleProof);
+    assert.equal(state.participants[4].deathEvidenceFactId, firstDeathProof);
+    assert.equal(state.participants[4].firstObservedDeathRound, 2);
+    assert.equal(state.participants[4].finalPlacement, 7);
+    assert.equal(state.reviewRequired, false);
+    assert.deepEqual(state.effects, []);
+    assert.ok(!state.issues.some(value => /foreign_session:|game_round_regression|elimination_conflict/.test(value)));
+    assert.deepEqual(project([...replay, ...current], state, { gameSessionAliases: aliases }).effects, []);
+  }
+  assert.deepEqual(state.aliasSessionIds, ['joined', 'restarted']);
+});
+
+test('a clockless approved backfill uses its latest valid round and keeps old same-phase state from reviving a death', () => {
+  const before = project([...base(), result(), death(8, 2), finalOutcome(9, {}, 2)]);
+  const replay = midgameFacts('joined', 20, 7);
+  replay.splice(2, 0,
+    fact(0, 'round_changed', { round: 1, turn: 1, phase: 'recruit' }, { sessionId: 'joined', gameRound: 1, phase: 'recruit' }),
+    fact(0, 'player_changed', { playerId: 4, after: { health: 30 } }, { sessionId: 'joined', gameRound: 2, phase: 'combat' }));
+  for (const [index, item] of replay.entries()) {
+    item.factId = `clockless-${index}`; item.payload.sequence = 20 + index;
+    for (const player of item.payload.data.players ?? []) if (player.playerId === 4) player.health = 0;
+  }
+  const state = project(replay, before, { gameSessionAliases: { joined: 'session' } });
+  assert.equal(state.gameRound, 7); assert.equal(state.participants[4].health, 0);
+  assert.equal(state.participants[4].firstObservedDeathRound, 2);
+  assert.equal(state.battles[2].status, 'proven'); assert.equal(state.reviewRequired, false);
+  assert.ok(!state.issues.includes('game_round_regression')); assert.deepEqual(state.effects, []);
+});
+
+test('an approved restart during hero selection preserves round zero without fabricating a recruitment round', () => {
+  const opening = base();
+  Object.assign(opening[4].payload, { gameRound: 0, phase: 'hero_selection' });
+  Object.assign(opening[5].payload, { gameRound: 0, phase: 'hero_selection' });
+  opening[5].payload.data = { round: 0, turn: 0, phase: 'hero_selection' };
+  const replay = midgameFacts('joined', 20, 0);
+  for (const item of replay.slice(2)) item.payload.phase = 'hero_selection';
+  replay[3].payload.data = { round: 0, turn: 0, phase: 'hero_selection' };
+  const state = project(replay, project(opening), { gameSessionAliases: { joined: 'session' } });
+  assert.equal(state.gameRound, 0); assert.equal(state.phase, 'hero_selection');
+  assert.deepEqual(state.aliasSessionIds, ['joined']); assert.deepEqual(state.effects, []);
+});

@@ -31,7 +31,9 @@ public static class DataDirectoryRetirement
             if (!Paths.Equals(source, recordedSource) || Paths.Equals(source, target))
                 throw new InvalidDataException("迁移记录与当前数据目录不一致。");
             NoReparsePoints(config); NoReparsePoints(target);
-            string configured = FullPath(AgentPaths.DefaultDataDirectory);
+            var packageDirectory = Path.GetDirectoryName(config)!;
+            NoReparsePoints(Path.Combine(packageDirectory, "app", "deployment.json"));
+            string? configured = null;
             if (File.Exists(config))
             {
                 using var configuration = JsonDocument.Parse(File.ReadAllText(config));
@@ -39,15 +41,16 @@ public static class DataDirectoryRetirement
                 if (configuration.RootElement.TryGetProperty("dataDirectory", out var directory) && !string.IsNullOrWhiteSpace(directory.GetString()))
                     configured = FullPath(Path.GetFullPath(directory.GetString()!, Path.GetDirectoryName(config)!));
             }
+            configured ??= FullPath(AgentPaths.DeploymentDataDirectory(packageDirectory));
             // Recovery is explicit: after all processes stop, restoring the
             // root configuration to this source permits its next Agent to run.
             if (Paths.Equals(configured, source)) return;
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            throw new InvalidOperationException("此目录保留了数据迁移记录或不安全的路径，暂时不能作为活动目录。请从应用主目录的 Zoo.exe 打开伴侣，并检查 Zoo.data-directory-recovery.json；原数据已保留。", error);
+            throw new StartupFailureException("DATA_RETIRED", "此目录保留了数据迁移记录或不安全的路径，暂时不能作为活动目录。请从应用主目录的 Zoo.exe 打开伴侣，并检查 Zoo.data-directory-recovery.json；原数据已保留。", error);
         }
-        throw new InvalidOperationException($"本机数据已迁移到 {target}。请关闭旧窗口，从应用主目录的 Zoo.exe 重新打开；原目录仍保留用于恢复。");
+        throw new StartupFailureException("DATA_RETIRED", $"本机数据已迁移到 {target}。请关闭旧窗口，从应用主目录的 Zoo.exe 重新打开；原目录仍保留用于恢复。");
     }
 
     private static string MetadataPath(JsonElement metadata, string key)

@@ -246,6 +246,20 @@ for (const [label, setup] of [
   });
 }
 
+test('trusted capture binding waits for the server without creating manual referee work', () => {
+  const f = fixture({ roundNumber: 1 });
+  f.room.current.god = { borrowedRoleId: 12, boundPlayerId: null };
+  f.room.formalCompanion = { enabled: true, acceptedSources: 1, gameClock: { gameRound: 8 } };
+  assert.equal(f.work(), null);
+  assert.deepEqual(f.keys(), []);
+  assert.doesNotMatch(f.scope.collaborationAlertMarkup(), /god-bind-form|共生者待绑定/);
+  f.room.formalCompanion.acceptedSources = 0;
+  assert.equal(f.work().binding, true, 'absent evidence retains the ordinary fallback reminder');
+  f.room.formalCompanion.acceptedSources = 1;
+  f.room.formalCompanion.simulated = true;
+  assert.equal(f.work().binding, true, 'isolated teaching data cannot masquerade as trusted capture');
+});
+
 test('re-ranking the finish result is a fresh confirmation task', async () => {
   const f = fixture(); f.room.current.rankings = f.room.players.map(player => player.id); await f.click();
   [f.room.current.rankings[0], f.room.current.rankings[1]] = [f.room.current.rankings[1], f.room.current.rankings[0]];

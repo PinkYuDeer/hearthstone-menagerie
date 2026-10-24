@@ -12,6 +12,19 @@ public sealed partial class MainWindow
     private bool _backendUnavailable;
     private bool _tasksUnavailable;
     private JsonElement _companionContext;
+    private readonly TaskFeedStatus _taskFeedStatus = new();
+
+    private void SetTaskFeedStatus(string message)
+    {
+        SetStatus(message); _taskFeedStatus.Record(message);
+    }
+
+    private void RecoverTaskFeedStatus()
+    {
+        if (!_taskFeedStatus.Recover(_statusText)) return;
+        _hasOperationStatus = false;
+        SetBackgroundStatus(ConnectionPresentation.Badge(_latestStatus));
+    }
 
     private void ClearTaskState()
     {
@@ -23,6 +36,8 @@ public sealed partial class MainWindow
         _tasks.RenderNotifications(C<StackPanel>("TaskHost"), [], true);
         _skillTasks.Render(C<StackPanel>("SkillHost"), [], true);
         C<TextBlock>("TaskCount").Text = "0";
+        C<RoomStandingsPanel>("HomeStandings").Clear();
+        C<Button>("HomeInformationButton").IsVisible = false;
     }
 
     private string? ContextWebPath()
@@ -61,13 +76,28 @@ public sealed partial class MainWindow
             _ => status.Text("gamePhase") is "complete" or "ended" ? "等待下一局开始，会自动继续采集。" : "准备就绪，开局后自动同步。"
         };
         C<Button>("HomeRecoveryButton").IsVisible = _directoryNeedsConfiguration;
+        var bridgeNotice = HomePresentation.BridgeNotice(status);
+        C<TextBlock>("BridgeUpdateNotice").Text = bridgeNotice;
+        C<TextBlock>("BridgeUpdateNotice").IsVisible = !_backendUnavailable && bridgeNotice.Length > 0;
+        var lifecycle = RoomLifecyclePresentation.Read(status, _companionContext);
+        if (!_backendUnavailable && state is not ("offline" or "connecting") && lifecycle is not null)
+        {
+            C<TextBlock>("HomeStage").Text = lifecycle.Stage;
+            C<TextBlock>("HomePhase").Text = lifecycle.Hint;
+        }
+        C<RoomStandingsPanel>("HomeStandings").Render(status, _companionContext);
+        C<StackPanel>("HomeSkillSection").IsVisible = lifecycle is null;
+        C<Avalonia.Controls.Shapes.Rectangle>("HomeSkillSeparator").IsVisible = lifecycle is null;
         var animal = HomePresentation.Animal(status, _lastMatchSummary, _companionContext);
-        C<TextBlock>("HomeAnimal").Text = animal == "等待确认" && string.IsNullOrEmpty(_roomId) ? "等待分配" : animal;
+        C<TextBlock>("HomeAnimal").Text = HomePresentation.MatchesContext(status, _companionContext) && RoomLifecyclePresentation.ClearsAnimal(_companionContext)
+            ? "等待下一局分配" : animal == "等待确认" && string.IsNullOrEmpty(_roomId) ? "等待分配" : animal;
+        C<Button>("HomeInformationButton").IsVisible = lifecycle?.NeedsInformation == true;
+        C<Button>("HomeInformationButton").IsEnabled = !_backendUnavailable && !_tasksUnavailable && ContextWebPath() is not null && ConnectionPresentation.CanQueryTasks(status);
         C<Button>("WebButton").IsEnabled = _workspaceAllowed && _roomId.Length > 0;
         RenderSkillEmpty(animal);
         // Old forms remain visible during an outage so their receipts are not lost,
         // but cannot submit against unconfirmed room/account state.
-        var canOperate = !_backendUnavailable && !_tasksUnavailable && _workspaceAllowed && _roomId.Length > 0 && state is not ("offline" or "connecting");
+        var canOperate = !_backendUnavailable && !_tasksUnavailable && _workspaceAllowed && ConnectionPresentation.CanQueryTasks(status);
         C<StackPanel>("TaskHost").IsEnabled = canOperate;
         C<StackPanel>("SkillHost").IsEnabled = canOperate;
     }
@@ -96,13 +126,21 @@ public sealed partial class MainWindow
     {
         var hasRoom = _workspaceAllowed && _roomId.Length > 0;
         C<TextBlock>("MySkillDescription").Text = HomePresentation.SkillDescription(_latestStatus, _companionContext);
-        C<TextBlock>("MySkillDescription").IsVisible = !string.IsNullOrWhiteSpace(C<TextBlock>("MySkillDescription").Text);
+        C<TextBlock>("MySkillDescription").IsVisible = RoomLifecyclePresentation.Read(_latestStatus, _companionContext) is null && !string.IsNullOrWhiteSpace(C<TextBlock>("MySkillDescription").Text);
         C<StackPanel>("SkillEmpty").IsVisible = HomePresentation.ActivationTasks(_lastTasks).Length == 0;
         C<TextBlock>("SkillEmptyTitle").Text = hasRoom ? HomePresentation.SkillStatus(_latestStatus, _companionContext) : "等待动物身份";
         C<TextBlock>("SkillEmptyDescription").Text = !hasRoom ? "进入房间并分配动物后，即可查看技能。" : HomePresentation.SkillHint(_latestStatus, _companionContext);
         C<TextBlock>("SkillEmptyDescription").IsVisible = !string.IsNullOrWhiteSpace(C<TextBlock>("SkillEmptyDescription").Text);
         C<Button>("SkillWebButton").IsVisible = hasRoom && !HomePresentation.MatchesContext(_latestStatus, _companionContext);
         C<Button>("SkillWebButton").Content = animal is "等待确认" or "等待分配" ? "查看我的技能 ↗" : "前往网页发动技能 ↗";
+    }
+
+    private void OpenInformationPage()
+    {
+        var path = ContextWebPath();
+        if (!_workspaceAllowed || path is null || RoomLifecyclePresentation.Read(_latestStatus, _companionContext)?.NeedsInformation != true) return;
+        try { _session.OpenBrowser(_server, path); }
+        catch (Exception e) { SetStatus(AgentSession.FriendlyError(e)); }
     }
 
     private async Task ShowPrivacyPolicy()

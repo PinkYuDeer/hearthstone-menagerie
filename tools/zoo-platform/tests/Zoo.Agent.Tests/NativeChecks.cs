@@ -31,12 +31,20 @@ internal static class NativeChecks
     {
         using var f = new Fixture(); string path = f.PowerFile("");
         var options = f.Options with { FixtureInput = path, PersistSemanticJournal = false };
-        var sessions = new MemoryAccountSessionStore(); int logins = 0, requests = 0;
+        var sessions = new MemoryAccountSessionStore(); int logins = 0, requests = 0; bool updateDenied = false;
         var gameScopes = new Dictionary<string, string>(); var uploaded = new List<(string Capture, string Session, string Kind)>();
         string currentCapture = "capture-1";
         using var handler = new Handler(async request =>
         {
             requests++; string route = request.RequestUri!.AbsolutePath;
+            if (route.EndsWith("/sessions/update-access", StringComparison.Ordinal))
+            {
+                Require(request.Headers.Authorization?.Parameter == "session-token", "Update access omitted the private native session credential.");
+                Require(await request.Content!.ReadAsStringAsync() == "{}", "Update access forwarded account or room fields.");
+                if (updateDenied) return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                    { Content = new StringContent("{\"code\":\"native_session_invalid\"}", Encoding.UTF8, "application/json") };
+                return Json(new { token = "zupdate_fixture-download-only", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10).ToString("O") });
+            }
             if (route.EndsWith("/sessions/login", StringComparison.Ordinal))
             {
                 logins++; using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
@@ -74,8 +82,15 @@ internal static class NativeChecks
         bool rejected = false;
         try { await host.ExecuteAsync("login", AgentJson.Element(new { name = "本机#1000", password = "test-password" })); } catch (InvalidOperationException) { rejected = true; }
         Require(rejected && requests == 0, "No-consent login contacted the website.");
+        rejected = false;
+        try { await host.ExecuteAsync("getUpdateAccess", AgentJson.Element(new { })); } catch (InvalidOperationException) { rejected = true; }
+        Require(rejected && requests == 0, "Logged-out update access contacted the website.");
         await host.ExecuteAsync("login", AgentJson.Element(new { name = "本机#1000", password = "test-password", privacyAccepted = true, privacyVersion = AgentHost.PrivacyVersion }));
         Require(logins == 1 && sessions.Load()?.AccountId == "account-1", "Native login was not remembered.");
+        var access = await host.ExecuteAsync("getUpdateAccess", AgentJson.Element(new { }));
+        Require(access.GetProperty("token").GetString() == "zupdate_fixture-download-only" && !access.GetRawText().Contains("session-token"),
+            "Update IPC exposed the account session instead of a scoped download capability.");
+        Require(!access.TryGetProperty("accountProof", out _) && !access.TryGetProperty("accountId", out _), "Update IPC returned account authority.");
         Require((await host.ExecuteAsync("getStatus", AgentJson.Element(new { }))).GetProperty("captureEnabled").GetBoolean(), "Authenticated room did not start capture automatically.");
         await host.TickAsync();
         File.AppendAllText(path, Game(1));
@@ -89,6 +104,11 @@ internal static class NativeChecks
         await host.ExecuteAsync("stop", AgentJson.Element(new { }));
         for (int i = 0; i < 2; i++) await host.TickAsync();
         Require(!(await host.ExecuteAsync("getStatus", AgentJson.Element(new { }))).GetProperty("captureEnabled").GetBoolean(), "Automatic handshake undid a pause.");
+        updateDenied = true; rejected = false;
+        try { await host.ExecuteAsync("getUpdateAccess", AgentJson.Element(new { })); } catch (InvalidOperationException) { rejected = true; }
+        var expiredUpdate = await host.ExecuteAsync("getStatus", AgentJson.Element(new { }));
+        Require(rejected && expiredUpdate.GetProperty("connectionState").GetString() == "authorization_required"
+            && !expiredUpdate.GetProperty("captureEnabled").GetBoolean(), "Expired update authority trapped the user behind the update page instead of requiring login.");
     }
 
     public static Task SplitRestoration()

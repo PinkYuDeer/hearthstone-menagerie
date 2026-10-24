@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { createPlatformBridge } from '../../lib/platform-bridge.mjs';
 import { ROLE_NAMES } from '../../lib/skills.mjs';
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 
 function fixture(t, { roles = [9, 3, 4, 6, 12, 13, 14, 19], phase = 'playing' } = {}) {
   const db = new DatabaseSync(':memory:');
@@ -19,6 +20,7 @@ function fixture(t, { roles = [9, 3, 4, 6, 12, 13, 14, 19], phase = 'playing' } 
   Object.assign(room(), { phase, workflowVersion: 2, roundNumber: 2 });
   room().current.picks = Object.fromEntries(ids.map((id, index) => [id, roles[index]]));
   room().current.skills = [];
+  setTrustedTavernRound(engine, roomId, 3);
   const accounts = actors.map((actor, index) => ({ id: `native-skill-account-${index}`, name: actor.name }));
   const proof = (index = 0) => ({ accountId: accounts[index].id, accountProof: `native-skill-proof-${index}`, roomId, playerId: ids[index] });
   const secret = 'native-skill-bridge-secret-at-least-32-bytes';
@@ -177,8 +179,9 @@ test('native owl is active and auto-approved by the existing score-only domain p
   for (const phase of ['playing', 'postgame', 'settlement']) {
     f.room().phase = phase;
     const afterStart = (await f.validate()).companionContext;
-    assert.equal(afterStart.skillState, 'used', phase);
-    assert.equal(afterStart.skillStateText, '赛前技能 · 已发动', phase);
+    assert.equal(afterStart.skillState, phase === 'playing' ? 'used' : 'unassigned', phase);
+    assert.equal(afterStart.skillStateText, phase === 'playing' ? '赛前技能 · 已发动' : '本局已结束', phase);
+    if (phase !== 'playing') assert.equal(afterStart.skillDescription, null, 'postgame clears the current animal presentation');
     assert.equal(await f.activation(), undefined, phase);
   }
 });
@@ -208,8 +211,8 @@ test('pregame presentation distinguishes pending, rejected and missed declaratio
     for (const phase of ['playing', 'postgame', 'settlement']) {
       f.room().phase = phase;
       const missed = (await f.validate()).companionContext;
-      assert.equal(missed.skillState, 'unavailable');
-      assert.equal(missed.skillStateText, '赛前技能 · 未发动（已过申报阶段）');
+      assert.equal(missed.skillState, phase === 'playing' ? 'unavailable' : 'unassigned');
+      assert.equal(missed.skillStateText, phase === 'playing' ? '赛前技能 · 未发动（已过申报阶段）' : '本局已结束');
       assert.equal(await f.activation(), undefined);
     }
     f.room().phase = 'pick';
@@ -361,6 +364,26 @@ test('current target choices enforce consecutive-round restrictions from the sha
     await assert.rejects(f.command(task, { targetId: f.ids[1], confirmed: true }), invalid);
     assert.equal(f.own().length, 0);
   });
+});
+
+test('native rabbit tasks share the two-round window and reject expired task submissions', async t => {
+  const f = fixture(t);
+  const task = await f.activation();
+  await f.command(task, { effectiveRound: 5, confirmed: true });
+  const request = f.own()[0]; f.act('acknowledge_skill', { requestId: request.id });
+  const notices = async index => (await f.validate(index)).tasks.filter(item => item.actionKey === 'legacy.acknowledge-skill');
+  assert.deepEqual(await notices(1), [], 'a real round earlier than the preceding round creates no task');
+  setTrustedTavernRound(f.engine, f.roomId, 4);
+  const preceding = (await notices(1))[0];
+  assert.equal(preceding.receiptWindow.state, 'active');
+  await f.command(preceding, preceding.submitPayload, 1);
+  setTrustedTavernRound(f.engine, f.roomId, 5);
+  assert.deepEqual(await notices(1), [], 'one receipt covers both permitted rounds');
+  const target = (await notices(2))[0]; assert.ok(target);
+  setTrustedTavernRound(f.engine, f.roomId, 6);
+  assert.deepEqual(await notices(2), []);
+  await assert.rejects(f.command(target, target.submitPayload, 2), { status: 409, code: 'legacy_task_no_longer_available' });
+  assert.equal(f.own()[0].collaboration.acknowledgedPlayerIds.includes(f.ids[2]), false);
 });
 
 test('notification acknowledgements preserve an otherwise unchanged activation draft', async t => {

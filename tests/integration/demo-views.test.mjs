@@ -144,6 +144,25 @@ function confirmCrowdPick(g, room) {
     draftRound: room.roundNumber, expectedRoleId: room.current.picks[room.demo.guide.playerId], revision: room.revision });
 }
 
+test('all four perspectives bind the complete-roster last player through the shared isolated referee action', () => {
+  for (const mode of ['player', 'judge', 'auto', 'test']) {
+    const g = setup(mode);
+    for (let count = 0; count < 8; count++) g.entry.controller.fillSeat(g.id, g.token);
+    const room = g.entry.engine.getPrivateRoom(g.id), ids = room.players.map(player => player.id), eliminated = ids[2];
+    room.phase = 'playing';
+    room.current.god = { borrowedRoleId: 12, boundPlayerId: null };
+    room.current.rankings = [null, null, null, null, null, null, null, eliminated];
+    room.current.eliminationRounds = { [eliminated]: 6 };
+    const before = structuredClone(room), plan = g.entry.controller.judgePlan(room, g.token);
+    assert.deepEqual(plan.payload, { type: 'bind_god', gameRound: 8, playerId: eliminated }, mode);
+    assert.deepEqual(room, before, `${mode} planning has no capture or room side effects`);
+    g.entry.controller.applyPlan(g.id, g.token, plan);
+    const bound = g.entry.engine.getPrivateRoom(g.id).current.god;
+    assert.equal(bound.boundPlayerId, eliminated, mode);
+    assert.equal(bound.effectStartRound, 9, mode);
+  }
+});
+
 test('player and referee tutorials submit final Ren checks as their actual simulated identities', () => {
   for (const mode of ['player', 'judge']) {
     const g = setup(mode);

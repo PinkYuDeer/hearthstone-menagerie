@@ -45,6 +45,18 @@ test('hero selection binds round zero metadata without producing battle or scori
   assert.equal(Object.hasOwn(f.me(summary), 'account'), false);
 });
 
+test('live test keeps the full power list and explicit removals without leaking a prior game', () => {
+  const f = fixture(), powers = [{ dbId: 63320 }, { dbId: 117410 }];
+  let summary = f.project([...f.start, f.snapshot(4, { heroPowerDbId: 63320, heroPowers: powers })]);
+  assert.deepEqual(f.me(summary).heroPowers, powers);
+  summary = f.project([f.snapshot(5, { heroPowers: null })]);
+  assert.deepEqual(f.me(summary).heroPowers, powers);
+  summary = f.project([f.snapshot(6, { heroPowers: [] })]);
+  assert.deepEqual(f.me(summary).heroPowers, []);
+  summary = f.project([f.snapshot(7, { heroPowers: powers }, 5, 'other-game')]);
+  assert.deepEqual(f.me(summary).heroPowers, []);
+});
+
 test('loadouts replace atomically, preserve omitted fields, clear explicit unknowns and reject delayed older rounds', () => {
   const f = fixture();
   f.project([...f.start, f.snapshot(4, { heroCardId: 'BG20_HERO_201', heroPowerCardId: 'OLD_POWER',

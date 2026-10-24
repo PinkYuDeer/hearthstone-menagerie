@@ -1,0 +1,46 @@
+.room-selection-sidebar { min-width: 0; position: sticky; top: 24px; }
+.room-selection-sidebar .scoreboard { position: static; }
+.room-selection-sidebar [hidden] { display: none !important; }
+@media (max-width: 880px) { .room-selection-sidebar { position: static; } }
+.hero-selection-preview { margin-block: 1rem; color: var(--ink, #3d3932); }
+.hero-selection-preview[hidden] { display: none; }
+.hero-selection-title { margin: 0 0 .4rem; }
+.hero-selection-help, .hero-selection-status { color: var(--muted, #9ca8ba); }
+.hero-selection-owner + .hero-selection-owner { margin-top: 1.5rem; }
+.hero-selection-owner h3 { font-size: 1rem; }
+.hero-selection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; align-items: start; }
+.hero-selection-grid[data-candidate-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hero-selection-grid[data-candidate-count="1"] { grid-template-columns: minmax(0, 1fr); max-width: 24rem; margin-inline: auto; }
+.hero-selection-card { min-width: 0; border: 1px solid var(--line-strong, #ded8ce); border-radius: .7rem; background: var(--white, #fffdfa); overflow: hidden; }
+.hero-selection-card.is-selected { border-color: var(--gold, #d8b66f); box-shadow: 0 0 0 1px var(--gold, #d8b66f); }
+.hero-selection-summary { display: grid; position: relative; justify-items: center; gap: .4rem; padding: .7rem; cursor: pointer; list-style: none; text-align: center; }
+.hero-selection-summary::-webkit-details-marker { display: none; }
+.hero-selection-summary:focus-visible { outline: 3px solid var(--blue, #285bc1); outline-offset: -3px; }
+.hero-selection-summary .entity-portrait { width: min(100%, 13rem); aspect-ratio: 1; position: relative; overflow: hidden; border-radius: .65rem; }
+.hero-selection-summary .entity-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero-selection-summary .entity-silhouette { position: absolute; inset: 0; background: var(--paper, #f8f6f2); }
+.hero-selection-name { overflow-wrap: anywhere; }
+.hero-selection-expand { color: var(--muted, #9ca8ba); font-size: .8rem; }
+.hero-selection-selected { color: var(--green, #39745a); font-weight: 700; }
+.hero-selection-description { padding: .2rem .9rem .9rem; border-top: 1px solid var(--line, #ded8ce); }
+.hero-selection-description h4 { margin-bottom: .3rem; }
+.hero-selection-description p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+@media (max-width: 760px) { .hero-selection-grid[data-candidate-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hero-selection-preview.is-right-rail .hero-selection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.hero-selection-preview.is-right-rail { margin-top: 0; padding: 18px; }
+.hero-selection-preview.is-right-rail .hero-selection-title { font-size: 20px; }
+.hero-selection-preview.is-right-rail .hero-selection-summary { padding: .5rem; font-size: 13px; }
+.hero-selection-help,.hero-selection-status { font-size: 13px; }
+.hero-selection-preview.is-right-rail .hero-selection-grid[data-candidate-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.hero-selection-preview.is-roster { margin:0 0 12px; padding:0; border:0; border-radius:0; box-shadow:none; background:none; color:var(--formal-text); }
+.hero-selection-preview.is-roster .hero-selection-owner h3 { margin:0 0 5px; color:var(--formal-muted); font-size:11px; font-weight:500; }
+.hero-selection-preview.is-roster .hero-selection-status { margin:0 0 9px; color:var(--formal-muted); font-size:11px; }
+.hero-selection-preview.is-roster .hero-selection-grid { gap:7px; }
+.hero-selection-preview.is-roster .hero-selection-card { background:var(--formal-surface); border-color:var(--formal-line); border-radius:7px; }
+.hero-selection-preview.is-roster .hero-selection-summary { gap:5px; padding:8px; font-size:12px; }
+.hero-selection-preview.is-roster .hero-selection-summary .entity-portrait { width:min(100%,116px); }
+.hero-selection-preview.is-roster .hero-selection-expand { color:var(--formal-muted); font-size:10px; }
+.hero-selection-preview.is-roster .hero-selection-grid[data-candidate-count="1"] { max-width:230px; margin-inline:0; }
+.hero-selection-preview.is-roster .hero-selection-description { padding:8px; border-color:var(--formal-line); font-size:11px; }
+@media(max-width:760px) { .hero-selection-preview.is-roster .hero-selection-grid[data-candidate-count="4"] { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (prefers-reduced-motion: reduce) { .hero-selection-preview *, .hero-selection-preview *::before, .hero-selection-preview *::after { animation: none !important; transition: none !important; } }

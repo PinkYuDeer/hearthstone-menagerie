@@ -71,14 +71,43 @@ public static class ReplaySampleCatalog
         int rounds = sample.GetProperty("rounds").GetInt32();
         long bytes = sample.GetProperty("byteLength").GetInt64();
         var audit = sample.GetProperty("audit");
-        if (rounds is < 1 or > 100 || bytes is < 1 or > 1073741824 || !audit.GetProperty("localGameComplete").GetBoolean()
-            || audit.GetProperty("createGameCount").GetInt32() != 1 || audit.GetProperty("stateCompleteCount").GetInt32() < 1
-            || audit.GetProperty("missingTurns").GetArrayLength() != 0 || audit.GetProperty("reconnectMarkerCount").GetInt32() != 0
-            || !audit.GetProperty("fileTailComplete").GetBoolean()) throw new InvalidDataException();
+        if (rounds is < 1 or > 100 || bytes is < 1 or > 1073741824) throw new InvalidDataException();
+        ValidateAudit(sample, audit, rounds);
         string path = Path.Combine(directory, file);
         var info = new FileInfo(path);
         bool available = info.Exists && info.Length == bytes;
         return new(new(id, Text("title", 100), Text("description", 400), Text("completeness", 400), rounds, bytes, available), path, sha256);
+    }
+
+    private static void ValidateAudit(JsonElement sample, JsonElement audit, int rounds)
+    {
+        string type = sample.TryGetProperty("sampleType", out var declared) ? declared.GetString() ?? "" : "complete-local-game";
+        bool complete = audit.GetProperty("localGameComplete").GetBoolean();
+        int creates = audit.GetProperty("createGameCount").GetInt32();
+        var missing = audit.GetProperty("missingTurns");
+        if (missing.ValueKind != JsonValueKind.Array || audit.GetProperty("stateCompleteCount").GetInt32() < 1
+            || audit.GetProperty("reconnectMarkerCount").GetInt32() < 0 || !audit.GetProperty("fileTailComplete").GetBoolean())
+            throw new InvalidDataException();
+        if (type == "complete-local-game")
+        {
+            // Diagnostic admission never weakens the original complete-example contract.
+            if (!complete || creates != 1 || missing.GetArrayLength() != 0 || audit.GetProperty("reconnectMarkerCount").GetInt32() != 0)
+                throw new InvalidDataException();
+            return;
+        }
+        if (type != "single-perspective-reconnect-diagnostic" || complete || creates is < 2 or > 32) throw new InvalidDataException();
+        var turns = missing.EnumerateArray().Select(turn => turn.GetInt32()).ToArray();
+        if (turns.Any(turn => turn < 1 || turn > rounds * 2) || turns.Distinct().Count() != turns.Length) throw new InvalidDataException();
+        var diagnostic = sample.GetProperty("diagnostic");
+        if (diagnostic.GetProperty("version").GetInt32() != 1 || diagnostic.GetProperty("gameCount").GetInt32() != 1
+            || diagnostic.GetProperty("perspectiveCount").GetInt32() != 1 || diagnostic.GetProperty("expectedPlayers").GetInt32() != 8
+            || diagnostic.GetProperty("fullTableComplete").GetBoolean() || !diagnostic.GetProperty("sameConnection").GetBoolean()
+            || diagnostic.GetProperty("reconnectCount").GetInt32() != creates - 1
+            || diagnostic.GetProperty("connectionBoundaryCount").GetInt32() != creates
+            || diagnostic.GetProperty("turnGapPolicy").GetString() != "preserve-observed-tag-change-gaps"
+            || !Regex.IsMatch(diagnostic.GetProperty("sourceManifestSha256").GetString() ?? "", "^[a-f0-9]{64}$")
+            || !Regex.IsMatch(diagnostic.GetProperty("connectionEvidenceSha256").GetString() ?? "", "^[a-f0-9]{64}$"))
+            throw new InvalidDataException();
     }
 
     private static string? FindManifest(string? searchRoot)

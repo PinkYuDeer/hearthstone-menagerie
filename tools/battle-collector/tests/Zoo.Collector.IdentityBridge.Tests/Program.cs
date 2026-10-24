@@ -20,6 +20,7 @@ Check(ParticipantIdentityFallback.Resolve(new object(), known, "原昵称", erro
 Check(ParticipantIdentityFallback.Resolve(new BrokenReader(), known, "原昵称", errors) == "原昵称", "optional cache failure does not remove name");
 Check(errors.Count == 1 && errors[0] == "lobby_battle_tag_cache:InvalidOperationException", "bounded failure diagnostic");
 Check(ParticipantIdentityFallback.Resolve(new InvalidTagReader(), known, "原昵称", errors) == "原昵称", "zero suffix is not identity");
+PublicCombatCacheChecks.Run(Check);
 Console.WriteLine($"{passed} identity cache checks passed.");
 
 internal sealed class Account { public ulong Hi { get; set; } public ulong Lo { get; set; } }

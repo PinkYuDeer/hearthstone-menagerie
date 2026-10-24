@@ -41,6 +41,7 @@ class SkillForm{
     this.classList={contains:()=>false};
   }
   reportValidity(){return Object.values(this.fields).every(field=>!field.required||field.type==='checkbox'? !field.required||field.checked:field.value!=='');}
+  matches(){return false;}
 }
 class FormDataFixture{
   constructor(form){this.entries=Object.values(form.fields).filter(field=>field.type!=='checkbox'||field.checked).map(field=>[field.name,field.value]);}
@@ -98,6 +99,19 @@ function fixture({judge=true,phase='pregame',mine='target'}={}){
   }
   return {scope,room,request,accepted,calls,messages,sounds,classes,dialogs,closed,dialog,click,submit:form=>listeners.submit({target:form,preventDefault(){}})};
 }
+
+test('rabbit receipt controls and reminders exist only in the preceding and effective game rounds',()=>{
+  for(const state of ['unknown','upcoming','active','expired','closed']){
+    const f=fixture({judge:false,phase:'playing'}),request=f.accepted(9);
+    request.collaboration.receiptWindow={kind:'rabbit_upgrade',firstRound:3,lastRound:4,state,receiptRequired:state==='active',blocksProgress:false};
+    assert.equal(f.scope.activeCollaborationRequests().length,state==='active'?1:0);
+    const html=f.scope.skillCollaborationMarkup(request);
+    assert.equal(html.includes('data-action="acknowledge-collaboration"'),state==='active');
+    if(state!=='active')assert.doesNotMatch(html,/等待确认：/);
+    request.collaboration.acknowledgedPlayerIds=['target'];
+    assert.equal(f.scope.activeCollaborationRequests().length,0,'acknowledgement is not requested twice');
+  }
+});
 
 test('each pending execution ability offers only rejection and receipt, never an early activation or separate notification',()=>{
   for(const roleId of [1,5,8,9,15,16]){
@@ -358,18 +372,19 @@ test('recipient confirmation lists respect projected IDs and remain available af
   assert.doesNotMatch(html,/知秋|等待裁判确认执行|data-action="complete-skill-collaboration"/);
 });
 
-test('global rabbit keeps screenshot exceptions available after notification has automatically completed',()=>{
+test('global rabbit keeps snapshot review guidance after notification has automatically completed',()=>{
   const f=fixture({judge:false,phase:'playing'}),request=f.accepted(7,{visibility:'collaboration',notificationRoleId:9,payload:undefined});
   Object.assign(request.collaboration,{autoCompleteOnAcknowledgement:true,playerIds:['target'],acknowledgedPlayerIds:['target'],completedPlayerIds:['target'],completedAt:'now'});
   let html=f.scope.skillRequestMarkup(request);
-  assert.match(html,/上传无法升级酒馆截图/);
-  assert.doesNotMatch(html,/data-action="complete-skill-collaboration"/);
+  assert.match(html,/同轮开战核对实际执行/);
+  assert.match(html,/本局信息登记查看快照与裁判复核，无需截图/);
+  assert.doesNotMatch(html,/data-action="complete-skill-collaboration"|data-action="reply-skill"/);
   f.scope.judge=true;
   request.replies.push({playerId:'target',attachments:[{url:'/rabbit-proof.png',name:'无法升本截图'}]});
   html=f.scope.compactSkillRequestMarkup(request);
   const controls=buttons(html).filter(button=>button.action==='complete-skill-collaboration');
-  assert.equal(controls.length,1);assert.match(controls[0].html,/data-cannot-upgrade="1"/);
-  assert.match(controls[0].text,/确认 远山 无法升级酒馆/);
+  assert.equal(controls.length,0);
+  assert.doesNotMatch(html,/data-cannot-upgrade="1"/);
   request.collaboration.verifiedCannotUpgradePlayerIds=['target'];
   html=f.scope.compactSkillRequestMarkup(request);
   assert.match(html,/已核验无法升级酒馆：<strong>远山/);

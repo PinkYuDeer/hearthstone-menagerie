@@ -2,12 +2,18 @@
 using System.Text.Json;
 using Zoo.Agent;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zoo.Desktop.Tests")]
+
 namespace Zoo.Desktop;
 
-public sealed class AgentSession
+public sealed partial class AgentSession : IDisposable
 {
     private readonly SemaphoreSlim _requests = new(1, 1);
-    private readonly AgentIpcClient _client;
+    private readonly Func<string, object?, CancellationToken, Task<JsonElement>> _send;
+    private readonly Func<Task<AgentStartupException>> _start;
+    // At most one observed launch, with only a safe code and exit status retained.
+    private Task<AgentStartupException>? _startupExit;
+    private bool _startupPipeReady;
     public string DataDirectory { get; }
     public string ServerUrl { get; }
     public string[] Arguments { get; }
@@ -15,10 +21,14 @@ public sealed class AgentSession
     {
         Arguments = args;
         ServerUrl = CollectorApi.NormalizeServerUrl(ArgumentValue(args, "--fixed-server") ?? ArgumentValue(args, "--server") ?? "http://127.0.0.1:4180");
-        DataDirectory = Path.GetFullPath(ArgumentValue(args, "--data-dir") ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Agent"));
-        _client = new AgentIpcClient(DataDirectory, ServerUrl);
+        DataDirectory = AgentPaths.ResolveDataDirectory(ArgumentValue(args, "--data-dir"), ArgumentValue(args, "--fixed-server"));
+        _send = new AgentIpcClient(DataDirectory, ServerUrl).SendAsync;
+        _start = StartAgent;
     }
+
+    internal AgentSession(string[] args, Func<string, object?, CancellationToken, Task<JsonElement>> send,
+        Func<Task<AgentStartupException>> start, Func<TimeSpan, CancellationToken, Task>? recoveryDelay = null) : this(args)
+    { _send = send; _start = start; if (recoveryDelay is not null) _recoveryDelay = recoveryDelay; }
 
     public static string? ArgumentValue(string[] args, string key)
     {
@@ -37,12 +47,24 @@ public sealed class AgentSession
         DataDirectoryMigration.ThrowIfRetired(DataDirectory);
     }
 
-    public Task StopAndShutdownAsync() => AgentExit.StopAndShutdownAsync(
-        SendExitOperationAsync, () => AgentExit.IsRunning(DataDirectory));
+    public Task StopAndShutdownAsync()
+    {
+        // Exit, updater handoff and migration must fence recovery before waiting
+        // for serialized requests or draining the queue.
+        DisableBackgroundRecovery();
+        return AgentExit.StopAndShutdownAsync(SendExitOperationAsync, () => AgentExit.IsRunning(DataDirectory));
+    }
+
+    public Task ShutdownForUpdateAsync()
+    {
+        DisableBackgroundRecovery();
+        return AgentExit.ShutdownForUpdateAsync(SendExitOperationAsync, () => AgentExit.IsRunning(DataDirectory));
+    }
 
     private async Task<JsonElement> SendExitOperationAsync(string operation)
     {
         EnsureLiveSession();
+        if (operation is "shutdown" or "shutdownForUpdate") DisableBackgroundRecovery();
         await _requests.WaitAsync();
         try { return await SendCore(operation, null, AgentExit.IsRunning(DataDirectory) ? 30000 : 1800); }
         finally { _requests.Release(); }
@@ -51,36 +73,95 @@ public sealed class AgentSession
     public async Task<JsonElement> SendAsync(string operation, object? args = null, bool startIfNeeded = false)
     {
         EnsureLiveSession();
+        if (operation is "shutdown" or "shutdownForUpdate") { DisableBackgroundRecovery(); startIfNeeded = false; }
         await _requests.WaitAsync();
         try
         {
             var timeout = operation == "getStatus" ? 1800 : 30000;
-            try { return await SendCore(operation, args, timeout); }
-            catch (Exception e) when (startIfNeeded && e is IOException or TimeoutException or OperationCanceledException)
+            try
             {
-                StartAgent();
-                for (var attempt = 0; attempt < 12; attempt++)
+                using var request = new CancellationTokenSource();
+                var response = SendCore(operation, args, timeout, request.Token);
+                if (_startupExit is { } observed && await Task.WhenAny(response, observed) == observed && !response.IsCompleted)
                 {
-                    try { return await SendCore(operation, args, timeout); }
-                    catch (Exception retry) when (retry is IOException or TimeoutException or OperationCanceledException)
-                    { if (attempt == 11) throw; await Task.Delay(150); }
+                    if (_startupPipeReady && (await observed).Code == "DATA_IN_USE") _startupExit = null;
+                    else request.CancelAfter(100);
                 }
-                throw;
+                var result = await response;
+                if (_startupExit is { IsCompletedSuccessfully: true } completed && completed.Result.Code == "DATA_IN_USE")
+                    _startupExit = null;
+                return result;
+            }
+            catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException)
+            {
+                if (!startIfNeeded)
+                {
+                    if (_startupExit is { IsCompletedSuccessfully: true })
+                    {
+                        var failure = await _startupExit;
+                        if (!_startupPipeReady || failure.Code != "DATA_IN_USE") throw failure;
+                        _startupExit = null;
+                    }
+                    throw;
+                }
+                _startupExit = null;
+                _startupPipeReady = false;
+                _startupExit = _start();
+                var status = await WaitForStartupAsync(_startupExit);
+                _startupPipeReady = true;
+                if (_startupExit.IsCompletedSuccessfully && _startupExit.Result.Code == "DATA_IN_USE") _startupExit = null;
+                else ObserveReadyChild(_startupExit);
+                return operation == "getStatus" ? status : await SendCore(operation, args, timeout);
             }
         }
         finally { _requests.Release(); }
     }
 
-    private async Task<JsonElement> SendCore(string operation, object? args, int timeout)
+    private async Task<JsonElement> WaitForStartupAsync(Task<AgentStartupException> exited, CancellationToken ct = default)
     {
-        using var cancellation = new CancellationTokenSource(timeout);
-        var result = await _client.SendAsync(operation, args, cancellation.Token);
+        for (var attempt = 0; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var readiness = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var probe = SendCore("getStatus", null, 1800, readiness.Token);
+            // A concurrent launch can lose the lock while the other Agent owns
+            // a valid pipe. Always allow that authenticated status probe to win.
+            if (await Task.WhenAny(probe, exited) == exited && !probe.IsCompleted)
+            {
+                var failure = await exited;
+                readiness.CancelAfter(failure.Code == "DATA_IN_USE" ? 1500 : 100);
+            }
+            try { return await probe; }
+            catch (Exception error) when (error is IOException or TimeoutException or OperationCanceledException)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (exited.IsCompletedSuccessfully) throw await exited;
+                if (attempt == 11) throw;
+                await Task.WhenAny(Task.Delay(150, ct), exited);
+            }
+        }
+    }
+
+    internal async Task<JsonElement> CancelWebLoginAsync(string authorizationId)
+    {
+        EnsureLiveSession();
+        if (string.IsNullOrWhiteSpace(authorizationId)) throw new ArgumentException("缺少当前网页登录授权。");
+        // Cancellation must reach the Agent while an ordinary serialized poll
+        // is still awaiting HTTP. It carries only this attempt's opaque ID.
+        return await SendCore("cancelWebLogin", new { authorizationId }, 1800);
+    }
+
+    private async Task<JsonElement> SendCore(string operation, object? args, int timeout, CancellationToken ct = default)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cancellation.CancelAfter(timeout);
+        var result = await _send(operation, args, cancellation.Token);
         if (operation == "getStatus" && !ConnectionPresentation.SameServer(result.Text("serverUrl"), ServerUrl))
             throw new InvalidOperationException("正在运行的采集后台连接了不同的网站。请先从托盘退出旧伴侣，再打开当前程序；已保存的账号与待传事件会保留。");
         return result;
     }
 
-    private void StartAgent()
+    private Task<AgentStartupException> StartAgent()
     {
         DataDirectoryMigration.ThrowIfRetired(DataDirectory);
         var executable = Path.Combine(AppContext.BaseDirectory, "Zoo.Agent.exe");
@@ -94,7 +175,7 @@ public sealed class AgentSession
                 dir = dir.Parent;
             }
         }
-        if (!File.Exists(executable)) throw new FileNotFoundException("未找到采集后台。请保留主程序旁完整的 app 文件夹，再重试。", executable);
+        if (!File.Exists(executable)) throw new AgentStartupException("INVALID_CONFIGURATION", null);
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppContext.BaseDirectory };
         info.ArgumentList.Add("--headless");
         info.ArgumentList.Add("--data-dir");
@@ -102,7 +183,7 @@ public sealed class AgentSession
         info.ArgumentList.Add("--fixed-server");
         info.ArgumentList.Add(ServerUrl);
         if (Arguments.Contains("--from-now")) info.ArgumentList.Add("--from-now");
-        Process.Start(info)?.Dispose();
+        return AgentStartupProcess.Start(info).Exited;
     }
 
     public void OpenBrowser(string serverUrl, string? path = null)
@@ -143,6 +224,8 @@ public sealed class AgentSession
 
     public static string FriendlyError(Exception exception) => exception switch
     {
+        AgentStartupException => exception.Message,
+        StartupFailureException failure => new AgentStartupException(failure.Code, null).Message,
         UnauthorizedAccessException => "采集后台与当前 Windows 账户或权限上下文不一致。请从托盘退出旧伴侣，再使用主目录的 Zoo.exe 以管理员权限启动。已保存的登录和待传事件会保留。",
         OperationCanceledException => "后台暂时没有响应。请点击“重新连接”重试；已保存的采集缓存不会因此删除。",
         TimeoutException => "尚未连接采集后台。点击“重新连接”即可启动并连接。",
