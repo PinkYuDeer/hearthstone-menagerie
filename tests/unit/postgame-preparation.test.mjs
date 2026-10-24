@@ -6,7 +6,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 
-const ordinary = [1, 3, 4, 5, 8, 9, 10, 11];
+const ordinary = [22, 3, 4, 5, 8, 9, 10, 11];
 
 function state(roleId = 1, borrowedRoleId) {
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}`, name: `选手${index + 1}` }));
@@ -32,7 +32,7 @@ function entry(room, id = 'p1') { return postgamePreparation(room).participants.
 test('all animals follow actual postgame stages and automatic passives never demand another use', () => {
   for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) {
     const room = state(roleId), progress = postgamePreparation(room);
-    const active = roleId === 6;
+    const active = [6, 28].includes(roleId);
     assert.equal(entry(room).required, active, `animal ${roleId}`);
     assert.equal(entry(room).status, active ? 'waiting' : 'unnecessary', `animal ${roleId}`);
     assert.equal(progress.hasPostgame, active, `animal ${roleId}`);
@@ -145,7 +145,7 @@ function game({ roles = ordinary, borrowedRole, strict = true, autoConfirm = tru
   action(helper, 'join_judge'); action(judge, 'begin_ban');
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))];
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
     const next = available.indexOf(desired[index]); stream.push(next);
@@ -189,7 +189,7 @@ test('no available postgame skill immediately calculates scoring and enters sett
 test('elephant automatically scores its actual eligible rank and skips the empty postgame step', () => {
   const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
   for (let rank = 1; rank <= 8; rank++) {
-    const g = game({ roles: [1, 3, 4, 2, 8, 9, 10, 11] }); g.start();
+    const g = game({ roles: [22, 3, 4, 2, 8, 9, 10, 11] }); g.start();
     const elephant = g.room.current.skills.find(item => item.playerId === g.ids[3] && item.kind === 'use');
     assert.equal(elephant.status, 'approved'); assert.equal(elephant.automaticReason, 'elimination_passive');
     const order = g.ids.filter(id => id !== g.ids[3]); order.splice(rank - 1, 0, g.ids[3]);
@@ -206,7 +206,7 @@ test('elephant automatically scores its actual eligible rank and skips the empty
 });
 
 test('new rooms require an exact explicit omission list, while old rooms retain their confirmed transition', () => {
-  const g = game({ roles: [6, 1, 3, 2, 8, 9, 10, 11] }); g.start(); g.rankings(); g.action(g.judge, 'finish_game');
+  const g = game({ roles: [6, 22, 3, 2, 8, 9, 10, 11] }); g.start(); g.rankings(); g.action(g.judge, 'finish_game');
   assert.equal(g.room.settings.postgameConfirmationVersion, 1); assert.equal(g.room.settings.injected, undefined);
   const omitted = g.room.current.postgamePreparation.waitingIds; assert.deepEqual(omitted, [g.ids[0]]);
   for (const skipPostgamePlayerIds of [undefined, null, [], [...omitted, omitted[0]], [...omitted, 'other'], 'bad']) g.reject(g.judge, 'prepare_settlement', { skipPostgamePlayerIds });
@@ -318,7 +318,7 @@ test('confirmed omission cannot bypass pending kill registrations, damage report
 
 test('first-game borrowed elephant requires real timing and automatically scores at the round-nine boundary', () => {
   for (const gameRound of [8, 9]) {
-    const g = game({ roles: [1, 3, 4, 5, 8, 9, 10, 16], borrowedRole: 2 }); g.start(); g.rankings();
+    const g = game({ roles: [22, 3, 4, 5, 8, 9, 10, 16], borrowedRole: 2 }); g.start(); g.rankings();
     const hostId = g.room.current.god.boundPlayerId;
     const elephant = g.room.current.skills.find(item => item.actorType === 'god' && item.kind === 'use');
     assert.equal(elephant.status, 'approved'); assert.equal(elephant.automaticReason, 'elimination_passive');

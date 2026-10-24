@@ -1,0 +1,116 @@
+# 测试失败分诊与验收
+
+更新时间：2026-10-24；主站 `master`。本文件记录实际执行结果，跨轮计划仍以 [optimization-progress.md](optimization-progress.md) 为入口。日志时间戳均为 UTC，证据统一保存在仓库外 `C:\zoo-work\logs\optimization\`。
+
+## 本轮 checklist
+
+- [x] 明确列出 32 个完整核心测试文件，覆盖六类核心行为；增加 `npm run test:smoke`。
+- [x] 为完整测试递归发现测试文件，限制并发、用例/文件/整体期限，保留每文件 TAP 与 JSON。
+- [x] Windows 默认日志目录移出仓库；超时清理拥有的进程树；环境跳过单列，不写成通过用例。
+- [x] 修复 fox 首局池夹具，提前注册 HTTP/SSE 清理，读写加实际超时；独立和整批均验证。
+- [x] 逐项分类本轮首轮 28 个失败文件（111 个失败用例、1 个取消用例），修复有合同依据的过时期望。
+- [x] 对讨论接口 `fetch failed` 做独立复测，并保留原始失败证据。
+- [x] 为 Windows/.NET/维护与大量真实等待的集成文件保留明确合理期限。
+- [x] 修订标识保留显式外部事实；狮子与免疫窗口测试按正式规则验证真实效果。
+- [x] 确定性复现并修复教程狩猎自动登记错误；两站共享演示驱动四视角回归、关联测试和最终冒烟通过。
+- [x] 完整分诊基线回填：0 失败、0 超时、0 未执行；环境跳过明确列出。
+- [x] 演示驱动与备份最终修复冻结后由主 Agent 统一执行最终完整测试并回填结果。
+- [ ] 独立 Reviewer 验收及主 Agent 统一提交。
+
+## 执行证据
+
+| 执行 | 结果 | 证据前缀（目录同上） |
+| --- | --- | --- |
+| 初轮完整 `npm test` | 343 文件；315 个文件进程成功、28 失败；4,283 用例中 4,162 通过、111 失败、1 取消、9 环境跳过；108.289 秒 | `all-2026-10-24T06-35-20-160Z` |
+| 冒烟 `npm run test:smoke` | 32/32 文件，421/421 用例通过，0 跳过；15.936 秒 | `smoke-2026-10-24T07-20-45-180Z` |
+| 完整复测一 | 347 文件（新增 4 份 M0 测试）；331 文件进程成功、15 失败、1 超时；4,303 用例中 4,269 通过、25 失败、9 跳过；123.713 秒 | `all-2026-10-24T07-21-08-271Z` |
+| 完整复测二 | 347 文件；344 个文件进程成功、3 失败；4,307 用例中 4,292 通过、6 失败、9 跳过；122.902 秒。剩余三份合同测试随后独立复测 41/41 | `all-2026-10-24T07-25-56-051Z`；`contracts-final-recheck-2-2026-10-24.tap` |
+| 最终冒烟中的新增发现 | 31/32 文件，420/421 用例通过、1 失败、0 跳过；15.322 秒。该轮不可标全绿 | `smoke-2026-10-24T07-29-28-903Z` |
+| 教程认证独立复测 | `node --test --test-reporter=tap tests/integration/account-auth.test.mjs`：16/16，0 跳过；6.390 秒。单次复测通过不能抹去随机失败 | `account-auth-recheck-2026-10-24.tap` |
+| 讨论配额独立复测 | `node --test --test-reporter=tap tests/integration/discussion-quota-rewards.test.mjs`：6/6，0 跳过；1.908 秒 | `discussion-quota-recheck-2026-10-24.tap` |
+| 在线状态独立复测 | `node --test --test-concurrency=1 --test-timeout=90000 --test-reporter=tap tests/integration/presence.test.mjs`：39/39，0 跳过；31.162 秒 | `presence-recheck-2026-10-24.tap` |
+| 演示修复前完整 `npm test` | 347 文件：345 个文件通过、2 个文件全部环境跳过；4,308 用例中 4,299 通过、9 环境跳过，0 失败/取消/超时/未执行；117.690 秒。该次成功不消除此前发现的教程随机错误 | `all-2026-10-24T07-30-28-708Z` |
+| 演示错误确定性复现 | 新回归在两站旧代码均为 2/6 通过、4/6 失败；auto/test/player/judge 四模式均触发同一狩猎校验异常 | `demo-combat-before-fix-2026-10-24.tap`；`beta-demo-combat-before-fix-2026-10-24.tap` |
+| 主站演示与教程关联 | 9 文件，157/157 用例通过，0 跳过/取消；56.459 秒，包括完整选手与裁判教程 | `main-demo-related-2026-10-24.tap` |
+| 内测演示与教程关联 | 首轮 9 文件，158/159 通过；随机演示旧夹具遗漏隔离教学时钟。修正后受影响的演示单元与新回归两文件 24/24 通过，4.262 秒；其余 135 项使用首轮通过证据 | `beta-demo-related-2026-10-24.tap`；`beta-demo-unit-final-2026-10-24.tap` |
+| 主站最终冒烟 | 32/32 文件，421/421 用例通过，0 跳过/取消/超时；25.400 秒 | `smoke-2026-10-24T07-41-51-992Z` |
+| 内测最终冒烟 | 32/32 文件，423/423 用例通过，0 跳过/取消/超时；24.541 秒 | `beta\smoke-2026-10-24T07-41-51-969Z` |
+| 主 Agent 最终冒烟 | 32/32 文件，421/421 用例通过，0 跳过/取消/超时；15.324 秒 | `smoke-2026-10-24T07-43-38-332Z` |
+| 最终冻结代码完整 `npm test` | 348文件：346通过、2全环境跳过；4316用例中4307通过、9环境跳过，0失败/取消/超时/未执行；118.972秒。含新演示6例和备份16例 | `all-2026-10-24T08-33-07-031Z` |
+
+旧计划中的“2026-10-23 126 失败”是历史统计，当前代码与文件数已有变化；本次使用上述原始完整日志建立可复核的新基线，没有把历史统计当成本轮重跑结果。
+
+## 初轮失败逐文件分类
+
+以下数量来自初轮 JSON 的 `fail`；取消另列。修复只调整测试夹具、文案/数据合同或运行期限，未改变比赛规则。所有原失败名称和断言堆栈保留在初轮 TAP/JSON，可按表中文件定位。
+
+| 文件（均在 `tests/`） | 初轮失败数 | 分类与处理依据 |
+| --- | ---: | --- |
+| `companion-update-windows-e2e.test.mjs` | 1 | 更新合同已淘汰旧 `app/plugins`，测试仍要求保留；按 `docs/companion-hot-update-contract.md` 改为确认移除，仍验证外部账号与配置保留。真实 Windows 下载、安装、启动复测通过。 |
+| `integration/auto-score-skills.test.mjs` | 23 | 首局随机池排除狮子/猴子；旧 Fisher-Yates 流仍按全池计算。真实首局按新池抽签；必须覆盖的历史狮子/猴子技能 fixture 显式安装，不放宽正式抽签规则。43/43 复测通过。 |
+| `integration/combat-reports.test.mjs` | 10 | 同类旧首局池；不相关猴子占位改为孔雀，保留击杀登记与隐私断言。11/11 复测通过。 |
+| `integration/discussion-quota-rewards.test.mjs` | 1 | 首轮 HTTP `fetch failed`；独立 6/6 与后续完整执行均通过，尚未复现同一连接失败，保留为已知瞬态，不归因于文案或跳过。 |
+| `integration/passive-skills.test.mjs` | 20 | 旧首局池和猴子/狮子占位；历史快照补全已存在的 `achievementReports: []` 标准字段，保留历史/累计分不变断言。21/21 复测通过。 |
+| `integration/rooster-skills.test.mjs` | 2 | 锦鲤加入后动物总数不再是 27；仍锁定公鸡位置、自动技能和 God 独立身份。历史夹具补标准字段。22/22 复测通过。 |
+| `integration/skill-collaboration.test.mjs` | 16 | 旧首局池打乱后导致前置角色错误；修正池，所有回执/截图/通知隐私断言保留。17/17 复测通过。 |
+| `integration/tournament.test.mjs` | 1 | M0 新增启动前 SQLite 快照，临时目录合理增加 `backups/`；明确验证存在 `pre-start-*.sqlite`，未忽略目录内容。27/27 复测通过。 |
+| `integration/windows-launcher.test.mjs` | 2 | 启动器临时 fixture 未复制前端新依赖 `tutorial-versions.js`；补夹具，3/3 真实 Windows 启动/替换/无关进程保护通过。 |
+| `publish-update-cli.test.mjs` | 1 | 旧测试写死三份配置均为 0.1.2；MSBuild 项目可覆盖共享默认。按实际有效版本验证 Desktop/Agent 相同且版本语法合法，不改发布版本。4/4 复测通过。 |
+| `ui/animal-reference-preview.test.mjs` | 1 | 现有交互说明从 77 增至 80；更新总数，保留逐项动物名称、技能、链接、转义验证。 |
+| `ui/animal-revision-credits.test.mjs` | 3 | 167→170 条、8→10 项提案；新两项使用持久化 `topic-UUID` 和显式署名，来源没有可重建作者。严格保留显式事实；旧八项仍验证 source.author 推导，排序/编辑重应用后所有 ID/署名稳定。见下方合同说明。 |
+| `ui/catalog-discussion-sources.test.mjs` | 3 | VM fixture 缺 `rules-version-label` 与 `animal-stats-motion` 依赖；加载真实模块，保留来源去重与恶意链接断言，避免异步 unhandled rejection 假通过。 |
+| `ui/lobby-presets.test.mjs` | 1 | VM fixture 缺 `demoEntryMarkup`，补空入口 stub，保持 BO2/BO3/BO5 默认值断言。 |
+| `ui/postgame-combat-ui.test.mjs` | 1 | 正式动物说明改为 `鹦鹉「复制」取得投毒时`；更新精确文案，保留独立登记要求。 |
+| `ui/pufferfish-reflection.test.mjs` | 1 | 正式文案使用“本技能主体”；保留主体/其他存活者反弹差异以及首页/手册规则表同步断言。 |
+| `ui/reflection-reference.test.mjs` | 2 | 图鉴交互说明替代旧“逐动物规则表”导语，且技能名加引号；保留三层有符号收益、禁用与唯一重复借用例外断言。 |
+| `ui/skunk-rule-link.test.mjs` | 1 | 同类图鉴导语更新；仍要求正式面板单一安全规则链接、精简描述与共享显示。 |
+| `unit/achievement-catalog.test.mjs` | 1 | 缺议长成就的已有目录；按实际公开成就来源合并，保留唯一性与分类覆盖。 |
+| `unit/achievement-events.test.mjs` | 1 | 缺纪念、God 服务、议长等已有目录；补覆盖，保留空库零人/零占比与隐私字段断言。 |
+| `unit/bear-target-selection.test.mjs` | 1 | 已采纳的新狮子无预选目标，旧用例仍要求请求时拒绝熊。改验无目标申报，再登记真实熊对象，仍严格要求 `immune` 与 `ineffective`。 |
+| `unit/flamingo-goshawk.test.mjs` | 1 | 动物总数不再是 27；从角色名表校验总数，仍锁定火烈鸟位置、自身/熊不可选等行为。 |
+| `unit/god-skills.test.mjs` | 1 | 全动物循环新增锦鲤却无骰子/局后阶段夹具；加入合法骰子和正确阶段，保留独立次数/主体/计分追踪。66/66 复测通过。 |
+| `unit/postgame-preparation.test.mjs` | 9 | 旧首局池、非关猴子/狮子占位和漏列锦鲤的局后技能；补全真实阶段，19/19 复测通过。 |
+| `unit/reflection-execution.test.mjs` | 4 | 第二局正式众选增加本人就绪确认；通过真实 `confirm_pick_animal` 完成五名众选者就绪，未关闭门禁。26/26 复测通过。 |
+| `unit/restore-judge-tutorial.test.mjs` | 0，取消 1 | 子进程检查已有 30 秒窗口，初轮 Node 内部 20 秒强制取消；维护集成改明确 90 秒用例/180 秒文件预算，完整实跑 30.4 秒通过。 |
+| `unit/skills-revisions.test.mjs` | 1 | 历史 fixture 缺 `achievementReports: []`；补标准字段，保留旧 spider 通知抑制与历史不变验证。20/20 复测通过。 |
+| `unit/viper-immune-record.test.mjs` | 2 | 一个同类旧狮子指向案例；另一个将计划免疫窗口误当已生效窗口。按实际完赛回合筛选窗口，仍要求毒液真实 −2、无免疫。14/14 复测通过。 |
+
+## 合同核查证据
+
+- 首局池：`tests/unit/first-round-draw.test.mjs` 同时锁定新旧草稿流程均排除狮子/猴子，后续局仍可选择。技能历史夹具不改变这些正式规则。
+- 狮子：`tests/unit/accepted-topics-skills.test.mjs` 中 `lion records only its activation round and resolves the next round last elimination`；`dist/js/roles.js` 明确“无需指定目标或登记存活名单”。熊仍不能成为实际执行对象，新增断言没有删除这项保护。
+- 免疫窗口：`tests/unit/bear-target-selection.test.mjs` 的 `God bear target eligibility...` 在实际生效前即预期 `{ fromRound: 9 }`；`lib/visibility.mjs` 将窗口投影给 UI；技能消费者按作用回合与 `fromRound` 比较。窗口 API 保留未来计划不等于提前获得免疫，毒液用例仍验证结束于第 8 回合时 −2 分。
+- 修订元数据：`dist/js/animal-history.js` 的显式 `topic-9a773477-...` 与 `topic-5176a380-...`、fallback 的 `event.revisionId ||=` 和导出器“Preserve IDs when re-exported”合同。显式狮子署名是“议事厅采纳记录”（不是臆测的人名），锦鲤是“被炸的鱼#5688”；来源没有 author 时不能先删持久事实，再要求生成器凭空恢复。
+- 有效发布版本：共享 `Directory.Build.props` 默认 0.1.2，两个可执行项目显式覆盖为 0.1.4；测试按 MSBuild 有效值比较，不强制默认值等于覆盖值。
+
+## 后续复测中新发现
+
+| 问题 | 实际证据与处理 |
+| --- | --- |
+| `integration/presence.test.mjs` 完整文件期限 | 07:21 运行 39 个用例全通过，累计 45.138 秒，触发 45 秒文件期限；独立 31.162 秒通过，首轮也曾 41.977 秒通过。确认是实际等待总量与并发开销，不是句柄泄漏；明确文件预算 90 秒，未启用强制退出。 |
+| `signing-key-location.test.mjs` 首次加入的两项失败 | 07:21 日志包含公钥对象重复转换错误和 Windows ACL 验证失败；由签名专项所有者修复，07:25 完整运行 5/5。分诊收尾 Agent 未修改该文件/实现。 |
+| `integration/account-auth.test.mjs` 教程狩猎随机错误 | 07:29 冒烟第 5 项 `complete player and referee tutorials...` 在 player playing 报“狩猎只能登记自己击杀狩猎目标，或被狩猎目标击杀”。现已用四模式确定性回归定位并修复共享演示驱动，详细依据见下节；保留原失败。 |
+| 内测 `unit/demo.test.mjs` 随机演示夹具 | 关联 TAP 第 151 项 `random demonstrations complete across different copy, reflection and God combinations` 在 playing 等待相关选手确认收到、排名 0/8。正式引擎没有采集投影时兔子窗口关闭；测试改用现有 `DemoTournamentEngine` 的隔离教学时钟，并以 `tutorialExamples: false` 保留随机动物组合。未修改正式回执规则。 |
+
+## 演示狩猎确定性回归与修复
+
+- [x] 先在两站旧驱动复现，再修改产品代码；原失败日志保留。
+- [x] 对比两站 `lib/demo.mjs`，只移植 `reportPlan` 同一目标选择块，保留内测独有兔子时钟与上帝兜底排名逻辑。
+- [x] 新增 `tests/unit/demo-combat-targets.test.mjs`：固定零随机流，先声明包含未来宿主的三个狼目标，再在第 8 回合绑定该宿主。auto/test/player/judge 四模式通过真实 `applyPlan` 和正式击杀校验，不复制校验条件。
+- [x] 同时验证原始声明、技能主体不变；本体狼和复制狼仍由选手申报并等待裁判确认，不凭空生成正式击杀事件。
+- [x] 两站演示、教程关联验证和最终冒烟通过；本轮没有 UI 修改，四视角均使用共享驱动。
+
+已批准的延迟上帝声明可以包含后来绑定的宿主，`payload.targetIds` 和规范 `request.targetIds` 都保留该声明事实。旧驱动若选宿主作受害者，会从所有其他选手任挑击杀者；当该击杀者不在狼的目标内时，正式狩猎校验正确拒绝，随机宿主与目标顺序令教程间歇失败。修复仅让模拟驱动从规范 `request.targetIds` 中排除技能主体后选择受害者；无可用目标时不造非法事件。正式规则、`tournament.mjs` 校验和用户 UI 均未改变。
+
+关联命令（两站同名文件）：`node --test --test-concurrency=1 --test-timeout=90000 --test-reporter=tap tests/unit/demo-combat-targets.test.mjs tests/unit/demo.test.mjs tests/integration/demo-views.test.mjs tests/integration/demo-rooms.test.mjs tests/integration/demo-observer.test.mjs tests/integration/demo-refresh-tutorial.test.mjs tests/integration/account-auth.test.mjs tests/integration/tutorial-version-certification.test.mjs tests/integration/tutorial-refresh-reward.test.mjs`。内测夹具修正后复测受影响的前两份文件；最终两站均执行 `npm run test:smoke`。
+
+## 环境跳过（未验证）
+
+本轮存在 9 个主动条件跳过：不计通过用例，不声称相关外部系统已经验收。全部跳过的文件由 runner 显示 `SKIPPED`；部分跳过单列数量。
+
+| 条件 | 文件 / 跳过数 |
+| --- | --- |
+| 未设置 `ZOO_MENG_TEST_PROJECT`，缺独立酒馆项目 | `integration/meng-site.test.mjs`：1 |
+| 未设置 `PLATFORM_TEST_DATABASE_URL`，缺隔离 PostgreSQL 测试连接 | `live-test-simulation.test.mjs`：1；`platform/compact-events.test.mjs`：1；`platform/device-presence.test.mjs`：1；`platform/native-sessions.test.mjs`：3；`platform/observation-batch.test.mjs`：1；`platform/platform.test.mjs`：1 |
+
+Windows 启动器与 .NET 更新测试在本机真实执行，没有以环境条件跳过。不得为消除跳过而指向生产数据库。

@@ -7,10 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { NotificationStore } from '../lib/notifications.mjs';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { ZOO_CHAIR_ACHIEVEMENTS, ZOO_CHAIR_RECIPIENTS, grantZooChairAchievements } from '../lib/zoo-chair-achievements.mjs';
 
-const USAGE = 'node scripts/grant-zoo-chairs.mjs --db <已有 SQLite 文件> [--apply]';
+const USAGE = 'node scripts/grant-zoo-chairs.mjs --db <已有 SQLite 文件> [--dry-run | --apply]';
 function optionsOf(argv) {
+  argv = migrationArguments(argv);
   const options = { apply: false };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

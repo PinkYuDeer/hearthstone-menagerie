@@ -6,12 +6,14 @@ import { userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { AccountStore } from '../lib/accounts.mjs';
 import { accountPlayerRounds } from '../lib/account-stats.mjs';
 
-const USAGE = 'node scripts/restore-judge-tutorial.mjs --db <已有 SQLite 文件> --name <完整战网ID> --reason <核实依据> [--apply]';
+const USAGE = 'node scripts/restore-judge-tutorial.mjs --db <已有 SQLite 文件> --name <完整战网ID> --reason <核实依据> [--dry-run | --apply]';
 function optionsOf(argv) {
+  argv = migrationArguments(argv);
   const options = { apply: false };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

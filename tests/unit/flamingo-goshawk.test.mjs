@@ -25,7 +25,7 @@ const scores = r => Object.fromEntries(calcSettlement(r).results.map(result => [
 const kill = (killerId, victimId, gameRound, lethal = true) => ({ id: `${killerId}-${victimId}-${gameRound}`, killerId, victimId, gameRound, lethal });
 
 test('flamingo is animal 25, declares before play and cannot target itself or a bear', () => {
-  assert.equal(ANIMAL_ROLE_COUNT, 27);
+  assert.equal(ANIMAL_ROLE_COUNT, ROLE_NAMES.length - 1);
   assert.equal(GOD_ROLE_ID, ANIMAL_ROLE_COUNT + 1);
   assert.equal(ROLE_NAMES[25], '火烈鸟');
   const r = room({ p1: 25, p4: 11 });

@@ -7,10 +7,11 @@ import { execFileSync } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync, backup } from 'node:sqlite';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { cleanBattleTag } from '../lib/battletag.mjs';
 import { migrateAccountIdentities, migrateIdentityState } from '../lib/migrations/account-identities.mjs';
 
-const USAGE = 'node scripts/migrate-account-identities.mjs --db <SQLite> --mapping <CSV> [--legacy <rooms.json>] [--port 4173] [--apply]';
+const USAGE = 'node scripts/migrate-account-identities.mjs --db <SQLite> --mapping <CSV> [--legacy <rooms.json>] [--port 4173] [--dry-run | --apply]';
 
 export function parseIdentityMapping(text) {
   const records = [];
@@ -47,6 +48,7 @@ export function parseIdentityMapping(text) {
 }
 
 function optionsOf(argv) {
+  argv = migrationArguments(argv);
   const options = { apply: false, port: 4173 };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

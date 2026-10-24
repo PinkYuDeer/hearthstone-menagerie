@@ -125,7 +125,7 @@ test('playing judge target revision broadcasts fresh collaboration only to the n
   const g = await fixture(h);
   const owner = g.actorFor(g.role(16));
   const previousTarget = g.actorFor(g.role(21));
-  const nextTarget = g.actorFor(g.role(14));
+  const nextTarget = g.actorFor(g.role(13));
   await g.action(owner, 'request_skill', { payload: { targetId: g.role(21).id } });
   const id = g.room.current.skills.at(-1).id;
   await g.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
@@ -141,19 +141,19 @@ test('playing judge target revision broadcasts fresh collaboration only to the n
   statusOnly(request(await nextStream.roomAt(g.room.revision), id));
   await ownerStream.roomAt(g.room.revision);
   const beforeRevision = g.room.revision;
-  const revised = await g.action(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(14).id } });
+  const revised = await g.action(g.judge, 'revise_skill', { requestId: id, payload: { targetId: g.role(13).id } });
   assert.equal(revised.revision, beforeRevision + 1);
   assert.equal(request(revised, id).executionStatus, 'awaiting_execution');
 
   const [ownerView, previousView, nextView] = await Promise.all([
     ownerStream.roomAt(g.room.revision), previousStream.roomAt(g.room.revision), nextStream.roomAt(g.room.revision),
   ]);
-  assert.deepEqual(request(ownerView, id).runtimeEffect.targetIds, [g.role(14).id]);
-  assert.deepEqual(ownerView.current.notices.find(notice => notice.requestId === id).targetIds, [g.role(14).id]);
+  assert.deepEqual(request(ownerView, id).runtimeEffect.targetIds, [g.role(13).id]);
+  assert.deepEqual(ownerView.current.notices.find(notice => notice.requestId === id).targetIds, [g.role(13).id]);
   statusOnly(request(previousView, id));
   const nextSkill = request(nextView, id);
   assert.equal(nextSkill.visibility, 'collaboration');
-  assert.deepEqual(nextSkill.collaboration.playerIds, [g.role(14).id]);
+  assert.deepEqual(nextSkill.collaboration.playerIds, [g.role(13).id]);
   assert.equal(nextSkill.collaboration.acknowledged, false);
   assert.equal(nextSkill.collaboration.completed, false);
   await g.action(previousTarget, 'acknowledge_skill_collaboration', { requestId: id }, 403);
@@ -448,7 +448,9 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
 
 test('multiple required evidence providers cannot see each other or each other\'s replies', async t => {
   const h = await harness(t, { autoConfirmScoreSkills: false });
-  const g = await fixture(h);
+  // This privacy test needs a monkey declaration, so provide its role fixture
+  // explicitly instead of relying on the first-game draw (which excludes it).
+  const g = await fixture(h, { roles: [16, 21, 14, 7, 8, 9, 10, 11] });
   const first = g.role(16);
   const second = g.role(21);
   const owner = g.actorFor(g.role(14));

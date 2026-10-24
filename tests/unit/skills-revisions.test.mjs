@@ -202,7 +202,7 @@ test('restored live snapshots suppress obsolete spider death notices while prese
     { requestId: 'waiting-god', roleId: 18, actorType: 'god', summary: '首局第9回合起生效，当前等待绑定' },
     { requestId: 'cat', roleId: 8, summary: '下回合仅购买首个面板' },
   ];
-  privateRoom.rounds = [{ number: 1, results: [], notices: structuredClone(privateRoom.current.notices), confirmedAt: 'saved-time' }];
+  privateRoom.rounds = [{ number: 1, results: [], notices: structuredClone(privateRoom.current.notices), confirmedAt: 'saved-time', achievementReports: [] }];
   const history = structuredClone(privateRoom.rounds);
   const before = engine.serialize();
   const restored = new TournamentEngine(before);

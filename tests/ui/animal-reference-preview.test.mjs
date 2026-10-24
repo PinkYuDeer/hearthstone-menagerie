@@ -103,7 +103,7 @@ test('plain text, arbitrary role labels and skills remain escaped while invalid 
   assert.doesNotMatch(html, /<img|<script|<svg|onload="/);
 });
 
-test('all 77 current interaction descriptions emphasize precisely the referenced animal and its canonical skill', () => {
+test('all current interaction descriptions emphasize precisely the referenced animal and its canonical skill', () => {
   const f = fixture(), roles = [...f.window.ZOO_ROLES, f.window.ZOO_GOD];
   const byName = new Map(roles.map(role => [role.name, role]));
   const namePattern = new RegExp(roles.map(role => role.name).sort((a, b) => b.length - a.length).join('|'), 'g');
@@ -119,7 +119,7 @@ test('all 77 current interaction descriptions emphasize precisely the referenced
     assert.doesNotMatch(f.render(description, owner.id), /<\/a><\/strong>「[^」]+」/, `${owner.name} repeats a referenced skill`);
     checked++;
   }
-  assert.equal(checked, 77);
+  assert.equal(checked, 80);
 });
 
 test('delegated hover previews links added after initialization and restores existing accessible descriptions', () => {

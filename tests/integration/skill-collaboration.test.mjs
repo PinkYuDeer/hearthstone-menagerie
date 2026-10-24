@@ -32,7 +32,7 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, player] of room.players.entries()) action(actors[index], 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role));
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role));
   const desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {

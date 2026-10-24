@@ -108,7 +108,7 @@ test('the shared role descriptions specify postgame confirmation and round-end s
   assert.match(rooster.rules, /首次淘汰对手的回合结束后.*同回合出局者不计/);
   assert.match(rooster.note, /局后技能阶段登记/);
   assert.match(spider.note, /局后技能阶段登记/);
-  assert.match(spider.interactions.join(' '), /鹦鹉复制时也需单独登记确认/);
+  assert.match(spider.interactions.join(' '), /鹦鹉「复制」取得投毒时，也需单独登记确认/);
 });
 
 test('judges can retract poison kills and all deaths affecting Ren survivors during settlement repair', () => {

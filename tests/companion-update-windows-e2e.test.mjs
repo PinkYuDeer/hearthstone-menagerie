@@ -73,7 +73,9 @@ test('Windows Framework client downloads a real Node-signed differential release
       await assert.rejects(readFile(join(app, 'obsolete.dat')), { code: 'ENOENT' });
       assert.deepEqual(await readFile(join(app, 'deployment.json')), deployment);
       assert.equal(await readFile(join(installed, 'Zoo.config.json'), 'utf8'), config);
-      assert.equal(await readFile(join(app, 'plugins', 'custom.dat'), 'utf8'), 'custom plugin');
+      // Legacy app/plugins is intentionally retired by the signed updater;
+      // account data and user configuration above remain outside that tree.
+      await assert.rejects(readFile(join(app, 'plugins', 'custom.dat')), { code: 'ENOENT' });
       assert.equal(await readFile(join(directory, 'data', 'credentials.dat'), 'utf8'), 'fixture account stays private');
       assert.match(await readFile(join(app, 'fixture-started.txt'), 'utf8'), /^\d+$/);
     } finally {

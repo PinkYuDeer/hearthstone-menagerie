@@ -394,6 +394,7 @@ function normalSecondGame(roleId = 5, { banSkunk = false } = {}) {
   act(actors[6], 'stage_draft', { roleId: 7, roles: [2, 3], confirmed: true });
   act(actors[5], 'stage_draft', { roleId, roles: [4, 6, 8], confirmed: true });
   [10, 11, 13, 14, banSkunk ? 19 : 21].forEach((roleId, index) => act(actors[index], 'pick', { roleId }));
+  for (let index = 0; index < 5; index++) act(actors[index], 'confirm_pick_animal', { draftRound: room().roundNumber, expectedRoleId: room().current.picks[ids[index]] });
   act(judge, 'advance');
   assert.equal(room().phase, 'pregame');
   assert.equal(room().current.god.boundPlayerId, ids[7]);

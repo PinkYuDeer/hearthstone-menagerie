@@ -16,6 +16,7 @@ test('创建赛事提供 BO2、BO3、BO5，默认选中 BO3', () => {
     session: { name: '测试裁判', role: 'judge' },
     roomListMarkup: () => '',
     historicalLobbyMarkup: () => '',
+    demoEntryMarkup: () => '',
     defaultRoomTitle: () => '动物园大乱斗 10月7日 晚间场',
     escapeHTML: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
   });

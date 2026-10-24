@@ -18,7 +18,7 @@ app/update-installed.json 保存安装的完整签名信封；build 必须严格
 
 准备目录固定在应用根 .update/ready/app；完整 ready 元数据 .update/ready/update.json 保存签名信封。更新客户端与安装器使用安装级互斥，单一 staging，清理失败临时下载，磁盘只保留一个准备版本与一个回滚版本及一个小型更新器副本。安装器使用既有 app/deployment.json 公钥再次校验 ready 元数据及每个目标文件，不信任调用参数提供的公钥、URL或任意目录。--apply-update <desktopPid> <startTimeUtcTicks> 启动后通过固定进程 handle 核对创建时间、映像路径并等待原进程退出，不读取正在卸载的模块列表；Windows 暂时拒绝新 handle 时有限重试，只有确认 PID 不存在或已退出才继续，不杀用户进程。之后将 app 改名为 .update/previous-app，将 ready/app 改名为 app。必要时用事务标记供下次启动恢复；新版仍在占用文件而恢复不能立即完成时保留事务，待退出后恢复，不强杀。有限结果记录仅含固定文案、阶段、HRESULT、Windows 原生错误码和时间，不含凭据、命令行或网络响应。
 
-服务器更新仓库放 data/companion-updates；签名私钥单独放 data/companion-update-signing，不进入更新文件、应用包、HTTP 响应、日志或版本库。发布更新与应用本地替换是独立步骤，但 publisher 在成功替换后把相同清单/文件发布到本机更新源。只刷新本地 4175 测试服务；不重启4173。
+发布器默认仓库为 data/companion-updates；`tools/live-test/build-client.ps1` 使用 data/live-test/companion-updates。签名私钥位于仓库外 `%APPDATA%\ZooSigning\main-companion\private-key.pem`，不进入更新文件、应用包、HTTP 响应、日志或版本库。站点身份与恢复步骤见 [签名密钥手册](signing-key-runbook.md)。发布更新与应用本地替换是独立步骤，但 publisher 在成功替换后把相同清单/文件发布到本机更新源。只刷新本地 4175 测试服务；不重启4173。
 
 ## 验收范围
 
@@ -50,10 +50,10 @@ Windows 包改用系统共享的 `Microsoft.NETCore.App 10.0` x64，`LatestPatch
 构建成功替换 dist 后才推进服务器 stable 清单；若仓库写入失败，本地新版与旧备份保留，可仅重试已签名包的发布：
 
 ```powershell
-node tools/zoo-platform/publish-update.mjs publish --package tools/zoo-platform/artifacts/dist
+node tools/zoo-platform/publish-update.mjs publish --package tools/zoo-platform/artifacts/dist --repository data/live-test/companion-updates --signing-key "$env:APPDATA\ZooSigning\main-companion\private-key.pem"
 ```
 
-签名私钥需要独立备份并限制访问；不可重新生成后直接替换已交付客户端的公钥。发布及首次生成密钥使用 SQLite 的进程文件锁，异常终止后系统自动释放，锁路径保留；HTTP 只暴露 stable 与内容哈希文件。首次从旧哨兵锁实现切换时，应先结束旧发布进程，再启用新工具。
+签名私钥需要独立备份并限制访问；不可重新生成后直接替换已交付客户端的公钥。生产密钥缺失时发布失败，禁止生成替代身份。发布及显式开发fixture密钥生成使用 SQLite 的进程文件锁，异常终止后系统自动释放，锁路径保留；HTTP 只暴露 stable 与内容哈希文件。首次从旧哨兵锁实现切换时，应先结束旧发布进程，再启用新工具。
 
 本轮只修改伴侣设置页及安装链路，未修改局中 UI；自动演示、选手与裁判教程无需新增控件。真实下载与安装联测使用无 UI fixture，不等同于用户桌面的实战验收。
 

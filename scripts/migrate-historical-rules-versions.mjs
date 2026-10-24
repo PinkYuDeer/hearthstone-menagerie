@@ -7,10 +7,12 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { DatabaseSync, backup } from 'node:sqlite';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { classifyHistoricalState, migrateHistoricalRulesVersions, HISTORICAL_RULES_TIMELINE } from '../lib/migrations/historical-rules-versions.mjs';
 
-const USAGE = 'node scripts/migrate-historical-rules-versions.mjs --db <SQLite> [--legacy <rooms.json>] [--port 4173] [--apply]';
+const USAGE = 'node scripts/migrate-historical-rules-versions.mjs --db <SQLite> [--legacy <rooms.json>] [--port 4173] [--dry-run | --apply]';
 function optionsOf(argv) {
+  argv = migrationArguments(argv);
   const options = { apply: false, port: 4173 };
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

@@ -3,10 +3,11 @@ import { DatabaseSync, backup } from 'node:sqlite';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { createConnection } from 'node:net';
 import { planXhfDp6FlamingoRepair, applyXhfDp6FlamingoRepair, XHFDP6_FLAMINGO_REPAIR } from '../lib/migrations/xhfdp6-flamingo.mjs';
 
-const usage = 'node scripts/repair-xhfdp6-flamingo.mjs --db <SQLite> [--port 4173] [--apply]';
+const usage = 'node scripts/repair-xhfdp6-flamingo.mjs --db <SQLite> [--port 4173] [--dry-run | --apply]';
 async function portIsOpen(port) {
   return new Promise((resolve, reject) => {
     const socket = createConnection({ host: '127.0.0.1', port });
@@ -17,6 +18,7 @@ async function portIsOpen(port) {
 }
 
 export async function runFlamingoRepair(argv) {
+  argv = migrationArguments(argv);
   let dbPath, apply = false, port = 4173;
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

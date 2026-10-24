@@ -249,8 +249,9 @@ test('complete BO3 lifecycle, cumulative order, revisions, negative corrections 
   assert.equal(listed.rooms[0].players, undefined);
   const state = JSON.parse(await readFile(h.dataFile, 'utf8'));
   assert.equal(state.rooms[game.room.id].rounds.length, 4);
-  // Legacy room persistence keeps JSON; discussions use their SQLite sidecar.
-  assert.deepEqual((await readdir(h.directory)).sort(), ['rooms.json', 'rooms.json.sqlite']);
+  // Startup snapshots protect the SQLite sidecar before migrations run.
+  assert.deepEqual((await readdir(h.directory)).sort(), ['backups', 'rooms.json', 'rooms.json.sqlite']);
+  assert.ok((await readdir(join(h.directory, 'backups'))).some(name => name.startsWith('pre-start-') && name.endsWith('.sqlite')));
   const restored = new TournamentEngine(state);
   const recovered = restored.getRoom(game.room.id);
   for (const field of ['id', 'title', 'judgeName', 'plannedRounds', 'baseScores', 'orderBasis', 'workflowVersion', 'settings', 'phase', 'revision', 'roundNumber', 'players', 'rounds', 'totals', 'winnerIds', 'createdAt', 'judges', 'god']) assert.deepEqual(recovered[field], game.room[field], `restored ${field}`);

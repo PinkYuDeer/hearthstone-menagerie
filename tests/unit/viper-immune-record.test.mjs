@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import {
   bearImmunityWindows,
+  finishedGameRoundFor,
   calcSettlement,
   pendingViperTargets,
   skillNotices,
@@ -178,7 +179,9 @@ test('首局未活到第 9 回合时共生巨型的窗口本就不存在，毒�
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: host });
   g.rankAll();
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound: 8 }); // 首局第 8 回合就结束
-  assert.deepEqual(bearImmunityWindows(g.room), [], '未到第 9 回合就没有共生巨型保护');
+  // The API also exposes planned future windows. Only windows reached by the
+  // actual end round can protect a hit in this finished game.
+  assert.deepEqual(bearImmunityWindows(g.room).filter(window => window.fromRound <= finishedGameRoundFor(g.room)), [], '未到第 9 回合就没有生效的共生巨型保护');
   g.action(g.judge, 'confirm_viper_target', { requestId: request.id, payload: { targetId: host } });
   g.action(g.judge, 'finish_game');
   const [hit] = g.viperTrace(host);
@@ -294,7 +297,6 @@ test('毒到自己但技能主体受共生巨型保护：退化为免疫 0 事�
 
 test('回归：仍然受限的指向型角色对免疫目标一律 409 免疫保护并保持状态字节一致', () => {
   const cases = [
-    { roleId: 1, phase: 'playing', payload: (target, ids) => ({ targetId: target, gameRound: 10 }), control: ids => ({ targetId: ids[2], gameRound: 10 }) },
     { roleId: 3, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 4, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 6, phase: 'postgame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
@@ -304,6 +306,10 @@ test('回归：仍然受限的指向型角色对免疫目标一律 409 免疫保
     { roleId: 18, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
     { roleId: 19, phase: 'pregame', payload: target => ({ targetId: target }), control: ids => ({ targetId: ids[2] }) },
   ];
+  // Current lion requests record only the activation round. The actual next-
+  // round victim is resolved from combat facts, not chosen by the applicant.
+  const lion = fixture({ picks: lineupFor(1), phase: 'playing' });
+  assert.equal(lion.request(0, { gameRound: 10 }).payload.targetId, undefined);
   for (const { roleId, phase, payload, control } of cases) {
     const g = fixture({ picks: lineupFor(roleId), phase });
     assert.equal(g.room.current.picks[g.ids[0]], roleId);

@@ -17,7 +17,7 @@ test('offline/online-safe history command previews without writes, backs up WAL 
     {number:1,confirmedAt:'2026-09-27T10:00:00Z',results:[{playerId:'p',finalScore:0}]},
     {number:2,confirmedAt:'2026-09-28T10:00:00Z',results:[{playerId:'p',finalScore:2}]}]};
   writer.prepare('INSERT INTO rooms VALUES(?,?)').run('room',JSON.stringify(room));
-  const dry=await backfillGardenHistory(['--db',path]);assert.equal(dry.dryRun,true);assert.equal(dry.visitDaysAdded,2);
+  const dry=await backfillGardenHistory(['--db',path,'--dry-run']);assert.equal(dry.dryRun,true);assert.equal(dry.visitDaysAdded,2);
   assert.equal(writer.prepare("SELECT 1 FROM sqlite_master WHERE name='account_website_visit_days'").get(),undefined);
   const result=await backfillGardenHistory(['--db',path,'--apply']);assert.equal(result.visitDaysAdded,2);assert.equal(result.multiDayVisitors,1);
   const saved=JSON.parse(await readFile(join(result.backupDirectory,'report.json'),'utf8'));assert.equal(saved.multiDayPlayers,1);

@@ -5,10 +5,12 @@ import { resolve, dirname, basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createConnection } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { migrationArguments } from '../lib/migration-arguments.mjs';
 import { recoverScoredDisbandedRoom, recoverScoredDisbandedMatches, SCORED_DISBANDED_RECOVERY } from '../lib/migrations/scored-disbanded-matches.mjs';
 
-const usage = 'node scripts/recover-scored-disbanded-matches.mjs --db <SQLite> [--port 4173] [--apply]';
+const usage = 'node scripts/recover-scored-disbanded-matches.mjs --db <SQLite> [--port 4173] [--dry-run | --apply]';
 export async function runScoredMatchRecovery(argv) {
+  argv = migrationArguments(argv);
   let dbPath, apply = false, port = 4173;
   for (let index = 0; index < argv.length; index++) {
     const flag = argv[index];

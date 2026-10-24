@@ -41,7 +41,7 @@ test('animal card and supplemental rules agree on separate source and recipient 
   const context = { window: {} };
   runInContext(readFileSync(new URL('../../dist/js/roles.js', import.meta.url), 'utf8'), createContext(context));
   const puffer = context.window.ZOO_ROLES.find(role => role.id === 26);
-  assert.match(puffer.interactions.join(''), /作用于河豚技能主体.*倒序/s);
+  assert.match(puffer.interactions.join(''), /作用于本技能主体.*倒序/s);
   assert.match(puffer.interactions.join(''), /作用于其他存活选手.*幸存/s);
   for (const name of ['index.html', 'manual.html']) {
     const html = readFileSync(new URL(`../../dist/${name}`, import.meta.url), 'utf8');

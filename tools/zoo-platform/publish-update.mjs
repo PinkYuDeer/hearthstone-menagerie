@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { prepareCompanionUpdate, publishCompanionUpdate } from '../../lib/companion-updates.mjs';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const allowed = new Set(['package', 'installed', 'repository', 'signing', 'server-url', 'version']);
+const allowed = new Set(['package', 'installed', 'repository', 'signing', 'signing-key', 'server-url', 'version']);
 
 export function parsePublishUpdateArguments(argv) {
   const [command, ...args] = argv, options = {};
@@ -15,11 +15,13 @@ export function parsePublishUpdateArguments(argv) {
     options[key] = args[index + 1];
   }
   if (!options.package) throw new Error('--package must identify the complete application package.');
+  if (options.signing && options['signing-key']) throw new Error('Choose --signing (isolated fixture directory) or --signing-key (existing PEM file).');
   if (options.version !== undefined && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(options.version)) throw new Error('--version must be a three-part numeric version.');
   if (command === 'publish' && options.version !== undefined) throw new Error('--version is only valid for prepare; publish uses the signed package version.');
   const parameters = { packageDirectory: resolve(options.package), installedDirectory: options.installed && resolve(options.installed),
     repositoryDirectory: resolve(options.repository ?? resolve(root, 'data/companion-updates')),
-    signingDirectory: resolve(options.signing ?? resolve(root, 'data/companion-update-signing')),
+    ...(options.signing ? { signingDirectory: resolve(options.signing) } : {}),
+    ...(options['signing-key'] ? { signingKeyFile: resolve(options['signing-key']) } : {}),
     serverUrl: options['server-url'] ?? 'http://127.0.0.1:4175',
     ...(options.version === undefined ? {} : { version: options.version }) };
   return { command, parameters };

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
+import { snapshotBeforeStartup } from './lib/database-snapshot.mjs';
 import { TournamentEngine, TournamentError, animalRefreshAvailability } from './lib/tournament.mjs';
 import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.mjs';
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
@@ -199,6 +200,8 @@ async function saveState(dataFile, state) {
 // and for callers that explicitly opt into legacy persistence.
 function openRoomStore(sqliteFile, legacyState) {
   const db = new DatabaseSync(sqliteFile);
+  try { snapshotBeforeStartup(db, sqliteFile); }
+  catch (error) { db.close(); throw error; }
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
@@ -368,6 +371,8 @@ export async function createServer(options = {}) {
   if (!discussionDb) {
     await mkdir(dirname(sqliteFile), { recursive: true });
     discussionDb = new DatabaseSync(sqliteFile);
+    try { snapshotBeforeStartup(discussionDb, sqliteFile); }
+    catch (error) { discussionDb.close(); throw error; }
   }
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;

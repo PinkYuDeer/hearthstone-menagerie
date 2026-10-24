@@ -64,9 +64,17 @@ test('0.1.2 CLI preparation preserves the installed package and signing identity
   await assert.rejects(stat(repository), { code: 'ENOENT' });
 });
 
-test('desktop and Agent report the same 0.1.2 release version', async () => {
-  for (const relative of ['Directory.Build.props', 'src/Zoo.Desktop/Zoo.Desktop.csproj', 'src/Zoo.Agent/Zoo.Agent.csproj']) {
+test('desktop and Agent report the same effective release version after project overrides', async () => {
+  const defaults = await readFile(new URL('../tools/zoo-platform/Directory.Build.props', import.meta.url), 'utf8');
+  const defaultVersion = defaults.match(/<Version>([^<]+)<\/Version>/)?.[1];
+  assert.match(defaultVersion, /^\d+\.\d+\.\d+$/);
+  const versions = [];
+  for (const relative of ['src/Zoo.Desktop/Zoo.Desktop.csproj', 'src/Zoo.Agent/Zoo.Agent.csproj']) {
     const source = await readFile(new URL('../tools/zoo-platform/' + relative, import.meta.url), 'utf8');
-    assert.equal(source.match(/<Version>([^<]+)<\/Version>/)?.[1], '0.1.2', relative);
+    // MSBuild project properties override the imported shared default.
+    const effectiveVersion = source.match(/<Version>([^<]+)<\/Version>/)?.[1] ?? defaultVersion;
+    assert.match(effectiveVersion, /^\d+\.\d+\.\d+$/, relative);
+    versions.push(effectiveVersion);
   }
+  assert.equal(versions[0], versions[1], 'desktop and Agent must publish one release version');
 });

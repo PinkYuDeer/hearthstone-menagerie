@@ -53,7 +53,7 @@ test('skunk match descriptions contain the concise scoring core and one safe rul
   assert.equal((html.match(/skill-rules-link/g)||[]).length,1);link(html);
   assert.doesNotMatch(html,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层|臭鼬 →|积分层独立|不再递归/);
   assert.doesNotMatch(skunk.rules + skunk.note,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|臭鼬 →|逐层处理|偶数层/);
-  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.interactions.join(' '),/各动物具体反转效果以.*逐动物规则表/);
+  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.interactions.join(' '),/每种动物的具体反转方式，见其图鉴中的交互说明/);
 });
 
 test('native and approved copied skunk lineup cards use the same concise linked description',()=>{

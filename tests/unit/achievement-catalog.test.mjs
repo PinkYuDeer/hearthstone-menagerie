@@ -7,6 +7,7 @@ import { AccountStore, INVITE_TIERS, TUTORIAL_ACHIEVEMENTS } from '../../lib/acc
 import { GAMEPLAY_ACHIEVEMENTS } from '../../lib/gameplay-achievements.mjs';
 import { COMMEMORATIVE_ACHIEVEMENTS } from '../../lib/commemorative-achievements.mjs';
 import { GOD_SERVICE_ACHIEVEMENTS } from '../../lib/god-bureau.mjs';
+import { ZOO_CHAIR_ACHIEVEMENTS } from '../../lib/zoo-chair-achievements.mjs';
 
 const scope = {};
 runInNewContext(readFileSync(new URL('../../dist/js/achievements.js', import.meta.url), 'utf8'), scope);
@@ -17,7 +18,7 @@ test('catalog covers each implemented identity, certificate and gameplay achieve
   const tutorialIds = Object.values(TUTORIAL_ACHIEVEMENTS).map(item => item.id);
   const gameplayIds = Object.keys(GAMEPLAY_ACHIEVEMENTS);
   const expected = {
-    identity: [...identityIds, 'co_creator', ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS)].sort(),
+    identity: [...identityIds, 'co_creator', ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS), ...Object.keys(ZOO_CHAIR_ACHIEVEMENTS)].sort(),
     tutorial: tutorialIds.sort(),
     gameplay: gameplayIds.sort(),
   };

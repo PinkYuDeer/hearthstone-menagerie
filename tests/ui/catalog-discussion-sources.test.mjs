@@ -13,6 +13,8 @@ function render(record) {
   const window = {ZOO_VERSION:'1013',ZOO_ROLES:[{id:26,name:'河豚',title:'爆裂终局',skill:'毒液飞溅',effect:'跟你们爆了！',rules:'被击杀引爆',when:'自动生效'}],ZOO_ANIMAL_HISTORY:{26:record}};
   const context = {window,document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){}},location:{origin:'http://localhost',search:'?id=26'},URL,URLSearchParams,AbortController,Intl,fetch:async()=>({ok:false})};
   runInNewContext(source('animal-credit-feedback'),context);
+  runInNewContext(source('rules-version-label'),context);
+  runInNewContext(source('animal-stats-motion'),context);
   runInNewContext(source('animal-detail'),context);
   return {html:element('animal-content').innerHTML,credits:window.ZooAnimalCredits};
 }
