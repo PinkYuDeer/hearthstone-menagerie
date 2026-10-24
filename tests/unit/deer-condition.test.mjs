@@ -59,7 +59,7 @@ for (const actorType of ['小鹿', '鹦鹉', '上帝']) {
       const g = game();
       if (actorType === '上帝') {
         const banned = [1, 2, 3, 5, 6, 7, 8, 9];
-        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => !banned.includes(id));
+        const available = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1).filter(id => id !== 1 && id !== 14 && !banned.includes(id));
         // Keep the native panda as the winner fixture and leave deer unused,
         // independently of additional animals at the end of the role pool.
         const shuffle = g.engine.shuffle.bind(g.engine);

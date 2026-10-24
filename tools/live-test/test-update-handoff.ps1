@@ -1,11 +1,20 @@
 [CmdletBinding()]
-param([string]$OutputDirectory = 'outputs/update-failure-2026-10-20/handoff')
+param([string]$OutputDirectory = ('C:\zoo-work\tests\update-handoff-' + [Guid]::NewGuid().ToString('N')),
+    [switch]$PrepareOnly)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$output = [IO.Path]::GetFullPath((Join-Path $taskRoot $OutputDirectory))
-$prefix = [IO.Path]::GetFullPath((Join-Path $taskRoot 'outputs')).TrimEnd('\') + '\'
+$output = [IO.Path]::GetFullPath($OutputDirectory)
+$prefix = 'C:\zoo-work\'
 if (-not $output.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $output)) {
-    throw '交接验收必须使用outputs下新的独立目录。'
+    throw '交接验收必须使用 C:\zoo-work 下新的独立目录。'
+}
+$ancestor = $output
+while ($ancestor) {
+    if ((Test-Path -LiteralPath $ancestor) -and
+        ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw '交接验收输出路径不能包含链接目录。'
+    }
+    $ancestor = Split-Path -Parent $ancestor
 }
 New-Item -ItemType Directory -Path $output | Out-Null
 Set-Content -LiteralPath (Join-Path $output 'isolated-update-fixture') -Value 'account-free update lifecycle fixture'
@@ -28,10 +37,19 @@ New-Item -ItemType Directory -Path $target | Out-Null
 Copy-Item -LiteralPath (Join-Path $candidate 'app') -Destination $target -Recurse
 $envelope = Get-Content -LiteralPath (Join-Path $candidate 'app/update-installed.json') -Raw | ConvertFrom-Json
 $current = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.payload)) | ConvertFrom-Json
+# Re-sign both isolated copies with a disposable fixture key. No operator key
+# or production trust root participates in this lifecycle test.
+$fixtureSigning = Join-Path $output 'fixture-signing'
+& node (Join-Path $taskRoot 'tools/zoo-platform/publish-update.mjs') prepare --package $installation `
+    --signing $fixtureSigning --repository (Join-Path $output 'unpublished-repository') `
+    --server-url 'http://127.0.0.1:4175' --version $current.version *> (Join-Path $output 'fixture-baseline-signing.log')
+if ($LASTEXITCODE -ne 0) { throw '隔离基线签名失败。' }
+$fixtureEnvelope = Get-Content -LiteralPath (Join-Path $installation 'app/update-installed.json') -Raw | ConvertFrom-Json
+$current = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($fixtureEnvelope.payload)) | ConvertFrom-Json
 # A strictly newer signed build with the same executable bits isolates the
 # cross-process handoff from unrelated application changes. No feed is changed.
 & node (Join-Path $taskRoot 'tools/zoo-platform/publish-update.mjs') prepare --package $target --installed $installation `
-    --signing (Join-Path $taskRoot 'data/companion-update-signing') --repository (Join-Path $output 'unpublished-repository') `
+    --signing $fixtureSigning --repository (Join-Path $output 'unpublished-repository') `
     --server-url 'http://127.0.0.1:4175' --version $current.version *> (Join-Path $output 'fixture-signing.log')
 if ($LASTEXITCODE -ne 0) { throw '隔离目标签名失败。' }
 $ready = Join-Path $installation '.update/ready'
@@ -43,6 +61,11 @@ foreach ($file in $next.files) {
     $destination = Join-Path $ready ('app/' + $file.path)
     New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $target ('app/' + $file.path)) -Destination $destination
+}
+if ($PrepareOnly) {
+    [ordered]@{ fixturePrepared = $true; outputDirectory = $output; signingDirectory = $fixtureSigning;
+        baselineBuild = $current.build; targetBuild = $next.build; desktopStarted = $false } | ConvertTo-Json
+    return
 }
 $reportPath = Join-Path $output 'desktop-handoff.json'
 $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $installation 'app/Zoo.Desktop.exe'))

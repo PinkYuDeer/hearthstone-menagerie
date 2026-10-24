@@ -28,7 +28,9 @@ function fixture({judge=true,mine='p8',phase='ban',round=2}={}){
     legacySeatPhaseMarkup:()=>'<button data-action="draw">随机抽签 1–8 序号</button>',legacyStepperMarkup:()=>'',
     toast:(message,error)=>messages.push({message,error}),async act(type,payload){calls.push({type,payload:JSON.parse(JSON.stringify(payload))});room.current.picks[payload.playerId]=payload.roleId;room.current.bans[payload.playerId]=payload.roles;}
   });
-  runInContext(functions+'\n'+clickHandler+'\n'+source.split('\n').find(line=>line.startsWith("document.addEventListener('contextmenu'")),context);
+  const roomRoleFilter=source.split('\n').find(line=>line.startsWith('const roomAnimalRoles ='));
+  assert.ok(roomRoleFilter,'real room role filter exists');
+  runInContext(roomRoleFilter+'\n'+functions+'\n'+clickHandler+'\n'+source.split('\n').find(line=>line.startsWith("document.addEventListener('contextmenu'")),context);
   const click=async (dataset,event={})=>{const button={dataset,disabled:false,hasAttribute:()=>false};await listeners.get('click')({detail:0,...event,target:{closest:()=>button}});};
   return {context,room,calls,messages,click,dialog,listeners,button:(id,player='p8')=>({dataset:{role:String(id),player}})};
 }

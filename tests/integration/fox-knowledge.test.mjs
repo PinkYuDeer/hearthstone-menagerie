@@ -10,7 +10,7 @@ import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { createServer } from '../../server.mjs';
 import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 
-const DEFAULT_ROLES = [10, 3, 4, 6, 21, 14, 17, 18];
+const DEFAULT_ROLES = [10, 3, 4, 6, 21, 22, 17, 18];
 
 // Public room actions and a controlled shuffle keep each declared role and
 // target meaningful; no fixture mutates private skills or phase directly.
@@ -32,7 +32,8 @@ function fixture({ engine = new TournamentEngine({}, { godWorkflowVersion: 1, dr
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role));
+  // First-game draws exclude lion and monkey even in the older draft workflow.
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role));
   const desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
@@ -147,7 +148,7 @@ test('an existing manually notified execution or screenshot requirement is never
 });
 
 test('copying fox alone sends no notice, but the parrot actual use notifies its independently selected opponent', () => {
-  const g = fixture({ roles: [10, 7, 4, 6, 21, 14, 17, 18] });
+  const g = fixture({ roles: [10, 7, 4, 6, 21, 22, 17, 18] });
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id });
   g.approve(copy);
   assert.equal(g.skill(copy).collaboration, undefined);
@@ -165,7 +166,7 @@ test('copying fox alone sends no notice, but the parrot actual use notifies its 
 });
 
 test('first-round God fox declares during play after binding and requests knowledge for round nine with the real subject', () => {
-  const g = fixture({ roles: [3, 4, 6, 21, 14, 17, 18, 19], borrowedRole: 10 });
+  const g = fixture({ roles: [3, 4, 6, 21, 22, 17, 18, 19], borrowedRole: 10 });
   const target = g.role(4), host = g.role(3);
   g.reject(g.judge, 'request_god_skill', { payload: { targetId: target.id, effectiveRound: 9 } }, 409);
   g.action(g.judge, 'start_game');
@@ -205,7 +206,7 @@ test('God borrowing parrot and using copied fox obeys the same first-round delay
 });
 
 test('a later-round God fox declares the next round during play with the automatically bound total-score host', () => {
-  const roles = [3, 4, 6, 21, 14, 17, 18, 19];
+  const roles = [3, 4, 6, 21, 22, 17, 18, 19];
   const g = fixture({ roles, borrowedRole: 10, plannedRounds: 2 });
   g.action(g.judge, 'start_game');
   g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.role(3).id });
@@ -230,7 +231,7 @@ test('a later-round God fox declares the next round during play with the automat
 });
 
 test('previously approved original and copied fox effects no longer require knowledge when their target later gains bear immunity', () => {
-  const g = fixture({ roles: [10, 7, 11, 6, 21, 14, 17, 18] }), target = g.role(11);
+  const g = fixture({ roles: [10, 7, 11, 6, 21, 22, 17, 18] }), target = g.role(11);
   g.engine.getPrivateRoom(g.room.id).current.picks[target.id] = 1;
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id }); g.approve(copy);
   g.action(g.judge, 'start_game');
@@ -265,7 +266,7 @@ test('native fox still requires knowledge when God bear only grants immunity fro
 });
 
 test('native and copied fox cannot select the God-bear host for restrictions effective from the ninth round', () => {
-  const g = fixture({ roles: [10, 7, 4, 6, 21, 14, 17, 18], borrowedRole: 11 });
+  const g = fixture({ roles: [10, 7, 4, 6, 21, 22, 17, 18], borrowedRole: 11 });
   const host = g.role(4);
   const copy = g.request(7, { mode: 'copy', targetId: g.role(10).id });
   g.approve(copy);
@@ -323,26 +324,30 @@ async function httpHarness(t) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-fox-knowledge-'));
   const server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
   const controllers = [];
+  // Register cleanup before listening or building the fixture: either can fail.
+  t.after(async () => {
+    for (const controller of controllers) controller.abort();
+    server.closeEventStreams(); server.closeAllConnections();
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`, g = fixture({ engine: server.tournamentEngine });
   prepareHttpBattleTags(server.tournamentEngine, [g.judge, g.helper, g.outsider, ...g.actors]);
   Object.assign(g.room, server.tournamentEngine.getRoom(g.room.id));
   let revision = g.room.revision;
-  t.after(async () => {
-    for (const controller of controllers) controller.abort();
-    server.closeEventStreams(); server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
-    await rm(directory, { recursive: true, force: true });
-  });
   async function action(actor, type, payload = {}, status = 200) {
-    const response = await fetch(`${base}/api/rooms/${g.room.id}/actions`, { method: 'POST', headers: { Authorization: `Bearer ${actor.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...payload, revision }) });
+    const response = await fetch(`${base}/api/rooms/${g.room.id}/actions`, { method: 'POST', signal: AbortSignal.timeout(4000), headers: { Authorization: `Bearer ${actor.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ type, ...payload, revision }) });
     const value = await response.json(); assert.equal(response.status, status, JSON.stringify(value));
     if (value.room) revision = value.room.revision;
     return value;
   }
   async function events(actor) {
     const controller = new AbortController(); controllers.push(controller);
-    const response = await fetch(`${base}/api/rooms/${g.room.id}/events?token=${encodeURIComponent(actor.token)}`, { signal: controller.signal });
+    const setupTimeout = setTimeout(() => controller.abort(), 4000);
+    let response;
+    try { response = await fetch(`${base}/api/rooms/${g.room.id}/events?token=${encodeURIComponent(actor.token)}`, { signal: controller.signal }); }
+    finally { clearTimeout(setupTimeout); }
     const reader = response.body.getReader(), decoder = new TextDecoder(); let pending = '';
     return { async roomAt(minRevision = 0) {
       const timeout = setTimeout(() => controller.abort(), 4000);
@@ -361,7 +366,7 @@ async function httpHarness(t) {
   return { g, action, events, get revision() { return revision; } };
 }
 
-test('HTTP/SSE delivers next-round fox knowledge after in-game approval and acknowledgement reaches source without leaking to others', async t => {
+test('HTTP/SSE delivers next-round fox knowledge after in-game approval and acknowledgement reaches source without leaking to others', { timeout: 10000 }, async t => {
   const h = await httpHarness(t), g = h.g, target = g.role(4), actor = g.actorFor(target), source = g.actorFor(g.role(10)), other = g.actorFor(g.role(6));
   await h.action(g.judge, 'start_game');
   const response = await h.action(source, 'request_skill', { payload: { targetId: target.id, gameRound: 1, effectiveRound: 2 } });

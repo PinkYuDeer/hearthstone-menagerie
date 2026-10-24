@@ -1,11 +1,13 @@
 [CmdletBinding()]
-param([switch]$SkipTests, [switch]$CheckOnly)
+param([switch]$SkipTests, [switch]$CheckOnly, [string]$SigningKeyFile)
 $ErrorActionPreference = 'Stop'
 $workspaceRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $packagePath = Join-Path $workspaceRoot ('data/formal-beta/build-stage/client-' + [Guid]::NewGuid().ToString('N'))
 $clientData = Join-Path $workspaceRoot 'data/formal-beta/workspace-client'
 $workspaceOverride = Join-Path $workspaceRoot 'data/formal-beta/workspace-override/Zoo.config.json'
-$signingPath = Join-Path $workspaceRoot 'data/formal-beta/update-signing'
+$signingKey = if ($SigningKeyFile) { [IO.Path]::GetFullPath($SigningKeyFile) }
+    elseif ($env:ZOO_FORMAL_UPDATE_SIGNING_KEY) { [IO.Path]::GetFullPath($env:ZOO_FORMAL_UPDATE_SIGNING_KEY) }
+    else { Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'ZooSigning/formal-beta/private-key.pem' }
 $repositoryPath = Join-Path $workspaceRoot 'data/formal-beta/companion-updates'
 $publicOrigin = 'https://test.pinkyudeer.asia'
 $serverEntryTemplate = Join-Path $PSScriptRoot 'Start-Server.cmd'
@@ -13,12 +15,13 @@ if (-not (Test-Path -LiteralPath $serverEntryTemplate -PathType Leaf)) { throw '
 & node (Join-Path $PSScriptRoot 'run.mjs') --check
 if ($LASTEXITCODE -ne 0) { throw '正式内测配置校验失败。' }
 if ($CheckOnly) {
-    [ordered]@{ serverUrl = $publicOrigin; outputDirectory = $packagePath; signingDirectory = $signingPath;
+    [ordered]@{ serverUrl = $publicOrigin; outputDirectory = $packagePath; signingKeyFile = $signingKey;
         updateRepository = $repositoryPath; updatePublication = $false; portableDefault = 'Recipient LocalApplicationData/Zoo/Sites/<canonical-origin-hash>/Agent';
         workspaceOverrideFile = $workspaceOverride; workspaceClientData = $clientData;
         workspaceServerEntryTemplate = $serverEntryTemplate; workspaceServerEntry = 'Start-Server.cmd' } | ConvertTo-Json
     return
 }
+if (-not (Test-Path -LiteralPath $signingKey -PathType Leaf)) { throw '原内测签名键不存在；请设置 ZOO_FORMAL_UPDATE_SIGNING_KEY 指向已迁移的 PEM 文件，不能重新生成。' }
 # A fresh output also prevents an old trust root from being treated as this first package's installed manifest.
 foreach ($configName in @('Zoo.config.json', 'workspace-test.json')) {
     $configFile = Join-Path $packagePath $configName
@@ -36,9 +39,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $pluginSource 'Zoo.GameBridge.dll') 
 }
 $buildOptions = @{ OutputDirectory = $packagePath; ServerUrl = $publicOrigin;
     DataDirectory = $clientData;
-    UpdateRepositoryDirectory = $repositoryPath; UpdateSigningDirectory = $signingPath;
+    UpdateRepositoryDirectory = $repositoryPath;
     PluginSourceDirectory = $pluginSource; SkipTests = $SkipTests; SkipUpdatePublication = $true }
-& (Join-Path $workspaceRoot 'tools/zoo-platform/publish-windows.ps1') @buildOptions
+$previousSigningKey = $env:ZOO_UPDATE_SIGNING_KEY
+try {
+    # Bind only this child build to the formal identity, even if the shell's
+    # general variable names the main site's different trust root.
+    $env:ZOO_UPDATE_SIGNING_KEY = $signingKey
+    & (Join-Path $workspaceRoot 'tools/zoo-platform/publish-windows.ps1') @buildOptions
+}
+finally { $env:ZOO_UPDATE_SIGNING_KEY = $previousSigningKey }
 if ($LASTEXITCODE -ne 0) { throw '正式内测伴侣构建失败。' }
 # Root configuration and workspace server entry are outside the signed app
 # payload. Remove build-machine config, install the formal entry template and

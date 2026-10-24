@@ -6,13 +6,13 @@ import { ANIMAL_ROLE_COUNT, ROLE_NAMES, activatePassiveSkills, pendingViperTarge
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { postgamePreparation } from '../../lib/postgame.mjs';
 
-function fixture(seed = 29, plannedRounds = 3, Engine = TournamentEngine) {
+function fixture(seed = 29, plannedRounds = 3, Engine = TournamentEngine, engineOptions = {}) {
   let current = seed;
   const random = () => {
     current = Math.imul(current, 1664525) + 1013904223 >>> 0;
     return current / 4294967296;
   };
-  const engine = new Engine({}, { randomInt: max => Math.floor(random() * max) });
+  const engine = new Engine({}, { randomInt: max => Math.floor(random() * max), ...engineOptions });
   const judge = engine.createSession({ name: '演示裁判', role: 'judge' });
   const created = engine.createRoom(judge.token, {
     title: '游客流程演示', plannedRounds,
@@ -294,7 +294,9 @@ test('the first-card draft example skips excluded random roles but can still ban
 
 test('random demonstrations complete across different copy, reflection and God combinations', () => {
   for (const seed of [1, 2, 3, 4, 8, 16, 42, 97, 1007]) {
-    const g = fixture(seed);
+    // Rabbit receipts use the isolated teaching clock, as in real demo rooms.
+    // Disable fixed opening examples to retain coverage of random role mixes.
+    const g = fixture(seed, 3, DemoTournamentEngine, { tutorialExamples: false });
     play(g);
     assert.equal(g.room.phase, 'finished', `seed ${seed}`);
     assert.equal(g.room.rounds.length, 3, `seed ${seed}`);
