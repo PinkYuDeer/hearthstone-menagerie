@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-test('rollback touches only dist/lib, previews without writes, and refuses uncommitted work', { skip: process.platform !== 'win32' && 'PowerShell rollback is Windows only' }, t => {
+test('rollback touches only dist/lib, previews without writes, and refuses uncommitted work', t => {
   const directory = mkdtempSync(join(tmpdir(), 'zoo-rollback-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8', windowsHide: true }).trim();
@@ -19,9 +19,9 @@ test('rollback touches only dist/lib, previews without writes, and refuses uncom
   writeFileSync(join(directory, 'dist/index.html'), 'new page');
   writeFileSync(join(directory, 'lib/rule.mjs'), 'new rule');
   git('add', '.'); git('commit', '--quiet', '-m', 'new version');
-  const script = fileURLToPath(new URL('../tools/maintenance/rollback.ps1', import.meta.url));
-  const run = (...args) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, baseline, '-Repository', directory, ...args], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
-  const preview = run('-DryRun');
+  const script = fileURLToPath(new URL('../tools/release/rollback.mjs', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [script, '--target', 'source', '--commit', baseline, '--repo', directory, ...args], { encoding: 'utf8', windowsHide: true, timeout: 20_000 });
+  const preview = run('--dry-run');
   assert.equal(preview.status, 0, preview.stderr || preview.stdout);
   assert.equal(readFileSync(join(directory, 'dist/index.html'), 'utf8'), 'new page');
   const rolledBack = run();
@@ -32,14 +32,14 @@ test('rollback touches only dist/lib, previews without writes, and refuses uncom
   assert.notEqual(run().status, 0, 'uncommitted rollback is preserved until reviewed and committed');
   git('restore', '--worktree', '--', 'dist', 'lib');
   writeFileSync(join(directory, 'server.mjs'), 'import "./lib/rule.mjs";');
-  assert.notEqual(run('-Scope', 'Lib').status, 0, 'an untracked server entry may depend on the current library');
+  assert.notEqual(run('--scope', 'lib').status, 0, 'an untracked server entry may depend on the current library');
   git('add', 'server.mjs');
-  assert.notEqual(run('-Scope', 'Lib').status, 0, 'a staged server entry must also be preserved');
+  assert.notEqual(run('--scope', 'lib').status, 0, 'a staged server entry must also be preserved');
   git('add', '.'); git('commit', '--quiet', '-m', 'server dependency change');
   writeFileSync(join(directory, 'server.mjs'), 'import "./lib/new-rule.mjs";');
-  assert.notEqual(run('-Scope', 'Lib').status, 0, 'an unstaged entry cannot be assumed compatible with older library code');
+  assert.notEqual(run('--scope', 'lib').status, 0, 'an unstaged entry cannot be assumed compatible with older library code');
   git('restore', '--worktree', '--', 'server.mjs');
   assert.notEqual(run().status, 0, 'library rollback across a different server entry must fail closed');
-  assert.equal(run('-Scope', 'Dist').status, 0, 'page-only rollback remains available');
+  assert.equal(run('--scope', 'dist').status, 0, 'page-only rollback remains available');
   assert.equal(readFileSync(join(directory, 'lib/rule.mjs'), 'utf8'), 'new rule');
 });
