@@ -26,6 +26,12 @@
 
 ## 接续项
 
+- [x] 首次真实全量执行423文件：376通过、8全环境跳过、38失败、1超时；5056用例中4834通过、180失败、42环境跳过，137.809秒。证据beta/all-2026-10-24T12-47-40-798Z.json/.tap，不能写成全量通过。
+- [x] M4全UI失败66项在拆分前原源逐项同名复现；规则/成就组在21e6076外部隔离基线也复现，继续逐组分诊。
+- [x] 修复本轮真实HTTP bridge边界回归：HTTP handler恢复原有Oracle错误status/JSON，direct invoke仍抛错；Oracle与同库UOW17/17通过，fresh窄审通过，见外部review-bundle-boundary-fixtures-final.md。
+- [ ] 继续分诊剩余fixture、规则与UI失败；账号和狮子规则中断改动另行复验，不删除行为断言、不skip失败。
+- [x] 已修15份非UI夹具：14完整文件269/269，reflection25/26仍保留普通狮子分叉红断言；合计恢复99旧失败，冒烟423/423、21.809秒。beta-fixtures-executor-final.tap与beta-full-triage-resumed.md有完整原因、主站权威依据及勘误，未改业务规则或增加skip。
+
 - [x] 核心冒烟全部通过且小于60秒。
 - [x] 狐狸测试的失效夹具、监听泄漏与超时保护验证。
 - [x] 启动快照与迁移参数fixture通过。

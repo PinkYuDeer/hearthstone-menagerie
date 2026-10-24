@@ -1,12 +1,24 @@
 # 正式内测运维入口
 
+赛事静态模块在发布快照内合并，之后才计算hash和br/gz；不手工合并dist源码。修改发布打包时运行 `node --test tests/release-module-bundle.test.mjs tests/release-pipeline.test.mjs tests/integration/release-http.test.mjs`，并重新测量浏览器传输。新增计算式import、模块循环或共享状态的懒加载前，补相应行为验证；当前打包测试覆盖现有依赖图与五视角一致性。
+
 更新：2026-10-24（America/Los_Angeles）。整体优化唯一总清单在相邻主站 `docs/optimization-progress.md`；先读当前接续点。当前架构见 [architecture.md](architecture.md)。
+
+用户已停止功能开发与生产切换，当前优先整理文件文档。4175/4177/4182无监听，PG55435保留；账号委托和狮子规则处于未最终验收的中断改动，不直接启动当前工作区到生产。文件/样本/构建恢复见[工作区地图](../../动物园里有什么/docs/workspace-guide.md)。
 
 ## 启停与数据
 
 在本目录运行 `node tools/formal-beta/run.mjs --check` 预检，再使用现有 `tools/formal-beta/Start-Server.cmd` 或正式启动入口。网站4175、平台4182；SQLite为 `data/formal-beta/rooms.json.sqlite`，附件同目录 `attachments/`。PostgreSQL容器 `zoo-formal-beta-pg`，本机55435，数据库 `zoo_formal_beta`。
 
-本轮保留默认Parser行为与数据库结构，未切换采集主路径。源码修改不代表已运行进程加载；维护重启后才启用新的启动前快照。不要为验收强停正在比赛的服务。
+新默认是无Parser、同进程共享SQLite，`--with-parser`显式保留PG/Worker恢复模式。旧部署未经迁移不能直接启动默认模式；`--preflight`在生命周期停服前验证迁移收据，`--sqlite-file`须位于配置dataDirectory内。源码修改不代表已运行进程加载；正式切线仍待执行，不要强停真实比赛。
+
+## SQLite迁移与恢复
+
+切换数据库文件或存储模式时，生命周期入口拒绝同时 `-ClearRooms`，并在停服务前返回；先保留全部数据完成切线，再对已启用的部署单独清理，避免按旧manifest清错库。已有deployment缺原runtime.json会拒绝启动，应恢复原密钥文件，不能生成替代。默认同库恢复不等待旧HTTP backoff，按原有队头与UOW同步恢复；恢复失败的事实保持未ACK，排查后重启，不手工删除收据。
+
+`tools/formal-beta/sqlite-migration.mjs --target <旧网站库> --work-directory <仓库外新目录> --dry-run`通过PLATFORM_MIGRATION_DATABASE_URL读取源PG，不在命令/输出打印连接口令。工具只读REPEATABLE READ源事务，网站目标自动VACUUM快照，再导出新隔离SQLite；不覆盖target。逐表全列count/digest、外键和integrity检查通过后写迁移收据，保留27表历史。无execute/force后门，报告中cutoverPerformed=false。
+
+验收后正式操作仍需：无活动对局→独立完整PG/网站备份→正常停写→最新数据隔离迁移→验证副本→将已验证文件作为新路径放到dataDirectory→显式--sqlite-file启动。保留原库/PG及deployment记录，恢复时正常停新服务，切回旧路径并用--with-parser。不得在线覆盖旧SQLite或删除原PG容器。当前真实备份演练证据为C:/zoo-work/logs/optimization/m3-real-backup-migration.json；这不是生产切线证明。
 
 ## 安全网
 
@@ -17,8 +29,16 @@
 
 ## 测试、存档与回退
 
+赛事源码入口已改为dist/js/tournament/main.js和功能子模块；预览保持直接原生导入，旧经典script桥仅动态导入该入口。发布前跑tests/ui/tournament-modules.test.mjs并在真实教程房间验证，不只看未登录空页或旧源码loader。拆分后独立压缩有额外开销，新发布传输数据以总进度最新测量为准。
+
+伴侣开发：Desktop现在只依赖Contracts，单独build Desktop不再顺带构建Agent；运行前须显式build Agent。发布脚本已显式Rebuild两个exe。Core/Replay/Parser及相关测试统一.NET10；已有双向新旧IPC的getStatus/shutdown与19项wire等价验证。进程内存只验过未配对空闲单样本，真实对局占用仍待测。
+
 运行 `npm run test:smoke`，32个完整文件覆盖结算、选禁、自动技能、登录邀请、持久化及可见性。主站专属的十进制/解散迁移测试在本分支不存在，因此内测使用其结算调整UI和账号席位恢复测试；其余共享领域保留同样覆盖。日志到 `C:\zoo-work\logs\optimization\beta\` 可通过 `ZOO_TEST_LOG_DIR` 指定。
 
 初次现状存档为 `1b8c477`，已推送至 `origin/codex/formal-room-companion-beta`。这是部署源码快照，不代表旧全部测试通过。每轮验收后提交，当天有新提交时至少push一次；禁止提交data、运行令牌、原始采集日志和私钥。
 
-页面仍直接由 `dist/` 提供，M1前不使用release发布脚本。回退前保存未提交改动，核对本分支具体commit及server/lib兼容性；主站 `tools/maintenance/rollback.ps1 <commit> -Repository <本目录> -Scope Dist` 可以受保护地恢复页面，默认回退lib时如入口也不同会拒绝。恢复数据库须使用隔离副本演练步骤，不与页面回退混用。
+页面发布使用 `node tools/release/publish.mjs --dry-run`检查，再不带dry-run发布；命令先smoke、hash/压缩/引用校验，再原子pointer切换。`node tools/release/rollback.mjs`切回逻辑previous，无需重启。dist修改在127.0.0.1:4177预览，共享真实后端、无独立数据隔离；发布/回退不操作数据库。生产当前是否已有pointer与新进程以主站总进度为准。
+
+服务端代码回退仍使用受保护的rollback.ps1，核对server/lib兼容性后正常重启。Node24显式运行时为C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe，系统Node26尚未替换；launcher支持ZOO_NODE_PATH并拒绝不兼容版本。身份桥默认依赖目录C:/zoo-work/dependencies/IdentityLibraries，允许ZOO_IDENTITY_LIBRARY_DIR覆盖。own-child监督器配置/注册/正常停服和日志轮转操作与主站[runbook](../../动物园里有什么/docs/runbook.md)一致，任务名Zoo-Beta-Site、配置site=beta；注册默认dry-run，不自动启停现有服务。
+
+本批已把两站32.7GB过程产物移到C:/zoo-work/workspaces；本轮再补整理34棵旧artifacts/bin/obj树，4,965,194,076B，SHA恢复manifest位于C:/zoo-work/logs/optimization/stage5-docs-20261024。主站28份、本分支55份完成checklist及新增历史验收/版本说明见归档索引。真实Power.log索引在C:/zoo-work/benchmarks/core-parser-20261024/samples.json。真实数据/构建包不提交。Zoo-Work-Archive每日05:10已注册、首次真实exit0；候选0，不表示已压缩数据。ZIP逐文件SHA/CRC通过后才可显式清源。

@@ -44,7 +44,7 @@ shader 对照包括 `Hero_Additive_AdditiveFresnelScroll`、其 Inverse 版本�
 - 浏览器普通／金色 × 潜行／风怒／复生／组合，在 0–7.8 秒检查 632 帧，无 WebGL 错误；核对圣盾 z22 高于底板 z20、数字 z21。
 - 预览 54 个样例、观测台 41 个样例复用正式采集器控件，独立模拟数据不写账户或房间。
 - 正式网站选手教程、裁判教程、自动演示与四个对局视角未引用该采集器控件或样式；本轮布局不适用于这些视角。另运行现有演示／教程回归，检查共享页面未受影响。
-- 检查清单：`docs/collector-render-checklist.md`。浏览器截图、源核验、后备 SHA256 和测试日志位于 `outputs/collector-fx-20261019/`。
+- 检查清单：`docs/archive/2026-10/collector-render-checklist.md`。浏览器截图、源核验、后备 SHA256 和测试日志位于 `outputs/collector-fx-20261019/`。
 
 保真边界：网页使用源几何、纹理、shader 计算与动画重建；投影采用现有正交注册，未宣称逐像素重现游戏的透视摄像机、场景光照与色彩处理。后备图采样与透明混色存在上述近似。
 

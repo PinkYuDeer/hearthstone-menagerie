@@ -1,6 +1,8 @@
 # 当前架构与分支边界
 
-核对日期：2026-10-23（America/Los_Angeles）。整体优化唯一总进度在相邻主站 `docs/optimization-progress.md`；本分支不复制总清单。本文记录已经存在的实现；未交付设计不得写成现状。
+发布构建先捕获完整dist内存快照，再用固定版本esbuild合并赛事入口的静态ESM依赖，随后执行hash和预压缩。只压缩空白，不启用tree shaking或标识符压缩；按需模块保持外置并重定位引用。模块只从已捕获快照解析，拒绝包导入、缺失文件和越界路径。源码预览继续加载小模块，发布产物的单入口用于减少请求和恢复共享压缩字典。
+
+核对日期：2026-10-24（America/Los_Angeles）。整体优化唯一总进度在相邻主站 `docs/optimization-progress.md`；本分支不复制总清单。本文区分代码实现、隔离验证与生产切线。用户已停止功能推进，当前仅整理文件文档；分类见[文档入口](README.md)。网站4175/4177/4182当前无监听，旧PG55435保留。
 
 ## 主站
 
@@ -10,21 +12,31 @@
 
 ## 正式内测
 
-独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。网站4175，Fastify平台4182；网站SQLite在 `data/formal-beta/rooms.json.sqlite`，平台连接Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18，数据库 `zoo_formal_beta`（本机55435）。网站与平台由同一启动器组织，平台通过房间消费者把采集事实送到赛事引擎；目前仍是两个数据库，不能把计划中的单SQLite写成已完成。
+独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。网站4175、兼容Fastify平台4182。新默认启动器在同一Node进程运行两监听器，共享网站SQLite句柄（WAL）。语义fact、引擎房间变更、命令回执和outbox在同一同步事务提交，广播在commit后发送；权威网络校验在事务外完成，再进入共享房间队列重验，不在await间持有SQLite事务。
 
-实时采集已存在 Agent → Core 本地解析 → 紧凑语义事件 → 平台 → 房间事实 → 网页这条路径。启动器默认仍启动 .NET Parser Worker，并提供 `--no-parser`；原始帧/云解析相关实现尚未退役。卡牌目录仍有内嵌版本；服务器下发卡表和协议统一生成均未交付。
+`--with-parser`保留旧PG与Worker恢复路径，兼容历史HTTP消费者。旧生产数据仍在SQLite及Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（55435）；本批未对生产库直接迁移或停容器。新默认遇旧部署且无迁移收据会拒绝启动，避免误开空平台库。已校验的真实备份27表、17,890 facts及3,616 outbox在隔离副本逐表count/digest一致；正式切线必须另行执行最新快照和停写验证。
+
+实时主路径为 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页；默认不启动Parser。兼容Worker模式保留原factId/runId/receipt与fencing合同。签名卡表按build提供给Agent，有界下载、签名验证与原子缓存后安装目录；未知build仍明确标记未匹配，不能假装采用默认版本。原始争议日志独立归档、规则推导服务端化、完整事件schema与模拟退役尚按总进度推进。
 
 伴侣包括 Launcher、Desktop、Agent、Updater。内测仍有 GameBridge 插件快照代码，用于可选身份/公共历史增强及部分当前局恢复；普通日志采集可在无快照时继续，不能未经覆盖率验证就删除恢复路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
 
-内测目前仍以本地账号库为权威，委托主站登录属于后续M3任务。两站网页结构独立；采集器、协议和伴侣主要在内测发展。
+旧部署仍以本地账号库为权威。当前工作区新增主站委托登录/一次性Oracle交接的部分实现与局部测试，尚未完成fresh独审、完整集成及部署，已按用户指令停止。1013狮子规则修复同样处于中断状态，当前权威是主站“下一回合最后一个真实出局者”；未验改动不能当作已发布规则。两站网页结构独立。
 
-## 安全网与尚未启用的发布流程
+## 页面发布与安全网
+
+赛事页面使用dist/js/tournament/main.js原生ES modules，runtime共享状态、composition装配依赖，功能模块以viewActions/viewState别名引用，避免原局部变量遮蔽。旧tournament.js经典script动态导入同一入口；正式/四演示共用这些控件，模拟资产保持独立。永久动物键经明确规则版本映射兼容旧ID，完整业务animalKey迁移继续待做。历史测试loader只帮助旧切片用例，真实原生导入与五视角完整房间初始渲染独立验收。
+
+伴侣依赖现为Desktop → Zoo.Agent.Contracts（IPC客户端、消息及启动边界），Agent → Contracts + Core；Desktop不再引用Agent/Core实现。Core及Replay/Parser/相关测试统一net10。生产发布显式重建Desktop和Agent两个根项目，不依赖Desktop项目引用顺带构建Agent。卡名资源仍被Core语义ID推导使用，尚未隔离；同口径完整应用去重体积增加12,916B，不能把Desktop单独目录减少6.83MiB当成全包缩减。
+
+同库启动恢复会忽略旧HTTP传输的retry等待时间，按原capture队头顺序同步穷尽历史outbox；每次仍走共享room queue/UOW，只有commit后ACK/广播，失败则启动终止且原队头保持未ACK。没有恢复跨库HTTP轮询或新增后台timer。已有deployment缺runtime.json一律拒绝创建新密钥，先恢复原凭据。
 
 本批代码为SQLite添加启动前快照：打开后、任何建表和迁移前执行 `VACUUM INTO`，保留10份，失败即停止启动。运行中的服务需在正常维护重启后加载新代码，磁盘改动不代表旧进程已启用。
 
 备份、恢复、回退和签名位置见 [runbook.md](runbook.md) 及其专项手册。备份只复制已提交SQLite WAL视图，不直接复制在线数据库文件。内测部署快照 `1b8c477` 已推到远端。
 
-现阶段正式站仍从 `dist/` 读取。`release/current/`、hash文件名、预压缩、独立预览端口及无重启页面发布属于M1，M0完成前不切换。采集器单路径、PG并库、旧WinForms退出和大模块拆分均保持待实施。
+M1代码通过逐请求release/pointer.json的逻辑current/previous选择immutable versions目录，发布hash重写/预压缩后原子切换，回退无需重启。旧页面hash资源仍可访问保留版本；稳定别名只读当前。无pointer时读dist，损坏pointer报错。loopback预览4177读dist/no-store、不压缩，共享真实后端。认证/Oracle资源保留no-store，侧车不可独立URL访问。HTML与roles ETag，JSON/SSE协商压缩；SSE按房间视角HttpOnly cookie、旧token暂兼容。动物历史、内测卡牌视觉JSON及教程资料按需读取；正式/四演示共用原控件和独立模拟资产。实际启用状态见runbook和总进度，不把隔离构建当正式发布。
+
+两站过程work/outputs已外置C:/zoo-work/workspaces；本轮补整理34棵旧artifacts/bin/obj树，保留原相对路径及SHA恢复manifest。身份桥依赖在C:/zoo-work/dependencies/IdentityLibraries，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data。Node24预检/CI/源码护栏和own-child监督器已实现，内测自启任务尚未注册；原55份完成checklist及本轮新增历史记录见[archive索引](archive/README.md)。
 
 ## 文档权威
 

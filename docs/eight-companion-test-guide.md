@@ -1,3 +1,5 @@
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+
 # 八人伴侣与真人裁判测试 · 2026-10-22
 
 当前正式内测入口：https://test.pinkyudeer.asia/tournament.html 。伴侣版本 0.1.15，通过程序内更新安装。账户由独立内测服务验证，不依赖4173；4173正常站不变。

@@ -1,4 +1,4 @@
-> 当前首次八人测试请使用 [八人伴侣与裁判指南](eight-companion-test-guide.md)。下文为早期单人实战环境历史说明，正式内测使用独立账户与HTTPS入口。
+> 历史操作说明（2026-10-24整理）：下文为早期单人实战环境记录，[旧八人伴侣与裁判指南](eight-companion-test-guide.md)也只保留当时版本。当前操作入口见[runbook.md](runbook.md)，实际启用与未验收状态见[主站总进度](../../动物园里有什么/docs/optimization-progress.md)。
 
 ﻿# 单人实战测试房 · 0.1
 

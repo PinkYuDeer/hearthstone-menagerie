@@ -91,3 +91,8 @@
 ![亮色主题下的房间流程](docs/screenshots/lobby-light.png)
 
 完整动物描述、技能数值、反弹顺序和特殊结算，以[角色图鉴与规则手册](https://web.pinkyudeer.asia/manual.html)为准。
+
+
+## 文档维护入口
+
+从 [docs/README.md](docs/README.md) 查找当前架构、运维、待验清单与历史记录。整体优化只在主站 `docs/optimization-progress.md` 接续；过程产物与恢复位置见[工作区地图](../动物园里有什么/docs/workspace-guide.md)。
