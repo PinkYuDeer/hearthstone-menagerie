@@ -421,6 +421,7 @@ test('reloading a demonstration retains its current teaching target instead of s
     demoClient: { active: false, restore: async () => ({ room: restoredRoom, session: { role: 'judge' } }) },
     history: { replaceState() {} }, acceptRoom() {}, connectRoomEvents() {},
     demoRoomsAllowed: () => true,
+    ensureDemoGuide: async () => {},
     demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     window: { scrollTo: options => scrolls.push(options) },
   });
@@ -455,6 +456,7 @@ for (const remembered of [true, false]) test(`reviewing a finished tutorial then
     async fetch(url, options) { calls.push({ url, options }); return { ok: true, json: async () => ({ room: nextRoom, session: nextSession }) }; },
     creatingDemo: false, identityGeneration: 0, sessionRestorePending: false,
     demoRoomsAllowed: () => true,
+    ensureDemoGuide: async () => {},
     demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     room: { id: 'finished-demo', phase: 'finished', demo: {} }, session: { token: 'old-demo-token', role: 'judge' }, stream: null,
     selectedRoomId: 'finished-demo', ownedPlayerId: null, seenSkills: new Set(['old-skill']),

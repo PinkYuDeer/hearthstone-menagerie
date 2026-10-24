@@ -80,6 +80,8 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
     },
   });
   context.window = context;
+  context.ZooDemoGuideLoader = { load: async () => {} };
+  context.ZooDemoGuide = class { sync() {} clear() {} };
   if(account){context.ZooAccount={account};context.ZooAccountReady=Promise.resolve(account);}
   context.addEventListener = (name, listener) => {
     const key = `window:${name}`, list = listeners.get(key) || [];

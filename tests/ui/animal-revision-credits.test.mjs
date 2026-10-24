@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { applyHistoryMetadata } from '../../tools/rules/animal-history-metadata.mjs';
 
-const source = readFileSync(new URL('../../dist/js/animal-history.js', import.meta.url), 'utf8');
-const marker = '// Revision credits are independent';
-const metadataSource = source.slice(source.indexOf(marker));
-const window = {};
-runInNewContext(source, { window });
-const records = window.ZOO_ANIMAL_HISTORY;
+const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
 const events = Object.values(records).flatMap(record => record.history);
 
 test('history drops retiring manual supplements and labels core introductions while preserving historical evidence', () => {
@@ -109,7 +104,7 @@ test('revision IDs survive timeline sorting, editorial changes, attribution edit
     record.author = { name: '不应传播的动物作者', status: 'confirmed' };
     record.optimizer = { name: '不应传播的优化者', status: 'confirmed' };
   }
-  runInNewContext(metadataSource, { window: { ZOO_ANIMAL_HISTORY: reordered } });
+  applyHistoryMetadata(reordered);
   for (const [id, record] of Object.entries(original)) {
     assert.deepEqual(reordered[id].history.map(event => event.revisionId).reverse(), record.history.map(event => event.revisionId));
     assert.deepEqual(reordered[id].history.map(event => event.revisionAuthor.name).reverse(), record.history.map(event => event.revisionAuthor.name));
@@ -120,7 +115,7 @@ test('revision IDs survive timeline sorting, editorial changes, attribution edit
   const corrected = reordered[1].history.find(event => event.kind === 'editorial');
   corrected.revisionAuthor = { name: '明确核实的修订者', status: 'confirmed' };
   const id = corrected.revisionId;
-  runInNewContext(metadataSource, { window: { ZOO_ANIMAL_HISTORY: reordered } });
+  applyHistoryMetadata(reordered);
   assert.equal(corrected.revisionId, id);
   assert.equal(corrected.revisionAuthor.name, '明确核实的修订者');
 });

@@ -93,7 +93,7 @@ test('profile paths serve the profile shell in place for encoded BattleTags with
       const response = await h.request(path + '?name=' + encodeURIComponent('其他人#9999'), { method });
       assert.equal(response.status, 200, path);
       assert.equal(response.headers.get('location'), null);
-      assert.equal(response.headers.get('cache-control'), 'private, no-store');
+      assert.equal(response.headers.get('cache-control'), 'private, no-cache');
       assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
       const html = await response.text();
       if (method === 'HEAD') assert.equal(html, '');
@@ -172,7 +172,7 @@ test('profile paths also serve the page with the account gate explicitly disable
   const h = await fixture(t, { authEnabled: false });
   const response = await h.request('/p/' + encodeURIComponent(NAME));
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.equal(response.headers.get('cache-control'), 'private, no-cache');
   assert.match(await response.text(), /id="account-name"/);
 });
 

@@ -10,6 +10,7 @@ tools/battle-collector/src/Zoo.Collector.Core/Data/*
 work/
 *.log
 outputs/
+/release/
 .codex-remote-attachments/
 
 *.pyc
@@ -28,3 +29,8 @@ artifacts/
 *.pem
 *.pfx
 *.p12
+# Versioned public reference data; root data/ remains private.
+!/dist/data/
+/dist/data/*
+!/dist/data/animal-history.json
+!/dist/data/battlegrounds-card-visuals.json

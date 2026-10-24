@@ -1,7 +1,7 @@
 param([string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts/windows-x64'),
     [string]$CertificateThumbprint,
     [ValidateSet('CurrentUser', 'LocalMachine')][string]$CertificateStore = 'CurrentUser',
-    [string]$IdentityLibraryDirectory = (Join-Path $PSScriptRoot 'bg_tool 0.5.8'))
+    [string]$IdentityLibraryDirectory = $(if ($env:ZOO_IDENTITY_LIBRARY_DIR) { $env:ZOO_IDENTITY_LIBRARY_DIR } else { 'C:\zoo-work\dependencies\IdentityLibraries' }))
 $ErrorActionPreference = 'Stop'
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 function Invoke-Dotnet([string[]]$Arguments) {
@@ -14,7 +14,7 @@ Invoke-Dotnet @('publish', (Join-Path $PSScriptRoot 'src/Zoo.Collector.Windows')
 Invoke-Dotnet @('publish', (Join-Path $PSScriptRoot 'src/Zoo.Collector.Replay'), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', (Join-Path $OutputDirectory 'Replay'))
 Invoke-Dotnet @('build', (Join-Path $PSScriptRoot 'src/Zoo.Collector.IdentityBridge'), '-c', 'Release', '-o', (Join-Path $OutputDirectory 'IdentityBridge'))
 if (-not (Test-Path -LiteralPath (Join-Path $IdentityLibraryDirectory 'HearthMirror.dll'))) {
-    $IdentityLibraryDirectory = Join-Path $PSScriptRoot '../../work/research-bgtool/bg_tool 0.5.8'
+    throw 'Identity library missing; set ZOO_IDENTITY_LIBRARY_DIR or pass -IdentityLibraryDirectory explicitly.'
 }
 if (Test-Path -LiteralPath (Join-Path $IdentityLibraryDirectory 'HearthMirror.dll')) {
     $collectorLibraryOutput = Join-Path $OutputDirectory 'IdentityLibraries'

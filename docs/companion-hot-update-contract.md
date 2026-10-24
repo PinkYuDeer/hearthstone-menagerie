@@ -61,7 +61,7 @@ node tools/zoo-platform/publish-update.mjs publish --package tools/zoo-platform/
 
 独立测试源已提供 0.1.3，build `1792485764203`，签名含 234 个文件，HTTP 信封与候选一致。真实 Desktop 经 Agent 退出、签名 worker、目录切换、新 Desktop 窗口的交接连续三次及最终候选复验通过。Windows 自带 PowerShell 5.1 另验原签名 0.1.1 的首次恢复，以及带原签名 0.1.2 待安装候选的恢复，均从真实服务器安装到 0.1.3 并保留原根入口、根配置和外部测试标记。
 
-最终候选的正常登录、强制更新、版本检查超时三种启动流程均通过，结果前可见初始化说明。更新核心 135 项、Desktop 182 项、发布布局与 Launcher 检查通过。详细记录及证据路径见 `docs/companion-update-recovery-checklist.md`。实际用户安装仍为 0.1.1，尚未代为执行恢复；正常站 PID 与正常更新仓库保持。
+最终候选的正常登录、强制更新、版本检查超时三种启动流程均通过，结果前可见初始化说明。更新核心 135 项、Desktop 182 项、发布布局与 Launcher 检查通过。详细记录及证据路径见 `docs/archive/2026-10/companion-update-recovery-checklist.md`。实际用户安装仍为 0.1.1，尚未代为执行恢复；正常站 PID 与正常更新仓库保持。
 
 ## 历史交付验收 · 2026-10-19
 

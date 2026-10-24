@@ -8,12 +8,19 @@ const identityButton = document.getElementById('session-identity-label');
 let session = null;
 let room = null;
 const demoClient = window.ZooDemoClient ? new window.ZooDemoClient({ onRoom: next => acceptRoom(next, true), onError: error => { toast(error.message, true); exitRoom(); } }) : { active: false };
-const demoGuide = window.ZooDemoGuide ? new window.ZooDemoGuide({ onNext: guideKey => act('demo_next', { guideKey }), onAuto: automationKey => act('demo_auto', { automationKey }) }) : null;
+let demoGuide = null;
+async function ensureDemoGuide(){
+  if(demoGuide)return demoGuide;
+  await window.ZooDemoGuideLoader.load();
+  demoGuide=new window.ZooDemoGuide({onNext:guideKey=>act('demo_next',{guideKey}),onAuto:automationKey=>act('demo_auto',{automationKey})});
+  return demoGuide;
+}
 let creatingDemo = false;
 let demoSkillActorId = null;
 let demoSkillPreview = null;
 let ownedPlayerId = null;
 let stream = null;
+const roomStreamIds = new Map();
 let roomList = [];
 let hallView = new URLSearchParams(location.search).get('view') === 'history' ? 'history' : 'active';
 let historyPage = 1;
@@ -340,7 +347,7 @@ async function confirmDrawAnimal(playerId=myPlayer()?.id,ready=true){
   const expectedRoleId=room.current.picks[playerId];
   if(await act('confirm_draw_animal',{playerId,expectedRoleId,...(ready?{}:{ready:false})},ready?'已准备就绪，等待全员就绪':'已取消准备，可以继续刷新动物'))document.getElementById('skill-dialog').close();
 }
-async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice=judgeTutorialNotice();if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}return data;}
+async function api(path,body,signal){path=demoClient.route?.(path)||path;const response=await fetch(path,{method:body?'POST':'GET',headers:{...(body?{'Content-Type':'application/json'}:{}),...(session&&!(currentAccount()&&path==='/api/session'&&body)?{'Authorization':`Bearer ${session.token}`}:{})},...(body?{body:JSON.stringify(body)}:{}),...(signal?{signal}:{})});const data=await response.json();if(!response.ok){const err=new Error(data.error||'操作未完成，请重试');err.status=response.status;err.code=data.code;if(err.code==='JUDGE_TUTORIAL_REQUIRED'){identityNotice=judgeTutorialNotice();if(currentAccount())currentAccount().canJudge=false;saveIdentity({name:currentAccount()?.name||session?.name||rememberedIdentity()?.name,role:'player'});chooseIdentity({force:true});}if(err.code==='ACCOUNT_REQUIRED'){location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));}if(err.code==='BATTLETAG_REQUIRED'||err.status===428){if(session)session.requiresBattleTag=true;requestBattleTagRepair();}throw err;}if(data.room?.id&&data.streamId)roomStreamIds.set(data.room.id,data.streamId);return data;}
 function setBusy(value){if(busy===value)return;busy=value;document.querySelectorAll('[data-submit]').forEach(b=>{if(value){b.dataset.busyWasDisabled=b.disabled?'1':'0';b.disabled=true;}else if(b.dataset.busyWasDisabled!==undefined){b.disabled=b.dataset.busyWasDisabled==='1';delete b.dataset.busyWasDisabled;}});if(!value)refreshEvidenceDialog();}
 // Deduplicate action responses and live events so a transition can finish.
 function act(type,payload={},message){
@@ -716,7 +723,7 @@ async function recoverOwnership(){
 function connectRoomEvents(id){
   if(demoClient.active){demoClient.watch(room);document.getElementById('connection-status').textContent='演示房间 · 模拟选手';return;}
   if(stream){stream.cancelRecovery?.();stream.close();}
-  const roomStream=new EventSource(`/api/rooms/${encodeURIComponent(id)}/events?token=${encodeURIComponent(session.token)}`);
+  const roomStream=new EventSource(`/api/rooms/${encodeURIComponent(id)}/events?viewer=${encodeURIComponent(roomStreamIds.get(id)||'')}`);
   stream=roomStream;let existenceCheckPending=false;let lastExistenceCheck=0;let forceRecheckPending=false;let recoveryRequested=false;let retryTimer=null;
   const current=()=>room?.id===id&&stream===roomStream;
   const status=message=>{if(current()){const label=document.getElementById('connection-status');if(label)label.textContent=message;}};
@@ -817,7 +824,9 @@ async function enterDemoRoom(id=null,initialMode=null){
     identityNotice=initialMode==='judge'?judgeTutorialNotice():'仅管理可使用通用演示房间。';
     history.replaceState(null,'','/arena');toast(identityNotice,true);render();return;
   }
-  creatingDemo=true;identityGeneration++;sessionRestorePending=false;
+  creatingDemo=true;
+  try{await ensureDemoGuide();}catch(error){creatingDemo=false;toast(error.message,true);return;}
+  identityGeneration++;sessionRestorePending=false;
   const previous=demoClient.active?demoClient.previousSession:session;
   try{
     const restored=id?await demoClient.restore(id):null;

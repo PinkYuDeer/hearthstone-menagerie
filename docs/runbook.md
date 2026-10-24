@@ -5,7 +5,7 @@
 ## 启动与数据位置
 
 - 主站：`npm start`，或仓库根 `启动赛事.ps1`；端口4173，SQLite `data/rooms.json.sqlite`，附件 `data/attachments/`。
-- 内测：在相邻内测工作区运行 `node tools/formal-beta/run.mjs --check` 检查配置，通过原有正式内测启动入口启动。网站4175、平台4182、PostgreSQL55435。当前默认仍启动Parser；本轮不切换采集模式、不停止容器。
+- 内测：在相邻内测工作区运行 `node tools/formal-beta/run.mjs --check` 检查配置。新启动器默认语义事件和SQLite，`--with-parser`保留旧PG/Worker恢复路径；正式迁移切线前须按内测手册准备完整副本。网站4175、兼容平台4182、预览4177。旧容器55435目前保留，未验收前不能删除。
 - 本批启动快照代码已验证，只有正常维护重启后才在运行服务中生效；不为验收而强停正在比赛的服务。
 
 ## 日备与恢复
@@ -24,7 +24,7 @@
 
 ## 页面与lib回退
 
-当前主站页面仍直接从 `dist/` 提供。先确保目标目录无未提交工作，然后运行：
+服务端lib回退先确保目标目录无未提交工作，然后运行：
 
 ```powershell
 .\tools\maintenance\rollback.ps1 <commit> -Scope Dist -DryRun
@@ -34,7 +34,37 @@ npm run test:smoke
 
 默认 `-Scope All` 回退 `dist/` 与 `lib/`；`-Scope Lib` 只回退lib。修改lib需要重启服务。工具不操作数据、Git分支或暂存区；发现目标未提交工作会拒绝覆盖。若 `server.mjs` 有未提交变化或两版入口不同，工具拒绝单独回退lib，避免入口引用缺失模块；先核对入口与lib的整体兼容性。数据库恢复是单独维护操作。
 
-M1上线后页面正式回退使用 `node tools/release/rollback.mjs`；该命令尚未交付，不应提前使用。
+## 页面发布、预览与回退
+
+使用Node24运行以下命令；npm子进程的PATH也须包含同一运行时。源码改在dist，正式release目录只由工具写入。主站预览 `http://127.0.0.1:4174`，内测4177。预览共享正式业务后端与账号，不是隔离模拟环境；验收写操作应使用仓库外数据副本。
+
+```powershell
+node tools/release/publish.mjs --dry-run
+node tools/release/publish.mjs
+node tools/release/rollback.mjs --dry-run
+node tools/release/rollback.mjs
+```
+
+publish先跑smoke，再构建/校验/原子切换pointer.json并追加history.jsonl；失败不会覆盖旧版本。current/previous是pointer内的逻辑槽，实际文件位于versions。只构建隔离验收可加 `--build-only --release-root C:/zoo-work/releases/<name>`；`--skip-smoke`只允许build-only/dry-run，正式发布不可跳过冒烟。多版本保留旧hash资源给已打开页面，暂不自动清理旧版本。
+
+发布后检查首页、arena、profile、动物详情与教程；验证Content-Encoding/Vary、HTML ETag/304、hash immutable、预览no-store，确认页面足迹仍记录。认证及Oracle专用资源仍no-store。浏览器测量工具 `node tools/maintenance/measure-pages.mjs --release-root <隔离发布根> --output <仓库外JSON>` 默认创建真实后端的临时账户/数据库，不访问生产账号；指定origin时需仓库外cookie文件，工具不在日志输出秘密。传输表分别列HTML/JS/CSS/JSON、API和包含图片的总量，不混用口径。
+
+## Node24与无人值守运行
+
+当前已校验运行时 `C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe`；系统默认Node仍26，不能直接省略显式运行时。`启动赛事.ps1 -CheckRuntime` 或 `node tools/maintenance/check-runtime.mjs`只读检查；ZOO_NODE_PATH必须是完整绝对路径。身份桥构建可设置ZOO_IDENTITY_LIBRARY_DIR，默认C:/zoo-work/dependencies/IdentityLibraries，依赖SHA清单位于该目录。
+
+监督器外部JSON配置包含site、workspace、node、args、ports、logDirectory、stateFile（所有路径绝对，配置不保存密码）：
+
+```powershell
+node tools/maintenance/supervise-site.mjs --config C:/zoo-work/config/main-site.json --check
+powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskName Zoo-Main-Site -Config C:/zoo-work/config/main-site.json
+```
+
+注册命令默认dry-run；验收后加-Apply注册用户登录任务，不自动重启现有服务。只有核对当前无比赛且已有快照后，才通过正常停服/启动任务切换。监督器拒绝占用端口和活跃owner lock，只停止自己创建的child。维护停服使用监督器 `--config <path> --stop`，等待state.status=stopped；不要直接按端口杀进程。日志在外部logDirectory，每份5MiB加5份轮转。监督器崩溃时child监听IPC disconnect正常退出，任务计划重试监督器；遗留.recovery文件或PID复用导致拒绝时须先核对实际进程，不能盲删锁。
+
+## 外部产物与历史记录
+
+两站work/outputs已移到C:/zoo-work/workspaces，16份主站根测试日志同样保留。按C:/zoo-work/manifests的实际状态用同卷反向rename恢复；不要复制覆盖活动目录。`npm run work:archive -- --mode archive --days 30 --dry-run`先盘点，--apply默认保留源；只有完整ZIP清单/SHA/CRC验证后加--remove-verified-source才清理。当前30天定时归档是否已注册以总进度为准。代表Power.log索引见C:/zoo-work/benchmarks/core-parser-20261024/samples.json，真实日志不入Git。
 
 ## 测试与提交
 

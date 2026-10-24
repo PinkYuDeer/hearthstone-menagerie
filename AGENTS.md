@@ -15,4 +15,4 @@
 - 不直接修改生产数据库。修复必须提供带自动快照与 `--dry-run` 的脚本，在隔离副本先验证，执行后保留恢复步骤。
 - 新业务代码以稳定 `animalKey` 表达动物，不增加数字动物编号比较；历史数字须按对应规则版本映射。
 - 新源码文件不超过 800 行；现有大文件逐块拆分，不整体格式化。架构、存储、协议或发布流程改变时，同步 `docs/architecture.md` 和 `docs/runbook.md`。
-- 当前页面仍由 `dist/` 即时提供；完成 M0 后才能启用 `release/current/` 与独立预览端口。届时修改 `dist/` 后在预览验证，通过 `publish.mjs` 上线，不能直接写 `release/`。
+- 页面源修改在 `dist/`，先在本机预览4174验证，通过 `tools/release/publish.mjs` 上线，不能直接写 `release/`。正式current/previous是 `release/pointer.json` 的逻辑槽。实际启用状态与用户2026-10-24推进阶段1至5的授权记录见总进度；外部跨日验收独立保留，不再阻塞实现。

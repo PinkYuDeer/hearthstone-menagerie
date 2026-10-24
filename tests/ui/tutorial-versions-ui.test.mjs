@@ -199,7 +199,7 @@ test('static tutorial entries follow shared metadata then the resolved account w
 });
 
 test('all tutorial entry documents load shared version metadata before their consumers', async () => {
-  for (const [file, consumer] of [['dist/tournament.html','js/demo-guide.js'],['dist/catalog.html','/js/achievement-renderer.js'],
+  for (const [file, consumer] of [['dist/tournament.html','js/demo-loader.js'],['dist/catalog.html','/js/achievement-renderer.js'],
     ['dist/profile.html','/js/achievement-renderer.js'],['dist/god-bureau.html','/js/achievement-renderer.js'],
     ['dist/index.html','/js/tutorial-entry.js'],['dist/manual.html','/js/tutorial-entry.js']]) {
     const html = await read(file), dependency = html.indexOf('src="/js/tutorial-versions.js"'), script = html.indexOf(`src="${consumer}"`);

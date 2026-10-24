@@ -69,4 +69,4 @@
 
 交付前主 Agent 对真实工作区只运行 --dry-run。2026-10-23 用户自行执行并确认完成后，主 Agent 核验报告 `cleanup-20261023-155457-803-48984.json`：Completed=true，40 项 deleted、7 项 missing，无 failed，清单所有路径已不存在；保留目录及文件仍在。清理范围约 5.40 GiB，HSMod Git 残留已清除。实现提交 `d50b301` 已按用户授权正常 push 到 origin/master，未强推；保留全量测试失败与真实八人采集尚未验收的限制，未发布或部署程序。
 
-逐项验收状态见 [整理清单](workspace-cleanup-2026-10-23-checklist.md)。
+逐项验收状态见 [整理清单](archive/2026-10/workspace-cleanup-2026-10-23-checklist.md)。

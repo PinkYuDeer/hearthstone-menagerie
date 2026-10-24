@@ -25,6 +25,7 @@ function connectionHarness(responses=[],{role='player'}={}){
   }
   const context=vm.createContext({
     session:{name:'断线选手',role,token:'retained-token'},room:state(),stream:null,needsOwnershipRecovery:false,demoClient:{active:false},
+    roomStreamIds:new Map([['retained-room','public-viewer-selector']]),
     EventSource,document:{getElementById:()=>label},encodeURIComponent,
     setTimeout(callback,delay){const id=++nextTimer;timers.set(id,{callback,delay});return id;},
     clearTimeout(id){timers.delete(id);},
@@ -81,7 +82,7 @@ test('an EventSource that stops retrying is reopened automatically and recovers 
   h.runTimers();
   assert.equal(h.streams.length,2);
   assert.equal(h.streams[0].closed,true);
-  assert.ok(h.streams[1].url.includes('token=retained-token'));
+  assert.ok(h.streams[1].url.includes('viewer=public-viewer-selector'));assert.ok(!h.streams[1].url.includes('retained-token'));
   h.streams[1].open();await settle();
   assert.equal(h.context.room.players[0].seat,3);
   assert.equal(h.context.room.players[0].connected,true);
