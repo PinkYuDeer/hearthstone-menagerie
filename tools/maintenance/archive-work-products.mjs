@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, readFile, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repositoryRoot, workRoot } from './work-root.mjs';
 
 export function inside(root, path) {
   const part = relative(root, path);
@@ -198,14 +199,15 @@ export async function executePlan(report, { removeVerifiedSource = false } = {})
 }
 
 async function main() {
-  const options = { workspace: resolve(dirname(fileURLToPath(import.meta.url)), '../..'), externalRoot: process.platform === 'win32' ? 'C:\\zoo-work' : undefined, mode: 'move', days: 30 };
-  let apply = false, dryRun = false, removeVerifiedSource = false;
+  const options = { workspace: repositoryRoot, externalRoot: workRoot(), mode: 'move', days: 30 };
+  let apply = false, dryRun = false, removeVerifiedSource = false, allWorkspaces = false;
   const args = process.argv.slice(2);
   for (let index = 0; index < args.length; index++) {
     const arg = args[index];
     if (arg === '--apply') apply = true;
     else if (arg === '--dry-run') dryRun = true;
     else if (arg === '--remove-verified-source') removeVerifiedSource = true;
+    else if (arg === '--all-workspaces') allWorkspaces = true;
     else if (['--workspace', '--external-root', '--mode', '--days'].includes(arg)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`Missing value: ${arg}`);
@@ -216,10 +218,24 @@ async function main() {
   if (apply && dryRun) throw new Error('Choose --apply or --dry-run.');
   if (!Number.isInteger(options.days) || options.days < 30) throw new Error('Archive age must be an integer of at least 30 days.');
   if (removeVerifiedSource && options.mode !== 'archive') throw new Error('--remove-verified-source requires --mode archive.');
-  const report = await planWorkProducts(options);
-  console.log(JSON.stringify({ ...report, plans: report.plans.map(({ items, ...plan }) => plan), dryRun: !apply }, null, 2));
-  if (apply) console.log(`Evidence manifest: ${await executePlan(report, { removeVerifiedSource })}`);
-  else console.log('DRY RUN: no files or directories changed. No archive created.');
+  if (allWorkspaces && args.includes('--workspace')) throw new Error('Choose --workspace or --all-workspaces.');
+  // The scheduled task covers the main site and its sibling beta workspace.
+  const mainWorkspace = repositoryRoot.endsWith('-正式内测') ? repositoryRoot.slice(0, -'-正式内测'.length) : repositoryRoot;
+  const workspaces = allWorkspaces ? [mainWorkspace, mainWorkspace + '-正式内测'] : [options.workspace];
+  const logRoot = join(options.externalRoot, 'logs', 'archives');
+  for (const workspace of workspaces) {
+    await access(join(workspace, 'AGENTS.md')).catch(() => { throw new Error(`Archive workspace is unavailable: ${workspace}`); });
+    const report = await planWorkProducts({ ...options, workspace });
+    const lines = [JSON.stringify({ ...report, plans: report.plans.map(({ items, ...plan }) => plan), dryRun: !apply }, null, 2)];
+    if (apply) lines.push(`Evidence manifest: ${await executePlan(report, { removeVerifiedSource })}`);
+    else lines.push('DRY RUN: no files or directories changed. No archive created.');
+    console.log(lines.join('\n'));
+    if (apply && allWorkspaces) {
+      await mkdir(logRoot, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[-:.]/g, '').replace('Z', '');
+      await writeFile(join(logRoot, `${stamp}-${basename(workspace)}.log`), lines.join('\n') + '\n', { flag: 'wx' });
+    }
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

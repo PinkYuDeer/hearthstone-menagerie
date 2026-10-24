@@ -2,14 +2,14 @@ import { spawn } from 'node:child_process';
 import { openSync, closeSync } from 'node:fs';
 import { mkdir, writeFile, mkdtemp, rm, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { homedir } from 'node:os';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { workRoot } from './work-root.mjs';
 
 const browserExecutable = process.env.ZOO_BROWSER_EXECUTABLE || (process.platform === 'win32'
   ? join(process.env.APPDATA, 'npm/node_modules/agent-browser/bin/agent-browser-win32-x64.exe') : 'agent-browser');
-const workspace = process.env.ZOO_WORK_ROOT || (process.platform === 'win32' ? 'C:/zoo-work' : join(homedir(), 'zoo-work'));
+const workspace = workRoot();
 
 export async function measurePages({ origin, cookieFile, output, releaseRoot } = {}) {
   const directory = await mkdtemp(join(await mkdir(join(workspace, 'page-measurements'), { recursive: true }).then(() => join(workspace, 'page-measurements')), 'run-'));

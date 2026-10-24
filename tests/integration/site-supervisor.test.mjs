@@ -8,9 +8,10 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { superviseSite, loadSiteConfig } from '../../tools/maintenance/supervise-site.mjs';
+import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 async function fixture(t, body) {
-  const parent = process.platform === 'win32' ? 'C:/zoo-work/tests' : join(tmpdir(), 'zoo-work/tests');
+  const parent = process.platform === 'win32' ? workPath('tests') : join(tmpdir(), 'zoo-work/tests');
   await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'supervisor-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -72,7 +73,7 @@ test('pre-aborted supervisor never starts a child; missing runtime spawn is hand
   assert.deepEqual(await superviseSite(config, { maxStarts: 1 }), { starts: 1, stopped: false });
 });
 
-test('supervisor configuration checks absolute paths and Node24 before touching a service', async t => {
+test('supervisor configuration checks absolute paths and Node 26+ before touching a service', async t => {
   const { root, config } = await fixture(t, ''); const filename = join(root, 'config.json');
   await writeFile(filename, JSON.stringify({ ...config, workspace: 'relative' }));
   await assert.rejects(loadSiteConfig(filename), /Invalid/);
@@ -84,8 +85,8 @@ test('supervisor configuration checks absolute paths and Node24 before touching 
     }
   }
   await writeFile(filename, JSON.stringify(config));
-  if (process.version.startsWith('v24.')) assert.equal((await loadSiteConfig(filename)).node, process.execPath);
-  else await assert.rejects(loadSiteConfig(filename), /Node 24/);
+  if (Number(process.versions.node.split('.')[0]) >= 26) assert.equal((await loadSiteConfig(filename)).node, process.execPath);
+  else await assert.rejects(loadSiteConfig(filename), /Node 26\+/);
 });
 
 test('real site CLI releases preview and exits nonzero when its main listen fails', { timeout: 15000 }, async t => {

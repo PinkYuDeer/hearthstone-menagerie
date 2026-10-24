@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { createConnection } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { inspectRuntime } from './check-runtime.mjs';
+import { inspectRuntime, MIN_NODE_MAJOR } from './check-runtime.mjs';
 
 async function portInUse(port) {
   return new Promise(accept => {
@@ -25,7 +25,7 @@ export async function loadSiteConfig(filename) {
       || !Array.isArray(config.args) || !config.args.length || config.args.some(arg => typeof arg !== 'string')
       || !Array.isArray(config.ports) || !config.ports.length || config.ports.some(port => !Number.isInteger(port) || port < 1 || port > 65535)
       || (config.logBytes !== undefined && (!Number.isInteger(config.logBytes) || config.logBytes < 256))) throw new Error('Invalid site supervisor configuration');
-  if (!inspectRuntime(config.node).supported) throw new Error('Supervisor requires verified Node 24 LTS');
+  if (!inspectRuntime(config.node).supported) throw new Error(`Supervisor requires Node ${MIN_NODE_MAJOR}+`);
   return config;
 }
 

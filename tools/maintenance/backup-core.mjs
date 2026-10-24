@@ -329,7 +329,10 @@ export async function runBackup(input, { dryRun = false, now = new Date(), postg
     return { ok: true, snapshot, createdAt: manifest.createdAt, files: manifest.files.length, bytes: manifest.files.reduce((n, file) => n + file.bytes, 0), sources: sources.map(source => ({ name: source.name, quickCheck: source.database.quickCheck, attachments: source.attachmentCheck.files })), postgres: Boolean(postgres), removed, ...(retentionWarning ? { retentionWarning } : {}) };
   } catch (error) {
     if (logReady) await logFailure(config.destination, error, phase).catch(() => {});
-    // Leave partial output for diagnosis; never run retention after failure.
+    // backup-error.log keeps the failed phase. Remove only the stage this run
+    // created (foreign .partial-* folders are never touched); never run
+    // retention after failure.
+    if (stage) await rm(stage, { recursive: true, force: true }).catch(() => {});
     throw error;
   } finally {
     if (lock) { await lock.close(); await rm(join(config.destination, '.backup.lock'), { force: true }); }

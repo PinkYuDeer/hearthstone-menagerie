@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir, availableParallelism } from 'node:os';
 import { smokeFiles, smokeGroups } from './smoke-manifest.mjs';
+import { workPath } from '../maintenance/work-root.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const mode = process.argv[2] ?? 'smoke';
@@ -14,7 +15,7 @@ if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw 
 const fileTimeoutMs = mode === 'smoke' ? 25000 : 45000;
 const budgetMs = mode === 'smoke' ? 55000 : 20 * 60 * 1000;
 const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? (process.platform === 'win32'
-  ? 'C:\\zoo-work\\logs\\optimization' : join(tmpdir(), 'zoo-work', 'logs', 'optimization')));
+  ? workPath('logs', 'optimization') : join(tmpdir(), 'zoo-work', 'logs', 'optimization')));
 // These files compile Windows/.NET programs or invoke maintenance backups.
 // Their explicit integration deadlines must not be shortened to unit-test speed.
 const longIntegrationFiles = new Set([

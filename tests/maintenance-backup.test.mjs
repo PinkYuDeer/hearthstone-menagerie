@@ -49,15 +49,13 @@ test('attachment bytes and pinned metadata are checked; absent formal attachment
   const missing = { ...f.config, destination: join(f.root, 'other-backup'), sources: [{ ...f.config.sources[0], attachments: join(f.source, 'nonexistent-attachments') }] };
   assert.equal((await runBackup(missing)).sources[0].attachments, 0);
 });
-test('failed PostgreSQL step preserves good backup, leaves partial and redacts arbitrary errors', async t => {
+test('failed PostgreSQL step preserves good backup, removes its own partial and redacts arbitrary errors', async t => {
   const f = await fixture(t), good = await runBackup(f.config);
   const secret = 'postgres://postgres:never-log-this-password@localhost/zoo';
   await assert.rejects(runBackup({ ...f.config, postgres: defaultConfig().postgres }, { postgresDumper: async () => { throw new Error(secret); } }));
   await verifySnapshot(good.snapshot);
   assert.equal((await readdir(join(f.destination, 'snapshots'))).length, 1);
-  const partials = (await readdir(f.destination)).filter(name => name.startsWith('.partial-'));
-  assert.equal(partials.length, 1);
-  await assert.rejects(stat(join(f.destination, partials[0], 'complete.json')), { code: 'ENOENT' });
+  assert.deepEqual((await readdir(f.destination)).filter(name => name.startsWith('.partial-')), []);
   const log = await readFile(join(f.destination, 'backup-error.log'), 'utf8');
   assert.match(log, /postgres/); assert.doesNotMatch(log, /never-log-this-password|postgres:\/\//);
 });

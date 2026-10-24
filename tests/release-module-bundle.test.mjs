@@ -15,7 +15,7 @@ import { DemoRooms } from '../lib/demo-rooms.mjs';
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const buffer = value => Buffer.from(value);
 const buildOptions = { id: 'bundle-test', commit: 'test', entries: ['tournament.html'], createdAt: '2026-10-24T00:00:00Z' };
-const work = process.platform === 'win32' ? 'C:/zoo-work/tests' : os.tmpdir();
+const work = process.platform === 'win32' ? workPath('tests') : os.tmpdir();
 const moduleImports = source => parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
   .filter(node => node.type === 'ImportDeclaration' || node.type.startsWith('Export') && node.source);
 
@@ -188,6 +188,7 @@ test('the real site release has one static tournament entry, correct references 
 const runtimeHarness = `
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 const fixture=JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const listeners=[], calls=[], elements=new Map();
 const element=id=>elements.get(id)||elements.set(id,{id,innerHTML:'',dataset:{},

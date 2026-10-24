@@ -7,10 +7,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertSafePath, executePlan, inventory, planWorkProducts } from '../tools/maintenance/archive-work-products.mjs';
 import { checkSourceLimits, numericAnimalReferences } from '../tools/maintenance/check-source-limits.mjs';
-import { inspectRuntime } from '../tools/maintenance/check-runtime.mjs';
+import { inspectRuntime, MIN_NODE_MAJOR } from '../tools/maintenance/check-runtime.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
 async function fixture(t) {
-  const parent = process.platform === 'win32' ? 'C:\\zoo-work\\tests' : join(tmpdir(), 'zoo-work', 'tests');
+  const parent = process.platform === 'win32' ? workPath('tests') : join(tmpdir(), 'zoo-work', 'tests');
   await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'governance-'));
   t.after(() => rm(root, { force: true, recursive: true }));
@@ -27,7 +28,7 @@ async function fixture(t) {
 test('runtime preflight reports the actual executable and rejects a relative override', () => {
   const result = inspectRuntime(process.execPath);
   assert.equal(result.executable, process.execPath);
-  assert.equal(result.supported, /^v24\./.test(process.version) && Boolean(process.release.lts));
+  assert.equal(result.supported, Number(process.versions.node.split('.')[0]) >= MIN_NODE_MAJOR);
   assert.throws(() => inspectRuntime('node'), /absolute/);
   if (process.platform === 'win32') {
     for (const path of ['C:zoo-work/node.exe', '\\zoo-work\\node.exe']) {

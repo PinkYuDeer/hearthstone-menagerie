@@ -8,9 +8,10 @@ import { request as httpRequest } from 'node:http';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createServer } from '../../server.mjs';
 import { publishRelease, rollbackRelease } from '../../tools/release/pipeline.mjs';
+import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 async function fixture(t) {
-  const work = process.platform === 'win32' ? 'C:/zoo-work/tests' : tmpdir();
+  const work = process.platform === 'win32' ? workPath('tests') : tmpdir();
   await mkdir(work, { recursive: true });
   const directory = await mkdtemp(join(work, 'release-http-'));
   const dist = join(directory, 'dist'), releaseRoot = join(directory, 'release');

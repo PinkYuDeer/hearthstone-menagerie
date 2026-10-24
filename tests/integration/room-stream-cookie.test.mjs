@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
+import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 test('SSE accepts scoped HttpOnly cookies, keeps tab identities separate, and rejects another account', async t => {
-  const work = process.platform === 'win32' ? 'C:/zoo-work/tests' : tmpdir();
+  const work = process.platform === 'win32' ? workPath('tests') : tmpdir();
   await mkdir(work, { recursive: true }); const directory = await mkdtemp(join(work, 'stream-cookie-'));
   const server = await createServer({ dataFile: join(directory, 'rooms.json'), mengConfig: null });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');

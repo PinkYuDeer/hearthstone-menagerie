@@ -10,13 +10,14 @@ import { loadOrCreateUpdateSigningKey, prepareCompanionUpdate, publishCompanionU
   resolveUpdateSigningKeyLocation, verifyCompanionUpdateEnvelope } from '../lib/companion-updates.mjs';
 import { parsePublishUpdateArguments } from '../tools/zoo-platform/publish-update.mjs';
 import { migrateSigningKeys, parseSigningMigrationArguments, signingMigrationPaths } from '../tools/maintenance/migrate-signing-keys.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
 const keyPair = () => generateKeyPairSync('rsa', { modulusLength: 2048,
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const sha = pem => createHash('sha256').update((pem?.type === 'public' ? pem : createPublicKey(pem)).export({ type: 'spki', format: 'der' })).digest('hex');
 const execute = promisify(execFile);
 async function fixture(t) {
-  const parent = process.platform === 'win32' ? 'C:/zoo-work/tests' : tmpdir();
+  const parent = process.platform === 'win32' ? workPath('tests') : tmpdir();
   await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, 'signing-'));
   t.after(() => {
