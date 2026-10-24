@@ -1,3 +1,5 @@
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+
 # 采集器展示与实时性修复（2026-10-19）
 
 范围为 `tools/zoo-platform` 和独立测试服务的 `live-dev.html`；未修改正式网站的房间 UI、账号资产或生产服务。

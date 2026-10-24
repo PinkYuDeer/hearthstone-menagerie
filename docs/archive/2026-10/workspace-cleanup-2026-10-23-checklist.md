@@ -20,7 +20,7 @@
 - [x] 明确全量失败项的处理与提交范围，核验新增源码齐全及无运行数据、密钥或构建产物混入。
 - [x] 完成提交前复核、提交并 push 到 origin/master；fetch 确认远端无新增提交，正常推送，未强推覆盖。
 
-详细说明见 [改动汇总](../../workspace-changes-2026-10-23.md)。后续新增要求继续加入本清单。
+详细说明见 [改动汇总](workspace-changes-2026-10-23.md)。后续新增要求继续加入本清单。
 
 用户清理验收：报告 `outputs/cleanup-2026-10-23/cleanup-20261023-155457-803-48984.json`，Completed=true，40 项 deleted、7 项 missing，无 failed，所有目标路径已不存在。预计处理 5,793,698,613 bytes（5.40 GiB）；已复核网站与程序 dist、release、identity-payload、日志样本、Agent 测试诊断、最新隔离构建、HDT 依赖、data 及同级正式内测目录仍存在。
 

@@ -14,4 +14,4 @@
 - [x] Node 回归覆盖免二次登录、工作区开关、错误/正式房间拒绝、旧局等待、入座/分配/重放、模拟身份隔离与 PostgreSQL 采集绑定复用。
 - [x] 网页模拟准备按钮、等待和历史显示回归；指定两组 UI 测试 76/76 通过。
 - [x] 教程与四个正式演示视角适用性：本次没有修改正式局中控件、弹窗、布局或动画；新增流程属于独立开发模拟入口，选手教程、裁判教程及四个演示无需增加模拟控制。自动演示仍复用正式控件。
-- [x] 由主智能体完成伴侣 seating/pause/resume 协调、重启 4175 与最终验收。完整十回合真实 Agent 回放、队列排空与再次入座通过，见 `docs/companion-replay-fixes-checklist.md` 与 `outputs/replay-agent-e2e-report.json`。
+- [x] 由主智能体完成伴侣 seating/pause/resume 协调、重启 4175 与最终验收。完整十回合真实 Agent 回放、队列排空与再次入座通过，见 `docs/archive/2026-10/companion-replay-fixes-checklist.md` 与 `outputs/replay-agent-e2e-report.json`。

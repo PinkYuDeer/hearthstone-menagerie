@@ -2,6 +2,8 @@
 
 更新：2026-10-24（America/Los_Angeles）。整体进度与未验收项见 [optimization-progress.md](optimization-progress.md)。执行前确认工作区与目标端口，不把演练副本当成正式服务。
 
+用户已停止功能推进，本轮仅整理文件文档。当前4173仍为旧Node26；Zoo-Main-Site仅注册未运行，4174/4175/4177/4182无监听。以下发布、切线与任务启用命令保留供后续使用，本轮不执行。文件、样本及旧构建恢复见[工作区地图](workspace-guide.md)。
+
 ## 启动与数据位置
 
 赛事模块修改入口为dist/js/tournament/main.js及功能子模块；预览浏览器直接加载原生模块，旧tournament.js经典script桥仍指向同一入口。新增交叉调用在composition装配，不复建另一套教程控件。发布前除smoke还需原生tournament-modules专项和真实教程房间渲染；历史切片loader不能替代浏览器模块作用域验收。
@@ -72,7 +74,9 @@ powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskNa
 
 ## 外部产物与历史记录
 
-两站work/outputs已移到C:/zoo-work/workspaces，16份主站根测试日志同样保留。按C:/zoo-work/manifests的实际状态用同卷反向rename恢复；不要复制覆盖活动目录。`npm run work:archive -- --mode archive --days 30 --dry-run`先盘点，--apply默认保留源；只有完整ZIP清单/SHA/CRC验证后加--remove-verified-source才清理。当前30天定时归档是否已注册以总进度为准。代表Power.log索引见C:/zoo-work/benchmarks/core-parser-20261024/samples.json，真实日志不入Git。
+两站work/outputs已移到C:/zoo-work/workspaces，16份主站根测试日志同样保留。按C:/zoo-work/manifests的实际状态用同卷反向rename恢复；不要复制覆盖活动目录。`npm run work:archive -- --mode archive --days 30 --dry-run`先盘点，--apply默认保留源；只有完整ZIP清单/SHA/CRC验证后加--remove-verified-source才清理。Zoo-Work-Archive已注册每日05:10，首次任务exit0、候选0；当前无实际ZIP压缩量。代表Power.log索引见C:/zoo-work/benchmarks/core-parser-20261024/samples.json，本轮三个SHA再验通过。
+
+本轮34棵旧artifacts/bin/obj构建树另移到各外部工作区outputs/stage5-build-cache-20261024。逐文件SHA和反向恢复路径保存在C:/zoo-work/logs/optimization/stage5-docs-20261024/build-products-move-manifest.json。重新构建优先指定外部输出；若旧脚本必须使用原路径，先按manifest恢复对应树，不能将旧二进制当新源码验证。
 
 ## 测试与提交
 

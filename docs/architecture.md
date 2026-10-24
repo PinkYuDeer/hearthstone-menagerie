@@ -2,7 +2,7 @@
 
 赛事浏览器入口现为 `dist/js/tournament/main.js` 原生ES module；runtime保存共享状态和actions依赖，composition集中装配，各功能模块分别负责席位、选禁、赛前、登记、结算、SSE和教程适配。依赖使用viewActions/viewState别名，避免与原表单局部变量重名。经典script的tournament.js仅动态导入同一入口；测试源码loader只服务历史切片用例，真实原生导入与完整房间渲染另有覆盖。永久animalKey与历史数字按规则版本显式映射，业务模型的完整animalKey迁移尚未完成。正式模块打包/新传输量与实际启用状态见总进度。
 
-核对日期：2026-10-24（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文记录已经存在的实现；未交付设计不得写成现状。
+核对日期：2026-10-24（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文区分运行中旧部署、已验源码与尚未验收的工作区改动；文档分类和产物位置见 [文档入口](README.md) 与 [工作区地图](workspace-guide.md)。用户已要求停止阶段1—4功能工作，当前只整理文件文档。
 
 ## 主站
 
@@ -12,13 +12,15 @@
 
 ## 正式内测
 
-独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。网站4175，Fastify平台4182；网站SQLite在 `data/formal-beta/rooms.json.sqlite`，平台连接Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18，数据库 `zoo_formal_beta`（本机55435）。网站与平台由同一启动器组织，平台通过房间消费者把采集事实送到赛事引擎；目前仍是两个数据库，不能把计划中的单SQLite写成已完成。
+独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。旧部署数据仍为网站SQLite `data/formal-beta/rooms.json.sqlite` 与Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（本机55435，数据库 `zoo_formal_beta`）。本次只读核对网站4175、平台4182、预览4177均未运行；PG保留。主站4173仍由旧Node26进程服务，Node24监督任务尚未启用。
 
-实时采集已存在 Agent → Core 本地解析 → 紧凑语义事件 → 平台 → 房间事实 → 网页这条路径。启动器默认仍启动 .NET Parser Worker，并提供 `--no-parser`；原始帧/云解析相关实现尚未退役。卡牌目录仍有内嵌版本；服务器下发卡表和协议统一生成均未交付。
+已验源码采用 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页。新启动器默认无Parser、同Node共享网站SQLite句柄；事实/房间/命令回执/outbox在同一同步UOW提交，广播在commit后发送。真实备份27表已在隔离副本逐表count/digest验证，生产数据尚未切线。`--with-parser`保留旧PG/Worker恢复路径。
+
+按build签名下发卡表、Agent有界验签/cache与Core原子目录安装已实现并独审；事件schema仅game_build_observed试点，尚非全部事件统一。Core/Replay等已验net10与Desktop→Contracts解耦；CardNames资源、旧采集器、产品日志模拟和服务端全部规则推导仍未退役。
 
 伴侣包括 Launcher、Desktop、Agent、Updater。内测仍有 GameBridge 插件快照代码，用于可选身份/公共历史增强及部分当前局恢复；普通日志采集可在无快照时继续，不能未经覆盖率验证就删除恢复路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
 
-内测目前仍以本地账号库为权威，委托主站登录属于后续M3任务。两站网页结构独立；采集器、协议和伴侣主要在内测发展。
+旧内测部署仍以本地账号库为权威。工作区已有主站委托与Oracle交接的部分实现/局部测试，用户中止时尚未完成fresh独审、集成验收和部署；不能称已启用账号统一。两站网页结构独立。1013狮子规则差异的内测修复也处于中断改动，主站权威仍为“下一回合最后一个真实出局者”。
 
 ## 网站发布与实时传输（已实现，正式切换另记）
 
@@ -40,7 +42,7 @@
 
 进程运行要求Node24 LTS，启动器支持绝对路径ZOO_NODE_PATH并拒绝不兼容版本。无人值守监督器只管理自己创建的子进程，检查端口冲突，崩溃退避重启，外部日志按5MiB保留5份历史；IPC正常关闭，监督器断开时站点退出。注册工具默认dry-run，任务在本用户登录后启动；真实注册与重启验收单独记录。
 
-两站过程work/outputs与根测试日志已同卷搬到 `C:/zoo-work/workspaces/<工作区名>/`，manifest保留在外部。身份桥6项库依赖独立放到 `C:/zoo-work/dependencies/IdentityLibraries/`，构建支持ZOO_IDENTITY_LIBRARY_DIR，不再隐式依赖调查目录内第三方程序。数据库仍在受忽略data目录。完成的28份主站checklist归入docs/archive/2026-10，历史记录不代表现行设计。
+两站过程work/outputs与根测试日志已同卷搬到 `C:/zoo-work/workspaces/<工作区名>/`，本轮再将34棵旧artifacts/bin/obj树移到各站外部outputs，SHA与恢复manifest保留。身份桥6项库依赖位于 `C:/zoo-work/dependencies/IdentityLibraries/`，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data目录；已完成清单与历史验收记录见archive索引，不代表现行设计。
 
 内测本批新增默认无Parser的语义物化、签名卡表下发及SQLite同库事务实现，真实备份已在隔离副本迁移验证；正式切线、账号统一、采集器退役和大模块拆分仍按总进度逐项验收，未切线前原PG恢复路径保留。
 

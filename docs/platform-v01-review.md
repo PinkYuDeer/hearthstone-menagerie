@@ -1,3 +1,5 @@
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+
 # Platform 0.1 独立审阅
 
 日期：2026-10-15。角色：Reviewer；只读审阅 `services/platform/**`、`lib/platform-bridge.mjs`、`Zoo.Agent/**` 与 `Zoo.Parser.Worker/**`；未修改实现。未将旧 `tools/battle-collector` 工作区改动计为本次问题。

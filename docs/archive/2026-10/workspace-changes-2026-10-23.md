@@ -1,3 +1,5 @@
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](../../architecture.md)和[runbook.md](../../runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+
 # 工作区改动汇总与清理交付
 
 截至 2026-10-23，本仓库 `master` 的累计改动已按下述范围整理，并以实现提交 `d50b301` 推送到 `origin/master`。远端为 `https://github.com/PinkYuDeer/hearthstone-menagerie.git`。本轮新增整理文档、清理工具及其测试，纠正历史采集器 README，并同步用户清理和推送的验收状态；其余为此前累计的工作。
@@ -69,4 +71,4 @@
 
 交付前主 Agent 对真实工作区只运行 --dry-run。2026-10-23 用户自行执行并确认完成后，主 Agent 核验报告 `cleanup-20261023-155457-803-48984.json`：Completed=true，40 项 deleted、7 项 missing，无 failed，清单所有路径已不存在；保留目录及文件仍在。清理范围约 5.40 GiB，HSMod Git 残留已清除。实现提交 `d50b301` 已按用户授权正常 push 到 origin/master，未强推；保留全量测试失败与真实八人采集尚未验收的限制，未发布或部署程序。
 
-逐项验收状态见 [整理清单](archive/2026-10/workspace-cleanup-2026-10-23-checklist.md)。
+逐项验收状态见 [整理清单](workspace-cleanup-2026-10-23-checklist.md)。
