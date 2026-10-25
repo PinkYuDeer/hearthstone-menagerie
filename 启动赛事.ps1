@@ -1,8 +1,7 @@
-﻿param([ValidateRange(1, 65535)][int]$Port = 4173)
+﻿param([ValidateRange(1, 65535)][int]$Port = 4173, [switch]$CheckRuntime)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $taskRoot = $PSScriptRoot
-$taskBundledNode = 'C:\Users\pinky\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'
 
 function Get-TournamentPortListeners {
     param([int]$ListenPort)
@@ -22,8 +21,17 @@ function Get-TournamentPortListeners {
 }
 
 try {
-    $taskNodeCommand = Get-Command node -ErrorAction SilentlyContinue
-    $taskNodeExe = if ($taskNodeCommand) { $taskNodeCommand.Source } elseif (Test-Path -LiteralPath $taskBundledNode) { $taskBundledNode } else { throw '请先安装 Node.js 22.13 或更新版本。' }
+    $taskNodeCommand = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $taskNodeExe = if ($env:ZOO_NODE_PATH) { $env:ZOO_NODE_PATH } elseif ($taskNodeCommand) { $taskNodeCommand.Source } else { throw '请先安装系统 Node.js 26 或更新版本，或设置绝对路径 ZOO_NODE_PATH。' }
+    if ($taskNodeExe -notmatch '^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])' -or -not [IO.File]::Exists($taskNodeExe)) {
+        throw 'ZOO_NODE_PATH 必须指向已安装的 Node.js 26 或更新版本可执行文件。'
+    }
+    $taskRuntime = & $taskNodeExe -p 'JSON.stringify({version:process.version,executable:process.execPath})' | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $taskRuntime.version -notmatch '^v(\d+)\.' -or [int]$Matches[1] -lt 26) {
+        throw ("要求 Node.js 26 或更新版本；当前为 {0}（{1}）。请使用系统 Node 或设置 ZOO_NODE_PATH。" -f $taskRuntime.version, $taskNodeExe)
+    }
+    Write-Host ("Node {0} · {1}" -f $taskRuntime.version, $taskRuntime.executable)
+    if ($CheckRuntime) { exit 0 }
     Set-Location -LiteralPath $taskRoot
     Write-Host "正在检查端口 $Port..."
     $taskListeners = @(Get-TournamentPortListeners -ListenPort $Port)

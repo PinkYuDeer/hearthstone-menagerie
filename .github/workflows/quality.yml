@@ -1,0 +1,111 @@
+name: Node 26 quality
+
+on:
+  push:
+    branches: [master, codex/formal-room-companion-beta]
+  pull_request:
+    branches: [master, codex/formal-room-companion-beta]
+  schedule:
+    - cron: '23 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: ${{ matrix.os }} / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["master","codex/formal-room-companion-beta"]' || '["current"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      # A third Windows worker overlaps disk/HTTP waits in the long smoke files.
+      # The runner still enforces one 55s budget for the entire core manifest.
+      ZOO_TEST_CONCURRENCY: ${{ github.event_name != 'schedule' && matrix.os == 'windows-latest' && '3' || '2' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ matrix.target == 'current' && github.ref || matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set external evidence directory
+        shell: bash
+        run: echo "ZOO_TEST_LOG_DIR=${{ runner.temp }}/zoo-work/logs/node-${{ matrix.target == 'current' && 'push' || (matrix.target == 'master' && 'main' || 'beta') }}" >> "$GITHUB_ENV"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:runtime
+      - run: npm run check:lint
+      - name: Validate maintenance safety with isolated fixtures
+        shell: bash
+        run: |
+          mkdir -p "$ZOO_TEST_LOG_DIR"
+          node --test --test-reporter=tap tests/maintenance-governance.test.mjs | tee "$ZOO_TEST_LOG_DIR/governance-tools.tap"
+      - name: Incremental source guard
+        shell: bash
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base="${PR_BASE:-${PUSH_BEFORE:-}}"
+          if [ -z "$base" ] || [[ "$base" =~ ^0+$ ]]; then base="$(git rev-parse HEAD^)"; fi
+          npm run check:source -- --base "$base"
+      - name: Smoke or nightly complete suite
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = schedule ]; then npm test; else npm run test:smoke; fi
+      - name: Summarize actual pass, skip and failure counts
+        if: always()
+        run: node tools/maintenance/write-ci-summary.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: node-evidence-${{ matrix.os }}-${{ matrix.target == 'current' && 'push' || (matrix.target == 'master' && 'main' || 'beta') }}
+          path: ${{ env.ZOO_TEST_LOG_DIR }}
+          if-no-files-found: warn
+
+  beta-dotnet:
+    name: Beta Core and Agent / Windows
+    if: github.event_name == 'schedule' || github.ref == 'refs/heads/codex/formal-room-companion-beta' || github.base_ref == 'codex/formal-room-companion-beta'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'codex/formal-room-companion-beta' || github.ref }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Build and execute existing console test programs
+        shell: pwsh
+        run: |
+          $taskProjects = @('tools/battle-collector/tests/Zoo.Collector.Tests', 'tools/zoo-platform/tests/Zoo.Agent.Tests')
+          $taskLogRoot = Join-Path $env:RUNNER_TEMP 'zoo-work/dotnet-logs'
+          New-Item -ItemType Directory -Force -Path $taskLogRoot | Out-Null
+          foreach ($taskProject in $taskProjects) {
+            $taskName = Split-Path $taskProject -Leaf
+            $taskArtifacts = Join-Path $env:RUNNER_TEMP ('zoo-work/dotnet-artifacts/' + $taskName)
+            dotnet build $taskProject -c Release --artifacts-path $taskArtifacts 2>&1 | Tee-Object -FilePath (Join-Path $taskLogRoot ($taskName + '-build.log'))
+            if ($LASTEXITCODE -ne 0) { throw "$taskName build failed ($LASTEXITCODE)" }
+            dotnet run --project $taskProject -c Release --no-build --artifacts-path $taskArtifacts 2>&1 | Tee-Object -FilePath (Join-Path $taskLogRoot ($taskName + '-run.log'))
+            if ($LASTEXITCODE -ne 0) { throw "$taskName test program failed ($LASTEXITCODE)" }
+            "- ${taskName}: build and console test process exited 0; see full log for any self-reported optional coverage." >> $env:GITHUB_STEP_SUMMARY
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta-windows-dotnet-evidence
+          path: ${{ runner.temp }}/zoo-work/dotnet-logs
+          if-no-files-found: warn
