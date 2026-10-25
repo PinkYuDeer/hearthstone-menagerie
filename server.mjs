@@ -1643,7 +1643,7 @@ export async function createServer(options = {}) {
     });
   };
   server.on('close', server.closeEventStreams);
-  if (options.previewPort !== undefined) {
+  if (options.previewPort !== undefined && options.previewPort !== 0) {
     const preview = httpCreateServer((request, response) => { request.zooPreview = true; server.emit('request', request, response); });
     server.previewServer = preview;
     try {

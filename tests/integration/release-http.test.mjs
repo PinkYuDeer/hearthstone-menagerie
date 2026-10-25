@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
+import { createServer as createPortProbe } from 'node:net';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createServer } from '../../server.mjs';
 import { publishRelease, rollbackRelease } from '../../tools/release/pipeline.mjs';
@@ -23,7 +24,12 @@ async function fixture(t) {
   for (const name of ['index', 'tournament', 'profile', 'auth']) await writeFile(join(dist, name + '.html'), `<h1>${name} A</h1><script src="js/app.js"></script>`);
   const publish = id => publishRelease({ repo: directory, releaseRoot, id, runSmoke: () => {} });
   const first = await publish('first');
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), staticDirectory: dist, releaseRoot, previewPort: 0, mengConfig: null });
+  // Zero explicitly disables preview; allocate a nonzero fixture-only port.
+  const probe = createPortProbe();
+  probe.listen(0, '127.0.0.1'); await once(probe, 'listening');
+  const previewPort = probe.address().port;
+  await new Promise((resolve, reject) => probe.close(error => error ? reject(error) : resolve()));
+  const server = await createServer({ dataFile: join(directory, 'rooms.json'), staticDirectory: dist, releaseRoot, previewPort, mengConfig: null });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   const preview = `http://127.0.0.1:${server.previewServer.address().port}`;

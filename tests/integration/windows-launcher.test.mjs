@@ -94,7 +94,7 @@ async function listener(resources) {
 
 function launch(resources, port) {
   // Use cmd.exe's explicit outer quotes so /s /c preserves a Unicode path with spaces.
-  const command = `""${join(resources.directory, '启动赛事.cmd')}" -Port ${port}"`;
+  const command = `""${join(resources.directory, '启动赛事.cmd')}" -Port ${port} -PreviewPort 0"`;
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'path'));
   environment.Path = `${dirname(process.execPath)};${process.env.Path ?? process.env.PATH ?? ''}`;
   environment.ZOO_JOIN_ORIGIN = 'http://localhost';
