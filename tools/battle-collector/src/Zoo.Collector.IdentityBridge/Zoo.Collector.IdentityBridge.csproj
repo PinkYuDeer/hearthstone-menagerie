@@ -6,7 +6,9 @@
     <Prefer32Bit>false</Prefer32Bit>
     <ImplicitUsings>disable</ImplicitUsings>
     <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == '' and '$(ZOO_IDENTITY_LIBRARY_DIR)' != ''">$(ZOO_IDENTITY_LIBRARY_DIR)</HearthMirrorLibraryDir>
-    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">C:\zoo-work\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
+    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == '' and '$(ZOO_WORK_ROOT)' != ''">$(ZOO_WORK_ROOT)\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
+    <!-- Default: the shared work folder beside the repository (<repo>/../zoo-work). -->
+    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\zoo-work\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="Microsoft.CSharp" />

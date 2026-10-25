@@ -10,7 +10,7 @@ import { loadOrCreateUpdateSigningKey, prepareCompanionUpdate, publishCompanionU
   resolveUpdateSigningKeyLocation, verifyCompanionUpdateEnvelope } from '../lib/companion-updates.mjs';
 import { parsePublishUpdateArguments } from '../tools/zoo-platform/publish-update.mjs';
 import { migrateSigningKeys, parseSigningMigrationArguments, signingMigrationPaths } from '../tools/maintenance/migrate-signing-keys.mjs';
-import { workPath } from '../tools/maintenance/work-root.mjs';
+import { workPath, workRoot } from '../tools/maintenance/work-root.mjs';
 
 const keyPair = () => generateKeyPairSync('rsa', { modulusLength: 2048,
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
@@ -179,7 +179,7 @@ test('handoff preparation re-signs both copied packages with a fixture identity 
     const output = join(root, 'isolated-handoff');
     const { stdout } = await execute('pwsh.exe', ['-NoProfile', '-NonInteractive', '-File',
       join(root, 'tools/live-test/test-update-handoff.ps1'), '-OutputDirectory', output, '-PrepareOnly'],
-      { windowsHide: true, timeout: 30000, env: { ...process.env, ZOO_UPDATE_SIGNING_KEY: operatorPem } });
+      { windowsHide: true, timeout: 30000, env: { ...process.env, ZOO_WORK_ROOT: workRoot(), ZOO_UPDATE_SIGNING_KEY: operatorPem } });
     const result = JSON.parse(stdout); assert.equal(result.fixturePrepared, true); assert.equal(result.desktopStarted, false);
     assert.ok(result.targetBuild > result.baselineBuild);
     const key = await loadOrCreateUpdateSigningKey(result.signingDirectory);

@@ -11,6 +11,7 @@ import { bundleTournamentModules, TOURNAMENT_ENTRY } from '../tools/release/bund
 import { buildRelease, readTree, verifyRelease, writeReleaseTree } from '../tools/release/build.mjs';
 import { publishRelease } from '../tools/release/pipeline.mjs';
 import { DemoRooms } from '../lib/demo-rooms.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const buffer = value => Buffer.from(value);
@@ -188,7 +189,6 @@ test('the real site release has one static tournament entry, correct references 
 const runtimeHarness = `
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { workPath } from '../tools/maintenance/work-root.mjs';
 const fixture=JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const listeners=[], calls=[], elements=new Map();
 const element=id=>elements.get(id)||elements.set(id,{id,innerHTML:'',dataset:{},

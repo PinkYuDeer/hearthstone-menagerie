@@ -1,7 +1,7 @@
 param([string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts/windows-x64'),
     [string]$CertificateThumbprint,
     [ValidateSet('CurrentUser', 'LocalMachine')][string]$CertificateStore = 'CurrentUser',
-    [string]$IdentityLibraryDirectory = $(if ($env:ZOO_IDENTITY_LIBRARY_DIR) { $env:ZOO_IDENTITY_LIBRARY_DIR } else { 'C:\zoo-work\dependencies\IdentityLibraries' }))
+    [string]$IdentityLibraryDirectory = $(if ($env:ZOO_IDENTITY_LIBRARY_DIR) { $env:ZOO_IDENTITY_LIBRARY_DIR } elseif ($env:ZOO_WORK_ROOT) { Join-Path $env:ZOO_WORK_ROOT 'dependencies\IdentityLibraries' } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\zoo-work\dependencies\IdentityLibraries')) }))
 $ErrorActionPreference = 'Stop'
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 function Invoke-Dotnet([string[]]$Arguments) {
