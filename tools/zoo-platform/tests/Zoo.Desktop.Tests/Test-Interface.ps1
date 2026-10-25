@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$DesktopPath = (Join-Path $PSScriptRoot '../../src/Zoo.Desktop/bin/Release/net10.0/Zoo.Desktop.exe'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../../../outputs/companion-refinement-2026-10-20'),
+    [string]$OutputDirectory = (Join-Path $(if ($env:ZOO_WORK_ROOT) { $env:ZOO_WORK_ROOT } else { Join-Path $env:USERPROFILE 'Documents/ChatGPT/zoo-work' }) 'logs/desktop-interface'),
     [string[]]$Scenes = @()
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +10,31 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (-not (Test-Path -LiteralPath $desktop -PathType Leaf)) { throw '请先构建 Zoo.Desktop Release。' }
 New-Item -ItemType Directory -Path $output -Force | Out-Null
 $results = @()
+# Exercise real startup before rendering the isolated preview fixtures.
+$smokeState = Join-Path $output ('state-startup-' + [Guid]::NewGuid().ToString('N'))
+$smokeStart = [Diagnostics.ProcessStartInfo]::new($desktop)
+$smokeStart.UseShellExecute = $false
+$smokeStart.CreateNoWindow = $true
+$smokeStart.RedirectStandardOutput = $true
+$smokeStart.RedirectStandardError = $true
+foreach ($argument in @('--smoke-ui', '--data-dir', $smokeState)) { $smokeStart.ArgumentList.Add($argument) }
+$smoke = [Diagnostics.Process]::Start($smokeStart)
+$smokeOutput = $smoke.StandardOutput.ReadToEndAsync()
+$smokeError = $smoke.StandardError.ReadToEndAsync()
+try {
+    if (-not $smoke.WaitForExit(60000)) {
+        $smoke.Kill()
+        $smoke.WaitForExit()
+        throw '真实桌面启动冒烟超时。'
+    }
+    if ($smoke.ExitCode -ne 0) { throw "真实桌面启动冒烟失败，退出码：$($smoke.ExitCode)" }
+    if (-not [string]::IsNullOrWhiteSpace($smokeError.GetAwaiter().GetResult())) { throw '真实桌面启动产生错误输出，请查看 startup.stderr.log。' }
+    $results += [pscustomobject]@{ Scene = 'real-startup'; Checks = 1; Passed = $true }
+} finally {
+    $smokeOutput.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $output 'startup.stdout.log') -Encoding utf8
+    $smokeError.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $output 'startup.stderr.log') -Encoding utf8
+    $smoke.Dispose()
+}
 $updateScenes = @(foreach ($surface in @('startup', 'settings')) {
     foreach ($phase in @('downloading', 'preparing', 'verifying', 'reused', 'cancelled', 'failed', 'retry')) {
         "$surface-progress-$phase"

@@ -40,7 +40,6 @@
           <ProgressBar x:Name="LoadingProgress" IsIndeterminate="True" Width="160" Height="2" Foreground="#D2AA82" Background="#302A23" HorizontalAlignment="Center" />
           <TextBlock x:Name="LoadingStageText" Text="正在检查登录状态与应用版本…" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           <TextBlock x:Name="LoadingMessage" Text="正在初始化" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" TextAlignment="Center" />
-          <TextBlock x:Name="LoadingStageText" Text="正在检查登录状态与应用版本…" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12">
             <TextBlock x:Name="StartupUpdateMessage" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock x:Name="StartupUpdateDetail" FontSize="11" Foreground="#B6ACA0" TextAlignment="Center" TextWrapping="Wrap" />
