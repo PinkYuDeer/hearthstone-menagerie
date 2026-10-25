@@ -122,3 +122,54 @@
 | `unit/role-rules-1007.test.mjs` | 复用兔子资金不足/快照复核文案并拒绝旧上传截图规则；本轮额外要求“开战核对实际升本”，落实计划 C 3.2 的覆盖要求 | 12/12 |
 
 集合差异：相对阶段 J 当前 22 失败文件，本轮修复前 20 集合新增为空、退出为 `integration/attachments.test.mjs` 和 `ui/oracle-gate-ui.test.mjs`；相对阶段 J 历史表的原 22 文件（包含已恢复的 Oracle 部署），本轮修复前退出为 `ui/oracle-gate-ui.test.mjs` 和 `unit/oracle-deployment.test.mjs`，新增为空。20 文件复测失败集合只剩 `integration/windows-launcher.test.mjs`，相对本轮修复前退出 19 文件、新增为空。阶段 3 rebase 时需保留本轮 20 文件补丁及上述四处差异（E2E 编译清单、两个 timer stub、兔子加强断言），处理重复补丁而非再次整文件覆盖；Oracle 字节校验与 `.gitattributes` 仍按阶段 3 另行收口。
+
+## 2026-10-25 阶段 K：22 个既有失败文件的修复
+
+在 worktree `topic/beta-test-repairs`（基线 `04424c2`）修复阶段 J 列出的 22 个失败文件。**只改测试夹具、harness、过时断言**；dist/lib/server.mjs 零改动；无 skip/todo、无删用例、无恒真断言。
+
+### 结果
+
+- 修复前：`415 文件 / 386 通过 / 7 全环境跳过 / 22 失败`，`5091 用例 / 4978 通过 / 78 失败`（阶段 J 基线）。
+- 修复后：`all: 407/415 文件通过、7 全环境跳过、5055/5091 用例通过、34 跳过、174.6 秒`；**只剩 1 个失败文件** `tests/integration/windows-launcher.test.mjs`（环境耦合，见下）。
+- 冒烟不受影响：`32/32 文件、423/423 用例、0 跳过`。
+- 每个被改测试文件的 `assert.` 出现次数均已核对：23 个被改文件中**无一减少**，3 个增加（`bear-target-ui` 36→39、`skunk-rule-link` 55→56、`role-rules-1007` 54→55、`formal-native-context` 30→35）。
+- 证据：`../zoo-work/logs/optimization/round-20261025b/stage5/{A,B,C,D,E,verify,full-suite3,service}/`。
+
+### 按根因分簇（不是按文件逐个打补丁）
+
+| 簇 | 文件数 | 根因 | 代表证据 |
+| --- | --- | --- | --- |
+| VM 夹具漏注入拆分后的 dist 模块 | 7 | 夹具按 `@tournament-source` order 切片，边界写的是旧「函数声明」；赛事 JS 拆分后 `initialRosterMarkup`/`roomAnimalRoles`/`captureSelectionPreviewDisclosures`/`demoEntryMarkup` 移到 selection-previews.js、utils.js、identity.js，切片取不到 | 补真实 dist 切片后 8 个文件 116 用例全绿 |
+| VM 上下文缺浏览器定时器 | 2 | `invite-records-ui`、`monkey-achievements-ui` 缺 `setTimeout/clearTimeout`，`account.js` 抛 ReferenceError 被 `initializeProfile().catch` 吞掉 → 空 DOM（表象是「渲染不出东西」） | 补假定时器后同一 fixture 渲出 2612 字符表格 |
+| DOM 桩语义不足 | 1 | `bird-skills-ui` 的 Form 桩没有 `Element.matches`，12 个提交用例全抛 TypeError | 实现通用选择器引擎（含 `:not()` 列表、属性运算符），未按断言硬编码 |
+| 过时规则文案 | 7 | 页内规则/教程文案已更新（苍鹰「最多使用两次黑暗之赐」、臭鼬指针改为图鉴交互说明、兔子改为「资金不足默认无法升本，快照交裁判复核」、教程改为「所属选手栏位右侧」） | 逐条给出旧值→新值与 dist 行号；`role-rules-1007` 另加反向断言钉住旧截图流程废弃 |
+| 行尾（CRLF）导致的哈希与边界失败 | 2 | 工作区 `core.autocrlf=true` 且仓库无 `.gitattributes`：`dist/auth.html` 被扩成 CRLF 使 LF 边界抽取 index=-1；`oracle-deployment` 的锁文件与文本资产字节长度/sha256 与 manifest 不符 | 抽取前归一化 / 只撤销 `\r\n`→`\n`（含 0x00 的二进制原样），期望 hash 未改；负向对照证明内容篡改仍被发现 |
+| 控制台编码 | 1 | `companion-update-windows-e2e`：C# 驱动按 CP936 写 stdout，`execFile` 默认 utf8 解码成乱码 | 改 buffer + 严格 UTF-8→gb18030 回退解码 |
+| 过期期望（照主站形状写的断言） | 2 | `bear-target-ui`：内测从不在狮子目标下拉里列 lion、狐狸目标下拉只在 `review` 视角出现；测试照主站形状写 | 反证脚本把源码改回主站形状后新断言立刻失败 |
+| 悬空名次边界 | 1 | `formal-native-context`：把「共享最终名次表未完成」误当「本人待填项」；`formal-registration-visibility.mjs:11-12` 只把 shared 行给缺本人名次的视角 | 改为断言可观测契约（裁判视角 1 条/缺 7 人/不含本人，本人视角 0 条） |
+
+### 对本文件早期结论的订正
+
+1. `ui/lobby-presets` 的失败**不是**上轮赛事 JS 拆分造成的：`e60198d^`（拆分前单文件 tournament.js）里 `lobbyListMarkup` 就已调用 `demoEntryMarkup()` 并读 `serverInfo`，当时同一切片同样取不到，属更早的夹具漂移。
+2. `unit/oracle-deployment` 在阶段 J 记为 5/5 通过，但在本基线工作树实际为 **4/5**；失败原因是 CRLF 使资产字节与 manifest 记录不符，不是 hash 本身变化。
+3. `ui/reflection-reference` 阶段 J 记 2 条失败，实测为 **3 条**（只报第一条是 assert 顺序所致）。
+4. `ui/animal-reference-preview` 的交互说明总数已由 77 增至 80（28 个动物 + 上帝）。
+
+### 未修复的 1 项：环境耦合，不是夹具缺陷
+
+`tests/integration/windows-launcher.test.mjs` 的夹具依赖闭包已修复（逐层补上 `dist/js/tutorial-versions.js`、`tools/formal-beta/acme-http.mjs`、`CardMetadata*.json`）。它仍需要 `127.0.0.1:4177` 空闲才能通过，而内测服务常驻占用该端口（预览端口默认 4177）。
+
+- 在经用户授权短暂停服（释放 4177）期间实测：**3/3 通过**，证据 `stage5/service/launcher-test.log`；停服前后均有备份、重启后冒烟 32/32 与公网四项探测通过。
+- 该文件**不在** smoke 清单（32 个）内，因此冒烟不会因此变红；仅在 `all` 模式下受此环境约束。
+
+### 需要主站/产品侧决定的两处分叉（本轮未擅自处理）
+
+1. **规则说明文案**：主站 `dist/js/roles.js` 停留在 `f622fa7`（2026-10-20），缺内测已有的兔子/教程等新文案。
+2. **狮子与狐狸的目标下拉**：主站 `skill-forms.js` 仍把 lion 列入目标下拉、狐狸分支无 `review` 限定；内测侧与 `docs/formal-animal-coverage.md:32/41` 及 `lib/formal-animal-automation.mjs:70/80` 一致。
+
+两处都属「主站为准」原则下的回迁或回退决定，不是测试能解决的。
+
+### 后续建议
+
+- 在仓库加 `.gitattributes`，把 `infra/oracle-gate/dependencies.json`、`dist/vendor/cap/**` 标为 `-text`，并规范化 `dist/auth.html`，从根上消除行尾导致的哈希/边界失败（这是主站侧动作）。
+- `windows-launcher` 若需在服务运行期也能跑，应让夹具启动时显式传 `--preview-port 0`（需启动器支持转发），或把 4177 冲突写成明确的 skipped 原因——本轮两者都没做，保持如实红。

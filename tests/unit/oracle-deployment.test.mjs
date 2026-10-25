@@ -10,17 +10,25 @@ import { deflateRawSync } from 'node:zlib';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const asset = (name) => new URL(`../../dist/vendor/cap/${name}`, import.meta.url);
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+// A Windows checkout under core.autocrlf expands LF to CRLF in text files, but the
+// reviewed manifest records the committed bytes. Verify the content, and only undo
+// that checkout expansion: any other difference still changes length or hash.
+const reviewedBytes = (data) => {
+  if (data.includes(0)) return data;
+  const normalized = Buffer.from(data.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+  return normalized.length === data.length ? data : normalized;
+};
 const lockBytes = await readFile(new URL('../../infra/oracle-gate/dependencies.json', import.meta.url));
 const lock = JSON.parse(lockBytes);
 const manifest = JSON.parse(await readFile(asset('manifest.json'), 'utf8'));
 
 test('Cap browser assets have complete provenance and match the reviewed integrity manifest', async () => {
-  assert.equal(manifest.lockSha256, sha256(lockBytes));
+  assert.equal(manifest.lockSha256, sha256(reviewedBytes(lockBytes)));
   assert.deepEqual(manifest.packages.map(({ name, version }) => `${name}@${version}`), ['@cap.js/widget@0.1.58', '@cap.js/wasm@0.0.8', 'pako@2.1.0']);
   const required = ['widget.js', 'cap_wasm_bg.wasm', 'hashwx.wasm', 'cap_wasm.js', 'pako_inflate.min.js', 'LICENSE-APACHE-2.0.txt', 'LICENSE-CAP-NOTICE.txt', 'LICENSE-PAKO-MIT.txt', 'LICENSE-PAKO-ZLIB.txt'];
   assert.deepEqual(manifest.files.map(({ name }) => name).sort(), required.sort());
   for (const file of manifest.files) {
-    const bytes = await readFile(asset(file.name));
+    const bytes = reviewedBytes(await readFile(asset(file.name)));
     assert.equal(bytes.length, file.bytes, file.name);
     assert.equal(sha256(bytes), file.sha256, file.name);
     if (!file.modified && file.originalSha256) assert.equal(file.originalSha256, file.sha256, file.name);

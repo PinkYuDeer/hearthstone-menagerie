@@ -93,10 +93,12 @@ function harness({ boot = 'module', send, solve, assetFailure, holdRunnerLoad = 
   });
   if (boot === 'module') vm.runInContext(source, context);
   else if (boot === 'auth') {
-    const start = auth.indexOf('  // Auth stays self-contained');
-    const end = auth.indexOf("  (() => {\n    'use strict';\n    const $", start);
+    // The checked-out page may carry CRLF; the boundary markers below are LF.
+    const bootstrap = auth.replace(/\r\n/g, '\n');
+    const start = bootstrap.indexOf('  // Auth stays self-contained');
+    const end = bootstrap.indexOf("  (() => {\n    'use strict';\n    const $", start);
     assert.ok(start >= 0 && end > start, 'auth bootstrap has an independent boundary');
-    vm.runInContext(auth.slice(start, end), context);
+    vm.runInContext(bootstrap.slice(start, end), context);
   } else if (boot === 'navigation') vm.runInContext(navigation.slice(0, navigation.indexOf('  const icons =')) + '\n})();', context);
   const fetch = (...args) => boot === 'module' ? context.ZooOracleGate.fetch(...args) : context.fetch(...args);
   return { context, document, trigger, requests, resources, instances, runners, fetch, find, rawFetch,
