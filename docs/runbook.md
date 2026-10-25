@@ -1,5 +1,7 @@
 # 正式内测运维入口
 
+SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435。完整停写快照、55498隔离迁移、校验、配置切换及abb8e7f回退步骤见 [SQLite切线手册](sqlite-cutover-runbook.md)。C容量门槛失败不阻止D隔离演练，但仍阻止正式切线和账号委托上线。
+
 2026-10-25监督器工具已同步：持锁实例写独立events.jsonl轮转日志，IO故障非零退出；任务内60秒、最多5次重试，维护正常退出0不重试。原生RestartOnFailure本机两次隔离验收未重跑，实际任务内重试已通过。PG runner的IPC兼容未验收，未启用beta自启任务。主站验收及维护标志恢复步骤见相邻主站docs/runbook.md；重试等待期间保留.stop时，确认无活动监督器及目标端口监听后把标志移到外置pending-delete再恢复。
 
 赛事静态模块在发布快照内合并，之后才计算hash和br/gz；不手工合并dist源码。修改发布打包时运行 `node --test tests/release-module-bundle.test.mjs tests/release-pipeline.test.mjs tests/integration/release-http.test.mjs`，并重新测量浏览器传输。新增计算式import、模块循环或共享状态的懒加载前，补相应行为验证；当前打包测试覆盖现有依赖图与五视角一致性。
