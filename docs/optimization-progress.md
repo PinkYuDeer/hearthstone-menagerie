@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- C轮阶段4隔离分支 `topic/beta-companion-journal` 已从bda0beb合最新beta为11d5d09；4.1 f8518f7修最后提交重排、4.2 b435a1b真实UOW/savepoint回滚测试含去钩子红测、4.3 7338971拆读/config且主模块990→909行，分别审验提交。4.3相关102/102、冒烟423/423。full与b435a1b基线均出现presence setup100ms离席导致GET/POST间409，非新产品失败；单跑39/39、两侧定向10轮通过，独立b4e133d只修case setup即连stream、保留全部断线/结算/重连断言，39/39且独审通过。4.4只读Set/Map、共享摘要、删除失效、注入计数器实现中；4.5最终full与parity尚未完成。baseline回放10/10视角已采集，私密字段0、端口释放。阶段4不合主线，R0尚未开始。线上仍阶段3服务，未切SQLite。证据 `../zoo-work/logs/optimization/round-20261025c/stage4/`。
+
 - C轮阶段3已验收：两站启动器可选PreviewPort、显式0关闭预览，不传保持4174/4177；主站d14e5c6与beta24bc11f已push。test-repairs按计划3.2修正后rebase到beta并合入 **980651b**（原引用另保留archive安全副本），严格raw-byte完整性恢复、Oracle UI换行抽取兼容，fresh独审无阻断。主站全量340文件339pass/1skip/0fail、4281/4282通过；内测417文件410pass/7skip/0fail、5065/5099通过，零超时未运行。Windows更新E2E复跑通过。备份20261025T164441627Z（双站SQLite quick_check ok及PG归档）后重启：主站由任务Zoo-Main-Site恢复管理、site PID15420；内测既有restart.ps1恢复PG模式、PID17824。重启后两站冒烟32/32（421/421、423/423）与公网四项303/200通过；4176/4183/4199无监听，生产PG55435未停止或改写（只读备份）。证据 `../zoo-work/logs/optimization/round-20261025c/stage3/`。接续阶段4隔离journal分支，不合入主线。
 
 - C轮阶段2已完成：主题分支逐项恢复主站误删测试（ee4fb97/a1d1a63/a1115a3/3746491/ed9876d）及第三方忽略。真实定向与fresh独审通过，主站全量340文件338pass/1skip/1fail（仅4174占用，阶段3处理）、4278/4281通过；Oracle最后3项后补定向40/40，未计入此全量。冒烟32/32·421/421。签名平台部分及CLI完整链已在beta72917c8合入push，8项及423冒烟通过。未重启服务。下一步阶段3两站预览端口和test-repairs分支收口。
