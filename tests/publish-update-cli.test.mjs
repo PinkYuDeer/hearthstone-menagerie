@@ -64,6 +64,28 @@ test('0.1.2 CLI preparation preserves the installed package and signing identity
   await assert.rejects(stat(repository), { code: 'ENOENT' });
 });
 
+test('the standalone publisher prepares a staged package and publishes that exact release only on request', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'zoo-update-cli-publication-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const packageDirectory = join(directory, 'candidate'), repositoryDirectory = join(directory, 'public-updates');
+  const signingDirectory = join(directory, 'private-signing'), app = join(packageDirectory, 'app');
+  await mkdir(app, { recursive: true });
+  await writeFile(join(app, 'Zoo.Desktop.exe'), 'fixture executable only');
+  await writeFile(join(packageDirectory, 'Zoo.config.json'), '{"privateCredential":"fixture-only"}');
+  const args = ['--package', packageDirectory, '--repository', repositoryDirectory, '--signing', signingDirectory];
+  const prepared = await execute(process.execPath, [cli, 'prepare', ...args], { windowsHide: true });
+  const preparation = JSON.parse(prepared.stdout);
+  assert.equal(preparation.prepared, true); assert.equal(prepared.stderr, '');
+  await assert.rejects(stat(repositoryDirectory), { code: 'ENOENT' });
+  const staged = JSON.parse(await readFile(join(app, 'update-installed.json'), 'utf8'));
+  const published = await execute(process.execPath, [cli, 'publish', ...args], { windowsHide: true });
+  const publication = JSON.parse(published.stdout);
+  assert.equal(publication.published, true); assert.equal(published.stderr, '');
+  assert.equal(preparation.releaseId, publication.releaseId);
+  assert.deepEqual(JSON.parse(await readFile(join(repositoryDirectory, 'stable.json'), 'utf8')), staged);
+  assert.doesNotMatch(prepared.stdout + published.stdout, /PRIVATE KEY|privateCredential|modulus|signature/);
+});
+
 test('desktop and Agent report the same effective publishable release version', async () => {
   const shared = await readFile(new URL('../tools/zoo-platform/Directory.Build.props', import.meta.url), 'utf8');
   const inheritedVersion = shared.match(/<Version>([^<]+)<\/Version>/)?.[1];
