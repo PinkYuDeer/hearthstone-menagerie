@@ -37,15 +37,24 @@ function game(roles, borrowedRole, { legacy = false, engineOverride } = {}) {
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role));
-  const desired = [...roles, ...available.filter(role => !roles.includes(role))];
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role));
+  const spare = available.filter(role => !roles.includes(role));
+  const drawRoles = roles.map(role => available.includes(role) ? role : spare.shift());
+  const desired = [...drawRoles, ...available.filter(role => !drawRoles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
     const next = available.indexOf(desired[index]); stream.push(next);
     [available[index], available[next]] = [available[next], available[index]];
   }
   engine.randomInt = () => stream.shift();
-  action(judge, 'advance'); action(judge, 'advance');
+  action(judge, 'advance');
+  assert.deepEqual(room.players.map(player => room.current.picks[player.id]), drawRoles);
+  // Lion/monkey declarations are historical/later-game skill fixtures. They
+  // are installed explicitly; the real first-game draw above must exclude them.
+  if (roles.some(role => !available.includes(role))) {
+    engine.getPrivateRoom(room.id).current.picks = Object.fromEntries(room.players.map((player, index) => [player.id, roles[index]]));
+  }
+  action(judge, 'advance');
   if (borrowedRole) action(judge, 'choose_god_role', { roleId: borrowedRole });
   return { engine, judge, actors, action, reject, get room() { return room; }, get ids() { return room.players.map(player => player.id); }, request(index, payload) { action(actors[index], 'request_skill', { payload }); return room.current.skills.at(-1); } };
 }

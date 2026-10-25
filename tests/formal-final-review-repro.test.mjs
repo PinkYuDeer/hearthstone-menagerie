@@ -129,12 +129,19 @@ function lionReview(t) {
       }] }];
     run();
   };
-  const combat = health => {
-    projections[0]._journal.push({ factId: 'lion-review-combat', kind: 'combat_start_protection',
-      payload: { kind: 'combat_start_protection', sequence: 2, sessionId: 'lion-review-stream',
-        gameRound: 11, phase: 'combat', historical: false,
-        data: { trigger: 'combat_setup_complete', localPlayerId: 8,
-          players: ids.map((_, i) => ({ playerId: i + 1, placement: i + 1, health: i === 7 ? health : 30 })) } } });
+  // A trusted actual elimination in the effect round plus the explicit
+  // elimination timing fact; neither ranks the room nor completes the decree.
+  const death = (playerIndex = 7, gameRound = 11) => {
+    projections[0]._journal.push({ factId: `lion-review-death-${playerIndex}`, kind: 'player_outcome',
+      payload: { kind: 'player_outcome', sequence: projections[0]._journal.length + 1, sessionId: 'lion-review-stream',
+        gameRound, phase: 'combat', historical: false,
+        data: { playerId: playerIndex + 1, eliminated: true, playState: 'LOST', finalPlacement: playerIndex + 1 } } });
+    engine.applyCompanionAction(id, { type: 'set_elimination_round', playerId: ids[playerIndex], gameRound });
+    run();
+  };
+  const execute = (playerIndex = 7) => {
+    act(playerIndex, 'acknowledge_skill_collaboration', { requestId: room().current.skills.find(item => item.playerId === ids[0]).id });
+    engine.applyCompanionAction(id, { type: 'complete_skill_collaboration', requestId: room().current.skills.find(item => item.playerId === ids[0]).id });
     run();
   };
   const finish = () => {
@@ -150,25 +157,29 @@ function lionReview(t) {
       if (requirement) complete(i, requirement, 'elimination_round', { playerId: ids[i], gameRound: 20 - i });
     }
   };
-  return { engine, automation, id, ids, room, input, view, complete, recruit, combat, finish, run,
+  return { engine, automation, id, ids, room, input, view, complete, recruit, death, execute, finish, run,
     get request() { return room().current.skills.find(item => item.playerId === ids[0]); } };
 }
 
-for (const health of [0, 24]) test(`Lion binds the living last-place player then independently judges ${health <= 0 ? 'surrender' : 'a combat-start violation'} before eight real reviews`, t => {
+test('Lion ignores the living recruit-start ranking and audits the last actual elimination before eight real reviews', t => {
   const g = lionReview(t);
   assert.equal(runtimeSkillEffect(g.room(), g.request).awaitingTarget, true);
   g.recruit();
+  assert.equal(runtimeSkillEffect(g.room(), g.request).awaitingTarget, true, 'a living recruit-start ranking never selects the target');
+  assert.equal(g.request.collaboration, undefined);
+  g.death();
   assert.deepEqual(runtimeSkillEffect(g.room(), g.request).targetIds, [g.ids[7]]);
+  const record = g.room().current.formalLionTargets[11].byRequestId[g.request.id];
+  assert.equal(record.selection, 'last_actual_elimination');
+  assert.equal(record.source, 'companion');
   assert.deepEqual(g.room().current.rankings, Array(8).fill(null));
-  assert.notEqual(g.request.executionConfirmed, true);
-  assert.deepEqual(g.request.collaboration.acknowledgedPlayerIds, []);
-  g.combat(health);
-  assert.equal(g.request.executionStatus, health <= 0 ? 'confirmed' : 'violation');
-  assert.equal(g.room().current.eliminationRounds[g.ids[7]], health <= 0 ? 11 : undefined);
-  assert.equal(g.room().current.formalExecutionPenalties?.[0]?.delta, health <= 0 ? undefined : -3);
   assert.deepEqual(g.room().current.combatEvents, []);
-  assert.deepEqual(g.request.collaboration.acknowledgedPlayerIds, []);
+  assert.notEqual(g.request.executionConfirmed, true);
+  assert.equal(g.room().current.formalExecutionPenalties?.length ?? 0, 0, 'no combat-start surrender judgment remains');
+  assert.deepEqual(g.request.collaboration.playerIds, [g.ids[7]]);
   assert.equal(g.request.collaboration.completedAt, null);
+  g.execute();
+  assert.ok(g.request.collaboration.completedAt);
   g.finish();
   for (let i = 0; i < 8; i++) assert.deepEqual(g.view(i).requirements, []);
   for (const playerId of g.ids) g.automation.confirm(g.input(), { playerId }).persistExtra();
@@ -179,7 +190,7 @@ for (const health of [0, 24]) test(`Lion binds the living last-place player then
 
 test('old no-elimination Lion claims are rejected and a corrected real death timing requires eight fresh reviews', t => {
   const g = lionReview(t);
-  g.recruit(); g.combat(24); g.finish();
+  g.recruit(); g.death(); g.execute(); g.finish();
   const before=g.engine.serialize();
   assert.throws(()=>g.engine.applyCompanionAction(g.id,{type:'record_formal_lion_target',requestId:g.request.id,
     gameRound:11,noElimination:true}),/不能以无人淘汰/);
@@ -188,13 +199,8 @@ test('old no-elimination Lion claims are rejected and a corrected real death tim
   assert.equal(g.view(0).review.confirmedPlayerIds.length, 7);
   g.engine.applyCompanionAction(g.id, { type: 'set_elimination_round', playerId: g.ids[7], gameRound: 12 });
   g.automation.run(g.input()).persistExtra();
-  assert.deepEqual(runtimeSkillEffect(g.room(), g.request).targetIds,[g.ids[7]],'a later real death cannot change the living recruit-start target');
+  assert.notDeepEqual(runtimeSkillEffect(g.room(), g.request).targetIds, [g.ids[7]],
+    'a corrected death outside the effect round no longer makes that player the decree target');
   assert.deepEqual(g.view(0).review.confirmedPlayerIds, []);
   assert.throws(() => g.automation.guard(g.room()), error => error.status === 409);
-  assert.deepEqual(g.view(0).requirements, []);
-  assert.deepEqual(g.view(0).review.confirmedPlayerIds, []);
-  for (const playerId of g.ids) g.automation.confirm(g.input(), { playerId }).persistExtra();
-  assert.equal(g.room().phase, 'finished');
-  assert.equal(g.room().rounds.length, 1);
-  assert.equal(g.room().judges.length, 0);
 });

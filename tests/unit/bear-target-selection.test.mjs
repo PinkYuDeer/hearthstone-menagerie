@@ -29,7 +29,6 @@ function fixture(roleId = 19) {
 }
 
 const cases = [
-  [1, 'playing', targetId => ({ targetId, gameRound: 10 })],
   [3, 'pregame', targetId => ({ targetId })], [4, 'pregame', targetId => ({ targetId })],
   [6, 'postgame', targetId => ({ targetId })],
   [10, 'playing', targetId => ({ targetId, effectiveRound: 4 })],
@@ -43,6 +42,19 @@ for (const [roleId, phase, payload] of cases) test(`role ${roleId} cannot submit
   const g = fixture(roleId); g.room.phase = phase;
   assert.equal(g.room.current.skills.some(skill => skill.playerId === g.ids[1] && skill.status === 'approved'), false);
   g.reject(g.actors[0], 'request_skill', { payload: payload(g.ids[1], g.ids) });
+});
+
+test('lion declares without a target and still cannot execute against a real bear victim', () => {
+  const g = fixture(1); g.room.phase = 'playing';
+  const request = g.request(g.actors[0], { gameRound: 10 });
+  assert.equal(request.payload.targetId, undefined);
+  assert.equal(runtimeSkillEffect(g.room, request).awaitingTarget, true);
+  g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  g.action(g.judge, 'record_combat', { killerId: g.ids[2], victimId: g.ids[1], gameRound: 11, lethal: true });
+  const effect = runtimeSkillEffect(g.room, g.room.current.skills.find(skill => skill.id === request.id));
+  assert.equal(effect.immune, true);
+  assert.equal(effect.ineffective, true);
+  assert.deepEqual(effect.targetIds, [g.ids[1]], 'the real victim stays in the audit while immunity makes execution ineffective');
 });
 
 for (const roleId of [8, 9, 15]) test(`global role ${roleId} excludes native bear while affecting its eligible participants`, () => {

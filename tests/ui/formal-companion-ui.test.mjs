@@ -359,16 +359,25 @@ test('legacy rabbit exception preserves the participant and validates explicit n
   }
 });
 
-test('lion timing form requires the lowest ranked survivor at the next recruit start', () => {
+test('lion timing form confirms the actual last elimination and shares its controls across all five views', () => {
   const registration = FORMAL_ANIMAL_REGISTRATION_FORMS[1].find(item => item.reportType === 'lion_target');
   assert.deepEqual(parse(form('lion_target', registration.fields, { gameRound: input('11'), targetId: input('p2') })).values,
     { gameRound: 11, targetId: 'p2' });
-  assert.throws(() => readFormalCompletion(form('lion_target', registration.fields, { gameRound: input('11') })), /末位存活者|目标/);
-  const html = formalCompanionMarkup(room({ requirements: [requirement(1)] }), viewer);
-  assert.match(html, /下一招募开始时的末位存活者/);
+  assert.throws(() => readFormalCompletion(form('lion_target', registration.fields, { gameRound: input('11') })), /请填写有效的目标选手/);
   assert.doesNotMatch(JSON.stringify(registration), /noElimination/);
-  const lionForm = html.match(/data-report-type="lion_target"[\s\S]*?<\/form>/)[0];
-  assert.doesNotMatch(lionForm, /noElimination|最近出局|真实出局/);
+  const views = [null, 'automatic', 'test', 'player', 'judge'];
+  const controls = views.map(mode => {
+    const fixture = room({ requirements: [requirement(1)] });
+    if (mode) fixture.demo = { mode };
+    const html = formalCompanionMarkup(fixture, mode === 'judge' ? { isJudge: true } : viewer);
+    assert.match(html, /生效回合最后一个真实出局者/);
+    const lionForm = html.match(/data-report-type="lion_target"[\s\S]*?<\/form>/)[0];
+    assert.match(lionForm, /没有真实出局记录时保留待核对/);
+    assert.doesNotMatch(lionForm, /noElimination|末位存活|开战.*投降/);
+    // The viewer ID in the schema differs for a judge; the controls remain shared.
+    return lionForm.slice(lionForm.indexOf('>') + 1);
+  });
+  for (const control of controls.slice(1)) assert.equal(control, controls[0]);
 });
 
 test('Dog survival requires actual no-Ice-Block and returns a strict false flag', () => {

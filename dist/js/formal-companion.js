@@ -16,7 +16,7 @@
     rankings: '真实最终名次', killable: '确认当时可被击杀', hasIceBlock: '确认当时存在寒冰屏障', survived: '确认战后存活', requestId: '本次技能',
   };
   const reportLabels = { execution_review: '裁判核对执行', execution: '确认游戏内执行', actual_elimination: '实际淘汰与顺序', final_placements: '最终名次与淘汰回合',
-    upgrade_exception: '无法升本条件核对', fox_opponent: '实际配对对手', lion_target: '下一招募开始时的末位存活者', viper_target: '该回合榜位对应选手',
+    upgrade_exception: '无法升本条件核对', fox_opponent: '实际配对对手', lion_target: '生效回合最后一个真实出局者', viper_target: '该回合榜位对应选手',
     initial_armor: '全员真实初始护甲', dark_gift_uses: '实际黑暗之赐次数', true_kill: '一条实际击杀',
     kill_completeness: '补齐真实击杀记录', postgame_kills: '核对整局击杀记录', panda_timing: '同回合淘汰修正',
     qualifying_damage: '实际达标英雄伤害', peacock_battle: '双方实际种族数量', owl_battle: '实际对手与胜负',
@@ -131,7 +131,7 @@
       ${noTriggerOnly ? '<p class="formal-help">请明确本局是否没有触发本技能。若实际有触发，请先逐条登记触发与执行记录，再选择“否”。</p>' : ''}
       ${form.reportType === 'not_used' ? '<p class="formal-help">仅在本局实际未发动此项可选技能时确认；已发动须按真实记录补录。</p>' : ''}
       ${form.reportType === 'upgrade_exception' ? '<p class="formal-help">伴侣在招募开始计算；有饰品选择时等待选完，自动保存阵容和手牌供裁判核对。无需上传截图；缺少可靠采集时保留待核对。</p>' : ''}
-      ${form.reportType === 'lion_target' ? '<p class="formal-help">选择下一回合招募开始时，仍存活选手中游戏榜位最低的一位；按该时点实际榜位核对。</p>' : ''}
+      ${form.reportType === 'lion_target' ? '<p class="formal-help">按真实出局顺序核对生效回合最后一个真实出局者；没有真实出局记录时保留待核对。登记对象不能覆盖真实出局事实，实际裁决完成后再确认执行。</p>' : ''}
       <div class="formal-field-grid">${schema.fields.map(field => fieldMarkup(field, field.name, { ...context, requestId: requirement.skillRequestId })).join('')}</div>
       <label class="formal-checkbox formal-confirmation"><input type="checkbox" name="formalConfirmed" required><span>${delegated ? '代人机补录测试事实：' : ''}${esc(confirmation)}</span></label>
       <button class="button outline" type="submit" data-submit>${wholeGame ? '保存并确认本项完整' : '保存补录'}</button><p class="formal-form-error" role="alert" hidden></p></form></details>`;
@@ -333,7 +333,7 @@
     const requirement = ({ maximum_six_minions: '开战阵容最多 6 个随从', upgrade_tavern: '本回合必须升级酒馆',
       do_not_upgrade_tavern: '本回合禁止升级酒馆', play_minion: '本回合必须使用随从',
       do_not_play_minion: '本回合禁止使用随从', maximum_two_dark_gifts: '主动黑暗赐福最多 2 次',
-      concede_before_combat: '开战前投降出局', surrender_before_combat: '开战前投降出局' })[item.requirement] || '按通知完成技能要求';
+      concede_before_combat: '旧记录：开战前投降出局', surrender_before_combat: '旧记录：开战前投降出局' })[item.requirement] || '按通知完成技能要求';
     return `${animal} · ${requirement}`;
   }
 
@@ -539,7 +539,7 @@
     for (const field of schema.fields) if (field.greaterThan && values[field.name] !== undefined
         && !(values[field.name] > values[field.greaterThan])) invalid(fieldLabel(field));
     if (reportType === 'upgrade_exception' && !(values.availableCoins < values.upgradeCost)) throw new Error('无法升本须确认当时可用金币少于升级费用。');
-    if (reportType === 'lion_target' && !values.targetId) throw new Error('请选择下一回合招募开始时的末位存活者。');
+    if (reportType === 'lion_target' && !values.targetId) throw new Error('请选择生效回合最后一个真实出局者作为裁决目标。');
     return { requirementKey, reportType, values, complete: true };
   }
   globalThis.ZooFormalCompanion = Object.freeze({ formalCompanionMarkup, rosterStatusMarkup, hasOnlineCompanion, readFormalCompletion, playerDisplayName,

@@ -87,15 +87,13 @@ function board(g, owner, target, count, gameRound = 3, ownCount = 1) {
 }
 function bindTarget(g) {
   if (g.roleId === 10) g.add(0, 'combat_pairing', { round: 3, playerId: 1, opponentPlayerId: 8 }, 3);
-  else g.add(0, 'player_snapshot', { round: g.roleId === 1 ? 11 : g.roleId === 16 ? 1 : 3,
-    boundary: 'round_start', players: fullPlayers() }, g.roleId === 1 ? 11 : g.roleId === 16 ? 1 : 3);
+  else g.add(0, 'player_snapshot', { round: g.roleId === 16 ? 1 : 3,
+    boundary: 'round_start', players: fullPlayers() }, g.roleId === 16 ? 1 : 3);
   g.run();
   const effect = runtimeSkillEffect(g.room(), g.request());
   assert.ok(effect.targetIds.includes(g.ids[7]), 'the real first binding must include player eight');
 }
 function violate(g) {
-  if (g.roleId === 1) g.add(7, 'combat_start_protection', { trigger: 'combat_setup_complete', localPlayerId: 8,
-    players: fullPlayers() }, 11, 'combat');
   if (g.roleId === 10) board(g, 0, 8, 7);
   if (g.roleId === 16) for (const choiceId of [1, 2, 3]) g.add(7, 'selection_picked', {
     quality: 'server_confirmed', origin: { kind: 'active_dark_gift' }, choiceId, playerId: 8, selected: [{ cardId: 'gift' }],
@@ -108,8 +106,8 @@ function contradictTarget(g, variant = 1) {
   const players = fullPlayers();
   if (g.roleId === 16) players[7].armor = variant - 1;
   else [players[7].placement, players[7 - variant].placement] = [players[7 - variant].placement, players[7].placement];
-  return g.add(variant, 'player_snapshot', { round: g.roleId === 1 ? 11 : g.roleId === 16 ? 1 : 3,
-    boundary: 'round_start', players }, g.roleId === 1 ? 11 : g.roleId === 16 ? 1 : 3);
+  return g.add(variant, 'player_snapshot', { round: g.roleId === 16 ? 1 : 3,
+    boundary: 'round_start', players }, g.roleId === 16 ? 1 : 3);
 }
 const targetReview = (g, conflict = g.request().formalTargetConflicts[0]) => ({
   requestId: g.requestIds[0], scope: conflict.scope, digest: conflict.digest, confirmed: true, note: '裁判已核对原登记及边界证据，维持当前目标',
@@ -123,7 +121,7 @@ function atomicFailure(g, action, expected = error => error.status === 409) {
 }
 const targetRequirements = g => g.view({ isJudge: true }).requirements.filter(r => r.skillRequestId === g.requestIds[0] && r.judgeReview);
 
-for (const roleId of [1, 10, 13, 16]) test(`role ${roleId}: late target conflict suspends the real lifecycle and judge review survives coordinator replay`, t => {
+for (const roleId of [10, 13, 16]) test(`role ${roleId}: late target conflict suspends the real lifecycle and judge review survives coordinator replay`, t => {
   const g = fixture(t, roleId); bindTarget(g); violate(g); contradictTarget(g); g.run();
   assert.equal(g.request().executionConfirmed, false);
   assert.equal(g.request().executionStatus, 'conflict');
@@ -163,7 +161,31 @@ for (const roleId of [1, 10, 13, 16]) test(`role ${roleId}: late target conflict
   assert.equal(formalExecutionPenaltyScore(g.room(), g.ids[7]), roleId === 13 ? 0 : -3);
 });
 
-for (const roleId of [1, 10, 13, 16]) test(`role ${roleId}: changed live target evidence invalidates a previously displayed review before another coordinator run`, t => {
+// Lion targets the effect round's last actual elimination. It has no living
+// binding or combat-start surrender verdict, so its lifecycle conflict is a
+// trusted elimination fact that contradicts the registered elimination round.
+test('role 1: contradicting actual-elimination evidence suspends the decree and judge review survives coordinator replay', t => {
+  const g = fixture(t, 1);
+  g.act(g.judge, 'set_elimination_round', { playerId: g.ids[7], gameRound: 11 });
+  g.add(7, 'player_outcome', { playerId: 8, eliminated: true, playState: 'LOST', finalPlacement: 8 }, 11, 'combat');
+  g.run();
+  assert.deepEqual(runtimeSkillEffect(g.room(), g.request()).targetIds, [g.ids[7]]);
+  assert.equal(g.request().formalTargetConflicts?.length ?? 0, 0);
+  g.add(6, 'player_outcome', { playerId: 8, eliminated: true, playState: 'LOST', finalPlacement: 8 }, 12, 'combat');
+  g.run();
+  assert.equal(g.request().executionStatus, 'conflict');
+  assert.equal(g.request().formalTargetConflicts.length, 1);
+  assert.notEqual(g.request().executionConfirmed, true);
+  assert.equal(targetRequirements(g).length, 1);
+  atomicFailure(g, () => g.act(g.actors[0], 'review_formal_target_conflict', targetReview(g)), /裁判/);
+  g.act(g.judge, 'review_formal_target_conflict', targetReview(g));
+  g.run(); g.run();
+  assert.equal(targetRequirements(g).length, 0, 'same evidence must not regenerate the reviewed target conflict');
+  assert.notEqual(g.request().executionStatus, 'conflict');
+  assert.equal(formalExecutionPenaltyScore(g.room(), g.ids[7]), 0, 'Lion never derives a combat-start surrender penalty');
+});
+
+for (const roleId of [10, 13, 16]) test(`role ${roleId}: changed live target evidence invalidates a previously displayed review before another coordinator run`, t => {
   const g = fixture(t, roleId); bindTarget(g); contradictTarget(g); g.run();
   const stale = targetReview(g); contradictTarget(g, 2);
   atomicFailure(g, () => g.act(g.judge, 'review_formal_target_conflict', stale));
@@ -335,22 +357,18 @@ for (const ended of ['owner_death', 'game_end']) test(`Peacock retains an unrepo
   assert.deepEqual(requirements.map(r => r.gameRound), [3]);
 });
 
-for (const roleId of [1, 10, 16]) test(`role ${roleId}: judge correction never carries the old recipient penalty into the corrected execution`, t => {
+for (const roleId of [10, 16]) test(`role ${roleId}: judge correction never carries the old recipient penalty into the corrected execution`, t => {
   const g = fixture(t, roleId); bindTarget(g); violate(g); contradictTarget(g); g.run();
   const oldPenalty = g.room().current.formalExecutionPenalties.find(p => p.playerId === g.ids[7]);
   assert.equal(oldPenalty.active, false);
-  if (roleId === 1) g.act(g.judge, 'record_formal_lion_target', { requestId: g.requestIds[0], gameRound: 11, targetId: g.ids[6] });
-  else g.act(g.judge, 'revise_skill', { requestId: g.requestIds[0], note: '根据冲突证据更正实际绑定', payload: roleId === 10
+  g.act(g.judge, 'revise_skill', { requestId: g.requestIds[0], note: '根据冲突证据更正实际绑定', payload: roleId === 10
     ? { targetId: g.ids[6] } : { initialArmorByPlayer: { ...g.request().payload.initialArmorByPlayer, [g.ids[7]]: 0 } } });
   const corrected = runtimeSkillEffect(g.room(), g.request());
   assert.ok(!corrected.targetIds.includes(g.ids[7]));
   assert.notEqual(g.request().executionConfirmed, true, 'the prior recipient verdict cannot close the corrected instruction');
   assert.equal(formalExecutionPenaltyScore(g.room(), g.ids[7]), 0);
   assert.equal(g.room().current.formalExecutionPenalties.find(p => p.id === oldPenalty.id).active, false);
-  if (roleId === 1) {
-    const players = fullPlayers(); players[6].health = 0;
-    g.add(6, 'combat_start_protection', { trigger: 'combat_setup_complete', localPlayerId: 7, players }, 11, 'combat');
-  } else if (roleId === 10) board(g, 6, 7, 6);
+  if (roleId === 10) board(g, 6, 7, 6);
   else for (const choiceId of [1, 2, 3]) g.add(6, 'selection_picked', {
     quality: 'server_confirmed', origin: { kind: 'active_dark_gift' }, choiceId, playerId: 7, selected: [{ cardId: 'gift' }],
   }, 3);

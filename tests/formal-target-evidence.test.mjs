@@ -25,8 +25,9 @@ function fixture(roleId, mode = 'native') {
     room.current.skills.unshift({ id: 'copy', playerId, roleId: 7, kind: 'copy', status: 'approved',
       payload: { targetId: 'p1', copiedRoleId: roleId }, ...(god ? { actorType: 'god', ownerId: 'god' } : {}) });
   }
+  if (roleId === 1) room.current.eliminationRounds.p8 = 11;
   if (roleId === 1) room.current.formalLionTargets = { 11: { byRequestId: { request: {
-    requestId: request.id, source: 'companion', selection: 'last_survivor_at_recruit_start',
+    requestId: request.id, source: 'companion', selection: 'last_actual_elimination',
     noElimination: false, phase: 'recruit', boundary: 'round_start', gameRound: 11, targetId: 'p8',
   } } } };
   if (roleId === 10) request.foxWindow = { effectRound: 11, closeRound: 12, closedAt: 'already-closed' };
@@ -39,7 +40,11 @@ function fixture(roleId, mode = 'native') {
       if (roleId === 16) data.players[7].armor = 0;
       else { data.players[6].placement = 8; data.players[7].placement = 7; }
     }
-    const kind = roleId === 10 ? 'combat_pairing' : 'player_snapshot';
+    if (roleId === 1) {
+      data.round = contradict ? 10 : 11; data.playerId = 8; data.eliminated = true; data.playState = 'LOST';
+      delete data.players;
+    }
+    const kind = roleId === 1 ? 'player_outcome' : roleId === 10 ? 'combat_pairing' : 'player_snapshot';
     return { roomId: room.id, roundNumber: 1, ownerPlayerId: `p${owner}`, localGamePlayerId: owner,
       boundSessionId: sessionId, identity: { status: 'verified' }, gameUuid: 'target-game', issues: [],
       bindings: Object.fromEntries(players.map((player, i) => [i + 1, player.id])),
@@ -61,10 +66,11 @@ for (const roleId of [1, 13, 16, 10]) for (const mode of ['native', 'copy', 'god
     assert.deepEqual(conflict.evidenceFactIds, ['target-session-1-boundary', 'target-session-2-boundary']);
     assert.deepEqual(conflict.ownerPlayerIds, ['p1', 'p2']);
     assert.match(conflict.digest, /^[a-f0-9]{64}$/);
-    assert.ok(conflict.candidateTargetIds.includes('p7'));
+    assert.ok(conflict.candidateTargetIds.includes(roleId === 1 ? 'p8' : 'p7'));
+    if (roleId === 1) assert.deepEqual(conflict.candidateGameRounds, [10, 11]);
     if (roleId !== 16) {
       assert.equal(conflict.registeredTargetId, 'p8');
-      assert.deepEqual(conflict.candidateTargetIds, ['p7', 'p8']);
+      assert.deepEqual(conflict.candidateTargetIds, roleId === 1 ? ['p8'] : ['p7', 'p8']);
     } else {
       assert.deepEqual(conflict.changedPlayerIds, ['p8']);
       assert.equal(conflict.candidateInitialStates.length, 2);
@@ -81,7 +87,13 @@ for (const roleId of [1, 13, 16, 10]) for (const mode of ['native', 'copy', 'god
 for (const roleId of [1, 13, 16, 10]) test(`role ${roleId} ignores missing, partial and wrong-boundary observations`, () => {
   const g = fixture(roleId);
   assert.deepEqual(g.project([]), []);
-  const mutations = roleId === 10 ? [
+  const mutations = roleId === 1 ? [
+    fact => { fact.payload.data.eliminated = false; },
+    fact => { fact.payload.data.playState = 'PLAYING'; },
+    fact => { fact.payload.data.playerId = 4; },
+    fact => { fact.payload.gameRound = 0; },
+    fact => { fact.kind = fact.payload.kind = 'player_snapshot'; },
+  ] : roleId === 10 ? [
     fact => { fact.payload.gameRound = 10; fact.payload.data.round = 10; },
     fact => { fact.payload.data.round = 12; },
     fact => { fact.payload.phase = 'hero_selection'; },
@@ -135,9 +147,10 @@ for (const roleId of [1, 13, 16, 10]) test(`role ${roleId} gives manual review a
   const unrelated = structuredClone(sources[0]._journal[0]);
   unrelated.factId = 'later-unrelated-round'; unrelated.payload.sequence = 2;
   unrelated.payload.gameRound = unrelated.payload.data.round = 20;
+  if (roleId === 1) unrelated.payload.data.playerId = 3;
   sources[0]._journal.push(unrelated, structuredClone(sources[0]._journal[0]));
   assert.equal(g.project(sources)[0].digest, initial.digest, 'unrelated rounds and duplicate delivery do not invalidate a review');
-  if (roleId === 1) g.room.current.formalLionTargets[11].byRequestId.request.targetId = 'p7';
+  if (roleId === 1) g.room.current.formalLionTargets[11].byRequestId.request.targetId = 'p7'; // Saved audit cannot select a different authority target.
   if (roleId === 13) g.request.payload.targetId = g.request.payload.hits[0].targetId = 'p7';
   if (roleId === 16) g.request.payload.initialArmorByPlayer.p8 = 0;
   if (roleId === 10) g.request.payload.targetId = 'p7';
@@ -171,18 +184,19 @@ test('Viper still reviews rank facts when the previously registered hit targets 
   assert.equal(g.project().length, 1, 'Bear immunity changes the hit score, not the historical target fact');
 });
 
-test('Lion compares the complete living order and explicit death contradictions, not eventual elimination order', () => {
+test('Lion compares actual death timing and ignores a living ranking as target authority', () => {
   const g = fixture(1), source = g.projection();
-  g.room.current.eliminationRounds.p8 = 13;
-  assert.deepEqual(g.project([source]), [], 'a later death cannot replace the recruit-start target');
-  const other = g.projection(2); [other._journal[0].payload.data.players[0].placement, other._journal[0].payload.data.players[1].placement] = [2, 1];
+  assert.deepEqual(g.project([source]), [], 'a matching actual death needs no correction');
+  const other = g.projection(2, true);
   const [conflict] = g.project([source, other]);
-  assert.deepEqual(conflict.candidateTargetIds, ['p8'], 'a contradictory complete living order remains a conflict even when the last player agrees');
-  other._journal[0].payload.data.players[7].eliminated = true;
-  assert.equal(g.project([other]).length, 1, 'explicit positive-health/dead contradictions cannot be accepted as a sound frame');
+  assert.deepEqual(conflict.candidateTargetIds, ['p8']);
+  assert.deepEqual(conflict.candidateGameRounds, [10, 11], 'a contradictory actual death round requires review');
+  other._journal[0].kind = other._journal[0].payload.kind = 'player_snapshot';
+  other._journal[0].payload.data = { round: 11, boundary: 'round_start', players: Array.from({ length: 8 }, (_, i) => ({ playerId: i + 1, placement: 8 - i, health: 20 })) };
+  assert.deepEqual(g.project([other]), [], 'a recruit-start ranking cannot override the actual death target');
 });
 
-test('Lion avoids imposing the new living-last boundary on historical directed declarations', () => {
+test('Lion preserves historical directed declarations without reinterpreting their target', () => {
   const g = fixture(1); g.request.payload.targetId = 'p8';
   assert.deepEqual(g.project(), []);
 });

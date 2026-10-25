@@ -21,6 +21,7 @@ function fixture(roleId, { requireEvidence = false } = {}) {
   const requestId = room().current.skills.find(item => item.playerId === ids[0]).id;
   room().current.skills.find(item => item.id === requestId).evidenceRequired = requireEvidence;
   assert.deepEqual(engine.acceptFormalDeclarations(id).waiting, []);
+  if (roleId === 1) room().current.eliminationRounds[ids[6]] = 11;
   return { engine, options, actors, id, ids, requestId, act,
     get room() { return room(); }, get request() { return room().current.skills.find(item => item.id === requestId); },
     internal: (type, payload = {}) => engine.applyCompanionAction(id, { type, requestId, ...payload }),
@@ -184,18 +185,18 @@ test('rabbit rejects invalid economy, timing, extra fields, inactive, immune and
   }
 });
 
-test('automatic lion never infers the living last-place target from death arrival or register insertion order', () => {
+test('automatic lion derives the authority target from actual combat order and ignores stale audit records', () => {
   const g = fixture(1);
   g.room.current.combatEvents.push({ id: 'first-arrival', killerId: g.ids[2], victimId: g.ids[6], gameRound: 11, lethal: true },
     { id: 'last-arrival', killerId: g.ids[3], victimId: g.ids[7], gameRound: 11, lethal: true });
   g.room.current.eliminationRounds = { [g.ids[6]]: 11, [g.ids[7]]: 11 };
-  assert.equal(runtimeSkillEffect(g.room, g.request).awaitingTarget, true);
+  assert.deepEqual(runtimeSkillEffect(g.room, g.request).targetIds, [g.ids[7]]);
   g.room.current.combatEvents.reverse();
-  assert.equal(runtimeSkillEffect(g.room, g.request).awaitingTarget, true);
+  assert.deepEqual(runtimeSkillEffect(g.room, g.request).targetIds, [g.ids[6]]);
   g.room.current.formalLionTargets = { 11: { byRequestId: { [g.requestId]: {
     requestId: 'different-declaration', source: 'manual', gameRound: 11, targetId: g.ids[6], noElimination: false,
   } } } };
-  assert.equal(runtimeSkillEffect(g.room, g.request).awaitingTarget, true);
+  assert.deepEqual(runtimeSkillEffect(g.room, g.request).targetIds, [g.ids[6]], 'a stale audit cannot replace actual combat order');
   delete g.room.current.formalLionTargets;
   const rankings = structuredClone(g.room.current.rankings), events = structuredClone(g.room.current.combatEvents);
   g.internal('record_formal_lion_target', lionPayload(g));
@@ -216,7 +217,7 @@ test('automatic lion never infers the living last-place target from death arriva
   const before = g.engine.serialize();
   g.internal('record_formal_lion_target', lionPayload(g));
   assert.deepEqual(g.engine.serialize(), before);
-  unchangedFailure(g, () => g.internal('record_formal_lion_target', { ...lionPayload(g), targetId: g.ids[7] }), /不能更改/);
+  unchangedFailure(g, () => g.internal('record_formal_lion_target', { ...lionPayload(g), targetId: g.ids[7] }), /最后一个真实出局者/);
 });
 
 test('lion rejects earlier deaths, changed timing, extra fields and ineligible declarations', () => {
@@ -236,7 +237,7 @@ test('lion rejects earlier deaths, changed timing, extra fields and ineligible d
   const g = fixture(1);
   g.internal('record_formal_lion_target', lionPayload(g));
   assert.deepEqual(runtimeSkillEffect(g.room, g.request).targetIds, [g.ids[6]]);
-  assert.equal(g.room.current.eliminationRounds[g.ids[6]], undefined);
+  assert.equal(g.room.current.eliminationRounds[g.ids[6]], 11);
 });
 
 test('lion cannot substitute a no-elimination declaration for the living last-place target', () => {
@@ -250,10 +251,10 @@ test('lion cannot substitute a no-elimination declaration for the living last-pl
   unchangedFailure(g, () => g.internal('record_formal_lion_target', payload), /不能以无人淘汰/);
   g.room.current.formalLionTargets = { 11: { byRequestId: { [g.requestId]: { requestId: g.requestId,
     source: 'manual', gameRound: 11, targetId: null, noElimination: true } } } };
-  assert.equal(runtimeSkillEffect(g.room, g.request).awaitingTarget, true, 'legacy death-based no-elimination records never complete a living-target execution');
+  assert.equal(runtimeSkillEffect(g.room, g.request).awaitingTarget, true, 'a legacy no-elimination audit cannot establish an actual death in the effect round');
 });
 
-test('native and copied lions record their own agreement on the same living target and reject contradictions', () => {
+test('native and copied lions record their own agreement on the same actual target and reject contradictions', () => {
   const g = fixture(1);
   g.room.current.picks[g.ids[1]] = 7; g.room.phase = 'pregame';
   g.act(1, 'request_skill', { payload: { mode: 'copy', targetId: g.ids[0] } });
@@ -263,12 +264,12 @@ test('native and copied lions record their own agreement on the same living targ
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.id).waiting, []);
   const copied = g.room.current.skills.find(item => item.playerId === g.ids[1] && item.kind !== 'copy');
   g.room.current.eliminationRounds = { [g.ids[6]]: 11, [g.ids[7]]: 11 };
-  g.internal('record_formal_lion_target', lionPayload(g));
-  assert.equal(runtimeSkillEffect(g.room, copied).awaitingTarget, true);
-  unchangedFailure(g, () => g.internal('record_formal_lion_target', { ...lionPayload(g), requestId: copied.id, targetId: g.ids[7] }), /同回合的狮子声明/);
-  g.internal('record_formal_lion_target', { ...lionPayload(g), requestId: copied.id });
+  g.internal('record_formal_lion_target', { ...lionPayload(g), targetId: g.ids[7] });
+  assert.deepEqual(runtimeSkillEffect(g.room, copied).targetIds, [g.ids[7]]);
+  unchangedFailure(g, () => g.internal('record_formal_lion_target', { ...lionPayload(g), requestId: copied.id, targetId: g.ids[6] }), /最后一个真实出局者/);
+  g.internal('record_formal_lion_target', { ...lionPayload(g), requestId: copied.id, targetId: g.ids[7] });
   assert.deepEqual(Object.keys(g.room.current.formalLionTargets[11].byRequestId).sort(), [g.requestId, copied.id].sort());
-  assert.deepEqual(runtimeSkillEffect(g.room, copied).targetIds, [g.ids[6]]);
+  assert.deepEqual(runtimeSkillEffect(g.room, copied).targetIds, [g.ids[7]]);
 });
 
 test('changed real elimination facts invalidate old lion records and permit correction without stale-record deadlock', () => {
@@ -285,7 +286,7 @@ test('changed real elimination facts invalidate old lion records and permit corr
   assert.deepEqual(g.request.collaboration.acknowledgedPlayerIds, []);
 });
 
-test('a living formal lion target opens reflected execution without awarding its reward early', () => {
+test('an actual formal lion target opens reflected execution without awarding its reward early', () => {
   const g = fixture(1); g.room.phase = 'pregame'; g.room.current.picks[g.ids[2]] = 12;
   g.act(2, 'request_skill', { payload: { targetId: g.ids[6] } });
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.id).waiting, []);

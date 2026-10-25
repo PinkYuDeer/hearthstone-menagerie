@@ -228,7 +228,7 @@ test('execution requirements belong to each unfinished real collaborator and ret
   }
 });
 
-test('deferred setup keeps fox and hawk controls, while lion repairs a missing living-start target', () => {
+test('deferred setup keeps fox and hawk controls, while lion audits actual elimination and ignores a saved living target', () => {
   for(const [role,kind,report] of [[10,'manual_fox_opponent','fox_opponent'],[16,'manual_initial_armor','initial_armor']]) {
     const state=room({p1:role});state.current.skills[0].payload=role===10?{gameRound:1,effectiveRound:2}:{armorBased:true,awaitingArmor:true};
     const req=project(state,[]).requirements.find(r=>r.kind===kind);
@@ -239,8 +239,10 @@ test('deferred setup keeps fox and hawk controls, while lion repairs a missing l
   let req=project(state,[]).requirements.find(r=>r.kind==='manual_lion_target');
   assert.ok(req);assert.ok(!req.fields.includes('noElimination'));
   const saved={requestId:request.id,gameRound:11,source:'manual',targetId:'p2',noElimination:false,
-    selection:'last_survivor_at_recruit_start',phase:'recruit',boundary:'round_start'};
+    selection:'last_actual_elimination',phase:'recruit',boundary:'round_start'};
   state.current.formalLionTargets={11:{byRequestId:{[request.id]:saved}}};
+  assert.ok(project(state,[]).requirements.some(r=>r.kind==='manual_lion_target'), 'a saved audit alone does not establish actual elimination');
+  state.current.eliminationRounds.p2=11;
   assert.ok(!project(state,[]).requirements.some(r=>r.kind==='manual_lion_target'));
   state.current.eliminationRounds.p2=10;
   assert.ok(project(state,[],{resolvedRequirementKeys:[req.key]}).requirements.some(r=>r.kind==='manual_lion_target'));
