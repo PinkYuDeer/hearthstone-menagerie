@@ -79,13 +79,16 @@ namespace Zoo.Update
                 if (!hostAvailable) return false;
                 string shared = Path.Combine(root, "shared", "Microsoft.NETCore.App");
                 if (!Directory.Exists(shared)) return false;
+                string selected = null;
+                Version selectedVersion = null;
                 foreach (string runtime in Directory.GetDirectories(shared))
                 {
                     Version version;
                     if (!Version.TryParse(Path.GetFileName(runtime), out version) || version.Major != required.Major || version.Minor != required.Minor || version < required) continue;
-                    if (IsX64Image(Path.Combine(runtime, "coreclr.dll")) && IsX64Image(Path.Combine(runtime, "hostpolicy.dll")) && File.Exists(Path.Combine(runtime, "System.Private.CoreLib.dll"))) return true;
+                    if (selectedVersion == null || version > selectedVersion) { selected = runtime; selectedVersion = version; }
                 }
-                return false;
+                return selected != null && IsX64Image(Path.Combine(selected, "coreclr.dll")) &&
+                    IsX64Image(Path.Combine(selected, "hostpolicy.dll")) && File.Exists(Path.Combine(selected, "System.Private.CoreLib.dll"));
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }

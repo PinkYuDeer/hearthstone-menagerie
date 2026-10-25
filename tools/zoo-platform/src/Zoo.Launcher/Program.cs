@@ -85,18 +85,6 @@ namespace Zoo.Launcher
             MessageBox(IntPtr.Zero, "动物园伴侣启动失败：\n" + detail, "动物园伴侣", 0x10);
             return 1;
         }
-        private static int ShowRuntimeRequired()
-        {
-            int result = MessageBox(IntPtr.Zero,
-                "首次使用需要安装 Microsoft .NET Runtime 10 x64（运行时）。\n\n安装一次即可。只需运行时，无需 SDK。\n安装完成后，请重新打开 Zoo.exe。\n\n现在从微软官方下载运行时安装包？",
-                "动物园伴侣 · 安装运行时", 0x24);
-            if (result == 6)
-            {
-                try { Process.Start(new ProcessStartInfo { FileName = RuntimeRequirement.DownloadUrl, UseShellExecute = true }); }
-                catch (Exception) { return ShowError("请在浏览器中打开微软官方运行时安装包链接：\n" + RuntimeRequirement.DownloadUrl); }
-            }
-            return 1;
-        }
         private static int ShowRepair(string detail, string url)
         {
             if (String.IsNullOrEmpty(url)) return ShowError(detail + "\n请访问动物园网站，下载最新版完整包。");
@@ -176,103 +164,6 @@ namespace Zoo.Launcher
             }
             result.Append('\\', slashes * 2);
             return result.Append('"').ToString();
-        }
-    }
-
-    // This bootstrap uses the .NET Framework already supplied with supported
-    // Windows versions, so it can explain a missing modern runtime in Chinese.
-    internal static class RuntimeRequirement
-    {
-        internal const string DownloadUrl = "https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe";
-
-        internal static string FindRoot()
-        {
-            return SelectRoot(SearchRoots());
-        }
-
-        internal static string SelectRoot(System.Collections.Generic.IEnumerable<string> roots)
-        {
-            foreach (string root in roots) if (HasRuntime(root)) return Path.GetFullPath(root);
-            return null;
-        }
-
-        internal static bool HasRuntime(string root)
-        {
-            try
-            {
-                if (String.IsNullOrEmpty(root) || !Path.IsPathRooted(root) || !IsX64Image(Path.Combine(root, "dotnet.exe"))) return false;
-                string host = Path.Combine(root, "host", "fxr");
-                if (!Directory.Exists(host)) return false;
-                string latestHost = null;
-                Version latestHostVersion = null;
-                foreach (string directory in Directory.GetDirectories(host))
-                {
-                    Version version;
-                    if (Version.TryParse(Path.GetFileName(directory), out version) && (latestHostVersion == null || version > latestHostVersion))
-                    { latestHost = directory; latestHostVersion = version; }
-                }
-                if (latestHost == null || latestHostVersion.Major < 10 || !IsX64Image(Path.Combine(latestHost, "hostfxr.dll"))) return false;
-                string shared = Path.Combine(root, "shared", "Microsoft.NETCore.App");
-                if (!Directory.Exists(shared)) return false;
-                string latestRuntime = null;
-                Version latestRuntimeVersion = null;
-                foreach (string directory in Directory.GetDirectories(shared))
-                {
-                    Version version;
-                    if (!Version.TryParse(Path.GetFileName(directory), out version) || version.Major != 10 || version.Minor != 0) continue;
-                    if (latestRuntimeVersion == null || version > latestRuntimeVersion) { latestRuntime = directory; latestRuntimeVersion = version; }
-                }
-                return latestRuntime != null && IsX64Image(Path.Combine(latestRuntime, "coreclr.dll"))
-                    && IsX64Image(Path.Combine(latestRuntime, "hostpolicy.dll"))
-                    && File.Exists(Path.Combine(latestRuntime, "System.Private.CoreLib.dll"))
-                    && File.Exists(Path.Combine(latestRuntime, "Microsoft.NETCore.App.deps.json"));
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (System.Security.SecurityException) { }
-            catch (ArgumentException) { }
-            return false;
-        }
-
-        private static bool IsX64Image(string path)
-        {
-            if (!File.Exists(path)) return false;
-            using (var file = File.OpenRead(path))
-            using (var reader = new BinaryReader(file))
-            {
-                if (file.Length < 64 || reader.ReadUInt16() != 0x5a4d) return false;
-                file.Position = 60;
-                int offset = reader.ReadInt32();
-                if (offset < 64 || offset > file.Length - 6) return false;
-                file.Position = offset;
-                return reader.ReadUInt32() == 0x00004550 && reader.ReadUInt16() == 0x8664;
-            }
-        }
-
-        private static System.Collections.Generic.IEnumerable<string> SearchRoots()
-        {
-            // The x64 apphost uses its architecture-specific root before the
-            // generic root. Registered installations may live on another drive.
-            foreach (string variable in new[] { "DOTNET_ROOT_X64", "DOTNET_ROOT" })
-            {
-                string value = Environment.GetEnvironmentVariable(variable);
-                if (!String.IsNullOrEmpty(value)) yield return value;
-            }
-            foreach (RegistryView view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
-            {
-                string location = null;
-                try
-                {
-                    using (RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
-                    using (RegistryKey key = machine.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64"))
-                        if (key != null) location = key.GetValue("InstallLocation") as string;
-                }
-                catch (UnauthorizedAccessException) { }
-                catch (System.Security.SecurityException) { }
-                catch (IOException) { }
-                if (!String.IsNullOrEmpty(location)) yield return location;
-            }
-            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet");
         }
     }
 }

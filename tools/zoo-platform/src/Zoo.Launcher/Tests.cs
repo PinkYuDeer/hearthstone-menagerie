@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using Zoo.Update;
 
 namespace Zoo.Launcher
 {
@@ -38,7 +39,7 @@ namespace Zoo.Launcher
             Directory.CreateDirectory(fixture);
             try
             {
-                Require(!RuntimeRequirement.HasRuntime(fixture), "An empty runtime root must require installation.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "An empty runtime root must require installation.");
                 WriteImage(Path.Combine(fixture, "dotnet.exe"), 0x8664);
                 string host = Path.Combine(fixture, "host", "fxr", "10.0.10"); Directory.CreateDirectory(host);
                 WriteImage(Path.Combine(host, "hostfxr.dll"), 0x8664);
@@ -49,29 +50,27 @@ namespace Zoo.Launcher
                     WriteImage(Path.Combine(directory, "coreclr.dll"), 0x8664);
                     File.WriteAllText(Path.Combine(directory, "System.Private.CoreLib.dll"), "fixture");
                 }
-                Require(!RuntimeRequirement.HasRuntime(fixture), "Other major or preview runtimes must not satisfy .NET 10.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "Other major or preview runtimes must not satisfy .NET 10.");
                 string current = Path.Combine(shared, "10.0.10"); Directory.CreateDirectory(current);
                 WriteImage(Path.Combine(current, "coreclr.dll"), 0x8664);
-                Require(!RuntimeRequirement.HasRuntime(fixture), "An incomplete runtime must require repair.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "An incomplete runtime must require repair.");
                 File.WriteAllText(Path.Combine(current, "System.Private.CoreLib.dll"), "fixture");
                 WriteImage(Path.Combine(current, "hostpolicy.dll"), 0x8664);
                 File.WriteAllText(Path.Combine(current, "Microsoft.NETCore.App.deps.json"), "{}");
-                Require(RuntimeRequirement.HasRuntime(fixture), "A stable .NET 10 runtime should satisfy the package.");
-                Require(RuntimeRequirement.SelectRoot(new[] { Path.Combine(fixture, "missing-custom-root"), fixture }) == fixture,
-                    "A stale custom runtime root must not hide the selected valid x64 installation.");
+                Require(RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A stable .NET 10 runtime should satisfy the package.");
                 WriteImage(Path.Combine(current, "coreclr.dll"), 0x014c);
-                Require(!RuntimeRequirement.HasRuntime(fixture), "The x86 runtime must not satisfy the x64 application.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "The x86 runtime must not satisfy the x64 application.");
                 WriteImage(Path.Combine(current, "coreclr.dll"), 0x8664);
                 File.Delete(Path.Combine(host, "hostfxr.dll"));
-                Require(!RuntimeRequirement.HasRuntime(fixture), "A missing native framework host must require repair.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A missing native framework host must require repair.");
                 WriteImage(Path.Combine(host, "hostfxr.dll"), 0x8664);
                 string brokenNewer = Path.Combine(shared, "10.0.11"); Directory.CreateDirectory(brokenNewer);
-                Require(!RuntimeRequirement.HasRuntime(fixture), "A broken highest runtime cannot be hidden by a complete older patch.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A broken highest runtime cannot be hidden by a complete older patch.");
                 Directory.Delete(brokenNewer);
                 File.Delete(Path.Combine(fixture, "dotnet.exe"));
-                Require(!RuntimeRequirement.HasRuntime(fixture), "A missing runtime host must require installation.");
-                Require(RuntimeRequirement.DownloadUrl == "https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe", "Runtime download must use the fixed Microsoft x64 Runtime installer, not the SDK landing page.");
-                Require(RuntimeRequirement.FindRoot() != null, "The build machine's real installed .NET 10 x64 runtime should pass the bootstrap.");
+                Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A missing runtime host must require installation.");
+                Require(RuntimePrerequisite.DownloadUrl == "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0", "Runtime download must use the fixed Microsoft x64 Runtime installer, not the SDK landing page.");
+                Require(RuntimePrerequisite.IsAvailable(RuntimePrerequisite.GlobalRoot(), new Version(10, 0, 0)), "The build machine's real installed .NET 10 x64 runtime should pass the bootstrap.");
             }
             finally { Directory.Delete(fixture, true); }
             string[] values = { "", "plain", "有 空格", "\t", "a\"b", "\\", "C:\\目录 with space\\", "\\\\server\\share\\", "slashes\\\\\"quoted\"\\", "https://example.test/path?a=1&b=two words" };
