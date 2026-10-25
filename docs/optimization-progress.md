@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- C轮阶段3已验收：两站启动器可选PreviewPort、显式0关闭预览，不传保持4174/4177；主站d14e5c6与beta24bc11f已push。test-repairs按计划3.2修正后rebase到beta并合入 **980651b**（原引用另保留archive安全副本），严格raw-byte完整性恢复、Oracle UI换行抽取兼容，fresh独审无阻断。主站全量340文件339pass/1skip/0fail、4281/4282通过；内测417文件410pass/7skip/0fail、5065/5099通过，零超时未运行。Windows更新E2E复跑通过。备份20261025T164441627Z（双站SQLite quick_check ok及PG归档）后重启：主站由任务Zoo-Main-Site恢复管理、site PID15420；内测既有restart.ps1恢复PG模式、PID17824。重启后两站冒烟32/32（421/421、423/423）与公网四项303/200通过；4176/4183/4199无监听，生产PG55435未停止或改写（只读备份）。证据 `../zoo-work/logs/optimization/round-20261025c/stage3/`。接续阶段4隔离journal分支，不合入主线。
+
 - C轮阶段2已完成：主题分支逐项恢复主站误删测试（ee4fb97/a1d1a63/a1115a3/3746491/ed9876d）及第三方忽略。真实定向与fresh独审通过，主站全量340文件338pass/1skip/1fail（仅4174占用，阶段3处理）、4278/4281通过；Oracle最后3项后补定向40/40，未计入此全量。冒烟32/32·421/421。签名平台部分及CLI完整链已在beta72917c8合入push，8项及423冒烟通过。未重启服务。下一步阶段3两站预览端口和test-repairs分支收口。
 
 - 2026-10-25 C轮用户追加“处理并重新验收，然后继续推进”：阶段1已修正并合入beta主线 **169623a**、push；Desktop重复控件/当前局恢复、Regex、RuntimePrerequisite职责及全部编译消费者已补，fresh只读复审无阻断。真实可执行入口Collector314、Windows126、IdentityBridge72、Agent151、Desktop619、Update477、Launcher及真实smoke-ui通过；此前dotnet test空输出不作通过证据（历史报告已订正）。beta本次全量408/416文件通过、7环境跳过、1失败（仅Windows启动器4177占用，阶段3处理），5056/5092用例通过、2失败、34跳过；冒烟32/32·423/423。证据 `../zoo-work/logs/optimization/round-20261025c/stage1/{resume-dotnet,resume-full,resume-smoke,review-resume.md}`。阶段2在外置main-tests/wt推进，2.1第三方目录忽略已合入master8165db6；未重启服务，PG55435未变更；R0设计仍须提交push后停等审核。
