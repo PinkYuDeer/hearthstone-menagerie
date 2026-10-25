@@ -4,13 +4,13 @@
 
 ## 当前接续点
 
-- 2026-10-25 A–J 本轮入口：`../zoo-work/logs/optimization/execution-20261025-checklist.md`。A 已验收、B 及本轮压测残留已清理；C 的50房场景未通过，按指令停止后续实施。D–H/J 未推进，I 仅回填实际状态与推送文档。完整证据：`../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`。
-- 主站历史重启 PID 56912 在本轮核查时已退出、4173/4174 无监听。备份后运行 `schtasks /run /tn Zoo-Main-Site` 恢复，当前服务 PID 24148、监督器 26640、系统 Node 26.7.0；恢复后冒烟 32/32、421/421、0 skip，公网 `web.pinkyudeer.asia/` 303、`/api/auth/me` 200。证据：`../zoo-work/logs/optimization/main-restart-20261025.md`。内测主题 1–6 已合入（`abb8e7f`）；E/F/G 尚未执行。
+- 2026-10-25 新接续：紧急监督器修复已上线并推送（主站`de24458`、内测工具同步`969fc5c`）；主题7 CPU profile、优化、180秒10/50房复测完成，但容量门槛仍失败。接下来独立执行D、J和H，不再沿用“C失败停止全部”。证据根 `../zoo-work/logs/optimization/resume-20261025/`；完整基准报告 `../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`。
+- 主站历史PID56912→24148；本轮备份后更新任务入口并重启，现site PID54688、supervisor13044、系统Node26.7.0。重启后冒烟32/32、421/421、零跳过，公网首页303、认证接口200。内测4175/4182仍为主题1–6与PG55435。主题7仅隔离优化，`topic/beta-sqlite-cutover`与`wip/beta-2026-10-25`均为`737df0b`，未合入内测。
 
-- 最新指令（2026-10-25）：依次执行A–J，C的50房SQLite门槛失败即停止；本轮已触发停止条件。所有过程产物保存在上级zoo-work，运行时仅系统Node26。
+- 最新指令（2026-10-25）：监督器优先；profile后优化并复测10/50；D/J不依赖C，H保留数据再清理。只有C与D通过才做E；F/G再等主题7切线完成。所有过程产物外置，仅系统Node26。
 - 主站：`master`；账号委托仍保存在 `wip/main-2026-10-24`（`1a2710c`），未提取/合入；CI、Node26与冒烟调度已在master，后续提取账号委托时不能重复带入。内测：`codex/formal-room-companion-beta` 已含主题1–6（`abb8e7f`）；原WIP和全部主题分支保留。
 - 内测 WIP 拆分：8主题均已留存；主题7 SQLite、主题8账号委托仍未合入正式内测。旧拆分过程见文末，不能沿用其中“1–6均未合入”的历史状态。
-- 运行状态：主站4173/4174由任务监督器运行，服务PID24148；内测4175/4182现有服务PID37040，公网 test.pinkyudeer.asia 正常；PG55435保持运行。C失败后不切SQLite、不合入账号委托；正式release pointer发布/回退演练仍另验。
+- 运行状态：主站4173/4174由任务监督器运行，site PID54688；内测4175/4182现有服务PID37040，PG55435保持运行。C失败时不切SQLite、不合入账号委托；正式release pointer发布/回退演练仍另验。
 - 证据根：`../zoo-work/logs/optimization/`（2026-10-24 前为 `C:/zoo-work/logs/optimization/`，子路径不变）；整理前的阶段5本轮：`stage5-docs-20261024/`。下文简写证据名均相对该证据根。
 - 历史记录：[整理前完整进度快照](archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md)；[原始计划](archive/plans/optimization-plan-2026-10-23.md)。历史快照不再接续打勾。
 
@@ -181,6 +181,8 @@
 
 ### 3.1—3.2 单进程单SQLite
 
+最新接续复测仍不通过：`737df0b`（profile定位后优化，未部署）统一180秒回放10/50房，均在240秒预算failed；50房4095成功/400失败/6855未尝试，成功子集p99 57839.98ms，窗口内周期loop p99 22380.806ms，最终metrics超时。10房成功子集p99 24245.57ms。没有新PG对比，不能与旧60秒数据算加速比或容量排名。SSE仅server-write→receive，未测完整事实端到端。E/F/G保持未执行；按新指令继续独立D/J/H。完整证据见外置report的接续章节。
+
 2026-10-25 C门槛：**未通过，禁止据此切生产**。同最新备份、原SQLite `b01810a` / PG `abb8e7f`，50房×8认证上传客户端、每房8条SSE均建立。SQLite周期日志累计事件循环p99观测到11567.89ms（完整尾部指标超时），超过<50ms；成功上传子集p99为54481.43ms，PG成功子集3809.43ms。两组均有失败/未执行，PG有336个429，不能当完整等量容量排名。SQLite50全部400订阅的server-write→receive p99为538ms；PG仅活跃72订阅有样本。相位为近同步突发，不是均匀错峰；10房SSE旧观察器无有效时间戳，100房按门槛停止未跑。详见 `../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`；D/E未执行。
 
 - [x] 盘点并实现27表SQLite store、WAL和命令同内容幂等/异内容409。
@@ -292,6 +294,7 @@
 - [x] 2026-10-24 改为统一系统 Node 26（用户指令），便携 Node24 退役；任务、启动器、CI 同步。
 - [x] own-child监督器IPC停服、冲突拒绝、崩溃重试/退避/轮转已隔离验证；主站登录任务已注册。
 - [x] 主站任务真实启用及维护切换：2026-10-25 `Zoo-Main-Site` 拉起系统 Node 26 服务 PID 24148，冒烟与公网探测通过。
+- [x] 监督器事件日志、IO失败非零退出、任务内60秒/最多5次恢复已上线；真实隔离任务exit23后60.094秒重跑0。两次原生策略重跑验收未发生，不把原生配置当行为通过。现site54688/supervisor13044，重启后冒烟421/421与公网303/200通过。
 - [ ] 内测自启任务注册启用及真实崩溃恢复；当前无Zoo-Beta-Site任务。
 
 证据：`ci-windows-smoke/executor-report.md`、`review-ps-final.md`、`stages1-5/archive-task-registered.log`；历史267011仅表示当时尚未运行。`Zoo-Main-Site`已于2026-10-25实际启动，恢复后冒烟/公网/49表计数核验见 `../zoo-work/logs/optimization/main-restart-20261025.md`。
@@ -407,6 +410,8 @@
 
 - [x] 紧急阶段1：监督器事件日志、异常非零退出、任务内60秒/最多5次重试与原生设置读回；26项定向测试及独审通过，工具双站同步。主站备份后启用supervisor13044/site54688，重启后冒烟32/32、421/421、0skip；内测冒烟32/32、423/423、0skip；两站公网303/200。beta PG runner的IPC兼容未验，未启用beta任务。
 - [ ] 阶段2：主题7隔离worktree使用node --cpu-prof重跑sqlite-10，依据热点决定明确脏标记/同轮合并提交；优化后重跑10/50房，保留全部失败/超时证据。
+- [x] 2.1 CPU profile实际执行并正常落盘：主题7 `3790be8`、10房80客户端/80SSE、180秒真实节奏；240秒预算截止，1003成功/80失败/1187未尝试，成功子集p99 58894.91ms，尾部metrics超时，不是容量通过。测量期自耗时clone24.760%、formal-companion.load21.263%、formal-automation.canonical13.032%；SSE投影含子调用60.799%，persistRoomTransition仅2.756%。确认主要是重复读投影与完整journal冲突哈希，未把整房JSON比较当成首要原因。证据 `resume-20261025/profiling/2026-10-25T09-13-52-927Z/`；原始cpuprofile正常保存、runner退出0、隔离端口均已释放。180秒结果不与上一轮60秒混同比较。
+- [x] 2.2 按profile完成lazy冲突journal哈希、同轮SSE合并及单publication共享只读证据，逐viewer鉴权/隐私独立；105/105定向、82/82集成、36项冻结输入独审验证、冒烟423/423、lint通过。代码`1ba662d`；合并原主题历史后`737df0b`树完全相同，已push主题与wip。180秒10/50复测均failed：10房1669成功/80失败/521未尝试，成功子集p99 24245.57ms；50房4095成功/400失败/6855未尝试，成功子集p99 57839.98ms。窗口内周期日志loop p99分别1088.422ms/22380.806ms；最终metrics超时不可用，不作完整容量通过。50房82次连接拒绝原因未定位，未发现提前退出/致命错误。均正常停止、隔离端口释放；不追加新PG比较、不推进E/F/G。报告`resume-20261025/optimized-bench/report.md`。
 - [ ] D：独立执行最新备份隔离迁移演练、27表校验、冒烟、八账户fixture及切线/回退手册，不受旧C失败停止限制。
 - [ ] J：逐个分诊内测22个既有失败文件，修复或写明原因，不受C门槛限制。
 - [ ] H：使用完后拆分worktree先非递归拆node_modules junction再移除；bench数据移pending-delete；55498停容器前先导出数据。ea60与所有wip保留。
