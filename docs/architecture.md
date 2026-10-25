@@ -2,7 +2,7 @@
 
 赛事浏览器入口现为 `dist/js/tournament/main.js` 原生ES module；runtime保存共享状态和actions依赖，composition集中装配，各功能模块分别负责席位、选禁、赛前、登记、结算、SSE和教程适配。依赖使用viewActions/viewState别名，避免与原表单局部变量重名。经典script的tournament.js仅动态导入同一入口；测试源码loader只服务历史切片用例，真实原生导入与完整房间渲染另有覆盖。永久animalKey与历史数字按规则版本显式映射，业务模型的完整animalKey迁移尚未完成。正式模块打包/新传输量与实际启用状态见总进度。
 
-核对日期：2026-10-24（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文区分运行中旧部署、已验源码与尚未验收的工作区改动；文档分类和产物位置见 [文档入口](README.md) 与 [工作区地图](workspace-guide.md)。用户已要求停止阶段1—4功能工作，当前只整理文件文档。
+核对日期：2026-10-25（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文区分运行中旧部署、已验源码与尚未验收的工作区改动；文档分类和产物位置见 [文档入口](README.md) 与 [工作区地图](workspace-guide.md)。本轮按新指令执行监督器恢复、隔离CPU定位/迁移和测试分诊，生产切线受容量门槛约束。
 
 ## 主站
 
@@ -12,15 +12,15 @@
 
 ## 正式内测
 
-独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。旧部署数据仍为网站SQLite `data/formal-beta/rooms.json.sqlite` 与Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（本机55435，数据库 `zoo_formal_beta`）。本次只读核对网站4175、平台4182、预览4177均未运行；PG保留。主站4173仍由先前启动的Node26进程服务；`Zoo-Main-Site` 监督任务现直接使用系统Node 26，实际启用状态以总进度为准。
+独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。旧部署数据仍为网站SQLite `data/formal-beta/rooms.json.sqlite` 与Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（本机55435，数据库 `zoo_formal_beta`）。当前网站4175、平台4182为主题1–6与PG55435，PID37040；PG保持运行。主站4173仍由先前启动的Node26进程服务；`Zoo-Main-Site` 监督任务现直接使用系统Node 26，实际启用状态以总进度为准。
 
-已验源码采用 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页。新启动器默认无Parser、同Node共享网站SQLite句柄；事实/房间/命令回执/outbox在同一同步UOW提交，广播在commit后发送。真实备份27表已在隔离副本逐表count/digest验证，生产数据尚未切线。`--with-parser`保留旧PG/Worker恢复路径。
+主题7隔离分支（737df0b，未合入生产）采用 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页。主题7新启动器默认无Parser、同Node共享网站SQLite句柄；事实/房间/命令回执/outbox在同一同步UOW提交，广播在commit后发送。真实备份27表已在隔离副本逐表count/digest验证，生产数据尚未切线。`--with-parser`保留旧PG/Worker恢复路径。
 
 按build签名下发卡表、Agent有界验签/cache与Core原子目录安装已实现并独审；事件schema仅game_build_observed试点，尚非全部事件统一。Core/Replay等已验net10与Desktop→Contracts解耦；CardNames资源、旧采集器、产品日志模拟和服务端全部规则推导仍未退役。
 
-伴侣包括 Launcher、Desktop、Agent、Updater。内测仍有 GameBridge 插件快照代码，用于可选身份/公共历史增强及部分当前局恢复；普通日志采集可在无快照时继续，不能未经覆盖率验证就删除恢复路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
+伴侣包括 Launcher、Desktop、Agent、Updater。内测已移除GameBridge插件与产品日志模拟；已存连接证据恢复和外部身份桥的实际边界见内测architecture，不能把旧文档的插件路径当成当前主路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
 
-旧内测部署仍以本地账号库为权威。工作区已有主站委托与Oracle交接的部分实现/局部测试，用户中止时尚未完成fresh独审、集成验收和部署；不能称已启用账号统一。两站网页结构独立。1013狮子规则差异的内测修复也处于中断改动，主站权威仍为“下一回合最后一个真实出局者”。
+旧内测部署仍以本地账号库为权威。工作区已有主站委托与Oracle交接的部分实现/局部测试，用户中止时尚未完成fresh独审、集成验收和部署；不能称已启用账号统一。两站网页结构独立。主题1的狮子规则已移植；主站权威为“生效回合最后一个真实出局者”。
 
 ## 网站发布与实时传输（已实现，正式切换另记）
 

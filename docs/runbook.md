@@ -6,6 +6,8 @@
 
 ## 启动与数据位置
 
+2026-10-25 D最新备份隔离迁移及八账户HTTP验收通过，标准冒烟423/423；C容量仍失败，生产内测保持PG。停写→最终快照恢复到55498→迁移→校验→切配置→启动，以及abb8e7f回退PG55435、切后新增写入保留策略，见相邻内测 [SQLite切线手册](../../动物园里有什么-正式内测/docs/sqlite-cutover-runbook.md)。
+
 监督器事件位于外置日志目录的 `<site>.events.jsonl`（5份轮转历史），可按 `supervisor_start`、`child_spawn`、`child_exit`、`retry_delay`、`maintenance_stop`、`supervisor_error`、`supervisor_exit` 排查。日志/状态写失败会停止所属子进程并非零退出；任务入口 `run-site-task.mjs` 每60秒重试，最多5次。正常维护停止返回0，不重试。任务注册脚本默认dry-run，`-Apply` 后读回原生重启、无执行期限及禁止重叠设置；本机实际未观察到原生策略重跑，不能单凭配置声称恢复通过。
 
 维护前先运行系统Node的 `tools/maintenance/backup.mjs`。用 `supervise-site.mjs --config <绝对配置> --stop` 请求关闭，等所属监督器、子进程及监听端口退出后再操作。若停止发生在任务重试等待期，launcher保留 `<stateFile>.stop`；恢复前人工确认无监督器锁owner、无目标端口监听，再移走该标志到外置pending-delete目录，随后 `schtasks /run /tn Zoo-Main-Site`。任务入口的正常维护停止不会自动重开服务。每次重新启动都要跑冒烟和公网首页/认证状态探测。
