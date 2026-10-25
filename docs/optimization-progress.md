@@ -4,13 +4,13 @@
 
 ## 当前接续点
 
-- 2026-10-25 A–J 本轮入口：`../zoo-work/logs/optimization/execution-20261025-checklist.md`。A 已验收；B 已清理旧基准残留；C 正在准备，D–J 尚未实施。C 不达标即停止后续实施。
+- 2026-10-25 A–J 本轮入口：`../zoo-work/logs/optimization/execution-20261025-checklist.md`。A 已验收、B 及本轮压测残留已清理；C 的50房场景未通过，按指令停止后续实施。D–H/J 未推进，I 仅回填实际状态与推送文档。完整证据：`../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`。
 - 主站历史重启 PID 56912 在本轮核查时已退出、4173/4174 无监听。备份后运行 `schtasks /run /tn Zoo-Main-Site` 恢复，当前服务 PID 24148、监督器 26640、系统 Node 26.7.0；恢复后冒烟 32/32、421/421、0 skip，公网 `web.pinkyudeer.asia/` 303、`/api/auth/me` 200。证据：`../zoo-work/logs/optimization/main-restart-20261025.md`。内测主题 1–6 已合入（`abb8e7f`）；E/F/G 尚未执行。
 
-- 最新指令（2026-10-24 晚）：按桌面《状态核查与文件整理方案》修复、整理、删除；统一系统 Node 26；过程目录不放盘符根目录。执行记录见文末「2026-10-24 状态核查与整理」。
-- 主站：`master`，本轮提交见文末；未完成的账号委托/CI/冒烟调度存于 `wip/main-2026-10-24`（`1a2710c`）。内测：`codex/formal-room-companion-beta`，原未提交改动（SQLite切换、狮子规则移植、账号委托、事件schema、静态服务、懒加载）存于 `wip/beta-2026-10-24`（`09ddf16`），主线回到 `0d7f23f` 后叠加本轮整理提交。
-- 内测 WIP 拆分（2026-10-24 晚）：`wip/beta-2026-10-24` 已拆为 8 个主题分支并逐个全量验证，见文末「2026-10-24 内测 WIP 拆分」；均未合入 `codex/formal-room-companion-beta`（合入即改动线上 dist，须与经确认的重启同步）。
-- 运行状态：主站4173仍为旧Node26进程16852（未重启，需人选无比赛时段确认）；内测4175/4182已于2026-10-24 11:2x恢复，公网 test.pinkyudeer.asia 正常；PG55435保留。release pointer 与 SQLite 切线仍未正式启用。
+- 最新指令（2026-10-25）：依次执行A–J，C的50房SQLite门槛失败即停止；本轮已触发停止条件。所有过程产物保存在上级zoo-work，运行时仅系统Node26。
+- 主站：`master`；账号委托仍保存在 `wip/main-2026-10-24`（`1a2710c`），未提取/合入；CI、Node26与冒烟调度已在master，后续提取账号委托时不能重复带入。内测：`codex/formal-room-companion-beta` 已含主题1–6（`abb8e7f`）；原WIP和全部主题分支保留。
+- 内测 WIP 拆分：8主题均已留存；主题7 SQLite、主题8账号委托仍未合入正式内测。旧拆分过程见文末，不能沿用其中“1–6均未合入”的历史状态。
+- 运行状态：主站4173/4174由任务监督器运行，服务PID24148；内测4175/4182现有服务PID37040，公网 test.pinkyudeer.asia 正常；PG55435保持运行。C失败后不切SQLite、不合入账号委托；正式release pointer发布/回退演练仍另验。
 - 证据根：`../zoo-work/logs/optimization/`（2026-10-24 前为 `C:/zoo-work/logs/optimization/`，子路径不变）；整理前的阶段5本轮：`stage5-docs-20261024/`。下文简写证据名均相对该证据根。
 - 历史记录：[整理前完整进度快照](archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md)；[原始计划](archive/plans/optimization-plan-2026-10-23.md)。历史快照不再接续打勾。
 
@@ -181,6 +181,8 @@
 
 ### 3.1—3.2 单进程单SQLite
 
+2026-10-25 C门槛：**未通过，禁止据此切生产**。同最新备份、原SQLite `b01810a` / PG `abb8e7f`，50房×8认证上传客户端、每房8条SSE均建立。SQLite周期日志累计事件循环p99观测到11567.89ms（完整尾部指标超时），超过<50ms；成功上传子集p99为54481.43ms，PG成功子集3809.43ms。两组均有失败/未执行，PG有336个429，不能当完整等量容量排名。SQLite50全部400订阅的server-write→receive p99为538ms；PG仅活跃72订阅有样本。相位为近同步突发，不是均匀错峰；10房SSE旧观察器无有效时间戳，100房按门槛停止未跑。详见 `../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`；D/E未执行。
+
 - [x] 盘点并实现27表SQLite store、WAL和命令同内容幂等/异内容409。
 - [x] 同Node网站/平台监听、共享DatabaseSync；fact/room/receipt/outbox同步UOW、commit后广播。
 - [x] 权威await在事务外、队列内重验；旧outbox启动顺序恢复、缺runtime拒绝及切库+清房保护通过独审。
@@ -205,7 +207,7 @@
 - [ ] 移植master 10-14后无插件身份读取、Launcher运行环境预检等改动，逐项验证。
 - [ ] 解决CurrentGameBootstrap可选快照与恢复依赖，未证实等价前不删除。
 - [ ] 移植完成后主站退役旧采集器/平台/live-test目录并留跳转说明。
-- [ ] 修复已识别1013狮子规则分叉：主站为“下一回合最后一个真实出局者”。内测消费者/图鉴/教程/表单已在 `topic/beta-lion-rule`（`a7dd823`）移植并隔离全量验证（冒烟32/32、无新增失败）；未合入主线、正式进程未重启，不算已上线。
+- [x] 修复1013狮子规则分叉：主站为“下一回合最后一个真实出局者”；内测消费者/图鉴/教程/表单及旧断言已在主题1移植并隔离验证，随主题1–6合入 `abb8e7f`。实际八人局外部验收仍另列。
 
 ## 阶段4 · 代码可维护性
 
@@ -279,20 +281,20 @@
 - [x] 多Agent由root统一Git；房间五视角和成就卡片共享布局约束保留。
 - [ ] 当前内测已验实现和中断源码审核提交；本轮仅整理文档，不混入功能差异。
 
-### 5.4 CI与运行环境（本轮只归纳，不部署）
+### 5.4 CI与运行环境
 
-- [x] push/PR核心冒烟、nightly两分支全量、Node24及内测Windows Core/Agent配置已写；actionlint通过。
+- [x] push/PR核心冒烟、nightly两分支全量及内测Windows Core/Agent配置已写；actionlint通过。当前CI使用系统要求的Node26，旧Node24配置已替换。
 - [x] 主站托管run40098102890 Linux job成功；Windows因文件/总预算超时失败，不能写全绿。
 - [x] 新成本调度本机全套：主421/42114.232秒、内423/42314.612秒；限制双逻辑CPU主21.656秒，总预算仍55秒。
-- [ ] 新调度fresh审查、提交与托管Windows实测；用户要求停止时尚未完成。
+- [ ] 新调度托管Windows实测完整验收；CI/Node26/冒烟调度已进入master，不代表托管全绿。
 - [ ] 首次nightly全量及内测.NET托管执行。
-- [x] 官方SHA验证Node24外置，engines/launcher预检与绝对ZOO_NODE_PATH；不再依赖Codex缓存。
+- [x] 历史阶段完成便携Node24的SHA验证、预检与绝对路径；现已退役，运行时仅系统Node26（下项）。
 - [x] 2026-10-24 改为统一系统 Node 26（用户指令），便携 Node24 退役；任务、启动器、CI 同步。
 - [x] own-child监督器IPC停服、冲突拒绝、崩溃重试/退避/轮转已隔离验证；主站登录任务已注册。
 - [x] 主站任务真实启用及维护切换：2026-10-25 `Zoo-Main-Site` 拉起系统 Node 26 服务 PID 24148，冒烟与公网探测通过。
 - [ ] 内测自启任务注册启用及真实崩溃恢复；当前无Zoo-Beta-Site任务。
 
-证据：`ci-windows-smoke/executor-report.md`、`review-ps-final.md`、`stages1-5/archive-task-registered.log`、本轮只读任务状态记录。`Zoo-Daily-Backup`首次自动exit0；`Zoo-Main-Site`仅注册、结果267011表示尚未运行。
+证据：`ci-windows-smoke/executor-report.md`、`review-ps-final.md`、`stages1-5/archive-task-registered.log`；历史267011仅表示当时尚未运行。`Zoo-Main-Site`已于2026-10-25实际启动，恢复后冒烟/公网/49表计数核验见 `../zoo-work/logs/optimization/main-restart-20261025.md`。
 
 ## 本轮验收与后续边界
 
@@ -381,7 +383,22 @@
 - [x] 8 个主题均已推送到 origin；合并后的整树与「WIP+主线」整合树逐文件核对，差异只有本轮有意修改（狮子文案、路径、模拟移除、Node 26）及未带入的 `archive-workspaces.ps1`、WIP 版 `windows-launcher` 测试（该测试 WIP 版更差，保持基线）。
 - [x] 修正 WIP 中写死 `C:/zoo-work` 的测试/工具（改用 `work-root.mjs`）；本轮早期运行曾在盘符根重建 `C:\zoo-work`（仅本轮测试临时文件 725KB），已移到 `../zoo-work/scratch/c-drive-root-from-wip-split-20261024/`。
 - [x] SQLite 原生握手同步移除日志模拟（与 8fa3104 一致）；`formal-sqlite-startup` 测试不再在部署 `data/formal-beta` 下建临时目录。
-- [ ] 主题 1–6 合入：`codex/formal-room-companion-beta` 快进到 `topic/beta-governance`。线上直接从该目录服务 dist，合入即改前端；新前端的 SSE `?viewer=` 需新后端，否则实时推送退回公开视角，故须与经人确认的 4175/4182 重启同一窗口进行，重启后跑冒烟与公网探测。
+- [x] 主题 1–6 已合入：`codex/formal-room-companion-beta` 为 `abb8e7f`；本轮起始核对4175/4182服务PID37040、公网303/200。收尾再次验证的原始证据另存，不沿用历史“均未合入”。
 - [ ] 主题 7（SQLite）：按 3.1–3.2 用最新停写快照迁移并在隔离副本验证后再合入。
 - [ ] 主题 8（账号委托）：主站一侧（`1a2710c`）先合入并上线 4173，完成 fresh 独审后再合入。
 - [ ] 剩余 22 个既有失败文件（主要为旧 UI 组）继续分诊。
+
+## 2026-10-25 A–J 执行与停止验收
+
+- [x] A 主站备份后由任务恢复：历史PID56912已退出，现PID24148；系统Node26；恢复后冒烟32/32、421/421、0skip；公网首页303、认证状态200；49表计数不变。证据`../zoo-work/logs/optimization/main-restart-20261025.md`，首次文档提交`b38d962`已推送。
+- [x] B 旧bench wt与容器残留核查/清理；本轮两个bench worktree和55499容器也已清理。实体依赖、临时PG最终导出及所有SQLite数据保留在外置目录，junction非递归拆除，未删除线上依赖。
+- [ ] C 容量门槛通过：**失败，停止**。10/50房均实际执行；50房400认证客户端与400SSE建立。SQLite事件循环周期p99观测11567.89ms，超过50ms；成功上传子集p99 54481.43ms，PG成功子集3809.43ms，但PG亦有336个429及投影积压，不能写完整公平容量通过。100房未跑，10房SSE旧观察器无结论，SQLite完整尾部指标超时。近同步突发相位及所有限制见外置report.md。
+- [ ] D 最新备份的55498隔离迁移、完整八账户及运维切线/回退演练：未推进；只读检查了既有中断证据。C的55499迁移准备不代替D验收。
+- [ ] E 主题7正式合并/SQLite切线：未执行，前提失败；PG55435保持运行。
+- [ ] F 主站账号委托提取、独审、合入与上线：未执行，仍在原wip；master既有CI/Node26/冒烟调度不重复引入。
+- [ ] G 主题8合入与上线：未执行。真实账号登录、进房需要本人验证。
+- [ ] H beta-wip-split worktree与主题分支清理：未推进，原目录和所有分支保留；全部wip保留。ea60内容已存在`wip/codex-ea60-20261011`，目录等本人决定，不删除。
+- [x] I 按实际结果回填总进度、两站CHANGELOG和主站runbook，修正活跃Node24/主站任务未运行说法；没有存储或账号架构上线变化，不把D/E/F/G勾成完成。两仓库仅显式暂存审核文档，提交前核对`git diff --cached --name-only`；提交与推送号见Git及外置checklist。
+- [ ] J 22个既有失败文件分诊：低优先级，按C停止条件未推进。
+
+原始基准与独立验收：`../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`及各case JSON/log；旧调试错误单列，不作为通过。原生产服务保持运行；本轮无生产库迁移、无账号/存储业务源码改动。
