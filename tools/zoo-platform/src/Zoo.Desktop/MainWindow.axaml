@@ -38,6 +38,7 @@
           <Image Source="/Assets/zoo-logo.png" Width="48" Height="48" HorizontalAlignment="Center" />
           <TextBlock Text="动物园" FontSize="27" FontWeight="SemiBold" LetterSpacing="3" HorizontalAlignment="Center" />
           <ProgressBar x:Name="LoadingProgress" IsIndeterminate="True" Width="160" Height="2" Foreground="#D2AA82" Background="#302A23" HorizontalAlignment="Center" />
+          <TextBlock x:Name="LoadingStageText" Text="正在检查登录状态与应用版本…" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           <TextBlock x:Name="LoadingMessage" Text="正在初始化" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" TextAlignment="Center" />
           <TextBlock x:Name="LoadingStageText" Text="正在检查登录状态与应用版本…" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12">

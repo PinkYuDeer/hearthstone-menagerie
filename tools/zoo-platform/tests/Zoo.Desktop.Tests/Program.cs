@@ -86,7 +86,7 @@ Check(ConnectionPresentation.SameServer("https://zoo.example/rooms/test", "https
 Check(!ConnectionPresentation.SameServer("https://other.example", "https://zoo.example"), "saved privacy consent never crosses website origins");
 Check(!ConnectionPresentation.SameServer("https://zoo.example:8443", "https://zoo.example"), "website port changes require their own privacy consent");
 Check(!ConnectionPresentation.SameServer("http://remote.example", "https://zoo.example"), "invalid remote plaintext origin does not inherit consent");
-var passiveStates = new[] { "consent_required", "login_required", "connecting", "waiting_room", "ambiguous_room", "waiting_game", "reading_current_game", "in_game", "paused", "offline", "authorization_required" };
+var passiveStates = new[] { "consent_required", "login_required", "connecting", "waiting_room", "ambiguous_room", "waiting_game", "in_game", "paused", "offline", "authorization_required" };
 var passiveBadges = passiveStates.Select(state => ConnectionPresentation.Badge(JsonSerializer.SerializeToElement(new { connectionState = state }))).ToArray();
 Check(passiveBadges.Distinct().Count() == passiveStates.Length, "privacy, login, room, gameplay, pause and failure states remain visibly distinct");
 var waitingRoom = JsonSerializer.Deserialize<JsonElement>("""{"accountId":"account-1","privacyAccepted":true,"connectionState":"waiting_room","captureEnabled":false}""");
@@ -114,9 +114,6 @@ Check(CapturePresentation.Progress(JsonSerializer.Deserialize<JsonElement>("""{"
 var handshakenRoom = JsonSerializer.Deserialize<JsonElement>("""{"connectionState":"in_game","roomId":"room-7","roomTitle":"晚间对局","gameRound":3,"gamePhase":"combat"}""");
 Check(ConnectionPresentation.Room(handshakenRoom) == "晚间对局 · 第 3 回合 · 战斗阶段", "room, round and phase come from the automatic handshake status");
 Check(!ConnectionPresentation.Room(waitingRoom).Contains("第"), "absent room evidence does not invent a round");
-var readingGame = JsonSerializer.SerializeToElement(new { connectionState = "reading_current_game", captureEnabled = true });
-Check(CapturePresentation.Progress(readingGame) == "正在读取当前对局"
-    && ConnectionPresentation.Description(readingGame).Contains("不完整"), "midgame startup explains local reconstruction and incomplete earlier coverage");
 Check(CapturePresentation.Progress(JsonSerializer.Deserialize<JsonElement>("""{"connectionState":"paused","captureEnabled":false}""")) == "已暂停", "optional pause remains distinct from waiting for an automatic connection");
 Check(MatchPresentation.Phase("combat") == "战斗阶段" && MatchPresentation.Status("identity_pending") == "正在确认本局身份", "server match state is translated into player-facing language");
 Check(MatchPresentation.Phase("future_phase") == "状态更新中", "unknown match state does not invent game progress");
@@ -149,7 +146,6 @@ Check(UpdatePresentation.ShowStartupGate(true, false, false, anonymousUpdateStat
 var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game" });
 Check(MaintenancePresentation.BlockedReason(idleForUpdate) is null, "an observed lobby permits maintenance");
 Check(MaintenancePresentation.BlockedReason(liveGame) is not null, "maintenance cannot change local data during a game");
-Check(MaintenancePresentation.BlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "reading_current_game" })) is not null, "restoring an in-progress game blocks restart even before active flag settles");
 Check(MaintenancePresentation.BlockedReason(default) is not null, "missing Agent status never permits local maintenance");
 using (var owner = System.Diagnostics.Process.GetCurrentProcess())
 {

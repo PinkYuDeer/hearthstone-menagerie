@@ -153,7 +153,7 @@ internal static class RealtimeChecks
         do { collector.Tick(fixture.Directory); } while (collector.HasUnreadInput);
         Require(collector.ObserveFreshIdentity(new("同名#1111", new("18446744073709551600", "9007199254740993"), "current-game",
             [new(1, "同名#1111", new("18446744073709551600", "9007199254740993"), "TB_BaconShop_HERO_01")],
-            "hsmod_presence_bridge", DateTimeOffset.UtcNow)), "Dense fixture lacked a confirmed local view.");
+            "windows_hearthmirror_bridge", DateTimeOffset.UtcNow)), "Dense fixture lacked a confirmed local view.");
         using (var writer = new StreamWriter(path, true, new UTF8Encoding(false)))
         {
             for (int round = 1; round <= 3; round++)

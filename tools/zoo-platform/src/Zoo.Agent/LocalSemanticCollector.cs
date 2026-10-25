@@ -323,6 +323,9 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 var source = new Source(stream, state); active.Add(pair.Key, source);
                 if (pair.Value == "power-log") store.SetSetting("semanticSavedBoundaryRecoveryRevoked", "false");
                 if (tailExisting && TryBeginBootstrap(source)) { AdvanceBootstrap(desired); return; }
+                // Existing bytes were skipped at authorization. Without an
+                // observed game start, later turn lines cannot establish one.
+                if (tailExisting && pair.Value == "power-log" && !engine.GetStatus().Active) waitForFreshGame = true;
                 ReadOne(source);
                 if (nativePending is not null) return;
             }

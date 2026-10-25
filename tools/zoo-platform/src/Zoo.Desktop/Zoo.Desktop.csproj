@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.1.24</Version>
+    <AppHostDotNetSearch>Global</AppHostDotNetSearch>
+    <Version>0.1.24</Version>
     <AssemblyName>Zoo.Desktop</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/zoo-logo.ico</ApplicationIcon>

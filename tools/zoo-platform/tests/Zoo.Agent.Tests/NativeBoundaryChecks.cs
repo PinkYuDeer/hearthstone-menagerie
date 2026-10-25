@@ -20,6 +20,25 @@ internal static class NativeBoundaryChecks
     }
     private static string Kind(Observation item) => item.Payload.GetProperty("event").GetProperty("kind").GetString()!;
 
+    public static Task StartupWaitsForFreshGame()
+    {
+        using var f = new Fixture(); string path = f.PowerFile(Game);
+        var options = f.Options with { FixtureInput = path, StartFromEnd = true, PersistSemanticJournal = false };
+        using var store = new SpoolStore(options); using var collector = new LocalSemanticCollector(store, options);
+        collector.EnableNativeRouting(); collector.ArmNativeInput(f.Directory); collector.Tick(f.Directory);
+        Require(!collector.CurrentStatus.Active && collector.PendingGameSessionId is null && store.PendingSemantic().Count == 0,
+            "Startup imported an already-running game instead of waiting for a new log boundary.");
+        File.AppendAllText(path, Line("TAG_CHANGE Entity=GameEntity tag=TURN value=9")); collector.Tick(f.Directory);
+        Require(!collector.CurrentStatus.Active && collector.PendingGameSessionId is null && store.PendingSemantic().Count == 0,
+            "A turn line without a newly observed start created a live game.");
+        File.AppendAllText(path, Game);
+        for (int i = 0; i < 10 && collector.PendingGameSessionId is null; i++) collector.Tick(f.Directory);
+        Require(collector.PendingGameSessionId is not null, "A fresh game after startup was not routed.");
+        collector.CommitNativeSession(collector.PendingGameSessionId!);
+        Require(Drain(store).Count(o => Kind(o) == "game_started") == 1, "Startup emitted old or duplicate game starts.");
+        return Task.CompletedTask;
+    }
+
     public static Task IncompleteRotation()
     {
         using var f = new Fixture(); string path = f.PowerFile(Line("CREATE_GAME") + Line("GameEntity EntityID=1"));

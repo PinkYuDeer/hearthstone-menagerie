@@ -34,12 +34,6 @@ namespace Zoo.Launcher
                 }
                 else RegisterProtocol(AppDomain.CurrentDomain.BaseDirectory);
 #endif
-                string runtimeRoot = RuntimeRequirement.FindRoot();
-                if (runtimeRoot == null) return ShowRuntimeRequired();
-                // .NET's apphost stops at an existing DOTNET_ROOT_X64 even if
-                // it contains only an older runtime. Pin the verified x64 root
-                // for Desktop, Agent and subsequent updater child processes.
-                Environment.SetEnvironmentVariable("DOTNET_ROOT_X64", runtimeRoot, EnvironmentVariableTarget.Process);
                 if (arguments.Length > 0 && arguments[0] == "--apply-update")
                 {
                     int desktopPid;
@@ -49,6 +43,10 @@ namespace Zoo.Launcher
                     try
                     {
                         updates.WaitForDesktopExit(desktopPid, startTicks, 90000);
+                        // Runtime installation is a separate user action. Ask for it
+                        // before the swap so a missing runtime never leaves a half-update.
+
+                        if (!RuntimeSetupDialog.EnsureAvailable(updates.ReadyApp)) return 0;
                         updates.ApplyAndLaunch();
                         return 0;
                     }
@@ -65,6 +63,7 @@ namespace Zoo.Launcher
                 ProcessStartInfo start = CreateStartInfo(AppDomain.CurrentDomain.BaseDirectory, arguments);
                 if (!File.Exists(start.FileName))
                     return ShowRepair("未找到 app 文件夹中的伴侣程序，请下载最新版完整包。", updates.RepairUrl());
+                if (!RuntimeSetupDialog.EnsureAvailable(start.WorkingDirectory)) return 0;
                 try
                 {
                     using (Process process = Process.Start(start))

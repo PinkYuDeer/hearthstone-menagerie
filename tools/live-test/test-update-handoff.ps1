@@ -1,5 +1,11 @@
 [CmdletBinding()]
-param([string]$OutputDirectory, [switch]$PrepareOnly)
+param(
+    [string]$OutputDirectory = '',
+    [string]$CandidateDirectory = 'data/live-test/update-candidate',
+    [string]$SourcePackageDirectory = '',
+    [string]$LauncherPath = 'tools/zoo-platform/artifacts/dist/Zoo.exe',
+    [switch]$PrepareOnly
+)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 # Same rule as tools/maintenance/work-root.mjs: ZOO_WORK_ROOT, else <workspace parent>/zoo-work.
@@ -21,13 +27,14 @@ while ($ancestor) {
 }
 New-Item -ItemType Directory -Path $output | Out-Null
 Set-Content -LiteralPath (Join-Path $output 'isolated-update-fixture') -Value 'account-free update lifecycle fixture'
-$candidate = Join-Path $taskRoot 'data/live-test/update-candidate'
+$candidate = [IO.Path]::GetFullPath((Join-Path $taskRoot $CandidateDirectory))
+$source = if ($SourcePackageDirectory) { [IO.Path]::GetFullPath((Join-Path $taskRoot $SourcePackageDirectory)) } else { $candidate }
 $installation = Join-Path $output 'installation'
 New-Item -ItemType Directory -Path $installation | Out-Null
-Copy-Item -LiteralPath (Join-Path $candidate 'app') -Destination $installation -Recurse
-# Keep the exact legacy outer launcher: the new Desktop must use the signed
-# worker, rather than accidentally passing because this file was repaired.
-Copy-Item -LiteralPath (Join-Path $taskRoot 'tools/zoo-platform/artifacts/dist/Zoo.exe') -Destination $installation
+Copy-Item -LiteralPath (Join-Path $source 'app') -Destination $installation -Recurse
+# Preserve the supplied outer launcher: the Desktop must use the signed
+# worker without replacing the root entry point.
+Copy-Item -LiteralPath (Join-Path $taskRoot $LauncherPath) -Destination (Join-Path $installation 'Zoo.exe')
 $data = Join-Path $output 'fresh-agent-data'
 New-Item -ItemType Directory -Path $data | Out-Null
 Set-Content -LiteralPath (Join-Path $data 'preservation.fixture') -Value 'external data stays byte-for-byte'
@@ -38,10 +45,12 @@ $launcherHash = (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).
 $target = Join-Path $output 'next-signed-package'
 New-Item -ItemType Directory -Path $target | Out-Null
 Copy-Item -LiteralPath (Join-Path $candidate 'app') -Destination $target -Recurse
-$envelope = Get-Content -LiteralPath (Join-Path $candidate 'app/update-installed.json') -Raw | ConvertFrom-Json
+$envelope = Get-Content -LiteralPath (Join-Path $source 'app/update-installed.json') -Raw | ConvertFrom-Json
 $current = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.payload)) | ConvertFrom-Json
-# Re-sign both isolated copies with a disposable fixture key. No operator key
-# or production trust root participates in this lifecycle test.
+$candidateEnvelope = Get-Content -LiteralPath (Join-Path $candidate 'app/update-installed.json') -Raw | ConvertFrom-Json
+$candidateManifest = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($candidateEnvelope.payload)) | ConvertFrom-Json
+# Both copies use a disposable identity. The operator environment and existing
+# production signing key are never consulted, including for the baseline.
 $fixtureSigning = Join-Path $output 'fixture-signing'
 & node (Join-Path $taskRoot 'tools/zoo-platform/publish-update.mjs') prepare --package $installation `
     --signing $fixtureSigning --repository (Join-Path $output 'unpublished-repository') `
@@ -49,11 +58,11 @@ $fixtureSigning = Join-Path $output 'fixture-signing'
 if ($LASTEXITCODE -ne 0) { throw '隔离基线签名失败。' }
 $fixtureEnvelope = Get-Content -LiteralPath (Join-Path $installation 'app/update-installed.json') -Raw | ConvertFrom-Json
 $current = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($fixtureEnvelope.payload)) | ConvertFrom-Json
-# A strictly newer signed build with the same executable bits isolates the
-# cross-process handoff from unrelated application changes. No feed is changed.
+# A strictly newer signed target exercises the handoff. SourcePackageDirectory
+# may supply an older release for migration coverage. No feed is changed.
 & node (Join-Path $taskRoot 'tools/zoo-platform/publish-update.mjs') prepare --package $target --installed $installation `
     --signing $fixtureSigning --repository (Join-Path $output 'unpublished-repository') `
-    --server-url 'http://127.0.0.1:4175' --version $current.version *> (Join-Path $output 'fixture-signing.log')
+    --server-url 'http://127.0.0.1:4175' --version $candidateManifest.version *> (Join-Path $output 'fixture-signing.log')
 if ($LASTEXITCODE -ne 0) { throw '隔离目标签名失败。' }
 $ready = Join-Path $installation '.update/ready'
 New-Item -ItemType Directory -Path $ready -Force | Out-Null
@@ -102,7 +111,7 @@ try {
     if ((Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).Hash -ne $launcherHash -or
         (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.config.json')).Hash -ne $configHash -or
         (Get-FileHash -LiteralPath (Join-Path $data 'preservation.fixture')).Hash -ne $dataHash) { throw '启动入口、配置或外部测试数据发生改变。' }
-    [ordered]@{passed=$true; version=$actual.version; build=$actual.build; oldDesktopExited=$true;
+    [ordered]@{passed=$true; sourceVersion=$current.version; version=$actual.version; build=$actual.build; oldDesktopExited=$true;
         signedWorkerOutsideApp=(Test-Path -LiteralPath (Join-Path $installation '.update/Zoo.Update.exe'));
         actualNewDesktopWindow=$true; configAndExternalDataPreserved=$true; legacyOuterLauncherUnchanged=$true;
         source='production DesktopTray/AgentExit/CompanionUpdateClient, real signed Framework worker, real desktop restart'} |

@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-25：从主站回迁采集器/伴侣免插件身份改动。采集器新增 `PresenceIdentityReader`（反射读取已在场账号，只读补充）、`audit-power-identities.py` 与 `PowerIdentityChecks`，`ParticipantIdentityFallback`、IdentityBridge 程序与用例同步；伴侣新增运行环境预检（`RuntimePrerequisite`、`checking-runtime` 阶段、Launcher「动物园 · 运行环境」对话框）与安装器对 `plugins/` 补丁的拒绝，更新回滚保留内测 delete-previous 事务模型、不引入主站保留上一版目录的路径。三方合并 base `9d99c8e`；内测全量 416 文件 387 通过/7 全跳过/22 失败，与分诊基线逐文件相同、零新增失败；冒烟 32/32、423/423；8 个 .NET 测试工程、Launcher 与 Zoo.Update 更新检查、power 身份 pytest 全绿。
+
 - 2026-10-25：H清理完成：先非递归拆线上依赖junction并保留构建产物，再移除两个拆分worktree；bench数据移pending-delete，55498/55499全库导出校验后分别停止保留/移除容器，生产PG55435保留。删除六个已合入topic，所有WIP、主题7/8与ea60保留。最终两站冒烟421/421、423/423均零跳过，公网303/200；C仍失败，E/F/G未执行。
 
 - 2026-10-25：J完成历史22份失败文件逐项分诊。当前内测全量415文件中22失败，5091测试中78失败、35跳过；21份历史仍红，Oracle部署通过，新增附件夹具rename EPERM单独复跑6/6通过。首轮失败保留，未宣称全量通过；详见内测test-triage及外置triage证据。

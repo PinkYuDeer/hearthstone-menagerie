@@ -37,7 +37,7 @@ internal static class RecruitmentCounterChecks
             Feed("Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]");
             Feed("tag=BACON_DUMMY_PLAYER value=1");
             Feed("TAG_CHANGE Entity=GameEntity tag=BACON_BARTENDER_CARD_ID value=TB_BaconShopBob");
-            Feed($"PlayerID={localPlayerId}, PlayerName=测试玩家#1000");
+            Raw($"D 12:00:00.0000000 GameState.DebugPrintGame() - PlayerID={localPlayerId}, PlayerName=测试玩家#1000");
             Card(100, "TB_BaconShop_8p_Reroll_Button", "GAME_MODE_BUTTON", localPlayerId);
             Feed("tag=COST value=1"); Turn(1);
         }

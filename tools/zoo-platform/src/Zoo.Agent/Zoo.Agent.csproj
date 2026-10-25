@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Version>0.1.24</Version>
+    <AppHostDotNetSearch>Global</AppHostDotNetSearch>
+    <Version>0.1.24</Version>
     <AssemblyName>Zoo.Agent</AssemblyName>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>

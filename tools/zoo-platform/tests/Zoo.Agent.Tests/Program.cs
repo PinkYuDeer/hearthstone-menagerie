@@ -109,6 +109,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("fixed companion website and directory save preserve transport, credentials and pending evidence", DirectoryConnectionChecks.FixedWebsiteAndDirectorySave),
     ("explicit log directory edit preserves queues and reconnects without importing old games", DirectoryChangeChecks.PreservesQueueAndReconnects),
     ("log directory edit rejects active games, bootstrap and fixture input; retired simulation commands are unsupported", DirectoryChangeChecks.RejectsUnsafeTransitions),
+    ("startup skips existing game bytes and waits for a fresh logged game", NativeBoundaryChecks.StartupWaitsForFreshGame),
     ("dedicated log directory edit does not weaken fixed website configuration", DirectoryChangeChecks.DoesNotWeakenServerConfiguration),
     ("a late Agent cannot reopen a retired data directory before explicit config recovery", DirectoryChangeChecks.LateRetiredAgent),
     ("fixed companion refuses mismatched or unknown saved website ownership", DirectoryConnectionChecks.FixedWebsiteRejectsOldScope),

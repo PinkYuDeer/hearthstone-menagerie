@@ -13,7 +13,7 @@ internal static class RecruitmentTraceChecks
         public readonly CollectorEngine Engine;
         public readonly List<string> Lines = [];
         private long offset;
-        public Fixture()
+        public Fixture(string playerName = "测试玩家#1000")
         {
             Engine = new(Sink);
             Feed("CREATE_GAME"); Feed("GameEntity EntityID=1");
@@ -21,7 +21,7 @@ internal static class RecruitmentTraceChecks
             Feed("Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]");
             Feed("tag=BACON_DUMMY_PLAYER value=1");
             Feed("TAG_CHANGE Entity=GameEntity tag=BACON_BARTENDER_CARD_ID value=TB_BaconShopBob");
-            Feed("PlayerID=1, PlayerName=测试玩家#1000");
+            Choice("DebugPrintGame", $"PlayerID=1, PlayerName={playerName}");
             Engine.ObserveIdentity(new("本人#1000", new("1", "1"), "fixture", [], "fixture", DateTimeOffset.UtcNow));
             Card(10, "BG36_HERO_105", "HERO", 1, "PLAY", 0);
             Feed("tag=PLAYER_ID value=1"); Feed("tag=HEALTH value=30"); Feed("tag=PLAYER_TECH_LEVEL value=2");
@@ -222,7 +222,7 @@ internal static class RecruitmentTraceChecks
         {
             var fresh = new CollectorEngine(new Sink());
             Require(!fresh.RestoreRecordedPlayerNames("unknown", [new(1, "旧名#1000", new("1", "1"), "BG36_HERO_105")]));
-            var f = new Fixture(); f.Feed("PlayerID=1, PlayerName=缓存玩家");
+            var f = new Fixture("缓存玩家");
             f.Feed("TAG_CHANGE Entity=10 tag=DAMAGE value=5");
             var before = f.Engine.GetStatus(); var currentSession = before.SessionId!;
             var metadata = new[] { new LobbyParticipant(1, "缓存玩家#8888", new("1", "1"), "BG36_HERO_105") };
@@ -331,8 +331,7 @@ internal static class RecruitmentTraceChecks
         });
         run("同局partial大厅名字补读按账号合并，不抹名且新对局不继承旧名", () =>
         {
-            var f = new Fixture();
-            f.Feed("PlayerID=1, PlayerName=完整昵称");
+            var f = new Fixture("完整昵称");
             IdentityObservation Lobby(string? name, string uuid) => new(null, null, uuid,
                 [new(1, name, new("1", "1"), "BG36_HERO_105")], "metadata", DateTimeOffset.UtcNow);
             f.Engine.ObserveIdentity(Lobby("完整昵称#1000", "fixture"));

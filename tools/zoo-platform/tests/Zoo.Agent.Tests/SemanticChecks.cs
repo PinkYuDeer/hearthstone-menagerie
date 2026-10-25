@@ -135,7 +135,7 @@ internal static class SemanticChecks
             ReadAll(collector, store, path, f.Directory);
             Require(collector.ObserveFreshIdentity(new("同名#1111", new("18446744073709551600", "9007199254740993"), "current-game",
                 [new(1, "同名#1111", new("18446744073709551600", "9007199254740993"), "TB_BaconShop_HERO_01")],
-                "hsmod_presence_bridge", DateTimeOffset.UtcNow)), "Fixture identity did not bind current recruitment.");
+                "windows_hearthmirror_bridge", DateTimeOffset.UtcNow)), "Fixture identity did not bind current recruitment.");
             Drain(store);
             File.AppendAllText(path, Line("BLOCK_START BlockType=PLAY Entity=[entityName=随从 id=10 zone=PLAY zonePos=1 cardId=BGS_001 player=1] EffectCardId= EffectIndex=0 Target=0 SubOption=-1")
                 + Line("TAG_CHANGE Entity=10 tag=ATK value=9"));
@@ -355,7 +355,7 @@ internal static class SemanticChecks
         ReadAll(collector, store, path, f.Directory); Drain(store);
         var now = DateTimeOffset.UtcNow;
         var observation = new IdentityObservation("同名#1111", new("18446744073709551600", "9007199254740993"), "current-game",
-            [new(1, "同名#1111", new("18446744073709551600", "9007199254740993"), "TB_BaconShop_HERO_01")], "hsmod_presence_bridge", now);
+            [new(1, "同名#1111", new("18446744073709551600", "9007199254740993"), "TB_BaconShop_HERO_01")], "windows_hearthmirror_bridge", now);
         Require(!collector.ObserveFreshIdentity(observation with { ObservedAt = now.AddSeconds(-6) }, now), "Stale identity bound.");
         Require(!collector.ObserveFreshIdentity(observation with { Players = [new(1, "同名#1111", new("1", "77"), null)] }, now), "Display name falsely became an identity key.");
         Require(collector.ObserveFreshIdentity(observation, now), "Exact current player/account anchor did not bind identity.");

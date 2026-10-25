@@ -449,6 +449,7 @@ public sealed partial class MainWindow
         var checks = new Dictionary<string, bool>
         {
             ["login-check-settled"] = !_initializing && !_initializationRunning && _statusLoaded,
+            ["initialization-prompt-rendered-before-result"] = _initializationFrameVisible,
             ["no-saved-account-used"] = !ConnectionPresentation.HasAccount(_latestStatus),
             ["no-old-version-bypass"] = this.FindControl<Button>("StartupContinueButton") is null
         };

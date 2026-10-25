@@ -19,7 +19,7 @@ internal static class TrinketTraceChecks
             Feed("CREATE_GAME"); Feed("GameEntity EntityID=1");
             Feed("Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]"); Feed("tag=HERO_ENTITY value=10");
             Feed("Player EntityID=3 PlayerID=9 GameAccountId=[hi=0 lo=0]"); Feed("tag=BACON_DUMMY_PLAYER value=1");
-            Feed("PlayerID=1, PlayerName=饰品测试#1000");
+            Feed("PlayerID=1, PlayerName=饰品测试#1000", "DebugPrintGame");
             Feed("TAG_CHANGE Entity=GameEntity tag=BACON_BARTENDER_CARD_ID value=TB_BaconShopBob");
             Engine.ObserveIdentity(new("饰品测试#1000", new("1", "1"), null, [], "fixture", DateTimeOffset.UtcNow));
             Card(10, "BG36_HERO_105", "HERO", "PLAY"); Feed("tag=PLAYER_ID value=1"); Feed("tag=HEALTH value=30");
@@ -27,9 +27,9 @@ internal static class TrinketTraceChecks
             Card(440, "BG36_MagicItem_309", "BATTLEGROUND_TRINKET", "PLAY");
             Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=1"); Flush(); Sink.Events.Clear();
         }
-        public void Feed(string text)
+        public void Feed(string text, string method = "DebugPrintPower")
         {
-            var line = "D 12:00:01.0000000 GameState.DebugPrintPower() - " + text;
+            var line = $"D 12:00:01.0000000 GameState.{method}() - {text}";
             Lines.Add(line); Engine.Feed(new(line, "trinkets", ++offset, DateTimeOffset.UtcNow));
         }
         public void Card(int id, string card, string type, string zone, int owner = 1)
