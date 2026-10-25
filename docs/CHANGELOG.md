@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-25 C轮阶段2–3：保留平台签名与CLI完整prepare/publish测试；两站启动器可选PreviewPort、0关闭预览，内测默认4177不变。test-repairs rebase980651b收口，严格按原始字节校验资产。内测全量410pass/7skip/0fail、5065项通过；主站339pass/1skip/0fail、4281项通过。备份后重启恢复主站任务管理PID15420、内测PG模式PID17824；双站冒烟421/423及公网303/200通过。journal阶段4仅隔离开发，不切SQLite或账号委托。
+
 - 2026-10-25 C轮阶段1：修复Desktop重复控件崩溃、恢复当前局恢复文案与维护保护；统一Regex/版本与Launcher运行时预检，拆分RuntimePrerequisite并补齐所有编译消费者。用户追加授权下提取现有20份测试修复，实际全量408/416通过、7环境跳过，仅Windows启动器4177占用失败（阶段3处理），冒烟32/32·423/423。真实可执行测试Collector314、Windows126、IdentityBridge72、Agent151、Desktop619、Update477及Launcher和真实UI启动通过；先前dotnet test空输出不再作为执行证据。
 
 - 2026-10-25：从主站回迁采集器/伴侣免插件身份改动。采集器新增 `PresenceIdentityReader`（反射读取已在场账号，只读补充）、`audit-power-identities.py` 与 `PowerIdentityChecks`，`ParticipantIdentityFallback`、IdentityBridge 程序与用例同步；伴侣新增运行环境预检（`RuntimePrerequisite`、`checking-runtime` 阶段、Launcher「动物园 · 运行环境」对话框）与安装器对 `plugins/` 补丁的拒绝，更新回滚保留内测 delete-previous 事务模型、不引入主站保留上一版目录的路径。三方合并 base `9d99c8e`；内测全量 416 文件 387 通过/7 全跳过/22 失败，与分诊基线逐文件相同、零新增失败；冒烟 32/32、423/423；8 个 .NET 测试工程、Launcher 与 Zoo.Update 更新检查、power 身份 pytest 全绿。
