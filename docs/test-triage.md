@@ -1,5 +1,11 @@
 # 测试失败分诊与验收
 
+## 2026-10-25 C轮阶段2
+
+恢复更新API9项、automation47项、主站timezone1项、签名库/迁移6项与Oracle原生边界测试。签名CLI/构建/handoff3项及真实publisher CLI完整链5项在beta72917c8，避免引用已移交实现。独立Reviewer审查来源/覆盖，补回三条真实recordOutcome失败路径；Oracle最终定向40/40（新8+旧32）。主站低风险登录L0与beta L1为既有分叉，不改规则。
+
+实际全量 `round-20261025c/stage2/main-full/all-2026-10-25T16-29-29-888Z.json`：340文件338pass/1全跳过/1fail，4281测试4278pass/2fail/1skip，零超时取消未运行。唯一失败windows-launcher，两个启动场景因线上占用4174，退出前EADDRINUSE，与阶段3计划问题一致。该全量在Oracle最后三项补充前执行，未包含新增三项；它们随后定向40/40验证，不合并为虚构单次全量数。冒烟32/32、421/421、零跳过。无服务重启或生产写入。
+
 更新时间：2026-10-24；主站 `master`。本文件记录实际执行结果，跨轮计划仍以 [optimization-progress.md](optimization-progress.md) 为入口。日志时间戳均为 UTC，证据统一保存在仓库外 `..\zoo-work\logs\optimization\`。
 
 ## 本轮 checklist
