@@ -69,8 +69,23 @@ namespace Zoo.Launcher
                 Directory.Delete(brokenNewer);
                 File.Delete(Path.Combine(fixture, "dotnet.exe"));
                 Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A missing runtime host must require installation.");
-                Require(RuntimePrerequisite.DownloadUrl == "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0", "Runtime download must use the fixed Microsoft x64 Runtime installer, not the SDK landing page.");
-                Require(RuntimePrerequisite.IsAvailable(RuntimePrerequisite.GlobalRoot(), new Version(10, 0, 0)), "The build machine's real installed .NET 10 x64 runtime should pass the bootstrap.");
+                Require(RuntimePrerequisite.DownloadUrl == "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0", "Runtime download must use the fixed Microsoft .NET 10 download page.");
+                string globalRoot = RuntimePrerequisite.GlobalRoot();
+                string oldRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+                string oldX64Root = Environment.GetEnvironmentVariable("DOTNET_ROOT_X64");
+                try
+                {
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT", Path.Combine(fixture, "missing-custom-root"));
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT_X64", Path.Combine(fixture, "missing-custom-x64-root"));
+                    Require(RuntimePrerequisite.GlobalRoot() == globalRoot && RuntimePrerequisite.IsAvailable(globalRoot, new Version(10, 0, 0)),
+                        "Stale custom runtime roots cannot hide the global x64 installation selected by the apphost.");
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT", oldRoot);
+                    Environment.SetEnvironmentVariable("DOTNET_ROOT_X64", oldX64Root);
+                }
+                Require(RuntimePrerequisite.IsAvailable(globalRoot, new Version(10, 0, 0)), "The build machine's real installed .NET 10 x64 runtime should pass the bootstrap.");
             }
             finally { Directory.Delete(fixture, true); }
             string[] values = { "", "plain", "有 空格", "\t", "a\"b", "\\", "C:\\目录 with space\\", "\\\\server\\share\\", "slashes\\\\\"quoted\"\\", "https://example.test/path?a=1&b=two words" };

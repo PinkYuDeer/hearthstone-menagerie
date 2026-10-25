@@ -24,6 +24,7 @@ class Element {
 
 function harness(currentInvites = [], {accountTier = 'developer', globalInvites = [], handler} = {}) {
   const elements = new Map(), requests = [], copied = [];
+  let timerId = 0;
   const tabs = ['stats','achievements','account','invites'].map(name => { const item = new Element(); item.dataset.accountTab = name; return item; });
   const get = id => { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); };
   get('account-invite-status-filter').value = 'all';
@@ -51,6 +52,9 @@ function harness(currentInvites = [], {accountTier = 'developer', globalInvites 
       return {ok:true,status:200,json:async()=>({account:currentAccount,invites:currentInvites})};
     },
     window:{addEventListener(){}},
+    // account.js renders its protection timer through setTimeout/clearTimeout.
+    setTimeout:() => ++timerId,
+    clearTimeout() {},
   });
   vm.runInContext(client,context,{filename:'account.js'});
   return {

@@ -13,6 +13,12 @@ import { issueCompanionUpdateAccess, verifyCompanionUpdateAccess } from '../lib/
 
 const execute = promisify(execFile);
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+// The compiled driver prints through the Windows console code page, so its bytes are
+// not UTF-8; decode strictly and fall back to the host code page instead of mojibake.
+const driverText = bytes => {
+  try { return new TextDecoder('utf8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('gb18030').decode(bytes); }
+};
 
 test('Windows Framework client downloads a real Node-signed differential release, installs and starts it',
   { skip: process.platform !== 'win32', timeout: 45000 }, async () => {
@@ -43,7 +49,7 @@ test('Windows Framework client downloads a real Node-signed differential release
           `/out:${join(directory, name + '.exe')}`, join(source, 'Fixture.cs')]);
       }
       await execute(compiler, ['/nologo', '/target:exe', '/platform:x64', '/reference:System.Runtime.Serialization.dll',
-        `/out:${driver}`, core, join(source, 'InstallerDriver.cs')]);
+        `/out:${driver}`, core, resolve('tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'), join(source, 'InstallerDriver.cs')]);
       await mkdir(app, { recursive: true }); await mkdir(join(candidate, 'app'), { recursive: true });
       await writeFile(join(app, 'Zoo.Desktop.exe'), await readFile(join(directory, 'Bad.exe')));
       await writeFile(join(app, 'shared.dat'), 'unchanged runtime');
@@ -63,11 +69,21 @@ test('Windows Framework client downloads a real Node-signed differential release
       const release = await prepareCompanionUpdate({ ...parameters, packageDirectory: candidate,
         installedDirectory: installed, now: 1001 });
       await publishCompanionUpdate({ ...parameters, packageDirectory: candidate });
-      await assert.rejects(execute(driver, [installed, 'prepare'], { timeout: 15000 }), error => /登录/.test(error.stdout));
+      const runDriver = async (args, extra = {}) => {
+        try {
+          const result = await execute(driver, args, { timeout: 15000, encoding: 'buffer', ...extra });
+          return { ...result, stdout: driverText(result.stdout), stderr: driverText(result.stderr) };
+        } catch (error) {
+          error.stdout = driverText(error.stdout ?? Buffer.alloc(0));
+          error.stderr = driverText(error.stderr ?? Buffer.alloc(0));
+          throw error;
+        }
+      };
+      await assert.rejects(runDriver([installed, 'prepare']), error => /登录/.test(error.stdout));
       assert.equal(requests.some(path => path.startsWith(COMPANION_UPDATE_BLOB_PREFIX)), true, 'old clients receive a recoverable denial');
       requests.length = 0; headers.length = 0;
-      const prepared = await execute(driver, [installed, 'prepare'], { timeout: 15000,
-        env: { ...process.env, ZOO_TEST_UPDATE_ACCESS: access.token } });
+      const prepared = await runDriver([installed, 'prepare'],
+        { env: { ...process.env, ZOO_TEST_UPDATE_ACCESS: access.token } });
       const changedBytes = release.payload.files.filter(file => file.path !== 'shared.dat').reduce((sum, file) => sum + file.bytes, 0);
       assert.match(prepared.stdout, new RegExp(`prepared-download-bytes=${changedBytes}\\b`));
       const shared = old.payload.files.find(file => file.path === 'shared.dat');
@@ -76,7 +92,7 @@ test('Windows Framework client downloads a real Node-signed differential release
         assert.ok(requests.includes(COMPANION_UPDATE_BLOB_PREFIX + file.sha256));
       for (let index = 0; index < requests.length; index++)
         assert.ok(headers[index] === `Bearer ${access.token}`, 'Authenticated checks and blob downloads use the scoped bearer header');
-      await execute(driver, [installed, 'apply'], { timeout: 15000 });
+      await runDriver([installed, 'apply']);
       const envelope = JSON.parse(await readFile(join(app, 'update-installed.json'), 'utf8'));
       const payload = verifyCompanionUpdateEnvelope(envelope, JSON.parse(deployment).updatePublicKey);
       assert.equal(payload.releaseId, release.payload.releaseId);

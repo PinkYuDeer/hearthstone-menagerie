@@ -6,9 +6,9 @@ import { createContext, runInContext } from 'node:vm';
 
 const source=readTournamentSource();
 function definition(name){
-  const start=source.search(new RegExp(`(?:async )?function ${name}\\(`));
+  const start=source.search(new RegExp(`(?:(?:async )?function |(?:const|let) )${name}[ (]`));
   assert.ok(start>=0);
-  const tail=source.slice(start),next=tail.slice(1).search(/\n(?:async )?function \w+\(/);
+  const tail=source.slice(start),next=tail.slice(1).search(/\r?\n(?:(?:async )?function |(?:const|let) )\w+[ (]/);
   return next<0?tail:tail.slice(0,next+1);
 }
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,7 +20,7 @@ function fixture(judge=true){
     escapeHTML,signed:value=>value>0?'+'+value:String(value),roleById:id=>({name:'动物'+id}),
     quietCollaborationReminders:new Set(),roles:[{id:5},{id:12},{id:16},{id:21}],
   });
-  runInContext(['availableGodRoles','requestSummary','canEditSkillDeclaration','skillChoiceMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing','repliesMarkup','collaborationReminderKey','collaborationKnown'].map(definition).join('\n'),scope);
+  runInContext(['roomAnimalRoles','availableGodRoles','requestSummary','canEditSkillDeclaration','skillChoiceMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing','repliesMarkup','collaborationReminderKey','collaborationKnown'].map(definition).join('\n'),scope);
   return scope;
 }
 const request=(roleId,extra={})=>({id:'skill',roleId,playerId:'source',kind:'use',status:'pending',payload:{targetId:'target'},...extra});

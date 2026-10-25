@@ -10,6 +10,7 @@ const cards=source.slice(source.indexOf('function draftAnimalMarkup('),source.in
 const workflow=source.slice(source.indexOf('function draftPhaseMarkup('),source.indexOf('function resultsMarkup('));
 const render=source.slice(source.indexOf('function renderContents('),source.indexOf('const playerRandomIcon='));
 const selectionHosts=source.slice(source.indexOf('function selectionPreviewHostsMarkup('),source.indexOf('function syncSelectionPreviews('));
+const roster=source.slice(source.indexOf('function initialRosterMarkup('),source.indexOf('function syncSelectionPreviews('));
 const roleScope={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const roles=roleScope.window.ZOO_ROLES;
 
@@ -86,7 +87,7 @@ function layoutHarness(phase,count=8){
     demoClient:{active:false},demoRenderer:null,demoToolbarMarkup:()=>'',identityNeedsBattleTag:()=>false,
     restoreFormDrafts(){},enhancePlayerPickers(){},syncSkillBattleForm(){},syncRoosterCombatForm(){},syncPufferfishOrder(){},
   });
-  runInContext(selectionHosts+render,createContext(f.scope));return f.scope;
+  runInContext(selectionHosts+roster+render,createContext(f.scope));return f.scope;
 }
 function layout(phase,count=8){const scope=layoutHarness(phase,count);scope.renderContents();return scope.app.innerHTML;}
 

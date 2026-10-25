@@ -33,7 +33,10 @@ function fixture({ phase = 'pregame', projection = true } = {}) {
 test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
   for (const phase of ['pregame', 'playing']) {
     const f = fixture({ phase });
-    for (const roleId of [1, 3, 4, 6, 10, 12, 17, 18, 19, 25]) {
+    // 狮子只登记发动回合，裁决对象取生效回合最后一个真实出局者（docs/formal-animal-coverage.md:32；
+    // lib/formal-animal-automation.mjs:70 的声明表单只有 gameRound），表单里没有任何目标候选。
+    for (const review of [true, false]) assert.equal(selects(f.context.skillFields(1, {}, review, 'self')).length, 0, `lion role 1 has no target picker, review ${review}`);
+    for (const roleId of [3, 4, 6, 10, 12, 17, 18, 19, 25]) {
       const fields = selects(f.context.skillFields(roleId, {}, true, 'self'));
       assert.equal(fields.length, roleId === 17 ? 3 : 1, `role ${roleId} actual target fields`);
       for (const field of fields) {
@@ -59,8 +62,12 @@ test('first-game God bear protects from round nine without blocking an earlier e
   for (const roleId of [10]) {
     assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 8 })).includes('god-host'));
     assert.ok(!values(f.context.skillTargetPlayerOptions(roleId, { effectiveRound: 9 })).includes('god-host'));
-    // The form displays round nine by default, so its initial options must match that value.
-    assert.ok(!values(selects(f.context.skillFields(roleId))[0]).includes('god-host'));
+    // 狐狸把实际对手交给生效轮自动绑定（lib/formal-animal-automation.mjs:80 的声明表单只有两个回合字段），
+    // 本人表单不渲染目标候选；裁判核对视角才出现目标下拉，其默认生效回合为第 9 回合。
+    assert.equal(selects(f.context.skillFields(roleId)).length, 0, 'the player form declares only the effective round');
+    const review = f.context.skillFields(roleId, {}, true, 'self');
+    assert.equal(review.match(/name="effectiveRound"[^>]*value="(\d+)"/)[1], '9', 'the review form displays round nine by default');
+    assert.ok(!values(selects(review)[0]).includes('god-host'), 'the rendered candidates match the displayed round');
   }
   for (const roleId of [1, 16, 17, 18]) {
     assert.ok(values(f.context.skillTargetPlayerOptions(roleId, { gameRound: 8 })).includes('god-host'));

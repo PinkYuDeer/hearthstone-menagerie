@@ -6,6 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 
 const uiSource = readTournamentSource();
+const previews = uiSource.slice(uiSource.indexOf('function captureSelectionPreviewDisclosures('), uiSource.indexOf('const demoClient'));
 const helperStart = uiSource.indexOf('function nextEliminationRank(');
 const helperEnd = uiSource.indexOf('function draftAnimalMarkup(', helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart);
@@ -312,7 +313,7 @@ function installFlipHarness(h) {
     matchMedia: () => ({ matches: true }),
     sessionRestorePending: false, session: h.referee, hallView: 'active',
     renderedScene: `${h.scope.room.id}:${h.scope.room.roundNumber}:${h.scope.room.phase}`,
-    auditRoundNumber: null, eliminationPointer: null,
+    auditRoundNumber: null, eliminationPointer: null, selectionPreviewHandles: [],
     syncCollaborationAlert: () => {}, syncDrawPresentation: () => {}, scrollLineupSkill: () => {},
     demoGuide: null,
     renderContents: () => {
@@ -323,7 +324,7 @@ function installFlipHarness(h) {
   });
   const context = createContext(h.scope);
   runInContext(uiSource.slice(uiSource.indexOf('function setArenaFlip('), uiSource.indexOf('function scrollLineupSkill(')), context);
-  runInContext(uiSource.slice(uiSource.indexOf('function render(){'), uiSource.indexOf('function readCookie(')), context);
+  runInContext(previews + uiSource.slice(uiSource.indexOf('function render(){'), uiSource.indexOf('function readCookie(')), context);
   const buttonStart = uiSource.indexOf("document.addEventListener('click',async event=>{const button=");
   runInContext(uiSource.slice(buttonStart, uiSource.indexOf('  if(button.dataset.room)', buttonStart)) + '\n});', context);
   runInContext(uiSource.slice(uiSource.indexOf("let battleTagCopyPointer="), uiSource.indexOf("identityButton.addEventListener('click',chooseIdentity)")), context);

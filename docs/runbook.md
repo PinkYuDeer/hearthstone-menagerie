@@ -33,6 +33,12 @@ SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435�
 - 本分支的身份映射、历史规则版本、裁判教程恢复三个迁移脚本默认预览，支持 `--dry-run`，与 `--apply` 互斥；写入前已有自动备份。不要将 `accounts-admin` 的账号管理操作误认为只读迁移预览。
 - 签名私钥位置与保留既有信任根的规则见主站 [signing-key-runbook.md](../../动物园里有什么/docs/signing-key-runbook.md)；不发布客户端或重生成原有密钥来验证迁移。
 
+## 伴侣开发验收补充（2026-10-25 C 轮）
+
+Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.json` 和 `CardDefinitions.zhCN.json`（也可从现有可信检出复制，只作构建输入，不提交）；身份桥外部依赖通过 `ZOO_IDENTITY_LIBRARY_DIR` 指定外置依赖目录。Desktop 构建与所有手工 csc 更新工具必须同时编译 `UpdateCore.cs` 和 `RuntimePrerequisite.cs`。
+
+.NET 行为测试项目为 OutputType Exe，使用 `dotnet run --project <测试csproj> -c Release` 并核对实际用例输出；`dotnet test` 的空输出/退出0不能作为执行证据。随后运行 `tools/zoo-platform/tests/Zoo.Update.Tests/test.ps1`、`tools/zoo-platform/src/Zoo.Launcher/test.ps1`，最后构建 Desktop 并运行 `Test-Interface.ps1 -OutputDirectory <外置目录> -Scenes loading`，该入口先执行不带 preview-scene 的真实 `--smoke-ui --data-dir`，再检查模拟 UI。所有命令使用系统 Node26、PowerShell7，设置 `ZOO_WORK_ROOT` 和外置 TEMP/TMP。不可把编译成功当作客户端已启动。
+
 ## 测试、存档与回退
 
 赛事源码入口已改为dist/js/tournament/main.js和功能子模块；预览保持直接原生导入，旧经典script桥仅动态导入该入口。发布前跑tests/ui/tournament-modules.test.mjs并在真实教程房间验证，不只看未登录空页或旧源码loader。拆分后独立压缩有额外开销，新发布传输数据以总进度最新测量为准。

@@ -33,7 +33,7 @@ public sealed partial class CollectorEngine
     }
     // Name selection prefers a verified BattleTag, then any useful display name.
     private static string? ParticipantName(params string?[] observed) => observed
-        .FirstOrDefault(name => NameResolution.NameResolution.HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
+        .FirstOrDefault(name => NameResolution.HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
         ?? observed.FirstOrDefault(NameResolution.HasDisplayName);
     public bool RestoreRecordedPlayerNames(string expectedSessionId, IReadOnlyList<LobbyParticipant> participants)
     {

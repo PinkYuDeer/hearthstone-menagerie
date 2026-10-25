@@ -15,6 +15,10 @@ const helpers=['skillDescriptionMarkup','requestSummary','playerOptions','skillT
   'skillUsage','skillUsageLabel','lineupSkillState','nextEliminationRank','canRecordElimination',
   'lineupBindingMarkup','playerBattleTagCopyMarkup','playerBattleTagHintMarkup','lineupMarkup','ownEffectiveRole','godRequests','godEffectiveRole','godSkillAllowed','godEffectStartRound',
   'godPanelAvailable','availableGodRoles','godPanelMarkup','legacyOpenSkillDialog'].map(definition).join('\n');
+const declarations=['roomAnimalRoles'].map(name=>{
+  const start=tournament.search(new RegExp(`(?:const|let) ${name}\\s*=`));assert.ok(start>=0,`${name} declaration exists`);
+  return tournament.slice(start,tournament.indexOf('\n',start)+1);
+}).join('\n');
 const roleScope={window:{}};runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),createContext(roleScope));
 const allRoles=roleScope.window.ZOO_ROLES;
 const escapeHTML=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -44,7 +48,7 @@ function fixture(){
     document:{getElementById:()=>dialog},enhancePlayerPickers(){},
     toast:(message,error)=>messages.push({message,error}),
   };
-  runInContext(helpers,createContext(scope));return {scope,room,roles,dialog,messages};
+  runInContext(`${declarations}\n${helpers}`,createContext(scope));return {scope,room,roles,dialog,messages};
 }
 
 test('skunk match descriptions contain the concise scoring core and one safe rule-table link without animal cases or layer order',()=>{
@@ -54,7 +58,7 @@ test('skunk match descriptions contain the concise scoring core and one safe rul
   assert.equal((html.match(/skill-rules-link/g)||[]).length,1);link(html);
   assert.doesNotMatch(html,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层|臭鼬 →|积分层独立|不再递归/);
   assert.doesNotMatch(skunk.rules + skunk.note,/狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|臭鼬 →|逐层处理|偶数层/);
-  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.interactions.join(' '),/各动物具体反转效果以.*逐动物规则表/);
+  assert.match(skunk.rules,/反转后积分变化的一半/);assert.match(skunk.interactions.join(' '),/每种动物的具体反转方式，见其图鉴中的交互说明/);
 });
 
 test('native and approved copied skunk lineup cards use the same concise linked description',()=>{

@@ -8,6 +8,7 @@ const source = readTournamentSource();
 const controls = source.slice(source.indexOf('function refreshCoinAccountKey('), source.indexOf('async function api('));
 const busyControl = source.slice(source.indexOf('function setBusy('), source.indexOf('// Deduplicate'));
 const draw = source.slice(source.indexOf('function drawProgressMarkup('), source.indexOf('function draftPhaseMarkup('));
+const roster = source.slice(source.indexOf('function initialRosterMarkup('), source.indexOf('function syncSelectionPreviews('));
 const plain = value => JSON.parse(JSON.stringify(value));
 const bankruptcyProtection = overrides => ({ amount: 1, dailyLimit: 1, usedToday: false,
   weeklyUsed: 0, weeklyLimit: 5, ...overrides });
@@ -448,7 +449,7 @@ test('the complete draw page renders the God panel exactly once for players and 
     restoreFormDrafts() {}, enhancePlayerPickers() {}, syncSkillBattleForm() {}, syncPufferfishOrder() {}, syncRoosterCombatForm() {},
   });
   f.scope.document = { activeElement: null, getElementById: () => null };
-  runInContext(source.slice(source.indexOf('function renderContents('), source.indexOf('function prepareDemoStageControls(')), f.scope);
+  runInContext(roster + source.slice(source.indexOf('function renderContents('), source.indexOf('function prepareDemoStageControls(')), f.scope);
   for (const judge of [false, true]) for (const rolling of [false, true]) {
     f.scope.judge = judge;f.scope.rolling = rolling;f.scope.renderContents();
     assert.equal((f.scope.app.innerHTML.match(/id="god-panel"/g) || []).length, 1, `judge=${judge}, rolling=${rolling}`);

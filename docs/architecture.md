@@ -40,6 +40,12 @@ M1代码通过逐请求release/pointer.json的逻辑current/previous选择immuta
 
 两站过程work/outputs已外置../zoo-work/workspaces；本轮补整理34棵旧artifacts/bin/obj树，保留原相对路径及SHA恢复manifest。身份桥依赖在../zoo-work/dependencies/IdentityLibraries，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data。Node预检/CI/源码护栏和own-child监督器已在存档分支 `wip/beta-2026-10-24` 实现，内测主线已合入主题1–6及监督器修复；运行时统一为系统Node 26（不要求LTS），过程产物根由 `tools/maintenance/work-root.mjs` 解析为两仓库同级 `../zoo-work/`（`ZOO_WORK_ROOT` 可覆盖）；内测自启任务尚未注册；原55份完成checklist及本轮新增历史记录见[archive索引](archive/README.md)。
 
+## 伴侣更新预检职责（2026-10-25 C 轮）
+
+`Zoo.Update/RuntimePrerequisite.cs` 独立承载 runtimeconfig 解析、全局 x64 .NET 安装检测与缺失提示；`UpdateCore.cs` 保留签名、下载和安装事务。Desktop 用显式 Compile Link 引用这两个文件，Launcher、恢复工具与更新测试的 Framework C# 5 编译清单必须同时包含二者。预检沿用 apphost 的 Global 搜索，不采用 DOTNET_ROOT 覆盖；同 major/minor 按最高受支持 patch 检查文件完整性，损坏新 patch 不回落掩盖。旧编译器告警抑制使用数值 `649`，不使用 `null!`。
+
+Collector 的名称、完整 BattleTag 和真实账号谓词由 `NameResolution` 统一，Core 状态机及现有 tracing partial 调用同一实现，不改变事实来源或身份可信度。`CollectorEngine.cs` 与 `UpdateCore.cs` 仍是历史超限文件，本轮只迁出独立职责；后续按状态机边界与安装事务逐块拆分，不增加新职责。
+
 ## 文档权威
 
 2026-10-25同步主站监督器工具：独立events.jsonl按5份历史轮转，持锁实例记录生命周期、退避、维护和IO故障，故障非零退出；任务入口run-site-task.mjs提供60秒/最多5次重试，正常维护退出不重试。主站真实Windows隔离任务已验证60.094秒后重跑。内测PG runner的IPC断开兼容尚未验收，本轮仅同步源码和测试，未注册或启用beta任务；现有PG55435与4175/4182进程未改动。

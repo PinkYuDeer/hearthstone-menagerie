@@ -23,6 +23,86 @@ const options=html=>[...html.matchAll(/<option value="([^"]*)"/g)].map(match=>ma
 const card=(html,id)=>html.match(new RegExp(`<article[^>]+data-public-skill-player="${id}"[^>]*>[\\s\\S]*?</article>`))?.[0];
 const tribes=['野兽','恶魔','龙','元素','机械','鱼人','畸变怪','海盗','野猪人','亡灵','中立'];
 
+// The vm context has no Element, so the stub reproduces browser selector matching
+// instead of answering each assertion's selector by hand.
+const classesOf=element=>[
+  ...(String(element.id??'').startsWith('skill-battle-form-')?['skill-battle-form']:[]),
+  ...(String(element.id??'').startsWith('combat-skill-')?['player-combat-form']:[]),
+];
+const camelAttribute=name=>name.replace(/-([a-z])/g,(_,char)=>char.toUpperCase());
+const unsupported=selector=>new Error(`bird-skills-ui DOM stub cannot evaluate selector: ${selector}`);
+const selectorList=value=>{
+  const parts=[];let depth=0,quote=null,current='';
+  for(const char of String(value)){
+    if(quote){current+=char;if(char===quote)quote=null;continue;}
+    if(char==='"'||char==="'"){quote=char;current+=char;continue;}
+    if(char==='['||char==='(')depth++;
+    if(char===']'||char===')')depth--;
+    if(char===','&&depth===0){parts.push(current);current='';continue;}
+    current+=char;
+  }
+  parts.push(current);
+  return parts.map(part=>part.trim()).filter(Boolean);
+};
+function elementAttribute(element,name){
+  if(name==='id')return element.id==null?null:String(element.id);
+  if(name==='class')return classesOf(element).join(' ')||null;
+  if(name.startsWith('data-')){const value=element.dataset?.[camelAttribute(name.slice(5))];return value==null?null:String(value);}
+  const own=element[name];
+  return own==null?null:String(own);
+}
+function parseCompound(text){
+  const parts={tag:null,id:null,classes:[],attributes:[],pseudos:[]};let rest=text,match;
+  while(rest){
+    if(/^[\s>+~]/.test(rest))throw unsupported(text);
+    if(rest[0]==='*'){rest=rest.slice(1);continue;}
+    if((match=/^\.([\w-]+)/.exec(rest))){parts.classes.push(match[1]);rest=rest.slice(match[0].length);continue;}
+    if((match=/^#([\w-]+)/.exec(rest))){parts.id=match[1];rest=rest.slice(match[0].length);continue;}
+    if((match=/^\[\s*([\w-]+)\s*(?:([*^$~|]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]*))\s*)?\]/.exec(rest))){
+      parts.attributes.push({name:match[1],operator:match[2]||null,value:match[3]??match[4]??match[5]??null});
+      rest=rest.slice(match[0].length);continue;
+    }
+    if((match=/^:([\w-]+)(?:\(([^()]*)\))?/.exec(rest))){parts.pseudos.push({name:match[1].toLowerCase(),argument:match[2]??null});rest=rest.slice(match[0].length);continue;}
+    if((match=/^([a-zA-Z][\w-]*)/.exec(rest))){parts.tag=match[1].toLowerCase();rest=rest.slice(match[0].length);continue;}
+    throw unsupported(text);
+  }
+  return parts;
+}
+function matchesPseudo(element,{name,argument}){
+  if(name==='not'){
+    if(!argument?.trim())throw unsupported(':not()');
+    return !selectorList(argument).some(part=>matchesCompound(element,part));
+  }
+  if(name==='disabled')return element.disabled===true;
+  if(name==='enabled')return element.disabled!==true;
+  if(name==='checked')return element.checked===true;
+  if(name==='required')return element.required===true;
+  throw unsupported(':'+name);
+}
+function matchesCompound(element,text){
+  const parts=parseCompound(text);
+  if(parts.tag&&String(element.tagName??'').toLowerCase()!==parts.tag)return false;
+  if(parts.id!==null&&element.id!==parts.id)return false;
+  if(!parts.classes.every(className=>element.classList.contains(className)))return false;
+  if(!parts.attributes.every(attribute=>{
+    const actual=elementAttribute(element,attribute.name);
+    if(actual===null)return false;
+    if(!attribute.operator)return true;
+    if(attribute.operator==='=')return actual===attribute.value;
+    if(attribute.operator==='*=')return Boolean(attribute.value)&&actual.includes(attribute.value);
+    if(attribute.operator==='^=')return Boolean(attribute.value)&&actual.startsWith(attribute.value);
+    if(attribute.operator==='$=')return Boolean(attribute.value)&&actual.endsWith(attribute.value);
+    if(attribute.operator==='~=')return actual.split(/\s+/).includes(attribute.value);
+    return actual===attribute.value||actual.startsWith(attribute.value+'-');
+  }))return false;
+  return parts.pseudos.every(pseudo=>matchesPseudo(element,pseudo));
+}
+function matchesSelector(element,selector){
+  const branches=selectorList(selector);
+  if(!branches.length)throw unsupported(String(selector));
+  return branches.some(branch=>matchesCompound(element,branch));
+}
+
 class Form{
   constructor(values,{id='skill-battle-form-bird',role=22,original=role,actor='player',markup=''}={}){
     this.id=id;this.dataset={skill:'bird',effectiveRole:String(role),originalRole:String(original),actorType:actor};
@@ -37,9 +117,10 @@ class Form{
       const field=this.fields[attributes.name];if(field)Object.assign(field,attributes,{required:/\brequired\b/.test(tag),options:options(body).map(value=>({value,disabled:false}))});
     }
     this.elements={namedItem:name=>this.fields[name]||null,...this.fields};
-    this.classList={contains:className=>className==='skill-battle-form'&&this.id.startsWith('skill-battle-form-')||className==='player-combat-form'&&this.id.startsWith('combat-skill-')};
+    this.tagName='FORM';this.classList={contains:className=>classesOf(this).includes(className)};
     this.phase={textContent:''};this.scrolls=[];
   }
+  matches(selector){return matchesSelector(this,selector);}
   querySelectorAll(selector){return selector==='[data-peacock-round]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockRound')):selector==='[data-peacock-tribe]'?Object.values(this.fields).filter(field=>field.name.startsWith('peacockTribe')):[];}
   querySelector(selector){return selector==='[data-battle-phase]'?this.phase:selector==='[data-eagle-armor]'?Object.values(this.fields).find(field=>field.name.startsWith('initialArmor:')):null;}
   reportValidity(){return Object.values(this.fields).every(field=>{

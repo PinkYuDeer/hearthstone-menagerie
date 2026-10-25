@@ -55,7 +55,7 @@ test('seven specified field skills reverse their direction and award +0.5 while 
   assert.match(byAnimal.乌龟[2], /先反转再按玄甲/);
   assert.match(byAnimal.乌龟[3], /乌龟 \+½、臭鼬 \+½/);
   assert.match(byAnimal.苍鹰[2], /发动鹰眼者.*本局至多使用两次黑暗之赐/);
-  assert.match(window.ZOO_ROLES.find(role => role.id === 16).rules, /初始护甲严格高于.*至多使用两次黑赐/);
+  assert.match(window.ZOO_ROLES.find(role => role.id === 16).rules, /初始护甲严格高于.*最多使用两次黑暗之赐/);
   assert.doesNotMatch(reference, /最左侧/);
   assert.match(byAnimal.熊[2], /不能被选为反弹对象/);
   assert.equal(byAnimal.熊[3], '0');
@@ -78,13 +78,13 @@ test('both rule examples distinguish independent signed half scores from field r
   }
   const role = window.ZOO_ROLES.find(item => item.id === 12);
   assert.match(role.rules, /每次有效场内反转则 \+0\.5 分/);
-  assert.match(role.interactions.join(' '), /各动物具体反转效果以.*逐动物规则表/);
+  assert.match(role.interactions.join(' '), /每种动物的具体反转方式，见其图鉴中的交互说明/);
   assert.doesNotMatch(role.rules + role.note, /狮子|乌龟|小猫|兔子|狐狸|穿山甲|苍鹰|逐层处理|偶数层/);
 });
 
 test('God selection documents only the selected-skunk exception and always excludes banned animals', () => {
   assert.match(window.ZOO_GOD.brief, /未被 BAN.*仅臭鼬反弹可与选手同选.*其余须未被选用/);
-  assert.match(window.ZOO_GOD.interactions.join(' '), /未被 BAN.*仅臭鼬反弹可与选手同选.*其余动物须未被选用/);
+  assert.match(window.ZOO_GOD.interactions.join(' '), /未被 BAN.*仅臭鼬「反弹」可与选手同选.*其余动物须未被选用/);
   assert.match(reference, /仅臭鼬反弹可与选手同选，其余须未被选手使用/);
   for (const page of pages) {
     const god = page.match(/<article class="god-guide-card">([\s\S]*?)<\/article>/)?.[1];

@@ -8,6 +8,8 @@ const source=readTournamentSource();
 const declarations=source.slice(source.indexOf('const DRAW_DURATION ='),source.indexOf('const escapeHTML ='));
 const presentation=source.slice(source.indexOf('function drawAssigned('),source.indexOf('function notifySkills('));
 const refreshClock=source.slice(source.indexOf('function animalRefreshClock('),source.indexOf('function animalRefreshWallet('));
+const roster=source.slice(source.indexOf('const roomAnimalRoles ='),source.indexOf('const playerById ='));
+const previews=source.slice(source.indexOf('function captureSelectionPreviewDisclosures('),source.indexOf('const demoClient'));
 const start=Date.parse('2026-10-04T10:00:00.000Z');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const revealGaps=[400,358,317,275,233,192,150];
@@ -48,7 +50,7 @@ function fixture({room=makeRoom(),clock=start,reduced=false,judge=false}={}){
     clearTimeout(id){timers.delete(id);},
     render(){rebuild();renders.push(now);scope.syncDrawPresentation();},
   });
-  runInContext(refreshClock+declarations+presentation,scope);
+  runInContext(roster+refreshClock+declarations+presentation,scope);
   function rebuild(){
     const rolling=scope.room.players.filter(player=>scope.drawPresentationRemaining(player)>0);
     const next=new Set(rolling.map(player=>player.id));
@@ -205,9 +207,10 @@ test('the real page renderer does not replay the panel entrance when individual 
   f.scope.sessionRestorePending=false;f.scope.session={role:'judge'};f.scope.hallView='active';
   f.scope.renderedScene='';f.scope.arenaPinnedFlips=new Set();f.scope.arenaHoveredFlips=new Set();f.scope.auditRoundNumber=null;
   f.scope.renderContents=f.rebuild;f.scope.syncCollaborationAlert=()=>{};f.scope.restoreArenaFlips=()=>{};
+  f.scope.selectionPreviewHandles=[];f.scope.selectionPreviewDisclosures=new Map();
   f.scope.demoGuide=null;
-  f.scope.app.querySelectorAll=selector=>selector==='[data-draw-player]'?f.cards():[{animate(){panelAnimations.push(f.clock());}}];
-  runInContext(renderSource,f.scope);
+  f.scope.app.querySelectorAll=selector=>selector==='[data-draw-player]'?f.cards():selector==='[data-hero-selection-key]'?[]:[{animate(){panelAnimations.push(f.clock());}}];
+  runInContext(previews+renderSource,f.scope);
   f.scope.render();assert.equal(panelAnimations.length,1,'entering the draw page still gets its initial transition');
   for(let repeat=0;repeat<5;repeat++)f.scope.render();
   const plan=f.scope.drawTimingPlan();f.runUntil(start+plan.players[plan.order[6]].revealAfter);

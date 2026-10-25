@@ -49,7 +49,13 @@ test('authenticated native context counts actual remaining viper evidence and ig
   const completed = (await f.validate()).companionContext;
   assert.equal(completed.pendingOwnInformationCount, 0);
   assert.equal(completed.lifecycleState, 'waiting_players');
-  assert.ok(f.automation.visible(f.room.id, { playerId: f.ids[0] }).requirements.some(row => row.kind === 'final_placements'), 'other players are still in the game');
+  const shared = f.automation.visible(f.room.id, { isJudge: true }).requirements.filter(row => row.kind === 'final_placements');
+  assert.equal(shared.length, 1, 'other players are still in the game');
+  assert.equal(shared[0].shared, true);
+  assert.equal(shared[0].missingPlayerIds.length, 7);
+  assert.equal(shared[0].missingPlayerIds.includes(f.ids[0]), false, 'a recorded own placement is not pending again');
+  assert.equal(shared[0].missingPlayerIds.includes(f.ids[1]), true);
+  assert.equal(f.automation.visible(f.room.id, { playerId: f.ids[0] }).requirements.some(row => row.kind === 'final_placements'), false, 'the shared table only asks each player for their own row');
   assert.ok(completed.standings.some(row => row.playerId === f.ids[1]));
   assert.ok(completed.standings.every(row => Object.keys(row).every(key => ['playerId', 'name', 'rank', 'total', 'roundScore'].includes(key))));
 });

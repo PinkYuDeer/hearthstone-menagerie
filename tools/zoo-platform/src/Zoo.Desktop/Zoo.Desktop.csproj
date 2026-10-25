@@ -14,6 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Zoo.Update/UpdateCore.cs" Link="Updates/UpdateCore.cs" />
+    <Compile Include="../Zoo.Update/RuntimePrerequisite.cs" Link="Updates/RuntimePrerequisite.cs" />
     <Compile Include="../Shared/BrowserAuthorizationCallback.cs" Link="Protocol/BrowserAuthorizationCallback.cs" />
     <AvaloniaResource Include="Assets/zoo-logo.*" />
     <ProjectReference Include="../Zoo.Agent.Contracts/Zoo.Agent.Contracts.csproj" />

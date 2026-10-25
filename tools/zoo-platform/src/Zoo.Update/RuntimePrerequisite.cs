@@ -2,7 +2,7 @@
 #if NET
 #pragma warning disable CS8600, CS8601, CS8602, CS8603, CS8604, CS8618, CS8625, SYSLIB0014, CA1416
 #endif
-#pragma warning disable CS0649
+#pragma warning disable 649
 using System;
 using System.IO;
 using System.Runtime.Serialization;

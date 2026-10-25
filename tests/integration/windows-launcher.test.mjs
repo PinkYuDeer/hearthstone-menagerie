@@ -67,7 +67,15 @@ async function fixture(t) {
     for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
   });
   // server.mjs resolves data relative to itself; the copy keeps real data isolated.
-  await Promise.all(['启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'dist/index.html', 'dist/auth.html', 'dist/js/roles.js'].map(name =>
+  // Startup code imports its real neighbours (lib/tutorial-versions.mjs reads
+  // dist/js/tutorial-versions.js, server.mjs reads tools/formal-beta/*), so the isolated
+  // copy carries the whole code directories instead of hand-picked files.
+  await Promise.all([
+    // Entry scripts plus every code directory the server imports while starting.
+    '启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'tools/formal-beta', 'dist/js',
+    // Real page assets and card catalogs those modules read while loading.
+    'dist/index.html', 'dist/auth.html', 'dist/data', 'tools/battle-collector/src/Zoo.Collector.Core/Data',
+  ].map(name =>
     cp(join(root, name), join(directory, name), { recursive: true })));
   return { directory, children };
 }

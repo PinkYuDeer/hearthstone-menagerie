@@ -40,10 +40,14 @@ async function profile({ achievements = [], publicProfile = false, privacy = {} 
     search:'', hash:'#achievements', origin:'https://web.pinkyudeer.asia', replace() {},
   };
   const requests = [];
+  let timerId = 0;
   vm.runInNewContext(client, {
     document:{getElementById:get,querySelectorAll:()=>tabs,querySelector:selector=>tabs.find(tab=>selector.includes('"' + tab.dataset.accountTab + '"'))},
     location, URL, URLSearchParams, Date, Intl, matchMedia:()=>({matches:true}),
     sessionStorage:{getItem:()=>null}, history:{replaceState() {}}, window:{addEventListener() {}},
+    // account.js renders its protection timer through setTimeout/clearTimeout.
+    setTimeout:() => ++timerId,
+    clearTimeout() {},
     ZooAccountReady:Promise.resolve(publicProfile ? {...baseAccount,name:'另一位选手#5678'} : account),
     async fetch(path) {
       requests.push(path);

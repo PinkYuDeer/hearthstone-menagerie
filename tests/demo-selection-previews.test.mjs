@@ -139,9 +139,9 @@ test('playing-start player/judge copy explains native disclosures, timing, right
   for (const [mode, step] of [['player', 'playing-start'], ['judge', 'pregame-progress'], ['judge', 'playing-start']]) {
     const instance = Object.assign(Object.create(prototype), { room: { demo: { mode }, players: [], current: { skills: [] } }, env: {}, pending: false });
     const markup = prototype.milestoneMarkup.call(instance, { kind: 'orientation', step, waiting: false });
-    assert.match(markup, /主区域.*英雄候选.*至少展示 10 秒/s);
-    assert.match(markup, /饰品与黑暗之赐候选.*选手右侧.*至少展示 5 秒/s);
-    assert.match(markup, /结果展示 5 秒后收起.*右侧恢复原有信息/s);
+    assert.match(markup, /英雄候选显示在所属选手栏位右侧.*至少展示 10 秒后再显示已选结果/s);
+    assert.match(markup, /饰品与黑暗之赐候选至少展示 5 秒后再显示结果/s);
+    assert.match(markup, /结果展示 5 秒后收起，栏位保留/s);
     assert.match(markup, /查看英雄技能.*查看详情.*展开说明.*键盘.*Enter/s);
     assert.match(markup, /实际选择仍需回到炉石游戏内完成/);
     assert.match(markup, /独立模拟数据.*不扣除真实账户资产/s);

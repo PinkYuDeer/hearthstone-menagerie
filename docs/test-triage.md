@@ -83,3 +83,42 @@
 源码推断边界：账户两文件共23条红断言是空DOM/状态错误；当前 `account.js` 初始化经 `setTab → renderAccountTools → renderAccountAssets → renderAccountProtection` 调用 `clearTimeout`，两份VM上下文未提供它，因此“初始化异常被catch后留下空DOM”属于源码推断，尚未通过修夹具重跑证实。Oracle UI的5项在行为前统一失败于字面LF边界抽取；只读检查当前auth为CRLF且该indexOf=-1，后续挑战隔离行为仍未执行到。Windows安装器拒绝stdout、native final_placements可见性以及历史Oracle锁差异来源均需进一步查证，未包装成确定业务根因。
 
 验收结论：历史22文件已逐项分诊并写明最小后续任务；当前21份历史失败共77条红断言，加新增附件1条，合计22文件78失败。本轮不修源码，未删除行为断言、未skip失败、未以主站结果代替内测执行；未跑、超时与环境跳过均不记为通过。
+
+## 2026-10-25 计划 C 阶段 1 接续：20 失败文件修复比对
+
+本节仅补充本轮比对，不替代阶段 J 的历史执行记录。用户另行授权处理阶段 1 全量的 20 个失败文件。工作区为外置 `workspaces/collector-fix/wt`，只提取测试补丁，没有提前 merge/rebase `topic/beta-test-repairs`，没有操作暂存区、commit 或 push。
+
+- [x] 逐文件核对本轮 `stage1/final-full/all-2026-10-25T15-38-01-783Z.json` 与阶段 J 分诊；该全量为 416 文件、5092 测试，4986 通过、72 失败、34 跳过，20 失败文件。
+- [x] 复用 `topic/beta-test-repairs` 的 `8328a2f` 中与这 20 份测试对应的补丁；没有导入该提交的分诊文档、Oracle UI（本轮已经通过）或 Oracle 部署 `reviewedBytes` 归一化补丁。严格资产字节校验未改。
+- [x] 逐个运行这 20 个完整文件：19 文件全部通过，1 文件失败；216 测试中 214 通过、2 失败、0 跳过、0 取消。相对同组首轮 144 通过、72 失败，恢复 70 条红断言。不是一次全量通过结果。
+- [x] Windows 更新 E2E 在 Windows 上真实编译、签名下载、安装并启动，1/1 通过。
+- [ ] Windows 启动器剩余两条失败：阶段 3 修改产品的预览端口转发/显式 0 契约后复测；本轮不修改产品启动器或服务入口。
+
+证据统一位于外置 `C:/Users/pinky/Documents/ChatGPT/zoo-work/logs/optimization/round-20261025c/stage1/resume-js/`：`related-results.json` 保存逐文件精确计数、退出码及日志名，`tests__*.tap` 为各完整文件的 TAP，`run-related.cjs` 为本轮复测入口。运行系统 `C:/Program Files/nodejs/node.exe` v26.7.0，显式设置 `ZOO_WORK_ROOT=C:/Users/pinky/Documents/ChatGPT/zoo-work`，TEMP/TMP 指向同级 `resume-js/temp`。运行时间 2026-10-25T15:54:40Z 至 15:54:57Z。
+
+以下路径相对 `tests/`，每一行均读取当前文件并与 `8328a2f` 差异及既有分诊逐项核对；通过数来自这次完整文件复测：
+
+| 文件 | 补丁来源及本轮变化 | 复测通过/总数 |
+| --- | --- | --- |
+| `companion-update-windows-e2e.test.mjs` | 复用 stdout 严格 UTF-8/GB18030 解码，保留登录拒绝及完整安装启动断言；本轮额外把拆分后的 `RuntimePrerequisite.cs` 加入测试驱动 csc 编译清单 | 1/1 |
+| `demo-selection-previews.test.mjs` | 复用所属选手右侧布局文案；保留英雄 10 秒、饰品/黑暗之赐 5 秒、结果 5 秒、隐私与游戏内选择断言 | 5/5 |
+| `integration/windows-launcher.test.mjs` | 复用隔离目录真实依赖复制（JS、卡牌数据、formal-beta）；原模块缺失消失，当前两个启动断言明确失败于 `listen EADDRINUSE: address already in use 127.0.0.1:4177`；拒绝确认仍通过 | 1/3 |
+| `platform/formal-native-context.test.mjs` | 复用裁判视角共享名次表断言：7 个待填玩家、本人不在待填集合、本人视角不重复索取共享行 | 4/4 |
+| `ui/animal-reference-preview.test.mjs` | 复用实际 80 条交互说明计数，仍逐条验证动物、技能、链接和转义 | 9/9 |
+| `ui/animal-refresh-ui.test.mjs` | 复用正式 initialRosterMarkup helper 加载，保留双视角 God 面板唯一性 | 34/34 |
+| `ui/bear-target-ui.test.mjs` | 复用已分诊狮子无目标选择器与狐狸实际对手自动绑定契约；新增明确无下拉及裁判默认第 9 回合的断言，保留熊免疫候选检查 | 8/8 |
+| `ui/bird-skills-ui.test.mjs` | 复用 Form.matches 的 selector 语义实现，不按用例返回固定答案；保留全部实际 submit 与有效性约束断言 | 27/27 |
+| `ui/draw-presentation-timing.test.mjs` | 复用正式角色池与 selection-preview helper，补 VM 状态及真实选择器分支；精确时序、重连及动画断言不变 | 22/22 |
+| `ui/invite-records-ui.test.mjs` | 复用账户初始化缺失 timer API 修复；本轮去掉只写不读的 timers Map，保留递增 timer ID 与无调度 timer stub；搜索、权限、排序、分页、并发断言不变 | 14/14 |
+| `ui/lobby-presets.test.mjs` | 复用真实 demoEntryMarkup 与初始化依赖，保留 BO2/3/5、默认 BO3 及选手文案断言 | 2/2 |
+| `ui/monkey-achievements-ui.test.mjs` | 同账户 timer API 修复并去掉只写不读 Map；保留所有本人、公开页与隐私断言 | 9/9 |
+| `ui/pick-progress-layout.test.mjs` | 复用正式 roster helper，保留复用渲染器与布局顺序断言 | 9/9 |
+| `ui/postgame-combat-ui.test.mjs` | 复用带技能名的鹦鹉取得投毒文案，仍要求单独登记确认 | 9/9 |
+| `ui/pufferfish-reflection.test.mjs` | 复用“本技能主体”文案，保留主体倒序和其他存活接收者幸存双约束 | 3/3 |
+| `ui/quick-elimination.test.mjs` | 复用真实 preview helper 与初始 handles；挂载、SSE、失败状态及陈旧 pointerout 断言不变 | 17/17 |
+| `ui/reflection-reference.test.mjs` | 复用黑暗之赐全称、图鉴交互说明和臭鼬技能名文案；七技能、收益层级和 BAN 约束不变 | 5/5 |
+| `ui/reflection-ui.test.mjs` | 复用常量/函数稳定抽取并加载 roomAnimalRoles；保留已选臭鼬唯一例外与 BAN 排除 | 9/9 |
+| `ui/skunk-rule-link.test.mjs` | 复用 roomAnimalRoles 与图鉴文案；保留安全链接地址、noopener、唯一链接和完整面板断言 | 14/14 |
+| `unit/role-rules-1007.test.mjs` | 复用兔子资金不足/快照复核文案并拒绝旧上传截图规则；本轮额外要求“开战核对实际升本”，落实计划 C 3.2 的覆盖要求 | 12/12 |
+
+集合差异：相对阶段 J 当前 22 失败文件，本轮修复前 20 集合新增为空、退出为 `integration/attachments.test.mjs` 和 `ui/oracle-gate-ui.test.mjs`；相对阶段 J 历史表的原 22 文件（包含已恢复的 Oracle 部署），本轮修复前退出为 `ui/oracle-gate-ui.test.mjs` 和 `unit/oracle-deployment.test.mjs`，新增为空。20 文件复测失败集合只剩 `integration/windows-launcher.test.mjs`，相对本轮修复前退出 19 文件、新增为空。阶段 3 rebase 时需保留本轮 20 文件补丁及上述四处差异（E2E 编译清单、两个 timer stub、兔子加强断言），处理重复补丁而非再次整文件覆盖；Oracle 字节校验与 `.gitattributes` 仍按阶段 3 另行收口。

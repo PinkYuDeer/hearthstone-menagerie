@@ -7,14 +7,24 @@ import { createContext, runInContext } from 'node:vm';
 const source = readTournamentSource();
 const tournamentCss = readFileSync(new URL('../../dist/css/tournament.css', import.meta.url), 'utf8');
 const themeCss = readFileSync(new URL('../../dist/css/theme.css', import.meta.url), 'utf8');
-const start = source.indexOf('function lobbyListMarkup(');
-const end = source.slice(start + 1).search(/\n(?:async )?function \w+\(/);
-const definition = source.slice(start, end < 0 ? source.length : start + end + 1);
+function extract(name) {
+  const start = source.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `${name} is missing from the tournament source`);
+  const end = source.slice(start + 1).search(/\n(?:async )?function \w+\(/);
+  return source.slice(start, end < 0 ? source.length : start + end + 1);
+}
+const definition = extract('lobbyListMarkup') + extract('demoEntryMarkup');
 
 test('创建赛事提供 BO2、BO3、BO5，默认选中 BO3', () => {
   const context = createContext({
     hallView: 'active',
     session: { name: '测试裁判', role: 'judge' },
+    serverInfo: {},
+    demoRoomsAllowed: () => true,
+    tutorialVersionLabel: () => '阶段5',
+    judgeCertificateExpired: () => false,
+    judgeTutorialNotice: () => '',
+    judgeTutorialAllowed: () => true,
     roomListMarkup: () => '',
     historicalLobbyMarkup: () => '',
     defaultRoomTitle: () => '动物园大乱斗 10月7日 晚间场',
