@@ -8,8 +8,9 @@ import { gunzipSync, brotliDecompressSync } from 'node:zlib';
 import { publishRelease, rollbackRelease, replacePointer, withReleaseLock } from '../tools/release/pipeline.mjs';
 import { buildRelease, digest } from '../tools/release/build.mjs';
 import { readReleasePointer, resolveReleaseDirectory } from '../lib/release-state.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
-const work = process.platform === 'win32' ? 'C:/zoo-work/tests' : os.tmpdir();
+const work = process.platform === 'win32' ? workPath('tests') : os.tmpdir();
 async function fixture(t) {
   await fs.mkdir(work, { recursive: true });
   const repo = await fs.mkdtemp(path.join(work, 'release-pipeline-'));

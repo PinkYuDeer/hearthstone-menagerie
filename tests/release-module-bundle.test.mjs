@@ -11,11 +11,12 @@ import { bundleTournamentModules, TOURNAMENT_ENTRY } from '../tools/release/bund
 import { buildRelease, readTree, verifyRelease, writeReleaseTree } from '../tools/release/build.mjs';
 import { publishRelease } from '../tools/release/pipeline.mjs';
 import { DemoRooms } from '../lib/demo-rooms.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const buffer = value => Buffer.from(value);
 const buildOptions = { id: 'bundle-test', commit: 'test', entries: ['tournament.html'], createdAt: '2026-10-24T00:00:00Z' };
-const work = process.platform === 'win32' ? 'C:/zoo-work/tests' : os.tmpdir();
+const work = process.platform === 'win32' ? workPath('tests') : os.tmpdir();
 const moduleImports = source => parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
   .filter(node => node.type === 'ImportDeclaration' || node.type.startsWith('Export') && node.source);
 
