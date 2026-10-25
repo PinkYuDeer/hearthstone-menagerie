@@ -42,6 +42,8 @@ M1代码通过逐请求release/pointer.json的逻辑current/previous选择immuta
 
 ## 文档权威
 
+2026-10-25同步主站监督器工具：独立events.jsonl按5份历史轮转，持锁实例记录生命周期、退避、维护和IO故障，故障非零退出；任务入口run-site-task.mjs提供60秒/最多5次重试，正常维护退出不重试。主站真实Windows隔离任务已验证60.094秒后重跑。内测PG runner的IPC断开兼容尚未验收，本轮仅同步源码和测试，未注册或启用beta任务；现有PG55435与4175/4182进程未改动。
+
 - 当前实现：本文；运维入口：[runbook.md](runbook.md)。
 - 跨轮需求、验收与下一步：相邻主站 `docs/optimization-progress.md`。
 - 测试失败证据：本分支 `docs/test-triage.md`；主站在主站同名文档。

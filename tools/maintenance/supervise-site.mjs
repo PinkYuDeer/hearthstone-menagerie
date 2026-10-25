@@ -44,7 +44,7 @@ async function acquireLock(filename) {
     await writeFile(recovery, String(process.pid), { flag: 'wx' });
     try {
       const previous = await readFile(filename, 'utf8');
-      if (alive(JSON.parse(previous).pid)) throw new Error('Site supervisor is already running');
+      if (alive(JSON.parse(previous).pid)) throw codedError('Site supervisor is already running', 'SUPERVISOR_LOCKED');
       await rm(filename); await writeFile(filename, content, { flag: 'wx' });
     } finally { await rm(recovery, { force: true }); }
   }
@@ -54,74 +54,167 @@ async function acquireLock(filename) {
   };
 }
 
+// Raw child output and structured events use separate bounded files. Events never
+// accept arbitrary error messages, arguments, environment values or child output.
+async function rotateLog(filename, limit, bytes, wholeRecord = false) {
+  let size = 0;
+  try { size = (await stat(filename)).size; } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  for (let offset = 0; offset < bytes.length;) {
+    if (size >= limit || (wholeRecord && size && size + bytes.length > limit)) {
+      await rm(filename + '.5', { force: true });
+      for (let index = 4; index >= 0; index--) {
+        await rename(filename + (index ? '.' + index : ''), filename + '.' + (index + 1))
+          .catch(error => { if (error.code !== 'ENOENT') throw error; });
+      }
+      size = 0;
+    }
+    const end = wholeRecord ? bytes.length : Math.min(bytes.length, offset + limit - size);
+    await appendFile(filename, bytes.subarray(offset, end)); size += end - offset; offset = end;
+  }
+}
+
+const errorCode = error => /^[A-Z][A-Z0-9_]{0,63}$/.test(error?.code ?? '') ? error.code : 'SUPERVISOR_FAILURE';
+const codedError = (message, code) => Object.assign(new Error(message), { code });
+
 export async function superviseSite(config, { signal, maxStarts = Infinity, restartDelay = 500, stopTimeout = 10000 } = {}) {
-  await mkdir(config.logDirectory, { recursive: true }); await mkdir(dirname(config.stateFile), { recursive: true });
-  const unlock = await acquireLock(config.stateFile + '.lock'), stop = config.stateFile + '.stop';
-  let child, stopTimer, stopping = signal?.aborted ?? false, starts = 0, failureCount = 0, logQueue = Promise.resolve();
-  const filename = join(config.logDirectory, config.site + '.log'), limit = config.logBytes ?? 5 * 1024 * 1024;
-  const stopChild = () => {
+  let child, childClosed, stopTimer, unlock, timer, fatal, eventLogFailed = false, ownsLock = false;
+  let stopping = signal?.aborted ?? false, starts = 0, failureCount = 0, rawLogFailed = false, logQueue = Promise.resolve();
+  const stop = config.stateFile + '.stop';
+  const filename = join(config.logDirectory, config.site + '.log');
+  const eventFilename = join(config.logDirectory, config.site + '.events.jsonl');
+  const limit = config.logBytes ?? 5 * 1024 * 1024;
+  // At least 1 KiB keeps each JSON event intact even with a tiny raw-log limit.
+  const eventLimit = Math.max(1024, limit);
+  const event = (name, fields = {}) => {
+    const record = Buffer.from(JSON.stringify({ time: new Date().toISOString(), event: name,
+      site: config.site, supervisorPid: process.pid, starts, ...fields }) + '\n');
+    // Rejected contenders must never rotate the active owner's shared log files.
+    if (!ownsLock) { console.error(record.toString().trimEnd()); return; }
+    if (eventLogFailed) return;
+    logQueue = logQueue.then(() => { if (!eventLogFailed) return rotateLog(eventFilename, eventLimit, record, true); }).catch(error => {
+      eventLogFailed = true;
+      fail(error, 'event_log');
+    });
+  };
+  const stopChild = (reason = 'maintenance') => {
+    if (!stopping) event('maintenance_stop', { reason });
     stopping = true;
     const target = child;
     if (!target || target.exitCode !== null || target.signalCode !== null || stopTimer) return;
-    if (target.connected) target.send({ type: 'zoo.shutdown' }, () => {});
-    stopTimer = setTimeout(() => { if (target.exitCode === null && target.signalCode === null) target.kill(); }, stopTimeout);
+    if (target.connected) {
+      try { target.send({ type: 'zoo.shutdown' }, error => { if (error) event('child_ipc_error', { code: errorCode(error) }); }); }
+      catch (error) { event('child_ipc_error', { code: errorCode(error) }); }
+    }
+    stopTimer = setTimeout(() => {
+      if (target.exitCode === null && target.signalCode === null) {
+        event('child_force_kill', { childPid: target.pid, timeoutMs: stopTimeout });
+        target.kill('SIGKILL');
+      }
+    }, stopTimeout);
     stopTimer.unref();
   };
-  async function log(bytes) {
-    let size = 0; try { size = (await stat(filename)).size; } catch (error) { if (error.code !== 'ENOENT') throw error; }
-    for (let offset = 0; offset < bytes.length;) {
-      if (size >= limit) {
-        await rm(filename + '.5', { force: true });
-        for (let index = 4; index >= 0; index--) await rename(filename + (index ? '.' + index : ''), filename + '.' + (index + 1)).catch(error => { if (error.code !== 'ENOENT') throw error; });
-        size = 0;
-      }
-      const end = Math.min(bytes.length, offset + limit - size);
-      await appendFile(filename, bytes.subarray(offset, end)); size += end - offset; offset = end;
-    }
-  }
+  const fail = (error, operation) => {
+    fatal ??= error;
+    // Deliberately avoid error.message: OS messages can contain command arguments.
+    console.error('Site supervisor failed:', operation, errorCode(error));
+    if (operation !== 'event_log') event('io_error', { operation, code: errorCode(error) });
+    stopChild('failure');
+  };
   const append = data => {
-    logQueue = logQueue.then(() => log(data)).catch(error => { stopChild(); console.error('Site log failed:', error.code ?? error.message); });
+    if (rawLogFailed) return;
+    logQueue = logQueue.then(() => { if (!rawLogFailed) return rotateLog(filename, limit, data); }).catch(error => {
+      rawLogFailed = true; fail(error, 'child_log');
+    });
   };
   const state = async extra => {
     const temp = config.stateFile + '.' + process.pid + '.tmp';
-    await writeFile(temp, JSON.stringify({ site: config.site, supervisorPid: process.pid, childPid: child?.pid ?? null, starts, updatedAt: new Date().toISOString(), ...extra }, null, 2));
-    await rename(temp, config.stateFile);
+    try {
+      await writeFile(temp, JSON.stringify({ site: config.site, supervisorPid: process.pid, childPid: child?.pid ?? null, starts, updatedAt: new Date().toISOString(), ...extra }, null, 2));
+      await rename(temp, config.stateFile);
+    } catch (error) { fail(error, 'state'); throw error; }
+    finally { await rm(temp, { force: true }).catch(error => fail(error, 'state_cleanup')); }
   };
-  signal?.addEventListener('abort', stopChild, { once: true });
-  const timer = setInterval(() => { void stat(stop).then(stopChild, error => { if (error.code !== 'ENOENT') stopChild(); }); }, 250);
-  timer.unref();
+  const abort = () => stopChild('signal');
+  let thrown;
   try {
-    if (await stat(stop).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) stopping = true;
+    await mkdir(config.logDirectory, { recursive: true });
+    await mkdir(dirname(config.stateFile), { recursive: true });
+    try { unlock = await acquireLock(config.stateFile + '.lock'); ownsLock = true; }
+    catch (error) { event('lock_conflict', { code: errorCode(error) }); throw error; }
+    event('supervisor_start');
+    signal?.addEventListener('abort', abort, { once: true });
+    // An abort during asynchronous directory/lock initialization is not replayed
+    // by addEventListener, so recheck after installing the listener.
+    if (signal?.aborted) stopChild('signal');
+    timer = setInterval(() => {
+      void stat(stop).then(() => stopChild('stop_file'), error => { if (error.code !== 'ENOENT') fail(error, 'stop_check'); });
+    }, 250);
+    timer.unref();
+    if (await stat(stop).then(() => true, error => { if (error.code === 'ENOENT') return false; throw error; })) stopChild('stop_file');
+    if (stopping) event('maintenance_stop', { reason: signal?.aborted ? 'signal' : 'stop_file' });
+    await logQueue;
+    if (fatal) throw fatal;
     while (!stopping && starts < maxStarts) {
-      for (const port of config.ports) if (await portInUse(port)) throw new Error(`Site port ${port} is already owned by another process`);
+      for (const port of config.ports) if (await portInUse(port)) {
+        event('port_conflict', { port, code: 'EADDRINUSE' });
+        throw codedError(`Site port ${port} is already owned by another process`, 'EADDRINUSE');
+      }
       if (stopping) break;
       const startedAt = Date.now(); starts++;
       const env = { ...process.env, ZOO_NODE_PATH: config.node };
       const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
       env[pathKey] = dirname(config.node) + (process.platform === 'win32' ? ';' : ':') + (env[pathKey] ?? '');
       child = spawn(config.node, config.args, { cwd: config.workspace, windowsHide: true, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
-      // Install failure handlers before the first await: ENOENT can arrive immediately.
-      const exited = new Promise(accept => {
-        child.once('close', (code, exitSignal) => accept({ code, signal: exitSignal }));
-        child.once('error', error => accept({ error: error.code ?? error.message }));
+      // Wait for close even after error, so all output has drained before cleanup.
+      let spawnError;
+      childClosed = new Promise(accept => {
+        child.once('spawn', () => event('child_spawn', { childPid: child.pid }));
+        child.once('error', error => { spawnError = errorCode(error); event('child_error', { code: spawnError }); });
+        child.once('exit', (code, exitSignal) => event('child_exit', { childPid: child.pid, code, signal: exitSignal }));
+        child.once('close', (code, exitSignal) => accept(spawnError ? { error: spawnError } : { code, signal: exitSignal }));
       });
       child.stdout.on('data', append); child.stderr.on('data', append);
-      try { await state({ status: 'running' }); } catch (error) { stopChild(); await exited; throw error; }
-      const result = await exited;
+      await state({ status: 'running' });
+      const result = await childClosed;
       clearTimeout(stopTimer); stopTimer = null;
       await logQueue;
+      if (fatal) throw fatal;
       await state({ status: stopping ? 'stopped' : 'exited', ...result }); child = null;
       if (stopping || starts >= maxStarts) break;
       failureCount = Date.now() - startedAt > 60000 ? 0 : failureCount + 1;
-      const until = Date.now() + Math.min(30000, restartDelay * 2 ** Math.min(failureCount, 6));
+      const delayMs = Math.min(30000, restartDelay * 2 ** Math.min(failureCount, 6));
+      event('retry_delay', { delayMs, failureCount });
+      const until = Date.now() + delayMs;
       while (!stopping && Date.now() < until) await delay(Math.min(250, until - Date.now()));
     }
+  } catch (error) {
+    thrown = error;
+    event('supervisor_error', { code: errorCode(error) });
+    stopChild('failure');
   } finally {
-    clearInterval(timer); clearTimeout(stopTimer); signal?.removeEventListener('abort', stopChild);
+    clearInterval(timer); signal?.removeEventListener('abort', abort);
+    // Never leave our child alive if state/log bookkeeping fails.
+    if (child && child.exitCode === null && child.signalCode === null) stopChild('cleanup');
+    if (childClosed) await childClosed;
+    clearTimeout(stopTimer);
     await logQueue;
-    try { await state({ status: 'stopped' }); }
-    finally { await unlock(); await rm(stop, { force: true }); }
+    if (unlock) {
+      try { await state({ status: fatal || thrown ? 'failed' : 'stopped' }); } catch (error) { thrown ??= error; }
+      try { await rm(stop, { force: true }); }
+      catch (error) { thrown ??= error; event('cleanup_error', { code: errorCode(error) }); }
+    }
+    event('supervisor_exit', { code: fatal || thrown ? 1 : 0, stopped: stopping });
+    // Flush all shared writes before releasing ownership, including writes queued
+    // by failure handlers while an earlier write is settling.
+    let pending;
+    do { pending = logQueue; await pending; } while (pending !== logQueue);
+    if (unlock) {
+      ownsLock = false;
+      try { await unlock(); }
+      catch (error) { thrown ??= error; event('cleanup_error', { code: errorCode(error) }); }
+    }
   }
+  if (fatal || thrown) throw fatal ?? thrown;
   return { starts, stopped: stopping };
 }
 
