@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-25 C轮最终边界：生产仍为阶段3的PG部署，PID17824，最终smoke32/32·423及公网303/200通过。阶段4推送/缓存修复只在隔离topic/beta-companion-journal（产品14092e7）验收，未合本分支；其full435文件427pass/8skip/0fail、同输入parity10/10。R0设计与inventory已隔离提交push06201fc，等待R0设计审核；无新journal存储代码、无R1、无SQLite切线。主站唯一optimization-progress记录证据与清理范围，保留journal/wip/ea60/archive供后续审核。
+
 - 2026-10-25 C轮阶段2–3：保留平台签名与CLI完整prepare/publish测试；两站启动器可选PreviewPort、0关闭预览，内测默认4177不变。test-repairs rebase980651b收口，严格按原始字节校验资产。内测全量410pass/7skip/0fail、5065项通过；主站339pass/1skip/0fail、4281项通过。备份后重启恢复主站任务管理PID15420、内测PG模式PID17824；双站冒烟421/423及公网303/200通过。journal阶段4仅隔离开发，不切SQLite或账号委托。
 
 - 2026-10-25 C轮阶段1：修复Desktop重复控件崩溃、恢复当前局恢复文案与维护保护；统一Regex/版本与Launcher运行时预检，拆分RuntimePrerequisite并补齐所有编译消费者。用户追加授权下提取现有20份测试修复，实际全量408/416通过、7环境跳过，仅Windows启动器4177占用失败（阶段3处理），冒烟32/32·423/423。真实可执行测试Collector314、Windows126、IdentityBridge72、Agent151、Desktop619、Update477及Launcher和真实UI启动通过；先前dotnet test空输出不再作为执行证据。
