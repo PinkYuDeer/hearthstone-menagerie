@@ -402,3 +402,17 @@
 - [ ] J 22个既有失败文件分诊：低优先级，按C停止条件未推进。
 
 原始基准与独立验收：`../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`及各case JSON/log；旧调试错误单列，不作为通过。原生产服务保持运行；本轮无生产库迁移、无账号/存储业务源码改动。
+
+## 2026-10-25 新接续指令（替代C失败后停止全部的旧边界）
+
+- [x] 紧急阶段1：监督器事件日志、异常非零退出、任务内60秒/最多5次重试与原生设置读回；26项定向测试及独审通过，工具双站同步。主站备份后启用supervisor13044/site54688，重启后冒烟32/32、421/421、0skip；内测冒烟32/32、423/423、0skip；两站公网303/200。beta PG runner的IPC兼容未验，未启用beta任务。
+- [ ] 阶段2：主题7隔离worktree使用node --cpu-prof重跑sqlite-10，依据热点决定明确脏标记/同轮合并提交；优化后重跑10/50房，保留全部失败/超时证据。
+- [ ] D：独立执行最新备份隔离迁移演练、27表校验、冒烟、八账户fixture及切线/回退手册，不受旧C失败停止限制。
+- [ ] J：逐个分诊内测22个既有失败文件，修复或写明原因，不受C门槛限制。
+- [ ] H：使用完后拆分worktree先非递归拆node_modules junction再移除；bench数据移pending-delete；55498停容器前先导出数据。ea60与所有wip保留。
+- [ ] 主题7正式切线：仅优化后容量门槛及D通过后，沿原E流程备份/停写最终快照/迁移/校验/真合并/安装/测试/备份恢复/重启探测/提交push；PG55435保留。
+- [ ] F/G：仅第2项通过且主题7切线完成后实施，沿原独审、全量基线、备份、上线、冒烟、公网及真实账号本人验收要求。
+
+本轮过程证据根：`../zoo-work/logs/optimization/resume-20261025/`。一次一个阶段；不改生产库；所有过程产物外置；仅系统Node26。
+
+紧急阶段1证据：`resume-20261025/supervisor/` 下 `fresh-review-directed.log`（26/26）、`main-post-smoke.log`、`beta-smoke.log`、`public-probe.log`、`pre-restart-backup.log`、`main-task-registered.log`。两次原生任务恢复验收均失败（只首次exit23），据此增加任务内重试；真实隔离任务 `scheduler-retry/f0336f6d0a00483a943828f6e1ae1dd2/report.json` 记录09:08:52.194Z退出23、09:09:52.288Z重跑退出0，间隔60.094秒、最终task result0。原生策略配置存在不算其行为通过。维护正常退出0不重试；等待期间维护标志恢复步骤见runbook。PG55435未改动。

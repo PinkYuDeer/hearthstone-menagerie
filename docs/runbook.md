@@ -2,9 +2,13 @@
 
 更新：2026-10-25（America/Los_Angeles）。整体进度与未验收项见 [optimization-progress.md](optimization-progress.md)。执行前确认工作区与目标端口，不把演练副本当成正式服务。
 
-当前主站由Zoo-Main-Site监督器以系统Node26运行4173/4174；2026-10-25备份后恢复、冒烟32/32和421/421、公网303/200、49表计数不变，实际服务PID24148。内测4175/4182运行主题1–6与PG55435。SQLite50房隔离压测门槛未通过，主题7/8与主站账号委托没有切线或上线；详细证据以总进度为准。文件、样本及旧构建恢复见[工作区地图](workspace-guide.md)。
+当前主站由Zoo-Main-Site监督器以系统Node26运行4173/4174；2026-10-25备份后恢复、冒烟32/32和421/421、公网303/200、49表计数不变，旧记录服务PID24148；本轮监督器事件日志与任务内恢复启用后site PID54688、supervisor PID13044，重启后冒烟421/421、公网303/200。内测4175/4182运行主题1–6与PG55435。SQLite50房隔离压测门槛未通过，主题7/8与主站账号委托没有切线或上线；详细证据以总进度为准。文件、样本及旧构建恢复见[工作区地图](workspace-guide.md)。
 
 ## 启动与数据位置
+
+监督器事件位于外置日志目录的 `<site>.events.jsonl`（5份轮转历史），可按 `supervisor_start`、`child_spawn`、`child_exit`、`retry_delay`、`maintenance_stop`、`supervisor_error`、`supervisor_exit` 排查。日志/状态写失败会停止所属子进程并非零退出；任务入口 `run-site-task.mjs` 每60秒重试，最多5次。正常维护停止返回0，不重试。任务注册脚本默认dry-run，`-Apply` 后读回原生重启、无执行期限及禁止重叠设置；本机实际未观察到原生策略重跑，不能单凭配置声称恢复通过。
+
+维护前先运行系统Node的 `tools/maintenance/backup.mjs`。用 `supervise-site.mjs --config <绝对配置> --stop` 请求关闭，等所属监督器、子进程及监听端口退出后再操作。若停止发生在任务重试等待期，launcher保留 `<stateFile>.stop`；恢复前人工确认无监督器锁owner、无目标端口监听，再移走该标志到外置pending-delete目录，随后 `schtasks /run /tn Zoo-Main-Site`。任务入口的正常维护停止不会自动重开服务。每次重新启动都要跑冒烟和公网首页/认证状态探测。
 
 赛事模块修改入口为dist/js/tournament/main.js及功能子模块；预览浏览器直接加载原生模块，旧tournament.js经典script桥仍指向同一入口。新增交叉调用在composition装配，不复建另一套教程控件。发布前除smoke还需原生tournament-modules专项和真实教程房间渲染；历史切片loader不能替代浏览器模块作用域验收。
 
