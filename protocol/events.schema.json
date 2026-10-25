@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "zoo:events:v1",
+  "schemaVersion": 1,
+  "wireVersion": 1,
+  "migration": "incremental; only the listed event payloads are generated and validated",
+  "events": [
+    {
+      "kind": "game_build_observed",
+      "wireId": 36,
+      "constantName": "GameBuildObserved",
+      "csharpType": "GameBuildObservation",
+      "payload": {
+        "type": "object",
+        "required": ["build", "source"],
+        "properties": {
+          "build": { "type": "string" },
+          "source": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  ]
+}

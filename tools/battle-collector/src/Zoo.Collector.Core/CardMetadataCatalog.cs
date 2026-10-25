@@ -5,7 +5,6 @@ namespace Zoo.Collector.Core;
 
 /// <summary>Static definition in the named catalog build; not proof of current entity tags or hotfixes.</summary>
 public sealed record CardMetadataDefinition(string? Race, IReadOnlyList<string> Races, int? TavernTier, string? Rarity);
-public sealed record GameBuildObservation(string Build, string Source);
 public sealed record CardMetadataSource(string Build, string SourceUrl, string SourceSha256, int Count);
 
 /// <summary>All source card IDs, sharing race/tier/rarity profiles to keep the offline catalog small.</summary>

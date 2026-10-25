@@ -129,7 +129,7 @@ public sealed partial class CollectorEngine
             if (gameBuild != observedBuild)
             {
                 sourceGameBuilds[input.SourceId] = gameBuild = observedBuild;
-                Emit("game_build_observed", new GameBuildObservation(observedBuild, "power_debug_print_game"));
+                Emit(EventKinds.GameBuildObserved, new GameBuildObservation(observedBuild, "power_debug_print_game"));
             }
             return true;
         }
