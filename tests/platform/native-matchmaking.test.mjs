@@ -6,7 +6,7 @@ import { PlatformStore } from '../../services/platform/store.ts';
 
 const secret = 'matchmaking-test-secret-with-at-least-32-bytes';
 const event = { stage: 'matching', attemptId: 'attempt', sequence: 1, observedAt: '2026-10-23T00:00:00Z' };
-test('native HTTP accepts bounded pre-session matchmaking and rejects malformed or simulation observations', async t => {
+test('native HTTP accepts bounded pre-session matchmaking and rejects malformed or removed log replay observations', async t => {
   const calls = [];
   const app = await createPlatformApp({ internalToken: secret, pairingSecret: secret,
     store: { limits: DEFAULT_LIMITS, async nativeHandshake(...args) { calls.push(args); return { status: 'ready' }; } },
@@ -21,7 +21,8 @@ test('native HTTP accepts bounded pre-session matchmaking and rejects malformed 
     { ...event, observedAt: 'invalid' }, { ...event, attemptId: 'x'.repeat(129) }, { ...event, roomId: 'injected' }]) {
     assert.equal((await post({ ...body, matchmaking })).statusCode, 400);
   }
-  assert.equal((await post({ ...body, simulation: {} })).statusCode, 400);
+  const replay = await post({ ...body, simulation: {} });
+  assert.equal(replay.statusCode, 400); assert.equal(replay.json().code, 'native_handshake_field_not_allowed');
   assert.equal(calls.length, 1);
 });
 

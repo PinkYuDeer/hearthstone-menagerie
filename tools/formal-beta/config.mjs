@@ -64,5 +64,5 @@ export function publicDeployment(config) {
   return { environment: 'formal-beta', publicOrigin: config.publicOrigin, websitePort: config.websitePort,
     platformPort: config.platformPort, databasePort: config.databasePort, database: config.database,
     accountAuthority: 'formal-beta-local-account-store', host: config.host, dataDirectory: config.dataDirectory,
-    collectorOrigin: config.publicOrigin, pairingOrigin: config.publicOrigin, simulation: false };
+    collectorOrigin: config.publicOrigin, pairingOrigin: config.publicOrigin };
 }

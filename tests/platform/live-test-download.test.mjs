@@ -12,7 +12,10 @@ test('native downloads work without cookies while test-room authority remains pr
   const downloadPath = join(directory, 'companion.zip');
   const archive = Buffer.concat([Buffer.from('PK\x03\x04isolated download transport fixture'), Buffer.alloc(4 * 1024 * 1024)]);
   await writeFile(downloadPath, archive);
-  const launcherPath = new URL('../../tools/live-test/Start-Live-Test.cmd', import.meta.url);
+  // The retired workspace launcher script is no longer in the repository; a
+  // fixed fixture still proves the per-room substitution and download headers.
+  const launcherPath = join(directory, 'Start-Live-Test.cmd');
+  await writeFile(launcherPath, '@echo off\r\nrem fixture launcher LiveTest01\r\n');
   const server = await createServer({ dataFile: join(directory, 'rooms.json'), mengConfig: null,
     extension: context => createLiveTestHttp(context, { downloadPath, launcherPath,
       internalToken: 'download-test-internal-secret', platformOrigin: 'http://127.0.0.1:1' }) });

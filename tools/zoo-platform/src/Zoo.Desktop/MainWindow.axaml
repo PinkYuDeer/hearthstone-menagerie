@@ -28,7 +28,6 @@
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="OverviewNav" Content="首页" Classes="nav active" />
           <Button x:Name="ConnectionNav" Content="设置" Classes="nav" />
-          <Button x:Name="SimulationNav" Content="日志模拟" Classes="nav" />
           <Button x:Name="OverlayButton" Content="悬浮窗 ↗" Classes="nav" />
         </StackPanel>
       </Border>
@@ -117,7 +116,6 @@
                   <TextBlock Text="当前对局" Classes="eyebrow" />
                   <TextBlock x:Name="HomeStage" Text="等待进入房间" FontSize="35" FontWeight="SemiBold" LetterSpacing="-0.7" TextWrapping="Wrap" LineHeight="47" />
                   <TextBlock x:Name="HomePhase" Text="房间连接后会自动同步。" FontSize="13" Foreground="#C8BBAA" TextWrapping="Wrap" LineHeight="22" />
-                  <TextBlock x:Name="BridgeUpdateNotice" FontSize="12" Foreground="#D2AA82" TextWrapping="Wrap" LineHeight="20" IsVisible="False" />
                   <Button x:Name="HomeInformationButton" Content="前往网页补充资料 ↗" Classes="primary" HorizontalAlignment="Left" IsVisible="False" />
                   <Button x:Name="HomeRecoveryButton" Content="打开设置 →" Classes="textLink" HorizontalAlignment="Left" IsVisible="False" />
                 </StackPanel>
@@ -237,57 +235,6 @@
               </Border>
             </StackPanel>
           </Grid>
-        </StackPanel>
-        <StackPanel x:Name="SimulationPanel" IsVisible="False" Spacing="22">
-          <Grid ColumnDefinitions="*,Auto">
-            <StackPanel Spacing="9">
-              <TextBlock Text="本机回放 / LOG SIMULATION" FontSize="10" LetterSpacing="1.5" Foreground="#B6ACA0" />
-              <TextBlock Text="让这一局，重新发生。" FontWeight="SemiBold" FontSize="30" LineHeight="43" />
-              <TextBlock Text="从固定的本机示例回看对局，在网页核对真实记录。" FontSize="12" Foreground="#B6ACA0" TextWrapping="Wrap" />
-            </StackPanel>
-            <Border Grid.Column="1" Background="#292623" BorderBrush="#625951" BorderThickness="1" CornerRadius="5" Padding="13,8" VerticalAlignment="Bottom" Margin="12,0,0,2"><TextBlock x:Name="SimulationStateBadge" Text="状态待确认" FontSize="11" Foreground="#D2AA82" /></Border>
-          </Grid>
-          <Border Classes="panel" Padding="18,14">
-            <StackPanel Spacing="5"><TextBlock Text="实战与模拟，一次只进行一种。" FontSize="12" Foreground="#E7D6B9" /><TextBlock x:Name="SimulationSafetyNotice" FontSize="11" LineHeight="21" Foreground="#B6ACA0" TextWrapping="Wrap" /></StackPanel>
-          </Border>
-          <Grid ColumnDefinitions="1.12*,22,*">
-            <Border Classes="panel" Padding="25">
-              <StackPanel Spacing="15">
-                <Grid ColumnDefinitions="*,Auto"><TextBlock Text="回放来源" FontSize="18" /><TextBlock Text="LOCAL .LOG" Grid.Column="1" FontSize="9" LetterSpacing="1.5" Foreground="#A89E94" VerticalAlignment="Center" /></Grid>
-                <Border Background="#1C1A18" BorderBrush="#4B443D" BorderThickness="1" CornerRadius="9" Padding="16">
-                  <StackPanel Spacing="9">
-                    <TextBlock x:Name="SimulationFileName" Text="尚未选择日志" FontSize="16" Foreground="#E7D6B9" TextWrapping="Wrap" />
-                    <TextBlock x:Name="SimulationFilePath" Text="从下方固定示例中选择一局，日志仅在本机读取。" FontSize="10" LineHeight="18" Foreground="#AFA59B" TextWrapping="Wrap" />
-                    <ComboBox x:Name="SimulationSampleInput" HorizontalAlignment="Stretch" MinHeight="38" AutomationProperties.Name="固定本机日志示例" />
-                    <TextBlock x:Name="SimulationSampleDetails" Text="正在确认本机固定示例…" FontSize="10" LineHeight="18" Foreground="#B6ACA0" TextWrapping="Wrap" />
-                    <WrapPanel Margin="0,3,0,0"><Button x:Name="SelectSimulationLogButton" Content="选择此示例" FontSize="11" Margin="0,0,8,6" /><Button x:Name="RefreshSimulationSamplesButton" Content="刷新列表" FontSize="11" Margin="0,0,0,6" /></WrapPanel>
-                    <TextBlock x:Name="SimulationCatalogNotice" Text="示例清单由本机测试后台提供。" FontSize="10" LineHeight="18" Foreground="#AFA59B" TextWrapping="Wrap" />
-                  </StackPanel>
-                </Border>
-                <TextBlock x:Name="SimulationDescription" Text="正在确认本地后台的模拟状态。" FontSize="11" LineHeight="21" Foreground="#B6ACA0" TextWrapping="Wrap" />
-                <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0"><StackPanel Spacing="5"><TextBlock Text="回放倍速" FontSize="12" /><TextBlock Text="按日志时间推进" FontSize="10" Foreground="#A89E94" /></StackPanel><ComboBox x:Name="SimulationSpeedInput" Grid.Column="1" MinWidth="106" VerticalAlignment="Center" AutomationProperties.Name="日志模拟倍速"><ComboBoxItem Content="1x" Tag="1" /><ComboBoxItem Content="2x" Tag="2" /><ComboBoxItem Content="4x" Tag="4" /><ComboBoxItem Content="8x" Tag="8" /><ComboBoxItem Content="16x" Tag="16" /><ComboBoxItem Content="32x" Tag="32" /><ComboBoxItem Content="64x" Tag="64" /></ComboBox></Grid>
-                <WrapPanel Margin="0,3,0,0"><Button x:Name="StartSimulationButton" Content="开始模拟 →" Classes="primary" Margin="0,0,8,8" /><Button x:Name="PauseSimulationButton" Content="暂停模拟" Margin="0,0,8,8" IsVisible="False" /><Button x:Name="ResumeSimulationButton" Content="继续模拟 →" Classes="primary" Margin="0,0,8,8" IsVisible="False" /><Button x:Name="ReplaySimulationButton" Content="从头重播 ↺" Margin="0,0,0,8" IsVisible="False" /></WrapPanel>
-                <TextBlock x:Name="SimulationControlHint" Text="选择固定本机示例后可以开始模拟。" FontSize="10" LineHeight="19" Foreground="#B6ACA0" TextWrapping="Wrap" />
-              </StackPanel>
-            </Border>
-            <StackPanel Grid.Column="2" Spacing="18">
-              <Border Classes="panel" Padding="24">
-                <StackPanel Spacing="14">
-                  <TextBlock Text="这一局的进度" FontSize="18" />
-                  <StackPanel Spacing="9"><TextBlock x:Name="SimulationInputProgress" Text="输入进度待确认" FontSize="12" Foreground="#E7D6B9" TextWrapping="Wrap" /><ProgressBar x:Name="SimulationProgressBar" Minimum="0" Maximum="100" Value="0" Height="5" Foreground="#BEA68D" Background="#494039" AutomationProperties.Name="本机日志输入进度" /><TextBlock x:Name="SimulationLogTime" Text="日志时间待确认" FontSize="10" Foreground="#B6ACA0" /></StackPanel>
-                  <Rectangle Height="1" Fill="#494039" />
-                  <StackPanel Spacing="7"><TextBlock Text="当前回合" FontSize="10" Foreground="#A89E94" /><TextBlock x:Name="SimulationRound" Text="等待日志中的回合信息" FontSize="13" TextWrapping="Wrap" /><TextBlock x:Name="SimulationRoom" Text="开始后显示独立测试局" FontSize="10" LineHeight="18" Foreground="#B6ACA0" TextWrapping="Wrap" /></StackPanel>
-                  <StackPanel Spacing="7"><TextBlock Text="事件同步" FontSize="10" Foreground="#A89E94" /><TextBlock x:Name="SimulationQueue" Text="等待后台确认" FontSize="12" Foreground="#E7D6B9" TextWrapping="Wrap" /><TextBlock Text="输入完成后，仍需等待事件同步完成。" FontSize="10" Foreground="#B6ACA0" LineHeight="18" TextWrapping="Wrap" /></StackPanel>
-                  <TextBlock x:Name="SimulationRunId" FontSize="9" Foreground="#A89E94" TextWrapping="Wrap" IsVisible="False" />
-                </StackPanel>
-              </Border>
-              <Border Classes="panel" Padding="22">
-                <StackPanel Spacing="12"><TextBlock Text="到网页核对记录" FontSize="15" /><WrapPanel><Button x:Name="SimulationRoomWebButton" Content="查看当前房间 ↗" FontSize="11" Margin="0,0,8,8" /><Button x:Name="SimulationDevWebButton" Content="查看开发记录 ↗" FontSize="11" Margin="0,0,0,8" /></WrapPanel><Button x:Name="ReturnLiveButton" Content="返回实战 →" HorizontalAlignment="Left" FontSize="11" /><TextBlock Text="返回后恢复实战模式，并等待下一局开始。" FontSize="10" LineHeight="19" Foreground="#B6ACA0" TextWrapping="Wrap" /></StackPanel>
-              </Border>
-            </StackPanel>
-          </Grid>
-          <Border x:Name="SimulationErrorPanel" IsVisible="False" Background="#332921" BorderBrush="#88664B" BorderThickness="1" CornerRadius="9" Padding="17,14"><StackPanel Spacing="7"><TextBlock x:Name="SimulationErrorTitle" Text="模拟需要处理" FontSize="12" Foreground="#E5BA91" /><TextBlock x:Name="SimulationErrorText" FontSize="11" LineHeight="20" Foreground="#D7BDA6" TextWrapping="Wrap" /></StackPanel></Border>
-          <TextBlock x:Name="SimulationFeedback" Text="正在连接本地后台…" FontSize="10" LineHeight="19" Foreground="#B6ACA0" TextWrapping="Wrap" />
         </StackPanel>
       </Grid>
     </ScrollViewer>

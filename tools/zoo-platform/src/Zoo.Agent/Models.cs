@@ -47,8 +47,6 @@ public sealed record AgentOptions
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
     // Only an explicitly supplied fixture file is allowed; never recursively enumerated.
     public string? FixtureInput { get; init; }
-    // Explicit interactive simulation, never enabled by a server capture plan.
-    public string? SimulationRunId { get; init; }
     public bool StartFromEnd { get; init; }
     // Raw transfer is a separate, explicit diagnostic choice. It is never enabled by a server plan.
     public bool DiagnosticRaw { get; init; }
@@ -98,47 +96,7 @@ public sealed record AgentStatus(string ClientVersion, bool CaptureEnabled, stri
     public bool TaskBindingReady { get; init; }
     public bool LogDirectoryAvailable { get; init; }
     public bool LogDirectoryNeedsConfiguration { get; init; }
-    public string BridgeUpdateStatus { get; init; } = "not_checked";
-    public string? BridgeUpdateMessage { get; init; }
-    public BridgeIdentityDiagnostics BridgeIdentity { get; init; } = new();
-    public bool IsSimulation { get; init; }
-    public SimulationStatus Simulation { get; init; } = new();
     public JsonElement IdleCoverageDiagnostics { get; init; }
-}
-// Only bounded bridge metadata is exposed here. Player names, accounts, UUID
-// values, paths and exception messages never belong in readiness diagnostics.
-public sealed record BridgeIdentityDiagnostics
-{
-    public string Status { get; init; } = "not_checked";
-    public string Message { get; init; } = "等待本地身份桥检查。";
-    public DateTimeOffset? CheckedAt { get; init; }
-    public DateTimeOffset? FileUpdatedAt { get; init; }
-    public DateTimeOffset? ObservedAt { get; init; }
-    public double? SnapshotAgeSeconds { get; init; }
-    public string? Source { get; init; }
-    public string? PluginDiagnostic { get; init; }
-    public string? PluginBuildId { get; init; }
-    public bool? Active { get; init; }
-    public bool? IsSpectating { get; init; }
-    public bool HasGameUuid { get; init; }
-    public bool HasLocalAccount { get; init; }
-    public int PlayerCount { get; init; }
-    public int FullBattleTagCount { get; init; }
-    public int AccountCount { get; init; }
-    public int? GameProcessId { get; init; }
-}
-public sealed record SimulationStatus
-{
-    public string State { get; init; } = "idle";
-    public string? FileName { get; init; }
-    public string? Path { get; init; }
-    public string? RunId { get; init; }
-    public double Speed { get; init; } = 1;
-    public string PositionBytes { get; init; } = "0";
-    public string TotalBytes { get; init; } = "0";
-    public double ElapsedSeconds { get; init; }
-    public double? DurationSeconds { get; init; }
-    public string? Error { get; init; }
 }
 public sealed record AccountSessionCredential(string SessionToken, string AccountId, string AccountName, string ServerUrl, string PrivacyVersion)
 {

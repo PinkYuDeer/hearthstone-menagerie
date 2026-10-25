@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Zoo.Collector.Core;
 
 namespace Zoo.Agent;
@@ -34,7 +33,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         Action Commit, int EventCount, long Bytes);
     private PendingSemanticCommit? pendingCommit;
     private long inputGeneration;
-    private bool simulationInputFinished;
     public bool HasPendingCommit => pendingCommit is not null;
     public int PendingCommitEvents => pendingCommit is { } pending ? Math.Max(1, pending.EventCount) : 0;
     public long PendingCommitBytes => pendingCommit?.Bytes ?? 0;
@@ -95,8 +93,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     public void EnableNativeRouting(string? boundSession = null) { nativeRouting = true; boundNativeSession = boundSession; }
     public void ArmNativeInput(string? selectedDirectory)
     {
-        if (options.FixtureInput is null && options.SimulationRunId is null) matchmaking.Arm(selectedDirectory);
-        if (authorizedTails is not null || options.SimulationRunId is not null
+        if (options.FixtureInput is null) matchmaking.Arm(selectedDirectory);
+        if (authorizedTails is not null
             || active.Count > 0 || nativePending is not null) return;
         var tails = new Dictionary<string, SemanticSourceState?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (path, kind) in DesiredSources(selectedDirectory))
@@ -168,12 +166,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     public CollectorStatus CurrentStatus => bootstrap is null ? engine.GetStatus()
         : engine.GetStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
     public IdentityObservation? IdentityCandidate { get; private set; }
-    private BridgeIdentityDiagnostics bridgeIdentity = new();
-    public BridgeIdentityDiagnostics RefreshBridgeIdentityDiagnostics()
-    {
-        if (options.FixtureInput is null && options.SimulationRunId is null) ReadGameBridgeSnapshot(apply: false);
-        return bridgeIdentity;
-    }
 
     public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? fileIdentity = null, Func<long>? readLimit = null,
         Func<IdentityObservation?>? currentGameIdentity = null)
@@ -181,10 +173,12 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         this.store = store; this.options = options; identity = fileIdentity ?? WindowsFileIdentity.Read; this.readLimit = readLimit;
         matchmaking = new(identity);
         buffer = new byte[options.FrameBytes]; captureId = store.CaptureId;
-        bootstrapIdentity = currentGameIdentity ?? ReadActiveGameIdentity;
+        // The retired in-game plugin no longer publishes a live identity file.
+        // Production bootstrap relies on saved connection proofs; tests may inject an identity.
+        bootstrapIdentity = currentGameIdentity ?? (() => null);
         allowCurrentGameBootstrap = options.FixtureInput is null || currentGameIdentity is not null;
         engine = new(sink); Restore();
-        if (options.SimulationRunId is null && !options.PersistSemanticJournal && store.SemanticSources().Any(s => s.Status == "open"))
+        if (!options.PersistSemanticJournal && store.SemanticSources().Any(s => s.Status == "open"))
         { store.SetSetting("semanticSkipResume", "true"); waitForFreshGame = true; lostContinuitySession = store.GetSetting("nativeGameSessionId"); }
         if (store.GetSetting("capturePlan") is string saved)
             try { plan = SemanticCapturePlan.Parse(JsonDocument.Parse(saved).RootElement); } catch (JsonException) { }
@@ -239,7 +233,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     public void Tick(string? selectedDirectory)
     {
-        if (nativeRouting && options.FixtureInput is null && options.SimulationRunId is null)
+        if (nativeRouting && options.FixtureInput is null)
         {
             matchmaking.Arm(selectedDirectory); matchmaking.Tick(selectedDirectory);
             var status = CurrentStatus;
@@ -315,7 +309,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 if (!resumed && !switched && old is not null && old.FileIdentity == id && Matches(stream, old)) state = old;
                 else
                 {
-                    if (old is not null) CloseState(old, resumed ? "authorization_resumed_from_now" : "source_changed_or_unavailable", options.SimulationRunId is null);
+                    if (old is not null) CloseState(old, resumed ? "authorization_resumed_from_now" : "source_changed_or_unavailable", true);
                     SemanticSourceState? anchor = null;
                     authorizedTails?.TryGetValue(pair.Key, out anchor);
                     bool anchored = tailExisting && anchor is not null && anchor.FileIdentity == id && Matches(stream, anchor);
@@ -339,8 +333,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         firstTick = false;
         authorizedTails = null;
         if (resumed) store.SetSetting("semanticSkipResume", "false");
-        // Optional fixed JSON from the separately installed, read-only game bridge.
-        if (options.FixtureInput is null && options.SimulationRunId is null) ReadGameBridgeSnapshot();
     }
 
     private void ReadOne(Source source)
@@ -538,7 +530,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private string? ExistingSourcePath(string path, string kind, SemanticSourceState? saved = null)
     {
         bool exists = File.Exists(path);
-        if (!nativeRouting || options.FixtureInput is not null || options.SimulationRunId is not null
+        if (!nativeRouting || options.FixtureInput is not null
             || string.IsNullOrWhiteSpace(boundNativeSession) || kind != "power-log"
             || store.GetSetting("semanticSavedBoundaryRecoveryRevoked") == "true"
             || !Path.GetFileName(path).Equals("Power.log", StringComparison.OrdinalIgnoreCase)) return exists ? path : null;
@@ -576,11 +568,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     {
         var clock = now ?? DateTimeOffset.UtcNow;
         string? rejected = IdentityRejection(observation, clock);
-        if (rejected is not null)
-        {
-            if (observation?.Source == "hsmod_presence_bridge") SetBridgeIdentityStatus(rejected);
-            return false;
-        }
+        if (rejected is not null) return false;
         IdentityCandidate = observation;
         var status = engine.GetStatus();
         sink.Events.Clear(); engine.ObserveIdentity(observation, true);
@@ -592,7 +580,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
             CommitOrHold(() => { store.CommitSemantic(null, null, inputs, events); lastIdentityAt = observation.ObservedAt; },
                 events, inputs, observation.Source, status.SessionId);
             sink.Events.Clear();
-            if (observation.Source == "hsmod_presence_bridge") SetBridgeIdentityStatus("accepted");
             return true;
         }
         catch { if (!HasPendingCommit) RecoverParserAfterFailure(); throw; }
@@ -636,98 +623,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     }
     private bool waitForFreshGame;
 
-    public bool ReadGameBridgeSnapshot(string? snapshotPath = null, DateTimeOffset? now = null, bool apply = true)
-    {
-        string path = snapshotPath ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "GameBridge", "identity.json");
-        var clock = now ?? DateTimeOffset.UtcNow;
-        bridgeIdentity = new() { CheckedAt = clock, IsSpectating = engine.GetStatus().Perspective?.IsSpectating };
-        IdentityObservation? snapshot;
-        try
-        {
-            if (!File.Exists(path)) { SetBridgeIdentityStatus("snapshot_missing"); return false; }
-            bridgeIdentity = bridgeIdentity with { FileUpdatedAt = File.GetLastWriteTimeUtc(path) };
-            using var stream = Open(path);
-            if (stream.Length > 65536) { SetBridgeIdentityStatus("snapshot_oversize"); return false; }
-            using var document = JsonDocument.Parse(stream);
-            var root = document.RootElement;
-            snapshot = root.Deserialize<IdentityObservation>(AgentJson.Options);
-            if (snapshot is null) { SetBridgeIdentityStatus("snapshot_invalid"); return false; }
-            if (snapshot.IsSpectating == true) snapshot = snapshot with { Account = null, BattleTag = null };
-            var enabled = root.TryGetProperty("active", out var activeValue) && activeValue.ValueKind == JsonValueKind.True;
-            // Older compatible bridges may send fullBattleTag independently of
-            // the short display name. Consume that explicit value after checking
-            // its syntax; never synthesize a numeric suffix from a nickname.
-            if (snapshot.Players is { Count: > 0 and <= 32 } && root.TryGetProperty("players", out var rawPlayers)
-                && rawPlayers.ValueKind == JsonValueKind.Array && rawPlayers.GetArrayLength() == snapshot.Players.Count)
-                snapshot = snapshot with { Players = snapshot.Players.Select((player, index) => player is not null
-                    && rawPlayers[index].TryGetProperty("fullBattleTag", out var tag) && tag.ValueKind == JsonValueKind.String
-                    && IsFullBattleTag(tag.GetString()) ? player with { Name = tag.GetString() } : player).ToArray()! };
-            var players = snapshot.Players ?? [];
-            bridgeIdentity = bridgeIdentity with { ObservedAt = snapshot.ObservedAt,
-                SnapshotAgeSeconds = Math.Round((clock - snapshot.ObservedAt).TotalSeconds, 1),
-                Source = snapshot.Source == "hsmod_presence_bridge" ? snapshot.Source : "unrecognized",
-                PluginDiagnostic = SafePluginDiagnostic(snapshot.Diagnostic),
-                PluginBuildId = root.TryGetProperty("bridgeBuildId", out var build) && build.ValueKind == JsonValueKind.String
-                    && build.GetString() is string buildId && Regex.IsMatch(buildId, "^[a-fA-F0-9]{32}$") ? buildId : null,
-                Active = enabled, IsSpectating = bridgeIdentity.IsSpectating ?? snapshot.IsSpectating, HasGameUuid = !string.IsNullOrWhiteSpace(snapshot.GameUuid),
-                HasLocalAccount = snapshot.Account is { Lo: not "0" }, PlayerCount = players.Count,
-                FullBattleTagCount = players.Count(p => p is not null && IsFullBattleTag(p.Name)),
-                AccountCount = players.Count(p => p?.Account is { Lo: not "0" }),
-                GameProcessId = root.TryGetProperty("gameProcessId", out var pid) && pid.TryGetInt32(out int id) && id > 0 ? id : null };
-            string? reason = snapshot.Source != "hsmod_presence_bridge" ? "source_rejected"
-                : clock - snapshot.ObservedAt > TimeSpan.FromSeconds(5) ? "snapshot_stale"
-                : snapshot.ObservedAt - clock > TimeSpan.FromSeconds(1) ? "snapshot_future"
-                : !enabled && snapshot.CombatHistory is not { Count: > 0 and <= 32 } ? snapshot.IsSpectating == true ? "spectating" : "no_active_lobby"
-                : IdentityRejection(snapshot, clock, allowObserved: !apply);
-            if (reason is not null) { SetBridgeIdentityStatus(reason); return false; }
-            if (!apply) { SetBridgeIdentityStatus(snapshot.ObservedAt <= lastIdentityAt ? "accepted" : "ready"); return false; }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
-        { SetBridgeIdentityStatus(ex is JsonException or InvalidOperationException ? "snapshot_invalid" : "snapshot_unreadable"); return false; }
-        // Parser/spool failures are not malformed files. Preserve the normal
-        // retry/hold behavior instead of hiding them as a bridge read rejection.
-        return ObserveFreshIdentity(snapshot, clock);
-    }
-
-    private static bool IsFullBattleTag(string? tag) => tag is { Length: > 2 and <= 128 } && !tag.Any(char.IsControl)
-        && Regex.IsMatch(tag, "^[^#]+#[0-9]+$") && ulong.TryParse(tag[(tag.IndexOf('#') + 1)..], out ulong number) && number > 0;
-    private static string? SafePluginDiagnostic(string? value)
-    {
-        if (value is not { Length: > 0 and <= 512 }) return null;
-        return value.Split(';').All(code => code is "ok" or "bridge_started" or "bridge_stopped" or "no_active_battlegrounds_lobby"
-            or "game_entity_unavailable" or "lobby_unavailable" or "shared_player_account_field_unavailable" or "lobby_size_exceeded"
-            or "presence_unavailable" or "lobby_empty" or "full_battletags_incomplete" or "lobby_accounts_incomplete"
-            or "local_account_unavailable" or "local_account_not_in_lobby" or "spectating" or "game_uuid_unavailable"
-            || Regex.IsMatch(code, "^(capture_error|presence):[A-Za-z][A-Za-z0-9]{0,100}Exception$")) ? value : null;
-    }
-    private void SetBridgeIdentityStatus(string status)
-    {
-        string message = status switch {
-            "snapshot_missing" => "当前使用标准游戏日志，未收到可选身份增强；不能据此保证全员完整战网后缀。",
-            "snapshot_stale" => "身份桥文件已停止心跳；请检查炉石是否已退出、插件是否加载或写入失败。",
-            "snapshot_future" => "身份桥时间超前，暂不采用；请检查系统时间。",
-            "snapshot_oversize" => "身份桥文件超过限制，未采用。",
-            "snapshot_invalid" or "invalid_players" => "身份桥文件格式或玩家名单无效，未采用。",
-            "snapshot_unreadable" => "暂时无法读取身份桥文件，将自动重试。",
-            "source_rejected" => "身份桥来源不受支持，未采用。",
-            "no_active_lobby" => "身份桥正在运行，等待酒馆对局名单。",
-            "spectating" => "当前是观战视角，不提供选手本人身份。",
-            "waiting_log_catchup" => "等待读取当前游戏日志后验证身份桥。",
-            "log_game_inactive" => "身份桥有名单，但游戏日志尚未识别当前对局。",
-            "game_uuid_mismatch" => "身份桥与当前日志的对局标识不一致，未采用。",
-            "account_conflict" => "身份桥的玩家账号与当前日志冲突，未采用。",
-            "account_anchor_missing" => "身份桥名单尚不能与当前日志的玩家账号对应，未采用。",
-            "already_observed" => "该次身份桥心跳已处理，等待新心跳。",
-            "ready" => "身份桥已通过当前日志校验，等待采集轮询采用。",
-            "accepted" when bridgeIdentity.IsSpectating == true => "已识别观战名单，不提供选手本人身份。",
-            "accepted" when !bridgeIdentity.HasGameUuid => "已采用身份桥，但尚缺共享对局标识。",
-            "accepted" when bridgeIdentity.PlayerCount < 8 => "已采用身份桥，当前名单尚未包含八位选手。",
-            "accepted" when bridgeIdentity.FullBattleTagCount < bridgeIdentity.PlayerCount => "已采用身份桥，部分完整战网标签仍等待游戏缓存。",
-            "accepted" => "已采用本局身份桥与完整玩家身份。",
-            _ => "等待本地身份桥检查。" };
-        bridgeIdentity = bridgeIdentity with { Status = status, Message = message };
-    }
-
     public void Stop()
     {
         inputReadError = null;
@@ -744,17 +639,6 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         // reinterpret that saved boundary as an interrupted authorized read.
         store.SetSetting("semanticSavedBoundaryRecoveryRevoked", "true");
         foreach (var source in active.Values) source.Dispose(); active.Clear();
-    }
-    public void FinishSimulationInput()
-    {
-        if (simulationInputFinished) return;
-        if (HasPendingCommit) throw new InvalidOperationException("已解析模拟事件仍在等待落盘。");
-        if (options.SimulationRunId is null || nativePending is not null) throw new InvalidOperationException("模拟开局仍在等待接收房间。");
-        sink.Events.Clear(); engine.FinishInput();
-        var events = sink.Events.Where(plan.Allows).Select(plan.Project).ToArray();
-        try { CommitOrHold(() => { store.CommitSemantic(null, null, [], events); simulationInputFinished = true; }, events, [], null, engine.GetStatus().SessionId); }
-        catch { if (!HasPendingCommit) RecoverParserAfterFailure(); throw; }
-        finally { sink.Events.Clear(); }
     }
     public void Dispose() { matchmaking.Dispose(); foreach (var source in active.Values) source.Dispose(); active.Clear(); }
 }

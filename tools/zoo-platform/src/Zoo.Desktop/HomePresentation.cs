@@ -38,41 +38,6 @@ public static class HomePresentation
 
     public static string Phase(JsonElement status) => MatchPresentation.Phase(status.Text("gamePhase"));
 
-    public static string BridgeNotice(JsonElement status)
-    {
-        if (!ConnectionPresentation.CanEnterWorkspace(status) || status.Flag("isSimulation")) return "";
-        // Installation is an explicit pending action. Disk currency alone does
-        // not prove that the running game has loaded its identity exporter.
-        if (status.Text("bridgeUpdateStatus") == "waiting_game_exit") return status.Text("bridgeUpdateMessage");
-        if (!status.Flag("gameActive")) return "";
-        if (!status.TryGetProperty("bridgeIdentity", out var bridge) || bridge.ValueKind != JsonValueKind.Object) return "";
-        if (bridge.Flag("isSpectating")) return "";
-        if (status.Text("bridgeUpdateStatus") is "unavailable" or "blocked") return status.Text("bridgeUpdateMessage");
-        // An unmodified game has no optional bridge file. Its absence is normal
-        // and does not ask the player to install a loader. Detailed coverage is
-        // still reported by the Agent diagnostics, never assumed complete.
-        if (bridge.Text("status") == "snapshot_missing") return "";
-        string reason = bridge.Text("status") switch {
-            "snapshot_stale" => "身份桥心跳已停止，本局完整名单暂未同步。",
-            "snapshot_future" => "身份桥时间异常，请检查系统时间。",
-            "snapshot_oversize" or "snapshot_invalid" or "invalid_players" or "source_rejected" => "身份桥快照未通过校验，完整名单暂未同步。",
-            "snapshot_unreadable" => "身份桥暂时无法读取，正在重试。",
-            "waiting_log_catchup" => "正在追上本局日志，随后核对完整名单。",
-            "log_game_inactive" or "no_active_lobby" => "游戏日志与身份桥尚未同时识别本局名单。",
-            "game_uuid_mismatch" => "身份桥与日志的对局不一致，已暂停采用名单。",
-            "account_conflict" => "身份桥与日志的玩家账号冲突，已暂停采用名单。",
-            "account_anchor_missing" => "身份桥尚未对应本局玩家账号，完整名单暂未同步。",
-            "accepted" or "ready" or "already_observed" => "",
-            "spectating" => "",
-            _ => "正在检查本局身份桥，完整名单暂未同步。" };
-        if (reason.Length > 0 || bridge.Text("status") == "spectating") return reason;
-        if (!bridge.Flag("hasLocalAccount")) return "本局本人账号尚未对应，完整名单暂未同步。";
-        if (!bridge.Flag("hasGameUuid")) return "本局共享对局标识尚未取得，完整名单暂未同步。";
-        if (bridge.Number("playerCount") < 8 || bridge.Number("fullBattleTagCount") < 8)
-            return "本局八人完整身份尚未到齐，正在等待游戏缓存。";
-        return "";
-    }
-
     public static string Animal(JsonElement status, JsonElement summary)
     {
         if (!status.Flag("gameActive") || !MatchPresentation.IsObservedGame(status, summary)) return "等待确认";

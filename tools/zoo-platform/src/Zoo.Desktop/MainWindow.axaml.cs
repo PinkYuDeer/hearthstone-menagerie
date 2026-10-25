@@ -89,7 +89,6 @@ public sealed partial class MainWindow : Window
         C<Button>("ResetLocalButton").Click += async (_, _) => await ResetLocalSession();
         InitializeSettings();
         InitializeDataDirectoryEditing();
-        InitializeSimulation();
         InitializeUpdates();
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _timer.Tick += async (_, _) => { if (IsVisible && !IsMinimized()) await RefreshAsync(false); };
@@ -163,7 +162,6 @@ public sealed partial class MainWindow : Window
     }
     private void ShowSettings(bool show)
     {
-        _showSimulation = false;
         _editingSettings = _workspaceAllowed && show;
         UpdatePageVisibility();
         C<ScrollViewer>("ContentScroll").Offset = default;
@@ -177,13 +175,10 @@ public sealed partial class MainWindow : Window
         C<Grid>("LoginPage").IsVisible = page == "login";
         C<Grid>("WorkspaceHeader").IsVisible = workspaceVisible;
         C<Border>("WorkspaceNavigation").IsVisible = workspaceVisible;
-        C<StackPanel>("OverviewPanel").IsVisible = workspaceVisible && !_editingSettings && !_showSimulation;
-        C<StackPanel>("ConnectionPanel").IsVisible = workspaceVisible && _editingSettings && !_showSimulation;
-        C<StackPanel>("SimulationPanel").IsVisible = workspaceVisible && _showSimulation;
-        C<Button>("OverviewNav").Classes.Set("active", _workspaceAllowed && !_editingSettings && !_showSimulation);
-        C<Button>("ConnectionNav").Classes.Set("active", _workspaceAllowed && _editingSettings && !_showSimulation);
-        C<Button>("SimulationNav").Classes.Set("active", _workspaceAllowed && _showSimulation);
-        C<Button>("SimulationNav").IsVisible = _workspaceAllowed;
+        C<StackPanel>("OverviewPanel").IsVisible = workspaceVisible && !_editingSettings;
+        C<StackPanel>("ConnectionPanel").IsVisible = workspaceVisible && _editingSettings;
+        C<Button>("OverviewNav").Classes.Set("active", _workspaceAllowed && !_editingSettings);
+        C<Button>("ConnectionNav").Classes.Set("active", _workspaceAllowed && _editingSettings);
         C<Border>("StatusFooter").IsVisible = _hasOperationStatus && workspaceVisible;
     }
     private async Task RefreshAsync(bool startIfNeeded)
@@ -249,7 +244,6 @@ public sealed partial class MainWindow : Window
             UpdateSettingsAvailability();
             UpdateDataDirectoryAvailability();
             C<Button>("ResetLocalButton").IsEnabled = false;
-            SetSimulationUnavailable();
             C<TextBlock>("LoadingMessage").Text = "暂时无法连接采集后台";
             C<ProgressBar>("LoadingProgress").IsVisible = false;
             C<Button>("LoadingRetryButton").IsVisible = true;
@@ -277,7 +271,6 @@ public sealed partial class MainWindow : Window
         UpdateControls();
         if (entered || left) _editingSettings = false;
         if (entered && _openSettingsOnLogin) { _editingSettings = true; _openSettingsOnLogin = false; }
-        if (left) _showSimulation = false;
         if (left)
         {
             C<TextBox>("AccountPasswordInput").Text = "";
@@ -315,11 +308,8 @@ public sealed partial class MainWindow : Window
         if (error.Length > 0 && status.TryGetProperty("taskBindingReady", out var ready) && ready.ValueKind == JsonValueKind.False) SetTaskFeedStatus(error);
         else if (error.Length > 0) SetStatus(error);
         else SetBackgroundStatus(ConnectionPresentation.Badge(status));
-        ApplySimulationStatus(status);
         RenderMatchSummary();
     }
-
-    partial void ApplySimulationStatus(JsonElement status);
 
     private void ApplyMatchSummary(JsonElement snapshot)
     {

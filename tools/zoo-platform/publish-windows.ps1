@@ -6,7 +6,6 @@ param(
     [string]$InstalledPackageDirectory,
     [string]$UpdateRepositoryDirectory,
     [string]$UpdateSigningDirectory,
-    [string]$PluginSourceDirectory,
     [string]$CertificateThumbprint,
     [string]$SignToolPath,
     [switch]$SkipTests,
@@ -181,18 +180,17 @@ try {
     if (Test-Path -LiteralPath $releasePath -PathType Container) {
         foreach ($file in Get-ChildItem -LiteralPath $releasePath -File -Force -Recurse) {
             $relative = [IO.Path]::GetRelativePath($releasePath, $file.FullName)
+            # The retired in-game extension (and any copy an earlier publisher
+            # placed under plugins or bundled-plugins) never migrates forward.
+            if ($relative -match '(^|\\)(bundled-)?plugins\\') { continue }
             if ($relative.StartsWith('app\', [StringComparison]::OrdinalIgnoreCase)) {
                 $appRelative = $relative.Substring(4)
                 if ($appRelative -in @('README.md', 'release-manifest.json', 'deployment.json', 'update-installed.json') -or $generatedFiles.Contains($appRelative) -or
-                    ($previousBuildFiles.Contains($relative) -and -not $appRelative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase) -and
-                        -not $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase))) { continue }
-                if ($appRelative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase) -or $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase)) {
+                    ($previousBuildFiles.Contains($relative) -and -not $appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase))) { continue }
+                if ($appRelative.StartsWith('legacy\', [StringComparison]::OrdinalIgnoreCase)) {
                     Copy-PreservedFile $file.FullName (Join-Path $stageApp $appRelative)
                 }
                 else { Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'legacy') $appRelative) }
-            }
-            elseif ($relative.StartsWith('plugins\', [StringComparison]::OrdinalIgnoreCase)) {
-                Copy-PreservedFile $file.FullName (Join-Path $stageApp $relative)
             }
             elseif ($relative -eq 'Start-Server.cmd') {
                 # This workspace entry point resolves the server relative to dist.
@@ -206,21 +204,6 @@ try {
     }
     if ($configurationSource -eq $existingConfig -and @($savedConfiguration.PSObject.Properties.Name | Where-Object { $_ -ne 'dataDirectory' }).Count -gt 0) {
         Copy-PreservedFile $existingConfig (Join-Path $stageApp 'legacy/Zoo.config.previous.json')
-    }
-    if ($PluginSourceDirectory) {
-        $pluginRoot = [IO.Path]::GetFullPath($PluginSourceDirectory)
-        Assert-NoReparsePoints $pluginRoot
-        if (-not (Test-Path -LiteralPath $pluginRoot -PathType Container)) { throw "插件源目录不存在：$pluginRoot" }
-        foreach ($file in Get-ChildItem -LiteralPath $pluginRoot -File -Recurse) {
-            if ($file.Extension -eq '.pdb') { continue }
-            Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'plugins') ([IO.Path]::GetRelativePath($pluginRoot, $file.FullName)))
-        }
-        # User plugins remain preserved. The official bridge also has a separate
-        # managed copy covered by the signed, differential application update.
-        $officialBridge = Join-Path $pluginRoot 'Zoo.GameBridge.dll'
-        if (Test-Path -LiteralPath $officialBridge -PathType Leaf) {
-            Copy-PreservedFile $officialBridge (Join-Path $stageApp 'bundled-plugins/Zoo.GameBridge.dll')
-        }
     }
     if ($configurationSource -eq $existingConfig) {
         Copy-PreservedFile $existingConfig (Join-Path $stagePath 'Zoo.config.json')

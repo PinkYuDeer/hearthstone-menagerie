@@ -1,12 +1,15 @@
 [CmdletBinding()]
-param([string]$OutputDirectory = ('C:\zoo-work\tests\update-handoff-' + [Guid]::NewGuid().ToString('N')),
-    [switch]$PrepareOnly)
+param([string]$OutputDirectory, [switch]$PrepareOnly)
 $ErrorActionPreference = 'Stop'
 $taskRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+# Same rule as tools/maintenance/work-root.mjs: ZOO_WORK_ROOT, else <workspace parent>/zoo-work.
+$workRoot = if ($env:ZOO_WORK_ROOT) { [IO.Path]::GetFullPath($env:ZOO_WORK_ROOT) }
+    else { [IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $taskRoot) 'zoo-work')) }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $workRoot ('tests\update-handoff-' + [Guid]::NewGuid().ToString('N')) }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
-$prefix = 'C:\zoo-work\'
+$prefix = $workRoot.TrimEnd('\') + '\'
 if (-not $output.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) -or (Test-Path -LiteralPath $output)) {
-    throw '交接验收必须使用 C:\zoo-work 下新的独立目录。'
+    throw "交接验收必须使用 $prefix 下新的独立目录。"
 }
 $ancestor = $output
 while ($ancestor) {

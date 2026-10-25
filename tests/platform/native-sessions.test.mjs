@@ -85,7 +85,7 @@ test('native HTTP handshakes forward bounded mid-game joins and reject invalid o
   const missing = await post({ ...body, gameSessionId: undefined });
   assert.equal(missing.statusCode, 400); assert.equal(missing.json().code, 'joined_game_session_required');
   const replay = await post({ ...body, simulation: { runId: '11111111-1111-4111-8111-111111111111' } });
-  assert.equal(replay.statusCode, 400); assert.equal(replay.json().code, 'joined_game_simulation_conflict');
+  assert.equal(replay.statusCode, 400); assert.equal(replay.json().code, 'native_handshake_field_not_allowed');
   assert.deepEqual(contexts, []);
   assert.equal((await post(body)).statusCode, 200);
   assert.deepEqual(contexts[0], { joinedInProgress: true, previousGameSessionId: 'previous-game', gameUuid: 'current-uuid', gameActive: true });
@@ -99,8 +99,13 @@ test('native HTTP handshakes forward bounded mid-game joins and reject invalid o
   assert.equal((await post({ ...body, gameConnectionKey })).statusCode, 200);
   assert.equal(contexts.at(-1).gameConnectionKey, gameConnectionKey);
   assert.equal((await post({ ...body, gameConnectionKey, gameSessionId: undefined })).json().code, 'invalid_game_connection_key');
+  // The removed log replay field is rejected before any other validation.
   assert.equal((await post({ ...body, gameConnectionKey,
-    simulation: { runId: '11111111-1111-4111-8111-111111111111' } })).json().code, 'invalid_game_connection_key');
+    simulation: { runId: '11111111-1111-4111-8111-111111111111' } })).json().code, 'native_handshake_field_not_allowed');
+  for (const simulation of [{}, { runId: '11111111-1111-4111-8111-111111111111', setupOnly: true }]) {
+    const response = await post({ accountId: 'account', simulation });
+    assert.equal(response.statusCode, 400); assert.equal(response.json().code, 'native_handshake_field_not_allowed');
+  }
 });
 
 test('native HTTP device recovery requires website password verification and rejects conflicting resume credentials', async t => {

@@ -128,12 +128,12 @@ public sealed partial class LocalSemanticCollector
         ? nativeConnectionPendingKey : null;
 
     // The host calls only under its privacy/login gate, including a room wait
-    // which paused ordinary capture. Simulations and fixture inputs never read
+    // which paused ordinary capture. Fixture inputs never read
     // an adjacent network channel implicitly.
     public void RefreshPendingNativeConnectionIdentity(string? selectedDirectory)
     {
         nativeConnectionPendingSession = nativeConnectionPendingKey = null;
-        if (HasPendingCommit || !nativeRouting || options.FixtureInput is not null || options.SimulationRunId is not null
+        if (HasPendingCommit || !nativeRouting || options.FixtureInput is not null
             || PendingGameSessionId is not string session || nativePending is not { } pending
             || engine.GetStatus().Perspective?.IsSpectating == true) return;
         try

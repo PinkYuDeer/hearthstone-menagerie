@@ -191,31 +191,19 @@ export async function createPlatformApp(options: any = {}) {
     });
     app.post('/collector/v1/sessions/handshake', { bodyLimit: 8192 }, async (request: any) => {
       const body = object(request.body);
-      if (Object.keys(body).some(key => !['accountId', 'gameSessionId', 'gameActive', 'gameStartedAt', 'restoredGameSnapshot', 'joinedInProgress', 'previousGameSessionId', 'gameUuid', 'gameConnectionKey', 'simulation', 'captureId', 'matchmaking'].includes(key))) fail(400, 'native_handshake_field_not_allowed');
+      if (Object.keys(body).some(key => !['accountId', 'gameSessionId', 'gameActive', 'gameStartedAt', 'restoredGameSnapshot', 'joinedInProgress', 'previousGameSessionId', 'gameUuid', 'gameConnectionKey', 'captureId', 'matchmaking'].includes(key))) fail(400, 'native_handshake_field_not_allowed');
       if (body.gameConnectionKey !== undefined && (typeof body.gameConnectionKey !== 'string'
-          || !/^[0-9a-f]{64}$/.test(body.gameConnectionKey) || body.gameSessionId === undefined || body.simulation !== undefined)) fail(400, 'invalid_game_connection_key');
+          || !/^[0-9a-f]{64}$/.test(body.gameConnectionKey) || body.gameSessionId === undefined)) fail(400, 'invalid_game_connection_key');
       const auth = /^Bearer\s+(\S+)$/.exec(request.headers.authorization ?? '')?.[1];
       if (!auth?.startsWith('zsession_')) fail(401, 'native_session_required');
-      if (body.matchmaking !== undefined && (!validMatchmaking(body.matchmaking) || body.simulation !== undefined)) fail(400, 'invalid_matchmaking');
+      if (body.matchmaking !== undefined && !validMatchmaking(body.matchmaking)) fail(400, 'invalid_matchmaking');
       if (body.restoredGameSnapshot !== undefined && typeof body.restoredGameSnapshot !== 'boolean') fail(400, 'invalid_restoredGameSnapshot');
       if (body.joinedInProgress !== undefined && typeof body.joinedInProgress !== 'boolean') fail(400, 'invalid_joinedInProgress');
       if (body.joinedInProgress === true && body.gameSessionId === undefined) fail(400, 'joined_game_session_required');
-      if (body.joinedInProgress === true && body.simulation !== undefined) fail(400, 'joined_game_simulation_conflict');
       if (body.gameActive !== undefined && typeof body.gameActive !== 'boolean') fail(400, 'invalid_gameActive');
       if (body.gameActive === true && body.gameSessionId === undefined) fail(400, 'active_game_session_required');
       if (body.gameStartedAt !== undefined && (typeof body.gameStartedAt !== 'string' || body.gameStartedAt.length > 64
           || !Number.isFinite(Date.parse(body.gameStartedAt)) || body.gameSessionId === undefined)) fail(400, 'invalid_gameStartedAt');
-      let simulation;
-      if (body.simulation !== undefined) {
-        const value = object(body.simulation);
-        if (Object.keys(value).some(key => !['runId', 'setupOnly'].includes(key)) || typeof value.runId !== 'string'
-            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.runId)) fail(400, 'invalid_simulation');
-        if (value.setupOnly !== undefined && value.setupOnly !== true) fail(400, 'invalid_simulation');
-        if (value.setupOnly === true && options.workspaceOnly !== true) fail(403, 'simulation_workspace_only');
-        if (value.setupOnly === true && (body.gameSessionId !== undefined || body.previousGameSessionId !== undefined || body.restoredGameSnapshot === true || body.gameActive === true)) fail(400, 'simulation_setup_game_conflict');
-        if (body.gameSessionId === undefined && value.setupOnly !== true) fail(400, 'simulation_game_session_required');
-        simulation = { runId: value.runId.toLowerCase(), ...(value.setupOnly === true ? { setupOnly: true } : {}) };
-      }
       const gameContext = { ...(body.restoredGameSnapshot !== undefined ? { restoredGameSnapshot: body.restoredGameSnapshot } : {}),
         ...(body.gameConnectionKey !== undefined ? { gameConnectionKey: body.gameConnectionKey } : {}),
         ...(body.matchmaking !== undefined ? { matchmaking: body.matchmaking } : {}),
@@ -224,8 +212,7 @@ export async function createPlatformApp(options: any = {}) {
         ...(body.joinedInProgress !== undefined ? { joinedInProgress: body.joinedInProgress } : {}),
         ...(body.gameActive !== undefined ? { gameActive: body.gameActive } : {}),
         ...(body.previousGameSessionId !== undefined ? { previousGameSessionId: text(body.previousGameSessionId, 'previousGameSessionId', 240) } : {}),
-        ...(body.gameUuid !== undefined ? { gameUuid: text(body.gameUuid, 'gameUuid', 240) } : {}),
-        ...(simulation ? { simulation } : {}) };
+        ...(body.gameUuid !== undefined ? { gameUuid: text(body.gameUuid, 'gameUuid', 240) } : {}) };
       const result = await store.nativeHandshake(auth, text(body.accountId, 'accountId'), body.gameSessionId === undefined ? undefined : text(body.gameSessionId, 'gameSessionId', 240), bridge, gameContext);
       return { ...result, eventWireVersion: COMPACT_EVENT_WIRE_VERSION };
     });

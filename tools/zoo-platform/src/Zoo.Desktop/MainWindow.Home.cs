@@ -76,9 +76,6 @@ public sealed partial class MainWindow
             _ => status.Text("gamePhase") is "complete" or "ended" ? "等待下一局开始，会自动继续采集。" : "准备就绪，开局后自动同步。"
         };
         C<Button>("HomeRecoveryButton").IsVisible = _directoryNeedsConfiguration;
-        var bridgeNotice = HomePresentation.BridgeNotice(status);
-        C<TextBlock>("BridgeUpdateNotice").Text = bridgeNotice;
-        C<TextBlock>("BridgeUpdateNotice").IsVisible = !_backendUnavailable && bridgeNotice.Length > 0;
         var lifecycle = RoomLifecyclePresentation.Read(status, _companionContext);
         if (!_backendUnavailable && state is not ("offline" or "connecting") && lifecycle is not null)
         {

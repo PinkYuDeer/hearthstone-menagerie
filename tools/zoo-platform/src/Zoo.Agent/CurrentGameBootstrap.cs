@@ -50,24 +50,9 @@ public sealed partial class LocalSemanticCollector
         && DateTimeOffset.UtcNow - value.ObservedAt <= TimeSpan.FromSeconds(5)
         && value.ObservedAt - DateTimeOffset.UtcNow <= TimeSpan.FromSeconds(1);
 
-    private static IdentityObservation? ReadActiveGameIdentity()
-    {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "GameBridge", "identity.json");
-        try
-        {
-            using var stream = Open(path);
-            if (stream.Length > 65536) return null;
-            using var json = JsonDocument.Parse(stream);
-            if (!json.RootElement.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.True) return null;
-            var value = json.RootElement.Deserialize<IdentityObservation>(AgentJson.Options);
-            return FreshIdentity(value) ? value : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
-    }
-
     private bool TryBeginBootstrap(Source source)
     {
-        if (!allowCurrentGameBootstrap || !nativeRouting || options.SimulationRunId is not null || source.State.Kind != "power-log"
+        if (!allowCurrentGameBootstrap || !nativeRouting || source.State.Kind != "power-log"
             || source.State.Offset == 0 || engine.GetStatus() is { Active: true } status && status.SessionId == boundNativeSession
             || DateTimeOffset.UtcNow < nextBootstrapAttempt) return false;
         nextBootstrapAttempt = DateTimeOffset.UtcNow.AddSeconds(5);
@@ -89,7 +74,7 @@ public sealed partial class LocalSemanticCollector
     // True means one more time slice is needed before constructing a handshake.
     public bool RefreshPendingNativeRecovery(string? selectedDirectory)
     {
-        if (HasPendingCommit || !nativeRouting || options.SimulationRunId is not null || !allowCurrentGameBootstrap) return false;
+        if (HasPendingCommit || !nativeRouting || !allowCurrentGameBootstrap) return false;
         if (inputReadError is string readError) throw new InvalidOperationException(readError);
         var desired = DesiredSources(selectedDirectory);
         try
@@ -159,7 +144,7 @@ public sealed partial class LocalSemanticCollector
     // candidate still waits for authority before its cursor or facts commit.
     private bool TryResumeSavedNativeBoundary(Dictionary<string, string> desired)
     {
-        if (options.FixtureInput is not null || options.SimulationRunId is not null || string.IsNullOrWhiteSpace(boundNativeSession)
+        if (options.FixtureInput is not null || string.IsNullOrWhiteSpace(boundNativeSession)
             || store.GetSetting("semanticSavedBoundaryRecoveryRevoked") == "true") return false;
         var candidate = desired.FirstOrDefault(pair => pair.Value == "power-log");
         if (candidate.Key is null || ExistingSourcePath(candidate.Key, candidate.Value) is not string available) return false;
@@ -204,7 +189,7 @@ public sealed partial class LocalSemanticCollector
     // It supplies no account identity, names or shared game UUID to the parser.
     private string? SavedConnectionProofAt(Source source, long start)
     {
-        if (options.FixtureInput is not null || options.SimulationRunId is not null || string.IsNullOrWhiteSpace(boundNativeSession)
+        if (options.FixtureInput is not null || string.IsNullOrWhiteSpace(boundNativeSession)
             || source.State.Kind != "power-log" || ExistingSourcePath(source.State.Path, source.State.Kind, source.State) is not string available || !Matches(source.Stream, source.State)) return null;
         using (var current = Open(available))
             if (identity(current) != source.State.FileIdentity) return null;
@@ -233,7 +218,7 @@ public sealed partial class LocalSemanticCollector
 
     private bool TryBeginSavedConnectionBootstrap(Dictionary<string, string> desired)
     {
-        if (options.FixtureInput is not null || options.SimulationRunId is not null || string.IsNullOrWhiteSpace(boundNativeSession)) return false;
+        if (options.FixtureInput is not null || string.IsNullOrWhiteSpace(boundNativeSession)) return false;
         var candidate = desired.FirstOrDefault(pair => pair.Value == "power-log");
         if (candidate.Key is null || ExistingSourcePath(candidate.Key, candidate.Value) is not string available) return false;
         bool attached = active.TryGetValue(candidate.Key, out var source);

@@ -113,8 +113,10 @@ test('mid-game joins create a first partial game and reuse only a running same-a
   };
   for (const joinedInProgress of ['true', 1, null, [], {}]) assert.equal((await handshake({ gameSessionId: 'invalid', joinedInProgress })).status, 400);
   assert.equal((await handshake({ joinedInProgress: true })).status, 400);
-  assert.equal((await handshake({ gameSessionId: 'invalid', joinedInProgress: true,
-    simulation: { runId: '11111111-1111-4111-8111-111111111111' } })).status, 400);
+  const replay = await handshake({ gameSessionId: 'invalid', joinedInProgress: true,
+    simulation: { runId: '11111111-1111-4111-8111-111111111111' } });
+  assert.equal(replay.status, 400); assert.equal(replay.body.error, 'native_handshake_field_not_allowed');
+  assert.equal((await handshake({ simulation: { runId: '11111111-1111-4111-8111-111111111111', setupOnly: true } })).status, 400);
   assert.equal(Object.keys(engine.rooms).length, 0);
   const waiting = (await handshake()).body;
   const first = (await handshake({ gameSessionId: 'first-midgame', joinedInProgress: true, gameUuid: 'uuid-first' })).body;

@@ -289,7 +289,6 @@ public sealed partial class AgentHost
                 store.SetSetting("nativePaused", "true"); captureReads.Cancel(); collector.Stop();
                 (collector as LocalSemanticCollector)?.ResetNativeUser();
                 store.ResetLocalSession();
-                ResetSimulationOnLogout();
                 if (credentialStore is IResettableCredentialStore reset) reset.Clear();
                 credential = null;
                 explicitLegacyAuthorization = false; store.SetSetting("nativeMode", "logged_out");
@@ -326,7 +325,7 @@ public sealed partial class AgentHost
         // A restored CREATE_GAME can be staged before its shared UUID arrives.
         // Recovery must keep progressing even while a binding wait has paused
         // ordinary capture, or the next handshake can never prove the same game.
-        if (!IsSimulation && !AuthorizationUploadPaused && closedNativeGameSession is null && semantic is not null)
+        if (!AuthorizationUploadPaused && closedNativeGameSession is null && semantic is not null)
         {
             await gate.WaitAsync(ct);
             try
@@ -392,12 +391,11 @@ public sealed partial class AgentHost
                 finally { gate.Release(); }
             }
             // A saved receiver owns queued evidence; it does not establish a
-            // live game after restarting (it may even belong to a log replay).
-            bool preparingSimulation = IsSimulation && simulationState == "seating";
-            bool retainReceiver = !preparingSimulation && (!DeliveryDrained || !nativeReceiverMembershipRejected && semantic?.CurrentStatus.SessionId == boundGameSession);
+            // live game after restarting.
+            bool retainReceiver = !DeliveryDrained || !nativeReceiverMembershipRejected && semantic?.CurrentStatus.SessionId == boundGameSession;
             string? gameSession = candidate ?? (retainReceiver && !string.IsNullOrWhiteSpace(boundGameSession) ? boundGameSession : null);
             var request = new Dictionary<string, object> { ["accountId"] = session.AccountId };
-            if (!recoveringBeforeNextGame && !IsSimulation && credential is not null && semantic?.Matchmaking is { } matchmaking)
+            if (!recoveringBeforeNextGame && credential is not null && semantic?.Matchmaking is { } matchmaking)
             {
                 request["captureId"] = credential.CaptureId;
                 request["matchmaking"] = matchmaking;
@@ -406,16 +404,14 @@ public sealed partial class AgentHost
             // Report live presence independently of that immutable game binding.
             request["gameActive"] = !recoveringBeforeNextGame && (candidate is not null || semantic?.CurrentStatus.Active == true);
             if (gameSession is not null) request["gameSessionId"] = gameSession;
-            if (!IsSimulation && candidate is not null && semantic?.PendingGameStartedAt is DateTimeOffset startedAt)
+            if (candidate is not null && semantic?.PendingGameStartedAt is DateTimeOffset startedAt)
                 request["gameStartedAt"] = startedAt.ToString("O");
             if (!string.IsNullOrWhiteSpace(boundGameSession)) request["previousGameSessionId"] = boundGameSession;
             if (!recoveringBeforeNextGame && semantic?.PendingRestoredSnapshot == true) request["restoredGameSnapshot"] = true;
             if (!recoveringBeforeNextGame && semantic?.PendingJoinedInProgress == true) request["joinedInProgress"] = true;
             if (!recoveringBeforeNextGame && semantic?.PendingGameUuid is string uuid) request["gameUuid"] = uuid;
-            if (!recoveringBeforeNextGame && !IsSimulation && gameSession is not null
+            if (!recoveringBeforeNextGame && gameSession is not null
                 && semantic?.GameConnectionKeyForSession(gameSession) is string connectionKey) request["gameConnectionKey"] = connectionKey;
-            if (preparingSimulation) request["simulation"] = new { runId = simulationRunId, setupOnly = true };
-            else if (IsSimulation && gameSession is not null && (candidate is not null || gameSession == simulationBoundSession)) request["simulation"] = new { runId = simulationRunId };
             var result = await api.HandshakeAsync(session, request, ct);
             if (result.GetProperty("accountId").GetString() != session.AccountId)
             {
@@ -435,7 +431,7 @@ public sealed partial class AgentHost
                     nativeTaskBindingReady = false;
                     string? reason = result.TryGetProperty("reason", out var reasonValue) && reasonValue.ValueKind == JsonValueKind.String
                         ? reasonValue.GetString() : null;
-                    if (!IsSimulation && state == "waiting_room" && reason == "saved_game_closed" && !string.IsNullOrWhiteSpace(gameSession))
+                    if (state == "waiting_room" && reason == "saved_game_closed" && !string.IsNullOrWhiteSpace(gameSession))
                     {
                         closedNativeGameSession = gameSession;
                         if (DeliveryDrained) nextNativeHandshake = DateTimeOffset.MinValue;
@@ -491,7 +487,7 @@ public sealed partial class AgentHost
                 }
                 nativeTaskBindingReady = true; nativeTaskBindingError = null; nativeReceiverMembershipRejected = false; lastError = null;
                 if (result.TryGetProperty("capturePlan", out var plan)) semantic?.ApplyCapturePlan(plan);
-                if (!IsSimulation && result.TryGetProperty("gameClosed", out var gameClosed) && gameClosed.ValueKind == JsonValueKind.True
+                if (result.TryGetProperty("gameClosed", out var gameClosed) && gameClosed.ValueKind == JsonValueKind.True
                     && !string.IsNullOrWhiteSpace(gameSession ?? boundGameSession))
                 {
                     // A pinned receiver may remain valid for final receipts and
@@ -504,21 +500,8 @@ public sealed partial class AgentHost
                     if (DeliveryDrained) nextNativeHandshake = DateTimeOffset.MinValue;
                     return;
                 }
-                if (preparingSimulation)
-                {
-                    if (!result.TryGetProperty("simulationReady", out var simulationReady) || simulationReady.ValueKind != JsonValueKind.True)
-                    {
-                        captureEnabled = false; store.SetSetting("captureEnabled", "false");
-                        nativeConnectionState = "waiting_game"; return;
-                    }
-                    playback!.Resume(); simulationState = "playing";
-                }
-                if (candidate is not null)
-                {
-                    semantic!.CommitNativeSession(candidate); boundGameSession = candidate;
-                    if (IsSimulation) simulationBoundSession = candidate;
-                }
-                bool readable = ActiveInputPath is string inputPath ? File.Exists(inputPath) : RefreshLogDirectory();
+                if (candidate is not null) { semantic!.CommitNativeSession(candidate); boundGameSession = candidate; }
+                bool readable = options.FixtureInput is string inputPath ? File.Exists(inputPath) : RefreshLogDirectory();
                 if (readable && string.IsNullOrEmpty(store.GetSetting("uploadPausedReason")))
                 {
                     if (captureReads.IsCancellationRequested) { captureReads.Dispose(); captureReads = new(); }

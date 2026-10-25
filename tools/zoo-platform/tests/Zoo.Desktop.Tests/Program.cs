@@ -110,7 +110,7 @@ Check(CapturePresentation.Progress(JsonSerializer.Deserialize<JsonElement>("""{"
 Check(MatchPresentation.Phase("combat") == "战斗阶段" && MatchPresentation.Status("identity_pending") == "正在确认本局身份", "server match state is translated into player-facing language");
 Check(MatchPresentation.Phase("future_phase") == "状态更新中", "unknown match state does not invent game progress");
 Check(MatchPresentation.Room(JsonSerializer.Deserialize<JsonElement>("""{"roomTitle":"陪测房间","gameRound":2}""")) == "陪测房间 · 第 2 回合", "match room and round come from server summary");
-var oldGameSummary = JsonSerializer.SerializeToElement(new { roomId = "room", gameSessionId = "old-replay", gameRound = 3, phase = "recruit", simulation = new { runId = "old-run" } });
+var oldGameSummary = JsonSerializer.SerializeToElement(new { roomId = "room", gameSessionId = "old-replay", gameRound = 3, phase = "recruit" });
 var outsideGame = JsonSerializer.SerializeToElement(new { accountId = "account", privacyAccepted = true, connectionState = "waiting_game", roomId = "room", gameRound = 3, gamePhase = "unknown", gameActive = false });
 Check(!MatchPresentation.IsObservedGame(outsideGame, oldGameSummary), "restarted companion hides an unobserved third-round replay from server tasks");
 Check(ConnectionPresentation.Room(outsideGame).Contains("等待下一局") && !ConnectionPresentation.Room(outsideGame).Contains("第 3 回合"), "outside-game room heading cannot retain a stale round");
@@ -121,7 +121,6 @@ Check(!MatchPresentation.IsObservedGame(liveGame, JsonSerializer.SerializeToElem
 Check(MatchPresentation.IsObservedGame(liveGame, JsonSerializer.SerializeToElement(new { roomId = "room", gameSessionId = "original-game", gameSessionAliases = new[] { "live-game" } })), "server-verified reconnect aliases retain the locally observed match panel");
 var endedGame = JsonSerializer.SerializeToElement(new { accountId = "account", privacyAccepted = true, connectionState = "waiting_game", roomId = "room", gameSessionId = "live-game", gameActive = false, gamePhase = "complete" });
 Check(MatchPresentation.IsObservedGame(endedGame, liveSummary), "locally observed completed games remain available as previous-game records");
-SimulationPresentationChecks.Run(Check);
 HomePresentationChecks.Run(Check);
 OverlayOrbPresentationChecks.Run(Check);
 OverlayReceiptChecks.Run(Check);
@@ -136,14 +135,11 @@ Check(!UpdatePresentation.CanDownload(anonymousUpdateStatus) && UpdatePresentati
 Check(!UpdatePresentation.ShowStartupGate(false, true, false, anonymousUpdateStatus), "a public update announcement preserves access to the login form");
 Check(UpdatePresentation.ShowStartupGate(false, true, false, signedInUpdateStatus), "login opens the required update before the workspace");
 Check(UpdatePresentation.ShowStartupGate(true, false, false, anonymousUpdateStatus), "startup initialization remains visible until status and signed metadata settle");
-var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game", simulation = new { state = "idle" } });
+var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game" });
 Check(MaintenancePresentation.BlockedReason(idleForUpdate) is null, "an observed lobby permits maintenance");
 Check(MaintenancePresentation.BlockedReason(liveGame) is not null, "maintenance cannot change local data during a game");
 Check(MaintenancePresentation.BlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "reading_current_game" })) is not null, "restoring an in-progress game blocks restart even before active flag settles");
 Check(MaintenancePresentation.BlockedReason(default) is not null, "missing Agent status never permits local maintenance");
-foreach (var simulation in new[] { "playing", "paused", "syncing" })
-    Check(MaintenancePresentation.BlockedReason(JsonSerializer.SerializeToElement(new { gameActive = false, simulation = new { state = simulation } })) is not null,
-        "maintenance preserves simulation state " + simulation);
 using (var owner = System.Diagnostics.Process.GetCurrentProcess())
 {
     var ticks = owner.StartTime.ToUniversalTime().Ticks;

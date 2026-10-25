@@ -135,19 +135,13 @@ internal static class DirectoryChangeChecks
         await using (var fixtureHost = new AgentHost(options with { FixtureInput = Path.Combine(first, "Power.log") }, new MemoryCredentials(), logLocator: () => null))
             await Reject(() => fixtureHost.ExecuteAsync("changeLogDirectory", Change(second)), "测试输入");
 
-        using var simulation = new Fixture(); string live = Logs(simulation, "live"), other = Logs(simulation, "other");
-        string replay = simulation.PowerFile(Game);
-        using var handler = new Handler(request => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/login", StringComparison.Ordinal)
-            ? Json(new { sessionToken = "session", account = new { id = "account", name = "fixture#1" } })
-            : Json(new { status = "waiting_room", accountId = "account" })));
-        await using var simulationHost = new AgentHost(simulation.Options with { LogDirectory = live, PersistSemanticJournal = false }, new MemoryCredentials(), handler, logLocator: () => null);
-        await simulationHost.ExecuteAsync("login", AgentJson.Element(new { name = "fixture#1", password = "fixture", privacyAccepted = true,
-            privacyVersion = AgentHost.PrivacyVersion, rememberMe = false }));
-        await simulationHost.ExecuteAsync("simulationSelect", AgentJson.Element(new { path = replay }));
-        await simulationHost.ExecuteAsync("simulationStart", AgentJson.Element(new { authorized = true }));
-        Require((await simulationHost.ExecuteAsync("getStatus", Empty)).GetProperty("simulation").GetProperty("state").GetString() == "seating",
-            "Simulation read before its room's animal setup.");
-        await Reject(() => simulationHost.ExecuteAsync("changeLogDirectory", Change(other)), "模拟");
+        // The retired built-in log simulation is not an IPC command any more;
+        // development replays use --fixture-input instead.
+        using var retired = new Fixture(); string live = Logs(retired, "live");
+        await using var retiredHost = new AgentHost(retired.Options with { LogDirectory = live, PersistSemanticJournal = false }, new MemoryCredentials(), logLocator: () => null);
+        foreach (var operation in new[] { "simulationSamples", "simulationSelect", "simulationStart", "simulationLive" })
+            await Reject(() => retiredHost.ExecuteAsync(operation, AgentJson.Element(new { authorized = true })), "不支持的后台命令");
+        Require(!(await retiredHost.ExecuteAsync("getStatus", Empty)).TryGetProperty("simulation", out _), "Agent status still reports a simulation state.");
     }
 
     public static async Task DoesNotWeakenServerConfiguration()

@@ -30,19 +30,13 @@ public sealed partial class AgentHost : IAsyncDisposable
     private DateTimeOffset nextPlanPoll;
     private DateTimeOffset nextIdentityPoll;
     private long scheduledMatchmakingSequence;
-    private readonly IGameBridgeInstaller bridgeInstaller;
-    private readonly Func<DateTimeOffset> bridgeUpdateClock;
-    private DateTimeOffset nextBridgeUpdate;
-    private BridgeUpdateResult bridgeUpdate = new("not_checked", "等待登录并识别炉石目录后检查采集桥接。");
     private CancellationTokenSource captureReads = new();
     public CancellationTokenSource Shutdown { get; } = new();
 
     public AgentHost(AgentOptions options, ICredentialStore? credentialStore = null, HttpMessageHandler? handler = null, Func<FileStream, string>? fileIdentity = null, IAccountSessionStore? accountSessionStore = null, Func<string?>? logLocator = null,
-        IGameBridgeInstaller? bridgeInstaller = null, Func<DateTimeOffset>? bridgeUpdateClock = null, Func<DateTimeOffset>? nativeSessionClock = null)
+        Func<DateTimeOffset>? nativeSessionClock = null)
     {
         this.options = options;
-        this.bridgeInstaller = bridgeInstaller ?? new GameBridgeInstaller();
-        this.bridgeUpdateClock = bridgeUpdateClock ?? (() => DateTimeOffset.UtcNow);
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
         locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
         Directory.CreateDirectory(options.DataDirectory);
@@ -111,7 +105,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                 // the normal interval; every pass still observes stop/shutdown.
                 if (progressed) await Task.Yield();
                 else await Task.Delay(collector is LocalSemanticCollector { IsBootstrapping: true }
-                    ? TimeSpan.FromMilliseconds(50) : IsSimulation && simulationState == "playing" ? TimeSpan.FromMilliseconds(100) : options.PollInterval, ct);
+                    ? TimeSpan.FromMilliseconds(50) : options.PollInterval, ct);
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -136,7 +130,6 @@ public sealed partial class AgentHost : IAsyncDisposable
         try
         {
             if (updateShutdownRequested) return false;
-            TryUpdateGameBridge();
             bool commitBlocked = false;
             if (collector is LocalSemanticCollector { HasPendingCommit: true } pending)
             {
@@ -146,7 +139,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                     if (lastError == localCommitError) lastError = null;
                     localCommitError = null;
                     if (accountSession is not null && pending.BoundNativeSessionId is string restored)
-                    { boundGameSession = restored; if (IsSimulation) simulationBoundSession = restored; }
+                        boundGameSession = restored;
                 }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)
                 { localCommitError = lastError = ex.Message; commitBlocked = true; }
@@ -155,24 +148,21 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 try
                 {
-                    if (!IsSimulation || simulationState is "playing" or "syncing")
+                    collector.Tick(logDirectory);
+                    if (accountSession is not null && collector is LocalSemanticCollector { Matchmaking: { } progress }
+                        && progress.Sequence != scheduledMatchmakingSequence)
                     {
-                        playback?.Advance(); collector.Tick(logDirectory); TickSimulationCompletion();
-                        if (!IsSimulation && accountSession is not null && collector is LocalSemanticCollector { Matchmaking: { } progress }
-                            && progress.Sequence != scheduledMatchmakingSequence)
-                        {
-                            scheduledMatchmakingSequence = progress.Sequence;
-                            if (nativeConnectionState != "offline")
-                            { nextNativeHandshake = DateTimeOffset.MinValue; matchmakingChanged = true; }
-                        }
-                        // Parse to a fixed visible horizon before claiming snapshots for upload.
-                        // Yield the gate between chunks, without PollInterval or a network
-                        // round trip per chunk. This also drains event-free/retrying logs.
-                        if (collector is LocalSemanticCollector semanticReader)
-                        {
-                            if (semanticReader.ContinueCatchUp()) return true;
-                            unreadAfterHorizon = semanticReader.HasUnreadInput;
-                        }
+                        scheduledMatchmakingSequence = progress.Sequence;
+                        if (nativeConnectionState != "offline")
+                        { nextNativeHandshake = DateTimeOffset.MinValue; matchmakingChanged = true; }
+                    }
+                    // Parse to a fixed visible horizon before claiming snapshots for upload.
+                    // Yield the gate between chunks, without PollInterval or a network
+                    // round trip per chunk. This also drains event-free/retrying logs.
+                    if (collector is LocalSemanticCollector semanticReader)
+                    {
+                        if (semanticReader.ContinueCatchUp()) return true;
+                        unreadAfterHorizon = semanticReader.HasUnreadInput;
                     }
                     if ((accountSession is null || nativeConnectionState == "waiting_game") && lastError is not null && !lastError.StartsWith("recovery_required", StringComparison.Ordinal)) lastError = null;
                 }
@@ -180,7 +170,6 @@ public sealed partial class AgentHost : IAsyncDisposable
                 {
                     lastError = ex.Message;
                     if (collector is LocalSemanticCollector { HasPendingCommit: true }) localCommitError = lastError;
-                    else if (IsSimulation) FailSimulation(ex.Message);
                 }
             }
             if (collector is LocalSemanticCollector route && route.PendingGameSessionId is not null && nativeConnectionState != "offline")
@@ -191,7 +180,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                 && store.GetSetting("nativeMode") != "logged_out" && !options.DiagnosticRaw && DateTimeOffset.UtcNow >= nextPlanPoll)
             { planCredential = credential; planApi = api; nextPlanPoll = DateTimeOffset.UtcNow.AddSeconds(5); }
             if (captureEnabled && collector is LocalSemanticCollector semantic && semantic.CaughtUp
-                && !IsSimulation && options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null
+                && options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null
                 && DateTimeOffset.UtcNow >= nextIdentityPoll)
             { readIdentity = true; identityCollector = semantic; identityToken = captureReads.Token; nextIdentityPoll = DateTimeOffset.UtcNow.AddSeconds(5); }
         }
@@ -216,7 +205,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 var observation = await new IdentityBridgeClient().ReadAsync(options.IdentityBridgePath!, options.IdentityLibraryDirectory!, identityCancellation.Token);
                 await gate.WaitAsync(ct);
-                try { if (!IsSimulation && captureEnabled && !identityToken.IsCancellationRequested && ReferenceEquals(collector, identityCollector) && identityCollector is not null) identityCollector.ObserveFreshIdentity(observation); }
+                try { if (captureEnabled && !identityToken.IsCancellationRequested && ReferenceEquals(collector, identityCollector) && identityCollector is not null) identityCollector.ObserveFreshIdentity(observation); }
                 finally { gate.Release(); }
             }
             catch (OperationCanceledException) when (identityCancellation.IsCancellationRequested) { }
@@ -257,7 +246,6 @@ public sealed partial class AgentHost : IAsyncDisposable
     }
     public async Task<JsonElement> ExecuteAsync(string operation, JsonElement args, CancellationToken ct = default)
     {
-        if (operation.StartsWith("simulation", StringComparison.Ordinal)) return await ExecuteSimulationAsync(operation, args, ct);
         if (operation == "changeLogDirectory") return await ChangeLogDirectoryAsync(args, ct);
         if (operation == "login")
         {
@@ -291,7 +279,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             try
             {
                 // Keep the input boundary atomic with a user directory change.
-                if (accountSession is not null && NativePrivacyAccepted && !IsSimulation)
+                if (accountSession is not null && NativePrivacyAccepted)
                     (collector as LocalSemanticCollector)?.ArmNativeInput(logDirectory);
                 store.SetSetting("nativePaused", "false"); nextNativeHandshake = DateTimeOffset.MinValue;
             }
@@ -454,23 +442,11 @@ public sealed partial class AgentHost : IAsyncDisposable
             TaskBindingReady = !NativeTaskBindingPending,
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,
             GamePhase = game?.Phase ?? "unknown",
-            IsSimulation = IsSimulation, Simulation = SimulationSnapshot(),
             IdleCoverageDiagnostics = store.IdleCoverageDiagnostics,
-            BridgeUpdateStatus = bridgeUpdate.Status, BridgeUpdateMessage = bridgeUpdate.Message,
-            BridgeIdentity = volatilePending?.RefreshBridgeIdentityDiagnostics() ?? new(),
             LogDirectoryAvailable = logDirectoryAvailable, LogDirectoryNeedsConfiguration = !logDirectoryAvailable,
             CaptureReady = accountSession is not null && credential is not null && nativeRoomId is not null && captureEnabled
-                && (ActiveInputPath is string inputPath ? File.Exists(inputPath) : logDirectoryAvailable)
+                && (options.FixtureInput is string inputPath ? File.Exists(inputPath) : logDirectoryAvailable)
                 && nativeConnectionState == "waiting_game" && DateTimeOffset.UtcNow - lastNativeHandshake < TimeSpan.FromSeconds(15) };
-    }
-    private void TryUpdateGameBridge()
-    {
-        if (options.FixtureInput is not null || options.SimulationRunId is not null || IsSimulation || options.DiagnosticRaw
-            || !NativePrivacyAccepted || accountSession is null && !(captureEnabled && explicitLegacyAuthorization && credential is not null && !NativeLoginRequired
-                && store.GetSetting("nativeMode") != "logged_out") || bridgeUpdateClock() < nextBridgeUpdate) return;
-        nextBridgeUpdate = bridgeUpdateClock().AddSeconds(10);
-        try { bridgeUpdate = bridgeInstaller.TryInstall(logDirectory); }
-        catch (Exception) { bridgeUpdate = new("blocked", "采集桥接暂未更新，现有采集继续运行；稍后会自动重试。"); }
     }
     private bool RefreshLogDirectory()
     {
@@ -539,7 +515,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Shutdown.Cancel(); await gate.WaitAsync();
-        try { captureReads.Cancel(); playback?.Dispose(); collector.Dispose(); api.Dispose(); store.Dispose(); instanceLock.Dispose(); }
+        try { captureReads.Cancel(); collector.Dispose(); api.Dispose(); store.Dispose(); instanceLock.Dispose(); }
         finally { captureReads.Dispose(); gate.Release(); gate.Dispose(); Shutdown.Dispose(); }
     }
 }

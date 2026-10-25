@@ -88,22 +88,22 @@ test('package preparation signs a complete managed app, excludes private/configu
   for (const name of await readdir(f.app)) assert.doesNotMatch(name, /private|signing|\.pem/);
 });
 
-test('official bundled bridge is signed and updated while user plugin files stay preserved', async t => {
+test('managed app subdirectory files are signed and updated while user plugin files stay preserved', async t => {
   const f = await fixture(t);
-  await mkdir(join(f.app, 'plugins')); await mkdir(join(f.app, 'bundled-plugins'));
-  await writeFile(join(f.app, 'plugins/Zoo.GameBridge.dll'), 'preserved-legacy-bridge');
-  await writeFile(join(f.app, 'bundled-plugins/Zoo.GameBridge.dll'), 'official-managed-bridge');
+  await mkdir(join(f.app, 'plugins')); await mkdir(join(f.app, 'managed-data'));
+  await writeFile(join(f.app, 'plugins/user-extension.dll'), 'preserved-user-plugin');
+  await writeFile(join(f.app, 'managed-data/table.bin'), 'official-managed-data');
   const first = await prepareCompanionUpdate({ ...f.parameters, version: '0.1.9' });
-  const bridge = first.payload.files.find(file => file.path === 'bundled-plugins/Zoo.GameBridge.dll');
-  assert.equal(bridge.bytes, Buffer.byteLength('official-managed-bridge'));
+  const managed = first.payload.files.find(file => file.path === 'managed-data/table.bin');
+  assert.equal(managed.bytes, Buffer.byteLength('official-managed-data'));
   assert.ok(first.payload.files.every(file => !file.path.startsWith('plugins/')));
   await publishCompanionUpdate(f.parameters);
-  assert.equal(await readFile(join(f.repositoryDirectory, 'blobs', bridge.sha256), 'utf8'), 'official-managed-bridge');
-  await writeFile(join(f.app, 'bundled-plugins/Zoo.GameBridge.dll'), 'official-managed-bridge-v2');
+  assert.equal(await readFile(join(f.repositoryDirectory, 'blobs', managed.sha256), 'utf8'), 'official-managed-data');
+  await writeFile(join(f.app, 'managed-data/table.bin'), 'official-managed-data-v2');
   const next = await prepareCompanionUpdate({ ...f.parameters, version: '0.1.9' });
   assert.ok(next.payload.build > first.payload.build);
-  assert.notEqual(next.payload.files.find(file => file.path === bridge.path).sha256, bridge.sha256);
-  assert.equal(await readFile(join(f.app, 'plugins/Zoo.GameBridge.dll'), 'utf8'), 'preserved-legacy-bridge');
+  assert.notEqual(next.payload.files.find(file => file.path === managed.path).sha256, managed.sha256);
+  assert.equal(await readFile(join(f.app, 'plugins/user-extension.dll'), 'utf8'), 'preserved-user-plugin');
 });
 
 test('signature, payload, hashes, canonical Windows paths and file collisions are validated before publication', async t => {

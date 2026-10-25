@@ -4,14 +4,17 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { workRoot } from '../maintenance/work-root.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const saved = 'data/live-test/saved-games/20261024-013639-h7tu7n';
-const semantic = 'tools/battle-collector/samples/collected-games/room-d417bc0be779dcaca611-round-1-d1f41e0eea9a760fe7bb/source-333effc7d7cd209955a1.json';
+// Archived samples live in the external sample library (see tools/battle-collector/samples/README.md).
+const semantic = 'samples/battle-collector/collected-games/room-d417bc0be779dcaca611-round-1-d1f41e0eea9a760fe7bb/source-333effc7d7cd209955a1.json';
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
 const sources = [];
 function load(relative, expected) {
-  const bytes = fs.readFileSync(path.join(root, relative));
+  const base = relative.startsWith('samples/') ? workRoot() : root;
+  const bytes = fs.readFileSync(path.join(base, relative));
   if (expected) assert.equal(hash(bytes), expected, `source changed: ${relative}`);
   sources.push({ file: relative, bytes: bytes.length, sha256: hash(bytes) });
   return bytes;

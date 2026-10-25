@@ -34,12 +34,6 @@ if (args is ["--check-native-connection-identity"])
     return 0;
 }
 
-if (args is ["--check-game-bridge-links"])
-{
-    await GameBridgeInstallerChecks.LinksRejected();
-    Console.WriteLine("PASS game bridge sandbox junction and hard-link rejection checks.");
-    return 0;
-}
 if (args is ["--check-pending-native-recovery"])
 {
     await LargeNativeDefinitionChecks.DenseDefinitionAndApproval();
@@ -64,21 +58,6 @@ if (args is ["--check-closed-native-game"])
     await ClosedNativeGameChecks.RecoverableOldAuthorizationStillDrains();
     await ClosedNativeGameChecks.ReplacementFileStartsAtItsOwnBoundary();
     Console.WriteLine("PASS closed native game discovery, old queue isolation, fresh next starts and authorization boundaries.");
-    return 0;
-}
-if (args is ["--check-game-bridge"])
-{
-    await GameBridgeIdentityChecks.DiagnosticsAndBinding();
-    await GameBridgeIdentityChecks.HostStatus();
-    await GameBridgeInstallerChecks.VerifiedInstallAndNoop();
-    await GameBridgeInstallerChecks.WaitAndRetry();
-    await GameBridgeInstallerChecks.SignatureAndManifestBoundaries();
-    await GameBridgeInstallerChecks.InstallationBoundaries();
-    await GameBridgeInstallerChecks.LinksRejected();
-    await GameBridgeInstallerChecks.HostAuthorizationAndRetry();
-    await SemanticChecks.Identity();
-    await PublicCombatHistoryChecks.FreshIdentityBoundaries();
-    Console.WriteLine("PASS game bridge identity diagnostics, binding, history boundaries and signed installer checks.");
     return 0;
 }
 
@@ -108,7 +87,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("pasted room links normalize to the website origin across configuration and restart", WebsiteOrigin),
     ("fixed companion website and directory save preserve transport, credentials and pending evidence", DirectoryConnectionChecks.FixedWebsiteAndDirectorySave),
     ("explicit log directory edit preserves queues and reconnects without importing old games", DirectoryChangeChecks.PreservesQueueAndReconnects),
-    ("log directory edit rejects active games, bootstrap, simulation and fixture input", DirectoryChangeChecks.RejectsUnsafeTransitions),
+    ("log directory edit rejects active games, bootstrap and fixture input; retired simulation commands are unsupported", DirectoryChangeChecks.RejectsUnsafeTransitions),
     ("dedicated log directory edit does not weaken fixed website configuration", DirectoryChangeChecks.DoesNotWeakenServerConfiguration),
     ("a late Agent cannot reopen a retired data directory before explicit config recovery", DirectoryChangeChecks.LateRetiredAgent),
     ("fixed companion refuses mismatched or unknown saved website ownership", DirectoryConnectionChecks.FixedWebsiteRejectsOldScope),
@@ -154,8 +133,6 @@ var tests = new (string Name, Func<Task> Run)[]
     ("upgrade verdicts and combat tiers preserve unknown, review snapshots and explicit maxima through durable compact transport", UpgradeBoundaryTransportChecks.DecisionEvidence),
     ("formal basics preserve public loadout changes without development counters or repeated full roster frames", SemanticChecks.FormalBasics),
     ("fresh identity requires current log/account anchor and rejects old/different games", SemanticChecks.Identity),
-    ("bridge diagnostics distinguish missing/stale/inactive/rejected and consume explicit full tags safely", GameBridgeIdentityChecks.DiagnosticsAndBinding),
-    ("agent status includes bridge readiness without exposing participant identities", GameBridgeIdentityChecks.HostStatus),
     ("public combat history emits compact changed rounds and stays deduplicated after durable replay", PublicCombatHistoryChecks.CompactAndDurable),
     ("optional memory combat cache remains supplementary through compact transport and durable replay", PublicCombatMemoryChecks.CompactAndDurable),
     ("optional memory combat cache terminal allowance keeps freshness source and UUID boundaries", PublicCombatMemoryChecks.TerminalAndBoundaries),
@@ -163,12 +140,6 @@ var tests = new (string Name, Func<Task> Run)[]
     ("same-game late terminal history includes own death round and excludes later combat", PublicCombatHistoryChecks.TerminalAndElimination),
     ("fresh real games clear public round dedup without inheriting previous UUID", PublicCombatHistoryChecks.NewGameResetsRoundDedup),
     ("completed public history cannot bootstrap an old game or queue unbound facts", PublicCombatHistoryChecks.CompletedHistoryCannotBootstrap),
-    ("release-signed bundled bridge installs only its fixed game plugin and identical DLL stays untouched", GameBridgeInstallerChecks.VerifiedInstallAndNoop),
-    ("running or locked Hearthstone defers bridge replacement and retries after exit without backups", GameBridgeInstallerChecks.WaitAndRetry),
-    ("bridge installation rejects tampered signatures, unbounded payloads and ambiguous or escaped signed paths", GameBridgeInstallerChecks.SignatureAndManifestBoundaries),
-    ("bridge target requires identified Logs with Hearthstone and existing BepInEx without installing a loader", GameBridgeInstallerChecks.InstallationBoundaries),
-    ("bridge sources, metadata and targets reject sandbox junctions and hard links", GameBridgeInstallerChecks.LinksRejected),
-    ("bridge updates require production consent and login or explicit capture, retry at ten seconds and cannot stop capture", GameBridgeInstallerChecks.HostAuthorizationAndRetry),
     ("semantic cursor and selected events roll back together on stale writes", SemanticChecks.Atomic),
     ("semantic event offsets migrate to safe strings and retry immediately", SemanticChecks.OffsetMigration),
     ("bounded semantic batches drain ordered backlog with fewer HTTP requests", BatchChecks.BoundedThroughput),
@@ -248,12 +219,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("pause before native game binding cannot send the new game into the old receiver", NativeBoundaryChecks.PauseBeforeBinding),
     ("new room initial events follow its own subscription in both directions", NativeBoundaryChecks.NewRoomPlan),
     ("unassigned game is dropped without upload and only a fresh game may enter the next receiver", NativeBoundaryChecks.UnassignedGameIsDiscarded),
-    ("simulation playback advances only due log lines and preserves the source", SimulationChecks.PlaybackTimeline),
-    ("simulation seats eight players before reading and waits for server animal allocation", SimulationRoomChecks.SeatingBeforeInput),
-    ("simulation pause, speed and partial tails stay explicit", SimulationChecks.PlaybackPauseSpeedAndPartialTail),
     ("idle diagnostics stay local while real-game coverage evidence retains sequence and delivery", IdleCoverageChecks.IdleAndScopedEvidence),
     ("upgrade quarantines only known unscoped idle gaps and resumes their exact protocol pause", IdleCoverageChecks.UpgradeBlockedQueue),
-    ("curated replay catalog accepts only audited local examples and verifies their contents", ReplaySampleCatalogChecks.CuratedSelection),
 };
 int failed = 0;
 foreach (var test in tests)

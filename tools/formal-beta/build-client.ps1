@@ -32,15 +32,10 @@ foreach ($configName in @('Zoo.config.json', 'workspace-test.json')) {
         if ($savedPath -ne [IO.Path]::GetFullPath($clientData)) { throw '已有内测候选未使用隔离数据目录；未替换任何程序。' }
     }
 }
-$pluginSource = Join-Path $workspaceRoot 'tools/game-bridge/artifacts/plugins'
-if (-not (Test-Path -LiteralPath (Join-Path $pluginSource 'Zoo.GameBridge.dll') -PathType Leaf)) {
-    & (Join-Path $workspaceRoot 'tools/game-bridge/build.ps1')
-    if ($LASTEXITCODE -ne 0) { throw 'GameBridge构建失败。' }
-}
 $buildOptions = @{ OutputDirectory = $packagePath; ServerUrl = $publicOrigin;
     DataDirectory = $clientData;
     UpdateRepositoryDirectory = $repositoryPath;
-    PluginSourceDirectory = $pluginSource; SkipTests = $SkipTests; SkipUpdatePublication = $true }
+    SkipTests = $SkipTests; SkipUpdatePublication = $true }
 $previousSigningKey = $env:ZOO_UPDATE_SIGNING_KEY
 try {
     # Bind only this child build to the formal identity, even if the shell's

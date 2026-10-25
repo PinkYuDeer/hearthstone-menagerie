@@ -121,8 +121,7 @@ public sealed partial class MainWindow
             if (scene == "login-web-expired") SetStatus("网页登录已过期，请重新发起。");
             return true;
         }
-        var simulationPreview = scene is "simulation" or "simulation-seating";
-        var active = scene is "hero-selection" or "recruit" or "combat" or "tasks" or "received" or "passive" or "owl-used" or "simulation";
+        var active = scene is "hero-selection" or "recruit" or "combat" or "tasks" or "received" or "passive" or "owl-used";
         var status = JsonSerializer.SerializeToElement(new
         {
             accountId = "preview-account", accountName = "小鹿#5210", privacyAccepted = true, rememberMe = true,
@@ -132,15 +131,8 @@ public sealed partial class MainWindow
             gameActive = active, gameSessionId = active ? "preview-game" : "", gameRound = active && scene != "hero-selection" ? 4 : 0,
             gamePhase = scene == "hero-selection" ? "hero_selection" : scene == "combat" ? "combat" : active ? "recruit" : "unknown",
             captureEnabled = active, logDirectory = "C:\\Games\\Hearthstone\\Logs", logDirectoryAvailable = true,
-            pendingFrames = 0, pendingBytes = 0, hardLimitBytes = 16777216, diskBytes = 32768,
-            bridgeUpdateStatus = scene == "bridge-update" ? "waiting_game_exit" : "current",
-            bridgeUpdateMessage = scene == "bridge-update" ? "请在本局结束后退出炉石，插件会自动更新；完成后再启动游戏。" : "",
-            isSimulation = simulationPreview, simulation = new { state = scene == "simulation-seating" ? "seating" : scene == "simulation" ? "paused" : "idle", speed = 4,
-                path = simulationPreview ? "C:\\Preview\\Power.log" : "", fileName = "Power.log", runId = "preview-run",
-                positionBytes = scene == "simulation-seating" ? "0" : "524288", totalBytes = "1048576" }
+            pendingFrames = 0, pendingBytes = 0, hardLimitBytes = 16777216, diskBytes = 32768
         });
-        // Fixed sample previews use isolated metadata, never query the real IPC catalog.
-        if (simulationPreview) _simulationSamplesLoaded = true;
         ApplyStatus(status);
         _companionContext = JsonSerializer.SerializeToElement(new { accountId = "preview-account", roomId = "preview-room", playerId = "preview-player",
             animalId = scene == "passive" ? 5 : scene == "owl-used" ? 23 : 9, animalName = scene == "passive" ? "老鼠" : scene == "owl-used" ? "猫头鹰" : "兔子", phase = "playing", webPath = "/?room=preview-room",
@@ -162,7 +154,6 @@ public sealed partial class MainWindow
         if (scene is "settings" or "settings-edit" or "settings-diagnostics") ShowSettings(true);
         if (scene == "settings-edit") BeginLogDirectoryEdit();
         if (scene == "settings-diagnostics") C<Button>("DiagnosticsToggleButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        if (simulationPreview) ShowSimulation();
         return true;
     }
 
@@ -230,7 +221,7 @@ public sealed partial class MainWindow
                 catch (Exception error) { checks["restart-event:" + error.GetType().Name + ":" + error.Message] = false; }
             }
             checks["single-primary-page"] = new[] { C<StackPanel>("LoadingPage").IsVisible, C<Grid>("LoginPage").IsVisible,
-                C<StackPanel>("OverviewPanel").IsVisible, C<StackPanel>("ConnectionPanel").IsVisible, C<StackPanel>("SimulationPanel").IsVisible }.Count(x => x) == 1;
+                C<StackPanel>("OverviewPanel").IsVisible, C<StackPanel>("ConnectionPanel").IsVisible }.Count(x => x) == 1;
             if (IsUpdateProgressPreview(scene))
             {
                 var progress = _updateProgress!;
@@ -309,15 +300,6 @@ public sealed partial class MainWindow
                     checks["cached-update-cannot-bypass-failed-version-check"] = !C<Button>("StartupUpdateButton").IsVisible && !C<Button>("StartupUpdateButton").IsEnabled;
                 }
             }
-            if (scene == "simulation-seating")
-            {
-                checks["seating-presentation-from-production-controls"] = C<TextBlock>("SimulationStateBadge").Text == "等待分配动物"
-                    && C<TextBlock>("SimulationControlHint").Text!.Contains("8 只猫头鹰");
-                checks["seating-cannot-read-or-restart"] = !C<Button>("StartSimulationButton").IsEnabled
-                    && !C<Button>("ReplaySimulationButton").IsEnabled && !C<Button>("ResumeSimulationButton").IsEnabled;
-                checks["seating-web-room-and-return-live-enabled"] = C<Button>("SimulationRoomWebButton").IsEnabled && C<Button>("ReturnLiveButton").IsEnabled;
-                checks["seating-zero-input"] = C<ProgressBar>("SimulationProgressBar").Value == 0;
-            }
             if (scene is "login" or "logout")
             {
                 var consent = C<CheckBox>("PrivacyCheck");
@@ -383,7 +365,7 @@ public sealed partial class MainWindow
             }
             if (C<StackPanel>("OverviewPanel").IsVisible)
             {
-                checks["settings-and-diagnostics-hidden"] = !C<StackPanel>("ConnectionPanel").IsVisible && !C<StackPanel>("SimulationPanel").IsVisible;
+                checks["settings-and-diagnostics-hidden"] = !C<StackPanel>("ConnectionPanel").IsVisible;
                 _tasksUnavailable = true; RenderHomeSummary();
                 checks["unverified-task-feed-pauses-actions"] = !C<StackPanel>("TaskHost").IsEnabled && !C<StackPanel>("SkillHost").IsEnabled;
                 _tasksUnavailable = false; RenderHomeSummary();
@@ -406,13 +388,6 @@ public sealed partial class MainWindow
                 checks["skill-description-below-animal-on-left"] = !C<TextBlock>("MySkillDescription").IsVisible || C<TextBlock>("MySkillDescription").TranslatePoint(default, this) is { } skill &&
                     C<TextBlock>("HomeAnimal").TranslatePoint(default, this) is { } animal && skill.Y > animal.Y && Math.Abs(skill.X - animal.X) < 1;
                 checks["no-duplicate-home-logo"] = !C<StackPanel>("OverviewPanel").GetLogicalDescendants().OfType<Image>().Any();
-                if (scene == "bridge-update")
-                {
-                    var bridgeNotice = C<TextBlock>("BridgeUpdateNotice");
-                    checks["bridge-update-has-visible-nonblocking-guidance"] = bridgeNotice.IsEffectivelyVisible
-                        && bridgeNotice.Text?.Contains("退出炉石") == true && bridgeNotice.Bounds.Height > 0
-                        && C<TextBlock>("HomeStage").Text != bridgeNotice.Text;
-                }
                 if (scene == "owl-used") checks["pre-game-skill-used-without-timing-prompt"] = C<TextBlock>("SkillEmptyTitle").Text == "赛前技能 · 已发动" && !C<TextBlock>("SkillEmptyDescription").IsVisible;
                 if (scene is not null && RoomLifecyclePreview.IsScene(scene))
                 {
@@ -438,9 +413,8 @@ public sealed partial class MainWindow
             {
                 var panel = C<StackPanel>("ConnectionPanel");
                 checks["four-consistent-outlined-settings-panels"] = panel.GetLogicalDescendants().OfType<Border>().Count(b => b.Classes.Contains("panel") && b.BorderThickness == new Thickness(1)) == 4;
-                checks["no-obsolete-settings-actions"] = new[] { "SettingsButton", "RefreshButton", "CheckLogsButton", "EnableLogsButton", "StartButton", "StopButton", "ExitButton", "SettingsSimulationButton", "OverviewSimulationButton" }
+                checks["no-obsolete-settings-actions"] = new[] { "SettingsButton", "RefreshButton", "CheckLogsButton", "EnableLogsButton", "StartButton", "StopButton", "ExitButton", "SettingsSimulationButton", "OverviewSimulationButton", "SimulationNav", "SimulationPanel" }
                     .All(name => this.FindControl<Control>(name) is null);
-                checks["single-visible-simulation-navigation"] = C<Button>("SimulationNav").IsVisible;
                 checks["directory-editors-visible-and-named"] = C<Button>("EditLogDirectoryButton").IsVisible && C<Button>("EditDataDirectoryButton").IsVisible;
                 checks["data-buttons-share-row-and-style"] = C<Button>("OpenDataButton").TranslatePoint(default, this) is { } first && C<Button>("ResetLocalButton").TranslatePoint(default, this) is { } second && Math.Abs(first.Y - second.Y) < 1 &&
                     C<Button>("OpenDataButton").BorderBrush?.ToString() == C<Button>("ResetLocalButton").BorderBrush?.ToString();

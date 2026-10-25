@@ -45,8 +45,8 @@ public sealed partial class MainWindow
             if (_isPreview || AgentSession.ArgumentValue(_session.Arguments, "--preview-scene") is not null)
                 throw new InvalidOperationException("界面预览不修改本机数据目录。");
             if (ExitForDataDirectoryChangeAsync is null) throw new InvalidOperationException("请从应用主目录的 Zoo.exe 打开伴侣后更改数据目录。");
-            if (_updateChecking || _updateDownloading || _simulationBusy)
-                throw new InvalidOperationException("请等待当前更新或模拟操作完成后，再更改数据目录。");
+            if (_updateChecking || _updateDownloading)
+                throw new InvalidOperationException("请等待当前更新完成后，再更改数据目录。");
             var status = await _session.SendAsync("getStatus");
             if (DataDirectoryBlockedReason(status) is { } blocked) throw new InvalidOperationException(blocked);
             if (!StorageProvider.CanPickFolder) throw new InvalidOperationException("当前系统暂时无法打开文件夹选择器。");
@@ -151,13 +151,11 @@ public sealed partial class MainWindow
 
     private static string? DataDirectoryBlockedReason(System.Text.Json.JsonElement status)
     {
-        if (status.Flag("isSimulation") || SimulationPresentation.State(status) is "playing" or "paused" or "syncing")
-            return "请先结束日志模拟并返回实战，再更改数据目录。";
         var blocked = MaintenancePresentation.BlockedReason(status);
         if (blocked is null) return null;
         if (status.Flag("gameActive") || ConnectionPresentation.State(status) is "in_game" or "reading_current_game")
             return "正在对局中，请在对局结束后更改数据目录。";
-        return "请先连接采集后台，确认当前对局与模拟状态后再更改数据目录。";
+        return "请先连接采集后台，确认当前对局状态后再更改数据目录。";
     }
 
     private async Task<bool> ConfirmDataDirectoryChangeAsync(DataDirectoryMigrationPlan plan)

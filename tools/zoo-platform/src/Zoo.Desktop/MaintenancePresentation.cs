@@ -12,8 +12,6 @@ public static class MaintenancePresentation
             return "请先连接采集后台，确认当前对局状态。";
         if (active.ValueKind == JsonValueKind.True || ConnectionPresentation.State(status) is "in_game" or "reading_current_game")
             return "正在对局中，请在对局结束后进行此维护操作。";
-        if (SimulationPresentation.State(status) is "playing" or "paused" or "syncing")
-            return "请先完成日志模拟或返回实战，再进行此维护操作。";
         return null;
     }
 }

@@ -22,8 +22,8 @@ public sealed partial class AgentHost
             await gate.WaitAsync(ct);
             try
             {
-                if (IsSimulation || options.FixtureInput is not null)
-                    throw new InvalidOperationException("日志模拟或测试输入期间不能更换游戏日志目录，请先返回实战。");
+                if (options.FixtureInput is not null)
+                    throw new InvalidOperationException("测试输入期间不能更换游戏日志目录。");
                 if (collector is not LocalSemanticCollector semantic)
                     throw new InvalidOperationException("原始日志诊断模式不支持在线更换目录，请先停止采集。");
                 if (semantic.CurrentStatus.Active || semantic.IsBootstrapping || semantic.HasPendingNativeInput)
@@ -72,5 +72,12 @@ public sealed partial class AgentHost
         finally { nativeGate.Release(); }
         if (reconnect) await TickNativeSessionAsync(ct);
         return AgentJson.Element(Status());
+    }
+    private void CloseSourcesForModeSwitch()
+    {
+        // Closing the previous directory's cursors is metadata only. Letting the next
+        // collector discover them as missing could attach a gap to its new game.
+        foreach (var source in store.SemanticSources().Where(source => source.Status == "open"))
+            store.CommitSemantic(source, source with { Status = "closed" }, [], []);
     }
 }

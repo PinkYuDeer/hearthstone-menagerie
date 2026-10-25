@@ -231,31 +231,21 @@ export class PlatformStore {
         if (pinned.revoked_at) fail(403, 'device_revoked');
         // Validate/query stays read-only. The actual heartbeat separately
         // refreshes authenticated presence and a newly observed game UUID.
-        if (bindingContext.simulation === undefined) {
-          const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext, captureId: pinned.capture_id,
-            ...(matchmaking && requestedCaptureId === pinned.capture_id ? { matchmaking } : {}) });
-          if (checked.accountId !== identity.accountId || checked.accountName !== identity.accountName) fail(403, 'native_account_mismatch');
-          if (!['ready', 'waiting_room', 'ambiguous_room'].includes(checked.status)) fail(503, 'native_authority_invalid');
-          if (checked.status === 'ready' && (checked.roomId !== pinned.room_id || checked.playerId !== pinned.player_id)) fail(409, 'native_binding_conflict');
-          // A saved receiver owns historical evidence, not a current seat.
-          // Do not turn a legitimate membership wait into an authorization
-          // error by validating its departed seat again. Closed games alone
-          // retain the existing read path for settlement tasks; validate below
-          // must still prove that this account owns that seat.
-          if (checked.status !== 'ready' && !(checked.status === 'waiting_room' && checked.reason === 'saved_game_closed'))
-            return { status: checked.status, accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
-              ...(checked.discardGame === true ? { discardGame: true } : {}),
-              ...(typeof checked.reason === 'string' ? { reason: checked.reason.slice(0, 160) } : {}) };
-          gameClosed = checked.status === 'waiting_room' && checked.reason === 'saved_game_closed';
-        }
-        // Simulation provenance belongs to the room authority, including on a
-        // retry whose platform binding already exists. Never relabel a saved
-        // live game by bypassing the authority through this binding cache.
-        if (bindingContext.simulation !== undefined) {
-          const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext, captureId: pinned.capture_id });
-          if (checked.status !== 'ready' || checked.accountId !== identity.accountId || checked.accountName !== identity.accountName
-              || checked.roomId !== pinned.room_id || checked.playerId !== pinned.player_id) fail(409, 'simulation_binding_conflict');
-        }
+        const checked = await resolve('native-handshake', { ...identity, gameSessionId, ...bindingContext, captureId: pinned.capture_id,
+          ...(matchmaking && requestedCaptureId === pinned.capture_id ? { matchmaking } : {}) });
+        if (checked.accountId !== identity.accountId || checked.accountName !== identity.accountName) fail(403, 'native_account_mismatch');
+        if (!['ready', 'waiting_room', 'ambiguous_room'].includes(checked.status)) fail(503, 'native_authority_invalid');
+        if (checked.status === 'ready' && (checked.roomId !== pinned.room_id || checked.playerId !== pinned.player_id)) fail(409, 'native_binding_conflict');
+        // A saved receiver owns historical evidence, not a current seat.
+        // Do not turn a legitimate membership wait into an authorization
+        // error by validating its departed seat again. Closed games alone
+        // retain the existing read path for settlement tasks; validate below
+        // must still prove that this account owns that seat.
+        if (checked.status !== 'ready' && !(checked.status === 'waiting_room' && checked.reason === 'saved_game_closed'))
+          return { status: checked.status, accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
+            ...(checked.discardGame === true ? { discardGame: true } : {}),
+            ...(typeof checked.reason === 'string' ? { reason: checked.reason.slice(0, 160) } : {}) };
+        gameClosed = checked.status === 'waiting_room' && checked.reason === 'saved_game_closed';
         authority = await resolve('validate', { ...identity, roomId: pinned.room_id, playerId: pinned.player_id, deviceId: pinned.id, captureId: pinned.capture_id, gameSessionId, ...bindingContext });
         if (authority.valid !== true) fail(403, 'native_binding_invalid');
         binding = { deviceToken: unseal(pinned.token_cipher, this.secret), captureId: pinned.capture_id, roomId: pinned.room_id, playerId: pinned.player_id };
@@ -315,7 +305,6 @@ export class PlatformStore {
       return { status: 'ready', accountId, accountName: identity.accountName, serverRecoveryEpoch: this.epoch,
         binding: { ...binding, profileDigest: PROFILE_DIGEST, serverRecoveryEpoch: this.epoch },
         ...(gameClosed ? { gameClosed: true } : {}),
-        ...(typeof authority.simulationReady === 'boolean' ? { simulationReady: authority.simulationReady } : {}),
         ...(authority.capturePlan ? { capturePlan: authority.capturePlan } : {}), ...(authority.matchSummary ? { matchSummary: authority.matchSummary } : {}) };
     });
   }

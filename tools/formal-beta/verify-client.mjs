@@ -51,10 +51,10 @@ export async function verifyClient(packageDirectory) {
     if (!payload.files.some(file => file.path === 'Zoo.Launcher.exe') || !launcher || !root ||
         launcher.bytes !== root.bytes || launcher.sha256 !== root.sha256) throw new Error('签名启动入口与完整包根入口不一致');
   }
-  if (major > 0 || minor > 1 || patch >= 9) {
-    if (!payload.files.some(file => file.path === 'bundled-plugins/Zoo.GameBridge.dll'))
-      throw new Error('正式采集插件未进入签名增量更新');
-  }
+  // The in-game plugin is retired after 0.1.24 (still installed in the field): newer
+  // packages must not sign or ship any game extension.
+  if ((major > 0 || minor > 1 || patch >= 25) && payload.files.some(file => /^(bundled-)?plugins\//i.test(file.path)))
+    throw new Error('伴侣包仍包含已退役的游戏插件');
   const runtime = await verifyWindowsRuntime(join(directory, 'app'));
   return { verified: true, version: payload.version, serverUrl: deployment.serverUrl, portableDefault: true, runtime,
     files: files.size, signedAppFiles: payload.files.length, signature: manifest.signature, packageDirectory: directory };
