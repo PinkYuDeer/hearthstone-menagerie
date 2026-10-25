@@ -7,6 +7,7 @@ public static class CapturePresentation
 {
     public static string Progress(JsonElement status)
     {
+        if (status.Text("connectionState") == "reading_current_game") return "正在读取当前对局";
         if (status.TryGetProperty("logDirectoryNeedsConfiguration", out var missing) && missing.ValueKind == JsonValueKind.True &&
             ConnectionPresentation.CanEnterWorkspace(status)) return "等待选择游戏日志目录";
         if (!status.Flag("captureEnabled")) return status.Text("connectionState") switch
