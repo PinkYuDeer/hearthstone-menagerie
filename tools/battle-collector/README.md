@@ -1,6 +1,6 @@
 # 酒馆战棋本机采集器 · 历史原型与解析核心
 
-> 此目录的 0.1.16—0.1.19 独立 EXE 和 windows-x64 0.1.1 是过时原型，已纳入根目录 `Cleanup-Old-Files.bat` 清理清单；下文保留历史版本的功能及验证记录，不再作为当前运行入口。解析核心、身份桥源码及 `artifacts/identity-payload` 构建输入继续保留。当前正式伴侣属于独立的 `动物园里有什么-正式内测` 工作区；本仓库 `tools/zoo-platform/artifacts/dist` 也仅是旧本地开发包，不应替换正式伴侣。
+> 此目录的 0.1.16—0.1.19 独立 EXE 和 windows-x64 0.1.1 是过时原型，已由一次性清理（2026-10-24执行完毕，`Cleanup-Old-Files.bat` 与 `tools/maintenance/clean-obsolete-files.ps1` 随后已删除）处理；下文保留历史版本的功能及验证记录，不再作为当前运行入口。解析核心、身份桥源码及 `artifacts/identity-payload` 构建输入继续保留。当前正式伴侣属于独立的 `动物园里有什么-正式内测` 工作区；本仓库 `tools/zoo-platform/artifacts/dist` 也仅是旧本地开发包，不应替换正式伴侣。
 
 本机采集原型，不需要 HDT 运行，不接网站，不上传记录。Windows 界面、日志监控与身份读取独立于跨平台 .NET 8 解析核心；未来 macOS 可以复用核心和回放程序。
 

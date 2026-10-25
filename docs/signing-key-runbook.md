@@ -47,7 +47,7 @@ pwsh -NoProfile -File tools/formal-beta/build-client.ps1 `
   -SigningKeyFile "$env:APPDATA\ZooSigning\formal-beta\private-key.pem"
 
 # 独立命令也明确传文件；此例只准备，不发布
-node tools/zoo-platform/publish-update.mjs prepare --package C:\zoo-work\candidate `
+node tools/zoo-platform/publish-update.mjs prepare --package ..\zoo-work\candidate `
   --repository data/formal-beta/companion-updates `
   --signing-key "$env:APPDATA\ZooSigning\formal-beta\private-key.pem" `
   --server-url https://test.pinkyudeer.asia --version 0.1.24
@@ -55,7 +55,7 @@ node tools/zoo-platform/publish-update.mjs prepare --package C:\zoo-work\candida
 
 主站 `build-client.ps1` 支持 `-SigningKeyFile` → `ZOO_UPDATE_SIGNING_KEY` → 主站外部默认文件。内测两份构建脚本支持 `-SigningKeyFile` → `ZOO_FORMAL_UPDATE_SIGNING_KEY` → 内测外部默认文件；调用子发布器前暂时绑定 `ZOO_UPDATE_SIGNING_KEY`，无论成功或失败都恢复原值。本轮没有修改用户或系统持久环境变量。
 
-手动交接测试使用 `tools/live-test/test-update-handoff.ps1`。它复制应用到 `C:\zoo-work` 下全新目录，以该目录的 `fixture-signing` 给基线、目标分别签名，不读取生产 PEM。`-PrepareOnly` 可只验 fixture 签名准备，跳过原生应用启动。测试输出路径及祖先不能为链接；完整运行仍需要可用候选包和 Windows 桌面环境。
+手动交接测试使用 `tools/live-test/test-update-handoff.ps1`。它复制应用到 `..\zoo-work` 下全新目录，以该目录的 `fixture-signing` 给基线、目标分别签名，不读取生产 PEM。`-PrepareOnly` 可只验 fixture 签名准备，跳过原生应用启动。测试输出路径及祖先不能为链接；完整运行仍需要可用候选包和 Windows 桌面环境。
 
 ## 迁移和故障恢复
 
@@ -79,7 +79,7 @@ node tools/maintenance/migrate-signing-keys.mjs --execute
 
 ## 实测与证据
 
-过程证据均在 `C:\zoo-work\logs\optimization`，只包含路径、公钥指纹和测试结果。
+过程证据均在 `..\zoo-work\logs\optimization`，只包含路径、公钥指纹和测试结果。
 
 | 实际命令 / 验证 | 结果 | 证据文件 |
 | --- | --- | --- |
@@ -87,8 +87,8 @@ node tools/maintenance/migrate-signing-keys.mjs --execute
 | 两站 `node --test tests/companion-updates.test.mjs tests/publish-update-cli.test.mjs` | 伴侣 9 项、CLI 前 3 项通过；旧 CLI 第 4 项把版本写死为 0.1.2，主站实际 0.1.4，内测实际 0.1.24 | `signing-tests-third.log`、`signing-beta-tests-first.log`（历史失败，统一测试批次处理） |
 | 主站 `npm run test:smoke` | 32/32 文件、421/421 测试通过，20.238 秒 | `signing-main-smoke.log`、`smoke-2026-10-24T07-24-31-737Z.json` |
 | 内测 `npm run test:smoke` | 32/32 文件、423/423 测试通过，19.712 秒 | `signing-beta-smoke.log`、`smoke-2026-10-24T07-24-31-735Z.json` |
-| `node C:\zoo-work\tests\signing-beta-build-check.mjs` | 隔离执行内测两份真实构建脚本；formal 身份覆盖无关通用变量，发布器失败后恢复调用方变量 | `signing-beta-build-binding.log` |
-| `node C:\zoo-work\tests\signing-beta-handoff-check.mjs` | 内测真实交接脚本 `-PrepareOnly`，基线/目标同一 fixture 公钥验签；无效 operator PEM 不被读取，无 feed 发布，无原生应用启动 | `signing-beta-handoff.log` |
+| `node ..\zoo-work\tests\signing-beta-build-check.mjs` | 隔离执行内测两份真实构建脚本；formal 身份覆盖无关通用变量，发布器失败后恢复调用方变量 | `signing-beta-build-binding.log` |
+| `node ..\zoo-work\tests\signing-beta-handoff-check.mjs` | 内测真实交接脚本 `-PrepareOnly`，基线/目标同一 fixture 公钥验签；无效 operator PEM 不被读取，无 feed 发布，无原生应用启动 | `signing-beta-handoff.log` |
 | `node tools/maintenance/migrate-signing-keys.mjs --dry-run` | 三处源、四份 feed，与上表指纹完全一致 | `signing-migration-dry-run.json` |
 | `node tools/maintenance/migrate-signing-keys.mjs --execute` | 三处源删除前均有已验 ACL 的外部目标和本机备份 | `signing-migration-executed.json` |
 | 再次 `--dry-run` 和独立 `Get-Acl` 检查 | 三项 `alreadyMigrated=true`，源不存在，六份 PEM owner-only 受保护 ACL；无链接恢复源 | `signing-migration-post.json`、`signing-migration-acl-post.json` |

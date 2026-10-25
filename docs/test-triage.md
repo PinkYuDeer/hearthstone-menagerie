@@ -1,6 +1,6 @@
 # 测试失败分诊与验收
 
-更新时间：2026-10-24；主站 `master`。本文件记录实际执行结果，跨轮计划仍以 [optimization-progress.md](optimization-progress.md) 为入口。日志时间戳均为 UTC，证据统一保存在仓库外 `C:\zoo-work\logs\optimization\`。
+更新时间：2026-10-24；主站 `master`。本文件记录实际执行结果，跨轮计划仍以 [optimization-progress.md](optimization-progress.md) 为入口。日志时间戳均为 UTC，证据统一保存在仓库外 `..\zoo-work\logs\optimization\`。
 
 ## 本轮 checklist
 
@@ -53,7 +53,7 @@
 
 | 文件（均在 `tests/`） | 初轮失败数 | 分类与处理依据 |
 | --- | ---: | --- |
-| `companion-update-windows-e2e.test.mjs` | 1 | 更新合同已淘汰旧 `app/plugins`，测试仍要求保留；按 `docs/companion-hot-update-contract.md` 改为确认移除，仍验证外部账号与配置保留。真实 Windows 下载、安装、启动复测通过。 |
+| `companion-update-windows-e2e.test.mjs` | 1 | 更新合同已淘汰旧 `app/plugins`，测试仍要求保留；按主站原更新合同（2026-10-24移到内测 `docs/archive/history/companion-hot-update-contract-master-2026-10-24.md`）改为确认移除，仍验证外部账号与配置保留。真实 Windows 下载、安装、启动复测通过。 |
 | `integration/auto-score-skills.test.mjs` | 23 | 首局随机池排除狮子/猴子；旧 Fisher-Yates 流仍按全池计算。真实首局按新池抽签；必须覆盖的历史狮子/猴子技能 fixture 显式安装，不放宽正式抽签规则。43/43 复测通过。 |
 | `integration/combat-reports.test.mjs` | 10 | 同类旧首局池；不相关猴子占位改为孔雀，保留击杀登记与隐私断言。11/11 复测通过。 |
 | `integration/discussion-quota-rewards.test.mjs` | 1 | 首轮 HTTP `fetch failed`；独立 6/6 与后续完整执行均通过，尚未复现同一连接失败，保留为已知瞬态，不归因于文案或跳过。 |

@@ -1,4 +1,4 @@
-> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](../../architecture.md)和[runbook.md](../../runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
 
 # bg_tool 0.5.8：身份、重连与采集架构调查
 
@@ -21,15 +21,15 @@
 - 随包 HearthMirror 版本 `32.4.2.0`。这是附件的版本声明，不是对当前游戏版本的兼容保证。
 - API header 内另有 `0.7.0` 字符串，与 EXE 版本不同。新程序应使用统一版本来源，分别保存采集器版本、解析器版本、游戏 build 与依赖版本。
 
-反编译文件保存在 [主程序目录](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/Parser.cs>) 与 [HearthMirror](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Reflection.cs>)。下列行号均对应本次 ILSpy 反编译输出，不是作者原始源文件行号。
+反编译文件保存在 [主程序目录](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/Parser.cs>) 与 [HearthMirror](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Reflection.cs>)。下列行号均对应本次 ILSpy 反编译输出，不是作者原始源文件行号。
 
 ## 身份模块：可复用什么，必须修什么
 
 ### 本人完整 BattleTag 与账号
 
-[HearthMirrorClient.cs:95](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/HearthMirrorClient.cs:95>) 的 `FetchBattleTag()` 调用 `GetBattleTag()`，拼出 `Name#Number`；`:118` 的 `FetchAccountId()` 调用 `GetAccountId()`，保存非零 `Lo`。
+[HearthMirrorClient.cs:95](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/HearthMirrorClient.cs:95>) 的 `FetchBattleTag()` 调用 `GetBattleTag()`，拼出 `Name#Number`；`:118` 的 `FetchAccountId()` 调用 `GetAccountId()`，保存非零 `Lo`。
 
-底层 [Reflection.cs:2393](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Reflection.cs:2393>) 从 `BnetPresenceMgr` 读取本人 BattleTag，`:2465` 读取本人账号 `Hi/Lo`。这不是仅凭日志里的普通显示名猜身份。
+底层 [Reflection.cs:2393](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Reflection.cs:2393>) 从 `BnetPresenceMgr` 读取本人 BattleTag，`:2465` 读取本人账号 `Hi/Lo`。这不是仅凭日志里的普通显示名猜身份。
 
 适合新网站的链路：`网站登录 → 短期采集器配对授权 → 读取本人完整 BattleTag 与账号 Hi/Lo → 验证与网站选手一致 → 绑定当前赛事席位`。保留 region 与身份来源；昵称缺失、账号读取失败都作为未完成状态，而不是随便猜一个玩家。
 
@@ -41,7 +41,7 @@
 
 ### 同名玩家误配
 
-[HearthMirrorClient.cs:176](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/HearthMirrorClient.cs:176>) 的 `FetchLobbyPlayers()` 一开始清零 `LocalPlayerLo`，随后把完整 BattleTag 去掉 `#数字`，匹配大厅中**第一个裸昵称相同**的玩家，再写回其 Lo。`Parser.cs:264` 接受这个结果。
+[HearthMirrorClient.cs:176](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/HearthMirrorClient.cs:176>) 的 `FetchLobbyPlayers()` 一开始清零 `LocalPlayerLo`，随后把完整 BattleTag 去掉 `#数字`，匹配大厅中**第一个裸昵称相同**的玩家，再写回其 Lo。`Parser.cs:264` 接受这个结果。
 
 因此 `名字#1111` 与 `名字#2222` 同局时，已经从本人接口正确读出的账号可能被覆盖为另一人的账号。新程序必须先以本人 `GetAccountId()` 的完整账号键找自己，BattleTag 交叉核对；裸昵称只作显示或待核对候选，不覆盖可信身份。
 
@@ -51,7 +51,7 @@
 
 ## 同局识别：名单与对局 ID 要分开
 
-程序读取了原生大厅 `GameUuid` 并存进 `Game.GameUuid`，但 [ApiClient.cs:129](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/ApiClient.cs:129>) 的 `check-league` 请求没有传入这个 UUID。它发出本人 BattleTag、Lo、全桌 Lo 名单、英雄、区服、模式、当前请求时间，最终使用**服务端响应的 UUID**上传名次。服务端实现没有包含在附件中，无法确认它如何区分连续局次。
+程序读取了原生大厅 `GameUuid` 并存进 `Game.GameUuid`，但 [ApiClient.cs:129](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/ApiClient.cs:129>) 的 `check-league` 请求没有传入这个 UUID。它发出本人 BattleTag、Lo、全桌 Lo 名单、英雄、区服、模式、当前请求时间，最终使用**服务端响应的 UUID**上传名次。服务端实现没有包含在附件中，无法确认它如何区分连续局次。
 
 `GenerateDeterministicUuid()` 只对非零 Lo 名单排序后哈希，且只有定义，没有调用。即使使用，同八人第二局仍会产生相同值；它可以作为名单指纹，不能作为本局唯一 ID。
 
@@ -61,7 +61,7 @@
 
 ## 拔线模块：它检测的是恢复迹象
 
-核心在 [Parser.cs:81](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/Parser.cs:81>)：
+核心在 [Parser.cs:81](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/decompiled/BgTool/Parser.cs:81>)：
 
 ```text
 遇到 CREATE_GAME → 暂存已有活跃 Game，开始读取创建块
@@ -88,7 +88,7 @@
 
 ## 离线验证结果
 
-六组验证全部得到源码预期行为。它们使用原反编译 Parser，在独立 `.NET 8` 测试工程中编译；HearthMirror 被无行为替身隔离，没有访问游戏进程和网络。原包 EXE 没有执行。测试结果保存为 [离线结果](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/parser-probe-results.txt>)。
+六组验证全部得到源码预期行为。它们使用原反编译 Parser，在独立 `.NET 8` 测试工程中编译；HearthMirror 被无行为替身隔离，没有访问游戏进程和网络。原包 EXE 没有执行。测试结果保存为 [离线结果](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/parser-probe-results.txt>)。
 
 1. 新局创建块无 TURN：`game_start`，重连数 0。
 2. 已有活跃局再遇到 CREATE_GAME + TURN：`reconnect`，重连数 1，复用原 Game。
@@ -105,7 +105,7 @@
 
 ### HearthMirror 的读取范围与依赖
 
-底层 [Mirror.cs:31](<C:/zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Mirror.cs:31>) 通过 Scry 连接炉石进程；原生依赖导入 `OpenProcess/ReadProcessMemory/VirtualQueryEx`。已见调用链属于外部进程内存读取，仅靠未发现写入导入不能证明整个程序所有行为。
+底层 [Mirror.cs:31](<../../../../zoo-work/workspaces/动物园里有什么/work/research-bgtool/hearthmirror-decompiled/HearthMirror/Mirror.cs:31>) 通过 Scry 连接炉石进程；原生依赖导入 `OpenProcess/ReadProcessMemory/VirtualQueryEx`。已见调用链属于外部进程内存读取，仅靠未发现写入导入不能证明整个程序所有行为。
 
 主程序与 HearthMirror 是要求 32 位承载的 PE，Scry 包含 x86 native 代码，不能原样加载进 x64 自研程序。但库内同时存在 Win32/Win64 相关路径，**不能仅凭工具为 x86 就断言无法读取 x64 游戏**。应实测目标游戏并使用匹配架构、版本的依赖；`Mirror.cs:43` 的固定 Unity 版本参数也需纳入兼容检查。
 

@@ -1,6 +1,6 @@
 # 动物园平台 0.1 服务
 
-运行要求：Node.js 24 LTS 或更高版本、PostgreSQL 18。依赖由根目录 `npm ci` 安装；Fastify 5.12.7、pg 8.23.1 与 multipart 10.1.4 已锁定。新服务入口独立于旧 `server.mjs`，不会用内存模拟 PostgreSQL。
+运行要求：Node.js 26 或更高版本（系统Node即可，不要求LTS）、PostgreSQL 18。依赖由根目录 `npm ci` 安装；Fastify 5.12.7、pg 8.23.1 与 multipart 10.1.4 已锁定。新服务入口独立于旧 `server.mjs`，不会用内存模拟 PostgreSQL。
 
 ## 进程与配置
 

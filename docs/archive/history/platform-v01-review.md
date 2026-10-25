@@ -1,4 +1,4 @@
-> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](../../architecture.md)和[runbook.md](../../runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
 
 # Platform 0.1 独立审阅
 

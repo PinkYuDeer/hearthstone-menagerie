@@ -8,9 +8,17 @@
 
 赛事模块修改入口为dist/js/tournament/main.js及功能子模块；预览浏览器直接加载原生模块，旧tournament.js经典script桥仍指向同一入口。新增交叉调用在composition装配，不复建另一套教程控件。发布前除smoke还需原生tournament-modules专项和真实教程房间渲染；历史切片loader不能替代浏览器模块作用域验收。
 
-已注册 `Zoo-Main-Site` 用户登录任务，读取 `C:/zoo-work/config/main-site.json`，Node固定到 `C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe`。监督器只管理自己创建的子进程，正常停服用配置stateFile旁的 `.stop` 文件；等待任务退出后再启动，不能按端口杀未知进程。当前生产启用状态以总进度为准。每日备份任务也已换用该Node24；系统PATH默认Node26尚未替换，交互命令需显式Node24或设置ZOO_NODE_PATH。
+已注册 `Zoo-Main-Site` 用户登录任务，读取 `../zoo-work/config/main-site.json`，Node为系统 `C:\Program Files\nodejs\node.exe`（v26.7.0，配置文件 `node` 字段）。监督器只管理自己创建的子进程，正常停服用配置stateFile旁的 `.stop` 文件；等待任务退出后再启动，不能按端口杀未知进程。当前生产启用状态以总进度为准。`Zoo-Daily-Backup`、`Zoo-Main-Site`、`Zoo-Work-Archive` 三个任务都直接运行系统Node 26；用户环境变量 `ZOO_NODE_PATH` 也指向系统Node，交互命令直接用PATH中的 `node` 即可。原便携 `zoo-work/runtimes/node-v24.22.1` 已停用。
 
-30日归档入口为 `powershell.exe -NoProfile -File tools/maintenance/archive-workspaces.ps1 -NodePath <绝对Node24>`，默认只读预览；`-RegisterTask -Apply`预检后注册每日05:10登录用户任务，`-Apply`执行并将日志写到外部logs/archives。只对30日未更新的work/outputs直属产品目录做已校验ZIP归档和源清理，恢复按manifest的SHA清单到新隔离目录。无符合年龄项时返回成功但不会创建ZIP；该结果不能写成实际压缩过历史数据。
+30日归档入口为 `node tools/maintenance/archive-work-products.mjs --all-workspaces --mode archive --days 30`，不加 `--apply` 时只读预览；`Zoo-Work-Archive` 任务（每日05:10）执行 `node tools/maintenance/archive-work-products.mjs --all-workspaces --mode archive --days 30 --apply --remove-verified-source`，日志写到外部 `../zoo-work/logs/archives/`。旧 `archive-workspaces.ps1` 包装已删除；需重新注册时在PowerShell中运行：
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'C:\Program Files\nodejs\node.exe' -Argument 'tools/maintenance/archive-work-products.mjs --all-workspaces --mode archive --days 30 --apply --remove-verified-source' -WorkingDirectory '<主站仓库绝对路径>'
+$trigger = New-ScheduledTaskTrigger -Daily -At 05:10
+Register-ScheduledTask -TaskName Zoo-Work-Archive -Action $action -Trigger $trigger -User $env:USERNAME -Force
+```
+
+只对30日未更新的work/outputs直属产品目录做已校验ZIP归档和源清理，恢复按manifest的SHA清单到新隔离目录。无符合年龄项时返回成功但不会创建ZIP；该结果不能写成实际压缩过历史数据。
 
 - 主站：`npm start`，或仓库根 `启动赛事.ps1`；端口4173，SQLite `data/rooms.json.sqlite`，附件 `data/attachments/`。
 - 内测：在相邻内测工作区运行 `node tools/formal-beta/run.mjs --check` 检查配置。新启动器默认语义事件和SQLite，`--with-parser`保留旧PG/Worker恢复路径；正式迁移切线前须按内测手册准备完整副本。网站4175、兼容平台4182、预览4177。旧容器55435目前保留，未验收前不能删除。
@@ -32,19 +40,19 @@
 
 ## 页面与lib回退
 
-服务端lib回退先确保目标目录无未提交工作，然后运行：
+唯一回退入口为 `node tools/release/rollback.mjs`（旧 `rollback.ps1` 已删除）。源码回退先确保目标目录无未提交工作，然后运行：
 
 ```powershell
-.\tools\maintenance\rollback.ps1 <commit> -Scope Dist -DryRun
-.\tools\maintenance\rollback.ps1 <commit> -Scope Dist
+node tools/release/rollback.mjs --target source --commit <commit> --scope dist --dry-run
+node tools/release/rollback.mjs --target source --commit <commit> --scope dist
 npm run test:smoke
 ```
 
-默认 `-Scope All` 回退 `dist/` 与 `lib/`；`-Scope Lib` 只回退lib。修改lib需要重启服务。工具不操作数据、Git分支或暂存区；发现目标未提交工作会拒绝覆盖。若 `server.mjs` 有未提交变化或两版入口不同，工具拒绝单独回退lib，避免入口引用缺失模块；先核对入口与lib的整体兼容性。数据库恢复是单独维护操作。
+`--target source` 把指定提交中已提交的 `dist/` 和/或 `lib/` 恢复到工作区：默认 `--scope all` 回退两者，`--scope lib` 只回退lib，可加 `--repo DIR`；完成后跑 `npm run test:smoke` 并提交。修改lib需要重启服务。工具不操作数据、Git分支或暂存区；发现目标未提交工作会拒绝覆盖。若 `server.mjs` 有未提交变化或两版入口不同，工具拒绝单独回退lib，避免入口引用缺失模块；先核对入口与lib的整体兼容性。数据库恢复是单独维护操作。
 
 ## 页面发布、预览与回退
 
-使用Node24运行以下命令；npm子进程的PATH也须包含同一运行时。源码改在dist，正式release目录只由工具写入。主站预览 `http://127.0.0.1:4174`，内测4177。预览共享正式业务后端与账号，不是隔离模拟环境；验收写操作应使用仓库外数据副本。
+使用系统Node 26运行以下命令。源码改在dist，正式release目录只由工具写入。主站预览 `http://127.0.0.1:4174`，内测4177。预览共享正式业务后端与账号，不是隔离模拟环境；验收写操作应使用仓库外数据副本。
 
 ```powershell
 node tools/release/publish.mjs --dry-run
@@ -53,33 +61,35 @@ node tools/release/rollback.mjs --dry-run
 node tools/release/rollback.mjs
 ```
 
-publish先跑smoke，再构建/校验/原子切换pointer.json并追加history.jsonl；失败不会覆盖旧版本。current/previous是pointer内的逻辑槽，实际文件位于versions。只构建隔离验收可加 `--build-only --release-root C:/zoo-work/releases/<name>`；`--skip-smoke`只允许build-only/dry-run，正式发布不可跳过冒烟。多版本保留旧hash资源给已打开页面，暂不自动清理旧版本。
+`rollback.mjs` 默认 `--target pages`：原子交换 `pointer.json` 的current/previous，无需重启；可加 `[--repo DIR] [--release-root DIR] [--dry-run]`。
+
+publish先跑smoke，再构建/校验/原子切换pointer.json并追加history.jsonl；失败不会覆盖旧版本。current/previous是pointer内的逻辑槽，实际文件位于versions。只构建隔离验收可加 `--build-only --release-root ../zoo-work/builds/releases/<name>`；`--skip-smoke`只允许build-only/dry-run，正式发布不可跳过冒烟。多版本保留旧hash资源给已打开页面，暂不自动清理旧版本。
 
 赛事静态模块在发布快照内合并，之后才计算hash和br/gz；不手工合并dist源码。修改发布打包时运行 `node --test tests/release-module-bundle.test.mjs tests/release-pipeline.test.mjs tests/integration/release-http.test.mjs`，并重新测量浏览器传输。新增计算式import、模块循环或共享状态的懒加载前，补相应行为验证；当前打包测试覆盖现有依赖图与五视角一致性。
 
 发布后检查首页、arena、profile、动物详情与教程；验证Content-Encoding/Vary、HTML ETag/304、hash immutable、预览no-store，确认页面足迹仍记录。认证及Oracle专用资源仍no-store。浏览器测量工具 `node tools/maintenance/measure-pages.mjs --release-root <隔离发布根> --output <仓库外JSON>` 默认创建真实后端的临时账户/数据库，不访问生产账号；指定origin时需仓库外cookie文件，工具不在日志输出秘密。传输表分别列HTML/JS/CSS/JSON、API和包含图片的总量，不混用口径。
 
-## Node24与无人值守运行
+## Node 26与无人值守运行
 
-当前已校验运行时 `C:/zoo-work/runtimes/node-v24.22.1-win-x64/node.exe`；系统默认Node仍26，不能直接省略显式运行时。`启动赛事.ps1 -CheckRuntime` 或 `node tools/maintenance/check-runtime.mjs`只读检查；ZOO_NODE_PATH必须是完整绝对路径。身份桥构建可设置ZOO_IDENTITY_LIBRARY_DIR，默认C:/zoo-work/dependencies/IdentityLibraries，依赖SHA清单位于该目录。
+运行时统一为系统Node `C:\Program Files\nodejs\node.exe`（v26.7.0）；`package.json` engines为 `>=26`，CI `node-version: '26'`，`check-runtime.mjs` 只要求主版本≥26，不再要求LTS。`启动赛事.ps1 -CheckRuntime` 或 `node tools/maintenance/check-runtime.mjs`只读检查；设置ZOO_NODE_PATH时必须是完整绝对路径（当前用户变量即系统Node）。身份桥构建可设置ZOO_IDENTITY_LIBRARY_DIR，默认../zoo-work/dependencies/IdentityLibraries，依赖SHA清单位于该目录。
 
 监督器外部JSON配置包含site、workspace、node、args、ports、logDirectory、stateFile（所有路径绝对，配置不保存密码）：
 
 ```powershell
-node tools/maintenance/supervise-site.mjs --config C:/zoo-work/config/main-site.json --check
-powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskName Zoo-Main-Site -Config C:/zoo-work/config/main-site.json
+node tools/maintenance/supervise-site.mjs --config ../zoo-work/config/main-site.json --check
+powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskName Zoo-Main-Site -Config ../zoo-work/config/main-site.json
 ```
 
 注册命令默认dry-run；验收后加-Apply注册用户登录任务，不自动重启现有服务。只有核对当前无比赛且已有快照后，才通过正常停服/启动任务切换。监督器拒绝占用端口和活跃owner lock，只停止自己创建的child。维护停服使用监督器 `--config <path> --stop`，等待state.status=stopped；不要直接按端口杀进程。日志在外部logDirectory，每份5MiB加5份轮转。监督器崩溃时child监听IPC disconnect正常退出，任务计划重试监督器；遗留.recovery文件或PID复用导致拒绝时须先核对实际进程，不能盲删锁。
 
 ## 外部产物与历史记录
 
-两站work/outputs已移到C:/zoo-work/workspaces，16份主站根测试日志同样保留。按C:/zoo-work/manifests的实际状态用同卷反向rename恢复；不要复制覆盖活动目录。`npm run work:archive -- --mode archive --days 30 --dry-run`先盘点，--apply默认保留源；只有完整ZIP清单/SHA/CRC验证后加--remove-verified-source才清理。Zoo-Work-Archive已注册每日05:10，首次任务exit0、候选0；当前无实际ZIP压缩量。代表Power.log索引见C:/zoo-work/benchmarks/core-parser-20261024/samples.json，本轮三个SHA再验通过。
+两站work/outputs已移到../zoo-work/workspaces，16份主站根测试日志同样保留。按../zoo-work/evidence/manifests的实际状态用同卷反向rename恢复；不要复制覆盖活动目录。`npm run work:archive -- --mode archive --days 30 --dry-run`先盘点，--apply默认保留源；只有完整ZIP清单/SHA/CRC验证后加--remove-verified-source才清理。Zoo-Work-Archive已注册每日05:10，首次任务exit0、候选0；当前无实际ZIP压缩量。代表Power.log索引见../zoo-work/samples/benchmarks/core-parser-20261024/samples.json，本轮三个SHA再验通过。
 
-本轮34棵旧artifacts/bin/obj构建树另移到各外部工作区outputs/stage5-build-cache-20261024。逐文件SHA和反向恢复路径保存在C:/zoo-work/logs/optimization/stage5-docs-20261024/build-products-move-manifest.json。重新构建优先指定外部输出；若旧脚本必须使用原路径，先按manifest恢复对应树，不能将旧二进制当新源码验证。
+本轮34棵旧artifacts/bin/obj构建树另移到各外部工作区outputs/stage5-build-cache-20261024。逐文件SHA和反向恢复路径保存在../zoo-work/logs/optimization/stage5-docs-20261024/build-products-move-manifest.json。重新构建优先指定外部输出；若旧脚本必须使用原路径，先按manifest恢复对应树，不能将旧二进制当新源码验证。
 
 ## 测试与提交
 
-每批执行 `npm run test:smoke`。完整测试 `npm test` 的已知失败与实际结果见 [test-triage.md](test-triage.md)；不能把环境跳过、未知失败或未执行写成全绿。日志统一到 `C:\zoo-work\logs\optimization\`，跨平台可用 `ZOO_TEST_LOG_DIR` 配置。
+每批执行 `npm run test:smoke`。完整测试 `npm test` 的已知失败与实际结果见 [test-triage.md](test-triage.md)；不能把环境跳过、未知失败或未执行写成全绿。日志统一到 `..\zoo-work\logs\optimization\`，跨平台可用 `ZOO_TEST_LOG_DIR` 配置。
 
 只提交审核过的源码、必要源资产和文档；内测每天有新提交时至少push一次。禁止将 `data/`、实际采集日志、令牌、密码与签名私钥加入Git。签名密钥迁移与原信任根核验见 [signing-key-runbook.md](signing-key-runbook.md)。

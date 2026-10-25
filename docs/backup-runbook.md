@@ -63,7 +63,7 @@ Get-ScheduledTaskInfo -TaskName Zoo-Daily-Backup | Select-Object LastRunTime,Las
 
 **可用性限制**：用户需要保持登录，Docker 也需要运行。关机、退出登录、Docker 不可用时可能错过备份；补跑能力不能保证主机关闭/退出超过 24 小时后仍有不超过 24 小时的数据丢失窗口。当前没有把这一目标写成已保证。
 
-成功追加 D 盘 `backup-success.log`，记录时间、快照 ID、文件数/字节数；失败追加 `backup-error.log`，只记录时间、阶段、受控错误码，不打印数据库/子进程原始错误。任务退出码非零时，即使存在上次好快照也视为当次失败。
+成功追加 D 盘 `backup-success.log`，记录时间、快照 ID、文件数/字节数；失败追加 `backup-error.log`，只记录时间、阶段、受控错误码，不打印数据库/子进程原始错误。任务退出码非零时，即使存在上次好快照也视为当次失败。失败时工具只删除本次创建的 `.partial-*` 暂存目录（不碰其他 `.partial-*`），失败阶段仍记录在 `backup-error.log`；失败后不执行保留期清理。
 
  `.backup.lock` 防止手工与任务并发。如果进程异常终止遗留锁，先检查锁中的 PID/时间，并通过进程命令行确认没有运行该备份；保留锁文件副本后再移除锁，随后重新 dry-run/执行。不要在任务仍运行时移除锁，也不要把 partial 当完整快照。
 
@@ -72,7 +72,7 @@ Get-ScheduledTaskInfo -TaskName Zoo-Daily-Backup | Select-Object LastRunTime,Las
 从 D 盘选一个带正确完成标记的快照，产物写到仓库外。以下快照是审查修复后已验实例；同日后续备份会正常替换保留名额，执行时须替换成当时最新有效 ID：
 
 ```powershell
-node tools/maintenance/restore-drill.mjs --snapshot D:/zoo-backups/snapshots/20261024T073723821Z-597a1909-3f94-4723-9c18-bc40dc6ae7c5 --destination C:/zoo-work/restore-drills --start --restore-postgres --duration-seconds 0
+node tools/maintenance/restore-drill.mjs --snapshot D:/zoo-backups/snapshots/20261024T073723821Z-597a1909-3f94-4723-9c18-bc40dc6ae7c5 --destination ../zoo-work/restore-drills --start --restore-postgres --duration-seconds 0
 ```
 
 不带 `--start` 只准备独立的 `backup/`、`runtime/data/`、源码/静态文件副本。带 `--start` 时仅监听 `127.0.0.1:4176`；正式 4173、内测 4175/4182 均不停止、不改配置。`lib/` 整体复制，包含本轮新增的 `lib/database-snapshot.mjs`；不从生产 `data/` 复制其他运行配置。
@@ -88,14 +88,14 @@ PG 演练只创建随机名 `zoo-restore-drill-*` 的新容器，`--network none
 内测原始副本检查可用：
 
 ```powershell
-node tools/maintenance/restore-drill.mjs --snapshot D:/zoo-backups/snapshots/20261024T073723821Z-597a1909-3f94-4723-9c18-bc40dc6ae7c5 --destination C:/zoo-work/restore-drills --source formal-beta --repository 'C:/Users/pinky/Documents/ChatGPT/动物园里有什么-正式内测'
+node tools/maintenance/restore-drill.mjs --snapshot D:/zoo-backups/snapshots/20261024T073723821Z-597a1909-3f94-4723-9c18-bc40dc6ae7c5 --destination ../zoo-work/restore-drills --source formal-beta --repository 'C:/Users/pinky/Documents/ChatGPT/动物园里有什么-正式内测'
 ```
 
 本轮验证了内测数据/附件原样恢复，未另行启动内测应用。切换生产库不属于演练：真实灾难恢复应先停写、保留当时完整数据目录及 SQLite/WAL/SHM 的离线副本，以带自动快照和 dry-run 的专用脚本执行；不要直接把本轮带登录/迁移副作用的 `runtime/data` 覆盖生产。可恢复来源始终是已验证的原始 `backup/` 载荷，回退时恢复执行前保存的完整数据目录。
 
 ## 本轮实测证据与接续
 
-统一证据：`C:\zoo-work\logs\optimization\backup-acceptance.json` / `.md`，包含准确命令、文件哈希、任务动作、数据摘要、待验 checklist。专项 `backup-tests.log`；冒烟 `backup-smoke.log` 及 `smoke-2026-10-24T07-26-21-144Z.json`；实际恢复命令输出 `backup-restore-command.log`。
+统一证据：`..\zoo-work\logs\optimization\backup-acceptance.json` / `.md`，包含准确命令、文件哈希、任务动作、数据摘要、待验 checklist。专项 `backup-tests.log`；冒烟 `backup-smoke.log` 及 `smoke-2026-10-24T07-26-21-144Z.json`；实际恢复命令输出 `backup-restore-command.log`。
 
 - 完整快照：`20261024T072533501Z-cd6a6bb4-7817-45b2-acf4-1d18ed571e75`，创建 `2026-10-24T07:25:33.501Z`，7 文件、65,130,311 字节；主站 82 账号/27 房间/9 历史，内测 70/1/8；主站 3 附件复用，metadata 独立复制。
 - 实际任务：本地 `2026-10-24 00:25:33 -07:00` 手动触发，`LastTaskResult=0`，Ready，下次 `04:00`；不能当成三天自动执行证据。

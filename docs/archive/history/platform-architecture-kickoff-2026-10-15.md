@@ -2,7 +2,7 @@
 
 日期：2026-10-15。交付性质：架构与实施计划。下文描述目标架构；同日 0.1 实现范围、验收和未交付项见[交付说明](platform-v01-release.md)，尚未上线。
 
-> 历史设计（2026-10-23标记）：本文保留10-15的技术取舍与目标，不再是当前主计划。实际已存在Agent本地解析与紧凑语义上传，当前组件和分支边界以 [architecture.md](architecture.md) 为准；后续优化与验收以 [optimization-progress.md](optimization-progress.md) 为准。下文的云解析目标不代表现状，不能直接据此改生产。
+> 历史设计（2026-10-23标记）：本文保留10-15的技术取舍与目标，不再是当前主计划。实际已存在Agent本地解析与紧凑语义上传，当前组件和分支边界以 [architecture.md](../../architecture.md) 为准；后续优化与验收以 [optimization-progress.md](../../optimization-progress.md) 为准。下文的云解析目标不代表现状，不能直接据此改生产。
 
 [AI 上帝专题](architecture-ai-god-2026-10-15.md)保留当时自动主持、共生、局后复核的详细分析，按历史背景阅读。
 
@@ -26,15 +26,15 @@
 
 可直接复用的资产：
 
-- [CollectorEngine.cs](../tools/battle-collector/src/Zoo.Collector.Core/CollectorEngine.cs)的 Core 明确隔离 OS、内存读取与网络，适合作为云端 C# Worker 的解析核心。已有战斗、招募、伤害与视角模型作为回归基线。
-- [skills.mjs](../lib/skills.mjs)与[tournament.mjs](../lib/tournament.mjs)包含现有规则、自动批准、被动激活和复杂效果关系。先包装统一接口并冻结行为，再逐动物拆模块。
-- [server.mjs](../server.mjs)已有按房间队列、SSE revision、慢连接处理和权限投影；这些设计继续保留。当前同步 SQLite、全量房间内存状态和进程内锁不能直接支持多实例权威写入。
-- [tournament.js](../dist/js/tournament.js)已有玩家流程，但动物表单存在硬编码。需要抽出通用任务渲染器，否则规则移到服务器后仍会逐动物修改前端。
+- [CollectorEngine.cs](../../../tools/battle-collector/src/Zoo.Collector.Core/CollectorEngine.cs)的 Core 明确隔离 OS、内存读取与网络，适合作为云端 C# Worker 的解析核心。已有战斗、招募、伤害与视角模型作为回归基线。
+- [skills.mjs](../../../lib/skills.mjs)与[tournament.mjs](../../../lib/tournament.mjs)包含现有规则、自动批准、被动激活和复杂效果关系。先包装统一接口并冻结行为，再逐动物拆模块。
+- [server.mjs](../../../server.mjs)已有按房间队列、SSE revision、慢连接处理和权限投影；这些设计继续保留。当前同步 SQLite、全量房间内存状态和进程内锁不能直接支持多实例权威写入。
+- [tournament.js](../../../dist/js/tournament.js)已有玩家流程，但动物表单存在硬编码。需要抽出通用任务渲染器，否则规则移到服务器后仍会逐动物修改前端。
 
 必须替换的生产路径：
 
-- [MainForm.cs](../tools/battle-collector/src/Zoo.Collector.Windows/MainForm.cs)的持续状态计算/刷新与[JsonlEventSink.cs](../tools/battle-collector/src/Zoo.Collector.Core/JsonlEventSink.cs)的多份输出、逐行刷盘，保留为诊断参考，退出默认常驻路径。
-- [PowerLogMonitor.cs](../tools/battle-collector/src/Zoo.Collector.Windows/PowerLogMonitor.cs)已有读量上限，但半行缓存、跨重启文件代际及检查点恢复需要重做可靠性契约。现有“写了 checkpoint”不等于可靠投递。
+- [MainForm.cs](../../../tools/battle-collector/src/Zoo.Collector.Windows/MainForm.cs)的持续状态计算/刷新与[JsonlEventSink.cs](../../../tools/battle-collector/src/Zoo.Collector.Core/JsonlEventSink.cs)的多份输出、逐行刷盘，保留为诊断参考，退出默认常驻路径。
+- [PowerLogMonitor.cs](../../../tools/battle-collector/src/Zoo.Collector.Windows/PowerLogMonitor.cs)已有读量上限，但半行缓存、跨重启文件代际及检查点恢复需要重做可靠性契约。现有“写了 checkpoint”不等于可靠投递。
 - 动物使用稳定 `animalKey`；保留按规则版本解释的历史数字映射。当前 `GOD_ROLE_ID = ANIMAL_ROLE_COUNT + 1` 不能成为长期身份键。
 
 本计划基于当前工作区的静态审阅；已有未提交采集器改动继续由原任务管理。本次不更改其实现。

@@ -11,10 +11,10 @@ npm test
 
 超时会使命令失败并记录 `timeout`；预算耗尽的未执行文件记录为 `not-run`。Windows 使用 `taskkill /PID <本次子进程> /T /F` 结束拥有的进程树，避免只终止 Node 测试父进程而残留 HTTP/SSE 工作进程。没有使用 `--test-force-exit` 掩盖句柄泄漏。
 
-Windows 日志默认写入 `C:\zoo-work\logs\optimization\`，其他平台为系统临时目录下 `zoo-work/logs/optimization/`。可指定本次运行证据目录：
+Windows 日志默认写入两仓库同级目录 `zoo-work/logs/optimization/`（由 `tools/maintenance/work-root.mjs` 解析，设置 `ZOO_WORK_ROOT` 可改根目录），其他平台为系统临时目录下 `zoo-work/logs/optimization/`。可指定本次运行证据目录：
 
 ```powershell
-$env:ZOO_TEST_LOG_DIR = 'C:\zoo-work\logs\optimization'
+$env:ZOO_TEST_LOG_DIR = '..\zoo-work\logs\optimization'
 npm run test:smoke
 ```
 

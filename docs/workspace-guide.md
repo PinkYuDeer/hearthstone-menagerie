@@ -17,22 +17,39 @@
 
 ## 仓库外位置
 
-- `C:/zoo-work/workspaces/动物园里有什么/{work,outputs}/`：主站调查、截图、构建和测试旧产物。
-- `C:/zoo-work/workspaces/动物园里有什么-正式内测/{work,outputs}/`：内测对应产物。
-- 各外部工作区 `outputs/stage5-build-cache-20261024/`：本轮补整理的旧artifacts/bin/obj，保留原相对目录结构。
-- `C:/zoo-work/logs/optimization/`：执行、审查、测试TAP/JSON和验证证据；本轮子目录为 `stage5-docs-20261024/`。
-- `C:/zoo-work/manifests/`：先前work/outputs搬迁和30日归档的逐项状态、路径及校验清单。
-- `C:/zoo-work/benchmarks/core-parser-20261024/samples.json`：三份代表真实Power.log的来源、用途、大小和SHA索引；样本不提交Git。
-- `C:/zoo-work/builds/`：新的.NET构建输出，使用 `dotnet ... --artifacts-path <外部目录>`。
-- `C:/zoo-work/dependencies/IdentityLibraries/`：6项已核验身份桥依赖；通过 `ZOO_IDENTITY_LIBRARY_DIR` 指定。
-- `C:/zoo-work/runtimes/node-v24.22.1-win-x64/`：官方SHA已核验Node24；系统默认仍为Node26。
-- `C:/zoo-work/config/`、`C:/zoo-work/logs/archives/`：本机任务配置与归档任务日志，不提交到仓库。
-- `D:/zoo-backups/`：双站数据备份，独立于代码Git提交；当前是同机备份。
+过程产物统一在两仓库同级目录 `../zoo-work/`（即 `C:/Users/pinky/Documents/ChatGPT/zoo-work/`，2026-10-24 从 `C:/zoo-work` 迁来）。代码经 `tools/maintenance/work-root.mjs` 解析：用户环境变量 `ZOO_WORK_ROOT` 优先，否则为 `<仓库>/../zoo-work`。逐目录用途、保留期和整理后的旧→新路径对照以 [zoo-work/README.md](../../zoo-work/README.md) 为准，这里只列摘要：
+
+| 目录 | 用途 | 保留 |
+| --- | --- | --- |
+| `logs/` | 测试/验收/服务/归档日志；`logs/optimization/` 为冒烟与全量证据（旧证据子目录保持原名），`logs/archives/` 为归档任务日志 | 30 天 |
+| `samples/` | 真实日志样本库及索引；Core基准在 `samples/benchmarks/`（如 `core-parser-20261024/samples.json`），样本不提交Git | 长期 |
+| `builds/` | .NET与网站构建输出（`dotnet ... --artifacts-path <外部目录>`）；隔离发布根在 `builds/releases/` | 最新 2 版 |
+| `evidence/` | 各阶段验收证据，含原 `manifests/`、`goldens/`、测量与预检目录 | 90 天 |
+| `tooling/` | 第三方工具（actionlint）与 `one-off/` 一次性脚本 | 长期 |
+| `archive/` | 压缩或归档的旧内容；`archive/pending-delete-<日期>/` 为待人工删除 | 人工决定 |
+| `config/`、`state/` | `Zoo-Main-Site` 监督器配置（`config/main-site.json`）与状态 | 长期 |
+| `dependencies/IdentityLibraries/` | 6项已核验身份桥依赖；通过 `ZOO_IDENTITY_LIBRARY_DIR` 指定 | 长期 |
+| `workspaces/<工作区名>/{work,outputs}/` | 两站搬出的调查、截图、构建与测试旧产物；各 `outputs/stage5-build-cache-20261024/` 为旧artifacts/bin/obj | 满30日由 `Zoo-Work-Archive` 归档 |
+| `runtimes/` | 已不再使用；原便携Node 24待删 | — |
+
+其他仓库外位置：
+
+- `D:/zoo-backups/`：双站数据备份，独立于代码Git提交；刻意放在D盘，与系统盘和zoo-work分属不同磁盘，当前仍是同机备份。`D:/zoo-backups/legacy-manual/{main,beta}/` 保存原仓库 `data/` 下的手工生产数据副本，`D:/zoo-backups/pending-delete-20261024/` 为待人工删除内容。含生产数据的副本只放这里，不放zoo-work。
 - `%APPDATA%/ZooSigning`：签名私钥。不要复制进源码、测试报告或文档。
+
+## 运行时与计划任务
+
+运行时统一为系统Node 26：`C:\Program Files\nodejs\node.exe`（v26.7.0）。`package.json` engines `>=26`，CI `node-version: '26'`，`tools/maintenance/check-runtime.mjs` 只要求主版本≥26、不再要求LTS；用户环境变量 `ZOO_NODE_PATH` 指向系统Node。
+
+| 任务 | 触发 | 动作 |
+| --- | --- | --- |
+| `Zoo-Daily-Backup` | 每日04:00 | 系统Node运行 `tools/maintenance/backup.mjs` 写到 `D:/zoo-backups/`；失败时删除本次 `.partial-*` 暂存，错误保留在 `backup-error.log`。详见 [backup-runbook.md](backup-runbook.md) |
+| `Zoo-Main-Site` | 用户登录 | 系统Node运行监督器，配置 `../zoo-work/config/main-site.json`；注册与停服见 [runbook.md](runbook.md) |
+| `Zoo-Work-Archive` | 每日05:10 | `node tools/maintenance/archive-work-products.mjs --all-workspaces --mode archive --days 30 --apply --remove-verified-source`；重新注册用 `Register-ScheduledTask`，命令见 [runbook.md](runbook.md) |
 
 ## 构建缓存恢复
 
-本轮构建目录搬迁清单为 `C:/zoo-work/logs/optimization/stage5-docs-20261024/build-products-move-manifest.json`。仅 `moved-verified` 项完成同卷移动及逐文件SHA复核，失败或未执行项不得当作已搬。
+本轮构建目录搬迁清单为 `../zoo-work/logs/optimization/stage5-docs-20261024/build-products-move-manifest.json`。仅 `moved-verified` 项完成同卷移动及逐文件SHA复核，失败或未执行项不得当作已搬。
 
 优先从源码重新构建，并把输出放到仓库外。确需重用旧二进制时，先确认无程序正在运行，核对manifest的source属于原工作区、destination属于上述外部输出目录；确认source不存在、destination及每文件SHA完整，再用原生PowerShell `Move-Item -LiteralPath <destination> -Destination <source>` 反向同卷移动。不要覆盖已有目录，不把未验证旧二进制当作当前源码构建。
 

@@ -12,7 +12,7 @@
 
 ## 正式内测
 
-独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。旧部署数据仍为网站SQLite `data/formal-beta/rooms.json.sqlite` 与Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（本机55435，数据库 `zoo_formal_beta`）。本次只读核对网站4175、平台4182、预览4177均未运行；PG保留。主站4173仍由旧Node26进程服务，Node24监督任务尚未启用。
+独立工作区为相邻的 `动物园里有什么-正式内测`，分支 `codex/formal-room-companion-beta`。旧部署数据仍为网站SQLite `data/formal-beta/rooms.json.sqlite` 与Docker容器 `zoo-formal-beta-pg` 的PostgreSQL18（本机55435，数据库 `zoo_formal_beta`）。本次只读核对网站4175、平台4182、预览4177均未运行；PG保留。主站4173仍由先前启动的Node26进程服务；`Zoo-Main-Site` 监督任务现直接使用系统Node 26，实际启用状态以总进度为准。
 
 已验源码采用 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页。新启动器默认无Parser、同Node共享网站SQLite句柄；事实/房间/命令回执/outbox在同一同步UOW提交，广播在commit后发送。真实备份27表已在隔离副本逐表count/digest验证，生产数据尚未切线。`--with-parser`保留旧PG/Worker恢复路径。
 
@@ -40,9 +40,9 @@
 
 备份、恢复、回退和签名位置见 [runbook.md](runbook.md) 及其专项手册。备份只复制已提交SQLite WAL视图，不直接复制在线数据库文件。内测部署快照 `1b8c477` 已推到远端。
 
-进程运行要求Node24 LTS，启动器支持绝对路径ZOO_NODE_PATH并拒绝不兼容版本。无人值守监督器只管理自己创建的子进程，检查端口冲突，崩溃退避重启，外部日志按5MiB保留5份历史；IPC正常关闭，监督器断开时站点退出。注册工具默认dry-run，任务在本用户登录后启动；真实注册与重启验收单独记录。
+进程运行要求Node 26及以上（系统 `C:\Program Files\nodejs\node.exe`，不再要求LTS；`check-runtime.mjs` MIN_NODE_MAJOR=26，engines `>=26`，CI Node 26），启动器支持绝对路径ZOO_NODE_PATH并拒绝不兼容版本。无人值守监督器只管理自己创建的子进程，检查端口冲突，崩溃退避重启，外部日志按5MiB保留5份历史；IPC正常关闭，监督器断开时站点退出。注册工具默认dry-run，任务在本用户登录后启动；真实注册与重启验收单独记录。
 
-两站过程work/outputs与根测试日志已同卷搬到 `C:/zoo-work/workspaces/<工作区名>/`，本轮再将34棵旧artifacts/bin/obj树移到各站外部outputs，SHA与恢复manifest保留。身份桥6项库依赖位于 `C:/zoo-work/dependencies/IdentityLibraries/`，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data目录；已完成清单与历史验收记录见archive索引，不代表现行设计。
+过程产物目录为两仓库同级的 `../zoo-work/`，由 `tools/maintenance/work-root.mjs` 解析（`ZOO_WORK_ROOT` 可覆盖），布局见[工作区地图](workspace-guide.md)。两站过程work/outputs与根测试日志已同卷搬到 `../zoo-work/workspaces/<工作区名>/`，本轮再将34棵旧artifacts/bin/obj树移到各站外部outputs，SHA与恢复manifest保留。身份桥6项库依赖位于 `../zoo-work/dependencies/IdentityLibraries/`，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data目录；已完成清单与历史验收记录见archive索引，不代表现行设计。
 
 内测本批新增默认无Parser的语义物化、签名卡表下发及SQLite同库事务实现，真实备份已在隔离副本迁移验证；正式切线、账号统一、采集器退役和大模块拆分仍按总进度逐项验收，未切线前原PG恢复路径保留。
 
@@ -51,4 +51,4 @@
 - 当前实现：本文；运维入口：[runbook.md](runbook.md)。
 - 跨轮需求、验收与下一步：[optimization-progress.md](optimization-progress.md)。
 - 测试失败证据：[test-triage.md](test-triage.md)。
-- `platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
+- `archive/history/platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
