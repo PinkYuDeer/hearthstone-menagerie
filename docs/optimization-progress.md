@@ -4,11 +4,10 @@
 
 ## 当前接续点
 
-- 最新指令：停止阶段1—4功能开发，先核对本清单，再完成阶段5的文件与文档整理。账号、狮子规则和CI改动已停止，保留工作区，等待后续指令。
-- 主站：`master`，最近功能提交 `82507dd` 已推送；内测：`codex/formal-room-companion-beta`，最近功能存档 `21e6076`，后续大量功能改动尚未提交，不能视作已有远端备份。本轮文档单独提交，实际HEAD以Git记录为准。
-- 运行状态只读核对：主站4173仍为旧Node26进程16852；4174/4175/4177/4182没有监听；PG55435保留。新版release pointer、Node24监督与SQLite切线尚未正式启用。
-- 本轮范围：阶段状态核对、文档索引与归档、过程产物和样本归纳、引用及保留完整性验证。暂停生产切换与功能提交。
-- 证据根：`C:/zoo-work/logs/optimization/`；本轮：`stage5-docs-20261024/`。下文简写证据名均相对该证据根。
+- 最新指令（2026-10-24 晚）：按桌面《状态核查与文件整理方案》修复、整理、删除；统一系统 Node 26；过程目录不放盘符根目录。执行记录见文末「2026-10-24 状态核查与整理」。
+- 主站：`master`，本轮提交见文末；未完成的账号委托/CI/冒烟调度存于 `wip/main-2026-10-24`（`1a2710c`）。内测：`codex/formal-room-companion-beta`，原未提交改动（SQLite切换、狮子规则移植、账号委托、事件schema、静态服务、懒加载）存于 `wip/beta-2026-10-24`（`09ddf16`），主线回到 `0d7f23f` 后叠加本轮整理提交。
+- 运行状态：主站4173仍为旧Node26进程16852（未重启，需人选无比赛时段确认）；内测4175/4182已于2026-10-24 11:2x恢复，公网 test.pinkyudeer.asia 正常；PG55435保留。release pointer 与 SQLite 切线仍未正式启用。
+- 证据根：`../zoo-work/logs/optimization/`（2026-10-24 前为 `C:/zoo-work/logs/optimization/`，子路径不变）；整理前的阶段5本轮：`stage5-docs-20261024/`。下文简写证据名均相对该证据根。
 - 历史记录：[整理前完整进度快照](archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md)；[原始计划](archive/plans/optimization-plan-2026-10-23.md)。历史快照不再接续打勾。
 
 ## 阶段总览
@@ -284,7 +283,7 @@
 - [ ] 新调度fresh审查、提交与托管Windows实测；用户要求停止时尚未完成。
 - [ ] 首次nightly全量及内测.NET托管执行。
 - [x] 官方SHA验证Node24外置，engines/launcher预检与绝对ZOO_NODE_PATH；不再依赖Codex缓存。
-- [ ] 系统默认Node26替换为Node24；当前仅固定便携Node24可用。
+- [x] 2026-10-24 改为统一系统 Node 26（用户指令），便携 Node24 退役；任务、启动器、CI 同步。
 - [x] own-child监督器IPC停服、冲突拒绝、崩溃重试/退避/轮转已隔离验证；主站登录任务已注册。
 - [ ] 主站任务真实启用及维护切换；当前任务未运行、旧Node26仍服务。
 - [ ] 内测自启任务注册启用及真实崩溃恢复；当前无Zoo-Beta-Site任务。
@@ -302,3 +301,59 @@
 独立文档终审：`stage5-docs-20261024/final-doc-review.md`，无剩余实质问题。提交边界与中断源码SHA前后核对见 `commit-boundary-{before,after}.json`；本段验收回填另作纯文档提交。空目录删除仍是本轮唯一清理例外，不重试绕过策略。
 
 外部条件：异机同步按用户决定暂缓；私钥离线副本、连续三日日备、一周无Parser、两场真实八人局、下次游戏build24小时适配均保留，不能用本机重复测试代替。
+
+## 2026-10-24 状态核查与整理（按桌面《状态核查与文件整理方案》）
+
+用户指令：按方案修复、整理、删除；统一使用系统 Node 26；过程目录整理到工作区上级而非盘符根目录。整理日志：`../zoo-work/logs/cleanup-20261024/`；目录说明：`../zoo-work/README.md`。
+
+### 1. 恢复内测上线
+
+- [x] 内测全部未提交改动（327 文件）提交并推送到 `wip/beta-2026-10-24`（`09ddf16`），不进主线。
+- [x] 内测 worktree 切回 `0d7f23f`。
+- [x] 启动前核对数据：`rooms.json.sqlite` 计数与 12:08 UTC 备份一致、无迁移回执表、quick_check ok；PG 自 10-23 19:17 UTC 后无写入。无需恢复。
+- [x] `tools/formal-beta/restart.ps1` 拉起 4175/4182（4173 不变）；冒烟 32/32、423/423；公网 TLS、`/` 303、`/api/auth/me` 200。
+- [ ] 使用真实账号登录与进房（需本人操作）。
+- [ ] `wip/beta-2026-10-24` 按主题拆分评审（狮子规则、账号委托、SQLite、事件 schema、懒加载），各组全量绿后合回。
+
+### 2. 主站重启前准备
+
+- [x] 运行时统一系统 Node 26：`check-runtime` 下限 26（不要求 LTS 标志）、启动器、监督器、engines、CI；用户变量 `ZOO_NODE_PATH` 指向 `C:\Program Files\nodejs\node.exe`。
+- [x] 三个计划任务（备份、主站监督、30 日归档）改为系统 Node 与新 zoo-work 路径；原任务 XML 备份于 `../zoo-work/logs/task-config-backups/`。
+- [x] 手动备份 `20261024T191403110Z-c871989a`（两库 quick_check ok，含 PG）。
+- [x] 新代码在 127.0.0.1:4176 用该备份副本隔离启动：生成启动快照，49 张表计数与备份一致，无意外新表。未用真实账号登录。
+- [ ] 无比赛时段重启 4173（需人确认）。注意 `Zoo-Main-Site` 为登录触发，下次登录会以新代码拉起监督器。
+- [ ] 上线流水线在主站稳定后启用，不与重启同步。
+
+### 3. master 未提交改动
+
+- [x] 账号委托、CI、冒烟调度存于 `wip/main-2026-10-24`（`1a2710c`），master 工作区还原。
+- [x] 4 份采集器调查文档移到内测 `docs/`。
+
+### 4. 生产房间夹具
+
+- [x] 匿名化改为单遍替换（`tools/testing/fixture-anonymizer.mjs`），BattleTag 统一为 `选手NN#10NN`；27 个房间全部被黄金测试使用，全部重生成（23.7MB→3.2MB）；旧夹具 role/membership 被改坏，黄金哈希随之更新。
+- [x] 泄漏扫描无真实名字、令牌及「历史选手」残留。仓库为私有，不改写历史。
+
+### 5. 协作规则
+
+- [x] 两站 AGENTS.md 写入：一次一个阶段；轮末未完成改动进 `wip/` 并恢复可运行状态；停启线上服务须人确认且本轮恢复。
+
+### 整理
+
+- [x] `C:\zoo-work` 迁至 `C:\Users\pinky\Documents\ChatGPT\zoo-work`；代码经 `tools/maintenance/work-root.mjs`（`ZOO_WORK_ROOT` 可覆盖）解析，两站无剩余写死路径；固定为 logs/samples/builds/evidence/tooling/archive 等子目录。
+- [x] 清单 166 行全部执行、0 失败；含生产数据的副本移到 `D:/zoo-backups/legacy-manual/`，旧构建/重复副本/失败半成品移入待删目录（C 5.3GB、D 0.7GB），未硬删除。
+- [x] 更正方案：`legacy-docker-backup` 是已删除容器 zoo-live-test-pg/zoo-platform-v01-pg 的唯一冷备份，不在日备覆盖内，已原样归档（SHA 校验一致），不删除。
+- [x] 更正方案：worktree `ea60` 并非失效，含 72 个未提交改动；快照推送到 `wip/codex-ea60-20261011`（`d4fd392`），目录保留待人决定。`git gc` 已清理临时对象。
+- [x] 备份失败时自动删除本次 `.partial-*`；删除一次性清理脚本与 `archive-workspaces.ps1`；回退统一为 `tools/release/rollback.mjs --target pages|source`。
+- [x] 文档：主站 11 份历史文档入 `docs/archive/history/`，采集器文档移交内测；内测 live-test/platform/主计划及 4 份历史文档归档；两站链接 518 项 0 断链。
+- [x] 内测删除 `tools/game-bridge/`、伴侣日志模拟（含握手 `simulation` 字段与模拟房）、旧 live-test 启动器；新增仅本机的 `tools/dev/start-local.mjs`；真实样本移到 `../zoo-work/samples/battle-collector/`（27 文件，含索引）。
+- [ ] 待删目录由人核对后清空：`../zoo-work/archive/pending-delete-20261024/`、`D:/zoo-backups/pending-delete-20261024/`。
+- [ ] 主站 `data/companion-updates/`（112MB）是否仍有旧版伴侣从主站更新，待确认后再归档。
+- [ ] `workspaces/` 两个大目录提前压缩、`samples/benchmarks/` 精简：未做，按 30 日任务处理。
+- [ ] master 上采集器/平台代码移植内测后从 master 删除、共用工具以 master 为准同步内测：与 `wip/beta-2026-10-24` 交织，留待 WIP 拆分评审时一起做。
+- [ ] 内测 dist 旧 live-test 页仍有模拟按钮（服务端已不可达）；GameBridge 移除后旧插件用户失去插件式中途恢复，依赖连接凭据路径。
+
+### 验证
+
+- 主站：冒烟 32/32、421/421；全量 357/359 文件（2 全跳过）、4372/4381，0 失败、9 环境跳过（`all-2026-10-25T02-10-18-600Z`）。
+- 内测：冒烟 32/32、423/423（`beta/smoke-2026-10-25T02-11-18-317Z`）；全量失败的 40 个文件与 `0d7f23f` 基线相同，均为既有；Agent 150/150、Desktop 601 通过，dotnet 构建 0 错误。
