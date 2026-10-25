@@ -35,4 +35,6 @@ SQLite已经接收真实新写入时，直接回指旧PG会丢失切后数据。
 
 ## 临时数据收尾
 
+2026-10-25 H已执行：55498完整导出并校验后停止、容器保留；55499导出后移除，生产55435保持运行。两个拆分worktree已移除，主题7与全部WIP引用保留。再次演练前，从`topic/beta-sqlite-cutover`在`zoo-work/workspaces/`下重建隔离worktree，恢复依赖并更新脚本中工作区路径；确认55498仍绑定127.0.0.1:55498再启动，恢复到全新数据库。bench旧数据路径已迁移，恢复映射及导出manifest在`zoo-work/archive/pending-delete-resume-20261025/`，验收见`resume-20261025/cleanup/report.md`。
+
 所有bench数据移动到 `zoo-work/archive/pending-delete-*`，不硬删除。停止55498前先全容器pg_dumpall，检查结束标记、文件大小及SHA256；成功后才停止容器。拆worktree必须先核对node_modules的junction目标，非递归拆链接，再保存其他忽略产物、执行git worktree remove/prune。所有wip保留；ea60内容已在 `wip/codex-ea60-20261011`，目录等待本人决定。
