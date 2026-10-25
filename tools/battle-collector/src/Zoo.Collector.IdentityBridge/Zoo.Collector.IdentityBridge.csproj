@@ -5,7 +5,10 @@
     <PlatformTarget Condition="'$(PlatformTarget)' == ''">x86</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ImplicitUsings>disable</ImplicitUsings>
-    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\work\research-bgtool\bg_tool 0.5.8</HearthMirrorLibraryDir>
+    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == '' and '$(ZOO_IDENTITY_LIBRARY_DIR)' != ''">$(ZOO_IDENTITY_LIBRARY_DIR)</HearthMirrorLibraryDir>
+    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == '' and '$(ZOO_WORK_ROOT)' != ''">$(ZOO_WORK_ROOT)\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
+    <!-- Default: the shared work folder beside the repository (<repo>/../zoo-work). -->
+    <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\zoo-work\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

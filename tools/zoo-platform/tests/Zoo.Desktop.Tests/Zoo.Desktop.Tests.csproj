@@ -5,5 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/Zoo.Desktop/Zoo.Desktop.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Zoo.Desktop/Zoo.Desktop.csproj" />
+    <ProjectReference Include="../../src/Zoo.Agent/Zoo.Agent.csproj" />
+  </ItemGroup>
 </Project>

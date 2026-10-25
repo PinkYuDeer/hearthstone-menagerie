@@ -71,8 +71,7 @@ public sealed partial class CollectorEngine
     private bool initialPlayerFrame;
     private bool pendingPlayerHistoryObservation;
     private (int Round, string Phase)? lastPlayerBoundary;
-    private static readonly Regex Time = new(@"^[A-Z]\s+(\d{2}:\d{2}:\d{2}\.\d+)", RegexOptions.Compiled);
-    private static Match Match(string s, string pattern) => Regex.Match(s, pattern, RegexOptions.CultureInvariant);
+    private static Regex Time => CoreRegex.TimePattern();
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
     public void Feed(LogInput value)
@@ -101,7 +100,7 @@ public sealed partial class CollectorEngine
                 ObservePowerTaskQueueLine(value.Text);
                 // This stream adds display names to the same entities, but repeats old tags and blocks.
                 // Enrich names only; never replay its state changes over the authoritative GameState stream.
-                var reference = Match(value.Text, @"entityName=(.*?)\s+id=(\d+)");
+                var reference = CoreRegex.NamedEntityId(value.Text);
                 if (reference.Success && entities.TryGetValue(int.Parse(reference.Groups[2].Value), out var known)
                     && known.Name == null) known.Name = reference.Groups[1].Value;
                 return;
@@ -109,7 +108,7 @@ public sealed partial class CollectorEngine
             // CREATE_GAME abandons an interrupted definition. A reconnect/new game
             // is not evidence that the previous partial definition was complete.
             if (current?.DefinitionStarted == true && !value.Text.Contains("CREATE_GAME", StringComparison.Ordinal)
-                && !Match(value.Text, @"DebugPrintPower\(\)\s+-\s+tag=\w+\s+value=").Success)
+                && !CoreRegex.DefinitionTag(value.Text).Success)
             { CompleteEntityDefinition(current); current = null; }
             if (!Parse(value.Text)) ObserveUnparsedLine(value.Text);
             TryApplyZoneLobbyAccounts();
@@ -123,7 +122,7 @@ public sealed partial class CollectorEngine
     }
     private bool Parse(string line)
     {
-        var buildHeader = Match(line, @"(?:^|\s)GameState\.DebugPrintGame\(\)\s*-\s*BuildNumber=([1-9]\d*)\s*$");
+        var buildHeader = CoreRegex.BuildHeader(line);
         if (buildHeader.Success)
         {
             var observedBuild = buildHeader.Groups[1].Value;
@@ -199,14 +198,14 @@ public sealed partial class CollectorEngine
             Emit("game_started", new { identityPending = true, gameBuild,
                 capabilities = new[] { "recruit-minion-play-v1", "combat-board-boundary-v1" } }); return true;
         }
-        var m = Match(line, @"GameEntity EntityID=(\d+)");
+        var m = CoreRegex.GameEntity(line);
         if (m.Success)
         {
             EnsureSession(); gameId = int.Parse(m.Groups[1].Value); current = Get(gameId);
             current.DefinitionStarted = true; current.DefinitionComplete = false;
             EmitDelta(current, "create"); return true;
         }
-        m = Match(line, @"Player EntityID=(\d+) PlayerID=(\d+) GameAccountId=\[hi=(\d+) lo=(\d+)\]");
+        m = CoreRegex.PlayerRegistration(line);
         if (m.Success)
         {
             EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
@@ -217,7 +216,7 @@ public sealed partial class CollectorEngine
             zoneLobbyRevalidate = true; ResolveLocal();
             Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
         }
-        m = Match(line, @"PlayerID=(\d+), PlayerName=(.+)$");
+        m = CoreRegex.PlayerName(line);
         if (m.Success)
         {
             var id = int.Parse(m.Groups[1].Value);
@@ -230,7 +229,7 @@ public sealed partial class CollectorEngine
             if (previousPerspective != null && previousPerspective != Perspective()) Emit("perspective_changed", Perspective());
             return true;
         }
-        m = Match(line, @"FULL_ENTITY - (?:Creating ID=(\d+)|Updating (\[.*?\]|\d+)).*?CardID=(\S*)");
+        m = CoreRegex.FullEntity(line);
         if (m.Success)
         {
             EnsureSession(); current = m.Groups[1].Success ? Get(int.Parse(m.Groups[1].Value)) : Resolve(m.Groups[2].Value);
@@ -254,7 +253,7 @@ public sealed partial class CollectorEngine
             if (current != null) EmitDelta(current, m.Groups[1].Success ? "create" : "update");
             return true;
         }
-        m = Match(line, @"(?:SHOW_ENTITY|CHANGE_ENTITY) - Updating Entity=(.+?) CardID=(\S*)");
+        m = CoreRegex.ShownEntity(line);
         if (m.Success)
         {
             current = Resolve(m.Groups[1].Value);
@@ -279,13 +278,13 @@ public sealed partial class CollectorEngine
             }
             return true;
         }
-        m = Match(line, @"HIDE_ENTITY - Entity=(.+?)(?: tag=|$)");
+        m = CoreRegex.HiddenEntity(line);
         if (m.Success)
         {
             current = null;
             if (Resolve(m.Groups[1].Value) is { } hidden)
             {
-                var hiddenTag = Match(line, @"tag=(\w+) value=(\S+)");
+                var hiddenTag = CoreRegex.HiddenTag(line);
                 if (hiddenTag.Success) SetTag(hidden, hiddenTag.Groups[1].Value, hiddenTag.Groups[2].Value);
                 InvalidateEntityDarkGifts(hidden);
                 hidden.CardId = null; hidden.Name = null;
@@ -295,7 +294,7 @@ public sealed partial class CollectorEngine
             }
             return true;
         }
-        m = Match(line, @"TAG_CHANGE Entity=(.+) tag=(\w+) value=(\S+)");
+        m = CoreRegex.TagChange(line);
         if (m.Success)
         {
             current = null;
@@ -336,14 +335,14 @@ public sealed partial class CollectorEngine
             else EmitUnused("unresolved_tag", "TAG_CHANGE", tag: tag, value: value, reason: "entity_reference_not_resolved");
             return true;
         }
-        m = Match(line, @"BLOCK_START BlockType=(\w+) Entity=(.+?) EffectCardId=.*?Target=(.+?)(?: SubOption=|$)");
+        m = CoreRegex.BlockStart(line);
         if (m.Success)
         {
             current = null;
             if (blocks.Count == 0) BeginRecruitmentBlock();
             blocks.Push(m.Groups[1].Value);
             var blockActor = Resolve(m.Groups[2].Value); var blockTarget = Resolve(m.Groups[3].Value);
-            var triggerKeyword = Match(line, @"\bTriggerKeyword=(\w+)") is { Success: true } triggerMatch ? triggerMatch.Groups[1].Value : null;
+            var triggerKeyword = CoreRegex.TriggerKeyword(line) is { Success: true } triggerMatch ? triggerMatch.Groups[1].Value : null;
             blockContexts.Push(new("start", m.Groups[1].Value, blocks.Count, blockActor?.Id, blockTarget?.Id, triggerKeyword,
                 blockActor == null ? null : Snapshot(blockActor).Name, blockActor?.CardId));
             ObserveIceBlockBlockStart(m.Groups[1].Value, blockActor);
@@ -401,9 +400,9 @@ public sealed partial class CollectorEngine
             }
             return true;
         }
-        if (line.Contains("META_DATA -", StringComparison.Ordinal) || Regex.IsMatch(line, @"\bInfo\[\d+\]"))
+        if (line.Contains("META_DATA -", StringComparison.Ordinal) || CoreRegex.MetadataInfoMarker(line).Success)
         { Emit("replay_metadata", new { text = line }); EmitUnused("metadata", "META_DATA", reason: "metadata_retained_without_feature_interpretation"); return true; }
-        m = Match(line, @"(?:^|\s)tag=(\w+) value=(\S+)");
+        m = CoreRegex.EntityTag(line);
         if (m.Success && current != null) { SetTag(current, m.Groups[1].Value, m.Groups[2].Value); return true; }
         current = null;
         if (m.Success)
@@ -421,20 +420,20 @@ public sealed partial class CollectorEngine
         if (text == "GameEntity") return Get(gameId);
         if (int.TryParse(text, out var id)) return id > 0 ? Get(id) : null;
         if (playerAliases.TryGetValue(text, out var alias)) return Get(alias);
-        var m = Match(text, @"\bid=(\d+)");
+        var m = CoreRegex.EntityId(text);
         if (m.Success)
         {
             var e = Get(int.Parse(m.Groups[1].Value));
-            var card = Match(text, @"\bcardId=(\w+)");
+            var card = CoreRegex.CardId(text);
             if (card.Success)
             {
                 if (e.CardId != card.Groups[1].Value)
                     foreach (var metadataTag in EntityMetadataResolver.Tags) e.Tags.Remove(metadataTag);
                 e.CardId = card.Groups[1].Value;
             }
-            var name = Match(text, @"entityName=(.*?)\s+id=");
+            var name = CoreRegex.EntityName(text);
             if (name.Success && (e.PlayerId == null || e.Name == null)) e.Name = name.Groups[1].Value;
-            var controller = Match(text, @"\bplayer=(\d+)"); if (controller.Success && !e.Tags.ContainsKey("CONTROLLER")) e.Tags["CONTROLLER"] = controller.Groups[1].Value;
+            var controller = CoreRegex.PlayerId(text); if (controller.Success && !e.Tags.ContainsKey("CONTROLLER")) e.Tags["CONTROLLER"] = controller.Groups[1].Value;
             return e;
         }
         var matches = entities.Values.Where(e => e.Name == text).ToArray();
@@ -625,7 +624,7 @@ public sealed partial class CollectorEngine
         if (identity == null) { localPlayer = null; return; }
         var matches = identity.Account != null
             ? entities.Values.Where(e => e.Account == identity.Account && e.PlayerId != null).ToArray()
-            : identity.BattleTag is { } tag && Regex.IsMatch(tag, @"^.+#\d+$")
+            : identity.BattleTag is { } tag && CoreRegex.BattleTag(tag).Success
                 ? entities.Values.Where(e => e.Account != null && e.Name == tag && e.PlayerId != null).ToArray()
                 : [];
         localPlayer = matches.Length == 1 ? matches[0].PlayerId : null;
@@ -966,12 +965,12 @@ public sealed partial class CollectorEngine
             var previous = identity;
             if (observation.Account != null && observation.BattleTag != null) lastVerifiedBattleTag = observation.BattleTag;
             var manualSelection = observation.Source == "manual_battletag" && observation.BattleTag is { } chosen
-                && Regex.IsMatch(chosen, @"^.+#\d+$");
+                && CoreRegex.BattleTag(chosen).Success;
             var selectedAnotherAccount = manualSelection && observation.BattleTag != previous?.BattleTag;
             // Account selection and per-game metadata are separate observations. A lobby
             // refresh does not need to re-read BattleTag and must not erase that identity.
             if (observation.Source == "manual_battletag" && observation.BattleTag is { } selectedTag
-                && Regex.IsMatch(selectedTag, @"^.+#\d+$")) identity = observation;
+                && CoreRegex.BattleTag(selectedTag).Success) identity = observation;
             else if (observation.Account != null || identity == null) identity = observation;
             else if (observation.BattleTag != null && identity.Account == null) identity = observation;
             if (identity != null) identity = identity with

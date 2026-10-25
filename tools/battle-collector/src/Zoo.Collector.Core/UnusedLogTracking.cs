@@ -59,8 +59,8 @@ public sealed partial class CollectorEngine
     {
         if (string.IsNullOrWhiteSpace(line)) return;
         var payload = line.LastIndexOf("() - ", StringComparison.Ordinal) is int start && start >= 0 ? line[(start + 5)..].TrimStart() : line.TrimStart();
-        var operation = Match(payload, @"^([A-Za-z_][A-Za-z_0-9]*)");
-        var method = Match(line, @"([\w.]+)\(\)");
+        var operation = CoreRegex.UnusedOperation(payload);
+        var method = CoreRegex.UnusedMethod(line);
         EmitUnused("unparsed_line", operation.Success ? operation.Groups[1].Value
             : method.Success ? method.Groups[1].Value : "unknown");
     }

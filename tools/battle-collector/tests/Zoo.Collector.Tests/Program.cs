@@ -104,6 +104,7 @@ UnusedLogChecks.Register(Run);
 SparseDefinitionChecks.Register(Run);
 ObjectiveProgressChecks.Register(Run);
 PowerMetadataChecks.Register(Run);
+GeneratedRegexChecks.Register(Run);
 LogFieldCatalogChecks.Register(Run);
 ExtendedObservationChecks.Register(Run);
 IdentityMetadataChecks.Register(Run);

@@ -139,9 +139,12 @@ try {
         if (Test-Path -LiteralPath $checksPath -PathType Container) { Remove-Item -LiteralPath $checksPath -Recurse -Force }
     }
     # Release packages must contain current sources even if an old build was
-    # produced with a clock ahead of this machine. Desktop also builds Agent.
+    # produced with a clock ahead of this machine. Both executables are explicit
+    # build roots; Desktop references only the IPC contracts.
     $buildArtifacts = Join-Path $compilationRoot 'release'
-    Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
+    foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
+        Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
+    }
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
         Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
     }

@@ -326,6 +326,7 @@ public sealed partial class LocalSemanticCollector
     private void AdvanceBootstrap(Dictionary<string, string> desired)
     {
         var pending = bootstrap!; var source = pending.Source;
+        using var cardDataScope = CardDataCatalogs.UseBuild(cardDataSourceBuilds.GetValueOrDefault(source.State.Epoch));
         string? available = ExistingSourcePath(source.State.Path, source.State.Kind, source.State);
         if (!desired.ContainsKey(source.State.Path) || available is null || !Matches(source.Stream, source.State))
         { AbortBootstrap(); return; }
@@ -351,7 +352,7 @@ public sealed partial class LocalSemanticCollector
                 var input = new LogInput(Encoding.UTF8.GetString(combined.AsSpan(start, i - start)).TrimEnd('\r'),
                     source.State.Epoch, lineOffset + start, DateTimeOffset.UtcNow,
                     SourceKind: source.State.Kind, SourceSessionId: source.SessionId);
-                sink.Events.Clear(); engine.Feed(input); Derive(input);
+                sink.Events.Clear(); bool cardDataBoundary = FeedWithCardData(input); Derive(input);
                 pending.Started ??= sink.Events.FirstOrDefault(e => e.Kind == "game_started");
                 if (!RetainBootstrapEvents(pending, sink.Events)) { AbortBootstrap(); return; }
                 int entityAt = input.Text.IndexOf("GameEntity EntityID=", StringComparison.Ordinal);
@@ -364,6 +365,8 @@ public sealed partial class LocalSemanticCollector
                     if (!RetainBootstrapEvents(pending, [pending.Gap])) { AbortBootstrap(); return; }
                 }
                 sink.Events.Clear(); start = i + 1;
+                if (cardDataBoundary)
+                { pending.Offset = lineOffset + start; pending.Pending = []; return; }
             }
             pending.Offset += count; pending.Pending = combined[start..];
             if (pending.Pending.Length > 1024 * 1024) { AbortBootstrap(); return; }

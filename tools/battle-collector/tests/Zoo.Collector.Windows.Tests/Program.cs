@@ -226,14 +226,33 @@ void TestLatestSessionOnly()
 void TestIdentityLibraryDiscovery()
 {
     var app = Path.Combine(root, "identity-app"); var bundled = Path.Combine(app, "IdentityLibraries");
-    Directory.CreateDirectory(bundled); File.WriteAllBytes(Path.Combine(bundled, "HearthMirror.dll"), []);
-    Assert(IdentityLibraryLocator.Find(null, app) != bundled, "Incomplete identity dependency sets must not count as an available reader.");
-    File.WriteAllBytes(Path.Combine(bundled, "untapped-scry-dotnet.dll"), []);
-    Assert(IdentityLibraryLocator.Find(Path.Combine(root, "obsolete-saved-directory"), app) == bundled, "Obsolete settings fall back to bundled identity libraries.");
-    var chosen = Path.Combine(root, "chosen-identity"); Directory.CreateDirectory(chosen);
-    File.WriteAllBytes(Path.Combine(chosen, "HearthMirror.dll"), []); File.WriteAllBytes(Path.Combine(chosen, "untapped-scry-dotnet.dll"), []);
-    Assert(IdentityLibraryLocator.Find(chosen, app) == chosen, "Explicit valid identity libraries remain usable.");
-    Assert(IdentityLibraryLocator.Find(null, app) == bundled, "A clean install discovers bundled identity libraries without manual configuration.");
+    var external = Path.Combine(root, "external-identity");
+    Directory.CreateDirectory(external);
+    File.WriteAllBytes(Path.Combine(external, "HearthMirror.dll"), []);
+    File.WriteAllBytes(Path.Combine(external, "untapped-scry-dotnet.dll"), []);
+    var previousExternal = Environment.GetEnvironmentVariable("ZOO_IDENTITY_LIBRARY_DIR");
+    try
+    {
+        Environment.SetEnvironmentVariable("ZOO_IDENTITY_LIBRARY_DIR", external);
+        Directory.CreateDirectory(bundled); File.WriteAllBytes(Path.Combine(bundled, "HearthMirror.dll"), []);
+        Assert(IdentityLibraryLocator.Find(null, app) != bundled, "Incomplete identity dependency sets must not count as an available reader.");
+        File.WriteAllBytes(Path.Combine(bundled, "untapped-scry-dotnet.dll"), []);
+        Assert(IdentityLibraryLocator.Find(Path.Combine(root, "obsolete-saved-directory"), app) == external,
+            "Obsolete settings fall back to the isolated external identity libraries before bundled copies.");
+        var chosen = Path.Combine(root, "chosen-identity"); Directory.CreateDirectory(chosen);
+        File.WriteAllBytes(Path.Combine(chosen, "HearthMirror.dll"), []); File.WriteAllBytes(Path.Combine(chosen, "untapped-scry-dotnet.dll"), []);
+        Assert(IdentityLibraryLocator.Find(chosen, app) == chosen, "Explicit valid identity libraries remain usable before external defaults.");
+        Assert(IdentityLibraryLocator.Find(null, app) == external, "A clean install discovers configured external libraries without copying them into the application.");
+        Environment.SetEnvironmentVariable("ZOO_IDENTITY_LIBRARY_DIR", Path.Combine(root, "missing-external"));
+        // The shared work root (ZOO_WORK_ROOT) is the only external default; never a drive-root folder.
+        var workRoot = Environment.GetEnvironmentVariable("ZOO_WORK_ROOT");
+        var defaultExternal = string.IsNullOrWhiteSpace(workRoot) ? null : Path.GetFullPath(Path.Combine(workRoot, "dependencies", "IdentityLibraries"));
+        var expected = defaultExternal is not null && File.Exists(Path.Combine(defaultExternal, "HearthMirror.dll")) &&
+            File.Exists(Path.Combine(defaultExternal, "untapped-scry-dotnet.dll")) ? defaultExternal : bundled;
+        Assert(IdentityLibraryLocator.Find(null, app) == expected,
+            "An unavailable configured external directory falls back to the complete default external set or bundled libraries.");
+    }
+    finally { Environment.SetEnvironmentVariable("ZOO_IDENTITY_LIBRARY_DIR", previousExternal); }
 }
 
 void TestMissingLogDirectory()

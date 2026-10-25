@@ -164,7 +164,7 @@ public sealed partial class CollectorEngine
         bool Complete(IReadOnlyList<EntitySnapshot> cards) => !coverageGap && cards.All(e => e.DefinitionComplete == true
             && !string.IsNullOrWhiteSpace(e.CardId) && e.CardType != null);
         var buttons = all.Where(e => e.Tag("ZONE") is "PLAY" or "1"
-            && e.CardId != null && System.Text.RegularExpressions.Regex.IsMatch(e.CardId, @"^TB_BaconShopTechUp0[2-7]_Button$"))
+            && e.CardId != null && CoreRegex.UpgradeButton(e.CardId).Success)
             .ToArray();
         var button = buttons.Length == 1 && buttons[0].DefinitionComplete ? buttons[0] : null;
         var economy = player == null ? null : Economy(player, "upgrade_affordability");

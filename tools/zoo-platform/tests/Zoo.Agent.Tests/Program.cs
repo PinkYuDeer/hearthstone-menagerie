@@ -7,6 +7,27 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-card-data-package", var cardDataDirectory, var cardDataBuild])
+{
+    await CardDataChecks.ExternalPublisherPackage(cardDataDirectory, cardDataBuild);
+    Console.WriteLine("PASS actual Node RSA envelope and complete catalog pair verified and installed by Agent.");
+    return 0;
+}
+
+if (args is ["--check-card-data"])
+{
+    await CardDataChecks.DownloadCacheAndRollback();
+    await CardDataChecks.RejectionAndScope();
+    await CardDataChecks.AtomicCatalogsAndObservationPrecedence();
+    await CardDataChecks.HeaderBoundaryAndOfflineContinuation();
+    await CardDataChecks.DownloadDoesNotHoldControlGate();
+    await CardDataAuthorizationChecks.ResetSkipsOldBytesAndYieldsAtNewHeader();
+    await CardDataAuthorizationChecks.ReceiverRolloverAndRejectedHeaders();
+    await CardDataAuthorizationChecks.RecoveryKeepsOldQueueUntilNewApproval();
+    Console.WriteLine("PASS signed build-matched card-data download/cache, rollback protection, atomic catalogs, input boundary and responsive control.");
+    return 0;
+}
+
 if (args is ["--check-public-combat-memory"])
 {
     await PublicCombatMemoryChecks.CompactAndDurable();

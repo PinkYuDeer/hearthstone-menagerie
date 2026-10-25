@@ -32,7 +32,7 @@ public sealed partial class CollectorEngine
         recruitmentBatch = null; recruitmentPlays.Clear(); lastRecruitmentSignature = null; lastRecruitmentFrame = null;
     }
     private static string? ParticipantName(params string?[] observed) => observed
-        .FirstOrDefault(name => HasDisplayName(name) && System.Text.RegularExpressions.Regex.IsMatch(name!, @"^.+#\d+$"))
+        .FirstOrDefault(name => HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
         ?? observed.FirstOrDefault(HasDisplayName);
     public bool RestoreRecordedPlayerNames(string expectedSessionId, IReadOnlyList<LobbyParticipant> participants)
     {
@@ -176,7 +176,7 @@ public sealed partial class CollectorEngine
         }
         // A PLAY block identifies the action even if subsequent tags have already
         // moved the actor out of hand. Card type plus the logged hand reference is evidence.
-        var actorReference = Match(input.Text, @"BLOCK_START BlockType=PLAY Entity=(.+?) EffectCardId=").Groups[1].Value;
+        var actorReference = CoreRegex.PlayActor(input.Text).Groups[1].Value;
         var wasInHand = actor.Tag("ZONE") is "HAND" or "3" || actorReference.Contains("zone=HAND", StringComparison.Ordinal);
         var action = actor.Tag("CARDTYPE") switch
         {

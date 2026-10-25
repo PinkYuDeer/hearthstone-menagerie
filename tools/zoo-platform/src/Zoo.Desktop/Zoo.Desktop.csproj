@@ -15,7 +15,7 @@
     <Compile Include="../Zoo.Update/UpdateCore.cs" Link="Updates/UpdateCore.cs" />
     <Compile Include="../Shared/BrowserAuthorizationCallback.cs" Link="Protocol/BrowserAuthorizationCallback.cs" />
     <AvaloniaResource Include="Assets/zoo-logo.*" />
-    <ProjectReference Include="../Zoo.Agent/Zoo.Agent.csproj" />
+    <ProjectReference Include="../Zoo.Agent.Contracts/Zoo.Agent.Contracts.csproj" />
     <PackageReference Include="Avalonia.Win32" Version="12.1.4" />
     <PackageReference Include="Avalonia.Skia" Version="12.1.4" />
     <PackageReference Include="Avalonia.HarfBuzz" Version="12.1.4" />

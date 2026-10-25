@@ -111,7 +111,7 @@ public static class ConnectionPresentation
 
     public static bool SameServer(string? edited, string current)
     {
-        try { return Zoo.Agent.CollectorApi.NormalizeServerUrl(edited ?? "") == current; }
+        try { return Zoo.Agent.AgentServerUrl.Normalize(edited ?? "") == current; }
         catch (ArgumentException) { return false; }
     }
 }

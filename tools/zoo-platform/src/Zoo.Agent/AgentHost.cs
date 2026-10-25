@@ -34,10 +34,11 @@ public sealed partial class AgentHost : IAsyncDisposable
     public CancellationTokenSource Shutdown { get; } = new();
 
     public AgentHost(AgentOptions options, ICredentialStore? credentialStore = null, HttpMessageHandler? handler = null, Func<FileStream, string>? fileIdentity = null, IAccountSessionStore? accountSessionStore = null, Func<string?>? logLocator = null,
-        Func<DateTimeOffset>? nativeSessionClock = null)
+        Func<DateTimeOffset>? nativeSessionClock = null, ICardDataClient? cardDataClient = null)
     {
         this.options = options;
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
+        this.cardDataClient = cardDataClient ?? new CardDataClient(handler: handler);
         locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
         Directory.CreateDirectory(options.DataDirectory);
         // FileShare.None is an OS-held lock and is released even after a hard process kill.
@@ -115,6 +116,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     private async Task<bool> TickCoreAsync(CancellationToken ct)
     {
         if (updateShutdownRequested) return false;
+        await RefreshCardDataAsync(ct);
         RefreshLogDirectory();
         await TickNativeSessionAsync(ct);
         bool uploaded = false;
@@ -443,6 +445,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,
             GamePhase = game?.Phase ?? "unknown",
             IdleCoverageDiagnostics = store.IdleCoverageDiagnostics,
+            CardData = CardDataSnapshot(volatilePending),
             LogDirectoryAvailable = logDirectoryAvailable, LogDirectoryNeedsConfiguration = !logDirectoryAvailable,
             CaptureReady = accountSession is not null && credential is not null && nativeRoomId is not null && captureEnabled
                 && (options.FixtureInput is string inputPath ? File.Exists(inputPath) : logDirectoryAvailable)
@@ -515,7 +518,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Shutdown.Cancel(); await gate.WaitAsync();
-        try { captureReads.Cancel(); collector.Dispose(); api.Dispose(); store.Dispose(); instanceLock.Dispose(); }
+        try { captureReads.Cancel(); collector.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
         finally { captureReads.Dispose(); gate.Release(); gate.Dispose(); Shutdown.Dispose(); }
     }
 }

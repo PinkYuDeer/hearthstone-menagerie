@@ -10,6 +10,7 @@ import { createOracleNativeContext, readOracleNativeContext } from '../../lib/or
 import { issueCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
 import { readNativeWebAuthorizationContext, readNativeWebAuthorizationSource } from '../../lib/native-web-authorization-context.mjs';
 import { validMatchmaking } from '../../lib/formal-matchmaking.mjs';
+import { createCardDataService } from './card-data.ts';
 
 const unzip = promisify(gunzip);
 const PRIVACY_VERSION = '2026-10-16';
@@ -22,7 +23,7 @@ export async function createPlatformApp(options: any = {}) {
   if (!['api', 'ingest', 'all'].includes(role)) throw new Error('Invalid PLATFORM_ROLE');
   const store = options.store ?? await new PlatformStore({ connectionString: options.connectionString ?? process.env.DATABASE_URL, secret: pairingSecret, limits: options.limits,
     parserBuildDigest: options.parserBuildDigest ?? process.env.PLATFORM_PARSER_BUILD_DIGEST, cardDataDigest: options.cardDataDigest ?? process.env.PLATFORM_CARD_DATA_DIGEST,
-    parserContinuationContract: options.parserContinuationContract }).init();
+    parserContinuationContract: options.parserContinuationContract, semanticIngest: options.semanticIngest }).init();
   const logger = options.logger ? { ...(typeof options.logger === 'object' ? options.logger : {}), redact: { paths: [
     'req.headers.authorization', 'req.headers.cookie', 'req.headers["x-platform-internal-token"]', 'req.headers["x-platform-cookie"]',
     'req.headers["x-platform-authorization"]', 'req.body.password', 'body.password', 'password',
@@ -33,6 +34,7 @@ export async function createPlatformApp(options: any = {}) {
   ], remove: true } } : false;
   const app = Fastify({ logger, trustProxy: false, bodyLimit: 2 * 1048576, requestTimeout: 30000, connectionTimeout: 30000 });
   app.decorate('platformStore', store);
+  const cardData = createCardDataService(options);
   const authorizationCleanup = typeof store.cleanupNativeAuthorizations === 'function' ? setInterval(() => {
     store.cleanupNativeAuthorizations().catch((error: any) => app.log.error({ err: error }, 'native authorization cleanup failed'));
   }, 60000) : undefined;
@@ -71,6 +73,12 @@ export async function createPlatformApp(options: any = {}) {
     reply.header('cache-control', 'no-store');
   });
   app.addHook('onResponse', async (request: any) => { if (request.platformSlot) active--; });
+  app.get('/collector/v1/card-data/:build', async (request: any, reply) => {
+    const result = await cardData.get(request.params.build);
+    if (!result) return reply.code(404).send({ code: 'card_data_unavailable' });
+    return reply.type('application/json; charset=utf-8').header('etag', result.etag)
+      .header('cache-control', 'no-cache').send(result.bytes);
+  });
   const legacyOrigin = options.legacyOrigin ?? process.env.PLATFORM_LEGACY_ORIGIN ?? 'http://127.0.0.1:4173';
   async function bridge(action: string, body: any, headers: any = {}) {
     if (options.bridge) return options.bridge(action, body, headers);
@@ -125,9 +133,11 @@ export async function createPlatformApp(options: any = {}) {
   function internal(request: any) {
     if (!equalSecret(request.headers.authorization ?? '', 'Bearer ' + internalToken)) fail(401, 'internal_authorization_required');
   }
-  app.get('/healthz', async () => { await store.pool.query('SELECT 1');
+  app.get('/healthz', async () => {
+    const health = typeof store.health === 'function' ? await store.health() : (await store.pool.query('SELECT 1'), 'postgresql');
+    const database = typeof health === 'string' ? health : health.database;
     const parser = store.parserHealth ? await store.parserHealth() : undefined;
-    return { status: parser?.incompatibleRuns ? 'degraded' : 'ok', version: '0.1.0', role, database: 'postgresql', serverRecoveryEpoch: store.epoch,
+    return { status: parser?.incompatibleRuns ? 'degraded' : 'ok', version: '0.1.0', role, database, serverRecoveryEpoch: store.epoch,
       ...(parser ? { parser } : {}) }; });
   if (options.webOrigin) app.get('/live-test.html', async (_request, reply) => reply.redirect(new URL('/live-test.html', options.webOrigin).href));
   if (role !== 'api') {

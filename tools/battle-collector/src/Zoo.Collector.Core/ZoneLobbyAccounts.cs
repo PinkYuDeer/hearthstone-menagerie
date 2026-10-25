@@ -196,8 +196,8 @@ public sealed partial class CollectorEngine
         packet = null!;
         var text = source.Text;
         if (text.Length > 65536 || ZoneTime(text) is not long time
-            || !Regex.IsMatch(text, @"^[A-Z]\s+\d{2}:\d{2}:\d{2}\.\d+ ZoneMgr\.AddServerZoneChanges\(\) - AddChange\(\) ")
-            || !Regex.IsMatch(text, @"\] complete=False\] entity=GameEntity srcZoneTag=\w+ srcPos=\S* dstZoneTag=\w+ dstPos=\S*\s*$")
+            || !CoreRegex.ZonePacketHeader(text).Success
+            || !CoreRegex.ZonePacketTrailer(text).Success
             || !BalancedZoneBrackets(text)) return false;
         const string prefix = "powerTask=[power=[";
         var start = text.IndexOf(prefix, StringComparison.Ordinal);
@@ -206,7 +206,7 @@ public sealed partial class CollectorEngine
         var end = ZoneBracketEnd(text, open);
         if (end < 0) return false;
         var power = text[(open + 1)..end];
-        var game = Regex.Match(power, @"^game=id=([1-9]\d*) cardId=\S* tags=\d+ ");
+        var game = CoreRegex.ZoneGameHeader(power);
         if (!game.Success || !int.TryParse(game.Groups[1].Value, out var entity) || entity <= 0) return false;
         // Validate all root fields, not merely a recognizable prefix. The
         // proven build prints only the game header, controllers and roster.
@@ -226,7 +226,7 @@ public sealed partial class CollectorEngine
         var bnetAccounts = new Dictionary<int, AccountKey>();
         foreach (var entry in infos)
         {
-            var match = Regex.Match(entry, @"^ID=([1-9]\d*) AccountId=\[hi=(\d+) lo=(\d+)\] GameAccountId=\[hi=(\d+) lo=(\d+)\]$");
+            var match = CoreRegex.ZoneParticipant(entry);
             if (!match.Success || !int.TryParse(match.Groups[1].Value, out var id) || id is < 1 or > 100
                 || !ZoneAccount(match.Groups[2].Value, match.Groups[3].Value, out var bnet)
                 || !ZoneAccount(match.Groups[4].Value, match.Groups[5].Value, out var account)
@@ -237,8 +237,8 @@ public sealed partial class CollectorEngine
         var anchored = 0;
         foreach (var entry in controllers)
         {
-            if (Regex.IsMatch(entry, @"^ID=[1-9]\d* AccountId= GameAccountId=\[hi=0 lo=0\] Player=id=[1-9]\d* cardId=\S* tags=\d+ CardBackID=\d+$")) continue;
-            var match = Regex.Match(entry, @"^ID=([1-9]\d*) AccountId=\[hi=(\d+) lo=(\d+)\] GameAccountId=\[hi=(\d+) lo=(\d+)\] Player=id=[1-9]\d* cardId=\S* tags=\d+ CardBackID=\d+$");
+            if (CoreRegex.ZoneEmptyController(entry).Success) continue;
+            var match = CoreRegex.ZoneController(entry);
             if (!match.Success || !int.TryParse(match.Groups[1].Value, out var id)
                 || !ZoneAccount(match.Groups[2].Value, match.Groups[3].Value, out var bnet)
                 || !ZoneAccount(match.Groups[4].Value, match.Groups[5].Value, out var account)
@@ -261,7 +261,7 @@ public sealed partial class CollectorEngine
     private static bool ReadZoneEntries(string text, string key, out List<string> entries)
     {
         entries = [];
-        var matches = Regex.Matches(text, @"(?:^| )" + key + @"\[(\d+)\]=\[");
+        var matches = (key == "players" ? CoreRegex.ZonePlayersPattern() : CoreRegex.ZonePlayerInfosPattern()).Matches(text);
         var indexes = new HashSet<int>();
         foreach (Match match in matches)
         {
@@ -274,7 +274,7 @@ public sealed partial class CollectorEngine
         // Reject malformed extra occurrences rather than silently parsing a
         // valid prefix of an incomplete or future packet format.
         return indexes.Order().SequenceEqual(Enumerable.Range(0, entries.Count))
-            && Regex.Matches(text, @"\b" + key + @"\[").Count == entries.Count;
+            && (key == "players" ? CoreRegex.ZonePlayersMarkerPattern() : CoreRegex.ZonePlayerInfosMarkerPattern()).Matches(text).Count == entries.Count;
     }
     private static bool BalancedZoneBrackets(string text)
     {

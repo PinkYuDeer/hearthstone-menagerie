@@ -188,7 +188,7 @@ public sealed partial class CollectorEngine
     {
         if (eliminationRankBatchStart is not { } batch || lines <= batch.Line
             || !line.Contains("GameState.DebugPrintPower()", StringComparison.Ordinal)
-            || Match(line, @"TAG_CHANGE Entity=.+ tag=PLAYER_LEADERBOARD_PLACE value=\S+").Success
+            || CoreRegex.LeaderboardTag(line).Success
             || current != null || blocks.Count > batch.Depth) return;
         eliminationRankBatchStart = null;
         // The server omits unchanged ranks: a dead hero can retain its exact

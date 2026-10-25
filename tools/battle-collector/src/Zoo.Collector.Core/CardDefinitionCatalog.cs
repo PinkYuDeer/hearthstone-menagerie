@@ -11,14 +11,15 @@ public static class CardDefinitionCatalog
 {
     private const string ResourceName = "Zoo.Collector.Core.CardDefinitions.zhCN.json";
     private static readonly Lazy<Catalog> Data = new(Load);
-    public static int Count => Data.Value.Definitions.Count;
-    public static string Build => Data.Value.Build;
+    public static int Count => CardDataCatalogs.Current?.Definitions.Count ?? Data.Value.Definitions.Count;
+    public static string Build => CardDataCatalogs.Current?.Source.Build ?? Data.Value.Build;
     public static string Locale => Data.Value.Locale;
-    public static string SourceUrl => Data.Value.SourceUrl;
+    public static string SourceUrl => CardDataCatalogs.Current?.Source.SourceUrl ?? Data.Value.SourceUrl;
 
     /// <summary>Unknown IDs remain unknown, including effects not revealed by the client.</summary>
     public static CardDefinition? Resolve(string? cardId) => string.IsNullOrWhiteSpace(cardId)
-        ? null : Data.Value.Definitions.GetValueOrDefault(cardId.Trim());
+        ? null : CardDataCatalogs.Current is { } installed ? installed.Definitions.GetValueOrDefault(cardId.Trim())
+            : Data.Value.Definitions.GetValueOrDefault(cardId.Trim());
     public static string? ResolveText(string? cardId) => Resolve(cardId)?.Text;
     /// <summary>Definition mechanics, distinct from referenced terms and observed entity keyword tags.</summary>
     public static IReadOnlyList<string> ResolveMechanics(string? cardId) => Resolve(cardId)?.Mechanics ?? [];

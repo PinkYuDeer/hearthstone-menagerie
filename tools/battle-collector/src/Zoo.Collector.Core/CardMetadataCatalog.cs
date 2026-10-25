@@ -25,12 +25,15 @@ public static class CardMetadataCatalog
 
     /// <summary>Unsupported/absent builds use the default source identity; this does not imply a version match.</summary>
     public static CardMetadataSource SourceFor(string? gameBuild) =>
-        Catalogs.GetValueOrDefault(gameBuild?.Trim() ?? DefaultBuild, Catalogs[DefaultBuild]).Value.Source;
+        CardDataCatalogs.Find(gameBuild?.Trim())?.Source
+        ?? Catalogs.GetValueOrDefault(gameBuild?.Trim() ?? DefaultBuild, Catalogs[DefaultBuild]).Value.Source;
 
     /// <summary>Unknown IDs/builds return null. An absent build requests the explicitly unverified default catalog.</summary>
     public static CardMetadataDefinition? Resolve(string? cardId, string? gameBuild = null)
     {
         if (string.IsNullOrWhiteSpace(cardId)) return null;
+        if (CardDataCatalogs.Find(gameBuild?.Trim()) is { } installed)
+            return installed.Metadata.GetValueOrDefault(cardId.Trim());
         return Catalogs.TryGetValue(gameBuild?.Trim() ?? DefaultBuild, out var catalog)
             ? catalog.Value.Definitions.GetValueOrDefault(cardId.Trim()) : null;
     }

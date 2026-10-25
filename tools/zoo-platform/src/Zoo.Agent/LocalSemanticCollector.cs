@@ -163,8 +163,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     }
     public bool HasPendingNativeInput => nativePending is not null;
     public long ConsumedInputBytes => active.Values.Select(s => s.State.Offset).DefaultIfEmpty(0).Max();
-    public CollectorStatus CurrentStatus => bootstrap is null ? engine.GetStatus()
-        : engine.GetStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
+    public CollectorStatus CurrentStatus => bootstrap is null ? CardDataCollectorStatus()
+        : CardDataCollectorStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
     public IdentityObservation? IdentityCandidate { get; private set; }
 
     public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? fileIdentity = null, Func<long>? readLimit = null,
@@ -199,7 +199,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
             if (entry.Kind == "log")
             {
                 var input = JsonSerializer.Deserialize<LogInput>(entry.Payload, AgentJson.Options)!;
-                engine.Feed(input); Derive(input);
+                FeedWithCardData(input); Derive(input);
             }
             else if (entry.Kind == "flush_recruitment")
             {
@@ -337,6 +337,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     private void ReadOne(Source source)
     {
+        using var cardDataScope = CardDataCatalogs.UseBuild(cardDataSourceBuilds.GetValueOrDefault(source.State.Epoch));
         var original = source.State;
         var continuation = nativePending;
         if (continuation is not null) source.State = continuation.After;
@@ -366,7 +367,19 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                     {
                         if (rejectedNativeThrough.TryGetValue(source.State.Path, out long rejectedThrough) && lineOffset + start < rejectedThrough)
                         { discard = false; start = i + 1; continue; }
-                        if (!input.Text.Contains("CREATE_GAME", StringComparison.Ordinal)) { discard = false; start = i + 1; continue; }
+                        if (!input.Text.Contains("CREATE_GAME", StringComparison.Ordinal))
+                        {
+                            // Eligible headers after consent belong to the next
+                            // game. Observe only that header; never derive or
+                            // flush facts from the rejected preceding game.
+                            if (IsCardDataBuildHeader(input.Text))
+                            {
+                                sink.Events.Clear(); bool headerBoundary = FeedWithCardData(input);
+                                entries.Add(new("log", JsonSerializer.Serialize(input, AgentJson.Options))); sink.Events.Clear();
+                                if (headerBoundary) { boundaryOffset = lineOffset + i + 1; start = i + 1; break; }
+                            }
+                            discard = false; start = i + 1; continue;
+                        }
                         waitForFreshGame = false;
                     }
                     // Finish the preceding game's bytes before parsing a new
@@ -376,13 +389,14 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                     if (input.Text.Contains("CREATE_GAME", StringComparison.Ordinal)) { nativeDefinitionReady = false; nativeGameEntity = null; }
                     int entityAt = input.Text.IndexOf("GameEntity EntityID=", StringComparison.Ordinal);
                     if (entityAt >= 0 && int.TryParse(input.Text[(entityAt + 20)..].Split(' ')[0], out int gameEntity)) nativeGameEntity = gameEntity;
-                    sink.Events.Clear(); engine.Feed(input); Derive(input);
+                    sink.Events.Clear(); bool cardDataBoundary = FeedWithCardData(input); Derive(input);
                     if (nativeGameEntity is int gameId && sink.Events.Any(e => e.Data is ReplayEntityDelta { DefinitionComplete: true } d && d.EntityId == gameId)) nativeDefinitionReady = true;
                     if (sink.Events.Any(e => e.Kind == "game_started")) lastStart = entries.Count;
                     string payload = JsonSerializer.Serialize(input, AgentJson.Options);
                     entries.Add(new("log", payload)); stagedCharacters += payload.Length;
                     selected.AddRange(sink.Events.Where(IsSemanticKind));
                     lastInput = input;
+                    if (cardDataBoundary) { boundaryOffset = lineOffset + i + 1; start = i + 1; break; }
                     // Hand off a complete GameEntity before its staging budget
                     // fills. A restored world can fill the remainder of this
                     // read block with thousands of entity tags; retaining their

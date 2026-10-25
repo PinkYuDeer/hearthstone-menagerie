@@ -4,7 +4,7 @@ using Zoo.Collector.Core;
 
 if (args.Length == 0 || args.Contains("--help"))
 {
-    Console.WriteLine("Usage: Zoo.Collector.Replay <Power.log> [--out <directory>] [--identity <identity.json>] [--date YYYY-MM-DD]\n       Zoo.Collector.Replay --events <replay.jsonl> [--at-sequence <number>] [--out <directory>]");
+    Console.WriteLine("Usage: Zoo.Collector.Replay <Power.log> [--out <directory>] [--identity <identity.json>] [--date YYYY-MM-DD]\n       Zoo.Collector.Replay --events <replay.jsonl> [--at-sequence <number>] [--out <directory>]\n       Zoo.Collector.Replay <Power.log> --benchmark [--iterations 3] [--compare <events.jsonl>] [--out <directory>]");
     return args.Length == 0 ? 1 : 0;
 }
 try
@@ -17,6 +17,14 @@ try
         return args[index + 1];
     }
     var output = Path.GetFullPath(GetOption("--out") ?? Path.Combine("outputs", "replay-" + DateTime.Now.ToString("yyyyMMdd-HHmmss")));
+    if (args.Contains("--benchmark"))
+    {
+        if (GetOption("--identity") != null || GetOption("--events") != null)
+            throw new ArgumentException("--benchmark accepts a Power log without --identity or --events");
+        var text = GetOption("--iterations") ?? "3";
+        if (!int.TryParse(text, out var iterations)) throw new ArgumentException("Invalid --iterations");
+        return ParserBenchmark.Run(Path.GetFullPath(args[0]), output, iterations, GetOption("--compare"), GetOption("--date"));
+    }
     if (GetOption("--events") is { } eventFile)
     {
         var limitText = GetOption("--at-sequence");

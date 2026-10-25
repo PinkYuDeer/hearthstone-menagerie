@@ -25,8 +25,8 @@ public sealed partial class CollectorEngine
         var entity = Resolve(reference.Raw);
         if (entity == null) return null;
         var snapshot = Snapshot(entity);
-        var zone = Match(reference.Raw, @"\bzone=(\w+)");
-        var position = Match(reference.Raw, @"\bzonePos=(\d+)");
+        var zone = CoreRegex.Zone(reference.Raw);
+        var position = CoreRegex.ZonePosition(reference.Raw);
         return snapshot with
         {
             CardId = reference.CardId ?? entity.CardId,

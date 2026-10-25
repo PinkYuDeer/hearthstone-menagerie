@@ -12,10 +12,10 @@ public static class WorkspaceLaunch
         if (!File.Exists(deploymentFile)) return arguments;
         using var document = JsonDocument.Parse(File.ReadAllText(deploymentFile));
         var result = arguments.ToList();
-        var server = CollectorApi.NormalizeServerUrl(document.RootElement.GetProperty("serverUrl").GetString()!);
+        var server = AgentServerUrl.Normalize(document.RootElement.GetProperty("serverUrl").GetString()!);
         foreach (var key in new[] { "--server", "--fixed-server" })
         {
-            if (AgentSession.ArgumentValue(arguments, key) is { } requested && CollectorApi.NormalizeServerUrl(requested) != server)
+            if (AgentSession.ArgumentValue(arguments, key) is { } requested && AgentServerUrl.Normalize(requested) != server)
                 throw new InvalidOperationException("此伴侣的网站地址由发布配置固定，不能更换服务器。");
         }
         if (AgentSession.ArgumentValue(arguments, "--fixed-server") is null)

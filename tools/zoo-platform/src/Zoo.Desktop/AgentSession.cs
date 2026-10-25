@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Text.Json;
 using Zoo.Agent;
 
@@ -20,7 +20,7 @@ public sealed partial class AgentSession : IDisposable
     public AgentSession(string[] args)
     {
         Arguments = args;
-        ServerUrl = CollectorApi.NormalizeServerUrl(ArgumentValue(args, "--fixed-server") ?? ArgumentValue(args, "--server") ?? "http://127.0.0.1:4180");
+        ServerUrl = AgentServerUrl.Normalize(ArgumentValue(args, "--fixed-server") ?? ArgumentValue(args, "--server") ?? "http://127.0.0.1:4180");
         DataDirectory = AgentPaths.ResolveDataDirectory(ArgumentValue(args, "--data-dir"), ArgumentValue(args, "--fixed-server"));
         _send = new AgentIpcClient(DataDirectory, ServerUrl).SendAsync;
         _start = StartAgent;

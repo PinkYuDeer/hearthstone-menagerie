@@ -14,17 +14,18 @@ public sealed record ShopActionSignal(string Action, string ActorReference, stri
 /// </summary>
 public static class ShopActionParser
 {
-    private static readonly Regex Play = new(@"BLOCK_START BlockType=PLAY Entity=(.+?) EffectCardId=.*? Target=(.+?)(?: SubOption=|$)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly Regex Upgrade = new(@"^TB_BaconShopTechUp0([2-7])_Button$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static Regex Play => CoreRegex.ShopPlayPattern();
+    private static Regex Upgrade => CoreRegex.ShopUpgradePattern();
 
     public static ShopActionSignal? Parse(string line)
     {
-        if (!line.Contains("GameState.DebugPrintPower()", StringComparison.Ordinal)) return null;
+        if (!line.Contains("GameState.DebugPrintPower()", StringComparison.Ordinal)
+            || !line.Contains("BLOCK_START BlockType=PLAY Entity=", StringComparison.Ordinal)) return null;
         var match = Play.Match(line);
         if (!match.Success) return null;
         var actor = match.Groups[1].Value.Trim();
         var target = match.Groups[2].Value.Trim();
-        var cardId = Field(actor, @"\bcardId=(\S+)");
+        var cardId = Field(actor, CoreRegex.ShopCardPattern());
         if (cardId == null) return null;
         var tier = Upgrade.Match(cardId);
         var action = cardId switch
@@ -41,18 +42,18 @@ public static class ShopActionParser
         var targetId = Id(target);
         // No target means there is no identifiable sold minion; preserve raw evidence elsewhere.
         if (action is "sell_minion" or "buy_minion" or "buy_spell" && targetId == null) return null;
-        var targetCardId = Field(target, @"\bcardId=(\S+)");
-        return new ShopActionSignal(action, actor, target, Id(actor), Number(actor, @"\bplayer=(\d+)"),
+        var targetCardId = Field(target, CoreRegex.ShopCardPattern());
+        return new ShopActionSignal(action, actor, target, Id(actor), Number(actor, CoreRegex.PlayerIdPattern()),
             cardId, targetId, targetCardId,
-            CardNameCatalog.Resolve(targetCardId) ?? Field(target, @"entityName=(.*?)\s+id="),
+            CardNameCatalog.Resolve(targetCardId) ?? Field(target, CoreRegex.EntityNamePattern()),
             tier.Success ? int.Parse(tier.Groups[1].Value) : null, "gamestate_play_block");
     }
 
-    private static int? Id(string text) => int.TryParse(text, out var id) ? id > 0 ? id : null : Number(text, @"\bid=(\d+)");
-    private static int? Number(string text, string pattern) => int.TryParse(Field(text, pattern), out var number) ? number : null;
-    private static string? Field(string text, string pattern)
+    private static int? Id(string text) => int.TryParse(text, out var id) ? id > 0 ? id : null : Number(text, CoreRegex.EntityIdPattern());
+    private static int? Number(string text, Regex pattern) => int.TryParse(Field(text, pattern), out var number) ? number : null;
+    private static string? Field(string text, Regex pattern)
     {
-        var match = Regex.Match(text, pattern, RegexOptions.CultureInvariant);
+        var match = pattern.Match(text);
         return match.Success && match.Groups[1].Value.Length > 0 ? match.Groups[1].Value : null;
     }
 }

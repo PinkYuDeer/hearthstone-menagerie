@@ -52,10 +52,10 @@ public sealed partial class CollectorEngine
     // authoritative entity tags and do not establish that an offered option was used.
     private bool ObservePowerObservation(string line)
     {
-        var info = Match(line, @"\bInfo\[(\d+)\]\s*=\s*(.*)$");
+        var info = CoreRegex.MetadataInfo(line);
         if (metadataPacket != null && !info.Success) FlushMetadataPacket();
         if (optionsPacket != null && !line.Contains("GameState.DebugPrintOptions()", StringComparison.Ordinal)) FlushOptionsPacket();
-        var m = Match(line, @"META_DATA - Meta=(\w+) Data=(\S+) InfoCount=(\d+)");
+        var m = CoreRegex.MetadataHeader(line);
         if (m.Success)
         {
             metadataPacket = new(m.Groups[1].Value, m.Groups[2].Value, int.Parse(m.Groups[3].Value),
@@ -70,7 +70,7 @@ public sealed partial class CollectorEngine
             if (metadataPacket.Entities.Count >= metadataPacket.Count) FlushMetadataPacket();
             return true;
         }
-        m = Match(line, @"SUB_SPELL_START - SpellPrefabGUID=(\S+) Source=(.*?) TargetCount=(\d+)");
+        m = CoreRegex.SpellStart(line);
         if (m.Success)
         {
             spellPackets.Push(new(m.Groups[1].Value, ReadPowerReference(m.Groups[2].Value),
@@ -81,7 +81,7 @@ public sealed partial class CollectorEngine
         {
             var packet = spellPackets.Pop(); packet.Raw.Add(line); EmitSpellPacket(packet, true); return true;
         }
-        m = Match(line, @"\b(Source|Targets\[(\d+)\])\s*=\s*(.*)$");
+        m = CoreRegex.SpellEntity(line);
         if (m.Success && spellPackets.TryPeek(out var spell))
         {
             var reference = ReadPowerReference(m.Groups[3].Value,
@@ -90,14 +90,14 @@ public sealed partial class CollectorEngine
             spell.Raw.Add(line); return true;
         }
         if (!line.Contains("GameState.DebugPrintOptions()", StringComparison.Ordinal)) return false;
-        m = Match(line, @"\(\) -\s*id=(\d+)\s*$");
+        m = CoreRegex.OptionsHeader(line);
         if (m.Success)
         { FlushOptionsPacket(); optionsPacket = new(int.Parse(m.Groups[1].Value), line); return true; }
-        m = Match(line, @"\(\) -\s*(option|subOption|target) (\d+)\s+(.*)$");
+        m = CoreRegex.OptionsEntry(line);
         if (!m.Success || optionsPacket == null) return false;
         var kind = m.Groups[1].Value; var index = int.Parse(m.Groups[2].Value); var body = m.Groups[3].Value;
-        var type = Match(body, @"\btype=(\w+)"); var referenceMatch = Match(body, @"(?:mainEntity|entity)=(.*?)\s+error=");
-        var error = Match(body, @"\berror=(\S+)"); var errorParameter = Match(body, @"\berrorParam=(.*)$");
+        var type = CoreRegex.OptionType(body); var referenceMatch = CoreRegex.OptionEntity(body);
+        var error = CoreRegex.OptionError(body); var errorParameter = CoreRegex.OptionErrorParameter(body);
         var parent = kind == "option" ? null : optionsPacket.Option;
         var subparent = kind == "target" ? optionsPacket.SubOption : null;
         optionsPacket.Entries.Add(new(kind, index, type.Success ? type.Groups[1].Value : null,
@@ -112,12 +112,12 @@ public sealed partial class CollectorEngine
     private PowerEntityReference ReadPowerReference(string raw, int? index = null)
     {
         raw = raw.Trim();
-        var idMatch = Match(raw, @"\bid=(\d+)");
+        var idMatch = CoreRegex.EntityId(raw);
         int? id = idMatch.Success ? int.Parse(idMatch.Groups[1].Value)
             : int.TryParse(raw, out var number) && number > 0 ? number : null;
         Entity? known = id is int entityId && entities.TryGetValue(entityId, out var entity) ? entity : null;
-        var card = Match(raw, @"\bcardId=(\w+)"); var player = Match(raw, @"\bplayer=(\d+)");
-        var rawName = Match(raw, @"entityName=(.*?)\s+id=");
+        var card = CoreRegex.CardId(raw); var player = CoreRegex.PlayerId(raw);
+        var rawName = CoreRegex.EntityName(raw);
         var cardId = card.Success ? card.Groups[1].Value : known?.CardId;
         return new(id, cardId, CardNameCatalog.Resolve(cardId) ?? known?.Name
             ?? (rawName.Success && rawName.Groups[1].Value.Length > 0 ? rawName.Groups[1].Value : null),
@@ -164,7 +164,7 @@ public sealed partial class CollectorEngine
     }
     private bool ObservePowerTaskQueueLine(string line)
     {
-        var m = Match(line, @"PowerTaskList\.DebugDump\(\) - ID=(\d+) ParentID=(\d+) PreviousID=(\d+) TaskCount=(\d+)");
+        var m = CoreRegex.TaskQueue(line);
         if (m.Success)
         {
             Emit("log_packet", new LogPacketObservation("client_queue", "queued",
@@ -173,7 +173,7 @@ public sealed partial class CollectorEngine
                     int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value), line)));
             return true;
         }
-        m = Match(line, @"PowerProcessor\.PrepareHistoryForCurrentTaskList\(\) - m_currentTaskList=(\d+)");
+        m = CoreRegex.PrepareTaskQueue(line);
         if (!m.Success) return false;
         Emit("log_packet", new LogPacketObservation("client_queue", "prepare_history", $"准备客户端历史 #{m.Groups[1].Value}",
             [], [line], new PowerTaskQueueObservation("prepare_history", int.Parse(m.Groups[1].Value), null, null, null, line)));

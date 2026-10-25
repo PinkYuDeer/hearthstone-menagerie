@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework><DebugType>embedded</DebugType></PropertyGroup>
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><DebugType>embedded</DebugType></PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Data/CardNames.zhCN.json" LogicalName="Zoo.Collector.Core.CardNames.zhCN.json" />
     <EmbeddedResource Include="Data/CardDefinitions.zhCN.json" LogicalName="Zoo.Collector.Core.CardDefinitions.zhCN.json" />

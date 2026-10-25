@@ -28,7 +28,7 @@ internal sealed class CompanionActivation : IDisposable
 
     internal static string PipeName(string dataDirectory, string serverUrl) =>
         AgentIpcClient.GetPipeName(dataDirectory).Replace("Zoo.Agent.", "Zoo.Desktop.") + "." +
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(CollectorApi.NormalizeServerUrl(serverUrl))))[..12];
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AgentServerUrl.Normalize(serverUrl))))[..12];
 
     internal static string ProtocolCommand(string launcherPath) => "\"" + Path.GetFullPath(launcherPath) + "\" \"%1\"";
 

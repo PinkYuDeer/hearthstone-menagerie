@@ -1,4 +1,4 @@
-﻿using System.IO.Pipes;
+using System.IO.Pipes;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -39,7 +39,7 @@ public sealed class AgentIpcClient(string dataDirectory, string? expectedServerU
             // or private task arguments. Both requests use this same pipe handle.
             var status = await ExchangeAsync("getStatus", null, writer, reader, ct);
             if (!status.TryGetProperty("serverUrl", out var origin) || origin.ValueKind != JsonValueKind.String ||
-                CollectorApi.NormalizeServerUrl(origin.GetString()!) != CollectorApi.NormalizeServerUrl(expectedServerUrl))
+                AgentServerUrl.Normalize(origin.GetString()!) != AgentServerUrl.Normalize(expectedServerUrl))
                 throw new InvalidOperationException("正在运行的采集后台连接了不同的网站。请先从托盘退出旧伴侣，再打开当前程序；已保存的账号与待传事件会保留。");
             if (operation == "getStatus") return status;
         }

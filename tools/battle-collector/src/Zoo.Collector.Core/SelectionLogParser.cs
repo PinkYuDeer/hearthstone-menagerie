@@ -24,15 +24,14 @@ public static class SelectionLogParser
 {
     private const string OfferedMarker = "GameState.DebugPrintEntityChoices() -";
     private const string ChosenMarker = "GameState.DebugPrintEntitiesChosen() -";
-    private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.CultureInvariant;
-    private static readonly Regex OfferedHeader = new(@"^id=(\d+) Player=(.*?) TaskList=(.*?) ChoiceType=(\S+) CountMin=(\d+) CountMax=(\d+)\s*$", Options);
-    private static readonly Regex ChosenHeader = new(@"^id=(\d+) Player=(.*?) EntitiesCount=(\d+)\s*$", Options);
-    private static readonly Regex Source = new(@"^Source=(.+?)\s*$", Options);
-    private static readonly Regex Entry = new(@"^Entities\[(\d+)\]=(.+?)\s*$", Options);
-    private static readonly Regex Id = new(@"\bid=(\d+)\b", Options);
-    private static readonly Regex Name = new(@"\bentityName=(.*?)\s+id=\d+\b", Options);
-    private static readonly Regex Card = new(@"\bcardId=([^\s\]]*)", Options);
-    private static readonly Regex Controller = new(@"\bplayer=(\d+)\b", Options);
+    private static Regex OfferedHeader => CoreRegex.SelectionOfferedHeaderPattern();
+    private static Regex ChosenHeader => CoreRegex.SelectionChosenHeaderPattern();
+    private static Regex Source => CoreRegex.SelectionSourcePattern();
+    private static Regex Entry => CoreRegex.SelectionEntryPattern();
+    private static Regex Id => CoreRegex.SelectionIdPattern();
+    private static Regex Name => CoreRegex.SelectionNamePattern();
+    private static Regex Card => CoreRegex.SelectionCardPattern();
+    private static Regex Controller => CoreRegex.SelectionControllerPattern();
 
     public static SelectionLogSignal? Parse(string line)
     {

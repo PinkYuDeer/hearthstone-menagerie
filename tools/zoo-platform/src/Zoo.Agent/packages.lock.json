@@ -63,6 +63,9 @@
           "SQLitePCLRaw.core": "3.0.5"
         }
       },
+      "zoo.agent.contracts": {
+        "type": "Project"
+      },
       "zoo.collector.core": {
         "type": "Project"
       }

@@ -5,22 +5,14 @@ import { gunzipSync } from 'node:zlib';
 import { DEFAULT_LIMITS, PROFILE_DIGEST, digest, fail, sha, token, seal, unseal, object, text, decimal, validateObservationBatch } from './contracts.ts';
 import { legacyRuleset } from './rules.ts';
 import { reduceDevStream } from '../../lib/live-dev.mjs';
-import { SEMANTIC_CONTRACT, proveSemanticContinuation } from './parser-continuation.ts';
-
-// Keep native presentation metadata explicit. A fixed confirmation payload is
-// allowed only for the existing acknowledgement action, never skill activation.
-function taskDescription(task: any) {
-  return { taskSchemaVersion: 1, title: task.title, fields: task.fields, webPath: task.webPath ?? '/collector-pairing.html',
-    ...(typeof task.description === 'string' ? { description: task.description } : {}),
-    ...(typeof task.submitLabel === 'string' ? { submitLabel: task.submitLabel } : {}),
-    ...(task.actionKey === 'legacy.acknowledge-skill' && task.submitPayload?.confirmed === true
-      ? { submitPayload: { confirmed: true } } : {}) };
-}
+import { SEMANTIC_CONTRACT, proveSemanticContinuation, materializeSemanticCapture, recoverSemanticRuns } from './parser-continuation.ts';
+import { taskDescription, validatePayload } from './task-contract.ts';
 
 export class PlatformStore {
   pool: any; secret: string; limits: typeof DEFAULT_LIMITS; epoch = ''; ruleset: any;
   parserBuildDigest: string; cardDataDigest: string;
   parserContinuationContract: string | undefined;
+  semanticIngest: boolean;
   constructor(options: any) {
     if (!options.connectionString) throw new Error('DATABASE_URL is required; production never uses an in-memory inbox');
     this.pool = new pg.Pool({ connectionString: options.connectionString, max: options.maxConnections ?? 8, connectionTimeoutMillis: 5000, statement_timeout: 15000 });
@@ -28,6 +20,7 @@ export class PlatformStore {
     this.parserBuildDigest = options.parserBuildDigest ?? 'development-core-v01';
     this.cardDataDigest = options.cardDataDigest ?? 'development-card-data';
     this.parserContinuationContract = options.parserContinuationContract;
+    this.semanticIngest = options.semanticIngest === true;
   }
   async init() {
     const version = await this.pool.query('SHOW server_version_num');
@@ -42,13 +35,14 @@ export class PlatformStore {
       await db.query('INSERT INTO platform_rulesets(digest,manifest) VALUES($1,$2) ON CONFLICT DO NOTHING', [this.ruleset.digest, this.ruleset]);
     });
     if (this.parserContinuationContract === SEMANTIC_CONTRACT) await this.continueSemanticRuns();
+    if (this.semanticIngest) await recoverSemanticRuns(this);
     return this;
   }
   async continueSemanticRuns() {
     const candidates = (await this.pool.query(`SELECT r.id FROM platform_parser_runs r
       JOIN platform_captures c ON c.id=r.capture_id JOIN platform_devices d ON d.id=c.device_id
-      WHERE NOT c.sealed AND d.revoked_at IS NULL AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2)`,
-    [this.parserBuildDigest, this.cardDataDigest])).rows;
+      WHERE (NOT c.sealed OR ($3 AND r.committed_seq<c.input_seq)) AND d.revoked_at IS NULL AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2)`,
+    [this.parserBuildDigest, this.cardDataDigest, this.semanticIngest])).rows;
     for (const candidate of candidates) await this.tx(async db => {
       await db.query('SELECT pg_advisory_xact_lock(864702405)');
       const run = (await db.query(`SELECT r.*,c.input_seq FROM platform_parser_runs r
@@ -70,10 +64,10 @@ export class PlatformStore {
   async parserHealth() {
     const row = (await this.pool.query(`SELECT
       COALESCE(sum(c.input_seq-r.committed_seq),0)::text AS pending_inputs,
-      count(*) FILTER (WHERE r.committed_seq<c.input_seq AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2))::int AS incompatible_runs,
+      count(*) FILTER (WHERE r.committed_seq<c.input_seq AND (r.parser_build_digest!=$1 OR r.card_data_digest!=$2 OR $3))::int AS incompatible_runs,
       min(c.updated_at) FILTER (WHERE r.committed_seq<c.input_seq) AS oldest_pending_at
       FROM platform_parser_runs r JOIN platform_captures c ON c.id=r.capture_id
-      JOIN platform_devices d ON d.id=c.device_id WHERE d.revoked_at IS NULL`, [this.parserBuildDigest, this.cardDataDigest])).rows[0];
+      JOIN platform_devices d ON d.id=c.device_id WHERE d.revoked_at IS NULL`, [this.parserBuildDigest, this.cardDataDigest, this.semanticIngest])).rows[0];
     return { pendingInputs: row.pending_inputs, incompatibleRuns: row.incompatible_runs, oldestPendingAt: row.oldest_pending_at };
   }
   async close() { await this.pool.end(); }
@@ -457,6 +451,7 @@ export class PlatformStore {
           }
         }
       }
+      if (this.semanticIngest) await materializeSemanticCapture(db, captureId, this);
       return receipts;
     });
   }
@@ -630,21 +625,7 @@ export class PlatformStore {
     return { roomId, devices, events, streams, totals, observedKinds, retainedEventLimit: 50, lastCursor: events.at(-1)?.cursor ?? '0' };
   }
   validatePayload(task: any, payload: any) {
-    object(payload);
-    const fields = task.description.fields;
-    const fixedAck = task.action_key === 'legacy.acknowledge-skill' && task.description.submitPayload?.confirmed === true;
-    if (fixedAck && payload.confirmed !== true) return 'confirmation_required';
-    if (Object.keys(payload).some(key => !(fixedAck && key === 'confirmed') && !fields.some((field: any) => field.key === key))) return 'unknown_field';
-    for (const field of fields) {
-      const value = payload[field.key];
-      if (field.required && (value === undefined || value === null || value === '')) return 'required_field';
-      if (value === undefined) continue;
-      if (field.widget === 'confirmation' && value !== true) return 'confirmation_required';
-      if (field.widget === 'integer' && (!Number.isSafeInteger(value) || value < (field.min ?? -2147483648) || value > (field.max ?? 2147483647))) return 'invalid_integer';
-      if (field.widget === 'choice' && !field.options?.some((o: any) => o.value === value)) return 'invalid_choice';
-      if (!['confirmation', 'integer', 'choice', 'info'].includes(field.widget)) return 'unsupported_task_widget';
-    }
-    return null;
+    return validatePayload(task, payload);
   }
   async syncLegacyTasks(principal: any, tasks: any[]) {
     await this.tx(async db => {
@@ -699,6 +680,7 @@ export class PlatformStore {
   async claim(body: any) {
     text(body.workerId, 'workerId'); text(body.parserBuildDigest, 'parserBuildDigest'); text(body.cardDataDigest, 'cardDataDigest');
     const leaseSeconds = this.leaseSeconds(body.leaseSeconds);
+    if (this.semanticIngest) return null;
     return this.tx(async db => {
       const row = (await db.query(`SELECT r.* FROM platform_parser_runs r JOIN platform_captures c ON c.id=r.capture_id
         WHERE r.parser_build_digest=$1 AND r.card_data_digest=$2 AND (r.lease_until IS NULL OR r.lease_until<=clock_timestamp()) AND r.committed_seq<c.input_seq

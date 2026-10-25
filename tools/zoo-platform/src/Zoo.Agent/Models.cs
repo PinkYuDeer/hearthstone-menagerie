@@ -2,35 +2,6 @@ using System.Text.Json;
 
 namespace Zoo.Agent;
 
-public static class AgentPaths
-{
-    public static string DefaultDataDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Agent");
-    public static string DataDirectoryForServer(string serverUrl)
-    {
-        var origin = CollectorApi.NormalizeServerUrl(serverUrl);
-        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(origin)))[..24];
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Sites", key, "Agent");
-    }
-    public static string ResolveDataDirectory(string? explicitDirectory, string? fixedServerUrl) => Path.GetFullPath(
-        explicitDirectory ?? (fixedServerUrl is null ? DefaultDataDirectory : DataDirectoryForServer(fixedServerUrl)));
-    public static string DeploymentDataDirectory(string packageDirectory)
-    {
-        var file = Path.Combine(packageDirectory, "app", "deployment.json");
-        if (!File.Exists(file)) return DefaultDataDirectory;
-        using var document = JsonDocument.Parse(File.ReadAllBytes(file));
-        if (document.RootElement.ValueKind != JsonValueKind.Object ||
-            !document.RootElement.TryGetProperty("serverUrl", out var server) || server.ValueKind != JsonValueKind.String)
-            throw new InvalidDataException("伴侣的固定网站配置缺失，未连接或更改本地数据。");
-        return DataDirectoryForServer(server.GetString()!);
-    }
-}
-
-public static class AgentJson
-{
-    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
-    public static JsonElement Element(object? value) => JsonSerializer.SerializeToElement(value, Options);
-}
-
 public sealed record AgentOptions
 {
     private string? dataDirectory;
@@ -76,34 +47,10 @@ public sealed record SourceState(string SourceEpoch, string SourceKind, string P
 {
     public string CursorFingerprint { get; init; } = "";
 }
-public sealed record SourceStatus(string SourceEpoch, string SourceKind, string Path, string SpooledOffset,
-    string NextFrameSeq, string RawAcceptedOffset, string DeliverySettledOffset, string Status);
-public sealed record AgentStatus(string ClientVersion, bool CaptureEnabled, string? LogDirectory, string ServerUrl,
-    string PairingState, string? DeviceName, string? CaptureId, int PendingFrames, long PendingBytes,
-    long DiskBytes, long HardLimitBytes, DateTimeOffset? OldestPendingAt, string? LastError, SourceStatus[] Sources)
-{
-    public string? AccountId { get; init; }
-    public string? AccountName { get; init; }
-    public bool PrivacyAccepted { get; init; }
-    public bool RememberMe { get; init; } = true;
-    public string ConnectionState { get; init; } = "login_required";
-    public string? RoomId { get; init; }
-    public string? GameSessionId { get; init; }
-    public bool GameActive { get; init; }
-    public int GameRound { get; init; }
-    public string GamePhase { get; init; } = "unknown";
-    public bool CaptureReady { get; init; }
-    public bool TaskBindingReady { get; init; }
-    public bool LogDirectoryAvailable { get; init; }
-    public bool LogDirectoryNeedsConfiguration { get; init; }
-    public JsonElement IdleCoverageDiagnostics { get; init; }
-}
 public sealed record AccountSessionCredential(string SessionToken, string AccountId, string AccountName, string ServerUrl, string PrivacyVersion)
 {
     // Credentials written before this option existed retain automatic login.
     public bool RememberMe { get; init; } = true;
 }
-public sealed record PairingView(string PairingId, string UserCode, string VerificationUri, DateTimeOffset ExpiresAt, string Status);
 public sealed record DeviceCredential(string DeviceToken, string CaptureId, string ServerRecoveryEpoch, string ProfileDigest);
 public sealed class SpoolCapacityException(string message) : IOException(message);
-public sealed class AgentIpcException(string message) : Exception(message);

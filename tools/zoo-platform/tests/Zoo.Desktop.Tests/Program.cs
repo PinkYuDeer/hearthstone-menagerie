@@ -2,6 +2,15 @@ using System.Text.Json;
 using Zoo.Desktop;
 
 if (AgentStartupChecks.RunChild(args)) return;
+if (args is ["--check-package-boundary"])
+{
+    await PackageBoundaryChecks.RunAsync((condition, message) =>
+    {
+        if (!condition) throw new Exception(message);
+        Console.WriteLine("PASS " + message);
+    });
+    return;
+}
 if (args is ["--check-agent-startup"])
 {
     await AgentStartupChecks.RunAsync((condition, message) =>
@@ -19,6 +28,8 @@ void Check(bool condition, string message)
     Console.WriteLine("PASS " + message);
     passed++;
 }
+
+await PackageBoundaryChecks.RunAsync(Check);
 
 JsonElement TaskFixture(string fields, int schema = 1) => JsonSerializer.Deserialize<JsonElement>($$"""
 {"taskSchemaVersion":{{schema}},"fields":{{fields}}}
