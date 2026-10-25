@@ -14,7 +14,7 @@
 
 ## 卡表与版本
 
-内嵌完整253932（36,022个ID）与254477（36,390个ID）种族/酒馆星级目录，各约0.56MB，按build延迟加载；不包含约10MB原始源文件，运行时不联网。固定源URL、SHA256、ID数量和生成器参见 [CARD-DATA-NOTICE.md](../tools/battle-collector/CARD-DATA-NOTICE.md)。
+内嵌完整253932（36,022个ID）与254477（36,390个ID）种族/酒馆星级目录，各约0.56MB，按build延迟加载；不包含约10MB原始源文件，运行时不联网。内嵌目录本地化在 `lib/data/CardMetadata.253932.json` 与 `lib/data/CardMetadata.254477.json`；固定源URL、SHA256、ID数量和生成器参见内测分支 `codex/formal-room-companion-beta` 同路径的 `CARD-DATA-NOTICE.md`。
 
 日志正式`BuildNumber`按SourceId隔离，经基础事件`game_build_observed`及`game_started.gameBuild`到达服务器。日志显式种族/星级优先；匹配目录可补静态值，并保留来源、build、hash和版本状态。未观测build标记未核验；明确版本不匹配停止静态补值。匹配build不保证远端热修正完全一致。
 
@@ -24,15 +24,8 @@
 
 `update-card-metadata.py`只接受固定build及核验过SHA256的完整源，输出可复现。新增版本后注册嵌入资源和build路由，再跑Python全量源往返与C#元数据测试。开发者台显示版本、字段来源与证据；未知值不等于0。
 
-本次真实日志验收与构建结果记录在 `outputs/information-audit-2026-10-16/coin-card-catalog-acceptance.md`。常用命令：
+本次真实日志验收与构建结果记录在 `outputs/information-audit-2026-10-16/coin-card-catalog-acceptance.md`。
 
-```powershell
-dotnet run --project tools/battle-collector/tests/Zoo.Collector.CardMetadata.Tests -c Release
-dotnet run --project tools/battle-collector/tests/Zoo.Collector.Tests -c Release
-dotnet tools/battle-collector/tests/Zoo.Collector.Tests/bin/Release/net8.0/Zoo.Collector.Tests.dll --audit-economy work/collector-025-real/logs/Power.log
-pwsh -NoProfile -File tools/live-test/build-client.ps1
-pwsh -NoProfile -File tools/live-test/restart.ps1
-pwsh -NoProfile -File tools/live-test/test-real-log.ps1
-```
+采集器 .NET 测试与内测脚本（`Zoo.Collector.CardMetadata.Tests`、`Zoo.Collector.Tests`、`build-client.ps1`、`restart.ps1`、`test-real-log.ps1`）已随源码移交内测分支 `codex/formal-room-companion-beta`，在该分支检出目录的同路径执行；主站只保留 `lib/data/` 卡表资产与站点侧读取校验。
 
 `restart.ps1`仅重启已核验的4175/4182测试进程与其Worker，保留数据并检查4173正常网站进程未变化。真实日志端到端脚本使用独立临时数据库、账号、房间和Agent数据，结束自动清理。Windows身份桥与命名管道验收应在正常用户环境执行，沙箱限制下的失败不能靠放宽管道权限掩盖。

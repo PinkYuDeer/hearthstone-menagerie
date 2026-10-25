@@ -6,7 +6,7 @@
 
 - `dist/`：网页源、必要图像/字体/vendor及公开JSON源资产。主站在4174预览，内测在4177预览；实际端口是否启用见总进度。
 - `lib/`、`server.mjs`：网站业务、规则与HTTP入口。规则由主站负责；内测按规则版本移植。
-- `services/platform/`、`tools/battle-collector/`、`tools/zoo-platform/`：平台、采集器与伴侣源码，在内测工作区继续开发；主站旧副本尚未退役。
+- 平台、采集器、伴侣与内测测试源码：已移交内测分支 `codex/formal-room-companion-beta` 的同路径继续开发，主站只留 README 指向该分支；主站仍需要的卡表资产已本地化到 `lib/data/`。
 - `tools/maintenance/`、`tools/release/`：维护、迁移、预览、发布与回退工具。
 - `tests/`：可重复测试和受控fixture。已跟踪的解析fixture及必要发布源资产不能按扩展名当作垃圾删除。
 - `docs/`：当前文档、待验清单、整理过的历史说明；当前入口与历史记录分开索引。

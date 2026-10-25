@@ -1,5 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/Zoo.Agent/Zoo.Agent.csproj" /></ItemGroup>
-  <ItemGroup><None Include="../../../battle-collector/fixtures/armor-combat.powerlog" Link="semantic-fixtures/armor-combat.powerlog" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
-</Project>

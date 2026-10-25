@@ -19,7 +19,6 @@ const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? (process.platform =
 // These files compile Windows/.NET programs or invoke maintenance backups.
 // Their explicit integration deadlines must not be shortened to unit-test speed.
 const longIntegrationFiles = new Set([
-  'tests/companion-update-windows-e2e.test.mjs',
   'tests/integration/windows-launcher.test.mjs',
   'tests/unit/zoo-chair-achievements.test.mjs',
   'tests/unit/restore-judge-tutorial.test.mjs',

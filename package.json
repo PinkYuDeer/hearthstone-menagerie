@@ -7,8 +7,6 @@
     "start": "node server.mjs --port 4173 --host 0.0.0.0",
     "test": "node tools/testing/run-tests.mjs all",
     "test:smoke": "node tools/testing/run-tests.mjs smoke",
-    "start:platform": "node services/platform/main.ts",
-    "test:platform": "node --test tests/platform/*.test.mjs",
     "check:runtime": "node tools/maintenance/check-runtime.mjs",
     "check:source": "node tools/maintenance/check-source-limits.mjs",
     "work:archive": "node tools/maintenance/archive-work-products.mjs",

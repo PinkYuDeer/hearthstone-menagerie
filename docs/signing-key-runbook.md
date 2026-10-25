@@ -38,15 +38,14 @@
 每次构建应明确选择一个站点，避免跨站 shell 环境误用。例：
 
 ```powershell
-# 主站工作区，准备本地测试包
-pwsh -NoProfile -File tools/live-test/build-client.ps1 `
-  -SigningKeyFile "$env:APPDATA\ZooSigning\main-companion\private-key.pem"
+# 主站工作区不再构建伴侣客户端：构建脚本已移交内测分支 codex/formal-room-companion-beta 的同路径
 
 # 正式内测工作区，准备正式内测候选包；不会发布 feed
 pwsh -NoProfile -File tools/formal-beta/build-client.ps1 `
   -SigningKeyFile "$env:APPDATA\ZooSigning\formal-beta\private-key.pem"
 
 # 独立命令也明确传文件；此例只准备，不发布
+# 路径相对分支 codex/formal-room-companion-beta 的检出目录
 node tools/zoo-platform/publish-update.mjs prepare --package ..\zoo-work\candidate `
   --repository data/formal-beta/companion-updates `
   --signing-key "$env:APPDATA\ZooSigning\formal-beta\private-key.pem" `
@@ -55,7 +54,7 @@ node tools/zoo-platform/publish-update.mjs prepare --package ..\zoo-work\candida
 
 主站 `build-client.ps1` 支持 `-SigningKeyFile` → `ZOO_UPDATE_SIGNING_KEY` → 主站外部默认文件。内测两份构建脚本支持 `-SigningKeyFile` → `ZOO_FORMAL_UPDATE_SIGNING_KEY` → 内测外部默认文件；调用子发布器前暂时绑定 `ZOO_UPDATE_SIGNING_KEY`，无论成功或失败都恢复原值。本轮没有修改用户或系统持久环境变量。
 
-手动交接测试使用 `tools/live-test/test-update-handoff.ps1`。它复制应用到 `..\zoo-work` 下全新目录，以该目录的 `fixture-signing` 给基线、目标分别签名，不读取生产 PEM。`-PrepareOnly` 可只验 fixture 签名准备，跳过原生应用启动。测试输出路径及祖先不能为链接；完整运行仍需要可用候选包和 Windows 桌面环境。
+手动交接测试使用内测分支 `codex/formal-room-companion-beta` 同路径的 `test-update-handoff.ps1`。它复制应用到 `..\zoo-work` 下全新目录，以该目录的 `fixture-signing` 给基线、目标分别签名，不读取生产 PEM。`-PrepareOnly` 可只验 fixture 签名准备，跳过原生应用启动。测试输出路径及祖先不能为链接；完整运行仍需要可用候选包和 Windows 桌面环境。
 
 ## 迁移和故障恢复
 

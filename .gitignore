@@ -1,9 +1,9 @@
 node_modules/
 data/
-!tools/battle-collector/src/Zoo.Collector.Core/Data/
-tools/battle-collector/src/Zoo.Collector.Core/Data/*
-!tools/battle-collector/src/Zoo.Collector.Core/Data/CardMetadata.253932.json
-!tools/battle-collector/src/Zoo.Collector.Core/Data/CardMetadata.254477.json
+!lib/data/
+lib/data/*
+!lib/data/CardMetadata.253932.json
+!lib/data/CardMetadata.254477.json
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

@@ -90,7 +90,7 @@ export async function prepareRestoreDrill({ snapshot, destination, source = 'mai
     await assertNoLinks(join(repository, name));
     await cp(join(repository, name), join(codeDirectory, name), { recursive: true, dereference: false, filter: async path => { await assertNoLinks(path); return true; } });
   }
-  for (const name of ['services/platform/contracts.ts', 'tools/formal-beta/acme-http.mjs', 'protocol']) {
+  for (const name of ['tools/formal-beta/acme-http.mjs', 'protocol']) {
     try { await stat(join(repository, name)); } catch (error) { if (error.code === 'ENOENT') continue; throw error; }
     await mkdir(dirname(join(codeDirectory, name)), { recursive: true });
     await cp(join(repository, name), join(codeDirectory, name), { recursive: true, dereference: false, filter: async path => { await assertNoLinks(path); return true; } });

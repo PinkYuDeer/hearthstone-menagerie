@@ -89,6 +89,7 @@ jobs:
       - name: Build and execute existing console test programs
         shell: pwsh
         run: |
+          # These two directories were handed over to codex/formal-room-companion-beta; this job only runs on that branch.
           $taskProjects = @('tools/battle-collector/tests/Zoo.Collector.Tests', 'tools/zoo-platform/tests/Zoo.Agent.Tests')
           $taskLogRoot = Join-Path $env:RUNNER_TEMP 'zoo-work/dotnet-logs'
           New-Item -ItemType Directory -Force -Path $taskLogRoot | Out-Null
