@@ -5,6 +5,9 @@
 ## 当前接续点
 
 - 2026-10-25 新接续：紧急监督器修复已上线并推送（主站`de24458`、内测工具同步`969fc5c`）；主题7 CPU profile、优化、180秒10/50房复测完成，但容量门槛仍失败。D隔离演练已通过，J逐项分诊与H清理均完成，最终双站冒烟及公网探测通过，不再沿用“C失败停止全部”。证据根 `../zoo-work/logs/optimization/resume-20261025/`；完整基准报告 `../zoo-work/logs/optimization/sqlite-bench-20261025/report.md`。
+- 2026-10-25 第二轮接续（quick-code-plan-20261025b）：阶段0 已完成（`b394212`，订正主站 PID 为实测 17948 并记录 03:0x 为手动关窗所致）；阶段1 实现完成并推送（`topic/beta-projection-refactor`，`9863ced`+`bda0beb`），全量 400/430 无新增失败、冒烟 32/32·423/423、投影回放 10/10 viewer 逐字段一致，但**容量门槛未验收**（10 房事件循环 p99 约 1.7s，门槛 <50ms），用户决定暂停压测，按停止条件跳过阶段2–4；阶段5 已修 21/22 个既有失败文件（`topic/beta-test-repairs`，`8328a2f` 已推送），修复后全量 407/415 文件（7 全跳过）、5055/5091 用例、冒烟 32/32·423/423，剩 `integration/windows-launcher` 因常驻服务占 4177 属环境耦合（4177 空闲时实测 3/3）。证据根 `../zoo-work/logs/optimization/round-20261025b/{stage1,stage5}`；决策记录 `round-20261025b/stage1/decisions.md`。
+- 待用户决定（本轮不擅自处理）：①主站 `dist/js/roles.js` 落后内测，缺兔子/教程新文案；②主站 `skill-forms.js` 仍把 lion 列入目标下拉、狐狸分支无 `review` 限定，与内测及 `docs/formal-animal-coverage.md:32/41` 不一致。两者都要按“规则以主站为准”决定回迁或回退。
+- 待用户确认清空：`../zoo-work/archive/pending-delete-*`（历史遗留）。本轮新增待删：无（`zoo-bench-pg` 容器已停止保留数据，`workspaces/projection-refactor/data` 与 `tooling/bench-sqlite` 保留以便续跑压测）。
 - 主站历史PID56912→24148；本轮备份后更新任务入口并重启，现site PID17948（2026-10-25 复查：4173/4174 由控制台 `启动赛事.ps1` 拉起的实例持有，`Zoo-Main-Site` 计划任务上次运行 03:09:47）、系统Node26.7.0。03:0x 那次停机是用户手动关闭控制台窗口所致，非故障，启动方式不变。重启后冒烟32/32、421/421、零跳过，公网首页303、认证接口200。内测4175/4182仍为主题1–6与PG55435。主题7仅隔离优化，`topic/beta-sqlite-cutover`与`wip/beta-2026-10-25`均为`737df0b`，未合入内测。
 
 - 最新指令（2026-10-25）：监督器优先；profile后优化并复测10/50；D/J不依赖C，H保留数据再清理。只有C与D通过才做E；F/G再等主题7切线完成。所有过程产物外置，仅系统Node26。
@@ -425,3 +428,37 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 本轮过程证据根：`../zoo-work/logs/optimization/resume-20261025/`。一次一个阶段；不改生产库；所有过程产物外置；仅系统Node26。
 
 紧急阶段1证据：`resume-20261025/supervisor/` 下 `fresh-review-directed.log`（26/26）、`main-post-smoke.log`、`beta-smoke.log`、`public-probe.log`、`pre-restart-backup.log`、`main-task-registered.log`。两次原生任务恢复验收均失败（只首次exit23），据此增加任务内重试；真实隔离任务 `scheduler-retry/f0336f6d0a00483a943828f6e1ae1dd2/report.json` 记录09:08:52.194Z退出23、09:09:52.288Z重跑退出0，间隔60.094秒、最终task result0。原生策略配置存在不算其行为通过。维护正常退出0不重试；等待期间维护标志恢复步骤见runbook。PG55435未改动。
+## 2026-10-25 第二轮（quick-code-plan-20261025b）
+
+### 阶段0 · 文档订正 —— 完成
+- [x] 接续点两处订正：主站 PID 按实测写为 17948（后台计划任务上次运行 03:09:47），并记录 03:0x 停机为手动关闭控制台窗口、非故障、启动方式不变。提交 `b394212` 已推送。
+- 偏差说明：计划书写“PID 改为 26808”，实测 4173/4174 属 17948 且由 `启动赛事.ps1` 控制台实例持有；文档按实测值与来源记录，不采用过期 PID。
+
+### 阶段1 · 推送链路重构与容量门槛 —— 实现完成，门槛未验收
+- [x] 伴侣状态常驻内存（按 SQLite 行文本逐字节校验的解析缓存，默认 16 条 / 24MiB，可配置；写方改为解析已校验提交文本，实测 `JSON.parse` 8.11ms 对 `structuredClone` 22.17ms）。
+- [x] 共享投影每 revision 只算一次并 `deepFreeze`，viewer 只做自身隐私切片。
+- [x] 冲突摘要按 source 增量，3 份真实样本与旧算法逐字节一致（独立复算验证）。
+- [x] 房间级 150ms 推送窗口 + 权威 revision 守卫（回滚数据不外推、末次必发、不重复）；`tests/unit/room-publication.test.mjs` 原有用例迁移到新契约，语义断言未减少。
+- [x] 证据流：`formalPlayerEvidenceStreams` 由 48 次/revision 降至 18 次（纯 revision 部分 32→2），`formal-target-evidence` 去掉整份重算。
+- [x] 全量 400/430 无新增失败（失败集合与既有 22 个一致）、冒烟 32/32·423/423、投影回放 10/10 viewer 逐字段一致（含规范化文本 SHA-256 相同、两侧私有字段均 0）。
+- [ ] 容量门槛：10 房事件循环 p99 约 1.7s、上传 p99 39.9s（带 profiler）/事件循环 1.7s（无 profiler，~100s 时），门槛要求 <50ms 与 p99 <1000ms，**均未通过**。用户决定暂停压测，先改代码。
+- 停止条件处置：第二轮实现完成后按用户决定不再跑压测，阶段1 记为“实现完成、容量未验收”，跳过阶段2–4。
+- 提交：`9863ced`（18 文件 +1882/−90）、`bda0beb`（架构文档）；分支 `topic/beta-projection-refactor` 已推送，**未合入内测主线**。
+
+### 阶段2–4 · SQLite 切线、主站账号委托、内测账号委托 —— 未执行
+- 依据阶段1停止条件与用户指示跳过；`topic/beta-sqlite-cutover`（`737df0b`）、`topic/beta-account-delegation`（`0feb305`）、`wip/main-2026-10-24`（`1a2710c`）均保持原状未合入。
+
+### 阶段5 · 修复内测既有失败 —— 21/22 完成，1 项环境耦合
+- [x] 按根因分簇修复（不是逐文件打补丁）：VM 夹具漏注入拆分后的 dist 模块 7 个、VM 缺浏览器定时器 2 个、DOM 桩缺 `Element.matches` 1 个、过时规则/教程文案 7 个、CRLF 行尾 2 个、控制台编码 1 个、照主站形状写的过期期望 2 个、悬空名次边界 1 个。
+- [x] 纪律核对：被改文件 `assert.` 计数无一减少（3 个增加）；无 skip/todo、无删用例、无恒真断言；`dist/`、`lib/`、`server.mjs` 零改动。
+- [x] 修复后：`all 407/415 文件通过（7 全环境跳过）、5055/5091 用例、34 跳过、174.6 秒`；冒烟 32/32·423/423。
+- [ ] `tests/integration/windows-launcher.test.mjs` 仍 1 个文件红：夹具依赖闭包已修复，但它需要 `127.0.0.1:4177` 空闲，而内测服务常驻占用；经用户授权短暂停服期间实测 **3/3 通过**，服务重启后仍会因环境红。该文件不在 smoke 清单内。
+- [x] 订正 4 处早期分诊结论（`lobby-presets` 归因、`oracle-deployment` 实为 4/5、`reflection-reference` 实为 3 条、`animal-reference-preview` 77→80）；详见内测 `docs/test-triage.md` 阶段 K。
+- 提交：`8328a2f`（23 文件 +250/−43，仅 tests/ 与 docs/）已推送 `topic/beta-test-repairs`，**未合入内测主线**。
+
+### 阶段6 · 收尾
+- [x] 移除本轮 worktree：`projection-refactor`、`baseline-737df0b`、`beta-test-repairs`（均确认无 junction）。
+- [x] `topic/beta-projection-refactor`、`topic/beta-test-repairs` 已推送保留（未合入，故不删分支）；`wip/*` 未动。
+- [x] 压测环境：`zoo-bench-pg` 容器已停止（数据保留在 `workspaces/projection-refactor/data/pg`），4176/4183/4199/55499 无监听残留。
+- [x] 内测服务重启（用户授权）：备份 → 释放 4177 验证 → `restart.ps1` 重启为 PID 9448 → 冒烟 32/32 → 公网 303/200；主站 4173 进程未变（17948）。
+- 证据根：`../zoo-work/logs/optimization/round-20261025b/stage1`（基线/一致性/profile/决策）与 `stage5`（四组修复、服务操作、全量）。
