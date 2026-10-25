@@ -4,6 +4,8 @@
 
 - 2026-10-25：从主站回迁采集器/伴侣免插件身份改动。采集器新增 `PresenceIdentityReader`（反射读取已在场账号，只读补充）、`audit-power-identities.py` 与 `PowerIdentityChecks`，`ParticipantIdentityFallback`、IdentityBridge 程序与用例同步；伴侣新增运行环境预检（`RuntimePrerequisite`、`checking-runtime` 阶段、Launcher「动物园 · 运行环境」对话框）与安装器对 `plugins/` 补丁的拒绝，更新回滚保留内测 delete-previous 事务模型、不引入主站保留上一版目录的路径。三方合并 base `9d99c8e`；内测全量 416 文件 387 通过/7 全跳过/22 失败，与分诊基线逐文件相同、零新增失败；冒烟 32/32、423/423；8 个 .NET 测试工程、Launcher 与 Zoo.Update 更新检查、power 身份 pytest 全绿。
 
+- 2026-10-25：测试修复阶段 K。22 个既有失败文件中修复 21 个，只改测试夹具/harness/过时断言，`dist/`、`lib/`、`server.mjs` 零改动，无 skip、无删用例，被改文件 `assert.` 计数无一减少。按根因分簇：VM 夹具漏注入拆分后的 dist 模块（7）、VM 缺浏览器定时器致 `initializeProfile().catch` 吞掉 ReferenceError 造成空 DOM（2）、DOM 桩缺 `Element.matches`（1）、过时规则/教程文案（7）、CRLF 行尾导致哈希与边界失败（2）、CP936 控制台流被按 UTF-8 解码（1）、照主站形状写的过期期望（2）、悬空名次边界（1）。修复后全量 `407/415 文件（7 全环境跳过）、5055/5091 用例、34 跳过、174.6 秒`，冒烟 32/32·423/423。剩 `tests/integration/windows-launcher.test.mjs` 需 `127.0.0.1:4177` 空闲（内测服务常驻占用），经授权短暂停服时实测 3/3；该文件不在 smoke 清单内。另订正分诊表中 4 处旧结论，并记录主站/内测两处规则与 UI 分叉待决定。
+
 - 2026-10-25：H清理完成：先非递归拆线上依赖junction并保留构建产物，再移除两个拆分worktree；bench数据移pending-delete，55498/55499全库导出校验后分别停止保留/移除容器，生产PG55435保留。删除六个已合入topic，所有WIP、主题7/8与ea60保留。最终两站冒烟421/421、423/423均零跳过，公网303/200；C仍失败，E/F/G未执行。
 
 - 2026-10-25：J完成历史22份失败文件逐项分诊。当前内测全量415文件中22失败，5091测试中78失败、35跳过；21份历史仍红，Oracle部署通过，新增附件夹具rename EPERM单独复跑6/6通过。首轮失败保留，未宣称全量通过；详见内测test-triage及外置triage证据。
