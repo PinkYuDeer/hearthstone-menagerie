@@ -324,7 +324,7 @@ public sealed partial class CollectorEngine
             // declares two controller accounts. Zero clears the combat side, not a name.
             if (tag == "BACON_CURRENT_COMBAT_PLAYER_ID" && int.TryParse(value, out var namedPlayer)
                 && namedPlayer > 0 && !text.StartsWith("[", StringComparison.Ordinal)
-                && !int.TryParse(text, out _) && HasDisplayName(text) && text != "GameEntity"
+                && !int.TryParse(text, out _) && NameResolution.HasDisplayName(text) && text != "GameEntity"
                 && !entities.Values.Any(x => x.Hero && CardNameCatalog.Resolve(x.CardId) == text))
             {
                 var name = ParticipantName(text, combatPlayerNames.GetValueOrDefault(namedPlayer));
@@ -574,7 +574,7 @@ public sealed partial class CollectorEngine
     }
     private void EmitDelta(Entity entity, string operation, string? tag = null, string? value = null, string? previous = null) =>
         Emit("replay_delta", new ReplayEntityDelta(entity.Id, operation, entity.CardId,
-            HasDisplayName(entity.Name) ? entity.Name : CardNameCatalog.Resolve(entity.CardId), entity.PlayerId, tag, value, previous,
+            NameResolution.HasDisplayName(entity.Name) ? entity.Name : CardNameCatalog.Resolve(entity.CardId), entity.PlayerId, tag, value, previous,
             entity.DefinitionComplete));
     private void CompleteEntityDefinition(Entity entity, bool boundaryConfirmed = true)
     {
@@ -631,7 +631,7 @@ public sealed partial class CollectorEngine
             && Get(gameId).Tag("BACON_BARTENDER_CARD_ID") != null)
         {
             var real = BattlegroundsPerspectivePlayer();
-            var battleTag = IsFullBattleTag(real?.Name) ? real!.Name : null;
+            var battleTag = NameResolution.IsFullBattleTag(real?.Name) ? real!.Name : null;
             if (real != null && (identity?.Account != real.Account || identity?.BattleTag != battleTag))
             {
                 identity = new(battleTag, real.Account, null, identity?.Players ?? [], "battlegrounds_log_local", input.ObservedAt,
@@ -644,10 +644,10 @@ public sealed partial class CollectorEngine
         }
         if (identity == null) { localPlayer = null; return; }
         var matches = identity.Account != null
-            ? entities.Values.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
+            ? entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
                 && e.Account == identity.Account && e.PlayerId is > 0).ToArray()
-            : IsFullBattleTag(identity.BattleTag)
-                ? entities.Values.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
+            : NameResolution.IsFullBattleTag(identity.BattleTag)
+                ? entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
                     && e.Name == identity.BattleTag && e.PlayerId is > 0).ToArray()
                 : [];
         localPlayer = matches.Length == 1 ? matches[0].PlayerId : null;
@@ -656,8 +656,8 @@ public sealed partial class CollectorEngine
     {
         if (Get(gameId).Tag("BACON_BARTENDER_CARD_ID") == null) return null;
         var players = entities.Values.Where(e => e.Account != null && e.PlayerId != null).ToArray();
-        var real = players.Where(e => IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
-        var dummy = players.Where(e => !IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
+        var real = players.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
+        var dummy = players.Where(e => !NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
         return players.Length == 2 && real.Length == 1 && dummy.Length == 1 ? real[0] : null;
     }
     private void SetSpectating(bool value, string source)
@@ -712,9 +712,9 @@ public sealed partial class CollectorEngine
     private IReadOnlyList<PlayerSnapshot> Players()
     {
         var result = new List<PlayerSnapshot>();
-        var registered = entities.Values.Where(e => IsRealAccount(e.Account) && e.PlayerId is > 0
+        var registered = entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.PlayerId is > 0
             && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
-        var virtualPlayerIds = entities.Values.Where(e => e.Account != null && (!IsRealAccount(e.Account)
+        var virtualPlayerIds = entities.Values.Where(e => e.Account != null && (!NameResolution.IsRealAccount(e.Account)
             || e.Tag("BACON_DUMMY_PLAYER") == "1")).Select(e => e.PlayerId).ToHashSet();
         var playerIds = registered.Select(e => e.PlayerId!.Value).Concat(zoneLobbyAccounts.Keys).Concat(entities.Values
             .Where(e => RealHero(e) && e.PlayerId is > 0).Select(e => e.PlayerId!.Value))
@@ -823,7 +823,7 @@ public sealed partial class CollectorEngine
         return result;
     }
     private string PlayerHistoryQuality(IReadOnlyList<PlayerSnapshot> players) => coverageGap ? "coverage_gap"
-        : players.Count < 8 || players.Any(p => p.HeroCardId == null || p.Health == null || !IsFullBattleTag(p.Name))
+        : players.Count < 8 || players.Any(p => p.HeroCardId == null || p.Health == null || !NameResolution.IsFullBattleTag(p.Name))
             ? "observed_partial" : "observed";
     private void CapturePlayerBoundary()
     {
@@ -864,16 +864,10 @@ public sealed partial class CollectorEngine
         }
         if (changed) Emit("player_snapshot", new PlayerStateFrame("intra_round_change", players, Perspective(), PlayerHistoryQuality(players)));
     }
-    private static bool HasDisplayName(string? name) => !string.IsNullOrWhiteSpace(name)
-        && !name.Equals("UNKNOWN ENTITY", StringComparison.OrdinalIgnoreCase)
-        && !name.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase);
-    private static bool IsFullBattleTag(string? name) => HasDisplayName(name) && CoreRegex.BattleTag(name!).Success;
-    private static bool IsRealAccount(AccountKey? account) => account != null
-        && !(account.Hi.All(c => c == '0') && account.Lo.All(c => c == '0'));
     private EntitySnapshot Snapshot(Entity e)
     {
         var gifts = EntityDarkGifts(e);
-        return new(e.Id, HasDisplayName(e.Name) ? e.Name : CardNameCatalog.Resolve(e.CardId), e.CardId, Owner(e), e.PlayerId,
+        return new(e.Id, NameResolution.HasDisplayName(e.Name) ? e.Name : CardNameCatalog.Resolve(e.CardId), e.CardId, Owner(e), e.PlayerId,
         e.Tag("ZONE"), e.Number("ZONE_POSITION"), e.Tag("CARDTYPE"), e.Number("ATK"), e.Hp,
         e.Number("HEALTH"), e.Hero ? ObservedArmor(e) : e.Number("ARMOR"), e.Number("PREMIUM") is int premium ? premium != 0 : null,
         new Dictionary<string, string>(e.Tags), EntityEffects(e), EntityOrigins(e), e.DefinitionComplete, EntityEnchantments(e),

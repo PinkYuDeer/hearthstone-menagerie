@@ -30,7 +30,7 @@ public sealed partial class CollectorEngine
         return snapshot with
         {
             CardId = reference.CardId ?? entity.CardId,
-            Name = CardNameCatalog.Resolve(reference.CardId) ?? (HasDisplayName(reference.Name) ? reference.Name : snapshot.Name),
+            Name = CardNameCatalog.Resolve(reference.CardId) ?? (NameResolution.HasDisplayName(reference.Name) ? reference.Name : snapshot.Name),
             Controller = reference.ControllerId ?? snapshot.Controller,
             Zone = zone.Success ? zone.Groups[1].Value : snapshot.Zone,
             Position = position.Success ? int.Parse(position.Groups[1].Value) : snapshot.Position

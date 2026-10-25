@@ -16,7 +16,7 @@ public sealed partial class CollectorEngine
         : entity.Tag("CARDTYPE") is "BATTLEGROUND_TRINKET" or "44" || entity.CardId?.Contains("MagicItem", StringComparison.Ordinal) == true ? "trinket"
         : "creator";
     private EntityOrigin Origin(string kind, Entity? source, string evidence, int? entityId = null) => new(kind,
-        source?.Id ?? entityId, source?.CardId, CardNameCatalog.Resolve(source?.CardId) ?? (HasDisplayName(source?.Name) ? source!.Name : null),
+        source?.Id ?? entityId, source?.CardId, CardNameCatalog.Resolve(source?.CardId) ?? (NameResolution.HasDisplayName(source?.Name) ? source!.Name : null),
         round, lines, evidence);
     private void ResetOrigins()
     { originFacts.Clear(); creationContexts.Clear(); creationTimes.Clear(); originSignatures.Clear(); originDependents.Clear(); observedOriginLinks.Clear(); }

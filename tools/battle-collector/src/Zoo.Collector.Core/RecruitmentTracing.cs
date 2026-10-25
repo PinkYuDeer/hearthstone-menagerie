@@ -31,9 +31,10 @@ public sealed partial class CollectorEngine
     {
         recruitmentBatch = null; recruitmentPlays.Clear(); lastRecruitmentSignature = null; lastRecruitmentFrame = null;
     }
+    // Name selection prefers a verified BattleTag, then any useful display name.
     private static string? ParticipantName(params string?[] observed) => observed
-        .FirstOrDefault(name => HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
-        ?? observed.FirstOrDefault(HasDisplayName);
+        .FirstOrDefault(name => NameResolution.NameResolution.HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
+        ?? observed.FirstOrDefault(NameResolution.HasDisplayName);
     public bool RestoreRecordedPlayerNames(string expectedSessionId, IReadOnlyList<LobbyParticipant> participants)
     {
         lock (gate)
@@ -41,7 +42,7 @@ public sealed partial class CollectorEngine
             // A status file is metadata for exactly one recorded log session. Its
             // identity and names must not migrate to another CREATE_GAME or observer.
             if (sessionId == null || sessionId != expectedSessionId || participants.Count == 0) return false;
-            var confirmed = participants.Where(p => HasDisplayName(p.Name)
+            var confirmed = participants.Where(p => NameResolution.HasDisplayName(p.Name)
                 && (p.PlayerId is > 0 || p.Account != null || p.HeroCardId != null)).ToArray();
             if (confirmed.Length == 0) return false;
             lobbyPlayers = lobbySessionId == sessionId

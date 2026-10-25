@@ -6,13 +6,14 @@ try {
     New-Item -ItemType Directory -Path $testDirectory -Force | Out-Null
     $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     $core = Join-Path $PSScriptRoot '../../src/Zoo.Update/UpdateCore.cs'
+    $runtime = Join-Path $PSScriptRoot '../../src/Zoo.Update/RuntimePrerequisite.cs'
     & $compiler /nologo /target:winexe /platform:x64 "/out:$(Join-Path $testDirectory 'Good.exe')" (Join-Path $PSScriptRoot 'Fixture.cs')
     if ($LASTEXITCODE -ne 0) { throw '成功启动fixture编译失败。' }
     & $compiler /nologo /target:winexe /platform:x64 /define:FAIL "/out:$(Join-Path $testDirectory 'Bad.exe')" (Join-Path $PSScriptRoot 'Fixture.cs')
     if ($LASTEXITCODE -ne 0) { throw '失败启动fixture编译失败。' }
-    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Installer.exe')" $core (Join-Path $PSScriptRoot 'InstallerDriver.cs')
+    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Installer.exe')" $core $runtime (Join-Path $PSScriptRoot 'InstallerDriver.cs')
     if ($LASTEXITCODE -ne 0) { throw '安装器测试宿主编译失败。' }
-    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Tests.exe')" $core (Join-Path $PSScriptRoot 'Tests.cs')
+    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Tests.exe')" $core $runtime (Join-Path $PSScriptRoot 'Tests.cs')
     if ($LASTEXITCODE -ne 0) { throw '更新测试编译失败。' }
     & (Join-Path $testDirectory 'Tests.exe') $testDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Windows热更新测试失败。' }
