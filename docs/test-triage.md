@@ -29,11 +29,57 @@
 - [x] 首次真实全量执行423文件：376通过、8全环境跳过、38失败、1超时；5056用例中4834通过、180失败、42环境跳过，137.809秒。证据beta/all-2026-10-24T12-47-40-798Z.json/.tap，不能写成全量通过。
 - [x] M4全UI失败66项在拆分前原源逐项同名复现；规则/成就组在21e6076外部隔离基线也复现，继续逐组分诊。
 - [x] 修复本轮真实HTTP bridge边界回归：HTTP handler恢复原有Oracle错误status/JSON，direct invoke仍抛错；Oracle与同库UOW17/17通过，fresh窄审通过，见外部review-bundle-boundary-fixtures-final.md。
-- [ ] 继续分诊剩余fixture、规则与UI失败；不删除行为断言、不skip失败。2026-10-24 WIP 拆分后相对 `0d7f23f` 基线 41 个失败文件已修复 19 个（狮子规则、首局池/成就字段夹具、模块化源码读取等），其余 22 个（主要为旧 UI 组）仍为既有失败。
+- [x] 剩余fixture、规则与UI历史22文件已于2026-10-25逐文件分诊并写明原因与最小待办；未删除行为断言、未skip失败，尚未全部修复，当前全量仍红（详见阶段J）。2026-10-24 WIP 拆分后相对 `0d7f23f` 基线 41 个失败文件已修复 19 个（狮子规则、首局池/成就字段夹具、模块化源码读取等），其余 22 个（主要为旧 UI 组）仍为既有失败。
 - [x] 已修15份非UI夹具：14完整文件269/269，reflection25/26仍保留普通狮子分叉红断言；合计恢复99旧失败，冒烟423/423、21.809秒。beta-fixtures-executor-final.tap与beta-full-triage-resumed.md有完整原因、主站权威依据及勘误，未改业务规则或增加skip。
 
 - [x] 核心冒烟全部通过且小于60秒。
 - [x] 狐狸测试的失效夹具、监听泄漏与超时保护验证。
 - [x] 启动快照与迁移参数fixture通过。
-- [ ] 内测全量测试单独运行与逐项分诊（本轮没有用主站结果代替）。
+- [x] 2026-10-25内测全量单独运行与逐项分诊已完成；415文件386通过/7全跳过/22失败，未用主站结果代替；全量全绿仍未完成。
 - [ ] 真实八人局覆盖、Parser退出、身份桥等后续里程碑按总进度实测。
+
+## 2026-10-25 阶段 J：当前全量与逐文件分诊
+
+本轮在 `codex/formal-room-companion-beta` 的 `0b93e4e` 工作区运行全量一次，只追加分诊记录，未修改业务源码、测试断言或 skip，也未操作生产数据库或重启服务。历史表仍保留；本节以当前执行为准。
+
+- [x] 真实运行内测全量并逐项核对历史22文件；21份仍失败，Oracle部署文件本轮通过。
+- [x] 记录新增附件测试失败并单独复跑完整文件，保留首轮失败与环境限制。
+- [x] 为历史22份逐文件记录直接错误、已证实原因或源码推断、最小后续任务。
+- [ ] 内测全量全绿：当前未达到；本轮只完成分诊，不把记录原因当作修复。
+
+实际命令：PowerShell将 `C:\Program Files\nodejs` 置于PATH首位；`ZOO_TEST_LOG_DIR` 指向 `../zoo-work/logs/optimization/resume-20261025/triage/current-beta`；`TEMP`/`TMP` 指向同级 `triage/temp-beta`；执行 `& 'C:\Program Files\nodejs\node.exe' 'C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js' test`。Node v26.7.0，开始于 `2026-10-25T09:49:34.753Z`，进程退出1，耗时142.222秒。
+
+**当前全量：415文件，386通过、7全环境跳过、22失败、0超时、0未跑；5091测试，4978通过、78失败、35跳过、0取消。全量未绿。** 相对历史t8的22失败集合：新增 `tests/integration/attachments.test.mjs`，退出失败集合 `tests/unit/oracle-deployment.test.mjs`；因此文件数仍22并不意味着集合未变。
+
+当前证据：`../zoo-work/logs/optimization/resume-20261025/triage/current-beta/all-2026-10-25T09-49-34-753Z.{json,tap}`；完整控制台 `npm-test-complete.log`。历史证据与78条失败测试名称索引在同级 `triage/historical-triage.md`，历史机器清单 `triage/manifest.json`。下表失败数来自本轮JSON；TAP行是本轮文件区块起始行，完整expected/actual和堆栈可按JSON `results[].file` 查询。
+
+| 历史失败文件（相对 tests/） | 当前通过/总数；失败数；TAP行 | 直接错误及原因证据等级 | 最小后续任务 |
+| --- | --- | --- | --- | --- |
+| `companion-update-windows-e2e.test.mjs` | 0/1；1；324 | Installer prepare 拒绝错误的stdout不含预期登录文案，assert.rejects校验返回false；日志不足以证明根因。**日志事实，根因未定**。 | 检查驱动stdout/stderr、编码与未登录错误契约，保留后续安装启动断言 |
+| `demo-selection-previews.test.mjs` | 4/5；1；469 | 教程仍断言主区域，现文案为所属选手栏位右侧且仍至少10秒。**日志事实**。 | 按正式布局同步教程断言，保留隐私、时长与游戏内选择约束 |
+| `integration/windows-launcher.test.mjs` | 1/3；2；10968 | 临时启动目录缺dist/js/tutorial-versions.js，ERR_MODULE_NOT_FOUND。**日志事实**。 | 补隔离启动夹具的真实依赖文件，保留端口所有权与无关监听者保护 |
+| `platform/formal-native-context.test.mjs` | 3/4；1；12837 | 已淘汰本人可见requirements不含final_placements，断言other players are still in the game失败。**日志事实，根因未定**。 | 核对全局名次未全与本人待填项边界，依据契约修正夹具或实现 |
+| `ui/animal-reference-preview.test.mjs` | 8/9；1；15130 | 交互说明数量expected77、actual80。**日志事实**。 | 根据真实清单更新数量并逐条核对动物技能强调 |
+| `ui/animal-refresh-ui.test.mjs` | 33/34；1；15217 | initialRosterMarkup is not defined。**日志事实**。 | VM加载正式roster helper及依赖 |
+| `ui/bear-target-ui.test.mjs` | 6/8；2；16025 | role1目标字段expected1 actual0；fox默认字段undefined.matchAll。**日志事实，业务边界待核对**。 | 核对当前狮子和狐狸自动绑定流程、首局池及熊免疫时点，再修夹具 |
+| `ui/bird-skills-ui.test.mjs` | 15/27；12；16264 | 12项均form.matches is not a function。**日志事实**。 | 补DOM表单matches真实语义，保留12项提交行为断言 |
+| `ui/draw-presentation-timing.test.mjs` | 10/22；12；19322 | 11项roomAnimalRoles缺失，1项captureSelectionPreviewDisclosures缺失。**日志事实**。 | 补真实helper依赖，保留精确时间线、重连与动画断言 |
+| `ui/invite-records-ui.test.mjs` | 0/14；14；20994 | 14项空DOM或状态未更新；harness缺clearTimeout，当前setTab至renderAccountProtection会调用它。**日志事实；clearTimeout为只读源码推断，未运行验证**。 | 先补VM初始化依赖并执行核对，再验收表格搜索排序分页权限与并发 |
+| `ui/lobby-presets.test.mjs` | 1/2；1；22132 | demoEntryMarkup is not defined。**日志事实**。 | 补正式大厅入口helper，保留BO2/3/5与默认BO3断言 |
+| `ui/monkey-achievements-ui.test.mjs` | 0/9；9；22272 | 9项卡片或勋章为空；harness缺clearTimeout，初始化会调用它。**日志事实；clearTimeout为只读源码推断，未运行验证**。 | 先补初始化依赖，再核对卡片布局选择器及渲染契约 |
+| `ui/oracle-gate-ui.test.mjs` | 15/20；5；23052 | 5项都在auth bootstrap独立边界抽取前失败。**日志事实；当前auth为CRLF且字面LF边界索引-1，已只读核对，行为未验收**。 | 抽取器适配CRLF或使用稳定源码边界，再运行真实挑战隔离行为断言 |
+| `ui/pick-progress-layout.test.mjs` | 6/9；3；23377 | 3项均initialRosterMarkup is not defined。**日志事实**。 | 补真实roster/helper依赖，保留复用与布局顺序断言 |
+| `ui/postgame-combat-ui.test.mjs` | 8/9；1；23598 | 旧正则鹦鹉复制时也需单独登记确认不匹配当前带技能名括号和取得投毒时的文案。**日志事实**。 | 更新语义匹配，保留单独登记与实际主体要求 |
+| `ui/pufferfish-reflection.test.mjs` | 2/3；1；24826 | 旧正则作用于河豚技能主体不匹配当前作用于本技能主体。**日志事实**。 | 同步语义匹配，保留主体和接收者两种反弹并存约束 |
+| `ui/quick-elimination.test.mjs` | 14/17；3；24877 | 3项均captureSelectionPreviewDisclosures is not defined。**日志事实**。 | 注入正式helper，保留挂载、SSE和陈旧pointerout行为 |
+| `ui/reflection-reference.test.mjs` | 2/5；3；25098 | 鹰至多两次黑赐变最多两次黑暗之赐；逐动物规则表变图鉴交互说明；臭鼬反弹含技能名括号。**日志事实**。 | 对照主站规则同步文本断言，保留七技能、分层收益和BAN约束 |
+| `ui/reflection-ui.test.mjs` | 8/9；1；25201 | roomAnimalRoles is not defined。**日志事实**。 | 加载正式角色池helper，保留已选臭鼬例外与BAN排除 |
+| `ui/skunk-rule-link.test.mjs` | 12/14；2；26253 | 旧逐动物规则表文案与图鉴交互说明不匹配；God面板缺roomAnimalRoles。**日志事实**。 | 核对安全链接目标后同步断言，并补角色池helper |
+| `unit/oracle-deployment.test.mjs` | 5/5；0；34700 | 本轮5/5通过。历史t8为manifest.lockSha256=a9a2886f…与锁46d44f10…不符；当前manifest与锁均46d44f10…，完整来源/资产校验已在本轮执行通过。**当前通过事实；历史差异为何形成、何处已修正未追溯，不认定本轮修复**。 | 保留本次通过；若追溯旧失败，核对生成资产与受审manifest历史，不直接改hash消红 |
+| `unit/role-rules-1007.test.mjs` | 11/12；1；36033 | 旧兔子断言上传截图逐人核验，当前为资金不足默认无法升本且快照交裁判复核。**日志事实**。 | 对照主站快照规则更新文案断言，保留无法升本和开战事实核验 |
+
+新增失败单列：`tests/integration/attachments.test.mjs` 首轮5/6通过，蜘蛛致命计分/附件权限用例在建会话夹具时失败；日志明确出现外置临时 `rooms.json.<uuid>.tmp` → `rooms.json` 的 `rename EPERM`，随后 `POST /api/session` 得到500、预期201。该失败发生在断言蜘蛛行为之前，不能据此判为蜘蛛规则回归。用同一系统Node26、同一外置TEMP执行 `node --test tests/integration/attachments.test.mjs`，完整文件6/6通过，0失败、0跳过、0取消，4149.472ms；证据 `current-beta/attachments-recheck.tap`。这是首轮文件访问错误、单独复跑未再现的证据；锁持有者、杀软或并发等深层原因未确定，不能写环境根因已查明，也不能把全量首轮改写为通过。后续如再现应捕获文件句柄/持久化并发证据，不新增skip。
+
+源码推断边界：账户两文件共23条红断言是空DOM/状态错误；当前 `account.js` 初始化经 `setTab → renderAccountTools → renderAccountAssets → renderAccountProtection` 调用 `clearTimeout`，两份VM上下文未提供它，因此“初始化异常被catch后留下空DOM”属于源码推断，尚未通过修夹具重跑证实。Oracle UI的5项在行为前统一失败于字面LF边界抽取；只读检查当前auth为CRLF且该indexOf=-1，后续挑战隔离行为仍未执行到。Windows安装器拒绝stdout、native final_placements可见性以及历史Oracle锁差异来源均需进一步查证，未包装成确定业务根因。
+
+验收结论：历史22文件已逐项分诊并写明最小后续任务；当前21份历史失败共77条红断言，加新增附件1条，合计22文件78失败。本轮不修源码，未删除行为断言、未skip失败、未以主站结果代替内测执行；未跑、超时与环境跳过均不记为通过。
