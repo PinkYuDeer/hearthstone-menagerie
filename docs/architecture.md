@@ -22,7 +22,7 @@
 
 伴侣内置「日志模拟」（Agent `SimulationSession/Playback`、`ReplaySampleCatalog`、`simulation*` IPC、桌面模拟页、握手 `simulation` 字段与 live-test 模拟房/`assign-owls`）已删除，平台与 live-test 扩展对 `simulation` 字段返回 400。旧 `tools/live-test` 单人测试启动脚本（run/start/restart/build-client/prepare-client 等）退役；`lib/live-test-automation.mjs`、`live-test-rankings.mjs` 仍被正式代码依赖而保留。开发重放改用 `node tools/dev/start-local.mjs [--fixture <Power.log>]`：只监听 127.0.0.1（默认 4190/4191，拒绝主站/内测端口），数据在 `zoo-work/runtime/dev-local`，需本机一次性 PG（`ZOO_DEV_DATABASE_URL`），`--fixture` 以 `Zoo.Agent --fixture-input` 重放；样本库在 `zoo-work/samples/battle-collector`（见 `tools/battle-collector/samples/README.md`）。
 
-旧部署仍以本地账号库为权威。当前工作区新增主站委托登录/一次性Oracle交接的部分实现与局部测试，尚未完成fresh独审、完整集成及部署，已按用户指令停止。1013狮子规则修复同样处于中断状态，当前权威是主站“下一回合最后一个真实出局者”；未验改动不能当作已发布规则。两站网页结构独立。
+旧部署仍以本地账号库为权威。主站委托登录/一次性Oracle交接的部分实现在 `topic/beta-account-delegation`（主站一侧在 `wip/main-2026-10-24`），尚未完成fresh独审、完整集成及部署，不进主线。1013狮子规则已按主站权威移植：生效回合最后一个真实出局者为裁决对象，不再按招募开始存活排名或开战前投降判定；正式进程重启后生效。两站网页结构独立。
 
 ## 页面发布与安全网
 

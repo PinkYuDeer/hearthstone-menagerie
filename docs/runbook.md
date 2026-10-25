@@ -4,9 +4,9 @@
 
 更新：2026-10-24（America/Los_Angeles）。整体优化唯一总清单在相邻主站 `docs/optimization-progress.md`；先读当前接续点。当前架构见 [architecture.md](architecture.md)。
 
-> 2026-10-24：本分支未提交的改动已存档到 `wip/beta-2026-10-24`，内测主线回到 `0d7f23f` 并在运行。下文提到的 `tools/release/`（publish/rollback）、`tools/maintenance/` 监督器与Node预检、`tools/formal-beta/sqlite-migration.mjs`、`dist/js/tournament/main.js` 模块入口及对应 `tests/release-*`、`tests/ui/tournament-modules.test.mjs` 只在该存档分支，主线尚未合入；合入前不能在本分支执行这些命令。
+> 2026-10-24：`wip/beta-2026-10-24` 已按主题拆分并逐个全量验证：狮子规则、旧夹具、赛事模块/按需加载/SSE/静态服务与发布工具、采集器卡表与 Contracts、事件 schema、治理（CI/lint/冒烟调度/监督器）依次叠在 `topic/beta-governance`；`tools/release/`、`tools/maintenance/` 监督器与Node预检、`dist/js/tournament/main.js` 随该栈进入本分支。SQLite 切线（`topic/beta-sqlite-cutover`，含 `tools/formal-beta/sqlite-migration.mjs`）与账号委托（`topic/beta-account-delegation`）仍在主题分支，未进主线。正式进程重启前，新后端行为均未生效。
 
-用户已停止功能开发与生产切换，当前优先整理文件文档。4175/4177/4182无监听，PG55435保留；账号委托和狮子规则处于未最终验收的中断改动，不直接启动当前工作区到生产。文件/样本/构建恢复见[工作区地图](../../动物园里有什么/docs/workspace-guide.md)。
+用户已停止功能开发与生产切换，当前优先整理文件文档。PG55435保留；账号委托仍为未最终验收改动（主站一侧在 `wip/main-2026-10-24`），SQLite 生产切线须先用停写快照迁移并经人工确认；不直接把这两个主题启动到生产。狮子规则已与主站一致（生效回合最后一个真实出局者），随下次经确认的重启生效。文件/样本/构建恢复见[工作区地图](../../动物园里有什么/docs/workspace-guide.md)。
 
 ## 启停与数据
 

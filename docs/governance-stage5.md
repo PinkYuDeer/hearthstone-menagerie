@@ -35,7 +35,7 @@
 
 ## 源码护栏与测试
 
-主站已有Node 26 engines/launcher预检（2026-10-24由Node24 LTS改为系统Node 26；本分支对应改动在 `wip/beta-2026-10-24`，主线未合入）、800行/60KiB增量源码限制、animalKey新增表达式检查，以及新模块/HTTP/发布/维护工具的最小ESLint。旧大文件不整体格式化。完整测试、skip与失败保留在各站test-triage；本页整理不刷新历史功能测试结论。
+主站已有Node 26 engines/launcher预检（2026-10-24由Node24 LTS改为系统Node 26；本分支 engines/启动器/check-runtime 已同步为 Node 26+）、800行/60KiB增量源码限制、animalKey新增表达式检查，以及新模块/HTTP/发布/维护工具的最小ESLint。旧大文件不整体格式化。完整测试、skip与失败保留在各站test-triage；本页整理不刷新历史功能测试结论。
 
 后续脚本若重新生成默认bin/obj/artifacts，属于新的构建产物，应继续外置，不能以本轮归档为由跳过实际构建。旧代码消费者尚未迁移默认路径的情况已写入工作区地图，不能直接把外部缓存当成生产安装目录。
 
