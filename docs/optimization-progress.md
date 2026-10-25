@@ -6,6 +6,7 @@
 
 - 最新指令（2026-10-24 晚）：按桌面《状态核查与文件整理方案》修复、整理、删除；统一系统 Node 26；过程目录不放盘符根目录。执行记录见文末「2026-10-24 状态核查与整理」。
 - 主站：`master`，本轮提交见文末；未完成的账号委托/CI/冒烟调度存于 `wip/main-2026-10-24`（`1a2710c`）。内测：`codex/formal-room-companion-beta`，原未提交改动（SQLite切换、狮子规则移植、账号委托、事件schema、静态服务、懒加载）存于 `wip/beta-2026-10-24`（`09ddf16`），主线回到 `0d7f23f` 后叠加本轮整理提交。
+- 内测 WIP 拆分（2026-10-24 晚）：`wip/beta-2026-10-24` 已拆为 8 个主题分支并逐个全量验证，见文末「2026-10-24 内测 WIP 拆分」；均未合入 `codex/formal-room-companion-beta`（合入即改动线上 dist，须与经确认的重启同步）。
 - 运行状态：主站4173仍为旧Node26进程16852（未重启，需人选无比赛时段确认）；内测4175/4182已于2026-10-24 11:2x恢复，公网 test.pinkyudeer.asia 正常；PG55435保留。release pointer 与 SQLite 切线仍未正式启用。
 - 证据根：`../zoo-work/logs/optimization/`（2026-10-24 前为 `C:/zoo-work/logs/optimization/`，子路径不变）；整理前的阶段5本轮：`stage5-docs-20261024/`。下文简写证据名均相对该证据根。
 - 历史记录：[整理前完整进度快照](archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md)；[原始计划](archive/plans/optimization-plan-2026-10-23.md)。历史快照不再接续打勾。
@@ -25,7 +26,7 @@
 
 - [x] 核对未提交源码、必要资产、忽略规则与敏感文件；534文件初始存档 `1b8c477` 已推送。
 - [x] 安全网实现 `21e6076` 已推送；主站 `3eabd55` 及记录 `26cc7b1` 已保存。
-- [ ] 当前内测新增已验切片与中断改动完成最终审核、分批提交并推送。旧存档不覆盖当前未提交内容。
+- [ ] 当前内测新增已验切片与中断改动完成最终审核、分批提交并推送。旧存档不覆盖当前未提交内容。（2026-10-24：已分 8 个主题分支提交并推送，各自全量无新增失败；fresh 独审与合入主线未做。）
 
 ### 0.2 日备与恢复
 
@@ -201,7 +202,7 @@
 - [ ] 移植master 10-14后无插件身份读取、Launcher运行环境预检等改动，逐项验证。
 - [ ] 解决CurrentGameBootstrap可选快照与恢复依赖，未证实等价前不删除。
 - [ ] 移植完成后主站退役旧采集器/平台/live-test目录并留跳转说明。
-- [ ] 修复已识别1013狮子规则分叉：主站为“下一回合最后一个真实出局者”；内测消费者/图鉴/教程处于中断改动，未最终验收。
+- [ ] 修复已识别1013狮子规则分叉：主站为“下一回合最后一个真实出局者”。内测消费者/图鉴/教程/表单已在 `topic/beta-lion-rule`（`a7dd823`）移植并隔离全量验证（冒烟32/32、无新增失败）；未合入主线、正式进程未重启，不算已上线。
 
 ## 阶段4 · 代码可维护性
 
@@ -313,7 +314,8 @@
 - [x] 启动前核对数据：`rooms.json.sqlite` 计数与 12:08 UTC 备份一致、无迁移回执表、quick_check ok；PG 自 10-23 19:17 UTC 后无写入。无需恢复。
 - [x] `tools/formal-beta/restart.ps1` 拉起 4175/4182（4173 不变）；冒烟 32/32、423/423；公网 TLS、`/` 303、`/api/auth/me` 200。
 - [ ] 使用真实账号登录与进房（需本人操作）。
-- [ ] `wip/beta-2026-10-24` 按主题拆分评审（狮子规则、账号委托、SQLite、事件 schema、懒加载），各组全量绿后合回。
+- [x] `wip/beta-2026-10-24` 按主题拆分为 8 个分支，逐个冒烟 32/32 且全量无新增失败（明细见文末「2026-10-24 内测 WIP 拆分」）。
+- [ ] 拆分后合回主线：前 6 个主题等经人确认的重启窗口快进合入；SQLite 切线与账号委托另需切库方案/主站一侧上线。
 
 ### 2. 主站重启前准备
 
@@ -357,3 +359,26 @@
 
 - 主站：冒烟 32/32、421/421；全量 357/359 文件（2 全跳过）、4372/4381，0 失败、9 环境跳过（`all-2026-10-25T02-10-18-600Z`）。
 - 内测：冒烟 32/32、423/423（`beta/smoke-2026-10-25T02-11-18-317Z`）；全量失败的 40 个文件与 `0d7f23f` 基线相同，均为既有；Agent 150/150、Desktop 601 通过，dotnet 构建 0 错误。
+
+## 2026-10-24 内测 WIP 拆分（`wip/beta-2026-10-24` → 主题分支）
+
+在外置 worktree（`../zoo-work/workspaces/beta-wip-split/wt`）完成，不动线上内测目录与 `data/`；4175/4182 未重启（PID 22252 全程在线）。每个主题都叠在 8fa3104 之上、按依赖顺序排列，门槛为冒烟 32/32 + 全量无新增失败文件（对照 `0d7f23f` 基线的 41 个失败文件）。证据：`../zoo-work/logs/beta-wip-split-20261024/<主题>/`。
+
+| 顺序 | 分支 | 提交 | 内容 | 结果 |
+|---|---|---|---|---|
+| 1 | `topic/beta-lion-rule` | `a7dd823` | 狮子：生效回合最后一个真实出局者（主站口径）；图鉴卡、表单、教程、三份旧断言测试改为新规则 | 绿；另修复 4 个基线失败 |
+| 2 | `topic/beta-test-fixtures` | `92891f6` | 仅测试：首局池、achievementReports、启动快照等旧夹具 | 绿；累计修复 18 个 |
+| 3 | `topic/beta-frontend-delivery` | `e60198d`、`970969c` | 赛事 ES 模块、历史/卡牌/教程按需加载、SSE cookie+gzip、静态服务/ETag、release 工具、预览4177；engines 改为 >=26 | 绿；累计修复 19 个 |
+| 4 | `topic/beta-collector-carddata` | `369288b` | Core GeneratedRegex、按 build 卡表、Agent.Contracts、服务端语义物化（默认关） | 绿；.NET Collector 306、Agent 150、Desktop 617 等全过 |
+| 5 | `topic/beta-event-schema` | `f4feb70` | game_build_observed schema 试点、C#/TS 生成、漂移检测、CI Node 26 | 绿；跨语言契约 passed |
+| 6 | `topic/beta-governance` | `8d57773`、`abb8e7f` | CI/ESLint/源码上限/冒烟成本调度/站点监督器（共用工具以主站为准）、内测文档状态 | 绿；lint 0、source 0 项 |
+| 7 | `topic/beta-sqlite-cutover`（基于 5） | `b01810a` | 同库 SQLite 27 表、同步 UOW、默认 --no-parser | 绿；**不合入**：合入后下次重启即把生产存储从 PG 切到 SQLite，须停写快照迁移+人工确认 |
+| 8 | `topic/beta-account-delegation`（基于 7） | `0feb305` | 账号委托主站、/account-delegation 交接 | 绿；**不合入**：主站一侧在 `wip/main-2026-10-24` 未上线，合入后重启会令内测登录全部失败 |
+
+- [x] 8 个主题均已推送到 origin；合并后的整树与「WIP+主线」整合树逐文件核对，差异只有本轮有意修改（狮子文案、路径、模拟移除、Node 26）及未带入的 `archive-workspaces.ps1`、WIP 版 `windows-launcher` 测试（该测试 WIP 版更差，保持基线）。
+- [x] 修正 WIP 中写死 `C:/zoo-work` 的测试/工具（改用 `work-root.mjs`）；本轮早期运行曾在盘符根重建 `C:\zoo-work`（仅本轮测试临时文件 725KB），已移到 `../zoo-work/scratch/c-drive-root-from-wip-split-20261024/`。
+- [x] SQLite 原生握手同步移除日志模拟（与 8fa3104 一致）；`formal-sqlite-startup` 测试不再在部署 `data/formal-beta` 下建临时目录。
+- [ ] 主题 1–6 合入：`codex/formal-room-companion-beta` 快进到 `topic/beta-governance`。线上直接从该目录服务 dist，合入即改前端；新前端的 SSE `?viewer=` 需新后端，否则实时推送退回公开视角，故须与经人确认的 4175/4182 重启同一窗口进行，重启后跑冒烟与公网探测。
+- [ ] 主题 7（SQLite）：按 3.1–3.2 用最新停写快照迁移并在隔离副本验证后再合入。
+- [ ] 主题 8（账号委托）：主站一侧（`1a2710c`）先合入并上线 4173，完成 fresh 独审后再合入。
+- [ ] 剩余 22 个既有失败文件（主要为旧 UI 组）继续分诊。
