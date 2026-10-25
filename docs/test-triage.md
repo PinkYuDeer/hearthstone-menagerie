@@ -132,7 +132,7 @@
 - 修复前：`415 文件 / 386 通过 / 7 全环境跳过 / 22 失败`，`5091 用例 / 4978 通过 / 78 失败`（阶段 J 基线）。
 - 修复后：`all: 407/415 文件通过、7 全环境跳过、5055/5091 用例通过、34 跳过、174.6 秒`；**只剩 1 个失败文件** `tests/integration/windows-launcher.test.mjs`（环境耦合，见下）。
 - 冒烟不受影响：`32/32 文件、423/423 用例、0 跳过`。
-- 每个被改测试文件的 `assert.` 出现次数均已核对：23 个被改文件中**无一减少**，3 个增加（`bear-target-ui` 36→39、`skunk-rule-link` 55→56、`role-rules-1007` 54→55、`formal-native-context` 30→35）。
+- 每个被改测试文件的 `assert.` 出现次数均已核对：23 个被改文件中**无一减少**，4 个增加（`bear-target-ui` 36→39、`skunk-rule-link` 55→56、`role-rules-1007` 54→55、`formal-native-context` 30→35）。
 - 证据：`../zoo-work/logs/optimization/round-20261025b/stage5/{A,B,C,D,E,verify,full-suite3,service}/`。
 
 ### 按根因分簇（不是按文件逐个打补丁）
