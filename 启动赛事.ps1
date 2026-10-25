@@ -1,4 +1,4 @@
-﻿param([ValidateRange(1, 65535)][int]$Port = 4173, [switch]$CheckRuntime)
+﻿param([ValidateRange(1, 65535)][int]$Port = 4173, [switch]$CheckRuntime, [ValidateRange(0, 65535)][int]$PreviewPort)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $taskRoot = $PSScriptRoot
@@ -86,7 +86,9 @@ try {
         Write-Host "端口 $Port 已释放，正在启动本赛事。" -ForegroundColor Green
     }
 
-    & $taskNodeExe (Join-Path $taskRoot 'server.mjs') --port $Port --host '0.0.0.0'
+    $taskServerArguments = @((Join-Path $taskRoot 'server.mjs'), '--port', $Port, '--host', '0.0.0.0')
+    if ($PSBoundParameters.ContainsKey('PreviewPort')) { $taskServerArguments += @('--preview-port', $PreviewPort) }
+    & $taskNodeExe @taskServerArguments
     exit $LASTEXITCODE
 } catch {
     Write-Host ("赛事启动失败：{0}" -f $_.Exception.Message) -ForegroundColor Red

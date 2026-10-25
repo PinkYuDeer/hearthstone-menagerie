@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
+import { createServer as createPortReservation } from 'node:net';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { createServer } from '../../server.mjs';
 import { publishRelease, rollbackRelease } from '../../tools/release/pipeline.mjs';
@@ -23,7 +24,14 @@ async function fixture(t) {
   for (const name of ['index', 'tournament', 'profile', 'auth']) await writeFile(join(dist, name + '.html'), `<h1>${name} A</h1><script src="js/app.js"></script>`);
   const publish = id => publishRelease({ repo: directory, releaseRoot, id, runSmoke: () => {} });
   const first = await publish('first');
-  const server = await createServer({ dataFile: join(directory, 'rooms.json'), staticDirectory: dist, releaseRoot, previewPort: 0, mengConfig: null });
+  // Reserve an OS-assigned nonzero candidate, then release it for the real
+  // preview listener. There is a small bind race; a collision fails explicitly
+  // rather than falling back to a production port or changing 0's disable meaning.
+  const reservation = createPortReservation();
+  reservation.listen(0, '127.0.0.1'); await once(reservation, 'listening');
+  const previewPort = reservation.address().port;
+  await new Promise((done, reject) => reservation.close(error => error ? reject(error) : done()));
+  const server = await createServer({ dataFile: join(directory, 'rooms.json'), staticDirectory: dist, releaseRoot, previewPort, mengConfig: null });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   const preview = `http://127.0.0.1:${server.previewServer.address().port}`;

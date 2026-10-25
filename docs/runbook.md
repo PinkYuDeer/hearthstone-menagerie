@@ -12,6 +12,8 @@ SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435�
 
 用户已停止功能开发与生产切换，当前优先整理文件文档。PG55435保留；账号委托仍为未最终验收改动（主站一侧在 `wip/main-2026-10-24`），SQLite 生产切线须先用停写快照迁移并经人工确认；不直接把这两个主题启动到生产。狮子规则已与主站一致（生效回合最后一个真实出局者），随下次经确认的重启生效。文件/样本/构建恢复见[工作区地图](../../动物园里有什么/docs/workspace-guide.md)。
 
+启动器可选 `-PreviewPort <0–65535>` 仅在显式给出时转发；`-PreviewPort 0`/服务 `--preview-port 0` 关闭预览，不传保持内测默认4177。0不再代表OS临时端口，隔离发布HTTP测试使用非零随机端口，不能碰线上4177。
+
 ## 启停与数据
 
 在本目录运行 `node tools/formal-beta/run.mjs --check` 预检，再使用现有 `tools/formal-beta/Start-Server.cmd` 或正式启动入口。网站4175、平台4182；SQLite为 `data/formal-beta/rooms.json.sqlite`，附件同目录 `attachments/`。PostgreSQL容器 `zoo-formal-beta-pg`，本机55435，数据库 `zoo_formal_beta`。
