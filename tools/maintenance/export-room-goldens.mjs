@@ -1,63 +1,91 @@
+// Export anonymized production rooms as golden fixtures.
+// Reads a COPY of a production backup (opened read-only), anonymizes each room
+// with tools/testing/fixture-anonymizer.mjs and proves, per room, that the
+// engine snapshots of the anonymized fixture equal the snapshots of the real
+// room with only names/tokens substituted. Any other difference aborts.
+//   node tools/maintenance/export-room-goldens.mjs --database COPY.sqlite --output DIR --source-commit SHA
 import { DatabaseSync } from 'node:sqlite';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, access } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { roomGolden, demoGolden } from '../testing/room-golden.mjs';
+import { roomGolden, demoGolden, roomGoldenSnapshots } from '../testing/room-golden.mjs';
+import { anonymizeState, compareAnonymized, PSEUDONYM_PATTERN } from '../testing/fixture-anonymizer.mjs';
+import { ROLE_NAMES } from '../../lib/skills.mjs';
+
+const CREDENTIAL_KEY = /password|secret|cookie|authorization/i;
+
+function assertNoCredentials(value) {
+  if (Array.isArray(value)) { value.forEach(assertNoCredentials); return; }
+  if (!value || typeof value !== 'object') return;
+  for (const [key, item] of Object.entries(value)) {
+    if (CREDENTIAL_KEY.test(key)) throw new Error('Unexpected credential field in room export');
+    assertNoCredentials(item);
+  }
+}
+
+// One fixture state = the room plus the sessions that act in it.
+export function buildRoomState(original, sessions, position) {
+  const room = structuredClone(original);
+  room.title = `历史验收房间 ${position + 1}`;
+  const text = JSON.stringify(room);
+  const actors = sessions.filter(actor => actor.token && text.includes(JSON.stringify(actor.token))).map(actor => ({ ...actor }));
+  const add = (token, name, role) => { if (token && !actors.some(actor => actor.token === token)) actors.push({ token, name, role }); };
+  add(room.judgeSessionToken, room.judgeName, 'judge');
+  for (const [number, judge] of (room.judges ?? []).entries()) add(judge.sessionToken ?? judge.token ?? `fixture-judge-${number}`, judge.name, 'judge');
+  for (const player of room.players) add(player.sessionToken, player.name, 'player');
+  return { rooms: { [room.id]: room }, sessions: Object.fromEntries(actors.map(actor => [actor.token, actor])) };
+}
+
+export function anonymizeRoom(raw) {
+  const result = anonymizeState(raw, { protectedWords: ROLE_NAMES.filter(Boolean) });
+  const { anonymizer, state } = result;
+  for (const value of anonymizer.identities.values()) if (!PSEUDONYM_PATTERN.test(value)) throw new Error('Illegal pseudonym produced');
+  const bytes = JSON.stringify(state);
+  for (const token of anonymizer.tokens.keys()) if (token.length >= 8 && bytes.includes(token)) throw new Error('Credential token survived anonymization');
+  for (const name of anonymizer.identities.keys()) {
+    if ([...name].length >= 2 && bytes.toLowerCase().includes(JSON.stringify(name).toLowerCase())) throw new Error('Identity survived anonymization');
+  }
+  // Same engine actions on real and anonymized data must differ only by names.
+  const parse = snapshots => JSON.parse(JSON.stringify(snapshots), (key, value) =>
+    (key === 'state' || key === 'views') && typeof value === 'string' ? JSON.parse(value) : value);
+  const expected = parse(roomGoldenSnapshots(raw)), actual = parse(roomGoldenSnapshots(state));
+  const diff = compareAnonymized(expected, actual, anonymizer);
+  if (diff) throw new Error(`Anonymization changed engine behaviour at ${diff}`);
+  return result;
+}
+
+async function sourceDigest(database) {
+  const digest = async file => createHash('sha256').update(await readFile(file)).digest('hex');
+  const wal = `${database}-wal`;
+  return { sourceSha256: await digest(database), ...(await access(wal).then(() => true, () => false) ? { sourceWalSha256: await digest(wal) } : {}) };
+}
 
 export async function exportRoomGoldens({ database, output, sourceCommit }) {
-  if (!database || !output || !sourceCommit) throw new Error('Provide --database BACKUP --output DIR --source-commit COMMIT');
+  if (!database || !output || !sourceCommit) throw new Error('Provide --database BACKUP_COPY --output DIR --source-commit COMMIT');
   const db = new DatabaseSync(resolve(database), { readOnly: true });
   let rooms, sessions;
   try {
     rooms = db.prepare('SELECT state FROM rooms ORDER BY id').all().map(row => JSON.parse(row.state));
     sessions = db.prepare('SELECT state FROM sessions ORDER BY token').all().map(row => JSON.parse(row.state));
   } finally { db.close(); }
-  const tokens = new Map(), names = new Map();
-  const remember = (map, value, prefix) => { if (typeof value === 'string' && value && !map.has(value)) map.set(value, `${prefix}${map.size + 1}`); };
-  const collect = value => {
-    if (Array.isArray(value)) { value.forEach(collect); return; }
-    if (!value || typeof value !== 'object') return;
-    for (const [key, item] of Object.entries(value)) {
-      if (/token$/i.test(key)) remember(tokens, item, 'fixture-token-');
-      if (/name$/i.test(key) && typeof item === 'string' && item.includes('#')) remember(names, item, '历史选手#');
-      if (/password|secret|cookie|authorization/i.test(key)) throw new Error('Unexpected credential field in room export');
-      collect(item);
-    }
-  };
-  for (const actor of [...sessions, ...rooms.flatMap(room => [...room.players, ...(room.judges ?? []), { name: room.judgeName }, room.god].filter(Boolean))]) remember(names, actor.name, '历史选手#');
-  rooms.forEach(collect); sessions.forEach(collect);
-  function sanitize(value) {
-    if (typeof value === 'string') {
-      for (const [original, replacement] of [...tokens].sort((a, b) => b[0].length - a[0].length)) value = value.replaceAll(original, replacement);
-      for (const [original, replacement] of [...names].sort((a, b) => b[0].length - a[0].length)) value = value.replaceAll(original, replacement);
-      return value;
-    }
-    if (Array.isArray(value)) return value.map(sanitize);
-    if (!value || typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [tokens.get(key) ?? key, sanitize(item)]));
-  }
+  assertNoCredentials(rooms); assertNoCredentials(sessions);
   await mkdir(output, { recursive: true });
-  const index = { schemaVersion: 1, sourceCommit, sourceSha256: createHash('sha256').update(await readFile(database)).digest('hex'),
-    normalization: 'Historical account names and credential tokens replaced; UUID/token/join-code references canonicalized; fixed action clock. Rule versions and values unchanged.', rooms: [], demos: demoGolden() };
+  const index = { schemaVersion: 2, sourceCommit, ...await sourceDigest(database),
+    normalization: 'Each fixture maps every player identity once to 选手NN#10NN (name prefixes to 选手NN, historical nicknames in engine text to their own 选手NN) in a single pass; credential tokens replaced; title fixed. Engine snapshots verified equal to the real room modulo these substitutions. Rule versions and values unchanged.',
+    rooms: [], demos: demoGolden() };
+  const totals = { identities: 0, nicknames: 0, tokens: 0 };
   for (const [position, original] of rooms.entries()) {
-    const room = sanitize(original); room.title = `历史验收房间 ${position + 1}`;
-    const text = JSON.stringify(room);
-    const actors = sanitize(sessions).filter(actor => actor.token && text.includes(JSON.stringify(actor.token)));
-    const add = (token, name, role) => {
-      if (token && !actors.some(actor => actor.token === token)) actors.push({ token, name, role });
-    };
-    add(room.judgeSessionToken, room.judgeName, 'judge');
-    for (const [number, judge] of (room.judges ?? []).entries()) add(judge.sessionToken ?? judge.token ?? `fixture-judge-${number}`, judge.name, 'judge');
-    for (const player of room.players) add(player.sessionToken, player.name, 'player');
-    const state = { rooms: { [room.id]: room }, sessions: Object.fromEntries(actors.map(actor => [actor.token, actor])) };
+    const raw = buildRoomState(original, sessions, position);
+    const { state, anonymizer } = anonymizeRoom(raw);
+    const room = Object.values(state.rooms)[0];
     const file = `room-${String(position + 1).padStart(2, '0')}.json`, bytes = JSON.stringify(state) + '\n';
-    for (const token of tokens.keys()) if (token.length >= 20 && bytes.includes(token)) throw new Error('Credential token survived sanitization');
     await writeFile(join(output, file), bytes, { flag: 'wx' });
     index.rooms.push({ file, bytes: Buffer.byteLength(bytes), phase: room.phase, rounds: room.rounds.length, expected: roomGolden(state) });
+    totals.identities += anonymizer.identities.size; totals.nicknames += anonymizer.nicknameCount; totals.tokens += anonymizer.tokens.size;
   }
   await writeFile(join(output, 'index.json'), JSON.stringify(index, null, 2) + '\n', { flag: 'wx' });
-  console.log(JSON.stringify({ output: resolve(output), rooms: index.rooms.length, demoModes: Object.keys(index.demos), credentialTokensReplaced: tokens.size }));
+  console.log(JSON.stringify({ output: resolve(output), rooms: index.rooms.length, demoModes: Object.keys(index.demos), ...totals }));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

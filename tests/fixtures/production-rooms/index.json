@@ -1,546 +1,547 @@
 {
-  "schemaVersion": 1,
-  "sourceCommit": "26cc7b1",
-  "sourceSha256": "d48f13204491e97ed040146fb696a9ba35e8b48d2c9253734da31385f04627ec",
-  "normalization": "Historical account names and credential tokens replaced; UUID/token/join-code references canonicalized; fixed action clock. Rule versions and values unchanged.",
+  "schemaVersion": 2,
+  "sourceCommit": "28ea523",
+  "sourceSha256": "b35e603f01be003dc4ccfcbf73b27d34b692ad53460ff4408c5537cf57b8a684",
+  "sourceWalSha256": "995faae6d3ce409d3014d527c081e88d088545270382e6e7c17dcb2dcc649d55",
+  "normalization": "Each fixture maps every player identity once to 选手NN#10NN (name prefixes to 选手NN, historical nicknames in engine text to their own 选手NN) in a single pass; credential tokens replaced; title fixed. Engine snapshots verified equal to the real room modulo these substitutions. Rule versions and values unchanged.",
   "rooms": [
     {
       "file": "room-01.json",
-      "bytes": 844454,
+      "bytes": 112879,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "5aaf4da26f4114f65ad95d34d70f844c9c948bfba99b0e676bcdddd015b3af6e",
-          "views": "30b6ed0d39080b96024ea792d4c07697d54c330777190cc35029ed902e48b86d"
+          "state": "b1d5ee738af2f93ed715a650bd0a3aca158cdd779a8936246753c63ccd029909",
+          "views": "a22767ba58a6e9ab282d4ae13e9218079700bcbedf0d45cf08a5cce32705f3f4"
         },
         "add_overtime": {
-          "state": "0e08847e0ede0962f6e192cc426951dc0ff19feada202bef7584fc9dfa517118",
-          "views": "1504d214930ff02c61c37d35764eb28ea64154ff261c4bb47ad3633f9f8c5f4c"
+          "state": "97bf1eac32afac75b8360114a600522b3a86729621aba9186ee240d0d621b4a3",
+          "views": "c46576f2571a1ee3e779f158a688559c492f5178d7521860fd11bfe520a7e248"
         },
         "finish_match": {
-          "state": "0d64aedbc83f39167867da5d063871890c1b61d4ac63565a4d37350e0261deb4",
-          "views": "3e73df6c481570b122f7fa9cecb4aa2da3c2643cc1925a4cf38ba9a21a808122"
+          "state": "5e139b239469928ba4c110ba33c5f6922f1362840796fe17c05ae3398d117f27",
+          "views": "0b41a1bedbb5880f52d0e6c71e8c76351377a0c9ec920db9431bcd88a760a9b0"
         }
       }
     },
     {
       "file": "room-02.json",
-      "bytes": 1217255,
+      "bytes": 161633,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "8fc83b19701eb24fbbeff495ce38d169da2e134e7b6fc40b512655c73bc99be2",
-          "views": "f04e300b33ba02cf3c5c34da1e8cc7522a0e437e68853b31788ac8671ead4b85"
+          "state": "3b4ba24d2ede1e318ea6b81364b45d43cba8bb0a8cc0e517325f08c20cddaad3",
+          "views": "fd0984eb7ef36aa4d4c47210f3f0785c17d79811627fb7e9463698ff7fafe0eb"
         },
         "add_overtime": {
-          "state": "6e8f0540418aaba2bad37b0a10607e319956bc774f4110415ea21e37ded32d6a",
-          "views": "2cabdf1be26a288398cefcc5170a704019e8312b2bc52dcbef19cc332fc20e8e"
+          "state": "337cc02921a54f4aa9f90ef0ade6bdc223469d53e047bdcac359c98f738f5682",
+          "views": "f6eefb118ffa634fbedf5176f60ec65bda3c8e93b422852871c48727a0112aa7"
         },
         "finish_match": {
-          "state": "188c83bad7214008a0252622f6e84e2fc51f4ec30a39ccec242da06df2e5403c",
-          "views": "98ca69dfe57469b000ab4a8d61a53270adc8ddf3fc99701210923376dbf4893b"
+          "state": "4a7e2c91fad0ee8d747f40422140ef1af960f22532abd167db2b798bd5d65e92",
+          "views": "70e170071934aba3d6799e6d1912a10ca71be44ba59e1fbc43083f7c99d78960"
         }
       }
     },
     {
       "file": "room-03.json",
-      "bytes": 829976,
+      "bytes": 109099,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "318b2ce966e6cdef1ed17052cf376e3b1e7dff7b9ad7718e57a927fdb925d691",
-          "views": "353f4da3d2c4ada52ee0d88df978aca775fef02b0ad5f6d9821f29ba165e3998"
+          "state": "6ce4585b519c9ae9dca82ee1af48932554cb5daf3c6a5b4253c03b5ff2ae4107",
+          "views": "b797449980f82e7f024d620f6908a6cb07af2b65f37e6dd2f7b42cfcb16e4de1"
         },
         "add_overtime": {
-          "state": "cc052fa2ff32bdad219a4928bbca65239e29b952869706fa0840bb6cc902c7e8",
-          "views": "ab553d59c7f04efac09ef41480df551ab6a2d5cad79549077be066580eae4d95"
+          "state": "78afd08e625b8f07937de6094feb191c7baf1c6017ab06ef4779ef6e6efe47da",
+          "views": "a653041dede52f05612143b24cffb77fbd45baeaa2bb6a822237649c3bd61504"
         },
         "finish_match": {
-          "state": "0c673ece6d376929d0699984e60915b9ca393ab32e165111d8d6554397675ade",
-          "views": "9d15b70a186027b2fb3c93345ffe437a3528b64c0da5d492f75c959d01d2df51"
+          "state": "22fe4fc8b410801dcec42941bde5c64a5dcb8dee3e34398dc91affd473349a80",
+          "views": "5880dae24bb713ae65f4f9d4049b068c5baef3fe9c4ce35d3107e251edaf4e07"
         }
       }
     },
     {
       "file": "room-04.json",
-      "bytes": 972029,
+      "bytes": 128074,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "b1036adc0d0ab5257923aa59c31f451dddd953e89c0ebf7b990c6eaceceab01b",
-          "views": "3fbb3a250a5494ae4cce7dbffbaa7f83b86f0b337bec48e9833722369a78b937"
+          "state": "a4307b14938101bd680857d3f27d48b727275c080fa1e40d4b516ac2f99fb583",
+          "views": "17f7bb0bc3700e440b52bdf6d30fa866d7411b81eded8661071f834a274d5f46"
         },
         "add_overtime": {
-          "state": "ab5462ee988b94ac582e13e0920fab47cc63611c226d3b704d4c7c9b10b19223",
-          "views": "51249f16ab671aebdc226b8fe2ac87414da7ac9c65a1542d3da905824eaf45b4"
+          "state": "27e7246fc99db599ba3da19995488a4781785168a7f31fc9d0f8f5971926cf29",
+          "views": "b7487c7972784090fac58c704ad72dddf9fca91aa26cb9f244c0daa0bee5e8dd"
         },
         "finish_match": {
-          "state": "c30f5008d130f579b1b5b3535ba99c8bc86313828a0f864e762e8f15949937ad",
-          "views": "75c30ec0f1e4b11810ba6c263ddc6a62c3e32b9875c398db0bc07298fd11290c"
+          "state": "ef335fa38ec78d66e54dda5543cc33ce2a4f0509609cf995a37501368d18cd03",
+          "views": "c9335e18fde5c2f5e39799f2528af1b1647a7d64f067d0c7073fb426086e768d"
         }
       }
     },
     {
       "file": "room-05.json",
-      "bytes": 600182,
+      "bytes": 84181,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "a34fd9d7580c7257e8f66b62a8a23f2aeadc807b4770fa9caa29fc3233da41b9",
-          "views": "d7f511540e907f7db5f6ff886c4ce80b3c08a9df68f3bfecc96360ca03d7a63f"
+          "state": "5916fd6d259433eeeda7f75874e54b52218eb34adeafd857e7752f225646fcb2",
+          "views": "27d736f50afdc04a9fbb9bf9237e36920745484728f1c7c3265aaba35f5fdb46"
         },
         "add_overtime": {
-          "state": "e21b0c8fc0ca5757ac4b2f8ca2da709546e73b7bc59730e8536945b2d6edf2e3",
-          "views": "ee15a035714d18cb39d4cc5e40a6601e60cff4468a47ab78610fd202c15801c2"
+          "state": "3cae87c1481e1aafa90822cfce75a4721a0c2dda55874eb5c31b41dc6a5161fd",
+          "views": "2edc32767cd86b4748f025370c26bdeb55643ae26f8b5b85b9ff7f73d8d64dfa"
         },
         "finish_match": {
-          "state": "cb620c80df8c1e2a16dd7cbe9a5a4d16198dce46525bfe552d71705e684631f7",
-          "views": "7f4f47640bc6640506af83c4a31b01fd3d2a9a46e8fbd2e7b044a0e7db55af10"
+          "state": "bf6cc404d5702e4a88c371d3f043154e7f1365160b769a2643173dda24af00d9",
+          "views": "7562763412500884b097ef873c2235edf098853efe4c354a8dae2f7a2d3019c2"
         }
       }
     },
     {
       "file": "room-06.json",
-      "bytes": 578482,
+      "bytes": 83799,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "80b1bc923b2e8dc273eb57fd8a1baf293d21f8492713dea0dd8e6c41b912bc4f",
-          "views": "dc5b2dcce4c20794d0015767c3856d8a6b35044fe49aca1bafefdcd7563d1d7c"
+          "state": "77e277554ca1863ed1cf5c6c61fb0fd8604f6f0e55ce707741248d72246a5910",
+          "views": "a87c0680a8d693c2d4e50efeeaefe0adcbd9aef317e0fdf7acdc346387d04c67"
         },
         "add_overtime": {
-          "state": "3d660458d40a82febb0ff8bb1f9f52a1bbb5202ad7b03c836f21ce353454f616",
-          "views": "99fdfb1a714e8c17125f15324b9e326bdc135206c34e5ddd5f6d0c1e3d17093a"
+          "state": "ab52ec145938b4917947948e6741bf69d5d3463e43401e594329ba6c3044890a",
+          "views": "da712bfaecf62c1464b063a4e9d0f30377bb3e42546759b9965f86491b2c0c9e"
         },
         "finish_match": {
-          "state": "5190fccdbe5cb5b6c6d8c59a2a57cf2eb1c6b2a77bbe2d6c0222758604fee6fe",
-          "views": "625fda8cb762730b6c898648de8b2a134436f578827f1759d9e0bb3b0723825a"
+          "state": "e4bf73552bd4dd2d83bc9ac36b8ac03a89913973664648bdbc9c611095aa6ae6",
+          "views": "5a76cc1462d148575fef149e668fe3c903ae3b7632742bcc6bcf7edd743652b5"
         }
       }
     },
     {
       "file": "room-07.json",
-      "bytes": 579958,
+      "bytes": 81611,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "f42c5a697f4db1a7c3b20d4224183c3519a812ba736f65758c39f71d4c198d6e",
-          "views": "b351ce76765daa8ea2351983fad2fc84568d1f1db70160ad72adebd29c5b9839"
+          "state": "4144727271307990fda97a8cf2b1ac5e1714b191d1435623cc5d3b0c235a6fa1",
+          "views": "54016e9bcc0eb358680d3cf3c7b161382822f07cef953e18f4519c3dd3249eec"
         },
         "add_overtime": {
-          "state": "6f2da70a816c6737d0f6e22476cf74dc8c2bcb479be3d0462bc876883fe92cd7",
-          "views": "5db0a237efc0a9c86db9625522e0ccd67e6f8083aa112d21e6f4e6a53387ab3b"
+          "state": "3b57bea1c94ed6437cf57e70cfb897885b0de6a980d01e805e22b331b216f4ae",
+          "views": "18b9c0e5a2e4a363af1ab2c32fab668bb887491f59ae3579a1c9a711dc982bbf"
         },
         "finish_match": {
-          "state": "b3eef0d900444434751640b954a75157f1818797d751f69141418be2d4f94acb",
-          "views": "b4c9b054d77d263ebd4cf11cb0e7c1b3d27a6f2788d3cb9fa61c8bbf94983386"
+          "state": "e1e322ebfa074a94db16046c06434531f972d4ad628d15ed197f97eba774d64e",
+          "views": "02463510c0e0ddbee2251f21c336878cffb6ca0e1fe9092472cd042a34e55482"
         }
       }
     },
     {
       "file": "room-08.json",
-      "bytes": 1023217,
+      "bytes": 136044,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "463aa148161e519faf6c7084faebc964238fa5a820e3b2273cfdc7928540e21c",
-          "views": "f71f25cf489610be4dd02174d36533bdcdab218c098fcdb675d22fe998910c73"
+          "state": "dfc7f5ed20004ef63bcbdda6db5165ec68b50b3747828afdd79d4868c922852c",
+          "views": "8c1079d36154dbaadae67245f446466d1ea679cf8eb44d54aff60945f72d48ed"
         },
         "add_overtime": {
-          "state": "95ce1ba14dfa05fd09e53f77afcb65bcd0cff56ccb806ec5472ff54cb2e8df9e",
-          "views": "ecf6923ced953791c778c0d4be89af1e321f220010729d81810d788ed3e44f00"
+          "state": "21d92a1aa1e3b523b9da55955615558f497e6933b3328bdd205e0dc3912ed5f8",
+          "views": "7b03fc5d66b2c2238c10db500ecfe14795ee74236f932b6b0eb4b1ccb1bdd273"
         },
         "finish_match": {
-          "state": "5be512652430fc143f992c7da2247cd2ef81ed91424438daaa8551de1c467c00",
-          "views": "4acc7ef8624ff33394be83bf28a083682d68011932f50454112d34f2af3f4fa2"
+          "state": "cc80a9555cb59942c3ac133f41b08ae718135ef8bc4d93278547649f98086b2d",
+          "views": "3be4680d153d11de03685953d87d3c5b326bba81af8f8f89e2e4128d292d52bc"
         }
       }
     },
     {
       "file": "room-09.json",
-      "bytes": 962743,
+      "bytes": 132588,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "6b7cdfe75ebb81b87715b45808311a7b718c71e06a12d0b394aca7627200c85f",
-          "views": "f99a0997831a9300b1f22530eaedef581a7d61d91efca6eb8cc07ffe1978d51a"
+          "state": "5dd425f95b99c042c1d2e003011728228bcf7fdcd0072b9671441dcdfff3aee4",
+          "views": "be35da89c068c68103db4569865b58db588c69e76b79c0de51aadfbf1f3871eb"
         },
         "add_overtime": {
-          "state": "be6d6079498026e6bd6fd7fb79eebfbe9e7def38f6ca61f21f150879b28c6bc6",
-          "views": "7209195eccdbc20ef9c9f95aad33d45621577a61003f90d141d859e470fe9522"
+          "state": "addc2db836b5b5432e0925ac43d6fd106f81b492c7eb7de22c7fcb9734e361aa",
+          "views": "6370d581033654688c018678fd04869d308ce4bc1c2a9254762e6d4d8e271265"
         },
         "finish_match": {
-          "state": "9b4e3ffdb9c274bc2aa47e85bfecbb9758a9bc7430bc78707c021bcd27eceb39",
-          "views": "daff642dabd8ea7e319bc229d10967edb5bb7e5e300bdb86bd181392920ceddf"
+          "state": "764b402d26b940a471bd55d5f39d87ffe2e559dc190418249e27801e58b7751e",
+          "views": "4f2271e3cb4912e9fe5cbf441e7491873a156332bfe1bf58f479c5702bbe5711"
         }
       }
     },
     {
       "file": "room-10.json",
-      "bytes": 517377,
+      "bytes": 80725,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "1cdcfb8f6e220c6204239e26eec179f5bd398a6a57c177d58828dacd75adeb02",
-          "views": "01c8fc88f5d577101288196311f60e1cb378779d846339eb50263759c21181f4"
+          "state": "fce1187716f640f6217ee94ac2626da0f2a98b92096199da1e116f8235ac2f60",
+          "views": "32ab4c16a62c3528535a013c75ccb243b50961c3a4c12905611983689087debd"
         },
         "add_overtime": {
-          "state": "252ac2b1d462f112c405fbdf865f31bba2e285fe936b8f1fcb057875752fd3f8",
-          "views": "ff8f1698c8124a4fc821ab9fc39fcd22fa6f8e2d669c5a8a4c481307765fbfc5"
+          "state": "8aca815c58f7f6fe891949165b3b5905ac9c8eecc62a332c1edc9a790c002d38",
+          "views": "bfd3f28b3460f6182cfc9339d7916cffea43674e5511913d06b9bf1afb61c2d1"
         },
         "finish_match": {
-          "state": "dbf1a464a22ae7b52909020c44edaa4640de156768882033b4149ebe9279d3e3",
-          "views": "5861d76aa2014128d2a42cd75c75d88efa17e96835b7614969537b568a2e1c50"
+          "state": "945e5a1c64b78d8d16e993e06c28590f072dcedf31f4c533962893e4b029832d",
+          "views": "2b5ed4edadbc1603abab1faed85509b6534a56f04f2a13900eec7f36c711613d"
         }
       }
     },
     {
       "file": "room-11.json",
-      "bytes": 801734,
+      "bytes": 112723,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "a1f5ca09d2d23991d1f434f794612ed8b9362e3cfb59a9b67d80ed964c92498a",
-          "views": "32c14bc216ca3ee079f51fb06538f72fd6736043f88989a2a7119670454eb77e"
+          "state": "4f14e131c72c6bdc11ac59c5b8b8d6bfe8ab2456abfaed6f3bc60e6d381587de",
+          "views": "e1ab8acde06cc258df302f3a9878e2c2835ac27313198b50f8ec2b056d40e607"
         },
         "add_overtime": {
-          "state": "202b83cf25942e1d092f2e9f0a4fec5986cfa85755b068b00aa49e05b09f371e",
-          "views": "a579feaf68994d72095db236dfdb69e34a6f658ed947222f0274942200a53389"
+          "state": "0aaa8095dfaf7d0ed3084fbafa649bb59308f3665414e19a9e95d2a36fbdf18d",
+          "views": "54e7cc30941a236479904d247688417a827324bfcfd75af4f14d6a2f76ad04d1"
         },
         "finish_match": {
-          "state": "d6e7d33f72c989480aa717b57b12265693a547ed96a143acecdd1d1a46bbcc40",
-          "views": "3f2617ef3d232f2cc22cc358a9b574740a19eca61d1a08e2a4f94877e5156b2d"
+          "state": "668cea04b6fe0253a944f1d4ee46e17bf9f926487cc99c97d0f15b0be93805b5",
+          "views": "6fba6d159f6872b5f968386686ec531cf7971c667bb4fa3e43ede8e54ab2ed37"
         }
       }
     },
     {
       "file": "room-12.json",
-      "bytes": 1076346,
+      "bytes": 153902,
       "phase": "finished",
       "rounds": 4,
       "expected": {
         "initial": {
-          "state": "d52bff5ee43e75229f105da9451681b3700edb68484170126c4cc062fc141592",
-          "views": "937e4a7c9938ce35d9e97c8f05a4a982c75cc9f3336af249a196c0f7de24ffaf"
+          "state": "0424d71aaf2c4fde4a8ad47192764e0b947e22939fff8813f9c5eb661ce4b261",
+          "views": "bd512148511a1f7c5818d2edab3e2318bf3e37f445a6a70bddf9ff19c66be53e"
         },
         "add_overtime": {
-          "state": "a230feab85a09e05421c6d17cf3d9576e9a4e4c0fe0443a01205aadcecb1b8b2",
-          "views": "b48f2ed336d307d1d0d2d03c01f9d6d7a043c56cf2c2ab8bbbdff288a5218ba5"
+          "state": "2c088c4fc587696d17624314acb9fb0bd96289156b6aed0b0a951681b83ed011",
+          "views": "4f53ea5128ed3f4aaf8bb4dee3e86e370e21be0f972269be2fd60f38dae95be4"
         },
         "finish_match": {
-          "state": "d9fadfbb810f5a7a7fbe806480e1d3926b46563a4dbc2d6ef6c1d385e356ac09",
-          "views": "d0c122bd97b347c5cc5dcae99012e9381e7cb05bb2cd232336c48b2a4b608282"
+          "state": "becec2f1c931f7a5ecd3acd8172f522bb4c3af19345a383d322cfeec22af13a7",
+          "views": "972f2119515dc1e4c6f0e9ec2c4da462b7f3272ca131e6d823299a3645ca666b"
         }
       }
     },
     {
       "file": "room-13.json",
-      "bytes": 767799,
+      "bytes": 96780,
       "phase": "finished",
       "rounds": 1,
       "expected": {
         "initial": {
-          "state": "164c28dad184e2dc773edda8a14cbfb565b4c962e8409b2d521de709fdb6d4c1",
-          "views": "94c1358b86c51ba5766d24f401e1dbf4e7f543d9d4b938cf413aa2125dedaf60"
+          "state": "894dbff94a7294034e0bf124c9076b3add2b54312e4d06d3f7ba8aed837f7e75",
+          "views": "f3fa6f29fd1a4e180baa04888cffc359efb8f3983bd2e96dc58c878d9ba0520f"
         },
         "add_overtime": {
-          "state": "83b23f69d944142a6a943b858af64c2e76f80143599846824151358773971ec2",
-          "views": "3cf45ae5ac67cb4cbe3270c35b94a61897c9fb6c252dceac10cce6948b991242"
+          "state": "804ba8ffc9caa45555f71f355a341c9224ed670abe0d7d390041cd7f9efc4cf4",
+          "views": "14e6cf2ae5d6213e078769b3391b9b24964d4a8ed24ee199cc8f420a0cb0d900"
         },
         "finish_match": {
-          "state": "feec2dddbe838cf760c3f9021af048094f4c02016403bf77ba614595d40fb7fb",
-          "views": "aa5ef1542d245f1ac4fca5012af28589aa5e9d9ad9bf4e911aeb18d84c8e849e"
+          "state": "327595b1adf62c9348b2c317992fecfa8363c98ffaf314d677aa023acddeeb4a",
+          "views": "95e9be73092dc8c198cd01954fcfdd73740f075e1b538135cacf21ee88960d90"
         }
       }
     },
     {
       "file": "room-14.json",
-      "bytes": 845652,
+      "bytes": 107632,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "d411bc6ec248311a3a1db07fea3f3de1b251f4164390741487a42d432090445e",
-          "views": "568c660c700d6cd1304543e3da94f8bc8ada96bb5341a75e82340e68fdd126b2"
+          "state": "9d8ef49720bddf3396ce245698bdd767810554e9ed7c5a374c0932f5af75a7bb",
+          "views": "0412ce0760f1bbc4e2a69be6cf22c33283d0c80a25dd6a4e5c58ef1a43960388"
         },
         "add_overtime": {
-          "state": "7c24ce17c4591356f2c78609ad1bb894f10215c5f71c4e364349ad304344b90c",
-          "views": "50680631930f9371785b938af820f4366e6aa63659ac11fa2769084f84beaec2"
+          "state": "46b2fd348cd2f889361d159f54f4d3f2bf4abf8b83abc1807d72c52b8f6b8b7a",
+          "views": "6b4cd91eb99845d743acf8aaac750b73a9d03ece8cb28172afafba596e0628fe"
         },
         "finish_match": {
-          "state": "01cfbdd04ef8e277cf4fca08edf52cc1d647cb1e0dc4b0dc7add58fae6aab164",
-          "views": "9bb8b2812def987c4ef32870bc5f8d466247f88bdc8ac4afe2df8c3e74e4dc99"
+          "state": "8d848aa9c7fe6db48d5aab59adec0556a685d2cf63080748bb58d3f07a7cab4d",
+          "views": "44b74ead0f7bbecc2238475e65ca2fa524d2b197f5b1941f3a0453ea1e6bb0ce"
         }
       }
     },
     {
       "file": "room-15.json",
-      "bytes": 1239728,
+      "bytes": 161426,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "60d4ec0512bf0c0740aef2891b9f33066b5edaf3a6cdf9fb48ddb581b3561191",
-          "views": "8ac09eebd99ba3de701a9ab0e93f113b2da656850c31b558fe1f8a7eae00e7bf"
+          "state": "021b06049c0ec3514a9e162f3a3b9a7c04758e58cff10677b5a63c669ba8a065",
+          "views": "74bcf059dae8e30e160ffc7324c27eeeaa1f29efe3a644686bcf45ef60748153"
         },
         "add_overtime": {
-          "state": "72a2a699b44ff6c6835614903763cdc485898950c127b7c5036fc37cb141ba75",
-          "views": "057aba442fd5edcd1076a4f2c388cac4509660615ac4cd1bb37430f5cb7218da"
+          "state": "22768b0ed8955ccd42a90d3bee8e9f1d3116e3d25b8ac3cd9caee975099a696a",
+          "views": "81606db061be0a3282d626fe2c6467575685b768567ce593089d775067821f82"
         },
         "finish_match": {
-          "state": "67bb2905d9c88acf4a3758ef8a7470a7651c5c443058e1b66b5c10d49e581b34",
-          "views": "79fff7f1fa1e7ead1a57f836d78539dca8f293389b315503e7eb290fb54e153a"
+          "state": "75861c4efc6946800bcf1afccd3677b2fccb3ef8a5cdde53e48f255807c889a3",
+          "views": "bb5a5be741732e9721c4da6046e2ec79c29a2791c4f3943d2645745b9a3c1cce"
         }
       }
     },
     {
       "file": "room-16.json",
-      "bytes": 1100586,
+      "bytes": 154709,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "ec567011a1f88e2a46bfa776688c03d28de15126a54a46fc2efe337bb8c036fe",
-          "views": "f6846b122c9acda0c4464fe958d7ada0967991856d874b985e05a17bcc7c7972"
+          "state": "0aacdffa9821eeb847fac7c24684804434aeede1ef1ef7caff5cf5a3a375c29c",
+          "views": "dd84dd2d92052e021c674ffabd614dc6e29bd81533948f831e3b932bfa892f1e"
         },
         "add_overtime": {
-          "state": "87f355b609f5b1ee0ef62cd2186ed0588d8bae200725ad725a2b6e8beb78cf9e",
-          "views": "b7e713cf38dab39ac1ea1a91625432de05d0529c8ce5a1996f8bfde01842ce4c"
+          "state": "22d009aa331fc5aa449e6acccfcbfcde115696f460b2c376255d4c949d67c8b5",
+          "views": "4e9a184b4f68d9c3b63390865d56fbf6e75c9556c7251b65ca176430ba9f3fb0"
         },
         "finish_match": {
-          "state": "a0ab806aaa5f9157ff535788ad763ae9c6633fe059c662ca80c0cd23144e8e90",
-          "views": "eb66ab17c4c7f06cf0d2def63383d70b3b2773a53794cb1820b362b2f9a27954"
+          "state": "fb2c1411a7c9532ba2a74d65c41923eca41c696a8cecbee9ea0620fbee3303f2",
+          "views": "ac6850cb6e282bf4227d117b326e0f7362fc8b124fe312c914568ad5c09b2097"
         }
       }
     },
     {
       "file": "room-17.json",
-      "bytes": 684246,
+      "bytes": 92028,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "df74233d1b9c18d64b109246308d14b110f7e9e8d870a05d54327f7e1631cad4",
-          "views": "b53f99d71c8d7de705949da96e5111d3de6020f06df3a33b7c601532376bf57e"
+          "state": "1d9f519441723fb81d5d5166492d353b5bfafc3c89491720a9c5acf330956f58",
+          "views": "97baeb7f5706371a06af36f8447ee4c5bb441af18347b64c001dc630000b728e"
         },
         "add_overtime": {
-          "state": "85584fa2ba239b1455fac88399aad18b5939d70a6ad309157b1e8da8843cbe4b",
-          "views": "5399c8ba82a3ee3e96e262c99b610de8d199a960443adbd6f7831026875f04aa"
+          "state": "21f8bb4cac2d36ac1b3d526c2110e51b3dc90421fbe3726ccb5a508d9db17ac9",
+          "views": "59e7456f4d54b95949d230a54efc09890c77409e9d1db5de2d96712058bd5a03"
         },
         "finish_match": {
-          "state": "626f8b7f4dbd00c493ea8e40022cde77e089306d556cc6e3c48891866e9fea1b",
-          "views": "3f166c83a6b33c5ca332358d4d3bb14e141ea18b98acfba0309a240e81dc06b1"
+          "state": "d53f70448077cb0ab8bee2a842251f9e8124047fc414c2a030a8f966d2614e0b",
+          "views": "4b7da601a45f278c6a1c6d39e92f940b8c2f526edd12407df383781fea77cedb"
         }
       }
     },
     {
       "file": "room-18.json",
-      "bytes": 637884,
+      "bytes": 83724,
       "phase": "finished",
       "rounds": 1,
       "expected": {
         "initial": {
-          "state": "e9481f9d105b02a85b6135564aeaf08d8cd4ba6f2a9018aff4eb5cd76a42709b",
-          "views": "4f184d3e6aec36758450330548a86b8a80c5541eb929edc13864916337503b06"
+          "state": "eea96f4c9b405d5e8bc588d69db3dfa15880c4ee57bacf8a549b1528ba69e114",
+          "views": "3f2a16d799a53e95bfbdffcc28ad89b2a06418f9c1dcd9f79110d2dcf53956ed"
         },
         "add_overtime": {
-          "state": "94b3cc2334ac794dad7765ccbc1cf76f0750cb3a3762c6a3a1be5df9b89df922",
-          "views": "18b076f91c4616adb8cd873f46ae9327a1bb4229d06babe1d271f5993250279c"
+          "state": "e2de3c0b7439cc0a089142f2ab7f7110678fe3c3c8fe1e688a2ca682c55167ea",
+          "views": "7f3a6af1035f72da97dd8b05995e3ceae44262f933d7013a80ac25a84a6ddd82"
         },
         "finish_match": {
-          "state": "d3cb0187b30645dc2b856cf6706efc658e257877c0785a25d2970449b6b161c8",
-          "views": "7dca3bf8a5d0ec9344e8f1ff6c88b4f3c408f3e36d19e697d79daaff5787312c"
+          "state": "d5e4ea8d7d6fc26508144072eb88d75e2fdaeab643850084095cf14ac742ae37",
+          "views": "0fe878248a23e5ca342f11a67fc82854c92af4e32643708f1eee34dbf6020a9a"
         }
       }
     },
     {
       "file": "room-19.json",
-      "bytes": 631680,
+      "bytes": 90865,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "0c7a55e7785db687e74ed2384f2534e243845ab460f6534d44eea215c3b39ff5",
-          "views": "0be54cc4e6575a6789f7dc5fd4f8a464bcddab71ba29d27df26393d7212a8776"
+          "state": "4d40dee76470852c4308530cfcdd7e664bff8afd0d87948e3240bf541bc334be",
+          "views": "845e87b3324b7358b40e5f4e272f77ad6d4d52bb0cd0787e369bf677075b6199"
         },
         "add_overtime": {
-          "state": "817880a65c8e0928b18e252610c2660ec6ea8da7df7a68fd0ce4c1625c11684b",
-          "views": "ba95731b4338cc8943b79b1eb3e1374707bbba3ae0977fd0c92168aa2dcee1dc"
+          "state": "62d44d2b0d60809085e6e64ec049574c649c4d48f05198b3e3f5ba043cc44002",
+          "views": "9b8e79fa9e1692c6109150ca8662e84dcd07dcf6f44df6ee4f42d10ee85c2e1d"
         },
         "finish_match": {
-          "state": "66d6ee3fd213a4f7fddcc4a5bcad7dd5e1155a2fd438282d04c90edd07e14b0c",
-          "views": "9a47922a2ec220117f823ee8fe5a015c262e34aa1b98a4565dbd9812f01f8ff8"
+          "state": "910fb0c686b9c453261c6337d7899d36cd59b55691073449971709493c964bf7",
+          "views": "f40a8b79a805cbdbf71f204a8359ee1970a1718ca1c0de0a081cb8577277f9d9"
         }
       }
     },
     {
       "file": "room-20.json",
-      "bytes": 729286,
+      "bytes": 103783,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "3114eed274d4c641519c147b98d2c66abc4da3e33aa7d68378a2bf67368e382a",
-          "views": "f412bcd689ee24114e4eb5e1c751625ca5c9c7e4567d05f1d37518ca5cd04764"
+          "state": "846eccf45a617c4e2a968917215271e8c7d4f5e6de2690c808399d83e780190d",
+          "views": "6ac3b0a717029922111368896f1959c19e99660cb49c0da4b383fa7fb6c5aa97"
         },
         "add_overtime": {
-          "state": "7986bd6ba2366e57c73187718a75d916a2c0d51c2f0cc03e3461bbad67da1a06",
-          "views": "31e46d91661ad92cf458255fcd16df0d1db48d6140c574dcaa13e236fe8f6f47"
+          "state": "4756440db1a9d6b763936d7c0b38c3b318329003d2c57686f97284db8e4f4188",
+          "views": "95049e9c01c4c5520ce06c6d2aaf43fa6ebec6558316b2a4e20818baea42ecdc"
         },
         "finish_match": {
-          "state": "2f74749ec761ca23edbf93587e8e839223c0fe6a3fd066b1817e09d250f30635",
-          "views": "1f40b3e91b51bc5b9a1f96760589d5ddcbd512120ba43113518629948e4caef9"
+          "state": "c6ec2b9ad2526da94e56b0665f40756338fcc96cd1bc3a2f091f79aff49c6428",
+          "views": "f78906ade528358e6098961369aa9747c064cd6916661b8e06097b2292d1f270"
         }
       }
     },
     {
       "file": "room-21.json",
-      "bytes": 770281,
+      "bytes": 104576,
       "phase": "finished",
       "rounds": 2,
       "expected": {
         "initial": {
-          "state": "1e455a01e3049c4f95438dae3017c6ee7b2c44322eb3f8731f2ce1f4e46d9d61",
-          "views": "c51b4aa3fa81ffd070f5ca6461bc426df905fbc9cdab08697d266d31b819c000"
+          "state": "a93e01eed1825b2c2738a09b2c02da8c6bdc4cdc940978981dd3bf6ceae84991",
+          "views": "f890c8457eb8521f76848a79156337aaca7c41ca6d39a65b89cb51c81f50a6e9"
         },
         "add_overtime": {
-          "state": "343204f44feb273c540cb5ae6ba3e424b6aab030ad10cb3ae0ce7250f9d7387c",
-          "views": "036411b60c5ee07ad2a0d8e70949d7a67b2e96e4b230f7f89d1390712e327bfe"
+          "state": "9a13dd5c9582529dde627144a79f4ce4b6223d63ab78fcdca41930d7825a4687",
+          "views": "8cf9875442eafaa22f5e7308d7f9116e80df3e954d412ac1816a2c15ad59e922"
         },
         "finish_match": {
-          "state": "a870861a4436287ad24528ba07288093d49d0b7f8661fea6067a790ca776ccce",
-          "views": "7f573be5f235c46728328cf2768c47c94409df6612bcc42341cac222487f0c2b"
+          "state": "059de737bfb3ef9f746d48e34db684c0b4a6554ca7a97602e5776268d761afc0",
+          "views": "f012932ecf19244bc934343a79f7632cd9773f774678878a42cbe3dd0938d308"
         }
       }
     },
     {
       "file": "room-22.json",
-      "bytes": 1823409,
+      "bytes": 233783,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "9f5b12026b9288eb1a1ce726bb7a73a997af047f287d8d4a8bd197c9813fa5af",
-          "views": "f3579bcd65ec15fe678b475c4199d3d361b60daafb3ceae61dce08c6ee4299fd"
+          "state": "57ccc254e09c8683c79327508eb78993870525191181975b5b738f629577e2fe",
+          "views": "0a0130241b059fe65c8480e993818d8c7f14645187b06ae304d4616b3efe8ac3"
         },
         "add_overtime": {
-          "state": "fa5093dbf5b311d2ec352904301932b2910999dea0cffb475725e6f02b44cae5",
-          "views": "adb2a45ce3b029a5bb1b6d7d391c19f9f5ca018785cb005e03df7b5a9f6f5bf7"
+          "state": "69cf4c8ea8408ee80477c0a0588cf07daa5a505eb30cd30f0e65f55f0ffd0c02",
+          "views": "b91bebd69831bbca11ba4f839e7b814685ed44e33ecfca2bed7b97c29bbb9de2"
         },
         "finish_match": {
-          "state": "b1763a5b12b77ca10c3b6253ae86ebdd509340a3597828475be9830046b49b05",
-          "views": "8f13dcbcc251ba79b466bd8803d686c869a2854ec0a7c4c1eea8d5d22c84f0e0"
+          "state": "1501a0782dc223f95933d30fa1ca6f55245eb818c0fc532af35125ab56066009",
+          "views": "3d0c8c7036103bed4af03e66f0c9691793cd47e26bb755272067fefdea21bd21"
         }
       }
     },
     {
       "file": "room-23.json",
-      "bytes": 1050543,
+      "bytes": 141496,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "ca19a2a505ea1028aff9aba3ac4ab4f69d41576260ad1dae6c903ad55027b914",
-          "views": "3cab823e4dc220ac2e5f06a29ff1a00e122d893643e0688738f1b6cf77a50490"
+          "state": "7002f2a3d7da6094f5e706b4c280a6e3b628eea1fd3b5b9e60321da4caa35ab5",
+          "views": "1ca4959e4fc85c4f9390ae4f204191ca0d28644513961466dffecd3a0ee6ae69"
         },
         "add_overtime": {
-          "state": "377c72744d34f269e4322c045a9dcbc8457fb4beca7ad327252099612953f482",
-          "views": "6ab45d92fb3014d834d51328b6cd5c13f4740ab4a22aef757e7c0915c691cd64"
+          "state": "e8653fece62d0a450187b53885f285fd939cf990b90fee04005bf36bad7ada0c",
+          "views": "89512b3f33d9ea9bd8565f2f2241cdb5f7eaef138cc7352b7bad3182e0329621"
         },
         "finish_match": {
-          "state": "0b15608983f508aea7140f23d68089d2751f7ab7f580b861e4519431024f682a",
-          "views": "82afccca5c48788325e4d391cf2bb11a39cb5e6a15df37c51677ec92b1702340"
+          "state": "434c84304bd1a205e9abd81ba59ced8816b354cacef9bd5c78b6e41e3521d275",
+          "views": "889a8e9fbaed9e1bc07308200b6be0ee2bb3a23713586283db4bf8226e5a1cdc"
         }
       }
     },
     {
       "file": "room-24.json",
-      "bytes": 1794877,
+      "bytes": 222431,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "71f4a7c47a9846b776bdba3ad2846c658d78e027d7f99e1731b24b7f8abb4274",
-          "views": "7023fc045e0d3c92a4a2dbfbe68f5d0d1ba4fb5bb361749490bd6c22f2956e86"
+          "state": "0d64ab92bf5a5caedbc201baecbd6ed42c5b84a164f867eac65ddfbb6ae081dd",
+          "views": "bcd67900ec0bfd775e4c82dfc43a9d6c876fa5b63c3f418ea45989aa73e8c1e5"
         },
         "add_overtime": {
-          "state": "04a27ea589ab841cd6671174f04b24581a1c6136790fad4a3e50620d7266246d",
-          "views": "0a5657ebc57a44fee01d6f91997c39ae03cdefe8f3870e1e17c1a9c9e57ed9ca"
+          "state": "baae21e6af47da99d616aaf212f4e073f5236fb30e65ed8bc442b2529eb92581",
+          "views": "1bbbc2cec0c37048ea43534bdf8d7063a2f7ed5f661c57bb316b70aa4a30a09c"
         },
         "finish_match": {
-          "state": "22973aa5081f771847e42e14c07deccabca5d37008f4e1747fdbec0b8799e105",
-          "views": "8334c31e0cb9b157dfa87cf1a2d1a084ca2af45f62f51221b79eccea180687a3"
+          "state": "64ee650f9354d517f328a74523eae02a41d293175d7ed96fd1a5d61cc505b33f",
+          "views": "0a8c3fddbf5c3e4e3ec90dc7f18f4c4018cf8b9e53a0803ce26773f74e735dc9"
         }
       }
     },
     {
       "file": "room-25.json",
-      "bytes": 604969,
+      "bytes": 90475,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "82c750f2884bb6fdd05b2b614dab95736e8b110c5da7aa0157f64d8083fc0478",
-          "views": "c57b31833b6120c7485853a37ea7cdc760fa073c05f3f849722e1458b9b78551"
+          "state": "2be57542630281428c1cca0cc0d7f2bf05e1bde1786ec2759648030e914bd7c8",
+          "views": "4698909dd39f89c8b917ae2286b62a833c54f77b93291da2242bdd367a1e61cb"
         },
         "add_overtime": {
-          "state": "e18a74206abba27fbb0cba61174376baa613e841d21baa9862d2691e4d67614b",
-          "views": "e2564c5f16599f1a1ac8c697841a5c1e617a9525a11d29f4e573e8bf021e233a"
+          "state": "e3bf41315cec10b8c41c37778dda7f4fec482df0e831cfeefe02b7917df27d8a",
+          "views": "dc4bbb9928314624fe7a1cd754c5adc7b5fc1d176a6421a8347f7f15f48b59d5"
         },
         "finish_match": {
-          "state": "47ba3ae0b7db52196ced65cd21efa4fed6bbf3fd0c8bd3416c3c0d99e69fa575",
-          "views": "54a4e39cd0098ab444088a1f0c4598b83871201b77e621165f65e1716c210b92"
+          "state": "a93003aaf2724b6bb103edef44043beda906049662a86cd38bc2dcf7e263f964",
+          "views": "0a8fb3da6cd4b0dfbf77f58571f724e80e4424f176833912bcd0bfdbabb97804"
         }
       }
     },
     {
       "file": "room-26.json",
-      "bytes": 551703,
+      "bytes": 81414,
       "phase": "finished",
       "rounds": 1,
       "expected": {
         "initial": {
-          "state": "66d67bfe35833ebb67a20d8d4602c4c5f33e99872f841b6fa3b62a36db0eceb2",
-          "views": "79d9956c5b5a38a1d44dcded34f1ee5854c10fb7527040cf3439d3e8d4575a1e"
+          "state": "ce18b8ca12ee1b5eaf7d465f6d0f81ec09b99b38a246a4b36339101ee8778bc6",
+          "views": "f6633a52f0278338e01a65217953834e5a302b8265484e9964b2f0ba726eafd5"
         },
         "add_overtime": {
-          "state": "b27f1d3e3f0fee8b0cdd0474ed97b071fabf73a7c4198ec91d98dd9f0f3540c9",
-          "views": "5383b984209b5e6c689fece108b5000c3d39253578feb745375f565c2be22f91"
+          "state": "0bbf8a485a5b2104227145469f936fd0785a3058e2f9547fbfe00367f853e8de",
+          "views": "ff1d8d4c1576a282050d38dd274735b168962aacea8e5a9fb7b509a14328774d"
         },
         "finish_match": {
-          "state": "d6cfc42c2c772e72f75fceff9575582fd2ebd64ee796f722a6d984141429d6c2",
-          "views": "82e94f40aec385b49aa2c93a800162c8cd5b18a730e5bff9e656e7f717fa1156"
+          "state": "efb0eb402c21ab93f447193a32a8981d55c7937e193653aadace63eb89f6ef03",
+          "views": "6d59a0acd7714449b871c4b9677d242afea0cd09887d06bff3464285de9520f2"
         }
       }
     },
     {
       "file": "room-27.json",
-      "bytes": 495965,
+      "bytes": 70055,
       "phase": "finished",
       "rounds": 3,
       "expected": {
         "initial": {
-          "state": "e4ea1fa83de9fdbc6872cf8e663e7f32ef2c69a4dfae6ca2ca15b76fe9558b7d",
-          "views": "b9ec220b266d6c3db40b86fd8797ef78b335974ba10f5f86b239198fc0d0063c"
+          "state": "4d8e5cf5cd42842e35263dd8df5c1550664861c1922e8ca8056aafcb72b7d7cf",
+          "views": "ef4c4c4cb7ddbb7835e50179a508d09a78ffbd9bb07a10d397e32f78c6f2106e"
         },
         "add_overtime": {
-          "state": "51cad061b94c60a2306b62819c51f864a6d34bc83ee035abccd66b3531063123",
-          "views": "ca78b441d62d186f2923c409d57a6f6b5d32efdcf76ebe5cb5bbf20b17c0aecb"
+          "state": "fbdb6fcd9f96ed00c2303200ec104742d3d1d6e7457d2f13e46d82204146acce",
+          "views": "533d499b6000258f2656e5f6b408e41201f7705646c4cd50293e8650ba9a78fc"
         },
         "finish_match": {
-          "state": "767ac1a7d202133c6c031cda9753aa54c9765b9ef7750fe3a76d68c67c1a6275",
-          "views": "9e9bebd355f86c2a3ad1bf30d5430156ed9bb8989f38da4469d51d632cfab1c3"
+          "state": "9eb64de44fe449094463dacd3ec9fd18e030aa6f84818c7679b8b822caeca79f",
+          "views": "86c55234ccc7c3a0bf442a350c3d9404ac669b075aa684127bc813bc112e88cc"
         }
       }
     }

@@ -37,23 +37,31 @@ export function goldenBytes(value) {
 }
 export const goldenHash = value => createHash('sha256').update(goldenBytes(value)).digest('hex');
 
-export function roomGolden(state) {
+// Canonical golden bytes for each step; roomGolden hashes them. Kept separate so
+// the fixture exporter can compare real and anonymized rooms structurally.
+export function roomGoldenSnapshots(state) {
   return withGoldenClock(() => {
     const engine = new TournamentEngine(state, { randomInt: () => 0, joinCodeRandomInt: () => 0 });
     const room = Object.values(engine.rooms)[0];
     const viewers = [null, ...Object.values(engine.sessions)];
     const views = () => viewers.map(actor => ({ role: actor?.role ?? 'observer',
       token: actor?.token ?? null, room: projectRoom(engine.getRoom(room.id), roomViewer(engine, engine.getPrivateRoom(room.id), actor)) }));
-    const snapshots = { initial: { state: goldenHash(engine.serialize()), views: goldenHash(views()) } };
+    const snapshots = { initial: { state: goldenBytes(engine.serialize()), views: goldenBytes(views()) } };
     const judge = viewers.find(actor => actor && engine.isJudge(engine.getPrivateRoom(room.id), actor));
     if (judge) for (const type of ['add_overtime', 'finish_match']) {
       try {
         engine.action(room.id, judge.token, { type, revision: engine.getPrivateRoom(room.id).revision });
-        snapshots[type] = { state: goldenHash(engine.serialize()), views: goldenHash(views()) };
+        snapshots[type] = { state: goldenBytes(engine.serialize()), views: goldenBytes(views()) };
       } catch (error) { snapshots[type] = { error: error.message, status: error.status ?? 400 }; }
     }
     return snapshots;
   });
+}
+
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+export function roomGolden(state) {
+  return Object.fromEntries(Object.entries(roomGoldenSnapshots(state)).map(([step, snapshot]) => [step,
+    'state' in snapshot ? { state: sha256(snapshot.state), views: sha256(snapshot.views) } : snapshot]));
 }
 
 export function demoGolden() {
