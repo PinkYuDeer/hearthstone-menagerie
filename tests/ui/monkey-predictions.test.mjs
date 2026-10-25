@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext, runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const source=readTournamentSource();
 const sampling=readFileSync(new URL('../../dist/js/random-player-selection.js',import.meta.url),'utf8');
 function definition(name){
   const position=source.indexOf(`function ${name}(`);

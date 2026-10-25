@@ -6,6 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 const read = path => readFileSync(new URL(`../../dist/${path}`, import.meta.url), 'utf8');
 const shared = read('js/player-loadout.js');
 const catalog = read('js/battlegrounds-card-visuals.js');
+const catalogData = JSON.parse(read('data/battlegrounds-card-visuals.json'));
 const html = read('live-test.html');
 const page = read('js/live-test.js');
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -37,7 +38,7 @@ function fixture({ runPage = false } = {}) {
     ?? [...nodes.values()].flatMap(descendants).find(child => child.id === id), addEventListener() {}, hidden: false };
   const context = createContext({ document, URLSearchParams, AbortController, setTimeout, clearTimeout, setInterval() {},
     location: { search: '' }, fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve })) });
-  runInContext(catalog, context); runInContext(shared, context);
+  runInContext(catalog, context); context.ZooCardVisuals.install(catalogData); runInContext(shared, context);
   if (runPage) {
     for (const match of html.matchAll(/<([a-z][\w-]*)\b[^>]*\bid="([^"]+)"[^>]*>/gi)) {
       const node = document.createElement(match[1]); node.id = match[2]; nodes.set(node.id, node);

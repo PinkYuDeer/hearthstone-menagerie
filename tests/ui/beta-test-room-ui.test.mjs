@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const tournament = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const tournament = readTournamentSource();
 const companion = readFileSync(new URL('../../dist/js/formal-companion.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../../dist/css/formal-companion.css', import.meta.url), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));

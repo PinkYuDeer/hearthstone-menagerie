@@ -32,7 +32,7 @@ test('asset authentication runs before static and update I/O, including HEAD/ran
     assert.match(response.headers.get('cache-control'), /no-store/);
   }
   const css = await fetch(origin + '/css/tournament.css', { headers: { cookie } });
-  assert.equal(css.status, 200); assert.match(css.headers.get('cache-control'), /private, no-store/); await css.body.cancel();
+  assert.equal(css.status, 200); assert.equal(css.headers.get('cache-control'), 'private, no-cache'); await css.body.cancel();
   assert.equal(css.headers.get('cross-origin-resource-policy'), 'same-origin');
   const authorizationPage = await fetch(origin + '/companion-authorize.html?code=valid-public-request', { redirect: 'manual' });
   assert.equal(authorizationPage.status, 303);

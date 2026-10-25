@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-const source = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const listFunction = source.slice(source.indexOf('function roomListMarkup(){'), source.indexOf('function historicalLobbyMarkup()'));
 const clickStart = source.indexOf("document.addEventListener('click',async event=>{const button=event.target.closest('button')");
 const clickHandler = source.slice(clickStart, source.indexOf('\n});', clickStart) + 5);

@@ -38,6 +38,27 @@
       add('power', '英雄技能', player?.heroPowerDbId, player?.heroPowerCardId, '无');
     if (showUnknown || own(player, 'lesserTrinketDbId')) add('lesser', '小饰品', player?.lesserTrinketDbId, null, '未选择');
     if (showUnknown || own(player, 'greaterTrinketDbId')) add('greater', '大饰品', player?.greaterTrinketDbId, null, '未选择');
+    const visuals = globalThis.ZooCardVisuals;
+    const needsCards = cardId(player?.heroCardId) || cardId(player?.heroPowerCardId)
+      || ['heroPowerDbId', 'lesserTrinketDbId', 'greaterTrinketDbId'].some(key => positive(player?.[key]));
+    if (needsCards && visuals?.load && !visuals.loaded) {
+      const refresh = () => {
+        if (panel.isConnected === false) return;
+        const ready = render(player, { document, showUnknown }); panel.replaceChildren(...Array.from(ready.children));
+      };
+      visuals.onReady(refresh);
+      let retryRow;
+      const showRetry = () => {
+        if (retryRow) return;
+        const row = node('div', 'player-loadout-item'), value = node('dd', '');
+        retryRow = row;
+        const retry = node('button', '', '重新载入卡牌资料'); retry.type = 'button';
+        retry.addEventListener('click', () => { retry.disabled = true; void request().finally(() => { retry.disabled = false; }); });
+        value.append(retry); row.append(node('dt', '', '资料暂不可用'), value); panel.append(row);
+      };
+      const request = () => visuals.load().catch(showRetry);
+      if (visuals.error) showRetry(); else void request();
+    }
     return panel;
   }
 

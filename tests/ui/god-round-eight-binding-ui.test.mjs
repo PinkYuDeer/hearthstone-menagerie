@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 function definition(name) {
   const start = source.search(new RegExp(`function ${name}\\(`));
   assert.ok(start >= 0);

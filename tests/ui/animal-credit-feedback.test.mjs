@@ -280,7 +280,7 @@ test('all animal credit surfaces load the shared controller and styling before r
   for (const file of ['index.html', 'manual.html', 'catalog.html', 'animal.html']) {
     const html = readFileSync(new URL(`../../dist/${file}`, import.meta.url), 'utf8');
     assert.match(html, /css\/animal-credit-feedback\.css/);
-    assert.ok(html.indexOf('js/animal-history.js') < html.indexOf('js/animal-credit-feedback.js'));
+    assert.ok(html.indexOf('js/animal-history-summary.js') < html.indexOf('js/animal-credit-feedback.js'));
     const renderer = file === 'animal.html' ? 'animal-detail.js' : 'app.js';
     assert.ok(html.indexOf('js/animal-credit-feedback.js') < html.indexOf(`js/${renderer}`));
   }

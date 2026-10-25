@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { projectFormalDemoCompanion, applyFormalDemoCompanion } from '../../lib/
 import { DemoRooms } from '../../lib/demo-rooms.mjs';
 
 const read = name => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
-const source = read('dist/js/formal-companion.js'), tournament = read('dist/js/tournament.js');
+const source = read('dist/js/formal-companion.js'), tournament = readTournamentSource();
 const runtime = { window: {}, ZooCardVisuals: { cardFace: id => id === 'KNOWN' ? { name: '卡表随从' } : null } };
 runInNewContext(read('dist/js/roles.js'), runtime);
 runtime.ZOO_ROLES = runtime.window.ZOO_ROLES;

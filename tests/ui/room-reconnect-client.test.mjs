@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
-const client=await readFile(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const client=readTournamentSource();
 const connectionCode=client.slice(client.indexOf('function connectRoomEvents('),client.indexOf('async function enterRoom('));
 const acceptCode=client.slice(client.indexOf('function acceptRoom('),client.indexOf('function drawAssigned('));
 const ownershipCode=client.slice(client.indexOf('async function recoverOwnership('),client.indexOf('function connectRoomEvents('));
@@ -25,6 +26,7 @@ function connectionHarness(responses=[],{role='player'}={}){
   }
   const context=vm.createContext({
     session:{name:'断线选手',role,token:'retained-token'},room:state(),stream:null,needsOwnershipRecovery:false,demoClient:{active:false},
+    roomStreamIds:new Map([['retained-room','public-viewer-selector']]),
     EventSource,document:{getElementById:()=>label,visibilityState:'visible',
       addEventListener(name,callback){listeners.set(name,callback);},removeEventListener(name,callback){if(listeners.get(name)===callback)listeners.delete(name);}},encodeURIComponent,
     setTimeout(callback,delay){const id=++nextTimer;timers.set(id,{callback,delay});return id;},
@@ -84,7 +86,7 @@ test('an EventSource that stops retrying is reopened automatically and recovers 
   h.runTimers();
   assert.equal(h.streams.length,2);
   assert.equal(h.streams[0].closed,true);
-  assert.ok(h.streams[1].url.includes('token=retained-token'));
+  assert.ok(h.streams[1].url.includes('viewer=public-viewer-selector'));assert.ok(!h.streams[1].url.includes('retained-token'));
   h.streams[1].open();await settle();
   assert.equal(h.context.room.players[0].seat,3);
   assert.equal(h.context.room.players[0].connected,true);

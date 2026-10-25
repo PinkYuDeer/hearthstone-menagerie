@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const helpers = source.slice(source.indexOf('function formDraftKey('), source.indexOf("document.addEventListener('input',event=>{if(event.target.id==='display-name')"));
 const submit = source.slice(source.indexOf("document.addEventListener('submit',async"), source.indexOf("document.addEventListener('toggle'"));
 

@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -370,7 +371,7 @@ test('failed submission can be retried from the player console and rapid clicks 
   await pending;
 });
 
-const tournamentSource = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const tournamentSource = readTournamentSource();
 const acceptRoomSource = tournamentSource.slice(tournamentSource.indexOf('function acceptRoom('), tournamentSource.indexOf('function drawAssigned('));
 
 test('phase rendering leaves the demo guide in control of the camera while normal rooms still move to the top', () => {
@@ -421,6 +422,7 @@ test('reloading a demonstration retains its current teaching target instead of s
     demoClient: { active: false, restore: async () => ({ room: restoredRoom, session: { role: 'judge' } }) },
     history: { replaceState() {} }, acceptRoom() {}, connectRoomEvents() {},
     demoRoomsAllowed: () => true,
+    ensureDemoGuide: async () => {},
     demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     window: { scrollTo: options => scrolls.push(options) },
   });
@@ -456,6 +458,7 @@ for (const remembered of [true, false]) test(`reviewing a finished tutorial then
     async fetch(url, options) { calls.push({ url, options }); return { ok: true, json: async () => ({ room: nextRoom, session: nextSession }) }; },
     creatingDemo: false, identityGeneration: 0, sessionRestorePending: false,
     demoRoomsAllowed: () => true,
+    ensureDemoGuide: async () => {},
     demoModeAllowed: mode => ['player', 'judge'].includes(mode),
     room: { id: 'finished-demo', phase: 'finished', demo: {} }, session: { token: 'old-demo-token', role: 'judge' }, stream: null,
     selectedRoomId: 'finished-demo', ownedPlayerId: null, seenSkills: new Set(['old-skill']),
@@ -1211,7 +1214,7 @@ test('unchanged guide polls retain its controls and internal scroll position', (
 });
 
 test('live dialog validation leaves automatic previews under guide control while still closing an ordinary expired form', async () => {
-  const tournamentSource = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+  const tournamentSource = readTournamentSource();
   const dialog = new Element('dialog'); dialog.dataset = { demoPreview: 'auto:operate' }; dialog.open = true;
   dialog.children.set('form', { id: 'skill-form', dataset: { effectiveRole: '16', actorType: 'player' } });
   const notices = [], context = vm.createContext({
@@ -1229,7 +1232,7 @@ test('live dialog validation leaves automatic previews under guide control while
 });
 
 test('successful demo submission resets the current mounted form even when the submitted form has been replaced', async () => {
-  const tournamentSource = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+  const tournamentSource = readTournamentSource();
   const submitted = { id: 'report', value: 'old page' }, mounted = { id: 'report', value: 'submitted choice', reset() { this.value = ''; } };
   const unrelated = { id: 'other', value: 'unsaved choice', reset() { this.value = ''; } };
   const drafts = new Map([['report', [{ value: 'submitted choice' }]], ['other', [{ value: 'unsaved choice' }]]]);

@@ -1,10 +1,11 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { projectRoom } from '../../lib/visibility.mjs';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const summary = source.slice(source.indexOf('function requestSummary('), source.indexOf('function openSkunkTargetDialog('));
 const request = { id: 'poison', playerId: 'p1', roleId: 13, status: 'approved', kind: 'use',
   executionStatus: 'confirmed', summary: '已自动录入', payload: { hits: [

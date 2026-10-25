@@ -34,7 +34,8 @@
   function interactionText(value, ownerId) {
     return window.ZooAnimalReferences.render(value, ownerId);
   }
-  const histories = window.ZOO_ANIMAL_HISTORY;
+  let histories = window.ZOO_ANIMAL_HISTORY;
+  let historyRequest;
   const params = new URLSearchParams(location.search);
   const currentVersion = String(window.ZOO_VERSION || '1013');
   const versionLabel = window.ZooRulesVersions.format;
@@ -112,6 +113,13 @@
   function interactionsHtml(role) {
     return (role.interactions || []).length ? `<ol class="detail-interactions">${role.interactions.map((text, index) => `<li><span class="detail-interaction-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span><p>${interactionText(text, role.id)}</p></li>`).join('')}</ol>` : '<p class="detail-empty-copy">这只动物暂时没有额外的交互规则。</p>';
   }
+  function provenanceHtml(data) {
+    const discussionRecords = discussionSources([
+      { url: data.author?.sourceUrl }, { url: data.optimizer?.sourceUrl },
+      ...(data.history || []).flatMap(event => event.sources || []),
+    ]);
+    return discussionRecords.length ? '<div class="detail-sources"><span>议事厅记录</span>' + discussionRecords.map(record => link(record.label, record.url)).join('') + '</div>' : '';
+  }
   function renderRole(role) {
     const data = histories?.[role.id] || {};
     const author = data.author || {};
@@ -123,24 +131,38 @@
       const name = window.ZooAnimalCredits?.render(person, role.id, field) || (person.name && person.status === 'confirmed' ? link(person.name, `/p/${encodeURIComponent(person.name)}`) : escape(person.name || '待确认'));
       return `<div class="detail-author"><strong>${label}：${name}</strong>${!person.name || person.status === 'pending' ? '<span class="detail-badge">待补充</span>' : ''}</div>`;
     };
-    const discussionRecords = discussionSources([
-      { url: author.sourceUrl }, { url: optimizer.sourceUrl },
-      ...(data.history || []).flatMap(event => event.sources || []),
-    ]);
-    const provenance = discussionRecords.length ? '<div class="detail-sources"><span>议事厅记录</span>' + discussionRecords.map(record => link(record.label, record.url)).join('') + '</div>' : '';
+    const provenance = provenanceHtml(data);
     const photo = (window.ZOO_PHOTOS || []).find(item => Number(item.id) === role.id);
     document.title = `${role.name} · 动物详情 · 萌友小酒馆`;
     main.innerHTML = `<div class="detail-breadcrumb"><a href="/catalog#animals">动物图鉴</a><span aria-hidden="true">/</span><span>${escape(role.name)}</span></div>
-      <section class="detail-hero" aria-labelledby="animal-name">${photo ? `<figure class="detail-photo"><img src="${escape(safeUrl(photo.src))}" alt="${escape(role.name)}的真实摄影" style="object-position:${escape(/^[\d.%\s]+$/.test(detailPhotoFocus[role.id] || photo.position || '') ? detailPhotoFocus[role.id] || photo.position : '50% 50%')}" width="600" height="450"><figcaption>摄影：${escape(photo.author)} · ${link(photo.license || '授权信息', photo.licenseUrl || photo.source)} · ${link('原图来源', photo.source)}</figcaption></figure>` : '<p class="detail-status">动物摄影资料暂不可用。</p>'}<div class="detail-identity"><p class="detail-kicker">THE ZOO / ${escape(versionLabel(currentVersion))}</p><h1 id="animal-name">${escape(role.name)}<small>${escape(role.title)}</small></h1><p class="detail-effect">${escape(role.effect)}</p>${creditHtml(author, '原创作者')}${showOptimizer ? creditHtml(optimizer, '最终优化者') : ''}${provenance}</div></section>
+      <section class="detail-hero" aria-labelledby="animal-name">${photo ? `<figure class="detail-photo"><img src="${escape(safeUrl(photo.src))}" alt="${escape(role.name)}的真实摄影" style="object-position:${escape(/^[\d.%\s]+$/.test(detailPhotoFocus[role.id] || photo.position || '') ? detailPhotoFocus[role.id] || photo.position : '50% 50%')}" width="600" height="450"><figcaption>摄影：${escape(photo.author)} · ${link(photo.license || '授权信息', photo.licenseUrl || photo.source)} · ${link('原图来源', photo.source)}</figcaption></figure>` : '<p class="detail-status">动物摄影资料暂不可用。</p>'}<div class="detail-identity"><p class="detail-kicker">THE ZOO / ${escape(versionLabel(currentVersion))}</p><h1 id="animal-name">${escape(role.name)}<small>${escape(role.title)}</small></h1><p class="detail-effect">${escape(role.effect)}</p>${creditHtml(author, '原创作者')}${showOptimizer ? creditHtml(optimizer, '最终优化者') : ''}<div id="animal-provenance"${provenance ? '' : ' hidden'}>${provenance}</div></div></section>
       <nav class="detail-index" aria-label="图鉴详情目录"><a href="#mechanics"><span>01</span>技能机制<span aria-hidden="true">↘</span></a><a href="#interactions"><span>02</span>动物交互<span aria-hidden="true">↘</span></a><a href="#performance"><span>03</span>对局表现<span aria-hidden="true">↘</span></a><a href="#history"><span>04</span>版本沿革<span aria-hidden="true">↘</span></a></nav>
       <section id="mechanics" class="detail-section" aria-labelledby="skill-title">${sectionHeading('01', 'ABILITY', '技能机制', 'skill-title')}<div class="detail-section-content"><div id="animal-mechanics" aria-busy="true">${skillHtml(role)}</div><div id="animal-role-status" role="status"></div></div></section>
       <section id="interactions" class="detail-section" aria-labelledby="interactions-title">${sectionHeading('02', 'INTERACTIONS', '动物交互', 'interactions-title')}<div id="animal-interactions-current" class="detail-section-content" aria-busy="true">${interactionsHtml(role)}</div></section>
       <section id="performance" class="detail-section" aria-labelledby="stats-title">${sectionHeading('03', 'PERFORMANCE', '对局表现', 'stats-title')}<div class="detail-section-content"><div class="detail-stat-heading"><p>用真实对局，认识一种打法。</p><label for="animal-stat-version">规则版本<select id="animal-stat-version" disabled><option value="${escape(currentVersion)}">${escape(versionLabel(currentVersion))}</option></select></label></div><div id="animal-stats" aria-live="polite" aria-busy="true"><p class="detail-status">正在读取对局数据……</p></div><details class="detail-methodology"><summary>统计口径<span aria-hidden="true">＋</span></summary><ul><li>仅统计本版本已确认的真实对局，教程不计入。选用统计原生动物，复制与借用不另计出场。</li><li>出场率按出场局数 ÷ 本版总局数计算；禁用率按禁用局数 ÷ 有禁用记录的局数计算。同局分别去重。</li><li>名次和总分按有效结算记录分别统计。技能影响只计算该动物产生的积分变化，排除名次基础分与裁判调整；非积分效果不折算。</li><li>自己按技能记录完整的出场样本取均值；对手按实际受影响人次取均值，同场同人去重。记录不足时显示「—」。</li></ul></details></div></section>
-      <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading('04', 'EVOLUTION', '版本沿革', 'history-title')}<div class="detail-section-content">${timelineHtml(data.history || [], role.id)}</div></section>`;
+      <section id="history" class="detail-section" aria-labelledby="history-title">${sectionHeading('04', 'EVOLUTION', '版本沿革', 'history-title')}<div id="animal-history-content" class="detail-section-content" aria-busy="${!Array.isArray(data.history)}">${Array.isArray(data.history) ? timelineHtml(data.history, role.id) : '<p class="detail-status">正在读取历史资料……</p>'}</div></section>`;
     main.setAttribute('aria-busy', 'false');
-    document.getElementById('history-retry')?.addEventListener('click', () => location.reload());
+    if (!Array.isArray(data.history)) historyRequest = loadHistory(role);
     loadRole(role.id);
     loadStats(role.id);
+  }
+  async function loadHistory(role, retry = false) {
+    const container = document.getElementById('animal-history-content');
+    container.setAttribute('aria-busy', 'true');
+    container.innerHTML = '<p class="detail-status">正在读取历史资料……</p>';
+    try {
+      histories = await window.ZooAnimalHistory.load();
+      const data = histories[role.id];
+      if (!Array.isArray(data?.history)) throw new Error('缺少动物历史资料');
+      container.innerHTML = timelineHtml(data.history, role.id);
+      const provenance = document.getElementById('animal-provenance');
+      provenance.innerHTML = provenanceHtml(data);
+      provenance.hidden = !provenance.innerHTML;
+      if (retry) loadStats(role.id);
+    } catch {
+      container.innerHTML = '<p class="detail-status">历史资料加载失败。<button type="button" id="history-retry">重新载入</button></p>';
+      document.getElementById('history-retry')?.addEventListener('click', () => { historyRequest = loadHistory(role, true); });
+    } finally { container.setAttribute('aria-busy', 'false'); }
   }
   let roleRequest = 0;
   async function loadRole(roleId) {
@@ -215,6 +237,7 @@
       if (!response.ok) throw new Error('无法读取统计');
       const data = await response.json();
       if (!Array.isArray(data.versions)) throw new Error('统计数据不完整');
+      await historyRequest;
       if (request !== statRequest) return;
       const versions = new Map(data.versions.filter(item => /^\d+$/.test(String(item.version))).map(item => [String(item.version), item]));
       const historicalVersions = (histories?.[roleId]?.history || []).filter(event => event.certainty === 'confirmed' && /^\d+$/.test(String(event.version || ''))).map(event => String(event.version));

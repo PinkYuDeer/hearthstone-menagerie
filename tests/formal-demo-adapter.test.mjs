@@ -11,6 +11,7 @@ const runtime = { window: {} };
 runInNewContext(readFileSync(new URL('../dist/js/roles.js', import.meta.url), 'utf8'), runtime);
 runtime.ZOO_ROLES = runtime.window.ZOO_ROLES;
 runInNewContext(readFileSync(new URL('../dist/js/battlegrounds-card-visuals.js', import.meta.url), 'utf8'), runtime);
+runtime.ZooCardVisuals.install(JSON.parse(readFileSync(new URL('../dist/data/battlegrounds-card-visuals.json', import.meta.url), 'utf8')));
 runInNewContext(readFileSync(new URL('../dist/js/formal-companion.js', import.meta.url), 'utf8'), runtime);
 const render = runtime.ZooFormalCompanion.formalCompanionMarkup;
 const roster = () => Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, name: `演示${i + 1}#1000`, seat: i + 1, membership: 'active' }));

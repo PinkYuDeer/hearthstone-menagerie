@@ -19,6 +19,8 @@ export function normalizePublicOrigin(value = PUBLIC_ORIGIN) {
 export function deploymentConfig(input = {}) {
   const config = { ...DEFAULTS, ...input };
   config.publicOrigin = normalizePublicOrigin(config.publicOrigin);
+  config.previewPort ??= 4177;
+  if (!Number.isInteger(config.previewPort) || config.previewPort < 0 || config.previewPort > 65535) throw new Error('内测预览端口无效');
   if (![4175, 4176].includes(config.websitePort) || ![4182, 4183].includes(config.platformPort)
       || config.databasePort !== 55435) throw new Error('正式内测端口必须隔离于4173与现有55434数据库');
   if (config.container !== DEFAULTS.container
@@ -38,7 +40,7 @@ export function parseArguments(args) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (['--check', '--no-parser'].includes(key)) { if (flags.has(key)) throw new Error('重复参数'); flags.add(key); continue; }
-    const names = { '--website-port': 'websitePort', '--platform-port': 'platformPort', '--data-directory': 'dataDirectory', '--public-origin': 'publicOrigin' };
+    const names = { '--website-port': 'websitePort', '--platform-port': 'platformPort', '--preview-port': 'previewPort', '--data-directory': 'dataDirectory', '--public-origin': 'publicOrigin' };
     if (!names[key] || args[i + 1] === undefined || args[i + 1].startsWith('--') || Object.hasOwn(input, names[key])) throw new Error('无效正式内测参数');
     input[names[key]] = key.endsWith('-port') ? Number(args[++i]) : args[++i];
   }
@@ -63,6 +65,7 @@ export async function parserDigests(root = ROOT) {
 export function publicDeployment(config) {
   return { environment: 'formal-beta', publicOrigin: config.publicOrigin, websitePort: config.websitePort,
     platformPort: config.platformPort, databasePort: config.databasePort, database: config.database,
+    previewPort: config.previewPort,
     accountAuthority: 'formal-beta-local-account-store', host: config.host, dataDirectory: config.dataDirectory,
     collectorOrigin: config.publicOrigin, pairingOrigin: config.publicOrigin };
 }

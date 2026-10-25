@@ -7,7 +7,7 @@ import { applyConfirmedAnimalCredits, pendingCreditsCsv } from '../../tools/rule
 const window = {};
 const file = name => readFileSync(new URL(`../../dist/${name}`, import.meta.url), 'utf8');
 runInNewContext(file('js/roles.js'), { window });
-runInNewContext(file('js/animal-history.js'), { window });
+window.ZOO_ANIMAL_HISTORY = JSON.parse(file('data/animal-history.json'));
 const records = window.ZOO_ANIMAL_HISTORY;
 
 test('all homepage animals have designer descriptions and sourced history', () => {
@@ -169,7 +169,7 @@ test('reapplying credits preserves animal history and newer authors without dupl
 test('catalog and detail pages keep animal links without retired confirmation tables', () => {
   for (const page of ['index.html', 'manual.html']) {
     const html = file(page);
-    assert.ok(html.indexOf('js/animal-history.js') < html.indexOf('js/app.js'));
+    assert.ok(html.indexOf('js/animal-history-summary.js') < html.indexOf('js/app.js'));
     assert.doesNotMatch(html, /pending=1|animal-history-pending|待确认表/);
   }
   assert.doesNotMatch(file('animal.html'), /pending=1|animal-history-pending|待确认资料/);

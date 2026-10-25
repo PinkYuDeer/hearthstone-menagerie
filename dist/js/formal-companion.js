@@ -206,6 +206,8 @@
 
   const rosterText = value => typeof value === 'string' ? value.trim() : '';
   const rosterCardId = value => /^[A-Za-z0-9_]{1,128}$/.test(rosterText(value)) ? value.trim() : '';
+  const cardVisualsRetryMarkup = () => globalThis.ZooCardVisuals?.error
+    ? '<p class="formal-help" role="status">卡牌资料暂时无法读取。<button type="button" class="button outline small" data-card-visuals-retry>重新载入卡牌资料</button></p>' : '';
   const rosterRank = value => Number.isInteger(value) && value >= 1 && value <= 8 ? value : null;
   function rosterCard(item, prefix, dbKey) {
     const dbId = dbKey ? item[dbKey] : null;
@@ -213,6 +215,7 @@
     if (dbId === 0) return null;
     const cardId = rosterCardId(item[`${prefix}CardId`]);
     const knownDbId = Number.isSafeInteger(dbId) && dbId > 0;
+    if (knownDbId || cardId) globalThis.ZooCardVisuals?.ensure?.();
     const face = (knownDbId ? globalThis.ZooCardVisuals?.cardByDbfId?.(dbId) : null)
       || (cardId ? globalThis.ZooCardVisuals?.cardFace?.(cardId) : null);
     const name = face?.name || rosterText(item[`${prefix}Name`]) || cardId || (knownDbId ? `卡牌 ${dbId}` : '');
@@ -293,7 +296,7 @@
         || Number.isFinite(item.health) || Number.isFinite(item.armor) || Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 || eliminated;
       const waiting = !observed ? `<p class="formal-roster-pending">${hasOnlineCompanion({ ...room, players: [person] }) ? '伴侣已接入，等待本局候选与实时信息' : '等待伴侣同步本局信息'}</p>` : '';
       return `<li class="formal-roster-player${eliminated ? ' is-eliminated' : ''}${person.id === viewer.playerId ? ' is-self' : ''}" data-player="${esc(person.id)}"><div class="formal-roster-rank"${rank ? ` aria-label="游戏第 ${rank} 名" title="当前游戏榜位"` : ' aria-hidden="true"'}>${rank ?? ''}</div><div class="formal-roster-identity">${rosterAvatarMarkup(room, person, hero)}<div><div class="formal-roster-name"><strong>${esc(person.name)}</strong>${person.id === viewer.playerId ? '<span class="formal-roster-self">本人</span>' : ''}${eliminated ? '<span class="formal-roster-out">已淘汰</span>' : ''}</div>${hero ? `<p class="formal-roster-hero">${esc(hero.name)}</p>` : ''}<small class="formal-roster-seat">${person.seat} 号位</small>${playerConnectionMarkup(room, person)}${eliminationControl(person)}</div></div><div class="formal-roster-battle"><div class="formal-roster-selection" data-selection-preview-player="${esc(person.id)}" data-player="${esc(person.id)}"></div>${waiting}<dl class="formal-roster-stats">${Number.isFinite(item.health) ? metric('health', '生命', item.health) : ''}${Number.isFinite(item.armor) ? metric('armor', '护甲', item.armor) : ''}${Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 ? metric('tier', '酒馆', `${item.tavernTier} 级`) : ''}</dl><div class="formal-roster-loadout" data-roster-effects="${esc(person.id)}"><div class="formal-roster-loadout-current"><div class="formal-roster-equipment-grid">${powers.map((power, index) => rosterEquipmentMarkup(power, 'power', powers.length > 1 ? `英雄技能 ${index + 1}` : '英雄技能')).join('')}${rosterEquipmentMarkup(lesser, 'lesser', '小饰品')}${rosterEquipmentMarkup(greater, 'greater', '大饰品')}</div>${rosterGiftsMarkup(gifts, item)}</div></div></div></li>`;
-    }).join('')}</ol>` : '<p class="formal-roster-waiting" role="status">等待选手入座。</p>'}</section>`;
+    }).join('')}</ol>` : '<p class="formal-roster-waiting" role="status">等待选手入座。</p>'}${cardVisualsRetryMarkup()}</section>`;
   }
 
   function reviewMarkup(room, data, viewer) {
@@ -310,6 +313,7 @@
     if (!assessments.length) return '';
     const number = value => Number.isFinite(value) ? esc(value) : '未知';
     const cards = (items, label) => `<div class="formal-upgrade-zone"><h5>${label} · ${array(items).length} 张</h5>${array(items).length ? `<ul>${array(items).map(card => {
+      if (card?.cardId) globalThis.ZooCardVisuals?.ensure?.();
       const face = card?.cardId ? globalThis.ZooCardVisuals?.cardFace?.(card.cardId) : null;
       const name = face?.name || card?.name || card?.cardId || '未揭示卡牌';
       const flags = typeof card?.keywordFlags === 'string' ? parseInt(card.keywordFlags, 16) : 0;
@@ -447,6 +451,7 @@
       ${data.reviewRequired ? `<p class="formal-review-warning" role="status">${blocking ? '测试房名单存在冲突，请核对真实游戏名单及席位；冲突解除前暂停结算。' : '采集证据存在差异，请核对真实登记并由八位选手分别确认。'}</p>` : ''}
       ${pregameMarkup(room, data, viewer)}
       ${upgradeAssessmentsMarkup(data, context, viewer)}
+      ${cardVisualsRetryMarkup()}
       ${executionConflictsMarkup(data, context, viewer)}
       ${targetConflictsMarkup(data, context, viewer)}
       ${executionPenaltiesMarkup(data, context, viewer)}

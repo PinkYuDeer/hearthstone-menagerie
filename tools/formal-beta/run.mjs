@@ -126,6 +126,7 @@ export async function startFormalBeta({ config, noParser = false, connectionStri
   };
   try {
     website = await createServer({ dataFile: join(config.dataDirectory, 'rooms.json'), mengConfig: null,
+      previewPort: config.previewPort,
       joinOrigin: config.publicOrigin, publicOrigin: config.publicOrigin, formalCompanion: true, betaTestRooms: true, fullCompanionTestOnly: true,
       engineOptions:{allowedAnimalRoleIds:FORMAL_RELEASE_ANIMAL_ROLE_IDS},
       companionUpdatesDirectory: join(config.dataDirectory, 'companion-updates'),

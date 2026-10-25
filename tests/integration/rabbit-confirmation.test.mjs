@@ -1,13 +1,13 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 function definition(name) {
   const start = source.search(new RegExp(`(?:async )?function ${name}\\(`));
   assert.ok(start >= 0, `${name} exists in the actual frontend`);

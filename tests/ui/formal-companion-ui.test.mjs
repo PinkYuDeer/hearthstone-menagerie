@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -652,7 +653,7 @@ test('the official room loads the shared card catalog before the formal roster a
   const html = readFileSync(new URL('../../dist/tournament.html', import.meta.url), 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)].map(match => match[1]);
   const catalog = scripts.indexOf('js/battlegrounds-card-visuals.js');
-  const companion = scripts.indexOf('js/formal-companion.js'), tournament = scripts.indexOf('js/tournament.js');
+  const companion = scripts.indexOf('js/formal-companion.js'), tournament = scripts.indexOf('js/tournament/main.js');
   assert.ok(catalog >= 0 && companion > catalog && tournament > companion);
   assert.ok(scripts.indexOf('js/roster-effects-motion.js') > companion && scripts.indexOf('js/roster-effects-motion.js') < tournament);
   assert.equal(scripts.filter(path => path === 'js/battlegrounds-card-visuals.js').length, 1);
@@ -688,7 +689,7 @@ test('unknown and malformed gift terms never invent a known effect or unsafe mar
   assert.match(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /已观测到黑暗之赐，部分词条待识别/);
 });
 
-const tournamentSource = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const tournamentSource = readTournamentSource();
 function tournamentDefinition(name) {
   const start = tournamentSource.indexOf(`function ${name}(`);
   const rest = tournamentSource.slice(start + 1), next = rest.search(/\n(?:async )?function \w+\(/);

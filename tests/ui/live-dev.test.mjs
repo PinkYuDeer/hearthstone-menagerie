@@ -8,6 +8,7 @@ const source = readFileSync(new URL('../../dist/js/live-dev.js', import.meta.url
 const renderer = readFileSync(new URL('../../dist/js/collector-card-renderer.js', import.meta.url), 'utf8');
 const playerLoadoutRenderer = readFileSync(new URL('../../dist/js/player-loadout.js', import.meta.url), 'utf8');
 const cardVisuals = readFileSync(new URL('../../dist/js/battlegrounds-card-visuals.js', import.meta.url), 'utf8');
+const cardVisualsData = JSON.parse(readFileSync(new URL('../../dist/data/battlegrounds-card-visuals.json', import.meta.url), 'utf8'));
 const darkGiftCatalog = readFileSync(new URL('../../dist/js/battlegrounds-dark-gifts.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../../dist/live-dev.html', import.meta.url), 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -111,6 +112,7 @@ function fixture(initial = room(), { samplesOpen = false, rankingsOpen = false, 
   };
   context.window = context;
   runInContext(cardVisuals, context, { filename: 'battlegrounds-card-visuals.js' });
+  context.ZooCardVisuals.install(cardVisualsData);
   runInContext(darkGiftCatalog, context, { filename: 'battlegrounds-dark-gifts.js' });
   runInContext(renderer, context, { filename: 'collector-card-renderer.js' });
   runInContext(playerLoadoutRenderer, context, { filename: 'player-loadout.js' });

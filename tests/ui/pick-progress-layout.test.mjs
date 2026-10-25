@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 
-const source=readFileSync(new URL('../../dist/js/tournament.js',import.meta.url),'utf8');
+const source=readTournamentSource();
 const draft=source.slice(source.indexOf('function stageProgressMarkup('),source.indexOf('function playerOptions('));
 const cards=source.slice(source.indexOf('function draftAnimalMarkup('),source.indexOf('function setArenaFlip('));
 const workflow=source.slice(source.indexOf('function draftPhaseMarkup('),source.indexOf('function resultsMarkup('));

@@ -1,3 +1,4 @@
+import { readTournamentSource } from './helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -74,7 +75,7 @@ test('pending own information excludes shared places, optional declarations and 
 });
 
 test('native standings match the formal browser standings including preview, god, ties and archived confirmation', () => {
-  const ui = readFileSync(new URL('../dist/js/tournament.js', import.meta.url), 'utf8');
+  const ui = readTournamentSource();
   const helpers = ui.slice(ui.indexOf('function standingStats('), ui.indexOf('const settlementRevealed'));
   const room = fixture();
   const results = [{ playerId: 'p1', finalScore: 4 }, { playerId: 'p2', finalScore: 6 }, { playerId: 'god', finalScore: 4 }];

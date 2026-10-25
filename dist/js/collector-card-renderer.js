@@ -291,6 +291,26 @@
       if (!fullCard) cardLabels(card, frame);
       list.append(item);
     }
+    const visuals = globalThis.ZooCardVisuals;
+    if (cards.some(card => typeof card.cardId === 'string' && card.cardId) && visuals?.load && !visuals.loaded) {
+      const refresh = () => {
+        if (list.isConnected === false) return;
+        observer?.release?.(list);
+        const ready = entityCards(cards, emptyMessage, observer, context);
+        list.replaceChildren(...Array.from(ready.children));
+      };
+      visuals.onReady(refresh);
+      let retryItem;
+      const showRetry = () => {
+        if (retryItem) return;
+        const item = el('li', 'snapshot-empty'), retry = el('button', '', '重新载入卡牌资料'); retry.type = 'button';
+        retryItem = item;
+        retry.addEventListener('click', () => { retry.disabled = true; void request().finally(() => { retry.disabled = false; }); });
+        item.append(retry); list.append(item);
+      };
+      const request = () => visuals.load().catch(showRetry);
+      if (visuals.error) showRetry(); else void request();
+    }
     return list;
   }
 

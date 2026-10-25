@@ -17,7 +17,7 @@ async function fixture(t, { authEnabled = true } = {}) {
     await rm(directory,{recursive:true,force:true});
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const request = (path,{method='GET',token}={})=>fetch(origin+path,{method,redirect:'manual',headers:token ? {Cookie:`zoo_account=${token}`} : {}});
+  const request = (path,{method='GET',token}={})=>fetch(origin+path,{method,redirect:'manual',headers:{'Accept-Encoding':'identity',...(token ? {Cookie:`zoo_account=${token}`} : {})}});
   return {directory,server,origin,request};
 }
 
@@ -38,7 +38,7 @@ test('catalog visits wait for authentication and retain their page destination t
   const user = await h.server.accounts.register({name:'图鉴选手#5210',password:'Catalog-Test!2026',inviteCode:invite.code});
   const response = await h.request('/catalog',{token:user.token});
   assert.equal(response.status,200);
-  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.equal(response.headers.get('cache-control'),'private, no-cache');
   assert.equal(await response.text(),await readFile(new URL('../../dist/catalog.html',import.meta.url),'utf8'));
 });
 

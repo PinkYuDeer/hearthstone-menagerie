@@ -1,3 +1,4 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -176,7 +177,7 @@ test('repeated room snapshots retain the page, panels and their running presenta
 });
 
 test('draw roulette keeps one text node so revealing an identity never appends a second seat number', async () => {
-  const tournamentSource = await readFile(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+  const tournamentSource = readTournamentSource();
   const context = vm.createContext({});
   vm.runInContext(tournamentSource.slice(tournamentSource.indexOf('function setDrawText('), tournamentSource.indexOf('function syncDrawPresentation(')), context);
   const drawPage = (rolling, number = '—') => fragment(element('section', { class: 'draw-phase' },

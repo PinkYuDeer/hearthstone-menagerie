@@ -45,6 +45,11 @@ import { fillBetaTestSeats } from './lib/beta-test-bots.mjs';
 import { formalPublicOriginDecision, normalizeFormalForwarding } from './lib/formal-public-origin.mjs';
 import { createAcmeHttpHandler } from './tools/formal-beta/acme-http.mjs';
 
+import { sendContent } from './lib/http-content.mjs';
+import { createSseTransport } from './lib/sse-transport.mjs';
+import { createStaticHttp } from './lib/static-http.mjs';
+import { streamCookieToken, setStreamCookie } from './lib/room-stream-cookie.mjs';
+
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,8 +87,8 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
 }
 
 function json(response, status, value) {
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': response.getHeader('Cache-Control') ?? 'no-store', 'X-Content-Type-Options': 'nosniff' });
-  response.end(JSON.stringify(value));
+  sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
+    cache: response.getHeader('Cache-Control') ?? 'no-store' });
 }
 
 async function readBodyJson(request, maximum = 65536) {
@@ -313,8 +318,8 @@ export async function createServer(options = {}) {
   const sqlitePersistence = options.persistenceMode !== 'legacy';
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? resolve(ROOT, 'dist'));
-  const staticRealDirectory = await realpath(staticDirectory);
-  const animalCatalogSeed = await readAnimalCatalogSeed(resolve(staticDirectory, 'js/roles.js'));
+  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: resolve(options.releaseRoot ?? resolve(options.staticDirectory ? dirname(staticDirectory) : ROOT, 'release')) });
+  const animalCatalogSeed = await readAnimalCatalogSeed((await staticHttp.locate({}, '/js/roles.js')).file);
   const attachmentRoot = resolve(dirname(dataFile), 'attachments');
   let attachments = await loadAttachments(attachmentRoot);
   const attachmentFile = (attachment) => resolve(attachmentRoot, attachment.roomId, `${attachment.id}.${IMAGE_EXTENSIONS[attachment.mimeType]}`);
@@ -512,10 +517,10 @@ export async function createServer(options = {}) {
     if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
     return payload;
   }
-  const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory,
+  const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory, sendStatic: staticHttp.send,
     json, bodyJson: readBodyJson, fetchImpl: oracleOptions.fetchImpl });
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
+    accounts, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
     afterRegistration: account => {
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
@@ -861,12 +866,12 @@ export async function createServer(options = {}) {
       if (state.pendingEvents > maxSsePendingEvents) dropStream(state.roomId, state.response);
       return;
     }
-    if (state.response.writableLength > maxSseBufferBytes) {
+    if ((state.bufferedBytes?.() ?? state.response.writableLength) > maxSseBufferBytes) {
       dropStream(state.roomId, state.response);
       return;
     }
     const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token)}\n\n`;
-    const accepted = state.response.write(body);
+    const accepted = (state.output ?? state.response).write(body);
     state.lastRevision = room.revision;
     if (!accepted) {
       state.slow = true;
@@ -878,7 +883,7 @@ export async function createServer(options = {}) {
   function armStreamDrain(state, fallbackRoom) {
     if (state.drainAttached) return;
     state.drainAttached = true;
-    state.response.once('drain', () => {
+    (state.output ?? state.response).once('drain', () => {
       state.drainAttached = false;
       if (state.closed || state.response.destroyed || state.response.writableEnded) return;
       state.slow = false;
@@ -1070,7 +1075,7 @@ export async function createServer(options = {}) {
     for (const state of clients?.values() ?? []) {
       const response = state.response;
       state.closed = true;
-      if (!response.destroyed && !response.writableEnded) response.end(message);
+      if (!response.destroyed && !response.writableEnded) (state.output ?? response).end(message);
     }
   }
 
@@ -1106,7 +1111,7 @@ export async function createServer(options = {}) {
     oracleResponses.set(request, response);
     try {
       if (acmeHttp && await acmeHttp(request, response)) return;
-      if (options.formalCompanion === true && options.publicOrigin) {
+      if (!request.zooPreview && options.formalCompanion === true && options.publicOrigin) {
         const decision = formalPublicOriginDecision(request, options.publicOrigin, { trustedProxyToken: options.trustedHttpsProxyToken });
         if (decision) {
           response.setHeader('Cache-Control', 'no-store');
@@ -1117,6 +1122,8 @@ export async function createServer(options = {}) {
       }
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
+      if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
       await accountHttp.authenticate(request, response);
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
@@ -1163,18 +1170,12 @@ export async function createServer(options = {}) {
         // A literal # is only available to the browser, after the account gate.
         if (!name.includes('#')) {
           cleanBattleTag(`${name}#0`);
-          const html = await readFile(resolve(staticDirectory, 'profile-link.html'));
-          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length,
-            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
-            'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'" });
-          response.end(request.method === 'HEAD' ? undefined : html); return;
+          return await staticHttp.send(request, response, '/profile-link.html', { cache: 'private, no-store', headers: {
+            'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'" } });
         }
         name = cleanBattleTag(name);
         if (profilePath) {
-          const html = await readFile(resolve(staticDirectory, 'profile.html'));
-          response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': html.length,
-            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-          response.end(request.method === 'HEAD' ? undefined : html); return;
+          return await staticHttp.send(request, response, '/profile.html', { headers: { 'Referrer-Policy': 'no-referrer' } });
         }
         const target = `/profile?name=${encodeURIComponent(name)}`;
         response.writeHead(303, { Location: target, 'Cache-Control': 'private, no-store' });
@@ -1537,7 +1538,12 @@ export async function createServer(options = {}) {
           } });
           return json(response, 200, { room: viewRoom(result, bearer(request)) });
         }
-        if (!subroute && request.method === 'GET') return json(response, 200, { room: viewRoom(engine.getRoom(id), bearer(request) ?? url.searchParams.get('token')) });
+        if (!subroute && request.method === 'GET') {
+          const token = bearer(request) ?? url.searchParams.get('token');
+          const room = viewRoom(engine.getRoom(id), token);
+          const streamId = setStreamCookie(request, response, id, token);
+          return json(response, 200, { room, ...(streamId ? { streamId } : {}) });
+        }
         if (subroute === 'actions' && request.method === 'POST') {
           requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
@@ -1594,12 +1600,14 @@ export async function createServer(options = {}) {
           return await (payload.type === 'refresh_animal' ? refreshCoins.withOperationTime(applyAction) : applyAction());
         }
         if (subroute === 'events' && request.method === 'GET') {
-          const token = bearer(request) ?? url.searchParams.get('token');
+          const token = bearer(request) ?? request.roomToken ?? url.searchParams.get('token');
           const actor = actorForToken(token);
-          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
+          const transport = createSseTransport(request, response);
+          response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff', ...transport.headers });
           response.flushHeaders();
           if (!streams.has(id)) streams.set(id, new Map());
-          const streamState = { roomId: id, response, token, authorized: () => accountHttp.live(request), slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
+          const streamState = { roomId: id, response, ...transport, token, authorized: () => accountHttp.live(request),
+            slow: false, pendingEvents: 0, latestRoom: engine.getRoom(id), lastRevision: null, drainAttached: false, closed: false };
           streams.get(id).set(response, streamState);
           if (actor) connected(id, actor, response);
           // Reuse the same visibility projection as subsequent broadcasts.
@@ -1615,8 +1623,8 @@ export async function createServer(options = {}) {
           const heartbeat = setInterval(() => {
             if (streamState.closed || response.destroyed || response.writableEnded) return;
             if (!accountHttp.live(request)) return dropStream(id, response);
-            if (streamState.slow || response.writableLength > maxSseBufferBytes) return dropStream(id, response);
-            if (!response.write(': keep-alive\n\n')) {
+            if (streamState.slow || streamState.bufferedBytes() > maxSseBufferBytes) return dropStream(id, response);
+            if (!streamState.output.write(': keep-alive\n\n')) {
               streamState.slow = true;
               streamState.pendingEvents = 0;
               armStreamDrain(streamState, streamState.latestRoom);
@@ -1646,35 +1654,19 @@ export async function createServer(options = {}) {
       if (path === '/js/roles.js') {
         if (!hasSameSiteRequestSource(request)) throw new TournamentError('请从本站加载资源', 403);
         const script = animalCatalog.browserScript();
-        response.writeHead(200, { 'Content-Type': TYPES['.js'], 'Content-Length': Buffer.byteLength(script),
-          'Cache-Control': authEnabled ? 'private, no-store' : 'no-cache', 'Cross-Origin-Resource-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff' });
-        return response.end(request.method === 'HEAD' ? undefined : script);
+        return sendContent(request, response, script, { type: TYPES['.js'], etag: !request.zooPreview,
+          cache: request.zooPreview ? 'no-store' : 'private, no-cache', headers: { 'Cross-Origin-Resource-Policy': 'same-origin' } });
       }
       let pathname;
       try { pathname = decodeURIComponent(path === '/' ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html') : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html' : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path); }
       catch { throw new TournamentError('路径无效'); }
-      let file = resolve(staticDirectory, `.${pathname}`);
-      const inside = relative(staticDirectory, file);
-      if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return json(response, 403, { error: '禁止访问该路径' });
-      if (isOracleBackingPath(inside)) return json(response, 404, { error: '文件不存在' });
-      const sameSiteSource = hasSameSiteRequestSource(request);
-      if (extname(file).toLowerCase() !== '.html' && !sameSiteSource) throw new TournamentError('请从本站加载资源', 403);
-      let fileStat;
-      try {
-        file = await realpath(file);
-        const realInside = relative(staticRealDirectory, file);
-        if (realInside === '..' || realInside.startsWith(`..${sep}`) || isAbsolute(realInside)) return json(response, 403, { error: '禁止访问该路径' });
-        if (isOracleBackingPath(realInside)) return json(response, 404, { error: '文件不存在' });
-        if (extname(file).toLowerCase() !== '.html' && !sameSiteSource) throw new TournamentError('请从本站加载资源', 403);
-        fileStat = await stat(file);
-      }
-      catch (error) { if (error.code === 'ENOENT') return json(response, 404, { error: '文件不存在' }); throw error; }
-      if (!fileStat.isFile()) return json(response, 404, { error: '文件不存在' });
-      response.writeHead(200, { 'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', 'Content-Length': fileStat.size, 'Cache-Control': authEnabled ? 'private, no-store' : 'no-cache', ...(extname(file).toLowerCase() !== '.html' ? { 'Cross-Origin-Resource-Policy': 'same-origin' } : {}), 'X-Content-Type-Options': 'nosniff' });
-      if (request.method === 'HEAD') return response.end();
-      const stream = createReadStream(file);
-      stream.on('error', () => response.destroy());
-      stream.pipe(response);
+      if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) return json(response, 404, { error: '文件不存在' });
+      const asset = await staticHttp.locate(request, pathname);
+      const realInside = relative(await realpath(asset.root), await realpath(asset.file));
+      if (isOracleBackingPath(realInside)) return json(response, 404, { error: '文件不存在' });
+      const document = extname(asset.file).toLowerCase() === '.html';
+      if (!document && !hasSameSiteRequestSource(request)) throw new TournamentError('请从本站加载资源', 403);
+      return await staticHttp.send(request, response, pathname, { headers: document ? {} : { 'Cross-Origin-Resource-Policy': 'same-origin' } });
     } catch (error) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
       const oracleError = error.code?.startsWith('ORACLE_');
@@ -1746,7 +1738,7 @@ export async function createServer(options = {}) {
     presenceConnections.clear();
     for (const clients of streams.values()) for (const state of clients.values()) {
       state.closed = true;
-      state.response.end();
+      (state.output ?? state.response).end();
     }
     streams.clear();
     sseProjectionCache.clear();
@@ -1754,9 +1746,11 @@ export async function createServer(options = {}) {
   const closeServer = server.close;
   server.close = function (callback) {
     server.closeEventStreams();
+    const preview = server.previewServer;
+    const previewClosed = preview ? new Promise(done => { preview.close(done); preview.closeIdleConnections(); }) : Promise.resolve();
     return closeServer.call(server, error => {
       const pending = [...mutationQueues.values()];
-      void Promise.allSettled(pending).then(() => {
+      void Promise.allSettled([...pending, previewClosed]).then(() => {
         oracleGate.close();
         if (ownsDiscussionDb) discussionDb.close();
         store?.db.close();
@@ -1765,6 +1759,16 @@ export async function createServer(options = {}) {
     });
   };
   server.on('close', server.closeEventStreams);
+  if (options.previewPort !== undefined) {
+    const preview = httpCreateServer((request, response) => { request.zooPreview = true; server.emit('request', request, response); });
+    server.previewServer = preview;
+    try {
+      await new Promise((accept, reject) => {
+        preview.once('error', reject);
+        preview.listen(options.previewPort, '127.0.0.1', () => { preview.removeListener('error', reject); accept(); });
+      });
+    } catch (error) { await new Promise(done => server.close(done)); throw error; }
+  }
   return server;
 }
 
@@ -1772,14 +1776,18 @@ export function argumentsFromCLI(values) {
   const options = { port: 4173, host: '0.0.0.0' };
   for (let index = 0; index < values.length; index++) {
     const argument = values[index];
-    const match = /^--(port|host|data-file|join-origin|persistence|refresh-coins)(?:=(.+)|(.+))?$/.exec(argument);
+    const match = /^--(port|host|data-file|join-origin|persistence|refresh-coins|preview-port|release-root)(?:=(.+)|(.+))?$/.exec(argument);
     if (!match) throw new Error(`未知参数：${argument}`);
     const value = match[2] ?? match[3] ?? values[++index];
     if (!value) throw new Error(`参数缺少值：${argument}`);
     if (match[1] === 'port') {
       options.port = Number(value);
       if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65535) throw new Error('端口须为 1–65535 的整数');
-    } else if (match[1] === 'host') options.host = value;
+    } else if (match[1] === 'preview-port') {
+      options.previewPort = Number(value);
+      if (!Number.isInteger(options.previewPort) || options.previewPort < 0 || options.previewPort > 65535) throw new Error('预览端口须为 0–65535 的整数');
+    } else if (match[1] === 'release-root') options.releaseRoot = value;
+    else if (match[1] === 'host') options.host = value;
     else if (match[1] === 'join-origin') options.joinOrigin = value;
     else if (match[1] === 'refresh-coins') {
       if (!['on', 'off'].includes(value)) throw new Error('刷新币开关须为 on 或 off');
@@ -1798,6 +1806,7 @@ export function argumentsFromCLI(values) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const options = argumentsFromCLI(process.argv.slice(2));
+    options.previewPort ??= 4177;
     const server = await createServer(options);
     server.on('error', (error) => { console.error(`赛事服务启动失败：${error.message}`); process.exitCode = 1; });
     server.listen(options.port, options.host, () => { console.log(`动物园赛事服务已启动：http://localhost:${options.port}`); });

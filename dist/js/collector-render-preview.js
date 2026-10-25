@@ -1,7 +1,17 @@
 // Fixed visual fixtures only. No account, room, capture-plan or event requests.
-(() => {
+(function renderPreview() {
   'use strict';
   const $ = id => document.getElementById(id);
+  if (!globalThis.ZooCardVisuals?.loaded) {
+    const host = $('preview-gallery');
+    host.textContent = '正在读取卡牌资料……';
+    void globalThis.ZooCardVisuals.load().then(() => { host.replaceChildren(); renderPreview(); }).catch(() => {
+      host.textContent = '卡牌资料暂时无法读取。';
+      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '重新载入';
+      retry.addEventListener('click', renderPreview); host.append(retry);
+    });
+    return;
+  }
   const renderer = globalThis.ZooCardRenderer;
   const make = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text != null) node.textContent = text; return node; };
   const minion = (name, keywordFlags = '0', extra = {}) => ({ name, cardId: 'BG35_814', cardType: 'MINION', attack: 3, health: 3, keywordFlags, ...extra });

@@ -1,10 +1,11 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { projectRoom } from '../../lib/visibility.mjs';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const rolesScope = { window: {} };
 runInContext(readFileSync(new URL('../../dist/js/roles.js', import.meta.url), 'utf8'), createContext(rolesScope));
 const roles = rolesScope.window.ZOO_ROLES;

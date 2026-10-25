@@ -36,7 +36,7 @@ test('older browsers retain a Unicode-safe diff without Intl.Segmenter', () => {
   assert.equal(parts.filter(part => part.kind === 'insert').map(part => part.text).join(''), '狗');
 });
 
-function render({ search = '?id=1', authorName = '设计师#1234', authorSource = '/discussions?topic=source', optimizer, history, response } = {}) {
+function render({ search = '?id=1', authorName = '设计师#1234', authorSource = '/discussions?topic=source', optimizer, history, response, lazyHistory = false } = {}) {
   const elements = new Map();
   const calls = [];
   let redirectedTo;
@@ -81,6 +81,10 @@ function render({ search = '?id=1', authorName = '设计师#1234', authorSource 
   };
   sandbox.window.ZOO_ANIMAL_HISTORY[1].optimizer = optimizer;
   if (history) sandbox.window.ZOO_ANIMAL_HISTORY[1].history = history;
+  if (lazyHistory) {
+    delete sandbox.window.ZOO_ANIMAL_HISTORY[1].history;
+    runInNewContext(source('animal-history.js'), sandbox);
+  }
   runInNewContext(source('animal-diff.js'), sandbox);
   runInNewContext(source('rules-version-label.js'), sandbox);
   runInNewContext(source('animal-credit-feedback.js'), sandbox);
@@ -122,7 +126,7 @@ test('timeline puts newest versions and revisions first without mutating the sou
 test('every animal shows the latest catalog description edit with its before/after and feedback', () => {
   const data = { window: {} };
   runInNewContext(source('roles.js'), data);
-  runInNewContext(source('animal-history.js'), data);
+  data.window.ZOO_ANIMAL_HISTORY = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
   for (const role of data.window.ZOO_ROLES) {
     const history = data.window.ZOO_ANIMAL_HISTORY[role.id].history;
     const edits = history.filter(event => event.editorialBatch === '2026-10-14-interactions');
@@ -364,7 +368,7 @@ test('older effect labels become core introductions and historical interaction-s
 
 test('all shipped animal history revisions have stable valid feedback identities and usable author fallbacks', () => {
   const data = { window: {} };
-  runInNewContext(source('animal-history.js'), data);
+  data.window.ZOO_ANIMAL_HISTORY = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
   const ids = new Set();
   let revisions = 0;
   for (const record of Object.values(data.window.ZOO_ANIMAL_HISTORY)) {
@@ -544,4 +548,54 @@ test('animal details keep feedback controls without the retired confirmation tab
   assert.match(html, /data-credit-feedback="author"/);
   assert.match(html, /暂无历史修订记录/);
   assert.doesNotMatch(html, /pending=1|animal-history-pending|待确认表|补全图鉴资料/);
+});
+
+test('detail history displays a retry control after failure and renders full history after retry without reloading', async () => {
+  const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
+  const page = render({ lazyHistory: true, response: (url, options, attempt) => {
+    if (url === '/data/animal-history.json') return attempt === 1 ? { ok: false } : { ok: true, json: async () => records };
+    if (url.endsWith('/stats')) return { ok: true, json: async () => ({ versions: [] }) };
+    return { ok: false };
+  } });
+  assert.match(page.html, /正在读取历史资料/);
+  await page.settle();
+  assert.match(page.elements.get('animal-history-content').innerHTML, /id="history-retry"/);
+  await page.click('history-retry');
+  await page.settle();
+  assert.match(page.elements.get('animal-history-content').innerHTML, /detail-timeline/);
+  assert.match(page.elements.get('animal-history-content').innerHTML, /data-credit-feedback="revision"/);
+  assert.equal(page.elements.get('animal-history-content').attributes.get('aria-busy'), 'false');
+  assert.equal(page.calls.filter(call => call.url === '/data/animal-history.json').length, 2);
+  assert.equal(page.calls.filter(call => call.url === '/api/animals/1').length, 1, 'history retry retains the current mechanics instead of rebuilding the page');
+});
+
+test('historical version statistics wait for delayed history metadata before binding navigation', async () => {
+  let resolveHistory;
+  const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
+  const page = render({ lazyHistory: true, response: url => {
+    if (url === '/data/animal-history.json') return new Promise(resolve => { resolveHistory = resolve; });
+    if (url.endsWith('/stats')) return { ok: true, json: async () => ({ versions: [] }) };
+    return { ok: false };
+  } });
+  await page.settle();
+  assert.equal(page.elements.get('animal-stat-version').disabled, true);
+  resolveHistory({ ok: true, json: async () => records });
+  await page.settle();
+  assert.match(page.elements.get('animal-stat-version').innerHTML, /value="1007"/);
+  assert.equal(page.elements.get('animal-stat-version').disabled, false);
+});
+
+test('lazy history restores hero discussion sources without replacing mechanics or duplicating requests', async () => {
+  const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
+  const page = render({ authorSource: '', lazyHistory: true, response: url => url === '/data/animal-history.json'
+    ? { ok: true, json: async () => records } : { ok: false } });
+  assert.doesNotMatch(page.html.slice(0, page.html.indexOf('detail-index')), /议事厅记录/);
+  await page.settle();
+  const provenance = page.elements.get('animal-provenance');
+  assert.equal(provenance.hidden, false);
+  assert.match(provenance.innerHTML, /议事厅记录/);
+  assert.match(provenance.innerHTML, /href="http:\/\/localhost\/discussions\?topic=/);
+  assert.doesNotMatch(provenance.innerHTML, /javascript:|<script>/);
+  assert.equal(page.calls.filter(call => call.url === '/data/animal-history.json').length, 1);
+  assert.equal(page.calls.filter(call => call.url === '/api/animals/1').length, 1);
 });

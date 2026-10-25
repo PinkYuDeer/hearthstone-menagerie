@@ -97,6 +97,9 @@ test('test-room detail subscriptions persist and reach the companion authority w
     const visuals = await fetch(origin + '/js/battlegrounds-card-visuals.js');
     assert.equal(visuals.status, 200); assert.match(visuals.headers.get('content-type'), /javascript/);
     assert.match(await visuals.text(), /ZooCardVisuals/);
+    const cardData = await fetch(origin + '/data/battlegrounds-card-visuals.json');
+    assert.equal(cardData.status, 200); assert.match(cardData.headers.get('content-type'), /application\/json/);
+    assert.equal((await cardData.json()).faces.BG_LOE_077.name, '布莱恩·铜须');
     const gifts = await fetch(origin + '/js/battlegrounds-dark-gifts.js');
     assert.equal(gifts.status, 200); assert.match(gifts.headers.get('content-type'), /javascript/);
     const definitions = await gifts.text();

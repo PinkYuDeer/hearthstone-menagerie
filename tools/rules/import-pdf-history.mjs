@@ -1,13 +1,12 @@
 // Merge verified early PDF rules into history; never overwrite current gameplay rules.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { applyConfirmedAnimalCredits, pendingCreditsCsv, serializeAnimalHistory } from './update-animal-credits.mjs';
+import { applyConfirmedAnimalCredits, pendingCreditsCsv } from './update-animal-credits.mjs';
+import { readAnimalHistory, writeAnimalHistoryAssets } from './animal-history-assets.mjs';
 
 const window = {};
-const historySource = readFileSync('dist/js/animal-history.js', 'utf8');
 runInNewContext(readFileSync('dist/js/roles.js', 'utf8'), { window });
-runInNewContext(historySource, { window });
-const records = window.ZOO_ANIMAL_HISTORY;
+const records = readAnimalHistory();
 const { versions } = JSON.parse(readFileSync('docs/rules-history/early-pdf-rules.json', 'utf8'));
 const labels = { skill: '技能名称', tagline: '动物称号', rules: '完整规则', positioning: '手册定位' };
 const summaries = {
@@ -80,7 +79,7 @@ for (const item of Object.values(records)) {
   }
 }
 applyConfirmedAnimalCredits(records);
-writeFileSync('dist/js/animal-history.js', serializeAnimalHistory(records, historySource));
+writeAnimalHistoryAssets(records);
 const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
 for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
 console.log(`Imported ${versions.reduce((count, version) => count + version.animals.length, 0)} PDF snapshots across ${previous.size} animals.`);

@@ -7,31 +7,27 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runInNewContext } from 'node:vm';
+import { applyHistoryMetadata } from '../../tools/rules/animal-history-metadata.mjs';
 
 const run = promisify(execFile);
 const root = new URL('../../', import.meta.url);
-const metadata = source => {
-  const window = {};
-  runInNewContext(source, { window });
-  return JSON.parse(JSON.stringify(window.ZOO_ANIMAL_HISTORY));
-};
+const metadata = source => JSON.parse(source);
 const credits = records => Object.fromEntries(Object.values(records).flatMap(record => record.history.map(event => [event.revisionId, event.revisionAuthor])));
 
 test('history generators preserve revision IDs, confirmed archive credits and the metadata backfill across reruns', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-history-generators-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const path of ['dist/js/roles.js', 'dist/js/animal-history.js', 'docs/rules-history/early-pdf-rules.json']) {
+  for (const path of ['dist/js/roles.js', 'dist/data/animal-history.json', 'docs/rules-history/early-pdf-rules.json']) {
     const destination = join(directory, path);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(new URL(path, root), destination);
   }
   await mkdir(join(directory, 'dist/assets'), { recursive: true });
-  const path = join(directory, 'dist/js/animal-history.js');
-  const source = await readFile(path, 'utf8');
+  const path = join(directory, 'dist/data/animal-history.json');
+  const baseline = metadata(await readFile(path, 'utf8'));
   // A future feedback resolution must survive rebuilding the PDF snapshots.
-  const correction = '\nwindow.ZOO_ANIMAL_HISTORY[2].history.find(event => event.pdfArchive === "0930").revisionAuthor = { name: "已核实修订者#1001", names: ["已核实修订者#1001"], status: "confirmed", kind: "proposal", label: "修订作者", description: "本地测试已核实署名" };\n';
-  await writeFile(path, source + correction);
-  const baseline = metadata(source + correction);
+  baseline[2].history.find(event => event.pdfArchive === '0930').revisionAuthor = { name: '已核实修订者#1001', names: ['已核实修订者#1001'], status: 'confirmed', kind: 'proposal', label: '修订作者', description: '本地测试已核实署名' };
+  await writeFile(path, JSON.stringify(baseline));
   const expected = credits(baseline);
   const editorial = records => Object.values(records).flatMap(record => record.history.filter(event => event.kind === 'editorial'));
   assert.equal(editorial(baseline).length, 28);
@@ -46,7 +42,11 @@ test('history generators preserve revision IDs, confirmed archive credits and th
       assert.ok(event.sources.every(source => !/\/manual\.html#animal-interaction-/.test(source.url)), 'retired manual supplements must not return');
       assert.ok((event.diffs || []).every(diff => diff.label !== '一句话口号'), 'old introduction labels must not return');
     }
-    assert.equal(generated.split('// Revision credits are independent').length, 2, 'retain exactly one metadata backfill');
+    const summary = { window: {} };
+    runInNewContext(await readFile(join(directory, 'dist/js/animal-history-summary.js'), 'utf8'), summary);
+    for (const [key, record] of Object.entries(result)) {
+      assert.deepEqual(JSON.parse(JSON.stringify(summary.window.ZOO_ANIMAL_HISTORY[key])), { author: record.author, optimizer: record.optimizer }, 'generators refresh the credit summary alongside the canonical JSON');
+    }
     return generated;
   };
   await runGenerator('import-pdf-history');
@@ -60,7 +60,7 @@ test('history generators preserve revision IDs, confirmed archive credits and th
   const id = archive.revisionId;
   delete archive.revisionId;
   delete archive.revisionAuthor;
-  runInNewContext(result.slice(result.indexOf('// Revision credits are independent')), { window: { ZOO_ANIMAL_HISTORY: records } });
+  applyHistoryMetadata(records);
   assert.equal(archive.revisionId, id);
   assert.equal(archive.revisionAuthor.status, 'confirmed');
   assert.equal(archive.revisionAuthor.name, '念你一代宗师#51999');

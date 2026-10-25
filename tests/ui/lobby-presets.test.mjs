@@ -1,9 +1,10 @@
+import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 
-const source = readFileSync(new URL('../../dist/js/tournament.js', import.meta.url), 'utf8');
+const source = readTournamentSource();
 const tournamentCss = readFileSync(new URL('../../dist/css/tournament.css', import.meta.url), 'utf8');
 const themeCss = readFileSync(new URL('../../dist/css/theme.css', import.meta.url), 'utf8');
 const start = source.indexOf('function lobbyListMarkup(');

@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
+import { applyHistoryMetadata } from '../../tools/rules/animal-history-metadata.mjs';
 
-const source = readFileSync(new URL('../../dist/js/animal-history.js', import.meta.url), 'utf8');
-const marker = '// Revision credits are independent';
-const metadataSource = source.slice(source.indexOf(marker));
-const window = {};
-runInNewContext(source, { window });
-const records = window.ZOO_ANIMAL_HISTORY;
+const records = JSON.parse(readFileSync(new URL('../../dist/data/animal-history.json', import.meta.url), 'utf8'));
 const events = Object.values(records).flatMap(record => record.history);
 
 test('history drops retiring manual supplements and labels core introductions while preserving historical evidence', () => {
@@ -26,10 +21,10 @@ test('history drops retiring manual supplements and labels core introductions wh
 });
 
 test('every revision has a stable unique feedback identifier and an explicit credit state', () => {
-  assert.equal(events.length, 167);
+  assert.equal(events.length, 170);
   assert.equal(new Set(events.map(event => event.revisionId)).size, events.length);
   for (const event of events) {
-    assert.match(event.revisionId, /^animal-[1-9]\d*-(?:pdf|proposal|commit|rules|editorial)-[a-z0-9-]+$/);
+    assert.match(event.revisionId, /^(?:animal-[1-9]\d*-(?:pdf|proposal|commit|rules|editorial)-[a-z0-9-]+|topic-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/);
     assert.ok(event.revisionId.length <= 80);
     assert.ok(event.revisionAuthor.name);
     assert.ok(event.revisionAuthor.description);
@@ -41,13 +36,29 @@ test('every revision has a stable unique feedback identifier and an explicit cre
 test('proposal authors are credited separately from the animal designer and from Git record authors', () => {
   const proposalEvents = events.filter(event => event.revisionAuthor.kind === 'proposal');
   const recordEvents = events.filter(event => event.revisionAuthor.kind === 'record' && event.sources.some(source => source.kind === 'implementation'));
-  assert.equal(proposalEvents.length, 8);
+  assert.equal(proposalEvents.length, 10);
   assert.equal(recordEvents.length, 59);
   for (const event of proposalEvents) {
     const names = [...new Set(Array.from(event.sources).filter(item => item.kind === 'proposal').map(item => item.author))];
-    assert.deepEqual(Array.from(event.revisionAuthor.names), names);
-    assert.equal(event.revisionAuthor.label, '提案作者');
+    if (!event.revisionId.startsWith('topic-')) {
+      assert.deepEqual(Array.from(event.revisionAuthor.names), names);
+      assert.equal(event.revisionAuthor.label, '提案作者');
+    }
     assert.equal(event.revisionAuthor.status, 'confirmed');
+  }
+  const explicitProposals = proposalEvents.filter(event => event.revisionId.startsWith('topic-'));
+  assert.equal(explicitProposals.length, 2);
+  assert.equal(proposalEvents.length - explicitProposals.length, 8);
+  for (const [topic, author, label] of [
+    ['9a773477-cd99-47fa-88e0-a72957e00e10', '议事厅采纳记录', '采纳记录作者'],
+    ['5176a380-e97c-4dd8-a267-604956d9af9a', '被炸的鱼#5688', '提案作者'],
+  ]) {
+    const event = explicitProposals.find(item => item.revisionId === `topic-${topic}`);
+    assert.ok(event, `explicit topic ${topic} remains present`);
+    assert.equal(event.revisionAuthor.name, author);
+    assert.equal(event.revisionAuthor.label, label);
+    assert.deepEqual(Array.from(event.revisionAuthor.names), [author]);
+    assert.equal(event.revisionAuthor.sourceUrl, `/discussions?topic=${topic}`);
   }
   const rooster = records[24].history.find(event => event.kind === 'introduced');
   assert.equal(records[24].author.name, 'MMM#5212');
@@ -83,21 +94,28 @@ test('revision IDs survive timeline sorting, editorial changes, attribution edit
       event.before = '经过校对的旧内容';
       event.after = '经过校对的新内容';
       event.date = null;
-      delete event.revisionId;
-      delete event.revisionAuthor;
+      // Persisted topic IDs and explicitly confirmed authors are external
+      // facts; sources without author metadata cannot reconstruct them.
+      if (!event.revisionId.startsWith('topic-')) {
+        delete event.revisionId;
+        delete event.revisionAuthor;
+      }
     }
     record.author = { name: '不应传播的动物作者', status: 'confirmed' };
     record.optimizer = { name: '不应传播的优化者', status: 'confirmed' };
   }
-  runInNewContext(metadataSource, { window: { ZOO_ANIMAL_HISTORY: reordered } });
+  applyHistoryMetadata(reordered);
   for (const [id, record] of Object.entries(original)) {
     assert.deepEqual(reordered[id].history.map(event => event.revisionId).reverse(), record.history.map(event => event.revisionId));
     assert.deepEqual(reordered[id].history.map(event => event.revisionAuthor.name).reverse(), record.history.map(event => event.revisionAuthor.name));
+    for (const event of record.history.filter(item => item.revisionId.startsWith('topic-'))) {
+      assert.deepEqual(reordered[id].history.find(item => item.revisionId === event.revisionId).revisionAuthor, event.revisionAuthor);
+    }
   }
   const corrected = reordered[1].history.find(event => event.kind === 'editorial');
   corrected.revisionAuthor = { name: '明确核实的修订者', status: 'confirmed' };
   const id = corrected.revisionId;
-  runInNewContext(metadataSource, { window: { ZOO_ANIMAL_HISTORY: reordered } });
+  applyHistoryMetadata(reordered);
   assert.equal(corrected.revisionId, id);
   assert.equal(corrected.revisionAuthor.name, '明确核实的修订者');
 });
