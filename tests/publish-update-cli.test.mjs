@@ -64,9 +64,15 @@ test('0.1.2 CLI preparation preserves the installed package and signing identity
   await assert.rejects(stat(repository), { code: 'ENOENT' });
 });
 
-test('desktop and Agent report the same 0.1.2 release version', async () => {
-  for (const relative of ['Directory.Build.props', 'src/Zoo.Desktop/Zoo.Desktop.csproj', 'src/Zoo.Agent/Zoo.Agent.csproj']) {
+test('desktop and Agent report the same effective publishable release version', async () => {
+  const shared = await readFile(new URL('../tools/zoo-platform/Directory.Build.props', import.meta.url), 'utf8');
+  const inheritedVersion = shared.match(/<Version>([^<]+)<\/Version>/)?.[1];
+  const versions = [];
+  for (const relative of ['src/Zoo.Desktop/Zoo.Desktop.csproj', 'src/Zoo.Agent/Zoo.Agent.csproj']) {
     const source = await readFile(new URL('../tools/zoo-platform/' + relative, import.meta.url), 'utf8');
-    assert.equal(source.match(/<Version>([^<]+)<\/Version>/)?.[1], '0.1.2', relative);
+    const version = source.match(/<Version>([^<]+)<\/Version>/)?.[1] ?? inheritedVersion;
+    assert.equal(parsePublishUpdateArguments(['prepare', '--package', 'candidate', '--version', version]).parameters.version, version, relative);
+    versions.push(version);
   }
+  assert.equal(versions[0], versions[1], 'Desktop and Agent must advertise the same release');
 });

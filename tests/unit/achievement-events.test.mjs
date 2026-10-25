@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { AccountStore, INVITE_TIERS, TUTORIAL_ACHIEVEMENTS } from '../../lib/accounts.mjs';
 import { GAMEPLAY_ACHIEVEMENTS } from '../../lib/gameplay-achievements.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
+import { COMMEMORATIVE_ACHIEVEMENTS } from '../../lib/commemorative-achievements.mjs';
+import { GOD_SERVICE_ACHIEVEMENTS } from '../../lib/god-bureau.mjs';
 
 const PASSWORD = 'Achievement-Events!2026';
 const FIRST = '2026-10-12T12:00:00.000Z';
@@ -114,7 +116,8 @@ test('empty statistics cover gameplay, certifications, all identities and co-cre
   const stats = new AccountStore(db).achievementStats();
   assert.equal(stats.totalPlayers, 0);
   const expected = [...Object.keys(GAMEPLAY_ACHIEVEMENTS), ...Object.values(TUTORIAL_ACHIEVEMENTS).map(item => item.id),
-    ...Object.entries(INVITE_TIERS).filter(([, tier]) => tier.achievement).map(([id]) => id), 'co_creator'];
+    ...Object.entries(INVITE_TIERS).filter(([, tier]) => tier.achievement).map(([id]) => id), 'co_creator',
+    ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS)];
   assert.deepEqual(stats.achievements.map(item => item.id).sort(), expected.sort());
   assert.equal(new Set(stats.achievements.map(item => item.id)).size, stats.achievements.length);
   for (const item of stats.achievements) assert.deepEqual(item, { id: item.id, unlockedPlayers: 0, percentage: 0 });

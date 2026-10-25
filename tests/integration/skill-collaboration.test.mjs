@@ -1,4 +1,5 @@
 import { hawkArmorAction } from '../helpers/hawk-armor-fixture.mjs';
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 import { ANIMAL_ROLE_COUNT, GOD_ROLE_ID } from '../../lib/skills.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +33,7 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1);
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, player] of room.players.entries()) action(actors[index], 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role));
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role));
   const desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
@@ -483,6 +484,8 @@ test('rabbit global upgrade requirement accepts per-player inability screenshots
   const id = response.room.current.skills.at(-1).id;
   await h.action(g.judge, 'notify_skill', { requestId: id });
   await h.action(g.judge, 'resolve_skill', { requestId: id, approved: true });
+  await h.action(g.actorFor(g.role(15)), 'acknowledge_skill_collaboration', { requestId: id }, 409);
+  setTrustedTavernRound(g.engine, g.room.id, 2);
   const rabbit = (await h.read(g.judge)).current.skills.find(item => item.id === id);
   assert.equal(rabbit.collaboration.playerIds.length, 7, '熊受到巨型免疫，不在兔子的通知范围内');
   for (const playerId of rabbit.collaboration.playerIds) {

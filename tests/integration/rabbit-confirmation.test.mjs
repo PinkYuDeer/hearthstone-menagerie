@@ -1,3 +1,4 @@
+import { setTrustedTavernRound } from '../helpers/rabbit-round-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -62,6 +63,7 @@ for (const kind of ['native', 'parrot', 'god', 'god-parrot']) {
       assert.equal(g.skill().payload.targetId, undefined);
       assert.equal(g.skill().payload.canUpgrade, undefined);
       const round = g.skill().payload.effectiveRound;
+      setTrustedTavernRound(g.engine, g.raw().id, round - 1);
       // Alternate direct buttons and submitted review forms to exercise both
       // entry paths with the exact fields supplied by today's global form.
       const payload = method === 'confirmSkillRequest' ? { effectiveRound: round } : undefined;

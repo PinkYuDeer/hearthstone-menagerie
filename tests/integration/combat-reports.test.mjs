@@ -12,7 +12,7 @@ import { createServer } from '../../server.mjs';
 import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
-function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }), { roles = [17, 18, 7, 10, 15, 8, 9, 14], borrowedRole, start = true } = {}) {
+function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }), { roles = [17, 18, 7, 10, 15, 8, 9, 22], borrowedRole, start = true } = {}) {
   const judge = engine.createSession({ name: '击杀裁判', role: 'judge' });
   const helper = engine.createSession({ name: '辅助击杀裁判', role: 'judge' });
   const outsider = engine.createSession({ name: '未入房击杀裁判', role: 'judge' });
@@ -24,7 +24,7 @@ function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWo
   action(helper, 'join_judge'); action(judge, 'begin_ban');
   const all = Array.from({ length: ANIMAL_ROLE_COUNT }, (_, index) => index + 1), banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   for (const [index, actor] of actors.entries()) action(actor, 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))], stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role)), desired = [...roles, ...available.filter(role => !roles.includes(role))], stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) { const next = available.indexOf(desired[index]); stream.push(next); [available[index], available[next]] = [available[next], available[index]]; }
   engine.randomInt = () => stream.shift(); action(judge, 'advance'); action(judge, 'advance');
   if (borrowedRole) action(judge, 'choose_god_role', { roleId: borrowedRole });
@@ -157,7 +157,7 @@ for (const role of [17, 18]) test(`parrot using copied ${role} may submit only i
 });
 
 for (const role of [17, 18]) test(`God borrowing ${role} is judge-assisted without disclosing the secret ability to its host`, () => {
-  const roles = role === 17 ? [18, 7, 10, 15, 8, 9, 14, 6] : [17, 7, 10, 15, 8, 9, 14, 6];
+  const roles = role === 17 ? [18, 7, 10, 15, 8, 9, 22, 6] : [17, 7, 10, 15, 8, 9, 22, 6];
   const g = game(undefined, { start: false, roles, borrowedRole: role });
   g.action(g.judge, 'request_god_skill', { payload: role === 17 ? { targetIds: g.ids.slice(3, 6) } : { targetId: g.ids[3] } });
   const request = g.room.current.skills.at(-1); g.approve(request.id); g.action(g.judge, 'start_game');

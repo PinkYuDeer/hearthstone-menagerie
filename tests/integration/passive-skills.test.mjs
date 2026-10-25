@@ -26,7 +26,7 @@ function pregame(g, roles, borrowedRole) {
   const banned = all.filter(role => !roles.includes(role) && role !== borrowedRole).slice(0, 8);
   g.action(g.judge, 'begin_ban');
   for (const [index, id] of g.ids.entries()) g.action(g.actors[index], 'ban', { roles: [banned[index]] });
-  const available = all.filter(role => !banned.includes(role));
+  const available = all.filter(role => role !== 1 && role !== 14 && !banned.includes(role));
   const desired = [...roles, ...available.filter(role => !roles.includes(role))];
   const stream = [8, 7, 6, 5, 4, 3, 2].map(max => max - 1);
   for (let index = available.length - 1; index > 0; index--) {
@@ -158,7 +158,7 @@ for (const copiedRole of [11, 20]) test(`parrot copying ${copiedRole} automatica
 
 test('first God bear waits for binding and starts immunity at round nine, with automatic declaration retained once', () => {
   const g = game();
-  pregame(g, [17, 6, 10, 4, 21, 19, 14, 16], 11);
+  pregame(g, [17, 6, 10, 4, 21, 19, 22, 16], 11);
   approve(g, 0, { targetIds: g.ids.slice(1, 4) });
   g.action(g.judge, 'start_game');
   const declared = passive(g, null, true);
@@ -180,7 +180,7 @@ test('first God bear waits for binding and starts immunity at round nine, with a
 
 test('first automatic God panda excludes pre-entry eliminations and allows ninth-round timing adjudication', () => {
   const g = game();
-  pregame(g, [17, 6, 10, 4, 21, 19, 14, 16], 20);
+  pregame(g, [17, 6, 10, 4, 21, 19, 22, 16], 20);
   g.action(g.judge, 'start_game');
   const panda = passive(g, null, true);
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[7], gameRound: 7 });
@@ -197,7 +197,7 @@ test('first automatic God panda excludes pre-entry eliminations and allows ninth
 
 for (const copiedRole of [11, 20]) test(`God parrot copies ${copiedRole} before play, binds the passive later, and does not need a second application`, () => {
   const g = game();
-  pregame(g, [copiedRole, 6, 10, 4, 21, 19, 14, 16], 7);
+  pregame(g, [copiedRole, 6, 10, 4, 21, 19, 22, 16], 7);
   g.action(g.judge, 'request_god_skill', { payload: { mode: 'copy', targetId: g.ids[0] } });
   const copyId = g.room.current.skills.at(-1).id;
   g.action(g.judge, 'resolve_skill', { requestId: copyId, approved: true });
@@ -217,7 +217,7 @@ for (const copiedRole of [11, 20]) test(`God parrot copies ${copiedRole} before 
 
 test('later God bear protects first-round events of that game, and both automatic passives survive restores idempotently', () => {
   const g = game(2);
-  pregame(g, [1, 2, 3, 4, 5, 6, 7, 8]);
+  pregame(g, [22, 2, 3, 4, 5, 6, 7, 8]);
   g.action(g.judge, 'start_game');
   settle(g);
   g.action(g.judge, 'confirm_settlement');
@@ -246,7 +246,7 @@ test('later God bear protects first-round events of that game, and both automati
 
 test('later automatic God panda includes eliminations in the first eight rounds of that game', () => {
   const g = game(2);
-  pregame(g, [1, 2, 3, 4, 5, 6, 7, 8]);
+  pregame(g, [22, 2, 3, 4, 5, 6, 7, 8]);
   g.action(g.judge, 'start_game');
   settle(g);
   g.action(g.judge, 'confirm_settlement');
@@ -273,7 +273,7 @@ test('old playing rooms acquire missing native passives once without changing se
   const old = state.rooms[g.room.id];
   old.current.skills = [];
   old.current.rankings = g.ids;
-  old.rounds = [{ roundNumber: 0, skills: [], results: [{ playerId: g.ids[0], finalScore: 4 }] }];
+  old.rounds = [{ roundNumber: 0, skills: [], achievementReports: [], results: [{ playerId: g.ids[0], finalScore: 4 }] }];
   const history = structuredClone(old.rounds), totals = structuredClone(old.totals);
   const restored = new TournamentEngine(state);
   const view = restored.getRoom(g.room.id);
@@ -287,7 +287,7 @@ test('old playing rooms acquire missing native passives once without changing se
 
 for (const borrowedRole of [11, 20]) test(`old playing God ${borrowedRole} creates a deferred passive on restore and keeps the first-game window`, () => {
   const g = game();
-  pregame(g, [17, 6, 10, 4, 21, 19, 14, 16], borrowedRole);
+  pregame(g, [17, 6, 10, 4, 21, 19, 22, 16], borrowedRole);
   g.action(g.judge, 'start_game');
   const saved = g.engine.serialize();
   saved.rooms[g.room.id].current.skills = [];
@@ -306,7 +306,7 @@ for (const borrowedRole of [11, 20]) test(`old playing God ${borrowedRole} creat
 
 for (const borrowedRole of [11, 20]) test(`automatic first God ${borrowedRole} remains inactive if the actual game ends in the first eight rounds`, () => {
   const g = game();
-  pregame(g, [17, 6, 10, 4, 21, 19, 14, 16], borrowedRole);
+  pregame(g, [17, 6, 10, 4, 21, 19, 22, 16], borrowedRole);
   g.action(g.judge, 'start_game');
   g.action(g.judge, 'bind_god', { playerId: g.ids[0], gameRound: 8 });
   for (const [index, playerId] of g.ids.slice(1).entries()) g.action(g.judge, 'set_elimination_round', { playerId, gameRound: 8 - index });
@@ -347,7 +347,7 @@ test('restoring an old settlement refreshes cached passive deltas before display
 
 test('restored God panda settlement discards stale cached scores until its new timing requirements can be filled one at a time', () => {
   const g = game();
-  pregame(g, [17, 6, 10, 4, 21, 19, 14, 16], 20);
+  pregame(g, [17, 6, 10, 4, 21, 19, 22, 16], 20);
   g.action(g.judge, 'start_game');
   g.action(g.judge, 'bind_god', { playerId: g.ids[0], gameRound: 8 });
   for (const [index, playerId] of g.ids.entries()) g.action(g.judge, 'rank', { playerId, rank: index + 1 });

@@ -36,6 +36,11 @@ async function fixture(t, { authEnabled = false, seed } = {}) {
   await start();
   t.after(async () => { await stop(); await rm(directory, { recursive: true, force: true }); });
   return {
+    async accountCookie() {
+      const invite = JSON.parse(await readFile(join(directory, 'developer-invite.json'), 'utf8'));
+      const registered = await server.accounts.register({ name: '图鉴验证#2026', password: 'Catalog-Fixture!2026', inviteCode: invite.code });
+      return `zoo_account=${registered.token}`;
+    },
     request(path, options) { return fetch(`http://127.0.0.1:${server.address().port}${path}`, options); },
     async restart(nextSeed) {
       await stop();
@@ -76,14 +81,17 @@ test('animal detail API and browser globals read the same database catalog', asy
   assert.ok(Number(head.headers.get('content-length')) > 0);
 });
 
-test('catalog reads are public and read-only while existing account gates remain intact', async t => {
+test('catalog reads require the beta account gate and remain read-only after authentication', async t => {
   const h = await fixture(t, { authEnabled: true });
-  assert.equal((await h.request('/api/animals/24')).status, 200);
+  assert.equal((await h.request('/api/animals/24')).status, 401);
+  const cookie = await h.accountCookie();
+  const authenticated = (url, options = {}) => h.request(url, { ...options, headers: { cookie, ...options.headers } });
+  assert.equal((await authenticated('/api/animals/24')).status, 200);
   for (const id of ['0', '29', '01', '-1', '24.5', 'abc', '9007199254740992']) {
-    assert.equal((await h.request(`/api/animals/${id}`)).status, 404, id);
+    assert.equal((await authenticated(`/api/animals/${id}`)).status, 404, id);
   }
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-    const response = await h.request('/api/animals/24', { method });
+    const response = await authenticated('/api/animals/24', { method });
     assert.equal(response.status, 405);
     assert.equal(response.headers.get('allow'), 'GET');
   }

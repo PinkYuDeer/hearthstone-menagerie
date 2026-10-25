@@ -32,6 +32,7 @@ const data = {
   16: { targetId: 'p2' }, 17: { targetIds: ['p2', 'p3', 'p5'] }, 18: { targetId: 'p2' },
   19: { targetId: 'p2' }, 20: {}, 21: {},
   22: { gameRounds: [6, 9, 10], tribe: '龙' }, 23: { gameRound: 8 }, 25: { targetId: 'p2' },
+  28: { dice: [4, 4] },
 };
 
 for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用第 ${roleId} 个动物：规范时机、独立次数、共生者主体`, () => {
@@ -48,7 +49,7 @@ for (let roleId = 1; roleId <= ANIMAL_ROLE_COUNT; roleId++) test(`上帝借用�
     return;
   }
   if ([1, 2, 8, 9, 10].includes(roleId)) room.phase = 'playing';
-  if (roleId === 6) room.phase = 'postgame';
+  if ([6, 28].includes(roleId)) room.phase = 'postgame';
   const request = godRequest(room, data[roleId]);
   if (roleId === 9) request.payload.canUpgrade = true;
   approve(room, request);
