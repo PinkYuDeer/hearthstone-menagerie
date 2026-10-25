@@ -4,10 +4,10 @@
 
 ## 冒烟基线与修复
 
-- 首跑：32文件，27通过；399用例中386通过；约26.9秒。证据：`C:\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-21-29-012Z.json` 及同名TAP。
-- 复测：32文件全部通过，423/423用例，15.693秒。证据：`C:\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-22-41-792Z.json` 及同名TAP。
+- 首跑：32文件，27通过；399用例中386通过；约26.9秒。证据：`..\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-21-29-012Z.json` 及同名TAP。
+- 复测：32文件全部通过，423/423用例，15.693秒。证据：`..\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-22-41-792Z.json` 及同名TAP。
 - 独立签名任务同时复测32文件423/423通过，19.712秒；其最新证据见签名专项手册。
-- 教程狩猎修复后最终冒烟：32/32文件、423/423，24.541秒；证据 `C:\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-41-51-969Z.{json,tap}`。
+- 教程狩猎修复后最终冒烟：32/32文件、423/423，24.541秒；证据 `..\zoo-work\logs\optimization\beta\smoke-2026-10-24T07-41-51-969Z.{json,tap}`。
 
 | 首轮失败范围 | 分类与证据 | 处理与验收 |
 | --- | --- | --- |

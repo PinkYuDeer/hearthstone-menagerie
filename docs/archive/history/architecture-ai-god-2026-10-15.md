@@ -1,4 +1,4 @@
-> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](../../architecture.md)和[runbook.md](../../runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
 
 # 八人自助赛事与 AI 上帝：软件、网页和服务器架构
 
@@ -489,10 +489,10 @@ EffectPipeline
 
 仓库依据：
 
-- [服务端](../server.mjs)：`openRoomStore`、`persistRoomTransition`、`queueMutation`、`transaction`、SSE revision/可见性/背压。
-- [赛事引擎](../lib/tournament.mjs)：自动确认、上帝/裁判模型、共生计分、选禁顺序和结算提交。
-- [技能引擎](../lib/skills.mjs)、[执行协作](../lib/execution.mjs)、[局后检查](../lib/postgame.mjs)、[权限投影](../lib/visibility.mjs)。
-- [采集器当前说明](../tools/battle-collector/README.md)、[事件模型](../tools/battle-collector/src/Zoo.Collector.Core/Models.cs)、[本地输出](../tools/battle-collector/src/Zoo.Collector.Core/JsonlEventSink.cs)、[Windows 日志监控](../tools/battle-collector/src/Zoo.Collector.Windows/PowerLogMonitor.cs)。
+- [服务端](../../../server.mjs)：`openRoomStore`、`persistRoomTransition`、`queueMutation`、`transaction`、SSE revision/可见性/背压。
+- [赛事引擎](../../../lib/tournament.mjs)：自动确认、上帝/裁判模型、共生计分、选禁顺序和结算提交。
+- [技能引擎](../../../lib/skills.mjs)、[执行协作](../../../lib/execution.mjs)、[局后检查](../../../lib/postgame.mjs)、[权限投影](../../../lib/visibility.mjs)。
+- [采集器当前说明](../../../tools/battle-collector/README.md)、[事件模型](../../../tools/battle-collector/src/Zoo.Collector.Core/Models.cs)、[本地输出](../../../tools/battle-collector/src/Zoo.Collector.Core/JsonlEventSink.cs)、[Windows 日志监控](../../../tools/battle-collector/src/Zoo.Collector.Windows/PowerLogMonitor.cs)。
 - [2026-10-12 采集可行性调查](battle-telemetry-feasibility-2026-10-12.md)：HDT/HSTracker、跨平台身份与单机可见性限制。其外部项目版本结论是当时调查，不代表本次重新实测。
 
 外部技术依据（2026-10-15 查阅）：

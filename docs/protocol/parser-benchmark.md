@@ -5,10 +5,10 @@
 `Zoo.Collector.Replay` 保留原有离线重放，新增独立 `--benchmark` 模式：
 
 ```powershell
-dotnet build tools/battle-collector/src/Zoo.Collector.Replay/Zoo.Collector.Replay.csproj -c Release --artifacts-path C:/zoo-work/builds/parser
-dotnet C:/zoo-work/builds/parser/bin/Zoo.Collector.Replay/release/Zoo.Collector.Replay.dll C:/zoo-work/samples/Power.log --benchmark --iterations 5 --date 2026-10-01 --out C:/zoo-work/benchmarks/before
+dotnet build tools/battle-collector/src/Zoo.Collector.Replay/Zoo.Collector.Replay.csproj -c Release --artifacts-path ../zoo-work/builds/parser
+dotnet ../zoo-work/builds/parser/bin/Zoo.Collector.Replay/release/Zoo.Collector.Replay.dll ../zoo-work/samples/Power.log --benchmark --iterations 5 --date 2026-10-01 --out ../zoo-work/samples/benchmarks/before
 # 修改后用独立构建目录执行，并增加：
-# --compare C:/zoo-work/benchmarks/before/events.jsonl
+# --compare ../zoo-work/samples/benchmarks/before/events.jsonl
 ```
 
 先读取原始字节，按真实 UTF-8/CRLF/末尾无换行计算偏移，再预解码全部输入。输入身份固定为原文件 SHA256，观察时间固定为 `2000-01-01T00:00:00Z`；不会改写事件字段或事后删除时间字段。基准不读取身份文件。普通重放仍保留原来的实际观察时间、来源路径与身份参数。
@@ -19,7 +19,7 @@ dotnet C:/zoo-work/builds/parser/bin/Zoo.Collector.Replay/release/Zoo.Collector.
 
 Core 的 63 个固定模式集中为 `CoreRegex.cs` 的 `[GeneratedRegex]` 单例。必要字面量分流只排除原正则不可能匹配的输入，保留原选项、捕获分组、解析顺序和未识别日志。Zone roster 的两个固定 key 分别生成模式。框架仍为 `net8.0`；`CardNameCatalog` 和 DBID/名称映射保留，分类与实体来源仍依赖它们。完整框架、包体与 Contracts 拆分属于后续任务。
 
-2026-10-24 的 3 份真实日志来源、SHA 去重索引和旧/新黄金流在 `C:/zoo-work/benchmarks/core-parser-20261024/`；原日志和可识别事件流只保留在仓库外。验收记录见 `C:/zoo-work/logs/optimization/m2-parser-handoff.md`。
+2026-10-24 的 3 份真实日志来源、SHA 去重索引和旧/新黄金流在 `../zoo-work/samples/benchmarks/core-parser-20261024/`；原日志和可识别事件流只保留在仓库外。验收记录见 `../zoo-work/logs/optimization/m2-parser-handoff.md`。
 
 ## 增量事件 schema
 

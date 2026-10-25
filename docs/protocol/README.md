@@ -3,7 +3,7 @@
 更新：2026-10-24。本分支负责协议与伴侣；总进度只维护在[主站optimization-progress.md](../../../动物园里有什么/docs/optimization-progress.md)。
 
 - [紧凑语义事件协议](../../protocol/README.md)：wire编号及既有传输合同。
-- [事件schema](../../protocol/events.schema.json)：目前只有game_build_observed试点；其他事件尚未统一，不能按完整schema使用。
+- 事件schema `protocol/events.schema.json`：只在存档分支 `wip/beta-2026-10-24`，内测主线尚未合入；试点仅game_build_observed，不能按完整schema使用。
 - [按build签名卡表](card-data-v1.md)：包、信任根、大小/revision限制、生成发布与客户端验证。
 - [Core解析基准](parser-benchmark.md)：真实样本、前后事件等价与性能口径。
 - [伴侣更新契约](../companion-hot-update-contract.md)：更新源与兼容约束。

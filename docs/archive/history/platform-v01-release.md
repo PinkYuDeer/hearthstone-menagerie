@@ -1,4 +1,4 @@
-> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](architecture.md)和[runbook.md](runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
+> 文档整理标识（2026-10-24）：本文保留历史方案、环境或验收结论。当前实现与操作以[architecture.md](../../architecture.md)和[runbook.md](../../runbook.md)为准；旧版本、路径及“当前”表述只描述当时状态。
 
 # 动物园伴侣与平台 0.1.0 交付说明
 
@@ -19,7 +19,7 @@
 - 服务器：`services/platform/`，部署文件在 `infra/platform/`；旧站通过 `lib/platform-bridge.mjs` 接入，旧房间仍由原引擎和 SQLite 单实例管理。
 - 解析器：`tools/zoo-platform/src/Zoo.Parser.Worker/`，引用既有 C# Core，不把卡牌库、解析器或动物规则装入采集 Agent。
 
-首次连接、配对、明确授权采集及停止方式见[应用说明](../tools/zoo-platform/README.md)。配置、备份与回退见[部署说明](../infra/platform/README.md)，完整 API 和数据限制见[平台契约](../services/platform/README.md)。未部署或更改任何线上服务。
+首次连接、配对、明确授权采集及停止方式见[应用说明](../../../tools/zoo-platform/README.md)。配置、备份与回退见[部署说明](../../../infra/platform/README.md)，完整 API 和数据限制见[平台契约](../../../services/platform/README.md)。未部署或更改任何线上服务。
 
 本次没有可用的受信发行者代码签名证书，包的签名状态为 **unsigned**；这是可运行的便携构建，不是已签名安装器。Windows 10/11 x64 是目标范围，本次实际验证机器为 Windows 11；干净 Windows 10、签名分发及多设备实机仍是正式推广前的交付门。
 

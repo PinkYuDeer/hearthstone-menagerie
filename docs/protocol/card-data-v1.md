@@ -25,9 +25,9 @@ payload 包含：
 ```powershell
 node tools/battle-collector/publish-card-data.mjs `
   --build <游戏build> --revision <递增整数> `
-  --input C:\zoo-work\card-data\cards.json `
+  --input ..\zoo-work\card-data\cards.json `
   --source-sha256 <已核对的64位SHA256> `
-  --output-directory C:\zoo-work\card-data\published `
+  --output-directory ..\zoo-work\card-data\published `
   --trust-file <已发布伴侣的公开deployment.json>
 ```
 
@@ -51,6 +51,6 @@ Core 的一次解析 scope 固定一个整包快照。注册过程中不会分�
 
 ## 验证与交付边界
 
-Node 契约入口：`node --test tests/platform/card-data.test.mjs`。Agent 入口：`dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests -- --check-card-data`。构建时使用仓库外 `--artifacts-path`，测试日志写入 `C:\zoo-work\logs\optimization\`。
+Node 契约入口：`node --test tests/platform/card-data.test.mjs`。Agent 入口：`dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests -- --check-card-data`。构建时使用仓库外 `--artifacts-path`，测试日志写入 `..\zoo-work\logs\optimization\`。
 
 `services/platform/card-data.ts` 的服务端 enrichment 目前是独立纯函数，只接受已验证且完全匹配 build 的包，未接入事实入库链。它不能被记为“服务端已补全元数据”。真实游戏更新后的 24 小时恢复、已部署伴侣端到端下载和一周无 Worker 运行仍需单独实测。

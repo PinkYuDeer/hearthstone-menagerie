@@ -18,7 +18,9 @@
 
 实时主路径为 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页；默认不启动Parser。兼容Worker模式保留原factId/runId/receipt与fencing合同。签名卡表按build提供给Agent，有界下载、签名验证与原子缓存后安装目录；未知build仍明确标记未匹配，不能假装采用默认版本。原始争议日志独立归档、规则推导服务端化、完整事件schema与模拟退役尚按总进度推进。
 
-伴侣包括 Launcher、Desktop、Agent、Updater。内测仍有 GameBridge 插件快照代码，用于可选身份/公共历史增强及部分当前局恢复；普通日志采集可在无快照时继续，不能未经覆盖率验证就删除恢复路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
+伴侣包括 Launcher、Desktop、Agent、Updater。2026-10-24 起移除 BepInEx GameBridge 插件（`tools/game-bridge/`、Agent 插件安装器、`%LocalAppData%/Zoo/GameBridge/identity.json` 读取与桌面插件提示）；0.1.25 起安装包不得含 `plugins/`/`bundled-plugins/`（`verify-client.mjs` 校验）。当前局恢复保留 `CurrentGameBootstrap` 的已存连接证据路径，插件身份证明路径默认关闭（仅测试注入）；Core 的 `hsmod_presence_bridge` 来源标签与 HearthMirror 外部身份桥未改。完整BattleTag与身份冲突仍须按现有证据边界处理。
+
+伴侣内置「日志模拟」（Agent `SimulationSession/Playback`、`ReplaySampleCatalog`、`simulation*` IPC、桌面模拟页、握手 `simulation` 字段与 live-test 模拟房/`assign-owls`）已删除，平台与 live-test 扩展对 `simulation` 字段返回 400。旧 `tools/live-test` 单人测试启动脚本（run/start/restart/build-client/prepare-client 等）退役；`lib/live-test-automation.mjs`、`live-test-rankings.mjs` 仍被正式代码依赖而保留。开发重放改用 `node tools/dev/start-local.mjs [--fixture <Power.log>]`：只监听 127.0.0.1（默认 4190/4191，拒绝主站/内测端口），数据在 `zoo-work/runtime/dev-local`，需本机一次性 PG（`ZOO_DEV_DATABASE_URL`），`--fixture` 以 `Zoo.Agent --fixture-input` 重放；样本库在 `zoo-work/samples/battle-collector`（见 `tools/battle-collector/samples/README.md`）。
 
 旧部署仍以本地账号库为权威。当前工作区新增主站委托登录/一次性Oracle交接的部分实现与局部测试，尚未完成fresh独审、完整集成及部署，已按用户指令停止。1013狮子规则修复同样处于中断状态，当前权威是主站“下一回合最后一个真实出局者”；未验改动不能当作已发布规则。两站网页结构独立。
 
@@ -36,11 +38,11 @@
 
 M1代码通过逐请求release/pointer.json的逻辑current/previous选择immutable versions目录，发布hash重写/预压缩后原子切换，回退无需重启。旧页面hash资源仍可访问保留版本；稳定别名只读当前。无pointer时读dist，损坏pointer报错。loopback预览4177读dist/no-store、不压缩，共享真实后端。认证/Oracle资源保留no-store，侧车不可独立URL访问。HTML与roles ETag，JSON/SSE协商压缩；SSE按房间视角HttpOnly cookie、旧token暂兼容。动物历史、内测卡牌视觉JSON及教程资料按需读取；正式/四演示共用原控件和独立模拟资产。实际启用状态见runbook和总进度，不把隔离构建当正式发布。
 
-两站过程work/outputs已外置C:/zoo-work/workspaces；本轮补整理34棵旧artifacts/bin/obj树，保留原相对路径及SHA恢复manifest。身份桥依赖在C:/zoo-work/dependencies/IdentityLibraries，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data。Node24预检/CI/源码护栏和own-child监督器已实现，内测自启任务尚未注册；原55份完成checklist及本轮新增历史记录见[archive索引](archive/README.md)。
+两站过程work/outputs已外置../zoo-work/workspaces；本轮补整理34棵旧artifacts/bin/obj树，保留原相对路径及SHA恢复manifest。身份桥依赖在../zoo-work/dependencies/IdentityLibraries，构建支持ZOO_IDENTITY_LIBRARY_DIR。数据库仍在受忽略data。Node预检/CI/源码护栏和own-child监督器已在存档分支 `wip/beta-2026-10-24` 实现，内测主线 `0d7f23f` 尚未合入；运行时统一为系统Node 26（不要求LTS），过程产物根由 `tools/maintenance/work-root.mjs` 解析为两仓库同级 `../zoo-work/`（`ZOO_WORK_ROOT` 可覆盖）；内测自启任务尚未注册；原55份完成checklist及本轮新增历史记录见[archive索引](archive/README.md)。
 
 ## 文档权威
 
 - 当前实现：本文；运维入口：[runbook.md](runbook.md)。
 - 跨轮需求、验收与下一步：相邻主站 `docs/optimization-progress.md`。
 - 测试失败证据：本分支 `docs/test-triage.md`；主站在主站同名文档。
-- `platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
+- `archive/history/platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
