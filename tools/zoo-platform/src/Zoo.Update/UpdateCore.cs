@@ -24,8 +24,8 @@ namespace Zoo.Update
 {
     [DataContract] public sealed class UpdateKey
     {
-        [DataMember(Name = "modulus", IsRequired = true)] public string Modulus;
-        [DataMember(Name = "exponent", IsRequired = true)] public string Exponent;
+        [DataMember(Name = "modulus", IsRequired = true)] public string Modulus = null!;
+        [DataMember(Name = "exponent", IsRequired = true)] public string Exponent = null!;
     }
     [DataContract] public sealed class Deployment
     {
@@ -109,7 +109,7 @@ namespace Zoo.Update
     [DataContract] internal sealed class RuntimeFramework
     {
         [DataMember(Name = "name")] public string Name;
-        [DataMember(Name = "version")] public string Version;
+        [DataMember(Name = "version")] public string Version = null!;
     }
     public sealed class RuntimeMissingException : IOException
     {

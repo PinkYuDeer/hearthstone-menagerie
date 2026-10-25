@@ -37,9 +37,10 @@ internal static partial class CoreRegex
     internal static partial Regex PlayerRegistrationPattern();
     internal static Match PlayerRegistration(string text) => text.Contains("Player EntityID=", StringComparison.Ordinal) ? PlayerRegistrationPattern().Match(text) : Match.Empty;
 
-    [GeneratedRegex(@"PlayerID=(\d+), PlayerName=(.+)$", RegexOptions.CultureInvariant)]
-    internal static partial Regex PlayerNamePattern();
-    internal static Match PlayerName(string text) => text.Contains("PlayerName=", StringComparison.Ordinal) ? PlayerNamePattern().Match(text) : Match.Empty;
+    [GeneratedRegex(@"^\s*(?:[A-Z]\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?GameState\.DebugPrintGame\(\)\s*-\s*PlayerID=(\d+), PlayerName=(.+)$", RegexOptions.CultureInvariant)]
+    internal static partial Regex PowerPlayerNamePattern();
+    internal static Match PowerPlayerName(string text) => text.Contains("GameState.DebugPrintGame()", StringComparison.Ordinal)
+        ? PowerPlayerNamePattern().Match(text) : Match.Empty;
 
     [GeneratedRegex(@"FULL_ENTITY - (?:Creating ID=(\d+)|Updating (\[.*?\]|\d+)).*?CardID=(\S*)", RegexOptions.CultureInvariant)]
     internal static partial Regex FullEntityPattern();

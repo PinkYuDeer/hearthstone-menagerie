@@ -76,12 +76,6 @@ public sealed partial class CollectorEngine
     private bool pendingPlayerHistoryObservation;
     private (int Round, string Phase)? lastPlayerBoundary;
     private static Regex Time => CoreRegex.TimePattern();
-    // DebugPrintPower also prints PlayerID/PlayerName pairs of its own stream, so only the
-    // DebugPrintGame header declares a lobby name — and only within its own log source.
-    [GeneratedRegex(@"^\s*(?:[A-Z]\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?GameState\.DebugPrintGame\(\)\s*-\s*PlayerID=(\d+), PlayerName=(.+)$", RegexOptions.CultureInvariant)]
-    private static partial Regex PowerPlayerNamePattern();
-    private static Match PowerPlayerName(string text) => text.Contains("GameState.DebugPrintGame()", StringComparison.Ordinal)
-        ? PowerPlayerNamePattern().Match(text) : Match.Empty;
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
     public void Feed(LogInput value)
@@ -229,7 +223,7 @@ public sealed partial class CollectorEngine
             zoneLobbyRevalidate = true; ResolveLocal();
             Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
         }
-        m = PowerPlayerName(line);
+        m = CoreRegex.PowerPlayerName(line);
         if (m.Success)
         {
             if (input.SourceId != sessionSourceId || !int.TryParse(m.Groups[1].Value, out var id) || id <= 0) return true;
@@ -873,7 +867,7 @@ public sealed partial class CollectorEngine
     private static bool HasDisplayName(string? name) => !string.IsNullOrWhiteSpace(name)
         && !name.Equals("UNKNOWN ENTITY", StringComparison.OrdinalIgnoreCase)
         && !name.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase);
-    private static bool IsFullBattleTag(string? name) => HasDisplayName(name) && Regex.IsMatch(name!, @"^.+#[0-9]+$");
+    private static bool IsFullBattleTag(string? name) => HasDisplayName(name) && CoreRegex.BattleTag(name!).Success;
     private static bool IsRealAccount(AccountKey? account) => account != null
         && !(account.Hi.All(c => c == '0') && account.Lo.All(c => c == '0'));
     private EntitySnapshot Snapshot(Entity e)
