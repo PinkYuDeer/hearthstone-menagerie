@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../../services/platform/compact-events.ts';
+import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../../services/ingest/compact-events.ts';
 import { validateObservationBatch } from '../../services/platform/contracts.ts';
 
 const pack = value => Array.isArray(value) ? value.map(pack) : value && typeof value === 'object'

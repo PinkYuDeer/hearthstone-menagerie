@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { deploymentConfig, parseArguments } from '../tools/formal-beta/config.mjs';
 import { startFormalBeta } from '../tools/formal-beta/run.mjs';
 import { compactSmokeEvents, semanticSmokeEvents, semanticTerminalSmokeEvents } from '../tools/formal-beta/smoke.mjs';
-import { decodeCompactEvents } from '../services/platform/compact-events.ts';
+import { decodeCompactEvents } from '../services/ingest/compact-events.ts';
 import { validateObservationBatch } from '../services/platform/contracts.ts';
 
 test('formal acceptance fixture travels through the actual compact codec with no raw log data', () => {

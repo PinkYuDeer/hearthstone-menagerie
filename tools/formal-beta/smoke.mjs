@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { deploymentConfig } from './config.mjs';
 import { prepareFormalBetaDatabase, startFormalBeta } from './run.mjs';
-import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS } from '../../services/platform/compact-events.ts';
+import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS } from '../../services/ingest/compact-events.ts';
 
 export function compactSmokeEvents(events) {
   const pack = value => Array.isArray(value) ? value.map(pack) : value && typeof value === 'object'

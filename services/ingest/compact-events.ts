@@ -1,5 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_LIMITS, fail, object, text } from './contracts.ts';
+const DEFAULT_LIMITS = Object.freeze({ maxObservationBatchCount: 64, maxObservationBatchBytes: 512 * 1024 });
+const fail = (status: number, code: string, message = code): never => { throw Object.assign(new Error(message), { statusCode: status, code }); };
+const object = (value: any) => value && typeof value === 'object' && !Array.isArray(value) ? value : fail(400, 'object_required');
+function text(value: any, name: string, max = 160): string { if (typeof value !== 'string' || !value.trim() || value.length > max || /[\x00-\x1f]/.test(value)) fail(400, 'invalid_' + name); return value; }
 
 const schema = JSON.parse(await readFile(new URL('../../protocol/compact-events-v1.json', import.meta.url), 'utf8'));
 if (schema.version !== 1 || !['eventKinds', 'fields'].every(key => Array.isArray(schema[key]) && schema[key].length > 0
@@ -69,3 +72,4 @@ export function decodeCompactEvents(input: any, limits = DEFAULT_LIMITS) {
   });
   return { observations };
 }
+

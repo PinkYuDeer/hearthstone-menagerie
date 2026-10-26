@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../../services/platform/compact-events.ts';
+import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../../services/ingest/compact-events.ts';
 import { DEFAULT_LIMITS, fail, validateObservationBatch } from '../../services/platform/contracts.ts';
 import { GAME_EVENT_KINDS } from '../../lib/capture-plan.mjs';
 

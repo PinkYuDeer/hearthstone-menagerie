@@ -4,7 +4,7 @@ import multipart from '@fastify/multipart';
 import { gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { PlatformStore } from './store.ts';
-import { COMPACT_EVENT_WIRE_VERSION, decodeCompactEvents } from './compact-events.ts';
+import { COMPACT_EVENT_WIRE_VERSION, decodeCompactEvents } from '../ingest/compact-events.ts';
 import { PROFILE, PROFILE_DIGEST, fail, equalSecret, sha, text, object, validateFrame, validateObservation, validateObservationBatch } from './contracts.ts';
 import { createOracleNativeContext, readOracleNativeContext } from '../../lib/oracle-gate.mjs';
 import { issueCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
