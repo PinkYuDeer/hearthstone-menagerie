@@ -15,7 +15,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     private readonly Func<string?> locateLogDirectory;
     private readonly HttpMessageHandler? httpHandler;
     private CollectorApi api;
-    private UploadWorker uploader;
+    private UploadWorker? uploader;
     private IngestV2Client? ingestV2Client;
     private IngestV2Session? ingestV2Session;
     private IngestV2UploadWorker? ingestV2Uploader;
@@ -78,7 +78,8 @@ public sealed partial class AgentHost : IAsyncDisposable
             deviceName = store.GetSetting("deviceName");
             if (credential is not null) store.BindCapture(credential);
             api = new CollectorApi(serverUrl, handler);
-            uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, this.nativeSessionClock);
+            if (!options.UseIngestV2)
+                uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, this.nativeSessionClock);
             if (options.UseIngestV2 && credential is not null)
             {
                 ingestV2Client = new IngestV2Client(serverUrl, handler);
@@ -363,7 +364,9 @@ public sealed partial class AgentHost : IAsyncDisposable
                     if (nextServer is not null)
                     {
                         var replacement = new CollectorApi(nextServer); api.Dispose(); api = replacement; serverUrl = nextServer;
-                        uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, nativeSessionClock); store.SetSetting("serverUrl", nextServer);
+                        if (!options.UseIngestV2)
+                            uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, nativeSessionClock);
+                        store.SetSetting("serverUrl", nextServer);
                     }
                     if (nextDirectory is not null) { logDirectory = nextDirectory; store.SetSetting("logDirectory", logDirectory); }
                     return AgentJson.Element(Status());

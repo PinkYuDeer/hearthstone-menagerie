@@ -54,6 +54,10 @@ internal static class IngestV2UploadChecks
             throw new Exception("AgentHost did not preserve explicit v2 opt-in state");
         await host.TickAsync();
         if (paths.Any(path => path.Contains("/tasks", StringComparison.Ordinal))) throw new Exception("v2 mode still polled legacy capturePlan tasks");
+        if (paths.Any(path => path.Contains("/observations", StringComparison.Ordinal)
+            || path.Contains("/frames", StringComparison.Ordinal)
+            || path.Contains("/events", StringComparison.Ordinal)))
+            throw new Exception("v2 mode still used a legacy upload endpoint");
     }
 
     public static async Task UploadsLegalFrameAndResumesAfterRestart()
