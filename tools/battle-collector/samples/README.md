@@ -17,5 +17,4 @@ dotnet run --project tools\zoo-platform\src\Zoo.Agent -- --fixture-input "$sampl
 node tools\dev\start-local.mjs --fixture "$samples\<局>\Power.log"
 ```
 
-`tools/formal-beta/archive-collected-games.mjs` 默认仍写到本目录下受忽略的 `collected-games/`；
-归档后请移到样本库并更新 `index.json`。本目录只跟踪本说明和 `collected-games/.gitignore`。
+本目录只跟踪本说明和 `collected-games/.gitignore`。历史 `collected-games/` 内容仅作参考，不作为 ingest-v2 输入。
