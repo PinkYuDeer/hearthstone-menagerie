@@ -18,6 +18,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     private UploadWorker uploader;
     private IngestV2Client? ingestV2Client;
     private IngestV2Session? ingestV2Session;
+    private IngestV2UploadWorker? ingestV2Uploader;
     private DeviceCredential? credential;
     private string serverUrl;
     private string? logDirectory;
@@ -81,6 +82,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 ingestV2Client = new IngestV2Client(serverUrl, handler);
                 ingestV2Session = new IngestV2Session(ingestV2Client, credential.DeviceToken);
+                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential);
             }
             collector = options.DiagnosticRaw ? new SourceCollector(store, options, fileIdentity)
                 : new LocalSemanticCollector(store, options, fileIdentity);
@@ -185,7 +187,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             }
             if (collector is LocalSemanticCollector route && route.PendingGameSessionId is not null && nativeConnectionState != "offline")
                 nextNativeHandshake = DateTimeOffset.MinValue;
-            if (!NativeLoginRequired && !NativeReauthenticationRequired && credential is not null && (accountSession is not null || options.DiagnosticRaw || options.PersistSemanticJournal || explicitLegacyAuthorization) && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
+            if (!options.UseIngestV2 && !NativeLoginRequired && !NativeReauthenticationRequired && credential is not null && (accountSession is not null || options.DiagnosticRaw || options.PersistSemanticJournal || explicitLegacyAuthorization) && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
                 activeUploader = uploader;
             if (!NativeLoginRequired && !NativeTaskBindingPending && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
                 && store.GetSetting("nativeMode") != "logged_out" && !options.DiagnosticRaw && DateTimeOffset.UtcNow >= nextPlanPoll)
@@ -252,6 +254,14 @@ public sealed partial class AgentHost : IAsyncDisposable
                 }
             }
             finally { gate.Release(); }
+        }
+        if (options.UseIngestV2 && ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
+            && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
+            && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
+        {
+            try { uploaded = await ingestV2Uploader.TickAsync(ct) || uploaded; }
+            catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { lastError = "v2 上传状态无法持久保存，缓存保留：" + ex.Message; }
+            if (ingestV2Uploader.LastError is not null) lastError = ingestV2Uploader.LastError;
         }
         return uploaded || unreadAfterHorizon;
     }
@@ -523,7 +533,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         var json = response.Json;
         var received = new DeviceCredential(json.GetProperty("deviceToken").GetString()!, json.GetProperty("captureId").GetString()!, json.GetProperty("serverRecoveryEpoch").GetString()!, json.GetProperty("profile").GetProperty("digest").GetString()!);
         store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received;
-        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); }
+        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential); }
         pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }
