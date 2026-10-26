@@ -2,12 +2,13 @@ import { resolve, relative, join } from 'node:path';
 import { PUBLIC_ORIGIN, ROOT, normalizePublicOrigin } from './config.mjs';
 
 export const V2_DEFAULTS = Object.freeze({ websitePort: 4175, ingestPort: 4182,
-  publicOrigin: PUBLIC_ORIGIN, dataDirectory: join(ROOT, 'data/formal-beta-v2') });
+  publicOrigin: PUBLIC_ORIGIN, dataDirectory: join(ROOT, 'data/formal-beta-v2'), authEnabled: false });
 
 export function ingestV2DeploymentConfig(input = {}) {
   const config = { ...V2_DEFAULTS, ...input };
   config.publicOrigin = normalizePublicOrigin(config.publicOrigin);
   config.dataDirectory = resolve(config.dataDirectory);
+  if (typeof config.authEnabled !== 'boolean') throw new Error('ingest-v2 authEnabled 必须是布尔值');
   const inside = relative(ROOT, config.dataDirectory).replaceAll('\\', '/');
   if (!['data/formal-beta-v2', 'outputs/formal-beta-v2'].some(prefix => inside === prefix || inside.startsWith(prefix + '/')))
     throw new Error('ingest-v2 内测数据必须位于独立 data/formal-beta-v2 或 outputs/formal-beta-v2 目录');
@@ -24,6 +25,7 @@ export function parseIngestV2Arguments(args) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--check') continue;
+    if (key === '--auth-enabled') { input.authEnabled = true; continue; }
     const names = { '--website-port': 'websitePort', '--ingest-port': 'ingestPort', '--data-directory': 'dataDirectory', '--public-origin': 'publicOrigin' };
     const name = names[key];
     if (!name || args[i + 1] === undefined || args[i + 1].startsWith('--') || Object.hasOwn(input, name)) throw new Error('无效 ingest-v2 内测参数');

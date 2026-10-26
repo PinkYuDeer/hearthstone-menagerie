@@ -11,7 +11,7 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
   await mkdir(config.dataDirectory, { recursive: true });
   const token = randomBytes(32).toString('hex');
   const website = await createServer({ dataFile: join(config.dataDirectory, 'rooms.json'),
-    sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: false,
+    sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: config.authEnabled,
     joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
     legacyPlatformBridge: false });
   const ingest = await startIngest({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,

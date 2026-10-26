@@ -7,4 +7,5 @@ for (const name of ['start-v2.ps1', 'restart-v2.ps1']) test(`${name} targets onl
   assert.match(source, /run-v2\.mjs/);
   assert.doesNotMatch(source, /server-lifecycle|Zoo\.Parser\.Worker|PLATFORM_URL/);
   assert.match(source, /formal-beta-v2/);
+  assert.match(source, /AuthEnabled/);
 });

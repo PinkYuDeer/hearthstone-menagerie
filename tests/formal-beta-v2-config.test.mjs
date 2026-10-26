@@ -18,3 +18,9 @@ test('formal beta v2 arguments reject legacy platform ports and repository data'
   assert.throws(() => parseIngestV2Arguments(['--ingest-port', '4182', '--data-directory', ROOT]), /独立 data\/formal-beta-v2/);
   assert.throws(() => parseIngestV2Arguments(['--website-port', '4173']), /端口/);
 });
+
+test('formal beta v2 can opt into website account authentication without the legacy bridge', () => {
+  const config = parseIngestV2Arguments(['--auth-enabled']);
+  assert.equal(config.authEnabled, true);
+  assert.equal(ingestV2DeploymentConfig().authEnabled, false);
+});
