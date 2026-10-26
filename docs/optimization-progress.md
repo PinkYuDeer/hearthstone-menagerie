@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C4缺口后连续证明已修，真实gate继续。** 主题及wip已push `ae2b45b`：保留整体历史gap质量，仅认可gap之后fresh同hero正→负及后续招募确认，允许真实同回合排名更正；Core325/325，smoke423/423、零跳过、14.453秒。独立terminal truth verifier不读Core/提取器，526项final、46出局、2568引用/580唯一sourcebyte定位0失败；首次schema支持失败保留。当前冻结Core F8FB59AD构建先验证9cd...g003，之后全43双向对拍；C4仍未关，C5未开始。证据c4/terminal-truth-verification.json、core-terminal-tests.log、smoke-gap-proof.log。
+
 - **C4终局证明修复已提交，等待冻结构建的真实复验。** `0f76c88`已push主题和wip：安排配对与DUO实际参战对象分别保留；Core独立产明确出局回合/proof；局中进入和缺口后初始负血名次保持provisional，后续完整榜单才确认，冠军须完整终局证明。Core实际exe324/324、构建0警告/错误；ingest43/43，smoke423/423、0skip、13.938秒；证据c4/core-terminal-*及*-terminal-final.log。旧额外131名次反查发现13争议，已据raw修复，不按先前单向26/26宣称通过。九场景此前独立3456coverage槽与22战斗值全匹配（386公开预期），仍须新Core输出复跑。43段双向T-REAL与所有历史终局值审计尚待验收，C4未完成、C5未开。主站/内测监听PID仍69496/62512。
 
 - **C4上下文与历史视角修复已提交，真实全库验收继续。** 内测主题及wip已push `412ae54`：Core保留原始前缀并产类型/角色/观战上下文；事件claim绑定当时视角，迟到修正限定seq/interval，未知不倒填；补精确BattleTag及Core final placement schema。Core实际exe318/318、构建零警告/错误；最终ingest42/42、零跳过、1.779秒；smoke423/423、零跳过、22.762秒（c4/*-outcome-final.log），lint/diff/暂存私名扫描通过。首次范围测试失败证据保留。代表选手/观战局字段及四切批通过；43段全库和九类真实事件模拟尚在验收。新增16个普通健康/等级差异均已独立定位临时战斗英雄cleanup，不改正确Core迎合旧oracle；稳定观察与明确出局回合证据正在补齐，C4.1–4.4仍不勾选，未进入C5。
