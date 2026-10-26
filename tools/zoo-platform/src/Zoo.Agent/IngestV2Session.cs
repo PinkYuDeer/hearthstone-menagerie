@@ -72,8 +72,12 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
 
     private void UpdateRoomState(JsonElement result)
     {
+        if (result.TryGetProperty("gameUuid", out var game) && game.ValueKind == JsonValueKind.String)
+            GameUuid = game.GetString();
         if (!result.TryGetProperty("context", out var context) || context.ValueKind != JsonValueKind.Object) return;
         if (context.TryGetProperty("roomId", out var room) && room.ValueKind == JsonValueKind.String) RoomId = room.GetString();
         if (context.TryGetProperty("roomRound", out var round) && round.TryGetInt32(out var value)) RoomRound = value;
+        if (context.TryGetProperty("gameUuid", out game) && game.ValueKind == JsonValueKind.String)
+            GameUuid = game.GetString();
     }
 }

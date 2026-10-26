@@ -453,7 +453,8 @@ public sealed partial class AgentHost : IAsyncDisposable
     private IngestV2CaptureDecision IngestV2Gate()
     {
         var game = (collector as LocalSemanticCollector)?.CurrentStatus;
-        return IngestV2CaptureGate.Decide(nativeRoomId is null ? "paired_idle" : "in_room", game?.Active == true, ingestV2Session?.CaptureId is not null);
+        return IngestV2CaptureGate.Decide(nativeRoomId is null ? "paired_idle" : "in_room", game?.GameState,
+            ingestV2Session?.CaptureId is not null);
     }
 
     private AgentStatus Status()

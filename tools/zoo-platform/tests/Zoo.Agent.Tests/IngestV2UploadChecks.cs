@@ -102,15 +102,16 @@ internal static class IngestV2UploadChecks
         {
             paths.Add(request.RequestUri!.AbsolutePath);
             string path = request.RequestUri.AbsolutePath;
-            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"archive-session\"}"));
-            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"archive-capture\",\"ack\":0,\"context\":{\"roomId\":\"room-archive\",\"roomRound\":2},\"archive\":{\"enabled\":true}"));
+            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"archive-session\",\"accountId\":\"account-archive\"}"));
+            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"archive-capture\",\"ack\":0,\"gameUuid\":\"game-archive\",\"context\":{\"roomId\":\"room-archive\",\"roomRound\":2},\"archive\":{\"enabled\":true}}"));
             if (path == "/ingest/v2/archives") return Task.FromResult(Json("{\"uploadId\":\"archive-upload\",\"nextOffset\":0}"));
             if (path.EndsWith("/complete", StringComparison.Ordinal)) return Task.FromResult(Json("{\"archiveId\":\"archive-upload\",\"state\":\"complete\"}"));
             return Task.FromResult(Json("{\"nextOffset\":0}"));
         });
         using var client = new IngestV2Client("https://example.test", handler);
         var coordinator = new GameArchiveCoordinator(Path.Combine(fixture.Directory, "archives"), new GameArchiveUploader(client, "archive-session"));
-        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth, archiveCoordinator: coordinator);
+        var session = new IngestV2Session(client, auth.DeviceToken);
+        var worker = new IngestV2UploadWorker(store, session, () => auth, archiveCoordinator: coordinator);
         worker.EnqueueArchive(boundary);
         if (!await worker.TickAsync() || !paths.Contains("/ingest/v2/archives/archive-upload/chunks", StringComparer.Ordinal) || !paths.Any(path => path.EndsWith("/complete", StringComparison.Ordinal)))
             throw new Exception("v2 worker did not upload queued archive after semantic drain");

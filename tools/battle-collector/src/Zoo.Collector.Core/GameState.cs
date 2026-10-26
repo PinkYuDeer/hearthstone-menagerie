@@ -1,7 +1,7 @@
 namespace Zoo.Collector.Core;
 
 public sealed record GameStateSnapshot(string State, string? Scene, int? Round,
-    bool? IsSpectating, string Evidence, DateTimeOffset ObservedAt);
+    bool? IsSpectating, string Evidence, DateTimeOffset ObservedAt, string? GameType = null);
 
 public sealed class GameStateTracker
 {
@@ -16,6 +16,10 @@ public sealed class GameStateTracker
         var scene = snapshot.Scene;
         var spectating = snapshot.IsSpectating;
         var evidence = snapshot.Evidence;
+        var gameType = snapshot.GameType;
+        var gameTypeMatch = System.Text.RegularExpressions.Regex.Match(text,
+            @"\bGameType\s*[=:]\s*(?<type>[A-Za-z0-9_]+)");
+        if (gameTypeMatch.Success) gameType = gameTypeMatch.Groups["type"].Value;
 
         if (text.Contains("Begin Spectating", StringComparison.Ordinal)
             || text.Contains("Start Spectator", StringComparison.Ordinal)
@@ -54,8 +58,8 @@ public sealed class GameStateTracker
         // transition by itself. Power.log emits many lines per round and must
         // not turn each one into a duplicate desktop status event.
         if (state == snapshot.State && scene == snapshot.Scene
-            && spectating == snapshot.IsSpectating) return null;
-        snapshot = new(state, scene, round, spectating, evidence, input.ObservedAt);
+            && spectating == snapshot.IsSpectating && gameType == snapshot.GameType) return null;
+        snapshot = new(state, scene, round, spectating, evidence, input.ObservedAt, gameType);
         return snapshot;
     }
 
