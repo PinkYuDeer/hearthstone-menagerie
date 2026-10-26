@@ -266,7 +266,7 @@ public sealed partial class CollectorEngine
         // controller. The other seven outcomes belong to persistent leaderboard
         // heroes, not to that controller's current PLAYSTATE.
         var players = HistoryPlayers();
-        if (boundary == "round_start") ReconcileSettledEliminations(players);
+        if (boundary is "round_start" or "game_end") ReconcileSettledEliminations(players, boundary == "game_end");
         var confirmedRecruitDead = new HashSet<int>();
         if (boundary == "round_start" && phase == "recruit")
         {

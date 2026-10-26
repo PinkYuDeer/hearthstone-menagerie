@@ -101,6 +101,32 @@ internal static class EliminationEvidenceChecks
                     Require(f.Latest(2).FinalPlacement == null, "局部结束制造活人最终亚军");
             }
         });
+        run("历史缺口后局部COMPLETE可更正前轮死者但不确认两名活人", () =>
+        {
+            var f = new Case(11);
+            f.Engine.NotifySourceGap("restored", "gap", DateTimeOffset.UtcNow);
+            for (var player = 1; player <= 8; player++)
+            {
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=HEALTH value=30");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=0");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            }
+            for (var player = 3; player <= 8; player++)
+            {
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=35");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            }
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=23");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=24");
+            f.Feed("TAG_CHANGE Entity=103 tag=PLAYER_LEADERBOARD_PLACE value=6");
+            f.Feed("TAG_CHANGE Entity=106 tag=PLAYER_LEADERBOARD_PLACE value=3");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+            Require(f.Latest(3).FinalPlacement == 6 && f.Latest(6).FinalPlacement == 3
+                && f.Latest(3).Evidence.Contains("stable_outcome_boundary:game_end_settlement"),
+                "局部终局未根据完整死者榜更正前轮名次");
+            Require(f.Latest(1).FinalPlacement == null && f.Latest(2).FinalPlacement == null,
+                "死者结算把仍存活者榜位提升为最终名次");
+        });
         run("唯一正血存活者遇不完整终局榜单不宣布冠军", () =>
         {
             var f = new Case();

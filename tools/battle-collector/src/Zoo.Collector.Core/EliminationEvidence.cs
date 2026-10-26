@@ -25,12 +25,12 @@ public sealed partial class CollectorEngine
             && !consumedIceBlockEntities.Contains(e.Id) && e.Tag("TRANSIENT_ENTITY") != "1");
     }
 
-    // A recruit leaderboard can settle simultaneous deaths before the whole
+    // A recruit or local COMPLETE leaderboard can settle simultaneous deaths before the whole
     // game ends. Only a complete dead tail may permute already proven deaths
     // from the same round; living ranks never become final in this path.
-    private void ReconcileSettledEliminations(IReadOnlyList<PlayerSnapshot> players)
+    private void ReconcileSettledEliminations(IReadOnlyList<PlayerSnapshot> players, bool gameEnd = false)
     {
-        if (!active || phase != "recruit" || players.Count != 8
+        if (!active || !(phase == "recruit" || gameEnd && phase == "combat") || players.Count != 8
             || players.Any(p => p.Health == null || p.Placement is not (>= 1 and <= 8)
                 || p.HeroEntityId is not int heroId || !entities.TryGetValue(heroId, out var hero)
                 || !hero.DefinitionComplete || !PersistentHistoryHero(hero)
@@ -52,7 +52,8 @@ public sealed partial class CollectorEngine
         {
             var previous = finalOutcomes[player.PlayerId];
             finalOutcomes[player.PlayerId] = new(player.Placement!.Value, true,
-                previous.Evidence.Concat(new[] { "complete_eight_player_settled_eliminations", "stable_outcome_boundary:recruit_settlement" }).Distinct().ToArray(), settlement);
+                previous.Evidence.Concat(new[] { "complete_eight_player_settled_eliminations", gameEnd
+                    ? "stable_outcome_boundary:game_end_settlement" : "stable_outcome_boundary:recruit_settlement" }).Distinct().ToArray(), settlement);
         }
         foreach (var player in changed) CapturePlayerOutcome(entities[player.HeroEntityId!.Value]);
         Emit("player_snapshot", new PlayerStateFrame("elimination_settlement", players, Perspective(), PlayerHistoryQuality(players)));
