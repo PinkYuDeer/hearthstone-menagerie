@@ -163,8 +163,15 @@ const comparable = summary => ({ context: summary.context, identities: summary.i
   gameState: summary.gameState, rounds: summary.rounds, throughSeq: summary.throughSeq });
 
 test('source preserves occurrence boundaries and all rule summary families through four batchings and reordering', () => {
-  const groupings = [[events], events.map(e => [e]), [events.slice(0, 3), events.slice(3, 8), events.slice(8)],
-    [[...events].reverse()]];
+  let seed = 17;
+  const randomBatches = [];
+  for (let i = 0; i < events.length;) {
+    seed = (seed * 16807) % 2147483647;
+    const size = 1 + seed % 5;
+    randomBatches.push(events.slice(i, i + size)); i += size;
+  }
+  const groupings = [[events.slice(0, 3), events.slice(3, 8), events.slice(8)],
+    events.map(e => [e]), randomBatches, [events], [[...events].reverse()]];
   const results = groupings.map(groups => {
     const source = createSourceReducer({ captureId: 'source', verify: true });
     for (const group of groups) source.applyBatch(group);
@@ -179,6 +186,29 @@ test('source preserves occurrence boundaries and all rule summary families throu
   assert(!JSON.stringify(r).includes('secretShop'));
   assert.equal(r[1].claims.find(c => c.kind === 'player.health_end' && c.subjectPlayerId === 2).value, 25);
   assert.equal(results[0].gameState.scene, 'GAMEPLAY'); assert.equal(results[0].gameState.round, null);
+});
+
+test('cross-batch disorder and restart preserve pending gaps and late identity correction', () => {
+  const baseline = createSourceReducer({ captureId: 'source', verify: true });
+  baseline.applyBatch(events);
+  let source = createSourceReducer({ captureId: 'source', verify: true });
+  source.applyBatch(events.slice(8));
+  assert.equal(source.getSummary().throughSeq, 0);
+  assert.equal(source.getSummary().claims.length, 0);
+  source.applyBatch(events.slice(0, 3));
+  assert.equal(source.getSummary().throughSeq, 3);
+  source = createSourceReducer({ captureId: 'source', verify: true, snapshot: source.snapshot() });
+  source.applyBatch(events.slice(5, 8));
+  assert.equal(source.getSummary().throughSeq, 3);
+  // A duplicate later packet cannot jump the gap, including after recovery.
+  source.applyBatch(events.slice(10));
+  assert.equal(source.getSummary().throughSeq, 3);
+  source.applyBatch(events.slice(3, 5));
+  assert.deepEqual(comparable(source.getSummary()), comparable(baseline.getSummary()));
+  assert.equal(source.getSummary().identities[1].fullBattleTag, 'fixture-owner');
+  const before = source.getRound(1);
+  source.applyBatch(events.slice(8));
+  assert.equal(source.getRound(1), before);
 });
 
 test('only dirty rounds change identity and no-op duplicate input preserves references', () => {
