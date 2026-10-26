@@ -52,7 +52,7 @@ async function main() {
   const website = await createServer({ dataFile: join(options.dataDirectory, 'rooms.json'),
     sqliteFile: join(options.dataDirectory, 'website.sqlite'), mengConfig: null,
     authEnabled: false, joinOrigin: websiteOrigin, platformInternalToken: internalToken,
-    ingestOrigin });
+    ingestOrigin, legacyPlatformBridge: false });
   website.listen(options.websitePort, HOST); await once(website, 'listening');
   const ingestConfig = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: internalToken,
     ZOO_INGEST_DATABASE: join(options.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(options.ingestPort),

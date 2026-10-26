@@ -1116,7 +1116,10 @@ export async function createServer(options = {}) {
       broadcast: room => { synchronizePresence(room.id); publish(room); }, applyEffects: input => formalAutomation.run(input) });
     engine.formalGameProjections = id => formalCompanion.projections(id);
   }
-  const platformBridge = createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
+  // The v2 local stack has its own pairing, frame and room-event authority.
+  // Keep the legacy bridge available to the formal beta during migration, but
+  // do not initialize its SQLite tables or route handler for v2-only servers.
+  const platformBridge = options.legacyPlatformBridge === false ? null : createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
     broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
     readRoomFactsBody: request => readBodyJson(request, 8 * 1024 * 1024),
     enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
@@ -1208,7 +1211,7 @@ export async function createServer(options = {}) {
       }
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
-      if (await platformBridge(request, response, url)) return;
+      if (platformBridge && await platformBridge(request, response, url)) return;
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
       if (path === '/companion/download') {
