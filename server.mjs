@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir, rename, unlink, stat, realpath } from 'node
 import { createReadStream, existsSync } from 'node:fs';
 import { dirname, extname, resolve, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from './lib/database-snapshot.mjs';
@@ -44,6 +44,7 @@ import { createFormalAutomation } from './lib/formal-automation.mjs';
 import { fillBetaTestSeats } from './lib/beta-test-bots.mjs';
 import { formalPublicOriginDecision, normalizeFormalForwarding } from './lib/formal-public-origin.mjs';
 import { createAcmeHttpHandler } from './tools/formal-beta/acme-http.mjs';
+import { resolveIngestCapture } from './lib/ingest-authority.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
@@ -89,6 +90,11 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
 function json(response, status, value) {
   sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
     cache: response.getHeader('Cache-Control') ?? 'no-store' });
+}
+
+function sameSecret(actual, expected) {
+  const left = Buffer.from(String(actual ?? '')), right = Buffer.from(String(expected ?? ''));
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 async function readBodyJson(request, maximum = 65536) {
@@ -1122,8 +1128,39 @@ export async function createServer(options = {}) {
       }
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      if (path === '/internal/ingest/v2/resolve-capture') {
+        if (request.method !== 'POST') return json(response, 405, { error: 'method_not_allowed' });
+        const secret = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
+        if (!secret || !sameSecret(request.headers.authorization, `Bearer ${secret}`))
+          return json(response, 401, { error: 'internal_unauthorized' });
+        const body = await readBodyJson(request, 128 * 1024);
+        let account;
+        try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
+        if (!account) return json(response, 403, { error: 'account_not_found' });
+        return json(response, 200, resolveIngestCapture({ rooms: engine.rooms, account,
+          capture: { ...body, deviceId: body.deviceId ?? null } }));
+      }
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
+      if (path.startsWith('/ingest/v2/') && options.ingestOrigin) {
+        if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(request.method)) return json(response, 405, { error: 'method_not_allowed' });
+        const headers = {};
+        for (const name of ['authorization', 'content-type', 'content-encoding', 'content-length', 'x-ingest-codec', 'x-ingest-epoch', 'x-ingest-chunk', 'x-ingest-reset']) {
+          if (request.headers[name]) headers[name] = request.headers[name];
+        }
+        const upstream = await fetch(new URL(path + url.search, options.ingestOrigin), {
+          method: request.method, headers, redirect: 'manual', duplex: 'half',
+          ...(!['GET', 'HEAD'].includes(request.method) ? { body: request } : {}), signal: AbortSignal.timeout(30_000),
+        });
+        const responseHeaders = {};
+        for (const name of ['content-type', 'content-length', 'cache-control', 'retry-after', 'x-ingest-epoch', 'x-ingest-chunk']) {
+          const value = upstream.headers.get(name); if (value) responseHeaders[name] = value;
+        }
+        response.writeHead(upstream.status, responseHeaders);
+        if (request.method === 'HEAD') { response.end(); return; }
+        for await (const chunk of upstream.body ?? []) response.write(chunk);
+        response.end(); return;
+      }
       await accountHttp.authenticate(request, response);
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;

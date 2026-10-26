@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createIngestRoomEventConsumer } from '../../lib/ingest-room-events.mjs';
+
+test('room event cursor advances atomically with the domain write and retries failed batches', async () => {
+  let cursor = 0, fail = true, applied = [];
+  const events = [{ cursor: 1, key: 'a' }, { cursor: 2, key: 'b' }];
+  const consumer = createIngestRoomEventConsumer({
+    read: async ({ cursor: from }) => events.filter(event => event.cursor > from),
+    transaction: async operation => { if (fail) { fail = false; throw new Error('domain_failed'); } await operation(); cursor = consumer.cursor; },
+    apply: async batch => { applied.push(batch.map(event => event.key)); },
+  });
+  await assert.rejects(consumer.drain(), /domain_failed/);
+  assert.equal(consumer.cursor, 0);
+  assert.equal(cursor, 0);
+  assert.deepEqual(await consumer.drain(), { cursor: 2, processed: 2 });
+  assert.equal(cursor, 2);
+  assert.deepEqual(applied, [['a', 'b']]);
+});
+
+test('concurrent drains share one transaction loop', async () => {
+  let applied = 0;
+  const consumer = createIngestRoomEventConsumer({ read: async ({ cursor }) => cursor ? [] : [{ cursor: 1 }],
+    transaction: async operation => operation(), apply: async () => { applied++; await new Promise(resolve => setTimeout(resolve, 2)); } });
+  const [a, b] = await Promise.all([consumer.drain(), consumer.drain()]);
+  assert.deepEqual(a, b); assert.equal(applied, 1); assert.equal(consumer.cursor, 1);
+});
+
