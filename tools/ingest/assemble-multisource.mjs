@@ -10,16 +10,24 @@ const fail = message => { throw new Error(message); };
 export async function assembleMultisource({ archives, output }) {
   if (!Array.isArray(archives) || archives.length === 0) fail('archives_required');
   const sources = [];
+  const destination = resolve(output), sourceDirectory = join(destination, 'sources');
+  await mkdir(sourceDirectory, { recursive: true });
   for (const item of archives) {
     if (!item || typeof item.manifestPath !== 'string' || typeof item.archivePath !== 'string') fail('invalid_archive_input');
     const manifest = JSON.parse(await readFile(resolve(item.manifestPath), 'utf8'));
     const bytes = await readFile(resolve(item.archivePath));
     if (manifest.compressedBytes !== bytes.length) fail(`compressed_length_mismatch:${item.archivePath}`);
     if (manifest.compressedSha256 && manifest.compressedSha256 !== hash(bytes)) fail(`compressed_hash_mismatch:${item.archivePath}`);
+    const sourceName = `${manifest.sourceId ?? manifest.archiveId ?? sources.length}.complete`;
+    const copiedPath = join(sourceDirectory, sourceName.replace(/[^A-Za-z0-9_.-]/g, '_'));
+    await writeFile(copiedPath, bytes, { flag: 'wx' }).catch(async error => {
+      if (error.code !== 'EEXIST') throw error;
+      const prior = await readFile(copiedPath); if (hash(prior) !== hash(bytes)) throw new Error(`archive_name_conflict:${sourceName}`);
+    });
     sources.push({ sourceId: manifest.sourceId ?? null, archiveId: manifest.archiveId ?? null,
       gameUuid: manifest.gameUuid ?? null, role: manifest.role ?? null, perspectiveOwner: manifest.perspectiveOwner ?? null,
       roomRound: manifest.roomRound ?? null, byteRange: manifest.byteRange ?? null,
-      compressedSha256: hash(bytes), compressedBytes: bytes.length, manifest, archivePath: resolve(item.archivePath) });
+      compressedSha256: hash(bytes), compressedBytes: bytes.length, manifest, archivePath: copiedPath });
   }
   const gameUuids = new Set(sources.map(x => x.gameUuid).filter(Boolean));
   if (gameUuids.size > 1) fail('game_uuid_conflict');
