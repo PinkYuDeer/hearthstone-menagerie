@@ -36,11 +36,8 @@ import { restoreKnownAssistantReferees } from './lib/migrations/assistant-refere
 import { applyRefreshCoinTopic } from './lib/migrations/refresh-coin-topic.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
-import { createPlatformBridge } from './lib/platform-bridge.mjs';
 import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
-import { createFormalCompanion } from './lib/formal-companion.mjs';
-import { createFormalAutomation } from './lib/formal-automation.mjs';
 import { fillBetaTestSeats } from './lib/beta-test-bots.mjs';
 import { formalPublicOriginDecision, normalizeFormalForwarding } from './lib/formal-public-origin.mjs';
 import { createAcmeHttpHandler } from './tools/formal-beta/acme-http.mjs';
@@ -1110,6 +1107,8 @@ export async function createServer(options = {}) {
 
   if (options.formalCompanion === true) {
     if (!store || !authEnabled) throw new Error('正式伴侣需要账户认证与 SQLite 持久化');
+    const [{ createFormalAutomation }, { createFormalCompanion }] = await Promise.all([
+      import('./lib/formal-automation.mjs'), import('./lib/formal-companion.mjs')]);
     formalAutomation = createFormalAutomation({ engine, db: discussionDb, projections: id => formalCompanion?.projections(id) ?? [] });
     engine.formalSettlementGuard = room => formalAutomation.guard(room);
     formalCompanion = createFormalCompanion({ engine, db: discussionDb, transaction,
@@ -1120,7 +1119,7 @@ export async function createServer(options = {}) {
   // Keep the legacy bridge available to the formal beta during migration, but
   // do not initialize its SQLite tables or route handler for v2-only servers.
   const useLegacyPlatformBridge = options.legacyPlatformBridge ?? !options.ingestOrigin;
-  const platformBridge = useLegacyPlatformBridge ? createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
+  const platformBridge = useLegacyPlatformBridge ? (await import('./lib/platform-bridge.mjs')).createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
     broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
     readRoomFactsBody: request => readBodyJson(request, 8 * 1024 * 1024),
     enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
