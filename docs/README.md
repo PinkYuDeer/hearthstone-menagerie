@@ -21,7 +21,7 @@
 ## 业务、协议与操作合同
 
 - [账户与邀请码](accounts.md)
-- [金币与版本化卡表实现说明](coin-and-card-catalog.md)
+- [金币与版本化卡表职责移交说明](coin-and-card-catalog.md)（内测能力，主站不含采集实现）
 - [议事厅议题分类](discussions.md)
 - [本地萌友小酒馆](local-meng.md)
 - [神谕之门：自托管与运维](oracle-gate.md)

@@ -2,7 +2,7 @@ import { ui as viewState } from './runtime.js';
 
 // Immutable wire identities for the legacy releases. New releases must add a
 // separate mapping instead of changing a historical animal's numeric meaning.
-// The order is shared with services/platform/rules.ts's legacy-js-adapter-0.1.
+// The beta branch's legacy-js-adapter-0.1 must preserve this authoritative order.
 const legacyKeys = Object.freeze([
   'lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat',
   'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk',

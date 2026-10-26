@@ -1,4 +1,6 @@
-# Main reducer measurement and parity
+# 主站旧 reducer 测量与对拍（历史）
+
+本文记录计划 E 之前的测量方法与冻结基线。计划 E 已删除主站旧采集 reducer 和专属夹具；以下命令只可在对应历史 Git 版本中复现，不是当前操作入口。
 
 The main reference is projection version 6 at `ea1b635c7ddb85f2b452d5816f6ecf373f7f2159`. It is independent of beta version 8 and its formal modules. The reference has exactly two frozen leaf dependencies: `battletag.mjs` and `live-test-rankings.mjs`. No settled leaf is involved.
 

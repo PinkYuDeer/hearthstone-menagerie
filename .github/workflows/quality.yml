@@ -2,9 +2,9 @@ name: Node 26 quality
 
 on:
   push:
-    branches: [master, codex/formal-room-companion-beta]
+    branches: [master]
   pull_request:
-    branches: [master, codex/formal-room-companion-beta]
+    branches: [master]
   schedule:
     - cron: '23 9 * * *'
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        target: ${{ fromJSON(github.event_name == 'schedule' && '["master","codex/formal-room-companion-beta"]' || '["current"]') }}
+        target: ${{ fromJSON(github.event_name == 'schedule' && '["master"]' || '["current"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -70,41 +70,4 @@ jobs:
         with:
           name: node-evidence-${{ matrix.os }}-${{ matrix.target == 'current' && 'push' || (matrix.target == 'master' && 'main' || 'beta') }}
           path: ${{ env.ZOO_TEST_LOG_DIR }}
-          if-no-files-found: warn
-
-  beta-dotnet:
-    name: Beta Core and Agent / Windows
-    if: github.event_name == 'schedule' || github.ref == 'refs/heads/codex/formal-room-companion-beta' || github.base_ref == 'codex/formal-room-companion-beta'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'codex/formal-room-companion-beta' || github.ref }}
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            8.0.x
-            10.0.x
-      - name: Build and execute existing console test programs
-        shell: pwsh
-        run: |
-          # These two directories were handed over to codex/formal-room-companion-beta; this job only runs on that branch.
-          $taskProjects = @('tools/battle-collector/tests/Zoo.Collector.Tests', 'tools/zoo-platform/tests/Zoo.Agent.Tests')
-          $taskLogRoot = Join-Path $env:RUNNER_TEMP 'zoo-work/dotnet-logs'
-          New-Item -ItemType Directory -Force -Path $taskLogRoot | Out-Null
-          foreach ($taskProject in $taskProjects) {
-            $taskName = Split-Path $taskProject -Leaf
-            $taskArtifacts = Join-Path $env:RUNNER_TEMP ('zoo-work/dotnet-artifacts/' + $taskName)
-            dotnet build $taskProject -c Release --artifacts-path $taskArtifacts 2>&1 | Tee-Object -FilePath (Join-Path $taskLogRoot ($taskName + '-build.log'))
-            if ($LASTEXITCODE -ne 0) { throw "$taskName build failed ($LASTEXITCODE)" }
-            dotnet run --project $taskProject -c Release --no-build --artifacts-path $taskArtifacts 2>&1 | Tee-Object -FilePath (Join-Path $taskLogRoot ($taskName + '-run.log'))
-            if ($LASTEXITCODE -ne 0) { throw "$taskName test program failed ($LASTEXITCODE)" }
-            "- ${taskName}: build and console test process exited 0; see full log for any self-reported optional coverage." >> $env:GITHUB_STEP_SUMMARY
-          }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: beta-windows-dotnet-evidence
-          path: ${{ runner.temp }}/zoo-work/dotnet-logs
           if-no-files-found: warn

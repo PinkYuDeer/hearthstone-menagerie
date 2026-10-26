@@ -9,6 +9,6 @@ test('public data exceptions admit only reviewed reference files and keep runtim
     return result.status === 0;
   };
   assert.equal(ignored('dist/data/animal-history.json'), false);
-  assert.equal(ignored('dist/data/battlegrounds-card-visuals.json'), false);
+  assert.equal(ignored('dist/data/battlegrounds-card-visuals.json'), true);
   for (const path of ['data/runtime.json', 'dist/data/accidental-session.json', 'dist/data/nested/private.json']) assert.equal(ignored(path), true, path);
 });

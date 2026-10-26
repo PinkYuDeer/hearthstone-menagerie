@@ -35,4 +35,3 @@ artifacts/
 !/dist/data/
 /dist/data/*
 !/dist/data/animal-history.json
-!/dist/data/battlegrounds-card-visuals.json

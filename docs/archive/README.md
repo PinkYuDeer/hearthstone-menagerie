@@ -1,5 +1,7 @@
 # 历史文档归档
 
+- [主站旧 reducer 测量与对拍](history/main-reducer-measurement-20261026.md)：计划 E 退役实现后的历史复现记录。
+
 这些记录保留当时的结论，不作为当前实现或继续打勾的入口。当前状态看 [总进度](../optimization-progress.md)、[架构](../architecture.md)、[运维](../runbook.md)。
 
 - [2026年10月归档目录](2026-10/README.md)：已完成checklist、旧执行记录及整理前进度快照。

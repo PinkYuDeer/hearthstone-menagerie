@@ -76,7 +76,11 @@ node tools/maintenance/migrate-signing-keys.mjs --execute
 
 离线备份操作由用户完成：把每站现有 PEM 放入受保护的 U 盘或密码管理器附件，读取备份核对上表指纹，并在总进度中记录日期和介质；不得把 PEM 内容、密码或恢复密钥写入 Git 和聊天日志。
 
-## 实测与证据
+## 当前主站验证
+
+计划 E 删除主站伴侣发布模块和更新端点，但保留跨站密钥迁移工具及原有私钥、feed 和备份。当前主站运行 `node --test tests/signing-key-location.test.mjs` 验证三项迁移安全合同；伴侣签发和发布测试只在内测执行。
+
+## 历史实测与证据（退役命令不可作为当前主站操作）
 
 过程证据均在 `..\zoo-work\logs\optimization`，只包含路径、公钥指纹和测试结果。
 
