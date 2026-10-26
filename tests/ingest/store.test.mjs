@@ -34,6 +34,21 @@ test('durable ack survives restart, gap has no side effect and overlapping repar
   assert.equal(f.store.recovery[0].replayedThrough, 3);
 });
 
+test('archive manifests upload in bounded chunks, resume idempotently, and complete atomically', async t => {
+  const f = await fixture(t), s = f.store;
+  const payload = Buffer.from('compressed-archive');
+  const manifest = { schema: 'ingest-archive-v1', deviceAccount: 'acct', compressedBytes: payload.length, rawBytes: 42 };
+  const created = s.createArchive({ roomId: 'room', roomRound: 1, sourceId: 'source', archiveId: 'archive', manifest,
+    rawBytes: 42, compressedBytes: payload.length });
+  assert.equal(created.nextOffset, 0);
+  assert.equal(s.appendArchiveChunk('archive', { offset: 0, bytes: payload.subarray(0, 5) }).nextOffset, 5);
+  assert.deepEqual(s.appendArchiveChunk('archive', { offset: 0, bytes: payload.subarray(0, 5) }), { nextOffset: 5, duplicate: true });
+  assert.equal(s.appendArchiveChunk('archive', { offset: 5, bytes: payload.subarray(5) }).nextOffset, payload.length);
+  assert.equal(s.completeArchive('archive').state, 'complete');
+  assert.equal(s.getArchive('archive').state, 'complete');
+  assert.equal(s.listArchives('room', 1).length, 1);
+});
+
 test('same seq different canonical event isolates persistently, canonical object key order does not', async t => {
   const f = await fixture(t), s = f.store;
   s.createCapture({ captureId: 'capture' });

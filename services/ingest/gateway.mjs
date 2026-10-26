@@ -146,6 +146,33 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });
         return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}), ...await resolve(identity, capture) });
       }
+      const archiveCreate = path.match(/^\/ingest\/v2\/archives$/);
+      if (method === 'POST' && archiveCreate) {
+        const body = parseJson(await readBody(request, 65536));
+        if (!body || !identifier(body.roomId) || !identifier(body.sourceId) || !identifier(body.archiveId)
+          || !Number.isSafeInteger(body.roomRound) || !body.manifest) throw new IngestHttpError(422, 'invalid_archive_manifest');
+        const status = await resolve(identity, null);
+        if (status.webState.state !== 'in_room') throw new IngestHttpError(409, 'not_in_active_room');
+        const result = store.createArchive({ ...body, manifest: body.manifest,
+          rawBytes: body.rawBytes ?? body.manifest.rawBytes, compressedBytes: body.compressedBytes ?? body.manifest.compressedBytes });
+        return respond(response, 201, result);
+      }
+      const archiveChunk = path.match(/^\/ingest\/v2\/archives\/([A-Za-z0-9_-]+)\/chunks$/);
+      if (method === 'PUT' && archiveChunk) {
+        const archive = store.getArchive(archiveChunk[1]);
+        if (archive.manifest.deviceAccount && archive.manifest.deviceAccount !== identity.accountId) throw new IngestHttpError(403, 'archive_forbidden');
+        const offset = Number(url.searchParams.get('offset'));
+        const body = await readBody(request, 262144);
+        const result = store.appendArchiveChunk(archiveChunk[1], { offset, bytes: body, sha256: request.headers['x-archive-sha256'] });
+        return respond(response, 200, result);
+      }
+      const archiveComplete = path.match(/^\/ingest\/v2\/archives\/([A-Za-z0-9_-]+)\/complete$/);
+      if (method === 'POST' && archiveComplete) {
+        const archive = store.getArchive(archiveComplete[1]);
+        if (archive.manifest.deviceAccount && archive.manifest.deviceAccount !== identity.accountId) throw new IngestHttpError(403, 'archive_forbidden');
+        const body = parseJson(await readBody(request, 16384));
+        return respond(response, 200, store.completeArchive(archiveComplete[1], body || {}));
+      }
       const upload = path.match(/^\/ingest\/v2\/captures\/([A-Za-z0-9_-]+)\/frames$/);
       if (method === 'POST' && upload) {
         const captureId = upload[1]; captureFor(identity, captureId);

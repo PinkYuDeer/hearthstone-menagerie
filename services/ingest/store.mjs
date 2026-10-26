@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
@@ -26,7 +26,8 @@ const clone = x => structuredClone(x);
 
 export function createIngestStore({ path = ':memory:', reducer = state => state,
   initialState = () => ({}), reducerVersion = '1', now = Date.now,
-  checkpointEvery = 1000, checkpointMs = 10000, sourceFactory } = {}) {
+  checkpointEvery = 1000, checkpointMs = 10000, sourceFactory,
+  archiveRoot = path === ':memory:' ? null : join(dirname(path), 'archives') } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
@@ -344,6 +345,68 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         ON CONFLICT(room_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at`)
         .run(roomId, enabled ? 1 : 0, updatedAt);
       return { roomId, enabled, updatedAt };
+    },
+    createArchive({ roomId, roomRound, sourceId, archiveId, manifest, rawBytes, compressedBytes, archivePath }) {
+      if (![roomId, sourceId, archiveId].every(identifier => typeof identifier === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(identifier))
+        || !Number.isSafeInteger(roomRound) || roomRound < 1 || !manifest || !Number.isSafeInteger(rawBytes) || rawBytes < 0
+        || !Number.isSafeInteger(compressedBytes) || compressedBytes < 0) throw new StoreError(422, 'invalid_archive_manifest');
+      const prior = stmt('SELECT * FROM archives WHERE room_id=? AND room_round=? AND source_id=? AND archive_id=?')
+        .get(roomId, roomRound, sourceId, archiveId);
+      const json = canonicalJson({ ...manifest, rawBytes, compressedBytes });
+      if (prior) {
+        if (prior.manifest_json !== json) throw new StoreError(409, 'archive_manifest_conflict');
+        return { archiveId, uploadId: archiveId, nextOffset: prior.offset, state: prior.state };
+      }
+      const target = archivePath || (archiveRoot && join(archiveRoot, roomId, String(roomRound), sourceId, archiveId));
+      if (!target) throw new StoreError(503, 'archive_storage_unavailable');
+      mkdirSync(dirname(target), { recursive: true });
+      const temp = `${target}.upload`;
+      if (!existsSync(temp)) writeFileSync(temp, Buffer.alloc(0), { flag: 'wx' });
+      stmt('INSERT INTO archives(room_id,room_round,source_id,archive_id,manifest_json,offset,state,path) VALUES(?,?,?,?,?,?,?,?)')
+        .run(roomId, roomRound, sourceId, archiveId, json, 0, 'uploading', temp);
+      return { archiveId, uploadId: archiveId, nextOffset: 0, state: 'uploading' };
+    },
+    getArchive(uploadId) {
+      const row = stmt('SELECT * FROM archives WHERE archive_id=?').get(uploadId);
+      if (!row) throw new StoreError(404, 'archive_not_found');
+      return { archiveId: row.archive_id, uploadId: row.archive_id, roomId: row.room_id, roomRound: row.room_round,
+        sourceId: row.source_id, manifest: parse(row.manifest_json), nextOffset: row.offset, state: row.state, path: row.path };
+    },
+    appendArchiveChunk(uploadId, { offset, bytes, sha256 }) {
+      const archive = api.getArchive(uploadId);
+      if (archive.state !== 'uploading') throw new StoreError(409, 'archive_not_uploading');
+      if (!Number.isSafeInteger(offset) || offset < 0 || !Buffer.isBuffer(bytes) || bytes.length > 262144)
+        throw new StoreError(422, 'invalid_archive_chunk');
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      if (sha256 && sha256 !== digest) throw new StoreError(422, 'archive_chunk_hash_mismatch');
+      if (offset !== archive.nextOffset) {
+        if (offset < archive.nextOffset && offset + bytes.length <= archive.nextOffset) {
+          const prior = readFileSync(archive.path).subarray(offset, offset + bytes.length);
+          if (Buffer.compare(prior, bytes) === 0) return { nextOffset: archive.nextOffset, duplicate: true };
+          throw new StoreError(409, 'archive_chunk_conflict');
+        }
+        throw new StoreError(409, 'archive_offset_conflict');
+      }
+      const limit = archive.manifest.compressedBytes;
+      if (Number.isSafeInteger(limit) && offset + bytes.length > limit) throw new StoreError(413, 'archive_size_exceeded');
+      const fd = readFileSync(archive.path); writeFileSync(archive.path, Buffer.concat([fd, bytes]));
+      stmt('UPDATE archives SET offset=? WHERE archive_id=?').run(offset + bytes.length, uploadId);
+      return { nextOffset: offset + bytes.length, sha256: digest };
+    },
+    completeArchive(uploadId, { sha256 } = {}) {
+      const archive = api.getArchive(uploadId);
+      if (archive.state !== 'uploading') return { archiveId: uploadId, state: archive.state, nextOffset: archive.nextOffset };
+      const bytes = readFileSync(archive.path), digest = createHash('sha256').update(bytes).digest('hex');
+      if (archive.manifest.compressedBytes !== bytes.length) throw new StoreError(409, 'archive_incomplete');
+      if (sha256 && sha256 !== digest) throw new StoreError(409, 'archive_hash_mismatch');
+      const complete = archive.path.replace(/\.upload$/, '.complete'); renameSync(archive.path, complete);
+      stmt('UPDATE archives SET state=?,path=? WHERE archive_id=?').run('complete', complete, uploadId);
+      return { archiveId: uploadId, state: 'complete', nextOffset: bytes.length, sha256: digest };
+    },
+    listArchives(roomId, roomRound) {
+      return stmt('SELECT * FROM archives WHERE room_id=? AND (? IS NULL OR room_round=?) ORDER BY source_id,archive_id')
+        .all(roomId, roomRound ?? null, roomRound ?? null).map(row => ({ archiveId: row.archive_id, roomId: row.room_id,
+          roomRound: row.room_round, sourceId: row.source_id, manifest: parse(row.manifest_json), nextOffset: row.offset, state: row.state }));
     },
     commitRoomSeal({ roomId, sealId, control, state, events }) {
       return tx(() => {
