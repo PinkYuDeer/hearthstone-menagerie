@@ -1,0 +1,16 @@
+{
+  "baseline": "3956a80",
+  "sourceSha256": {
+    "live-test-automation.mjs": "80d6a4b22ee2443d2480c72889b5b98931df80a5bab39b9fd6b1c7a1cdaff16f",
+    "battletag.mjs": "1e7bf3a81440d421b805c5b1ac1f23b22cdc8fbe64586a6f3fd19f2e8e24dcc8",
+    "live-test-rankings.mjs": "54e777e08def35e65b2687bff65a8552a09c608a2324c6921aefcd7aec68bebd",
+    "settled-eliminations.mjs": "26c2e8c67cb1902ce12487e383cb6d123d11d8d4b9d877e9d928fe9c266e77f0"
+  },
+  "policy": "Reference reducer differs only in three relative import paths. Dependencies are byte-identical copies. Never update for an optimization. SHA guard normalizes CRLF to LF only; worktree sourceSha256 retained as capture provenance, not cross-platform assertion.",
+  "canonicalSourceSha256": {
+    "live-test-automation.mjs": "e29e3ed0e6d32889b5640db9a4b07fc1a5ed89843589225be2720f85d289a41a",
+    "battletag.mjs": "6b40663b0b5a53f0e7410187c3f29f23d013849ca554e958f3498104edfc22eb",
+    "live-test-rankings.mjs": "de43e8f784c9cfa7f6f7e111f23d8de8aa804a05fe85dc9120eecc2937d1d754",
+    "settled-eliminations.mjs": "544bb01884f6235fcfbf712e50204d6aff7446ab04181c342867d394f52eb0d3"
+  }
+}
