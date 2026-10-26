@@ -1,6 +1,6 @@
 # 运维入口
 
-计划 E 的主站源码已移除旧采集、平台桥和伴侣下载服务端入口，这些能力在内测分支开发；主站保留账号与 Oracle 防滥用。退役代码不要求删除或迁移生产旧表、更新包或签名密钥。实际生效须按 M2 完成备份、人工确认维护重启、冒烟与公网探测；尚未重启时不能将源码状态写成线上状态。跨站密钥维护仍使用签名专项手册。
+计划 E 的主站已移除旧采集、平台桥和伴侣下载服务端入口，这些能力在内测分支开发；主站保留账号与 Oracle 防滥用。退役代码不要求删除或迁移生产旧表、更新包或签名密钥。用户直接授权本次goal期间自由启停后，M2已完成备份、维护重启、421项冒烟与公网303/200验证。跨站密钥维护仍使用签名专项手册。
 
 更新：2026-10-25（America/Los_Angeles）。整体进度与未验收项见 [optimization-progress.md](optimization-progress.md)。执行前确认工作区与目标端口，不把演练副本当成正式服务。
 
@@ -65,6 +65,10 @@ npm run test:smoke
 ## 页面发布、预览与回退
 
 使用系统Node 26运行以下命令。源码改在dist，正式release目录只由工具写入。主站预览 `http://127.0.0.1:4174`，内测4177。预览共享正式业务后端与账号，不是隔离模拟环境；验收写操作应使用仓库外数据副本。
+
+2026-10-26主站已正式发布：current为`main-e-current-20261026`，previous为`main-e-baseline-20261026`，两者均基于`3d7399c`，每版973文件、约43.4MB。首次上线无previous，因此连续发布两次同源码建立回退槽，并实际执行current→previous→current；这验证真实指针回退，不代表跨业务版本兼容。15个HTML全部列入entries；新增页面须同步该列表。内测未执行本轮正式发布。
+
+本机和公网`/auth`的br字节、Content-Encoding、Content-Length、ETag一致，If-None-Match返回304；需登录的hash JS/CSS仅在挂载正式release的隔离实例验证immutable和br。公网带hash资源的验证留给用户登录浏览器核看。发布后测量`main-release-live.json`使用临时账号和隔离数据库，不能当成生产账号报告；原始证据与回退记录在外置`round-20261026e/m3/`及`release/history.jsonl`。
 
 ```powershell
 node tools/release/publish.mjs --dry-run
