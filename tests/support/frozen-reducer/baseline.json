@@ -1,0 +1,15 @@
+{
+  "repository": "main",
+  "baseline": "ea1b635c7ddb85f2b452d5816f6ecf373f7f2159",
+  "projectionVersion": 6,
+  "source": "git show <baseline>:lib/<file>; UTF-8 canonical LF, no header or formatting edits",
+  "rewrite": {
+    "./battletag.mjs": "./frozen-reducer/battletag.mjs",
+    "./live-test-rankings.mjs": "./frozen-reducer/live-test-rankings.mjs"
+  },
+  "canonicalSourceSha256": {
+    "live-test-automation.mjs": "bbdbb903c40a66341173eb0f182be69259bd90d08590a63b405cce509df21ce9",
+    "battletag.mjs": "6b40663b0b5a53f0e7410187c3f29f23d013849ca554e958f3498104edfc22eb",
+    "live-test-rankings.mjs": "de43e8f784c9cfa7f6f7e111f23d8de8aa804a05fe85dc9120eecc2937d1d754"
+  }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { loadReducerFixtures } from '../support/reducer-fixtures.mjs';
 import { reduceLiveTestFacts as actual } from '../../lib/live-test-automation.mjs';
 import { reduceLiveTestFacts as reference } from '../support/live-test-reducer-reference.mjs';
 import { createReducerNoopMemo } from '../../lib/live-test-reducer-noop.mjs';
@@ -41,7 +41,7 @@ test('ordered object keys guard effects order; exotic and cyclic graphs fall bac
   assert.equal(count, 12);
 });
 test('empty/repeated calls preserve exact effect clearing and historical ledger transitions', () => {
-  const calls = JSON.parse(readFileSync(new URL('../support/reducer-fixtures/calls.json', import.meta.url), 'utf8'));
+  const calls = loadReducerFixtures('calls');
   const selected = calls.find(call => call.previous?.effects?.length);
   assert.ok(selected, 'corpus includes issued effects');
   let state = structuredClone(selected.previous), opts = { ...selected.options, facts: [] };
