@@ -14,6 +14,7 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
     public string? SessionToken { get; private set; }
     public string? CaptureId { get; private set; }
     public long Ack { get; private set; }
+    public bool ArchiveEnabled { get; private set; }
 
     public async Task<JsonElement> LoginAsync(CancellationToken ct = default)
     {
@@ -29,13 +30,16 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         var result = await client.CreateCaptureAsync(SessionToken, captureId, gameUuid, context, ct);
         CaptureId = captureId;
         Ack = result.TryGetProperty("ack", out var ack) && ack.TryGetInt64(out var value) ? value : 0;
+        UpdateArchiveState(result);
         return result;
     }
 
     public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
-        return await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
+        var result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
+        UpdateArchiveState(result);
+        return result;
     }
 
     public async Task<JsonElement> UploadAsync(IReadOnlyList<JsonElement> events, CancellationToken ct = default)
@@ -46,6 +50,14 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out var next) || next < Ack)
             throw new InvalidDataException("ingest-v2 ack is missing or regressed");
         Ack = next;
+        UpdateArchiveState(result);
         return result;
+    }
+
+    private void UpdateArchiveState(JsonElement result)
+    {
+        if (result.TryGetProperty("archive", out var archive) && archive.ValueKind == JsonValueKind.Object
+            && archive.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            ArchiveEnabled = enabled.GetBoolean();
     }
 }
