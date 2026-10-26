@@ -38,6 +38,21 @@ public sealed class IngestV2Client : IDisposable
         return await SendAsync(request, ct);
     }
 
+    /// <summary>Builds the v2 frame envelope from an ordered event batch.</summary>
+    /// <remarks>The caller owns durable sequencing. This method refuses empty or
+    /// non-positive sequences so a reconnect cannot silently create a new stream.</remarks>
+    public Task<JsonElement> UploadEventsAsync(string sessionToken, string captureId,
+        long firstSeq, IReadOnlyList<JsonElement> events, string codec = "json",
+        string? epoch = null, int? chunk = null, bool reset = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(captureId)) throw new ArgumentException("captureId is required.", nameof(captureId));
+        if (firstSeq < 1) throw new ArgumentOutOfRangeException(nameof(firstSeq));
+        if (events is null || events.Count is < 1 or > 4096) throw new ArgumentOutOfRangeException(nameof(events));
+        long lastSeq = checked(firstSeq + events.Count - 1);
+        var frame = AgentJson.Element(new { schema = 2, captureId, firstSeq, lastSeq, events });
+        return UploadFrameAsync(sessionToken, captureId, frame, codec, epoch, chunk, reset, ct);
+    }
+
     private async Task<JsonElement> JsonAsync(HttpMethod method, string path, object body, string? token, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, path);

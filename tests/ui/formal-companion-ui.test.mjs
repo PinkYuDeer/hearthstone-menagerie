@@ -12,7 +12,7 @@ runInNewContext(readFileSync(new URL('../../dist/js/roles.js', import.meta.url),
 const animalRoles = catalogContext.window.ZOO_ROLES;
 const context = { ZOO_ROLES: animalRoles };
 runInNewContext(source, context);
-const { formalCompanionMarkup, readFormalCompletion } = context.ZooFormalCompanion;
+const { formalCompanionMarkup, ingestContextMarkup, readFormalCompletion } = context.ZooFormalCompanion;
 const { rosterStatusMarkup } = context.ZooFormalCompanion;
 const clone = value => JSON.parse(JSON.stringify(value));
 const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, seat: i + 1, name: `测试选手${i + 1}#100${i}`, membership: 'active' }));
@@ -825,4 +825,24 @@ test('each selected animal is labelled directly below its player hero portrait i
     delete fixture.current.picks.p1;
     assert.doesNotMatch(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /formal-roster-animal/);
   }
+});
+
+test('ingest v2 room context uses the same formal surface for player, judge and demo perspectives', () => {
+  const fixture = room({ ingestV2: { webState: { state: 'in_room' }, context: {
+    gameType: 'friendly', localRole: 'player', perspectiveOwner: 'p1', gameState: 'combat'
+  }, sources: [{ captureId: 'capture-1', classification: 'normal', role: 'player', perspectiveOwner: 'p1', gameType: 'friendly', companionState: 'paired', coverage: 'self' }], coverage: { state: 'partial' } } });
+  const outputs = [
+    ingestContextMarkup(fixture, viewer),
+    ingestContextMarkup({ ...fixture, demo: { mode: 'player' } }, viewer),
+    ingestContextMarkup({ ...fixture, demo: { mode: 'judge' } }, { isJudge: true })
+  ];
+  for (const html of outputs) {
+    assert.match(html, /来源与采集状态/);
+    assert.match(html, /好友房/);
+    assert.match(html, /已在房间/);
+    assert.match(html, /本人视角/);
+    assert.match(html, /基础事实覆盖/);
+    assert.match(html, /capture-1/);
+  }
+  assert.equal(outputs[0].replace(/data-demo-mode="[^"]+"/g, ''), outputs[1].replace(/data-demo-mode="[^"]+"/g, ''));
 });

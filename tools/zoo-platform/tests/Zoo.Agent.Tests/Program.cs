@@ -92,6 +92,7 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("ingest-v2 client preserves ordered frame envelopes, reconnect headers and validation", async () => { await IngestV2Checks.OrderedBatchAndHeaders(); await IngestV2Checks.RejectsInvalidBatch(); }),
     ("explicit update preserves an offline active-game outbox and resumes the same native receiver after restart", UpdateShutdownChecks.OfflineActiveGameAndRestart),
     ("in-flight native handshakes cannot undo an acknowledged update shutdown", UpdateShutdownChecks.InFlightHandshakeCannotUndoExit),
     ("native connection proof preserves exact original continuity across reconnects and cold bounded reads", NativeConnectionIdentityChecks.BoundedProofAndContinuity),
