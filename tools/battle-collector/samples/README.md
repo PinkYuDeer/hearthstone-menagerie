@@ -8,7 +8,7 @@
   collected-games/...   # archive-collected-games 的归档结果（保持原相对路径）
 ```
 
-`zoo-work` 根目录由 `tools/maintenance/work-root.mjs` 解析，设置 `ZOO_WORK_ROOT` 可以改位置。
+`zoo-work` 根目录由 `tools/maintenance/work-root.mjs` 解析，设置 `ZOO_WORK_ROOT` 可以改位置。旧的 samples 归档工具已删除；新的 ingest-v2 归档由 `tools/formal-beta/archive-ingest-v2.mjs` 写入 `$W/corpus/ingest-v2/`，不再写入本目录。
 工具都按显式路径读样本，例如：
 
 ```powershell
