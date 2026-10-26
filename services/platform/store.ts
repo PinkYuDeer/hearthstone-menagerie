@@ -28,7 +28,7 @@ export class PlatformStore {
     this.ruleset = await legacyRuleset();
     await this.tx(async db => {
       await db.query('SELECT pg_advisory_xact_lock(864702401)');
-      await db.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+      await db.query(await readFile(new URL('../ingest/platform-schema.sql', import.meta.url), 'utf8'));
       await db.query("UPDATE platform_tasks SET status='completed',revision=revision+1,result='{\"confirmed\":true,\"automatic\":true}'::jsonb WHERE action_key='collector.confirm-ready' AND status='open'");
       await db.query("INSERT INTO platform_meta(key,value) VALUES('serverRecoveryEpoch',$1) ON CONFLICT DO NOTHING", [randomUUID()]);
       this.epoch = (await db.query("SELECT value FROM platform_meta WHERE key='serverRecoveryEpoch'")).rows[0].value;

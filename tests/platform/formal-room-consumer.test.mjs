@@ -190,7 +190,7 @@ test('outbox shape failures remain pending instead of producing forged or incomp
 });
 
 test('the installed schema contains the authority and presence columns used by room delivery', async () => {
-  const schema = await readFile(new URL('../../services/platform/schema.sql', import.meta.url), 'utf8');
+  const schema = await readFile(new URL('../../services/ingest/platform-schema.sql', import.meta.url), 'utf8');
   assert.match(schema, /account_id text NOT NULL/);
   assert.match(schema, /ALTER TABLE platform_captures ADD COLUMN IF NOT EXISTS game_session_id text/);
   assert.match(schema, /CREATE TABLE IF NOT EXISTS platform_live_test_deliveries/);
