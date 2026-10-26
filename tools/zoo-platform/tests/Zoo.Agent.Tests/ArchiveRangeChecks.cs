@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text;
+using System.IO.Compression;
 using Zoo.Agent;
 
 public static class ArchiveRangeChecks
@@ -19,6 +21,28 @@ public static class ArchiveRangeChecks
             try { store.RecordGameArchiveRange(first.SourceEpoch, "game-1", 100, 240, "uploaded", "range-1"); throw new InvalidOperationException("conflict accepted"); }
             catch (InvalidOperationException ex) when (ex.Message.Contains("identity conflict", StringComparison.Ordinal)) { }
             return Task.CompletedTask;
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    public static async Task PackageWriterCompressesDeclaredRangeAndRetainsTwenty()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "zoo-agent-archive-package-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string source = Path.Combine(root, "Power.log");
+            byte[] bytes = Encoding.UTF8.GetBytes("prefix|CREATE_GAME|game-body|GAME_END|suffix");
+            await File.WriteAllBytesAsync(source, bytes);
+            string archiveDir = Path.Combine(root, "archives");
+            var package = await GameArchivePackageWriter.WriteAsync(source, 7, 32, Path.Combine(archiveDir, "game-1.complete"));
+            if (package.RawBytes != 25 || package.CompressedBytes <= 0 || !File.Exists(package.Path)) throw new InvalidOperationException("archive package metadata failed");
+            using (var input = new FileStream(package.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var brotli = new BrotliStream(input, CompressionMode.Decompress))
+            using (var output = new MemoryStream()) { await brotli.CopyToAsync(output); if (!output.ToArray().AsSpan().SequenceEqual(bytes.AsSpan(7, 25))) throw new InvalidOperationException("archive package range mismatch"); }
+            for (int i = 0; i < 22; i++) { string path = Path.Combine(archiveDir, $"game-{i + 2}.complete"); await File.WriteAllBytesAsync(path, [1]); File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-i)); }
+            if (GameArchivePackageWriter.MoveOlderToPendingDelete(archiveDir, 20) != 3) throw new InvalidOperationException("archive retention count failed");
+            if (Directory.EnumerateFiles(archiveDir, "*.complete").Count() != 20 || Directory.EnumerateFiles(Path.Combine(root, "pending-delete"), "*.complete").Count() != 3) throw new InvalidOperationException("archive retention layout failed");
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }

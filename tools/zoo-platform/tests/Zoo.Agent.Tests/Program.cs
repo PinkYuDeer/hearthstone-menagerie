@@ -92,7 +92,9 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("agent archive packages compress ranges and move older files to pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),
     ("agent archive ranges retain game byte boundaries and idempotent manifests", ArchiveRangeChecks.RecordsIdempotentRangesAndFiltersBySession),
+    ("agent archive packages compress declared ranges and retain twenty before pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),
     ("ingest-v2 capture gate stops outside rooms and backfills on entry", IngestV2CaptureGateChecks.DecisionsFollowWebsiteAndGameState),
     ("ingest-v2 event mapper validates visibility and evidence", IngestV2MapperChecks.MapsDurableEventAndEvidence),
     ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
