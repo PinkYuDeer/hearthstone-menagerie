@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C4真实oracle订正已验证，上下文生产者仍在补齐。** 原始精确姓名标签为`BACON_CURRENT_COMBAT_PLAYER_ID`（前条过程记录的PLAYER_ID误称以此订正）：411条原始证据核验通过，非owner名字31/37可判定片段、110/259槽，完整BattleTag25/37、80/259，owner未知6段另列。有效战斗对手186条、稳定英雄战后健康1248条原始验证通过；代表局新Source健康88/88、对手11/11与四切批一致。元数据/9类模拟已重跑，现496条公开预期；旧oracle与报告已保留。当前Core尚缺v2类型/角色/观战事件，已把必要最小生产者列作C4对拍前置（C7仍完整复验），不从truth填输入，完整C4.4未通过。
+
 - **C4实现子步已提交，真实对拍继续，阶段未完成。** 主题与wip已push`23ae36c`，按回合SourceReducer/提取器、RoomAggregator/分类、sourceFactory事务与恢复接入；35/35新链路测试、0skip、0.743秒，smoke423/423、0skip、13.438秒，lint/diff通过。真实对拍发现C0 truth需订正：NEXT_OPPONENT可能预告下一战、临时战斗英雄清理重置不可作战后健康；修正字段及旧基线已分开保留。还发现TAG_CHANGE玩家名→PLAYER_ID语法可提供他人姓名，正在补独立truth/可见性，先前“非本人姓名0”不再当完整协议结论。C4.1–C4.4仍待实际语料验收，未进入C5。
 
 - **C3已完成，进入C4来源/房间归约与提取器。** 提交`4e6c612`已push内测主题及wip：独立HTTP/SQLite服务、配对/设备会话/capture握手、seq幂等/gap/409隔离、状态接口、25ms组提交、stream epoch/reset、checkpoint校验与尾帧恢复。17/17新测试、0skip、0.722秒；含真实COMMIT失败无ack/全回滚及并发reset恢复；smoke423/423、0skip、12.506秒、ESLint/diff/敏感模式扫描通过。实际启动health200及正常关闭通过。C4归约器、C6网站适配和C7Agent尚未接入，线上仍旧PG平台，不把骨架当端到端。证据`round-20261026e/c3/`；两站服务未启停。
