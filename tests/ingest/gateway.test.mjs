@@ -76,7 +76,7 @@ test('capture ownership, pairing TTL, context versioning and invalid schemas fai
   const x = await setup(t), a = await x.login(), b = await x.login('account-b');
   await x.capture(a.sessionToken);
   assert.equal((await x.request('/ingest/v2/captures/capture-a/frames', frame([event(1)]), { token: b.sessionToken })).status, 404);
-  const invalid = frame([event(1)]); invalid.events[0].kind = 'shop_snapshot';
+  const invalid = frame([event(1)]); invalid.events[0].kind = 'not_a_known_kind';
   assert.equal((await x.request('/ingest/v2/captures/capture-a/frames', invalid, { token: a.sessionToken })).status, 422);
   assert.equal(x.store.getCapture('capture-a').ack, 0);
   const pair = await x.request('/ingest/v2/pairings'); x.advance(config.pairingTtlMs + 1);

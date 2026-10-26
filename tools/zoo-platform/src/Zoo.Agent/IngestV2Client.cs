@@ -1,0 +1,66 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace Zoo.Agent;
+
+/// <summary>Small v2 client.  Pairing confirmation remains website-owned.</summary>
+public sealed class IngestV2Client : IDisposable
+{
+    private readonly HttpClient http;
+    public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null)
+    {
+        http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
+        http.BaseAddress = new Uri(AgentServerUrl.Normalize(serverUrl).TrimEnd('/') + "/");
+        http.Timeout = TimeSpan.FromSeconds(20);
+    }
+
+    public async Task<JsonElement> LoginAsync(string deviceToken, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/sessions", new { deviceToken }, null, ct);
+
+    public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
+
+    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", new { captureId, gameState }, sessionToken, ct);
+
+    public async Task<JsonElement> UploadFrameAsync(string sessionToken, string captureId, JsonElement frame,
+        string codec = "json", string? epoch = null, int? chunk = null, bool reset = false, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"ingest/v2/captures/{Uri.EscapeDataString(captureId)}/frames");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken);
+        request.Headers.Add("x-ingest-codec", codec);
+        if (epoch is not null) request.Headers.Add("x-ingest-epoch", epoch);
+        if (chunk is not null) request.Headers.Add("x-ingest-chunk", chunk.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (reset) request.Headers.Add("x-ingest-reset", "1");
+        request.Content = new StringContent(frame.GetRawText(), Encoding.UTF8, "application/json");
+        return await SendAsync(request, ct);
+    }
+
+    private async Task<JsonElement> JsonAsync(HttpMethod method, string path, object body, string? token, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new StringContent(JsonSerializer.Serialize(body, AgentJson.Options), Encoding.UTF8, "application/json");
+        return await SendAsync(request, ct);
+    }
+
+    private static async Task<JsonElement> Read(HttpResponseMessage response, CancellationToken ct)
+    {
+        string text = await response.Content.ReadAsStringAsync(ct);
+        try { return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text).RootElement.Clone(); }
+        catch (JsonException ex) { throw new HttpRequestException("ingest-v2 returned invalid JSON", ex, response.StatusCode); }
+    }
+
+    private async Task<JsonElement> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var json = await Read(response, ct);
+        if ((int)response.StatusCode is < 200 or >= 300) throw new HttpRequestException($"ingest-v2 returned {(int)response.StatusCode}", null, response.StatusCode);
+        return json;
+    }
+
+    public void Dispose() => http.Dispose();
+}
+

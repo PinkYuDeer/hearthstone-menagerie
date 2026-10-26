@@ -1162,6 +1162,17 @@ export async function createServer(options = {}) {
         response.end(); return;
       }
       await accountHttp.authenticate(request, response);
+      if (path === '/api/ingest/v2/status' && request.method === 'GET') {
+        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
+        const roomId = url.searchParams.get('roomId');
+        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) return json(response, 400, { error: 'room_required' });
+        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/status`, options.ingestOrigin), {
+          headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
+          signal: AbortSignal.timeout(5000), redirect: 'error' });
+        const body = await upstream.text();
+        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
+        response.end(body); return;
+      }
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
       if (await platformBridge(request, response, url)) return;
