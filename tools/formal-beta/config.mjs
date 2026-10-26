@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, join } from 'node:path';
 
 export const PUBLIC_ORIGIN = 'https://test.pinkyudeer.asia';
@@ -45,21 +43,6 @@ export function parseArguments(args) {
     input[names[key]] = key.endsWith('-port') ? Number(args[++i]) : args[++i];
   }
   return { config: deploymentConfig(input), check: flags.has('--check'), noParser: flags.has('--no-parser') };
-}
-
-// Hash actual runtime inputs instead of the development defaults shared by old tests.
-export async function parserDigests(root = ROOT) {
-  const parserDirectory = join(root, 'tools/zoo-platform/src/Zoo.Parser.Worker/bin/Release/net10.0');
-  const names = (await readdir(parserDirectory)).filter(name => name.endsWith('.dll') || name.endsWith('.json')).sort();
-  for (const required of ['Zoo.Parser.Worker.dll', 'Zoo.Collector.Core.dll']) if (!names.includes(required)) throw new Error('请先构建正式内测解析器');
-  const parserHash = createHash('sha256');
-  for (const name of names) parserHash.update(name + '\0').update(await readFile(join(parserDirectory, name)));
-  const cardHash = createHash('sha256');
-  for (const name of ['CardNames.zhCN.json', 'CardDefinitions.zhCN.json', 'CardMetadata.253932.json', 'CardMetadata.254477.json']) {
-    cardHash.update(name + '\0').update(await readFile(join(root, 'tools/battle-collector/src/Zoo.Collector.Core/Data', name)));
-  }
-  return { parserBuildDigest: 'sha256:' + parserHash.digest('hex'), cardDataDigest: 'sha256:' + cardHash.digest('hex'),
-    workerDll: join(parserDirectory, 'Zoo.Parser.Worker.dll') };
 }
 
 export function publicDeployment(config) {
