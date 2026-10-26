@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-26 D轮收口：D1优化69ae0f6已验收上线，生产继续PG/reference；D2及D3.1–3.4仅隔离topic/beta-reducer-perf至8f463d7，定向118pass/1optional skip、增量冒烟423全通过。D3.5同备份warm100 CPU p99追加64/追加1/重复64/无关64/空批次110/156/93/94/79ms，均超三倍门槛，依计划停止3.6与D4–D7。不合入/部署隔离增量reducer，不切生产SQLite；未合topic和worktree保留。唯一接续点在相邻主站optimization-progress，实测与独审在外置round-20261026d。
+
 - 2026-10-25 C轮最终边界：生产仍为阶段3的PG部署，PID17824，最终smoke32/32·423及公网303/200通过。阶段4推送/缓存修复只在隔离topic/beta-companion-journal（产品14092e7）验收，未合本分支；其full435文件427pass/8skip/0fail、同输入parity10/10。R0设计与inventory已隔离提交push06201fc，等待R0设计审核；无新journal存储代码、无R1、无SQLite切线。主站唯一optimization-progress记录证据与清理范围，保留journal/wip/ea60/archive供后续审核。
 
 - 2026-10-25 C轮阶段2–3：保留平台签名与CLI完整prepare/publish测试；两站启动器可选PreviewPort、0关闭预览，内测默认4177不变。test-repairs rebase980651b收口，严格按原始字节校验资产。内测全量410pass/7skip/0fail、5065项通过；主站339pass/1skip/0fail、4281项通过。备份后重启恢复主站任务管理PID15420、内测PG模式PID17824；双站冒烟421/423及公网303/200通过。journal阶段4仅隔离开发，不切SQLite或账号委托。

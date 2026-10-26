@@ -2,7 +2,7 @@
 
 发布构建先捕获完整dist内存快照，再用固定版本esbuild合并赛事入口的静态ESM依赖，随后执行hash和预压缩。只压缩空白，不启用tree shaking或标识符压缩；按需模块保持外置并重定位引用。模块只从已捕获快照解析，拒绝包导入、缺失文件和越界路径。源码预览继续加载小模块，发布产物的单入口用于减少请求和恢复共享压缩字典。
 
-核对日期：2026-10-25（America/Los_Angeles）。唯一总进度在相邻主站 `docs/optimization-progress.md`。当前正式内测4175/4182为主题1–6与PG55435，PID37040；主站4173/4174为系统Node26，site54688/supervisor13044。主题7/8尚未合入；本轮分别执行CPU定位、隔离迁移演练及测试分诊，隔离结果不等于生产切线。
+核对日期：2026-10-26（America/Los_Angeles）。唯一总进度在相邻主站 `docs/optimization-progress.md`。D1优化69ae0f6已在双站验收上线，生产继续PG55435与默认reference。D2设计/D3.1–3.4只在隔离topic/beta-reducer-perf（8f463d7）；3.5 CPU p99超过三倍预算，按计划停止，不切incremental默认，不合入/部署隔离增量reducer，不进入后续投影/journal/容量阶段。完整可变输入校验与独立输出仍有O(N)成本，缓存不是整体O(batch)证明。主题7/8仍未合生产，不切SQLite；证据round-20261026d/stage3/3.5。进程PID只见带时间的运行证据，不在架构中固定旧值。
 
 ## 主站
 
