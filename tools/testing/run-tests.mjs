@@ -64,9 +64,9 @@ async function runFile(file) {
   const start = performance.now();
   const startOffsetMs = Date.now() - startedAt.getTime();
   const longIntegration = mode !== 'smoke' && longIntegrationFiles.has(file);
-  // Presence waits through reconnect scenarios; demo views runs 64 complete
-  // tutorial/action chains (40 seconds alone). Keep explicit full-suite limits.
-  const extendedRoomFlow = mode !== 'smoke' && ['tests/integration/presence.test.mjs', 'tests/integration/demo-views.test.mjs'].includes(file);
+  // These suites run many complete HTTP/action chains. Tournament's 27 cases
+  // take about 45 seconds under parallel load, without any slow single case.
+  const extendedRoomFlow = mode !== 'smoke' && ['tests/integration/presence.test.mjs', 'tests/integration/demo-views.test.mjs', 'tests/integration/tournament.test.mjs'].includes(file);
   const deadlineMs = longIntegration ? 180000 : extendedRoomFlow ? 90000 : mode === 'smoke' ? smokeFileDeadlineMs(file, process.platform) : fileTimeoutMs;
   const testTimeoutMs = longIntegration ? 90000 : mode === 'smoke' ? 20000 : 30000;
   const child = spawn(process.execPath, ['--test', '--test-concurrency=1', `--test-timeout=${testTimeoutMs}`, '--test-reporter=tap', file], {
