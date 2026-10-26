@@ -1,21 +1,22 @@
 import { spawn } from 'node:child_process';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { smokeFiles, smokeGroups } from './smoke-manifest.mjs';
-import { scheduleSmokeFiles, smokeFileDeadlineMs, SMOKE_BUDGET_MS } from './smoke-schedule.mjs';
-import { workPath } from '../maintenance/work-root.mjs';
+import { smokeFileDeadlineMs, SMOKE_BUDGET_MS } from './smoke-schedule.mjs';
+import { discoverTests, parseTestArguments, repositoryContext, selectChangedTests } from './test-selection.mjs';
+import { readDurations, runScheduled, saveDurations, scheduleFiles, testConcurrency } from './test-scheduling.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const mode = process.argv[2] ?? 'smoke';
-if (!['smoke', 'all'].includes(mode)) throw new Error('Usage: node tools/testing/run-tests.mjs [smoke|all]');
+const { mode, base } = parseTestArguments(process.argv.slice(2));
 const startedAt = new Date();
-const concurrency = Number(process.env.ZOO_TEST_CONCURRENCY ?? Math.min(4, availableParallelism()));
-if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new Error('ZOO_TEST_CONCURRENCY must be an integer from 1 to 8');
+const concurrency = testConcurrency(availableParallelism(), process.env.ZOO_TEST_CONCURRENCY);
+const context = repositoryContext(root);
+const durationFile = join(context.workRoot, 'state', `test-durations-${context.site}.json`);
 const fileTimeoutMs = mode === 'smoke' ? 25000 : 45000;
 const budgetMs = mode === 'smoke' ? SMOKE_BUDGET_MS : 20 * 60 * 1000;
-const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? workPath('logs', 'optimization', 'beta'));
+const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? join(context.workRoot, 'logs', 'optimization', 'beta'));
 // These files compile Windows/.NET programs or invoke maintenance backups.
 // Their explicit integration deadlines must not be shortened to unit-test speed.
 const longIntegrationFiles = new Set([
@@ -29,23 +30,18 @@ await mkdir(logDirectory, { recursive: true });
 const stamp = startedAt.toISOString().replace(/[:.]/g, '-');
 const prefix = join(logDirectory, `${mode}-${stamp}`);
 
-async function discover(directory) {
-  const entries = await readdir(directory, { withFileTypes: true });
-  const nested = await Promise.all(entries.map(entry => entry.isDirectory()
-    ? discover(join(directory, entry.name))
-    : entry.name.endsWith('.test.mjs') ? [relative(root, join(directory, entry.name)).replaceAll('\\', '/')] : []));
-  return nested.flat().sort();
-}
-
-const files = mode === 'smoke' ? scheduleSmokeFiles(smokeFiles) : await discover(join(root, 'tests'));
+const selection = mode === 'changed' ? await selectChangedTests(root, base, smokeFiles) : null;
+const files = mode === 'smoke' ? smokeFiles : selection?.files ?? await discoverTests(root);
 if (new Set(files).size !== files.length) throw new Error('Duplicate test files in manifest');
-console.log(`${mode}: ${files.length} files; concurrency ${concurrency}; default file deadline ${fileTimeoutMs} ms; total deadline ${budgetMs} ms`);
-console.log(`Runtime: ${process.platform}; Node ${process.version}; ${availableParallelism()} available processors; ${mode === 'smoke' ? 'cost-prioritized complete files' : 'file discovery order'}`);
+const groups = scheduleFiles(files, await readDurations(durationFile));
+console.log(`${mode}: ${files.length} files; concurrency ${concurrency}; file deadline ${fileTimeoutMs} ms; total deadline ${budgetMs} ms`);
+console.log(`Runtime: ${process.platform}; Node ${process.version}; ${availableParallelism()} available processors; duration-prioritized complete files`);
+console.log(`  scheduling: ${groups.parallel.length} parallel; ${groups.serial.length} exclusive serial; durations ${durationFile}`);
+if (selection) console.log(`  changed: base ${base}; ${selection.changed.length} paths; smoke fallback ${selection.fallback}`);
 if (mode === 'smoke') for (const [name, paths] of Object.entries(smokeGroups)) console.log(`  ${name}: ${paths.length} files`);
 
 const active = new Set();
 let budgetExpired = false;
-let cursor = 0;
 const results = [];
 
 function terminate(child) {
@@ -67,14 +63,15 @@ const budgetTimer = setTimeout(() => {
 async function runFile(file) {
   const start = performance.now();
   const startOffsetMs = Date.now() - startedAt.getTime();
-  const longIntegration = mode === 'all' && longIntegrationFiles.has(file);
+  const longIntegration = mode !== 'smoke' && longIntegrationFiles.has(file);
   // Presence waits through reconnect scenarios; demo views runs 64 complete
   // tutorial/action chains (40 seconds alone). Keep explicit full-suite limits.
-  const extendedRoomFlow = mode === 'all' && ['tests/integration/presence.test.mjs', 'tests/integration/demo-views.test.mjs'].includes(file);
+  const extendedRoomFlow = mode !== 'smoke' && ['tests/integration/presence.test.mjs', 'tests/integration/demo-views.test.mjs'].includes(file);
   const deadlineMs = longIntegration ? 180000 : extendedRoomFlow ? 90000 : mode === 'smoke' ? smokeFileDeadlineMs(file, process.platform) : fileTimeoutMs;
   const testTimeoutMs = longIntegration ? 90000 : mode === 'smoke' ? 20000 : 30000;
   const child = spawn(process.execPath, ['--test', '--test-concurrency=1', `--test-timeout=${testTimeoutMs}`, '--test-reporter=tap', file], {
     cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32',
+    env: { ...process.env, ZOO_WORK_ROOT: context.workRoot },
   });
   const item = { child, timeout: null };
   active.add(item);
@@ -100,21 +97,17 @@ async function runFile(file) {
   console.log(`${status.toUpperCase()} ${file} (${durationMs} ms; ${result.pass}/${result.tests} passed${skipped ? `; ${skipped} skipped` : ''})${failures.length ? `\n  ${failures.join('\n  ')}` : ''}`);
 }
 
-await Promise.all(Array.from({ length: concurrency }, async () => {
-  while (!budgetExpired && cursor < files.length) {
-    const file = files[cursor++];
-    await runFile(file);
-  }
-}));
+const scheduled = await runScheduled(groups, concurrency, runFile, () => budgetExpired);
 clearTimeout(budgetTimer);
-for (const file of files.slice(cursor)) results.push({ file, status: 'not-run', timeout: 'suite', tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, failures: [], output: '' });
+for (const file of files.filter(file => !scheduled.has(file))) results.push({ file, status: 'not-run', timeout: 'suite', tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0, failures: [], output: '' });
 results.sort((a, b) => a.file.localeCompare(b.file));
 const durationMs = Date.now() - startedAt.getTime();
 const counts = Object.fromEntries(['pass', 'skipped', 'fail', 'timeout', 'not-run'].map(status => [status, results.filter(result => result.status === status).length]));
 const totals = Object.fromEntries(['tests', 'pass', 'fail', 'cancelled', 'skipped'].map(name => [name, results.reduce((total, result) => total + result[name], 0)]));
-const report = { mode, startedAt: startedAt.toISOString(), durationMs, platform: process.platform, nodeVersion: process.version, availableParallelism: availableParallelism(), concurrency, fileTimeoutMs, budgetMs, budgetExpired, executionOrder: files, files: counts, totals, results };
+const report = { mode, startedAt: startedAt.toISOString(), durationMs, platform: process.platform, nodeVersion: process.version, availableParallelism: availableParallelism(), concurrency, fileTimeoutMs, budgetMs, budgetExpired, durationFile, selection, groups, executionOrder: [...scheduled], files: counts, totals, results };
 await writeFile(`${prefix}.json`, `${JSON.stringify(report, null, 2)}\n`);
 await writeFile(`${prefix}.tap`, results.map(result => `# FILE ${result.file}\n# STATUS ${result.status}; DURATION ${result.durationMs ?? 0} ms\n${result.output}`).join('\n'));
+await saveDurations(durationFile, context.site, results);
 console.log(`\n${mode}: ${counts.pass}/${files.length} files passed; ${counts.skipped} fully skipped files; ${totals.pass}/${totals.tests} tests passed; ${totals.skipped} skipped tests; ${durationMs} ms`);
 console.log(`Evidence: ${prefix}.json\n          ${prefix}.tap`);
 process.exitCode = counts.fail || counts.timeout || counts['not-run'] ? 1 : 0;

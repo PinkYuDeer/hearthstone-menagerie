@@ -32,6 +32,8 @@
 
 同库启动恢复会忽略旧HTTP传输的retry等待时间，按原capture队头顺序同步穷尽历史outbox；每次仍走共享room queue/UOW，只有commit后ACK/广播，失败则启动终止且原队头保持未ACK。没有恢复跨库HTTP轮询或新增后台timer。已有deployment缺runtime.json一律拒绝创建新密钥，先恢复原凭据。
 
+测试入口拆为执行器 `tools/testing/run-tests.mjs`、静态依赖选择 `test-selection.mjs` 和调度/耗时持久化 `test-scheduling.mjs`。选择器沿相对 import 反向传递依赖，服务入口或测试工具修改时合并冒烟；调度器先执行并发池，再独占执行 Windows 进程、固定端口与维护冲突组。外置耗时按主站/内测分文件保存，作为调度提示，不参与断言或跳过决策。
+
 本批代码为SQLite添加启动前快照：打开后、任何建表和迁移前执行 `VACUUM INTO`，保留10份，失败即停止启动。运行中的服务需在正常维护重启后加载新代码，磁盘改动不代表旧进程已启用。
 
 备份、恢复、回退和签名位置见 [runbook.md](runbook.md) 及其专项手册。备份只复制已提交SQLite WAL视图，不直接复制在线数据库文件。内测部署快照 `1b8c477` 已推到远端。
