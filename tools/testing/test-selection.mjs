@@ -100,7 +100,9 @@ export function repositoryContext(root, env = process.env) {
   // canonical checkout through Git rather than deriving paths from this file.
   const common = execFileSync('git', ['-c', 'core.autocrlf=false', 'rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
   const primaryRoot = dirname(resolve(root, common));
-  const site = env.ZOO_TEST_SITE ?? (primaryRoot.includes('正式内测') ? 'beta' : 'main');
+  const branch = execFileSync('git', ['-c', 'core.autocrlf=false', 'rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
+  const betaBranch = /^(?:codex\/formal-room-companion-beta|topic\/beta-.+|topic\/ingest-v2|wip\/beta-.+)$/.test(branch);
+  const site = env.ZOO_TEST_SITE ?? (betaBranch || root.includes('正式内测') || primaryRoot.includes('正式内测') ? 'beta' : 'main');
   if (!['main', 'beta'].includes(site)) throw new Error('ZOO_TEST_SITE must be main or beta');
   return { primaryRoot, site, workRoot: env.ZOO_WORK_ROOT ? resolve(env.ZOO_WORK_ROOT) : resolve(primaryRoot, '..', 'zoo-work') };
 }
