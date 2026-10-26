@@ -24,6 +24,9 @@ public sealed record AgentStatus(string ClientVersion, bool CaptureEnabled, stri
     public bool LogDirectoryNeedsConfiguration { get; init; }
     public CardDataStatus CardData { get; init; } = new();
     public JsonElement IdleCoverageDiagnostics { get; init; }
+    public bool IngestV2Enabled { get; init; }
+    public bool IngestV2SessionReady { get; init; }
+    public long IngestV2Ack { get; init; }
 }
 public sealed record CardDataStatus(string Status = "not_checked", string? Build = null, int? Revision = null,
     string Message = "等待识别游戏版本。", bool Matched = false);

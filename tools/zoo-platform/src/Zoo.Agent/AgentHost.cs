@@ -13,8 +13,11 @@ public sealed partial class AgentHost : IAsyncDisposable
     private readonly SpoolStore store;
     private ILocalCollector collector;
     private readonly Func<string?> locateLogDirectory;
+    private readonly HttpMessageHandler? httpHandler;
     private CollectorApi api;
     private UploadWorker uploader;
+    private IngestV2Client? ingestV2Client;
+    private IngestV2Session? ingestV2Session;
     private DeviceCredential? credential;
     private string serverUrl;
     private string? logDirectory;
@@ -37,6 +40,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         Func<DateTimeOffset>? nativeSessionClock = null, ICardDataClient? cardDataClient = null)
     {
         this.options = options;
+        this.httpHandler = handler;
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
         this.cardDataClient = cardDataClient ?? new CardDataClient(handler: handler);
         locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
@@ -73,6 +77,11 @@ public sealed partial class AgentHost : IAsyncDisposable
             if (credential is not null) store.BindCapture(credential);
             api = new CollectorApi(serverUrl, handler);
             uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, this.nativeSessionClock);
+            if (options.UseIngestV2 && credential is not null)
+            {
+                ingestV2Client = new IngestV2Client(serverUrl, handler);
+                ingestV2Session = new IngestV2Session(ingestV2Client, credential.DeviceToken);
+            }
             collector = options.DiagnosticRaw ? new SourceCollector(store, options, fileIdentity)
                 : new LocalSemanticCollector(store, options, fileIdentity);
             InitializeNativeSession(sessions, savedSession);
@@ -440,6 +449,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             options.HardLimitBytes, oldest, volatilePending?.HasPendingCommit == true
                 ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
         { AccountId = accountSession?.AccountId, AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
+            IngestV2Enabled = options.UseIngestV2, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
             ConnectionState = connection, RoomId = NativeTaskBindingPending ? null : nativeRoomId, GameSessionId = game?.SessionId,
             TaskBindingReady = !NativeTaskBindingPending,
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,
@@ -512,13 +522,15 @@ public sealed partial class AgentHost : IAsyncDisposable
         if (response.Code != System.Net.HttpStatusCode.OK) throw new HttpRequestException("配对检查失败：" + response.Json);
         var json = response.Json;
         var received = new DeviceCredential(json.GetProperty("deviceToken").GetString()!, json.GetProperty("captureId").GetString()!, json.GetProperty("serverRecoveryEpoch").GetString()!, json.GetProperty("profile").GetProperty("digest").GetString()!);
-        store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received; pollToken = null;
+        store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received;
+        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); }
+        pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }
     public async ValueTask DisposeAsync()
     {
         Shutdown.Cancel(); await gate.WaitAsync();
-        try { captureReads.Cancel(); collector.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
+        try { captureReads.Cancel(); collector.Dispose(); ingestV2Client?.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
         finally { captureReads.Dispose(); gate.Release(); gate.Dispose(); Shutdown.Dispose(); }
     }
 }
