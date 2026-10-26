@@ -6,7 +6,7 @@ import { DEFAULT_LIMITS, PROFILE_DIGEST, digest, fail, sha, token, seal, unseal,
 import { legacyRuleset } from './rules.ts';
 import { reduceDevStream } from '../../lib/live-dev.mjs';
 import { SEMANTIC_CONTRACT, proveSemanticContinuation, materializeSemanticCapture, recoverSemanticRuns } from './parser-continuation.ts';
-import { taskDescription, validatePayload } from './task-contract.ts';
+import { taskDescription, validatePayload } from '../ingest/task-contract.ts';
 
 export class PlatformStore {
   pool: any; secret: string; limits: typeof DEFAULT_LIMITS; epoch = ''; ruleset: any;
