@@ -9,3 +9,10 @@ for (const name of ['start-v2.ps1', 'restart-v2.ps1']) test(`${name} targets onl
   assert.match(source, /formal-beta-v2/);
   assert.match(source, /AuthEnabled/);
 });
+
+for (const name of ['start.ps1', 'restart.ps1']) test(`${name} exposes an explicit v2 migration switch`, async () => {
+  const source = await readFile(new URL('../tools/formal-beta/' + name, import.meta.url), 'utf8');
+  assert.match(source, /IngestV2/);
+  assert.match(source, /start-v2\.ps1|restart-v2\.ps1/);
+  assert.match(source, /AuthEnabled/);
+});
