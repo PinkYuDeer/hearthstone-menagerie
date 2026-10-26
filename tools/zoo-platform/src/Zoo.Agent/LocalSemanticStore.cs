@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Zoo.Collector.Core;
 
 namespace Zoo.Agent;
@@ -105,8 +106,7 @@ public sealed partial class SpoolStore
                 }
                 var item = value with { Sequence = seq++ };
                 var observation = new Observation("event_" + item.EventId, Number(controlSeq++), 1,
-                    "local-semantic/1", item.ObservedAt, [], "game_event",
-                    AgentJson.Element(new { schemaVersion = 1, @event = item }));
+                    "local-semantic/1", item.ObservedAt, [], "game_event", SemanticEnvelope(item));
                 if (EncodingSize(JsonSerializer.Serialize(observation, AgentJson.Options)) > 32768)
                     throw new InvalidDataException("语义事件超过32 KiB；已保留本地读取位置，未上传原文。");
                 observations.Add((observation, key));
@@ -175,6 +175,33 @@ public sealed partial class SpoolStore
             catch (Microsoft.Data.Sqlite.SqliteException error) when (error.SqliteErrorCode is 5 or 6 or 13) { }
         }
     }
+
+    private static JsonElement SemanticEnvelope(CollectorEvent item)
+    {
+        var envelope = JsonSerializer.SerializeToNode(new { schemaVersion = 1, @event = item }, AgentJson.Options)!.AsObject();
+        var data = JsonSerializer.SerializeToNode(item.Data, AgentJson.Options) as JsonObject;
+        int? owner = null;
+        string? visibility = null;
+        if (data is not null)
+        {
+            if (data["perspective"] is JsonObject perspective)
+            {
+                bool spectating = perspective["isSpectating"]?.GetValue<bool>() == true;
+                int? watched = perspective["watchedPlayerId"]?.GetValue<int?>();
+                if (spectating && watched is not null) { visibility = "public"; owner = watched; }
+            }
+            if (visibility is null && PrivateKinds.Contains(item.Kind))
+            {
+                owner = data["playerId"]?.GetValue<int?>() ?? data["viewPlayerId"]?.GetValue<int?>();
+                if (owner is not null) visibility = "private";
+            }
+        }
+        if (visibility is not null) envelope["visibility"] = visibility;
+        if (owner is not null) envelope["ownerPlayerId"] = owner.Value.ToString(CultureInfo.InvariantCulture);
+        return AgentJson.Element(envelope);
+    }
+
+    private static readonly HashSet<string> PrivateKinds = ["selection_snapshot", "selection_picked", "dark_gift_opportunity"];
 
     public (int Count, long Bytes, DateTimeOffset? Oldest) PendingSemantic()
     {

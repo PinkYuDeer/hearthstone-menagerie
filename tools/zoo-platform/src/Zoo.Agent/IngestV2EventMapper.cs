@@ -22,8 +22,8 @@ public static class IngestV2EventMapper
         string observedAt = RequiredString(source, "observedAt");
         if (!source.TryGetProperty("historical", out var historical) || historical.ValueKind != JsonValueKind.False)
             throw new InvalidDataException("ingest-v2 rejects historical or unmarked events.");
-        string visibility = RequiredString(source, "visibility");
-        string? ownerPlayerId = source.TryGetProperty("ownerPlayerId", out var owner) && owner.ValueKind == JsonValueKind.String ? owner.GetString() : null;
+        string visibility = RequiredString(metadata.Payload, "visibility");
+        string? ownerPlayerId = metadata.Payload.TryGetProperty("ownerPlayerId", out var owner) && owner.ValueKind == JsonValueKind.String ? owner.GetString() : null;
         if (visibility is not ("public" or "private")) throw new InvalidDataException("ingest-v2 visibility is invalid.");
         if (visibility == "private" && string.IsNullOrWhiteSpace(ownerPlayerId))
             throw new InvalidDataException("ingest-v2 private event ownerPlayerId is missing.");
