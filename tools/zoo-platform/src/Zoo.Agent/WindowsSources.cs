@@ -26,7 +26,7 @@ public static class WindowsLogLocator
     public static string? CurrentSession(string selectedDirectory)
     {
         if (!Directory.Exists(selectedDirectory)) return null;
-        if (new[] { "Power.log", "Bob.log", "Zone.log" }.Any(f => File.Exists(Path.Combine(selectedDirectory, f)))) return selectedDirectory;
+        if (new[] { "Power.log", "Bob.log", "Zone.log", "LoadingScreen.log" }.Any(f => File.Exists(Path.Combine(selectedDirectory, f)))) return selectedDirectory;
         return Directory.EnumerateDirectories(selectedDirectory, "Hearthstone_*", SearchOption.TopDirectoryOnly)
             .OrderByDescending(Path.GetFileName, StringComparer.Ordinal).FirstOrDefault();
     }
@@ -113,7 +113,7 @@ public sealed class SourceCollector : ILocalCollector
         var desired = options.FixtureInput is string fixture
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Path.GetFullPath(fixture)] = "power-log" }
             : session is null ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            { [Path.Combine(session, "Power.log")] = "power-log", [Path.Combine(session, "Bob.log")] = "bob-log", [Path.Combine(session, "Zone.log")] = "zone-log" };
+            { [Path.Combine(session, "Power.log")] = "power-log", [Path.Combine(session, "Bob.log")] = "bob-log", [Path.Combine(session, "Zone.log")] = "zone-log", [Path.Combine(session, "LoadingScreen.log")] = "loading-screen-log" };
 
         // Existing handles survive rename/delete. Drain at most one frame per tick before reopening.
         foreach (var pair in active.ToArray())

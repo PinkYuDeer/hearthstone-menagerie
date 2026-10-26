@@ -5,7 +5,7 @@ namespace Zoo.Agent;
 public static class LogConfiguration
 {
     public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Blizzard", "Hearthstone", "log.config");
-    private static readonly string[] Sections = ["Power", "Bob", "Zone"];
+    private static readonly string[] Sections = ["Power", "Bob", "Zone", "LoadingScreen"];
     public static object Check(string? overridePath = null)
     {
         string path = overridePath ?? DefaultPath;
