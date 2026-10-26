@@ -1,0 +1,327 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export class StoreError extends Error {
+  constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
+}
+
+export function canonicalJson(value) {
+  const visit = x => {
+    if (typeof x === 'number' && !Number.isFinite(x)) throw new StoreError(422, 'invalid_number');
+    if (x === null || ['string', 'boolean', 'number'].includes(typeof x)) return x;
+    if (Array.isArray(x)) return x.map(visit);
+    if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map(k => {
+      if (x[k] === undefined) throw new StoreError(422, 'undefined_field');
+      return [k, visit(x[k])];
+    }));
+    throw new StoreError(422, 'invalid_json');
+  };
+  return JSON.stringify(visit(value));
+}
+export const contentHash = value => createHash('sha256').update(canonicalJson(value)).digest('hex');
+const parse = text => text == null ? null : JSON.parse(text);
+const clone = x => structuredClone(x);
+
+export function createIngestStore({ path = ':memory:', reducer = state => state,
+  initialState = () => ({}), reducerVersion = '1', now = Date.now,
+  checkpointEvery = 1000, checkpointMs = 10000 } = {}) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
+    PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS devices(device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
+      token_hash TEXT UNIQUE NOT NULL, generation INTEGER NOT NULL DEFAULT 1, revoked_at INTEGER);
+    CREATE TABLE IF NOT EXISTS pairings(pairing_id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL,
+      device_id TEXT NOT NULL, token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);
+    CREATE TABLE IF NOT EXISTS sessions(session_id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices,
+      generation INTEGER NOT NULL, token_hash TEXT UNIQUE NOT NULL, expires_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS captures(capture_id TEXT PRIMARY KEY, session_id TEXT,
+      device_id TEXT, account_id TEXT, game_uuid TEXT, context_json TEXT NOT NULL,
+      classification TEXT NOT NULL DEFAULT 'unknown', ack INTEGER NOT NULL DEFAULT 0, isolated_reason TEXT,
+      status_json TEXT NOT NULL DEFAULT '{}');
+    CREATE TABLE IF NOT EXISTS frames(capture_id TEXT NOT NULL REFERENCES captures, first_seq INTEGER NOT NULL,
+      last_seq INTEGER NOT NULL, canonical_hash TEXT NOT NULL, event_hashes TEXT NOT NULL,
+      encoded_payload TEXT NOT NULL, codec TEXT NOT NULL DEFAULT 'canonical-json', round_index TEXT NOT NULL,
+      committed_at INTEGER NOT NULL, PRIMARY KEY(capture_id,first_seq));
+    CREATE TABLE IF NOT EXISTS events(capture_id TEXT NOT NULL REFERENCES captures, seq INTEGER NOT NULL,
+      event_hash TEXT NOT NULL, event_json TEXT NOT NULL, game_round INTEGER,
+      PRIMARY KEY(capture_id,seq));
+    CREATE INDEX IF NOT EXISTS events_by_round ON events(capture_id,game_round,seq);
+    CREATE TABLE IF NOT EXISTS checkpoints(capture_id TEXT NOT NULL REFERENCES captures, through_seq INTEGER NOT NULL,
+      schema_version INTEGER NOT NULL, reducer_version TEXT NOT NULL, summary_json TEXT NOT NULL,
+      state_hash TEXT NOT NULL, binding_revision INTEGER NOT NULL, created_at INTEGER NOT NULL,
+      PRIMARY KEY(capture_id,through_seq));
+    CREATE TABLE IF NOT EXISTS room_state(room_id TEXT PRIMARY KEY, context_revision INTEGER NOT NULL DEFAULT 0,
+      context_json TEXT NOT NULL, state_json TEXT NOT NULL DEFAULT '{}', last_rev INTEGER NOT NULL DEFAULT 0,
+      last_seal TEXT);
+    CREATE TABLE IF NOT EXISTS control_records(control_id TEXT PRIMARY KEY, room_id TEXT NOT NULL,
+      type TEXT NOT NULL, canonical_payload TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS room_events(cursor INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL,
+      room_rev INTEGER NOT NULL, event_id TEXT NOT NULL UNIQUE, key TEXT NOT NULL, value_json TEXT NOT NULL,
+      evidence_json TEXT NOT NULL, seal_id TEXT NOT NULL, context_revision INTEGER NOT NULL,
+      UNIQUE(room_id,room_rev));
+    CREATE TABLE IF NOT EXISTS archives(room_id TEXT NOT NULL, room_round INTEGER NOT NULL, source_id TEXT NOT NULL,
+      archive_id TEXT NOT NULL, manifest_json TEXT NOT NULL, offset INTEGER NOT NULL DEFAULT 0,
+      state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));`);
+  if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'status_json'))
+    db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
+  const states = new Map(), checkpointTimes = new Map();
+  let closed = false, transactionDepth = 0;
+  const stmt = sql => db.prepare(sql);
+  const tx = action => {
+    const nested = transactionDepth > 0, savepoint = `ingest_${transactionDepth}`;
+    db.exec(nested ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE'); transactionDepth++;
+    try {
+      const result = action();
+      db.exec(nested ? `RELEASE ${savepoint}` : 'COMMIT'); return result;
+    } catch (error) {
+      if (nested) { db.exec(`ROLLBACK TO ${savepoint}`); db.exec(`RELEASE ${savepoint}`); }
+      else db.exec('ROLLBACK');
+      throw error;
+    } finally { transactionDepth--; }
+  };
+  const requireCapture = id => {
+    const row = stmt('SELECT * FROM captures WHERE capture_id=?').get(id);
+    if (!row) throw new StoreError(404, 'capture_not_found');
+    return row;
+  };
+  const capture = row => row && ({ captureId: row.capture_id, sessionId: row.session_id,
+    deviceId: row.device_id, accountId: row.account_id, gameUuid: row.game_uuid,
+    context: parse(row.context_json), classification: row.classification, ack: row.ack,
+    isolatedReason: row.isolated_reason, status: parse(row.status_json) });
+  const device = row => row && ({ deviceId: row.device_id, accountId: row.account_id,
+    tokenHash: row.token_hash, generation: row.generation, revokedAt: row.revoked_at });
+  function recoverCapture(id) {
+    const row = requireCapture(id), issues = [];
+    let state = initialState(id), throughSeq = 0;
+    try {
+      let frameThrough = 0;
+      for (const frame of stmt('SELECT * FROM frames WHERE capture_id=? ORDER BY first_seq').all(id)) {
+        const payload = parse(frame.encoded_payload), hashes = parse(frame.event_hashes);
+        if (frame.codec !== 'canonical-json' || frame.first_seq !== frameThrough + 1
+          || frame.last_seq !== frame.first_seq + payload.length - 1
+          || contentHash(payload) !== frame.canonical_hash || canonicalJson(payload.map(contentHash)) !== canonicalJson(hashes))
+          throw new Error('persisted_frame_corrupt');
+        for (let i = 0; i < payload.length; i++) {
+          const event = payload[i], stored = stmt('SELECT * FROM events WHERE capture_id=? AND seq=?').get(id, event.seq);
+          if (event.seq !== frame.first_seq + i || !stored || stored.event_hash !== hashes[i]
+            || contentHash(parse(stored.event_json)) !== hashes[i]) throw new Error('persisted_event_corrupt');
+        }
+        frameThrough = frame.last_seq;
+      }
+      if (frameThrough !== row.ack) throw new Error('persisted_frame_gap');
+    } catch (error) {
+      stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run(error.message, id);
+      states.set(id, state);
+      return { captureId: id, state: clone(state), throughSeq: 0, replayedThrough: 0,
+        issues: [{ code: 'capture_isolated', reason: error.message, lastSafeSeq: 0 }] };
+    }
+    const checkpoints = stmt('SELECT * FROM checkpoints WHERE capture_id=? ORDER BY through_seq DESC').all(id);
+    for (const point of checkpoints) {
+      try {
+        const value = parse(point.summary_json);
+        if (point.through_seq > row.ack || point.schema_version !== 2 || point.reducer_version !== reducerVersion
+          || contentHash(value) !== point.state_hash) throw new Error('checkpoint_mismatch');
+        state = value; throughSeq = point.through_seq; checkpointTimes.set(id, point.created_at); break;
+      } catch { issues.push({ code: 'checkpoint_rejected', throughSeq: point.through_seq }); }
+    }
+    let safe = throughSeq;
+    try {
+      const rows = stmt('SELECT * FROM events WHERE capture_id=? AND seq>? ORDER BY seq').all(id, throughSeq);
+      for (const eventRow of rows) {
+        const event = parse(eventRow.event_json);
+        if (eventRow.seq !== safe + 1 || event.seq !== eventRow.seq || contentHash(event) !== eventRow.event_hash)
+          throw new Error('persisted_event_corrupt');
+        state = reducer(state, event, { captureId: id, replay: true }); safe = eventRow.seq;
+      }
+      if (safe !== row.ack) throw new Error('persisted_event_gap');
+    } catch (error) {
+      stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run(error.message, id);
+      issues.push({ code: 'capture_isolated', reason: error.message, lastSafeSeq: safe });
+    }
+    states.set(id, state);
+    return { captureId: id, state: clone(state), throughSeq, replayedThrough: safe, issues };
+  }
+  const recovery = stmt('SELECT capture_id FROM captures').all().map(r => recoverCapture(r.capture_id));
+  function writeCheckpoint(id, state, seq, bindingRevision = 0) {
+    const json = canonicalJson(state);
+    stmt(`INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?,?,?,?,?)`)
+      .run(id, seq, 2, reducerVersion, json, contentHash(state), bindingRevision, now());
+    stmt(`DELETE FROM checkpoints WHERE capture_id=? AND through_seq NOT IN
+      (SELECT through_seq FROM checkpoints WHERE capture_id=? ORDER BY through_seq DESC LIMIT 2)`).run(id, id);
+  }
+  const api = {
+    recovery,
+    close() { if (!closed) { db.close(); closed = true; } },
+    createPairing({ pairingId, codeHash, expiresAt, deviceId, tokenHash }) {
+      stmt('INSERT INTO pairings VALUES(?,?,?,?,?,NULL)').run(pairingId, codeHash, deviceId, tokenHash, expiresAt);
+      return { pairingId, expiresAt };
+    },
+    confirmPairing({ codeHash, accountId }) {
+      return tx(() => {
+        const row = stmt('SELECT * FROM pairings WHERE code_hash=?').get(codeHash);
+        if (!row || row.used_at != null || row.expires_at <= now()) throw new StoreError(410, 'pairing_unavailable');
+        stmt('INSERT INTO devices(device_id,account_id,token_hash) VALUES(?,?,?)')
+          .run(row.device_id, accountId, row.token_hash);
+        stmt('UPDATE pairings SET used_at=? WHERE pairing_id=?').run(now(), row.pairing_id);
+        return device(stmt('SELECT * FROM devices WHERE device_id=?').get(row.device_id));
+      });
+    },
+    getDevice(id) { return device(stmt('SELECT * FROM devices WHERE device_id=?').get(id)); },
+    getDeviceByTokenHash(hash) { return device(stmt('SELECT * FROM devices WHERE token_hash=?').get(hash)); },
+    revokeDevice(id) {
+      stmt('UPDATE devices SET revoked_at=?,generation=generation+1 WHERE device_id=?').run(now(), id);
+    },
+    createSession({ sessionId, deviceId, tokenHash, expiresAt }) {
+      const d = api.getDevice(deviceId);
+      if (!d || d.revokedAt != null) throw new StoreError(401, 'device_unavailable');
+      stmt('INSERT INTO sessions VALUES(?,?,?,?,?)').run(sessionId, deviceId, d.generation, tokenHash, expiresAt);
+      return { sessionId, deviceId, accountId: d.accountId, generation: d.generation, expiresAt };
+    },
+    getSessionByTokenHash(hash) {
+      const s = stmt(`SELECT s.*,d.account_id,d.generation AS device_generation,d.revoked_at
+        FROM sessions s JOIN devices d USING(device_id) WHERE s.token_hash=?`).get(hash);
+      if (!s || s.revoked_at != null || s.generation !== s.device_generation || s.expires_at <= now()) return null;
+      return { sessionId: s.session_id, deviceId: s.device_id, accountId: s.account_id,
+        generation: s.generation, expiresAt: s.expires_at };
+    },
+    createCapture({ captureId, sessionId = null, deviceId = null, accountId = null,
+      gameUuid = null, context = {}, classification = 'unknown' }) {
+      const previous = stmt('SELECT * FROM captures WHERE capture_id=?').get(captureId);
+      if (previous) {
+        if (previous.device_id !== deviceId || previous.account_id !== accountId || previous.game_uuid !== gameUuid)
+          throw new StoreError(409, 'capture_owner_conflict');
+        return capture(previous);
+      }
+      stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,classification)
+        VALUES(?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid, canonicalJson(context), classification);
+      states.set(captureId, initialState(captureId)); checkpointTimes.set(captureId, now());
+      return api.getCapture(captureId);
+    },
+    getCapture(id) { return capture(requireCapture(id)); },
+    listCaptures() { return stmt('SELECT * FROM captures ORDER BY capture_id').all().map(capture); },
+    updateCaptureStatus(id, status) {
+      const c = requireCapture(id);
+      const next = { ...parse(c.status_json), ...status };
+      stmt('UPDATE captures SET status_json=? WHERE capture_id=?').run(canonicalJson(next), id);
+      return next;
+    },
+    getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
+    appendFrame(id, frame) {
+      const current = requireCapture(id);
+      if (current.isolated_reason) throw new StoreError(409, 'capture_isolated', current.isolated_reason);
+      const { firstSeq, lastSeq, events } = frame;
+      if (!Array.isArray(events) || !events.length || !Number.isSafeInteger(firstSeq) || firstSeq < 1
+        || !Number.isSafeInteger(lastSeq) || lastSeq !== firstSeq + events.length - 1
+        || events.some((e, i) => e.seq !== firstSeq + i)) throw new StoreError(422, 'invalid_frame_sequence');
+      const hashes = events.map(contentHash);
+      for (let i = 0; i < events.length && events[i].seq <= current.ack; i++) {
+        const prior = stmt('SELECT event_hash FROM events WHERE capture_id=? AND seq=?').get(id, events[i].seq);
+        if (!prior || prior.event_hash !== hashes[i]) {
+          stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run('seq_content_conflict', id);
+          throw new StoreError(409, 'seq_content_conflict');
+        }
+      }
+      if (firstSeq > current.ack + 1) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0, gap: true };
+      const added = events.filter(e => e.seq > current.ack);
+      if (!added.length) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0 };
+      let nextState = clone(states.get(id));
+      for (const event of added) nextState = reducer(nextState, event, { captureId: id, replay: false });
+      const lastCheckpoint = stmt('SELECT MAX(through_seq) AS seq FROM checkpoints WHERE capture_id=?').get(id).seq ?? 0;
+      const checkpointDue = lastSeq - lastCheckpoint >= checkpointEvery
+        || now() - (checkpointTimes.get(id) ?? 0) >= checkpointMs
+        || added.some(e => e.kind === 'game_ended' || e.kind === 'game_end');
+      tx(() => {
+        const payload = canonicalJson(added), retainedHashes = added.map(contentHash);
+        stmt('INSERT INTO frames VALUES(?,?,?,?,?,?,?,?,?)').run(id, added[0].seq, lastSeq,
+          contentHash(added), canonicalJson(retainedHashes), payload, 'canonical-json',
+          canonicalJson([...new Set(added.map(e => e.gameRound ?? null))]), now());
+        const insert = stmt('INSERT INTO events VALUES(?,?,?,?,?)');
+        for (const event of added) insert.run(id, event.seq, contentHash(event), canonicalJson(event), event.gameRound ?? null);
+        stmt('UPDATE captures SET ack=? WHERE capture_id=?').run(lastSeq, id);
+        if (checkpointDue) writeCheckpoint(id, nextState, lastSeq, current.context_revision ?? 0);
+      });
+      states.set(id, nextState); if (checkpointDue) checkpointTimes.set(id, now());
+      return { ack: lastSeq, expectedSeq: lastSeq + 1, appended: added.length };
+    },
+    appendFramesBatch(entries) {
+      const beforeStates = new Map(states), beforeTimes = new Map(checkpointTimes);
+      try {
+        return tx(() => entries.map(({ captureId, frame }) => {
+          try { return { result: api.appendFrame(captureId, frame) }; }
+          catch (error) { return { error }; }
+        }));
+      } catch (error) {
+        states.clear(); for (const [id, state] of beforeStates) states.set(id, state);
+        checkpointTimes.clear(); for (const [id, time] of beforeTimes) checkpointTimes.set(id, time);
+        throw error;
+      }
+    },
+    checkpoint(id, bindingRevision = 0) {
+      const c = requireCapture(id);
+      tx(() => writeCheckpoint(id, states.get(id), c.ack, bindingRevision)); checkpointTimes.set(id, now());
+    },
+    readRoundEvents(id, round) {
+      requireCapture(id);
+      return stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
+        .all(id, round).map(x => parse(x.event_json));
+    },
+    putRoomContext(roomId, context) {
+      if (!Number.isSafeInteger(context.revision) || context.revision < 0) throw new StoreError(422, 'invalid_context_revision');
+      const old = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
+      const json = canonicalJson(context);
+      if (old && context.revision <= old.context_revision) {
+        if (context.revision === old.context_revision && old.context_json === json) return parse(old.context_json);
+        throw new StoreError(409, 'context_revision_conflict');
+      }
+      stmt(`INSERT INTO room_state(room_id,context_revision,context_json) VALUES(?,?,?)
+        ON CONFLICT(room_id) DO UPDATE SET context_revision=excluded.context_revision,context_json=excluded.context_json`)
+        .run(roomId, context.revision, json);
+      return context;
+    },
+    getRoomContext(roomId) { return parse(stmt('SELECT context_json FROM room_state WHERE room_id=?').get(roomId)?.context_json); },
+    getRoomState(roomId) {
+      const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
+      return row && { roomId, context: parse(row.context_json), state: parse(row.state_json),
+        contextRevision: row.context_revision, lastRev: row.last_rev, lastSeal: row.last_seal };
+    },
+    readControlRecords(roomId) {
+      return stmt('SELECT * FROM control_records WHERE room_id=? ORDER BY rowid').all(roomId)
+        .map(r => ({ controlId: r.control_id, roomId: r.room_id, type: r.type, payload: parse(r.canonical_payload) }));
+    },
+    getRoomStatus(roomId) {
+      const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
+      return { context: parse(row?.context_json), revision: row?.context_revision ?? 0, lastRev: row?.last_rev ?? 0,
+        captures: api.listCaptures().filter(c => c.context.roomId === roomId) };
+    },
+    commitRoomSeal({ roomId, sealId, control, state, events }) {
+      return tx(() => {
+        const json = canonicalJson(control);
+        const previous = stmt('SELECT canonical_payload FROM control_records WHERE control_id=?').get(sealId);
+        if (previous) {
+          if (previous.canonical_payload !== json) throw new StoreError(409, 'seal_content_conflict');
+          return { duplicate: true, lastRev: api.getRoomStatus(roomId).lastRev };
+        }
+        const room = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
+        if (!room) throw new StoreError(404, 'room_context_missing');
+        stmt('INSERT INTO control_records VALUES(?,?,?,?)').run(sealId, roomId, control.type ?? 'seal', json);
+        let revision = room.last_rev;
+        for (const e of events) {
+          stmt('INSERT INTO room_events(room_id,room_rev,event_id,key,value_json,evidence_json,seal_id,context_revision) VALUES(?,?,?,?,?,?,?,?)')
+            .run(roomId, ++revision, e.eventId, e.key, canonicalJson(e.value), canonicalJson(e.evidence ?? []), sealId, room.context_revision);
+        }
+        stmt('UPDATE room_state SET state_json=?,last_rev=?,last_seal=? WHERE room_id=?')
+          .run(canonicalJson(state), revision, sealId, roomId);
+        return { duplicate: false, lastRev: revision };
+      });
+    },
+    readRoomEvents({ cursor = 0, limit = 1000 } = {}) {
+      return stmt('SELECT * FROM room_events WHERE cursor>? ORDER BY cursor LIMIT ?').all(cursor, Math.min(1000, Math.max(1, limit)))
+        .map(r => ({ cursor: r.cursor, roomId: r.room_id, roomRev: r.room_rev, eventId: r.event_id,
+          key: r.key, value: parse(r.value_json), evidence: parse(r.evidence_json), sealId: r.seal_id, contextRevision: r.context_revision }));
+    },
+  };
+  return api;
+}

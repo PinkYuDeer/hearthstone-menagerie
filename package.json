@@ -7,6 +7,8 @@
     "start": "node server.mjs --port 4173 --host 0.0.0.0",
     "test": "node tools/testing/run-tests.mjs all",
     "test:smoke": "node tools/testing/run-tests.mjs smoke",
+    "test:ingest": "node --test --test-timeout=25000 tests/ingest/*.test.mjs",
+    "start:ingest": "node services/ingest/main.mjs",
     "start:platform": "node services/platform/main.ts",
     "test:platform": "node --test tests/platform/*.test.mjs",
     "check:runtime": "node tools/maintenance/check-runtime.mjs",

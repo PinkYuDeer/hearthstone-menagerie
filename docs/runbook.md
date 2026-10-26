@@ -1,5 +1,7 @@
 # 正式内测运维入口
 
+C3的独立ingest开发入口与环境变量见 [服务说明](../services/ingest/README.md)，`npm run start:ingest`仅启动隔离网关/SQLite，不启动或替换线上网站；`npm run test:ingest`验证新链路模块。网站resolve与本地一键启动在C6接入前，不把网关启动当端到端完成。
+
 计划 E 当前处于C1设计，协议、双侧状态和目标恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)；新服务与`start-local`命令尚未实现，不将设计示例当作线上操作步骤。C0恢复后当前PG与旧内测服务在线，临时恢复任务为`Zoo-Beta-E-Recovery`，应在C10收尾清理。详细恢复证据保存在外置`round-20261026e/c0/service-restoration.md`。
 
 计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。

@@ -5,6 +5,7 @@ const nodeFiles = [
   'tools/release/**/*.mjs',
   'tools/maintenance/{check-runtime,check-source-limits,write-ci-summary,supervise-site,archive-work-products,measure-pages,export-room-goldens}.mjs',
   'tools/protocol/**/*.mjs',
+  'services/ingest/**/*.mjs',
 ];
 const browserGlobals = Object.fromEntries([
   'window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage',
