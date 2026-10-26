@@ -3,15 +3,21 @@
 ```powershell
 npm run test:smoke
 npm test
+node tools/testing/run-tests.mjs changed
+node tools/testing/run-tests.mjs changed --base master
 ```
 
 `test:smoke` 执行 `smoke-manifest.mjs` 中明确列出的 **32 个完整测试文件**，覆盖结算与排名、选角与禁用、技能自动判定、登录与邀请、持久化与恢复、私密信息可见性。清单不按通过的测试名称过滤；文件内任意断言失败都会使命令失败。新增核心行为时应更新对应测试，必要时更新清单，维持 30–50 个核心文件与 60 秒内预算。
 
-`npm test` 自动发现 `tests/` 下所有 `*.test.mjs` 文件。两个入口均以 4 个独立工作进程执行；每个文件仍由 Node 原生测试运行器执行。Node 用例超时为 20 秒（冒烟）/30 秒（完整测试），文件外部期限分别为 25 秒/45 秒。明确列出的 Windows/.NET 编译与维护集成文件使用 90 秒用例、180 秒文件期限；刻意等待 39 次断线/重连场景的 `presence.test.mjs` 使用 90 秒文件期限，单用例仍为 30 秒。逐文件实际期限写入 JSON。冒烟总期限为 55 秒，留出日志与进程树清理余量；完整测试总期限为 20 分钟。
+`npm test` 自动发现 `tests/` 下所有 `*.test.mjs` 文件。默认并发为 `min(12, max(1, 核数 - 4))`，可用 `ZOO_TEST_CONCURRENCY=1–16` 覆盖；每个文件仍由 Node 原生测试运行器执行。固定端口、Windows 进程和备份工具相关测试在并发池结束后独占串行执行，清单见 `test-scheduling.mjs`。Node 用例超时为 20 秒（冒烟）/30 秒（完整测试与 changed），文件外部期限分别为 25 秒/45 秒。明确列出的 Windows/.NET 编译与维护集成文件使用 90 秒用例、180 秒文件期限；刻意等待 39 次断线/重连场景的 `presence.test.mjs` 使用 90 秒文件期限，单用例仍为 30 秒。逐文件实际期限写入 JSON。冒烟总期限为 55 秒，留出日志与进程树清理余量；完整测试总期限为 20 分钟。
+
+`changed` 默认以 HEAD 为基准，合并三点 diff、暂存、未暂存和未跟踪文件，通过相对 import 的静态传递依赖图选出受影响测试。修改 `server.mjs` 或 `tools/testing/` 时，再并入全部冒烟文件。图覆盖字面量动态 import 和 re-export；计算出的路径、运行时文件读取与外部包依赖不在覆盖范围，涉及这些依赖时应显式运行相应测试或阶段全量，不能把空筛选视为完整验证。
+
+每次执行将文件耗时合并保存到 `$W/state/test-durations-main.json` 或 `test-durations-beta.json`，未知耗时优先，已知文件按耗时从长到短执行。站点按 Git 主工作区识别，`ZOO_TEST_SITE` 可显式指定 main 或 beta；通过 Git common-dir 定位外置根目录，隔离 worktree 不产生嵌套的 zoo-work。并发写入使用锁和原子替换，耗时记录只影响调度，不改变通过标准。
 
 超时会使命令失败并记录 `timeout`；预算耗尽的未执行文件记录为 `not-run`。Windows 使用 `taskkill /PID <本次子进程> /T /F` 结束拥有的进程树，避免只终止 Node 测试父进程而残留 HTTP/SSE 工作进程。没有使用 `--test-force-exit` 掩盖句柄泄漏。
 
-Windows 日志默认写入两仓库同级目录 `zoo-work/logs/optimization/`（由 `tools/maintenance/work-root.mjs` 解析，设置 `ZOO_WORK_ROOT` 可改根目录），其他平台为系统临时目录下 `zoo-work/logs/optimization/`。可指定本次运行证据目录：
+Windows 日志默认写入两仓库同级目录 `zoo-work/logs/optimization/`（测试入口通过 Git common-dir 定位主工作区，设置 `ZOO_WORK_ROOT` 可改根目录），其他平台为系统临时目录下 `zoo-work/logs/optimization/`。可指定本次运行证据目录：
 
 ```powershell
 $env:ZOO_TEST_LOG_DIR = '..\zoo-work\logs\optimization'
