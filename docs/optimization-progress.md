@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C3已完成，进入C4来源/房间归约与提取器。** 提交`4e6c612`已push内测主题及wip：独立HTTP/SQLite服务、配对/设备会话/capture握手、seq幂等/gap/409隔离、状态接口、25ms组提交、stream epoch/reset、checkpoint校验与尾帧恢复。17/17新测试、0skip、0.722秒；含真实COMMIT失败无ack/全回滚及并发reset恢复；smoke423/423、0skip、12.506秒、ESLint/diff/敏感模式扫描通过。实际启动health200及正常关闭通过。C4归约器、C6网站适配和C7Agent尚未接入，线上仍旧PG平台，不把骨架当端到端。证据`round-20261026e/c3/`；两站服务未启停。
+
 - **C2选型完成，进入C3服务骨架。** 当前Core重放原始好友房，S1的13种编码解码均通过：选stream brotli6/64帧epoch，172454字节/来源/局，归档br11为989255字节/52.05秒，超60秒回退br9；当前增量状态收益0，未伪造。S6真实网站projectRoom加测量适配器，经真实loopback HTTP测156revision→72条，选2秒完整br q5/lgwin18，裁判/选手响应5530/5473字节，差量无20%收益；逐消息、重连、同连接权限切换通过。报告`spikes/ingest-v2/s1/result.md`和`s6/result.md`。决策写回239行设计，提交`6d37b34`已push主题与wip；上述是选型，不代替C3–C8功能/恢复/公网验收。
 
 - **C1设计已验收，进入C2流量选型。** 236行`docs/architecture/ingest-v2.md`覆盖12项契约，第二次独审三项意见经两轮关闭，报告`round-20261026e/c1/review.md`；主题及wip已push`e936a5d`。文档明确保留招募dark gifts所需证据、终局后补传修正发布和不隐藏缺席位的覆盖分母。T1文档3路径选中0测试（不作产品通过），本轮内测smoke423/423、零跳过、12.863秒。C2上行/归档和浏览器下行两项实测已分派，尚无选型结论；C3–C10未实现。
