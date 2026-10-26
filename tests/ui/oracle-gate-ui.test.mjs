@@ -87,16 +87,32 @@ function harness({ boot = 'module', send, solve, assetFailure, holdRunnerLoad = 
     if (call.url.pathname === '/api/oracle-gate/verify') return json({ token: 'pass-' + instances.length, expiresAt: Date.now() + 10000, blessing: '小鹿已盖章。' });
     return call.headers.has('X-Oracle-Pass') ? json({ saved: true }) : json(required(), 428);
   };
-  context = vm.createContext({ Request, Response, Headers, URL, DOMException, AbortController, Date, Promise, crypto: webcrypto, setTimeout, clearTimeout, document, location: { origin, href: origin + '/auth' }, fetch: rawFetch,
+  // Node 26 native clone can lose its weakly held abort controller after GC.
+  // Keep browser clone semantics in this VM while using native body/headers.
+  const retained = [];
+  class HarnessRequest extends Request {
+    static [Symbol.hasInstance](value) { return value instanceof Request; }
+    clone() {
+      const copy = super.clone(), controller = new AbortController(), signal = this.signal;
+      const abort = () => controller.abort(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+      const result = new HarnessRequest(copy, { signal: controller.signal });
+      retained.push(this, signal, controller, result);
+      return result;
+    }
+  }
+  context = vm.createContext({ Request: HarnessRequest, Response, Headers, URL, DOMException, AbortController, Date, Promise, crypto: webcrypto, setTimeout, clearTimeout, document, location: { origin, href: origin + '/auth' }, fetch: rawFetch,
     addEventListener(type, callback) { if (!windowListeners.has(type)) windowListeners.set(type, new Set()); windowListeners.get(type).add(callback); },
     removeEventListener(type, callback) { windowListeners.get(type)?.delete(callback); },
   });
   if (boot === 'module') vm.runInContext(source, context);
   else if (boot === 'auth') {
-    const start = auth.indexOf('  // Auth stays self-contained');
-    const end = auth.indexOf("  (() => {\n    'use strict';\n    const $", start);
+    const bootstrap = auth.replaceAll('\r\n', '\n');
+    const start = bootstrap.indexOf('  // Auth stays self-contained');
+    const end = bootstrap.indexOf("  (() => {\n    'use strict';\n    const $", start);
     assert.ok(start >= 0 && end > start, 'auth bootstrap has an independent boundary');
-    vm.runInContext(auth.slice(start, end), context);
+    vm.runInContext(bootstrap.slice(start, end), context);
   } else if (boot === 'navigation') vm.runInContext(navigation.slice(0, navigation.indexOf('  const icons =')) + '\n})();', context);
   const fetch = (...args) => boot === 'module' ? context.ZooOracleGate.fetch(...args) : context.fetch(...args);
   return { context, document, trigger, requests, resources, instances, runners, fetch, find, rawFetch,
@@ -250,10 +266,12 @@ test('Escape cancels L2 without Cap traffic; cancelling in flight never verifies
   }
 });
 
-test('request abort closes L2 and an expired invisible challenge stops without replay', async () => {
+test('request abort closes L2 and an expired invisible challenge stops without replay', { timeout: 3000 }, async () => {
   const controller = new AbortController(), h = harness({ send: () => json(required(2), 428) });
-  const pending = h.fetch('/api/auth/login', { signal: controller.signal }); const rejected = assert.rejects(pending, error => error.name === 'AbortError'); await tick();
-  controller.abort(); await rejected; assert.equal(h.overlay, undefined); assert.equal(h.requests.length, 1);
+  const pending = h.fetch('/api/auth/login', { signal: controller.signal }); const rejected = assert.rejects(pending, error => error.name === 'AbortError');
+  await tick();
+  controller.abort();
+  await rejected; assert.equal(h.overlay, undefined); assert.equal(h.requests.length, 1);
   const invisible = harness({ solve: () => new Promise(() => {}), send: () => json(required(1, { expiresAt: Date.now() + 30 }), 428) });
   await assert.rejects(invisible.fetch('/api/auth/login'), /通行印章已过期/);
   assert.equal(invisible.requests.length, 1); assert.equal(invisible.instances[0].destroyed, true);

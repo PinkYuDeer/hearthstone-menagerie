@@ -379,13 +379,13 @@ for (const plannedRounds of [1, 3]) test(`all eight disconnected players remain 
   const drawn = await h.room(game.id);
   assert.equal(drawn.phase, 'draw');
   const actors = [game.player];
+  const connections = [await h.events(game.id, game.player)];
   for (let seat = 2; seat <= 8; seat++) {
     const actor = await h.session(`手动登记${seat}`);
     await h.action(game.id, actor, 'join', { seat });
     actors.push(actor);
+    connections.push(await h.events(game.id, actor));
   }
-  const connections = [];
-  for (const actor of actors) connections.push(await h.events(game.id, actor));
   for (const connection of connections) connection.close();
   const offline = await h.waitFor(game.id, room => room.players.every(player => player.connected === false));
   assert.equal(offline.players.length, 8);

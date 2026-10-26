@@ -1,0 +1,2 @@
+dist/vendor/cap/** -text
+infra/oracle-gate/dependencies.json -text
