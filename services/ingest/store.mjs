@@ -66,6 +66,8 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       archive_id TEXT NOT NULL, manifest_json TEXT NOT NULL, offset INTEGER NOT NULL DEFAULT 0,
       state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));
     CREATE TABLE IF NOT EXISTS room_archive_settings(room_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS room_web_state(room_id TEXT PRIMARY KEY, state_json TEXT NOT NULL,
       updated_at INTEGER NOT NULL);`);
   if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'status_json'))
     db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
@@ -307,6 +309,15 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         .run(roomId, context.revision, json);
       return context;
     },
+    putRoomWebState(roomId, webState) {
+      if (typeof roomId !== 'string' || !roomId || !webState || typeof webState !== 'object')
+        throw new StoreError(422, 'invalid_web_state');
+      const updatedAt = now();
+      stmt(`INSERT INTO room_web_state(room_id,state_json,updated_at) VALUES(?,?,?)
+        ON CONFLICT(room_id) DO UPDATE SET state_json=excluded.state_json,updated_at=excluded.updated_at`)
+        .run(roomId, canonicalJson(webState), updatedAt);
+      return { roomId, webState: clone(webState), updatedAt };
+    },
     getRoomContext(roomId) { return parse(stmt('SELECT context_json FROM room_state WHERE room_id=?').get(roomId)?.context_json); },
     getRoomState(roomId) {
       const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
@@ -320,8 +331,10 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     getRoomStatus(roomId) {
       const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
       const archive = stmt('SELECT enabled,updated_at FROM room_archive_settings WHERE room_id=?').get(roomId);
+      const web = stmt('SELECT state_json,updated_at FROM room_web_state WHERE room_id=?').get(roomId);
       return { context: parse(row?.context_json), revision: row?.context_revision ?? 0, lastRev: row?.last_rev ?? 0,
         archive: { enabled: archive?.enabled === 1, updatedAt: archive?.updated_at ?? null },
+        webState: web ? { ...parse(web.state_json), updatedAt: web.updated_at } : null,
         captures: api.listCaptures().filter(c => c.context.roomId === roomId) };
     },
     setRoomArchive(roomId, enabled) {

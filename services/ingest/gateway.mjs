@@ -72,8 +72,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     // The website is authoritative for membership, but the ingest store keeps
     // the latest room projection locally so room_events can be consumed after
     // a restart without asking the client to resend its binding.
-    if (result.context?.roomId && Number.isSafeInteger(result.context.revision))
+    if (result.context?.roomId && Number.isSafeInteger(result.context.revision)) {
       store.putRoomContext(result.context.roomId, result.context);
+      store.putRoomWebState?.(result.context.roomId, result.webState);
+    }
     return { ...result, webState: result.webState, classification: result.classification || 'unknown' };
   }
   function captureFor(identity, captureId) {

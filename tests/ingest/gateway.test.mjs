@@ -65,6 +65,7 @@ test('upload acknowledges durable contiguous events, tolerates recut/recompresse
   const x = await setup(t), { sessionToken: token } = await x.login();
   assert.equal((await x.capture(token)).status, 201);
   assert.deepEqual(x.store.getRoomContext('room-a'), { roomId: 'room-a', revision: 1, roomRound: 1 });
+  assert.equal(x.store.getRoomStatus('room-a').webState.state, 'in_room');
   const upload = (body, encoding) => x.request('/ingest/v2/captures/capture-a/frames', body, { token, headers: encoding ? { 'content-encoding': encoding } : {} });
   assert.equal((await upload(frame([event(2)]))).body.ack, 0);
   assert.equal((await upload(gzipSync(JSON.stringify(frame([event(1), event(2)]))), 'gzip')).body.ack, 2);
