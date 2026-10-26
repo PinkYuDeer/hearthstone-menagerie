@@ -843,6 +843,7 @@ test('ingest v2 room context uses the same formal surface for player, judge and 
     assert.match(html, /本人视角/);
     assert.match(html, /基础事实覆盖/);
     assert.match(html, /capture-1/);
+    assert.match(html, /打开本局信息登记/);
   }
   assert.equal(outputs[0].replace(/data-demo-mode="[^"]+"/g, ''), outputs[1].replace(/data-demo-mode="[^"]+"/g, ''));
 });
