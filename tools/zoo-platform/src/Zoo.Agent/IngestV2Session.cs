@@ -32,6 +32,12 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         return result;
     }
 
+    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default)
+    {
+        if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
+        return await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
+    }
+
     public async Task<JsonElement> UploadAsync(IReadOnlyList<JsonElement> events, CancellationToken ct = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before upload.");

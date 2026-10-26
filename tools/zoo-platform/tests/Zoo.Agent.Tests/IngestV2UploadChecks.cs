@@ -5,6 +5,24 @@ using Zoo.Agent;
 
 internal static class IngestV2UploadChecks
 {
+    public static async Task ServerWebStateFailsClosed()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("state-device", "state-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options); store.BindCapture(auth); Add(store, 1, "round_changed");
+        using var handler = new Handler(request =>
+        {
+            string body = request.RequestUri!.AbsolutePath.EndsWith("/sessions", StringComparison.Ordinal) ? "{\"sessionToken\":\"s\"}"
+                : request.RequestUri.AbsolutePath.EndsWith("/captures", StringComparison.Ordinal) ? "{\"captureId\":\"state-capture\",\"ack\":0}" : "{\"webState\":{\"state\":\"paired_idle\"}}";
+            return Task.FromResult(Json(body));
+        });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth,
+            () => IngestV2CaptureGate.Decide("in_room", true, false), true);
+        if (await worker.TickAsync() || store.NextSemanticObservation() is null || worker.LastError is null)
+            throw new Exception("stale/non-room server state was not fail-closed");
+    }
+
     public static async Task CaptureGateStopsIdleAndBackfillsOnEntry()
     {
         using var fixture = new Fixture();
