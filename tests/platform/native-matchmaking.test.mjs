@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, seal } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, seal } from '../../services/ingest/contracts.ts';
 import { PlatformStore } from '../../services/platform/store.ts';
 
 const secret = 'matchmaking-test-secret-with-at-least-32-bytes';

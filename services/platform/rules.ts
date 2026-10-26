@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { ROLE_NAMES } from '../../lib/skills.mjs';
-import { digest } from './contracts.ts';
+import { digest } from '../ingest/contracts.ts';
 
 // These keys are an immutable mapping for the legacy rules release. Append new keys; never renumber history.
 const KEYS = ['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox', 'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk', 'white-wolf', 'spider', 'mandarin-duck', 'panda', 'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi'];

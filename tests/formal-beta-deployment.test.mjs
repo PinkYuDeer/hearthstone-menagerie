@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { ROOT, PUBLIC_ORIGIN, deploymentConfig, normalizePublicOrigin, parseArguments, publicDeployment } from '../tools/formal-beta/config.mjs';
 import { probeOrigins } from '../tools/formal-beta/probe.mjs';
 import { createPlatformApp } from '../services/platform/app.ts';
-import { DEFAULT_LIMITS } from '../services/platform/contracts.ts';
+import { DEFAULT_LIMITS } from '../services/ingest/contracts.ts';
 
 const execute = promisify(execFile);
 

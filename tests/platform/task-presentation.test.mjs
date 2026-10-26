@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PlatformStore } from '../../services/platform/store.ts';
-import { fail } from '../../services/platform/contracts.ts';
+import { fail } from '../../services/ingest/contracts.ts';
 
 const principal = { accountId: 'task-account', roomId: 'task-room', playerId: 'task-player', accountProof: 'fixture-private-proof' };
 const acknowledgement = { taskId: 'ack-task', actionKey: 'legacy.acknowledge-skill', title: '技能通知', description: '服务器说明',

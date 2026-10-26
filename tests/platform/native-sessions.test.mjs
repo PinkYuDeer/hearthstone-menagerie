@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, PROFILE_DIGEST, fail, sha, unseal } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, PROFILE_DIGEST, fail, sha, unseal } from '../../services/ingest/contracts.ts';
 
 const secret = 'native-session-test-secret-at-least-32-bytes';
 const privacyVersion = '2026-10-16';

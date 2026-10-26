@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS } from '../../services/ingest/contracts.ts';
 
 test('only explicit workspace live-test contexts replace companion room links with credential-free scoped test links', async t => {
   const identity = { accountId: 'account', roomId: 'room/id', playerId: 'player', accountProof: 'private-account-proof' };

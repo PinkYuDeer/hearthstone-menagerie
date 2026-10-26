@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PlatformStore } from '../../services/platform/store.ts';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS } from '../../services/ingest/contracts.ts';
 
 const secret = 'device-presence-test-secret-at-least-32bytes';
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, fail, validateObservationBatch } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, fail, validateObservationBatch } from '../../services/ingest/contracts.ts';
 
 const secret = 'batch-fixture-internal-token-at-least-32-bytes';
 const observedAt = '2026-10-15T08:00:00Z';

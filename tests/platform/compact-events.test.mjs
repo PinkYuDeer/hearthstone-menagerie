@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createPlatformApp } from '../../services/platform/app.ts';
 import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../../services/ingest/compact-events.ts';
-import { DEFAULT_LIMITS, fail, validateObservationBatch } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, fail, validateObservationBatch } from '../../services/ingest/contracts.ts';
 import { GAME_EVENT_KINDS } from '../../lib/capture-plan.mjs';
 
 const secret = 'compact-event-fixture-secret-at-least-32-bytes', observedAt = '2026-10-16T08:00:00Z';

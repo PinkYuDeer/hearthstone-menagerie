@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COMPACT_EVENT_FIELDS, COMPACT_EVENT_KINDS, decodeCompactEvents } from '../services/ingest/compact-events.ts';
-import { validateObservationBatch } from '../services/platform/contracts.ts';
+import { validateObservationBatch } from '../services/ingest/contracts.ts';
 import { BASE_EVENT_KINDS, FORMAL_BASE_EVENT_KINDS, capturePlanForRoom } from '../lib/capture-plan.mjs';
 import { reduceLiveTestFacts } from '../lib/live-test-automation.mjs';
 import { projectFormalAnimalAutomation } from '../lib/formal-animal-automation.mjs';

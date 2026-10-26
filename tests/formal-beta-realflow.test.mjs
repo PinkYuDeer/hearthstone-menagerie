@@ -4,7 +4,7 @@ import { deploymentConfig, parseArguments } from '../tools/formal-beta/config.mj
 import { startFormalBeta } from '../tools/formal-beta/run.mjs';
 import { compactSmokeEvents, semanticSmokeEvents, semanticTerminalSmokeEvents } from '../tools/formal-beta/smoke.mjs';
 import { decodeCompactEvents } from '../services/ingest/compact-events.ts';
-import { validateObservationBatch } from '../services/platform/contracts.ts';
+import { validateObservationBatch } from '../services/ingest/contracts.ts';
 
 test('formal acceptance fixture travels through the actual compact codec with no raw log data', () => {
   const names = Array.from({ length: 8 }, (_, index) => `临时验收${index + 1}#900${index + 1}`);

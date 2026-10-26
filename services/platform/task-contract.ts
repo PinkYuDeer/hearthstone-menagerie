@@ -1,4 +1,4 @@
-import { object } from './contracts.ts';
+import { object } from '../ingest/contracts.ts';
 
 // Presentation and payload validation are storage independent. Both adapters
 // use the same keys, machine reasons and acknowledgement exception.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateFrame, validateObservation, PROFILE_DIGEST, seal, unseal, canonical } from '../../services/platform/contracts.ts';
+import { validateFrame, validateObservation, PROFILE_DIGEST, seal, unseal, canonical } from '../../services/ingest/contracts.ts';
 import { legacyRuleset } from '../../services/platform/rules.ts';
 
 test('transport rejects precision loss, unsafe byte ranges, unknown observations and arbitrary identity data', () => {

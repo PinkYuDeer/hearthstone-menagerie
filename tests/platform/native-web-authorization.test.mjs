@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, fail, sha, unseal } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, fail, sha, unseal } from '../../services/ingest/contracts.ts';
 import { createNativeWebAuthorizationContext, readNativeWebAuthorizationContext, createNativeWebAuthorizationSource, readNativeWebAuthorizationSource } from '../../lib/native-web-authorization-context.mjs';
 
 const secret = 'native-web-authorization-isolated-test-secret-2026';

@@ -6,7 +6,7 @@ import { once } from 'node:events';
 import { createOracleGate, createOracleNativeContext, readOracleNativeContext } from '../../lib/oracle-gate.mjs';
 import { createPlatformBridge } from '../../lib/platform-bridge.mjs';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS } from '../../services/ingest/contracts.ts';
 
 const INTERNAL_SECRET = 'oracle-native-internal-secret-at-least-32-bytes';
 const CREDENTIALS = { name: '原生登录#1001', password: 'native-private-password' };

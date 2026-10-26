@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { PROFILE_DIGEST, sha } from '../../services/platform/contracts.ts';
+import { PROFILE_DIGEST, sha } from '../../services/ingest/contracts.ts';
 
 const connectionString = process.env.PLATFORM_TEST_DATABASE_URL;
 const secret = 'platform-test-internal-token-at-least-32-bytes';

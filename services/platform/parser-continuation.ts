@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { digest, fail, sha } from './contracts.ts';
+import { digest, fail, sha } from '../ingest/contracts.ts';
 
 // This is the immutable Worker StreamingParser client-event envelope contract,
 // not a compatibility promise for the raw-log parser or its card database.

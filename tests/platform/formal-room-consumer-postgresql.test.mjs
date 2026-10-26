@@ -10,7 +10,7 @@ import pg from 'pg';
 import { createServer as createWebsite } from '../../server.mjs';
 import { PlatformStore } from '../../services/platform/store.ts';
 import { deliverRoomFacts } from '../../services/platform/room-consumer.ts';
-import { PROFILE_DIGEST, digest } from '../../services/platform/contracts.ts';
+import { PROFILE_DIGEST, digest } from '../../services/ingest/contracts.ts';
 
 const enabled = Boolean(process.env.PLATFORM_TEST_DATABASE_URL);
 const secret = 'isolated-room-consumer-test-secret-2026';

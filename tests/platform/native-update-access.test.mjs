@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, fail } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, fail } from '../../services/ingest/contracts.ts';
 import { verifyCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
 
 test('native update access checks a session and current website authority before returning only a scoped download capability', async t => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { DEFAULT_LIMITS, fail } from '../../services/platform/contracts.ts';
+import { DEFAULT_LIMITS, fail } from '../../services/ingest/contracts.ts';
 
 test('personal tasks carry current companion context only through the authenticated account and room scope', async t => {
   const secret = 'companion-context-test-secret-at-least-32-bytes';
