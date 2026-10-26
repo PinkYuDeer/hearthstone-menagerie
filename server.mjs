@@ -580,6 +580,12 @@ export async function createServer(options = {}) {
   };
   const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
   const streams = new Map();
+  // Ingest-driven revisions can arrive much faster than a browser needs.
+  // Keep the initial snapshot immediate, then coalesce live revisions into a
+  // single full projection at most once per two seconds (S6 choice b).
+  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 2000 : 0);
+  const ssePublishTimers = new Map();
+  const ssePublishPending = new Map();
   // SSE projections are expensive because visibility is calculated over the
   // complete audit room. Keep one serialized projection per room revision and
   // viewer identity. Multiple tabs for the same player/judge can then reuse
@@ -899,7 +905,21 @@ export async function createServer(options = {}) {
   }
 
   function publish(room) {
-    for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
+    if (!ssePublishIntervalMs) {
+      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
+      return;
+    }
+    ssePublishPending.set(room.id, room);
+    if (ssePublishTimers.has(room.id)) return;
+    const timer = setTimeout(() => {
+      ssePublishTimers.delete(room.id);
+      const latest = ssePublishPending.get(room.id);
+      ssePublishPending.delete(room.id);
+      if (!latest) return;
+      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, latest);
+    }, ssePublishIntervalMs);
+    timer.unref();
+    ssePublishTimers.set(room.id, timer);
   }
 
   function activeClaimed(player) {
@@ -1803,6 +1823,9 @@ export async function createServer(options = {}) {
     }
     streams.clear();
     sseProjectionCache.clear();
+    for (const timer of ssePublishTimers.values()) clearTimeout(timer);
+    ssePublishTimers.clear();
+    ssePublishPending.clear();
   };
   const closeServer = server.close;
   server.close = function (callback) {
