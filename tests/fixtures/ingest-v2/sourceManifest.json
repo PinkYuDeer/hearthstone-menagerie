@@ -1,0 +1,10 @@
+{
+  "schema": "ingest-v2-fixture-manifest",
+  "source": "zoo-work/corpus",
+  "anonymized": true,
+  "samples": [
+    {"id":"sample-battleground-player","gameType":"GT_BATTLEGROUNDS","role":"player","power":"power-player.log","truth":"truth-player.json"},
+    {"id":"sample-friendly-spectator","gameType":"GT_BATTLEGROUNDS_FRIENDLY","role":"spectator","power":"power-spectator.log","truth":"truth-spectator.json"},
+    {"id":"sample-non-battleground","gameType":"GT_RANKED","role":"player","power":"power-non-battleground.log","truth":"truth-non-battleground.json"}
+  ]
+}
