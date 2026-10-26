@@ -4,7 +4,7 @@ C3的独立ingest开发入口与环境变量见 [服务说明](../services/inges
 
 C4入口已启用`sourceFactory`与`source-v2-3` checkpoint版本；旧C3空归约或旧来源checkpoint版本不符时从持久事件重放，不能把空快照当来源摘要，也不能忽略身份字段规范化升级。恢复关闭回合后的迟到事实依赖原始events回合索引，验收完成前不要清理frames/events。RoomAggregator尚未替代线上网站结算，真实日志对拍状态以外置checklist为准。
 
-计划 E 当前处于C1设计，协议、双侧状态和目标恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)；新服务与`start-local`命令尚未实现，不将设计示例当作线上操作步骤。C0恢复后当前PG与旧内测服务在线，临时恢复任务为`Zoo-Beta-E-Recovery`，应在C10收尾清理。详细恢复证据保存在外置`round-20261026e/c0/service-restoration.md`。
+计划 E 已完成C4，协议、双侧状态和目标恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)；独立ingest服务可开发启动，网站适配与`start-local`命令尚待C6，不将设计示例当作线上操作步骤。C4真实43段对拍、四切批、观战边界、局中血量和九场景证据见外置`round-20261026e/c4/acceptance.json`；真实多伴侣和网站消费仍待后续阶段。C0恢复后当前PG与旧内测服务在线，临时恢复任务为`Zoo-Beta-E-Recovery`，应在C10收尾清理。详细恢复证据保存在外置`round-20261026e/c0/service-restoration.md`。
 
 计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。
 
