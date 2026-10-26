@@ -1,7 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { createOracleGate, OracleGateError, ORACLE_ACTIONS } from '../../lib/oracle-gate.mjs';
+import { createHash } from 'node:crypto';
+import { createOracleGate, OracleGateError, ORACLE_ACTIONS, createOracleNativeContext, readOracleNativeContext } from '../../lib/oracle-gate.mjs';
+
+test('native context signatures bind audience, credentials, secret, time and user agent without exposing credentials', () => {
+  const time = 1_900_000_000_000;
+  const secret = 'oracle-native-internal-secret-at-least-32-bytes';
+  const credentials = { name: '原生登录#1001', password: 'native-private-password' };
+  const ip = '203.0.113.50';
+  const digest = text => createHash('sha256').update(text).digest('hex');
+  const token = createOracleNativeContext({ ip, userAgent: 'native-test-agent', credentials, audience: 'proxy' }, secret, time);
+  const options = { credentials, audience: 'proxy', secret, time };
+  assert.deepEqual(readOracleNativeContext(token, options), { ip, userAgentHash: digest('native-test-agent') });
+  for (const change of [
+    { credentials: { ...credentials, password: 'changed' } }, { credentials: { ...credentials, name: 'different' } },
+    { audience: 'authority' }, { secret: secret + 'different' }, { time: time + 30_001 }, { time: time - 5_001 },
+  ]) assert.equal(readOracleNativeContext(token, { ...options, ...change }), null);
+  const [encoded, signature] = token.split('.');
+  const payload = JSON.parse(Buffer.from(encoded, 'base64url'));
+  assert.equal(payload.ua, digest('native-test-agent'));
+  assert.doesNotMatch(JSON.stringify(payload), /native-private-password|原生登录/);
+  for (const change of [{ ip: '198.51.100.9' }, { audience: 'authority' }, { ua: digest('forged-agent') }]) {
+    const tampered = Buffer.from(JSON.stringify({ ...payload, ...change })).toString('base64url') + '.' + signature;
+    assert.equal(readOracleNativeContext(tampered, options), null);
+  }
+  for (const malformed of [undefined, 'forged', token + 'x', 'x'.repeat(2049)])
+    assert.equal(readOracleNativeContext(malformed, options), null);
+});
 
 const SECRET = 'cap-secret-for-isolated-tests', HASH_SECRET = 'persistent-oracle-hash-secret-for-tests-123456789';
 const okResponse = () => ({ ok: true, redirected: false, json: async () => ({ success: true }) });

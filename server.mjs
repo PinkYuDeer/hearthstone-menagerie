@@ -39,8 +39,6 @@ import { applyRefreshCoinTopic } from './lib/migrations/refresh-coin-topic.mjs';
 import { GardenAnalyticsStore } from './lib/garden-analytics.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
-import { createPlatformBridge } from './lib/platform-bridge.mjs';
-import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
 import { createStaticHttp } from './lib/static-http.mjs';
@@ -1073,17 +1071,6 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
-  const platformBridge = createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
-    broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
-    enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
-    origin: options.platformApiOrigin ?? process.env.PLATFORM_API_ORIGIN,
-    accountCookieName: options.platformAccountCookieName,
-    nativeAccountAuthority: options.platformNativeAccountAuthority,
-    oracleGate,
-    matchSummary: options.platformMatchSummary });
-  const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
-    broadcast: room => publish(room) });
-  const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -1091,9 +1078,6 @@ export async function createServer(options = {}) {
       const path = url.pathname;
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
-      if (await companionUpdates(request, response, url)) return;
-      if (extension && await extension(request, response, url)) return;
-      if (await platformBridge(request, response, url)) return;
       // Reference rules contain no account or match data. Keep this read-only
       // endpoint public without changing authentication for stats or feedback.
       const animalReference = /^\/api\/animals\/([^/]+)$/.exec(path);

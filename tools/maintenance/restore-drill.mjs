@@ -110,8 +110,8 @@ export async function startRestorePreview(report, { durationSeconds = 15 } = {})
   const { TournamentEngine } = await import(pathToFileURL(join(report.codeDirectory, 'lib/tournament.mjs')).href);
   const expectedRooms = new TournamentEngine(snapshotRoomState(backupSqlite)).listRooms();
   const { createServer } = await import(pathToFileURL(join(report.codeDirectory, 'server.mjs')).href);
-  // Explicitly disable all external companion/oracle/Meng integrations in the copy.
-  const server = await createServer({ dataFile: join(report.dataDirectory, 'rooms.json'), sqliteFile: join(report.dataDirectory, 'rooms.json.sqlite'), staticDirectory: join(report.codeDirectory, 'dist'), mengConfig: null, oracleGate: { enabled: false }, joinOrigin: 'http://127.0.0.1:4176', publicOrigin: 'http://127.0.0.1:4176', platformInternalToken: '', platformApiOrigin: '', formalCompanion: false });
+  // Explicitly disable external Oracle/Meng integrations in the copy.
+  const server = await createServer({ dataFile: join(report.dataDirectory, 'rooms.json'), sqliteFile: join(report.dataDirectory, 'rooms.json.sqlite'), staticDirectory: join(report.codeDirectory, 'dist'), mengConfig: null, oracleGate: { enabled: false }, joinOrigin: 'http://127.0.0.1:4176', publicOrigin: 'http://127.0.0.1:4176' });
   let login;
   try {
   installReadOnlyPreviewGuard(server);

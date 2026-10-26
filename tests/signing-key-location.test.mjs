@@ -4,8 +4,6 @@ import { generateKeyPairSync, createHash, createPublicKey, sign } from 'node:cry
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { loadOrCreateUpdateSigningKey, prepareCompanionUpdate, publishCompanionUpdate,
-  resolveUpdateSigningKeyLocation, verifyCompanionUpdateEnvelope } from '../lib/companion-updates.mjs';
 import { migrateSigningKeys, parseSigningMigrationArguments, signingMigrationPaths } from '../tools/maintenance/migrate-signing-keys.mjs';
 import { workPath } from '../tools/maintenance/work-root.mjs';
 
@@ -24,48 +22,6 @@ async function fixture(t) {
   return root;
 }
 
-test('existing PEM supports arbitrary filenames; explicit fixture directories ignore operator environment', async t => {
-  const root = await fixture(t), keyFile = join(root, 'external', 'original-production-identity.rsa');
-  await mkdir(dirname(keyFile)); const key = keyPair(); await writeFile(keyFile, key.privateKey);
-  assert.deepEqual(resolveUpdateSigningKeyLocation({}, { ZOO_UPDATE_SIGNING_KEY: keyFile }), { path: resolve(keyFile), allowCreate: false });
-  assert.throws(() => resolveUpdateSigningKeyLocation({}, {}), /ZOO_UPDATE_SIGNING_KEY/);
-  assert.throws(() => resolveUpdateSigningKeyLocation({ signingDirectory: root, signingKeyFile: keyFile }), /choose/);
-  const before = process.env.ZOO_UPDATE_SIGNING_KEY;
-  process.env.ZOO_UPDATE_SIGNING_KEY = keyFile;
-  t.after(() => { if (before === undefined) delete process.env.ZOO_UPDATE_SIGNING_KEY; else process.env.ZOO_UPDATE_SIGNING_KEY = before; });
-  const loaded = await loadOrCreateUpdateSigningKey();
-  assert.equal(sha(loaded.publicKey), sha(key.publicKey));
-  const isolated = await loadOrCreateUpdateSigningKey(join(root, 'explicit-fixture'));
-  assert.notEqual(sha(isolated.publicKey), sha(key.publicKey));
-  assert.equal(await readFile(keyFile, 'utf8'), key.privateKey);
-  assert.deepEqual(resolveUpdateSigningKeyLocation({ signingDirectory: join(root, 'fixture') }, { ZOO_UPDATE_SIGNING_KEY: keyFile }),
-    { path: join(root, 'fixture', 'private-key.pem'), allowCreate: true });
-});
-
-test('configured missing or malformed keys fail without generating replacements', async t => {
-  const root = await fixture(t), absent = join(root, 'must-stay-absent', 'arbitrary.pem');
-  await assert.rejects(loadOrCreateUpdateSigningKey(undefined, absent), /missing.*restore/);
-  await assert.rejects(stat(dirname(absent)), { code: 'ENOENT' });
-  const invalid = join(root, 'invalid.pem'); await writeFile(invalid, 'fixture invalid PEM');
-  await assert.rejects(loadOrCreateUpdateSigningKey(undefined, invalid), /cannot be read/);
-  assert.equal(await readFile(invalid, 'utf8'), 'fixture invalid PEM');
-});
-
-test('existing file identity signs and verifies an isolated update; wrong trust root is rejected', async t => {
-  const root = await fixture(t), signingKeyFile = join(root, 'retained-identity.rsa'), key = keyPair();
-  await writeFile(signingKeyFile, key.privateKey);
-  const packageDirectory = join(root, 'package'), repositoryDirectory = join(root, 'feed');
-  await mkdir(join(packageDirectory, 'app'), { recursive: true });
-  await writeFile(join(packageDirectory, 'app', 'Zoo.Desktop.exe'), 'fixture executable only');
-  const parameters = { packageDirectory, repositoryDirectory, signingKeyFile, serverUrl: 'http://127.0.0.1:4175' };
-  const prepared = await prepareCompanionUpdate(parameters);
-  assert.equal(verifyCompanionUpdateEnvelope(prepared.envelope, createPublicKey(key.publicKey)).build, prepared.payload.build);
-  await publishCompanionUpdate(parameters);
-  assert.deepEqual(JSON.parse(await readFile(join(repositoryDirectory, 'stable.json'), 'utf8')), prepared.envelope);
-  const wrong = join(root, 'wrong.rsa'); await writeFile(wrong, keyPair().privateKey);
-  await assert.rejects(prepareCompanionUpdate({ ...parameters, signingKeyFile: wrong, installedDirectory: packageDirectory }), /signature/);
-  assert.equal(await readFile(signingKeyFile, 'utf8'), key.privateKey);
-});
 
 async function migrationFixture(t) {
   const root = await fixture(t), options = { workspace: join(root, 'main'), betaWorkspace: join(root, 'beta'),

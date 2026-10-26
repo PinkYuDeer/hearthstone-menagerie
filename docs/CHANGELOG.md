@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-26 计划 E M2：主站服务端退役旧采集测试房、平台桥和伴侣更新下载，账号、Oracle、赛事规则与历史数据保留。纯 Oracle 签名测试迁入保留测试文件，跨站密钥迁移安全测试继续运行。BattleTag 超过 64 字符的原始输入在 trim 与缓存之前拒绝（`25213bf`）。页面资源清理和部署验收另见总进度，不把源码删除等同于线上已切换。
+
 - 2026-10-26 D轮按3.5停止条件收口：D1纯BattleTag/一次校验/精确transition memo已在双站验收上线；D2设计与D3.1–3.4仅隔离topic/beta-reducer-perf至8f463d7。定向118pass/1optional skip、增量冒烟423全通过；3.5同备份warm100 CPU p99追加64/追加1/重复64/无关64/空批次为110/156/93/94/79ms，均超三倍门槛，停止3.6与D4–D7。默认reference，不部署隔离增量reducer、不生产SQLite切线；未合topic与worktree保留证据。详见唯一optimization-progress与外置round-20261026d。
 
 - 2026-10-25 C轮收口：主站d14e5c6/内测ec2487a的预览端口契约与测试分支已完成，双站全量零失败（环境跳过另列），备份后恢复主站任务PID15420/内测PG模式PID17824。阶段4仅隔离topic/beta-companion-journal至14092e7，完整435文件427pass/8skip/0fail、冒烟423、同输入parity10/10，未合生产。R0设计及完整调查索引已06201fc提交push：只读备份确认双journal重复与nonjournal checkpoint成本，提出attempt/ordinal/header/checkpoint/字节回退方案。停止等待R0设计审核，不做R1，不切SQLite。最终两站冒烟421/423与公网四探测303/200通过；保留未合journal、wip、ea60与archive，清理本轮已合临时工作树及topic。
