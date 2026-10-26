@@ -72,3 +72,18 @@ test('string results including null are cached and 4096-entry cache clears on ov
     isolated.battleTagValue({}); assert.equal(trims, full + 2, 'objects are not coerced/cached');
   } finally { String.prototype.trim = trim; }
 });
+
+test('raw strings over 64 code units are rejected before trimming or cache insertion', async () => {
+  const isolated = await import('../../lib/battletag.mjs?raw-length-limit');
+  const trim = String.prototype.trim;
+  let trims = 0;
+  String.prototype.trim = function () { trims++; return trim.call(this); };
+  try {
+    assert.equal(isolated.battleTagValue('Cache#1'), 'Cache#1');
+    for (let i = 0; i < 4100; i++) assert.equal(isolated.battleTagValue(' '.repeat(65) + `Name#${i}`), null);
+    assert.equal(isolated.battleTagValue('Cache#1'), 'Cache#1');
+    assert.equal(trims, 1, 'oversized inputs must neither trim nor evict the cached valid value');
+    assert.equal(isolated.battleTagValue(' '.repeat(61) + 'A#1'), 'A#1');
+    assert.equal(isolated.battleTagValue(' '.repeat(62) + 'A#1'), null);
+  } finally { String.prototype.trim = trim; }
+});
