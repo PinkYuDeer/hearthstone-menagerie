@@ -1,1 +1,1 @@
-{"gameType":"GT_BATTLEGROUNDS_FRIENDLY","role":"spectator","gameUuid":"anonymous-game-2","players":[{"playerId":2,"name":"Player_2","heroCardId":"TB_BaconShop_HERO_02"}],"rounds":[{"round":1,"opponentPlayerId":3,"health":[28]}]}
+{"gameType":"unknown","role":"spectator","gameUuid":null,"players":[],"spectatorIntervals":[{"startLine":1,"endLine":null,"perspectiveOwner":null}],"issues":["Marker proves spectating begins; it does not identify a player account or game type","End of interval is outside this excerpt"]}

@@ -1,1 +1,1 @@
-{"gameType":"GT_RANKED","role":"player","gameUuid":"anonymous-game-3","players":[{"playerId":3,"name":"Player_3"}],"rounds":[]}
+{"gameType":"GT_RANKED","role":"unknown","gameUuid":null,"players":[],"rounds":[],"evidence":{"gameType":1},"issues":["This excerpt proves game type only; local role and identities are absent"]}
