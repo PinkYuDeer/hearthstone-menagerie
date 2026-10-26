@@ -1,6 +1,10 @@
-D 00:00:01.000 CREATE_GAME GameType=GT_BATTLEGROUNDS GameUUID=anonymous-game-1
-D 00:00:02.000 TAG_CHANGE Entity=[entityName=Player_1 id=1 zone=PLAY]
-D 00:00:03.000 PLAYER_ID=1 PLAYER_NAME="Player_1" HERO_CARD_ID=TB_BaconShop_HERO_01
-D 00:01:00.000 STEP=MAIN_ACTION ROUND=1
-D 00:02:00.000 NEXT_OPPONENT_PLAYER_ID=2 HEALTH=30
-D 00:03:00.000 PLAYER_LEADERBOARD_PLACE=1
+D 12:00:01.0000000 GameState.DebugPrintPower() - CREATE_GAME
+D 12:00:01.0000000 GameState.DebugPrintPower() - GameEntity EntityID=1
+D 12:00:01.0000000 GameState.DebugPrintPower() - Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]
+D 12:00:01.0000000 GameState.DebugPrintPower() - tag=HERO_ENTITY value=10
+D 12:00:00.0000000 GameState.DebugPrintGame() - PlayerID=1, PlayerName=Player_1
+D 12:00:01.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=BG36_HERO_105
+D 12:00:01.0000000 GameState.DebugPrintPower() - tag=CARDTYPE value=HERO
+D 12:00:01.0000000 GameState.DebugPrintPower() - tag=CONTROLLER value=1
+D 12:00:01.0000000 GameState.DebugPrintPower() - tag=PLAYER_ID value=1
+D 12:00:01.0000000 GameState.DebugPrintPower() - tag=HEALTH value=30

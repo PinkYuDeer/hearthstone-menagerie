@@ -1,6 +1,6 @@
 {
   "schema": "ingest-v2-fixture-manifest",
-  "source": "zoo-work/corpus",
+  "source": "zoo-work/corpus/games/04133ae2140b2468-001/Power.log (anonymized excerpt)",
   "anonymized": true,
   "samples": [
     {"id":"sample-battleground-player","gameType":"GT_BATTLEGROUNDS","role":"player","power":"power-player.log","truth":"truth-player.json"},

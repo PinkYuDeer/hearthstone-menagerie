@@ -1,1 +1,1 @@
-{"gameType":"GT_BATTLEGROUNDS","role":"player","gameUuid":"anonymous-game-1","players":[{"playerId":1,"name":"Player_1","heroCardId":"TB_BaconShop_HERO_01"}],"rounds":[{"round":1,"opponentPlayerId":2,"health":[30]}]}
+{"gameType":"unknown","role":"player","gameUuid":null,"players":[{"playerId":1,"name":"Player_1","heroCardId":"10"}],"rounds":[],"issues":["fixture is an anonymized excerpt; absent fields remain unknown"]}
