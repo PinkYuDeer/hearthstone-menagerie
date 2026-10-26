@@ -163,3 +163,22 @@ test('linked worktrees resolve canonical zoo-work and isolate beta duration hist
   assert.equal(repositoryContext(linked, { ZOO_WORK_ROOT: directory }).workRoot, directory);
   assert.throws(() => repositoryContext(linked, { ZOO_TEST_SITE: 'invalid' }));
 });
+
+test('beta branches sharing the main common-dir retain separate duration history', async t => {
+  const directory = await fixture(t), primary = join(directory, 'main');
+  await mkdir(primary);
+  git(primary, 'init', '--quiet');
+  await put(primary, 'baseline.txt', 'baseline');
+  git(primary, 'add', '--', 'baseline.txt');
+  git(primary, 'commit', '--quiet', '-m', 'fixture baseline');
+  const linked = join(directory, 'isolated');
+  git(primary, 'worktree', 'add', '--quiet', '-b', 'codex/formal-room-companion-beta', linked, 'HEAD');
+  assert.equal(repositoryContext(primary, {}).site, 'main');
+  for (const branch of ['codex/formal-room-companion-beta', 'topic/ingest-v2', 'topic/beta-fixture', 'wip/beta-fixture']) {
+    if (branch !== 'codex/formal-room-companion-beta') git(linked, 'switch', '--quiet', '-c', branch);
+    const context = repositoryContext(linked, {});
+    assert.equal(context.site, 'beta');
+    assert.equal(context.primaryRoot, resolve(primary));
+    assert.equal(context.workRoot, join(directory, 'zoo-work'));
+  }
+});
