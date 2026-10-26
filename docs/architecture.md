@@ -4,6 +4,10 @@
 
 核对日期：2026-10-25（America/Los_Angeles）。执行进度见 [optimization-progress.md](optimization-progress.md)。本文区分运行中旧部署、已验源码与尚未验收的工作区改动；文档分类和产物位置见 [文档入口](README.md) 与 [工作区地图](workspace-guide.md)。本轮按新指令执行监督器恢复、隔离CPU定位/迁移和测试分诊，生产切线受容量门槛约束。
 
+## D轮停止边界（2026-10-26）
+
+D1优化已在双站验收，默认reference。D2设计和D3.1–3.4增量reducer只保留于隔离topic/beta-reducer-perf（8f463d7），无持久化新checkpoint；3.5同备份CPU p99超过三倍预算，按计划停止，不切默认、不合入主线，不进入投影/journal/容量后续阶段。完整可变previous/输出API仍要求全值守卫与独立物化，缓存命中不能当作O(1)；后续须重新讨论可信不可变revision/内部持久结构与对外物化边界，不能宣称本轮已经实现。详细证据见唯一进度与外置round-20261026d/stage3/3.5。
+
 ## 主站
 
 `master` 工作区的 `server.mjs` 使用 `node:http`，正式端口4173，页面源位于 `dist/`。赛事规则在 `lib/tournament.mjs`、`lib/skills.mjs`，浏览器通过HTTP动作与SSE可见性投影同步房间。账号、讨论、成就和房间共用 `data/rooms.json.sqlite`，采用SQLite WAL；附件位于 `data/attachments/`。

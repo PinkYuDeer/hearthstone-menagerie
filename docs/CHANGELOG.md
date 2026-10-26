@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-26 D轮按3.5停止条件收口：D1纯BattleTag/一次校验/精确transition memo已在双站验收上线；D2设计与D3.1–3.4仅隔离topic/beta-reducer-perf至8f463d7。定向118pass/1optional skip、增量冒烟423全通过；3.5同备份warm100 CPU p99追加64/追加1/重复64/无关64/空批次为110/156/93/94/79ms，均超三倍门槛，停止3.6与D4–D7。默认reference，不部署隔离增量reducer、不生产SQLite切线；未合topic与worktree保留证据。详见唯一optimization-progress与外置round-20261026d。
+
 - 2026-10-25 C轮收口：主站d14e5c6/内测ec2487a的预览端口契约与测试分支已完成，双站全量零失败（环境跳过另列），备份后恢复主站任务PID15420/内测PG模式PID17824。阶段4仅隔离topic/beta-companion-journal至14092e7，完整435文件427pass/8skip/0fail、冒烟423、同输入parity10/10，未合生产。R0设计及完整调查索引已06201fc提交push：只读备份确认双journal重复与nonjournal checkpoint成本，提出attempt/ordinal/header/checkpoint/字节回退方案。停止等待R0设计审核，不做R1，不切SQLite。最终两站冒烟421/423与公网四探测303/200通过；保留未合journal、wip、ea60与archive，清理本轮已合临时工作树及topic。
 
 - 2026-10-25 C轮阶段2：恢复主站更新API9项、自动化47项及本地夹具、时区1项、签名库/迁移6项、Oracle原生签名与风险边界8项；平台CLI/构建/handoff测试拆到内测独立提交72917c8。第三方bg_tool目录仅忽略不删除。主站冒烟32/32·421/421，全量340文件338通过/1跳过/1失败（仅Windows启动器4174冲突，阶段3修），4278/4281通过；最终补三条Oracle失败路径后定向40/40，未将它们算入先前全量。无产品代码或线上服务重启。
