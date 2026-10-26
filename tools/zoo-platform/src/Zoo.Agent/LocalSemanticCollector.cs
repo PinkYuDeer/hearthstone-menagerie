@@ -26,6 +26,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private readonly Func<FileStream, string> identity;
     private readonly Func<long>? readLimit;
     private readonly Dictionary<string, Source> active = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Path, string Epoch, long Offset)> archiveStarts = new(StringComparer.Ordinal);
     private Dictionary<string, long>? catchUpTargets;
     // At most one parsed input block is held. Its parser state stays advanced,
     // but its durable cursor does not move until this exact commit succeeds.
@@ -37,6 +38,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     public int PendingCommitEvents => pendingCommit is { } pending ? Math.Max(1, pending.EventCount) : 0;
     public long PendingCommitBytes => pendingCommit?.Bytes ?? 0;
     public string? BoundNativeSessionId => boundNativeSession;
+    public event Action<GameArchiveBoundary>? GameCompleted;
     private static bool TransientCommitFailure(Exception error) => error is SpoolCapacityException
         || error is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 or 13 };
     private void CommitOrHold(Action commit, IReadOnlyList<CollectorEvent> events,
@@ -135,6 +137,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         CommitOrHold(() =>
         {
             store.CommitSemantic(before, pending.After, pending.Inputs, events, pending.GameStartIndex, nativeGameSessionId: sessionId);
+            PublishArchiveBoundaries(pending.Source.State.Path, pending.Source.State.Epoch, pending.After.Offset, events);
             CommitNativeConnectionIdentity(sessionId, connectionKey);
             pending.Source.State = pending.After; boundNativeSession = sessionId; nativePending = null;
         }, events, pending.Inputs, before.Epoch, sessionId);
@@ -454,6 +457,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
             CommitOrHold(() =>
             {
                 store.CommitSemantic(before, after, entries, events, lastStart);
+                PublishArchiveBoundaries(before.Path, before.Epoch, after.Offset, events);
                 source.State = after;
             }, events, entries, before.Epoch, engine.GetStatus().SessionId);
             sink.Events.Clear();
@@ -467,6 +471,17 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
             // establishes a new from-now authorization boundary.
             if (error is InvalidDataException) inputReadError = error.Message;
             throw;
+        }
+    }
+
+    private void PublishArchiveBoundaries(string path, string epoch, long endOffset, IReadOnlyList<CollectorEvent> events)
+    {
+        foreach (var started in events.Where(value => value.Kind == "game_started" && value.SessionId is not null))
+            archiveStarts[started.SessionId!] = (path, epoch, Math.Max(0, started.Offset));
+        foreach (var ended in events.Where(value => value.Kind == "game_ended" && value.SessionId is not null))
+        {
+            if (!archiveStarts.Remove(ended.SessionId!, out var start) || endOffset < start.Offset) continue;
+            GameCompleted?.Invoke(new(start.Path, start.Epoch, ended.SessionId!, start.Offset, endOffset, DateTimeOffset.UtcNow));
         }
     }
 

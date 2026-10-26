@@ -15,11 +15,16 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
     public string? CaptureId { get; private set; }
     public long Ack { get; private set; }
     public bool ArchiveEnabled { get; private set; }
+    public string? RoomId { get; private set; }
+    public int? RoomRound { get; private set; }
+    public string? GameUuid { get; private set; }
+    public string? AccountId { get; private set; }
 
     public async Task<JsonElement> LoginAsync(CancellationToken ct = default)
     {
         var result = await client.LoginAsync(deviceToken, ct);
         SessionToken = result.GetProperty("sessionToken").GetString() ?? throw new InvalidDataException("ingest-v2 sessionToken missing");
+        if (result.TryGetProperty("accountId", out var account) && account.ValueKind == JsonValueKind.String) AccountId = account.GetString();
         return result;
     }
 
@@ -29,6 +34,8 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         if (CaptureId is not null && !string.Equals(CaptureId, captureId, StringComparison.Ordinal)) throw new InvalidOperationException("A v2 session cannot switch captures.");
         var result = await client.CreateCaptureAsync(SessionToken, captureId, gameUuid, context, ct);
         CaptureId = captureId;
+        GameUuid = gameUuid;
+        UpdateRoomState(result);
         Ack = result.TryGetProperty("ack", out var ack) && ack.TryGetInt64(out var value) ? value : 0;
         UpdateArchiveState(result);
         return result;
@@ -39,6 +46,7 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
         var result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
         UpdateArchiveState(result);
+        UpdateRoomState(result);
         return result;
     }
 
@@ -51,6 +59,7 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
             throw new InvalidDataException("ingest-v2 ack is missing or regressed");
         Ack = next;
         UpdateArchiveState(result);
+        UpdateRoomState(result);
         return result;
     }
 
@@ -59,5 +68,12 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         if (result.TryGetProperty("archive", out var archive) && archive.ValueKind == JsonValueKind.Object
             && archive.TryGetProperty("enabled", out var enabled) && enabled.ValueKind is JsonValueKind.True or JsonValueKind.False)
             ArchiveEnabled = enabled.GetBoolean();
+    }
+
+    private void UpdateRoomState(JsonElement result)
+    {
+        if (!result.TryGetProperty("context", out var context) || context.ValueKind != JsonValueKind.Object) return;
+        if (context.TryGetProperty("roomId", out var room) && room.ValueKind == JsonValueKind.String) RoomId = room.GetString();
+        if (context.TryGetProperty("roomRound", out var round) && round.TryGetInt32(out var value)) RoomRound = value;
     }
 }

@@ -1,13 +1,16 @@
 using System.Text.Json;
+using System.Collections.Concurrent;
 
 namespace Zoo.Agent;
 
 /// <summary>Strict, opt-in delivery of durable semantic observations to ingest-v2.</summary>
 public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
-    Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false)
+    Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false, GameArchiveCoordinator? archiveCoordinator = null)
 {
     private readonly SemaphoreSlim sendGate = new(1, 1);
     public string? LastError { get; private set; }
+    private readonly ConcurrentQueue<GameArchiveBoundary> pendingArchives = new();
+    public void EnqueueArchive(GameArchiveBoundary boundary) => pendingArchives.Enqueue(boundary);
 
     public async Task<bool> TickAsync(CancellationToken ct = default)
     {
@@ -34,7 +37,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 }
                 rows = store.NextObservations(semanticOnly: true, maximumCount: CollectorApi.MaximumObservationBatchCount,
                     maximumBytes: CollectorApi.MaximumObservationBatchBytes);
-                if (rows.Length == 0) return false;
+                if (rows.Length == 0) return await DrainArchivesAsync(ct);
                 var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId)).ToArray();
                 ValidateContiguous(events, session.Ack + 1);
                 await session.UploadAsync(events, ct);
@@ -44,6 +47,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     observationId = row.Metadata.ObservationId, controlSeq = row.Metadata.ControlSeq
                 })).ToArray();
                 store.AcceptObservations(rows, receipts);
+                if (store.PendingSemantic().Count == 0) await DrainArchivesAsync(ct);
                 LastError = null;
                 return true;
             }
@@ -61,6 +65,21 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             }
         }
         finally { sendGate.Release(); }
+    }
+
+    private async Task<bool> DrainArchivesAsync(CancellationToken ct)
+    {
+        if (archiveCoordinator is null || !session.ArchiveEnabled || session.RoomId is null || session.AccountId is null
+            || session.GameUuid is null || session.RoomRound is not int round || round < 1) return false;
+        bool uploaded = false;
+        while (pendingArchives.TryPeek(out var boundary))
+        {
+            var context = new GameArchiveUploadContext(true, session.RoomId, round, session.GameUuid, session.AccountId);
+            await archiveCoordinator.CompleteAsync(boundary, context, ct);
+            pendingArchives.TryDequeue(out _);
+            uploaded = true;
+        }
+        return uploaded;
     }
 
     private static void ValidateContiguous(IReadOnlyList<JsonElement> events, long expected)

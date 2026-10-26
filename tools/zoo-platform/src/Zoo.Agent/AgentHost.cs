@@ -19,6 +19,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     private IngestV2Client? ingestV2Client;
     private IngestV2Session? ingestV2Session;
     private IngestV2UploadWorker? ingestV2Uploader;
+    private GameArchiveCoordinator? archiveCoordinator;
     private DeviceCredential? credential;
     private string serverUrl;
     private string? logDirectory;
@@ -82,10 +83,20 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 ingestV2Client = new IngestV2Client(serverUrl, handler);
                 ingestV2Session = new IngestV2Session(ingestV2Client, credential.DeviceToken);
-                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true);
+                archiveCoordinator = new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
+                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true, archiveCoordinator);
             }
             collector = options.DiagnosticRaw ? new SourceCollector(store, options, fileIdentity)
                 : new LocalSemanticCollector(store, options, fileIdentity);
+            if (collector is LocalSemanticCollector semanticCollector)
+            {
+                semanticCollector.GameCompleted += boundary =>
+                {
+                    try { store.RecordGameArchiveRange(boundary.SourceEpoch, boundary.SessionId, boundary.StartOffset, boundary.EndOffset, "ready"); }
+                    catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
+                };
+                if (ingestV2Uploader is not null) semanticCollector.GameCompleted += ingestV2Uploader.EnqueueArchive;
+            }
             InitializeNativeSession(sessions, savedSession);
             if (store.GetSetting("recoveryRequired") == "true") lastError = "recovery_required：服务器恢复后需要对账，上传已暂停。";
             if (!string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) lastError = store.GetSetting("uploadPausedReason");
@@ -539,7 +550,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         var json = response.Json;
         var received = new DeviceCredential(json.GetProperty("deviceToken").GetString()!, json.GetProperty("captureId").GetString()!, json.GetProperty("serverRecoveryEpoch").GetString()!, json.GetProperty("profile").GetProperty("digest").GetString()!);
         store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received;
-        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true); }
+        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives")); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true, archiveCoordinator); if (collector is LocalSemanticCollector semanticCollector) semanticCollector.GameCompleted += ingestV2Uploader.EnqueueArchive; }
         pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }

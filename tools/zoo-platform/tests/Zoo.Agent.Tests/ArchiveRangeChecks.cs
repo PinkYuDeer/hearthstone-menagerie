@@ -45,4 +45,29 @@ public static class ArchiveRangeChecks
         }
         finally { try { Directory.Delete(root, true); } catch { } }
     }
+
+    public static async Task CoordinatorRequiresAuthoritativeContextAndPackagesBoundary()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "zoo-agent-archive-coordinator-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            string source = Path.Combine(root, "Power.log");
+            byte[] bytes = Encoding.UTF8.GetBytes("CREATE_GAME|completed-game|GAME_END");
+            await File.WriteAllBytesAsync(source, bytes);
+            var boundary = new GameArchiveBoundary(source, "source-epoch", "game-session", 0, bytes.LongLength, DateTimeOffset.UtcNow);
+            var coordinator = new GameArchiveCoordinator(Path.Combine(root, "archives"));
+            if (await coordinator.CompleteAsync(boundary, new(false, "room", 1, "game", "account")) is not null) throw new InvalidOperationException("disabled archive was created");
+            await AssertThrowsAsync<ArgumentException>(() => coordinator.CompleteAsync(boundary, new(true, "", 1, "game", "account")));
+            var result = await coordinator.CompleteAsync(boundary, new(true, "room", 1, "game", "account"));
+            if (result is null || result.Uploaded || result.Package.RawBytes != bytes.Length || !File.Exists(result.Package.Path)) throw new InvalidOperationException("coordinator package failed");
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    private static async Task AssertThrowsAsync<T>(Func<Task> action) where T : Exception
+    {
+        try { await action(); throw new InvalidOperationException("expected exception"); }
+        catch (T) { }
+    }
 }

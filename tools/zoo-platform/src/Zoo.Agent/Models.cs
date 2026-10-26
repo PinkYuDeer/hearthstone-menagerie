@@ -58,4 +58,6 @@ public sealed record AccountSessionCredential(string SessionToken, string Accoun
 public sealed record DeviceCredential(string DeviceToken, string CaptureId, string ServerRecoveryEpoch, string ProfileDigest);
 public sealed record GameArchiveRange(string RangeId, string SourceEpoch, string SessionId,
     long StartOffset, long EndOffset, string State, DateTimeOffset RecordedAt);
+public sealed record GameArchiveBoundary(string SourcePath, string SourceEpoch, string SessionId,
+    long StartOffset, long EndOffset, DateTimeOffset CompletedAt);
 public sealed class SpoolCapacityException(string message) : IOException(message);
