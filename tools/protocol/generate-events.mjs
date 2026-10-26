@@ -49,11 +49,8 @@ for (const event of schema.events) {
   ts += `    case ${JSON.stringify(event.kind)}: {\n      if (input === null || typeof input !== 'object' || Array.isArray(input)) return false;\n      const data = input as Record<string, unknown>;\n      return ${fields.join('\n        && ')};\n    }\n`;
 }
 ts += '    default: return undefined;\n  }\n}\n';
-// Keep the legacy platform copy during the staged migration, while emitting
-// the same contract for ingest-v2 consumers. Both outputs are generated from
-// the one schema so wire IDs cannot drift between the two paths.
 const outputs = [['tools/battle-collector/src/Zoo.Collector.Core/GeneratedEvents.cs', cs],
-  ['services/platform/generated-events.ts', ts], ['services/ingest/generated-events.ts', ts]];
+  ['services/ingest/generated-events.ts', ts]];
 let stale = false;
 for (const [path, content] of outputs) {
   const fullPath = resolve(root, path);

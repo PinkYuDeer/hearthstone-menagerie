@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { loadOrCreateUpdateSigningKey } from '../../lib/companion-updates.mjs';
-import { CARD_DATA_LIMITS, validCardDataBuild, validateCardDataCatalogs, verifyCardDataEnvelope } from '../../services/platform/card-data.ts';
+import { CARD_DATA_LIMITS, validCardDataBuild, validateCardDataCatalogs, verifyCardDataEnvelope } from '../../services/ingest/card-data.ts';
 
 const bytes = value => Buffer.from(JSON.stringify(value) + '\n');
 const hash = value => createHash('sha256').update(value).digest('hex');

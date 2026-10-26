@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createPlatformApp } from '../../services/platform/app.ts';
 import { DEFAULT_LIMITS } from '../../services/platform/contracts.ts';
-import { CARD_DATA_LIMITS, verifyCardDataEnvelope, createCardDataService, enrichCardMetadata } from '../../services/platform/card-data.ts';
+import { CARD_DATA_LIMITS, verifyCardDataEnvelope, createCardDataService, enrichCardMetadata } from '../../services/ingest/card-data.ts';
 import { signCardData, publishCardData } from '../../tools/battle-collector/publish-card-data.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 

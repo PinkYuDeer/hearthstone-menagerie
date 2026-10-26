@@ -10,7 +10,7 @@ import { createOracleNativeContext, readOracleNativeContext } from '../../lib/or
 import { issueCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
 import { readNativeWebAuthorizationContext, readNativeWebAuthorizationSource } from '../../lib/native-web-authorization-context.mjs';
 import { validMatchmaking } from '../../lib/formal-matchmaking.mjs';
-import { createCardDataService } from './card-data.ts';
+import { createCardDataService } from '../ingest/card-data.ts';
 
 const unzip = promisify(gunzip);
 const PRIVACY_VERSION = '2026-10-16';
