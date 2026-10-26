@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -17,6 +17,10 @@ async function run(t, { apply = true, dropRetry = false } = {}) {
   const root = await mkdtemp(join(parent, 'task-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const tools = join(root, 'tools/maintenance'); await mkdir(tools, { recursive: true });
+  // Execute the exact source bytes inside the isolated fixture, independently of
+  // the checkout path's Windows security-zone classification. Do not change policy.
+  const fixtureScript = join(tools, 'register-site-task.ps1');
+  await writeFile(fixtureScript, await readFile(script));
   // This subprocess preflight never starts the real supervisor or a site.
   await writeFile(join(tools, 'supervise-site.mjs'), "console.log(JSON.stringify({valid:true}));\n");
   await writeFile(join(tools, 'run-site-task.mjs'), '// Task launcher fixture\n');
@@ -56,7 +60,7 @@ function Register-ScheduledTask {
 }
 if ((Get-Command Register-ScheduledTask).CommandType -ne 'Function') { throw 'Refusing real task mutation in fixture' }
 try {
-  & ${quote(script)} -Config ${quote(config)} -TaskName Zoo-Main-Site ${apply ? '-Apply' : ''}
+  & ${quote(fixtureScript)} -Config ${quote(config)} -TaskName Zoo-Main-Site ${apply ? '-Apply' : ''}
 } finally {
   $summary = @{ registered=$global:taskMockRegistered; settingsCalls=$global:taskMockSettingsCalls;
     settings=if($global:taskMock){$global:taskMock.Settings}else{$null} } | ConvertTo-Json -Compress

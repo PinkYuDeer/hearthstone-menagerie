@@ -8,7 +8,8 @@ import { createServer } from '../../server.mjs';
 
 async function fixture(t, { authEnabled = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-catalog-route-'));
-  const server = await createServer({ dataFile:join(directory,'rooms.json'), mengConfig:null, authEnabled });
+  // Route assertions compare source HTML; never inherit a deployed release pointer.
+  const server = await createServer({ dataFile:join(directory,'rooms.json'), releaseRoot:join(directory,'release'), mengConfig:null, authEnabled });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
