@@ -5,6 +5,16 @@ using Zoo.Agent;
 
 internal static class IngestV2UploadChecks
 {
+    public static async Task HostExposesOptInV2State()
+    {
+        using var fixture = new Fixture();
+        using var handler = new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") }));
+        await using var host = new AgentHost(fixture.Options with { UseIngestV2 = true }, new MemoryCredentials(new DeviceCredential("device", "capture", "epoch", "profile")), handler, logLocator: () => null);
+        var status = await host.ExecuteAsync("getStatus", AgentJson.Element(new { }));
+        if (!status.GetProperty("ingestV2Enabled").GetBoolean() || status.GetProperty("ingestV2SessionReady").GetBoolean())
+            throw new Exception("AgentHost did not preserve explicit v2 opt-in state");
+    }
+
     public static async Task UploadsLegalFrameAndResumesAfterRestart()
     {
         using var fixture = new Fixture();

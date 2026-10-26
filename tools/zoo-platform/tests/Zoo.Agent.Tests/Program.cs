@@ -95,6 +95,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 capture gate stops outside rooms and backfills on entry", IngestV2CaptureGateChecks.DecisionsFollowWebsiteAndGameState),
     ("ingest-v2 event mapper validates visibility and evidence", IngestV2MapperChecks.MapsDurableEventAndEvidence),
     ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
+    ("AgentHost exposes explicit ingest-v2 opt-in state", IngestV2UploadChecks.HostExposesOptInV2State),
     ("semantic event storage persists proven private visibility and owner", IngestV2MapperChecks.SemanticStoreAddsProvenanceEnvelope),
     ("ingest-v2 session retains login, capture and ack+1 upload state", IngestV2SessionChecks.HandshakeAndAckBoundary),
     ("ingest-v2 client preserves ordered frame envelopes, reconnect headers and validation", async () => { await IngestV2Checks.OrderedBatchAndHeaders(); await IngestV2Checks.RejectsInvalidBatch(); }),
