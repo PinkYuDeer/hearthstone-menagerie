@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { PlatformStore } from '../../services/platform/store.ts';
-import { semanticFact, SEMANTIC_CONTRACT } from '../../services/platform/parser-continuation.ts';
+import { semanticFact, SEMANTIC_CONTRACT } from '../../services/ingest/parser-continuation.ts';
 import { PROFILE_DIGEST, digest } from '../../services/ingest/contracts.ts';
 
 const enabled = Boolean(process.env.PLATFORM_TEST_DATABASE_URL);

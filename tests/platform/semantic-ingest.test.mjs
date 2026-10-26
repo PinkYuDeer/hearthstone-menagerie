@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { PlatformStore } from '../../services/platform/store.ts';
 import { createPlatformApp } from '../../services/platform/app.ts';
-import { SEMANTIC_CONTRACT, SEMANTIC_INGEST_DIGESTS, semanticFact } from '../../services/platform/parser-continuation.ts';
+import { SEMANTIC_CONTRACT, SEMANTIC_INGEST_DIGESTS, semanticFact } from '../../services/ingest/parser-continuation.ts';
 import { PROFILE_DIGEST, digest } from '../../services/ingest/contracts.ts';
 
 const enabled = Boolean(process.env.PLATFORM_TEST_DATABASE_URL);
