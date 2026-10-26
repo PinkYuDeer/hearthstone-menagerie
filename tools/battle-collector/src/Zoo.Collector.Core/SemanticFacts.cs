@@ -268,11 +268,12 @@ public sealed partial class CollectorEngine
         var players = HistoryPlayers();
         if (boundary is "round_start" or "game_end") ReconcileSettledEliminations(players, boundary == "game_end");
         var confirmedRecruitDead = new HashSet<int>();
-        if (boundary == "round_start" && phase == "recruit")
+        if (boundary == "round_start" && phase == "recruit" || boundary == "game_end")
         {
             // A late-entry negative life snapshot is not an observed death.
-            // Its initial rank can still be reordered. Only a later complete
-            // recruit roster confirms the current dead-tail rank.
+            // Its initial rank can still be reordered. A later complete recruit
+            // roster or an explicit local COMPLETE confirms the current dead
+            // tail; the local boundary never finalizes the remaining living ranks.
             var complete = players.Count == 8 && players.All(p => p.Health != null
                 && p.Placement is >= 1 and <= 8 && p.HeroEntityId is int heroId
                 && entities.TryGetValue(heroId, out var hero) && hero.DefinitionComplete
@@ -284,7 +285,7 @@ public sealed partial class CollectorEngine
                 && dead.Select(p => p.Placement!.Value).Order().SequenceEqual(Enumerable.Range(9 - dead.Length, dead.Length));
             if (complete) foreach (var player in dead)
             {
-                if (recruitDeadObservations.TryGetValue(player.PlayerId, out var prior)
+                if (boundary == "game_end" || recruitDeadObservations.TryGetValue(player.PlayerId, out var prior)
                     && prior.Round < round && prior.Hero == player.HeroEntityId)
                     confirmedRecruitDead.Add(player.PlayerId);
                 recruitDeadObservations[player.PlayerId] = (round, player.HeroEntityId!.Value);
@@ -321,7 +322,8 @@ public sealed partial class CollectorEngine
             }
         foreach (var player in players)
             if (player.HeroEntityId is int heroId && entities.TryGetValue(heroId, out var hero))
-                CapturePlayerOutcome(hero, confirmedRecruitDead.Contains(player.PlayerId) ? "confirmed_recruit_snapshot" : boundary,
+                CapturePlayerOutcome(hero, confirmedRecruitDead.Contains(player.PlayerId)
+                    ? boundary == "game_end" ? "confirmed_terminal_snapshot" : "confirmed_recruit_snapshot" : boundary,
                     terminalLeaderboard && player.PlayerId == soleSurvivor);
     }
     private void CapturePlayerOutcome(Entity entity, string? boundary = null, bool soleSurvivor = false)
@@ -356,7 +358,7 @@ public sealed partial class CollectorEngine
         // A local COMPLETE can occur while other players are still playing;
         // their positive health and rank must remain provisional.
         if (!finalOutcomes.ContainsKey(playerId.Value)
-            && boundary is "elimination_rank" or "elimination_leaderboard" or "round_start" or "game_end" or "confirmed_recruit_snapshot" && placement is >= 1 and <= 8
+            && boundary is "elimination_rank" or "elimination_leaderboard" or "round_start" or "game_end" or "confirmed_recruit_snapshot" or "confirmed_terminal_snapshot" && placement is >= 1 and <= 8
             && placementSource != null && FreshOutcomeTag(placementSource, "PLAYER_LEADERBOARD_PLACE")
             && hero is { DefinitionComplete: true } && PersistentHistoryHero(hero))
         {
@@ -364,13 +366,14 @@ public sealed partial class CollectorEngine
             var terminalAtEnd = boundary == "game_end"
                 && stateSource != null && FreshOutcomeTag(stateSource, "PLAYSTATE")
                 && (state == "WON" && placement == 1 || state is "LOST" or "CONCEDED" && placement >= 2);
-            if (dead && placement >= 2 && (observedDeath || boundary == "confirmed_recruit_snapshot")
+            if (dead && placement >= 2 && (observedDeath || boundary is "confirmed_recruit_snapshot" or "confirmed_terminal_snapshot")
                 || terminalAtEnd || soleSurvivor && placement == 1)
             {
                 var finalEvidence = new List<string>(evidence) { "stable_outcome_boundary:" + boundary };
                 if (boundary == "elimination_leaderboard") finalEvidence.Add("complete_eight_player_leaderboard_dead_tail");
                 if (dead) finalEvidence.Add("entity:" + hero.Id + ":persistent_nonpositive_health");
                 if (boundary == "confirmed_recruit_snapshot") finalEvidence.Add("complete_later_recruit_dead_tail");
+                if (boundary == "confirmed_terminal_snapshot") finalEvidence.Add("complete_local_terminal_dead_tail");
                 if (soleSurvivor) finalEvidence.Add("complete_eight_player_roster_sole_survivor");
                 finalOutcomes[playerId.Value] = new(placement.Value, dead || eliminated == true, finalEvidence.ToArray());
             }

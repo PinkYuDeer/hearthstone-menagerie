@@ -20,12 +20,13 @@ internal static class EliminationEvidenceChecks
             Feed($"TAG_CHANGE Entity=GameEntity tag=TURN value={combatRound * 2 - 1}");
             Feed($"TAG_CHANGE Entity=GameEntity tag=TURN value={combatRound * 2}");
         }
-        public void Hero(int entity, int player, string? extra = null)
+        public void Hero(int entity, int player, string? extra = null, string? omitTag = null)
         {
             Feed($"FULL_ENTITY - Creating ID={entity} CardID=TB_BaconShop_HERO_28");
             Feed("tag=CARDTYPE value=HERO"); Feed($"tag=PLAYER_ID value={player}"); Feed($"tag=CONTROLLER value={player}");
-            Feed("tag=ZONE value=SETASIDE"); Feed("tag=HEALTH value=30"); Feed("tag=DAMAGE value=0");
-            Feed($"tag=PLAYER_LEADERBOARD_PLACE value={player}"); if (extra != null) Feed(extra); Feed("definition_end");
+            Feed("tag=ZONE value=SETASIDE"); if (omitTag != "HEALTH") Feed("tag=HEALTH value=30"); Feed("tag=DAMAGE value=0");
+            if (omitTag != "PLAYER_LEADERBOARD_PLACE") Feed($"tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            if (extra != null) Feed(extra); Feed("definition_end");
         }
         public void Feed(string text) => Engine.Feed(new("D 12:00:00.0000000 GameState.DebugPrintPower() - " + text,
             "elimination-fixture", ++line, DateTimeOffset.UtcNow));
@@ -34,6 +35,27 @@ internal static class EliminationEvidenceChecks
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
+        run("局部COMPLETE完整新鲜死者尾榜确认初始负血名次但不猜出局轮或活人名次", () =>
+        {
+            foreach (var mode in new[] { "complete", "missing_health", "missing_rank", "duplicate_rank" })
+            {
+                var f = new Case();
+                f.Engine.NotifySourceGap("restored", "gap", DateTimeOffset.UtcNow);
+                for (var player = 1; player <= 8; player++)
+                    f.Hero(100 + player, player, player >= 4 ? "tag=DAMAGE value=35" : null,
+                        player == 1 ? mode == "missing_health" ? "HEALTH" : mode == "missing_rank" ? "PLAYER_LEADERBOARD_PLACE" : null : null);
+                if (mode == "duplicate_rank") f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=7");
+                Require(f.Latest(4).FinalPlacement == null, "初始负血定义提前升格最终名次");
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+                for (var player = 4; player <= 8; player++)
+                    Require(f.Latest(player).FinalPlacement == (mode == "complete" ? player : null)
+                        && f.Latest(player).EliminationRound == null,
+                        "局部终局负血快照证明错误：" + mode);
+                for (var player = 1; player <= 3; player++)
+                    Require(f.Latest(player).FinalPlacement == null, "局部终局制造活人最终名次");
+                if (mode == "complete") Require(f.Latest(4).Evidence.Contains("complete_local_terminal_dead_tail"), "缺终局完整死者尾榜证据");
+            }
+        });
         run("局中恢复的历史缺口不永久阻挡随后连续致死和同轮名次更正", () =>
         {
             var f = new Case(11);
