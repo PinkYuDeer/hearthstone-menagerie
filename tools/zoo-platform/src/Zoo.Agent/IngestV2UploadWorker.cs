@@ -1,0 +1,62 @@
+using System.Text.Json;
+
+namespace Zoo.Agent;
+
+/// <summary>Strict, opt-in delivery of durable semantic observations to ingest-v2.</summary>
+public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential)
+{
+    private readonly SemaphoreSlim sendGate = new(1, 1);
+    public string? LastError { get; private set; }
+
+    public async Task<bool> TickAsync(CancellationToken ct = default)
+    {
+        if (!await sendGate.WaitAsync(0, ct)) return false;
+        try
+        {
+            var auth = credential();
+            if (auth is null || store.GetSetting("recoveryRequired") == "true"
+                || !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) return false;
+            var rows = store.NextObservations(semanticOnly: true, maximumCount: CollectorApi.MaximumObservationBatchCount,
+                maximumBytes: CollectorApi.MaximumObservationBatchBytes);
+            if (rows.Length == 0) return false;
+            try
+            {
+                if (session.SessionToken is null) await session.LoginAsync(ct);
+                if (session.CaptureId is null)
+                    await session.EnsureCaptureAsync(auth.CaptureId, "agent:" + auth.CaptureId,
+                        new { provider = "zoo-agent", profileDigest = auth.ProfileDigest }, ct);
+                var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId)).ToArray();
+                ValidateContiguous(events, session.Ack + 1);
+                await session.UploadAsync(events, ct);
+                var receipts = rows.Select(row => AgentJson.Element(new
+                {
+                    status = "accepted", receiptId = "ingest-v2:" + row.Metadata.ObservationId,
+                    observationId = row.Metadata.ObservationId, controlSeq = row.Metadata.ControlSeq
+                })).ToArray();
+                store.AcceptObservations(rows, receipts);
+                LastError = null;
+                return true;
+            }
+            catch (InvalidDataException error)
+            {
+                LastError = error.Message;
+                store.SetSetting("uploadPausedReason", "ingest-v2_event_provenance_required");
+                return false;
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                LastError = error.Message;
+                store.RetryObservations(rows, DateTimeOffset.UtcNow);
+                return false;
+            }
+        }
+        finally { sendGate.Release(); }
+    }
+
+    private static void ValidateContiguous(IReadOnlyList<JsonElement> events, long expected)
+    {
+        for (int i = 0; i < events.Count; i++)
+            if (!events[i].TryGetProperty("sequence", out var sequence) || !sequence.TryGetInt64(out var value)
+                || value != expected + i) throw new InvalidDataException("ingest-v2 semantic sequence is not contiguous.");
+    }
+}

@@ -1,0 +1,48 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Zoo.Agent;
+
+internal static class IngestV2UploadChecks
+{
+    public static async Task UploadsLegalFrameAndResumesAfterRestart()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("v2-device", "v2-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options);
+        store.BindCapture(auth);
+        Add(store, 1, "round_changed");
+        var frames = new List<JsonElement>(); var captureAck = 0L;
+        using var handler = new Handler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"session\"}"));
+            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"v2-capture\",\"ack\":" + captureAck + "}"));
+            using var doc = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            frames.Add(doc.RootElement.Clone()); captureAck = doc.RootElement.GetProperty("lastSeq").GetInt64();
+            return Task.FromResult(Json("{\"ack\":" + captureAck + "}"));
+        });
+        using (var client = new IngestV2Client("https://example.test", handler))
+        {
+            var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth);
+            if (!await worker.TickAsync() || frames.Count != 1) throw new Exception("v2 worker did not upload first event");
+        }
+        var frame = frames[0];
+        var eventValue = frame.GetProperty("events")[0];
+        if (frame.GetProperty("schema").GetInt32() != 2 || frame.GetProperty("firstSeq").GetInt64() != 1 || eventValue.GetProperty("kind").GetString() != "round_changed"
+            || eventValue.GetProperty("visibility").GetString() != "public" || eventValue.GetProperty("evidence").GetProperty("eventId").GetString() != "v2-capture:1")
+            throw new Exception("v2 frame did not contain a legal mapped event");
+        Add(store, 2, "round_changed");
+        using var restartedClient = new IngestV2Client("https://example.test", handler);
+        var restarted = new IngestV2UploadWorker(store, new IngestV2Session(restartedClient, auth.DeviceToken), () => auth);
+        if (!await restarted.TickAsync() || frames.Count != 2 || frames[1].GetProperty("firstSeq").GetInt64() != 2) throw new Exception("v2 restart did not resume at capture ack+1");
+        if (!store.IsDrained) throw new Exception("v2 worker did not reclaim accepted observations");
+    }
+
+    private static void Add(SpoolStore store, long sequence, string kind)
+        => store.CommitSemantic(null, null, [], [new Zoo.Collector.Core.CollectorEvent("event-" + sequence, sequence, kind,
+            "game-1", 1, "combat", DateTimeOffset.Parse("2026-10-26T00:00:00Z"), null, "fixture", sequence, false,
+            new { round = sequence })]);
+
+    private static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+}
