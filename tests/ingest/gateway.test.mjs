@@ -21,7 +21,8 @@ async function setup(t) {
   const server = createIngestGateway({ store, config, now: () => time, resolveCapture: async () => {
     await resolverHook();
     if (unavailable) throw Object.assign(new Error('offline'), { status: 503 });
-    return { webState: { state: active ? 'in_room' : 'paired_idle', revision: 1, roomId: active ? 'room-a' : null }, classification: 'unknown' };
+    return { webState: { state: active ? 'in_room' : 'paired_idle', revision: 1, roomId: active ? 'room-a' : null },
+      ...(active ? { context: { roomId: 'room-a', revision: 1, roomRound: 1 } } : {}), classification: 'unknown' };
   } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
@@ -63,6 +64,7 @@ test('pairing is confirmed only by the internal authority and consumed once; ses
 test('upload acknowledges durable contiguous events, tolerates recut/recompressed retries, gaps and isolates conflicts', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login();
   assert.equal((await x.capture(token)).status, 201);
+  assert.deepEqual(x.store.getRoomContext('room-a'), { roomId: 'room-a', revision: 1, roomRound: 1 });
   const upload = (body, encoding) => x.request('/ingest/v2/captures/capture-a/frames', body, { token, headers: encoding ? { 'content-encoding': encoding } : {} });
   assert.equal((await upload(frame([event(2)]))).body.ack, 0);
   assert.equal((await upload(gzipSync(JSON.stringify(frame([event(1), event(2)]))), 'gzip')).body.ack, 2);
@@ -82,8 +84,8 @@ test('capture ownership, pairing TTL, context versioning and invalid schemas fai
   const pair = await x.request('/ingest/v2/pairings'); x.advance(config.pairingTtlMs + 1);
   assert.ok((await x.request('/internal/v2/pairings/confirm', { code: pair.body.code, accountId: 'account-c' }, { token: config.internalToken })).status >= 400);
   const headers = { token: config.internalToken, method: 'PUT' };
-  assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 1, roster: [] }, headers)).status, 200);
-  assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 1, roster: ['different'] }, headers)).status, 409);
+  assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 2, roster: [] }, headers)).status, 200);
+  assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 2, roster: ['different'] }, headers)).status, 409);
 });
 test('status resolves idle transitions and website errors never produce fabricated state or ack', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
