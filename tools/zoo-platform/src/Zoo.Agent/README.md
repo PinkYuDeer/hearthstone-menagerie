@@ -19,7 +19,7 @@ dotnet run --project tools/zoo-platform/src/Zoo.Agent -- --ipc getStatus
 dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests
 ```
 
-后台参数：`--data-dir PATH`（默认 `%LOCALAPPDATA%/Zoo/Agent`）、`--server URI`、`--log-dir PATH`、`--fixture-input FILE`。远程服务器必须 HTTPS，HTTP 仅 loopback。`--start-authorized` 表示操作者明确授权读取指定路径，供 headless/fixture 使用；默认等待 UI 的 `start {authorized:true}`。
+后台参数：`--data-dir PATH`（默认 `%LOCALAPPDATA%/Zoo/Agent`）、`--server URI`、`--log-dir PATH`、`--fixture-input FILE`、`--ingest-v2`。远程服务器必须 HTTPS，HTTP 仅 loopback。`--start-authorized` 表示操作者明确授权读取指定路径，供 headless/fixture 使用；默认等待 UI 的 `start {authorized:true}`。`--ingest-v2` 是显式 opt-in 的 v2 ingestion 诊断/灰度开关，会在状态中报告 v2 会话；默认仍使用旧上传路径。
 
 UI 引用项目后使用 `new AgentIpcClient(dataDir).SendAsync(operation,args)`；返回响应 `result` 的 `JsonElement`，错误抛 `AgentIpcException`。同用户 NamedPipe，每连接一行 UTF-8 JSON `{id,operation,args}`，响应 `{id,ok,result,error}`，禁止远程/其他用户访问，限制请求 64 KiB、30 秒、8 个连接。`AgentIpcClient.GetPipeName(dataDir)` 返回稳定管道名。
 

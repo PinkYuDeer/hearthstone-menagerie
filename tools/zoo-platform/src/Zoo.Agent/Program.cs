@@ -4,6 +4,7 @@ var values = new Dictionary<string, string>(StringComparer.Ordinal);
 bool authorized = false;
 bool fromNow = false;
 bool diagnosticRaw = false;
+bool ingestV2 = false;
 AgentRuntimeDiagnostics? runtimeDiagnostics = null;
 try
 {
@@ -12,10 +13,11 @@ try
         if (args[i] is "--headless") continue;
         if (args[i] == "--from-now") { fromNow = true; continue; }
         if (args[i] == "--diagnostic-raw") { diagnosticRaw = true; continue; }
+        if (args[i] == "--ingest-v2") { ingestV2 = true; continue; }
         if (args[i] == "--start-authorized") { authorized = true; continue; }
         if (args[i] is "--help" or "-h")
         {
-            Console.WriteLine($"Zoo.Agent {AgentBuild.Version} --headless [--data-dir PATH] [--server HTTPS_URL] [--fixed-server HTTPS_URL] [--log-dir PATH] [--fixture-input FILE] [--from-now] [--start-authorized] [--diagnostic-raw] [--identity-bridge EXE --identity-library-dir DIR] | --ipc OP [--args-json JSON]");
+            Console.WriteLine($"Zoo.Agent {AgentBuild.Version} --headless [--data-dir PATH] [--server HTTPS_URL] [--fixed-server HTTPS_URL] [--log-dir PATH] [--fixture-input FILE] [--from-now] [--start-authorized] [--diagnostic-raw] [--ingest-v2] [--identity-bridge EXE --identity-library-dir DIR] | --ipc OP [--args-json JSON]");
             Console.WriteLine("默认首次同意隐私说明并使用网站账号登录，之后自动握手并在有授权房间时本地解析，仅上传订阅语义事件。--diagnostic-raw为显式原文诊断模式，绝不自动启用；--start-authorized仅保留兼容诊断入口。不需要管理员。");
             return;
         }
@@ -29,7 +31,7 @@ try
         var response = await new AgentIpcClient(dataDirectory, values.GetValueOrDefault("--fixed-server")).SendAsync(operation, json.RootElement);
         Console.WriteLine(response.GetRawText()); return;
     }
-    var options = new AgentOptions { DataDirectory = dataDirectory, ServerUrl = values.GetValueOrDefault("--server") ?? "http://127.0.0.1:4180", FixedServerUrl = values.GetValueOrDefault("--fixed-server"), LogDirectory = values.GetValueOrDefault("--log-dir"), FixtureInput = values.GetValueOrDefault("--fixture-input"), StartFromEnd = fromNow, DiagnosticRaw = diagnosticRaw, IdentityBridgePath = values.GetValueOrDefault("--identity-bridge"), IdentityLibraryDirectory = values.GetValueOrDefault("--identity-library-dir") };
+    var options = new AgentOptions { DataDirectory = dataDirectory, ServerUrl = values.GetValueOrDefault("--server") ?? "http://127.0.0.1:4180", FixedServerUrl = values.GetValueOrDefault("--fixed-server"), LogDirectory = values.GetValueOrDefault("--log-dir"), FixtureInput = values.GetValueOrDefault("--fixture-input"), StartFromEnd = fromNow, DiagnosticRaw = diagnosticRaw, UseIngestV2 = ingestV2, IdentityBridgePath = values.GetValueOrDefault("--identity-bridge"), IdentityLibraryDirectory = values.GetValueOrDefault("--identity-library-dir") };
     await using (var host = new AgentHost(options))
     {
         // Created only after the Agent has acquired and validated its data scope.
