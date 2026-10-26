@@ -75,6 +75,20 @@ test('upload acknowledges durable contiguous events, tolerates recut/recompresse
   assert.equal((await upload(frame([event(3, 999)]))).status, 409);
   assert.equal((await upload(frame([event(4)]))).status, 409);
 });
+test('archive HTTP protocol resumes chunks, verifies hashes and exposes completed uploads', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  const bytes = Buffer.from('archive-http-payload'), { createHash } = await import('node:crypto');
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const created = await x.request('/ingest/v2/archives', { roomId: 'room-a', roomRound: 1, sourceId: 'source-a', archiveId: 'archive-http',
+    rawBytes: 20, compressedBytes: bytes.length, manifest: { schema: 'ingest-archive-v1', gameUuid: 'game-a', sourceId: 'source-a', compressedBytes: bytes.length, compressedSha256: digest } }, { token });
+  assert.equal(created.status, 201); assert.equal(created.body.nextOffset, 0);
+  const chunk = await x.request('/ingest/v2/archives/archive-http/chunks?offset=0', bytes.subarray(0, 7), { token, method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'x-archive-sha256': createHash('sha256').update(bytes.subarray(0, 7)).digest('hex') } });
+  assert.equal(chunk.body.nextOffset, 7);
+  const rest = await x.request('/ingest/v2/archives/archive-http/chunks?offset=7', bytes.subarray(7), { token, method: 'PUT', headers: { 'content-type': 'application/octet-stream' } });
+  assert.equal(rest.body.nextOffset, bytes.length);
+  assert.equal((await x.request('/ingest/v2/archives/archive-http/complete', { sha256: digest }, { token })).body.state, 'complete');
+  assert.equal(x.store.listArchives('room-a', 1)[0].state, 'complete');
+});
 test('capture ownership, pairing TTL, context versioning and invalid schemas fail closed', async t => {
   const x = await setup(t), a = await x.login(), b = await x.login('account-b');
   await x.capture(a.sessionToken);
