@@ -13,6 +13,8 @@ node tools/testing/run-tests.mjs changed --base master
 
 `changed` 默认以 HEAD 为基准，合并三点 diff、暂存、未暂存和未跟踪文件，通过相对 import 的静态传递依赖图选出受影响测试。修改 `server.mjs` 或 `tools/testing/` 时，再并入全部冒烟文件。图覆盖字面量动态 import 和 re-export；计算出的路径、运行时文件读取与外部包依赖不在覆盖范围，涉及这些依赖时应显式运行相应测试或阶段全量，不能把空筛选视为完整验证。
 
+`demo-views`、`presence` 和 `tournament` 三份长流程集成文件在 all/changed 模式使用 90 秒文件期限，单用例仍限 30 秒。赛事文件在 12 并发实测 27/27 断言通过、总耗时 45.33 秒，越过旧 45 秒期限；该次仍保留为 timeout，不追认通过。期限按文件累计工作量设置，不降低并发或放宽单个断言的等待时间。
+
 每次执行将文件耗时合并保存到 `$W/state/test-durations-main.json` 或 `test-durations-beta.json`，未知耗时优先，已知文件按耗时从长到短执行。站点按 Git 主工作区识别，`ZOO_TEST_SITE` 可显式指定 main 或 beta；通过 Git common-dir 定位外置根目录，隔离 worktree 不产生嵌套的 zoo-work。并发写入使用锁和原子替换，耗时记录只影响调度，不改变通过标准。
 
 超时会使命令失败并记录 `timeout`；预算耗尽的未执行文件记录为 `not-run`。Windows 使用 `taskkill /PID <本次子进程> /T /F` 结束拥有的进程树，避免只终止 Node 测试父进程而残留 HTTP/SSE 工作进程。没有使用 `--test-force-exit` 掩盖句柄泄漏。
