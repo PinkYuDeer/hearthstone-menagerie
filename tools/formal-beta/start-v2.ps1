@@ -1,0 +1,13 @@
+[CmdletBinding()]
+param(
+    [ValidateSet(4175, 4176)][int]$WebsitePort = 4175,
+    [ValidateSet(4182, 4183)][int]$IngestPort = 4182,
+    [string]$DataDirectory = (Join-Path $PSScriptRoot '../../data/formal-beta-v2'),
+    [switch]$CheckOnly
+)
+$ErrorActionPreference = 'Stop'
+$runner = Join-Path $PSScriptRoot 'run-v2.mjs'
+$arguments = @($runner, '--website-port', $WebsitePort, '--ingest-port', $IngestPort, '--data-directory', $DataDirectory)
+if ($CheckOnly) { & node @arguments '--check'; exit $LASTEXITCODE }
+& node @arguments
+exit $LASTEXITCODE
