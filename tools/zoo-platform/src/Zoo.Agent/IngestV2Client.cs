@@ -19,6 +19,10 @@ public sealed class IngestV2Client : IDisposable
     public async Task<JsonElement> LoginAsync(string deviceToken, CancellationToken ct)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/sessions", new { deviceToken }, null, ct);
 
+    /// <summary>Starts website-owned pairing and returns the one-time device token/code.</summary>
+    public async Task<JsonElement> CreatePairingAsync(CancellationToken ct = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/pairings", new { }, null, ct);
+
     public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
 

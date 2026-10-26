@@ -13,12 +13,16 @@ static class IngestV2Checks
         {
             seen = request;
             requestBody = request.Content?.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (request.RequestUri?.AbsolutePath.EndsWith("/pairings", StringComparison.Ordinal) == true)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent("{\"code\":\"ABCD\",\"deviceToken\":\"device\"}", Encoding.UTF8, "application/json") });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"ack\":4}", Encoding.UTF8, "application/json")
             });
         });
         using var client = new IngestV2Client("http://127.0.0.1:4191", handler);
+        var pairing = await client.CreatePairingAsync();
+        if (pairing.GetProperty("deviceToken").GetString() != "device") throw new Exception("pairing response was not decoded");
         var events = new[] { JsonDocument.Parse("{\"kind\":\"round_changed\"}").RootElement.Clone(), JsonDocument.Parse("{\"kind\":\"combat_started\"}").RootElement.Clone() };
         var result = await client.UploadEventsAsync("session", "capture/1", 3, events, "json", "epoch-1", 7, true, CancellationToken.None);
         if (result.GetProperty("ack").GetInt32() != 4) throw new Exception("ack was not decoded");
