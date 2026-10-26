@@ -1105,16 +1105,10 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
-  if (options.formalCompanion === true) {
-    if (!store || !authEnabled) throw new Error('正式伴侣需要账户认证与 SQLite 持久化');
-    const [{ createFormalAutomation }, { createFormalCompanion }] = await Promise.all([
-      import('./lib/formal-automation.mjs'), import('./lib/formal-companion.mjs')]);
-    formalAutomation = createFormalAutomation({ engine, db: discussionDb, projections: id => formalCompanion?.projections(id) ?? [] });
-    engine.formalSettlementGuard = room => formalAutomation.guard(room);
-    formalCompanion = createFormalCompanion({ engine, db: discussionDb, transaction,
-      broadcast: room => { synchronizePresence(room.id); publish(room); }, applyEffects: input => formalAutomation.run(input) });
-    engine.formalGameProjections = id => formalCompanion.projections(id);
-  }
+  // The legacy formal companion was retired in favor of ingest-v2 room
+  // projections. Keep a loud guard for stale callers instead of dynamically
+  // loading the removed runtime and silently starting the old stack.
+  if (options.formalCompanion === true) throw new Error('正式伴侣旧运行时已退役，请使用 ingest-v2');
   // The v2 local stack has its own pairing, frame and room-event authority.
   // Keep the legacy bridge available to the formal beta during migration, but
   // do not initialize its SQLite tables or route handler for v2-only servers.
