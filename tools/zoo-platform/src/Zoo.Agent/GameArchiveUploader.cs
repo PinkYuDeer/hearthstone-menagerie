@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace Zoo.Agent;
@@ -18,25 +15,29 @@ public sealed class GameArchiveUploader
         object manifest, CancellationToken ct = default)
     {
         if (startOffset < 0 || endOffset < startOffset) throw new ArgumentOutOfRangeException(nameof(startOffset));
-        var raw = new byte[checked(endOffset - startOffset)];
-        await using (var input = new FileStream(sourcePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536, true))
-        { input.Seek(startOffset, SeekOrigin.Begin); await input.ReadExactlyAsync(raw, ct); }
-        await using var compressed = new MemoryStream();
-        await using (var brotli = new BrotliStream(compressed, CompressionLevel.SmallestSize, true)) await brotli.WriteAsync(raw, ct);
-        var bytes = compressed.ToArray();
+        string temporary = Path.Combine(Path.GetTempPath(), "zoo-archive-" + Guid.NewGuid().ToString("N") + ".upload");
+        var package = await GameArchivePackageWriter.WriteAsync(sourcePath, startOffset, endOffset, temporary, ct);
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(manifest, AgentJson.Options));
         var enriched = JsonSerializer.Deserialize<Dictionary<string, object?>>(doc.RootElement.GetRawText()) ?? new();
-        enriched["rawBytes"] = raw.LongLength; enriched["compressedBytes"] = bytes.LongLength;
-        enriched["compressedSha256"] = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var created = await client.CreateArchiveAsync(sessionToken, enriched, ct);
-        string uploadId = created.GetProperty("uploadId").GetString()!;
-        long offset = created.GetProperty("nextOffset").GetInt64();
-        for (; offset < bytes.LongLength; offset += ChunkBytes)
+        enriched["rawBytes"] = package.RawBytes; enriched["compressedBytes"] = package.CompressedBytes;
+        enriched["compressedSha256"] = package.Sha256;
+        try
         {
-            int count = (int)Math.Min(ChunkBytes, bytes.LongLength - offset);
-            await client.UploadArchiveChunkAsync(sessionToken, uploadId, offset, bytes.AsMemory((int)offset, count), ct);
-            await Task.Delay(TimeSpan.FromSeconds(count / 262144d), ct);
+            var created = await client.CreateArchiveAsync(sessionToken, enriched, ct);
+            string uploadId = created.GetProperty("uploadId").GetString()!;
+            long offset = created.GetProperty("nextOffset").GetInt64();
+            await using var input = new FileStream(package.Path, FileMode.Open, FileAccess.Read, FileShare.Read, ChunkBytes, true);
+            input.Seek(offset, SeekOrigin.Begin);
+            var buffer = new byte[ChunkBytes];
+            for (; offset < package.CompressedBytes; offset += ChunkBytes)
+            {
+                int count = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkBytes, package.CompressedBytes - offset)), ct);
+                if (count == 0) throw new EndOfStreamException("Archive package ended before its manifest length.");
+                await client.UploadArchiveChunkAsync(sessionToken, uploadId, offset, buffer.AsMemory(0, count), ct);
+                await Task.Delay(TimeSpan.FromSeconds(count / (double)ChunkBytes), ct);
+            }
+            return await client.CompleteArchiveAsync(sessionToken, uploadId, package.Sha256, ct);
         }
-        return await client.CompleteArchiveAsync(sessionToken, uploadId, enriched["compressedSha256"]!.ToString()!, ct);
+        finally { try { File.Delete(temporary); } catch { } }
     }
 }

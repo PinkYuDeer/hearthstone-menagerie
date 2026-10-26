@@ -76,7 +76,8 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       store.putRoomContext(result.context.roomId, result.context);
       store.putRoomWebState?.(result.context.roomId, result.webState);
     }
-    return { ...result, webState: result.webState, classification: result.classification || 'unknown' };
+    const archive = result.context?.roomId ? store.getRoomStatus(result.context.roomId)?.archive ?? { enabled: false, updatedAt: null } : { enabled: false, updatedAt: null };
+    return { ...result, webState: result.webState, classification: result.classification || 'unknown', archive };
   }
   function captureFor(identity, captureId) {
     const capture = store.getCapture(captureId);

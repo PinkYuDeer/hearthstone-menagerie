@@ -111,6 +111,14 @@ test('status resolves idle transitions and website errors never produce fabricat
   assert.equal((await x.request('/ingest/v2/captures/capture-a/frames', frame([event(1)]), { token })).status, 503);
   assert.equal(x.store.getCapture('capture-a').ack, 0);
 });
+test('v2 status returns the authoritative room archive toggle for an active capture', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
+  assert.equal((await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token })).body.archive.enabled, false);
+  assert.equal((await x.request('/internal/v2/rooms/room-a/archive', { enabled: true }, { token: config.internalToken })).status, 200);
+  const status = await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token });
+  assert.equal(status.body.archive.enabled, true);
+  assert.ok(status.body.archive.updatedAt);
+});
 test('br-stream-v1 accepts real flush chunks and resets at ack+1 after uncertain retry', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
   async function compressor() {
