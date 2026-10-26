@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C4实现子步已提交，真实对拍继续，阶段未完成。** 主题与wip已push`23ae36c`，按回合SourceReducer/提取器、RoomAggregator/分类、sourceFactory事务与恢复接入；35/35新链路测试、0skip、0.743秒，smoke423/423、0skip、13.438秒，lint/diff通过。真实对拍发现C0 truth需订正：NEXT_OPPONENT可能预告下一战、临时战斗英雄清理重置不可作战后健康；修正字段及旧基线已分开保留。还发现TAG_CHANGE玩家名→PLAYER_ID语法可提供他人姓名，正在补独立truth/可见性，先前“非本人姓名0”不再当完整协议结论。C4.1–C4.4仍待实际语料验收，未进入C5。
+
 - **C3已完成，进入C4来源/房间归约与提取器。** 提交`4e6c612`已push内测主题及wip：独立HTTP/SQLite服务、配对/设备会话/capture握手、seq幂等/gap/409隔离、状态接口、25ms组提交、stream epoch/reset、checkpoint校验与尾帧恢复。17/17新测试、0skip、0.722秒；含真实COMMIT失败无ack/全回滚及并发reset恢复；smoke423/423、0skip、12.506秒、ESLint/diff/敏感模式扫描通过。实际启动health200及正常关闭通过。C4归约器、C6网站适配和C7Agent尚未接入，线上仍旧PG平台，不把骨架当端到端。证据`round-20261026e/c3/`；两站服务未启停。
 
 - **C2选型完成，进入C3服务骨架。** 当前Core重放原始好友房，S1的13种编码解码均通过：选stream brotli6/64帧epoch，172454字节/来源/局，归档br11为989255字节/52.05秒，超60秒回退br9；当前增量状态收益0，未伪造。S6真实网站projectRoom加测量适配器，经真实loopback HTTP测156revision→72条，选2秒完整br q5/lgwin18，裁判/选手响应5530/5473字节，差量无20%收益；逐消息、重连、同连接权限切换通过。报告`spikes/ingest-v2/s1/result.md`和`s6/result.md`。决策写回239行设计，提交`6d37b34`已push主题与wip；上述是选型，不代替C3–C8功能/恢复/公网验收。
