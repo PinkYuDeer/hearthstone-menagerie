@@ -127,6 +127,34 @@ internal static class EliminationEvidenceChecks
             Require(f.Latest(1).FinalPlacement == null && f.Latest(2).FinalPlacement == null,
                 "死者结算把仍存活者榜位提升为最终名次");
         });
+        run("局部COMPLETE缺新鲜生命或榜位不更正既有死者结算", () =>
+        {
+            foreach (var missing in new[] { "HEALTH", "PLAYER_LEADERBOARD_PLACE" })
+            {
+                var f = new Case(11);
+                f.Engine.NotifySourceGap("restored", "gap", DateTimeOffset.UtcNow);
+                for (var player = 1; player <= 8; player++)
+                {
+                    if (player != 1 || missing != "HEALTH")
+                        f.Feed($"TAG_CHANGE Entity={100 + player} tag=HEALTH value=30");
+                    f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=0");
+                    if (player != 1 || missing != "PLAYER_LEADERBOARD_PLACE")
+                        f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+                }
+                for (var player = 3; player <= 8; player++)
+                {
+                    f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=35");
+                    f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+                }
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=23");
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=24");
+                f.Feed("TAG_CHANGE Entity=103 tag=PLAYER_LEADERBOARD_PLACE value=6");
+                f.Feed("TAG_CHANGE Entity=106 tag=PLAYER_LEADERBOARD_PLACE value=3");
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+                Require(f.Latest(3).FinalPlacement == 3 && f.Latest(6).FinalPlacement == 6,
+                    "不完整新鲜终局榜错误更正已证死者：" + missing);
+            }
+        });
         run("唯一正血存活者遇不完整终局榜单不宣布冠军", () =>
         {
             var f = new Case();
