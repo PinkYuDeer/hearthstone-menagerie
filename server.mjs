@@ -1119,7 +1119,8 @@ export async function createServer(options = {}) {
   // The v2 local stack has its own pairing, frame and room-event authority.
   // Keep the legacy bridge available to the formal beta during migration, but
   // do not initialize its SQLite tables or route handler for v2-only servers.
-  const platformBridge = options.legacyPlatformBridge === false ? null : createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
+  const useLegacyPlatformBridge = options.legacyPlatformBridge ?? !options.ingestOrigin;
+  const platformBridge = useLegacyPlatformBridge ? createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
     broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
     readRoomFactsBody: request => readBodyJson(request, 8 * 1024 * 1024),
     enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
@@ -1127,7 +1128,7 @@ export async function createServer(options = {}) {
     accountCookieName: options.platformAccountCookieName,
     nativeAccountAuthority: options.platformNativeAccountAuthority,
     oracleGate,
-    matchSummary: options.platformMatchSummary, formalCompanion, formalAutomation });
+    matchSummary: options.platformMatchSummary, formalCompanion, formalAutomation }) : null;
   const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
     broadcast: room => publish(room) });
   const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory,
