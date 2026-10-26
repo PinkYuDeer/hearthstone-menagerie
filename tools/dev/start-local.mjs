@@ -48,9 +48,11 @@ async function main() {
   await mkdir(options.dataDirectory, { recursive: true });
   const internalToken = randomBytes(32).toString('hex');
   const websiteOrigin = `http://${HOST}:${options.websitePort}`;
+  const ingestOrigin = `http://${HOST}:${options.ingestPort}`;
   const website = await createServer({ dataFile: join(options.dataDirectory, 'rooms.json'),
     sqliteFile: join(options.dataDirectory, 'website.sqlite'), mengConfig: null,
-    authEnabled: false, joinOrigin: websiteOrigin, platformInternalToken: internalToken });
+    authEnabled: false, joinOrigin: websiteOrigin, platformInternalToken: internalToken,
+    ingestOrigin });
   website.listen(options.websitePort, HOST); await once(website, 'listening');
   const ingestConfig = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: internalToken,
     ZOO_INGEST_DATABASE: join(options.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(options.ingestPort),
@@ -65,7 +67,7 @@ async function main() {
     await ingest.close(); website.closeAllConnections(); await new Promise(done => website.close(done));
   };
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void stop().then(() => process.exit(0)); });
-  console.log(`DEV_LOCAL_READY ${websiteOrigin}/ (ingest http://${HOST}:${options.ingestPort}; data ${options.dataDirectory})`);
+  console.log(`DEV_LOCAL_READY ${websiteOrigin}/ (ingest ${ingestOrigin}; data ${options.dataDirectory})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) await main();
