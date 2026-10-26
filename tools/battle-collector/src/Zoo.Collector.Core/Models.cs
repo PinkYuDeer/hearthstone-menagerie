@@ -148,6 +148,7 @@ public sealed record CollectorStatus(string? SessionId, string? GameUuid, string
     long Lines, long Events, IReadOnlyList<PlayerSnapshot> Players,
     BattleSnapshot? LastBattle, CombatSummary? LastCombat, IReadOnlyList<string> Diagnostics,
     BattlegroundsRating? Rating = null, ObservationPerspective? Perspective = null,
-    ShopSnapshot? LastShop = null, IReadOnlyList<DarkGiftOpportunity>? DarkGiftOpportunities = null);
+    ShopSnapshot? LastShop = null, IReadOnlyList<DarkGiftOpportunity>? DarkGiftOpportunities = null,
+    GameStateSnapshot? GameState = null);
 
 public interface IEventSink { void Write(CollectorEvent value); }

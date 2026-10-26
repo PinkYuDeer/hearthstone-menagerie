@@ -22,6 +22,7 @@ public sealed partial class CollectorEngine
     }
     private sealed record Attack(int Attacker, int Defender, int? AttackValue, int? Hp, int? Armor, int Depth);
     private readonly IEventSink sink;
+    private readonly GameStateTracker gameState = new();
     private readonly object gate = new();
     private readonly Dictionary<int, Entity> entities = [];
     private readonly Dictionary<string, long> lastOffsets = [];
@@ -78,6 +79,9 @@ public sealed partial class CollectorEngine
     private static Regex Time => CoreRegex.TimePattern();
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
+    public GameStateSnapshot GameState => gameState.Snapshot;
+    public event Action<GameStateSnapshot>? GameStateChanged;
+
     public void Feed(LogInput value)
     {
         lock (gate)
@@ -98,6 +102,11 @@ public sealed partial class CollectorEngine
             if (blocks.Count == 0 && nextTime != logTime) FlushRecruitmentPending("observed_boundary");
             input = value; historicalFeed = value.Historical; ordinal = 0; lines++; logTime = nextTime;
             gameBuild = sourceGameBuilds.GetValueOrDefault(value.SourceId);
+            if (gameState.Observe(value, round) is { } state)
+            {
+                Emit("game_state_changed", state, round > 0 ? round : null, state.State);
+                GameStateChanged?.Invoke(state);
+            }
             // DebugDump repeats the same Power history; it must not drive a second combat state machine.
             if (value.Text.Contains("PowerTaskList.", StringComparison.Ordinal))
             {
@@ -1072,7 +1081,7 @@ public sealed partial class CollectorEngine
     {
         lock (gate) return new(sessionId, sessionGameUuid, identity?.BattleTag, localPlayer, round, phase,
             active, entities.Count, reconnects, lines, sequence, HistoryPlayers(), lastBattle, lastCombat, diagnostics.ToArray(), identity?.Rating,
-            Perspective(), lastShop, DarkGiftOpportunities());
+            Perspective(), lastShop, DarkGiftOpportunities(), gameState.Snapshot);
     }
     private void Diagnose(string reason)
     {
