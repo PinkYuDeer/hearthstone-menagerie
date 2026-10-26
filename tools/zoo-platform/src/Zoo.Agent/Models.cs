@@ -56,4 +56,6 @@ public sealed record AccountSessionCredential(string SessionToken, string Accoun
     public bool RememberMe { get; init; } = true;
 }
 public sealed record DeviceCredential(string DeviceToken, string CaptureId, string ServerRecoveryEpoch, string ProfileDigest);
+public sealed record GameArchiveRange(string RangeId, string SourceEpoch, string SessionId,
+    long StartOffset, long EndOffset, string State, DateTimeOffset RecordedAt);
 public sealed class SpoolCapacityException(string message) : IOException(message);

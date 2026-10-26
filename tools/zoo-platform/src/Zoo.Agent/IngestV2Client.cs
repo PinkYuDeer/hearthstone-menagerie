@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace Zoo.Agent;
 
@@ -28,6 +29,23 @@ public sealed class IngestV2Client : IDisposable
 
     public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/status", new { captureId, gameState }, sessionToken, ct);
+
+    public async Task<JsonElement> CreateArchiveAsync(string sessionToken, object manifest, CancellationToken ct = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/archives", manifest, sessionToken, ct);
+
+    public async Task<JsonElement> UploadArchiveChunkAsync(string sessionToken, string uploadId, long offset, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId) || offset < 0 || bytes.Length is < 1 or > 262144) throw new ArgumentOutOfRangeException(nameof(bytes));
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"ingest/v2/archives/{Uri.EscapeDataString(uploadId)}/chunks?offset={offset}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken);
+        request.Headers.Add("x-archive-sha256", Convert.ToHexStringLower(SHA256.HashData(bytes.Span)));
+        request.Content = new ByteArrayContent(bytes.ToArray());
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return await SendAsync(request, ct);
+    }
+
+    public Task<JsonElement> CompleteArchiveAsync(string sessionToken, string uploadId, string sha256, CancellationToken ct = default)
+        => JsonAsync(HttpMethod.Post, $"ingest/v2/archives/{Uri.EscapeDataString(uploadId)}/complete", new { sha256 }, sessionToken, ct);
 
     public async Task<JsonElement> UploadFrameAsync(string sessionToken, string captureId, JsonElement frame,
         string codec = "json", string? epoch = null, int? chunk = null, bool reset = false, CancellationToken ct = default)

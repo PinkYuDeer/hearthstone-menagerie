@@ -25,7 +25,7 @@ public sealed partial class SpoolStore : IDisposable
         db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(directory, "spool.db"), Pooling = false }.ToString());
         db.Open();
         Execute("PRAGMA auto_vacuum=INCREMENTAL; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA wal_autocheckpoint=64; PRAGMA journal_size_limit=0; PRAGMA temp_store=MEMORY;");
-        Execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sources(epoch TEXT PRIMARY KEY,kind TEXT NOT NULL,path TEXT NOT NULL,identity TEXT NOT NULL,fingerprint TEXT NOT NULL,initial_offset INTEGER NOT NULL,spooled INTEGER NOT NULL,next_seq INTEGER NOT NULL,raw_accepted INTEGER NOT NULL,settled INTEGER NOT NULL,status TEXT NOT NULL); CREATE TABLE IF NOT EXISTS frames(id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,seq INTEGER NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,hash TEXT NOT NULL,raw_count INTEGER NOT NULL,payload BLOB,observed TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_attempt TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00',receipt TEXT,UNIQUE(epoch,seq)); CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,observation_id TEXT NOT NULL UNIQUE,seq INTEGER NOT NULL,metadata TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_attempt TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00'); CREATE TABLE IF NOT EXISTS commands(command_id TEXT PRIMARY KEY,args TEXT NOT NULL,result TEXT,created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS capture_archive(capture_id TEXT PRIMARY KEY,profile_digest TEXT,recovery_epoch TEXT,archived_at TEXT NOT NULL);");
+        Execute("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sources(epoch TEXT PRIMARY KEY,kind TEXT NOT NULL,path TEXT NOT NULL,identity TEXT NOT NULL,fingerprint TEXT NOT NULL,initial_offset INTEGER NOT NULL,spooled INTEGER NOT NULL,next_seq INTEGER NOT NULL,raw_accepted INTEGER NOT NULL,settled INTEGER NOT NULL,status TEXT NOT NULL); CREATE TABLE IF NOT EXISTS frames(id INTEGER PRIMARY KEY,epoch TEXT NOT NULL,seq INTEGER NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,hash TEXT NOT NULL,raw_count INTEGER NOT NULL,payload BLOB,observed TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_attempt TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00',receipt TEXT,UNIQUE(epoch,seq)); CREATE TABLE IF NOT EXISTS observations(id INTEGER PRIMARY KEY,observation_id TEXT NOT NULL UNIQUE,seq INTEGER NOT NULL,metadata TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_attempt TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.0000000+00:00'); CREATE TABLE IF NOT EXISTS commands(command_id TEXT PRIMARY KEY,args TEXT NOT NULL,result TEXT,created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS capture_archive(capture_id TEXT PRIMARY KEY,profile_digest TEXT,recovery_epoch TEXT,archived_at TEXT NOT NULL); CREATE TABLE IF NOT EXISTS game_archive_ranges(range_id TEXT PRIMARY KEY,source_epoch TEXT NOT NULL,session_id TEXT NOT NULL,start_offset INTEGER NOT NULL,end_offset INTEGER NOT NULL,state TEXT NOT NULL,recorded_at TEXT NOT NULL,UNIQUE(source_epoch,session_id,start_offset,end_offset));");
         using (var schema = Command("SELECT COUNT(*) FROM pragma_table_info('sources') WHERE name='tail_fingerprint'"))
             if (Convert.ToInt32(schema.ExecuteScalar(), CultureInfo.InvariantCulture) == 0) Execute("ALTER TABLE sources ADD COLUMN tail_fingerprint TEXT NOT NULL DEFAULT '';");
         // Bound the database separately; reservation also accounts for WAL growth before every write.
@@ -187,6 +187,41 @@ public sealed partial class SpoolStore : IDisposable
             using var c = Command("UPDATE sources SET status='closed' WHERE epoch=$e", ("$e", source.SourceEpoch)); c.Transaction = tx; c.ExecuteNonQuery(); tx.Commit(); Checkpoint();
         }
     }
+    public GameArchiveRange RecordGameArchiveRange(string sourceEpoch, string sessionId, long startOffset, long endOffset, string state = "pending", string? rangeId = null)
+    {
+        if (!ValidIdentifier(sourceEpoch) || !ValidIdentifier(sessionId) || startOffset < 0 || endOffset < startOffset
+            || state is not ("pending" or "ready" or "uploaded")) throw new ArgumentException("Invalid game archive range.");
+        lock (gate)
+        {
+            string id = rangeId ?? "range_" + Guid.NewGuid().ToString("N"), recorded = DateTimeOffset.UtcNow.ToString("O");
+            using var existing = Command("SELECT range_id,source_epoch,session_id,start_offset,end_offset,state,recorded_at FROM game_archive_ranges WHERE range_id=$id OR (source_epoch=$e AND session_id=$s AND start_offset=$a AND end_offset=$b)",
+                ("$id", id), ("$e", sourceEpoch), ("$s", sessionId), ("$a", startOffset), ("$b", endOffset));
+            using var reader = existing.ExecuteReader();
+            if (reader.Read())
+            {
+                var prior = new GameArchiveRange(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetInt64(4), reader.GetString(5), DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture));
+                if (prior.SourceEpoch != sourceEpoch || prior.SessionId != sessionId || prior.StartOffset != startOffset || prior.EndOffset != endOffset || prior.State != state)
+                    throw new InvalidOperationException("Archive range identity conflict.");
+                return prior;
+            }
+            Reserve(4096, true);
+            using var insert = Command("INSERT INTO game_archive_ranges(range_id,source_epoch,session_id,start_offset,end_offset,state,recorded_at) VALUES($id,$e,$s,$a,$b,$state,$t)",
+                ("$id", id), ("$e", sourceEpoch), ("$s", sessionId), ("$a", startOffset), ("$b", endOffset), ("$state", state), ("$t", recorded));
+            insert.ExecuteNonQuery(); Checkpoint();
+            return new(id, sourceEpoch, sessionId, startOffset, endOffset, state, DateTimeOffset.Parse(recorded, CultureInfo.InvariantCulture));
+        }
+    }
+    public GameArchiveRange[] GetGameArchiveRanges(string? sessionId = null)
+    {
+        lock (gate)
+        {
+            using var query = Command("SELECT range_id,source_epoch,session_id,start_offset,end_offset,state,recorded_at FROM game_archive_ranges WHERE ($s IS NULL OR session_id=$s) ORDER BY recorded_at,range_id", ("$s", (object?)sessionId ?? DBNull.Value));
+            using var reader = query.ExecuteReader(); var ranges = new List<GameArchiveRange>();
+            while (reader.Read()) ranges.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetInt64(3), reader.GetInt64(4), reader.GetString(5), DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture)));
+            return ranges.ToArray();
+        }
+    }
+    private static bool ValidIdentifier(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 128 && value.All(c => char.IsLetterOrDigit(c) || c is '_' or '-');
     private void AddObservationCore(string kind, JsonElement payload, SqliteTransaction tx)
     {
         using var sequence = Command("SELECT value FROM settings WHERE key='controlSeq'"); sequence.Transaction = tx;
@@ -368,7 +403,7 @@ public sealed partial class SpoolStore : IDisposable
         {
             Reserve(32768, true);
             using var tx = db.BeginTransaction();
-            foreach (var table in new[] { "frames", "observations", "sources", "commands", "capture_archive", "semantic_sources", "semantic_journal", "semantic_snapshot_signatures" })
+            foreach (var table in new[] { "frames", "observations", "sources", "commands", "capture_archive", "game_archive_ranges", "semantic_sources", "semantic_journal", "semantic_snapshot_signatures" })
             {
                 using var exists = Command("SELECT 1 FROM sqlite_master WHERE type='table' AND name=$name", ("$name", table));
                 exists.Transaction = tx;
