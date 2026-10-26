@@ -2,6 +2,8 @@
 
 Node 26，内置 HTTP 与 SQLite，不依赖 PG。C3 提供设备会话、capture、持久帧及恢复骨架；C4 来源/房间归约、C6 网站适配和 C7 新 Agent 尚需分阶段实现，当前线上旧服务不受此入口替换。
 
+C4来源归约已接入独立入口，checkpoint版本`source-v2-1`；来源/房间模块有dirty-round、切批/乱序、身份迟到、公开补全与冲突测试，真实日志T-REAL仍在验收。网站领域消费与新客户端尚未接入，不能将此入口当作完整新链路。
+
 开发前在本地环境设置 `ZOO_INGEST_INTERNAL_TOKEN`（随机值至少24字符，网站内部接口须使用同值），然后运行 `npm run start:ingest`。默认监听 `127.0.0.1:4190`、数据库为受忽略的 `data/ingest/ingest.sqlite`、网站地址 `http://127.0.0.1:4175`。数据库路径可用 `ZOO_INGEST_DATABASE` 指向隔离文件，端口与网站用 `ZOO_INGEST_PORT`、`ZOO_INGEST_WEBSITE_URL` 覆盖。不要在命令行或已跟踪文件中写入真实令牌。
 
 当前网站尚未接入 resolve-capture；网站不可达或拒绝授权时握手必须失败，不能伪造已入房间状态。测试使用隔离 HTTP 网站权威及临时 SQLite，执行 `npm run test:ingest`，单测超时25秒；全套实测应≤30秒，超时不能写成通过。

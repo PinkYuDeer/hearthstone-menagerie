@@ -26,7 +26,7 @@ const clone = x => structuredClone(x);
 
 export function createIngestStore({ path = ':memory:', reducer = state => state,
   initialState = () => ({}), reducerVersion = '1', now = Date.now,
-  checkpointEvery = 1000, checkpointMs = 10000 } = {}) {
+  checkpointEvery = 1000, checkpointMs = 10000, sourceFactory } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
@@ -67,7 +67,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));`);
   if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'status_json'))
     db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
-  const states = new Map(), checkpointTimes = new Map();
+  const states = new Map(), checkpointTimes = new Map(), sources = new Map();
+  const loadRound = (id, round) => stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
+    .all(id, round === 0 ? null : round).map(row => parse(row.event_json));
   let closed = false, transactionDepth = 0;
   const stmt = sql => db.prepare(sql);
   const tx = action => {
@@ -128,21 +130,26 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       } catch { issues.push({ code: 'checkpoint_rejected', throughSeq: point.through_seq }); }
     }
     let safe = throughSeq;
+    const source = sourceFactory?.({ captureId: id, snapshot: throughSeq ? state : undefined,
+      loadRoundEvents: round => loadRound(id, round) });
+    if (source) sources.set(id, source);
     try {
       const rows = stmt('SELECT * FROM events WHERE capture_id=? AND seq>? ORDER BY seq').all(id, throughSeq);
       for (const eventRow of rows) {
         const event = parse(eventRow.event_json);
         if (eventRow.seq !== safe + 1 || event.seq !== eventRow.seq || contentHash(event) !== eventRow.event_hash)
           throw new Error('persisted_event_corrupt');
-        state = reducer(state, event, { captureId: id, replay: true }); safe = eventRow.seq;
+        if (source) source.applyBatch([event]);
+        else state = reducer(state, event, { captureId: id, replay: true });
+        safe = eventRow.seq;
       }
       if (safe !== row.ack) throw new Error('persisted_event_gap');
     } catch (error) {
       stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run(error.message, id);
       issues.push({ code: 'capture_isolated', reason: error.message, lastSafeSeq: safe });
     }
-    states.set(id, state);
-    return { captureId: id, state: clone(state), throughSeq, replayedThrough: safe, issues };
+    states.set(id, source ? source.getSummary() : state);
+    return { captureId: id, ...(!source ? { state: clone(state) } : {}), throughSeq, replayedThrough: safe, issues };
   }
   const recovery = stmt('SELECT capture_id FROM captures').all().map(r => recoverCapture(r.capture_id));
   function writeCheckpoint(id, state, seq, bindingRevision = 0) {
@@ -197,7 +204,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       }
       stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,classification)
         VALUES(?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid, canonicalJson(context), classification);
-      states.set(captureId, initialState(captureId)); checkpointTimes.set(captureId, now());
+      const source = sourceFactory?.({ captureId, loadRoundEvents: round => loadRound(captureId, round) });
+      if (source) sources.set(captureId, source);
+      states.set(captureId, source ? source.getSummary() : initialState(captureId)); checkpointTimes.set(captureId, now());
       return api.getCapture(captureId);
     },
     getCapture(id) { return capture(requireCapture(id)); },
@@ -209,6 +218,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return next;
     },
     getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
+    getSourceSummary(id) { requireCapture(id); return sources.get(id)?.getSummary() ?? states.get(id); },
     appendFrame(id, frame) {
       const current = requireCapture(id);
       if (current.isolated_reason) throw new StoreError(409, 'capture_isolated', current.isolated_reason);
@@ -227,13 +237,21 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       if (firstSeq > current.ack + 1) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0, gap: true };
       const added = events.filter(e => e.seq > current.ack);
       if (!added.length) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0 };
-      let nextState = clone(states.get(id));
-      for (const event of added) nextState = reducer(nextState, event, { captureId: id, replay: false });
+      const source = sources.get(id);
+      let nextState;
+      if (source) {
+        source.begin();
+        try { nextState = source.applyBatch(added).summary; }
+        catch (error) { source.rollback(); throw error; }
+      } else {
+        nextState = clone(states.get(id));
+        for (const event of added) nextState = reducer(nextState, event, { captureId: id, replay: false });
+      }
       const lastCheckpoint = stmt('SELECT MAX(through_seq) AS seq FROM checkpoints WHERE capture_id=?').get(id).seq ?? 0;
       const checkpointDue = lastSeq - lastCheckpoint >= checkpointEvery
         || now() - (checkpointTimes.get(id) ?? 0) >= checkpointMs
         || added.some(e => e.kind === 'game_ended' || e.kind === 'game_end');
-      tx(() => {
+      try { tx(() => {
         const payload = canonicalJson(added), retainedHashes = added.map(contentHash);
         stmt('INSERT INTO frames VALUES(?,?,?,?,?,?,?,?,?)').run(id, added[0].seq, lastSeq,
           contentHash(added), canonicalJson(retainedHashes), payload, 'canonical-json',
@@ -241,19 +259,25 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         const insert = stmt('INSERT INTO events VALUES(?,?,?,?,?)');
         for (const event of added) insert.run(id, event.seq, contentHash(event), canonicalJson(event), event.gameRound ?? null);
         stmt('UPDATE captures SET ack=? WHERE capture_id=?').run(lastSeq, id);
-        if (checkpointDue) writeCheckpoint(id, nextState, lastSeq, current.context_revision ?? 0);
-      });
+        if (checkpointDue) writeCheckpoint(id, source ? source.snapshot() : nextState, lastSeq, current.context_revision ?? 0);
+      }); } catch (error) { source?.rollback(); throw error; }
+      source?.commit();
       states.set(id, nextState); if (checkpointDue) checkpointTimes.set(id, now());
       return { ack: lastSeq, expectedSeq: lastSeq + 1, appended: added.length };
     },
     appendFramesBatch(entries) {
       const beforeStates = new Map(states), beforeTimes = new Map(checkpointTimes);
+      const affected = [...new Set(entries.map(e => e.captureId))].map(id => sources.get(id)).filter(Boolean);
+      for (const source of affected) source.begin();
       try {
-        return tx(() => entries.map(({ captureId, frame }) => {
+        const result = tx(() => entries.map(({ captureId, frame }) => {
           try { return { result: api.appendFrame(captureId, frame) }; }
           catch (error) { return { error }; }
         }));
+        for (const source of affected) source.commit();
+        return result;
       } catch (error) {
+        for (const source of affected) source.rollback();
         states.clear(); for (const [id, state] of beforeStates) states.set(id, state);
         checkpointTimes.clear(); for (const [id, time] of beforeTimes) checkpointTimes.set(id, time);
         throw error;
@@ -261,7 +285,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     checkpoint(id, bindingRevision = 0) {
       const c = requireCapture(id);
-      tx(() => writeCheckpoint(id, states.get(id), c.ack, bindingRevision)); checkpointTimes.set(id, now());
+      tx(() => writeCheckpoint(id, sources.get(id)?.snapshot() ?? states.get(id), c.ack, bindingRevision)); checkpointTimes.set(id, now());
     },
     readRoundEvents(id, round) {
       requireCapture(id);

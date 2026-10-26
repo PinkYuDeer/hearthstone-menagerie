@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { createIngestStore } from './store.mjs';
 import { createIngestGateway } from './gateway.mjs';
 import { loadIngestConfig } from './config.mjs';
+import { createSourceReducer } from './source-reducer.mjs';
 
 export function createWebsiteResolver(config) {
   return async function resolveCapture(input) {
@@ -24,9 +25,9 @@ export function createWebsiteResolver(config) {
 
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath });
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-1' });
   // The store validates checkpoints and replays committed tails before the
-  // socket accepts new frames. Source/room reducers are supplied in C4.
+  // socket accepts new frames. Domain application remains the website's job.
   const server = createIngestGateway({ store, config,
     resolveCapture: resolveCapture ?? createWebsiteResolver(config) });
   try {

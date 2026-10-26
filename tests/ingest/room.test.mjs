@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifySource } from '../../services/ingest/classification.mjs';
+import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
+
+const context = () => ({ roomId: 'room', roomRound: 1, gameUuid: 'game', revision: 1,
+  players: Array.from({ length: 8 }, (_, i) => ({ playerId: `seat-${i + 1}`, gamePlayerId: i + 1,
+    accountId: `account-${i + 1}`, fullBattleTag: `Anonymous${i + 1}#0000` })) });
+const source = (id = 1, claims = [], extra = {}) => ({ sourceId: `source-${id}`, accountId: `account-${id}`,
+  summary: { captureId: `capture-${id}`, throughSeq: 1,
+    context: { gameUuid: 'game', gameType: 'GT_BATTLEGROUNDS_FRIENDLY', role: 'player', perspectiveOwner: id },
+    claims, ...extra } });
+const fact = (kind, subjectPlayerId, value, gameRound = null, seq = 1) => ({ kind, subjectPlayerId,
+  gameRound, value, visibility: 'public', quality: 'observed', completeness: true, seq,
+  evidenceRefs: [{ eventId: `anonymous:${seq}`, seq, tag: 'raw_evidence' }] });
+
+test('classification covers game types, roles, account mismatches, unknown and outside-room views', () => {
+  const room = context();
+  const classify = patch => classifySource(room, source(1, [], { context: {
+    ...source().summary.context, ...patch } })).classification;
+  assert.equal(classify({}), 'player_primary');
+  assert.equal(classify({ gameType: 'GT_BATTLEGROUNDS' }), 'player_primary');
+  assert.equal(classify({ gameType: 'GT_BATTLEGROUNDS_DUO' }), 'unsupported_duo');
+  assert.equal(classify({ gameType: 'GT_RANKED' }), 'not_battlegrounds');
+  assert.equal(classify({ gameType: 'unknown' }), 'unknown');
+  assert.equal(classify({ role: 'unknown' }), 'unknown');
+  assert.equal(classify({ role: 'spectator', perspectiveOwner: 2 }), 'spectator_corroboration');
+  assert.equal(classify({ role: 'player_eliminated_watching', perspectiveOwner: 2 }), 'spectator_corroboration');
+  assert.equal(classify({ role: 'spectator', perspectiveOwner: 99 }), 'ignored_spectator');
+  assert.equal(classify({ perspectiveOwner: 2 }), 'isolated_review');
+  assert.equal(classify({ bindingConflict: true }), 'isolated_review');
+  assert.equal(classify({ gameUuid: 'another-game' }), 'isolated_review');
+  assert.equal(classify({ gameUuid: null }), 'unknown');
+  assert.equal(classifySource({ ...room, active: false }, source()).classification, 'paired_idle');
+  const unboundRoom = { ...room, players: room.players.map(({ gamePlayerId: _game, ...p }) => p) };
+  assert.equal(classifySource(unboundRoom, source(1, [], { context: { gameUuid: 'game',
+    gameType: 'normal', role: 'spectator', perspectiveOwner: { name: 'unconfirmed display name' } } })).classification, 'unknown');
+});
+
+test('missing one or three companions is publicly supplemented without manufacturing unavailable facts', () => {
+  for (const missing of [1, 3]) {
+    const room = createRoomAggregator({ context: context() });
+    for (let id = missing + 1; id <= 8; id++) room.updateSource(source(id,
+      Array.from({ length: 8 }, (_, i) => fact('player.health_end', i + 1, 30 - i, 4))));
+    const sealed = room.seal({ sealId: `round4-${missing}`, gameRound: 4 });
+    assert.equal(sealed.events.filter(e => e.type === 'fact').length, 8);
+    const health = sealed.status.coverage.items.filter(x => x.kind === 'player.health_end');
+    assert.equal(health.length, 8);
+    assert(health.slice(0, missing).every(x => x.state === 'other_public'));
+    assert(sealed.status.coverage.items.filter(x => x.kind === 'identity.name').every(x => x.state === 'missing'));
+    assert.equal(sealed.status.coverage.denominator, 64);
+  }
+});
+
+test('source priority, single-source evidence, disconnect and same-value replay are deterministic and idempotent', () => {
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(2, [fact('player.health_end', 1, 23, 4)]));
+  assert.equal(room.claims()[0].provenance, 'other_public');
+  assert.equal(room.claims()[0].singleSource, true);
+  const first = room.seal({ sealId: 'round4', gameRound: 4 }); assert.equal(first.events.length, 1);
+  room.setAvailability('source-2', false);
+  room.updateSource(source(1, [fact('player.health_end', 1, 23, 4)]));
+  assert.equal(room.claims()[0].priority, 3);
+  assert.equal(room.seal({ sealId: 'reconnect', gameRound: 4 }).events.length, 0);
+  assert.equal(room.seal({ sealId: 'reconnect', gameRound: 4 }).duplicate, true);
+  room.updateSource(source(3, [fact('player.health_end', 1, 22, 5)]));
+  assert.equal(room.seal({ sealId: 'round5', gameRound: 5 }).events.filter(e => e.type === 'fact').length, 1);
+});
+
+test('changed replay and lower-priority disagreements require review without silently changing applied values', () => {
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(2, [fact('player.health_end', 1, 20, 4)]));
+  room.seal({ sealId: 'round4', gameRound: 4, final: true });
+  room.updateSource(source(1, [fact('player.health_end', 1, 19, 4)]));
+  const correction = room.correctionSeal({ sealId: 'late-final-correction', gameRound: 4, final: true });
+  assert(correction.events.some(e => e.type === 'review'));
+  assert(!correction.events.some(e => e.type === 'fact'));
+  assert.equal(correction.state.applied[0][1].value, 20);
+  assert.equal(room.claims()[0].value, 19);
+  assert.equal(room.claims()[0].priority, 3);
+});
+
+test('owner-private and arbitrary kinds cannot be used to fill another player or leaked as public facts', () => {
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(1, [
+    { ...fact('animal.selection', 2, ['private-card']), visibility: 'owner_private', ownerPlayerId: 2 },
+    fact('animal.selection', 1, ['not-public']),
+    { ...fact('animal.selection', 1, ['owner-card']), visibility: 'owner_private', ownerPlayerId: 1 },
+  ]));
+  assert.equal(room.claims().length, 1);
+  assert.equal(room.claims()[0].subjectPlayerId, 'seat-1');
+  assert.equal(room.seal({ sealId: 'private', gameRound: 1 }).events.length, 0);
+  assert.equal(room.coverage({ gameRound: 1 }).numerator, 0);
+});
+
+test('arrival permutations converge, persistent seals recover without duplicate room events, and watermarks hold gaps', () => {
+  const inputs = [source(1, [fact('player.health_end', 1, 30, 1)]),
+    source(2, [fact('player.health_end', 1, 30, 1)]), source(3, [fact('player.hero', 2, 'HERO_PUBLIC')])];
+  const execute = xs => {
+    const a = createRoomAggregator({ context: context() }); xs.forEach(s => a.updateSource(s));
+    return { a, result: a.seal({ sealId: 'round1', gameRound: 1, sourceWatermarks: { 'source-1': 1, 'source-2': 1 } }) };
+  };
+  const first = execute(inputs), reverse = execute([...inputs].reverse());
+  assert.deepEqual(first.result.events, reverse.result.events);
+  const restored = createRoomAggregator({ context: context(), state: first.result.state });
+  assert.equal(restored.seal({ sealId: 'round1', gameRound: 1, sourceWatermarks: { 'source-1': 1, 'source-2': 1 } }).events.length, 0);
+  assert.deepEqual(restored.claims(), first.a.claims());
+  assert.equal(restored.seal({ sealId: 'future', gameRound: 2, sourceWatermarks: { 'source-1': 2 } }).pending, true);
+});
+
+test('late identity rebind removes old candidates and reviews already-applied evidence', () => {
+  const initial = context(); initial.bindings = { 'source-2': { 1: 'seat-1' } };
+  const room = createRoomAggregator({ context: initial });
+  room.updateSource(source(2, [fact('player.hero', 1, 'PUBLIC_HERO')]));
+  room.seal({ sealId: 'before-binding' });
+  const next = context(); next.revision = 2; next.bindings = { 'source-2': { 1: 'seat-3' } };
+  room.updateContext(next);
+  const result = room.correctionSeal({ sealId: 'binding-revision2' });
+  assert(result.events.some(e => e.type === 'review' && e.value.reason === 'evidence_removed'));
+  assert.equal(room.claims()[0].subjectPlayerId, 'seat-3');
+});
+
+test('dirty-round source updates touch only changed claim keys and preserved independent rounds', () => {
+  const room = createRoomAggregator({ context: context() });
+  const s = source(1); delete s.summary.claims;
+  Object.assign(s.summary, { gameClaims: [], changedRounds: [1, 2], rounds: {
+    1: { claims: [fact('player.health_end', 1, 30, 1)] }, 2: { claims: [fact('player.health_end', 1, 25, 2)] } } });
+  room.updateSource(s); room.claims(); const before = room.metrics.recomputedKeys;
+  room.updateSource({ ...s, summary: { ...s.summary, throughSeq: 2, changedRounds: [2], rounds: {
+    ...s.summary.rounds, 2: { claims: [fact('player.health_end', 1, 24, 2, 2)] } } } });
+  const claims = room.claims();
+  assert.equal(claims.find(c => c.gameRound === 1).value, 30);
+  assert.equal(claims.find(c => c.gameRound === 2).value, 24);
+  assert.equal(room.metrics.recomputedKeys - before, 1);
+  assert.equal(room.verify(), true);
+});
+
+test('terminal proof requires eight explicit legal results and winner elimination is not applicable', () => {
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(1, [fact('placement.final', 1, 1, 10)]));
+  assert.equal(room.finalPlacementProof().complete, false);
+  room.updateSource(source(1, Array.from({ length: 8 }, (_, i) => fact('placement.final', i + 1, i + 1, 10))));
+  assert.equal(room.finalPlacementProof().complete, true);
+  const coverage = room.coverage({ gameRound: 10, final: true });
+  assert.equal(coverage.items.find(x => x.playerId === 'seat-1' && x.kind === 'elimination.round').state, 'not_applicable');
+  assert.equal(coverage.notApplicable, 1);
+  room.updateSource(source(2, [fact('placement.final', 1, 2, 10)]));
+  assert.equal(room.finalPlacementProof().complete, false);
+  assert.equal(room.finalPlacementProof().reason, 'conflicting_terminal_evidence');
+});
+
+test('raw numeric opponent references map to stable website identities without changing source claims', () => {
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(1, [fact('battle.pair', 1, 2, 1)]));
+  assert.equal(room.claims()[0].value, 'seat-2');
+  const alternate = source(2, [fact('battle.pair', 101, 202, 1)], { context: {
+    gameUuid: 'game', gameType: 'friendly', role: 'player', perspectiveOwner: 202 } });
+  const next = context(); next.revision = 2;
+  next.bindings = { 'source-2': { 101: 'seat-1', 202: 'seat-2' } };
+  room.updateContext(next); room.updateSource(alternate);
+  assert.equal(room.claims()[0].sourceCount, 2);
+  assert.equal(room.claims()[0].conflict, false);
+});
+
+test('game-scoped claims observed in older round partitions survive later dirty-round updates', () => {
+  const room = createRoomAggregator({ context: context() });
+  const s = source(1); delete s.summary.claims;
+  Object.assign(s.summary, { gameClaims: [], changedRounds: [1], rounds: {
+    1: { claims: [fact('player.hero', 1, 'HERO_1', null, 1)] } } });
+  room.updateSource(s); assert.equal(room.claims().length, 1);
+  room.updateSource({ ...s, summary: { ...s.summary, throughSeq: 2, changedRounds: [2], rounds: {
+    ...s.summary.rounds, 2: { claims: [fact('player.health_end', 1, 28, 2, 2)] } } } });
+  assert.equal(room.claims().find(c => c.kind === 'player.hero').value, 'HERO_1');
+  assert.equal(room.verify(), true);
+});
