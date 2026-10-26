@@ -59,6 +59,47 @@ internal static class EliminationEvidenceChecks
             f.Feed("TAG_CHANGE Entity=GameEntity tag=1640 value=1");
             Require(f.Latest(7) is { FinalPlacement: 8, Settlement: not null }
                 && f.Latest(8).FinalPlacement == 7, "历史缺口阻挡新世代完整结算更正");
+            // The next combat can end the game without another recruit. Its
+            // complete terminal roster may settle that same pair again.
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=24");
+            for (var player = 2; player <= 6; player++)
+            {
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=35");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            }
+            f.Feed("TAG_CHANGE Entity=107 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=8");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+            Require(f.Latest(7).FinalPlacement == 7 && f.Latest(8).FinalPlacement == 8
+                && f.Latest(1).FinalPlacement == 1
+                && f.Latest(7).Evidence.Contains("complete_eight_player_terminal_leaderboard"),
+                "历史缺口阻挡新世代完整终局榜位更正");
+        });
+        run("缺口后缺失新鲜生命或榜位及局部结束均不宣布冠军且保留已证死者", () =>
+        {
+            foreach (var mode in new[] { "missing_health", "missing_rank", "local_complete" })
+            {
+                var f = new Case();
+                f.Feed("TAG_CHANGE Entity=108 tag=DAMAGE value=35");
+                f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=8");
+                Require(f.Latest(8).FinalPlacement == 8, "测试前提缺少已证死者");
+                f.Engine.NotifySourceGap("restored", "gap", DateTimeOffset.UtcNow);
+                for (var player = 1; player <= 8; player++)
+                {
+                    if (!(mode == "missing_health" && player == 1))
+                        f.Feed($"TAG_CHANGE Entity={100 + player} tag=HEALTH value=30");
+                    var alive = player == 1 || mode == "local_complete" && player == 2;
+                    f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value={(alive ? 0 : 35)}");
+                    if (!(mode == "missing_rank" && player == 1))
+                        f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+                }
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+                Require(!f.Sink.Events.Any(e => e.Data is PlayerOutcome { PlayerId: 1, FinalPlacement: 1 }),
+                    "缺口后不完整证明制造冠军：" + mode);
+                Require(f.Latest(8).FinalPlacement == 8, "缺口后丢失已证死者名次：" + mode);
+                if (mode == "local_complete")
+                    Require(f.Latest(2).FinalPlacement == null, "局部结束制造活人最终亚军");
+            }
         });
         run("唯一正血存活者遇不完整终局榜单不宣布冠军", () =>
         {

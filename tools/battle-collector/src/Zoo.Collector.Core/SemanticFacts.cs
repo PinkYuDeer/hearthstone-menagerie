@@ -291,7 +291,9 @@ public sealed partial class CollectorEngine
             }
             foreach (var player in players.Where(p => p.Health > 0)) recruitDeadObservations.Remove(player.PlayerId);
         }
-        var soleSurvivor = boundary == "game_end" && !coverageGap && players.Count == 8
+        // A historical attach/gap does not invalidate a complete fresh terminal
+        // roster. Each life/rank tag is checked below for the current generation.
+        var soleSurvivor = boundary == "game_end" && players.Count == 8
             && players.All(p => p.Health != null) && players.Count(p => p.Health > 0) == 1
             ? players.Single(p => p.Health > 0).PlayerId : (int?)null;
         var terminalLeaderboard = soleSurvivor != null
