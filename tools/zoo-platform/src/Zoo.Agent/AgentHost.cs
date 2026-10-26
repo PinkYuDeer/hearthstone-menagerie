@@ -189,7 +189,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                 nextNativeHandshake = DateTimeOffset.MinValue;
             if (!options.UseIngestV2 && !NativeLoginRequired && !NativeReauthenticationRequired && credential is not null && (accountSession is not null || options.DiagnosticRaw || options.PersistSemanticJournal || explicitLegacyAuthorization) && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
                 activeUploader = uploader;
-            if (!NativeLoginRequired && !NativeTaskBindingPending && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
+            if (!options.UseIngestV2 && !NativeLoginRequired && !NativeTaskBindingPending && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
                 && store.GetSetting("nativeMode") != "logged_out" && !options.DiagnosticRaw && DateTimeOffset.UtcNow >= nextPlanPoll)
             { planCredential = credential; planApi = api; nextPlanPoll = DateTimeOffset.UtcNow.AddSeconds(5); }
             if (captureEnabled && collector is LocalSemanticCollector semantic && semantic.CaughtUp
