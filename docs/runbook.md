@@ -24,7 +24,9 @@ SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435�
 
 ## 启停与数据
 
-在本目录运行 `node tools/formal-beta/run.mjs --check` 预检，再使用现有 `tools/formal-beta/Start-Server.cmd` 或正式启动入口。网站4175、平台4182；SQLite为 `data/formal-beta/rooms.json.sqlite`，附件同目录 `attachments/`。PostgreSQL容器 `zoo-formal-beta-pg`，本机55435，数据库 `zoo_formal_beta`。
+旧正式兼容链仍可在本目录运行 `node tools/formal-beta/run.mjs --check` 预检，再使用现有 `tools/formal-beta/Start-Server.cmd` 或正式启动入口。网站4175、平台4182；SQLite为 `data/formal-beta/rooms.json.sqlite`，附件同目录 `attachments/`。PostgreSQL容器 `zoo-formal-beta-pg`，本机55435，数据库 `zoo_formal_beta`。
+
+迁移验证使用独立的 ingest-v2 入口：`pwsh -NoProfile -File tools/formal-beta/start-v2.ps1 -CheckOnly` 只检查配置；实际启动可用同一脚本，或用 `restart-v2.ps1` 重新拉起。它使用独立 `data/formal-beta-v2/`、网站4175/4176和ingest4182/4183，不启动PG或Parser Worker；完整参数和停止方式见 [formal-beta-v2 操作手册](formal-beta-v2-operations.md)。旧入口在旧账号/技能迁移完成前仍保留。
 
 新默认是无Parser、同进程共享SQLite，`--with-parser`显式保留PG/Worker恢复模式。旧部署未经迁移不能直接启动默认模式；`--preflight`在生命周期停服前验证迁移收据，`--sqlite-file`须位于配置dataDirectory内。源码修改不代表已运行进程加载；正式切线仍待执行，不要强停真实比赛。
 
