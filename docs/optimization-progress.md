@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C0.6 逐回合旧规则参考已验收，其余 C0 收尾继续。** 当前43段、28种稳定animalKey，共197个回合前缀、5516次场景评估、0异常，保留994次前缀提案观察、终局129条、撤回116次及变化53次；2局旧身份绑定拒绝与仅4局通过共享门禁的局限明确记录。精简参考仅animalKey/round/conclusion/evidenceType，证据`round-20261026e/c0/legacy-effects-prefix.md`及`corpus/legacy-animal-effects/index.json`。模拟房间现引用原始Power.log及SHA并明确身份/私有可见性策略，truth派生事实只作预期结果；9类生成断言通过。43/43原始字节及边界复核通过。truth与公开可见性仍在修复原始TAG漏项，C0.3–C0.5及C0.7未勾选，未进入C1。主站4173/4174与内测4175/4182实际监听PID仍为69496/62512。
+
 - **C0 正在进行，未进入 C1。** 当前有效语料为48个候选文件中22个SHA去重文件（16个Power、6个LoadingScreen）、43个GameState规范边界分段；旧104/86段混入sidecar、synthetic或PowerTaskList镜像，已撤回验收含义。43/43原始字节、行号、边界和排除SHA验证通过；43/43规范分段Replay成功，动物效果参考仍在完善。独立truth已实现实体/TAG关系，但角色、出局和时机仍需复核；九类房间只作单视角近似模拟。四个真实结构片段来源校验4/4、smoke423/423，提交`a2a69b3`已push到topic及wip/beta-2026-10-26。内测停服后已恢复为计划任务`Zoo-Beta-E-Recovery`的Node62512（4175/4182），PG恢复；公网303/200、恢复后smoke423/423通过，首次恢复短暂READY后502的失败记录保留。主站PID69496保持在线，详细接续点见外置`round-20261026e/checklist.md`和`c0/corpus-corrections.md`。C0–C10尚未完成。
 
 - **M3 已收尾，现进入 C0。** 最终冒烟421/421、13.252秒，本机/公网303/200通过。M专用worktree已移除，其独立依赖保留于`zoo-work/archive/pending-delete-main-e-node-modules-20261026`可恢复；master与topic/main-e均已push到`200396e`。公网探测脚本已支持独立输出路径，M3最终证据为`round-20261026e/m3/final-public.json`，不再复用M2旧文件名。C0–C10尚未完成，不代表整个计划E完成。
