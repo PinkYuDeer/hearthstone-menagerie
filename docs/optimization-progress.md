@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **R0.1预算未达，按用户审核条件停止，R1未开始。** 修订设计与调查结论已提交push隔离journal **1e029f8**，未合生产。最大1267事实source追加64合成事实（58 relevant）实测reducer暖CPU p50/p99=360/453ms；真实judge整房snapshot wall p50/p99=131.790/215.089ms，已测分项wall小计500.797/605.499ms（不是完整端到端CPU，未测完整10viewer推送不计零）。单行UPSERT checkpoint、取消layouts/legacy整行、保键序占位回退、批次边界/延迟刷写设计已修；8/8TEXT往返、15/15nested/seen、真实metadata header均3165B/max10084B，checkpoint去seen后均79KB。S2仅省约0.3ms；profile名字校验占混合self75.5%，即使理想删除仍无法可信预估整体≤6ms。独审无文档提交阻断但明确gate不通过。本轮仅文档及外置实验，运行代码未改，smoke32/32·423/423通过，无生产DB写/服务重启；证据 `../zoo-work/logs/optimization/round-20261025c/stage5/r01/`。下一步应先单独解决增量reducer/投影CPU再复测，不能跳gate做R1。
+
 - **2026-10-25 17:55 用户R0审核有条件通过，并授权R0.1达标后直接顺序推进R1–R8，无需再等审核。** 当前执行R0.1：修checkpoint为每scope单行UPSERT/仅attempt归档冻结，取消layouts/legacy整行，核实stringify往返与占位保键序回退；备份最大scope每批CPU≤6ms预算、真header字节与S1推导验证。超预算先设计S2/S3降本并验证/评估达标，不预先勾选R1；仍遵守原R2/R3/R5/R7停止条件，不部署、不切生产SQLite。证据 `../zoo-work/logs/optimization/round-20261025c/stage5/r01/`。以下保留上一轮完成记录。
 
 - **C轮完成至R0，等待 R0 设计审核。** 隔离journal分支产品14092e7、阶段4验收文档4ad3ad8、R0设计+完整inventory **06201fc** 均已push，未合内测生产；设计在内测隔离 `docs/architecture/formal-companion-journal.md`。Reviewer及独立数字核验无设计提交阻断，但用户需选择byte-exact layout/legacy TEXT策略、确认checkpoint与schema版本粒度后才可授权R1。本轮未创建journal新表、未实现R1、未切SQLite/账号委托或扩压测。适用收尾：清理collector-fix/main-tests/test-repairs/journal-baseline四个无junction且干净的临时worktree，删除已合topic（含远端三个）；保留未合journal供审核、wip全部、ea60和archive安全分支及运行/备份数据。最终两站smoke32/32（421/423）与公网四项303/200通过；PID15420/17824、PG29376正常，4176/4183/4199空闲。详细报告 `../zoo-work/logs/optimization/round-20261025c/checklist.md`；真实账号与规则分叉等用户事项未代办。
