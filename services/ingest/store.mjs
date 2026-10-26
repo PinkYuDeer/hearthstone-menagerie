@@ -64,7 +64,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       UNIQUE(room_id,room_rev));
     CREATE TABLE IF NOT EXISTS archives(room_id TEXT NOT NULL, room_round INTEGER NOT NULL, source_id TEXT NOT NULL,
       archive_id TEXT NOT NULL, manifest_json TEXT NOT NULL, offset INTEGER NOT NULL DEFAULT 0,
-      state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));`);
+      state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));
+    CREATE TABLE IF NOT EXISTS room_archive_settings(room_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL);`);
   if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'status_json'))
     db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
@@ -317,8 +319,18 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     getRoomStatus(roomId) {
       const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
+      const archive = stmt('SELECT enabled,updated_at FROM room_archive_settings WHERE room_id=?').get(roomId);
       return { context: parse(row?.context_json), revision: row?.context_revision ?? 0, lastRev: row?.last_rev ?? 0,
+        archive: { enabled: archive?.enabled === 1, updatedAt: archive?.updated_at ?? null },
         captures: api.listCaptures().filter(c => c.context.roomId === roomId) };
+    },
+    setRoomArchive(roomId, enabled) {
+      if (typeof roomId !== 'string' || !roomId || typeof enabled !== 'boolean') throw new StoreError(422, 'invalid_archive_toggle');
+      const updatedAt = now();
+      stmt(`INSERT INTO room_archive_settings(room_id,enabled,updated_at) VALUES(?,?,?)
+        ON CONFLICT(room_id) DO UPDATE SET enabled=excluded.enabled,updated_at=excluded.updated_at`)
+        .run(roomId, enabled ? 1 : 0, updatedAt);
+      return { roomId, enabled, updatedAt };
     },
     commitRoomSeal({ roomId, sealId, control, state, events }) {
       return tx(() => {

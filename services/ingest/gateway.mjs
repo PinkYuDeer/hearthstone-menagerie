@@ -101,6 +101,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
           await onContext?.(match[1], context); return respond(response, 200, result);
         }
         if (match && method === 'GET' && match[2] === 'status') return respond(response, 200, roomStatus ? await roomStatus(match[1]) : store.getRoomStatus(match[1]));
+        const archive = path.match(/^\/internal\/v2\/rooms\/([A-Za-z0-9_-]+)\/archive$/);
+        if (archive && method === 'POST') {
+          const body = parseJson(await readBody(request, 16384));
+          return respond(response, 200, store.setRoomArchive(archive[1], body.enabled === true));
+        }
         if (path === '/internal/v2/events' && method === 'GET') {
           const cursor = Number(url.searchParams.get('cursor') || 0), limit = Number(url.searchParams.get('limit') || 1000);
           if (!Number.isSafeInteger(cursor) || cursor < 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new IngestHttpError(422, 'invalid_cursor');

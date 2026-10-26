@@ -110,11 +110,15 @@ test('room seal state, control and events commit atomically and retry without du
   assert.equal(s.commitRoomSeal(seal).duplicate, true);
   assert.throws(() => s.commitRoomSeal({ ...seal, sealId: 'failed', events: [{ eventId: 'next', key: 'x', value: 1 }, seal.events[0]] }));
   assert.equal(s.getRoomStatus('room').lastRev, 1);
+  assert.equal(s.getRoomStatus('room').archive.enabled, false);
+  assert.deepEqual(s.setRoomArchive('room', true), { roomId: 'room', enabled: true, updatedAt: s.getRoomStatus('room').archive.updatedAt });
+  assert.equal(s.getRoomStatus('room').archive.enabled, true);
   assert.equal(s.readRoomEvents().length, 1);
   assert.equal(f.reopen().readRoomEvents()[0].eventId, 'e');
   assert.equal(f.store.commitRoomSeal(seal).duplicate, true);
   assert.deepEqual(f.store.getRoomState('room').state, { done: true });
   assert.equal(f.store.readControlRecords('room').length, 1);
+  assert.equal(f.store.getRoomStatus('room').archive.enabled, true);
 });
 
 test('group commit isolates a conflicting capture but commits other captures and persists status', async t => {

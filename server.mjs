@@ -1173,6 +1173,19 @@ export async function createServer(options = {}) {
         response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
         response.end(body); return;
       }
+      if (path === '/api/ingest/v2/archive' && request.method === 'POST') {
+        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
+        const body = await readBodyJson(request, 16 * 1024);
+        const roomId = body.roomId;
+        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId) || typeof body.enabled !== 'boolean')
+          return json(response, 400, { error: 'invalid_archive_toggle' });
+        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/archive`, options.ingestOrigin), {
+          method: 'POST', headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ enabled: body.enabled }), signal: AbortSignal.timeout(5000), redirect: 'error' });
+        const text = await upstream.text();
+        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
+        response.end(text); return;
+      }
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
       if (await platformBridge(request, response, url)) return;
