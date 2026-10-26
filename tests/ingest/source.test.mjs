@@ -8,6 +8,100 @@ import { createIngestStore } from '../../services/ingest/store.mjs';
 
 const event = (seq, kind, round, payload, extra = {}) => ({ seq, kind, gameRound: round,
   phase: 'recruit', payload, visibility: 'public', evidence: { eventId: `source:${seq}`, line: seq }, ...extra });
+
+test('Core final outcome schema preserves proof without inventing an elimination round', () => {
+  const source = createSourceReducer({ captureId: 'source' });
+  const proof = ['entity:42:PLAYER_LEADERBOARD_PLACE', 'stable_outcome_boundary:game_end'];
+  source.applyBatch([
+    event(1, 'player_outcome', 9, { playerId: 6, placementStatus: 'final', finalPlacement: 5,
+      placement: 5, eliminated: true, evidence: proof }),
+    event(2, 'player_outcome', 9, { playerId: 7, placementStatus: 'final', finalPlacement: 6,
+      playState: 'WON', eliminated: true, evidence: proof }),
+    event(3, 'player_outcome', 9, { playerId: 8, placementStatus: 'final', finalPlacement: 8,
+      playState: 'LOST', eliminated: true, evidence: proof }),
+    event(4, 'player_outcome', 9, { playerId: 5, placementStatus: 'final', finalPlacement: 7,
+      eliminationRound: 8, evidence: proof }),
+  ]);
+  const round = source.getRound(9);
+  const placement = round.claims.find(c => c.kind === 'placement.final' && c.subjectPlayerId === 6);
+  assert.equal(placement.value, 5);
+  assert.equal(placement.placementStatus, 'final');
+  assert.equal(placement.eliminated, true);
+  assert.deepEqual(placement.outcomeEvidence, proof);
+  assert.equal(placement.evidenceRefs[0].eventId, 'source:1');
+  assert.deepEqual(round.players[6].latest.evidence, proof);
+  assert.deepEqual(round.placements[0].value.outcomeEvidence, proof);
+  assert(!round.claims.some(c => c.kind === 'elimination.round' && [6, 7].includes(c.subjectPlayerId)));
+  assert.equal(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 8).value, 9);
+  assert.equal(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 5).value, 8);
+});
+
+test('observed Core leaderboard cannot become final through terminal flags', () => {
+  const source = createSourceReducer({ captureId: 'source' });
+  source.applyBatch([event(1, 'player_outcome', 4, { playerId: 1,
+    placementStatus: 'observed_leaderboard', placement: 3, finalPlacement: 3, final: true,
+    terminalEvidence: 'legacy', playState: 'LOST', eliminated: true, evidence: ['observed'] })]);
+  assert(!source.getRound(4).claims.some(c => ['placement.final', 'elimination.round'].includes(c.kind)));
+  assert.equal(source.getRound(4).placements.length, 0);
+  source.applyBatch([event(2, 'player_outcome', 4, { playerId: 2,
+    placementStatus: 'leaderboard_with_terminal_playstate', placement: 8, playState: 'LOST' })]);
+  assert.equal(source.getRound(4).claims.find(c => c.kind === 'placement.final').value, 8);
+});
+
+test('exact observed BattleTags reach identities and claims while display names remain unbound', () => {
+  const source = createSourceReducer({ captureId: 'source' });
+  source.applyBatch([
+    event(1, 'player_name_observed', 1, { playerId: 1, name: 'Anonymous#0000' }),
+    event(2, 'player_name_observed', 1, { playerId: 2, name: 'Display Only' }),
+  ]);
+  const summary = source.getSummary();
+  assert.equal(summary.identities[1].fullBattleTag, 'Anonymous#0000');
+  assert.equal(summary.identities[2].fullBattleTag, undefined);
+  assert.equal(summary.claims.find(c => c.kind === 'identity.fullBattleTag').value, 'Anonymous#0000');
+  assert.equal(summary.claims.filter(c => c.kind === 'identity.fullBattleTag').length, 1);
+});
+
+test('perspective transitions preserve explicit null and accept the Core watched-player field', () => {
+  const source = createSourceReducer({ captureId: 'source' });
+  source.applyBatch([event(1, 'session_context', null, { localRole: 'spectator', perspectiveOwner: 1 })]);
+  source.applyBatch([event(2, 'perspective_changed', null, { after: null })]);
+  assert.equal(source.getSummary().context.perspectiveOwner, null);
+  source.applyBatch([event(3, 'perspective_changed', null, { isSpectating: true, watchedPlayerId: 2 })]);
+  assert.equal(source.getSummary().context.perspectiveOwner, 2);
+  source.applyBatch([event(4, 'perspective_changed', null, { isSpectating: false, watchedPlayerId: null })]);
+  assert.equal(source.getSummary().context.perspectiveOwner, null);
+});
+
+test('late interval and bounded sequence corrections cannot overwrite later spectator owner B', () => {
+  const source = createSourceReducer({ captureId: 'source' });
+  const inputs = [
+    event(1, 'session_context', 1, { gameUuid: 'game', gameType: 'friendly', localRole: 'spectator',
+      perspectiveOwner: null, intervalId: 'view-A' }),
+    event(2, 'player_snapshot', 1, { players: [{ playerId: 1, health: 28 }] }),
+    event(3, 'perspective_changed', 2, { after: 2 }),
+    event(4, 'player_snapshot', 2, { players: [{ playerId: 2, health: 30 }] }),
+    event(5, 'session_context', null, { perspectiveOwner: 1, appliesFromSeq: 1, appliesThroughSeq: 2,
+      targetIntervalId: 'view-A' }),
+  ];
+  source.applyBatch(inputs);
+  let summary = source.getSummary();
+  assert.equal(summary.rounds[1].claims.find(c => c.kind === 'player.health_observed').sourceContext.perspectiveOwner, 1);
+  assert.equal(summary.rounds[2].claims.find(c => c.kind === 'player.health_observed').sourceContext.perspectiveOwner, 2);
+  assert.equal(summary.context.perspectiveOwner, 2);
+  assert.equal(summary.context.intervalId, 'perspective:3');
+  // Interval identity also guards against an incorrectly broad range: the
+  // correction targets A even though the supplied upper bound reaches B.
+  source.applyBatch([event(6, 'session_context', null, { perspectiveOwner: 1, appliesFromSeq: 1,
+    appliesThroughSeq: 4, intervalId: 'view-A' })]);
+  summary = source.getSummary();
+  assert.equal(summary.context.perspectiveOwner, 2);
+  assert.equal(summary.rounds[2].claims.find(c => c.kind === 'player.health_observed').sourceContext.perspectiveOwner, 2);
+  const restored = createSourceReducer({ captureId: 'source', snapshot: source.snapshot() });
+  assert.deepEqual(restored.getSummary().claims, summary.claims);
+  assert.equal(restored.getSummary().context.perspectiveOwner, 2);
+  assert.throws(() => source.applyBatch([event(7, 'session_context', null, {
+    perspectiveOwner: 1, appliesFromSeq: 3, appliesThroughSeq: 2 })]), /Invalid context correction sequence range/);
+});
 const events = [event(1, 'session_context', null, { gameUuid: 'game', gameType: 'friendly', localRole: 'player', perspectiveOwner: 1 }),
   event(2, 'player_snapshot', 1, { players: [{ playerId: 1, heroCardId: 'hero', health: 30, tavernTier: 1 }, { playerId: 2, health: 28 }] }),
   event(3, 'board_snapshot', 1, { localPlayerId: 1, opponentPlayerId: 2, friendlyBoardComplete: true,

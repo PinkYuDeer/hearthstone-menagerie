@@ -33,9 +33,23 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     for (const event of contextEvents) {
       const p = event.payload;
       if ((p.appliesFromSeq ?? event.seq) > seq) continue;
+      if (p.appliesThroughSeq != null && seq > p.appliesThroughSeq) continue;
+      const retroactive = p.appliesFromSeq != null && p.appliesFromSeq < event.seq;
+      const targetInterval = p.targetIntervalId ?? (retroactive ? p.intervalId : null);
+      if (targetInterval != null && result.intervalId !== targetInterval) continue;
       if (event.kind === 'session_context') result = mergePatch(result, p);
-      else if (event.kind === 'role_changed') result = { ...result, localRole: p.after ?? p.localRole };
-      else result = { ...result, perspectiveOwner: p.after ?? p.perspectiveOwner ?? p.watchedPlayer };
+      else if (event.kind === 'role_changed') result = { ...result, localRole: p.after ?? p.localRole,
+        intervalId: p.intervalId ?? (retroactive ? result.intervalId : `role:${event.seq}`) };
+      else {
+        let owner = result.perspectiveOwner;
+        for (const key of ['after', 'perspectiveOwner', 'watchedPlayer', 'watchedPlayerId']) {
+          if (Object.hasOwn(p, key)) { owner = p[key]; break; }
+        }
+        if (p.isSpectating === false && owner == null && result.localRole === 'player')
+          owner = result.localPlayerId ?? null;
+        result = { ...result, perspectiveOwner: owner,
+          intervalId: p.intervalId ?? (retroactive ? result.intervalId : `perspective:${event.seq}`) };
+      }
     }
     return result;
   };
@@ -98,9 +112,14 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
           const key = String(id), values = new Set(playerRounds.get(key) ?? []); values.add(round); playerRounds.set(key, values);
         }
         if (CONTEXT_KINDS.has(event.kind)) {
+          if (event.payload.appliesThroughSeq != null
+              && (!Number.isSafeInteger(event.payload.appliesThroughSeq)
+                || event.payload.appliesThroughSeq < (event.payload.appliesFromSeq ?? event.seq)))
+            throw new Error('Invalid context correction sequence range');
           contextEvents = [...contextEvents, event]; context = contextAt(throughSeq);
           if (event.payload.appliesFromSeq != null) for (const [key, value] of Object.entries(rounds)) {
-            if (value.lastSeq >= event.payload.appliesFromSeq) dirty.add(Number(key));
+            if (value.lastSeq >= event.payload.appliesFromSeq
+                && (event.payload.appliesThroughSeq == null || value.firstSeq <= event.payload.appliesThroughSeq)) dirty.add(Number(key));
           }
         }
         if (event.kind === 'game_state') gameState = mergePatch(gameState, event.payload);

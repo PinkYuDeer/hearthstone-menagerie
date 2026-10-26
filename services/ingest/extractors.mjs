@@ -3,7 +3,8 @@ const copy = value => structuredClone(value);
 const pick = (value, fields) => Object.fromEntries(fields.filter(k => own(value, k)).map(k => [k, copy(value[k])]));
 const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'accountHi', 'accountLo', 'heroCardId',
   'heroPowerCardId', 'health', 'armor', 'tavernTier', 'tavernLevel', 'leaderboardPlace', 'placement', 'rank',
-  'finalPlacement', 'final', 'terminalEvidence', 'playState', 'eliminationRound', 'opponentPlayerId',
+  'finalPlacement', 'final', 'terminalEvidence', 'playState', 'placementStatus', 'eliminated', 'evidence',
+  'settlement', 'eliminationRound', 'opponentPlayerId',
   'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'handCount', 'trinketCardId', 'trinketDbId',
   'heroPowerDbId', 'quality', 'boundary', 'complete', 'damageCap', 'immune', 'iceBlock'];
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
@@ -28,13 +29,20 @@ function compact(_event, value) {
 export const STATE_KINDS = new Set(['game_state', 'game_build_observed']);
 export const CONTEXT_KINDS = new Set(['session_context', 'role_changed', 'perspective_changed']);
 export const IDENTITY_KINDS = new Set(['identity_observed', 'player_registered', 'player_name_observed', 'player_names_restored']);
+function exactPlayerIdentity(player) {
+  // Current Core preserves the complete observed BattleTag in name. Promote
+  // only that exact syntax; a display name alone never establishes a tag.
+  if (player && typeof player.name === 'string' && player.fullBattleTag == null
+      && /^.+#[0-9]{4,10}$/.test(player.name)) return { ...player, fullBattleTag: player.name };
+  return player;
+}
 export function playerRows(event) {
   const p = event.payload;
-  if (Array.isArray(p.players)) return p.players;
-  if (p.after && p.playerId != null) return [{ ...p.after, playerId: p.playerId }];
-  if (p.player && typeof p.player === 'object') return [p.player];
+  if (Array.isArray(p.players)) return p.players.map(exactPlayerIdentity);
+  if (p.after && p.playerId != null) return [exactPlayerIdentity({ ...p.after, playerId: p.playerId })];
+  if (p.player && typeof p.player === 'object') return [exactPlayerIdentity(p.player)];
   if (p.playerId != null || event.subjectPlayerId != null)
-    return [{ ...p, playerId: p.playerId ?? event.subjectPlayerId }];
+    return [exactPlayerIdentity({ ...p, playerId: p.playerId ?? event.subjectPlayerId })];
   return [];
 }
 export function eventSubjects(event) {
@@ -62,6 +70,10 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
     const gameScoped = kind.startsWith('identity.') || ['player.hero', 'placement.final', 'elimination.round'].includes(kind);
     summary.claims.push({ kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),
       evidenceRefs: [reference(event)], sourceId: captureId, perspectiveOwner: context.perspectiveOwner ?? null,
+      sourceSeq: event.seq,
+      sourceContext: { ...pick(context, ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayer',
+        'localPlayerId', 'perspectiveOwner', 'intervalId', 'generation', 'bindingConflict', 'gameTypeConflict',
+        'perspectiveOwnerOutsideRoom', 'watchedPlayerInRoom']), perspectiveOwner: copy(context.perspectiveOwner ?? null) },
       visibility: event.visibility ?? 'public', ownerPlayerId: event.evidence?.ownerPlayerId ?? null,
       quality: event.payload.quality ?? event.evidence?.quality ?? 'observed',
       completeness: event.payload.complete ?? event.evidence?.complete ?? null,
@@ -79,12 +91,21 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
       ['opponentPlayerId', 'battle.pair']]) {
       if (own(p, field)) claim(event, kind, p.playerId, p[field]);
     }
-    if (p.final === true || p.terminalEvidence || finalStates.has(p.playState)) {
+    // Core's observed leaderboard is provisional even if a legacy terminal
+    // flag accompanies it. Other statuses retain independently explicit proof.
+    const finalOutcome = p.placementStatus !== 'observed_leaderboard'
+      && (p.placementStatus === 'final' || p.final === true || p.terminalEvidence || finalStates.has(p.playState));
+    if (finalOutcome) {
       const rank = p.finalPlacement ?? p.placement ?? p.rank ?? p.leaderboardPlace;
       if (rank != null) {
-        claim(event, 'placement.final', p.playerId, rank);
-        summary.placements.push(record(event, { playerId: p.playerId, rank, terminalEvidence: p.terminalEvidence ?? p.playState }));
+        const outcome = pick(p, ['placementStatus', 'eliminated', 'playState', 'settlement']);
+        if (own(p, 'evidence')) outcome.outcomeEvidence = copy(p.evidence);
+        claim(event, 'placement.final', p.playerId, rank, outcome);
+        summary.placements.push(record(event, { playerId: p.playerId, rank,
+          terminalEvidence: p.terminalEvidence ?? p.playState, ...outcome }));
       }
+      // Core's eliminated flag is retained for audit but cannot establish the
+      // elimination round without an explicit round or terminal loss state.
       if (['LOST', 'CONCEDED'].includes(p.playState) || p.eliminationRound != null) {
         const eliminationRound = p.eliminationRound ?? round;
         claim(event, 'elimination.round', p.playerId, eliminationRound);

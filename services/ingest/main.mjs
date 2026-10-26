@@ -25,7 +25,7 @@ export function createWebsiteResolver(config) {
 
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-1' });
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-2' });
   // The store validates checkpoints and replays committed tails before the
   // socket accepts new frames. Domain application remains the website's job.
   const server = createIngestGateway({ store, config,

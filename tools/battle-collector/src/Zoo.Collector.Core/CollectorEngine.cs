@@ -109,6 +109,7 @@ public sealed partial class CollectorEngine
                     && known.Name == null) known.Name = reference.Groups[1].Value;
                 return;
             }
+            ObserveRawSessionContext(value.Text);
             // CREATE_GAME abandons an interrupted definition. A reconnect/new game
             // is not evidence that the previous partial definition was complete.
             if (current?.DefinitionStarted == true && !value.Text.Contains("CREATE_GAME", StringComparison.Ordinal)
@@ -122,6 +123,7 @@ public sealed partial class CollectorEngine
                 ObservePlayerChanges("log_state_change");
             }
             CompleteEliminationRankBatch(value.Text);
+            PublishSessionContext();
         }
     }
     private bool Parse(string line)
@@ -153,12 +155,15 @@ public sealed partial class CollectorEngine
         // These Power.log markers are also used by HDT's Power watcher. They can
         // precede CREATE_GAME; the observer's signed-in account is not a game participant.
         if (line.Contains("Begin Spectating", StringComparison.Ordinal)
-            || line.Contains("Start Spectator", StringComparison.Ordinal))
+            || line.Contains("Start Spectator", StringComparison.Ordinal)
+            || line.Contains("BeginSpectating", StringComparison.Ordinal))
         {
             SetSpectating(true, "power_spectator_marker");
             return true;
         }
-        if (line.Contains("End Spectator", StringComparison.Ordinal))
+        if (line.Contains("End Spectator", StringComparison.Ordinal)
+            || line.Contains("End Spectating", StringComparison.Ordinal)
+            || line.Contains("EndSpectating", StringComparison.Ordinal))
         {
             if (spectating == true)
             {
@@ -672,7 +677,11 @@ public sealed partial class CollectorEngine
             identity = null;
         }
         ResolveLocal();
-        if (changed) Emit("perspective_changed", Perspective());
+        if (changed)
+        {
+            Emit("perspective_changed", Perspective());
+            watchedSignature = sessionId + ":" + input.SourceId + ":" + spectating + ":" + Perspective().WatchedPlayerId;
+        }
     }
     private ObservationPerspective Perspective()
     {

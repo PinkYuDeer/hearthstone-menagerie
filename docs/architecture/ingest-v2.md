@@ -63,6 +63,8 @@ GameType以原始明确GameType优先，FormatType/ScenarioID只作版本化辅�
 
 Begin/Start/End Spectating 与本机明确出局联合判定角色；出局后继续观看不等于新游戏。C0原始前缀缺失时结构推断带quality，不升级为已确认账号证据。
 真实匿名片段覆盖已有类型/角色；缺少出局后持续观战与双人观战等组合，保留待用户测试项，C4分类输入组合测试仍覆盖全部分支。
+每条claim保存sourceSeq与当时sourceContext；来源最新状态仅用于状态显示，不能将历史私有证据改归后来的观战对象。未知owner不由最新owner倒填。迟到区间确认使用appliesFromSeq、appliesThroughSeq和targetIntervalId（或retroactive intervalId），只重提取相交回合；省略区间的旧全局纠正仅保留既有行为，新生产者必须给定明确范围。显式null清空视角，快照恢复保持同样边界。
+C4最小Core前置保留CREATE_GAME前原始GameType/FormatType/ScenarioID与观战标记，按物理source隔离；仅唯一real+dummy战棋结构可确认player，非零账号本身不足以确认。完整客户端状态机、采集开关与桌面验收仍属于C7。
 
 ## 4. 双状态机和采集开关
 

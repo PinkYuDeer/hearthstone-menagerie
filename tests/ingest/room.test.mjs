@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifySource } from '../../services/ingest/classification.mjs';
 import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
+import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 
 const context = () => ({ roomId: 'room', roomRound: 1, gameUuid: 'game', revision: 1,
   players: Array.from({ length: 8 }, (_, i) => ({ playerId: `seat-${i + 1}`, gamePlayerId: i + 1,
@@ -172,4 +173,49 @@ test('game-scoped claims observed in older round partitions survive later dirty-
     ...s.summary.rounds, 2: { claims: [fact('player.health_end', 1, 28, 2, 2)] } } } });
   assert.equal(room.claims().find(c => c.kind === 'player.hero').value, 'HERO_1');
   assert.equal(room.verify(), true);
+});
+
+test('event-scoped perspective survives A to B spectator switches and constructor recovery', () => {
+  const scopedA = { gameUuid: 'game', gameType: 'friendly', localRole: 'player', perspectiveOwner: 1 };
+  const scopedB = { gameUuid: 'game', gameType: 'friendly', localRole: 'spectator', perspectiveOwner: 2 };
+  const events = [
+    { seq: 1, kind: 'session_context', gameRound: 1, payload: scopedA },
+    { seq: 2, kind: 'player_snapshot', gameRound: 1, payload: { players: [{ playerId: 1, health: 25 }] } },
+    { seq: 3, kind: 'role_changed', gameRound: 2, payload: { after: 'spectator' } },
+    { seq: 4, kind: 'perspective_changed', gameRound: 2, payload: { after: 2 } },
+    { seq: 5, kind: 'player_snapshot', gameRound: 2, payload: { players: [{ playerId: 2, health: 30 }] } },
+  ].map(e => ({ captureId: 'capture-1', phase: 'recruit', visibility: 'public', evidence: { eventId: `capture-1:${e.seq}` }, ...e }));
+  const reducer = createSourceReducer({ captureId: 'capture-1' }); reducer.applyBatch(events);
+  const summary = reducer.getSummary();
+  assert.equal(summary.claims.find(c => c.kind === 'player.health_observed' && c.gameRound === 1).sourceContext.perspectiveOwner, 1);
+  const claims = [...summary.claims,
+    { ...fact('animal.selection', 1, ['A-private-card']), visibility: 'owner_private', ownerPlayerId: 1, sourceContext: scopedA },
+    { ...fact('animal.selection', 1, ['must-not-be-Bs-card']), visibility: 'owner_private', ownerPlayerId: 1, sourceContext: scopedB }];
+  const room = createRoomAggregator({ context: context() });
+  room.updateSource(source(1, claims, { context: summary.context, throughSeq: summary.throughSeq }));
+  const historical = room.claims().find(c => c.kind === 'player.health_observed' && c.gameRound === 1);
+  assert.equal(historical.perspectiveOwner, 'seat-1'); assert.equal(historical.priority, 3);
+  const current = room.claims().find(c => c.kind === 'player.health_observed' && c.gameRound === 2);
+  assert.equal(current.perspectiveOwner, 'seat-2'); assert.equal(current.priority, 2);
+  const privateClaim = room.claims().find(c => c.kind === 'animal.selection');
+  assert.deepEqual(privateClaim.value, ['A-private-card']); assert.equal(privateClaim.perspectiveOwner, 'seat-1');
+  const restored = createRoomAggregator({ context: context(), state: room.snapshot() });
+  assert.deepEqual(restored.claims(), room.claims()); assert.equal(restored.verify(), true);
+});
+
+test('unknown early interval is not filled from latest owner; explicit same-interval re-extraction may confirm it', () => {
+  const initial = { gameUuid: 'game', gameType: 'friendly', localRole: 'spectator', perspectiveOwner: null,
+    localPlayerId: 1, intervalId: 'initial-interval' };
+  const reducer = createSourceReducer({ captureId: 'capture-1' });
+  const event = (seq, kind, payload) => ({ captureId: 'capture-1', seq, kind, gameRound: 1,
+    phase: 'recruit', visibility: 'public', evidence: { eventId: `capture-1:${seq}` }, payload });
+  reducer.applyBatch([event(1, 'session_context', initial),
+    event(2, 'player_snapshot', { players: [{ playerId: 1, health: 28 }] }),
+    event(3, 'session_context', { ...initial, perspectiveOwner: 1 })]);
+  const room = createRoomAggregator({ context: context() });
+  const update = () => room.updateSource({ sourceId: 'source-1', accountId: 'account-1', summary: reducer.getSummary() });
+  update(); assert.equal(room.claims().filter(c => c.kind === 'player.health_observed').length, 0);
+  reducer.applyBatch([event(4, 'session_context', { ...initial, perspectiveOwner: 1, intervalId: 'initial-interval', appliesFromSeq: 1 })]);
+  update(); const confirmed = room.claims().find(c => c.kind === 'player.health_observed');
+  assert.equal(confirmed.perspectiveOwner, 'seat-1'); assert.equal(confirmed.priority, 2);
 });

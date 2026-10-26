@@ -28,6 +28,20 @@ export function createRoomAggregator({ context, state } = {}) {
   const metrics = { recomputedKeys: 0, updates: 0 };
 
   function mapped(source, claim, classification) {
+    // Ownership/role is an event-time property. The latest source context is
+    // only a status display; a subsequent spectator switch cannot reattribute
+    // older claims or grant its new owner access to earlier private evidence.
+    if (claim.sourceContext) {
+      const scoped = { ...claim.sourceContext };
+      // An explicitly unknown observed owner is not the paired player. Only
+      // SourceReducer re-extraction from an explicit appliesFromSeq context
+      // correction may fill this value, within the specified interval.
+      if (scoped.perspectiveOwner == null) { scoped.localPlayer = null; scoped.localPlayerId = null; }
+      classification = classifySource(room, { ...source, summary: { context: scoped } });
+    }
+    else if (Object.hasOwn(claim, 'perspectiveOwner')) classification = classifySource(room, {
+      ...source, summary: { context: { ...source.summary.context, perspectiveOwner: claim.perspectiveOwner } },
+    });
     if (!classification.eligible || !hasValue(claim.value)) return null;
     const identity = source.summary.identities?.[claim.subjectPlayerId] ?? claim.subjectPlayerId;
     const subjectPlayerId = bindGamePlayer(room, source.sourceId, identity);
@@ -119,11 +133,12 @@ export function createRoomAggregator({ context, state } = {}) {
       group.claims.push(claim); group.priority = Math.max(group.priority, claim.priority); groups.set(hash, group);
     }
     const values = [...groups.values()].sort((a, b) => b.priority - a.priority || a.hash.localeCompare(b.hash));
-    const winning = values[0], representative = sorted(winning.claims)[0];
+    const winning = values[0], representative = sorted(winning.claims.filter(c => c.priority === winning.priority))[0];
     const sourceIds = [...new Set(winning.claims.map(c => c.sourceId))].sort();
     const conflict = values.length > 1;
     effective.set(key, { key, kind: representative.kind, gameRound: representative.gameRound,
       subjectPlayerId: representative.subjectPlayerId, visibility: representative.visibility,
+      perspectiveOwner: representative.perspectiveOwner,
       value: copy(winning.value), valueHash: winning.hash, priority: winning.priority,
       sourceIds, sourceCount: sourceIds.length, singleSource: sourceIds.length === 1,
       provenance: winning.priority === 3 ? 'self' : 'other_public',
