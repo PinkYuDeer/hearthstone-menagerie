@@ -109,6 +109,15 @@ public static class ConnectionPresentation
             + (State(status) == "in_game" && phase.Length > 0 ? " · " + MatchPresentation.Phase(phase) : "");
     }
 
+    public static string IngestV2Summary(JsonElement status)
+    {
+        if (!status.Flag("ingestV2Enabled")) return "";
+        string session = status.Flag("ingestV2SessionReady") ? "会话已建立" : "等待会话";
+        string game = status.Flag("gameActive") ? "游戏中" : "等待游戏";
+        string upload = status.Number("pendingFrames") > 0 ? $"待传 {status.Number("pendingFrames")}" : "队列为空";
+        return $"v2 · {session} · {game} · {upload}";
+    }
+
     public static bool SameServer(string? edited, string current)
     {
         try { return Zoo.Agent.AgentServerUrl.Normalize(edited ?? "") == current; }

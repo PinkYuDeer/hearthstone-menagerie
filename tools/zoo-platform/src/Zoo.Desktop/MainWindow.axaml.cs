@@ -299,7 +299,9 @@ public sealed partial class MainWindow : Window
         ApplySettingsStatus(status);
         UpdateDataDirectoryAvailability();
         var pending = status.Number("pendingFrames");
-        C<TextBlock>("QueueSummary").Text = pending == 0 ? "本地待传队列为空" : $"{pending} 条记录待同步 · {TaskPresentation.FormatBytes(status.Number("pendingBytes"))}";
+        var queueSummary = pending == 0 ? "本地待传队列为空" : $"{pending} 条记录待同步 · {TaskPresentation.FormatBytes(status.Number("pendingBytes"))}";
+        var ingestV2 = ConnectionPresentation.IngestV2Summary(status);
+        C<TextBlock>("QueueSummary").Text = ingestV2.Length == 0 ? queueSummary : queueSummary + " · " + ingestV2;
         C<TextBlock>("DiskSummary").Text = $"{TaskPresentation.FormatBytes(status.Number("diskBytes"))} / {TaskPresentation.FormatBytes(status.Number("hardLimitBytes"))}";
         C<TextBlock>("DiskSummary").IsVisible = true;
         C<Button>("ResetLocalButton").IsEnabled = !_backendUnavailable && MaintenancePresentation.BlockedReason(status) is null;
