@@ -29,7 +29,7 @@ SourceReducer 每 capture 常驻，只查询对应回合；RoomAggregator 每房
 | game_started / game_ended / round_changed | 发生；边界seq | gameUuid、round、boundary、terminalEvidence、players（若有）；不由批次虚构边界 |
 | coverage_gap / session_interrupted / spectator_ended | 发生；区间seq | reason、from/to、lastCompleteSeq、可证明范围 |
 | player_snapshot / player_changed / player_outcome | 发生；player/边界seq | 快照players+boundary；变化before/after+field evidence；outcome含playState/rank/明确终止证据 |
-| combat_pairing / combat_result | 发生；round+pair+seq | playerIds、outcome、damage、lethal、ghost、source、quality；未知战果不猜 |
+| combat_pairing / combat_result | 发生；round+pair+seq | playerIds、outcome、damage、lethal、ghost、source、quality；未知战果不猜；本轮安排的配对由scheduled_at_combat_boundary确认，DUO队友接替后的实际战斗参与者在combat_result单独保留，不覆盖本轮配对 |
 | public_combat_history / public_combat_memory | 发生；历史条目seq | observedRound、targetRound、pair、结果/击杀及证据；区分发生回合和后来可见回合 |
 | board_snapshot / combat_start_protection | 发生；round+setup边界 | 两方阵容完整度、实体/卡牌/族/星级及catalog build/hash；保护含health/armor/immune/iceBlock/damageCap |
 | recruitment_snapshot | 发生；round+观测seq | viewPlayerId、round、board、quality；公开招募阵容保留entityId/controller/cardType/cardId/zone/position/definitionComplete、tags.HAS_DARK_GIFT、darkGifts[]、effects中kind=dark_gift的kind/cardId及keywordFlags；缺字段为null/unknown，不能由HAS_DARK_GIFT推断具体gift ID，完整度不足不可证明没有赐福；不含商店或隐藏手牌 |
@@ -64,7 +64,7 @@ GameType以原始明确GameType优先，FormatType/ScenarioID只作版本化辅�
 Begin/Start/End Spectating 与本机明确出局联合判定角色；出局后继续观看不等于新游戏。C0原始前缀缺失时结构推断带quality，不升级为已确认账号证据。
 真实匿名片段覆盖已有类型/角色；缺少出局后持续观战与双人观战等组合，保留待用户测试项，C4分类输入组合测试仍覆盖全部分支。
 每条claim保存sourceSeq与当时sourceContext；来源最新状态仅用于状态显示，不能将历史私有证据改归后来的观战对象。未知owner不由最新owner倒填。迟到区间确认使用appliesFromSeq、appliesThroughSeq和targetIntervalId（或retroactive intervalId），只重提取相交回合；省略区间的旧全局纠正仅保留既有行为，新生产者必须给定明确范围。显式null清空视角，快照恢复保持同样边界。
-C4最小Core前置保留CREATE_GAME前原始GameType/FormatType/ScenarioID与观战标记，按物理source隔离；仅唯一real+dummy战棋结构可确认player，非零账号本身不足以确认。完整客户端状态机、采集开关与桌面验收仍属于C7。
+C4最小Core前置保留CREATE_GAME前原始GameType/FormatType/ScenarioID与观战标记，按物理source隔离；仅唯一real+dummy战棋结构可确认player，非零账号本身不足以确认。完整客户端状态机、采集开关与桌面验收仍属于C7。 原始日志未证明gameUuid时保持未知；C7必须接通已确认identity UUID或网站显式绑定契约，不以模拟identityOverride代替真实入房分类验收。
 
 ## 4. 双状态机和采集开关
 

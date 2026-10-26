@@ -9,9 +9,42 @@ import { createIngestStore } from '../../services/ingest/store.mjs';
 const event = (seq, kind, round, payload, extra = {}) => ({ seq, kind, gameRound: round,
   phase: 'recruit', payload, visibility: 'public', evidence: { eventId: `source:${seq}`, line: seq }, ...extra });
 
+test('scheduled boundary pairing survives duo substitutions and four batchings while late entry falls back', () => {
+  const inputs = [
+    event(1, 'combat_pairing', 1, { playerId: 6, opponentPlayerId: 5,
+      boundary: 'scheduled_at_combat_boundary', pairingScope: 'scheduled_at_combat_boundary' }),
+    event(2, 'combat_result', 1, { localPlayerId: 6, opponentPlayerId: 4, outcome: 'loss',
+      pairingScope: 'actual_participant_result' }),
+    event(3, 'combat_pairing', 2, { playerId: 6, opponentPlayerId: 5, ghost: true,
+      boundary: 'scheduled_at_combat_boundary', pairingScope: 'scheduled_at_combat_boundary' }),
+    event(4, 'combat_result', 2, { localPlayerId: 6, opponentPlayerId: 4, ghost: true,
+      pairingScope: 'actual_participant_result' }),
+    event(5, 'combat_result', 3, { localPlayerId: 6, opponentPlayerId: 3,
+      pairingScope: 'actual_participant_result' }),
+  ];
+  const groups = [[inputs], inputs.map(e => [e]), [inputs.slice(0, 2), inputs.slice(2)], [[...inputs].reverse()]];
+  const summaries = groups.map(batches => {
+    const source = createSourceReducer({ captureId: 'source' });
+    for (const batch of batches) source.applyBatch(batch);
+    return source.getSummary();
+  });
+  for (const summary of summaries) {
+    assert.deepEqual(summary.rounds, summaries[0].rounds);
+    assert.equal(summary.rounds[1].claims.find(c => c.kind === 'battle.pair').value, 5);
+    assert.equal(summary.rounds[1].battles[1].value.opponentPlayerId, 4);
+    assert.equal(summary.rounds[1].battles[1].value.pairingScope, 'actual_participant_result');
+    assert.equal(summary.rounds[2].claims.find(c => c.kind === 'battle.pair').value, 5);
+    assert.equal(summary.rounds[2].battles[1].value.ghost, true);
+    assert.equal(summary.rounds[3].claims.find(c => c.kind === 'battle.pair').value, 3);
+  }
+});
+
 test('Core final outcome schema preserves proof without inventing an elimination round', () => {
   const source = createSourceReducer({ captureId: 'source' });
   const proof = ['entity:42:PLAYER_LEADERBOARD_PLACE', 'stable_outcome_boundary:game_end'];
+  const eliminationEvidence = { heroEntityId: 42, transitionRound: 8, transitionLine: 108401,
+    healthBefore: 7, healthAfter: -5, transitionTag: 'DAMAGE', confirmationRound: 9,
+    confirmationLine: 109167, confirmationBoundary: 'next_recruitment_boundary' };
   source.applyBatch([
     event(1, 'player_outcome', 9, { playerId: 6, placementStatus: 'final', finalPlacement: 5,
       placement: 5, eliminated: true, evidence: proof }),
@@ -20,7 +53,9 @@ test('Core final outcome schema preserves proof without inventing an elimination
     event(3, 'player_outcome', 9, { playerId: 8, placementStatus: 'final', finalPlacement: 8,
       playState: 'LOST', eliminated: true, evidence: proof }),
     event(4, 'player_outcome', 9, { playerId: 5, placementStatus: 'final', finalPlacement: 7,
-      eliminationRound: 8, evidence: proof }),
+      eliminationRound: 8, eliminationEvidence, evidence: proof }),
+    event(5, 'player_outcome', 9, { playerId: 4, placementStatus: 'unknown', placement: null,
+      eliminated: true, eliminationRound: 8, eliminationEvidence, evidence: proof }),
   ]);
   const round = source.getRound(9);
   const placement = round.claims.find(c => c.kind === 'placement.final' && c.subjectPlayerId === 6);
@@ -34,6 +69,10 @@ test('Core final outcome schema preserves proof without inventing an elimination
   assert(!round.claims.some(c => c.kind === 'elimination.round' && [6, 7].includes(c.subjectPlayerId)));
   assert.equal(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 8).value, 9);
   assert.equal(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 5).value, 8);
+  assert.deepEqual(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 5).eliminationEvidence,
+    eliminationEvidence);
+  assert.equal(round.claims.find(c => c.kind === 'elimination.round' && c.subjectPlayerId === 4).value, 8);
+  assert(!round.claims.some(c => c.kind === 'placement.final' && c.subjectPlayerId === 4));
 });
 
 test('observed Core leaderboard cannot become final through terminal flags', () => {

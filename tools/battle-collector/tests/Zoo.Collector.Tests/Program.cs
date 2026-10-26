@@ -118,6 +118,7 @@ ParserCompatibilityChecks.Register(Run);
 EventSemanticsChecks.Register(Run);
 SemanticFactChecks.Register(Run);
 EliminationEvidenceChecks.Register(Run);
+CombatPairingChecks.Register(Run);
 PlayerLoadoutChecks.Register(Run);
 HeroCombatSettlementChecks.Register(Run);
 GrowthCounterChecks.Register(Run);

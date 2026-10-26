@@ -64,10 +64,12 @@ public sealed partial class CollectorEngine
     private readonly Dictionary<int, string> lastOutcomeSignatures = [];
     private sealed record FinalPlayerOutcome(int Placement, bool Eliminated, string[] Evidence, EliminationSettlement? Settlement = null);
     private readonly Dictionary<int, FinalPlayerOutcome> finalOutcomes = [];
-    private readonly Dictionary<int, (long Line, int Round, bool ProvenDeath)> lethalOutcomeLines = [];
+    private readonly Dictionary<int, PlayerEliminationEvidence> confirmedEliminationEvidence = [];
+    private readonly Dictionary<int, (int Round, int Hero)> recruitDeadObservations = [];
+    private readonly Dictionary<int, (long Line, int Round, bool ProvenDeath, int? HealthBefore, int? HealthAfter, string Tag)> lethalOutcomeLines = [];
     private (long Line, int Depth)? eliminationRankBatchStart;
     private Dictionary<int, HashSet<string>>? outcomeTagsAfterGap;
-    private void InvalidatePlayerOutcomes() { outcomeTagsAfterGap = []; lethalOutcomeLines.Clear(); eliminationRankBatchStart = null; }
+    private void InvalidatePlayerOutcomes() { outcomeTagsAfterGap = []; lethalOutcomeLines.Clear(); recruitDeadObservations.Clear(); eliminationRankBatchStart = null; }
     private bool FreshOutcomeTag(Entity entity, string tag) => outcomeTagsAfterGap == null
         || outcomeTagsAfterGap.TryGetValue(entity.Id, out var tags) && tags.Contains(tag);
     private void ObserveOutcomeTag(Entity entity, string tag)
@@ -166,8 +168,13 @@ public sealed partial class CollectorEngine
             if (entity.Hp is <= 0)
             {
                 var proven = PersistentLethalTransition(entity, tag, previous);
-                if (proven) lethalOutcomeLines[entity.Id] = (lines, round, true);
-                else lethalOutcomeLines.TryAdd(entity.Id, (lines, round, false));
+                if (proven)
+                {
+                    var old = int.TryParse(previous, out var priorValue) ? priorValue : 0;
+                    var before = tag == "DAMAGE" ? entity.Number("HEALTH") - old : old - (entity.Number("DAMAGE") ?? 0);
+                    lethalOutcomeLines[entity.Id] = (lines, round, true, before, entity.Hp, tag);
+                }
+                else lethalOutcomeLines.TryAdd(entity.Id, (lines, round, false, null, entity.Hp, tag));
                 if (proven) CapturePlayerOutcome(entity, "persistent_hero_death");
             }
             else lethalOutcomeLines.Remove(entity.Id);
@@ -258,6 +265,30 @@ public sealed partial class CollectorEngine
         // heroes, not to that controller's current PLAYSTATE.
         var players = HistoryPlayers();
         if (boundary == "round_start") ReconcileSettledEliminations(players);
+        var confirmedRecruitDead = new HashSet<int>();
+        if (boundary == "round_start" && phase == "recruit")
+        {
+            // A late-entry negative life snapshot is not an observed death.
+            // Its initial rank can still be reordered. Only a later complete
+            // recruit roster confirms the current dead-tail rank.
+            var complete = players.Count == 8 && players.All(p => p.Health != null
+                && p.Placement is >= 1 and <= 8 && p.HeroEntityId is int heroId
+                && entities.TryGetValue(heroId, out var hero) && hero.DefinitionComplete
+                && PersistentHistoryHero(hero) && FreshOutcomeTag(hero, "HEALTH")
+                && FreshOutcomeTag(hero, "DAMAGE") && FreshOutcomeTag(hero, "PLAYER_LEADERBOARD_PLACE"))
+                && players.Select(p => p.Placement).Distinct().Count() == 8;
+            var dead = players.Where(p => p.Health <= 0).ToArray();
+            complete = complete && dead.Length is > 0 and < 8
+                && dead.Select(p => p.Placement!.Value).Order().SequenceEqual(Enumerable.Range(9 - dead.Length, dead.Length));
+            if (complete) foreach (var player in dead)
+            {
+                if (recruitDeadObservations.TryGetValue(player.PlayerId, out var prior)
+                    && prior.Round < round && prior.Hero == player.HeroEntityId)
+                    confirmedRecruitDead.Add(player.PlayerId);
+                recruitDeadObservations[player.PlayerId] = (round, player.HeroEntityId!.Value);
+            }
+            foreach (var player in players.Where(p => p.Health > 0)) recruitDeadObservations.Remove(player.PlayerId);
+        }
         var soleSurvivor = boundary == "game_end" && !coverageGap && players.Count == 8
             && players.All(p => p.Health != null) && players.Count(p => p.Health > 0) == 1
             ? players.Single(p => p.Health > 0).PlayerId : (int?)null;
@@ -286,7 +317,8 @@ public sealed partial class CollectorEngine
             }
         foreach (var player in players)
             if (player.HeroEntityId is int heroId && entities.TryGetValue(heroId, out var hero))
-                CapturePlayerOutcome(hero, boundary, player.PlayerId == soleSurvivor);
+                CapturePlayerOutcome(hero, confirmedRecruitDead.Contains(player.PlayerId) ? "confirmed_recruit_snapshot" : boundary,
+                    terminalLeaderboard && player.PlayerId == soleSurvivor);
     }
     private void CapturePlayerOutcome(Entity entity, string? boundary = null, bool soleSurvivor = false)
     {
@@ -320,7 +352,7 @@ public sealed partial class CollectorEngine
         // A local COMPLETE can occur while other players are still playing;
         // their positive health and rank must remain provisional.
         if (!finalOutcomes.ContainsKey(playerId.Value)
-            && boundary is "elimination_rank" or "elimination_leaderboard" or "round_start" or "game_end" && placement is >= 1 and <= 8
+            && boundary is "elimination_rank" or "elimination_leaderboard" or "round_start" or "game_end" or "confirmed_recruit_snapshot" && placement is >= 1 and <= 8
             && placementSource != null && FreshOutcomeTag(placementSource, "PLAYER_LEADERBOARD_PLACE")
             && hero is { DefinitionComplete: true } && PersistentHistoryHero(hero))
         {
@@ -328,24 +360,42 @@ public sealed partial class CollectorEngine
             var terminalAtEnd = boundary == "game_end"
                 && stateSource != null && FreshOutcomeTag(stateSource, "PLAYSTATE")
                 && (state == "WON" && placement == 1 || state is "LOST" or "CONCEDED" && placement >= 2);
-            if (dead && placement >= 2 || terminalAtEnd || soleSurvivor && placement == 1)
+            if (dead && placement >= 2 && (observedDeath || boundary == "confirmed_recruit_snapshot")
+                || terminalAtEnd || soleSurvivor && placement == 1)
             {
                 var finalEvidence = new List<string>(evidence) { "stable_outcome_boundary:" + boundary };
                 if (boundary == "elimination_leaderboard") finalEvidence.Add("complete_eight_player_leaderboard_dead_tail");
                 if (dead) finalEvidence.Add("entity:" + hero.Id + ":persistent_nonpositive_health");
+                if (boundary == "confirmed_recruit_snapshot") finalEvidence.Add("complete_later_recruit_dead_tail");
                 if (soleSurvivor) finalEvidence.Add("complete_eight_player_roster_sole_survivor");
                 finalOutcomes[playerId.Value] = new(placement.Value, dead || eliminated == true, finalEvidence.ToArray());
             }
         }
         var confirmed = finalOutcomes.TryGetValue(playerId.Value, out var final);
+        // A fresh rank can confirm placement before combat ends; the round of
+        // elimination requires the independently observed lethal transition to
+        // remain nonpositive at a later recruitment boundary. Initial negative
+        // snapshots and post-gap observations never establish that transition.
+        if (!confirmedEliminationEvidence.ContainsKey(playerId.Value) && boundary is "round_start" or "confirmed_recruit_snapshot"
+            && !coverageGap && hero?.Hp is <= 0 && hero.DefinitionComplete && PersistentHistoryHero(hero)
+            && lethalOutcomeLines.TryGetValue(hero.Id, out var transition) && transition.ProvenDeath
+            && transition.Round > 0 && transition.Round < round
+            && transition.HealthBefore is > 0 && transition.HealthAfter is <= 0)
+        {
+            var proof = new PlayerEliminationEvidence(hero.Id, transition.Round, transition.Line,
+                transition.HealthBefore.Value, transition.HealthAfter.Value, transition.Tag, round, lines, "next_recruitment_boundary");
+            confirmedEliminationEvidence[playerId.Value] = proof;
+        }
         if (confirmed)
         {
             eliminated = final!.Eliminated;
             evidence.AddRange(final.Evidence.Except(evidence));
         }
+        var eliminationProof = confirmedEliminationEvidence.GetValueOrDefault(playerId.Value);
         var outcome = new PlayerOutcome(playerId.Value, entity.Id, state, eliminated, placement,
             confirmed ? "final" : placement == null ? "unknown" : terminal ? "leaderboard_with_terminal_playstate" : "observed_leaderboard",
-            evidence, confirmed ? final!.Placement : null, confirmed ? final!.Settlement : null);
+            evidence, confirmed ? final!.Placement : null, confirmed ? final!.Settlement : null,
+            eliminationProof?.TransitionRound, eliminationProof);
         var signature = CollectorJson.Serialize(outcome with { EntityId = 0 });
         if (lastOutcomeSignatures.GetValueOrDefault(playerId.Value) == signature) return;
         lastOutcomeSignatures[playerId.Value] = signature;

@@ -25,6 +25,8 @@ test('classification covers game types, roles, account mismatches, unknown and o
   assert.equal(classify({ gameType: 'GT_RANKED' }), 'not_battlegrounds');
   assert.equal(classify({ gameType: 'unknown' }), 'unknown');
   assert.equal(classify({ role: 'unknown' }), 'unknown');
+  assert.equal(classify({ perspectiveOwner: null, localPlayerId: 1 }), 'unknown');
+  assert.equal(classify({ role: 'spectator', perspectiveOwner: null, localPlayerId: 1 }), 'unknown');
   assert.equal(classify({ role: 'spectator', perspectiveOwner: 2 }), 'spectator_corroboration');
   assert.equal(classify({ role: 'player_eliminated_watching', perspectiveOwner: 2 }), 'spectator_corroboration');
   assert.equal(classify({ role: 'spectator', perspectiveOwner: 99 }), 'ignored_spectator');

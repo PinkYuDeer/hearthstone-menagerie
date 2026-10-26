@@ -4,7 +4,7 @@ const pick = (value, fields) => Object.fromEntries(fields.filter(k => own(value,
 const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'accountHi', 'accountLo', 'heroCardId',
   'heroPowerCardId', 'health', 'armor', 'tavernTier', 'tavernLevel', 'leaderboardPlace', 'placement', 'rank',
   'finalPlacement', 'final', 'terminalEvidence', 'playState', 'placementStatus', 'eliminated', 'evidence',
-  'settlement', 'eliminationRound', 'opponentPlayerId',
+  'settlement', 'eliminationRound', 'eliminationEvidence', 'opponentPlayerId',
   'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'handCount', 'trinketCardId', 'trinketDbId',
   'heroPowerDbId', 'quality', 'boundary', 'complete', 'damageCap', 'immune', 'iceBlock'];
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
@@ -18,7 +18,7 @@ function compact(_event, value) {
     'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'canUpgrade', 'tier', 'gold',
     'cost', 'resources', 'choiceId', 'selectionId', 'category', 'origin', 'offered', 'selected', 'build',
     'catalogHash', 'catalogStatus', 'processRunning', 'scene', 'stage', 'spectating', 'basis', 'health', 'armor',
-    'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection']);
+    'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection', 'pairingScope', 'evidence']);
   for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (Array.isArray(value[field]))
     result[field] = value[field].map(p => pick(p, boardFields));
   if (Array.isArray(value.players)) result.players = value.players.map(p => pick(p, playerFields));
@@ -60,6 +60,8 @@ function record(event, value) {
 const finalStates = new Set(['LOST', 'WON', 'TIED', 'CONCEDED']);
 
 export function extractRound(events, { round, captureId, contextAt, confirmedBy = null }) {
+  const scheduledSubjects = new Set(events.filter(e => e.kind === 'combat_pairing'
+    && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
   const summary = { round, claims: [], players: {}, boundaries: [], continuity: [], battles: [],
     eliminations: [], placements: [], combatOpenings: [], protections: [], recruitment: [],
     affordability: [], selections: {}, activities: [], buildObservations: [], states: [],
@@ -104,13 +106,14 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
         summary.placements.push(record(event, { playerId: p.playerId, rank,
           terminalEvidence: p.terminalEvidence ?? p.playState, ...outcome }));
       }
-      // Core's eliminated flag is retained for audit but cannot establish the
-      // elimination round without an explicit round or terminal loss state.
-      if (['LOST', 'CONCEDED'].includes(p.playState) || p.eliminationRound != null) {
-        const eliminationRound = p.eliminationRound ?? round;
-        claim(event, 'elimination.round', p.playerId, eliminationRound);
-        summary.eliminations.push(record(event, { playerId: p.playerId, round: eliminationRound }));
-      }
+    }
+    // An explicit producer round is independent of placement proof. Preserve
+    // legacy terminal-loss timing while never deriving it from eliminated alone.
+    if (p.eliminationRound != null || finalOutcome && ['LOST', 'CONCEDED'].includes(p.playState)) {
+      const eliminationRound = p.eliminationRound ?? round;
+      const proof = pick(p, ['eliminationEvidence']);
+      claim(event, 'elimination.round', p.playerId, eliminationRound, proof);
+      summary.eliminations.push(record(event, { playerId: p.playerId, round: eliminationRound, ...proof }));
     }
     if (own(p, 'endHealth') && p.endHealthConfirmed === true)
       claim(event, 'player.health_end', p.playerId, p.endHealth);
@@ -125,7 +128,8 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
       summary.battles.push(record(event, p));
       const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
       const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
-      if (opponent != null) claim(event, 'battle.pair', subject, opponent);
+      if (opponent != null && (event.kind === 'combat_pairing' || !scheduledSubjects.has(subject)))
+        claim(event, 'battle.pair', subject, opponent, pick(p, ['pairingScope', 'boundary']));
       if (event.kind !== 'combat_pairing') {
         claim(event, 'battle.result', subject, p.outcome ?? p.result);
         claim(event, 'battle.damage', subject, p.damage ?? p.damageApplied ?? p.damageDealt);

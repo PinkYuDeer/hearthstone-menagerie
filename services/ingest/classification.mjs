@@ -33,7 +33,8 @@ export function classifySource(room, source) {
   const context = source.summary?.context ?? source.context ?? {};
   const gameType = normalizeGameType(context.gameTypeRaw ?? context.gameType);
   const role = context.localRole ?? context.role ?? 'unknown';
-  const perspective = context.perspectiveOwner ?? context.localPlayer ?? context.localPlayerId;
+  const perspective = Object.hasOwn(context, 'perspectiveOwner') ? context.perspectiveOwner
+    : context.localPlayer ?? context.localPlayerId;
   const perspectiveOwner = bindGamePlayer(room, source.sourceId, perspective);
   const base = { gameType, role, perspectiveOwner, accountId: source.accountId,
     memberRole: source.webState?.memberRole ?? null, eligible: false };

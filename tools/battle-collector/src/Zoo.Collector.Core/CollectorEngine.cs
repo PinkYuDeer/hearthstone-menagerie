@@ -194,6 +194,8 @@ public sealed partial class CollectorEngine
             ResetOrigins();
             lastOutcomeSignatures.Clear();
             finalOutcomes.Clear();
+            confirmedEliminationEvidence.Clear();
+            recruitDeadObservations.Clear();
             lethalOutcomeLines.Clear();
             eliminationRankBatchStart = null;
             outcomeTagsAfterGap = null;
@@ -543,6 +545,7 @@ public sealed partial class CollectorEngine
                 rawTurn = turn; round = nextRound; phase = nextPhase;
                 if (nextPhase == "combat" && !combatOpen) { combatOpen = true; combatHasResult = false; clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false; }
                 Emit("round_changed", new { turn, round, phase });
+                if (nextPhase == "combat") CaptureScheduledCombatPairing();
                 CapturePlayerBoundary();
                 CaptureEconomy("round_start");
                 if (nextPhase == "combat") CaptureCombatStartProtection("combat_phase_start");

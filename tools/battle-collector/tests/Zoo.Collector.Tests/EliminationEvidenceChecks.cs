@@ -12,12 +12,13 @@ internal static class EliminationEvidenceChecks
         public Sink Sink { get; } = new();
         public CollectorEngine Engine { get; }
         private long line;
-        public Case()
+        public Case(int combatRound = 12, bool realShape = false)
         {
             Engine = new(Sink); Feed("CREATE_GAME"); Feed("GameEntity EntityID=1");
             Feed("Player EntityID=2 PlayerID=1 GameAccountId=[hi=1 lo=1]"); Feed("tag=HERO_ENTITY value=101");
-            for (var id = 1; id <= 8; id++) Hero(100 + id, id);
-            Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=23"); Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=24");
+            for (var id = 1; id <= 8; id++) Hero(realShape && id == 6 ? 171 : 100 + id, id);
+            Feed($"TAG_CHANGE Entity=GameEntity tag=TURN value={combatRound * 2 - 1}");
+            Feed($"TAG_CHANGE Entity=GameEntity tag=TURN value={combatRound * 2}");
         }
         public void Hero(int entity, int player, string? extra = null)
         {
@@ -33,13 +34,87 @@ internal static class EliminationEvidenceChecks
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
+        run("唯一正血存活者遇不完整终局榜单不宣布冠军", () =>
+        {
+            var f = new Case();
+            for (var player = 2; player <= 8; player++)
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=35");
+            f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=STATE value=COMPLETE");
+            Require(!f.Sink.Events.Any(e => e.Data is PlayerOutcome { PlayerId: 1, FinalPlacement: 1 }),
+                "仅正血人数绕过完整终局榜位校验");
+        });
+        run("局中负血快照不锁首个榜位，后续完整招募榜确认当时名次", () =>
+        {
+            var f = new Case(12);
+            f.Hero(106, 6, "tag=DAMAGE value=37");
+            f.Hero(107, 7, "tag=DAMAGE value=35");
+            f.Feed("TAG_CHANGE Entity=106 tag=PLAYER_LEADERBOARD_PLACE value=8");
+            f.Feed("TAG_CHANGE Entity=107 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=6");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=25");
+            Require(f.Latest(6).FinalPlacement == null && f.Latest(7).FinalPlacement == null,
+                "首次负血快照错误升格最终名次");
+            f.Feed("TAG_CHANGE Entity=106 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            f.Feed("TAG_CHANGE Entity=107 tag=PLAYER_LEADERBOARD_PLACE value=8");
+            Require(f.Latest(6).FinalPlacement == null && f.Latest(7).FinalPlacement == null,
+                "未见后续边界先锁定晚入榜位");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=26");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=27");
+            Require(f.Latest(6) is { FinalPlacement: 7, EliminationRound: null }
+                && f.Latest(7) is { FinalPlacement: 8, EliminationRound: null },
+                "后续完整招募未确认当前榜位，或伪造死亡回合");
+            Require(f.Latest(6).Evidence.Contains("complete_later_recruit_dead_tail"), "缺少后续招募证明");
+        });
         run("持久英雄第12轮致死即发淘汰事实，无名次重发也不延后到第13轮", () =>
         {
             var f = new Case(); f.Feed("TAG_CHANGE Entity=108 tag=DAMAGE value=41");
             var death = f.Sink.Events.Single(e => e.Data is PlayerOutcome { PlayerId: 8, Eliminated: true });
-            Require(death.GameRound == 12 && death.Data is PlayerOutcome { FinalPlacement: null }, "致死回合或未确认名次错误");
+            Require(death.GameRound == 12 && death.Data is PlayerOutcome { FinalPlacement: null, EliminationRound: null }, "致死回合或未确认名次错误");
             f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=25");
             Require(f.Latest(8) is { FinalPlacement: 8, Eliminated: true }, "招募边界未补充名次");
+            Require(f.Latest(8) is { EliminationRound: 12, EliminationEvidence: { HealthBefore: 30, HealthAfter: -11,
+                TransitionRound: 12, ConfirmationRound: 13, ConfirmationBoundary: "next_recruitment_boundary" } }, "缺少显式回合证明");
+        });
+        run("真实结构171英雄第11轮7到负5并于第12轮招募确认，名次5不代替轮次证据", () =>
+        {
+            var f = new Case(11, true);
+            f.Feed("TAG_CHANGE Entity=171 tag=DAMAGE value=23");
+            f.Feed("TAG_CHANGE Entity=171 tag=DAMAGE value=35");
+            f.Feed("TAG_CHANGE Entity=171 tag=PLAYER_LEADERBOARD_PLACE value=5");
+            Require(f.Latest(6) is { FinalPlacement: 5, EliminationRound: null }, "下一招募前不应发布确认轮次");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=23");
+            Require(f.Latest(6) is { FinalPlacement: 5, EliminationRound: 11,
+                EliminationEvidence: { HeroEntityId: 171, TransitionTag: "DAMAGE", HealthBefore: 7, HealthAfter: -5,
+                    TransitionRound: 11, ConfirmationRound: 12 } }, "真实结构回合证明错误");
+            var proof = f.Latest(6).EliminationEvidence!;
+            Require(proof.TransitionLine > 0 && proof.ConfirmationLine > proof.TransitionLine, "原始证明行缺失");
+        });
+        run("初始负血、致死后复活或覆盖缺口不制造确认淘汰轮次", () =>
+        {
+            foreach (var mode in new[] { "initial_negative", "recovered", "gap" })
+            {
+                var f = new Case();
+                if (mode == "initial_negative") f.Hero(208, 8, "tag=DAMAGE value=35");
+                else
+                {
+                    f.Feed("TAG_CHANGE Entity=108 tag=DAMAGE value=35");
+                    f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=8");
+                    if (mode == "recovered") f.Feed("TAG_CHANGE Entity=108 tag=DAMAGE value=0");
+                    else f.Engine.NotifySourceGap("gap", "gap", DateTimeOffset.UtcNow);
+                }
+                f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=25");
+                Require(!f.Sink.Events.Any(e => e.Data is PlayerOutcome { EliminationRound: not null }), "无连续正到非正证明却发布回合：" + mode);
+            }
+        });
+        run("独立淘汰轮次证明不依赖可用最终名次", () =>
+        {
+            var f = new Case();
+            f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=0");
+            f.Feed("TAG_CHANGE Entity=108 tag=DAMAGE value=35");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=25");
+            Require(f.Latest(8) is { FinalPlacement: null, Placement: null, Eliminated: true,
+                EliminationRound: 12, EliminationEvidence: { ConfirmationRound: 13 } }, "缺名次不应丢失独立出局证明");
         });
         run("瞬时复制体、幽灵、免疫与未触发冰箱的零血均不发布真实淘汰", () =>
         {

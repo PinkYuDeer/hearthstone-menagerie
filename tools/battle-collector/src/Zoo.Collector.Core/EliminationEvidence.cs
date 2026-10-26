@@ -6,8 +6,18 @@ public sealed partial class CollectorEngine
     {
         if (phase is not ("combat" or "recruit") || !hero.DefinitionComplete || hero.Number("HEALTH") is not > 0
             || hero.Hp is not <= 0 || !FreshOutcomeTag(hero, "HEALTH") || !FreshOutcomeTag(hero, "DAMAGE")
-            || hero.Tag("IMMUNE") == "1" || !int.TryParse(previous, out var old)
+            || hero.Tag("IMMUNE") == "1"
             || HistoryPlayers().FirstOrDefault(p => p.PlayerId == hero.PlayerId)?.HeroEntityId != hero.Id) return false;
+        if (!int.TryParse(previous, out var old))
+        {
+            // A closed definition with omitted DAMAGE has zero damage. Require
+            // an already published positive-life state of this exact hero;
+            // an initial negative definition cannot satisfy this condition.
+            if (outcomeTagsAfterGap != null || tag != "DAMAGE" || hero.PlayerId is not int player
+                || !lastPlayerStates.TryGetValue(player, out var prior)
+                || prior.HeroEntityId != hero.Id || prior.Health is not > 0) return false;
+            old = 0;
+        }
         var beforeHealth = tag == "DAMAGE" ? hero.Number("HEALTH") - old : old - (hero.Number("DAMAGE") ?? 0);
         if (beforeHealth is not > 0) return false;
         return !entities.Values.Any(e => IceBlockCards.Contains(e.CardId ?? "")
