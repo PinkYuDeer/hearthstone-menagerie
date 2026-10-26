@@ -1,5 +1,7 @@
 # 正式内测运维入口
 
+计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。
+
 SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435。完整停写快照、55498隔离迁移、校验、配置切换及abb8e7f回退步骤见 [SQLite切线手册](sqlite-cutover-runbook.md)。C容量门槛失败不阻止D隔离演练，但仍阻止正式切线和账号委托上线。
 
 2026-10-25监督器工具已同步：持锁实例写独立events.jsonl轮转日志，IO故障非零退出；任务内60秒、最多5次重试，维护正常退出0不重试。原生RestartOnFailure本机两次隔离验收未重跑，实际任务内重试已通过。PG runner的IPC兼容未验收，未启用beta自启任务。主站验收及维护标志恢复步骤见相邻主站docs/runbook.md；重试等待期间保留.stop时，确认无活动监督器及目标端口监听后把标志移到外置pending-delete再恢复。
