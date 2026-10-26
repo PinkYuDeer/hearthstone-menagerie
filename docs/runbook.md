@@ -8,6 +8,8 @@
 
 ## 启动与数据位置
 
+计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-main|beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。
+
 2026-10-25 D最新备份隔离迁移及八账户HTTP验收通过，标准冒烟423/423；C容量仍失败，生产内测保持PG。停写→最终快照恢复到55498→迁移→校验→切配置→启动，以及abb8e7f回退PG55435、切后新增写入保留策略，见相邻内测 [SQLite切线手册](../../动物园里有什么-正式内测/docs/sqlite-cutover-runbook.md)。
 
 监督器事件位于外置日志目录的 `<site>.events.jsonl`（5份轮转历史），可按 `supervisor_start`、`child_spawn`、`child_exit`、`retry_delay`、`maintenance_stop`、`supervisor_error`、`supervisor_exit` 排查。日志/状态写失败会停止所属子进程并非零退出；任务入口 `run-site-task.mjs` 每60秒重试，最多5次。正常维护停止返回0，不重试。任务注册脚本默认dry-run，`-Apply` 后读回原生重启、无执行期限及禁止重叠设置；本机实际未观察到原生策略重跑，不能单凭配置声称恢复通过。
