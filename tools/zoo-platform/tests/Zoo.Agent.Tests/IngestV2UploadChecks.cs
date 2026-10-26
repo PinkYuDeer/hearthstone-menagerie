@@ -5,6 +5,26 @@ using Zoo.Agent;
 
 internal static class IngestV2UploadChecks
 {
+    public static async Task CaptureGateStopsIdleAndBackfillsOnEntry()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("gate-device", "gate-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options); store.BindCapture(auth); Add(store, 1, "round_changed");
+        int calls = 0; var decision = IngestV2CaptureGate.Decide("paired_idle", true, false);
+        using var handler = new Handler(request => { calls++; string body = request.RequestUri!.AbsolutePath.EndsWith("/sessions", StringComparison.Ordinal) ? "{\"sessionToken\":\"s\"}" : request.RequestUri.AbsolutePath.EndsWith("/captures", StringComparison.Ordinal) ? "{\"captureId\":\"gate-capture\",\"ack\":0}" : "{\"ack\":1}"; return Task.FromResult(Json(body)); });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth, () => decision);
+        if (await worker.TickAsync() || calls != 0) throw new Exception("v2 gate uploaded while outside room");
+        decision = IngestV2CaptureGate.Decide("in_room", false, false);
+        if (await worker.TickAsync() || calls != 0) throw new Exception("v2 gate uploaded while waiting for game");
+        decision = IngestV2CaptureGate.Decide("in_room", true, false);
+        if (!await worker.TickAsync() || calls == 0 || !store.IsDrained) throw new Exception("v2 gate did not backfill on room/game entry");
+        Add(store, 2, "round_changed"); int beforeLeave = calls;
+        decision = IngestV2CaptureGate.Decide("paired_idle", true, true);
+        if (await worker.TickAsync() || calls != beforeLeave || !store.NextSemanticObservation()!.Metadata.Payload.GetProperty("event").GetProperty("kind").GetString()!.Equals("round_changed", StringComparison.Ordinal))
+            throw new Exception("v2 gate uploaded after leaving the room");
+    }
+
     public static async Task HostExposesOptInV2State()
     {
         using var fixture = new Fixture();

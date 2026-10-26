@@ -3,7 +3,8 @@ using System.Text.Json;
 namespace Zoo.Agent;
 
 /// <summary>Strict, opt-in delivery of durable semantic observations to ingest-v2.</summary>
-public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential)
+public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
+    Func<IngestV2CaptureDecision>? captureGate = null)
 {
     private readonly SemaphoreSlim sendGate = new(1, 1);
     public string? LastError { get; private set; }
@@ -16,6 +17,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             var auth = credential();
             if (auth is null || store.GetSetting("recoveryRequired") == "true"
                 || !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) return false;
+            if (captureGate?.Invoke() is { Upload: false }) return false;
             var rows = store.NextObservations(semanticOnly: true, maximumCount: CollectorApi.MaximumObservationBatchCount,
                 maximumBytes: CollectorApi.MaximumObservationBatchBytes);
             if (rows.Length == 0) return false;

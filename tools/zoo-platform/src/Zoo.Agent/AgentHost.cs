@@ -82,7 +82,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 ingestV2Client = new IngestV2Client(serverUrl, handler);
                 ingestV2Session = new IngestV2Session(ingestV2Client, credential.DeviceToken);
-                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential);
+                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate);
             }
             collector = options.DiagnosticRaw ? new SourceCollector(store, options, fileIdentity)
                 : new LocalSemanticCollector(store, options, fileIdentity);
@@ -439,6 +439,12 @@ public sealed partial class AgentHost : IAsyncDisposable
         }
         finally { gate.Release(); }
     }
+    private IngestV2CaptureDecision IngestV2Gate()
+    {
+        var game = (collector as LocalSemanticCollector)?.CurrentStatus;
+        return IngestV2CaptureGate.Decide(nativeRoomId is null ? "paired_idle" : "in_room", game?.Active == true, ingestV2Session?.CaptureId is not null);
+    }
+
     private AgentStatus Status()
     {
         bool logDirectoryAvailable = RefreshLogDirectory();
@@ -533,7 +539,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         var json = response.Json;
         var received = new DeviceCredential(json.GetProperty("deviceToken").GetString()!, json.GetProperty("captureId").GetString()!, json.GetProperty("serverRecoveryEpoch").GetString()!, json.GetProperty("profile").GetProperty("digest").GetString()!);
         store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received;
-        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential); }
+        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate); }
         pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }
