@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C4已完整验收并提交，下一阶段C5动物规则。** 主题及wip已push `3fe5443`，当前干净；44/44 ingest、零跳过0.725秒，smoke423/423、零跳过13.015秒，lint/diff通过。最终冻结Core df8f6123（bundle bf66cf07）16原始文件/43段完整重放、43/43字段及历史当时证明匹配：1248回合末血量、186对手、180姓名、148完整标签、153最终名次、81出局；额外未证明终局0。类型43匹配，角色/精确观战区间41匹配及2未知保持。独立局中血量873raw→724原子观察→332初始+381真实变化，713/713按序及时间窗匹配、1060原始字节检查。好友选手/公开观战四切批一致；九场景84/84行为、3321/3321独立覆盖槽位、22/22战斗值与457重复seq幂等通过。acceptance.json的11项构建/输入/truth/生产JS守卫全部通过，首次汇总schema错误报告保留。报告c4/t-real-report.md、health-observation-audit.md、simulation-report.md；外置checklist C4.1–C4.4均已勾。C5尚未实施，C6–C10及计划E最终门槛仍待；当前线上服务未替换或启停。
+
 - **C4.1/C4.2已按实际测试验收，C4.3/C4.4继续。** `717e260`已push主题+wip：verify原切批/单条/固定seed随机/整批与逆序一致；新增跨批乱序、缺口pending重复包和snapshot重启后收敛，连同迟到身份/SQLite尾帧恢复及房间排列/review测试实际通过。ingest44/44、零跳过、0.742秒，smoke423/423、零跳过、13.806秒；分类表全分支已验收。4a旧候选完整43段已比较，40段通过，仅三份g002各缺4final；df8新构建全库重放在运行（session28716），前18段全字段与当时历史证明匹配，已修缺失名次。独立局中稳定血量变化审计正在补齐，不能只用1248回合末血量代表全部变化；最终df8九场景也在运行。证据c4/full-source-comparison-4a-before-snapshot-fix.json、final-df8-full-replay.log及test-ingest-disorder-restart.log。C5未开始。
 
 - **C4真实终局两类遗漏已修，等待新冻结构建全库验证。** 主题及wip已push `62ecb71`、`9371384`、`798745e`：局部COMPLETE更正已证死者的同轮结算；初始负血仅在fresh完整八人dead-tail终局确认名次，不猜出局回合，不将活人榜位升级为final。Core329/329、构建零警告/错误，ingest43/43、smoke423/423、零跳过、15.899秒；候选Core `df8f6123`私有原始重放已补齐9cd...g002四个名次。旧候选4a完整重放仍在运行，已35/43，v6比较仅三份g002各缺4final（同一模式）；其余32段无字段或历史claim差异，不能当43全绿。独立raw闭合rankbatch证明已全43统一重生冻结：596final、62出局、3030引用、647字节检查0失败。九场景4a行为/公开字段9/9通过，但truth变化使fullcoverage指纹守卫正确拒绝；需df8最终输入全套重跑。C4未关，C5未开。证据c4/core-initial-terminal-*、smoke-terminal-snapshot.log、rank-batch-at-time-adjudication.json、final-full-replay.log和simulation-final-full-coverage.log。
