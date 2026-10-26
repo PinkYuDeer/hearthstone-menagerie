@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateFrame, validateObservation, PROFILE_DIGEST, seal, unseal, canonical } from '../../services/ingest/contracts.ts';
-import { legacyRuleset } from '../../services/platform/rules.ts';
+import { legacyRuleset } from '../../services/ingest/rules.ts';
 
 test('transport rejects precision loss, unsafe byte ranges, unknown observations and arbitrary identity data', () => {
  const frame={protocolMajor:1,protocolMinor:0,captureId:'cap',sourceEpoch:'src',sourceKind:'power-log',frameSeq:'1',offsetStart:'9007199254740993',offsetEnd:'9007199254740996',rawByteCount:3,rawSha256:'0'.repeat(64),compression:'gzip',captureProfileDigest:PROFILE_DIGEST,clientVersion:'0.1.0',observedAt:'2026-10-15T08:00:00Z'};

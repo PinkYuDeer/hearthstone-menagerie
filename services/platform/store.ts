@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { DEFAULT_LIMITS, PROFILE_DIGEST, digest, fail, sha, token, seal, unseal, object, text, decimal, validateObservationBatch } from '../ingest/contracts.ts';
-import { legacyRuleset } from './rules.ts';
+import { legacyRuleset } from '../ingest/rules.ts';
 import { reduceDevStream } from '../../lib/live-dev.mjs';
 import { SEMANTIC_CONTRACT, proveSemanticContinuation, materializeSemanticCapture, recoverSemanticRuns } from './parser-continuation.ts';
 import { taskDescription, validatePayload } from '../ingest/task-contract.ts';
