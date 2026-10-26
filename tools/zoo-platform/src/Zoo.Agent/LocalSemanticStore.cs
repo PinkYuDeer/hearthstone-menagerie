@@ -196,6 +196,8 @@ public sealed partial class SpoolStore
                 if (owner is not null) visibility = "private";
             }
         }
+        if (visibility is null && SemanticCapturePlan.BaseKinds.Contains(item.Kind, StringComparer.Ordinal))
+            visibility = "public";
         if (visibility is not null) envelope["visibility"] = visibility;
         if (owner is not null) envelope["ownerPlayerId"] = owner.Value.ToString(CultureInfo.InvariantCulture);
         return AgentJson.Element(envelope);
