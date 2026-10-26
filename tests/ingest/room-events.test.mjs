@@ -26,3 +26,17 @@ test('concurrent drains share one transaction loop', async () => {
   assert.deepEqual(a, b); assert.equal(applied, 1); assert.equal(consumer.cursor, 1);
 });
 
+test('persisted cursor is part of the same transaction and retries after cursor failure', async () => {
+  let saved = 0, fail = true, applied = 0;
+  const consumer = createIngestRoomEventConsumer({
+    read: async ({ cursor }) => cursor ? [] : [{ cursor: 1, key: 'fact' }],
+    transaction: async operation => operation(),
+    apply: async () => { applied++; },
+    persistCursor: async next => { if (fail) { fail = false; throw new Error('cursor_failed'); } saved = next; },
+  });
+  await assert.rejects(consumer.drain(), /cursor_failed/);
+  assert.equal(consumer.cursor, 0); assert.equal(saved, 0); assert.equal(applied, 1);
+  assert.deepEqual(await consumer.drain(), { cursor: 1, processed: 1 });
+  assert.equal(saved, 1); assert.equal(consumer.cursor, 1);
+});
+
