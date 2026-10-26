@@ -1,6 +1,6 @@
 # ingest-v2 架构与实施契约
 
-状态：C1 设计通过第二次独立审查，三项意见经两轮修订关闭（外置round-20261026e/c1/review.md）；S1/S6 尚未测量，C2 回填最终编码。规则权威为主站 `lib/tournament.mjs`、`lib/skills.mjs`；本文不改变技能语义。
+状态：C1 设计通过第二次独立审查，三项意见经两轮修订关闭（外置round-20261026e/c1/review.md）；C2实测决策见第12节。规则权威为主站 `lib/tournament.mjs`、`lib/skills.mjs`；本文不改变技能语义。
 输入仅为 Core 从真实 Power.log/LoadingScreen.log 产生的事件。旧七来源样本仅估算体积，旧 Replay/动物参考仅对拍，truth 仅验收；它们均不作新链路输入。
 主站不部署 ingest；本设计在内测实施。数据留受忽略的 `data/ingest/`，过程证据在 `$ZOO_WORK_ROOT`；不迁移或写入主站生产数据。
 
@@ -215,7 +215,10 @@ C9记录各进程CPU/RSS、event loop p99、ack/事实到room_event延迟、写�
 ## 12. 决策、旧模块迁移和验证
 
 已定：HTTP/1.1 keep-alive批量POST、SQLite WAL逐帧存储/NORMAL/组提交、单进程单线程。C9有实测需求才按roomId分片worker，不在C2扩增存储/传输spike。
-待C2：S1上行/归档codec及参数、S6下行完整或差量；本文草稿不声称brotli已胜出。选择与数字须链接两份外置result.md并回填此节；实现至少支持可协商codec版本和不支持编码的明确响应。
+S1选择状态增量+流式brotli q6，每64个非空帧主动reset：代表好友房314帧、1419个保留事件，上行172454字节，压缩及验证CPU312.50ms，314/314逐Flush解码及4次reset通过；当前可增量状态0条，不能宣称已有增量收益。独立brotli6为1219503字节，作为协商不支持流式时的显式fallback。实测源是e936a5d当前Core重新解析原始Power.log，不使用旧facts或truth作输入。完整测量为外置`$ZOO_WORK_ROOT/spikes/ingest-v2/s1/result.md`及result.json。
+跨POST流式chunk协商`br-stream-v1`并带epochId/chunkIndex/reset及seq范围，不能标成独立`Content-Encoding: br`。断连、重启、未知epoch/chunk或重试不确定时重新查询持久ack，以ack+1、新epoch、完整状态基线重编码；逐事件规范hash不受字典/帧边界影响。只有解码并事务提交后ack。存储必须保存独立可读的解码后规范帧（可独立压缩），不可只存依赖旧epoch字典的传输chunk，否则无法随机回合加载或checkpoint恢复。C3/C7/C8验证真实HTTP与kill恢复。
+归档选择brotli11，42.78MB片段压为989255字节，含解码验证52.05秒；brotli9为1145837字节/0.45秒。q11尝试超过60秒则取消并用q9重压，原始范围/任务状态保留，不阻塞实时上传；大局与取消恢复留C7验证。仅测代表局，不声称43段都在1分钟内。
+S6选择每2秒合并完整投影+brotli流，q5/lgwin18：实际网站projectRoom加显式状态/覆盖率测量适配器，156个revision合并为72条；裁判5530字节、选手5473字节HTTP响应（含压缩实体4876/4819字节），差量响应5563/5514字节，无20%收益，按计划选完整。逐消息flush/解码及投影重建、重连和同连接权限切换验证通过，均新压缩流+完整首快照。报告为外置`$ZOO_WORK_ROOT/spikes/ingest-v2/s6/result.md`及result.json；虚拟日志时间加速、loopback真实HTTP测量，不是尚未实现C6发布器或公网实测，C6/C8必须复验浏览器与实际端到端。
 
 | 旧模块/路径 | 新位置或删除时机 |
 |---|---|
