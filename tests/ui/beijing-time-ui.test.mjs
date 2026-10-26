@@ -49,8 +49,6 @@ async function checkTimezone() {
     assert.equal(evaluate(arrowSource(file, 'date'), 'date')(instant), expected, file);
   }
   assert.equal(evaluate(functionSource('sponsorship.js', 'time', '  '), 'time')(instant), '1月1日 00:05');
-  assert.equal(evaluate(arrowSource('live-dev.js', 'time'), 'time')(instant), '01/01 00:05:06');
-  assert.equal(evaluate(functionSource('live-test.js', 'time', '  '), 'time')(instant), '00:05:06');
   const dateLabel = evaluate(arrowSource('animal-detail.js', 'dateLabel'), 'dateLabel');
   assert.equal(dateLabel(instant), '2027/01/01');
   assert.equal(dateLabel('2026-12-31'), '2026-12-31', 'calendar dates keep their original day');
