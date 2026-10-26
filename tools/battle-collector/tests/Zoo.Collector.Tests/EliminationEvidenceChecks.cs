@@ -34,6 +34,32 @@ internal static class EliminationEvidenceChecks
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
+        run("局中恢复的历史缺口不永久阻挡随后连续致死和同轮名次更正", () =>
+        {
+            var f = new Case(11);
+            // An actual source gap resets the proof generation. All eight
+            // persistent heroes then receive fresh life/rank tags before death.
+            f.Engine.NotifySourceGap("restored", "gap", DateTimeOffset.UtcNow);
+            for (var player = 1; player <= 8; player++)
+            {
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=HEALTH value=30");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=0");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            }
+            for (var player = 7; player <= 8; player++)
+            {
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=DAMAGE value=35");
+                f.Feed($"TAG_CHANGE Entity={100 + player} tag=PLAYER_LEADERBOARD_PLACE value={player}");
+            }
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=23");
+            Require(f.Latest(7).EliminationRound == 11 && f.Latest(8).EliminationRound == 11,
+                "历史缺口永久阻挡新连续世代出局证明");
+            f.Feed("TAG_CHANGE Entity=107 tag=PLAYER_LEADERBOARD_PLACE value=8");
+            f.Feed("TAG_CHANGE Entity=108 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=1640 value=1");
+            Require(f.Latest(7) is { FinalPlacement: 8, Settlement: not null }
+                && f.Latest(8).FinalPlacement == 7, "历史缺口阻挡新世代完整结算更正");
+        });
         run("唯一正血存活者遇不完整终局榜单不宣布冠军", () =>
         {
             var f = new Case();

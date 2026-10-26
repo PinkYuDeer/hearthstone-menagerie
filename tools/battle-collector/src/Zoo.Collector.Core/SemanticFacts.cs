@@ -203,11 +203,13 @@ public sealed partial class CollectorEngine
         // group at the next authoritative record, never at a lethal life update
         // or an incomplete EOF. Its complete, unique leaderboard must agree
         // with every previously confirmed result and put all dead heroes last.
-        if (!active || coverageGap || phase is not ("combat" or "recruit")) return;
+        if (!active || phase is not ("combat" or "recruit")) return;
         var players = HistoryPlayers();
         if (players.Count != 8 || players.Any(p => p.Health == null || p.Placement is not (>= 1 and <= 8)
                 || p.HeroEntityId is not int heroId || !entities.TryGetValue(heroId, out var hero)
-                || !hero.DefinitionComplete || !PersistentHistoryHero(hero))
+                || !hero.DefinitionComplete || !PersistentHistoryHero(hero)
+                || !FreshOutcomeTag(hero, "HEALTH") || !FreshOutcomeTag(hero, "DAMAGE")
+                || !FreshOutcomeTag(hero, "PLAYER_LEADERBOARD_PLACE"))
             || players.Select(p => p.Placement).Distinct().Count() != 8) return;
         var dead = players.Where(p => p.Health <= 0).ToArray();
         if (dead.Length is 0 or 8 || !dead.Select(p => p.Placement!.Value).Order().SequenceEqual(Enumerable.Range(9 - dead.Length, dead.Length))) return;
@@ -377,7 +379,10 @@ public sealed partial class CollectorEngine
         // remain nonpositive at a later recruitment boundary. Initial negative
         // snapshots and post-gap observations never establish that transition.
         if (!confirmedEliminationEvidence.ContainsKey(playerId.Value) && boundary is "round_start" or "confirmed_recruit_snapshot"
-            && !coverageGap && hero?.Hp is <= 0 && hero.DefinitionComplete && PersistentHistoryHero(hero)
+            // Historical late-entry quality remains a gap forever, but the
+            // transition map is cleared on each actual subsequent source gap.
+            // A same-generation observed transition can therefore be confirmed.
+            && hero?.Hp is <= 0 && hero.DefinitionComplete && PersistentHistoryHero(hero)
             && lethalOutcomeLines.TryGetValue(hero.Id, out var transition) && transition.ProvenDeath
             && transition.Round > 0 && transition.Round < round
             && transition.HealthBefore is > 0 && transition.HealthAfter is <= 0)

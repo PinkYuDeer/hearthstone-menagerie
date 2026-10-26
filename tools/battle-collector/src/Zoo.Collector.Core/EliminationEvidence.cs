@@ -30,10 +30,12 @@ public sealed partial class CollectorEngine
     // from the same round; living ranks never become final in this path.
     private void ReconcileSettledEliminations(IReadOnlyList<PlayerSnapshot> players)
     {
-        if (!active || coverageGap || phase != "recruit" || players.Count != 8
+        if (!active || phase != "recruit" || players.Count != 8
             || players.Any(p => p.Health == null || p.Placement is not (>= 1 and <= 8)
                 || p.HeroEntityId is not int heroId || !entities.TryGetValue(heroId, out var hero)
-                || !hero.DefinitionComplete || !PersistentHistoryHero(hero))
+                || !hero.DefinitionComplete || !PersistentHistoryHero(hero)
+                || !FreshOutcomeTag(hero, "HEALTH") || !FreshOutcomeTag(hero, "DAMAGE")
+                || !FreshOutcomeTag(hero, "PLAYER_LEADERBOARD_PLACE"))
             || players.Select(p => p.Placement).Distinct().Count() != 8) return;
         var dead = players.Where(p => p.Health <= 0).ToArray();
         if (dead.Length is < 2 or >= 8
