@@ -75,7 +75,6 @@ async function loadTemplates(path) {
 async function worker(config) {
   const metrics = { bytesUp: 0, bytesDown: 0, latencies: [], requests: 0, failures: 0, uploadedEvents: 0, rooms: 0 };
   const templates = await loadTemplates(config.fixture);
-  const roomSet = new Set(config.roomIds);
   for (const roomNumber of config.roomIds) {
     metrics.rooms++;
     const roomId = `load-room-${roomNumber}`;
@@ -96,7 +95,7 @@ async function worker(config) {
     await Promise.all(sourceTasks);
     if (config.mode === 'staggered' && config.spacingMs) await new Promise(done => setTimeout(done, config.spacingMs));
   }
-  process.send?.({ metrics });
+  if (process.send) process.send({ metrics }, () => process.disconnect());
 }
 function percentile(values, p) {
   if (!values.length) return 0;
