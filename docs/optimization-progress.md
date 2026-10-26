@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **M3 已收尾，现进入 C0。** 最终冒烟421/421、13.252秒，本机/公网303/200通过。M专用worktree已移除，其独立依赖保留于`zoo-work/archive/pending-delete-main-e-node-modules-20261026`可恢复；master与topic/main-e均已push到`200396e`。公网探测脚本已支持独立输出路径，M3最终证据为`round-20261026e/m3/final-public.json`，不再复用M2旧文件名。C0–C10尚未完成，不代表整个计划E完成。
+
 - **计划 E M3 发布验收完成，收尾后进入 C0。** current为`main-e-current-20261026`、previous为`main-e-baseline-20261026`，同为`3d7399c`源码；双向指针回退、最新23项HTTP验证、六个隔离页面与公网auth浏览器验证通过。修复测试夹具`6d96190`已push；全量4010/4011通过、1环境跳过、0失败，142.963秒。首次5项失败及根因保留在test-triage与外置报告，不抹去失败。证据根`round-20261026e/m3/`；真实账号公网hash资源核看与内测发布未包含在本次验收中。
 
 - **M2 已完成上线验收，进入 M3。** 用户直接授权本次 goal 期间自由启停。2026-10-26 备份 `20261026T103417821Z-9b9b3bf5-c3c5-410e-942c-0b0008fcba69` 完成，双 SQLite quick_check 为 ok、PG 归档成功；按既有保留策略清理了同日 M0 旧快照，新快照仍完整保留。主站监督器正常维护退出并由 Zoo-Main-Site 恢复，site PID69496、supervisor PID28856，4173/4174 均在线。重启后冒烟 421/421、13.958 秒，本机/公网根303及认证200全部通过。证据 `round-20261026e/m2/restart-backup.log`、`m2/post-restart/`、`m2/post-restart-public.json`。探测脚本曾复用原文件名覆盖 pre-restart-public.json，重启前证据仍见此前工具输出与提交记录，现该文件不得再当重启前原始报告。
