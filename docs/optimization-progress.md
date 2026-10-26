@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **C4真实终局两类遗漏已修，等待新冻结构建全库验证。** 主题及wip已push `62ecb71`、`9371384`、`798745e`：局部COMPLETE更正已证死者的同轮结算；初始负血仅在fresh完整八人dead-tail终局确认名次，不猜出局回合，不将活人榜位升级为final。Core329/329、构建零警告/错误，ingest43/43、smoke423/423、零跳过、15.899秒；候选Core `df8f6123`私有原始重放已补齐9cd...g002四个名次。旧候选4a完整重放仍在运行，已35/43，v6比较仅三份g002各缺4final（同一模式）；其余32段无字段或历史claim差异，不能当43全绿。独立raw闭合rankbatch证明已全43统一重生冻结：596final、62出局、3030引用、647字节检查0失败。九场景4a行为/公开字段9/9通过，但truth变化使fullcoverage指纹守卫正确拒绝；需df8最终输入全套重跑。C4未关，C5未开。证据c4/core-initial-terminal-*、smoke-terminal-snapshot.log、rank-batch-at-time-adjudication.json、final-full-replay.log和simulation-final-full-coverage.log。
+
 - **C4完整终局缺口守卫子步已提交，真实代表仍有两项名次差异。** 内测主题及wip已push `25bade9`：历史gap后允许fresh完整八人终局榜更正，缺新鲜生命/榜位或局部COMPLETE负例不制造冠军，既有死者证明保留。Core实际exe326/326、构建零警告/错误；ingest43/43、smoke423/423、零跳过、13.984秒。冻结Core `3cb095d3`：观战代表四切批一致且无事实差异；9cd...g003健康16/16、对手3/3、出局5/5，但终局名次4/6，继续排查，未启动全43新gate、未进入C5。独立truth新增首可见回合raw直接生命transition，43段重生及验证0失败：526名次、62出局、2680引用、596原始字节检查，旧46项报告保留。证据c4/core-terminal-gap-final-*、smoke-terminal-gap-final.log、direct-transition-oracle.md及final-representative-replay.log。
 
 - **C4缺口后连续证明已修，真实gate继续。** 主题及wip已push `ae2b45b`：保留整体历史gap质量，仅认可gap之后fresh同hero正→负及后续招募确认，允许真实同回合排名更正；Core325/325，smoke423/423、零跳过、14.453秒。独立terminal truth verifier不读Core/提取器，526项final、46出局、2568引用/580唯一sourcebyte定位0失败；首次schema支持失败保留。当前冻结Core F8FB59AD构建先验证9cd...g003，之后全43双向对拍；C4仍未关，C5未开始。证据c4/terminal-truth-verification.json、core-terminal-tests.log、smoke-gap-proof.log。
