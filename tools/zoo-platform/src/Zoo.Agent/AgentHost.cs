@@ -474,6 +474,13 @@ public sealed partial class AgentHost : IAsyncDisposable
         string connection = nativeConnectionState;
         if (captureEnabled && collector is LocalSemanticCollector { IsBootstrapping: true }) connection = "reading_current_game";
         if (accountSession is not null && connection == "waiting_game" && game?.Active == true && game.Round > 0) connection = "in_game";
+        var gameState = game?.GameState;
+        string webState = nativeRoomId is not null ? "in_room" : credential is null ? "unpaired" : "paired_idle";
+        string? localRole = game?.Perspective?.IsSpectating == true ? "spectator"
+            : game?.LocalPlayerId is not null ? "player" : "unknown";
+        string uploadState = !options.UseIngestV2 ? "legacy" : ingestV2Uploader?.LastError is not null ? "error"
+            : semanticPending.Count > 0 || pending.Frames > 0 ? "pending"
+            : ingestV2Session?.SessionToken is not null ? "idle" : "waiting";
         return new(AgentBuild.Version, captureEnabled, logDirectory, serverUrl, state, deviceName, credential?.CaptureId,
             pending.Frames + semanticPending.Count + (volatilePending?.PendingCommitEvents ?? 0),
             pending.Bytes + semanticPending.Bytes + (volatilePending?.PendingCommitBytes ?? 0), store.DiskBytes,
@@ -481,6 +488,11 @@ public sealed partial class AgentHost : IAsyncDisposable
                 ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
         { AccountId = accountSession?.AccountId, AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
             IngestV2Enabled = options.UseIngestV2, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
+            WebState = webState,
+            GameState = gameState is null ? null : new AgentGameState(gameState.State, gameState.Scene, gameState.Round,
+                gameState.IsSpectating, gameState.Evidence, gameState.ObservedAt, gameState.GameType),
+            UploadState = uploadState, GameType = gameState?.GameType, LocalRole = localRole,
+            WatchedPlayer = game?.Perspective?.WatchedPlayerName,
             ConnectionState = connection, RoomId = NativeTaskBindingPending ? null : nativeRoomId, GameSessionId = game?.SessionId,
             TaskBindingReady = !NativeTaskBindingPending,
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,

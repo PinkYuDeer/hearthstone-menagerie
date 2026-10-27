@@ -115,8 +115,22 @@ public static class ConnectionPresentation
         string session = status.Flag("ingestV2SessionReady") ? "会话已建立" : "等待会话";
         string game = status.Flag("gameActive") ? "游戏中" : "等待游戏";
         string upload = status.Number("pendingFrames") > 0 ? $"待传 {status.Number("pendingFrames")}" : "队列为空";
-        return $"v2 · {session} · {game} · {upload}";
+        string summary = $"v2 · {session} · {game} · {upload}";
+        if (!status.TryGetProperty("webState", out _)) return summary;
+        string web = status.Text("webState") switch { "in_room" => "网页在房间", "paired_idle" => "网页待入房", _ => "网页未配对" };
+        string gameState = status.TryGetProperty("gameState", out var snapshot) && snapshot.ValueKind == JsonValueKind.Object
+            ? snapshot.Text("state", "未知游戏状态") : "未知游戏状态";
+        string type = status.Text("gameType");
+        string role = status.Text("localRole") switch { "player" => "选手", "spectator" => "观战", _ => "身份未知" };
+        string watched = status.Text("watchedPlayer");
+        string watchText = watched.Length == 0 ? "" : " · 观战 " + watched;
+        return summary + $" · {web} · {gameState} · {type switch { "GT_BATTLEGROUNDS" or "BATTLEGROUNDS" => "酒馆战棋", "" => "类型未知", _ => type }} · {role}{watchText} · 上传 {status.Text("uploadState", "等待")}";
     }
+
+    public static string WebState(JsonElement status) => status.Text("webState", "unpaired");
+    public static string GameState(JsonElement status) => status.TryGetProperty("gameState", out var game) && game.ValueKind == JsonValueKind.Object
+        ? game.Text("state", "unknown") : "unknown";
+    public static string UploadState(JsonElement status) => status.Text("uploadState", status.Flag("ingestV2SessionReady") ? "idle" : "waiting");
 
     public static bool SameServer(string? edited, string current)
     {
