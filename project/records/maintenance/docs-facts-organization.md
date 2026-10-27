@@ -24,3 +24,11 @@
 - 构建入口mock专项2通过、0失败；真实包验证因未指定包路径跳过，不计为通过。PowerShell语法检查通过；没有真实.NET构建、公开发布、生产库修改或线上服务启停。
 
 完整日志与校验索引位于zoo-work/logs/maintenance/docs-facts/。并发任务旧文档先备份后提炼，源码与未提交工作通过文件指纹保护；不混入整理提交。
+
+## 收口
+
+- 主站6aaaa87、内测3b8257c已合入并推送；文档与构建入口变更均通过对应校验。
+- 其他会话25项源码/未提交文件读回指纹不变；五份并发文档原文与patch保留在外置整理记录，新增约定已纳入精简正文。
+- 两条临时任务分支已删除，原有十条其余分支全部保留；当前本地12条分支、远端10条分支，只有两条常驻主线。
+- 自动安全检查以blocked by policy拒绝移除临时node_modules junction；两个已提交临时worktree已转detached并保留，未尝试递归删除共享依赖，目录清理此项未完成。保留路径为zoo-work/workspaces/docs-facts/main和beta。
+- 正式服务、生产数据和现有采集器包未构建或停启；协议command直接指向builds/collector/Zoo.exe。
