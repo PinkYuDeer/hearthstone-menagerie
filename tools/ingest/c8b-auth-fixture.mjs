@@ -16,7 +16,7 @@ $acl = if ($isDirectory) {
   [System.IO.Directory]::GetAccessControl($target)
 } else { [System.IO.File]::GetAccessControl($target) }
 $acl.SetAccessRuleProtection($true, $false)
-foreach ($entry in @($acl.Access)) { $acl.RemoveAccessRuleAll($entry.IdentityReference) }
+foreach ($entry in @($acl.Access)) { $acl.PurgeAccessRules($entry.IdentityReference) }
 $inheritance = if ($isDirectory) {
   [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
 } else { [System.Security.AccessControl.InheritanceFlags]::None }
