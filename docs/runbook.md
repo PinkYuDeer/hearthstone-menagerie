@@ -69,3 +69,8 @@ Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.j
 服务端代码回退：主站已删除 `rollback.ps1`，统一为 `node tools/release/rollback.mjs --target source --commit <sha> [--scope dist|lib|all] [--dry-run]`（页面槽位回退为默认 `--target pages`），本分支合入 `tools/release/` 后同样使用；核对server/lib兼容性后正常重启。运行时统一为系统Node 26（`C:\Program Files\nodejs\node.exe`，v26.7.0，不要求LTS），用户ZOO_NODE_PATH指向系统Node；原便携 `zoo-work/runtimes/node-v24.22.1` 已停用。身份桥默认依赖目录../zoo-work/dependencies/IdentityLibraries，允许ZOO_IDENTITY_LIBRARY_DIR覆盖。own-child监督器配置/注册/正常停服和日志轮转操作与主站[runbook](../../动物园里有什么/docs/runbook.md)一致，任务名Zoo-Beta-Site、配置site=beta；注册默认dry-run，不自动启停现有服务。
 
 本批已把两站32.7GB过程产物移到../zoo-work/workspaces；本轮再补整理34棵旧artifacts/bin/obj树，4,965,194,076B，SHA恢复manifest位于../zoo-work/logs/optimization/stage5-docs-20261024。主站28份、本分支55份完成checklist及新增历史验收/版本说明见归档索引。真实Power.log索引在../zoo-work/samples/benchmarks/core-parser-20261024/samples.json。真实数据/构建包不提交。Zoo-Work-Archive每日05:10已注册、首次真实exit0；候选0，不表示已压缩数据。ZIP逐文件SHA/CRC通过后才可显式清源。
+
+
+## 计划 E C10 收尾（2026-10-26）
+新 ingest-v2 已合入 codex/formal-room-companion-beta（270af81）并推送。开发验证使用 	ools/formal-beta/start-v2.ps1 或 	ools/dev/start-local.mjs；C8/C9 原始证据在 ../zoo-work/logs/optimization/round-20261026e/。正式服务停止后，按 C10.4 保持停止，需要时按本文件入口显式启动。
+

@@ -64,3 +64,8 @@ Collector 的名称、完整 BattleTag 和真实账号谓词由 `NameResolution`
 - 跨轮需求、验收与下一步：相邻主站 `docs/optimization-progress.md`。
 - 测试失败证据：本分支 `docs/test-triage.md`；主站在主站同名文档。
 - `archive/history/platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
+
+
+## 计划 E ingest-v2 收尾（2026-10-26）
+C6–C9 已在 topic/ingest-v2 完成并合入内测主线 270af81：网站消费、伴侣状态/来源分类、归档、C8 公网 10 房实测及 C9 千房容量证据均以外置 zoo-work/logs/optimization/round-20261026e/ 为准。C9 压测为本机合成输入，容量报告记录请求/事件字节、延迟、kill/restart 恢复及 profile 限制；不代表生产切换或真实多伴侣验收。
+

@@ -239,3 +239,8 @@ S6选择每2秒合并完整投影+brotli流，q5/lgwin18：实际网站projectRo
 验收命令分级：T0改模块测试；T1 `npm run test:ingest`≤30s或changed；网站变化加`npm run test:smoke`；T3仅C6/C10；T-REAL仅C4/C5/C8；C7只跑受影响.NET并在阶段末全.NET。
 C5对照C0逐回合旧参考，差异逐条附证据，不能复制旧身份门禁错误。C1/C5/C8各一次独审；C6删除旧入口后全量、UI各视角与教程、C8实际绑定/自动应用/恢复/归档验收均独立保留。
 设计原则对应：dirty-round成本与摘要释放→C4增量/迟到回合；verify→C4四切批；seal/存储→C4乱序及C8恢复；单路径→C6旧路由删除检查；职责边界→C6网站事务恰一次与C5规则权威对拍。
+
+
+## 计划 E 收尾状态（2026-10-26）
+C6–C9 的实现和验收已合入内测主线 270af81。C8 公网实测、C9 容量与正确性证据保存在 ../zoo-work/logs/optimization/round-20261026e/；start-local、旧路径删除和归档协议按本文件与 runbook 执行。容量结果是本机合成负载测量，不能替代真实多伴侣测试。
+
