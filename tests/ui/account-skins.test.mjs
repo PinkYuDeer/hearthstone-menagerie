@@ -57,6 +57,11 @@ test('locked asset keeps the shared preview, hides population statistics and exp
   assert.doesNotMatch(html,/account-skin-metrics|解锁比例|正在使用<\/dt>|已解锁<\/dt>/);
   assert.match(html,/第一款动态特效.*开普勒第三定律/);
   assert.match(html,/被采纳的静态 PNG 皮肤创意，将向全园所有人开放使用/);
+  assert.match(html,/动态特效投稿需设立解锁条件，满足条件后方可解锁使用/);
+  assert.match(html,/愿每一颗星，都为你的故事闪耀/);
+  assert.match(html,/欢迎入园，故事从你开始/);
+  assert.doesNotMatch(html,/成为赞助伙伴后解锁|每位园长均可使用/);
+  assert.doesNotMatch(h.get('account-skins-summary').innerHTML,/累计切换|当前展示/);
   assert.match(html,/创意工坊 · 皮肤特效/);
   assert.doesNotMatch(html,/data-skin-select="starry-god"/);
   assert.match(html,/href="\/discussions\?compose=skin"/);
@@ -72,7 +77,7 @@ test('unlocked skin switch revalidates its owner and persists the selected skin 
   assert.equal(h.calls[1].path,'/api/auth/me?achievementView=summary');
   assert.equal(h.calls[2].options.method,'PUT');
   assert.deepEqual(JSON.parse(h.calls[2].options.body),{skinId:'starry-god',accountName:account.name});
-  assert.match(h.get('account-skins-summary').innerHTML,/星空之神/);
+  assert.match(h.get('account-skins-grid').innerHTML,/data-skin-select="starry-god" aria-pressed="true" disabled/);
   assert.match(h.get('account-skins-status').textContent,/已切换为星空之神/);
   assert.equal(h.emitted[0].type,'zoo:skin-updated');
   assert.match(h.get('account-skins-grid').innerHTML,/data-skin-select="default" aria-pressed="false"/);
@@ -81,7 +86,7 @@ test('unlocked skin switch revalidates its owner and persists the selected skin 
 test('server rejection leaves the current skin unchanged and presents an actionable error', async () => {
   const h = harness((path,options) => path.startsWith('/api/auth/') ? {account} : options.method === 'PUT' ? {ok:false,data:{error:'皮肤尚未解锁'}} : result());
   h.setContext(); await flush(); h.click('starry-god'); await flush();
-  assert.match(h.get('account-skins-summary').innerHTML,/默认皮肤/);
+  assert.match(h.get('account-skins-grid').innerHTML,/data-skin-select="default" aria-pressed="true" disabled/);
   assert.equal(h.get('account-skins-status').textContent,'皮肤尚未解锁');
   assert.equal(h.get('account-skins-status').dataset.kind,'error');
   assert.equal(h.emitted.length,0);

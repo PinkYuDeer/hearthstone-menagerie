@@ -34,15 +34,14 @@
     const tag = locked ? 'a' : 'article';
     return `<${tag} class="account-skin-card${locked ? ' account-skin-locked' : ''}${selected ? ' is-selected' : ''}" data-skin-id="${id}"${locked ? ' href="#achievements" data-skin-unlock aria-describedby="account-skin-unlock-hint" title="点击解锁 · 查看赞助伙伴身份"' : ''}>
       ${preview(id)}<div class="account-skin-copy"><div class="account-skin-title"><h3>${escape(skin.title)}</h3><span class="account-skin-badge">${locked ? '未解锁' : selected ? '使用中' : '已解锁'}</span></div><p class="account-muted">${description}</p>
-      <div class="account-skin-footer"><span class="account-muted">${locked ? '成为赞助伙伴后解锁' : starry ? '专属星空特效' : '每位园长均可使用'}</span>${action}</div></div></${tag}>`;
+      <div class="account-skin-footer"><span class="account-muted">${starry ? '愿每一颗星，都为你的故事闪耀。' : '欢迎入园，故事从你开始。'}</span>${action}</div></div></${tag}>`;
   }
   function render() {
     $('account-skins-reload').disabled = loading || saving || !active();
     panel.setAttribute('aria-busy', String(loading || saving));
     if (!data) return;
-    const selected = data.skins.find(skin => skin.id === data.selectedSkinId);
-    $('account-skins-summary').innerHTML = `<div><dt>我的皮肤</dt><dd>${number(data.summary.unlocked)}<span> / ${number(data.summary.total)} 款</span></dd></div><div><dt>当前展示</dt><dd class="account-skins-current">${escape(selected?.title || '默认皮肤')}</dd></div><div><dt>累计切换</dt><dd>${number(data.summary.switchCount)}<span> 次</span></dd></div>`;
-    $('account-skins-grid').innerHTML = data.skins.filter(skin => ['default','starry-god'].includes(skin.id)).map(card).join('') + `<article class="account-skin-card account-skin-creative"><div class="account-skin-preview account-skin-preview-creative"><span class="account-skin-creative-lines" aria-hidden="true">＋</span><span>下一种样子，由你想象</span></div><div class="account-skin-copy"><div class="account-skin-title"><h3>创意投稿</h3><span class="account-skin-badge">共创</span></div><p class="account-muted">把同一个灵感，画成一组属于动物园的风景。被采纳的静态 PNG 皮肤创意，将向全园所有人开放使用。</p><div class="account-skin-creative-space" aria-hidden="true">✧</div><div class="account-skin-footer"><span class="account-muted">议事厅 · 创意工坊 · 皮肤特效</span><a class="account-button account-subtle" href="/discussions?compose=skin">提交创意 <span aria-hidden="true">↗</span></a></div></div></article>`;
+    $('account-skins-summary').innerHTML = `<div><dt>我的皮肤</dt><dd>${number(data.summary.unlocked)} / ${number(data.summary.total)} 款</dd></div>`;
+    $('account-skins-grid').innerHTML = data.skins.filter(skin => ['default','starry-god'].includes(skin.id)).map(card).join('') + `<article class="account-skin-card account-skin-creative"><div class="account-skin-preview account-skin-preview-creative"><span class="account-skin-creative-lines" aria-hidden="true">＋</span><span>下一种样子，由你想象</span></div><div class="account-skin-copy"><div class="account-skin-title"><h3>创意投稿</h3><span class="account-skin-badge">共创</span></div><p class="account-muted">把同一个灵感，画成一组属于动物园的风景。被采纳的静态 PNG 皮肤创意，将向全园所有人开放使用。动态特效投稿需设立解锁条件，满足条件后方可解锁使用。</p><div class="account-skin-creative-space" aria-hidden="true">✧</div><div class="account-skin-footer"><span class="account-muted">议事厅 · 创意工坊 · 皮肤特效</span><a class="account-button account-subtle" href="/discussions?compose=skin">提交创意 <span aria-hidden="true">↗</span></a></div></div></article>`;
     for (const element of $('account-skins-grid').querySelectorAll('.dimensional-identity')) effect?.updateOrbitCount(element, 'seat');
   }
   async function api(path, options) {
