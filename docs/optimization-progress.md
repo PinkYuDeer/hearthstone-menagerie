@@ -13,6 +13,14 @@
   - [x] 最终18文件定向347/347、零跳过，lint/source/diff通过；最终发布dry-run内smoke32/32文件、423/423、零跳过、17.311秒，构建985文件通过；独立后端复核无剩P1/P2。先前build-only候选`skin-settings-20261027`未激活（在焦点修复前构建），最终候选须重新发布，current仍`bacon-skin-20261027`。初次预览bootstrap重复创建和快照物理字节等同比较的错误均已修正，不沿用失败结果宣称通过。
   - [ ] 正式启用：实现验收完成后申请本轮必要的主站重启确认，授权后备份/启用/冒烟/公网探测；不得沿用此前重启授权。
 
+- **2026-10-27 设备批准后唤起伴侣并关闭授权页（本轮）**：证据根 `../zoo-work/logs/optimization/pairing-handoff-20261027/`。
+  - [x] 批准成功后以公开pairingId复用`zoo-companion://authorization/`打开伴侣，登录轮询先结束也恢复窗口；URI不携带凭据、不改变账号授权。
+  - [x] 仅批准人可查该设备有效session，连接即提前关页或批准后3秒尝试关页；失败不关闭、离页终止计时/轮询，浏览器拦截时保留完成提示与手动打开链接。无schema迁移。
+  - [x] 最终`node --test tests/ui/pairing-handoff.test.mjs tests/ingest/pairing-status-http.test.mjs tests/ingest/website-pairing.test.mjs tests/ingest/store.test.mjs tests/ingest/gateway.test.mjs`37/37、零跳过；Desktop646/646、Launcher真实参数/回调通过；lint/source/diff通过。独立agent-browser夹具实际提前关页7ms、3秒计时观测3338ms、拦截提示截图已看；API与外部协议点击在夹具拦截，不能当作真人浏览器OS唤起验收。4177源码代理共享4175 API，浏览器认证跳转与源码检查通过。
+  - [x] 本轮接续时原内测PID53676与4175/4182均已不存在；先一致性快照两库ok，按原外置runner、原认证与live-20261027数据恢复至72820，未停止运行服务，主站61916未动。首次缺备份目标目录失败发生于启动前，修正后完成；此前“允许重启并完成验证”不视为本轮停服动作。最终两库quick_check=ok，capture1、frames/events/room_events均0，未造真实配对或capture。
+  - [x] 18个已审文件提交并push`9b2fc15`；先smoke423/423、零跳过、14382ms，再`node tools/release/publish.mjs --id pairing-handoff-20261027`，发布smoke423/423、零跳过、14204ms，current=pairing-handoff-20261027、previous=null。公网与本机健康200、认证200、匿名配对页303、匿名status401；用runner既有测试裁判验证公网HTML/JS/helper均200和新状态代理真实404，最终探测会话已登出。首次匿名静态探测被正确鉴权拦截，不记作页面通过，见verification-first-auth-redirect.json与最终verification.json。
+  - [x] 新包`../zoo-work/builds/collector-pairing-handoff-final/Zoo.exe`沿用原profile，包构建和SHA256留证；本地签名、无Authenticode、未发布更新源。首次正常打开新版以注册当前包协议路径，再由用户实际测试浏览器允许打开Zoo；未操作用户窗口或真实账号批准。原`.claude/`未纳入，主站其他轮次成果不改动。
+
 - **2026-10-27 闪亮培根同款皮肤（本轮）**：证据根 `../zoo-work/logs/optimization/bacon-skin-20261027/`。
   - [x] 只读唯一匹配`闪亮培根#5713`，加入四维同款紫色星轨特效名单并保留本人姓名；座位、积分榜、历史行和并列冠军共用既有装饰，四种演示/教程仍使用独立模拟姓名。
   - [x] 定向`node --test tests/ui/dimensional-arena.test.mjs tests/ui/dimensional-identity.test.mjs`9/9；`npm run test:smoke`32/32文件、423/423、零跳过、16.178秒；source guard/diff通过。4174浏览器独立DOM复用实际CSS/JS，闪亮培根四区域姓名与四人装饰通过，普通选手无特效，明暗/窄屏截图已看。浏览器Node包装两次挂起后中止，改用原生CLI完成，不把首次null origin当预览通过。
