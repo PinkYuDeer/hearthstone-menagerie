@@ -1,2 +1,6 @@
 dist/vendor/cap/** -text
 infra/oracle-gate/dependencies.json -text
+
+# Preserve the original plan and progress snapshot byte for byte, including CRLF.
+project/docs/archive/plans/optimization-plan-2026-10-23.md -text whitespace=cr-at-eol
+project/docs/archive/2026-10/optimization-progress-before-reconciliation-2026-10-24.md -text whitespace=cr-at-eol

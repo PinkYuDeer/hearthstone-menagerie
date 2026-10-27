@@ -46,6 +46,6 @@ try {
     const integrity = db.prepare('PRAGMA quick_check').all();
     if (integrity.some(row => row.quick_check !== 'ok') || db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('迁移后完整性检查失败，保留快照供离线恢复');
     process.stdout.write(JSON.stringify({ dryRun: false, file, snapshot, plan, integrity,
-      rollback: '停服后保留当前库和WAL/SHM，使用snapshot恢复整库；启动旧版服务。详见docs/runbook.md。' }, null, 2) + '\n');
+      rollback: '停服后保留当前库和WAL/SHM，使用snapshot恢复整库；启动旧版服务。详见project/docs/operations/runbook.md。' }, null, 2) + '\n');
   }
 } finally { db.close(); }

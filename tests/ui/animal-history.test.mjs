@@ -107,7 +107,7 @@ test('all original authors are now confirmed and resolved credit requests are re
 });
 
 test('user-confirmed credits exactly match the supplied 1013 attribution table', () => {
-  const confirmed = JSON.parse(readFileSync(new URL('../../docs/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
+  const confirmed = JSON.parse(readFileSync(new URL('../../project/data/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
   assert.equal(confirmed.version, '1013');
   assert.equal(confirmed.animals.length, 23);
   assert.deepEqual(confirmed.animals.map(item => item.id), Array.from({ length: 23 }, (_, i) => i + 1));
@@ -138,7 +138,7 @@ test('final optimizers remain separate and only unresolved attributions remain i
     assert.equal(item.pending.some(field => field.field === '最终优化者'), role.id >= 24);
     assert.notEqual(item.optimizer, item.author);
   }
-  const exported = readFileSync(new URL('../../docs/animal-history-pending.csv', import.meta.url), 'utf8');
+  const exported = readFileSync(new URL('../../project/data/rules-history/animal-history-pending.csv', import.meta.url), 'utf8');
   assert.match(exported, /已确认原创作者.*已确认最终优化者/);
   assert.match(exported, /"1","狮子","1013","念你一代宗师#51999",""/);
   assert.match(exported, /"3","鼠鼠","1013","念你一代宗师#51999","大嘟丨落叶#5558、唛唛唛朴#5320"/);

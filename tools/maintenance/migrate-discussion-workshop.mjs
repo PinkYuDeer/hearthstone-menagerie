@@ -33,6 +33,6 @@ try{
     const integrity=db.prepare('PRAGMA quick_check').all(),foreignKeys=db.prepare('PRAGMA foreign_key_check').all();
     if(integrity.some(row=>row.quick_check!=='ok')||foreignKeys.length)throw new Error('迁移后校验失败，保留快照供停服恢复');
     process.stdout.write(JSON.stringify({dryRun:false,file,plan,snapshot,integrity,foreignKeys,
-      rollback:'停服后保留现库及WAL/SHM证据，使用snapshot恢复完整数据库与旧后端/页面。见docs/runbook.md。'},null,2)+'\n');
+      rollback:'停服后保留现库及WAL/SHM证据，使用snapshot恢复完整数据库与旧后端/页面。见project/docs/operations/runbook.md。'},null,2)+'\n');
   }
 }finally{db.close();}

@@ -35,3 +35,14 @@ artifacts/
 !/dist/data/
 /dist/data/*
 !/dist/data/animal-history.json
+
+# Curated public project inputs only; runtime/private data remains ignored.
+!/project/data/
+/project/data/*
+!/project/data/README.md
+!/project/data/rules-history/
+/project/data/rules-history/*
+!/project/data/rules-history/early-pdf-rules.json
+!/project/data/rules-history/animal-credits-1013.json
+!/project/data/rules-history/animal-history-pending.csv
+/project/data/private/
