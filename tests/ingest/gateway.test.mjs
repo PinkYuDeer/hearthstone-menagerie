@@ -277,3 +277,20 @@ test('independent captures share a 25ms commit group and status is durable', asy
   await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token });
   assert.equal(x.store.getCapture('capture-a').status.gameState.stage, 'combat');
 });
+test('frame uploads reuse an active website resolution briefly and a pushed context invalidates it', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
+  let calls = 0; x.setResolverHook(async () => { calls++; });
+  const upload = seq => x.request('/ingest/v2/captures/capture-a/frames', frame([event(seq)]), { token });
+  assert.equal((await upload(1)).body.ack, 1);
+  assert.equal((await upload(2)).body.ack, 2);
+  assert.equal(calls, 1);
+  assert.equal((await x.request('/internal/v2/rooms/room-a/context', { roomId: 'room-a', revision: 1, roomRound: 1 },
+    { token: config.internalToken, method: 'PUT' })).status, 200);
+  x.setActive(false);
+  assert.equal((await upload(3)).status, 409);
+  x.setActive(true);
+  assert.equal((await upload(3)).body.ack, 3);
+  x.advance(config.resolveCacheMs + 1);
+  assert.equal((await upload(4)).body.ack, 4);
+  assert.equal(calls, 4);
+});

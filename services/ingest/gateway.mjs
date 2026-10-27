@@ -46,6 +46,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   if (!store || !config || typeof resolveCapture !== 'function') throw new Error('Ingest gateway requires store, config and website resolver');
   const auth = createDeviceAuth({ store, config, now });
   const decoder = createFrameDecoder(config), locks = new Map();
+  const resolutions = new Map(), resolveCacheMs = config.resolveCacheMs ?? 0;
   let scheduled = null, pending = [];
   function append(captureId, frame) {
     return new Promise((accept, reject) => {
@@ -66,7 +67,22 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     const current = prior.catch(() => {}).then(operation); locks.set(id, current);
     try { return await current; } finally { if (locks.get(id) === current) locks.delete(id); }
   }
-  async function resolve(identity, capture = null) {
+  // Only the per-frame upload path uses the short cache; status, capture
+  // creation and archive requests always ask the website.
+  async function resolve(identity, capture = null, { cached: useCache = false } = {}) {
+    const cacheKey = useCache && resolveCacheMs > 0 && capture?.captureId ? `${identity.deviceId}|${identity.accountId}|${capture.captureId}` : null;
+    const cached = cacheKey && resolutions.get(cacheKey);
+    if (cached && cached.expiresAt > now()) return cached.value;
+    const value = await resolveUncached(identity, capture);
+    // Only an active membership is reused; idle or failed lookups always
+    // re-ask the website so leaving a room or an outage fails closed.
+    if (cacheKey && value.webState.state === 'in_room') {
+      if (resolutions.size >= 65536) resolutions.clear();
+      resolutions.set(cacheKey, { value, expiresAt: now() + resolveCacheMs });
+    }
+    return value;
+  }
+  async function resolveUncached(identity, capture = null) {
     const result = await resolveCapture({ deviceAccount: identity.accountId, deviceId: identity.deviceId,
       captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null });
     if (!result || !result.webState || !['unpaired', 'paired_idle', 'in_room'].includes(result.webState.state)) throw new IngestHttpError(503, 'website_state_unavailable');
@@ -78,7 +94,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       store.putRoomWebState?.(result.context.roomId, result.webState);
       if (capture?.captureId) store.bindCaptureContext?.(capture.captureId, result.context, result.classification || 'unknown');
     }
-    const archive = result.context?.roomId ? store.getRoomStatus(result.context.roomId)?.archive ?? { enabled: false, updatedAt: null } : { enabled: false, updatedAt: null };
+    const archive = result.context?.roomId ? store.getRoomArchive(result.context.roomId) : { enabled: false, updatedAt: null };
     return { ...result, webState: result.webState, classification: result.classification || 'unknown', archive };
   }
   function captureFor(identity, captureId) {
@@ -103,12 +119,14 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
           const context = parseJson(await readBody(request, config.maxBodyBytes));
           if (!validTree(context)) throw new IngestHttpError(422, 'invalid_context');
           const result = store.putRoomContext(match[1], context);
+          resolutions.clear();
           await onContext?.(match[1], context); return respond(response, 200, result);
         }
         if (match && method === 'GET' && match[2] === 'status') return respond(response, 200, roomStatus ? await roomStatus(match[1]) : store.getRoomStatus(match[1]));
         const archive = path.match(/^\/internal\/v2\/rooms\/([A-Za-z0-9_-]+)\/archive$/);
         if (archive && method === 'POST') {
           const body = parseJson(await readBody(request, 16384));
+          resolutions.clear();
           return respond(response, 200, store.setRoomArchive(archive[1], body.enabled === true));
         }
         if (path === '/internal/v2/events' && method === 'GET') {
@@ -185,7 +203,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         resetCapture = captureId;
         const result = await locked(captureId, async () => {
           try {
-            const capture = captureFor(identity, captureId), resolution = await resolve(identity, capture);
+            const capture = captureFor(identity, captureId), resolution = await resolve(identity, capture, { cached: true });
             const frame = await decoder.decode(captureId, body, request.headers);
             validateFrame(frame, captureId, config.maxEvents);
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');

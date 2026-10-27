@@ -15,6 +15,9 @@ export function loadIngestConfig(env = process.env, { cwd = process.cwd() } = {}
     websiteUrl: env.ZOO_INGEST_WEBSITE_URL || 'http://127.0.0.1:4175',
     maxBodyBytes: integer(env.ZOO_INGEST_MAX_BODY_BYTES, 4 * 1024 * 1024, 1024, 16 * 1024 * 1024),
     maxEvents: integer(env.ZOO_INGEST_MAX_EVENTS, 1024, 1, 1024),
+    // Website membership is re-resolved at most this often per capture; a
+    // pushed room context invalidates every cached resolution immediately.
+    resolveCacheMs: integer(env.ZOO_INGEST_RESOLVE_CACHE_MS, 2000, 0, 60_000),
     pairingTtlMs: 5 * 60_000, sessionTtlMs: 60 * 60_000, heartbeatMs: 15_000,
     archiveMaxRawBytes: integer(env.ZOO_INGEST_ARCHIVE_RAW_LIMIT, 1024 ** 3, 1024, 4 * 1024 ** 3),
     archiveMaxCompressedBytes: integer(env.ZOO_INGEST_ARCHIVE_COMPRESSED_LIMIT, 128 * 1024 ** 2, 1024, 1024 ** 3),
