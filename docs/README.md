@@ -1,5 +1,3 @@
-# 文档已分类迁移
+# 文档入口
 
-长期项目资料统一从 [project/README.md](../project/README.md) 和 [project/docs/README.md](../project/docs/README.md) 进入。旧docs正文已迁移，新增文档不要放回本目录。
-
-跨轮只维护[主站唯一总进度](../../动物园里有什么/project/docs/progress/optimization-progress.md)。
+已确认事实和约定见[project/docs](../project/docs/README.md)，工作记录见[project/records](../project/records/README.md)。禁止在旧docs目录新增正文。

@@ -1,3 +1,6 @@
-# 共用分支登记
+# 分支规则
 
-两工作区共用一个Git仓库，唯一分支登记见[主站分支与接续](../../../../动物园里有什么/project/docs/governance/branches.md)。内测只维护自己的事实，不复制登记状态。
+- master与codex/formal-room-companion-beta是两条常驻主线。
+- 已有未合分支保留并标记尽快合并；调查差异后只提取主线缺少的改动。
+- 其余规则遵循[主站分支规则](../../../../动物园里有什么/project/docs/governance/branches.md)。
+- [分支差异与尽快合并队列](../../../../动物园里有什么/project/records/branches/merge-queue.md)

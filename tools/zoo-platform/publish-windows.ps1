@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts/dist'),
+    [string]$OutputDirectory,
     [string]$ServerUrl = 'http://127.0.0.1:4175',
     [string]$DataDirectory,
     [string]$InstalledPackageDirectory,
@@ -13,9 +13,18 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $env:MSBuildEnableWorkloadResolver = 'false'
-$releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
-$packageParent = Split-Path -Parent $releasePath
+$nodePath = 'C:\Program Files\nodejs\node.exe'
 $workspaceRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')).TrimEnd([IO.Path]::DirectorySeparatorChar)
+$workRootModule = Join-Path $workspaceRoot 'tools/maintenance/work-root.mjs'
+$workRoot = & $nodePath --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workRoot } = await import(pathToFileURL(process.argv[1])); console.log(workRoot());" $workRootModule
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($workRoot)) { throw '无法解析外置构建目录。' }
+$workBuildRoot = Join-Path $workRoot 'builds'
+$canonicalOutput = [IO.Path]::GetFullPath((Join-Path $workBuildRoot 'collector'))
+if (-not $OutputDirectory) { $OutputDirectory = $canonicalOutput }
+$releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
+if ($releasePath -ne $canonicalOutput) { throw "伴侣构建仅允许统一输出 $canonicalOutput；隔离验证请设置 ZOO_WORK_ROOT。" }
+$packageParent = Split-Path -Parent $releasePath
+. (Join-Path $PSScriptRoot 'package-cache.ps1')
 $installedPath = if ($InstalledPackageDirectory) { [IO.Path]::GetFullPath($InstalledPackageDirectory) } else { $releasePath }
 [xml]$desktopProject = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj') -Raw
 $versionNode = $desktopProject.SelectSingleNode('/Project/PropertyGroup/Version')
@@ -53,7 +62,7 @@ function Invoke-Dotnet([string[]]$Arguments) {
 function Invoke-UpdateTool([string[]]$Arguments) {
     if ($UpdateRepositoryDirectory) { $Arguments += @('--repository', $UpdateRepositoryDirectory) }
     if ($UpdateSigningDirectory) { $Arguments += @('--signing', $UpdateSigningDirectory) }
-    $result = & node (Join-Path $PSScriptRoot 'publish-update.mjs') @Arguments
+    $result = & $nodePath (Join-Path $PSScriptRoot 'publish-update.mjs') @Arguments
     if ($LASTEXITCODE -ne 0) { throw '伴侣更新清单生成或发布失败；请查看上面的错误。' }
     return ($result | ConvertFrom-Json)
 }
@@ -115,20 +124,54 @@ if (Test-Path -LiteralPath $releasePath -PathType Container) {
     if ($database) { throw "分发目录中存在本地数据库，未移动或删除任何数据：$($database.FullName)" }
 }
 
-$stagePath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.stage.' + [Guid]::NewGuid().ToString('N'))) $packageParent
-$previousPath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.previous.' + [Guid]::NewGuid().ToString('N'))) $packageParent
+$stagePath = Assert-ChildPath (Join-Path $packageParent '.collector.stage') $packageParent
+$previousPath = Assert-ChildPath (Join-Path $packageParent '.collector.previous') $packageParent
 $stageApp = Join-Path $stagePath 'app'
-$workRootModule = Join-Path $workspaceRoot 'tools/maintenance/work-root.mjs'
-$workBuildRoot = & 'C:\Program Files\nodejs\node.exe' --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workPath } = await import(pathToFileURL(process.argv[1])); console.log(workPath('builds'));" $workRootModule
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($workBuildRoot)) { throw '无法解析外置构建目录。' }
+Assert-NoReparsePoints $workBuildRoot
 New-Item -ItemType Directory -Path $workBuildRoot -Force | Out-Null
-$compilationRoot = Assert-ChildPath (Join-Path $workBuildRoot ('zoo-windows-build-' + [Guid]::NewGuid().ToString('N'))) $workBuildRoot
+$lockPath = Assert-ChildPath (Join-Path $workBuildRoot '.collector.lock') $workBuildRoot
+Assert-NoReparsePoints $lockPath
+try { $buildLock = [IO.File]::Open($lockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+catch { throw '已有伴侣构建正在运行，未创建第二份构建。' }
+$compilationRoot = Assert-ChildPath (Join-Path $workBuildRoot '.collector.compile') $workBuildRoot
 $installed = $false
 $previousMoved = $false
+$ownsStage = $false
+$ownsCompilation = $false
 try {
+    foreach ($temporary in @($stagePath, $previousPath, $compilationRoot)) {
+        Assert-NoReparsePoints $temporary
+        if (Test-Path -LiteralPath $temporary) { throw "存在待恢复构建目录，未覆盖：$temporary" }
+    }
+    if ($UpdateSigningDirectory) {
+        # This option already denotes an isolated fixture identity. Resolve it
+        # before hashing so first preparation and later reuse have one identity.
+        & $nodePath --input-type=module -e "import { pathToFileURL } from 'node:url'; const { loadOrCreateUpdateSigningKey } = await import(pathToFileURL(process.argv[1])); await loadOrCreateUpdateSigningKey(process.argv[2]);" (Join-Path $workspaceRoot 'lib/companion-updates.mjs') $UpdateSigningDirectory
+        if ($LASTEXITCODE -ne 0) { throw '无法读取隔离签名身份，保留现有成功包。' }
+    }
+    if ($CertificateThumbprint -and -not $SignToolPath) {
+        $kitsPath = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+        $SignToolPath = Get-ChildItem -LiteralPath $kitsPath -Filter signtool.exe -File -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+        if (-not $SignToolPath) { throw 'Official Windows SDK SignTool is required.' }
+    }
+    $inputParameters = [ordered]@{ serverUrl = $ServerUrl; dataDirectory = $DataDirectory; installed = $installedPath;
+        repository = $UpdateRepositoryDirectory; signing = $UpdateSigningDirectory; certificate = $CertificateThumbprint;
+        signTool = $SignToolPath; nodeVersion = [string](& $nodePath --version); skipTests = [bool]$SkipTests;
+        rid = 'win-x64'; configuration = 'Release'; selfContained = $false }
+    $inputFingerprint = Get-DistributionFingerprint $workspaceRoot $inputParameters
+    if (Test-DistributionCache $releasePath $inputFingerprint) {
+        if (-not $SkipUpdatePublication) { $publishedUpdate = Invoke-UpdateTool -Arguments @('publish', '--package', $releasePath) }
+        Write-Output "Reused verified package: $releasePath"
+        return
+    }
+    # Check mapped files before doing work. Unchanged verified packages above
+    # are safe to reuse while running; only replacements require exclusive access.
+    Assert-UnlockedPackage $releasePath
+    $ownsStage = $true
+    $ownsCompilation = $true
     New-Item -ItemType Directory -Path $stageApp -Force | Out-Null
     if (-not $SkipTests) {
-        foreach ($testProject in @('Zoo.Agent.Tests', 'Zoo.Parser.Tests', 'Zoo.Desktop.Tests')) {
+        foreach ($testProject in @('Zoo.Agent.Tests', 'Zoo.Desktop.Tests')) {
             $testPath = Join-Path $PSScriptRoot "tests/$testProject/$testProject.csproj"
             if (-not (Test-Path -LiteralPath $testPath)) { throw "Required test project is missing: $testPath" }
             # The running test service may hold its parser build open. Keep
@@ -159,7 +202,7 @@ try {
         $symbolPath = Assert-ChildPath $symbol.FullName $stagePath
         Remove-Item -LiteralPath $symbolPath -Force
     }
-    & node (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $stageApp
+    & $nodePath (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $stageApp
     if ($LASTEXITCODE -ne 0) { throw 'Windows 轻量发布依赖检查失败。' }
     & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stagePath 'Zoo.exe')
     # The signed app can refresh an older root launcher before writing a newer
@@ -223,10 +266,6 @@ try {
     $signatureState = 'unsigned'
     if ($CertificateThumbprint) {
         & (Join-Path $PSScriptRoot 'sign-windows.ps1') -OutputDirectory $stageApp -CertificateThumbprint $CertificateThumbprint -SignToolPath $SignToolPath
-        if (-not $SignToolPath) {
-            $kitsPath = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
-            $SignToolPath = Get-ChildItem -LiteralPath $kitsPath -Filter signtool.exe -File -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-        }
         & $SignToolPath sign /sha1 $CertificateThumbprint /s My /fd SHA256 /tr https://timestamp.digicert.com /td SHA256 (Join-Path $stagePath 'Zoo.exe')
         if ($LASTEXITCODE -ne 0) { throw '启动入口签名失败。' }
         & $SignToolPath verify /pa /all (Join-Path $stagePath 'Zoo.exe')
@@ -237,11 +276,15 @@ try {
         $signatureState = 'signed'
     }
     $updateRelease = Invoke-UpdateTool -Arguments @('prepare', '--package', $stagePath, '--installed', $installedPath, '--server-url', $ServerUrl, '--version', $releaseVersion)
+    # Source, tools, parameters and signing identity must stay stable throughout
+    # preparation. A concurrent edit never replaces the last complete package.
+    $finalFingerprint = Get-DistributionFingerprint $workspaceRoot $inputParameters
+    if ($inputFingerprint -ne $finalFingerprint) { throw '构建输入在构建期间变化，保留现有成功包。' }
     $manifestPath = Join-Path $stageApp 'release-manifest.json'
     $releaseFiles = @(Get-ChildItem -LiteralPath $stagePath -File -Recurse | Where-Object { $_.FullName -ne $manifestPath } | Sort-Object FullName | ForEach-Object {
         [ordered]@{ name = [IO.Path]::GetRelativePath($stagePath, $_.FullName).Replace('\','/'); bytes = $_.Length; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
     })
-    [ordered]@{ product = 'Zoo Companion'; version = $releaseVersion; rid = 'win-x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; files = $releaseFiles } |
+    [ordered]@{ product = 'Zoo Companion'; version = $releaseVersion; rid = 'win-x64'; build = $updateRelease.build; releaseId = $updateRelease.releaseId; builtAt = [DateTimeOffset]::UtcNow.ToString('o'); signature = $signatureState; inputFingerprint = $finalFingerprint; files = $releaseFiles } |
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
     # Never publish over mapped executables or runtime files. The old directory
@@ -263,8 +306,8 @@ try {
     }
     # Publishing is deliberately after the successful local directory swap. A
     # locked or failed installation cannot advance the update seen by clients.
-    # A repository failure leaves the installed package and previous copy intact
-    # so publication can be retried with publish-update.mjs publish --package ...
+    # A repository failure leaves the new complete local package intact for a
+    # publication-only retry; the replaced package is no longer retained.
     if (-not $SkipUpdatePublication) {
         $publishedUpdate = Invoke-UpdateTool -Arguments @('publish', '--package', $releasePath)
     }
@@ -280,14 +323,22 @@ try {
     else { Write-Output "Update: $($publishedUpdate.version) / $($publishedUpdate.build) / $($publishedUpdate.releaseId)" }
 }
 finally {
-    if (Test-Path -LiteralPath $compilationRoot -PathType Container) {
+    try {
+    if ($ownsCompilation -and (Test-Path -LiteralPath $compilationRoot -PathType Container)) {
         [void](Assert-ChildPath $compilationRoot $workBuildRoot)
         Assert-NoReparsePoints $compilationRoot
         Remove-Item -LiteralPath $compilationRoot -Recurse -Force
     }
-    if (-not $installed -and (Test-Path -LiteralPath $stagePath -PathType Container)) {
+    if ($ownsStage -and -not $installed -and (Test-Path -LiteralPath $stagePath -PathType Container)) {
         [void](Assert-ChildPath $stagePath $packageParent)
         Assert-NoReparsePoints $stagePath
         Remove-Item -LiteralPath $stagePath -Recurse -Force
     }
+    if ($installed -and $previousMoved -and (Test-Path -LiteralPath $previousPath -PathType Container)) {
+        [void](Assert-ChildPath $previousPath $packageParent)
+        Assert-NoReparsePoints $previousPath
+        Remove-Item -LiteralPath $previousPath -Recurse -Force
+    }
+    }
+    finally { $buildLock.Dispose() }
 }

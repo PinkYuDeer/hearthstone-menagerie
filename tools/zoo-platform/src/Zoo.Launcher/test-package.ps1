@@ -1,8 +1,13 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('zoo-package-tests-' + [Guid]::NewGuid().ToString('N'))
 $publisher = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../publish-windows.ps1'))
+$previousWorkRoot = $env:ZOO_WORK_ROOT
+$workRootModule = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../../tools/maintenance/work-root.mjs'))
+$sharedWorkRoot = & 'C:\Program Files\nodejs\node.exe' --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workRoot } = await import(pathToFileURL(process.argv[1])); console.log(workRoot());" $workRootModule
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sharedWorkRoot)) { throw '无法解析共享测试暂存目录。' }
+$fixtureParent = Join-Path $sharedWorkRoot 'tmp/collector-package-tests'
+$testRoot = Join-Path $fixtureParent ('case-' + [Guid]::NewGuid().ToString('N'))
 
 function Assert-Check([bool]$Condition, [string]$Message) {
     if (-not $Condition) { throw $Message }
@@ -16,8 +21,13 @@ function Get-Snapshot([string]$Path) {
 # application is started; the real Framework launcher compiler still runs.
 function dotnet {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Arguments)
+    $global:LASTEXITCODE = 0
+    if ($Arguments[0] -eq '--version') { Write-Output '10.0.100-fixture'; return }
     Assert-Check ($Arguments[[Array]::IndexOf($Arguments, '--self-contained') + 1] -eq 'false') 'The Windows package must use the shared .NET runtime.'
-    if ($Arguments[0] -eq 'build') { $global:LASTEXITCODE = 0; return }
+    if ($Arguments[0] -eq 'build') {
+        New-Item -ItemType Directory -Path $Arguments[[Array]::IndexOf($Arguments, '--artifacts-path') + 1] -Force | Out-Null
+        return
+    }
     Assert-Check ($Arguments[0] -eq 'publish') 'Unexpected dotnet invocation.'
     $destination = $Arguments[[Array]::IndexOf($Arguments, '-o') + 1]
     Assert-Check (-not [string]::IsNullOrWhiteSpace($destination)) 'Missing publish output argument.'
@@ -26,12 +36,15 @@ function dotnet {
     Set-Content -LiteralPath (Join-Path $destination "$project.dll") -Value "fixture $project library"
     Set-Content -LiteralPath (Join-Path $destination 'Avalonia.Base.dll') -Value 'fixture UI dependency'
     Set-Content -LiteralPath (Join-Path $destination 'native.pdb') -Value 'fixture symbols'
+    @{ runtimeOptions = @{ tfm = 'net10.0'; framework = @{ name = 'Microsoft.NETCore.App'; version = '10.0.0' }; rollForward = 'LatestPatch' } } |
+        ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $destination "$project.runtimeconfig.json")
     $global:LASTEXITCODE = 0
 }
 
 try {
-    $package = Join-Path $testRoot 'dist'
-    $data = Join-Path $testRoot 'user-data'
+    $env:ZOO_WORK_ROOT = $testRoot
+    $package = Join-Path $testRoot 'builds/collector'
+    $data = Join-Path $testRoot 'builds/user-data'
     New-Item -ItemType Directory -Path (Join-Path $package 'plugins'), $data -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $data 'credentials.dat') -Value 'do not change'
     Set-Content -LiteralPath (Join-Path $data 'spool.sqlite') -Value 'pending events'
@@ -75,6 +88,9 @@ try {
     $beforeLockedUpdate = Get-Snapshot $package
     $locked = [IO.File]::Open((Join-Path $package 'app/Zoo.Desktop.exe'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
     try {
+        & $publisher @publishOptions
+        Assert-Check ((Get-Snapshot $package) -eq $beforeLockedUpdate) 'An unchanged running package was rebuilt.'
+        $publishOptions.ServerUrl = 'http://127.0.0.1:4176'
         $blocked = $false
         try { & $publisher @publishOptions }
         catch { $blocked = $_.Exception.Message -like '*正在使用*'; if (-not $blocked) { throw } }
@@ -83,13 +99,14 @@ try {
     finally { $locked.Dispose() }
     Assert-Check ((Get-Snapshot $package) -eq $beforeLockedUpdate) 'A rejected update changed the existing package.'
     Assert-Check ((Get-Snapshot $data) -eq $dataBefore) 'Agent credentials or pending events changed.'
-    Assert-Check (@(Get-ChildItem -LiteralPath $testRoot -Directory -Filter '.dist.*').Count -eq 0) 'A temporary package directory was left behind.'
+    Assert-Check (@(Get-ChildItem -LiteralPath (Join-Path $testRoot 'builds') -Directory -Filter '.collector.*').Count -eq 0) 'A temporary package directory was left behind.'
     Write-Output 'Package checks passed: flat migration, clean root, config preservation, extension removal, manifest hashes, repeat update, locked-file refusal, and untouched Agent data.'
 }
 finally {
+    $env:ZOO_WORK_ROOT = $previousWorkRoot
     $absolute = [IO.Path]::GetFullPath($testRoot)
-    $tempPrefix = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-    if (-not $absolute.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase) -or
-        (Split-Path -Leaf $absolute) -notmatch '^zoo-package-tests-[a-f0-9]{32}$') { throw '测试暂存路径校验失败，未执行清理。' }
+    $fixturePrefix = [IO.Path]::GetFullPath($fixtureParent).TrimEnd('\') + '\'
+    if (-not $absolute.StartsWith($fixturePrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        (Split-Path -Leaf $absolute) -notmatch '^case-[a-f0-9]{32}$') { throw '测试暂存路径校验失败，未执行清理。' }
     if (Test-Path -LiteralPath $absolute -PathType Container) { Remove-Item -LiteralPath $absolute -Recurse -Force }
 }

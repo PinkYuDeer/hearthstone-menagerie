@@ -1,13 +1,9 @@
 # 玩家姓名补全
 
-Windows 桥接器通过随程序内嵌的 HearthMirror 读取当前对局名单、英雄 CardId 和账户 Hi/Lo。
-
-HDT 2.8.0 附件中 `GetBattlegroundsLobbyInfo` 只读取 `GameState.m_playerInfoMap.m_name`。该字段可能为空或只包含昵称：2026-10-13 本机观战记录的第一局有 8 个账户和英雄，但只有 6 个非空姓名；第二局有 8 个姓名，其中 2 个仅为昵称。当前卡名目录可解析这两局已观察的全部英雄。
-
-桥接器现对空姓名、仅昵称使用该 HearthMirror 已有的 `GetBattleTag(AccountId)` 按账户 Hi/Lo 查询本机 `BnetPresenceMgr` 缓存。只查询当前名单已经观察到的账户；不通过名字、英雄位置推断身份，不调用网络身份查询。完整的已有 BattleTag 保持原值。缓存无数据或读取失败时保持原始名称和缺失状态，不能保证补全所有玩家。
-
-观战者不在对局名单是正常情况，`IsSpectating=true` 时不再产生 `local_account_not_in_lobby` 诊断。
-
-这是仅限 Windows 的适配器。核心中的历史事件保留观察时内容，后续姓名补全不能修改过去的血量、护甲或英雄状态。UI 可以明确显示本局后续确认的姓名。
-
-验证：`dotnet run --project tools/battle-collector/tests/Zoo.Collector.IdentityBridge.Tests`。此测试覆盖本地缓存补全、精确账户、原值保持和失败容错；实际缓存可用性需要下一场本机对局验证。
+- Windows 身份桥通过只读 HearthMirror 查询当前名单、英雄和完整账户 Hi/Lo，不要求运行 HDT。
+- 大厅姓名可能为空或只有昵称；仅对当前名单已观察的精确账户查询本机 BattleTag 缓存，不联网查询，不按名称、英雄位置或列表顺序推断身份。
+- 已有完整 BattleTag 保持原值；缓存缺失或读取失败时保留原名称和缺失状态，不保证补齐所有玩家。
+- 观战者不在名单属于正常情况，不产生 local_account_not_in_lobby 诊断。
+- 历史事件保留观察时状态；界面可注明本局后来确认的姓名，不回写历史血量、护甲或英雄。
+- 依赖架构、身份锚点和组队名单遵循 [身份采集约定](../../project/docs/product/no-bepinex-identity.md)。
+- `tools/battle-collector/tests/Zoo.Collector.IdentityBridge.Tests` 验证精确账户、原值保持与失败容错；模拟测试不能代替游戏缓存可用性验证。

@@ -1,8 +1,12 @@
 # 项目协作入口
 
-- 开始前阅读 [project/README.md](project/README.md)、[完整协作约束](project/docs/governance/working-agreement.md)、[用户约定](project/docs/governance/user-agreements.md)、[项目事实](project/docs/governance/project-facts.md)与[目录约定入口](project/docs/governance/workspace-guide.md)。
-- 内测负责采集器、伴侣、协议和内测页面；唯一总进度在[相邻主站](../动物园里有什么/project/docs/progress/optimization-progress.md)，不复制第二份总清单。
-- 对每个要求维护checklist；适当时将互不干扰且有明确收益的任务交给子Agent，主Agent统一审核、暂存、提交与push。
-- 每轮及时把新约定、修改与调查结论写回project对应主题，结束前清理本轮无用文件；持续执行 [.cursor/rules/project-organization.mdc](.cursor/rules/project-organization.mdc)。
-- 局中UI遵循[视角同步](.cursor/rules/room-view-parity.mdc)，身份成就遵循[统一布局](.cursor/rules/identity-achievement-layout.mdc)。
-- 系统Node 26+；改完运行 `npm run test:smoke`，未跑、超时、跳过及失败不能记作通过。正式4173/4175/4182停启须人工确认，真实运行数据、密钥与既有服务不参与目录清理。
+先读[工作约束](project/docs/governance/working-agreement.md)、[用户约定](project/docs/governance/user-agreements.md)和[目录规则](project/docs/governance/workspace-guide.md)。
+
+- project/docs只写简短明确的已确认事实和用户约定；计划、过程、checklist与验收写project/records。
+- 唯一任务进度在[主站记录](../动物园里有什么/project/records/progress/optimization-progress.md)；新增要求列清单，验收后勾选。
+- master负责主站；codex/formal-room-companion-beta负责采集器、伴侣、协议和内测，规则以主站为准。
+- 适当并行委派独立任务；主Agent统一审核、暂存、提交和push，保护其他会话现场。
+- 系统Node26+；过程产物放共享zoo-work；构建直接放builds/<目标>/，不加latest层且不重复构建。
+- 改完npm run test:smoke全绿；未运行、失败、超时和跳过不得计为通过。
+- 生产库禁止直接修改，线上停启必须另获人确认；页面改dist并在4174验证后通过publish.mjs发布。
+- 局中UI遵循[视角同步](.cursor/rules/room-view-parity.mdc)，身份成就遵循[共享布局](.cursor/rules/identity-achievement-layout.mdc)。

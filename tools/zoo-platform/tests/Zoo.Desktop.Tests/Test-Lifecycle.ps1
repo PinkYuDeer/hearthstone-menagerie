@@ -1,9 +1,14 @@
 [CmdletBinding()]
 param(
-    [string]$DesktopPath = (Join-Path $PSScriptRoot '../../artifacts/dist/app/Zoo.Desktop.exe'),
-    [string]$OutputDirectory = (Join-Path $(if ($env:ZOO_WORK_ROOT) { $env:ZOO_WORK_ROOT } else { Join-Path $env:USERPROFILE 'Documents/ChatGPT/zoo-work' }) 'logs/desktop-lifecycle')
+    [string]$DesktopPath,
+    [string]$OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
+$workRootModule = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../../tools/maintenance/work-root.mjs'))
+$workRoot = & 'C:\Program Files\nodejs\node.exe' --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workRoot } = await import(pathToFileURL(process.argv[1])); console.log(workRoot());" $workRootModule
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($workRoot)) { throw '无法解析共享构建目录。' }
+if (-not $DesktopPath) { $DesktopPath = Join-Path $workRoot 'builds/collector/app/Zoo.Desktop.exe' }
+if (-not $OutputDirectory) { $OutputDirectory = Join-Path $workRoot 'logs/desktop-lifecycle' }
 $desktop = [IO.Path]::GetFullPath($DesktopPath)
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $output -Force | Out-Null

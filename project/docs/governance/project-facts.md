@@ -1,12 +1,10 @@
-# 项目事实
+# 项目事实与约定
 
-核对：2026-10-27，America/Los_Angeles。仅记录稳定职责；实际运行PID、部署版本和待验项见主站总进度及带时间的外置证据。
-
-- 主站工作区为 `动物园里有什么`，主线 `master`，负责主站页面、账号、讨论、成就、个人主页、大数据与权威赛事规则。
-- 本工作区为 `动物园里有什么-正式内测`，主线 `codex/formal-room-companion-beta`，负责采集器、伴侣、协议、平台和内测页面；规则变更按主站口径移植并测试。
-- 页面源在 `dist/`，发布通过 `tools/release/publish.mjs`； `release/pointer.json` 的current/previous为逻辑槽。目录整理不发布页面或切换服务。
-- 两站长期资料放各自 `project/`，唯一总进度在[主站progress](../../../../动物园里有什么/project/docs/progress/optimization-progress.md)。
-- 过程产物共享两仓库上级 `zoo-work/`，解析由 `tools/maintenance/work-root.mjs` 提供，可用 `ZOO_WORK_ROOT` 覆盖；隔离worktree验证显式指定该变量。
-- 系统运行时为 `C:/Program Files/nodejs/node.exe`，要求Node 26+。生产运行数据保持原受忽略目录，公开规则数据已迁到 `project/data/rules-history/`。
-
-新的事实应更新对应主题正文并给出证据；临时运行观察不作为长期固定配置。
+- 主站和正式内测共用一个Git仓库，主线分别为master和codex/formal-room-companion-beta；主站规则为准，页面结构独立。
+- 系统运行时是C:/Program Files/nodejs/node.exe，要求Node26+；过程根为两工作区同级zoo-work。
+- project/docs只保已确认事实和用户约定，用最短明确句子维护；计划、过程和验收放project/records。
+- project/data放经审查的贵重公开数据，project/assets放长期参考资产；真实数据和秘密保持受忽略隔离。
+- 每次工作及时完善确认结论并清理无用文件；修改、测试与正式启用分别确认。
+- 构建直接放builds/<目标>/，不加latest层；同目标只保一个最新完整成功包，输入未变直接复用。
+- 未合分支保留并标记尽快合并，先调查差异；不得因目录或分支整理丢失未提交工作。
+- 生产库禁止直接试改；线上停启必须另获人确认。

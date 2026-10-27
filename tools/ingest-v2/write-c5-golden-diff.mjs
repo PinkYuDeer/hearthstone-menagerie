@@ -4,7 +4,7 @@ import { ANIMAL_KEYS, ANIMAL_RULE_DEPENDENCIES } from '../../services/ingest/evi
 
 const workRoot = process.env.ZOO_WORK_ROOT || 'C:/Users/pinky/Documents/ChatGPT/zoo-work';
 const inventoryPath = join(workRoot, 'logs/optimization/round-20261026e/c5/legacy-reference-inventory.json');
-const outputPath = 'project/docs/architecture/ingest-v2-golden-diff.md';
+const outputPath = 'project/records/validation/ingest-v2-golden-diff.md';
 const inventory = JSON.parse(await readFile(inventoryPath, 'utf8'));
 const byKey = new Map(inventory.animals.map(item => [item.animalKey, item]));
 const json = value => JSON.stringify(value);
@@ -43,4 +43,3 @@ const text = lines.join('\n') + '\n';
 await mkdir(dirname(outputPath), { recursive: true });
 await writeFile(outputPath, text);
 console.log(json({ outputPath, animals: rows.length, games: inventory.source.games, evaluated: inventory.source.evaluated, rejected: inventory.source.rejected }));
-
