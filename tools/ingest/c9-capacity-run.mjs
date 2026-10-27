@@ -34,9 +34,8 @@ export const CAPACITY_PROFILES = Object.freeze({
 });
 
 function percentile(values, fraction) {
-  if (!values.length) return null;
   const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)];
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1)] : null;
 }
 
 function distribution(values) {
@@ -135,9 +134,8 @@ async function ingestChild(options) {
       playerId: value.context.bindings[input.captureId]?.[value.seat], accountId: value.accountId },
       classification: 'player_primary', context: value.context };
   } });
-  // Room seals now commit inside the frame group transaction: every seal's
-  // durable time is the group COMMIT, and frameAcceptedAt is when the server
-  // began that group (server-side processing plus commit latency).
+  // Seals commit inside the frame group transaction: durable time is that COMMIT;
+  // frameAcceptedAt is when the server began the group.
   const durableTimings = [];
   let pendingSeals = null;
   const appendFramesBatch = ingest.store.appendFramesBatch.bind(ingest.store);
@@ -350,8 +348,9 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
           bytes, events: batch.eventCount, requests: attempts, retries: attempts - 1, failedAttempts,
           epoch: encoded.epoch, reset: encoded.reset };
       }
-      if (response.status < 500) throw Object.assign(new Error(`upload ${state.captureId}: ${response.status} ${text}`),
-        { retryable: false });
+      // 409 resetRequired (restarted ingest lost the stream decoder): re-sync at the durable ACK like the Agent.
+      if (response.status < 500 && !(response.status === 409 && value.resetRequired)) throw Object.assign(
+        new Error(`upload ${state.captureId}: ${response.status} ${text}`), { retryable: false });
       lastError = new Error(`upload ${state.captureId}: ${response.status} ${text}`);
     } catch (error) {
       if (error.retryable === false) throw error;
@@ -493,8 +492,7 @@ function aggregateResourceSegments(segments) {
   const total = key => segments.reduce((sum, value) => sum + value[key], 0);
   return { component: 'ingest', pids: segments.map(value => value.pid), wallMs: total('wallMs'), cpuUserMs: total('cpuUserMs'),
     cpuSystemMs: total('cpuSystemMs'), cpuTotalMs: total('cpuTotalMs'), rssPeakBytes: Math.max(...segments.map(value => value.rssPeakBytes)),
-    rssFinalBytes: segments.at(-1).rssFinalBytes,
-    eventLoopP99Ms: Math.max(...segments.map(value => value.eventLoopP99Ms)) };
+    rssFinalBytes: segments.at(-1).rssFinalBytes, eventLoopP99Ms: Math.max(...segments.map(value => value.eventLoopP99Ms)) };
 }
 
 async function allRoomEvents(origin, token) {
@@ -536,7 +534,7 @@ function latencyReport(events, stateByCapture, durableTimings) {
 
 export async function runCapacityScenario({ prepared, directory, profile = 'test', rooms = 1,
   sourcesPerRoom = prepared?.sources?.length ?? 1, launchWindowMs = 0, gameDurationMs = 15 * 60_000,
-  timeScale = 1, maximumEvents = 64, forceRestart = true, killAtFraction = 0, uploadFetch = fetch,
+  timeScale = 1, maximumEvents = 64, forceRestart = true, killAtFraction = 0, windowMs = 0, uploadFetch = fetch,
   preencode = true, preencodeConcurrency = 8 } = {}) {
   if (!prepared?.sources?.length) throw new Error('prepared fixture with sources is required');
   if (![rooms, sourcesPerRoom, maximumEvents].every(value => Number.isSafeInteger(value) && value > 0))
@@ -564,6 +562,14 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       const room = roomContexts[capture.roomIndex];
       const paired = await pairCapture(origin, token, capture, room.context);
       states.push({ ...capture, ...paired, encoder: null, preencodedBatches: null });
+    }
+    // windowMs > 0 sends only the first windowMs of the schedule (short estimate), launches in its first half.
+    const fixtureDurationMs = Math.max(1, prepared.durationMs ?? Math.max(...prepared.sources.map(source => source.events.at(-1)?.offsetMs ?? 0), 1));
+    const launchWallMs = windowMs > 0 ? Math.min(launchWindowMs / timeScale, windowMs / 2) : launchWindowMs / timeScale;
+    if (windowMs > 0) for (const state of states) {
+      const roomOffset = rooms === 1 ? 0 : state.roomIndex / (rooms - 1) * launchWallMs;
+      const kept = state.batches.filter(batch => roomOffset + batch.offsetMs / fixtureDurationMs * gameDurationMs / timeScale <= windowMs);
+      state.batches = kept.length ? kept : state.batches.slice(0, 1);
     }
     const stateByCapture = new Map(states.map(state => [state.captureId, state]));
     const expectedEvents = states.reduce((sum, state) => sum
@@ -618,10 +624,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
           oldEpoch: first.epoch, newEpoch: null, newEpochReset: null };
       }
     }
-    const fixtureDuration = Math.max(1, prepared.durationMs ?? Math.max(...prepared.sources
-      .map(source => source.events.at(-1)?.offsetMs ?? 0), 1));
-    const wallGameMs = gameDurationMs / timeScale, wallLaunchMs = launchWindowMs / timeScale;
-    const scenarioStart = performance.now();
+    const fixtureDuration = fixtureDurationMs, wallGameMs = gameDurationMs / timeScale, wallLaunchMs = launchWallMs, scenarioStart = performance.now();
     const work = states.map(async state => {
       const fixture = prepared.sources[state.templateIndex];
       for (let batchIndex = state === recoveryState ? 1 : 0; batchIndex < state.batches.length; batchIndex++) {
@@ -644,22 +647,19 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     // uploading: in-flight requests fail, clients re-query the durable ACK and
     // continue the same captures from ACK+1 after the restarted process recovers.
     const killer = killAtFraction > 0 ? (async () => {
-      const killAt = scenarioStart + (wallLaunchMs + wallGameMs) * killAtFraction;
+      const killAt = scenarioStart + (windowMs > 0 ? windowMs : wallLaunchMs + wallGameMs) * killAtFraction;
       await wait(Math.max(0, killAt - performance.now()));
       const [metricsBefore, timingsBefore] = await Promise.all([ingest.call('metrics'), readDurableTimings(ingest)]);
       midRunSegments.push(metricsBefore); midRunDurableTimings.push(...timingsBefore);
-      const acksBefore = states.reduce((sum, state) => sum + (state.ack ?? 0), 0);
-      const killedAt = performance.now();
+      const acksBefore = states.reduce((sum, state) => sum + (state.ack ?? 0), 0), killedAt = performance.now();
       await ingest.terminate();
       ingest = new ChildRpc(script, 'ingest', { directory, token, port: ingestPort, websitePort }); await ingest.ready;
-      const readyAt = performance.now();
-      await ingest.call('contexts', { contexts: roomContexts }); await ingest.call('startMetrics');
+      const readyAt = performance.now(); await ingest.call('contexts', { contexts: roomContexts }); await ingest.call('startMetrics');
       midRunRestart = { killAtFraction, killedAtScenarioMs: Math.round(killedAt - scenarioStart),
         recoveryToReadyMs: Math.round(readyAt - killedAt), acknowledgedEventsBeforeKill: acksBefore,
         sameCaptures: true, ingestProcessRestarted: true };
     })() : null;
-    await Promise.all(work);
-    await killer;
+    await Promise.all(work); await killer;
     for (const state of states) {
       state.encoder?.close(); state.encoder = null; state.preencodedBatches = null;
     }
@@ -698,7 +698,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     const report = { schema: 'c9-capacity-v1', profile, startedAt, finishedAt: new Date().toISOString(),
       configuration: { rooms, sourcesPerRoom, launchWindowMs, gameDurationMs, timeScale,
         accelerated: timeScale !== 1, wallLaunchWindowMs: wallLaunchMs, wallGameDurationMs: wallGameMs,
-        maximumEvents, forceRestart, killAtFraction }, processes: { ingest: ingestMetrics, website: websiteMetrics },
+        maximumEvents, forceRestart, killAtFraction, windowMs }, processes: { ingest: ingestMetrics, website: websiteMetrics },
       planning: { ...sharedPlan.statistics, preencoding: loadGenerator },
       metricWindow: 'after room/capture setup through replay and final website drain',
       load: { scenarioWallMs: workloadWallMs, expectedEvents, uploadedEvents, acknowledgedEvents: uploadedEvents,
@@ -749,6 +749,7 @@ function parseArguments(args) {
     else if (key === '--maximum-events') options.maximumEvents = Number(value);
     else if (key === '--rooms') options.rooms = Number(value);
     else if (key === '--kill-at') options.killAtFraction = Number(value);
+    else if (key === '--window-ms') options.windowMs = Number(value);
     else throw new Error(`unknown argument: ${key}`);
   }
   if (!options.fixture) throw new Error('--fixture is required');
@@ -784,7 +785,7 @@ async function main() {
   const names = options.profile === 'all' ? Object.keys(CAPACITY_PROFILES) : [options.profile], reports = [];
   for (const name of names) reports.push(await runCapacityScenario({ prepared, profile: name, // failed runs still write the report
     ...CAPACITY_PROFILES[name], ...(options.rooms ? { rooms: options.rooms } : {}),
-    ...(options.killAtFraction != null ? { killAtFraction: options.killAtFraction } : {}),
+    ...(options.killAtFraction != null ? { killAtFraction: options.killAtFraction } : {}), windowMs: options.windowMs ?? 0,
     timeScale: options.timeScale, maximumEvents: options.maximumEvents,
     directory: join(dirname(options.output), name) }).catch(async error => {
     if (error.report) await mkdir(dirname(options.output), { recursive: true }).then(() => writeFile(options.output,
