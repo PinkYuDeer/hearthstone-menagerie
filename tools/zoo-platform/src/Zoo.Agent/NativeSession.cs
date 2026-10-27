@@ -167,7 +167,7 @@ public sealed partial class AgentHost
 
     private void ApplyNativeLoginResult(JsonElement result, bool persist, AccountSessionCredential? oldSession, bool resumeDevice, string? ownerId)
     {
-        if (updateShutdownRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
+        if (CaptureStopping) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
         var account = result.GetProperty("account");
         var session = new AccountSessionCredential(result.GetProperty("sessionToken").GetString()!, account.GetProperty("id").GetString()!,
             account.GetProperty("name").GetString()!, serverUrl, PrivacyVersion) { RememberMe = persist };
@@ -238,7 +238,7 @@ public sealed partial class AgentHost
     private async Task TickNativeSessionAsync(CancellationToken ct)
     {
         if (accountSession?.Protocol == "ingest-v2") { await TickIngestAccountAsync(ct); return; }
-        if (updateShutdownRequested || accountSession is null || !NativePrivacyAccepted || NativeReauthenticationRequired) return;
+        if (CaptureStopping || accountSession is null || !NativePrivacyAccepted || NativeReauthenticationRequired) return;
         if (store.GetSetting("nativePaused") == "true") { nativeConnectionState = "paused"; return; }
         if (AuthorizationUploadPaused && UploadAuthorizationFailure.Read(store) is { } failure
             && (failure.Recoverable == false || nativeSessionClock() < failure.RetryNotBefore)) return;
@@ -253,7 +253,7 @@ public sealed partial class AgentHost
             try
             {
                 if (accountSession is null || !NativePrivacyAccepted || NativeReauthenticationRequired
-                    || updateShutdownRequested || store.GetSetting("nativePaused") == "true") return;
+                    || CaptureStopping || store.GetSetting("nativePaused") == "true") return;
                 if (semantic.RefreshPendingNativeRecovery(logDirectory)) return;
                 semantic.RefreshPendingNativeConnectionIdentity(logDirectory);
             }
@@ -279,7 +279,7 @@ public sealed partial class AgentHost
         if (!await nativeGate.WaitAsync(0, ct)) return;
         try
         {
-            var session = accountSession; if (updateShutdownRequested || session is null) return;
+            var session = accountSession; if (CaptureStopping || session is null) return;
             nextNativeHandshake = nativeSessionClock().AddSeconds(5);
             if (closedNativeGameSession is not null && !AuthorizationUploadPaused)
             {
@@ -289,7 +289,7 @@ public sealed partial class AgentHost
                 await gate.WaitAsync(ct);
                 try
                 {
-                    if (updateShutdownRequested || accountSession != session || store.GetSetting("nativePaused") == "true" || !DeliveryDrained
+                    if (CaptureStopping || accountSession != session || store.GetSetting("nativePaused") == "true" || !DeliveryDrained
                         || NativeReauthenticationRequired || AuthorizationUploadPaused || store.GetSetting("recoveryRequired") == "true") return;
                     semantic?.RetireClosedNativeReceiver(logDirectory);
                     boundGameSession = null; nativeRoomId = null; closedNativeGameSession = null; candidate = null;
@@ -305,7 +305,7 @@ public sealed partial class AgentHost
                 await gate.WaitAsync(ct);
                 try
                 {
-                    if (accountSession != session || updateShutdownRequested || store.GetSetting("nativePaused") == "true") return;
+                    if (accountSession != session || CaptureStopping || store.GetSetting("nativePaused") == "true") return;
                     semantic = collector as LocalSemanticCollector;
                     if (!DeliveryDrained) return;
                     semantic?.RetireRejectedNativeReceiver(logDirectory); candidate = null;
@@ -338,14 +338,14 @@ public sealed partial class AgentHost
             if (result.GetProperty("accountId").GetString() != session.AccountId)
             {
                 await gate.WaitAsync(ct);
-                try { if (updateShutdownRequested) return; PauseNativeCapture(discardParser: true); store.SetSetting("nativeReauthenticationRequired", "true"); }
+                try { if (CaptureStopping) return; PauseNativeCapture(discardParser: true); store.SetSetting("nativeReauthenticationRequired", "true"); }
                 finally { gate.Release(); }
                 throw new InvalidDataException("服务器握手账号不匹配，已停止连接。");
             }
             await gate.WaitAsync(ct);
             try
             {
-                if (accountSession != session || updateShutdownRequested || store.GetSetting("nativePaused") == "true") return;
+                if (accountSession != session || CaptureStopping || store.GetSetting("nativePaused") == "true") return;
                 lastNativeHandshake = DateTimeOffset.UtcNow;
                 string state = result.GetProperty("status").GetString() ?? "waiting_room";
                 if (state != "ready")
@@ -444,7 +444,7 @@ public sealed partial class AgentHost
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             await gate.WaitAsync(ct);
-            try { if (updateShutdownRequested) return; RequireNativeReauthentication(ex); }
+            try { if (CaptureStopping) return; RequireNativeReauthentication(ex); }
             finally { gate.Release(); }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidDataException or JsonException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException)

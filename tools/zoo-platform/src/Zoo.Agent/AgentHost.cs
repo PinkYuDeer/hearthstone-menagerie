@@ -25,6 +25,8 @@ public sealed partial class AgentHost : IAsyncDisposable
     private string? logDirectory;
     private bool captureEnabled;
     private volatile bool updateShutdownRequested;
+    private volatile bool exitCaptureRequested;
+    private bool CaptureStopping => updateShutdownRequested || exitCaptureRequested;
     private bool explicitLegacyAuthorization;
     private string? lastError;
     private string? localCommitError;
@@ -122,7 +124,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     public async Task TickAsync(CancellationToken ct = default) => await TickCoreAsync(ct);
     private async Task<bool> TickCoreAsync(CancellationToken ct)
     {
-        if (updateShutdownRequested) return false;
+        if (CaptureStopping) return false;
         await RefreshCardDataAsync(ct);
         RefreshLogDirectory();
         await TickNativeSessionAsync(ct);
@@ -135,7 +137,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         await gate.WaitAsync(ct);
         try
         {
-            if (updateShutdownRequested) return false;
+            if (CaptureStopping) return false;
             bool commitBlocked = false;
             if (collector is LocalSemanticCollector pending && (pending.HasPendingCommit
                 || accountSession?.Protocol == "ingest-v2" && ingestAccountVerified))
@@ -223,7 +225,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         }
         // Network I/O never holds the authorization/configuration gate.
         // A slow telemetry request cannot delay the user's stop action or a task command.
-        if (!updateShutdownRequested && !Shutdown.IsCancellationRequested
+        if (!CaptureStopping && !Shutdown.IsCancellationRequested
             && ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
             && (accountSession?.Protocol != "ingest-v2" || ingestAccountVerified)
             && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
@@ -272,6 +274,8 @@ public sealed partial class AgentHost : IAsyncDisposable
             await gate.WaitAsync(ct);
             try
             {
+                if (updateShutdownRequested || Shutdown.IsCancellationRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后连接。");
+                exitCaptureRequested = false;
                 // Keep the input boundary atomic with a user directory change.
                 if (accountSession is not null && NativePrivacyAccepted)
                     (collector as LocalSemanticCollector)?.ArmNativeInput(logDirectory);
@@ -330,6 +334,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                     if (nextDirectory is not null) { logDirectory = nextDirectory; store.SetSetting("logDirectory", logDirectory); }
                     return AgentJson.Element(Status());
                 case "start":
+                    if (updateShutdownRequested || Shutdown.IsCancellationRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后连接。");
                     if (NativeLoginRequired) throw new InvalidOperationException("请先登录网站账号，再开始采集。");
                     if (NativeReauthenticationRequired || store.GetSetting("recoveryRequired") == "true")
                         throw new InvalidOperationException("登录授权或服务器对账尚未恢复，采集保持暂停。");
@@ -337,12 +342,24 @@ public sealed partial class AgentHost : IAsyncDisposable
                     if (!string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) throw new InvalidOperationException(store.GetSetting("uploadPausedReason"));
                     if (options.FixtureInput is null && !RefreshLogDirectory()) throw new InvalidOperationException("自动识别未找到炉石日志目录，请先手动选择。");
                     if (options.FixtureInput is not null && !File.Exists(options.FixtureInput)) throw new InvalidOperationException("所选测试fixture不存在。");
+                    exitCaptureRequested = false;
                     if (captureReads.IsCancellationRequested) { captureReads.Dispose(); captureReads = new(); }
                     if (accountSession is null) explicitLegacyAuthorization = true;
                     store.SetSetting("captureEnabled", "true"); store.SetSetting("unsealed", "true"); captureEnabled = true; lastError = null; return AgentJson.Element(Status());
                 case "stop":
                     // Persist revoked authorization before touching source handles.
-                    store.SetSetting("captureEnabled", "false"); if (accountSession is not null) { store.SetSetting("nativePaused", "true"); nativeConnectionState = "paused"; } captureEnabled = false; captureReads.Cancel(); collector.Stop(); store.SetSetting("unsealed", "false"); return AgentJson.Element(Status());
+                    // Closing the application stops this process, but preserves
+                    // the user's choice to reconnect on the next launch.
+                    bool forExit = args.TryGetProperty("forExit", out var exiting) && exiting.ValueKind == JsonValueKind.True;
+                    if (forExit)
+                    {
+                        exitCaptureRequested = true;
+                        lock (webLoginSync) ingestWebLogin = null;
+                        ingestV2Session?.ClearCompanionContext();
+                    }
+                    store.SetSetting("captureEnabled", "false");
+                    if (accountSession is not null && !forExit) { store.SetSetting("nativePaused", "true"); nativeConnectionState = "paused"; }
+                    captureEnabled = false; captureReads.Cancel(); collector.Stop(); store.SetSetting("unsealed", "false"); return AgentJson.Element(Status());
                 case "resetLocal":
                     if (!args.TryGetProperty("confirmed", out var resetConfirmed) || resetConfirmed.ValueKind != JsonValueKind.True)
                         throw new InvalidOperationException("清除本地测试会话需要明确确认。");
@@ -376,6 +393,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                     store.SetSetting("uploadPausedReason", ""); lastError = null;
                     return AgentJson.Element(Status());
                 case "submitCommand":
+                    if (accountSession?.Protocol == "ingest-v2") throw new InvalidOperationException("请在网页查看与操作本局技能。");
                     if (NativeLoginRequired) throw new InvalidOperationException("请先登录网站账号，再执行任务。");
                     if (NativeTaskBindingPending) throw new InvalidOperationException(nativeTaskBindingError ?? "当前房间尚未确认，请等待自动重新连接。");
                     if (credential is null) throw new InvalidOperationException("请先配对账号。");
@@ -386,13 +404,14 @@ public sealed partial class AgentHost : IAsyncDisposable
                     catch (HttpRequestException) { return AgentJson.Element(new { commandId, status = "unknown", message = "命令结果待确认；联网后使用同一命令ID回查。" }); }
                     catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return AgentJson.Element(new { commandId, status = "unknown", message = "命令请求超时；请回查原命令。" }); }
                 case "getCommand":
+                    if (accountSession?.Protocol == "ingest-v2") throw new InvalidOperationException("请在网页查看与操作本局技能。");
                     if (NativeLoginRequired) throw new InvalidOperationException("请先登录网站账号，再查看任务。");
                     if (NativeTaskBindingPending) throw new InvalidOperationException(nativeTaskBindingError ?? "当前房间尚未确认，请等待自动重新连接。");
                     if (credential is null) throw new InvalidOperationException("请先配对账号。");
                     string id = args.GetProperty("commandId").GetString() ?? throw new ArgumentException("命令ID不能为空。");
                     var command = await api.GetCommandAsync(id, credential, ct); store.SaveCommandResult(id, command); return command;
                 case "getPendingCommands":
-                    return NativeLoginRequired ? AgentJson.Element(Array.Empty<object>()) : AgentJson.Element(store.PendingCommands());
+                    return NativeLoginRequired || accountSession?.Protocol == "ingest-v2" ? AgentJson.Element(Array.Empty<object>()) : AgentJson.Element(store.PendingCommands());
                 case "shutdownForUpdate":
                     // No network drain and no ordinary Stop(): preserve the
                     // original receiver, durable queue and auto-connect intent.

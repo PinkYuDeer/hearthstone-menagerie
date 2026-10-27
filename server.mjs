@@ -42,6 +42,7 @@ import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
 import { resolveIngestCapture } from './lib/ingest-authority.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
+import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
@@ -577,6 +578,8 @@ export async function createServer(options = {}) {
   };
   const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
   const streams = new Map();
+  const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.rooms,
+    now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   // Ingest-driven revisions can arrive much faster than a browser needs.
   // Keep the initial snapshot immediate, then coalesce live revisions into a
   // single full projection at most once per two seconds (S6 choice b).
@@ -667,6 +670,8 @@ export async function createServer(options = {}) {
   }
 
   function refreshRoomProjection(projected, room, viewer) {
+    const connections = ingestCompanionPresence.connections(room.id);
+    if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {
@@ -908,6 +913,24 @@ export async function createServer(options = {}) {
     timer.unref();
     ssePublishTimers.set(room.id, timer);
   }
+
+  async function publishIngestPresenceEdges(roomIds) {
+    for (const roomId of roomIds) {
+      const edgeVersion = ingestCompanionPresence.version(roomId);
+      if (edgeVersion === undefined) continue;
+      await transaction(roomId, () => {
+        const room = engine.rooms[roomId];
+        if (!room || room.phase === 'finished') return NO_MUTATION;
+        room.revision = (room.revision ?? 0) + 1;
+        return room;
+      }, room => { if (room) publish(room); });
+      ingestCompanionPresence.acknowledge(roomId, edgeVersion);
+    }
+  }
+  const expireIngestPresence = () => publishIngestPresenceEdges(ingestCompanionPresence.expire());
+  const ingestPresenceTimer = options.ingestOrigin && options.ingestCompanionPollMs !== 0
+    ? setInterval(() => { void expireIngestPresence().catch(error => console.error('companion presence expiry failed', error.message)); }, 1000) : null;
+  ingestPresenceTimer?.unref();
 
   function activeClaimed(player) {
     return (player.membership ?? 'active') === 'active' && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8 && typeof player.sessionToken === 'string';
@@ -1205,8 +1228,12 @@ export async function createServer(options = {}) {
         let account;
         try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
         if (!account) return json(response, 403, { error: 'account_not_found' });
-        return json(response, 200, resolveIngestCapture({ rooms: engine.rooms, account,
-          capture: { ...body, deviceId: body.deviceId ?? null } }));
+        const capture = { ...body, deviceId: body.deviceId ?? null };
+        const resolve = () => resolveIngestCapture({ rooms: engine.rooms, account, capture });
+        await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve() }));
+        const resolution = resolve();
+        return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
+          rooms: engine.rooms, account, resolution, catalog: animalCatalog }) });
       }
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
@@ -1771,6 +1798,7 @@ export async function createServer(options = {}) {
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.expireIngestCompanionPresence = expireIngestPresence;
   server.oracleGate = oracleGate;
   server.refreshCoins = refreshCoins;
   server.notificationStore = notifications;
@@ -1790,6 +1818,7 @@ export async function createServer(options = {}) {
     stopping = true;
     clearInterval(discussionExpiryTimer);
     if (ingestRoomEventTimer) clearInterval(ingestRoomEventTimer);
+    if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
     demoRooms.close();
     mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);

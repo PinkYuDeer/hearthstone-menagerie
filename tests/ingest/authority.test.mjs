@@ -46,3 +46,8 @@ test('room status hides player and capture details', () => {
   assert.equal(projectIngestRoomStatus(null).state, 'paired_idle');
 });
 
+test('an account-bound seat cannot be claimed through a conflicting matching name', () => {
+  const occupied = room(); occupied.players[0].accountId = 'different-account';
+  assert.equal(resolveIngestCapture({ rooms: { a: occupied }, account }).webState.state, 'paired_idle');
+});
+

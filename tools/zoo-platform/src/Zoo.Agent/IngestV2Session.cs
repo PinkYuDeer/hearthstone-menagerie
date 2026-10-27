@@ -16,6 +16,10 @@ public sealed class IngestV2Session : IDisposable
     private readonly string deviceToken;
     private string? expectedAccountId;
     private IngestV2StreamEncoder? encoder;
+    private JsonElement? companionContext;
+    private string? websitePlayerId;
+    private string? websiteAccountId;
+    private DateTimeOffset companionObservedAt;
     public string? SessionToken { get; private set; }
     public string? CaptureId { get; private set; }
     public long Ack { get; private set; }
@@ -26,6 +30,17 @@ public sealed class IngestV2Session : IDisposable
     public string? AccountId { get; private set; }
     public string WebState { get; private set; } = "unpaired";
     public long UploadedFrameBodyBytes => client.UploadedFrameBodyBytes;
+
+    // Website-private assignment state is never part of the upload context or
+    // durable stream baseline. A missing/expired resolution fails closed.
+    public JsonElement? GetCompanionContext(string accountId) => WebState == "in_room"
+        && AccountId == accountId && (expectedAccountId is null || expectedAccountId == accountId)
+        && DateTimeOffset.UtcNow - companionObservedAt < TimeSpan.FromSeconds(15)
+        && companionContext is { } context && Text(context, "accountId") == accountId
+        && websiteAccountId == accountId && Text(context, "roomId") == RoomId && !string.IsNullOrWhiteSpace(websitePlayerId)
+        && Text(context, "playerId") == websitePlayerId ? context.Clone() : null;
+
+    public void ClearCompanionContext() => companionContext = null;
 
     public IngestV2Session(IngestV2Client client, string deviceToken)
     {
@@ -82,6 +97,7 @@ public sealed class IngestV2Session : IDisposable
 
     public void RequireRecovery(bool requireLogin = false)
     {
+        ClearCompanionContext();
         encoder?.Dispose(); encoder = null;
         CaptureId = null;
         if (requireLogin) SessionToken = null;
@@ -90,18 +106,22 @@ public sealed class IngestV2Session : IDisposable
     public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
-        var result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
+        JsonElement result;
+        try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct); }
+        catch { ClearCompanionContext(); throw; }
         UpdateArchiveState(result);
-        UpdateRoomState(result);
+        UpdateRoomState(result, authoritativeStatus: true);
         return result;
     }
 
     public async Task<JsonElement> RefreshStatusAsync(CancellationToken ct = default)
     {
         if (SessionToken is null) throw new InvalidOperationException("LoginAsync must complete before status.");
-        var result = await client.StatusAsync(SessionToken, CaptureId, null, ct);
+        JsonElement result;
+        try { result = await client.StatusAsync(SessionToken, CaptureId, null, ct); }
+        catch { ClearCompanionContext(); throw; }
         UpdateArchiveState(result);
-        UpdateRoomState(result);
+        UpdateRoomState(result, authoritativeStatus: true);
         // A new authoritative resolution may leave the previously joined room.
         if (WebState != "in_room") { RoomId = null; RoomRound = null; }
         return result;
@@ -155,18 +175,38 @@ public sealed class IngestV2Session : IDisposable
             ArchiveEnabled = enabled.GetBoolean();
     }
 
-    private void UpdateRoomState(JsonElement result)
+    private static string? Text(JsonElement value, string name) => value.TryGetProperty(name, out var item)
+        && item.ValueKind == JsonValueKind.String ? item.GetString() : null;
+
+    private void UpdateRoomState(JsonElement result, bool authoritativeStatus = false)
     {
+        string? previousRoom = RoomId;
+        string? previousPlayer = websitePlayerId;
+        if (authoritativeStatus) { ClearCompanionContext(); WebState = "unpaired"; RoomId = null; RoomRound = null; websitePlayerId = null; websiteAccountId = null; }
         if (result.TryGetProperty("webState", out var webState) && webState.ValueKind == JsonValueKind.Object
             && webState.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
+        {
             WebState = state.GetString() ?? "unpaired";
+            websitePlayerId = Text(webState, "playerId");
+            websiteAccountId = Text(webState, "accountId");
+        }
         if (result.TryGetProperty("gameUuid", out var game) && game.ValueKind == JsonValueKind.String)
             GameUuid = game.GetString();
-        if (!result.TryGetProperty("context", out var context) || context.ValueKind != JsonValueKind.Object) return;
-        if (context.TryGetProperty("roomId", out var room) && room.ValueKind == JsonValueKind.String) RoomId = room.GetString();
-        if (context.TryGetProperty("roomRound", out var round) && round.TryGetInt32(out var value)) RoomRound = value;
-        if (context.TryGetProperty("gameUuid", out game) && game.ValueKind == JsonValueKind.String)
-            GameUuid = game.GetString();
+        if (result.TryGetProperty("context", out var context) && context.ValueKind == JsonValueKind.Object)
+        {
+            if (context.TryGetProperty("roomId", out var room) && room.ValueKind == JsonValueKind.String) RoomId = room.GetString();
+            if (context.TryGetProperty("roomRound", out var round) && round.TryGetInt32(out var value)) RoomRound = value;
+            if (context.TryGetProperty("gameUuid", out game) && game.ValueKind == JsonValueKind.String)
+                GameUuid = game.GetString();
+        }
+        if (WebState != "in_room" && (authoritativeStatus || result.TryGetProperty("webState", out _)))
+        { RoomId = null; RoomRound = null; websitePlayerId = null; websiteAccountId = null; ClearCompanionContext(); }
+        if (previousRoom != RoomId || previousPlayer != websitePlayerId) ClearCompanionContext();
+        if (authoritativeStatus && WebState == "in_room" && result.TryGetProperty("companionContext", out var own)
+            && own.ValueKind == JsonValueKind.Object && Text(own, "accountId") == AccountId && websiteAccountId == AccountId
+            && Text(own, "roomId") == RoomId && !string.IsNullOrWhiteSpace(websitePlayerId)
+            && Text(own, "playerId") == websitePlayerId)
+        { companionContext = own.Clone(); companionObservedAt = DateTimeOffset.UtcNow; }
     }
 
     public void Dispose() => encoder?.Dispose();

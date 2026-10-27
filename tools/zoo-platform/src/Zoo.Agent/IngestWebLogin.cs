@@ -25,7 +25,7 @@ public sealed partial class AgentHost
         await nativeGate.WaitAsync(ct);
         try
         {
-            if (updateShutdownRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
+            if (CaptureStopping) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
             if (!DeliveryDrained && !IsIngestDevice(credential))
                 throw new InvalidOperationException("原设备还有待同步记录，请先恢复原登录并完成同步，再重新配对；本地记录已保留。");
             lock (webLoginSync) ingestWebLogin = null;
@@ -66,6 +66,7 @@ public sealed partial class AgentHost
             try { result = await client.LoginAsync(pending.DeviceToken, ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
             { return AgentJson.Element(new { status = "pending" }); }
+            if (CaptureStopping) return AgentJson.Element(new { status = "cancelled" });
             JsonElement? existingDeviceLogin = null;
             if (!DeliveryDrained && IsIngestDevice(pending.PreviousDevice))
             {
@@ -81,7 +82,7 @@ public sealed partial class AgentHost
                 lock (webLoginSync)
                 {
                     if (!ReferenceEquals(ingestWebLogin, pending)) return AgentJson.Element(new { status = "cancelled" });
-                    if (updateShutdownRequested || Shutdown.IsCancellationRequested)
+                    if (CaptureStopping || Shutdown.IsCancellationRequested)
                     { ingestWebLogin = null; return AgentJson.Element(new { status = "cancelled" }); }
                     if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
                     { ingestWebLogin = null; return AgentJson.Element(new { status = "expired" }); }
@@ -160,16 +161,18 @@ public sealed partial class AgentHost
     private async Task TickIngestAccountAsync(CancellationToken ct)
     {
         if (accountSession is null || credential is null || ingestV2Session is null || !NativePrivacyAccepted
-            || updateShutdownRequested || NativeReauthenticationRequired) return;
-        if (store.GetSetting("nativePaused") == "true") { nativeConnectionState = "paused"; return; }
+            || CaptureStopping || NativeReauthenticationRequired) return;
+        if (store.GetSetting("nativePaused") == "true")
+        { nativeConnectionState = "paused"; ingestV2Session.ClearCompanionContext(); return; }
         if (DateTimeOffset.UtcNow < nextNativeHandshake || !await nativeGate.WaitAsync(0, ct)) return;
         try
         {
-            if (accountSession is null || credential is null || updateShutdownRequested) return;
+            if (accountSession is null || credential is null || CaptureStopping) return;
             nextNativeHandshake = DateTimeOffset.UtcNow.AddSeconds(5);
             if (ingestV2Session.SessionToken is null)
             {
                 var login = await ingestV2Session.LoginAsync(ct);
+                if (CaptureStopping) return;
                 if (login.GetProperty("accountId").GetString() != accountSession.AccountId)
                 {
                     ingestV2Session.RequireRecovery(requireLogin: true); ingestAccountVerified = false;
@@ -181,6 +184,7 @@ public sealed partial class AgentHost
                 }
                 ingestAccountVerified = true;
             }
+            if (CaptureStopping) return;
             try { await ingestV2Session.RefreshStatusAsync(ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
             {
@@ -195,12 +199,15 @@ public sealed partial class AgentHost
             await gate.WaitAsync(ct);
             try
             {
-                if (updateShutdownRequested || accountSession is null || store.GetSetting("nativePaused") == "true") return;
+                if (CaptureStopping || accountSession is null || store.GetSetting("nativePaused") == "true") return;
                 nativeRoomId = ingestV2Session.RoomId;
-                nativeTaskBindingReady = false; // Room tasks belong to the website in ingest-v2.
+                // Assignment display is website-owned and available before a
+                // Hearthstone game starts. Skill actions remain on the website.
+                nativeTaskBindingReady = ingestV2Session.GetCompanionContext(accountSession.AccountId) is not null;
                 nativeConnectionState = ingestV2Session.WebState switch
                 { "in_room" => "waiting_game", "ambiguous_room" => "ambiguous_room", _ => "waiting_room" };
                 captureEnabled = ingestV2Session.WebState == "in_room";
+                if (captureEnabled && captureReads.IsCancellationRequested) { captureReads.Dispose(); captureReads = new(); }
                 store.SetSetting("captureEnabled", captureEnabled ? "true" : "false");
                 lastNativeHandshake = DateTimeOffset.UtcNow; lastError = null;
             }
@@ -208,12 +215,14 @@ public sealed partial class AgentHost
         }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
+            ingestV2Session.ClearCompanionContext(); nativeTaskBindingReady = false;
             ingestAccountVerified = false; captureEnabled = false; store.SetSetting("captureEnabled", "false");
             store.SetSetting("nativeReauthenticationRequired", "true"); nativeConnectionState = "authorization_required";
             lastError = "登录已失效，请重新网页登录；本地记录已保留。";
         }
         catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
         {
+            ingestV2Session.ClearCompanionContext(); nativeTaskBindingReady = false;
             captureEnabled = false; store.SetSetting("captureEnabled", "false");
             nativeConnectionState = "offline"; lastError = "网站暂时无法连接，正在自动重试；本地记录已保留。";
         }

@@ -60,6 +60,8 @@ Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.j
 
 ## 测试、存档与回退
 
+排查“重开后未采集”时区分主动暂停和应用退出。普通退出保留自动重连意图；历史版本退出曾写入暂停时，通过伴侣“恢复连接”或正常 `handshake` IPC 恢复，不直接改缓存数据库。v2 身份展示的定向入口为 Agent.Tests `--check-companion-context`，同时检查退出后重开与主动暂停的不同意图；此入口不会宣称真实游戏中途恢复已通过。
+
 赛事源码入口已改为dist/js/tournament/main.js和功能子模块；预览保持直接原生导入，旧经典script桥仅动态导入该入口。发布前跑tests/ui/tournament-modules.test.mjs并在真实教程房间验证，不只看未登录空页或旧源码loader。拆分后独立压缩有额外开销，新发布传输数据以总进度最新测量为准。
 
 伴侣开发：Desktop现在只依赖Contracts，单独build Desktop不再顺带构建Agent；运行前须显式build Agent。发布脚本已显式Rebuild两个exe。Core/Replay/Parser及相关测试统一.NET10；已有双向新旧IPC的getStatus/shutdown与19项wire等价验证。进程内存只验过未配对空闲单样本，真实对局占用仍待测。
@@ -77,3 +79,5 @@ Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.j
 
 ## 计划 E 返工状态（2026-10-27 收尾）
 R1/R2返工及吞吐修复已合入本分支：每帧成本不再随房间历史增长，房间seal与帧原子提交，重启后由room_events、control_records和来源摘要重建房间，review按(key, reason)分槽。吞吐基准用`node tools/ingest/bench-throughput.mjs --fixture <prepared.json> --rooms N --batch 27`；短时容量评估用`node tools/ingest/c9-capacity-run.mjs --fixture <prepared.json> --profile 100-burst --window-ms 120000`（`--rooms`、`--kill-at 0.5`可选），默认只跑约2分钟，不跑整局。公网10房间与1000房间分片按用户决定暂缓，先跑通单房间。开发验证仍用`tools/formal-beta/start-v2.ps1`或`tools/dev/start-local.mjs`；证据写入`../zoo-work/logs/optimization/round-20261026e/`。
+
+伴侣已登录但不显示动物/网页接入标记时，分别检查 v2 `/status` 顶层私有 `companionContext` 与网站房间 `formalCompanion.connections`。唯一活动座位、当前规则版本和账号归属都须成立；登录成功本身不代表已入房。网页连接由经认证设备心跳维持，默认20秒后显示断开；重启后不会沿用旧在线记录。不要把私有上下文塞进公共capture context或清缓存来绕过检查。定向回归：`node --test tests/ingest/companion-state.test.mjs tests/ingest/authority.test.mjs`，包含真实鉴权v2 HTTP、网页SSE、重复心跳不改revision及TTL断开；线上停启仍按人工确认规则执行。

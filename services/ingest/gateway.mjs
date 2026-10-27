@@ -85,7 +85,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   async function resolveUncached(identity, capture = null) {
     const result = await resolveCapture({ deviceAccount: identity.accountId, deviceId: identity.deviceId,
       captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null });
-    if (!result || !result.webState || !['unpaired', 'paired_idle', 'in_room'].includes(result.webState.state)) throw new IngestHttpError(503, 'website_state_unavailable');
+    if (!result || !result.webState || !['unpaired', 'paired_idle', 'ambiguous_room', 'in_room'].includes(result.webState.state)) throw new IngestHttpError(503, 'website_state_unavailable');
     // The website is authoritative for membership, but the ingest store keeps
     // the latest room projection locally so room_events can be consumed after
     // a restart without asking the client to resend its binding.

@@ -94,6 +94,14 @@ internal static class HomePresentationChecks
             JsonSerializer.SerializeToElement(new { accountId = account, roomId = room, playerId = "player-1", phase, animalId = animalId ?? 23, animalName = "猫头鹰" });
         check(HomePresentation.ContextAnimal(Status(), Context()) == "猫头鹰",
             "current room assignment can show an animal before Hearthstone starts");
+        var keyedContext = JsonSerializer.SerializeToElement(new { accountId = "account-1", roomId = "room-1",
+            playerId = "player-1", phase = "playing", animalKey = "owl", animalName = "猫头鹰" });
+        check(HomePresentation.ContextAnimal(Status(), keyedContext) == "猫头鹰"
+            && HomePresentation.Animal(Status(), default, keyedContext) == "猫头鹰",
+            "ingest-v2 website animalKey assignment displays before local game evidence without numeric animal IDs");
+        check(HomePresentation.ContextAnimal(Status(room: "other-room"), keyedContext) == ""
+            && HomePresentation.ContextAnimal(Status(account: "other-account"), keyedContext) == "",
+            "ingest-v2 stable animal assignment remains scoped to the authenticated account and room");
         foreach (var state in new[] { "waiting_room", "ambiguous_room", "connecting" })
         {
             var recovering = JsonSerializer.SerializeToElement(new { accountId = "account-1", privacyAccepted = true,

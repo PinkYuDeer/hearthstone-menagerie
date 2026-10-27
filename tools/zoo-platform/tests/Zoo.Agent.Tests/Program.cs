@@ -17,6 +17,14 @@ if (args is ["--check-web-login"])
     return 0;
 }
 
+if (args is ["--check-companion-context"])
+{
+    await IngestCompanionContextChecks.WebsiteAssignmentBeforeGameAndFailClosedTransitions();
+    await ExitCaptureIntentChecks.ExitPreservesReconnectAndExplicitPause();
+    Console.WriteLine("PASS ingest-v2 private website assignment before game start and fail-closed owner/room/seat/offline transitions.");
+    return 0;
+}
+
 if (args is ["--check-card-data-package", var cardDataDirectory, var cardDataBuild])
 {
     await CardDataChecks.ExternalPublisherPackage(cardDataDirectory, cardDataBuild);
@@ -88,6 +96,8 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("ingest-v2 private website assignment displays before game and clears on ownership/room/offline transitions", IngestCompanionContextChecks.WebsiteAssignmentBeforeGameAndFailClosedTransitions),
+    ("application exit preserves automatic reconnect and respects explicit capture pause", ExitCaptureIntentChecks.ExitPreservesReconnectAndExplicitPause),
     ("ingest-v2 browser login preserves privacy, account identity, cancellation and remember-me without retired endpoints", IngestV2WebLoginChecks.BrowserLoginUsesV2AndPreservesBoundaries),
     ("ingest-v2 browser reauthentication preserves the original pending device, capture and durable source progress", IngestV2WebRecoveryChecks.RestoresPendingV2DeviceWithoutRebinding),
     ("agent archive packages compress ranges and move older files to pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),

@@ -8,7 +8,11 @@ public sealed partial class AgentHost
     private bool nativeTaskBindingReady;
     private string? nativeTaskBindingError;
     private bool nativeReceiverMembershipRejected;
-    private bool NativeTaskBindingPending => accountSession is not null && !nativeTaskBindingReady;
+    private JsonElement? IngestCompanionContext => !CaptureStopping && accountSession?.Protocol == "ingest-v2" && ingestAccountVerified
+        && nativeConnectionState is not ("offline" or "connecting" or "paused" or "authorization_required")
+        ? ingestV2Session?.GetCompanionContext(accountSession.AccountId) : null;
+    private bool NativeTaskBindingPending => accountSession is not null && (accountSession.Protocol == "ingest-v2"
+        ? IngestCompanionContext is null : !nativeTaskBindingReady);
 
     private static bool IsMissingPlayerMembership(HttpRequestException error) =>
         error.StatusCode == HttpStatusCode.Forbidden && error.Data["platformCode"] is "active_player_membership_required";
@@ -34,7 +38,7 @@ public sealed partial class AgentHost
         await gate.WaitAsync(ct);
         try
         {
-            if (updateShutdownRequested || accountSession is null || credential != expected) return;
+            if (CaptureStopping || accountSession is null || credential != expected) return;
             // Keep the receiver credential and its journal: only a fresh account
             // handshake can select another receiver, after the old queue drains.
             nativeTaskBindingReady = false;
@@ -50,7 +54,16 @@ public sealed partial class AgentHost
     private async Task<JsonElement> GetCurrentTasksAsync(CancellationToken ct)
     {
         if (accountSession?.Protocol == "ingest-v2")
-            return AgentJson.Element(new { tasks = Array.Empty<object>(), devices = Array.Empty<object>() });
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var context = IngestCompanionContext;
+                return AgentJson.Element(new { tasks = Array.Empty<object>(), devices = Array.Empty<object>(),
+                    companionContext = context, roomBindingRequired = context is null });
+            }
+            finally { gate.Release(); }
+        }
         var auth = credential;
         var session = accountSession;
         if (auth is null || NativeLoginRequired)

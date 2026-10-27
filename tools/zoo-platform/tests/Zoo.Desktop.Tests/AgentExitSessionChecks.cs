@@ -24,7 +24,7 @@ internal static class AgentExitSessionChecks
         var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finishStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var launches = 0;
-        using var session = new AgentSession(Arguments(root), async (operation, _, ct) =>
+        using var session = new AgentSession(Arguments(root), async (operation, arguments, ct) =>
         {
             calls.Enqueue(operation);
             if (operation == "pollWebLogin")
@@ -35,6 +35,8 @@ internal static class AgentExitSessionChecks
             }
             if (operation == "stop")
             {
+                check(Json(arguments!).GetProperty("forExit").GetBoolean(),
+                    "application exit stops capture without replacing the user's reconnect choice with a persistent pause");
                 stopping.TrySetResult();
                 await finishStop.Task.WaitAsync(ct);
                 return Json(new { captureEnabled = false, pendingFrames = 3 });

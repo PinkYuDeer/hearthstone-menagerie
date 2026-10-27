@@ -62,6 +62,8 @@ Collector 的名称、完整 BattleTag 和真实账号谓词由 `NameResolution`
 
 ## 文档权威
 
+伴侣普通退出的 `stop` IPC 携带 `forExit:true`：停止本次读取和安全落盘，但不覆盖 `nativePaused` 的用户选择，记住登录的下次启动仍经网站权威握手后恢复。用户主动暂停继续持久化，旧 Agent 可忽略新增参数。退出不依赖待传队列清空。
+
 2026-10-25同步主站监督器工具：独立events.jsonl按5份历史轮转，持锁实例记录生命周期、退避、维护和IO故障，故障非零退出；任务入口run-site-task.mjs提供60秒/最多5次重试，正常维护退出不重试。主站真实Windows隔离任务已验证60.094秒后重跑。内测PG runner的IPC断开兼容尚未验收，本轮仅同步源码和测试，未注册或启用beta任务；现有PG55435与4175/4182进程未改动。
 
 - 当前实现：本文；运维入口：[runbook.md](runbook.md)。
@@ -72,4 +74,12 @@ Collector 的名称、完整 BattleTag 和真实账号谓词由 `NameResolution`
 
 ## 计划 E ingest-v2 返工（2026-10-27）
 R1/R2已完成真实Desktop默认链与`br-stream-v1`/`state-delta-v1`。R3代码改为从`simulated-rooms-v2`的`standard-8-sources`逐来源重新运行Collector，以原始时间1倍速发送，并以真实房间SSE连接分别统计首快照和后续字节。旧C8b的合成单POST/status请求与旧C9数字均不再作为验收证据。公网R3.3必须先启用账号认证，并提供一个认证裁判及80个同时唯一的真实账号cookie；工具先逐个校验权威accountId/name，再创建房间。未取得公网报告前，R3、R4和计划E均不得标完成。
+
+### v2 本人动物上下文与连接状态
+
+`lib/ingest-companion-state.mjs` 由网站账号与唯一本人活动座位产生私有 `companionContext`，复用正式动物目录、规则版本映射及 `formal-native-context` 生命周期。它是 `/ingest/v2/status`、capture创建与frame响应的顶层字段，不进入公共 `context`、ingest持久来源摘要或 `room_events`。无唯一房间返回显式 null；结束阶段收起动物。长期动物身份为 `animalKey`；历史数字 pick 仅在冻结规则版本适配边界解释。技能操作仍以网页为准。
+
+此处冻结身份映射与现有网页 `dist/js/tournament/animal-identity.js` 一致（例如 `goshawk`、`white-wolf`、`mandarin-duck`），并有逐动物一致性回归。目录只有当前发布版本；房间历史版本与目录不一致时动物和技能文案保持空，不用当前规则重解释历史数字。
+
+只有经 ingest 会话鉴权后传来的 deviceAccount/deviceId 能产生网站伴侣心跳。网站内存保存设备活性，按账号归属与当前活动座位投影既有 `formalCompanion.connections`；20秒无心跳转断开，多个设备合并。在线、断开及换房边沿经既有事务持久化一次房间revision并推送SSE，重复轮询只更新时间，不反复改变context revision；进程重启后需新心跳才显示在线。私有动物上下文不参与公共连接投影。
 

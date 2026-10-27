@@ -77,7 +77,8 @@ public sealed partial class AgentSession : IDisposable
         // Exit must reach the Agent while a login poll or task request is still
         // awaiting the network. These commands use the same guarded IPC client,
         // with the Agent's own gate enforcing local storage serialization.
-        return await SendCore(operation, null, AgentProcessRunning() ? 30000 : 1800);
+        return await SendCore(operation, operation == "stop" ? new { forExit = true } : null,
+            AgentProcessRunning() ? 30000 : 1800);
     }
 
     // A child can be alive before creating its data lock. Do not dismiss that
