@@ -5,6 +5,8 @@
 R2验收顺序：运行`npm run test:ingest`与`dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests/Zoo.Agent.Tests.csproj -c Release`，再运行`node tools/ingest/desktop-default-e2e.mjs --output <zoo-work目录>`。报告必须同时出现成功ACK、非零`roomEvents`和`wire.frameBodyBytes`；S1同一局当前基准为50862 bytes。断线、409 reset、gap或401后不得手工清本地队列；Agent会重POST capture读取权威ACK并用新epoch chunk0恢复。ACK领先本地连续分配、回退或不连续时保持暂停，先保留SQLite副本排查，不删除observations或改ACK。
 
 SourceReducer使用`source-v2-4` checkpoint版本；旧版本从持久事件重放。恢复关闭回合后的迟到事实依赖原始events回合索引，验收完成前不要清理frames/events。C4真实43段对拍、四切批、观战边界、局中血量和九场景证据见外置`round-20261026e/c4/acceptance.json`。
+
+R3本地fixture入口为`node tools/ingest/loadgen.mjs --fixture <zoo-work/corpus/simulated-rooms-v2/manifest.json> --scenario standard-8-sources --speed 1`；它必须重新运行每个来源的Collector并使用与Agent相同的`br-stream-v1`和状态差量。公网入口为`node tools/ingest/c8b-public-full-run.mjs`，只从`ZOO_C8B_INTERNAL_TOKEN`、`ZOO_C8B_ACCOUNT_COOKIE`及`ZOO_C8B_PLAYER_IDENTITIES`读取秘密，不接受令牌文件。运行前须启用网站账号认证，并准备一个可裁判账号及80个同时唯一的玩家账号cookie；preflight失败会在创建房间前退出。公网10房长测需要替换4175/4182进程，仍须人工确认后才能执行。
 计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。
 
 SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435。完整停写快照、55498隔离迁移、校验、配置切换及abb8e7f回退步骤见 [SQLite切线手册](sqlite-cutover-runbook.md)。C容量门槛失败不阻止D隔离演练，但仍阻止正式切线和账号委托上线。
@@ -67,6 +69,6 @@ Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.j
 本批已把两站32.7GB过程产物移到../zoo-work/workspaces；本轮再补整理34棵旧artifacts/bin/obj树，4,965,194,076B，SHA恢复manifest位于../zoo-work/logs/optimization/stage5-docs-20261024。主站28份、本分支55份完成checklist及新增历史验收/版本说明见归档索引。真实Power.log索引在../zoo-work/samples/benchmarks/core-parser-20261024/samples.json。真实数据/构建包不提交。Zoo-Work-Archive每日05:10已注册、首次真实exit0；候选0，不表示已压缩数据。ZIP逐文件SHA/CRC通过后才可显式清源。
 
 
-## 计划 E C10 收尾（2026-10-26）
-新 ingest-v2 已合入 codex/formal-room-companion-beta（270af81）并推送。开发验证使用 	ools/formal-beta/start-v2.ps1 或 	ools/dev/start-local.mjs；C8/C9 原始证据在 ../zoo-work/logs/optimization/round-20261026e/。正式服务停止后，按 C10.4 保持停止，需要时按本文件入口显式启动。
+## 计划 E 返工状态（2026-10-27）
+`270af81`后的R1/R2返工已提交；R3公网完整一局与R4容量/恢复仍待新证据。旧C8/C9报告只保留为失败审查依据，不能作为完成证明。开发验证使用`tools/formal-beta/start-v2.ps1`或`tools/dev/start-local.mjs`；所有新证据写入`../zoo-work/logs/optimization/round-20261026e/`。任何4175/4182替换或PG停止仍须人工确认。
 

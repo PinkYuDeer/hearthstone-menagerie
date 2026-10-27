@@ -39,6 +39,8 @@ import { DemoRooms } from './lib/demo-rooms.mjs';
 import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
 import { resolveIngestCapture } from './lib/ingest-authority.mjs';
+import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
+import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
@@ -1092,6 +1094,91 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
+  let ingestRoomEventConsumer = null, ingestRoomEventTimer = null, ingestRoomEventError = null;
+  const ingestInternalToken = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
+  if (options.ingestOrigin && ingestInternalToken) {
+    if (!store) throw new Error('ingest room event consumption requires SQLite persistence');
+    discussionDb.exec(`CREATE TABLE IF NOT EXISTS ingest_room_event_consumers (
+      name TEXT PRIMARY KEY,
+      cursor INTEGER NOT NULL CHECK(cursor >= 0),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS ingest_room_event_applications (
+      event_id TEXT PRIMARY KEY,
+      room_id TEXT NOT NULL,
+      room_rev INTEGER NOT NULL,
+      applied_at TEXT NOT NULL
+    )`);
+    const consumerName = 'website-room-projection-v1';
+    const cursorRow = discussionDb.prepare('SELECT cursor FROM ingest_room_event_consumers WHERE name = ?').get(consumerName);
+    const saveCursor = discussionDb.prepare(`INSERT INTO ingest_room_event_consumers(name,cursor,updated_at) VALUES(?,?,?)
+      ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`);
+    const appliedEvent = discussionDb.prepare('SELECT room_id,room_rev FROM ingest_room_event_applications WHERE event_id=?');
+    const saveEvent = discussionDb.prepare('INSERT INTO ingest_room_event_applications(event_id,room_id,room_rev,applied_at) VALUES(?,?,?,?)');
+    let stagedCursor = null, stagedRooms = [], stagedEvents = [];
+    ingestRoomEventConsumer = createIngestRoomEventConsumer({
+      read: createIngestRoomEventReader({ origin: options.ingestOrigin, token: ingestInternalToken,
+        fetchImpl: options.ingestFetch ?? fetch }),
+      initialCursor: cursorRow?.cursor ?? 0,
+      batchSize: options.ingestRoomEventBatchSize ?? 100,
+      transaction: (operation, batch) => queueMutation(async () => {
+        const roomIds = [...new Set(batch.events.map(event => event.roomId))];
+        const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.rooms[id])
+          .map(id => [id, structuredClone(engine.rooms[id])])) };
+        stagedCursor = null; stagedRooms = []; stagedEvents = [];
+        try {
+          const result = operation();
+          if (result && typeof result.then === 'function') throw new TypeError('ingest room projection must be synchronous');
+          const after = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.rooms[id])
+            .map(id => [id, structuredClone(engine.rooms[id])])) };
+          persistRoomTransition(store, null, before, after, () => {
+            if (stagedCursor !== batch.nextCursor) throw new Error('ingest_room_event_cursor_not_staged');
+            const appliedAt = new Date().toISOString();
+            for (const event of stagedEvents) saveEvent.run(event.eventId, event.roomId, event.roomRev, appliedAt);
+            saveCursor.run(consumerName, stagedCursor, appliedAt);
+          });
+          for (const room of stagedRooms) publish(room);
+          return result;
+        } catch (error) {
+          for (const id of roomIds) {
+            if (before.rooms[id]) engine.rooms[id] = before.rooms[id];
+            else delete engine.rooms[id];
+          }
+          throw error;
+        } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; }
+      }, 'ingest-room-events'),
+      apply: events => {
+        const seen = new Set(); stagedEvents = [];
+        for (const event of events) {
+          if (seen.has(event.eventId)) throw new Error('duplicate_ingest_room_event_id');
+          seen.add(event.eventId);
+          const prior = appliedEvent.get(event.eventId);
+          if (prior && (prior.room_id !== event.roomId || prior.room_rev !== event.roomRev))
+            throw new Error('ingest_room_event_identity_conflict');
+          if (!prior) stagedEvents.push(event);
+        }
+        stagedRooms = applyIngestRoomEvents(engine, stagedEvents);
+      },
+      persistCursor: nextCursor => { stagedCursor = nextCursor; },
+    });
+    const drain = () => ingestRoomEventConsumer.drain().then(result => {
+      ingestRoomEventError = null;
+      return result;
+    }).catch(error => {
+      if (!stopping && ingestRoomEventError !== error.message) {
+        ingestRoomEventError = error.message;
+        console.error('ingest room event consumption paused', error.message);
+      }
+      throw error;
+    });
+    const interval = options.ingestRoomEventPollMs ?? 250;
+    if (interval !== 0) {
+      if (!Number.isSafeInteger(interval) || interval < 10) throw new Error('ingest room event poll interval must be zero or at least 10ms');
+      ingestRoomEventTimer = setInterval(() => { void drain().catch(() => {}); }, interval);
+      ingestRoomEventTimer.unref();
+    }
+  }
+
   // The legacy formal companion was retired in favor of ingest-v2 room
   // projections. Keep a loud guard for stale callers instead of dynamically
   // loading the removed runtime and silently starting the old stack.
@@ -1685,6 +1772,7 @@ export async function createServer(options = {}) {
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;
+  server.drainIngestRoomEvents = () => ingestRoomEventConsumer?.drain() ?? Promise.resolve({ cursor: 0, processed: 0 });
   const discussionExpiryTimer = setInterval(() => {
     if (stopping) return;
     void queueMutation(() => {
@@ -1697,6 +1785,7 @@ export async function createServer(options = {}) {
   server.closeEventStreams = () => {
     stopping = true;
     clearInterval(discussionExpiryTimer);
+    if (ingestRoomEventTimer) clearInterval(ingestRoomEventTimer);
     demoRooms.close();
     mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);

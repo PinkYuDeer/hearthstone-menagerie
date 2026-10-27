@@ -40,3 +40,30 @@ test('persisted cursor is part of the same transaction and retries after cursor 
   assert.equal(saved, 1); assert.equal(consumer.cursor, 1);
 });
 
+test('a commit failure after the callback restores the in-memory cursor', async () => {
+  let fail = true, applied = 0;
+  const consumer = createIngestRoomEventConsumer({
+    read: async ({ cursor }) => cursor ? [] : [{ cursor: 1, key: 'fact' }],
+    transaction: async operation => { await operation(); if (fail) { fail = false; throw new Error('commit_failed'); } },
+    apply: () => { applied++; }, persistCursor: () => {},
+  });
+  await assert.rejects(consumer.drain(), /commit_failed/);
+  assert.equal(consumer.cursor, 0);
+  assert.deepEqual(await consumer.drain(), { cursor: 1, processed: 1 });
+  assert.equal(applied, 2);
+});
+
+test('rejects every non-increasing or unsafe cursor before applying a batch', async () => {
+  for (const events of [
+    [{ cursor: 2 }, { cursor: 1 }],
+    [{ cursor: 1 }, { cursor: 1 }],
+    [{ cursor: 1 }, { cursor: Number.MAX_SAFE_INTEGER + 1 }],
+  ]) {
+    let transactions = 0, applications = 0;
+    const consumer = createIngestRoomEventConsumer({ read: async () => events,
+      transaction: async operation => { transactions++; await operation(); }, apply: () => { applications++; } });
+    await assert.rejects(consumer.drain(), /room_event_cursor_regressed/);
+    assert.equal(consumer.cursor, 0); assert.equal(transactions, 0); assert.equal(applications, 0);
+  }
+});
+

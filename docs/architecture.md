@@ -24,7 +24,7 @@ C5规则证据已验收：`evidence-rules.mjs`为28个稳定`animalKey`声明cla
 
 主题7的路径为 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页，默认不启动Parser；当前生产仍保留PG/Worker。兼容Worker模式保留原factId/runId/receipt与fencing合同。签名卡表按build提供给Agent，有界下载、签名验证与原子缓存后安装目录；未知build仍明确标记未匹配，不能假装采用默认版本。原始争议日志独立归档、规则推导服务端化、完整事件schema与模拟退役尚按总进度推进。
 
-计划E的 ingest-v2 旁路 runner（`tools/formal-beta/run-v2.mjs`及 `start-v2.ps1`/`restart-v2.ps1`）使用独立SQLite和两个本机监听器，不加载旧 platform bridge、PG或Parser Worker。它是旧正式账号/技能链迁移期间的可复现验证入口，旧 runner 的兼容边界和删除门槛记录在 `round-20261026e/c6/formal-beta-migration-blocker.md`。
+计划E的 ingest-v2 旁路 runner（`tools/formal-beta/run-v2.mjs`及 `start-v2.ps1`/`restart-v2.ps1`）使用独立SQLite和两个本机监听器，不加载旧 platform bridge、PG或Parser Worker。网站按持久cursor读取封存后的`room_events`；公开字段投影、正式领域动作、application幂等记录和cursor在同一个网站SQLite事务提交，提交后才经既有逐viewer鉴权SSE发布。私有或未映射kind会使整批回滚，不能进入房间或SSE。它是旧正式账号/技能链迁移期间的可复现验证入口，旧 runner 的兼容边界和删除门槛记录在 `round-20261026e/c6/formal-beta-migration-blocker.md`。
 
 伴侣包括 Launcher、Desktop、Agent、Updater。2026-10-24 起移除 BepInEx GameBridge 插件（`tools/game-bridge/`、Agent 插件安装器、`%LocalAppData%/Zoo/GameBridge/identity.json` 读取与桌面插件提示）；0.1.25 起安装包不得含 `plugins/`/`bundled-plugins/`（`verify-client.mjs` 校验）。当前局恢复保留 `CurrentGameBootstrap` 的已存连接证据路径，插件身份证明路径默认关闭（仅测试注入）；Core 的 `hsmod_presence_bridge` 来源标签未改；HearthMirror 外部身份桥于 2026-10-25 从主站回迁：新增 `PresenceIdentityReader` 反射读取已在场的账号（只读补充，账号未在场时不补），并加入 `audit-power-identities.py` 与 `PowerIdentityChecks` 的 power 身份审计，`ParticipantIdentityFallback` 与 IdentityBridge 用例同步。Launcher、Updater 与 Desktop 在切换目录或安装前统一预检运行环境（`RuntimePrerequisite`、`checking-runtime` 阶段、Launcher「动物园 · 运行环境」对话框与「重新检测」）；安装器拒绝含 `plugins/` 的补丁。更新回滚仍用内测自身的 delete-previous 事务模型，不引入主站保留上一版目录的路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
 
@@ -66,6 +66,6 @@ Collector 的名称、完整 BattleTag 和真实账号谓词由 `NameResolution`
 - `archive/history/platform-architecture-kickoff-2026-10-15.md` 是历史设计，不能用其中的云端解析目标覆盖当前本地解析事实。
 
 
-## 计划 E ingest-v2 收尾（2026-10-26）
-C6–C9 已在 topic/ingest-v2 完成并合入内测主线 270af81：网站消费、伴侣状态/来源分类、归档、C8 公网 10 房实测及 C9 千房容量证据均以外置 zoo-work/logs/optimization/round-20261026e/ 为准。C9 压测为本机合成输入，容量报告记录请求/事件字节、延迟、kill/restart 恢复及 profile 限制；不代表生产切换或真实多伴侣验收。
+## 计划 E ingest-v2 返工（2026-10-27）
+R1/R2已完成真实Desktop默认链与`br-stream-v1`/`state-delta-v1`。R3代码改为从`simulated-rooms-v2`的`standard-8-sources`逐来源重新运行Collector，以原始时间1倍速发送，并以真实房间SSE连接分别统计首快照和后续字节。旧C8b的合成单POST/status请求与旧C9数字均不再作为验收证据。公网R3.3必须先启用账号认证，并提供一个认证裁判及80个同时唯一的真实账号cookie；工具先逐个校验权威accountId/name，再创建房间。未取得公网报告前，R3、R4和计划E均不得标完成。
 
