@@ -46,6 +46,7 @@
   }
   const waitingForGameTransition = connection => ['another_game_in_round', 'different_game_in_round'].includes(connection?.bindingReason);
   function canStartBetaTestRoom(room, viewer = {}) {
+    if (room?.testBotsAvailable === true && !room.betaTest) return !room.demo && room.phase === 'lobby' && viewer.isJudge === true && playersFor(room).some(p=>!p.testBot) && playersFor(room).length < 8;
     if (room?.betaTest?.fullCompanionTest) return !room.demo && room.phase === 'lobby' && viewer.isJudge === true && playersFor(room).some(p=>!p.testBot) && playersFor(room).length < 8;
     return room?.betaTest?.enabled === true && !room.demo && room.phase === 'lobby' && !room.betaTest.started
       && !!viewer.name && room.hostPlayerName === viewer.name && !viewer.isJudge
@@ -53,6 +54,7 @@
         && (player.membership ?? 'active') === 'active' && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8);
   }
   function betaTestRoomMarkup(room, viewer = {}) {
+    if (room?.testBotsAvailable === true && !room.betaTest) return canStartBetaTestRoom(room, viewer) ? '<section class="formal-test-room"><strong>测试 · 人机补位</strong><p>至少一位真人入座后，裁判可用人机补齐空座开始测试。人机只代为完成网页上的选择；对局身份在真人伴侣进入对局后自动补全。</p><button type="button" class="button outline small" data-action="start-beta-test" data-submit>人机补位</button></section>' : '';
     if(room?.betaTest?.fullCompanionTest) return `<section class="formal-test-room"><strong>伴侣测试 · 真人裁判</strong><p>选手分别入座并连接自己的伴侣；至少一位真人入座后，裁判可用人机补齐空座。待登记信息由裁判查看全员，选手只查看本人。</p>${canStartBetaTestRoom(room,viewer)?'<button type="button" class="button outline small" data-action="start-beta-test" data-submit>人机补位</button>':''}${!room.demo && viewer.isJudge === true && ['pregame','playing'].includes(room.phase) ? '<button type="button" class="button outline small" data-action="restart-beta-game" data-submit>开始下一场测试</button>' : ''}</section>`;
     if (room?.betaTest?.enabled !== true || room.demo) return '';
     const canStart = canStartBetaTestRoom(room, viewer);
@@ -307,12 +309,26 @@
       if (!canRecord || rank === 1 || !rank && nextRank < 2) return '';
       return `<button type="button" class="formal-roster-elimination" data-action="record-roster-elimination" data-player="${esc(person.id)}"${viewer.eliminationRecording ? ' disabled' : ''}>${rank > 1 ? '调整出局记录' : '登记出局'}</button>`;
     };
+    const observedRow = ({ item, rank, hero, powers, lesser, greater, gifts }) => rank || hero || powers.length || lesser || greater || gifts.length
+      || item.darkGiftsUnknown === true || Number.isFinite(item.health) || Number.isFinite(item.armor)
+      || Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 || item.eliminated === true;
+    // Until a match is entered (no game facts for this round yet) the same rows
+    // read as the room's member list with each seat's companion connection.
+    const matchEntered = !!data.gameUuid || Number.isInteger(data.rosterStatus?.gameRound) || rows.some(observedRow);
+    const memberStatus = person => {
+      if (person.testBot) return '人机补位 · 进入对局后按伴侣看到的名单补全身份';
+      const connection = array(data.connections).find(item => item?.playerId === person.id && item.verified === true);
+      return connection?.connected === true ? '伴侣在线 · 等待进入酒馆对局' : connection ? '伴侣已断开 · 请检查伴侣' : '尚未连接伴侣';
+    };
     const metric = (kind, label, value) => `<div class="formal-roster-stat is-${kind}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-    return `<section class="panel formal-roster" aria-labelledby="formal-roster-heading"><header class="formal-roster-heading"><div><h2 id="formal-roster-heading">对局实时信息</h2><p>先按房间座位显示 · 游戏榜位同步后自动排序 · 候选在各自右侧预览，回游戏确认</p></div>${Number.isInteger(round) && round >= 1 ? `<span class="formal-roster-round">第 ${round} 回合</span>` : ''}</header>${rows.length ? `<ol class="formal-roster-list">${rows.map(({ item, person, rank, hero, powers, lesser, greater, gifts }) => {
+    return `<section class="panel formal-roster${matchEntered ? '' : ' is-members'}" aria-labelledby="formal-roster-heading"><header class="formal-roster-heading">${matchEntered
+      ? `<div><h2 id="formal-roster-heading">对局实时信息</h2><p>先按房间座位显示 · 游戏榜位同步后自动排序 · 候选在各自右侧预览，回游戏确认</p></div>${Number.isInteger(round) && round >= 1 ? `<span class="formal-roster-round">第 ${round} 回合</span>` : ''}`
+      : `<div><h2 id="formal-roster-heading">房间成员</h2><p>进入酒馆对局后切换为对局实时信息</p></div><span class="formal-roster-round">${people.length}/8 人</span>`}</header>${rows.length ? `<ol class="formal-roster-list">${rows.map(({ item, person, rank, hero, powers, lesser, greater, gifts }) => {
       const eliminated = item.eliminated === true;
       const observed = rank || hero || powers.length || lesser || greater || gifts.length || item.darkGiftsUnknown === true
         || Number.isFinite(item.health) || Number.isFinite(item.armor) || Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 || eliminated;
-      const waiting = !observed ? `<p class="formal-roster-pending">${hasOnlineCompanion({ ...room, players: [person] }) ? '伴侣已接入，等待本局候选与实时信息' : '等待伴侣同步本局信息'}</p>` : '';
+      const waiting = !matchEntered ? `<p class="formal-roster-pending">${esc(memberStatus(person))}</p>`
+        : !observed ? `<p class="formal-roster-pending">${hasOnlineCompanion({ ...room, players: [person] }) ? '伴侣已接入，等待本局候选与实时信息' : '等待伴侣同步本局信息'}</p>` : '';
       return `<li class="formal-roster-player${eliminated ? ' is-eliminated' : ''}${person.id === viewer.playerId ? ' is-self' : ''}" data-player="${esc(person.id)}"><div class="formal-roster-rank"${rank ? ` aria-label="游戏第 ${rank} 名" title="当前游戏榜位"` : ' aria-hidden="true"'}>${rank ?? ''}</div><div class="formal-roster-identity">${rosterAvatarMarkup(room, person, hero)}<div><div class="formal-roster-name"><strong>${esc(person.name)}</strong>${person.id === viewer.playerId ? '<span class="formal-roster-self">本人</span>' : ''}${eliminated ? '<span class="formal-roster-out">已淘汰</span>' : ''}</div>${hero ? `<p class="formal-roster-hero">${esc(hero.name)}</p>` : ''}<small class="formal-roster-seat">${person.seat} 号位</small>${playerConnectionMarkup(room, person)}${eliminationControl(person)}</div></div><div class="formal-roster-battle"><div class="formal-roster-selection" data-selection-preview-player="${esc(person.id)}" data-player="${esc(person.id)}"></div>${waiting}<dl class="formal-roster-stats">${Number.isFinite(item.health) ? metric('health', '生命', item.health) : ''}${Number.isFinite(item.armor) ? metric('armor', '护甲', item.armor) : ''}${Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 ? metric('tier', '酒馆', `${item.tavernTier} 级`) : ''}</dl><div class="formal-roster-loadout" data-roster-effects="${esc(person.id)}"><div class="formal-roster-loadout-current"><div class="formal-roster-equipment-grid">${powers.map((power, index) => rosterEquipmentMarkup(power, 'power', powers.length > 1 ? `英雄技能 ${index + 1}` : '英雄技能')).join('')}${rosterEquipmentMarkup(lesser, 'lesser', '小饰品')}${rosterEquipmentMarkup(greater, 'greater', '大饰品')}</div>${rosterGiftsMarkup(gifts, item)}</div></div></div></li>`;
     }).join('')}</ol>` : '<p class="formal-roster-waiting" role="status">等待选手入座。</p>'}${cardVisualsRetryMarkup()}</section>`;
   }

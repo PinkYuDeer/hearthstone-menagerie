@@ -111,6 +111,7 @@ html[data-theme="dark"] .ingest-context-panel { --formal-surface:#292724; --form
 .formal-roster-stat.is-health dd { color:#aa443d; }
 .formal-roster-stat.is-tier dd { font-size:14px; }
 .formal-roster-loadout { position:relative; isolation:isolate; min-width:0; }
+.formal-roster.is-members .formal-roster-loadout, .formal-roster.is-members .formal-roster-stats { display:none; }
 .formal-roster-loadout-current { min-width:0; }
 .formal-roster-equipment-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); align-items:stretch; gap:8px; }
 .formal-roster-equipment-grid:empty { display:none; }

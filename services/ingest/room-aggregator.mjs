@@ -291,7 +291,10 @@ export function createRoomAggregator({ context, state } = {}) {
   function status(options = {}) {
     return { roomId: room.roomId, roomRound: room.roomRound, revision,
       sources: [...sources.values()].map(s => ({ sourceId: s.sourceId, available: s.available !== false,
-        throughSeq: s.summary.throughSeq, gameState: copy(s.summary.gameState ?? {}), ...s.classification })),
+        throughSeq: s.summary.throughSeq, gameState: copy(s.summary.gameState ?? {}), ...s.classification,
+        // Complete lobby BattleTags this source saw; the website uses them only
+        // to name its own test bots and strips them from public status.
+        observedTags: [...new Set(Object.values(s.summary.identities ?? {}).map(p => p?.fullBattleTag).filter(Boolean))].sort() })),
       coverage: coverage(options), finalPlacementProof: finalPlacementProof(), reviews: sorted([...reviewState.values()]) };
   }
   function finalPlacementProof() {

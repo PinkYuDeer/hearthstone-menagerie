@@ -594,7 +594,13 @@ test('live roster greys only server-confirmed eliminated rows and preserves a li
 test('live roster shows only observed fields and never invents ranks, equipment or unbound players', () => {
   const runtime = rosterRuntime(), fixture = room({ rosterStatus: { players: players.map(player => ({ playerId: player.id, gameRank: null, eliminated: false })) } });
   fixture.phase = 'playing';
+  // Before any fact of this game arrives the rows read as the room member list.
   assert.equal(rosterRows(runtime.rosterStatusMarkup(fixture, viewer)).length, 8);
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /房间成员/); assert.ok(runtime.rosterStatusMarkup(fixture, viewer).includes('8/8 人'));
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /伴侣在线 · 等待进入酒馆对局/);
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /class="panel formal-roster is-members"/);
+  fixture.formalCompanion.gameUuid = 'observed-game';
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /对局实时信息/);
   assert.match(runtime.rosterStatusMarkup(fixture, viewer), /伴侣已接入，等待本局候选与实时信息/);
   fixture.formalCompanion.rosterStatus.players = [
     { playerId: 'p1', gameRank: null, eliminated: false, health: 0, armor: 0, tavernTier: null },
@@ -726,14 +732,14 @@ test('the shared live roster keeps room seats visible across companion connectio
 
 test('online waiting state and reconnects replace stale identities without inventing game information', () => {
   const fixture = rosterFixture(); fixture.formalCompanion.rosterStatus = null;
-  assert.match(upperRoster(fixture), /伴侣已接入，等待本局候选与实时信息/);
+  assert.match(upperRoster(fixture), /伴侣在线 · 等待进入酒馆对局/);
   assert.equal(rosterRows(upperRoster(fixture)).length, 8);
   assert.doesNotMatch(upperRoster(fixture), /本局动物身份|第 6 回合/);
   fixture.formalCompanion.connections[0].connected = false;
   assert.match(upperRoster(fixture), /伴侣已断开/);
   assert.equal(rosterRows(upperRoster(fixture)).length, 8);
   fixture.formalCompanion.connections[0].connected = true;
-  assert.match(upperRoster(fixture), /等待本局候选与实时信息/);
+  assert.match(upperRoster(fixture), /等待进入酒馆对局/);
   fixture.phase = 'pregame';
   assert.match(upperRoster(fixture), /本局动物身份/, 'animal skills remain accessible for pregame preparation');
   assert.equal(rosterRows(upperRoster(fixture)).length, 8);

@@ -1,5 +1,7 @@
 import './lib/server-timezone.mjs';
 import { createIngestPairingHttp } from './lib/ingest-pairing-http.mjs';
+import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, startJudgeTestBots, testBotRoomsActive,
+  tickTestBotRoom, vacantTestBots } from './lib/test-bot-room.mjs';
 import { createServer as httpCreateServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename, unlink, stat, realpath } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
@@ -362,7 +364,7 @@ export async function createServer(options = {}) {
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
   if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
   const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
-    fullCompanionTestOnly: false, betaTestRoomsEnabled: false });
+    fullCompanionTestOnly: false, betaTestRoomsEnabled: options.betaTestRooms === true });
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
@@ -672,6 +674,7 @@ export async function createServer(options = {}) {
   function refreshRoomProjection(projected, room, viewer) {
     const connections = ingestCompanionPresence.connections(room.id);
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
+    if (engine.betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {
@@ -1265,7 +1268,9 @@ export async function createServer(options = {}) {
         const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/status`, options.ingestOrigin), {
           headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
           signal: AbortSignal.timeout(5000), redirect: 'error' });
-        const body = await upstream.text();
+        let body = await upstream.text();
+        // Observed lobby BattleTags are an internal bot-naming input, not public status.
+        try { const value = JSON.parse(body); for (const source of value.sources ?? []) delete source.observedTags; body = JSON.stringify(value); } catch {}
         response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
         response.end(body); return;
       }
@@ -1661,6 +1666,17 @@ export async function createServer(options = {}) {
       if (route) {
         const [, reference, subroute] = route;
         const id = engine.resolveRoomId(reference);
+        if (subroute === 'companion' && request.method === 'POST') {
+          const payload = await bodyJson(request);
+          if (payload.type !== 'start_beta_test') throw new TournamentError('不支持的伴侣操作', 400);
+          const actor = engine.session(bearer(request));
+          const result = await transaction(id, () => {
+            if (payload.revision !== engine.getPrivateRoom(id).revision) throw new TournamentError('房间已更新，请核对后重试', 409);
+            startJudgeTestBots(engine, id, actor);
+            return engine.getRoom(id);
+          }, room => publish(room), { trackSessions: true });
+          return json(response, 200, { room: viewRoom(result, bearer(request)) });
+        }
         if (!subroute && request.method === 'GET') {
           const token = bearer(request) ?? url.searchParams.get('token');
           const room = viewRoom(engine.getRoom(id), token);
@@ -1814,8 +1830,46 @@ export async function createServer(options = {}) {
   discussionExpiryTimer.unref();
   // Timed reveals and bot choices advance without browser clicks. A tick that
   // makes no progress neither writes the room nor sends another SSE update.
+  // Bots also take this round's lobby BattleTags from a seated human's own
+  // companion, so their seats bind to the real game's public facts.
+  let testBotTickRunning = false;
+  const testBotIdle = new Map(), testBotBindAt = new Map();
+  const testBotTimer = engine.betaTestRoomsEnabled ? setInterval(async () => {
+    if (stopping || testBotTickRunning) return;
+    testBotTickRunning = true;
+    try {
+      for (const room of testBotRoomsActive(engine)) {
+        const id = room.id, key = JSON.stringify([room.revision, room.roundNumber, room.phase,
+          room.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
+        let observed = null;
+        if (options.ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.phase)
+            && Date.now() - (testBotBindAt.get(id) ?? 0) >= 3000) {
+          testBotBindAt.set(id, Date.now());
+          try {
+            const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(id)}/status`, options.ingestOrigin), {
+              headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
+              signal: AbortSignal.timeout(3000), redirect: 'error' });
+            if (upstream.ok) observed = observedTagsFromIngestStatus(room, await upstream.json());
+          } catch {}
+        }
+        if (!observed?.length && testBotIdle.get(id) === key) continue;
+        await transaction(id, () => {
+          const fresh = engine.rooms[id];
+          if (stopping || !fresh || fresh.phase === 'finished') return NO_MUTATION;
+          const bound = observed?.length ? bindTestBotsFromObservedTags(fresh, observed) : false;
+          if (bound) fresh.revision = (fresh.revision ?? 0) + 1;
+          const ticked = tickTestBotRoom(engine, fresh);
+          if (!bound && !ticked) { testBotIdle.set(id, key); return NO_MUTATION; }
+          testBotIdle.delete(id);
+          return engine.getRoom(id);
+        }, updated => { if (updated) publish(updated); }, { trackSessions: true }).catch(error => console.error('test bot tick failed', error.message));
+      }
+    } finally { testBotTickRunning = false; }
+  }, 1000) : null;
+  testBotTimer?.unref();
   server.closeEventStreams = () => {
     stopping = true;
+    if (testBotTimer) clearInterval(testBotTimer);
     clearInterval(discussionExpiryTimer);
     if (ingestRoomEventTimer) clearInterval(ingestRoomEventTimer);
     if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
