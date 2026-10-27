@@ -4,7 +4,7 @@ import { TournamentEngine } from '../../lib/tournament.mjs';
 import { accountStats } from '../../lib/account-stats.mjs';
 import { animalStats } from '../../lib/animal-stats.mjs';
 
-const activePhases = ['ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement'];
+const activePhases = ['ban', 'pick', 'pregame', 'playing', 'postgame'];
 const animals = [1, 3, 4, 6, 8, 9, 10, 12];
 
 function setup(activePhase = 'playing', completedRounds = 1) {
@@ -111,7 +111,7 @@ test('finish_match restores the most recent confirmed round after multiple games
 });
 
 test('finish_match remains final after serialization and does not count the abandoned round in account history', () => {
-  const game = setup('settlement');
+  const game = setup('postgame');
   const before = structuredClone(game.room);
   const animalHistory = animals.map(roleId => animalStats(game.engine, roleId));
   game.act(game.judge, 'finish_match');
@@ -135,6 +135,73 @@ test('finish_match remains final after serialization and does not count the aban
   assert.equal(godStats.summary.rounds, 1);
   assert.equal(godStats.matches[0].details.length, 1);
   assert.equal(godStats.summary.totalScore, before.totals[room.god.id]);
+});
+
+function readySettlement(game) {
+  const { room } = game, ids = room.players.map(player => player.id);
+  room.phase = 'settlement';
+  room.current.rankings = [...ids].reverse();
+  for (const key of ['skills', 'damageReports', 'combatReports', 'battleReports', 'postgameCombatChecks']) room.current[key] = [];
+  room.current.adjustments = { [ids[7]]: 7.25 };
+  room.current.notes = { [ids[7]]: '本局裁判修正' };
+  room.current.skillResults = [];
+  Object.assign(room.current.god, { borrowedRoleId: 3, boundPlayerId: ids[7], boundAtGameRound: 1, bindingSource: 'total-score' });
+}
+
+test('finish_match in settlement archives this round just like normal confirmation, including God and account/animal statistics', () => {
+  const game = setup('settlement');
+  readySettlement(game);
+  const before = structuredClone(game.room);
+  const ordinary = new TournamentEngine(game.engine.serialize(), { randomInt: () => 0 });
+  ordinary.action(game.id, game.judge.token, { type: 'confirm_settlement', revision: game.room.revision });
+  const expected = ordinary.getPrivateRoom(game.id);
+  game.act(game.judge, 'finish_match');
+  assert.equal(game.room.phase, 'finished');
+  assert.equal(game.room.roundNumber, 2);
+  assert.equal(game.room.rounds.length, 2);
+  assert.deepEqual(game.room.rounds[0], before.rounds[0], 'previous archive stays immutable');
+  assert.deepEqual(game.room.rounds[1].results, expected.rounds[1].results);
+  assert.deepEqual(game.room.rounds[1].godResult, expected.rounds[1].godResult);
+  assert.deepEqual(game.room.rounds[1].referees, expected.rounds[1].referees);
+  assert.deepEqual(game.room.totals, expected.totals);
+  assert.deepEqual(game.room.current.rankings, before.current.rankings);
+  assert.deepEqual(game.room.winnerIds, [game.room.god.id], 'God retains both rounds of shared scores');
+  const finished = game.engine.serialize();
+  const restored = new TournamentEngine(finished, { randomInt: () => 0 });
+  assert.deepEqual(restored.getPrivateRoom(game.id).rounds, game.room.rounds);
+  assert.deepEqual(restored.getPrivateRoom(game.id).totals, expected.totals);
+  for (const actor of [...game.players, game.judge]) {
+    const stats = accountStats(restored, actor.name), expectedStats = accountStats(ordinary, actor.name);
+    assert.equal(stats.summary.rounds, 2);
+    assert.equal(stats.matches[0].details.length, 2);
+    assert.equal(stats.summary.totalScore, expectedStats.summary.totalScore);
+  }
+  for (const roleId of animals) assert.deepEqual(animalStats(restored, roleId), animalStats(ordinary, roleId));
+  assert.throws(() => game.act(game.judge, 'finish_match'), error => error.status === 409);
+  assert.deepEqual(game.engine.serialize(), finished, 'repeat finish cannot add the same round twice');
+  game.act(game.judge, 'add_overtime');
+  assert.equal(game.room.roundNumber, 3);
+  assert.equal(game.room.rounds.length, 2);
+  assert.deepEqual(game.room.totals, expected.totals, 'overtime starts after both committed rounds');
+});
+
+test('finish_match in settlement keeps the entire room unchanged when any settlement guard fails', () => {
+  const invalid = [
+    room => { room.current.rankings[7] = null; },
+    room => { room.current.god.boundPlayerId = null; },
+    room => { room.current.skills.push({ id: 'pending', status: 'pending' }); },
+    room => { room.current.damageReports.push({ id: 'pending', status: 'pending' }); },
+    room => { room.current.combatReports.push({ id: 'pending', status: 'pending' }); },
+    room => { room.current.battleReports.push({ id: 'pending', status: 'pending' }); },
+  ];
+  for (const invalidate of invalid) {
+    const game = setup('settlement');
+    readySettlement(game);
+    invalidate(game.room);
+    const before = game.engine.serialize();
+    assert.throws(() => game.act(game.judge, 'finish_match'), error => error.status === 409);
+    assert.deepEqual(game.engine.serialize(), before);
+  }
 });
 
 test('add_overtime after finish_match restarts the next round without archiving the abandoned one', () => {

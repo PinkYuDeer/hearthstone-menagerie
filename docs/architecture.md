@@ -14,6 +14,8 @@ D1优化已在双站验收，默认reference。D2设计和D3.1–3.4增量reduce
 
 `master` 工作区的 `server.mjs` 使用 `node:http`，正式端口4173，页面源位于 `dist/`。赛事规则在 `lib/tournament.mjs`、`lib/skills.mjs`，浏览器通过HTTP动作与SSE可见性投影同步房间。账号、讨论、成就和房间共用 `data/rooms.json.sqlite`，采用SQLite WAL；附件位于 `data/attachments/`。
 
+2026-10-27 完赛修复：`finish_match` 在第二局起的 `settlement` 阶段先校验名次、上帝绑定与待处理登记，重算技能并归档当局，再结束房间；其他未结算阶段继续以最近已确认局结束。普通确认、结算完赛与加赛共用 `lib/settlement-history.mjs` 的归档及裁判参与快照，累加选手和上帝总分；统计按归档局号去重，保留 `current` 不会重复计分。该模块不依赖引擎，存储由原有房间事务负责，无新表或迁移；实际上线状态见总进度。
+
 主站负责页面、讨论、个人主页、成就、动物资料和权威赛事规则。规则变更须移植到内测并验证；不能用另一分支整文件覆盖规则或房间UI。
 
 ## 正式内测

@@ -106,6 +106,10 @@ powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskNa
 
 ## 测试与提交
 
+2026-10-27 完赛修复在隔离环境通过：结算阶段“完赛本局”会归档当前局，并在历史记录及选手、上帝和动物统计中计入；名次不完整或尚有待确认登记时原子拒绝，房间不变。未进入结算时仍只保留上一已确认局。服务端须经人工确认后维护重启4173，再通过 `tools/release/publish.mjs` 发布匹配的弹窗文案；不要提前只发文案，使旧服务端显示当局会计入的错误承诺。皮肤页面已独立发布，无需重启。
+
+昨日 FCBXBK 第二局尚无可靠恢复来源，详见外置 `../zoo-work/logs/optimization/skin-finish-20261027/recovery/report.md`。现有备份不足以重建当局，不执行猜分修复。若后续获得完整截图/导出/完赛前副本，须先提供带自动快照、`--dry-run` 和回退步骤的修复脚本，隔离验收后再应用。
+
 每批执行 `npm run test:smoke`。完整测试 `npm test` 的已知失败与实际结果见 [test-triage.md](test-triage.md)；不能把环境跳过、未知失败或未执行写成全绿。日志统一到 `..\zoo-work\logs\optimization\`，跨平台可用 `ZOO_TEST_LOG_DIR` 配置。
 
 只提交审核过的源码、必要源资产和文档；内测每天有新提交时至少push一次。禁止将 `data/`、实际采集日志、令牌、密码与签名私钥加入Git。签名密钥迁移与原信任根核验见 [signing-key-runbook.md](signing-key-runbook.md)。
