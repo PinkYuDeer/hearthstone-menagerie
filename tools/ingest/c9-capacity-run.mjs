@@ -308,17 +308,31 @@ async function durableAck(origin, state) {
   return value.ack;
 }
 
-async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch, maximumRetries = 2 } = {}) {
+const RETRYABLE_NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
+
+export function isRetryableFetchError(error) {
+  return ['TimeoutError', 'AbortError'].includes(error?.name)
+    || RETRYABLE_NETWORK_CODES.has(error?.code) || RETRYABLE_NETWORK_CODES.has(error?.cause?.code);
+}
+
+function retryDelay(state, attempts) {
+  const spread = ((state.roomIndex ?? 0) * 17 + (state.sourceIndex ?? 0) * 31) % 251;
+  return Math.min(2000, 100 * 2 ** Math.min(attempts - 1, 4)) + spread;
+}
+
+async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch, maximumRetries = 8 } = {}) {
   const batch = materializeBatch(template, state, fixture);
   let retryBaselinePlayers = state.encoder?.snapshot() ?? null;
   const firstSentAt = performance.timeOrigin + performance.now();
   state.sentAtByBatch[template.index] = firstSentAt;
-  let attempts = 0, failedAttempts = 0, bytes = 0, lastError;
+  let attempts = 0, failedAttempts = 0, bytes = 0, lastError, retryEncoded = null;
   while (attempts <= maximumRetries) {
     const preencoded = state.encoder ? null : state.preencodedBatches?.[template.index];
     if (!state.encoder && !preencoded) throw new Error(`capture ${state.captureId} has no encoder for batch ${template.index}`);
-    const encoded = preencoded ?? await state.encoder.encode({ captureId: state.captureId,
+    const encoded = retryEncoded ?? preencoded ?? await state.encoder.encode({ captureId: state.captureId,
       firstSeq: batch.firstSeq, events: batch.events });
+    retryEncoded = null;
     attempts++; bytes += encoded.body.length;
     try {
       const response = await fetchImpl(new URL(`/ingest/v2/captures/${state.captureId}/frames`, origin), {
@@ -336,14 +350,18 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
       lastError = new Error(`upload ${state.captureId}: ${response.status} ${text}`);
     } catch (error) {
       if (error.retryable === false) throw error;
-      if (!['TimeoutError', 'AbortError'].includes(error.name) && !/^upload .*: 5\d\d /u.test(error.message)) throw error;
+      if (!isRetryableFetchError(error) && !/^upload .*: 5\d\d /u.test(error.message)) throw error;
       lastError = error;
     }
     failedAttempts++;
     let ack;
-    for (let query = 0; query < 3; query++) {
+    for (let query = 0; query < 12; query++) {
       try { ack = await durableAck(origin, state); break; }
-      catch (error) { lastError = error; if (query < 2) await wait(50 * (query + 1)); }
+      catch (error) {
+        lastError = error;
+        if (!isRetryableFetchError(error) || query === 11) break;
+        await wait(Math.min(2000, 100 * 2 ** Math.min(query, 4)));
+      }
     }
     const returnedAt = performance.timeOrigin + performance.now();
     if (ack >= batch.lastSeq) {
@@ -351,6 +369,12 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
       return { ack, sentAt: firstSentAt, returnedAt, ackLatencyMs: returnedAt - firstSentAt,
         bytes, events: batch.eventCount, requests: attempts, retries: attempts - 1, failedAttempts,
         epoch: encoded.epoch, reset: encoded.reset };
+    }
+    if (ack == null) {
+      if (attempts > maximumRetries) break;
+      retryEncoded = encoded;
+      await wait(retryDelay(state, attempts));
+      continue;
     }
     if (ack !== batch.firstSeq - 1) throw new Error(`durable ACK ${ack} is outside frame ${batch.firstSeq}-${batch.lastSeq}`);
     if (attempts > maximumRetries) break;
@@ -361,7 +385,7 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
     } else {
       state.encoder.close(); state.encoder = createIngestStreamEncoder({ baselinePlayers: retryBaselinePlayers });
     }
-    await wait(50 * attempts);
+    await wait(retryDelay(state, attempts));
   }
   throw new Error(`upload ${state.captureId} exhausted retries: ${lastError?.message ?? 'unknown failure'}`);
 }

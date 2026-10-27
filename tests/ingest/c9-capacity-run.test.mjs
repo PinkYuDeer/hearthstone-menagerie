@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createSharedBatchPlan, detachEncodedFrame, preencodeCaptureStates,
-  requiresParentHeapReexec, runCapacityScenario } from '../../tools/ingest/c9-capacity-run.mjs';
+  isRetryableFetchError, requiresParentHeapReexec, runCapacityScenario } from '../../tools/ingest/c9-capacity-run.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 function event(seq, kind, payload) {
@@ -56,17 +56,25 @@ test('preencoding bounds active Brotli streams, copies frame bodies, and preserv
   assert.deepEqual([...detached.body], Array(8).fill(7));
   assert.equal(requiresParentHeapReexec(4 * 1024 ** 3), true);
   assert.equal(requiresParentHeapReexec(32 * 1024 ** 3), false);
+  assert.equal(isRetryableFetchError(new TypeError('fetch failed', {
+    cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }),
+  })), true);
+  assert.equal(isRetryableFetchError(Object.assign(new Error('reset'), { code: 'ECONNRESET' })), true);
+  assert.equal(isRetryableFetchError(new TypeError('invalid URL')), false);
 });
 
 test('capacity driver measures separate processes, strict replay, retry, and real ACK+1 restart', async t => {
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'c9-capacity-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  let injected = false; const frameHeaders = [];
+  let injected = 0; const frameHeaders = [];
   const uploadFetch = (url, options) => {
-    if (!injected && new URL(url).pathname.endsWith('/frames')) {
+    if (injected < 2 && new URL(url).pathname.endsWith('/frames')) {
       frameHeaders.push(options.headers);
-      injected = true;
+      injected++;
+      if (injected === 2) return Promise.reject(new TypeError('fetch failed', {
+        cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }),
+      }));
       return Promise.resolve(new Response(JSON.stringify({ error: 'injected_busy' }), {
         status: 503, headers: { 'content-type': 'application/json' } }));
     }
@@ -112,12 +120,13 @@ test('capacity driver measures separate processes, strict replay, retry, and rea
   { captureId: 'c9-r0-s0', durableAck: 1, resumedAck: 1, firstSeqAfterRestart: 2,
     sameCapture: true, exactAckPlusOne: true, ingestProcessRestarted: true, newEpochReset: true });
   assert.notEqual(report.recovery.oldEpoch, report.recovery.newEpoch);
-  assert.equal(frameHeaders.length, 4);
+  assert.equal(frameHeaders.length, 5);
   assert.deepEqual(frameHeaders.map(value => [value['x-ingest-chunk'], value['x-ingest-reset'] ?? null]),
-    [['0', '1'], ['0', '1'], ['0', '1'], ['1', null]]);
+    [['0', '1'], ['0', '1'], ['0', '1'], ['0', '1'], ['1', null]]);
   assert.notEqual(frameHeaders[0]['x-ingest-epoch'], frameHeaders[1]['x-ingest-epoch']);
   assert.notEqual(frameHeaders[1]['x-ingest-epoch'], frameHeaders[2]['x-ingest-epoch']);
-  assert.equal(frameHeaders[2]['x-ingest-epoch'], frameHeaders[3]['x-ingest-epoch']);
+  assert.notEqual(frameHeaders[2]['x-ingest-epoch'], frameHeaders[3]['x-ingest-epoch']);
+  assert.equal(frameHeaders[3]['x-ingest-epoch'], frameHeaders[4]['x-ingest-epoch']);
   assert(report.factToDurableRoomEvent.fromUploadSend.samples > 0);
   assert(report.factToDurableRoomEvent.fromServerFrameAcceptance.samples > 0);
   assert.equal(report.websiteProjection.passed, true);
@@ -129,8 +138,8 @@ test('capacity driver measures separate processes, strict replay, retry, and rea
     completeCaptures: report.load.completeCaptures, rooms: report.load.rooms,
     completeRooms: report.load.completeRooms, failures: report.load.failures, retries: report.load.retries },
   { expectedEvents: 3, uploadedEvents: 3, acknowledgedEvents: 3, expectedFrameRequests: 3,
-    logicalFrames: 3, frameRequests: 4, captures: 1, completeCaptures: 1, rooms: 1,
-    completeRooms: 1, failures: 1, retries: 1 });
+    logicalFrames: 3, frameRequests: 5, captures: 1, completeCaptures: 1, rooms: 1,
+    completeRooms: 1, failures: 2, retries: 2 });
   assert(report.load.requestBodyBytes > 0); assert(report.load.ackLatency.samples === 3);
   assert(report.load.ackLatency.p99Ms > 0); assert(report.load.scenarioWallMs > 0);
   assert.equal(report.correctness.length, 1); assert.equal(report.correctness[0].equal, true);

@@ -37,7 +37,10 @@ export async function startIngest({ config = loadIngestConfig(), store, resolveC
   try {
     await new Promise((accept, reject) => {
       server.once('error', reject);
-      server.listen(config.port, config.host, () => {
+      // Capacity bursts can contain thousands of independently reconnecting
+      // Agents. Ask the OS for a larger accept queue instead of rejecting a
+      // burst while the single Node event loop drains accepted requests.
+      server.listen({ port: config.port, host: config.host, backlog: 8192 }, () => {
         server.removeListener('error', reject);
         accept();
       });
