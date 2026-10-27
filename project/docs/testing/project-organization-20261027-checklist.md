@@ -16,9 +16,9 @@
 - [x] 防止测试产物回潮：formal-beta-v2-archive和room-consumer改写tmp/tests/<测试名>/，父目录显式创建；单一after先关闭所有store再删除case目录，既有断言保留。定向5/5零跳过；隔离副本在store打开后注入5个预期断言失败，全部清理且无残留。
 - [x] 最终 `npm run test:smoke`：32/32文件、423/423、零跳过、21.980秒；主站对应423/423、零跳过、22.350秒。
 - [x] 构建唯一性追加已入工作约束、alwaysApply规则与用户约定；最新包归固定路径，旧占用包待正常退出，见构建登记。
-- [ ] 主Agent审核提交、合入及push。
-- [ ] 主Agent合入后删除本次临时worktree与已合任务分支；无生产服务停启。
+- [x] 主Agent审核提交78d7544，快进合入内测主线并push；主站e21ab70也已合入并push。
+- [x] 已移除本轮两处临时worktree与任务分支；既有.claude/不纳入。无生产服务停启。
 
-证据在外置 `zoo-work/logs/maintenance/project-organization-20261027/`：`beta-document-moves.json`、`beta-doc-links.json`、`beta-animal-history-tests-final.log`、`beta-document-verification.json`与`beta-finish-review.json`。最终续核链接381项、missing=0、crossSitePending=0；公开数据与9张参考图SHA不变，73份旧checklist共957个原勾选不变。迁移脚本是过程产物，正式知识已写入本主题文档；提交与分支收尾由主Agent接续更新。
+证据在外置 `zoo-work/logs/maintenance/project-organization-20261027/`：`beta-document-moves.json`、`beta-doc-links.json`、`beta-animal-history-tests-final.log`、`beta-document-verification.json`与`beta-finish-review.json`。最终续核链接388项、missing=0、crossSitePending=0；公开数据与9张参考图SHA不变，73份旧checklist共957个原勾选不变。迁移脚本是过程产物，正式知识已写入本主题文档；提交与分支收尾由主Agent接续更新。
 
 防回潮定向命令：`node --test tests/formal-beta-v2-archive.test.mjs tests/ingest/room-consumer.test.mjs`；实际结果及失败路径验证见`beta-test-temp-cleanup.log`、`beta-test-temp-cleanup-intentional-failure.log`和`beta-test-temp-cleanup-verification.json`。后者的5个失败是明确注入的清理探针，不是产品测试失败；未修改版本化断言。新增两份改动后源码护栏检查9文件、0问题，diff检查通过。
