@@ -32,7 +32,7 @@ export function createDeviceAuth({ store, config, now = Date.now }) {
     if (!device || device.revokedAt != null) throw new IngestHttpError(401, 'invalid_device');
     const sessionToken = randomBytes(32).toString('base64url'), sessionId = randomUUID(), expiresAt = now() + config.sessionTtlMs;
     store.createSession({ sessionId, deviceId: device.deviceId, tokenHash: tokenHash(sessionToken), expiresAt });
-    return { sessionToken, sessionId, expiresAt, deviceId: device.deviceId };
+    return { sessionToken, sessionId, expiresAt, deviceId: device.deviceId, accountId: device.accountId };
   }
   function session(request) {
     const token = bearer(request);

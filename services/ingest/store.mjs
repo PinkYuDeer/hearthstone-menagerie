@@ -40,6 +40,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       generation INTEGER NOT NULL, token_hash TEXT UNIQUE NOT NULL, expires_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS captures(capture_id TEXT PRIMARY KEY, session_id TEXT,
       device_id TEXT, account_id TEXT, game_uuid TEXT, context_json TEXT NOT NULL,
+      source_context_json TEXT NOT NULL DEFAULT '{}',
       classification TEXT NOT NULL DEFAULT 'unknown', ack INTEGER NOT NULL DEFAULT 0, isolated_reason TEXT,
       status_json TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS frames(capture_id TEXT NOT NULL REFERENCES captures, first_seq INTEGER NOT NULL,
@@ -72,6 +73,8 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       updated_at INTEGER NOT NULL);`);
   if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'status_json'))
     db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
+  if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'source_context_json'))
+    db.exec("ALTER TABLE captures ADD COLUMN source_context_json TEXT NOT NULL DEFAULT '{}'");
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
   const loadRound = (id, round) => stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
     .all(id, round === 0 ? null : round).map(row => parse(row.event_json));
@@ -96,7 +99,8 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
   };
   const capture = row => row && ({ captureId: row.capture_id, sessionId: row.session_id,
     deviceId: row.device_id, accountId: row.account_id, gameUuid: row.game_uuid,
-    context: parse(row.context_json), classification: row.classification, ack: row.ack,
+    context: parse(row.context_json), sourceContext: parse(row.source_context_json),
+    classification: row.classification, ack: row.ack,
     isolatedReason: row.isolated_reason, status: parse(row.status_json) });
   const device = row => row && ({ deviceId: row.device_id, accountId: row.account_id,
     tokenHash: row.token_hash, generation: row.generation, revokedAt: row.revoked_at });
@@ -135,7 +139,8 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       } catch { issues.push({ code: 'checkpoint_rejected', throughSeq: point.through_seq }); }
     }
     let safe = throughSeq;
-    const source = sourceFactory?.({ captureId: id, snapshot: throughSeq ? state : undefined,
+    const source = sourceFactory?.({ captureId: id, sourceContext: parse(row.source_context_json),
+      snapshot: throughSeq ? state : undefined,
       loadRoundEvents: round => loadRound(id, round) });
     if (source) sources.set(id, source);
     try {
@@ -200,22 +205,30 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         generation: s.generation, expiresAt: s.expires_at };
     },
     createCapture({ captureId, sessionId = null, deviceId = null, accountId = null,
-      gameUuid = null, context = {}, classification = 'unknown' }) {
+      gameUuid = null, context = {}, sourceContext = {}, classification = 'unknown' }) {
       const previous = stmt('SELECT * FROM captures WHERE capture_id=?').get(captureId);
       if (previous) {
         if (previous.device_id !== deviceId || previous.account_id !== accountId || previous.game_uuid !== gameUuid)
           throw new StoreError(409, 'capture_owner_conflict');
         return capture(previous);
       }
-      stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,classification)
-        VALUES(?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid, canonicalJson(context), classification);
-      const source = sourceFactory?.({ captureId, loadRoundEvents: round => loadRound(captureId, round) });
+      stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,source_context_json,classification)
+        VALUES(?,?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid,
+          canonicalJson(context), canonicalJson(sourceContext), classification);
+      const source = sourceFactory?.({ captureId, sourceContext,
+        loadRoundEvents: round => loadRound(captureId, round) });
       if (source) sources.set(captureId, source);
       states.set(captureId, source ? source.getSummary() : initialState(captureId)); checkpointTimes.set(captureId, now());
       return api.getCapture(captureId);
     },
     getCapture(id) { return capture(requireCapture(id)); },
     listCaptures() { return stmt('SELECT * FROM captures ORDER BY capture_id').all().map(capture); },
+    bindCaptureContext(id, context, classification = 'unknown') {
+      if (!stmt('SELECT 1 FROM captures WHERE capture_id=?').get(id)) return null;
+      stmt('UPDATE captures SET context_json=?,classification=? WHERE capture_id=?')
+        .run(canonicalJson(context ?? {}), classification, id);
+      return api.getCapture(id);
+    },
     updateCaptureStatus(id, status) {
       const c = requireCapture(id);
       const next = { ...parse(c.status_json), ...status };

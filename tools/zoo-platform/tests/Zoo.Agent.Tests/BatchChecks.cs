@@ -40,6 +40,7 @@ internal static class BatchChecks
             store.RetryObservation(item.Id, item.Attempts, DateTimeOffset.MinValue);
     }
 
+#if LEGACY_COLLECTOR_V1
     public static async Task BoundedThroughput()
     {
         using var f = new Fixture(); using var store = new SpoolStore(f.Options); Seed(store, 193);
@@ -220,4 +221,5 @@ internal static class BatchChecks
         int before = calls;
         Require(!await uploader.TickAsync() && calls == before, "Known exhausted capture kept retrying its quota indefinitely.");
     }
+#endif
 }

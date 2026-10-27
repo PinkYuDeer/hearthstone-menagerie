@@ -1,7 +1,65 @@
 using System.Text.Json;
+using System.Text;
 using Zoo.Desktop;
 
 if (AgentStartupChecks.RunChild(args)) return;
+if (args is ["--ingest-v2-e2e", var e2eWebsiteOrigin, var e2eIngestOrigin, var e2eDataDirectory, var e2eFixtureInput, var e2eInternalToken, var e2eAccountId])
+{
+    var session = new AgentSession(["--data-dir", Path.GetFullPath(e2eDataDirectory), "--fixed-server", e2eWebsiteOrigin,
+        "--fixture-input", Path.GetFullPath(e2eFixtureInput)]);
+    try
+    {
+        await session.SendAsync("getStatus", startIfNeeded: true);
+        var pairing = await session.SendAsync("pair", new { deviceName = "desktop-e2e" });
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        using var confirmation = new HttpRequestMessage(HttpMethod.Post,
+            e2eIngestOrigin.TrimEnd('/') + "/internal/v2/pairings/confirm");
+        confirmation.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", e2eInternalToken);
+        confirmation.Content = new StringContent(JsonSerializer.Serialize(new
+        {
+            code = pairing.GetProperty("userCode").GetString(), accountId = e2eAccountId
+        }), Encoding.UTF8, "application/json");
+        using var confirmed = await http.SendAsync(confirmation);
+        if (!confirmed.IsSuccessStatusCode) throw new Exception("pairing confirmation failed: " + (int)confirmed.StatusCode);
+        JsonElement approval = default;
+        for (int attempt = 0; attempt < 80; attempt++)
+        {
+            approval = await session.SendAsync("pollPair");
+            if (approval.GetProperty("status").GetString() == "approved") break;
+            await Task.Delay(100);
+        }
+        if (approval.ValueKind == JsonValueKind.Undefined || approval.GetProperty("status").GetString() != "approved")
+            throw new Exception("Desktop-started Agent pairing did not become approved.");
+        await session.SendAsync("start", new { authorized = true });
+        JsonElement status = default;
+        // The full S1 fixture is intentionally large enough to exercise the
+        // real parser.  Slow CI/debug disks can take longer than one minute.
+        for (int attempt = 0; attempt < 3000; attempt++)
+        {
+            status = await session.SendAsync("getStatus");
+            if (status.GetProperty("ingestV2Ack").GetInt64() > 0
+                && status.GetProperty("pendingFrames").GetInt32() == 0
+                && status.GetProperty("uploadState").GetString() == "idle") break;
+            await Task.Delay(100);
+        }
+        if (status.ValueKind == JsonValueKind.Undefined || status.GetProperty("ingestV2Ack").GetInt64() < 1)
+            throw new Exception("Desktop-started Agent did not upload the fixture through ingest-v2.");
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            passed = true,
+            captureId = status.GetProperty("captureId").GetString(),
+            ack = status.GetProperty("ingestV2Ack").GetInt64(),
+            uploadState = status.GetProperty("uploadState").GetString(),
+            roomId = status.TryGetProperty("roomId", out var room) ? room.GetString() : null
+        }));
+    }
+    finally
+    {
+        try { await session.StopAndShutdownAsync(); } catch { }
+        session.Dispose();
+    }
+    return;
+}
 if (args is ["--check-package-boundary"])
 {
     await PackageBoundaryChecks.RunAsync((condition, message) =>

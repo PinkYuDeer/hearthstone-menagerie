@@ -150,6 +150,7 @@ internal static class CoalescingChecks
         return Task.CompletedTask;
     }
 
+#if LEGACY_COLLECTOR_V1
     public static async Task LostReceiptAndReopen()
     {
         using var f = new Fixture(); string? firstBody = null; bool lose = true;
@@ -189,6 +190,7 @@ internal static class CoalescingChecks
         }
     }
 
+#endif
     public static Task MigrationAndDiagnosticMode()
     {
         using var f = new Fixture();

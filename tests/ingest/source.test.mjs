@@ -281,3 +281,14 @@ test('source transaction rollback and store sourceFactory restore checkpoint/tai
   assert.throws(() => store.appendFramesBatch([{ captureId: 'source', frame: frame([events[7]]) }]), /FOREIGN KEY/);
   assert.equal(store.getSourceSummary('source').throughSeq, 7); assert.equal(store.getCapture('source').ack, 7);
 });
+test('source context seeds every event-time claim before an explicit correction', () => {
+  const context = { gameUuid: 'game-seeded', gameTypeRaw: 'GT_BATTLEGROUNDS_FRIENDLY',
+    localRole: 'player', perspectiveOwner: { playerId: 8, fullBattleTag: 'Player#1001' } };
+  const source = createSourceReducer({ captureId: 'source', sourceContext: context });
+  source.applyBatch([event(1, 'player_snapshot', 1,
+    { players: [{ playerId: 8, name: 'Player#1001', health: 40 }] })]);
+  const summary = source.getSummary();
+  assert.deepEqual(summary.context, context);
+  assert.deepEqual(summary.rounds[1].claims.find(claim => claim.kind === 'player.health_observed').sourceContext,
+    context);
+});

@@ -3,14 +3,19 @@ using System.Collections.Concurrent;
 
 namespace Zoo.Agent;
 
-/// <summary>Strict, opt-in delivery of durable semantic observations to ingest-v2.</summary>
+/// <summary>Strict delivery of durable semantic observations to ingest-v2.</summary>
 public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
-    Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false, GameArchiveCoordinator? archiveCoordinator = null)
+    Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false,
+    GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null)
 {
+    public const int MaximumObservationBatchCount = 64;
+    public const int MaximumObservationBatchBytes = 512 * 1024;
     private readonly SemaphoreSlim sendGate = new(1, 1);
     public string? LastError { get; private set; }
     private readonly ConcurrentQueue<GameArchiveBoundary> pendingArchives = new();
     public void EnqueueArchive(GameArchiveBoundary boundary) => pendingArchives.Enqueue(boundary);
+    public void AuthorizationRecovered() => LastError = null;
+    public static TimeSpan Backoff(int attempts) => TimeSpan.FromSeconds(Math.Min(300, Math.Pow(2, Math.Min(8, attempts))) * (0.8 + Random.Shared.NextDouble() * 0.4));
 
     public async Task<bool> TickAsync(CancellationToken ct = default)
     {
@@ -20,25 +25,29 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             var auth = credential();
             if (auth is null || store.GetSetting("recoveryRequired") == "true"
                 || !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) return false;
-            if (captureGate?.Invoke() is { Upload: false }) return false;
             StoredObservation[] rows = [];
             try
             {
                 if (session.SessionToken is null) await session.LoginAsync(ct);
                 if (session.CaptureId is null)
-                    await session.EnsureCaptureAsync(auth.CaptureId, "agent:" + auth.CaptureId,
-                        new { provider = "zoo-agent", profileDigest = auth.ProfileDigest }, ct);
+                    await session.EnsureCaptureAsync(auth.CaptureId, "agent-" + auth.CaptureId,
+                        captureContext?.Invoke(auth) ?? new { provider = "zoo-agent", profileDigest = auth.ProfileDigest,
+                            gameUuid = "agent-" + auth.CaptureId }, ct);
+                var decision = captureGate?.Invoke();
                 if (requireServerState)
                 {
-                    var status = await session.StatusAsync(new { gameActive = captureGate?.Invoke().Upload }, ct);
+                    var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct);
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
                     { LastError = "ingest-v2 web state is not in_room"; return false; }
+                    decision = captureGate?.Invoke();
                 }
-                rows = store.NextObservations(semanticOnly: true, maximumCount: CollectorApi.MaximumObservationBatchCount,
-                    maximumBytes: CollectorApi.MaximumObservationBatchBytes);
+                if (decision is { Upload: false }) return false;
+                rows = store.NextObservations(semanticOnly: true, maximumCount: MaximumObservationBatchCount,
+                    maximumBytes: MaximumObservationBatchBytes);
                 if (rows.Length == 0) return await DrainArchivesAsync(ct);
-                var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId)).ToArray();
+                long firstSequence = session.Ack + 1;
+                var events = rows.Select((row, index) => IngestV2EventMapper.Map(row, auth.CaptureId, firstSequence + index)).ToArray();
                 ValidateContiguous(events, session.Ack + 1);
                 await session.UploadAsync(events, ct);
                 var receipts = rows.Select(row => AgentJson.Element(new
@@ -85,7 +94,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
     private static void ValidateContiguous(IReadOnlyList<JsonElement> events, long expected)
     {
         for (int i = 0; i < events.Count; i++)
-            if (!events[i].TryGetProperty("sequence", out var sequence) || !sequence.TryGetInt64(out var value)
+            if (!events[i].TryGetProperty("seq", out var sequence) || !sequence.TryGetInt64(out var value)
                 || value != expected + i) throw new InvalidDataException("ingest-v2 semantic sequence is not contiguous.");
     }
 }

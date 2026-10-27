@@ -178,6 +178,7 @@ internal static class SemanticChecks
         return Task.CompletedTask;
     }
 
+#if LEGACY_COLLECTOR_V1
     public static async Task UploadMigration()
     {
         using var f = new Fixture(); string path = f.PowerFile(Prefix);
@@ -207,6 +208,7 @@ internal static class SemanticChecks
         Require(store.NextObservation()!.Metadata.Kind == "source_opened", "Legacy raw control was discarded.");
     }
 
+#endif
     public static Task FormalBasics()
     {
         var formal = SemanticCapturePlan.Parse(AgentJson.Element(new { schemaVersion = 1, mode = "formal", playerFields = "room-basics-v1",

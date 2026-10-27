@@ -54,7 +54,7 @@ public sealed partial class AgentHost
                 // parser has no live game, so the handshake reports gameActive=false.
                 logDirectory = nextDirectory; store.SetSetting("logDirectory", logDirectory);
                 semantic.ArmNativeInput(logDirectory);
-                nextIdentityPoll = DateTimeOffset.MinValue; nextPlanPoll = DateTimeOffset.MinValue;
+                nextIdentityPoll = DateTimeOffset.MinValue;
                 if (accountSession is not null)
                 {
                     store.SetSetting("nativePaused", wasPaused ? "true" : "false");

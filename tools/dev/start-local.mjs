@@ -1,7 +1,6 @@
 // Start the website and ingest-v2 together on loopback.  This development
 // stack uses only isolated JSON/SQLite files under zoo-work; it never needs PG
 // and never touches the main or beta ports.
-import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
@@ -42,8 +41,7 @@ export function devDatabaseUrl() {
   throw new Error('start-local 已改为网站 + ingest-v2 SQLite，不再接受 PostgreSQL');
 }
 
-async function main() {
-  const options = parseDevArguments(process.argv.slice(2));
+export async function startLocal(options) {
   if (options.fixture) await stat(options.fixture);
   await mkdir(options.dataDirectory, { recursive: true });
   const internalToken = randomBytes(32).toString('hex');
@@ -58,16 +56,20 @@ async function main() {
     ZOO_INGEST_DATABASE: join(options.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(options.ingestPort),
     ZOO_INGEST_HOST: HOST, ZOO_INGEST_WEBSITE_URL: websiteOrigin });
   const ingest = await startIngest({ config: ingestConfig });
-  const children = [];
-  if (options.fixture) console.warn('本地 ingest-v2 已启动；--fixture 仅检查文件，待 C7 Agent 入口接入后重放。');
+  if (options.fixture) console.warn('本地 ingest-v2 已启动；fixture 将由 Desktop/Agent 端到端入口显式重放。');
   let stopped = false;
   const stop = async () => {
     if (stopped) return; stopped = true;
-    for (const child of children) child.kill();
     await ingest.close(); website.closeAllConnections(); await new Promise(done => website.close(done));
   };
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void stop().then(() => process.exit(0)); });
-  console.log(`DEV_LOCAL_READY ${websiteOrigin}/ (ingest ${ingestOrigin}; data ${options.dataDirectory})`);
+  return { options, internalToken, websiteOrigin, ingestOrigin, website, ingest, close: stop };
+}
+
+async function main() {
+  const options = parseDevArguments(process.argv.slice(2));
+  const local = await startLocal(options);
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void local.close().then(() => process.exit(0)); });
+  console.log(`DEV_LOCAL_READY ${local.websiteOrigin}/ (ingest ${local.ingestOrigin}; data ${options.dataDirectory})`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) await main();

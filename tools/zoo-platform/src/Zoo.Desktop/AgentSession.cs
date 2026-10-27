@@ -170,8 +170,12 @@ public sealed partial class AgentSession : IDisposable
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir is not null)
             {
-                var candidate = Path.Combine(dir.FullName, "src", "Zoo.Agent", "bin", "Debug", "net10.0", "Zoo.Agent.exe");
-                if (File.Exists(candidate)) { executable = candidate; break; }
+                foreach (var configuration in new[] { "Debug", "Release" })
+                {
+                    var candidate = Path.Combine(dir.FullName, "src", "Zoo.Agent", "bin", configuration, "net10.0", "Zoo.Agent.exe");
+                    if (File.Exists(candidate)) { executable = candidate; break; }
+                }
+                if (File.Exists(executable)) break;
                 dir = dir.Parent;
             }
         }
@@ -183,6 +187,15 @@ public sealed partial class AgentSession : IDisposable
         info.ArgumentList.Add("--fixed-server");
         info.ArgumentList.Add(ServerUrl);
         if (Arguments.Contains("--from-now")) info.ArgumentList.Add("--from-now");
+        // Fixture input is an explicit isolated-test boundary. Forwarding it
+        // through the same Desktop launch path lets end-to-end tests exercise
+        // the exact packaged child-process startup without adding a second
+        // Agent launcher or a transport-only shortcut.
+        if (ArgumentValue(Arguments, "--fixture-input") is { } fixtureInput)
+        {
+            info.ArgumentList.Add("--fixture-input");
+            info.ArgumentList.Add(fixtureInput);
+        }
         return AgentStartupProcess.Start(info).Exited;
     }
 

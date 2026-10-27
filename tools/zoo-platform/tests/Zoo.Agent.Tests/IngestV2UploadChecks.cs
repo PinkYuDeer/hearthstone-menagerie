@@ -32,9 +32,9 @@ internal static class IngestV2UploadChecks
         using var handler = new Handler(request => { calls++; string body = request.RequestUri!.AbsolutePath.EndsWith("/sessions", StringComparison.Ordinal) ? "{\"sessionToken\":\"s\"}" : request.RequestUri.AbsolutePath.EndsWith("/captures", StringComparison.Ordinal) ? "{\"captureId\":\"gate-capture\",\"ack\":0}" : "{\"ack\":1}"; return Task.FromResult(Json(body)); });
         using var client = new IngestV2Client("https://example.test", handler);
         var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth, () => decision);
-        if (await worker.TickAsync() || calls != 0) throw new Exception("v2 gate uploaded while outside room");
+        if (await worker.TickAsync() || calls != 2) throw new Exception("v2 gate uploaded events while outside room");
         decision = IngestV2CaptureGate.Decide("in_room", false, false);
-        if (await worker.TickAsync() || calls != 0) throw new Exception("v2 gate uploaded while waiting for game");
+        if (await worker.TickAsync() || calls != 2) throw new Exception("v2 gate uploaded events while waiting for game");
         decision = IngestV2CaptureGate.Decide("in_room", true, false);
         if (!await worker.TickAsync() || calls == 0 || !store.IsDrained) throw new Exception("v2 gate did not backfill on room/game entry");
         Add(store, 2, "round_changed"); int beforeLeave = calls;
@@ -43,15 +43,15 @@ internal static class IngestV2UploadChecks
             throw new Exception("v2 gate uploaded after leaving the room");
     }
 
-    public static async Task HostExposesOptInV2State()
+    public static async Task HostExposesDefaultV2State()
     {
         using var fixture = new Fixture();
         var paths = new List<string>();
         using var handler = new Handler(request => { paths.Add(request.RequestUri!.AbsolutePath); return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") }); });
-        await using var host = new AgentHost(fixture.Options with { UseIngestV2 = true }, new MemoryCredentials(new DeviceCredential("device", "capture", "epoch", "profile")), handler, logLocator: () => null);
+        await using var host = new AgentHost(fixture.Options, new MemoryCredentials(new DeviceCredential("device", "capture", "epoch", "profile")), handler, logLocator: () => null);
         var status = await host.ExecuteAsync("getStatus", AgentJson.Element(new { }));
         if (!status.GetProperty("ingestV2Enabled").GetBoolean() || status.GetProperty("ingestV2SessionReady").GetBoolean())
-            throw new Exception("AgentHost did not preserve explicit v2 opt-in state");
+            throw new Exception("AgentHost did not expose the default v2 state");
         await host.TickAsync();
         if (paths.Any(path => path.Contains("/tasks", StringComparison.Ordinal))) throw new Exception("v2 mode still polled legacy capturePlan tasks");
         if (paths.Any(path => path.Contains("/observations", StringComparison.Ordinal)

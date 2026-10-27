@@ -26,9 +26,6 @@ public sealed record AgentOptions
     public bool PersistSemanticJournal { get; init; }
     public string? IdentityBridgePath { get; init; }
     public string? IdentityLibraryDirectory { get; init; }
-    // Opt-in migration hook. The legacy CollectorApi remains the default until
-    // the website pairing flow issues a v2 device token.
-    public bool UseIngestV2 { get; init; }
 }
 
 public interface ILocalCollector : IDisposable

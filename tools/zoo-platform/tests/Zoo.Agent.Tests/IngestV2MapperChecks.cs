@@ -6,10 +6,11 @@ internal static class IngestV2MapperChecks
     public static Task MapsDurableEventAndEvidence()
     {
         var row = Row(Event(7, "public", null));
-        var mapped = IngestV2EventMapper.Map(row, "capture-1");
-        if (mapped.GetProperty("sequence").GetInt64() != 7 || mapped.GetProperty("kind").GetString() != "round_changed"
-            || mapped.GetProperty("evidence").GetProperty("eventId").GetString() != "capture-1:7")
-            throw new Exception("v2 mapper did not preserve durable sequence or evidence id");
+        var mapped = IngestV2EventMapper.Map(row, "capture-1", 1);
+        if (mapped.GetProperty("seq").GetInt64() != 1 || mapped.GetProperty("kind").GetString() != "round_changed"
+            || mapped.GetProperty("evidence").GetProperty("eventId").GetString() != "capture-1:1"
+            || mapped.GetProperty("evidence").GetProperty("sourceSequence").GetInt64() != 7)
+            throw new Exception("v2 mapper did not separate transport sequence from source evidence");
         return Task.CompletedTask;
     }
 
@@ -44,7 +45,7 @@ internal static class IngestV2MapperChecks
 
     private static void Reject(StoredObservation row, string expected)
     {
-        try { IngestV2EventMapper.Map(row, "capture-1"); throw new Exception("mapper accepted invalid event"); }
+        try { IngestV2EventMapper.Map(row, "capture-1", 1); throw new Exception("mapper accepted invalid event"); }
         catch (InvalidDataException error) when (error.Message.Contains(expected, StringComparison.Ordinal)) { }
     }
 }

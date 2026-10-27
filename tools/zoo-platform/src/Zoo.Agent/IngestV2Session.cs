@@ -19,6 +19,7 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
     public int? RoomRound { get; private set; }
     public string? GameUuid { get; private set; }
     public string? AccountId { get; private set; }
+    public string WebState { get; private set; } = "unpaired";
 
     public async Task<JsonElement> LoginAsync(CancellationToken ct = default)
     {
@@ -72,6 +73,9 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
 
     private void UpdateRoomState(JsonElement result)
     {
+        if (result.TryGetProperty("webState", out var webState) && webState.ValueKind == JsonValueKind.Object
+            && webState.TryGetProperty("state", out var state) && state.ValueKind == JsonValueKind.String)
+            WebState = state.GetString() ?? "unpaired";
         if (result.TryGetProperty("gameUuid", out var game) && game.ValueKind == JsonValueKind.String)
             GameUuid = game.GetString();
         if (!result.TryGetProperty("context", out var context) || context.ValueKind != JsonValueKind.Object) return;

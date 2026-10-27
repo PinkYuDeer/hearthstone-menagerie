@@ -11,12 +11,10 @@ public interface ICredentialStore
     DeviceCredential? Load();
     void Save(DeviceCredential credential);
 }
-
 public interface IResettableCredentialStore
 {
     void Clear();
 }
-
 public sealed class DpapiCredentialStore(string dataDirectory) : ICredentialStore, IResettableCredentialStore
 {
     private readonly string path = Path.Combine(dataDirectory, "device.dpapi");
@@ -50,11 +48,7 @@ public sealed class DpapiCredentialStore(string dataDirectory) : ICredentialStor
 
 public sealed class CollectorApi : IDisposable
 {
-    public const int MaximumObservationBatchCount = 64;
-    public const int MaximumObservationBatchBytes = 512 * 1024;
     private readonly HttpClient http;
-    private bool compactEvents;
-    private bool compactRejected;
     public static string NormalizeServerUrl(string serverUrl) => AgentServerUrl.Normalize(serverUrl);
     public CollectorApi(string serverUrl, HttpMessageHandler? handler = null)
     {
@@ -62,10 +56,6 @@ public sealed class CollectorApi : IDisposable
         http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
         http.BaseAddress = uri; http.Timeout = TimeSpan.FromSeconds(20);
     }
-    public Task<(HttpStatusCode Code, JsonElement Json)> PairAsync(string deviceName, CancellationToken ct)
-        => JsonAsync(HttpMethod.Post, "collector/v1/pairings", new { deviceName, clientVersion = AgentBuild.Version }, null, ct);
-    public Task<(HttpStatusCode Code, JsonElement Json)> PollAsync(string pairingId, string pollToken, CancellationToken ct)
-        => JsonAsync(HttpMethod.Post, $"collector/v1/pairings/{Uri.EscapeDataString(pairingId)}/token", new { pollToken }, null, ct);
     public async Task<JsonElement> BeginWebLoginAsync(object body, AccountSessionCredential? previous, CancellationToken ct)
     {
         using var request = Request(HttpMethod.Post, "collector/v1/authorizations", null);
@@ -95,10 +85,7 @@ public sealed class CollectorApi : IDisposable
         using var request = Request(HttpMethod.Post, "collector/v1/sessions/handshake", null);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.SessionToken);
         request.Content = new StringContent(JsonSerializer.Serialize(body, AgentJson.Options), Encoding.UTF8, "application/json");
-        var result = await SendSuccessfulAsync(request, ct);
-        compactEvents = !compactRejected && result.TryGetProperty("eventWireVersion", out var version) && version.ValueKind == JsonValueKind.Number
-            && version.TryGetInt32(out int wireVersion) && wireVersion == 1;
-        return result;
+        return await SendSuccessfulAsync(request, ct);
     }
     public async Task<JsonElement> UpdateAccessAsync(AccountSessionCredential session, CancellationToken ct)
     {
@@ -113,61 +100,6 @@ public sealed class CollectorApi : IDisposable
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session.SessionToken);
         request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
         await SendSuccessfulAsync(request, ct);
-    }
-    public async Task<JsonElement> UploadFrameAsync(StoredFrame frame, DeviceCredential credential, CancellationToken ct)
-    {
-        using var multipart = new MultipartFormDataContent();
-        var metadata = new StringContent(JsonSerializer.Serialize(frame.Metadata, AgentJson.Options), Encoding.UTF8, "application/json");
-        var payload = new ByteArrayContent(frame.Payload); payload.Headers.ContentType = new MediaTypeHeaderValue("application/gzip");
-        multipart.Add(metadata, "metadata"); multipart.Add(payload, "payload", "frame.gz");
-        using var request = Request(HttpMethod.Post, $"collector/v1/captures/{Uri.EscapeDataString(credential.CaptureId)}/frames", credential);
-        request.Content = multipart; return await SendSuccessfulAsync(request, ct);
-    }
-    public async Task<JsonElement> UploadObservationAsync(StoredObservation observation, DeviceCredential credential, CancellationToken ct)
-    {
-        if (compactEvents && CompactEventWire.TryEncode([observation], out var packed))
-        {
-            var compact = await UploadCompactAsync(packed, credential, ct);
-            if (compact is { } result)
-            {
-                var receipts = result.GetProperty("receipts");
-                if (result.GetProperty("captureId").GetString() != credential.CaptureId || receipts.GetArrayLength() != 1)
-                    throw new InvalidDataException("Compact observation receipt mismatch.");
-                // Preserve the envelope so the uploader checks its recovery
-                // epoch as well as the individual event's receipt.
-                return result;
-            }
-        }
-        var response = await JsonAsync(HttpMethod.Post, $"collector/v1/captures/{Uri.EscapeDataString(credential.CaptureId)}/observations", observation.Metadata, credential, ct);
-        RequireSuccess(response.Code, response.Json); return response.Json;
-    }
-    public async Task<JsonElement> UploadObservationsAsync(IReadOnlyList<StoredObservation> observations, DeviceCredential credential, CancellationToken ct)
-    {
-        if (observations.Count is < 1 or > MaximumObservationBatchCount) throw new ArgumentOutOfRangeException(nameof(observations));
-        if (compactEvents && CompactEventWire.TryEncode(observations, out var packed))
-        {
-            var compact = await UploadCompactAsync(packed, credential, ct);
-            if (compact is { } result) return result;
-        }
-        var body = new { observations = observations.Select(o => o.Metadata).ToArray() };
-        if (JsonSerializer.SerializeToUtf8Bytes(body, AgentJson.Options).Length > MaximumObservationBatchBytes)
-            throw new InvalidDataException("Observation batch exceeds 512 KiB.");
-        var response = await JsonAsync(HttpMethod.Post, $"collector/v1/captures/{Uri.EscapeDataString(credential.CaptureId)}/observations/batch",
-            body, credential, ct);
-        RequireSuccess(response.Code, response.Json); return response.Json;
-    }
-    private async Task<JsonElement?> UploadCompactAsync(JsonElement body, DeviceCredential credential, CancellationToken ct)
-    {
-        if (JsonSerializer.SerializeToUtf8Bytes(body, AgentJson.Options).Length > MaximumObservationBatchBytes)
-            throw new InvalidDataException("Compact event batch exceeds 512 KiB.");
-        try
-        {
-            var response = await JsonAsync(HttpMethod.Post, $"collector/v1/captures/{Uri.EscapeDataString(credential.CaptureId)}/events", body, credential, ct);
-            if (response.Code is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed) { compactRejected = true; compactEvents = false; return null; }
-            RequireSuccess(response.Code, response.Json); return response.Json;
-        }
-        catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
-        { compactRejected = true; compactEvents = false; return null; }
     }
     public async Task<JsonElement> GetTasksAsync(DeviceCredential credential, CancellationToken ct)
     { var response = await JsonAsync(HttpMethod.Get, "api/v1/me/tasks", null, credential, ct); RequireSuccess(response.Code, response.Json); return response.Json; }
@@ -242,95 +174,4 @@ public sealed class CollectorApi : IDisposable
         throw error;
     }
     public void Dispose() => http.Dispose();
-}
-
-public sealed class UploadWorker(SpoolStore store, CollectorApi api, Func<DeviceCredential?> credential, bool allowRaw = false, Func<DateTimeOffset>? clock = null)
-{
-    private readonly SemaphoreSlim sendGate = new(1, 1);
-    private bool batchSupported = true;
-    private int batchCount = CollectorApi.MaximumObservationBatchCount;
-    public string? LastError { get; private set; }
-    public void AuthorizationRecovered() => LastError = null;
-    public async Task<bool> TickAsync(CancellationToken ct = default)
-    {
-        if (!await sendGate.WaitAsync(0, ct)) return false;
-        try { return await TickCoreAsync(ct); }
-        finally { sendGate.Release(); }
-    }
-    private async Task<bool> TickCoreAsync(CancellationToken ct)
-    {
-        var auth = credential(); if (auth is null || store.GetSetting("recoveryRequired") == "true" || !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) return false;
-        for (;;)
-        {
-            var observations = store.NextObservations(!allowRaw, batchSupported ? batchCount : 1);
-            // A delayed observation still precedes raw frames in diagnostic mode.
-            var head = allowRaw ? store.NextObservation() : store.NextSemanticObservation();
-            StoredFrame? frame = observations.Length == 0 && head is null && allowRaw ? store.NextFrame() : null;
-            if (observations.Length == 0 && (frame is null || frame.NextAttempt > DateTimeOffset.UtcNow))
-            { if (head is null) batchCount = CollectorApi.MaximumObservationBatchCount; return false; }
-            bool batch = batchSupported && observations.Length > 1;
-            try
-            {
-                var receipt = observations.Length > 0
-                    ? batch ? await api.UploadObservationsAsync(observations, auth, ct) : await api.UploadObservationAsync(observations[0], auth, ct)
-                    : await api.UploadFrameAsync(frame!, auth, ct);
-                if (!RecoveryMatches(receipt, auth)) return false;
-                if (batch || (observations.Length > 0 && receipt.TryGetProperty("receipts", out _)))
-                {
-                    if (!receipt.TryGetProperty("captureId", out var capture) || capture.ValueKind != JsonValueKind.String || capture.GetString() != auth.CaptureId
-                        || !receipt.TryGetProperty("receipts", out var values) || values.ValueKind != JsonValueKind.Array)
-                        throw new InvalidDataException("Observation batch receipt mismatch.");
-                    var receipts = values.EnumerateArray().ToArray();
-                    if (receipts.Length != observations.Length) throw new InvalidDataException("Observation batch receipt count mismatch.");
-                    foreach (var value in receipts) if (!RecoveryMatches(value, auth)) return false;
-                    store.AcceptObservations(observations, receipts);
-                }
-                else if (observations.Length > 0) store.AcceptObservation(observations[0], receipt);
-                else store.AcceptFrame(frame!, receipt);
-                LastError = null; return true;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-            {
-                LastError = ex.Message;
-                if (batch && ex is HttpRequestException unsupported && unsupported.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed)
-                { batchSupported = false; continue; }
-                // Rejected batches are atomic on the server. Split a failing batch
-                // so valid earlier events can advance and a poison item is named.
-                if (batch && ex is HttpRequestException rejected && rejected.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.Conflict)
-                { batchCount = Math.Max(1, observations.Length / 2); continue; }
-                bool quota = ex is HttpRequestException limited && limited.StatusCode == HttpStatusCode.TooManyRequests
-                    && limited.Data["platformCode"] is "capture_observation_limit" or "capture_event_storage_limit";
-                if (batch && quota && ex.Data["observationIndex"] is int rejectedIndex && rejectedIndex > 0 && rejectedIndex < observations.Length)
-                { batchCount = rejectedIndex; continue; }
-                if (quota)
-                {
-                    LastError = "capture_limit：本局事件接收额度已满，采集与上传已暂停，未同步记录已保留。请联系支持或准备下一局后处理。";
-                    store.SetSetting("uploadPausedReason", LastError); return false;
-                }
-                if (ex is HttpRequestException http && http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.Conflict or HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.Gone)
-                {
-                    UploadAuthorizationFailure? failure = http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? UploadAuthorizationFailure.Save(store, auth, http, clock?.Invoke() ?? DateTimeOffset.UtcNow) : null;
-                    LastError = http.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                        ? "authorization_required：设备授权失效或被撤销；采集与上传已暂停，未上传缓存保留。请恢复授权后重试。"
-                            + $"（HTTP {failure!.HttpStatus}，{failure.Code}）"
-                        : "protocol_conflict：服务器拒绝事件或帧；上传已暂停，缓存保留，请联系支持对账。"
-                            + (observations.Length > 0 ? $" 事件 {observations[0].Metadata.ObservationId}，controlSeq={observations[0].Metadata.ControlSeq}。" : "")
-                            + " " + ex.Message;
-                    store.SetSetting("uploadPausedReason", LastError); return false;
-                }
-                if (observations.Length > 0) store.RetryObservations(observations, DateTimeOffset.UtcNow);
-                else { int attempts = frame!.Attempts + 1; store.RetryFrame(frame.Id, attempts, DateTimeOffset.UtcNow + Backoff(attempts)); }
-                return false;
-            }
-        }
-    }
-    private bool RecoveryMatches(JsonElement receipt, DeviceCredential auth)
-    {
-        if (receipt.ValueKind == JsonValueKind.Object && receipt.TryGetProperty("serverRecoveryEpoch", out var epoch)
-            && epoch.ValueKind == JsonValueKind.String && epoch.GetString() == auth.ServerRecoveryEpoch) return true;
-        LastError = "recovery_required：服务器恢复标识变化，上传已暂停；需要服务器对账后恢复。";
-        store.SetSetting("recoveryRequired", "true"); return false;
-    }
-    public static TimeSpan Backoff(int attempts) => TimeSpan.FromSeconds(Math.Min(300, Math.Pow(2, Math.Min(8, attempts))) * (0.8 + Random.Shared.NextDouble() * 0.4));
 }

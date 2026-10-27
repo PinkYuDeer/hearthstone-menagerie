@@ -16,20 +16,21 @@ function mergePatch(previous, patch) {
   return result;
 }
 
-export function createSourceReducer({ captureId, verify = false, loadRoundEvents, snapshot } = {}) {
+export function createSourceReducer({ captureId, verify = false, loadRoundEvents, snapshot, sourceContext = {} } = {}) {
   if (!captureId) throw new Error('SourceReducer requires captureId');
   let throughSeq = snapshot?.throughSeq ?? 0;
   let rounds = snapshot?.rounds ?? {}, identities = snapshot?.identities ?? {};
   let contextEvents = snapshot?.contextEvents ?? [], gameState = snapshot?.gameState ?? {};
   let buildState = snapshot?.buildState ?? {};
-  let context = snapshot?.context ?? {}, closed = new Map(snapshot?.closed ?? []);
+  const baseContext = clone(sourceContext ?? {});
+  let context = snapshot?.context ?? baseContext, closed = new Map(snapshot?.closed ?? []);
   let raw = new Map((snapshot?.activeEvents ?? []).map(([r, events]) => [Number(r), events]));
   let hashes = new Map(snapshot?.hashes ?? []), pending = new Map(snapshot?.pending ?? []);
   let playerRounds = new Map((snapshot?.playerRounds ?? []).map(([id, values]) => [id, new Set(values)]));
   let changedRounds = [], transaction = null;
   let stats = { extractedRounds: 0, loadedRounds: 0, verifiedBatches: 0 };
   const contextAt = seq => {
-    let result = {};
+    let result = clone(baseContext);
     for (const event of contextEvents) {
       const p = event.payload;
       if ((p.appliesFromSeq ?? event.seq) > seq) continue;

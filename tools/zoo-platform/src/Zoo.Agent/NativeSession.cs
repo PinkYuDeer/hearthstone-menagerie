@@ -478,15 +478,15 @@ public sealed partial class AgentHost
                     lastError = store.GetSetting("uploadPausedReason") ?? "recovery_required：需要先完成服务器对账。";
                     return;
                 }
-                if (credential != received) { store.BindCapture(received, preserveLiveSource: true); credentialStore.Save(received); credential = received; }
+                if (credential != received) { store.BindCapture(received, preserveLiveSource: true); credentialStore.Save(received); credential = received; InitializeIngestV2(received); }
+                else if (ingestV2Uploader is null) InitializeIngestV2(received);
                 nativeRoomId = roomId; store.SetSetting("nativeRoomId", roomId); store.SetSetting("nativePlayerId", playerId);
                 if (recoverAuthorization)
                 {
                     store.SetSetting("uploadPausedReason", "");
-                    store.SetSetting(UploadAuthorizationFailure.Setting, ""); uploader.AuthorizationRecovered();
+                    store.SetSetting(UploadAuthorizationFailure.Setting, ""); ingestV2Uploader?.AuthorizationRecovered();
                 }
                 nativeTaskBindingReady = true; nativeTaskBindingError = null; nativeReceiverMembershipRejected = false; lastError = null;
-                if (result.TryGetProperty("capturePlan", out var plan)) semantic?.ApplyCapturePlan(plan);
                 if (result.TryGetProperty("gameClosed", out var gameClosed) && gameClosed.ValueKind == JsonValueKind.True
                     && !string.IsNullOrWhiteSpace(gameSession ?? boundGameSession))
                 {

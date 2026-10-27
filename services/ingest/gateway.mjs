@@ -67,7 +67,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   }
   async function resolve(identity, capture = null) {
     const result = await resolveCapture({ deviceAccount: identity.accountId, deviceId: identity.deviceId,
-      captureId: capture?.captureId ?? null, context: capture?.context ?? null });
+      captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null });
     if (!result || !result.webState || !['unpaired', 'paired_idle', 'in_room'].includes(result.webState.state)) throw new IngestHttpError(503, 'website_state_unavailable');
     // The website is authoritative for membership, but the ingest store keeps
     // the latest room projection locally so room_events can be consumed after
@@ -75,6 +75,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     if (result.context?.roomId && Number.isSafeInteger(result.context.revision)) {
       store.putRoomContext(result.context.roomId, result.context);
       store.putRoomWebState?.(result.context.roomId, result.webState);
+      if (capture?.captureId) store.bindCaptureContext?.(capture.captureId, result.context, result.classification || 'unknown');
     }
     const archive = result.context?.roomId ? store.getRoomStatus(result.context.roomId)?.archive ?? { enabled: false, updatedAt: null } : { enabled: false, updatedAt: null };
     return { ...result, webState: result.webState, classification: result.classification || 'unknown', archive };
@@ -135,9 +136,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
               ...await resolve(identity, capture), codecs: ['br-stream-v1', 'br', 'gzip', 'json'] });
           });
         }
-        const resolution = await resolve(identity, { captureId, context: body.context });
+        const resolution = await resolve(identity, { captureId, deviceId: identity.deviceId,
+          sourceContext: body.context });
         const capture = store.createCapture({ captureId, sessionId: identity.sessionId, deviceId: identity.deviceId,
-          accountId: identity.accountId, gameUuid: body.gameUuid, context: body.context, classification: resolution.classification });
+          accountId: identity.accountId, gameUuid: body.gameUuid, context: resolution.context ?? body.context,
+          sourceContext: body.context, classification: resolution.classification });
         return respond(response, 201, { captureId, ack: capture.ack, ...resolution, codecs: ['br-stream-v1', 'br', 'gzip', 'json'] });
       }
       if (method === 'POST' && path === `${PREFIX}/status`) {

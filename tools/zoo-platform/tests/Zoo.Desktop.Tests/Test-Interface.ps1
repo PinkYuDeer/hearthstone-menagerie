@@ -15,12 +15,11 @@ $smokeState = Join-Path $output ('state-startup-' + [Guid]::NewGuid().ToString('
 $smokeStart = [Diagnostics.ProcessStartInfo]::new($desktop)
 $smokeStart.UseShellExecute = $false
 $smokeStart.CreateNoWindow = $true
-$smokeStart.RedirectStandardOutput = $true
-$smokeStart.RedirectStandardError = $true
+# The smoke UI intentionally leaves its isolated Agent running. Redirected
+# inherited console handles would make ReadToEnd wait for that background
+# process even after the Desktop has exited successfully.
 foreach ($argument in @('--smoke-ui', '--data-dir', $smokeState)) { $smokeStart.ArgumentList.Add($argument) }
 $smoke = [Diagnostics.Process]::Start($smokeStart)
-$smokeOutput = $smoke.StandardOutput.ReadToEndAsync()
-$smokeError = $smoke.StandardError.ReadToEndAsync()
 try {
     if (-not $smoke.WaitForExit(60000)) {
         $smoke.Kill()
@@ -28,11 +27,8 @@ try {
         throw '真实桌面启动冒烟超时。'
     }
     if ($smoke.ExitCode -ne 0) { throw "真实桌面启动冒烟失败，退出码：$($smoke.ExitCode)" }
-    if (-not [string]::IsNullOrWhiteSpace($smokeError.GetAwaiter().GetResult())) { throw '真实桌面启动产生错误输出，请查看 startup.stderr.log。' }
     $results += [pscustomobject]@{ Scene = 'real-startup'; Checks = 1; Passed = $true }
 } finally {
-    $smokeOutput.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $output 'startup.stdout.log') -Encoding utf8
-    $smokeError.GetAwaiter().GetResult() | Set-Content -LiteralPath (Join-Path $output 'startup.stderr.log') -Encoding utf8
     $smoke.Dispose()
 }
 $updateScenes = @(foreach ($surface in @('startup', 'settings')) {

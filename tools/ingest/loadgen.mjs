@@ -107,18 +107,32 @@ async function main() {
   if (options.worker) { await worker(JSON.parse(process.env.ZOO_LOADGEN_CONFIG)); return; }
   const internalToken = randomBytes(32).toString('hex');
   const config = { ...loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: internalToken, ZOO_INGEST_HOST: '127.0.0.1', ZOO_INGEST_PORT: '4191' }), databasePath: ':memory:', port: 0 };
-  const ingest = await startIngest({ config, resolveCapture: async input => ({ webState: { state: 'in_room', roomId: input.capture?.context?.roomId ?? 'load-room' }, classification: 'normal', context: { roomId: input.capture?.context?.roomId ?? 'load-room', revision: 1 } }) });
+  const ingest = await startIngest({ config, resolveCapture: async input => {
+    const roomId = input.context?.roomId ?? 'load-room';
+    const roomNumber = Number(roomId.replace(/^load-room-/, '')) || 0;
+    const players = Array.from({ length: options.sources }, (_, source) => ({
+      id: `load-${roomNumber}-${source}`, gamePlayerId: source + 1,
+      accountId: `load-${roomNumber}-${source}`, fullBattleTag: `Load${roomNumber}-${source}#1000`,
+    }));
+    const bindings = Object.fromEntries(players.map((player, source) =>
+      [`load-${roomNumber}-${source}`, { 1: player.id }]));
+    return { webState: { state: 'in_room', roomId }, classification: 'player_primary',
+      context: { roomId, roomRound: 1, gameUuid: `game-${roomNumber}`, revision: 1, active: true, players,
+        bindings } };
+  } });
   const origin = `http://127.0.0.1:${ingest.server.address().port}`;
   const startedAt = new Date().toISOString(), started = performance.now();
   const workers = Array.from({ length: Math.min(options.workers, options.rooms) }, (_, index) =>
     options.roomIds = Array.from({ length: options.rooms }, (_, room) => room).filter(room => room % Math.min(options.workers, options.rooms) === index));
-  const results = await Promise.all(workers.map(roomIds => new Promise((resolveResult, reject) => {
-    const child = fork(here, ['--worker'], { env: { ...process.env, ZOO_LOADGEN_CONFIG: JSON.stringify({ ...options, origin, internalToken, roomIds }) }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true });
-    let stderr = ''; child.stderr?.on('data', chunk => { stderr += chunk; });
-    child.once('message', message => resolveResult(message.metrics));
-    child.once('error', reject); child.once('exit', code => { if (code && !child.killed) reject(new Error(`worker exited ${code}: ${stderr}`)); });
-  })));
-  await ingest.close();
+  let results;
+  try {
+    results = await Promise.all(workers.map(roomIds => new Promise((resolveResult, reject) => {
+      const child = fork(here, ['--worker'], { env: { ...process.env, ZOO_LOADGEN_CONFIG: JSON.stringify({ ...options, origin, internalToken, roomIds }) }, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true });
+      let stderr = ''; child.stderr?.on('data', chunk => { stderr += chunk; });
+      child.once('message', message => resolveResult(message.metrics));
+      child.once('error', reject); child.once('exit', code => { if (code && !child.killed) reject(new Error(`worker exited ${code}: ${stderr}`)); });
+    })));
+  } finally { await ingest.close(); }
   const aggregate = results.reduce((all, item) => { for (const key of ['bytesUp', 'bytesDown', 'requests', 'failures', 'uploadedEvents', 'rooms']) all[key] += item[key]; all.latencies.push(...item.latencies); return all; }, { bytesUp: 0, bytesDown: 0, requests: 0, failures: 0, uploadedEvents: 0, rooms: 0, latencies: [] });
   const { roomIds: _roomIds, worker: _worker, out: _out, ...reportOptions } = options;
   const report = { schema: 1, startedAt, endedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), options: reportOptions, metrics: { ...aggregate, latencyP50Ms: percentile(aggregate.latencies, .5), latencyP99Ms: percentile(aggregate.latencies, .99), latencyMaxMs: Number(Math.max(...aggregate.latencies, 0).toFixed(3)) } };

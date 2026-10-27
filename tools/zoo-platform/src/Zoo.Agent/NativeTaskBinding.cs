@@ -67,7 +67,6 @@ public sealed partial class AgentHost
             // A response from before a logout, receiver change or failed
             // membership check cannot reintroduce the old private task surface.
             if (credential != auth || accountSession != session || NativeTaskBindingPending) return WaitingForTaskBinding();
-            if (collector is LocalSemanticCollector semantic && tasks.TryGetProperty("capturePlan", out var plan)) semantic.ApplyCapturePlan(plan);
             return tasks;
         }
         finally { gate.Release(); }

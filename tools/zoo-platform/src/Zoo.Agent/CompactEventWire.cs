@@ -19,7 +19,7 @@ public static class CompactEventWire
     public static bool TryEncode(IReadOnlyList<StoredObservation> observations, out JsonElement encoded)
     {
         encoded = default;
-        if (observations.Count is < 1 or > CollectorApi.MaximumObservationBatchCount) return false;
+        if (observations.Count is < 1 or > IngestV2UploadWorker.MaximumObservationBatchCount) return false;
         var contexts = new List<string?[]>();
         var indices = new Dictionary<string, int>(StringComparer.Ordinal);
         var rows = new List<(Observation Observation, JsonElement Event, int Context, int Kind)>();

@@ -27,6 +27,7 @@ internal static class PendingCommitChecks
         blocker.SetLength(options.HardLimitBytes - options.ControlReserveBytes - store.DiskBytes - 65536);
     }
 
+#if LEGACY_COLLECTOR_V1
     public static async Task CapacityRecovery()
     {
         using var fixture = new Fixture(); var game = Game(); string path = fixture.PowerFile(game.Prefix);
@@ -83,6 +84,7 @@ internal static class PendingCommitChecks
         finally { File.Delete(blocker); }
     }
 
+#endif
     public static Task SqliteBusyAndStoppedSource()
     {
         using var fixture = new Fixture(); var game = Game(); string path = fixture.PowerFile(game.Prefix);

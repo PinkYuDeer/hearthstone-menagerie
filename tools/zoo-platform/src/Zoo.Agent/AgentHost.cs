@@ -15,10 +15,10 @@ public sealed partial class AgentHost : IAsyncDisposable
     private readonly Func<string?> locateLogDirectory;
     private readonly HttpMessageHandler? httpHandler;
     private CollectorApi api;
-    private UploadWorker? uploader;
     private IngestV2Client? ingestV2Client;
     private IngestV2Session? ingestV2Session;
     private IngestV2UploadWorker? ingestV2Uploader;
+    private CollectorStatus? lastIngestV2EligibleStatus;
     private GameArchiveCoordinator? archiveCoordinator;
     private DeviceCredential? credential;
     private string serverUrl;
@@ -32,7 +32,6 @@ public sealed partial class AgentHost : IAsyncDisposable
     private string? deviceName;
     private PairingView? pairing;
     private string? pollToken;
-    private DateTimeOffset nextPlanPoll;
     private DateTimeOffset nextIdentityPoll;
     private long scheduledMatchmakingSequence;
     private CancellationTokenSource captureReads = new();
@@ -78,26 +77,11 @@ public sealed partial class AgentHost : IAsyncDisposable
             deviceName = store.GetSetting("deviceName");
             if (credential is not null) store.BindCapture(credential);
             api = new CollectorApi(serverUrl, handler);
-            if (!options.UseIngestV2)
-                uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, this.nativeSessionClock);
-            if (options.UseIngestV2 && credential is not null)
-            {
-                ingestV2Client = new IngestV2Client(serverUrl, handler);
-                ingestV2Session = new IngestV2Session(ingestV2Client, credential.DeviceToken);
-                archiveCoordinator = new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
-                ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true, archiveCoordinator);
-            }
+            if (credential is not null) InitializeIngestV2(credential);
             collector = options.DiagnosticRaw ? new SourceCollector(store, options, fileIdentity)
                 : new LocalSemanticCollector(store, options, fileIdentity);
             if (collector is LocalSemanticCollector semanticCollector)
-            {
-                semanticCollector.GameCompleted += boundary =>
-                {
-                    try { store.RecordGameArchiveRange(boundary.SourceEpoch, boundary.SessionId, boundary.StartOffset, boundary.EndOffset, "ready"); }
-                    catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
-                };
-                if (ingestV2Uploader is not null) semanticCollector.GameCompleted += ingestV2Uploader.EnqueueArchive;
-            }
+                semanticCollector.GameCompleted += OnGameCompleted;
             InitializeNativeSession(sessions, savedSession);
             if (store.GetSetting("recoveryRequired") == "true") lastError = "recovery_required：服务器恢复后需要对账，上传已暂停。";
             if (!string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) lastError = store.GetSetting("uploadPausedReason");
@@ -145,9 +129,6 @@ public sealed partial class AgentHost : IAsyncDisposable
         bool uploaded = false;
         bool unreadAfterHorizon = false;
         bool matchmakingChanged = false;
-        UploadWorker? activeUploader = null;
-        DeviceCredential? planCredential = null;
-        CollectorApi? planApi = null;
         CancellationToken identityToken = default;
         bool readIdentity = false;
         LocalSemanticCollector? identityCollector = null;
@@ -174,6 +155,13 @@ public sealed partial class AgentHost : IAsyncDisposable
                 try
                 {
                     collector.Tick(logDirectory);
+                    if (collector is LocalSemanticCollector observedCollector)
+                    {
+                        var observedStatus = observedCollector.CurrentStatus;
+                        var observedGame = observedStatus.GameState;
+                        if (IngestV2CaptureGate.Decide("in_room", observedGame, false).Upload)
+                            lastIngestV2EligibleStatus = observedStatus;
+                    }
                     if (accountSession is not null && collector is LocalSemanticCollector { Matchmaking: { } progress }
                         && progress.Sequence != scheduledMatchmakingSequence)
                     {
@@ -199,11 +187,6 @@ public sealed partial class AgentHost : IAsyncDisposable
             }
             if (collector is LocalSemanticCollector route && route.PendingGameSessionId is not null && nativeConnectionState != "offline")
                 nextNativeHandshake = DateTimeOffset.MinValue;
-            if (!options.UseIngestV2 && !NativeLoginRequired && !NativeReauthenticationRequired && credential is not null && (accountSession is not null || options.DiagnosticRaw || options.PersistSemanticJournal || explicitLegacyAuthorization) && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
-                activeUploader = uploader;
-            if (!options.UseIngestV2 && !NativeLoginRequired && !NativeTaskBindingPending && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
-                && store.GetSetting("nativeMode") != "logged_out" && !options.DiagnosticRaw && DateTimeOffset.UtcNow >= nextPlanPoll)
-            { planCredential = credential; planApi = api; nextPlanPoll = DateTimeOffset.UtcNow.AddSeconds(5); }
             if (captureEnabled && collector is LocalSemanticCollector semantic && semantic.CaughtUp
                 && options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null
                 && DateTimeOffset.UtcNow >= nextIdentityPoll)
@@ -211,18 +194,6 @@ public sealed partial class AgentHost : IAsyncDisposable
         }
         finally { gate.Release(); }
         if (matchmakingChanged) await TickNativeSessionAsync(ct);
-        if (planCredential is not null && planApi is not null)
-        {
-            try
-            {
-                var tasks = await planApi.GetTasksAsync(planCredential, ct);
-                await gate.WaitAsync(ct);
-                try { if (credential == planCredential && collector is LocalSemanticCollector semantic && tasks.TryGetProperty("capturePlan", out var capturePlan)) semantic.ApplyCapturePlan(capturePlan); }
-                finally { gate.Release(); }
-            }
-            catch (HttpRequestException ex) when (IsMissingPlayerMembership(ex)) { await InvalidateNativeTaskBindingAsync(planCredential, ct); }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException or Microsoft.Data.Sqlite.SqliteException) { }
-        }
         if (readIdentity)
         {
             using var identityCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, identityToken);
@@ -250,24 +221,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         }
         // Network I/O never holds the authorization/configuration gate.
         // A slow telemetry request cannot delay the user's stop action or a task command.
-        if (activeUploader is not null)
-        {
-            try { uploaded = await activeUploader.TickAsync(ct); }
-            catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { lastError = "上传状态无法持久保存，原始缓存保留：" + ex.Message; }
-            await gate.WaitAsync(ct);
-            try
-            {
-                if (activeUploader.LastError is not null) lastError = activeUploader.LastError;
-                if ((!string.IsNullOrEmpty(store.GetSetting("uploadPausedReason")) || store.GetSetting("recoveryRequired") == "true") && captureEnabled)
-                {
-                    bool recoverable = AuthorizationUploadPaused && UploadAuthorizationFailure.Read(store) is { Recoverable: true };
-                    PauseNativeCapture(discardParser: !recoverable);
-                    if (AuthorizationUploadPaused) { nativeTaskBindingReady = false; nativeConnectionState = "authorization_required"; }
-                }
-            }
-            finally { gate.Release(); }
-        }
-        if (options.UseIngestV2 && ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
+        if (ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
             && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
             && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
         {
@@ -364,8 +318,6 @@ public sealed partial class AgentHost : IAsyncDisposable
                     if (nextServer is not null)
                     {
                         var replacement = new CollectorApi(nextServer); api.Dispose(); api = replacement; serverUrl = nextServer;
-                        if (!options.UseIngestV2)
-                            uploader = new UploadWorker(store, api, () => credential, options.DiagnosticRaw, nativeSessionClock);
                         store.SetSetting("serverUrl", nextServer);
                     }
                     if (nextDirectory is not null) { logDirectory = nextDirectory; store.SetSetting("logDirectory", logDirectory); }
@@ -456,8 +408,36 @@ public sealed partial class AgentHost : IAsyncDisposable
     private IngestV2CaptureDecision IngestV2Gate()
     {
         var game = (collector as LocalSemanticCollector)?.CurrentStatus;
-        return IngestV2CaptureGate.Decide(nativeRoomId is null ? "paired_idle" : "in_room", game?.GameState,
-            ingestV2Session?.CaptureId is not null);
+        var current = game?.GameState;
+        var decision = IngestV2CaptureGate.Decide(ingestV2Session?.WebState ?? (nativeRoomId is null ? "paired_idle" : "in_room"),
+            current, ingestV2Session?.CaptureId is not null);
+        if (!decision.Upload && lastIngestV2EligibleStatus?.GameState is not null && store.PendingSemantic().Count > 0)
+            decision = IngestV2CaptureGate.Decide(decision.WebState, lastIngestV2EligibleStatus.GameState, ingestV2Session?.CaptureId is not null);
+        if (store.PendingSemantic().Count == 0) lastIngestV2EligibleStatus = null;
+        return decision;
+    }
+
+    private object IngestV2CaptureContext(DeviceCredential auth)
+    {
+        var current = (collector as LocalSemanticCollector)?.CurrentStatus;
+        var status = current?.GameState is not null && IngestV2CaptureGate.Decide("in_room", current.GameState, false).Upload
+            ? current : lastIngestV2EligibleStatus;
+        var state = status?.GameState;
+        string gameUuid = "agent-" + auth.CaptureId;
+        string role = status?.Perspective?.IsSpectating == true ? "spectator"
+            : status?.LocalPlayerId is not null ? "player" : "unknown";
+        int? ownerId = role == "spectator" ? status?.Perspective?.WatchedPlayerId : status?.LocalPlayerId;
+        string? ownerTag = role == "spectator" ? status?.Perspective?.WatchedPlayerName : status?.BattleTag;
+        return new
+        {
+            provider = "zoo-agent",
+            profileDigest = auth.ProfileDigest,
+            gameUuid,
+            gameTypeRaw = state?.GameType,
+            localRole = role,
+            localPlayerId = status?.LocalPlayerId,
+            perspectiveOwner = ownerId is null && ownerTag is null ? null : new { playerId = ownerId, fullBattleTag = ownerTag }
+        };
     }
 
     private AgentStatus Status()
@@ -475,10 +455,10 @@ public sealed partial class AgentHost : IAsyncDisposable
         if (captureEnabled && collector is LocalSemanticCollector { IsBootstrapping: true }) connection = "reading_current_game";
         if (accountSession is not null && connection == "waiting_game" && game?.Active == true && game.Round > 0) connection = "in_game";
         var gameState = game?.GameState;
-        string webState = nativeRoomId is not null ? "in_room" : credential is null ? "unpaired" : "paired_idle";
+        string webState = ingestV2Session?.WebState ?? (nativeRoomId is not null ? "in_room" : credential is null ? "unpaired" : "paired_idle");
         string? localRole = game?.Perspective?.IsSpectating == true ? "spectator"
             : game?.LocalPlayerId is not null ? "player" : "unknown";
-        string uploadState = !options.UseIngestV2 ? "legacy" : ingestV2Uploader?.LastError is not null ? "error"
+        string uploadState = ingestV2Uploader?.LastError is not null ? "error"
             : semanticPending.Count > 0 || pending.Frames > 0 ? "pending"
             : ingestV2Session?.SessionToken is not null ? "idle" : "waiting";
         return new(AgentBuild.Version, captureEnabled, logDirectory, serverUrl, state, deviceName, credential?.CaptureId,
@@ -487,13 +467,13 @@ public sealed partial class AgentHost : IAsyncDisposable
             options.HardLimitBytes, oldest, volatilePending?.HasPendingCommit == true
                 ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
         { AccountId = accountSession?.AccountId, AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
-            IngestV2Enabled = options.UseIngestV2, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
+            IngestV2Enabled = true, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
             WebState = webState,
             GameState = gameState is null ? null : new AgentGameState(gameState.State, gameState.Scene, gameState.Round,
                 gameState.IsSpectating, gameState.Evidence, gameState.ObservedAt, gameState.GameType),
             UploadState = uploadState, GameType = gameState?.GameType, LocalRole = localRole,
             WatchedPlayer = game?.Perspective?.WatchedPlayerName,
-            ConnectionState = connection, RoomId = NativeTaskBindingPending ? null : nativeRoomId, GameSessionId = game?.SessionId,
+            ConnectionState = connection, RoomId = NativeTaskBindingPending ? null : ingestV2Session?.RoomId ?? nativeRoomId, GameSessionId = game?.SessionId,
             TaskBindingReady = !NativeTaskBindingPending,
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,
             GamePhase = game?.Phase ?? "unknown",
@@ -547,11 +527,15 @@ public sealed partial class AgentHost : IAsyncDisposable
         if (credential is not null && (captureEnabled || !DeliveryDrained)) throw new InvalidOperationException("请先停止采集并完成旧会话全部同步，再重新配对。");
         deviceName = args.TryGetProperty("deviceName", out var name) ? name.GetString() : Environment.MachineName;
         if (string.IsNullOrWhiteSpace(deviceName) || deviceName.Length > 80) throw new ArgumentException("设备名称需要1至80个字符。");
-        var response = await api.PairAsync(deviceName, ct);
-        if ((int)response.Code is < 200 or >= 300) throw new HttpRequestException($"无法发起设备配对（HTTP {(int)response.Code}）\n请求地址：{serverUrl}/collector/v1/pairings\n{response.Json}");
-        var json = response.Json;
-        pollToken = json.GetProperty("pollToken").GetString();
-        pairing = new(json.GetProperty("pairingId").GetString()!, json.GetProperty("userCode").GetString()!, json.GetProperty("verificationUri").GetString()!, json.GetProperty("expiresAt").GetDateTimeOffset(), "pending");
+        ingestV2Client?.Dispose();
+        ingestV2Client = new IngestV2Client(serverUrl, httpHandler);
+        var json = await ingestV2Client.CreatePairingAsync(ct);
+        pollToken = json.GetProperty("deviceToken").GetString() ?? throw new InvalidDataException("ingest-v2 deviceToken missing");
+        string code = json.GetProperty("code").GetString() ?? throw new InvalidDataException("ingest-v2 pairing code missing");
+        long expiresAt = json.GetProperty("expiresAt").GetInt64();
+        string verificationUri = serverUrl.TrimEnd('/') + "/collector-pairing.html?code=" + Uri.EscapeDataString(code);
+        pairing = new(json.GetProperty("pairingId").GetString()!, code, verificationUri,
+            DateTimeOffset.FromUnixTimeMilliseconds(expiresAt), "pending");
         store.SetSetting("deviceName", deviceName); return pairing;
     }
     private async Task<PairingView> PollPairAsync(CancellationToken ct)
@@ -559,14 +543,11 @@ public sealed partial class AgentHost : IAsyncDisposable
         if (pairing?.Status == "approved") return pairing;
         if (pairing is null || pollToken is null) throw new InvalidOperationException("请先生成配对码。");
         if (pairing.ExpiresAt <= DateTimeOffset.UtcNow) return pairing = pairing with { Status = "expired" };
-        var response = await api.PollAsync(pairing.PairingId, pollToken, ct);
-        if (response.Code == System.Net.HttpStatusCode.Accepted) return pairing;
-        if (response.Code == System.Net.HttpStatusCode.Gone) return pairing = pairing with { Status = "expired" };
-        if (response.Code != System.Net.HttpStatusCode.OK) throw new HttpRequestException("配对检查失败：" + response.Json);
-        var json = response.Json;
-        var received = new DeviceCredential(json.GetProperty("deviceToken").GetString()!, json.GetProperty("captureId").GetString()!, json.GetProperty("serverRecoveryEpoch").GetString()!, json.GetProperty("profile").GetProperty("digest").GetString()!);
+        try { await ingestV2Client!.LoginAsync(pollToken, ct); }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Unauthorized) { return pairing; }
+        var received = new DeviceCredential(pollToken, pairing.PairingId, "ingest-v2", "ingest-v2-semantic-v1");
         store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); store.BindCapture(received); credential = received;
-        if (options.UseIngestV2) { ingestV2Client?.Dispose(); ingestV2Client = new IngestV2Client(serverUrl, httpHandler); ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken); archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives")); ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true, archiveCoordinator); if (collector is LocalSemanticCollector semanticCollector) semanticCollector.GameCompleted += ingestV2Uploader.EnqueueArchive; }
+        InitializeIngestV2(received);
         pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }
@@ -575,5 +556,22 @@ public sealed partial class AgentHost : IAsyncDisposable
         Shutdown.Cancel(); await gate.WaitAsync();
         try { captureReads.Cancel(); collector.Dispose(); ingestV2Client?.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
         finally { captureReads.Dispose(); gate.Release(); gate.Dispose(); Shutdown.Dispose(); }
+    }
+
+    private void InitializeIngestV2(DeviceCredential received)
+    {
+        ingestV2Client?.Dispose();
+        ingestV2Client = new IngestV2Client(serverUrl, httpHandler);
+        ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken);
+        archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
+        ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true,
+            archiveCoordinator, IngestV2CaptureContext);
+    }
+
+    private void OnGameCompleted(GameArchiveBoundary boundary)
+    {
+        try { store.RecordGameArchiveRange(boundary.SourceEpoch, boundary.SessionId, boundary.StartOffset, boundary.EndOffset, "ready"); }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or Microsoft.Data.Sqlite.SqliteException) { }
+        ingestV2Uploader?.EnqueueArchive(boundary);
     }
 }

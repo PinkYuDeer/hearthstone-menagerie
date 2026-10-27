@@ -92,12 +92,17 @@ public sealed class AgentStartupProcess
     private AgentStartupProcess(Process process)
     {
         var diagnostics = new AgentStartupDiagnostics();
-        var drain = diagnostics.DrainAsync(process.StandardError);
-        Exited = ObserveExitAsync(process, diagnostics, drain);
+        var stderr = diagnostics.DrainAsync(process.StandardError);
+        // Keep the long-lived Agent from inheriting the Desktop's console or a
+        // smoke-test stdout pipe after the UI exits. Agent stdout is not a
+        // diagnostic channel and is deliberately drained without retention.
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        Exited = ObserveExitAsync(process, diagnostics, stderr, stdout);
     }
 
     public static AgentStartupProcess Start(ProcessStartInfo info)
     {
+        info.RedirectStandardOutput = true;
         info.RedirectStandardError = true;
         try
         {
@@ -110,7 +115,8 @@ public sealed class AgentStartupProcess
         }
     }
 
-    private static async Task<AgentStartupException> ObserveExitAsync(Process process, AgentStartupDiagnostics diagnostics, Task drain)
+    private static async Task<AgentStartupException> ObserveExitAsync(Process process, AgentStartupDiagnostics diagnostics,
+        Task stderr, Task stdout)
     {
         int? exitCode = null;
         try
@@ -119,13 +125,13 @@ public sealed class AgentStartupProcess
             exitCode = process.ExitCode;
             // A descendant can inherit stderr. Do not wait forever for its EOF
             // after the Agent itself exits; the fixed code normally precedes exit.
-            await Task.WhenAny(drain, Task.Delay(250)).ConfigureAwait(false);
+            await Task.WhenAll(Task.WhenAny(stderr, Task.Delay(250)), Task.WhenAny(stdout, Task.Delay(250))).ConfigureAwait(false);
             return new AgentStartupException(diagnostics.Code, exitCode);
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             return new AgentStartupException(AgentStartupErrors.Unknown, exitCode);
         }
-        finally { process.StandardError.Dispose(); process.Dispose(); }
+        finally { process.StandardOutput.Dispose(); process.StandardError.Dispose(); process.Dispose(); }
     }
 }
