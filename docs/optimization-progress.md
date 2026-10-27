@@ -9,7 +9,7 @@
   - [x] 新增带自动快照、端口保护和 `--dry-run` 的定向恢复工具；隔离副本事务、SQLite `quick_check` 与生产库 dry-run 通过，预期恢复为 `finished`、revision 258。
   - [x] 解散提示新增必选“我确认作废此次对局” checkbox；前端仅在勾选后提交，后端拒绝缺失确认；正式、测试、裁判、自动演示视角共用控件，选手视角不显示。
   - [x] 定向 84 项测试、`npm run test:smoke`（32/32 文件、423/423、0 skip）、lint、source guard 通过。冒烟证据：`../zoo-work/logs/optimization/smoke-2026-10-27T14-17-09-614Z.json`。
-  - [x] 已获人工授权并停止主站 4173/4174；生产 `--apply` 自动快照目录为 `data/backups/targeted-disbanded-2026-10-27T14-27-15-724Z-d66d70e7/`。恢复后 `quick_check=ok`、房间 28→29、`5AEZX8`/`01900022-7edf-443f-bb83-1bdf7ba4718c` 在 rooms 与历史均为 `finished`、3 局/3 局确认、revision 258（重启启动修复后内存 revision 261）；4173/4174 已恢复监听。最终冒烟 32/32 文件、423/423、0 skip，公网首页 303、认证页 200。证据：`../zoo-work/logs/optimization/smoke-2026-10-27T14-33-24-378Z.json`。
+  - [x] 已获人工授权并停止主站 4173/4174；生产 `--apply` 自动快照目录为 `data/backups/targeted-disbanded-2026-10-27T14-27-15-724Z-d66d70e7/`。恢复后 `quick_check=ok`、房间 28→29、`5AEZX8`/`01900022-7edf-443f-bb83-1bdf7ba4718c` 在 rooms 与历史均为 `finished`、3 局/3 局确认、revision 258（重启启动修复后内存 revision 261）；4173/4174 已恢复监听。恢复后冒烟 32/32 文件、423/423、0 skip，公网首页 303、认证页 200；正式静态版本 `disband-confirm-20261027` 已发布，发布前冒烟 32/32、423/423、0 skip。证据：`../zoo-work/logs/optimization/smoke-2026-10-27T14-42-18-079Z.json` 与 `release/pointer.json`。
 
 - **2026-10-27 采集器退出与积压后重新登录（续修）**：证据根`../zoo-work/logs/optimization/collector-exit-relogin-20261027/`。
   - [x] 修复点叉/托盘退出依赖网络清空队列而长期不退的问题；确认停止读取、落盘与进程/锁释放，退出IPC不被网页登录阻塞，前后台恢复不可重新拉起后台，兼容旧Agent退出响应。退出29/29、完整Desktop640/640，Avalonia生命周期通过。
