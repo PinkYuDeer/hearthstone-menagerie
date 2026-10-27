@@ -1,12 +1,8 @@
-# 用户约定、目录规则与分支登记
+# 协作规则
 
-从[文档总入口](../README.md)接续，事实单一来源。
-
-- [decisions.md](decisions.md)
-- [governance-stage5.md](governance-stage5.md)
-- [timezone.md](timezone.md)
-- [user-facts.md](user-facts.md)
-- [working-agreement.md](working-agreement.md)
-- [workspace-guide.md](workspace-guide.md)
-
-- [构建唯一性与当前清单](builds.md)
+- [工作约束](working-agreement.md)
+- [用户事实](user-facts.md)
+- [目录](workspace-guide.md)
+- [构建](builds.md)
+- [分支](branches.md)
+- [时间](timezone.md)

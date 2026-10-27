@@ -95,4 +95,4 @@
 
 ## 文档维护入口
 
-从 [project/docs/README.md](project/docs/README.md) 查找当前架构、运维、待验清单与历史记录。整体优化只在主站 `project/docs/progress/optimization-progress.md` 接续；过程产物与恢复位置见[工作区地图](project/docs/governance/workspace-guide.md)。
+已确认事实和约定见[project/docs](project/docs/README.md)，任务与历史见[project/records](project/records/README.md)。

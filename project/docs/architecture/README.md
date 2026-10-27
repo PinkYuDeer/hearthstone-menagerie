@@ -1,5 +1,4 @@
-# 当前模块职责和设计
+# 架构
 
-从[文档总入口](../README.md)接续，事实单一来源。
-
-- [architecture.md](architecture.md)
+- [模块、存储与发布](architecture.md)
+- [运维规则](../operations/runbook.md)

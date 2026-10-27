@@ -1,0 +1,459 @@
+{
+  "date": "2026-10-27T18:54:14.118Z",
+  "root": "C:/Users/pinky/Documents/ChatGPT/动物园里有什么",
+  "main": "201160be99f6f430dae493e22df0047f6729246c",
+  "beta": "26ac3e6d65ba58a29b079f055a5ffb316bcecf0d",
+  "branches": [
+    {
+      "ref": "refs/heads/archive/test-repairs-pre-rebase-20261025",
+      "sha": "1b9a950b85b5ca868bd55d948184d99c81dfc1e5",
+      "target": "codex/formal-room-companion-beta",
+      "base": "04424c2315bdb5df3d3889e834134e66444368df",
+      "behind": 149,
+      "ahead": 3,
+      "patchUnique": 3,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "8328a2f7e0f6a8cc830fa44b217c1ffac92276b6",
+        "b7bb30109efa77395ad9e3c5c2c375df3d4bbd7c",
+        "1b9a950b85b5ca868bd55d948184d99c81dfc1e5"
+      ],
+      "commits": [
+        "1b9a950b85b5ca868bd55d948184d99c81dfc1e5\t2026-10-25\ttest(beta): enforce reviewed bytes and simplify fixture timers",
+        "b7bb30109efa77395ad9e3c5c2c375df3d4bbd7c\t2026-10-25\tdocs(changelog): record stage K test repairs and the remaining 4177 blocker",
+        "8328a2f7e0f6a8cc830fa44b217c1ffac92276b6\t2026-10-25\ttest: repair the 21 remaining fixture-stale beta test files"
+      ],
+      "changedFiles": 24,
+      "overlapFiles": 24
+    },
+    {
+      "ref": "refs/heads/scratch/beta-wip-integrated",
+      "sha": "644b42ad1b00f2dce4044abab11a794923db0c3f",
+      "target": "codex/formal-room-companion-beta",
+      "base": "8fa3104e5b0a3bd6ef12295d5121e4986f9c1a1a",
+      "behind": 163,
+      "ahead": 2,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "09ddf16face19210126f83429750f8b9198fc691"
+      ],
+      "commits": [
+        "644b42ad1b00f2dce4044abab11a794923db0c3f\t2026-10-24\tscratch: merge beta mainline 8fa3104 into WIP 09ddf16",
+        "09ddf16face19210126f83429750f8b9198fc691\t2026-10-24\twip: 内测 10-24 未完成改动存档（不进入内测主分支）"
+      ],
+      "changedFiles": 327,
+      "overlapFiles": 290
+    },
+    {
+      "ref": "refs/heads/topic/beta-account-delegation",
+      "sha": "4ef21cfb1430461002f58c527f5d5f5aaf27c4de",
+      "target": "codex/formal-room-companion-beta",
+      "base": "abb8e7f520364d80a79e667a66643a44717b4bf6",
+      "behind": 155,
+      "ahead": 2,
+      "patchUnique": 2,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "4ef21cfb1430461002f58c527f5d5f5aaf27c4de"
+      ],
+      "commits": [
+        "4ef21cfb1430461002f58c527f5d5f5aaf27c4de\t2026-10-24\taccounts: 内测账号委托主站（登录跳转、吊销/权限回查、离线 503）",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 46,
+      "overlapFiles": 15
+    },
+    {
+      "ref": "refs/heads/topic/beta-companion-journal",
+      "sha": "641210646f4beef116a42cf1b73c0fd53d9d79db",
+      "target": "codex/formal-room-companion-beta",
+      "base": "69ae0f6a7ef4ca9a5beab904a34791aa928dba3f",
+      "behind": 130,
+      "ahead": 16,
+      "patchUnique": 13,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762",
+        "9863ced19e4a670f37f214f81925781ae9f5762e",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc",
+        "f8518f72767dec145b2342934ec5bb7d4e801206",
+        "b435a1b58f22bc3e4f4792cddba7e0bf5195a882",
+        "733897106257bd3089be307faba87ed718b32ccc",
+        "b4e133db26d02f930252fd7970b9db3be520ec09",
+        "14092e7c91509f68baa1c5e4b22f4194e9c5deb4",
+        "4ad3ad8841e63da54e1e3b70e8fdb31d7344ec20",
+        "06201fc696fa1e2b5b6809df6ef10d416242fa86",
+        "1e029f822a5a93291c482d99b22df7471ff979bd"
+      ],
+      "commits": [
+        "641210646f4beef116a42cf1b73c0fd53d9d79db\t2026-10-25\tmerge: bring D quick reducer fixes into journal branch",
+        "1e029f822a5a93291c482d99b22df7471ff979bd\t2026-10-25\tdocs(R0.1): revise checkpoint design and report failed CPU gate",
+        "06201fc696fa1e2b5b6809df6ef10d416242fa86\t2026-10-25\tdocs(R0): investigate and design companion journal storage",
+        "4ad3ad8841e63da54e1e3b70e8fdb31d7344ec20\t2026-10-25\tdocs: close isolated cache and parity acceptance",
+        "14092e7c91509f68baa1c5e4b22f4194e9c5deb4\t2026-10-25\tfix(companion): enforce readonly evidence and share revision digests",
+        "b4e133db26d02f930252fd7970b9db3be520ec09\t2026-10-25\ttest(presence): keep setup seats online until disconnect scenario",
+        "733897106257bd3089be307faba87ed718b32ccc\t2026-10-25\trefactor(companion): isolate committed reads and cache configuration",
+        "b435a1b58f22bc3e4f4792cddba7e0bf5195a882\t2026-10-25\ttest(companion): exercise real UOW savepoint cache rollback",
+        "f8518f72767dec145b2342934ec5bb7d4e801206\t2026-10-25\tfix(publication): retain the last commit across transient revisions",
+        "11d5d09bb92fcce9d393b811bc6c9ee2bd252a9d\t2026-10-25\tMerge branch 'codex/formal-room-companion-beta' into topic/beta-companion-journal",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc\t2026-10-25\tdocs(architecture): record the shared projection and 150ms publication path",
+        "9863ced19e4a670f37f214f81925781ae9f5762e\t2026-10-25\tperf(formal): cache companion state and share per-revision projections, streams and digests",
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 66,
+      "overlapFiles": 17
+    },
+    {
+      "ref": "refs/heads/topic/beta-projection-refactor",
+      "sha": "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc",
+      "target": "codex/formal-room-companion-beta",
+      "base": "abb8e7f520364d80a79e667a66643a44717b4bf6",
+      "behind": 155,
+      "ahead": 6,
+      "patchUnique": 5,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762",
+        "9863ced19e4a670f37f214f81925781ae9f5762e",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc"
+      ],
+      "commits": [
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc\t2026-10-25\tdocs(architecture): record the shared projection and 150ms publication path",
+        "9863ced19e4a670f37f214f81925781ae9f5762e\t2026-10-25\tperf(formal): cache companion state and share per-revision projections, streams and digests",
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 57,
+      "overlapFiles": 18
+    },
+    {
+      "ref": "refs/heads/topic/beta-reducer-perf",
+      "sha": "8f463d7ad806e06e53423442b857625ce7f68585",
+      "target": "codex/formal-room-companion-beta",
+      "base": "69ae0f6a7ef4ca9a5beab904a34791aa928dba3f",
+      "behind": 130,
+      "ahead": 10,
+      "patchUnique": 10,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "c13a3fe3b2946595ffe2e1274c6f592cdf86fc31",
+        "ea8aa5ec254ba2ac9918d2bdd6bc6e9e04d50d53",
+        "9d0e7b2d42e3453ce09c31fafe58258cd6cb593e",
+        "138fe8c4934878d5be37d5de8689b318825b947c",
+        "377f836f0413051d1a6fae0ba74ee7b579d3bdc6",
+        "f8b9630efdb71a248f259b62319857eb76c55f54",
+        "cfe7f4a1d1974bba9a594d165ab7f7f0032a1b90",
+        "4c7f92a7c8d0734ff3baf57282f25a330b817c73",
+        "5edead4756cb944a6e8eb019f85b49ef6b4a9479",
+        "8f463d7ad806e06e53423442b857625ce7f68585"
+      ],
+      "commits": [
+        "8f463d7ad806e06e53423442b857625ce7f68585\t2026-10-26\tfix(reducer): require original strict effect equivalence before skipping",
+        "5edead4756cb944a6e8eb019f85b49ef6b4a9479\t2026-10-25\tperf(reducer): process changed effect ledger candidates",
+        "4c7f92a7c8d0734ff3baf57282f25a330b817c73\t2026-10-25\tperf(reducer): selectively clone owned projection branches",
+        "cfe7f4a1d1974bba9a594d165ab7f7f0032a1b90\t2026-10-25\tperf(reducer): cache unchanged session derivation with guarded ownership",
+        "f8b9630efdb71a248f259b62319857eb76c55f54\t2026-10-25\tstyle(reducer): normalize extracted value helper line endings",
+        "377f836f0413051d1a6fae0ba74ee7b579d3bdc6\t2026-10-25\trefactor(reducer): extract shared session derivation without caching",
+        "138fe8c4934878d5be37d5de8689b318825b947c\t2026-10-25\tperf(reducer): preserve semantic order with tail append and binary insertion",
+        "9d0e7b2d42e3453ce09c31fafe58258cd6cb593e\t2026-10-25\ttest(auth): check private score leaves without random ID substring collisions",
+        "ea8aa5ec254ba2ac9918d2bdd6bc6e9e04d50d53\t2026-10-25\tdocs(reducer): clarify late terminal evidence ordering",
+        "c13a3fe3b2946595ffe2e1274c6f592cdf86fc31\t2026-10-25\tdocs(reducer): design incremental dependency closure and checkpoint boundaries"
+      ],
+      "changedFiles": 17,
+      "overlapFiles": 3
+    },
+    {
+      "ref": "refs/heads/topic/beta-sqlite-cutover",
+      "sha": "737df0b5f1cabc4116d1f28d007779c45e48db88",
+      "target": "codex/formal-room-companion-beta",
+      "base": "abb8e7f520364d80a79e667a66643a44717b4bf6",
+      "behind": 155,
+      "ahead": 4,
+      "patchUnique": 3,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762"
+      ],
+      "commits": [
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 43,
+      "overlapFiles": 15
+    },
+    {
+      "ref": "refs/heads/wip/beta-2026-10-24",
+      "sha": "09ddf16face19210126f83429750f8b9198fc691",
+      "target": "codex/formal-room-companion-beta",
+      "base": "0d7f23f7c92cab36a2f2eb689635df67931c0017",
+      "behind": 165,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "09ddf16face19210126f83429750f8b9198fc691"
+      ],
+      "commits": [
+        "09ddf16face19210126f83429750f8b9198fc691\t2026-10-24\twip: 内测 10-24 未完成改动存档（不进入内测主分支）"
+      ],
+      "changedFiles": 327,
+      "overlapFiles": 290
+    },
+    {
+      "ref": "refs/heads/wip/codex-ea60-20261011",
+      "sha": "d4fd392245435759ec7475d8db0d60a9a30be2c1",
+      "target": "codex/formal-room-companion-beta",
+      "base": "520c0a6089a859e523caa277e7d38985ec5d586a",
+      "behind": 326,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "d4fd392245435759ec7475d8db0d60a9a30be2c1"
+      ],
+      "commits": [
+        "d4fd392245435759ec7475d8db0d60a9a30be2c1\t2026-10-24\twip: Codex worktree ea60 未提交改动快照（2026-10-11 前，基于 520c0a6）"
+      ],
+      "changedFiles": 72,
+      "overlapFiles": 72
+    },
+    {
+      "ref": "refs/heads/wip/main-2026-10-24",
+      "sha": "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024",
+      "target": "master",
+      "base": "3223b90f37323378c6c7d79258facb84a4f0a856",
+      "behind": 116,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024"
+      ],
+      "commits": [
+        "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024\t2026-10-24\twip: 主站 10-24 未完成改动存档（账号委托、CI、冒烟调度、采集器调查文档）"
+      ],
+      "changedFiles": 12,
+      "overlapFiles": 3
+    },
+    {
+      "ref": "refs/remotes/origin/topic/beta-account-delegation",
+      "sha": "0feb30539f5d7237dff9e770cc31641554eb3308",
+      "target": "codex/formal-room-companion-beta",
+      "base": "f4feb70a4f24b4526cc753bda8eaac2521facefe",
+      "behind": 157,
+      "ahead": 2,
+      "patchUnique": 2,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "0feb30539f5d7237dff9e770cc31641554eb3308"
+      ],
+      "commits": [
+        "0feb30539f5d7237dff9e770cc31641554eb3308\t2026-10-24\taccounts: 内测账号委托主站（登录跳转、吊销/权限回查、离线 503）",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 46,
+      "overlapFiles": 15
+    },
+    {
+      "ref": "refs/remotes/origin/topic/beta-companion-journal",
+      "sha": "641210646f4beef116a42cf1b73c0fd53d9d79db",
+      "target": "codex/formal-room-companion-beta",
+      "base": "69ae0f6a7ef4ca9a5beab904a34791aa928dba3f",
+      "behind": 130,
+      "ahead": 16,
+      "patchUnique": 13,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762",
+        "9863ced19e4a670f37f214f81925781ae9f5762e",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc",
+        "f8518f72767dec145b2342934ec5bb7d4e801206",
+        "b435a1b58f22bc3e4f4792cddba7e0bf5195a882",
+        "733897106257bd3089be307faba87ed718b32ccc",
+        "b4e133db26d02f930252fd7970b9db3be520ec09",
+        "14092e7c91509f68baa1c5e4b22f4194e9c5deb4",
+        "4ad3ad8841e63da54e1e3b70e8fdb31d7344ec20",
+        "06201fc696fa1e2b5b6809df6ef10d416242fa86",
+        "1e029f822a5a93291c482d99b22df7471ff979bd"
+      ],
+      "commits": [
+        "641210646f4beef116a42cf1b73c0fd53d9d79db\t2026-10-25\tmerge: bring D quick reducer fixes into journal branch",
+        "1e029f822a5a93291c482d99b22df7471ff979bd\t2026-10-25\tdocs(R0.1): revise checkpoint design and report failed CPU gate",
+        "06201fc696fa1e2b5b6809df6ef10d416242fa86\t2026-10-25\tdocs(R0): investigate and design companion journal storage",
+        "4ad3ad8841e63da54e1e3b70e8fdb31d7344ec20\t2026-10-25\tdocs: close isolated cache and parity acceptance",
+        "14092e7c91509f68baa1c5e4b22f4194e9c5deb4\t2026-10-25\tfix(companion): enforce readonly evidence and share revision digests",
+        "b4e133db26d02f930252fd7970b9db3be520ec09\t2026-10-25\ttest(presence): keep setup seats online until disconnect scenario",
+        "733897106257bd3089be307faba87ed718b32ccc\t2026-10-25\trefactor(companion): isolate committed reads and cache configuration",
+        "b435a1b58f22bc3e4f4792cddba7e0bf5195a882\t2026-10-25\ttest(companion): exercise real UOW savepoint cache rollback",
+        "f8518f72767dec145b2342934ec5bb7d4e801206\t2026-10-25\tfix(publication): retain the last commit across transient revisions",
+        "11d5d09bb92fcce9d393b811bc6c9ee2bd252a9d\t2026-10-25\tMerge branch 'codex/formal-room-companion-beta' into topic/beta-companion-journal",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc\t2026-10-25\tdocs(architecture): record the shared projection and 150ms publication path",
+        "9863ced19e4a670f37f214f81925781ae9f5762e\t2026-10-25\tperf(formal): cache companion state and share per-revision projections, streams and digests",
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 66,
+      "overlapFiles": 17
+    },
+    {
+      "ref": "refs/remotes/origin/topic/beta-projection-refactor",
+      "sha": "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc",
+      "target": "codex/formal-room-companion-beta",
+      "base": "abb8e7f520364d80a79e667a66643a44717b4bf6",
+      "behind": 155,
+      "ahead": 6,
+      "patchUnique": 5,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762",
+        "9863ced19e4a670f37f214f81925781ae9f5762e",
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc"
+      ],
+      "commits": [
+        "bda0beb30ddb8d3b7e4c045c76babb23ceeedcfc\t2026-10-25\tdocs(architecture): record the shared projection and 150ms publication path",
+        "9863ced19e4a670f37f214f81925781ae9f5762e\t2026-10-25\tperf(formal): cache companion state and share per-revision projections, streams and digests",
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 57,
+      "overlapFiles": 18
+    },
+    {
+      "ref": "refs/remotes/origin/topic/beta-reducer-perf",
+      "sha": "8f463d7ad806e06e53423442b857625ce7f68585",
+      "target": "codex/formal-room-companion-beta",
+      "base": "69ae0f6a7ef4ca9a5beab904a34791aa928dba3f",
+      "behind": 130,
+      "ahead": 10,
+      "patchUnique": 10,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "c13a3fe3b2946595ffe2e1274c6f592cdf86fc31",
+        "ea8aa5ec254ba2ac9918d2bdd6bc6e9e04d50d53",
+        "9d0e7b2d42e3453ce09c31fafe58258cd6cb593e",
+        "138fe8c4934878d5be37d5de8689b318825b947c",
+        "377f836f0413051d1a6fae0ba74ee7b579d3bdc6",
+        "f8b9630efdb71a248f259b62319857eb76c55f54",
+        "cfe7f4a1d1974bba9a594d165ab7f7f0032a1b90",
+        "4c7f92a7c8d0734ff3baf57282f25a330b817c73",
+        "5edead4756cb944a6e8eb019f85b49ef6b4a9479",
+        "8f463d7ad806e06e53423442b857625ce7f68585"
+      ],
+      "commits": [
+        "8f463d7ad806e06e53423442b857625ce7f68585\t2026-10-26\tfix(reducer): require original strict effect equivalence before skipping",
+        "5edead4756cb944a6e8eb019f85b49ef6b4a9479\t2026-10-25\tperf(reducer): process changed effect ledger candidates",
+        "4c7f92a7c8d0734ff3baf57282f25a330b817c73\t2026-10-25\tperf(reducer): selectively clone owned projection branches",
+        "cfe7f4a1d1974bba9a594d165ab7f7f0032a1b90\t2026-10-25\tperf(reducer): cache unchanged session derivation with guarded ownership",
+        "f8b9630efdb71a248f259b62319857eb76c55f54\t2026-10-25\tstyle(reducer): normalize extracted value helper line endings",
+        "377f836f0413051d1a6fae0ba74ee7b579d3bdc6\t2026-10-25\trefactor(reducer): extract shared session derivation without caching",
+        "138fe8c4934878d5be37d5de8689b318825b947c\t2026-10-25\tperf(reducer): preserve semantic order with tail append and binary insertion",
+        "9d0e7b2d42e3453ce09c31fafe58258cd6cb593e\t2026-10-25\ttest(auth): check private score leaves without random ID substring collisions",
+        "ea8aa5ec254ba2ac9918d2bdd6bc6e9e04d50d53\t2026-10-25\tdocs(reducer): clarify late terminal evidence ordering",
+        "c13a3fe3b2946595ffe2e1274c6f592cdf86fc31\t2026-10-25\tdocs(reducer): design incremental dependency closure and checkpoint boundaries"
+      ],
+      "changedFiles": 17,
+      "overlapFiles": 3
+    },
+    {
+      "ref": "refs/remotes/origin/topic/beta-sqlite-cutover",
+      "sha": "737df0b5f1cabc4116d1f28d007779c45e48db88",
+      "target": "codex/formal-room-companion-beta",
+      "base": "abb8e7f520364d80a79e667a66643a44717b4bf6",
+      "behind": 155,
+      "ahead": 4,
+      "patchUnique": 3,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "b01810a6108d07f6bd1c630bafb409e5ba283640",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762"
+      ],
+      "commits": [
+        "737df0b5f1cabc4116d1f28d007779c45e48db88\t2026-10-25\tmerge: retain original SQLite topic history after governance integration",
+        "1ba662d4314c1d78f8f25321df72cc5a0d00a762\t2026-10-25\tperf: coalesce companion SSE projections and skip unused journal hashes",
+        "3790be814e4bc3547b7e709858df4d8ed5ed36b6\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动",
+        "b01810a6108d07f6bd1c630bafb409e5ba283640\t2026-10-24\tsqlite: 网站/平台同库 SQLite（27 表）、同步工作单元与无 Parser 默认启动"
+      ],
+      "changedFiles": 43,
+      "overlapFiles": 15
+    },
+    {
+      "ref": "refs/remotes/origin/wip/beta-2026-10-24",
+      "sha": "09ddf16face19210126f83429750f8b9198fc691",
+      "target": "codex/formal-room-companion-beta",
+      "base": "0d7f23f7c92cab36a2f2eb689635df67931c0017",
+      "behind": 165,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "09ddf16face19210126f83429750f8b9198fc691"
+      ],
+      "commits": [
+        "09ddf16face19210126f83429750f8b9198fc691\t2026-10-24\twip: 内测 10-24 未完成改动存档（不进入内测主分支）"
+      ],
+      "changedFiles": 327,
+      "overlapFiles": 290
+    },
+    {
+      "ref": "refs/remotes/origin/wip/codex-ea60-20261011",
+      "sha": "d4fd392245435759ec7475d8db0d60a9a30be2c1",
+      "target": "codex/formal-room-companion-beta",
+      "base": "520c0a6089a859e523caa277e7d38985ec5d586a",
+      "behind": 326,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "d4fd392245435759ec7475d8db0d60a9a30be2c1"
+      ],
+      "commits": [
+        "d4fd392245435759ec7475d8db0d60a9a30be2c1\t2026-10-24\twip: Codex worktree ea60 未提交改动快照（2026-10-11 前，基于 520c0a6）"
+      ],
+      "changedFiles": 72,
+      "overlapFiles": 72
+    },
+    {
+      "ref": "refs/remotes/origin/wip/main-2026-10-24",
+      "sha": "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024",
+      "target": "master",
+      "base": "3223b90f37323378c6c7d79258facb84a4f0a856",
+      "behind": 116,
+      "ahead": 1,
+      "patchUnique": 1,
+      "patchEquivalent": 0,
+      "uniqueCommits": [
+        "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024"
+      ],
+      "commits": [
+        "1a2710cb8e4c6c1120b76ee0ca3b8315eb7ca024\t2026-10-24\twip: 主站 10-24 未完成改动存档（账号委托、CI、冒烟调度、采集器调查文档）"
+      ],
+      "changedFiles": 12,
+      "overlapFiles": 3
+    }
+  ]
+}

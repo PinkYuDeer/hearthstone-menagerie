@@ -1,15 +1,12 @@
 # 项目协作入口
 
-每次 work 先读：
+先读[工作约束](project/docs/governance/working-agreement.md)、[用户事实](project/docs/governance/user-facts.md)和[目录规则](project/docs/governance/workspace-guide.md)。
 
-1. [完整协作约束](project/docs/governance/working-agreement.md)与[用户约定事实](project/docs/governance/user-facts.md)。
-2. [主站唯一实时进度](project/docs/progress/optimization-progress.md)，新增需求加入 checklist，验收通过再勾选。
-3. [目录与清理约定](project/docs/governance/workspace-guide.md)，新结论实时完善 project/，结束清理本轮无用产物。
-
-- 适当并行且有明确收益时委派子 Agent；主 Agent 统一暂存、提交和 push。
-- 本目录 master 负责主站；采集器/伴侣/协议/平台在相邻内测分支实施，规则以主站为准。
-- 运行数据保留根 data/；过程产物只进 ../zoo-work/ 的分类任务目录；只用系统 Node 26+。
-- 改完必须 npm run test:smoke 全绿。未跑、失败、超时和环境跳过不能算通过。
-- 只提交本轮审核内容；保护其他会话未提交工作。停启线上服务必须另获人确认，不直接改生产库。
-- 局中 UI 遵循 [.cursor/rules/room-view-parity.mdc](.cursor/rules/room-view-parity.mdc)；身份成就遵循 [.cursor/rules/identity-achievement-layout.mdc](.cursor/rules/identity-achievement-layout.mdc)。
-- 源改 dist/，4174 预览验证后用 tools/release/publish.mjs 发布，不直接写 release/。其他边界见完整约束。
+- project/docs只写简短明确的已确认事实和用户约定；计划、过程、checklist与验收写project/records。
+- 唯一任务进度在[主站记录](project/records/progress/optimization-progress.md)；新增要求列清单，验收后勾选。
+- master负责主站；codex/formal-room-companion-beta负责采集器、伴侣、协议和内测，规则以主站为准。
+- 适当并行委派独立任务；主Agent统一审核、暂存、提交和push，保护其他会话现场。
+- 系统Node26+；过程产物放共享zoo-work；构建直接放builds/<目标>/，不加latest层且不重复构建。
+- 改完npm run test:smoke全绿；未运行、失败、超时和跳过不得计为通过。
+- 生产库禁止直接修改，线上停启必须另获人确认；页面改dist并在4174验证后通过publish.mjs发布。
+- 局中UI遵循[视角同步](.cursor/rules/room-view-parity.mdc)，身份成就遵循[共享布局](.cursor/rules/identity-achievement-layout.mdc)。

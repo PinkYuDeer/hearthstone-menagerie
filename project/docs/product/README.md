@@ -1,9 +1,11 @@
-# 已实现业务的约定和接口
+# 产品规则
 
-从[文档总入口](../README.md)接续，事实单一来源。
-
-- [accounts.md](accounts.md)
-- [coin-and-card-catalog.md](coin-and-card-catalog.md)
-- [discussions.md](discussions.md)
-- [local-meng.md](local-meng.md)
-- [refresh-coins-backend.md](refresh-coins-backend.md)
+- [账户与隐私](accounts.md)
+- [邀请与策划奖励](invites.md)
+- [成就与教程认证](achievements.md)
+- [议事厅](discussions.md)
+- [皮肤资产](skins.md)
+- [创意工坊](workshop.md)
+- [刷新币](refresh-coins-backend.md)
+- [金币与卡表职责](coin-and-card-catalog.md)
+- [本地萌友小酒馆](local-meng.md)

@@ -1,17 +1,13 @@
 ---
-description: 每轮实时维护项目事实、按任务收纳过程产物并完成收尾清理
+description: 长期事实、目录与工作收尾规则
 alwaysApply: true
 ---
 
-# 项目事实与目录收尾
-
-- 先读 AGENTS.md 及 project/docs/governance/{user-facts,working-agreement,workspace-guide}.md；以主站 project/docs/progress/optimization-progress.md 为唯一总进度。
-- 新需求加 checklist；修改、调查结论、用户约定和取舍实时写入 project/docs/ 对应主题，记录依据、状态、日期、验证与下一步。
-- 文档按主题建文件夹；珍贵公开数据存 project/data/ 并显式审查/放行 Git，必要参考资产存 project/assets/。生产 data/、私密资料及真实采集日志保持隔离。
-- zoo-work 新产物按用途归拢，例如 logs/maintenance/<task>/、tmp/<task>/；构建固定在 builds/<目标>/latest/，不得散落根目录。临时测试的 TMP/TEMP 应指向 tmp/<task>/ 并在 finally 清理。
-- 收尾先提炼长期结论与证据索引，再清理本轮失败半成品、重复构建与无用临时文件；保留必要证据及恢复方式。
-- 已合且验收过的主题分支和干净临时 worktree 及时清理；未合分支登记目的、SHA、归属和接续点，禁止无说明长期堆积。
-- 删除/迁移先出清单，校验绝对边界并拒绝 symlink/junction；保护生产数据、原始样本、运行配置、当前包、备份和未提交源码。
-- 其他会话正在用的目录/未提交内容不属于本轮清理，不为整理而停止线上服务。
-
-- 用户追加：采集器 build、serverbuild 等同目标只保一个最新成功完整构建；源码/参数/清单未变就复用，禁止重复构建和 final2/ready/日期副本；替换后即清中间产物。运行占用登记待正常退出处理，正式 current/previous 仍遵循发布恢复合同。
+- 先读AGENTS、用户约定和目录规则；任务进度与checklist放project/records。
+- project/docs只写已确认事实和用户约定，用短句明确允许与禁止；不写轮次、过程、证据流水或猜测。
+- 每次工作及时更新确认事实；结束先保留必要记录，再清临时文件、失败半成品和重复输出。
+- 贵重公开数据放project/data并逐项审查；秘密、真实日志和生产库保持隔离。
+- 过程产物按用途放zoo-work分类目录；构建直接放builds/<目标>/，不加latest层，同目标仅保最新成功包，输入未变复用。
+- 已有未合分支保留并标记尽快合并，先查差异；合入验收后清主题分支和干净worktree。
+- 清理先核对绝对边界、链接、运行占用和恢复条件；保护未提交工作、真实数据、当前包和其他会话现场。
+- 禁止为整理停启线上服务；主Agent只审核提交所属任务文件。

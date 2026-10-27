@@ -1,10 +1,8 @@
-# 项目事实与长期资料
+# 项目资料
 
-这里保存经过整理、可以接续的项目事实。运行数据库仍在根 data/，临时产物在共享 ../zoo-work/。
+- [docs](docs/README.md)：已确认事实和用户约定，按主题简短维护。
+- [records](records/README.md)：计划、调查、checklist和验收记录。
+- [data](data/README.md)：审核后的贵重公开数据。
+- assets/：长期参考资产。
 
-- [文档与实时进度](docs/README.md)：按主题分类，主站维护唯一总进度。
-- [公开数据目录](data/README.md)：确认署名、历史规则输入及待确认记录。
-- assets/screenshots/：README 使用的必要参考图，属于长期资料。
-- [用户约定事实](docs/governance/user-facts.md)与[协作约束](docs/governance/working-agreement.md)：每次工作先核对。
-
-新的长期资料按用途增加同级分类；不把所有文件堆到 project/ 根目录。不保存口令、令牌、私钥或未经整理的会话原文。
+源码留原模块，运行数据留受忽略data/，过程产物放共享zoo-work；禁止提交口令、令牌和私钥。

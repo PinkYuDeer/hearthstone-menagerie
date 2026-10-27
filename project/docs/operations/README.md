@@ -1,8 +1,6 @@
-# 启动、发布、快照、恢复与维护
+# 运维
 
-从[文档总入口](../README.md)接续，事实单一来源。
-
-- [backup-runbook.md](backup-runbook.md)
-- [oracle-gate.md](oracle-gate.md)
-- [runbook.md](runbook.md)
-- [signing-key-runbook.md](signing-key-runbook.md)
+- [启动、发布与维护](runbook.md)
+- [备份与恢复](backup-runbook.md)
+- [Oracle 验证](oracle-gate.md)
+- [更新签名密钥](signing-key-runbook.md)
