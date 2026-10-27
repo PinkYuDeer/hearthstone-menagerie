@@ -8,7 +8,7 @@
 
 凭邀请码注册，以战网 ID 登录。个人主页可查看赛事成绩、动物出场记录与成就；拥有邀请权限的玩家也可以分发邀请码。
 
-![夜空主题下的赛事入口](docs/screenshots/guide-night.png)
+![夜空主题下的赛事入口](project/assets/screenshots/guide-night.png)
 
 ## 比赛流程
 
@@ -22,9 +22,9 @@
 6. 有局后技能时完成局后技能；否则直接结算。
 7. 裁判确认结算后进入下一局，最后一局结束后公布排名。
 
-![八名选手入座后的赛事房间](docs/screenshots/lobby-night.png)
+![八名选手入座后的赛事房间](project/assets/screenshots/lobby-night.png)
 
-![首局随机后的身份揭晓](docs/screenshots/draw-night.png)
+![首局随机后的身份揭晓](project/assets/screenshots/draw-night.png)
 
 ## 后续局选禁
 
@@ -37,9 +37,9 @@
 
 左键选择，右键禁用；确认前可以调整，确认后锁定。
 
-![后续局的依次选禁界面](docs/screenshots/ban-night.png)
+![后续局的依次选禁界面](project/assets/screenshots/ban-night.png)
 
-![其余五人同时选择剩余动物](docs/screenshots/pick-night-latest.png)
+![其余五人同时选择剩余动物](project/assets/screenshots/pick-night-latest.png)
 
 ## 赛前准备
 
@@ -47,7 +47,7 @@
 
 页面显示技能发动、裁判确认和最终确认三项进度：黄色表示需要自己操作，蓝色表示等待确认。
 
-![赛前技能、裁判确认与最终确认的进度](docs/screenshots/pregame-night.png)
+![赛前技能、裁判确认与最终确认的进度](project/assets/screenshots/pregame-night.png)
 
 ## 对局与局后
 
@@ -72,7 +72,7 @@
 
 总分相同时，依次比较最高单局分，再从最后一局向前比较；全部相同才并列。
 
-![暗色结算页：小分明细与积分榜](docs/screenshots/settlement-details-night.png)
+![暗色结算页：小分明细与积分榜](project/assets/screenshots/settlement-details-night.png)
 
 ## 裁判操作
 
@@ -86,13 +86,13 @@
 
 默认使用夜空暗色主题，右下角可切换亮色主题。
 
-![亮色主题下的赛事入口](docs/screenshots/guide-light.png)
+![亮色主题下的赛事入口](project/assets/screenshots/guide-light.png)
 
-![亮色主题下的房间流程](docs/screenshots/lobby-light.png)
+![亮色主题下的房间流程](project/assets/screenshots/lobby-light.png)
 
 完整动物描述、技能数值、反弹顺序和特殊结算，以[角色图鉴与规则手册](https://web.pinkyudeer.asia/manual.html)为准。
 
 
 ## 文档维护入口
 
-从 [docs/README.md](docs/README.md) 查找当前架构、运维、待验清单与历史记录。整体优化只在主站 `docs/optimization-progress.md` 接续；过程产物与恢复位置见[工作区地图](../动物园里有什么/docs/workspace-guide.md)。
+从 [project/docs/README.md](project/docs/README.md) 查找当前架构、运维、待验清单与历史记录。整体优化只在主站 `project/docs/progress/optimization-progress.md` 接续；过程产物与恢复位置见[工作区地图](../动物园里有什么/project/docs/governance/workspace-guide.md)。

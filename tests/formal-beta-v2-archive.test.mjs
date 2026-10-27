@@ -1,14 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createIngestStore } from '../services/ingest/store.mjs';
 import { archiveIngestV2, readCompletedIngestArchives } from '../tools/formal-beta/archive-ingest-v2.mjs';
+import { workPath } from '../tools/maintenance/work-root.mjs';
 
 test('formal beta v2 archive adapter reads completed ingest rows and assembles provenance', async t => {
-  const root = await mkdtemp(join(process.env.ZOO_WORK_ROOT || 'C:/Users/pinky/Documents/ChatGPT/zoo-work', 'formal-v2-archive-'));
+  const parent = workPath('tmp', 'tests', 'formal-beta-v2-archive');
+  await mkdir(parent, { recursive: true });
+  const root = await mkdtemp(join(parent, 'case-'));
+  let store;
+  t.after(async () => {
+    try { store?.close(); }
+    finally { await rm(root, { recursive: true, force: true }); }
+  });
   const database = join(root, 'ingest.sqlite'), archive = Buffer.from('compressed-v2-archive');
-  const store = createIngestStore({ path: database }); t.after(() => store.close());
+  store = createIngestStore({ path: database });
   const digest = (await import('node:crypto')).createHash('sha256').update(archive).digest('hex');
   store.createArchive({ roomId: 'room-v2', roomRound: 1, sourceId: 'source-1', archiveId: 'archive-1',
     manifest: { schema: 'ingest-archive-v1', gameUuid: 'game-v2', compressedBytes: archive.length, compressedSha256: digest }, rawBytes: 42, compressedBytes: archive.length });

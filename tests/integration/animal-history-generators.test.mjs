@@ -17,7 +17,7 @@ const credits = records => Object.fromEntries(Object.values(records).flatMap(rec
 test('history generators preserve revision IDs, confirmed archive credits and the metadata backfill across reruns', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-history-generators-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  for (const path of ['dist/js/roles.js', 'dist/data/animal-history.json', 'docs/rules-history/early-pdf-rules.json']) {
+  for (const path of ['dist/js/roles.js', 'dist/data/animal-history.json', 'project/data/rules-history/early-pdf-rules.json']) {
     const destination = join(directory, path);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(new URL(path, root), destination);

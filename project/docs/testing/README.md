@@ -1,0 +1,28 @@
+# 测试与验收
+
+[返回文档入口](../README.md)。当前状态以权威正文和主站总进度为准；旧清单的勾选保持原样。
+
+- [本局记录调查与模拟保存](current-match-recording-2026-10-24-checklist.md)
+- [内测project资料迁移验收](project-organization-20261027-checklist.md)
+- [首次八人测试规则修正 · 2026-10-22](eight-companion-rules-correction-checklist.md)
+- [八人伴侣与真人裁判测试 · 2026-10-22](eight-companion-test-checklist.md)
+- [八人伴侣与真人裁判测试 · 2026-10-22](eight-companion-test-guide.md)
+- [主站账号兼容导入](formal-account-compatibility-checklist.md)
+- [正式房间记录面板与视角同步](formal-room-ui-parity.md)
+- [HsAiAssistant 内存能力调查 checklist](hsai-memory-capabilities-2026-10-23-checklist.md)
+- [HsAi 公开战斗历史内存补充证据](hsai-memory-evidence-checklist.md)
+- [首次发放轻量客户端 checklist](lean-first-distribution-checklist.md)
+- [取消匹配与重新匹配验收](matchmaking-cancel-requeue-checklist.md)
+- [匹配进度与三类选择修复 checklist](matchmaking-selection-checklist.md)
+- [ingest-v2 多伴侣测试手册](multi-companion-test-protocol.md)
+- [通用新动物设计与上线检查清单](new-animal-checklist.md)
+- [神谕之门 · 首期实施 checklist](oracle-gate-checklist.md)
+- [正式内测 · 神谕之门策略](oracle-test-policy.md)
+- [无游戏插件身份采集 · 2026-10-22](plugin-free-identity-2026-10-22-checklist.md)
+- [原生玩家战团摘要调查 checklist](previous-board-2026-10-23-checklist.md)
+- [0.1.19 匹配、选择及出局链路更新](release-0.1.19-checklist.md)
+- [八人实时同步修复 checklist](roster-sync-repair-2026-10-22-checklist.md)
+- [三类选择未展示：真实日志链路验收（2026-10-23）](selection-live-replay-2026-10-23-checklist.md)
+- [23:29 英雄选择与旧房缓存阻断](selection-stall-2026-10-23-2329-checklist.md)
+- [全桌战斗历史继续调查](table-combat-recovery-2026-10-24-checklist.md)
+- [正式内测测试分诊](test-triage.md)

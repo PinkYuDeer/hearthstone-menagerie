@@ -57,3 +57,14 @@ artifacts/
 /dist/data/*
 !/dist/data/animal-history.json
 !/dist/data/battlegrounds-card-visuals.json
+
+# Reviewed public project references; private valuable data stays ignored.
+!/project/data/
+/project/data/*
+!/project/data/README.md
+!/project/data/rules-history/
+/project/data/rules-history/*
+!/project/data/rules-history/early-pdf-rules.json
+!/project/data/rules-history/animal-credits-1013.json
+!/project/data/rules-history/animal-history-pending.csv
+/project/data/private/

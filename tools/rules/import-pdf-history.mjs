@@ -7,7 +7,7 @@ import { readAnimalHistory, writeAnimalHistoryAssets } from './animal-history-as
 const window = {};
 runInNewContext(readFileSync('dist/js/roles.js', 'utf8'), { window });
 const records = readAnimalHistory();
-const { versions } = JSON.parse(readFileSync('docs/rules-history/early-pdf-rules.json', 'utf8'));
+const { versions } = JSON.parse(readFileSync('project/data/rules-history/early-pdf-rules.json', 'utf8'));
 const labels = { skill: '技能名称', tagline: '动物称号', rules: '完整规则', positioning: '手册定位' };
 const summaries = {
   2: '大象庇护：名次积分上浮 1 位改为 2 位',
@@ -81,5 +81,5 @@ for (const item of Object.values(records)) {
 applyConfirmedAnimalCredits(records);
 writeAnimalHistoryAssets(records);
 const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
-for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
+for (const path of ['project/data/rules-history/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
 console.log(`Imported ${versions.reduce((count, version) => count + version.animals.length, 0)} PDF snapshots across ${previous.size} animals.`);

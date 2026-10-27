@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readAnimalHistory, writeAnimalHistoryAssets } from './animal-history-assets.mjs';
 
-const confirmedCredits = JSON.parse(readFileSync(new URL('../../docs/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
+const confirmedCredits = JSON.parse(readFileSync(new URL('../../project/data/rules-history/animal-credits-1013.json', import.meta.url), 'utf8'));
 
 export function applyConfirmedAnimalCredits(records, credits = confirmedCredits) {
   for (const animal of credits.animals) {
@@ -49,6 +49,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const records = applyConfirmedAnimalCredits(readAnimalHistory());
   writeAnimalHistoryAssets(records);
   const csv = pendingCreditsCsv(records, window.ZOO_ROLES, window.ZOO_VERSION);
-  for (const path of ['docs/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
+  for (const path of ['project/data/rules-history/animal-history-pending.csv', 'dist/assets/animal-history-pending.csv']) writeFileSync(path, csv);
   console.log(`Updated ${confirmedCredits.animals.length} user-confirmed animal credits for ${confirmedCredits.version}.`);
 }

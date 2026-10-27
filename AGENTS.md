@@ -1,28 +1,8 @@
-# 项目协作约束
+# 项目协作入口
 
-- 在适当的时候把互不干扰的任务交给子智能体，以节省上下文。
-- 对每个要求维护 checklist，新增要求及时加入，完成后打勾。
-- 每次修改局中 UI，必须同步自动演示与测试视角，并检查选手、裁判教程；共享正式版控件与动画，模拟资产独立。具体要求见 `.cursor/rules/room-view-parity.mdc`。
-- 身份成就必须统一卡片宽高和右上角稀有度定位；个人主页、图鉴与解锁预览共用布局约束。具体要求见 `.cursor/rules/identity-achievement-layout.mdc`。
-
-## 正式内测职责与存档
-
-- 本目录是 `codex/formal-room-companion-beta`，负责采集器、伴侣、协议、平台及内测专属页面；主站 `master` 负责主站页面、讨论、成就、个人主页、大数据和权威赛事规则。整体优化唯一总进度在相邻主站 `docs/optimization-progress.md`，每轮先读取接续点，不复制第二份总清单。跨目录回迁先核对分支、差异及当前运行职责，不能用另一目录的文件直接覆盖内测现状。
-- 每轮完成可验收工作后提交一次 commit；当天有新提交时至少 push 一次。提交前核对 checklist、实际差异与敏感文件排除结果，只提交本轮明确审核的文件。多个 Agent 共享仓库时由主 Agent 统一操作暂存区、commit 和 push。
-- 合入和发布前，受影响范围的自动测试及统一冒烟必须全绿；统一冒烟入口为 `npm run test:smoke`，内测使用独立清单覆盖本分支实际存在的结算、选禁、自动技能、账号、持久化与可见性。未运行、超时、环境跳过和失败不能写成已通过。
-- 构建包、截图、录屏、临时脚本、调查日志和测试报告等过程产物写入两仓库上级 `../zoo-work/`（`C:\Users\pinky\Documents\ChatGPT\zoo-work`，可用 `ZOO_WORK_ROOT` 覆盖）对应子目录，不在盘符根目录新建目录；运行时统一使用系统 Node 26+；运行数据保留在受忽略的 `data/` 或外置运行目录。仓库只保留可复现源码、必要发布源资产及整理后的文档，不提交 `artifacts/`、`bin/`、`obj/`、原始真实采集日志或私人运行快照。
-- `data/`、`runtime/`、令牌、口令、证书私钥和更新签名私钥不得进入 Git index。提交前同时检查已跟踪文件与暂存区；`.gitignore` 不会自动移除已经跟踪的敏感文件。`.env.example` 只能包含占位值。
-- 禁止直接操作生产数据库或在生产库试改数据；需要数据变更时，先提供可审查的迁移、备份与回滚方案，在隔离副本验证，再按明确授权的发布流程执行。
-
-## 阶段收尾与线上服务
-
-- 一次只推进一个阶段，完成、验收并提交后再开下一个。
-- 任何一轮结束前，未完成的改动必须提交到 `wip/<main|beta>-<日期>` 分支并 push，工作区恢复到可运行的已提交状态。
-- 停止、重启线上服务（主站4173、内测4175/4182）前必须由人确认；本轮停掉的服务在结束前必须恢复，并通过冒烟与公网探测。
-
-## 可维护性约束
-
-- 页面源在dist，本机预览4177共享实际后端；验证后由tools/release/publish.mjs发布到逻辑current版本，禁止直接写release。actual部署状态见主站唯一optimization-progress.md，不能将隔离验收等同已切线。
-- 动物使用稳定字符串 `animalKey` 作为长期身份；数字角色 ID 只按对应规则版本映射，不能用最新编号表重解释历史对局。
-- 新增源码文件控制在 800 行以内；修改已超过 800 行的文件时，不再堆叠职责，按独立责任拆分并保持行为兼容。确需例外时，在本轮 checklist 和架构文档中写明原因及后续拆分边界。
-- 调整模块边界、协议、存储、状态机或发布职责时，同步更新对应架构文档，写清依赖方向、数据归属、兼容策略和验证入口。完成前逐项验收 checklist。
+- 开始前阅读 [project/README.md](project/README.md)、[完整协作约束](project/docs/governance/working-agreement.md)、[用户约定](project/docs/governance/user-agreements.md)、[项目事实](project/docs/governance/project-facts.md)与[目录约定入口](project/docs/governance/workspace-guide.md)。
+- 内测负责采集器、伴侣、协议和内测页面；唯一总进度在[相邻主站](../动物园里有什么/project/docs/progress/optimization-progress.md)，不复制第二份总清单。
+- 对每个要求维护checklist；适当时将互不干扰且有明确收益的任务交给子Agent，主Agent统一审核、暂存、提交与push。
+- 每轮及时把新约定、修改与调查结论写回project对应主题，结束前清理本轮无用文件；持续执行 [.cursor/rules/project-organization.mdc](.cursor/rules/project-organization.mdc)。
+- 局中UI遵循[视角同步](.cursor/rules/room-view-parity.mdc)，身份成就遵循[统一布局](.cursor/rules/identity-achievement-layout.mdc)。
+- 系统Node 26+；改完运行 `npm run test:smoke`，未跑、超时、跳过及失败不能记作通过。正式4173/4175/4182停启须人工确认，真实运行数据、密钥与既有服务不参与目录清理。

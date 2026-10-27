@@ -1,7 +1,7 @@
 (function(){
 "use strict";
 const nativeScriptURL=document.currentScript?.src||location.href;
-/* Source-derived WebGL2 renderer. See docs/collector-native-effects.md for evidence.
+/* Source-derived WebGL2 renderer. See project/docs/product/collector-native-effects.md for evidence.
  * No timers, RAF, DOM queries or per-card contexts. Caller owns scheduling.
  */
 const sharedAssets = new Map();

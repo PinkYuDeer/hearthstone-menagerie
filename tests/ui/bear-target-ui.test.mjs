@@ -33,7 +33,7 @@ function fixture({ phase = 'pregame', projection = true } = {}) {
 test('every directed animal target picker excludes native and known copied bears, including before game start', () => {
   for (const phase of ['pregame', 'playing']) {
     const f = fixture({ phase });
-    // 狮子只登记发动回合，裁决对象取生效回合最后一个真实出局者（docs/formal-animal-coverage.md:32；
+    // 狮子只登记发动回合，裁决对象取生效回合最后一个真实出局者（project/docs/product/formal-animal-coverage.md:32；
     // lib/formal-animal-automation.mjs:70 的声明表单只有 gameRound），表单里没有任何目标候选。
     for (const review of [true, false]) assert.equal(selects(f.context.skillFields(1, {}, review, 'self')).length, 0, `lion role 1 has no target picker, review ${review}`);
     for (const roleId of [3, 4, 6, 10, 12, 17, 18, 19, 25]) {

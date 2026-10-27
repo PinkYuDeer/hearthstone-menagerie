@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createIngestStore } from '../../services/ingest/store.mjs';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
+import { workPath } from '../../tools/maintenance/work-root.mjs';
 
-const work = resolve(process.env.ZOO_WORK_ROOT || 'C:/Users/pinky/Documents/ChatGPT/zoo-work');
 const roomId = 'restart-room', gameUuid = 'restart-game';
 const players = [1, 2].map(seat => ({ playerId: `seat-${seat}`, gamePlayerId: seat, accountId: `account-${seat}`,
   fullBattleTag: `Anonymous${seat}#0000` }));
@@ -31,9 +31,22 @@ function frames() {
   }
   return list.sort((a, b) => a.order - b.order);
 }
-function open(path) {
-  const store = createIngestStore({ path, sourceFactory: createSourceReducer, reducerVersion: 'restart-test' });
-  return { store, consumer: createRoomConsumer(store) };
+async function fixture(t, name) {
+  const parent = workPath('tmp', 'tests', 'room-consumer');
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, `${name}-`));
+  const stores = new Set();
+  t.after(async () => {
+    const results = await Promise.allSettled([...stores].map(store => Promise.resolve().then(() => store.close())));
+    await rm(directory, { recursive: true, force: true });
+    const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
+    if (errors.length) throw new AggregateError(errors, 'Could not close room-consumer test stores');
+  });
+  return { directory, open(path) {
+    const store = createIngestStore({ path, sourceFactory: createSourceReducer, reducerVersion: 'restart-test' });
+    stores.add(store);
+    return { store, consumer: createRoomConsumer(store) };
+  } };
 }
 function prepare(store) {
   store.putRoomContext(roomId, context);
@@ -45,8 +58,7 @@ const comparable = store => store.readRoomEvents({ cursor: 0, limit: 1000 })
   .map(({ cursor, ...value }) => value);
 
 test('a restarted room consumer rebuilt from room_events emits exactly the uninterrupted events', async t => {
-  const directory = await mkdtemp(join(work, 'ingest-room-restart-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { directory, open } = await fixture(t, 'restart');
   const all = frames();
 
   const control = open(join(directory, 'control.sqlite')); prepare(control.store);
@@ -73,8 +85,7 @@ test('a restarted room consumer rebuilt from room_events emits exactly the unint
 });
 
 test('a room seal commits atomically with its frame inside a group commit', async t => {
-  const directory = await mkdtemp(join(work, 'ingest-room-atomic-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { directory, open } = await fixture(t, 'atomic');
   const { store, consumer } = open(join(directory, 'atomic.sqlite')); prepare(store);
   let fail = false;
   store.setFrameHooks({ afterAppend: captureId => { if (fail) throw new Error('seal failed'); consumer.accept(captureId); },
@@ -94,8 +105,7 @@ test('a room seal commits atomically with its frame inside a group commit', asyn
 });
 
 test('a key with a source conflict and an applied-value change is not re-reviewed when re-examined', async t => {
-  const directory = await mkdtemp(join(work, 'ingest-room-review-slots-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { directory, open } = await fixture(t, 'review-slots');
   const { store, consumer } = open(join(directory, 'reviews.sqlite')); prepare(store);
   store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
   const health = (captureId, seq, value) => ({ captureId, frame: { firstSeq: seq, lastSeq: seq, events: [
@@ -114,8 +124,7 @@ test('a key with a source conflict and an applied-value change is not re-reviewe
 });
 
 test('a newer room context pushed mid-game remaps sources to the new roster', async t => {
-  const directory = await mkdtemp(join(work, 'ingest-room-context-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { directory, open } = await fixture(t, 'context');
   const { store, consumer } = open(join(directory, 'context.sqlite'));
   // Seat 2 is a placeholder until the website renames it to the observed BattleTag.
   const placeholder = { ...context, bindings: { 'capture-1': { 1: 'seat-1' } },

@@ -26,4 +26,4 @@ $env:ZOO_TEST_LOG_DIR = '..\zoo-work\logs\optimization\beta\manual'
 npm run test:smoke
 ```
 
-每次运行生成带 UTC 时间戳的 `.json`（逐文件状态、失败名称、测试计数、完整输出、启动偏移 `startOffsetMs`、运行环境及实际启动顺序 `executionOrder`）与 `.tap`（逐文件原始输出）。全部用例被条件跳过的文件显示 `SKIPPED`；部分跳过的文件也显示跳过数，跳过不计入通过用例。当前验收与全部失败分类见 `docs/test-triage.md`。
+每次运行生成带 UTC 时间戳的 `.json`（逐文件状态、失败名称、测试计数、完整输出、启动偏移 `startOffsetMs`、运行环境及实际启动顺序 `executionOrder`）与 `.tap`（逐文件原始输出）。全部用例被条件跳过的文件显示 `SKIPPED`；部分跳过的文件也显示跳过数，跳过不计入通过用例。当前验收与全部失败分类见 `project/docs/testing/test-triage.md`。
