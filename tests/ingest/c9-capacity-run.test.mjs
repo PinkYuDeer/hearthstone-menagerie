@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createSharedBatchPlan, runCapacityScenario } from '../../tools/ingest/c9-capacity-run.mjs';
+import { createSharedBatchPlan, detachEncodedFrame, preencodeCaptureStates,
+  requiresParentHeapReexec, runCapacityScenario } from '../../tools/ingest/c9-capacity-run.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 function event(seq, kind, payload) {
@@ -31,17 +32,45 @@ test('multi-room plans share fixture batch objects instead of cloning whole game
     plannedCaptureBatches: 6, sharedTemplateReferences: 2 });
 });
 
+test('preencoding bounds active Brotli streams, copies frame bodies, and preserves the 64-frame epoch', async () => {
+  const prepared = fixture();
+  prepared.sources[0].events = Array.from({ length: 66 }, (_, index) =>
+    event(index + 1, 'player_changed', { playerId: 1, after: { health: 100 - index } }));
+  const plan = createSharedBatchPlan({ prepared, maximumEvents: 1,
+    captures: [{ captureId: 'epoch-capture', sourceIndex: 0, seat: 1, gameUuid: 'epoch-game' }] });
+  const states = plan.captures.map(value => ({ ...value, encoder: null, preencodedBatches: null }));
+  const stats = await preencodeCaptureStates({ states, prepared, concurrency: 1 });
+  const frames = states[0].preencodedBatches;
+  assert.deepEqual({ bodies: stats.bodies, maximumActiveEncoders: stats.maximumActiveEncoders,
+    excludedFromMetricWindow: stats.excludedFromMetricWindow, detachedFrameBodies: stats.detachedFrameBodies },
+  { bodies: 66, maximumActiveEncoders: 1, excludedFromMetricWindow: true, detachedFrameBodies: true });
+  assert.deepEqual({ chunk: frames[0].chunk, reset: frames[0].reset }, { chunk: 0, reset: true });
+  assert.equal(frames[63].chunk, 63); assert.equal(frames[63].epoch, frames[0].epoch);
+  assert.deepEqual({ chunk: frames[64].chunk, reset: frames[64].reset }, { chunk: 0, reset: true });
+  assert.notEqual(frames[64].epoch, frames[63].epoch);
+  assert.equal(frames[65].chunk, 1); assert.equal(frames[65].epoch, frames[64].epoch);
+
+  const backing = Buffer.alloc(32, 7), slice = backing.subarray(8, 16);
+  const detached = detachEncodedFrame({ body: slice, epoch: 'epoch', chunk: 0, reset: true });
+  backing.fill(9);
+  assert.deepEqual([...detached.body], Array(8).fill(7));
+  assert.equal(requiresParentHeapReexec(4 * 1024 ** 3), true);
+  assert.equal(requiresParentHeapReexec(32 * 1024 ** 3), false);
+});
+
 test('capacity driver measures separate processes, strict replay, retry, and real ACK+1 restart', async t => {
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'c9-capacity-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  let injected = false;
+  let injected = false; const frameHeaders = [];
   const uploadFetch = (url, options) => {
     if (!injected && new URL(url).pathname.endsWith('/frames')) {
+      frameHeaders.push(options.headers);
       injected = true;
       return Promise.resolve(new Response(JSON.stringify({ error: 'injected_busy' }), {
         status: 503, headers: { 'content-type': 'application/json' } }));
     }
+    if (new URL(url).pathname.endsWith('/frames')) frameHeaders.push(options.headers);
     return fetch(url, options);
   };
   const report = await runCapacityScenario({ prepared: fixture(), directory, profile: 'smoke', rooms: 1,
@@ -51,6 +80,11 @@ test('capacity driver measures separate processes, strict replay, retry, and rea
   assert.equal(report.passed, true);
   assert.equal(report.configuration.accelerated, true);
   assert.equal(report.metricWindow, 'after room/capture setup through replay and final website drain');
+  assert.deepEqual({ enabled: report.planning.preencoding.enabled,
+    bodies: report.planning.preencoding.bodies,
+    excludedFromMetricWindow: report.planning.preencoding.excludedFromMetricWindow,
+    uploadConcurrencyLimit: report.planning.preencoding.uploadConcurrencyLimit },
+  { enabled: true, bodies: 3, excludedFromMetricWindow: true, uploadConcurrencyLimit: null });
   assert.deepEqual(Object.keys(report.processes).sort(), ['ingest', 'website']);
   assert.equal(report.processes.ingest.segments.length, 2);
   assert.notEqual(report.processes.ingest.segments[0].pid, report.processes.ingest.segments[1].pid);
@@ -78,6 +112,12 @@ test('capacity driver measures separate processes, strict replay, retry, and rea
   { captureId: 'c9-r0-s0', durableAck: 1, resumedAck: 1, firstSeqAfterRestart: 2,
     sameCapture: true, exactAckPlusOne: true, ingestProcessRestarted: true, newEpochReset: true });
   assert.notEqual(report.recovery.oldEpoch, report.recovery.newEpoch);
+  assert.equal(frameHeaders.length, 4);
+  assert.deepEqual(frameHeaders.map(value => [value['x-ingest-chunk'], value['x-ingest-reset'] ?? null]),
+    [['0', '1'], ['0', '1'], ['0', '1'], ['1', null]]);
+  assert.notEqual(frameHeaders[0]['x-ingest-epoch'], frameHeaders[1]['x-ingest-epoch']);
+  assert.notEqual(frameHeaders[1]['x-ingest-epoch'], frameHeaders[2]['x-ingest-epoch']);
+  assert.equal(frameHeaders[2]['x-ingest-epoch'], frameHeaders[3]['x-ingest-epoch']);
   assert(report.factToDurableRoomEvent.fromUploadSend.samples > 0);
   assert(report.factToDurableRoomEvent.fromServerFrameAcceptance.samples > 0);
   assert.equal(report.websiteProjection.passed, true);

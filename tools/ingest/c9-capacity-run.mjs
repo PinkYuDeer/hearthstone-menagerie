@@ -1,4 +1,4 @@
-import { fork } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer as createNetServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { getHeapStatistics } from 'node:v8';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
@@ -21,8 +22,9 @@ import { workPath } from '../maintenance/work-root.mjs';
 const HOST = '127.0.0.1';
 const RESERVED = new Set([4173, 4175, 4176, 4177, 4182, 4183]);
 const script = fileURLToPath(import.meta.url);
-const clone = value => structuredClone(value);
 const wait = milliseconds => new Promise(accept => setTimeout(accept, milliseconds));
+const PARENT_HEAP_MIB = 32_768;
+const PARENT_HEAP_MINIMUM_BYTES = 24 * 1024 ** 3;
 
 export const CAPACITY_PROFILES = Object.freeze({
   '100-burst': { rooms: 100, launchWindowMs: 0, gameDurationMs: 15 * 60_000, forceRestart: false },
@@ -274,6 +276,67 @@ function materializeBatch(template, state, fixture) {
   return { ...template, events };
 }
 
+async function inGroups(values, concurrency, operation) {
+  let next = 0, failure = null;
+  await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, async () => {
+    while (!failure && next < values.length) {
+      const index = next++;
+      try { await operation(values[index], index); }
+      catch (error) { failure ??= error; }
+    }
+  }));
+  if (failure) throw failure;
+}
+
+/** Copies the frame body so retaining it does not retain the cumulative
+ * Buffer assembled inside the streaming Brotli encoder. */
+export function detachEncodedFrame(encoded) {
+  return { body: Buffer.from(encoded.body), epoch: encoded.epoch, chunk: encoded.chunk, reset: encoded.reset };
+}
+
+/** Builds client wire bytes before the server metric window. Each capture is
+ * still one genuine continuous br-stream-v1 stream with a natural reset every
+ * 64 frames. Only encoder concurrency is bounded; upload concurrency is not. */
+export async function preencodeCaptureStates({ states, prepared, recoveryState = null,
+  concurrency = 8, encoderFactory = createIngestStreamEncoder } = {}) {
+  if (!Array.isArray(states) || !prepared?.sources?.length) throw new Error('states and prepared sources are required');
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) throw new Error('preencode concurrency must be positive');
+  const started = performance.now();
+  let active = 0, maximumActiveEncoders = 0, bodies = 0, wireBytes = 0;
+  await inGroups(states, concurrency, async state => {
+    active++; maximumActiveEncoders = Math.max(maximumActiveEncoders, active);
+    let encoder = encoderFactory();
+    state.preencodedBatches = new Array(state.batches.length);
+    try {
+      const fixture = prepared.sources[state.templateIndex];
+      for (let batchIndex = 0; batchIndex < state.batches.length; batchIndex++) {
+        if (state === recoveryState && batchIndex === 1) {
+          const baselinePlayers = encoder.snapshot(); encoder.close();
+          encoder = encoderFactory({ baselinePlayers });
+        }
+        const batch = materializeBatch(state.batches[batchIndex], state, fixture);
+        const stored = detachEncodedFrame(await encoder.encode({ captureId: state.captureId,
+          firstSeq: batch.firstSeq, events: batch.events }));
+        state.preencodedBatches[batchIndex] = stored;
+        bodies++; wireBytes += stored.body.length;
+      }
+    } finally { encoder.close(); active--; }
+  });
+  return { enabled: true, concurrency, maximumActiveEncoders, bodies, wireBytes,
+    wallMs: performance.now() - started, excludedFromMetricWindow: true, detachedFrameBodies: true };
+}
+
+async function retryEncoderAtBatch(state, fixture, batchIndex) {
+  const tracker = createIngestStreamEncoder();
+  try {
+    for (let index = 0; index < batchIndex; index++) {
+      const batch = materializeBatch(state.batches[index], state, fixture);
+      await tracker.encode({ captureId: state.captureId, firstSeq: batch.firstSeq, events: batch.events });
+    }
+    return createIngestStreamEncoder({ baselinePlayers: tracker.snapshot() });
+  } finally { tracker.close(); }
+}
+
 async function pairCapture(origin, internalToken, source, context) {
   const pairing = await jsonRequest(origin, '/ingest/v2/pairings', { body: {} });
   await jsonRequest(origin, '/internal/v2/pairings/confirm', { token: internalToken,
@@ -294,12 +357,15 @@ async function durableAck(origin, state) {
 }
 
 async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch, maximumRetries = 2 } = {}) {
-  const batch = materializeBatch(template, state, fixture), baselinePlayers = state.encoder.snapshot();
+  const batch = materializeBatch(template, state, fixture);
+  let retryBaselinePlayers = state.encoder?.snapshot() ?? null;
   const firstSentAt = performance.timeOrigin + performance.now();
   state.sentAtByBatch[template.index] = firstSentAt;
   let attempts = 0, failedAttempts = 0, bytes = 0, lastError;
   while (attempts <= maximumRetries) {
-    const encoded = await state.encoder.encode({ captureId: state.captureId,
+    const preencoded = state.encoder ? null : state.preencodedBatches?.[template.index];
+    if (!state.encoder && !preencoded) throw new Error(`capture ${state.captureId} has no encoder for batch ${template.index}`);
+    const encoded = preencoded ?? await state.encoder.encode({ captureId: state.captureId,
       firstSeq: batch.firstSeq, events: batch.events });
     attempts++; bytes += encoded.body.length;
     try {
@@ -336,7 +402,13 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
     }
     if (ack !== batch.firstSeq - 1) throw new Error(`durable ACK ${ack} is outside frame ${batch.firstSeq}-${batch.lastSeq}`);
     if (attempts > maximumRetries) break;
-    state.encoder.close(); state.encoder = createIngestStreamEncoder({ baselinePlayers });
+    if (preencoded) {
+      state.encoder = await retryEncoderAtBatch(state, fixture, template.index);
+      state.preencodedBatches = null;
+      retryBaselinePlayers = state.encoder.snapshot();
+    } else {
+      state.encoder.close(); state.encoder = createIngestStreamEncoder({ baselinePlayers: retryBaselinePlayers });
+    }
     await wait(50 * attempts);
   }
   throw new Error(`upload ${state.captureId} exhausted retries: ${lastError?.message ?? 'unknown failure'}`);
@@ -485,7 +557,8 @@ function latencyReport(events, stateByCapture, durableTimings) {
 
 export async function runCapacityScenario({ prepared, directory, profile = 'test', rooms = 1,
   sourcesPerRoom = prepared?.sources?.length ?? 1, launchWindowMs = 0, gameDurationMs = 15 * 60_000,
-  timeScale = 1, maximumEvents = 64, forceRestart = true, uploadFetch = fetch } = {}) {
+  timeScale = 1, maximumEvents = 64, forceRestart = true, uploadFetch = fetch,
+  preencode = true, preencodeConcurrency = 8 } = {}) {
   if (!prepared?.sources?.length) throw new Error('prepared fixture with sources is required');
   if (![rooms, sourcesPerRoom, maximumEvents].every(value => Number.isSafeInteger(value) && value > 0))
     throw new Error('rooms, sourcesPerRoom, and maximumEvents must be positive integers');
@@ -497,7 +570,8 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     { directory, token, port: websitePort, ingestPort });
   let ingest = new ChildRpc('ingest', { directory, token, port: ingestPort, websitePort });
   const startedAt = new Date().toISOString(), observedHttpReturnOrder = createReturnOrderRecorder();
-  let recovery = null, ingestMetrics, preRestartMetrics = null, preRestartDurableTimings = [];
+  const states = [];
+  let recovery = null, ingestMetrics, preRestartMetrics = null, preRestartDurableTimings = [], loadGenerator;
   try {
     await Promise.all([website.ready, ingest.ready]);
     const roomContexts = await website.call('setup', { rooms, sources: sourcesPerRoom });
@@ -506,11 +580,10 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     const captureInputs = roomContexts.flatMap(room => room.sources.map(source => ({ ...source,
       roomIndex: room.roomIndex, gameUuid: room.context.gameUuid })));
     const sharedPlan = createSharedBatchPlan({ prepared, captures: captureInputs, maximumEvents });
-    const states = [];
     for (const capture of sharedPlan.captures) {
       const room = roomContexts[capture.roomIndex];
       const paired = await pairCapture(origin, token, capture, room.context);
-      states.push({ ...capture, ...paired, encoder: createIngestStreamEncoder() });
+      states.push({ ...capture, ...paired, encoder: null, preencodedBatches: null });
     }
     const stateByCapture = new Map(states.map(state => [state.captureId, state]));
     const expectedEvents = states.reduce((sum, state) => sum
@@ -525,10 +598,18 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       uploadStats.uploadedEvents += result.events; uploadStats.failures += result.failedAttempts;
       uploadStats.retries += result.retries;
     };
-    await Promise.all([website.call('startMetrics'), ingest.call('startMetrics')]);
-    const workloadStartedAt = performance.now();
     const recoveryState = forceRestart ? states.find(value => value.batches.length > 1) : null;
     if (forceRestart && !recoveryState) throw new Error('forced restart requires a capture with at least two batches');
+    if (preencode) loadGenerator = await preencodeCaptureStates({ states, prepared, recoveryState,
+      concurrency: preencodeConcurrency });
+    else {
+      for (const state of states) state.encoder = createIngestStreamEncoder();
+      loadGenerator = { enabled: false, concurrency: null, maximumActiveEncoders: states.length,
+        bodies: 0, wireBytes: 0, wallMs: 0, excludedFromMetricWindow: true, detachedFrameBodies: false };
+    }
+    Object.assign(loadGenerator, { captureLoops: states.length, uploadConcurrencyLimit: null });
+    await Promise.all([website.call('startMetrics'), ingest.call('startMetrics')]);
+    const workloadStartedAt = performance.now();
     if (recoveryState) {
       const first = await uploadBatch(origin, recoveryState, recoveryState.batches[0],
         prepared.sources[recoveryState.templateIndex], { fetchImpl: uploadFetch });
@@ -537,7 +618,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
         sourceIndex: recoveryState.sourceIndex, batchIndex: 0, captureId: recoveryState.captureId,
         ack: first.ack, returnedAt: new Date(first.returnedAt).toISOString() });
       if (forceRestart) {
-        const durableAck = first.ack, baselinePlayers = recoveryState.encoder.snapshot();
+        const durableAck = first.ack, baselinePlayers = recoveryState.encoder?.snapshot() ?? null;
         [preRestartMetrics, preRestartDurableTimings] = await Promise.all([
           ingest.call('metrics'), readDurableTimings(ingest)]);
         await ingest.terminate();
@@ -549,7 +630,9 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
             context: recoveryState.sourceContext } });
         const next = recoveryState.batches[1].firstSeq;
         if (resumed.ack !== durableAck || next !== durableAck + 1) throw new Error('restart did not resume same capture at durable ACK+1');
-        recoveryState.encoder.close(); recoveryState.encoder = createIngestStreamEncoder({ baselinePlayers });
+        if (recoveryState.encoder) {
+          recoveryState.encoder.close(); recoveryState.encoder = createIngestStreamEncoder({ baselinePlayers });
+        }
         recovery = { captureId: recoveryState.captureId, durableAck, resumedAck: resumed.ack,
           firstSeqAfterRestart: next, sameCapture: true, exactAckPlusOne: true, ingestProcessRestarted: true,
           oldEpoch: first.epoch, newEpoch: null, newEpochReset: null };
@@ -577,7 +660,11 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
           returnedAt: new Date(result.returnedAt).toISOString() });
       }
     });
-    await Promise.all(work); await wait(30);
+    await Promise.all(work);
+    for (const state of states) {
+      state.encoder?.close(); state.encoder = null; state.preencodedBatches = null;
+    }
+    await wait(30);
     while ((await website.call('drain')).processed > 0) {}
     const onlineEvents = await allRoomEvents(origin, token);
     const websiteProjection = await website.call('projection');
@@ -590,10 +677,15 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     const ingestSegments = preRestartMetrics ? [preRestartMetrics, postRestartMetrics] : [postRestartMetrics];
     ingestMetrics = { segments: ingestSegments, aggregate: aggregateResourceSegments(ingestSegments) };
     const websiteMetrics = await website.call('metrics');
+    const onlineByRoom = new Map();
+    for (const event of onlineEvents) {
+      const values = onlineByRoom.get(event.roomId) ?? [];
+      values.push(event); onlineByRoom.set(event.roomId, values);
+    }
     const correctness = roomContexts.map(room => {
       const expected = offlineReplay({ room, stateByCapture, prepared,
         acceptance: acceptance.byRoom.get(room.roomIndex) });
-      const actual = onlineEvents.filter(event => event.roomId === room.context.roomId);
+      const actual = onlineByRoom.get(room.context.roomId) ?? [];
       const comparison = compareRoomEvents(expected, actual);
       return { roomIndex: room.roomIndex, roomId: room.context.roomId, ...comparison,
         expectedDigest: undefined, actualDigest: undefined };
@@ -608,7 +700,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       configuration: { rooms, sourcesPerRoom, launchWindowMs, gameDurationMs, timeScale,
         accelerated: timeScale !== 1, wallLaunchWindowMs: wallLaunchMs, wallGameDurationMs: wallGameMs,
         maximumEvents, forceRestart }, processes: { ingest: ingestMetrics, website: websiteMetrics },
-      planning: sharedPlan.statistics,
+      planning: { ...sharedPlan.statistics, preencoding: loadGenerator },
       metricWindow: 'after room/capture setup through replay and final website drain',
       load: { scenarioWallMs: workloadWallMs, expectedEvents, uploadedEvents, acknowledgedEvents: uploadedEvents,
         expectedFrameRequests: expectedFrames, logicalFrames: uploadStats.logicalFrames,
@@ -635,6 +727,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     if (detail) error.message += `; ${detail}`;
     throw error;
   } finally {
+    for (const state of states) state.encoder?.close();
     for (const child of [ingest, website]) {
       try { await child.close(); } catch { if (child.child.exitCode == null) await child.terminate().catch(() => {}); }
     }
@@ -658,6 +751,21 @@ function parseArguments(args) {
   return options;
 }
 
+export function requiresParentHeapReexec(heapLimitBytes = getHeapStatistics().heap_size_limit) {
+  return heapLimitBytes < PARENT_HEAP_MINIMUM_BYTES;
+}
+
+async function runWithParentHeap() {
+  const child = spawn(process.execPath, [`--max-old-space-size=${PARENT_HEAP_MIB}`, ...process.argv.slice(1)],
+    { windowsHide: true, stdio: 'inherit' });
+  const { code, signal } = await new Promise((accept, reject) => {
+    child.once('error', reject);
+    child.once('exit', (exitCode, exitSignal) => accept({ code: exitCode, signal: exitSignal }));
+  });
+  if (signal) throw new Error(`capacity parent terminated by ${signal}`);
+  process.exitCode = code ?? 1;
+}
+
 async function main() {
   const child = process.argv.find(value => value.startsWith('--child='));
   if (child) {
@@ -665,6 +773,7 @@ async function main() {
     const options = JSON.parse(Buffer.from(encoded, 'base64url').toString());
     return child.slice(8) === 'website' ? websiteChild(options) : ingestChild(options);
   }
+  if (requiresParentHeapReexec()) return runWithParentHeap();
   const options = parseArguments(process.argv.slice(2)), prepared = JSON.parse(await readFile(options.fixture, 'utf8'));
   const names = options.profile === 'all' ? Object.keys(CAPACITY_PROFILES) : [options.profile], reports = [];
   for (const name of names) reports.push(await runCapacityScenario({ prepared, profile: name,
