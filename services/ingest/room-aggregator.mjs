@@ -42,7 +42,7 @@ export function createRoomAggregator({ context, state } = {}) {
   // Keys whose effective candidate, applied value or manual correction may
   // have changed since the last seal (plus keys deferred by the round gate).
   // Re-examining any other key cannot emit an event, so seals skip them.
-  const sealPending = new Set([...applied.keys(), ...reviewState.keys()]);
+  const sealPending = new Set([...applied.keys(), ...[...reviewState.keys()].map(slot => slot.split('#')[0])]);
   // mapped() is pure in (claim, room, source identity/identities, scoped
   // classification inputs); frozen SourceReducer claims are memoized so an
   // unchanged claim maps to the identical object and compares by reference.
@@ -193,10 +193,13 @@ export function createRoomAggregator({ context, state } = {}) {
       roomRev: ++revision, contextRevision: room.revision ?? 0, type, key,
       value: copy(value), evidence: copy(evidence), sealId });
   }
+  // One review slot per (key, reason): a key can carry a source conflict and
+  // an applied-value change at once, and sharing one slot made each seal
+  // that re-examined the key re-emit both reviews alternately.
   function review(events, key, detail, sealId) {
-    const hash = contentHash(detail);
-    if (reviewState.get(key)?.hash === hash) return;
-    reviewState.set(key, { hash, ...copy(detail) });
+    const hash = contentHash(detail), slot = `${key}#${detail.reason}`;
+    if (reviewState.get(slot)?.hash === hash) return;
+    reviewState.set(slot, { hash, ...copy(detail) });
     appendEvent(events, 'review', `review/${key}`, detail, [], sealId);
   }
   function seal({ sealId, gameRound = null, final = false, correction = false,

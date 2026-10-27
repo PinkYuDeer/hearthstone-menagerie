@@ -16,7 +16,7 @@ export function createRoomConsumer(store) {
     for (const event of store.readRoomEventsForRoom(roomId)) {
       emitted.push(event.eventId);
       const type = event.type ?? (event.key.startsWith('review/') ? 'review' : 'fact');
-      if (type === 'review') reviews.set(event.key.slice('review/'.length), { hash: contentHash(event.value), ...event.value });
+      if (type === 'review') reviews.set(`${event.key.slice('review/'.length)}#${event.value.reason}`, { hash: contentHash(event.value), ...event.value });
       else applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
     }
     for (const record of store.readControlRecords(roomId)) if (record.payload?.sealHash) seals.push([record.controlId, record.payload.sealHash]);
@@ -55,6 +55,14 @@ export function createRoomConsumer(store) {
   }
   return {
     accept,
+    // A failed transaction may have left seals in memory that never reached
+    // SQLite; drop those rooms so the next access rebuilds them from disk.
+    invalidate(captureIds = null) {
+      if (!captureIds) { rooms.clear(); return; }
+      for (const captureId of captureIds) {
+        try { const roomId = roomIdOf(store.getCapture(captureId)); if (roomId) rooms.delete(roomId); } catch { rooms.clear(); }
+      }
+    },
     status(roomId) {
       const room = projection(roomId);
       if (!room) return store.getRoomStatus(roomId);

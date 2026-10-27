@@ -28,12 +28,15 @@ export async function startIngest({ config = loadIngestConfig(), store, resolveC
   const ownsStore = !store;
   store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-4' });
   const roomConsumer = createRoomConsumer(store);
+  // The room seal commits in the same transaction as its frame, so a crash
+  // can never leave an acknowledged frame without its room_events.
+  store.setFrameHooks({ afterAppend: captureId => roomConsumer.accept(captureId),
+    onRollback: captureIds => roomConsumer.invalidate(captureIds) });
   // The store validates checkpoints and replays committed tails before the
   // socket accepts new frames. Domain application remains the website's job.
   const server = createIngestGateway({ store, config,
     resolveCapture: resolveCapture ?? createWebsiteResolver(config),
-    roomStatus: roomId => roomConsumer.status(roomId),
-    onFrameAccepted: captureId => roomConsumer.accept(captureId) });
+    roomStatus: roomId => roomConsumer.status(roomId) });
   try {
     await new Promise((accept, reject) => {
       server.once('error', reject);

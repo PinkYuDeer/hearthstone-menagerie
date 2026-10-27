@@ -71,3 +71,44 @@ test('a restarted room consumer rebuilt from room_events emits exactly the unint
   assert.equal(comparable(run.store).length, before);
   run.store.close();
 });
+
+test('a room seal commits atomically with its frame inside a group commit', async t => {
+  const directory = await mkdtemp(join(work, 'ingest-room-atomic-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { store, consumer } = open(join(directory, 'atomic.sqlite')); prepare(store);
+  let fail = false;
+  store.setFrameHooks({ afterAppend: captureId => { if (fail) throw new Error('seal failed'); consumer.accept(captureId); },
+    onRollback: ids => consumer.invalidate(ids) });
+  const [first, second] = frames();
+  assert.equal(store.appendFramesBatch([{ captureId: first.captureId, frame: first.frame }])[0].result.ack, 1);
+  assert.equal(store.readControlRecords(roomId).length, 1);
+  fail = true;
+  const [failed] = store.appendFramesBatch([{ captureId: second.captureId, frame: second.frame }]);
+  assert.equal(failed.error.message, 'seal failed');
+  assert.equal(store.getCapture(second.captureId).ack, 0);
+  assert.equal(store.readControlRecords(roomId).length, 1);
+  fail = false;
+  assert.equal(store.appendFramesBatch([{ captureId: second.captureId, frame: second.frame }])[0].result.ack, 1);
+  assert.equal(store.readControlRecords(roomId).length, 2);
+  store.close();
+});
+
+test('a key with a source conflict and an applied-value change is not re-reviewed when re-examined', async t => {
+  const directory = await mkdtemp(join(work, 'ingest-room-review-slots-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { store, consumer } = open(join(directory, 'reviews.sqlite')); prepare(store);
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  const health = (captureId, seq, value) => ({ captureId, frame: { firstSeq: seq, lastSeq: seq, events: [
+    event(captureId, seq, 'player_snapshot', 2, { players: [{ playerId: 1, health: value }] })] } });
+  const setup = (captureId, seat) => ({ captureId, frame: { firstSeq: 1, lastSeq: 1, events: [event(captureId, 1, 'session_context', 2,
+    { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: seat, perspectiveOwner: seat })] } });
+  for (const item of [setup('capture-1', 1), setup('capture-2', 2), health('capture-1', 2, 25), health('capture-2', 2, 24),
+    health('capture-1', 3, 26)]) assert(store.appendFramesBatch([item])[0].result);
+  const reasons = () => store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(e => e.type === 'review').map(e => e.value.reason);
+  const before = reasons();
+  assert(before.includes('source_conflict') && before.includes('applied_value_changed'));
+  consumer.invalidate();
+  assert(store.appendFramesBatch([health('capture-2', 3, 24)])[0].result);
+  assert.deepEqual(reasons(), before);
+  store.close();
+});

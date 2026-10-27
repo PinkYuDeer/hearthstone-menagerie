@@ -29,7 +29,7 @@ const PARENT_HEAP_MINIMUM_BYTES = 24 * 1024 ** 3;
 
 export const CAPACITY_PROFILES = Object.freeze({
   '100-burst': { rooms: 100, launchWindowMs: 0, gameDurationMs: 15 * 60_000, forceRestart: false },
-  '1000-staggered': { rooms: 1000, launchWindowMs: 10 * 60_000, gameDurationMs: 15 * 60_000, forceRestart: true },
+  '1000-staggered': { rooms: 1000, launchWindowMs: 10 * 60_000, gameDurationMs: 15 * 60_000, forceRestart: true, killAtFraction: 0.5 },
   '1000-burst': { rooms: 1000, launchWindowMs: 0, gameDurationMs: 15 * 60_000, forceRestart: false },
 });
 
@@ -135,19 +135,24 @@ async function ingestChild(options) {
       playerId: value.context.bindings[input.captureId]?.[value.seat], accountId: value.accountId },
       classification: 'player_primary', context: value.context };
   } });
-  const frameAcceptedAt = new Map(), durableTimings = [];
+  // Room seals now commit inside the frame group transaction: every seal's
+  // durable time is the group COMMIT, and frameAcceptedAt is when the server
+  // began that group (server-side processing plus commit latency).
+  const durableTimings = [];
+  let pendingSeals = null;
   const appendFramesBatch = ingest.store.appendFramesBatch.bind(ingest.store);
   ingest.store.appendFramesBatch = items => {
-    const results = appendFramesBatch(items), acceptedAt = performance.timeOrigin + performance.now();
-    for (const [index, result] of results.entries()) if (!result.error)
-      frameAcceptedAt.set(`${items[index].captureId}:${result.result.ack}`, acceptedAt);
-    return results;
+    const startedAt = performance.timeOrigin + performance.now(); pendingSeals = [];
+    try {
+      const results = appendFramesBatch(items), committedAt = performance.timeOrigin + performance.now();
+      for (const seal of pendingSeals) for (const eventId of seal) durableTimings.push({ eventId, committedAt, frameAcceptedAt: startedAt });
+      return results;
+    } finally { pendingSeals = null; }
   };
   const commitRoomSeal = ingest.store.commitRoomSeal.bind(ingest.store);
   ingest.store.commitRoomSeal = input => {
-    const result = commitRoomSeal(input), committedAt = performance.timeOrigin + performance.now();
-    const acceptedAt = frameAcceptedAt.get(`${input.control.captureId}:${input.control.throughSeq}`) ?? null;
-    for (const event of input.events) durableTimings.push({ eventId: event.eventId, committedAt, frameAcceptedAt: acceptedAt });
+    const result = commitRoomSeal(input);
+    pendingSeals?.push(input.events.map(event => event.eventId));
     return result;
   };
   process.on('message', async message => {
@@ -485,11 +490,9 @@ function createReturnOrderRecorder() {
 }
 
 function aggregateResourceSegments(segments) {
-  return { component: 'ingest', pids: segments.map(value => value.pid), wallMs: segments.reduce((sum, value) => sum + value.wallMs, 0),
-    cpuUserMs: segments.reduce((sum, value) => sum + value.cpuUserMs, 0),
-    cpuSystemMs: segments.reduce((sum, value) => sum + value.cpuSystemMs, 0),
-    cpuTotalMs: segments.reduce((sum, value) => sum + value.cpuTotalMs, 0),
-    rssPeakBytes: Math.max(...segments.map(value => value.rssPeakBytes)),
+  const total = key => segments.reduce((sum, value) => sum + value[key], 0);
+  return { component: 'ingest', pids: segments.map(value => value.pid), wallMs: total('wallMs'), cpuUserMs: total('cpuUserMs'),
+    cpuSystemMs: total('cpuSystemMs'), cpuTotalMs: total('cpuTotalMs'), rssPeakBytes: Math.max(...segments.map(value => value.rssPeakBytes)),
     rssFinalBytes: segments.at(-1).rssFinalBytes,
     eventLoopP99Ms: Math.max(...segments.map(value => value.eventLoopP99Ms)) };
 }
@@ -533,7 +536,7 @@ function latencyReport(events, stateByCapture, durableTimings) {
 
 export async function runCapacityScenario({ prepared, directory, profile = 'test', rooms = 1,
   sourcesPerRoom = prepared?.sources?.length ?? 1, launchWindowMs = 0, gameDurationMs = 15 * 60_000,
-  timeScale = 1, maximumEvents = 64, forceRestart = true, uploadFetch = fetch,
+  timeScale = 1, maximumEvents = 64, forceRestart = true, killAtFraction = 0, uploadFetch = fetch,
   preencode = true, preencodeConcurrency = 8 } = {}) {
   if (!prepared?.sources?.length) throw new Error('prepared fixture with sources is required');
   if (![rooms, sourcesPerRoom, maximumEvents].every(value => Number.isSafeInteger(value) && value > 0))
@@ -548,6 +551,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
   const startedAt = new Date().toISOString(), observedHttpReturnOrder = createReturnOrderRecorder();
   const states = [];
   let recovery = null, ingestMetrics, preRestartMetrics = null, preRestartDurableTimings = [], loadGenerator;
+  let midRunRestart = null; const midRunSegments = [], midRunDurableTimings = [];
   try {
     await Promise.all([website.ready, ingest.ready]);
     const roomContexts = await website.call('setup', { rooms, sources: sourcesPerRoom });
@@ -636,7 +640,26 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
           returnedAt: new Date(result.returnedAt).toISOString() });
       }
     });
+    // Optional hard kill of the ingest process while every capture is still
+    // uploading: in-flight requests fail, clients re-query the durable ACK and
+    // continue the same captures from ACK+1 after the restarted process recovers.
+    const killer = killAtFraction > 0 ? (async () => {
+      const killAt = scenarioStart + (wallLaunchMs + wallGameMs) * killAtFraction;
+      await wait(Math.max(0, killAt - performance.now()));
+      const [metricsBefore, timingsBefore] = await Promise.all([ingest.call('metrics'), readDurableTimings(ingest)]);
+      midRunSegments.push(metricsBefore); midRunDurableTimings.push(...timingsBefore);
+      const acksBefore = states.reduce((sum, state) => sum + (state.ack ?? 0), 0);
+      const killedAt = performance.now();
+      await ingest.terminate();
+      ingest = new ChildRpc(script, 'ingest', { directory, token, port: ingestPort, websitePort }); await ingest.ready;
+      const readyAt = performance.now();
+      await ingest.call('contexts', { contexts: roomContexts }); await ingest.call('startMetrics');
+      midRunRestart = { killAtFraction, killedAtScenarioMs: Math.round(killedAt - scenarioStart),
+        recoveryToReadyMs: Math.round(readyAt - killedAt), acknowledgedEventsBeforeKill: acksBefore,
+        sameCaptures: true, ingestProcessRestarted: true };
+    })() : null;
     await Promise.all(work);
+    await killer;
     for (const state of states) {
       state.encoder?.close(); state.encoder = null; state.preencodedBatches = null;
     }
@@ -649,8 +672,8 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     const acceptance = await durableAcceptanceOrder(ingest, roomContexts, stateByCapture);
     const [postRestartMetrics, postRestartDurableTimings] = await Promise.all([
       ingest.call('metrics'), readDurableTimings(ingest)]);
-    const durableTimings = [...preRestartDurableTimings, ...postRestartDurableTimings];
-    const ingestSegments = preRestartMetrics ? [preRestartMetrics, postRestartMetrics] : [postRestartMetrics];
+    const durableTimings = [...preRestartDurableTimings, ...midRunDurableTimings, ...postRestartDurableTimings];
+    const ingestSegments = [...(preRestartMetrics ? [preRestartMetrics] : []), ...midRunSegments, postRestartMetrics];
     ingestMetrics = { segments: ingestSegments, aggregate: aggregateResourceSegments(ingestSegments) };
     const websiteMetrics = await website.call('metrics');
     const onlineByRoom = new Map();
@@ -675,7 +698,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     const report = { schema: 'c9-capacity-v1', profile, startedAt, finishedAt: new Date().toISOString(),
       configuration: { rooms, sourcesPerRoom, launchWindowMs, gameDurationMs, timeScale,
         accelerated: timeScale !== 1, wallLaunchWindowMs: wallLaunchMs, wallGameDurationMs: wallGameMs,
-        maximumEvents, forceRestart }, processes: { ingest: ingestMetrics, website: websiteMetrics },
+        maximumEvents, forceRestart, killAtFraction }, processes: { ingest: ingestMetrics, website: websiteMetrics },
       planning: { ...sharedPlan.statistics, preencoding: loadGenerator },
       metricWindow: 'after room/capture setup through replay and final website drain',
       load: { scenarioWallMs: workloadWallMs, expectedEvents, uploadedEvents, acknowledgedEvents: uploadedEvents,
@@ -687,7 +710,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       acceptanceOrderScope: 'durable control_records rowid order within each room',
       acceptanceOrder: { rooms: acceptance.summary, total: acceptance.total },
       observedHttpReturnOrder: observedHttpReturnOrder.summarize(acceptance.byRoom),
-      recovery, roomEventCount: onlineEvents.length,
+      recovery, midRunRestart, roomEventCount: onlineEvents.length,
       websiteProjection: { ...websiteProjection, ingestLastCursor, expectedApplicationCount: onlineEvents.length,
         passed: websiteProjection.cursor === ingestLastCursor && websiteProjection.applicationCount === onlineEvents.length },
       factToDurableRoomEvent: latencyReport(onlineEvents, stateByCapture, durableTimings), correctness,
@@ -695,7 +718,8 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
         && uploadStats.logicalFrames === expectedFrames && completeCaptures === states.length && completeRooms === rooms
         && websiteProjection.cursor === ingestLastCursor && websiteProjection.applicationCount === onlineEvents.length
         && (!forceRestart || recovery?.exactAckPlusOne === true && recovery.newEpochReset === true
-          && recovery.oldEpoch !== recovery.newEpoch) };
+          && recovery.oldEpoch !== recovery.newEpoch)
+        && (!(killAtFraction > 0) || midRunRestart?.ingestProcessRestarted === true) };
     if (!report.passed) throw Object.assign(new Error('capacity correctness or recovery failed'), { report });
     return report;
   } catch (error) {
@@ -723,6 +747,8 @@ function parseArguments(args) {
     else if (key === '--profile') options.profile = value;
     else if (key === '--time-scale') options.timeScale = Number(value);
     else if (key === '--maximum-events') options.maximumEvents = Number(value);
+    else if (key === '--rooms') options.rooms = Number(value);
+    else if (key === '--kill-at') options.killAtFraction = Number(value);
     else throw new Error(`unknown argument: ${key}`);
   }
   if (!options.fixture) throw new Error('--fixture is required');
@@ -756,9 +782,14 @@ async function main() {
   if (requiresParentHeapReexec()) return runWithParentHeap();
   const options = parseArguments(process.argv.slice(2)), prepared = JSON.parse(await readFile(options.fixture, 'utf8'));
   const names = options.profile === 'all' ? Object.keys(CAPACITY_PROFILES) : [options.profile], reports = [];
-  for (const name of names) reports.push(await runCapacityScenario({ prepared, profile: name,
-    ...CAPACITY_PROFILES[name], timeScale: options.timeScale, maximumEvents: options.maximumEvents,
-    directory: join(dirname(options.output), name) }));
+  for (const name of names) reports.push(await runCapacityScenario({ prepared, profile: name, // failed runs still write the report
+    ...CAPACITY_PROFILES[name], ...(options.rooms ? { rooms: options.rooms } : {}),
+    ...(options.killAtFraction != null ? { killAtFraction: options.killAtFraction } : {}),
+    timeScale: options.timeScale, maximumEvents: options.maximumEvents,
+    directory: join(dirname(options.output), name) }).catch(async error => {
+    if (error.report) await mkdir(dirname(options.output), { recursive: true }).then(() => writeFile(options.output,
+      JSON.stringify({ schema: 'c9-capacity-suite-v1', reports: [...reports, error.report] }, null, 2)));
+    throw error; }));
   await mkdir(dirname(options.output), { recursive: true });
   await writeFile(options.output, JSON.stringify({ schema: 'c9-capacity-suite-v1', reports }, null, 2));
   console.log(JSON.stringify({ output: options.output, reports: reports.map(value => ({ profile: value.profile,

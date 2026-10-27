@@ -118,6 +118,10 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     db.exec('ALTER TABLE room_events ADD COLUMN type TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS room_events_by_room ON room_events(room_id,room_rev)');
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
+  // Optional room projection hooks: afterAppend runs inside the frame's
+  // transaction so an acknowledged frame always has its room seal; onRollback
+  // lets the in-memory projection discard state from a failed group commit.
+  let frameHooks = {};
   const loadRound = (id, round) => stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
     .all(id, round === 0 ? null : round).map(row => parse(row.event_json));
   let closed = false, transactionDepth = 0;
@@ -310,7 +314,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         const prior = stmt('SELECT event_hash FROM events WHERE capture_id=? AND seq=?').get(id, events[i].seq);
         if (!prior || prior.event_hash !== hashes[i]) {
           stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run('seq_content_conflict', id);
-          throw new StoreError(409, 'seq_content_conflict');
+          throw Object.assign(new StoreError(409, 'seq_content_conflict'), { isolate: 'seq_content_conflict' });
         }
       }
       if (firstSeq > current.ack + 1) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0, gap: true };
@@ -349,14 +353,31 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       states.set(id, nextState); if (checkpointDue) checkpointTimes.set(id, now());
       return { ack: lastSeq, expectedSeq: lastSeq + 1, appended: added.length };
     },
+    setFrameHooks(hooks = {}) { frameHooks = hooks; },
     appendFramesBatch(entries) {
       const beforeStates = new Map(states), beforeTimes = new Map(checkpointTimes);
       const affected = [...new Set(entries.map(e => e.captureId))].map(id => sources.get(id)).filter(Boolean);
+      const touched = [];
       for (const source of affected) source.begin();
       try {
         const result = tx(() => entries.map(({ captureId, frame }) => {
-          try { return { result: api.appendFrame(captureId, frame) }; }
-          catch (error) { return { error }; }
+          const source = sources.get(captureId), priorState = states.get(captureId), priorTime = checkpointTimes.get(captureId);
+          source?.begin();
+          try {
+            return tx(() => {
+              const value = api.appendFrame(captureId, frame);
+              if (value.appended > 0 && frameHooks.afterAppend) { touched.push(captureId); frameHooks.afterAppend(captureId, value); }
+              source?.commit();
+              return { result: value };
+            });
+          } catch (error) {
+            source?.rollback(); states.set(captureId, priorState);
+            // Persistent isolation must survive the rolled-back frame savepoint.
+            if (error.isolate) stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run(error.isolate, captureId);
+            if (priorTime === undefined) checkpointTimes.delete(captureId); else checkpointTimes.set(captureId, priorTime);
+            if (touched.at(-1) === captureId) frameHooks.onRollback?.([captureId]);
+            return { error };
+          }
         }));
         for (const source of affected) source.commit();
         return result;
@@ -364,6 +385,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         for (const source of affected) source.rollback();
         states.clear(); for (const [id, state] of beforeStates) states.set(id, state);
         checkpointTimes.clear(); for (const [id, time] of beforeTimes) checkpointTimes.set(id, time);
+        if (touched.length) frameHooks.onRollback?.(touched);
         throw error;
       }
     },

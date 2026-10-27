@@ -289,11 +289,13 @@ function delay(milliseconds, signal) {
 async function replaySource(options, paired, createIngestStreamEncoder, batchTimeline, signal) {
   const stream = createIngestStreamEncoder({ baselinePlayers: [] });
   let requestBodyBytes = 0, acknowledgedEvents = 0, requests = 0, previousOffset = 0;
+  const ackLatenciesMs = [];
   try {
     for (const batch of batchTimeline(paired.source.events)) {
       await delay(Math.max(0, batch.offsetMs - previousOffset), signal); previousOffset = batch.offsetMs;
       const firstSeq = batch.events[0].seq;
       const encoded = await stream.encode({ captureId: paired.captureId, firstSeq, events: batch.events });
+      const sentAt = performance.now();
       const response = await fetch(new URL(`/ingest/v2/captures/${paired.captureId}/frames`, options.publicOrigin), {
         method: 'POST', signal, redirect: 'error', headers: { authorization: `Bearer ${paired.sessionToken}`,
           'content-type': 'application/octet-stream', 'content-length': String(encoded.body.byteLength),
@@ -301,15 +303,20 @@ async function replaySource(options, paired, createIngestStreamEncoder, batchTim
           'x-ingest-reset': encoded.reset ? '1' : '0' }, body: encoded.body,
       });
       const result = await response.json().catch(() => ({}));
+      ackLatenciesMs.push(performance.now() - sentAt);
       const expectedAck = firstSeq + batch.events.length - 1;
       if (!response.ok || result.ack !== expectedAck) throw new Error(`fixture upload returned HTTP ${response.status} or mismatched ACK`);
       requestBodyBytes += encoded.body.byteLength; acknowledgedEvents = result.ack; requests++;
     }
   } finally { stream.close(); }
-  return { requestBodyBytes, acknowledgedEvents, eventCount: paired.source.events.length, requests };
+  return { requestBodyBytes, acknowledgedEvents, eventCount: paired.source.events.length, requests, ackLatenciesMs };
 }
 
 function sum(items, key) { return items.reduce((total, item) => total + item[key], 0); }
+function latencySummary(values) {
+  const sorted = [...values].sort((a, b) => a - b), at = q => sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * q) - 1)];
+  return sorted.length ? { count: sorted.length, p50Ms: +at(0.5).toFixed(1), p99Ms: +at(0.99).toFixed(1), maxMs: +sorted.at(-1).toFixed(1) } : null;
+}
 
 export function bandwidthProjections({ measuredRooms, durationMs, upstreamBytes, downstreamBytes }, roomCounts = [10, 100, 1000]) {
   if (!Number.isFinite(durationMs) || durationMs <= 0 || !Number.isSafeInteger(measuredRooms) || measuredRooms < 1)
@@ -356,7 +363,8 @@ export async function runPublicC8b(options = optionsFromEnvironment()) {
       configuration: { rooms: options.rooms, sourcesPerRoom: options.sourcesPerRoom, viewersPerRoom: options.viewersPerRoom,
         fixtureScenario: fixture.scenarioId, fixtureDurationMs: fixture.durationMs, settleMs: options.settleMs },
       transport: { codec: 'br-stream-v1', stateEncoding: 'state-delta-v1', requestBodyBytes: upstreamBytes,
-        acknowledgedEvents: sum(uploads, 'acknowledgedEvents'), eventCount: sum(uploads, 'eventCount'), requests: sum(uploads, 'requests') },
+        acknowledgedEvents: sum(uploads, 'acknowledgedEvents'), eventCount: sum(uploads, 'eventCount'), requests: sum(uploads, 'requests'),
+        ackLatency: latencySummary(uploads.flatMap(item => item.ackLatenciesMs)) },
       sse: { connectionCount: viewerMetrics.length, initialSnapshotBytes, ongoingUpdateBytes, heartbeatBytes, totalSseBytes,
         averageInitialSnapshotBytes: initialSnapshotBytes / viewerMetrics.length,
         averageOngoingBytesPerViewer: ongoingUpdateBytes / viewerMetrics.length,
