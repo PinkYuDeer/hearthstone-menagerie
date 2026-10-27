@@ -14,6 +14,7 @@ public sealed class IngestV2Session : IDisposable
 {
     private readonly IngestV2Client client;
     private readonly string deviceToken;
+    private string? expectedAccountId;
     private IngestV2StreamEncoder? encoder;
     public string? SessionToken { get; private set; }
     public string? CaptureId { get; private set; }
@@ -36,10 +37,16 @@ public sealed class IngestV2Session : IDisposable
     public async Task<JsonElement> LoginAsync(CancellationToken ct = default)
     {
         var result = await client.LoginAsync(deviceToken, ct);
+        string? owner = result.TryGetProperty("accountId", out var account) && account.ValueKind == JsonValueKind.String ? account.GetString() : null;
+        if (expectedAccountId is not null && owner != expectedAccountId)
+            throw new HttpRequestException("ingest-v2 device account does not match the authenticated owner.", null, System.Net.HttpStatusCode.Forbidden);
         SessionToken = result.GetProperty("sessionToken").GetString() ?? throw new InvalidDataException("ingest-v2 sessionToken missing");
-        if (result.TryGetProperty("accountId", out var account) && account.ValueKind == JsonValueKind.String) AccountId = account.GetString();
+        AccountId = owner;
         return result;
     }
+
+    public void RequireAccount(string accountId) => expectedAccountId =
+        !string.IsNullOrWhiteSpace(accountId) ? accountId : throw new ArgumentException("accountId is required.");
 
     public async Task<JsonElement> EnsureCaptureAsync(string captureId, string gameUuid, object context, CancellationToken ct = default)
     {
@@ -75,6 +82,17 @@ public sealed class IngestV2Session : IDisposable
         var result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct);
         UpdateArchiveState(result);
         UpdateRoomState(result);
+        return result;
+    }
+
+    public async Task<JsonElement> RefreshStatusAsync(CancellationToken ct = default)
+    {
+        if (SessionToken is null) throw new InvalidOperationException("LoginAsync must complete before status.");
+        var result = await client.StatusAsync(SessionToken, CaptureId, null, ct);
+        UpdateArchiveState(result);
+        UpdateRoomState(result);
+        // A new authoritative resolution may leave the previously joined room.
+        if (WebState != "in_room") { RoomId = null; RoomRound = null; }
         return result;
     }
 

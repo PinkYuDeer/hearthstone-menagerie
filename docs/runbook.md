@@ -1,5 +1,9 @@
 # 正式内测运维入口
 
+2026-10-27 采集器网页登录修复：默认按钮走v2设备配对，不调用`/collector/v1/authorizations`。浏览器打开当前站点`/collector-pairing.html?code=...`，登录网站后批准，再自动回到伴侣。若仍出现401 ACCOUNT_REQUIRED，先确认Desktop与Agent均已换成同一修复构建；仅更新网页不能修正旧客户端。不得清缓存来绕过未同步旧capture的归属保护。
+
+定向入口：`dotnet build tools/zoo-platform/tests/Zoo.Agent.Tests --artifacts-path <zoo-work构建目录>`后执行该目录的`Zoo.Agent.Tests.dll --check-web-login`；真实默认Desktop/Agent链路用`node tools/ingest/desktop-default-e2e.mjs --output <zoo-work证据目录>`，构建也在该输出下，避免覆盖正在使用的Debug程序。统一`npm run test:smoke`仍是提交门槛。v2客户端更新页使用网站下载；旧签名更新流程仅保留给旧协议登录。隔离链路另修复了ingest无capture的状态查询保存空绑定导致首次capture返回409的问题；该网关修复上线需要人工确认后重启内测服务，并保留既有数据与恢复步骤。打包中间产物通过work-root.mjs写到zoo-work/builds，按原参数发布本机包，不发布更新源。
+
 独立ingest开发入口与环境变量见 [服务说明](../services/ingest/README.md)。`npm run start:ingest`仅启动隔离网关/SQLite，不启动或替换线上网站；`node tools/dev/start-local.mjs`在随机或显式loopback端口联启隔离网站与ingest。R2协议、持久ACK和恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)。
 
 R2验收顺序：运行`npm run test:ingest`与`dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests/Zoo.Agent.Tests.csproj -c Release`，再运行`node tools/ingest/desktop-default-e2e.mjs --output <zoo-work目录>`。报告必须同时出现成功ACK、非零`roomEvents`和`wire.frameBodyBytes`；S1同一局当前基准为50862 bytes。断线、409 reset、gap或401后不得手工清本地队列；Agent会重POST capture读取权威ACK并用新epoch chunk0恢复。ACK领先本地连续分配、回退或不连续时保持暂停，先保留SQLite副本排查，不删除observations或改ACK。

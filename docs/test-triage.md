@@ -1,5 +1,14 @@
 # 正式内测测试分诊
 
+## 2026-10-27 采集器网页登录修复
+
+- 最终定向`Zoo.Agent.Tests --check-web-login`通过，覆盖v2、Oracle回退、旧队列保护、错配账户硬暂停及短期session恢复；较早完整Agent134/134通过。最终Desktop623/623、网站配对/代理/网关18/18、统一冒烟32/32文件与423/423用例，零跳过；lint/source通过。本轮未运行Node全量，不沿用历史全量作为本轮结果。
+- 首次直接Debug构建被运行中的Agent19644锁DLL拒绝，未执行测试；后续全部外置构建。Desktop首轮旧LauncherRefresh夹具发生瞬时文件替换IOException，独立重跑623/623通过，原日志保留。
+- 首次完整42,783,441字节日志Desktop E2E未通过，420秒预算超时；查明无capture状态探测持久化空绑定导致首次capture为409。修复并新增真实HTTP回归后，使用同一原始日志前3,145,598字节完整行片段：真实Desktop默认网页登录IPC、实际Agent、隔离ingest通过，ACK485、24条room_events、8帧21,713字节。网页批准使用隔离内部确认，不等同公网真实账号操作，也不宣称完整原始日志复验通过。首次隔离残留Agent已通过IPC shutdown关闭。
+- 构建仍有两项既有nullable警告（RuntimePrerequisite与SemanticSourceContextChecks），无编译错误；本机包无Authenticode签名，使用隔离更新签名目录生成，未发布更新源。
+
+证据：`../zoo-work/logs/optimization/collector-web-login-20261027/`；独立Agent与Desktop日志亦在`../zoo-work/logs/collector-web-login-20261027/`。生产服务本轮尚未重启，网关修复启用仍须按AGENTS人工确认。
+
 ## 2026-10-25 C轮阶段3最终验收
 
 3.2严格字节与定时器修正后rebase980651b：原始Buffer哈希/长度保留，attributes两资产路径-text；下方K的归一化与4177失败为历史记录，不代表当前实现。真实Windows更新E2E单独复跑通过，相关41项全通过，冒烟32/32·423/423。完整417文件410pass/7skip/0fail，5099测试5065pass/34skip，无超时取消未执行。证据round-20261025c/stage3/beta-full/all-2026-10-25T16-43-56-249Z.json。备份后重启恢复PG模式PID17824，重启后冒烟423/423与公网303/200通过，无生产PG写入或切线。

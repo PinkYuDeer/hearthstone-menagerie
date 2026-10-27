@@ -49,6 +49,8 @@ public sealed partial class AgentHost
 
     private async Task<JsonElement> GetCurrentTasksAsync(CancellationToken ct)
     {
+        if (accountSession?.Protocol == "ingest-v2")
+            return AgentJson.Element(new { tasks = Array.Empty<object>(), devices = Array.Empty<object>() });
         var auth = credential;
         var session = accountSession;
         if (auth is null || NativeLoginRequired)

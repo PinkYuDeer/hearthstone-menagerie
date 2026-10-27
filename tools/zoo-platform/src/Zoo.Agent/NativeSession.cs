@@ -64,9 +64,6 @@ public sealed partial class AgentHost
     private string? nativeRoomId, boundGameSession;
     private string? closedNativeGameSession;
     private bool rememberMe = true;
-    private sealed record WebLoginRequest(string Id, string PollToken, string VerificationUri, DateTimeOffset ExpiresAt,
-        bool RememberMe, AccountSessionCredential? PreviousSession, bool ResumeDevice, string? OwnerId, string ServerUrl);
-    private WebLoginRequest? webLogin;
     private readonly object webLoginSync = new();
     // Device credentials retain queued capture ownership, but cannot authorize
     // native UI actions or collection until the account is logged in again.
@@ -92,7 +89,8 @@ public sealed partial class AgentHost
             // Restored credentials reconnect automatically; no read happens
             // until the authenticated handshake succeeds for this launch.
             captureEnabled = false; store.SetSetting("captureEnabled", "false");
-            (collector as LocalSemanticCollector)?.EnableNativeRouting(boundGameSession);
+            if (accountSession.Protocol != "ingest-v2") (collector as LocalSemanticCollector)?.EnableNativeRouting(boundGameSession);
+            else ingestV2Session?.RequireAccount(accountSession.AccountId);
             (collector as LocalSemanticCollector)?.ArmNativeInput(logDirectory);
         }
     }
@@ -104,6 +102,8 @@ public sealed partial class AgentHost
         {
             if (accountSession is null || !NativePrivacyAccepted)
                 throw new InvalidOperationException("请先登录网站账户，再下载伴侣更新。");
+            if (accountSession.Protocol == "ingest-v2")
+                throw new InvalidOperationException("当前采集器请从网站下载更新版本。");
             var access = await api.UpdateAccessAsync(accountSession, ct);
             // Return only the short-lived, download-only capability through
             // the current-user pipe. The account session stays in the Agent.
@@ -157,7 +157,7 @@ public sealed partial class AgentHost
             if (resumeDevice) request["resumeDeviceToken"] = credential!.DeviceToken;
             var result = await api.LoginAsync(request, ct, oldSession);
             ApplyNativeLoginResult(result, persist, oldSession, resumeDevice, ownerId);
-            webLogin = null;
+            ingestWebLogin = null;
         }
         catch { nativeConnectionState = NativePrivacyAccepted ? "login_required" : "consent_required"; throw; }
         finally { nativeGate.Release(); }
@@ -195,86 +195,6 @@ public sealed partial class AgentHost
         nextNativeHandshake = DateTimeOffset.MinValue;
     }
 
-    private async Task<JsonElement> BeginWebLoginAsync(JsonElement args, CancellationToken ct)
-    {
-        bool accepted = NativePrivacyAccepted || args.TryGetProperty("privacyAccepted", out var agree) && agree.ValueKind == JsonValueKind.True
-            && args.TryGetProperty("privacyVersion", out var version) && version.GetString() == PrivacyVersion;
-        if (!accepted) throw new InvalidOperationException("首次使用请先阅读并同意隐私协议，再登录。");
-        bool persist = !args.TryGetProperty("rememberMe", out var remember) || remember.ValueKind switch
-        {
-            JsonValueKind.True => true, JsonValueKind.False => false,
-            _ => throw new ArgumentException("记住我选项必须是布尔值。")
-        };
-        string name = args.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString()?.Trim() ?? "" : "";
-        if (name.Length > 100) throw new ArgumentException("网站战网 ID 不能超过100个字符。");
-        await nativeGate.WaitAsync(ct);
-        try
-        {
-            // Replacing an abandoned browser attempt never changes saved account
-            // credentials, capture ownership, consent or queued evidence.
-            webLogin = null;
-            var previous = accountSession;
-            string? ownerId = previous?.AccountId ?? store.GetSetting("nativeAccountId");
-            bool resumeDevice = previous is null && credential is not null && store.GetSetting("nativeMode") == "true" && !string.IsNullOrWhiteSpace(ownerId);
-            var request = new Dictionary<string, object> { ["deviceName"] = Environment.MachineName, ["clientVersion"] = AgentBuild.Version, ["privacyVersion"] = PrivacyVersion };
-            if (name.Length > 0) request["name"] = name;
-            if (resumeDevice) request["resumeDeviceToken"] = credential!.DeviceToken;
-            var result = await api.BeginWebLoginAsync(request, previous, ct);
-            string uri = result.GetProperty("verificationUri").GetString()!;
-            if (!Uri.TryCreate(uri, UriKind.Absolute, out var target) || target.UserInfo.Length > 0
-                || CollectorApi.NormalizeServerUrl(uri) != serverUrl)
-                throw new InvalidDataException("网页登录地址与当前网站不一致，已停止授权。");
-            var expires = result.GetProperty("expiresAt").GetDateTimeOffset();
-            if (expires <= DateTimeOffset.UtcNow) throw new InvalidDataException("网页登录授权已过期，请重新发起。");
-            webLogin = new(result.GetProperty("authorizationId").GetString()!, result.GetProperty("pollToken").GetString()!, uri,
-                expires, persist, previous, resumeDevice, ownerId, serverUrl);
-            return AgentJson.Element(new { status = "web_authorization_required", authorizationId = webLogin.Id, verificationUri = uri, expiresAt = expires });
-        }
-        finally { nativeGate.Release(); }
-    }
-
-    private async Task<JsonElement> PollWebLoginAsync(CancellationToken ct)
-    {
-        await nativeGate.WaitAsync(ct);
-        try
-        {
-            var pending = webLogin ?? throw new InvalidOperationException("请先发起网页登录。");
-            if (pending.ServerUrl != serverUrl || pending.PreviousSession != accountSession)
-            { webLogin = null; throw new InvalidOperationException("登录状态已变化，请重新发起网页登录。"); }
-            if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
-            { webLogin = null; return AgentJson.Element(new { status = "expired" }); }
-            var response = await api.PollWebLoginAsync(pending.Id, pending.PollToken, ct);
-            if (response.Code == HttpStatusCode.Accepted) return AgentJson.Element(new { status = "pending" });
-            if (response.Code == HttpStatusCode.Gone)
-            { webLogin = null; return AgentJson.Element(new { status = "expired" }); }
-            if (response.Json.GetProperty("status").GetString() != "approved") throw new InvalidDataException("网页登录尚未获批准。");
-            lock (webLoginSync)
-            {
-                // Cancellation can arrive through a separate authenticated IPC
-                // connection while the HTTP poll is awaiting its response.
-                if (!ReferenceEquals(webLogin, pending)) return AgentJson.Element(new { status = "cancelled" });
-                ApplyNativeLoginResult(response.Json, pending.RememberMe, pending.PreviousSession, pending.ResumeDevice, pending.OwnerId);
-                webLogin = null;
-            }
-        }
-        catch (HttpRequestException error) when (webLogin is not null && (error.StatusCode is null || (int)error.StatusCode >= 500 || error.StatusCode == HttpStatusCode.TooManyRequests))
-        {
-            int retry = error.Data["retryAfter"] is int seconds ? Math.Clamp(seconds, 1, 3600) : 3;
-            return AgentJson.Element(new { status = "retry", retryAfterSeconds = retry, message = "连接暂时中断，正在重试网页授权；本地记录已保留。" });
-        }
-        catch (Exception error) when (webLogin is not null && (error is IOException or UnauthorizedAccessException or CryptographicException))
-        {
-            return AgentJson.Element(new { status = "retry", retryAfterSeconds = 3, message = "登录凭据暂时无法保存，正在重试；本地记录已保留。" });
-        }
-        catch (OperationCanceledException) when (webLogin is not null && !ct.IsCancellationRequested)
-        {
-            return AgentJson.Element(new { status = "retry", retryAfterSeconds = 3, message = "连接暂时没有响应，正在重试网页授权；本地记录已保留。" });
-        }
-        finally { nativeGate.Release(); }
-        await TickNativeSessionAsync(ct);
-        return AgentJson.Element(Status());
-    }
-
     private async Task<JsonElement> LogoutNativeAsync(CancellationToken ct, bool discardPending = false)
     {
         await nativeGate.WaitAsync(ct);
@@ -285,7 +205,7 @@ public sealed partial class AgentHost
             try
             {
                 if (!DeliveryDrained && !discardPending) throw new InvalidOperationException("仍有未发送事件。退出会清除这些记录，请明确确认后继续。");
-                previous = accountSession; webLogin = null; captureEnabled = false; store.SetSetting("captureEnabled", "false");
+                previous = accountSession; ingestWebLogin = null; captureEnabled = false; store.SetSetting("captureEnabled", "false");
                 store.SetSetting("nativePaused", "true"); captureReads.Cancel(); collector.Stop();
                 (collector as LocalSemanticCollector)?.ResetNativeUser();
                 store.ResetLocalSession();
@@ -299,7 +219,7 @@ public sealed partial class AgentHost
                 nativeConnectionState = NativePrivacyAccepted ? "login_required" : "consent_required";
             }
             finally { gate.Release(); }
-            if (previous is not null)
+            if (previous is not null && previous.Protocol != "ingest-v2")
                 try { await api.LogoutAsync(previous, ct); }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or JsonException) { }
             return AgentJson.Element(Status());
@@ -316,6 +236,7 @@ public sealed partial class AgentHost
 
     private async Task TickNativeSessionAsync(CancellationToken ct)
     {
+        if (accountSession?.Protocol == "ingest-v2") { await TickIngestAccountAsync(ct); return; }
         if (updateShutdownRequested || accountSession is null || !NativePrivacyAccepted || NativeReauthenticationRequired) return;
         if (store.GetSetting("nativePaused") == "true") { nativeConnectionState = "paused"; return; }
         if (AuthorizationUploadPaused && UploadAuthorizationFailure.Read(store) is { } failure

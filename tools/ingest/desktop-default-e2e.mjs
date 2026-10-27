@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createServer as createTcpServer } from 'node:net';
 import { once } from 'node:events';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startLocal } from '../dev/start-local.mjs';
@@ -71,9 +71,13 @@ export async function runDesktopDefaultE2e(options = argumentsFromCli(process.ar
 
     const agentProject = join(ROOT, 'tools', 'zoo-platform', 'src', 'Zoo.Agent', 'Zoo.Agent.csproj');
     const desktopTests = join(ROOT, 'tools', 'zoo-platform', 'tests', 'Zoo.Desktop.Tests', 'Zoo.Desktop.Tests.csproj');
-    await command('dotnet', ['build', agentProject, '-c', 'Release']);
-    await command('dotnet', ['build', desktopTests, '-c', 'Release']);
-    const run = await command('dotnet', ['run', '--no-build', '--project', desktopTests, '-c', 'Release', '--',
+    const build = join(options.output, 'build');
+    await command('dotnet', ['build', agentProject, '-c', 'Release', '--artifacts-path', build]);
+    await command('dotnet', ['build', desktopTests, '-c', 'Release', '--artifacts-path', build]);
+    const desktopOutput = join(build, 'bin', 'Zoo.Desktop.Tests', 'release');
+    // Exercise this build, including the actual child Agent launched by Desktop.
+    await cp(join(build, 'bin', 'Zoo.Agent', 'release'), desktopOutput, { recursive: true });
+    const run = await command('dotnet', [join(desktopOutput, 'Zoo.Desktop.Tests.dll'),
       '--ingest-v2-e2e', local.websiteOrigin, local.ingestOrigin, agentData, options.fixture,
       local.internalToken, registered.account.id], { timeoutMs: 420_000 });
     const summaryLine = run.stdout.trim().split(/\r?\n/).findLast(line => line.startsWith('{') && line.endsWith('}'));

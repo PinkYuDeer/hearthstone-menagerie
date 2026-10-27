@@ -222,6 +222,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         // Network I/O never holds the authorization/configuration gate.
         // A slow telemetry request cannot delay the user's stop action or a task command.
         if (ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
+            && (accountSession?.Protocol != "ingest-v2" || ingestAccountVerified)
             && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
             && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
         {
@@ -238,17 +239,20 @@ public sealed partial class AgentHost : IAsyncDisposable
         {
             try { return await LoginNativeAsync(args, ct); }
             catch (HttpRequestException error) when ((int?)error.StatusCode == 428 && Equals(error.Data["platformCode"], "ORACLE_REQUIRED"))
-            { return await BeginWebLoginAsync(args, ct); }
+            { return await BeginIngestWebLoginAsync(args, ct); }
+            catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.NotFound
+                || error.StatusCode == System.Net.HttpStatusCode.Unauthorized && Equals(error.Data["platformCode"], "ACCOUNT_REQUIRED"))
+            { return await BeginIngestWebLoginAsync(args, ct); }
         }
-        if (operation == "beginWebLogin") return await BeginWebLoginAsync(args, ct);
-        if (operation == "pollWebLogin") return await PollWebLoginAsync(ct);
+        if (operation == "beginWebLogin") return await BeginIngestWebLoginAsync(args, ct);
+        if (operation == "pollWebLogin") return await PollIngestWebLoginAsync(ct);
         if (operation == "cancelWebLogin")
         {
             if (!args.TryGetProperty("authorizationId", out var id) || id.ValueKind != JsonValueKind.String)
                 throw new ArgumentException("取消网页登录需要本次授权标识。");
             lock (webLoginSync)
             {
-                if (webLogin?.Id == id.GetString()) webLogin = null;
+                if (ingestWebLogin?.Id == id.GetString()) ingestWebLogin = null;
                 return AgentJson.Element(new { status = "cancelled" });
             }
         }
@@ -466,14 +470,16 @@ public sealed partial class AgentHost : IAsyncDisposable
             pending.Bytes + semanticPending.Bytes + (volatilePending?.PendingCommitBytes ?? 0), store.DiskBytes,
             options.HardLimitBytes, oldest, volatilePending?.HasPendingCommit == true
                 ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
-        { AccountId = accountSession?.AccountId, AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
+        { AccountId = accountSession?.Protocol == "ingest-v2" && !ingestAccountVerified ? null : accountSession?.AccountId,
+            AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
+            LoginProtocol = accountSession?.Protocol ?? "ingest-v2",
             IngestV2Enabled = true, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
             WebState = webState,
             GameState = gameState is null ? null : new AgentGameState(gameState.State, gameState.Scene, gameState.Round,
                 gameState.IsSpectating, gameState.Evidence, gameState.ObservedAt, gameState.GameType),
             UploadState = uploadState, GameType = gameState?.GameType, LocalRole = localRole,
             WatchedPlayer = game?.Perspective?.WatchedPlayerName,
-            ConnectionState = connection, RoomId = NativeTaskBindingPending ? null : ingestV2Session?.RoomId ?? nativeRoomId, GameSessionId = game?.SessionId,
+            ConnectionState = connection, RoomId = NativeTaskBindingPending && accountSession?.Protocol != "ingest-v2" ? null : ingestV2Session?.RoomId ?? nativeRoomId, GameSessionId = game?.SessionId,
             TaskBindingReady = !NativeTaskBindingPending,
             GameActive = game?.Active == true, GameRound = game?.Active == true ? game.Round : 0,
             GamePhase = game?.Phase ?? "unknown",

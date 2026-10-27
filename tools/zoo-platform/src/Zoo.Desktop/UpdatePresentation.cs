@@ -4,6 +4,9 @@ namespace Zoo.Desktop;
 
 public static class UpdatePresentation
 {
+    public const string WebsiteUpdatePath = "/companion/download";
+    public const string WebsiteUpdateMessage = "请从网站下载最新版伴侣。";
+    public static bool UsesWebsiteDownload(JsonElement status) => status.Text("loginProtocol") == "ingest-v2";
     public static string DownloadProgressText(CompanionUpdateProgress progress) => progress.Phase == "initializing"
         ? "下载 · 正在核对所需文件"
         : progress.TotalBytes == 0 ? "下载 · 无需下载，使用本地文件"
@@ -23,12 +26,12 @@ public static class UpdatePresentation
         return $"整理文件 · {progress.PreparationPercent:0}% · {state}";
     }
 
-    public static bool CanDownload(JsonElement status) => status.ValueKind == JsonValueKind.Object &&
+    public static bool CanDownload(JsonElement status) => !UsesWebsiteDownload(status) && status.ValueKind == JsonValueKind.Object &&
         status.TryGetProperty("accountId", out var accountId) && accountId.ValueKind == JsonValueKind.String &&
         !string.IsNullOrWhiteSpace(accountId.GetString()) && status.TryGetProperty("privacyAccepted", out var accepted) &&
         accepted.ValueKind == JsonValueKind.True && ConnectionPresentation.State(status) != "authorization_required";
 
     public static bool ShowStartupGate(bool initializing, bool updateOffered, bool checkFailed, JsonElement status) =>
-        initializing || updateOffered && (checkFailed || CanDownload(status));
+        initializing || !UsesWebsiteDownload(status) && updateOffered && (checkFailed || CanDownload(status));
 
 }

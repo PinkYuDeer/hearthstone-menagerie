@@ -50,6 +50,7 @@ public sealed record SourceState(string SourceEpoch, string SourceKind, string P
 }
 public sealed record AccountSessionCredential(string SessionToken, string AccountId, string AccountName, string ServerUrl, string PrivacyVersion)
 {
+    public string Protocol { get; init; } = "legacy";
     // Credentials written before this option existed retain automatic login.
     public bool RememberMe { get; init; } = true;
 }

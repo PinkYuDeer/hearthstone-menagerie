@@ -89,7 +89,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     // The website is authoritative for membership, but the ingest store keeps
     // the latest room projection locally so room_events can be consumed after
     // a restart without asking the client to resend its binding.
-    if (result.context?.roomId && Number.isSafeInteger(result.context.revision)) {
+    // A device-only status probe has no source binding yet. Persisting its
+    // empty binding at a website revision would reject the first real capture
+    // at that same revision as a conflicting room context.
+    if (capture?.captureId && result.context?.roomId && Number.isSafeInteger(result.context.revision)) {
       store.putRoomContext(result.context.roomId, result.context);
       store.putRoomWebState?.(result.context.roomId, result.webState);
       if (capture?.captureId) store.bindCaptureContext?.(capture.captureId, result.context, result.classification || 'unknown');

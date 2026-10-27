@@ -10,27 +10,33 @@ if (args is ["--ingest-v2-e2e", var e2eWebsiteOrigin, var e2eIngestOrigin, var e
     try
     {
         await session.SendAsync("getStatus", startIfNeeded: true);
-        var pairing = await session.SendAsync("pair", new { deviceName = "desktop-e2e" });
+        var pairing = await session.SendAsync("beginWebLogin", new { deviceName = "desktop-e2e",
+            privacyAccepted = true, privacyVersion = ConnectionPresentation.PrivacyVersion, rememberMe = false });
+        if (pairing.Text("status") != "web_authorization_required") throw new Exception("Default browser login did not begin website authorization.");
+        var verification = new Uri(pairing.Text("verificationUri"));
+        if (verification.GetLeftPart(UriPartial.Authority) != e2eWebsiteOrigin || verification.AbsolutePath != "/collector-pairing.html")
+            throw new Exception("Default browser login returned another website or a retired authorization page.");
+        var code = verification.Query.TrimStart('?').Split('&').Single(value => value.StartsWith("code=", StringComparison.Ordinal))[5..];
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         using var confirmation = new HttpRequestMessage(HttpMethod.Post,
             e2eIngestOrigin.TrimEnd('/') + "/internal/v2/pairings/confirm");
         confirmation.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", e2eInternalToken);
         confirmation.Content = new StringContent(JsonSerializer.Serialize(new
         {
-            code = pairing.GetProperty("userCode").GetString(), accountId = e2eAccountId
+            code = Uri.UnescapeDataString(code), accountId = e2eAccountId
         }), Encoding.UTF8, "application/json");
         using var confirmed = await http.SendAsync(confirmation);
         if (!confirmed.IsSuccessStatusCode) throw new Exception("pairing confirmation failed: " + (int)confirmed.StatusCode);
         JsonElement approval = default;
         for (int attempt = 0; attempt < 80; attempt++)
         {
-            approval = await session.SendAsync("pollPair");
-            if (approval.GetProperty("status").GetString() == "approved") break;
+            approval = await session.SendAsync("pollWebLogin");
+            if (ConnectionPresentation.CanEnterWorkspace(approval)) break;
             await Task.Delay(100);
         }
-        if (approval.ValueKind == JsonValueKind.Undefined || approval.GetProperty("status").GetString() != "approved")
-            throw new Exception("Desktop-started Agent pairing did not become approved.");
-        await session.SendAsync("start", new { authorized = true });
+        if (approval.ValueKind == JsonValueKind.Undefined || !ConnectionPresentation.CanEnterWorkspace(approval)
+            || approval.Text("accountId") != e2eAccountId || approval.Flag("rememberMe"))
+            throw new Exception("Desktop-started Agent browser approval did not authenticate the temporary workspace.");
         JsonElement status = default;
         // The full S1 fixture is intentionally large enough to exercise the
         // real parser.  Slow CI/debug disks can take longer than one minute.
@@ -210,6 +216,15 @@ Check(!UpdatePresentation.CanDownload(anonymousUpdateStatus) && UpdatePresentati
 Check(!UpdatePresentation.ShowStartupGate(false, true, false, anonymousUpdateStatus), "a public update announcement preserves access to the login form");
 Check(UpdatePresentation.ShowStartupGate(false, true, false, signedInUpdateStatus), "login opens the required update before the workspace");
 Check(UpdatePresentation.ShowStartupGate(true, false, false, anonymousUpdateStatus), "startup initialization remains visible until status and signed metadata settle");
+var ingestUpdateStatus = JsonSerializer.SerializeToElement(new { connectionState = "waiting_room", accountId = "v2-account",
+    privacyAccepted = true, loginProtocol = "ingest-v2" });
+Check(ConnectionPresentation.CanEnterWorkspace(ingestUpdateStatus) && UpdatePresentation.UsesWebsiteDownload(ingestUpdateStatus)
+    && !UpdatePresentation.CanDownload(ingestUpdateStatus), "ingest-v2 enters the authenticated workspace while keeping retired native update access disabled");
+Check(!UpdatePresentation.ShowStartupGate(false, true, true, ingestUpdateStatus)
+    && UpdatePresentation.ShowStartupGate(true, false, false, ingestUpdateStatus),
+    "ingest-v2 website downloads do not strand approved logins behind legacy version checks or bypass initialization");
+Check(TaskPresentation.ResolveWebUri("https://zoo.example", UpdatePresentation.WebsiteUpdatePath)?.AbsoluteUri == "https://zoo.example/companion/download"
+    && UpdatePresentation.WebsiteUpdateMessage.Contains("网站"), "ingest-v2 update action keeps downloads on the approved website");
 var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game" });
 Check(MaintenancePresentation.BlockedReason(idleForUpdate) is null, "an observed lobby permits maintenance");
 Check(MaintenancePresentation.BlockedReason(liveGame) is not null, "maintenance cannot change local data during a game");

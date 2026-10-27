@@ -45,37 +45,39 @@ internal static class OracleLoginChecks
     private static JsonElement Args(bool remember = true) => AgentJson.Element(new { name = "本机#1000", password = "private-password",
         privacyAccepted = true, privacyVersion = AgentHost.PrivacyVersion, rememberMe = remember });
     private const string AuthorizationId = "541f4949-de75-4071-a72c-02c0170ff10e";
-    private static object Pending() => new { authorizationId = AuthorizationId, pollToken = "private-poll-capability",
-        verificationUri = "http://127.0.0.1:4180/companion-authorize.html?code=ABCD1234", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) };
-    private static object Approved() => new { status = "approved", sessionToken = "zsession_browser-approved", account = new { id = "web-account", name = "本机#1000" },
-        privacyVersion = AgentHost.PrivacyVersion, serverRecoveryEpoch = "web-login-test" };
+    private const string DeviceToken = "private-device-capability-for-browser-login";
+    private static object Pending(string id = AuthorizationId, DateTimeOffset? expires = null) => new {
+        pairingId = id, code = "ABCDEF123456", deviceId = "browser-device", deviceToken = DeviceToken,
+        expiresAt = (expires ?? DateTimeOffset.UtcNow.AddMinutes(5)).ToUnixTimeMilliseconds() };
+    private static object Approved() => new { sessionToken = "session-browser-approved", accountId = "web-account", accountName = "本机#1000",
+        deviceId = "browser-device", expiresAt = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds() };
 
     private static async Task BrowserApproval(bool remember)
     {
         using var fixture = new Fixture();
-        var sessions = new MemoryAccountSessionStore(); int logins = 0, polls = 0, handshakes = 0;
+        var sessions = new MemoryAccountSessionStore(); var credentials = new MemoryCredentials(); int logins = 0, polls = 0, handshakes = 0;
         using var handler = new Handler(async request => {
             string route = request.RequestUri!.AbsolutePath;
             if (route.EndsWith("/sessions/login")) { logins++; return Json((HttpStatusCode)428, new { code = "ORACLE_REQUIRED" }); }
-            if (route.EndsWith("/authorizations")) {
+            if (route == "/ingest/v2/pairings") {
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
-                if (body.RootElement.TryGetProperty("password", out _) || body.RootElement.GetProperty("privacyVersion").GetString() != AgentHost.PrivacyVersion)
-                    throw new Exception("Browser authorization forwarded a password or lost consent version.");
+                if (body.RootElement.TryGetProperty("password", out _) || body.RootElement.TryGetProperty("rememberMe", out _))
+                    throw new Exception("Browser pairing forwarded password or local persistence preferences.");
                 return Json(HttpStatusCode.Created, Pending());
             }
-            if (route.EndsWith("/authorizations/" + AuthorizationId + "/token")) {
+            if (route == "/ingest/v2/sessions") {
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
-                if (body.RootElement.GetProperty("pollToken").GetString() != "private-poll-capability") throw new Exception("Polling lost its private capability.");
-                return ++polls == 1 ? Json(HttpStatusCode.Accepted, new { status = "pending" }) : Json(HttpStatusCode.OK, Approved());
+                if (body.RootElement.GetProperty("deviceToken").GetString() != DeviceToken) throw new Exception("Polling lost its private capability.");
+                return ++polls == 1 ? Json(HttpStatusCode.Unauthorized, new { error = "invalid_device" }) : Json(HttpStatusCode.Created, Approved());
             }
-            if (route.EndsWith("/sessions/handshake")) {
+            if (route == "/ingest/v2/status") {
                 handshakes++;
-                if (request.Headers.Authorization?.Parameter != "zsession_browser-approved") throw new Exception("Browser session was not used for native handshake.");
-                return Json(HttpStatusCode.OK, new { status = "waiting_room", accountId = "web-account", accountName = "本机#1000" });
+                if (request.Headers.Authorization?.Parameter != "session-browser-approved") throw new Exception("Browser session was not used for v2 status.");
+                return Json(HttpStatusCode.OK, new { webState = new { state = "paired_idle", accountId = "web-account" } });
             }
             throw new Exception("Unexpected browser login request: " + route);
         });
-        await using (var host = new AgentHost(fixture.Options, new MemoryCredentials(), handler, accountSessionStore: sessions)) {
+        await using (var host = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions)) {
             var started = await host.ExecuteAsync("login", Args(remember));
             if (started.GetProperty("status").GetString() != "web_authorization_required" || started.TryGetProperty("pollToken", out _)
                 || started.TryGetProperty("sessionToken", out _) || sessions.Load() is not null || logins != 1 || handshakes != 0)
@@ -84,23 +86,30 @@ internal static class OracleLoginChecks
             if (pending.GetProperty("status").GetString() != "pending" || sessions.Load() is not null || handshakes != 0)
                 throw new Exception("Pending approval created native credentials or started a handshake.");
             var ready = await host.ExecuteAsync("pollWebLogin", AgentJson.Element(new { }));
-            if (ready.GetProperty("accountId").GetString() != "web-account" || handshakes != 1 || logins != 1
+            if (ready.GetProperty("accountId").GetString() != "web-account" || handshakes != 0 || logins != 1
                 || ready.GetProperty("rememberMe").GetBoolean() != remember || ready.GetProperty("captureEnabled").GetBoolean()
-                || (sessions.Load() is not null) != remember)
+                || !ready.GetProperty("privacyAccepted").GetBoolean() || (sessions.Load() is not null) != remember)
                 throw new Exception("Browser approval lost native session, remember-me, room or capture safety semantics.");
+            await host.ExecuteAsync("handshake", AgentJson.Element(new { }));
+            if (handshakes != 1) throw new Exception("Approved browser account did not refresh its v2 room status.");
         }
-        await using var restarted = new AgentHost(fixture.Options, new MemoryCredentials(), handler, accountSessionStore: sessions);
+        await using var restarted = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions);
+        int beforeRestore = polls;
+        await restarted.ExecuteAsync("handshake", AgentJson.Element(new { }));
         var restored = await restarted.ExecuteAsync("getStatus", AgentJson.Element(new { }));
         if ((restored.GetProperty("accountId").ValueKind == JsonValueKind.String) != remember)
             throw new Exception("Browser login did not preserve remembered versus temporary session behavior.");
+        if (remember ? polls != beforeRestore + 1 : polls != beforeRestore)
+            throw new Exception("Browser account cold restore lost device revalidation or reused temporary credentials.");
     }
 
     private static async Task CancellationAndExpiry()
     {
         using var fixture = new Fixture(); var sessions = new MemoryAccountSessionStore(); int polls = 0;
         using var handler = new Handler(request => {
-            if (request.RequestUri!.AbsolutePath.EndsWith("/authorizations")) return Task.FromResult(Json(HttpStatusCode.Created, Pending()));
-            polls++; return Task.FromResult(Json(HttpStatusCode.Gone, new { status = "expired" }));
+            if (request.RequestUri!.AbsolutePath == "/ingest/v2/pairings")
+                return Task.FromResult(Json(HttpStatusCode.Created, Pending(expires: DateTimeOffset.UtcNow.AddMilliseconds(200))));
+            polls++; throw new Exception("Cancelled or expired v2 pairing sent its secret to the server.");
         });
         await using var host = new AgentHost(fixture.Options, new MemoryCredentials(), handler, accountSessionStore: sessions);
         await host.ExecuteAsync("beginWebLogin", Args());
@@ -108,24 +117,29 @@ internal static class OracleLoginChecks
         try { await host.ExecuteAsync("pollWebLogin", AgentJson.Element(new { })); throw new Exception("Cancelled authorization remained pollable."); }
         catch (InvalidOperationException) { }
         if (polls != 0) throw new Exception("Cancellation sent the discarded poll capability.");
-        await host.ExecuteAsync("beginWebLogin", Args());
+        var started = await host.ExecuteAsync("beginWebLogin", Args());
+        var wait = started.GetProperty("expiresAt").GetDateTimeOffset() - DateTimeOffset.UtcNow;
+        await Task.Delay(wait > TimeSpan.Zero ? wait + TimeSpan.FromMilliseconds(20) : TimeSpan.FromMilliseconds(20));
         var expired = await host.ExecuteAsync("pollWebLogin", AgentJson.Element(new { }));
-        if (expired.GetProperty("status").GetString() != "expired" || sessions.Load() is not null) throw new Exception("Expired authorization created an account session.");
+        if (expired.GetProperty("status").GetString() != "expired" || sessions.Load() is not null || polls != 0) throw new Exception("Expired authorization created an account session.");
     }
 
     private static async Task PrivacyAndForeignOrigin()
     {
         using var fixture = new Fixture(); int requests = 0;
         using var handler = new Handler(request => {
-            requests++; return Task.FromResult(Json(HttpStatusCode.Created, new { authorizationId = AuthorizationId, pollToken = "private-poll-capability",
-                verificationUri = "https://foreign.invalid/companion-authorize.html", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) }));
+            requests++; return Task.FromResult(Json(HttpStatusCode.Created, new { pairingId = AuthorizationId, code = "ABCDEF123456",
+                deviceToken = DeviceToken, verificationUri = "https://foreign.invalid/companion-authorize.html",
+                expiresAt = DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeMilliseconds() }));
         });
         await using var host = new AgentHost(fixture.Options, new MemoryCredentials(), handler);
         try { await host.ExecuteAsync("beginWebLogin", AgentJson.Element(new { })); throw new Exception("Missing consent was accepted."); }
         catch (InvalidOperationException) { }
         if (requests != 0) throw new Exception("Browser login contacted the server before privacy consent.");
-        try { await host.ExecuteAsync("beginWebLogin", Args()); throw new Exception("Foreign browser authorization URL was accepted."); }
-        catch (InvalidDataException) { }
+        var started = await host.ExecuteAsync("beginWebLogin", Args());
+        if (started.GetProperty("verificationUri").GetString() != fixture.Options.ServerUrl + "/collector-pairing.html?code=ABCDEF123456"
+            || started.GetRawText().Contains("foreign.invalid", StringComparison.Ordinal))
+            throw new Exception("Foreign browser authorization URL was accepted.");
     }
 
     private sealed class RetrySessionStore : IAccountSessionStore
@@ -142,8 +156,8 @@ internal static class OracleLoginChecks
         using var fixture = new Fixture(); var sessions = new RetrySessionStore(); int polls = 0, handshakes = 0;
         using var handler = new Handler(request => {
             string route = request.RequestUri!.AbsolutePath;
-            if (route.EndsWith("/authorizations")) return Task.FromResult(Json(HttpStatusCode.Created, Pending()));
-            if (route.EndsWith("/token")) {
+            if (route == "/ingest/v2/pairings") return Task.FromResult(Json(HttpStatusCode.Created, Pending()));
+            if (route == "/ingest/v2/sessions") {
                 if (++polls == 1) {
                     var limited = Json(HttpStatusCode.TooManyRequests, new { code = "native_authorization_rate_limit", error = "untrusted private rate details" });
                     limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(17));
@@ -151,7 +165,8 @@ internal static class OracleLoginChecks
                 }
                 return Task.FromResult(Json(HttpStatusCode.OK, Approved()));
             }
-            handshakes++; return Task.FromResult(Json(HttpStatusCode.OK, new { status = "waiting_room", accountId = "web-account", accountName = "本机#1000" }));
+            if (route != "/ingest/v2/status") throw new Exception("V2 browser retry called a retired endpoint.");
+            handshakes++; return Task.FromResult(Json(HttpStatusCode.OK, new { webState = new { state = "paired_idle", accountId = "web-account" } }));
         });
         await using var host = new AgentHost(fixture.Options, new MemoryCredentials(), handler, accountSessionStore: sessions);
         await host.ExecuteAsync("beginWebLogin", Args());
@@ -162,7 +177,7 @@ internal static class OracleLoginChecks
         if (disk.GetProperty("status").GetString() != "retry" || sessions.Load() is not null || handshakes != 0 || disk.GetRawText().Contains("untrusted"))
             throw new Exception("Credential save failure discarded authorization or leaked private error details.");
         var ready = await host.ExecuteAsync("pollWebLogin", AgentJson.Element(new { }));
-        if (ready.GetProperty("accountId").GetString() != "web-account" || sessions.Saves != 2 || handshakes != 1 || polls != 3)
+        if (ready.GetProperty("accountId").GetString() != "web-account" || sessions.Saves != 2 || handshakes != 0 || polls != 3)
             throw new Exception("The same approved authorization could not recover from rate limiting and a failed credential save.");
     }
 
@@ -175,16 +190,15 @@ internal static class OracleLoginChecks
         const string laterId = "541f4949-de75-4071-a72c-02c0170ff10f";
         using var handler = new Handler(async request => {
             string route = request.RequestUri!.AbsolutePath;
-            if (route.EndsWith("/authorizations")) {
+            if (route == "/ingest/v2/pairings") {
                 if (++creates == 1) return Json(HttpStatusCode.Created, Pending());
-                return Json(HttpStatusCode.Created, new { authorizationId = laterId, pollToken = "second-private-poll-capability",
-                    verificationUri = "http://127.0.0.1:4180/companion-authorize.html?code=EFGH1234", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
+                return Json(HttpStatusCode.Created, Pending(laterId));
             }
-            if (route.Contains("/" + AuthorizationId + "/token")) {
+            if (route == "/ingest/v2/sessions" && creates == 1) {
                 pollStarted.SetResult(); await releasePoll.Task;
                 return Json(HttpStatusCode.OK, Approved());
             }
-            if (route.Contains("/" + laterId + "/token")) return Json(HttpStatusCode.Accepted, new { status = "pending" });
+            if (route == "/ingest/v2/sessions" && creates == 2) return Json(HttpStatusCode.Unauthorized, new { error = "invalid_device" });
             handshakes++; throw new Exception("Cancelled approval must never start a native handshake.");
         });
         await using var host = new AgentHost(fixture.Options, new MemoryCredentials(), handler, accountSessionStore: sessions);

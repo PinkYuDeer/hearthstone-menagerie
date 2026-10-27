@@ -111,7 +111,17 @@ public sealed class IngestV2Client : IDisposable
     {
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         var json = await Read(response, ct);
-        if ((int)response.StatusCode is < 200 or >= 300) throw new HttpRequestException($"ingest-v2 returned {(int)response.StatusCode}", null, response.StatusCode);
+        if ((int)response.StatusCode is < 200 or >= 300)
+        {
+            string code = json.TryGetProperty("error", out var reason) && reason.ValueKind == JsonValueKind.String
+                ? reason.GetString() ?? "" : "";
+            if (code.Length > 80 || code.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')) code = "";
+            var error = new HttpRequestException($"ingest-v2 returned {(int)response.StatusCode}" + (code.Length > 0 ? ": " + code : ""), null, response.StatusCode);
+            double? seconds = response.Headers.RetryAfter?.Delta?.TotalSeconds
+                ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)?.TotalSeconds;
+            if (seconds is > 0) error.Data["retryAfter"] = (int)Math.Clamp(Math.Ceiling(seconds.Value), 1, 3600);
+            throw error;
+        }
         return json;
     }
 

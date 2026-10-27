@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Zoo.Agent;
+using Zoo.Collector.Core;
 
 internal static class UploadAuthorizationRecoveryChecks
 {
@@ -43,10 +44,6 @@ internal static class UploadAuthorizationRecoveryChecks
             {
                 string route = request.RequestUri!.AbsolutePath;
                 if (route.EndsWith("/login", StringComparison.Ordinal)) return Json(new { sessionToken = "account-token", account = new { id = Account, name = "recovery#1000" } });
-                if (route.EndsWith("/authorizations", StringComparison.Ordinal)) return Json(new { authorizationId = "fixture-authorization", pollToken = "fixture-poll",
-                    verificationUri = Fixture.Options.ServerUrl + "/companion-authorize.html", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
-                if (route.EndsWith("/authorizations/fixture-authorization/token", StringComparison.Ordinal)) return Json(new { status = "approved",
-                    sessionToken = "account-token", account = new { id = Account, name = "recovery#1000" } });
                 if (route.EndsWith("/update-access", StringComparison.Ordinal)) return Json(new { token = "zupdate_fixture", expiresAt = DateTimeOffset.UtcNow.AddMinutes(5) });
                 if (route.EndsWith("/handshake", StringComparison.Ordinal))
                 {
@@ -194,35 +191,76 @@ internal static class UploadAuthorizationRecoveryChecks
         foreach (bool browser in new[] { false, true })
         foreach (bool revoked in new[] { false, true })
         {
-            await using var s = new Session { Reject = revoked ? "device_revoked" : "device_token_invalid", RejectStatus = HttpStatusCode.Forbidden };
-            await s.StartAndReject(); string queue = s.Queue; int uploads = s.Uploads;
-            if (!revoked) { s.Room = "different-room"; s.Now = s.Now.AddSeconds(5); }
-            JsonElement status;
+            using var fixture = new Fixture(); string input = fixture.PowerFile("");
+            var options = fixture.Options with { FixtureInput = input, PersistSemanticJournal = true };
+            var original = new DeviceCredential("private-original-device", "original-capture", "original-epoch", "original-profile");
+            var credentials = new MemoryCredentials(original); var accounts = new MemoryAccountSessionStore();
+            var saved = new AccountSessionCredential("original-account-session", "account", "recovery#1000", options.ServerUrl, AgentHost.PrivacyVersion);
+            accounts.Save(saved); DateTimeOffset now = DateTimeOffset.UtcNow;
+            using (var seed = new SpoolStore(options))
+            {
+                seed.BindCapture(original); seed.SetSetting("serverUrl", options.ServerUrl);
+                seed.SetSetting("nativeMode", "true"); seed.SetSetting("nativeAccountId", "account");
+                seed.SetSetting("nativePrivacyVersion", AgentHost.PrivacyVersion); seed.SetSetting("nativePrivacyServer", options.ServerUrl);
+                seed.SetSetting("nativeRoomId", "original-room"); seed.SetSetting("nativePlayerId", "original-player");
+                seed.SetSetting("nativeGameSessionId", "original-game");
+                seed.SetSetting("uploadPausedReason", "authorization_required：原设备待同步记录已暂停。");
+                seed.SetSetting("uploadAuthorizationFailure", JsonSerializer.Serialize(new {
+                    code = revoked ? "device_revoked" : "device_token_invalid", httpStatus = 403,
+                    accountId = "account", serverUrl = options.ServerUrl, captureId = original.CaptureId,
+                    serverRecoveryEpoch = original.ServerRecoveryEpoch, profileDigest = original.ProfileDigest,
+                    roomId = "original-room", playerId = "original-player", retryNotBefore = now.AddSeconds(5)
+                }, AgentJson.Options));
+                seed.CommitSemantic(null, null, [], [new CollectorEvent("retained-queued-event", 0, "session_interrupted", "original-game", null,
+                    "unknown", now, null, "fixture-source", 0, false, new { reason = "authorization_fixture" })]);
+            }
+            int newPairings = 0, uploads = 0;
+            using var handler = new Handler(request => {
+                string route = request.RequestUri!.AbsolutePath;
+                if (route.EndsWith("/sessions/login", StringComparison.Ordinal))
+                    return Task.FromResult(Json(new { sessionToken = "fresh-account-session", account = new { id = "account", name = "recovery#1000" } }));
+                if (route.EndsWith("/update-access", StringComparison.Ordinal)) return Task.FromResult(Json(new { token = "zupdate_fixture", expiresAt = now.AddMinutes(5) }));
+                if (route.EndsWith("/sessions/handshake", StringComparison.Ordinal))
+                    return Task.FromResult(Json(new { status = "ready", accountId = "account", binding = new {
+                        deviceToken = original.DeviceToken, captureId = original.CaptureId, serverRecoveryEpoch = original.ServerRecoveryEpoch,
+                        profileDigest = original.ProfileDigest, roomId = revoked ? "original-room" : "different-room", playerId = "original-player" } }));
+                if (route == "/ingest/v2/pairings") newPairings++; else uploads++;
+                throw new Exception("An undrained legacy capture attempted v2 re-pairing or upload.");
+            });
+            await using var host = new AgentHost(options, credentials, handler, accountSessionStore: accounts, nativeSessionClock: () => now);
+            var store = (SpoolStore)typeof(AgentHost).GetField("store", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(host)!;
+            string Snapshot() => JsonSerializer.Serialize(store.NextObservations(true, 64).Select(item => item.Metadata), AgentJson.Options);
+            string queue = Snapshot(); Require(store.PendingSemantic().Count == 1, "Queue-preservation fixture contains no durable evidence.");
             if (browser)
             {
-                await s.Host.ExecuteAsync("beginWebLogin", Login);
-                status = await s.Host.ExecuteAsync("pollWebLogin", Empty);
+                bool rejected = false;
+                try { await host.ExecuteAsync("beginWebLogin", Login); }
+                catch (InvalidOperationException error) { rejected = error.Message.Contains("待同步", StringComparison.Ordinal); }
+                Require(rejected && newPairings == 0 && credentials.Load() == original && accounts.Load() == saved
+                    && Snapshot() == queue && store.GetSetting("nativeAccountId") == "account",
+                    "V2 browser re-pairing discarded or reassigned the old account's undrained capture.");
+                var status = await host.ExecuteAsync("getStatus", Empty);
+                Require(status.GetProperty("accountId").GetString() == "account" && !status.GetProperty("captureEnabled").GetBoolean(),
+                    "Rejected browser re-pairing changed the account or resumed a revoked receiver.");
             }
-            else status = await s.Host.ExecuteAsync("login", Login);
-            Require(status.GetProperty("accountId").GetString() == "account" && status.GetProperty("connectionState").GetString() == "paused"
-                && !status.GetProperty("captureEnabled").GetBoolean() && !status.GetProperty("taskBindingReady").GetBoolean(),
-                "Fresh approved login still looked expired or silently reauthorized a revoked receiver.");
-            var access = await s.Host.ExecuteAsync("getUpdateAccess", Empty);
+            else
+            {
+                var status = await host.ExecuteAsync("login", Login);
+                Require(status.GetProperty("accountId").GetString() == "account" && status.GetProperty("connectionState").GetString() == "paused"
+                    && !status.GetProperty("captureEnabled").GetBoolean() && !status.GetProperty("taskBindingReady").GetBoolean(),
+                    "Fresh approved login still looked expired or silently reauthorized a revoked receiver.");
+            }
+            var access = await host.ExecuteAsync("getUpdateAccess", Empty);
             Require(access.GetProperty("token").GetString() == "zupdate_fixture", "Fresh account could not obtain its update-only capability.");
-            s.Now = s.Now.AddSeconds(30); await s.Host.TickAsync();
-            Require(s.Uploads == uploads && s.Queue == queue && (await s.Status()).GetProperty("connectionState").GetString() == "paused",
-                "Later tick undid the successful login or released revoked evidence.");
+            now = now.AddSeconds(30);
+            for (int i = 0; i < 3; i++) await host.TickAsync();
+            var after = await host.ExecuteAsync("getStatus", Empty);
+            Require(uploads == 0 && newPairings == 0 && Snapshot() == queue && credentials.Load() == original
+                && store.GetSetting("nativeRoomId") == "original-room" && store.GetSetting("nativeAccountId") == "account"
+                && !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))
+                && !after.GetProperty("captureEnabled").GetBoolean() && !after.GetProperty("captureReady").GetBoolean(),
+                "Later tick released revoked evidence, changed its receiver or resumed collection without same-scope authority.");
         }
-        // The observed incident also occurs while a recoverable refusal is
-        // waiting for its throttle: browser approval must succeed immediately.
-        await using var temporary = new Session(); await temporary.StartAndReject();
-        await temporary.Host.ExecuteAsync("beginWebLogin", Login);
-        var approved = await temporary.Host.ExecuteAsync("pollWebLogin", Empty);
-        Require(approved.GetProperty("connectionState").GetString() == "paused", "Approved browser login retained the stale authorization error.");
-        temporary.Reject = null; temporary.Now = temporary.Now.AddSeconds(5);
-        for (int i = 0; i < 5; i++) await temporary.Host.TickAsync();
-        Require(temporary.Store.PendingSemantic().Count == 0 && (await temporary.Status()).GetProperty("captureEnabled").GetBoolean(),
-            "Browser-approved account could not complete same-receiver authorization recovery.");
     }
 
     public static async Task PendingNextGameDoesNotBlockOldQueueRecovery()

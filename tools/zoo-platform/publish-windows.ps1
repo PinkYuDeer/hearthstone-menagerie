@@ -118,7 +118,11 @@ if (Test-Path -LiteralPath $releasePath -PathType Container) {
 $stagePath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.stage.' + [Guid]::NewGuid().ToString('N'))) $packageParent
 $previousPath = Assert-ChildPath (Join-Path $packageParent ('.' + (Split-Path -Leaf $releasePath) + '.previous.' + [Guid]::NewGuid().ToString('N'))) $packageParent
 $stageApp = Join-Path $stagePath 'app'
-$compilationRoot = Assert-ChildPath (Join-Path ([IO.Path]::GetTempPath()) ('zoo-windows-build-' + [Guid]::NewGuid().ToString('N'))) ([IO.Path]::GetTempPath())
+$workRootModule = Join-Path $workspaceRoot 'tools/maintenance/work-root.mjs'
+$workBuildRoot = & 'C:\Program Files\nodejs\node.exe' --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workPath } = await import(pathToFileURL(process.argv[1])); console.log(workPath('builds'));" $workRootModule
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($workBuildRoot)) { throw '无法解析外置构建目录。' }
+New-Item -ItemType Directory -Path $workBuildRoot -Force | Out-Null
+$compilationRoot = Assert-ChildPath (Join-Path $workBuildRoot ('zoo-windows-build-' + [Guid]::NewGuid().ToString('N'))) $workBuildRoot
 $installed = $false
 $previousMoved = $false
 try {
@@ -277,7 +281,7 @@ try {
 }
 finally {
     if (Test-Path -LiteralPath $compilationRoot -PathType Container) {
-        [void](Assert-ChildPath $compilationRoot ([IO.Path]::GetTempPath()))
+        [void](Assert-ChildPath $compilationRoot $workBuildRoot)
         Assert-NoReparsePoints $compilationRoot
         Remove-Item -LiteralPath $compilationRoot -Recurse -Force
     }

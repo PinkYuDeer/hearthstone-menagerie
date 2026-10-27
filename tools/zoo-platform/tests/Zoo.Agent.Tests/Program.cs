@@ -7,6 +7,15 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-web-login"])
+{
+    await IngestV2WebLoginChecks.BrowserLoginUsesV2AndPreservesBoundaries();
+    await OracleLoginChecks.VerificationDoesNotCreateSession();
+    await UploadAuthorizationRecoveryChecks.FreshLoginSeparatesAccountFromRevokedQueue();
+    Console.WriteLine("PASS ingest-v2 browser login, privacy, pending/approved/expired/cancelled states, capability isolation and remembered restart.");
+    return 0;
+}
+
 if (args is ["--check-card-data-package", var cardDataDirectory, var cardDataBuild])
 {
     await CardDataChecks.ExternalPublisherPackage(cardDataDirectory, cardDataBuild);
@@ -78,6 +87,7 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("ingest-v2 browser login preserves privacy, account identity, cancellation and remember-me without retired endpoints", IngestV2WebLoginChecks.BrowserLoginUsesV2AndPreservesBoundaries),
     ("agent archive packages compress ranges and move older files to pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),
     ("agent archive ranges retain game byte boundaries and idempotent manifests", ArchiveRangeChecks.RecordsIdempotentRangesAndFiltersBySession),
     ("agent archive packages compress declared ranges and retain twenty before pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),

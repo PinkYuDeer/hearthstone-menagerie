@@ -23,7 +23,15 @@ public sealed partial class MainWindow
 
     private void InitializeUpdates()
     {
-        C<Button>("CheckUpdateButton").Click += async (_, _) => await CheckUpdatesAsync(true);
+        C<Button>("CheckUpdateButton").Click += async (_, _) =>
+        {
+            if (UpdatePresentation.UsesWebsiteDownload(_latestStatus))
+            {
+                try { _session.OpenBrowser(_server, UpdatePresentation.WebsiteUpdatePath); }
+                catch (Exception error) { SetStatus(AgentSession.FriendlyError(error)); }
+            }
+            else await CheckUpdatesAsync(true);
+        };
         C<Button>("DownloadUpdateButton").Click += async (_, _) => await DownloadUpdateAsync();
         C<Button>("InstallUpdateButton").Click += async (_, _) => await InstallUpdateAsync();
         C<Button>("CancelUpdateButton").Click += (_, _) => _updateCancellation?.Cancel();
@@ -127,6 +135,13 @@ public sealed partial class MainWindow
                 _startupUpdateOffered = false;
                 C<TextBlock>("UpdateStatusText").Text = "登录状态暂时无法确认，请重试连接。";
             }
+            else if (UpdatePresentation.UsesWebsiteDownload(_latestStatus))
+            {
+                _startupVersionCheckFailed = false;
+                _startupUpdateOffered = false;
+                C<TextBlock>("UpdateStatusText").Text = UpdatePresentation.WebsiteUpdateMessage;
+                C<TextBlock>("UpdateDetailText").Text = "点击“前往网站下载”，在浏览器登录后下载完整安装包。";
+            }
             else if (!UpdatePresentation.CanDownload(_latestStatus))
             {
                 _startupVersionCheckFailed = false;
@@ -164,17 +179,21 @@ public sealed partial class MainWindow
     {
         var busy = _updateChecking || _updateDownloading || _updateInstalling || _dataDirectoryMigrating;
         var ready = _updates?.ReadyVersion is not null;
-        C<Button>("CheckUpdateButton").IsEnabled = _workspaceAllowed && _updates?.IsAvailable == true && !busy;
-        C<Button>("DownloadUpdateButton").IsVisible = _updateRelease is not null && !ready;
+        var websiteDownload = UpdatePresentation.UsesWebsiteDownload(_latestStatus);
+        C<Button>("CheckUpdateButton").Content = websiteDownload ? "前往网站下载" : "检查更新";
+        C<Button>("CheckUpdateButton").IsEnabled = _workspaceAllowed && (websiteDownload || _updates?.IsAvailable == true) && !busy;
+        C<Button>("DownloadUpdateButton").IsVisible = !websiteDownload && _updateRelease is not null && !ready;
         C<Button>("DownloadUpdateButton").IsEnabled = _workspaceAllowed && !busy;
-        C<Button>("InstallUpdateButton").IsVisible = ready;
+        C<Button>("InstallUpdateButton").IsVisible = !websiteDownload && ready;
         C<Button>("InstallUpdateButton").IsEnabled = _workspaceAllowed && !busy;
         C<Button>("CancelUpdateButton").IsVisible = _updateDownloading;
         C<Button>("StartupCancelUpdateButton").IsVisible = _updateDownloading;
         RenderUpdateProgress();
         var startupInitializationFailed = _startupStatusCheckFailed || _startupLauncherRefreshFailed;
         C<TextBlock>("LoadingStageText").IsVisible = _initializing && !startupInitializationFailed;
-        C<TextBlock>("UpdateSafetyText").Text = "点击重启即安装，无需等待对局结束；待同步事件、登录偏好与配置会保留。";
+        C<TextBlock>("UpdateSafetyText").Text = websiteDownload
+            ? "下载完整安装包后按提示更新，请保留现有本机缓存与登录偏好。"
+            : "点击重启即安装，无需等待对局结束；待同步事件、登录偏好与配置会保留。";
         C<StackPanel>("StartupUpdatePanel").IsVisible = !_initializing && _startupUpdateOffered;
         C<Button>("StartupExitButton").IsVisible = startupInitializationFailed || !_initializing && (_startupUpdateOffered || !_statusLoaded);
         C<Button>("LoadingRetryButton").IsEnabled = !busy && !_initializationRunning;

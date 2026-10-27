@@ -43,7 +43,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct);
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
-                    { LastError = "ingest-v2 web state is not in_room"; return false; }
+                    { LastError = null; return false; }
                     decision = captureGate?.Invoke();
                 }
                 if (decision is { Upload: false }) return false;

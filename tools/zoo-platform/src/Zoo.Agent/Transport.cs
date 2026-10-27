@@ -56,23 +56,6 @@ public sealed class CollectorApi : IDisposable
         http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
         http.BaseAddress = uri; http.Timeout = TimeSpan.FromSeconds(20);
     }
-    public async Task<JsonElement> BeginWebLoginAsync(object body, AccountSessionCredential? previous, CancellationToken ct)
-    {
-        using var request = Request(HttpMethod.Post, "collector/v1/authorizations", null);
-        if (previous is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", previous.SessionToken);
-        request.Content = new StringContent(JsonSerializer.Serialize(body, AgentJson.Options), Encoding.UTF8, "application/json");
-        return await SendSuccessfulAsync(request, ct);
-    }
-    public async Task<(HttpStatusCode Code, JsonElement Json)> PollWebLoginAsync(string authorizationId, string pollToken, CancellationToken ct)
-    {
-        using var request = Request(HttpMethod.Post, $"collector/v1/authorizations/{Uri.EscapeDataString(authorizationId)}/token", null);
-        request.Content = new StringContent(JsonSerializer.Serialize(new { pollToken }, AgentJson.Options), Encoding.UTF8, "application/json");
-        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        var result = await ReadLimitedAsync(response, ct);
-        try { if (response.StatusCode != HttpStatusCode.Gone) RequireSuccess(response.StatusCode, result); }
-        catch (HttpRequestException error) { PreserveRetryAfter(error, response); throw; }
-        return (response.StatusCode, result);
-    }
     public async Task<JsonElement> LoginAsync(object body, CancellationToken ct, AccountSessionCredential? previous = null)
     {
         using var request = Request(HttpMethod.Post, "collector/v1/sessions/login", null);

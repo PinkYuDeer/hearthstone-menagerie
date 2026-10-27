@@ -17,16 +17,17 @@ const deltaEvent = (seq, value = seq) => ({ ...event(seq, value), payload: { bou
   stateDelta: { key: 'players', full: false, players: [{ playerId: 1, set: { value }, unset: [] }] } } });
 const deltaFrame = (events, players) => ({ ...frame(events), stateEncoding: 'state-delta-v1',
   ...(players === undefined ? {} : { stateBaselines: { players } }) });
-async function setup(t) {
+async function setup(t, { sourceBindings = false } = {}) {
   const work = join(root, 'tests/ingest-gateway'); await mkdir(work, { recursive: true });
   const directory = await mkdtemp(join(work, 'case-'));
   let time = Date.now(), active = true, unavailable = false, resolverHook = async () => {};
   const store = createIngestStore({ path: join(directory, 'store.sqlite'), now: () => time });
-  const server = createIngestGateway({ store, config, now: () => time, resolveCapture: async () => {
+  const server = createIngestGateway({ store, config, now: () => time, resolveCapture: async capture => {
     await resolverHook();
     if (unavailable) throw Object.assign(new Error('offline'), { status: 503 });
     return { webState: { state: active ? 'in_room' : 'paired_idle', revision: 1, roomId: active ? 'room-a' : null },
-      ...(active ? { context: { roomId: 'room-a', revision: 1, roomRound: 1 } } : {}), classification: 'unknown' };
+      ...(active ? { context: { roomId: 'room-a', revision: 1, roomRound: 1,
+        ...(sourceBindings ? { bindings: capture.captureId ? { [capture.captureId]: { 1: 'player-a' } } : {} } : {}) } } : {}), classification: 'unknown' };
   } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
@@ -105,6 +106,17 @@ test('capture ownership, pairing TTL, context versioning and invalid schemas fai
   const headers = { token: config.internalToken, method: 'PUT' };
   assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 2, roster: [] }, headers)).status, 200);
   assert.equal((await x.request('/internal/v2/rooms/room-a/context', { revision: 2, roster: ['different'] }, headers)).status, 409);
+});
+test('device status before capture does not pin empty bindings at the website revision', async t => {
+  const x = await setup(t, { sourceBindings: true }), { sessionToken: token } = await x.login();
+  const status = await x.request('/ingest/v2/status', {}, { token });
+  assert.equal(status.status, 200);
+  assert.equal(status.body.webState.state, 'in_room');
+  assert.deepEqual(status.body.context.bindings, {});
+  assert.equal((await x.capture(token)).status, 201);
+  const uploaded = await x.request('/ingest/v2/captures/capture-a/frames', frame([event(1)]), { token });
+  assert.equal(uploaded.status, 200);
+  assert.equal(uploaded.body.ack, 1);
 });
 test('status resolves idle transitions and website errors never produce fabricated state or ack', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);

@@ -93,6 +93,12 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         && AgentJson.Element(e.Data).TryGetProperty("reason", out var reason) && reason.GetString() == "started_mid_game") == true;
     public string? PendingGameUuid => engine.GetStatus().GameUuid;
     public void EnableNativeRouting(string? boundSession = null) { nativeRouting = true; boundNativeSession = boundSession; }
+    public void UseIngestRouting()
+    {
+        if (!nativeRouting) return;
+        ResetNativeUser();
+        nativeRouting = false;
+    }
     public void ArmNativeInput(string? selectedDirectory)
     {
         if (options.FixtureInput is null) matchmaking.Arm(selectedDirectory);
