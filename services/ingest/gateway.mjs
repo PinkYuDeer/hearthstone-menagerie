@@ -117,6 +117,9 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       if (path.startsWith('/internal/')) {
         if (!loopback(request.socket.remoteAddress) || !secureEqual(request.headers.authorization, `Bearer ${config.internalToken}`)) throw new IngestHttpError(403, 'internal_forbidden');
         if (method === 'POST' && path === '/internal/v2/pairings/confirm') return respond(response, 200, auth.confirm(parseJson(await readBody(request, 16384))));
+        const pairingStatus = path.match(/^\/internal\/v2\/pairings\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/status$/);
+        if (method === 'POST' && pairingStatus) return respond(response, 200,
+          auth.pairingConnection(pairingStatus[1], parseJson(await readBody(request, 4096))));
         const match = path.match(/^\/internal\/v2\/rooms\/([A-Za-z0-9_-]+)\/(context|status)$/);
         if (match && method === 'PUT' && match[2] === 'context') {
           const context = parseJson(await readBody(request, config.maxBodyBytes));

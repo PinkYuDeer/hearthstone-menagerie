@@ -24,7 +24,15 @@ export function createDeviceAuth({ store, config, now = Date.now }) {
         || typeof accountId !== 'string' || !accountId || accountId.length > 128) throw new IngestHttpError(422, 'invalid_pairing');
     const device = store.confirmPairing({ codeHash: tokenHash(code.toUpperCase()), accountId });
     if (!device) throw new IngestHttpError(404, 'pairing_not_available');
-    return { deviceId: device.deviceId, paired: true };
+    return { deviceId: device.deviceId, pairingId: device.pairingId, paired: true };
+  }
+  function pairingConnection(pairingId, body) {
+    const accountId = body?.accountId;
+    if (typeof accountId !== 'string' || !accountId || accountId.length > 128)
+      throw new IngestHttpError(422, 'invalid_pairing');
+    const status = store.getPairingConnection({ pairingId, accountId });
+    if (!status) throw new IngestHttpError(404, 'pairing_not_available');
+    return status;
   }
   function login({ deviceToken }) {
     if (typeof deviceToken !== 'string' || !/^[A-Za-z0-9_-]{24,200}$/.test(deviceToken)) throw new IngestHttpError(401, 'invalid_device');
@@ -40,5 +48,5 @@ export function createDeviceAuth({ store, config, now = Date.now }) {
     if (!identity || identity.expiresAt <= now() || identity.revokedAt != null) throw new IngestHttpError(401, 'invalid_session');
     return identity;
   }
-  return { pairing, confirm, login, session };
+  return { pairing, confirm, pairingConnection, login, session };
 }

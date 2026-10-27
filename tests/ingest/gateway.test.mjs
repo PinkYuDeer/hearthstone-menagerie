@@ -66,6 +66,30 @@ test('pairing is confirmed only by the internal authority and consumed once; ses
   x.store.revokeDevice(pair.body.deviceId);
   assert.equal((await x.request('/ingest/v2/sessions', { deviceToken: pair.body.deviceToken })).status, 401);
 });
+test('pairing connection HTTP is internal-only and proves an approved owner device responded without a room', async t => {
+  const x = await setup(t), pair = (await x.request('/ingest/v2/pairings')).body;
+  x.setActive(false);
+  const path = `/internal/v2/pairings/${pair.pairingId}/status`;
+  const lookup = accountId => x.request(path, { accountId }, { token: config.internalToken });
+  assert.equal((await x.request(path, { accountId: 'owner' })).status, 403);
+  assert.equal((await lookup('owner')).status, 404);
+  const approved = await x.request('/internal/v2/pairings/confirm', { code: pair.code, accountId: 'owner' }, { token: config.internalToken });
+  assert.deepEqual(approved.body, { paired: true, deviceId: pair.deviceId, pairingId: pair.pairingId });
+  assert.deepEqual(await lookup('owner'), { status: 200, body: { pairingId: pair.pairingId, connected: false } });
+  assert.equal((await lookup('foreign')).status, 404);
+  assert.equal((await lookup(null)).status, 422);
+  await x.request('/ingest/v2/sessions', { deviceToken: pair.deviceToken });
+  const connected = await lookup('owner');
+  assert.deepEqual(connected, { status: 200, body: { pairingId: pair.pairingId, connected: true } });
+  assert.equal(x.store.listCaptures().length, 0);
+  assert.equal((await x.request(`/ingest/v2/pairings/${pair.pairingId}/status`, {}, { method: 'GET' })).status, 401);
+  x.store.revokeDevice(pair.deviceId);
+  assert.equal((await lookup('owner')).status, 404);
+  const another = await x.login('owner');
+  x.advance(config.pairingTtlMs + 1);
+  assert.equal((await x.request(`/internal/v2/pairings/${another.pairing.pairingId}/status`, { accountId: 'owner' }, { token: config.internalToken })).status, 404);
+});
+
 test('upload acknowledges durable contiguous events, tolerates recut/recompressed retries, gaps and isolates conflicts', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login();
   assert.equal((await x.capture(token)).status, 201);

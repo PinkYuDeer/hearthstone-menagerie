@@ -25,10 +25,20 @@ internal static class ProtocolActivationChecks
         check(!CompanionActivation.RegisterPackagedProtocol(directory), "unpackaged tests and standalone builds cannot register a browser protocol");
         check(CompanionActivation.PipeName(directory, website) != CompanionActivation.PipeName(directory, "https://other.example.invalid"), "activation IPC is isolated by the fixed website origin");
         check(CompanionActivation.PipeName(directory, website) != CompanionActivation.PipeName(directory + "-other", website), "activation IPC is isolated by user data ownership");
+        int restores = 0, pendingAttempts = 0;
+        CompanionActivation.HandleActivation("open", () => restores++, _ => throw new Exception("A normal launch cannot claim a pending authorization."));
+        check(restores == 1, "a normal second launch restores the existing companion without an authorization callback");
+        CompanionActivation.HandleActivation(state, () => restores++, _ => { pendingAttempts++; return false; });
+        check(restores == 2 && pendingAttempts == 1,
+            "a browser callback still restores the companion when authenticated polling already completed");
+        CompanionActivation.HandleActivation("invalid", () => restores++, _ => { pendingAttempts++; return true; });
+        check(restores == 2 && pendingAttempts == 1, "invalid unparsed activation input cannot restore or claim a login");
         var received = new ConcurrentQueue<string>();
         using var primary = new CompanionActivation(directory, website, action => action());
         check(primary.IsPrimary, "first desktop owns the activation instance");
-        primary.Listen(received.Enqueue);
+        int ipcRestores = 0;
+        primary.Listen(value => CompanionActivation.HandleActivation(value,
+            () => Interlocked.Increment(ref ipcRestores), hint => { received.Enqueue(hint); return false; }));
         // Mutex ownership is thread-affine, as it is across separate real UI
         // processes. Keep the primary on this thread and exercise another owner.
         bool forwarded = false, duplicate = false;
@@ -38,7 +48,7 @@ internal static class ProtocolActivationChecks
             forwarded = !duplicate && secondary.Forward(CompanionActivation.ParseState(new Uri(callback).AbsoluteUri));
         });
         secondaryThread.Start(); secondaryThread.Join();
-        check(!duplicate && forwarded && SpinWait.SpinUntil(() => !received.IsEmpty, 3000) && received.TryDequeue(out var actual) && actual == state,
-            "a second desktop forwards a browser callback over real same-user IPC without opening another UI");
+        check(!duplicate && forwarded && SpinWait.SpinUntil(() => !received.IsEmpty, 3000) && received.TryDequeue(out var actual) && actual == state && ipcRestores == 1,
+            "a second desktop forwards a browser callback over real same-user IPC and restores the existing UI after its login flow ends");
     }
 }

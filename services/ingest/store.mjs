@@ -243,8 +243,18 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         stmt('INSERT INTO devices(device_id,account_id,token_hash) VALUES(?,?,?)')
           .run(row.device_id, accountId, row.token_hash);
         stmt('UPDATE pairings SET used_at=? WHERE pairing_id=?').run(now(), row.pairing_id);
-        return device(stmt('SELECT * FROM devices WHERE device_id=?').get(row.device_id));
+        return { ...device(stmt('SELECT * FROM devices WHERE device_id=?').get(row.device_id)), pairingId: row.pairing_id };
       });
+    },
+    getPairingConnection({ pairingId, accountId }) {
+      const row = stmt(`SELECT p.pairing_id,d.device_id,d.generation FROM pairings p
+        JOIN devices d USING(device_id) WHERE p.pairing_id=? AND d.account_id=?
+        AND p.used_at IS NOT NULL AND p.expires_at>? AND d.revoked_at IS NULL`)
+        .get(pairingId, accountId, now());
+      if (!row) return null;
+      const session = stmt('SELECT 1 FROM sessions WHERE device_id=? AND generation=? AND expires_at>? LIMIT 1')
+        .get(row.device_id, row.generation, now());
+      return { pairingId: row.pairing_id, connected: !!session };
     },
     getDevice(id) { return device(stmt('SELECT * FROM devices WHERE device_id=?').get(id)); },
     getDeviceByTokenHash(hash) { return device(stmt('SELECT * FROM devices WHERE token_hash=?').get(hash)); },

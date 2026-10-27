@@ -21,10 +21,8 @@ public sealed partial class App : Application
                 var window = new MainWindow(session);
                 desktop.MainWindow = window;
                 _tray = new DesktopTray(this, desktop, window, session);
-                Program.Activation?.Listen(state => {
-                    if (state == "open") _tray.Restore();
-                    else window.TryActivateWebLogin(state);
-                });
+                Program.Activation?.Listen(state => CompanionActivation.HandleActivation(state,
+                    _tray.Restore, window.TryActivateWebLogin));
             }
         }
         base.OnFrameworkInitializationCompleted();

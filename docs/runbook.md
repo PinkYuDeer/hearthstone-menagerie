@@ -2,7 +2,11 @@
 
 2026-10-27 采集器网页登录修复：默认按钮走v2设备配对，不调用`/collector/v1/authorizations`。浏览器打开当前站点`/collector-pairing.html?code=...`，登录网站后批准，再自动回到伴侣。若仍出现401 ACCOUNT_REQUIRED，先确认Desktop与Agent均已换成同一修复构建；仅更新网页不能修正旧客户端。不得清缓存来绕过未同步旧capture的归属保护。
 
-退出与积压登录续修：点叉选择退出或托盘退出会停止采集、保证本地落盘并关闭后台；离线或有待传记录也可退出，重开后保留。v2设备已有积压时勾选隐私同意后直接网页登录原账号，无需先清队列；Agent以原deviceToken再次向服务端证明相同账号，再使用原capture继续。错误账号或撤销的原设备不会重绑旧记录；先保留原目录，不能清缓存绕过。需确保新包内Desktop与Agent同时更新；本机包可用`--check-web-login`、Desktop测试`--exit-checks`及Test-Lifecycle.ps1核对。服务端不涉及本轮变更，无需再次停启4175/4182。
+设备批准后交接：成功批准会唤起伴侣，3秒或检测该设备建立session后尝试关闭授权页。首次浏览器协议确认需允许打开Zoo；浏览器限制自动关页时，页面显示完成提示及“打开伴侣”链接，可手动关页。新版包应先正常运行一次，注册指向本包的当前用户协议处理程序。已结束的登录流程收到回调也会恢复窗口，回调不能重新授权或改变账号。
+
+本次状态检测同时更新网站与ingest，无数据库迁移。上线前运行`node --test tests/ui/pairing-handoff.test.mjs tests/ingest/pairing-status-http.test.mjs tests/ingest/website-pairing.test.mjs tests/ingest/store.test.mjs tests/ingest/gateway.test.mjs`、Desktop行为/Launcher检查与统一smoke；4177预览后通过`tools/release/publish.mjs`发布页面。停止或重启现有4175/4182仍须人工确认，保留原runner、认证与数据路径，先做一致性快照，恢复后检查公网健康、认证页和状态API匿名401。授权连接测试使用隔离账号/数据，不在真实房间创建测试capture。
+
+退出与积压登录续修：点叉选择退出或托盘退出会停止采集、保证本地落盘并关闭后台；离线或有待传记录也可退出，重开后保留。v2设备已有积压时勾选隐私同意后直接网页登录原账号，无需先清队列；Agent以原deviceToken再次向服务端证明相同账号，再使用原capture继续。错误账号或撤销的原设备不会重绑旧记录；先保留原目录，不能清缓存绕过。需确保新包内Desktop与Agent同时更新；本机包可用`--check-web-login`、Desktop测试`--exit-checks`及Test-Lifecycle.ps1核对。该次退出修复本身无需停启服务。
 
 定向入口：`dotnet build tools/zoo-platform/tests/Zoo.Agent.Tests --artifacts-path <zoo-work构建目录>`后执行该目录的`Zoo.Agent.Tests.dll --check-web-login`；真实默认Desktop/Agent链路用`node tools/ingest/desktop-default-e2e.mjs --output <zoo-work证据目录>`，构建也在该输出下，避免覆盖正在使用的Debug程序。统一`npm run test:smoke`仍是提交门槛。v2客户端更新页使用网站下载；旧签名更新流程仅保留给旧协议登录。隔离链路另修复了ingest无capture的状态查询保存空绑定导致首次capture返回409的问题；该网关修复上线需要人工确认后重启内测服务，并保留既有数据与恢复步骤。打包中间产物通过work-root.mjs写到zoo-work/builds，按原参数发布本机包，不发布更新源。
 

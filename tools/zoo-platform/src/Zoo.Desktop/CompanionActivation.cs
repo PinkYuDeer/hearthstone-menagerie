@@ -26,6 +26,16 @@ internal sealed class CompanionActivation : IDisposable
         return Zoo.Protocol.BrowserAuthorizationCallback.TryGetState(value, out var state) ? state : null;
     }
 
+    internal static void HandleActivation(string state, Action restore, Func<string, bool> activatePending)
+    {
+        if (state != "open" && (!Guid.TryParseExact(state, "D", out var value) || value.ToString("D") != state)) return;
+        // Polling can finish before the browser's URI reaches this process.
+        // Always restore the window; only the matching live flow may use the
+        // callback hint. A URI never grants or restores account authorization.
+        restore();
+        if (state != "open") activatePending(state);
+    }
+
     internal static string PipeName(string dataDirectory, string serverUrl) =>
         AgentIpcClient.GetPipeName(dataDirectory).Replace("Zoo.Agent.", "Zoo.Desktop.") + "." +
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AgentServerUrl.Normalize(serverUrl))))[..12];

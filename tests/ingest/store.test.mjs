@@ -114,6 +114,30 @@ test('pairing is single-use and persisted; expiry, revocation and generation inv
   assert.throws(() => s.createSession({ sessionId: 's2', deviceId: 'd', tokenHash: 'new', expiresAt: 300 }), isError('device_unavailable', 401));
 });
 
+test('pairing connection status is owner-only, session-backed and expires without revealing capabilities', async t => {
+  let now = 100;
+  const f = await fixture(t, { now: () => now });
+  f.store.createPairing({ pairingId: 'paired', codeHash: 'code', deviceId: 'device', tokenHash: 'device-secret-hash', expiresAt: 500 });
+  const query = accountId => f.store.getPairingConnection({ pairingId: 'paired', accountId });
+  assert.equal(query('owner'), null);
+  assert.equal(f.store.confirmPairing({ codeHash: 'code', accountId: 'owner' }).pairingId, 'paired');
+  assert.deepEqual(query('owner'), { pairingId: 'paired', connected: false });
+  assert.equal(query('foreign'), null);
+  assert.equal(f.store.getPairingConnection({ pairingId: 'missing', accountId: 'owner' }), null);
+  f.reopen(); assert.deepEqual(query('owner'), { pairingId: 'paired', connected: false });
+  f.store.createSession({ sessionId: 'one', deviceId: 'device', tokenHash: 'session-secret-hash', expiresAt: 200 });
+  assert.deepEqual(query('owner'), { pairingId: 'paired', connected: true });
+  now = 201; assert.deepEqual(query('owner'), { pairingId: 'paired', connected: false });
+  f.store.createSession({ sessionId: 'two', deviceId: 'device', tokenHash: 'other-secret-hash', expiresAt: 1000 });
+  assert.equal(query('owner').connected, true);
+  now = 501; assert.equal(query('owner'), null);
+  now = 201;
+  f.store.close();
+  const db = new DatabaseSync(f.path); db.exec('UPDATE devices SET generation=generation+1'); db.close();
+  f.reopen(); assert.deepEqual(query('owner'), { pairingId: 'paired', connected: false });
+  f.store.revokeDevice('device'); assert.equal(query('owner'), null);
+});
+
 test('room seal state, control and events commit atomically and retry without duplicate effects', async t => {
   const f = await fixture(t), s = f.store;
   s.putRoomContext('room', { revision: 1, roster: [] });
