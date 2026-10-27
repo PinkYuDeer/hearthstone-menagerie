@@ -544,7 +544,7 @@ test('dissolving a room archives personal confirmed results and excludes private
     assert.deepEqual(match.animals, [{ roleId: animal.roleId, name: animal.name }]);
     assert.ok(match.details.every(detail => detail.roleId === animal.roleId));
   }
-  const dissolved = await h.request(`/api/rooms/${roomId}/actions`, { cookie: dev.cookie, headers: judgeHeaders, body: { type: 'dissolve_room', revision: liveRoom.revision } });
+  const dissolved = await h.request(`/api/rooms/${roomId}/actions`, { cookie: dev.cookie, headers: judgeHeaders, body: { type: 'dissolve_room', revision: liveRoom.revision, voidMatchConfirmed: true } });
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId });
   assert.equal(Object.hasOwn(h.server.tournamentEngine.rooms, roomId), false);

@@ -177,7 +177,8 @@ test('dissolving a room is membership-authorized, revision-safe, permanent and n
   g.reject(g.players[0], 'dissolve_room', {}, 403);
   g.reject(g.outsider, 'dissolve_room', {}, 403);
   g.reject(g.helper, 'dissolve_room', { revision: g.room.revision - 1 }, 409);
-  assert.deepEqual(g.act(g.helper, 'dissolve_room'), { deleted: true, id: roomId });
+  g.reject(g.helper, 'dissolve_room', {}, 400);
+  assert.deepEqual(g.act(g.helper, 'dissolve_room', { voidMatchConfirmed: true }), { deleted: true, id: roomId });
   assert.deepEqual(g.engine.listRooms(), []);
   assert.throws(() => g.engine.getRoom(roomId), (error) => error.status === 404);
   assert.equal(Object.hasOwn(g.engine.serialize().rooms, roomId), false);

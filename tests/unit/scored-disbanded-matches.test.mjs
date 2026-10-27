@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { TournamentEngine } from '../../lib/tournament.mjs';
 import { recoverScoredDisbandedRoom, recoverScoredDisbandedMatches, recoveredLegacyMatches } from '../../lib/migrations/scored-disbanded-matches.mjs';
+import { applyTargetedDisbandedMatchRestore, planTargetedDisbandedMatchRestore } from '../../lib/migrations/targeted-disbanded-match.mjs';
 import { accountStats } from '../../lib/account-stats.mjs';
 
 function archivedFixture() {
@@ -89,6 +90,24 @@ test('migration preserves a live authoritative room and no-score archives', t =>
   assert.equal(recoverScoredDisbandedMatches(db).restored.length, 0);
   assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms').get().state).phase, 'playing');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM disbanded_match_recoveries').get().n, 0);
+});
+
+test('targeted restoration revives one newly disbanded scored match and preserves the original archive', t => {
+  const db = database(t), { room } = archivedFixture();
+  archive(db, room);
+  const plan = planTargetedDisbandedMatchRestore(db, room.id);
+  assert.deepEqual(plan, {
+    alreadyRestored: false, roomId: room.id, title: room.title, joinCode: room.joinCode,
+    originalPhase: 'disbanded', restoredPhase: 'finished', confirmedRounds: 1, resultCounts: [8], revision: room.revision + 1,
+  });
+  const original = JSON.stringify(room);
+  const result = applyTargetedDisbandedMatchRestore(db, room.id, { at: '2026-10-27T14:00:00.000Z' });
+  assert.equal(result.applied, true);
+  assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).phase, 'finished');
+  assert.equal(JSON.parse(db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(room.id).state).phase, 'finished');
+  assert.equal(db.prepare('SELECT state,restored_at FROM disbanded_match_recoveries WHERE room_id=?').get(room.id).state, original);
+  assert.equal(planTargetedDisbandedMatchRestore(db, room.id).alreadyRestored, true);
+  assert.equal(applyTargetedDisbandedMatchRestore(db, room.id).alreadyRestored, true);
 });
 
 test('migration rolls back every restored room and marker if any confirmed score record is malformed', t => {

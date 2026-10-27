@@ -48,7 +48,7 @@ Register-ScheduledTask -TaskName Zoo-Work-Archive -Action $action -Trigger $trig
 
 `server.mjs` 在SQLite打开后、建表和迁移前执行 `VACUUM INTO`，保存到该库旁的 `backups/pre-start-*.sqlite`，只保留最近10份。快照失败时终止启动；不能绕过后继续迁移。常规日备独立于启动快照。
 
-七个数据迁移/修复工具（花园历史、议长荣誉、账号身份映射、历史规则版本、已解散成绩恢复、XHFDP6修复、裁判教程恢复）默认预览，统一支持显式 `--dry-run`。只有 `--apply` 才执行，并在写入前自动备份；两选项互斥。现有脚本要求停服的场景保留端口检查。`accounts-admin` 是独立账号管理工具，尚未纳入这七个迁移命令，不能假定它只读或已有本批快照保护。
+八个数据迁移/修复工具（花园历史、议长荣誉、账号身份映射、历史规则版本、已解散成绩恢复、指定解散对局恢复、XHFDP6修复、裁判教程恢复）默认预览，统一支持显式 `--dry-run`。指定解散对局恢复使用 `node scripts/restore-targeted-disbanded-match.mjs --db <SQLite> --room-id <id> --dry-run`，确认目标后再停服执行 `--apply`；只有 `--apply` 才写入，并在写入前自动备份，两选项互斥。现有脚本要求停服的场景保留端口检查。`accounts-admin` 是独立账号管理工具，尚未纳入这八个迁移命令，不能假定它只读或已有本批快照保护。
 
 ## 页面与lib回退
 

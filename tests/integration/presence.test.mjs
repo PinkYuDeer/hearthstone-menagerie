@@ -760,7 +760,7 @@ test('room dissolution persists deletion, sends a terminal named SSE event, and 
   const playerEvents = await h.events(game.id, game.player);
   const { room: other } = await h.api('/api/rooms', { method: 'POST', token: game.judge.token, body: { title: '保留的另一房间' }, status: 201 });
   const otherEvents = await h.events(other.id, game.judge);
-  const result = await h.action(game.id, game.judge, 'dissolve_room');
+  const result = await h.action(game.id, game.judge, 'dissolve_room', { voidMatchConfirmed: true });
   assert.deepEqual(result, { deleted: true, roomId: game.id });
   for (const connection of [judgeEvents, playerEvents]) {
     const deleted = await connection.next();

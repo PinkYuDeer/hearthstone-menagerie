@@ -49,7 +49,7 @@ test('startup recovers scored disbanded archives into history once and preserves
   assert.equal(listing.rooms.filter(item => item.id === room.id && item.phase === 'finished').length, 1);
   // Restoring history does not consume the right to deliberately void a match.
   response = await fetch(`${base}/api/rooms/${room.id}/actions`, { method: 'POST', headers,
-    body: JSON.stringify({ type: 'dissolve_room', revision: restored.revision }) });
+    body: JSON.stringify({ type: 'dissolve_room', revision: restored.revision, voidMatchConfirmed: true }) });
   assert.equal(response.status, 200);
   await stop(); base = await start();
   assert.equal((await fetch(`${base}/api/rooms/${room.id}`, { headers })).status, 404);

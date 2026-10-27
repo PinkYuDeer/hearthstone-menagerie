@@ -94,7 +94,7 @@ test('unknown codes fail to resolve and dissolving a room removes its short-code
   const judge = engine.createSession({ name: '删除短码裁判', role: 'judge' });
   const room = engine.createRoom(judge.token, { title: '随后解散' });
   assert.throws(() => engine.resolveRoomId('UNKNOWN'), error => error.status === 404);
-  engine.action(room.id, judge.token, { type: 'dissolve_room', revision: room.revision });
+  engine.action(room.id, judge.token, { type: 'dissolve_room', revision: room.revision, voidMatchConfirmed: true });
   assert.throws(() => engine.resolveRoomId(room.joinCode), error => error.status === 404);
   assert.throws(() => engine.resolveRoomId(room.id), error => error.status === 404);
 });

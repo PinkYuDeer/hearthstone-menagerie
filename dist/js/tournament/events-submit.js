@@ -12,7 +12,7 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
   if(form.id==='god-bind-form'){if(await viewActions.act('bind_god',{gameRound:8,playerId:data.get('playerId')},'第 8 回合共生者已确认'))viewActions.clearFormDraft(form);return;}
   if(form.id==='seat-inheritance-form'){if(!form.elements.confirm?.checked)return;if(await viewActions.act('join',{seat:Number(form.dataset.seat),inheritPlayerId:form.dataset.player,confirmInheritance:true},'已确认继承席位并入座'))document.getElementById('skill-dialog').close();return;}
   if(form.id==='rename-room-form'){const result=await viewActions.act('rename_room',{title:String(data.get('title')||'').trim()},'房间名称已更新');if(result){viewState.formDrafts.delete(viewActions.formDraftKey(form));viewState.roomNameEditor=false;viewActions.render();}return;}
-  if(form.id==='room-dissolve-form'){await viewActions.act('dissolve_room',{},'房间已解散，已返回赛事大厅');return;}
+  if(form.id==='room-dissolve-form'){if(!form.elements.voidMatchConfirmed?.checked)return;await viewActions.act('dissolve_room',{voidMatchConfirmed:true},'房间已解散，已返回赛事大厅');return;}
   if(form.id==='room-finish-form'){const result=await viewActions.act('finish_match',{},'房间已完赛，成绩已归档');if(result)viewActions.navigateHall('history');return;}
   if(form.id==='skunk-target-edit-form'){const result=await viewActions.act('revise_skill',{requestId:form.dataset.request,payload:{targetId:data.get('targetId')},note:'裁判更改臭鼬反弹目标'},'臭鼬反弹目标已更新');if(result)document.getElementById('skill-dialog').close();return;}
   if(form.id==='skill-notification-confirmation-form'){await viewActions.submitSkillNotificationConfirmation(form,data);return;}

@@ -39,6 +39,8 @@ test('dissolution confirmation prominently recommends finishing and explains arc
   assert.doesNotMatch(dialog.innerHTML, /记录会被删除/);
   assert.ok(dialog.innerHTML.indexOf(warning) < dialog.innerHTML.indexOf('type="submit"'));
   assert.match(dialog.innerHTML, /type="button" data-action="close-dialog">保留房间/);
+  assert.match(dialog.innerHTML, /<input name="voidMatchConfirmed" type="checkbox" required>/);
+  assert.match(dialog.innerHTML, /我确认作废此次对局/);
   assert.match(dialog.innerHTML, /<form id="room-dissolve-form">/);
 });
 
