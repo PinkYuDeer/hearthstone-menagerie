@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-27 ingest吞吐修复：真实派生单房间从每秒3帧提升到约820帧（进程内），20房间约550帧/秒，堆约2.6MB/房间；seal不再写整份房间快照，房间由room_events/control_records/来源摘要重建，seal与帧原子提交；修复review在同一key存在冲突和已应用值变化时交替重发（真实派生房间room_events约减半）。test:ingest106/106、smoke423/423，T-REAL43/43与C4的11项门槛在最终代码上重跑通过。2分钟评估：100房间开局突发正确但单进程接近饱和，50房间中途硬杀3.8秒恢复且结果一致。1000房间分片与公网10房间暂缓。
+
 - 2026-10-26 D轮收口：D1优化69ae0f6已验收上线，生产继续PG/reference；D2及D3.1–3.4仅隔离topic/beta-reducer-perf至8f463d7，定向118pass/1optional skip、增量冒烟423全通过。D3.5同备份warm100 CPU p99追加64/追加1/重复64/无关64/空批次110/156/93/94/79ms，均超三倍门槛，依计划停止3.6与D4–D7。不合入/部署隔离增量reducer，不切生产SQLite；未合topic和worktree保留。唯一接续点在相邻主站optimization-progress，实测与独审在外置round-20261026d。
 
 - 2026-10-25 C轮最终边界：生产仍为阶段3的PG部署，PID17824，最终smoke32/32·423及公网303/200通过。阶段4推送/缓存修复只在隔离topic/beta-companion-journal（产品14092e7）验收，未合本分支；其full435文件427pass/8skip/0fail、同输入parity10/10。R0设计与inventory已隔离提交push06201fc，等待R0设计审核；无新journal存储代码、无R1、无SQLite切线。主站唯一optimization-progress记录证据与清理范围，保留journal/wip/ea60/archive供后续审核。

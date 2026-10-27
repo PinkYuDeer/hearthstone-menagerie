@@ -69,6 +69,5 @@ Core 首次干净 worktree 构建需要生成被忽略的 `Data/CardNames.zhCN.j
 本批已把两站32.7GB过程产物移到../zoo-work/workspaces；本轮再补整理34棵旧artifacts/bin/obj树，4,965,194,076B，SHA恢复manifest位于../zoo-work/logs/optimization/stage5-docs-20261024。主站28份、本分支55份完成checklist及新增历史验收/版本说明见归档索引。真实Power.log索引在../zoo-work/samples/benchmarks/core-parser-20261024/samples.json。真实数据/构建包不提交。Zoo-Work-Archive每日05:10已注册、首次真实exit0；候选0，不表示已压缩数据。ZIP逐文件SHA/CRC通过后才可显式清源。
 
 
-## 计划 E 返工状态（2026-10-27）
-`270af81`后的R1/R2返工已提交；R3公网完整一局与R4容量/恢复仍待新证据。旧C8/C9报告只保留为失败审查依据，不能作为完成证明。开发验证使用`tools/formal-beta/start-v2.ps1`或`tools/dev/start-local.mjs`；所有新证据写入`../zoo-work/logs/optimization/round-20261026e/`。任何4175/4182替换或PG停止仍须人工确认。
-
+## 计划 E 返工状态（2026-10-27 收尾）
+R1/R2返工及吞吐修复已合入本分支：每帧成本不再随房间历史增长，房间seal与帧原子提交，重启后由room_events、control_records和来源摘要重建房间，review按(key, reason)分槽。吞吐基准用`node tools/ingest/bench-throughput.mjs --fixture <prepared.json> --rooms N --batch 27`；短时容量评估用`node tools/ingest/c9-capacity-run.mjs --fixture <prepared.json> --profile 100-burst --window-ms 120000`（`--rooms`、`--kill-at 0.5`可选），默认只跑约2分钟，不跑整局。公网10房间与1000房间分片按用户决定暂缓，先跑通单房间。开发验证仍用`tools/formal-beta/start-v2.ps1`或`tools/dev/start-local.mjs`；证据写入`../zoo-work/logs/optimization/round-20261026e/`。
