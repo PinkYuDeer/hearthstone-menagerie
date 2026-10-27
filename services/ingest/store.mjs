@@ -7,27 +7,57 @@ export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
 }
 
-export function canonicalJson(value) {
-  const visit = x => {
-    if (typeof x === 'number' && !Number.isFinite(x)) throw new StoreError(422, 'invalid_number');
-    if (x === null || ['string', 'boolean', 'number'].includes(typeof x)) return x;
-    if (Array.isArray(x)) return x.map(visit);
-    if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map(k => {
-      if (x[k] === undefined) throw new StoreError(422, 'undefined_field');
-      return [k, visit(x[k])];
-    }));
-    throw new StoreError(422, 'invalid_json');
-  };
-  return JSON.stringify(visit(value));
+// Sorted-key JSON emitted directly (no intermediate sorted copies). Same
+// output and the same rejections as sorting a copy and calling JSON.stringify.
+const isIndexKey = key => /^(?:0|[1-9][0-9]*)$/.test(key) && Number(key) < 4294967295;
+function canonicalText(x) {
+  if (x === null) return 'null';
+  switch (typeof x) {
+    case 'string': return JSON.stringify(x);
+    case 'boolean': return x ? 'true' : 'false';
+    case 'number':
+      if (!Number.isFinite(x)) throw new StoreError(422, 'invalid_number');
+      return JSON.stringify(x);
+    case 'object': {
+      if (Array.isArray(x)) {
+        let text = '[';
+        for (let i = 0; i < x.length; i++) text += (i ? ',' : '') + canonicalText(x[i]);
+        return text + ']';
+      }
+      // Match the object-rebuild semantics exactly: array-index keys keep
+      // their numeric order (which Object.keys already returns first), only
+      // the remaining string keys are sorted.
+      const keys = Object.keys(x);
+      let firstString = 0;
+      while (firstString < keys.length && isIndexKey(keys[firstString])) firstString++;
+      if (firstString < keys.length) {
+        const rest = keys.slice(firstString).sort();
+        for (let i = 0; i < rest.length; i++) keys[firstString + i] = rest[i];
+      }
+      let text = '{';
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i], value = x[key];
+        if (value === undefined) throw new StoreError(422, 'undefined_field');
+        text += (i ? ',' : '') + JSON.stringify(key) + ':' + canonicalText(value);
+      }
+      return text + '}';
+    }
+    default: throw new StoreError(422, 'invalid_json');
+  }
 }
+export function canonicalJson(value) { return canonicalText(value); }
 const hashJson = json => createHash('sha256').update(json).digest('hex');
 export const contentHash = value => hashJson(canonicalJson(value));
 const parse = text => text == null ? null : JSON.parse(text);
+const FRAME_CODEC = 'events-ref-v1';
+const roomEvent = r => ({ cursor: r.cursor, roomId: r.room_id, roomRev: r.room_rev, eventId: r.event_id,
+  ...(r.type ? { type: r.type } : {}), key: r.key, value: parse(r.value_json), evidence: parse(r.evidence_json),
+  sealId: r.seal_id, contextRevision: r.context_revision });
 const clone = x => structuredClone(x);
 
 export function createIngestStore({ path = ':memory:', reducer = state => state,
   initialState = () => ({}), reducerVersion = '1', now = Date.now,
-  checkpointEvery = 1000, checkpointMs = 10000, sourceFactory,
+  checkpointEvery = 1000, checkpointMs = 120000, sourceFactory,
   archiveRoot = path === ':memory:' ? null : join(dirname(path), 'archives') } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -76,11 +106,23 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     db.exec("ALTER TABLE captures ADD COLUMN status_json TEXT NOT NULL DEFAULT '{}'");
   if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'source_context_json'))
     db.exec("ALTER TABLE captures ADD COLUMN source_context_json TEXT NOT NULL DEFAULT '{}'");
+  // Room membership and event type are indexed columns so per-request status
+  // and restart reconstruction never scan or re-parse unrelated rooms.
+  if (!db.prepare('PRAGMA table_info(captures)').all().some(c => c.name === 'room_id')) {
+    db.exec('ALTER TABLE captures ADD COLUMN room_id TEXT');
+    for (const row of db.prepare('SELECT capture_id,context_json FROM captures').all())
+      db.prepare('UPDATE captures SET room_id=? WHERE capture_id=?').run(JSON.parse(row.context_json)?.roomId ?? null, row.capture_id);
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS captures_by_room ON captures(room_id)');
+  if (!db.prepare('PRAGMA table_info(room_events)').all().some(c => c.name === 'type'))
+    db.exec('ALTER TABLE room_events ADD COLUMN type TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS room_events_by_room ON room_events(room_id,room_rev)');
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
   const loadRound = (id, round) => stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
     .all(id, round === 0 ? null : round).map(row => parse(row.event_json));
   let closed = false, transactionDepth = 0;
-  const stmt = sql => db.prepare(sql);
+  const statements = new Map();
+  const stmt = sql => { let s = statements.get(sql); if (!s) { s = db.prepare(sql); statements.set(sql, s); } return s; };
   const tx = action => {
     const nested = transactionDepth > 0, savepoint = `ingest_${transactionDepth}`;
     db.exec(nested ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE'); transactionDepth++;
@@ -111,16 +153,26 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     try {
       let frameThrough = 0;
       for (const frame of stmt('SELECT * FROM frames WHERE capture_id=? ORDER BY first_seq').all(id)) {
-        const payload = parse(frame.encoded_payload), hashes = parse(frame.event_hashes);
-        if (frame.codec !== 'canonical-json' || frame.first_seq !== frameThrough + 1
-          || frame.last_seq !== frame.first_seq + payload.length - 1
-          || contentHash(payload) !== frame.canonical_hash || canonicalJson(payload.map(contentHash)) !== canonicalJson(hashes))
+        const hashes = parse(frame.event_hashes);
+        if (!Array.isArray(hashes) || frame.first_seq !== frameThrough + 1 || frame.last_seq !== frame.first_seq + hashes.length - 1)
           throw new Error('persisted_frame_corrupt');
-        for (let i = 0; i < payload.length; i++) {
-          const event = payload[i], stored = stmt('SELECT * FROM events WHERE capture_id=? AND seq=?').get(id, event.seq);
-          if (event.seq !== frame.first_seq + i || !stored || stored.event_hash !== hashes[i]
-            || contentHash(parse(stored.event_json)) !== hashes[i]) throw new Error('persisted_event_corrupt');
+        if (frame.codec === 'canonical-json') {
+          const payload = parse(frame.encoded_payload);
+          if (payload.length !== hashes.length || contentHash(payload) !== frame.canonical_hash
+            || canonicalJson(payload.map(contentHash)) !== canonicalJson(hashes)) throw new Error('persisted_frame_corrupt');
+        } else if (frame.codec !== FRAME_CODEC) throw new Error('persisted_frame_corrupt');
+        // The events table is the single copy of event content; the frame row
+        // keeps the acknowledged boundary and the hash of its exact JSON array.
+        const rows = stmt('SELECT * FROM events WHERE capture_id=? AND seq BETWEEN ? AND ? ORDER BY seq')
+          .all(id, frame.first_seq, frame.last_seq);
+        if (rows.length !== hashes.length) throw new Error('persisted_event_corrupt');
+        for (let i = 0; i < rows.length; i++) {
+          const stored = rows[i];
+          if (stored.seq !== frame.first_seq + i || stored.event_hash !== hashes[i]
+            || hashJson(stored.event_json) !== hashes[i]) throw new Error('persisted_event_corrupt');
         }
+        if (frame.codec === FRAME_CODEC && hashJson(`[${rows.map(r => r.event_json).join(',')}]`) !== frame.canonical_hash)
+          throw new Error('persisted_frame_corrupt');
         frameThrough = frame.last_seq;
       }
       if (frameThrough !== row.ack) throw new Error('persisted_frame_gap');
@@ -134,8 +186,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     for (const point of checkpoints) {
       try {
         const value = parse(point.summary_json);
-        if (point.through_seq > row.ack || point.schema_version !== 2 || point.reducer_version !== reducerVersion
-          || contentHash(value) !== point.state_hash) throw new Error('checkpoint_mismatch');
+        const hash = point.schema_version === 3 ? hashJson(point.summary_json) : point.schema_version === 2 ? contentHash(value) : null;
+        if (point.through_seq > row.ack || point.reducer_version !== reducerVersion
+          || hash !== point.state_hash) throw new Error('checkpoint_mismatch');
         state = value; throughSeq = point.through_seq; checkpointTimes.set(id, point.created_at); break;
       } catch { issues.push({ code: 'checkpoint_rejected', throughSeq: point.through_seq }); }
     }
@@ -148,7 +201,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       const rows = stmt('SELECT * FROM events WHERE capture_id=? AND seq>? ORDER BY seq').all(id, throughSeq);
       for (const eventRow of rows) {
         const event = parse(eventRow.event_json);
-        if (eventRow.seq !== safe + 1 || event.seq !== eventRow.seq || contentHash(event) !== eventRow.event_hash)
+        if (eventRow.seq !== safe + 1 || event.seq !== eventRow.seq || hashJson(eventRow.event_json) !== eventRow.event_hash)
           throw new Error('persisted_event_corrupt');
         if (source) source.applyBatch([event]);
         else state = reducer(state, event, { captureId: id, replay: true });
@@ -164,9 +217,11 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
   }
   const recovery = stmt('SELECT capture_id FROM captures').all().map(r => recoverCapture(r.capture_id));
   function writeCheckpoint(id, state, seq, bindingRevision = 0) {
-    const json = canonicalJson(state);
+    // Schema 3 hashes the stored text itself: a checkpoint is never re-keyed,
+    // so canonical key ordering would only double the serialization cost.
+    const json = JSON.stringify(state);
     stmt(`INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?,?,?,?,?)`)
-      .run(id, seq, 2, reducerVersion, json, contentHash(state), bindingRevision, now());
+      .run(id, seq, 3, reducerVersion, json, hashJson(json), bindingRevision, now());
     stmt(`DELETE FROM checkpoints WHERE capture_id=? AND through_seq NOT IN
       (SELECT through_seq FROM checkpoints WHERE capture_id=? ORDER BY through_seq DESC LIMIT 2)`).run(id, id);
   }
@@ -213,9 +268,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
           throw new StoreError(409, 'capture_owner_conflict');
         return capture(previous);
       }
-      stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,source_context_json,classification)
-        VALUES(?,?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid,
-          canonicalJson(context), canonicalJson(sourceContext), classification);
+      stmt(`INSERT INTO captures(capture_id,session_id,device_id,account_id,game_uuid,context_json,source_context_json,classification,room_id)
+        VALUES(?,?,?,?,?,?,?,?,?)`).run(captureId, sessionId, deviceId, accountId, gameUuid,
+          canonicalJson(context), canonicalJson(sourceContext), classification, context?.roomId ?? null);
       const source = sourceFactory?.({ captureId, sourceContext,
         loadRoundEvents: round => loadRound(captureId, round) });
       if (source) sources.set(captureId, source);
@@ -224,10 +279,11 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     getCapture(id) { return capture(requireCapture(id)); },
     listCaptures() { return stmt('SELECT * FROM captures ORDER BY capture_id').all().map(capture); },
+    listRoomCaptures(roomId) { return stmt('SELECT * FROM captures WHERE room_id=? ORDER BY capture_id').all(roomId).map(capture); },
     bindCaptureContext(id, context, classification = 'unknown') {
       if (!stmt('SELECT 1 FROM captures WHERE capture_id=?').get(id)) return null;
-      stmt('UPDATE captures SET context_json=?,classification=? WHERE capture_id=?')
-        .run(canonicalJson(context ?? {}), classification, id);
+      stmt('UPDATE captures SET context_json=?,classification=?,room_id=? WHERE capture_id=?')
+        .run(canonicalJson(context ?? {}), classification, context?.roomId ?? null, id);
       return api.getCapture(id);
     },
     updateCaptureStatus(id, status) {
@@ -279,7 +335,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       try { tx(() => {
         const payload = `[${retainedJson.join(',')}]`;
         stmt('INSERT INTO frames VALUES(?,?,?,?,?,?,?,?,?)').run(id, added[0].seq, lastSeq,
-          hashJson(payload), canonicalJson(retainedHashes), payload, 'canonical-json',
+          hashJson(payload), JSON.stringify(retainedHashes), '', FRAME_CODEC,
           canonicalJson([...new Set(added.map(e => e.gameRound ?? null))]), now());
         const insert = stmt('INSERT INTO events VALUES(?,?,?,?,?)');
         for (let index = 0; index < added.length; index++) {
@@ -287,7 +343,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
           insert.run(id, event.seq, retainedHashes[index], retainedJson[index], event.gameRound ?? null);
         }
         stmt('UPDATE captures SET ack=? WHERE capture_id=?').run(lastSeq, id);
-        if (checkpointDue) writeCheckpoint(id, source ? source.snapshot() : nextState, lastSeq, current.context_revision ?? 0);
+        if (checkpointDue) writeCheckpoint(id, source ? source.snapshot({ copy: false }) : nextState, lastSeq, current.context_revision ?? 0);
       }); } catch (error) { source?.rollback(); throw error; }
       source?.commit();
       states.set(id, nextState); if (checkpointDue) checkpointTimes.set(id, now());
@@ -313,7 +369,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     checkpoint(id, bindingRevision = 0) {
       const c = requireCapture(id);
-      tx(() => writeCheckpoint(id, sources.get(id)?.snapshot() ?? states.get(id), c.ack, bindingRevision)); checkpointTimes.set(id, now());
+      tx(() => writeCheckpoint(id, sources.get(id)?.snapshot({ copy: false }) ?? states.get(id), c.ack, bindingRevision)); checkpointTimes.set(id, now());
     },
     readRoundEvents(id, round) {
       requireCapture(id);
@@ -348,6 +404,10 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return row && { roomId, context: parse(row.context_json), state: parse(row.state_json),
         contextRevision: row.context_revision, lastRev: row.last_rev, lastSeal: row.last_seal };
     },
+    getRoomArchive(roomId) {
+      const archive = stmt('SELECT enabled,updated_at FROM room_archive_settings WHERE room_id=?').get(roomId);
+      return { enabled: archive?.enabled === 1, updatedAt: archive?.updated_at ?? null };
+    },
     readControlRecords(roomId) {
       return stmt('SELECT * FROM control_records WHERE room_id=? ORDER BY rowid').all(roomId)
         .map(r => ({ controlId: r.control_id, roomId: r.room_id, type: r.type, payload: parse(r.canonical_payload) }));
@@ -359,7 +419,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return { context: parse(row?.context_json), revision: row?.context_revision ?? 0, lastRev: row?.last_rev ?? 0,
         archive: { enabled: archive?.enabled === 1, updatedAt: archive?.updated_at ?? null },
         webState: web ? { ...parse(web.state_json), updatedAt: web.updated_at } : null,
-        captures: api.listCaptures().filter(c => c.context.roomId === roomId) };
+        captures: api.listRoomCaptures(roomId) };
     },
     setRoomArchive(roomId, enabled) {
       if (typeof roomId !== 'string' || !roomId || typeof enabled !== 'boolean') throw new StoreError(422, 'invalid_archive_toggle');
@@ -431,7 +491,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         .all(roomId, roomRound ?? null, roomRound ?? null).map(row => ({ archiveId: row.archive_id, roomId: row.room_id,
           roomRound: row.room_round, sourceId: row.source_id, manifest: parse(row.manifest_json), nextOffset: row.offset, state: row.state }));
     },
-    commitRoomSeal({ roomId, sealId, control, state, events }) {
+    commitRoomSeal({ roomId, sealId, control, state = undefined, events }) {
       return tx(() => {
         const json = canonicalJson(control);
         const previous = stmt('SELECT canonical_payload FROM control_records WHERE control_id=?').get(sealId);
@@ -444,18 +504,23 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         stmt('INSERT INTO control_records VALUES(?,?,?,?)').run(sealId, roomId, control.type ?? 'seal', json);
         let revision = room.last_rev;
         for (const e of events) {
-          stmt('INSERT INTO room_events(room_id,room_rev,event_id,key,value_json,evidence_json,seal_id,context_revision) VALUES(?,?,?,?,?,?,?,?)')
-            .run(roomId, ++revision, e.eventId, e.key, canonicalJson(e.value), canonicalJson(e.evidence ?? []), sealId, room.context_revision);
+          stmt('INSERT INTO room_events(room_id,room_rev,event_id,key,value_json,evidence_json,seal_id,context_revision,type) VALUES(?,?,?,?,?,?,?,?,?)')
+            .run(roomId, ++revision, e.eventId, e.key, canonicalJson(e.value), canonicalJson(e.evidence ?? []), sealId, room.context_revision, e.type ?? null);
         }
-        stmt('UPDATE room_state SET state_json=?,last_rev=?,last_seal=? WHERE room_id=?')
+        // The aggregator is rebuilt from room_events, control_records and the
+        // durable source summaries, so a seal no longer rewrites a room snapshot.
+        if (state === undefined) stmt('UPDATE room_state SET last_rev=?,last_seal=? WHERE room_id=?').run(revision, sealId, roomId);
+        else stmt('UPDATE room_state SET state_json=?,last_rev=?,last_seal=? WHERE room_id=?')
           .run(canonicalJson(state), revision, sealId, roomId);
         return { duplicate: false, lastRev: revision };
       });
     },
+    readRoomEventsForRoom(roomId) {
+      return stmt('SELECT * FROM room_events WHERE room_id=? ORDER BY room_rev').all(roomId).map(roomEvent);
+    },
     readRoomEvents({ cursor = 0, limit = 1000 } = {}) {
       return stmt('SELECT * FROM room_events WHERE cursor>? ORDER BY cursor LIMIT ?').all(cursor, Math.min(1000, Math.max(1, limit)))
-        .map(r => ({ cursor: r.cursor, roomId: r.room_id, roomRev: r.room_rev, eventId: r.event_id,
-          key: r.key, value: parse(r.value_json), evidence: parse(r.evidence_json), sealId: r.seal_id, contextRevision: r.context_revision }));
+        .map(roomEvent);
     },
   };
   return api;

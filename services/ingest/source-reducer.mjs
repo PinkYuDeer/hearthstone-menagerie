@@ -10,6 +10,11 @@ function frozen(value) {
   }
   return value;
 }
+// With a persistent round loader, a closed round keeps only what
+// RoomAggregator reads (its claims and boundaries); rule sections are
+// re-extracted from the events table on demand by getRound().
+const slimRound = r => ({ round: r.round, claims: r.claims, closed: r.closed, confirmedBy: r.confirmedBy,
+  firstSeq: r.firstSeq, lastSeq: r.lastSeq, slim: true });
 function mergePatch(previous, patch) {
   const result = { ...previous };
   for (const [key, value] of Object.entries(patch)) result[key] = clone(value);
@@ -24,12 +29,32 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   let buildState = snapshot?.buildState ?? {};
   const baseContext = clone(sourceContext ?? {});
   let context = snapshot?.context ?? baseContext, closed = new Map(snapshot?.closed ?? []);
-  let raw = new Map((snapshot?.activeEvents ?? []).map(([r, events]) => [Number(r), events]));
-  let hashes = new Map(snapshot?.hashes ?? []), pending = new Map(snapshot?.pending ?? []);
+  let raw = new Map((snapshot?.activeEvents ?? []).map(([r, events]) => [Number(r), events.map(frozen)]));
+  let hashes = new Map(snapshot?.hashes ?? []), pending = new Map((snapshot?.pending ?? []).map(([seq, event]) => [seq, frozen(event)]));
   let playerRounds = new Map((snapshot?.playerRounds ?? []).map(([id, values]) => [id, new Set(values)]));
   let changedRounds = [], transaction = null;
   let stats = { extractedRounds: 0, loadedRounds: 0, verifiedBatches: 0 };
+  // contextAt is a pure function of (contextEvents, seq), and the set of
+  // applicable context events only changes at appliesFrom/appliesThrough
+  // breakpoints. Memoize one frozen context per breakpoint interval.
+  let contextMemo = { events: null, points: [], values: new Map() };
   const contextAt = seq => {
+    if (contextMemo.events !== contextEvents) {
+      const points = new Set();
+      for (const event of contextEvents) {
+        points.add(event.payload.appliesFromSeq ?? event.seq);
+        if (event.payload.appliesThroughSeq != null) points.add(event.payload.appliesThroughSeq + 1);
+      }
+      contextMemo = { events: contextEvents, points: [...points].sort((a, b) => a - b), values: new Map() };
+    }
+    const { points } = contextMemo;
+    let low = 0, high = points.length;
+    while (low < high) { const middle = (low + high) >> 1; if (points[middle] <= seq) low = middle + 1; else high = middle; }
+    let value = contextMemo.values.get(low);
+    if (!value) { value = Object.freeze(computeContextAt(seq)); contextMemo.values.set(low, value); }
+    return value;
+  };
+  const computeContextAt = seq => {
     let result = clone(baseContext);
     for (const event of contextEvents) {
       const p = event.payload;
@@ -86,7 +111,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     if (!loadRoundEvents) throw new Error(`Closed round ${round} requires persistent event loader`);
     const events = loadRoundEvents(round);
     if (!Array.isArray(events)) throw new Error('Round loader must return an event array synchronously');
-    const values = events.filter(e => (e.gameRound ?? 0) === round && e.seq <= throughSeq).sort((a, b) => a.seq - b.seq);
+    const values = events.filter(e => (e.gameRound ?? 0) === round && e.seq <= throughSeq).sort((a, b) => a.seq - b.seq).map(frozen);
     raw.set(round, values); stats.loadedRounds++;
     return values;
   }
@@ -95,13 +120,16 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
       throw new Error('Source event hashes must match the batch');
     const owns = !transaction; if (owns) begin();
     try {
+      // The store rejects or filters every already-acknowledged seq before it
+      // reaches the reducer, so applied hashes only need to live in SQLite.
+      if (loadRoundEvents) for (const seq of hashes.keys()) if (seq <= throughSeq) hashes.delete(seq);
       const dirty = new Set(), mutableRounds = new Set();
       for (const [index, original] of events.entries()) {
         if (!Number.isSafeInteger(original.seq) || original.seq < 1 || !original.payload)
           throw new Error('Invalid source event');
         const hash = contentHashes?.[index] ?? contentHash(original), previous = hashes.get(original.seq);
         if (previous && previous !== hash) throw new Error('Source sequence content conflict');
-        if (!previous) { hashes.set(original.seq, hash); transaction.newHashes.push(original.seq); pending.set(original.seq, clone(original)); }
+        if (!previous) { hashes.set(original.seq, hash); transaction.newHashes.push(original.seq); pending.set(original.seq, frozen(loadRoundEvents ? original : clone(original))); }
       }
       while (pending.has(throughSeq + 1)) {
         const event = pending.get(throughSeq + 1); pending.delete(event.seq); throughSeq++;
@@ -129,11 +157,12 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
         if (event.kind === 'game_build_observed') buildState = mergePatch(buildState, event.payload);
         if (IDENTITY_KINDS.has(event.kind) || event.kind === 'game_started') {
           if (event.kind !== 'player_names_restored' || event.payload.expectedGameUuid === context.gameUuid) {
+            // Round extraction does not read identities; RoomAggregator remaps
+            // every claim when a source's identities change, so an identity
+            // event must not re-extract the player's whole history here.
             identities = { ...identities };
-            for (const player of playerRows(event)) if (player.playerId != null) {
+            for (const player of playerRows(event)) if (player.playerId != null)
               identities[player.playerId] = frozen(mergePatch(identities[player.playerId] ?? {}, player));
-              for (const affected of playerRounds.get(String(player.playerId)) ?? []) dirty.add(affected);
-            }
           }
         }
         if (event.kind === 'round_changed' && round > 1 && event.phase === 'recruit') {
@@ -151,24 +180,33 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
       if (verify) {
         for (const round of Object.keys(rounds).map(Number)) {
           const values = roundEvents(round);
-          assert.deepEqual(rounds[round], extractRound(values, { round, captureId, contextAt, confirmedBy: closed.get(round) ?? null }));
+          const fresh = extractRound(values, { round, captureId, contextAt, confirmedBy: closed.get(round) ?? null });
+          assert.deepEqual(rounds[round], rounds[round]?.slim ? slimRound(fresh) : fresh);
         }
         stats.verifiedBatches++;
       }
       // Closed-round raw events have an indexed persistent source. Keep only the
       // compact immutable summary in memory; late facts really reload that round.
-      if (loadRoundEvents) for (const round of closed.keys()) raw.delete(round);
+      if (loadRoundEvents) for (const round of closed.keys()) {
+        raw.delete(round);
+        if (rounds[round] && !rounds[round].slim) rounds[round] = frozen(slimRound(rounds[round]));
+      }
       const result = { dirtyRounds: changedRounds, summary: summary() };
       if (owns) commit(); return result;
     } catch (error) { if (owns) rollback(); throw error; }
   }
   return {
     begin, commit, rollback, applyBatch, getSummary: summary,
-    getRound(round) { return rounds[round] ?? null; },
-    snapshot() {
-      return clone({ captureId, throughSeq, context, contextEvents, gameState, buildState, identities, rounds,
+    getRound(round) {
+      const value = rounds[round];
+      if (!value?.slim) return value ?? null;
+      return extractRound(roundEvents(round), { round, captureId, contextAt, confirmedBy: closed.get(round) ?? null });
+    },
+    snapshot({ copy = true } = {}) {
+      const value = { captureId, throughSeq, context, contextEvents, gameState, buildState, identities, rounds,
         closed: [...closed], activeEvents: [...raw], hashes: [...hashes], pending: [...pending],
-        playerRounds: [...playerRounds].map(([id, values]) => [id, [...values]]) });
+        playerRounds: [...playerRounds].map(([id, values]) => [id, [...values]]) };
+      return copy ? clone(value) : value;
     },
   };
 }

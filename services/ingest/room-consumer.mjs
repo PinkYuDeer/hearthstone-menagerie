@@ -1,4 +1,5 @@
 import { createRoomAggregator } from './room-aggregator.mjs';
+import { contentHash } from './store.mjs';
 
 const roomIdOf = capture => capture?.context?.roomId;
 const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
@@ -7,12 +8,31 @@ const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {})
 export function createRoomConsumer(store) {
   const rooms = new Map();
   const roomRounds = new Map();
+  // Rebuild a room after restart from what each seal already persisted:
+  // room_events give applied facts, reviews and emitted ids; control records
+  // give seal hashes; the store's recovered SourceReducers give current claims.
+  function restoredState(roomId, lastRev) {
+    const applied = new Map(), reviews = new Map(), emitted = [], seals = [];
+    for (const event of store.readRoomEventsForRoom(roomId)) {
+      emitted.push(event.eventId);
+      const type = event.type ?? (event.key.startsWith('review/') ? 'review' : 'fact');
+      if (type === 'review') reviews.set(event.key.slice('review/'.length), { hash: contentHash(event.value), ...event.value });
+      else applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
+    }
+    for (const record of store.readControlRecords(roomId)) if (record.payload?.sealHash) seals.push([record.controlId, record.payload.sealHash]);
+    return { revision: lastRev, applied: [...applied], reviews: [...reviews], seals, emitted };
+  }
   function projection(roomId) {
     let room = rooms.get(roomId);
     if (room) return room;
     const saved = store.getRoomState(roomId);
     if (!saved?.context) return null;
-    room = createRoomAggregator({ context: saved.context, state: saved.state });
+    room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
+    for (const capture of store.listRoomCaptures(roomId)) {
+      const summary = store.getSourceSummary(capture.captureId);
+      if (summary?.throughSeq) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
+        summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
+    }
     rooms.set(roomId, room);
     return room;
   }
@@ -29,9 +49,9 @@ export function createRoomConsumer(store) {
     const sealId = `auto-${captureId}-${summary.throughSeq}`;
     const sealed = room.seal({ sealId, gameRound: round || null, final: summary.gameClaims?.some(x => x.kind === 'game.ended') === true });
     const committed = store.commitRoomSeal({ roomId, sealId,
-      control: { type: 'source_update', captureId, throughSeq: summary.throughSeq, gameRound: round || null },
-      state: room.snapshot(), events: sealed.events });
-    return { ...committed, roomId, ...sealed.status, emitted: sealed.events.length };
+      control: { type: 'source_update', captureId, throughSeq: summary.throughSeq, gameRound: round || null,
+        sealHash: sealed.sealHash }, events: sealed.events });
+    return { ...committed, roomId, emitted: sealed.events.length };
   }
   return {
     accept,

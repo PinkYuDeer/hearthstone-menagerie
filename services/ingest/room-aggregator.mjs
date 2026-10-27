@@ -9,6 +9,15 @@ const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.a
 const copy = value => structuredClone(value);
 const sorted = values => [...values].sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
 const hasValue = x => x !== undefined && x !== null;
+// Seal results expose the full room snapshot and coverage status lazily: both
+// scale with room history, so the per-frame path must not build them.
+const lazy = (target, values) => {
+  for (const [name, build] of Object.entries(values)) Object.defineProperty(target, name, {
+    enumerable: false, configurable: true,
+    get() { const value = build(); Object.defineProperty(target, name, { value, enumerable: false }); return value; },
+  });
+  return target;
+};
 const part = x => encodeURIComponent(String(x));
 
 export function claimKey(context, claim) {
@@ -172,7 +181,7 @@ export function createRoomAggregator({ context, state } = {}) {
     const hash = contentHash(control);
     if (seals.has(sealId)) {
       if (seals.get(sealId) !== hash) throw new Error('seal_content_conflict');
-      return { events: [], duplicate: true, revision, state: snapshot() };
+      return lazy({ events: [], duplicate: true, revision, sealHash: hash }, { state: snapshot });
     }
     for (const [id, watermark] of Object.entries(sourceWatermarks)) {
       if ((sources.get(id)?.summary.throughSeq ?? 0) < watermark) return { pending: true, events: [], revision };
@@ -213,7 +222,8 @@ export function createRoomAggregator({ context, state } = {}) {
       }
     }
     seals.set(sealId, hash);
-    return { events, duplicate: false, revision, state: snapshot(), status: status({ gameRound, final }) };
+    return lazy({ events, duplicate: false, revision, sealHash: hash },
+      { state: snapshot, status: () => status({ gameRound, final }) });
   }
 
   function coverage({ gameRound = null, final = false } = {}) {

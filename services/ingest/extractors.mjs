@@ -1,5 +1,8 @@
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
-const copy = value => structuredClone(value);
+// SourceReducer deep-freezes every event before extraction and freezes each
+// round summary afterwards, so summaries share immutable event subtrees
+// instead of cloning them on every re-extraction of a dirty round.
+const copy = value => value;
 const pick = (value, fields) => Object.fromEntries(fields.filter(k => own(value, k)).map(k => [k, copy(value[k])]));
 const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'accountHi', 'accountLo', 'heroCardId',
   'heroPowerCardId', 'health', 'armor', 'tavernTier', 'tavernLevel', 'leaderboardPlace', 'placement', 'rank',
@@ -59,39 +62,59 @@ function record(event, value) {
 }
 const finalStates = new Set(['LOST', 'WON', 'TIED', 'CONCEDED']);
 
-export function extractRound(events, { round, captureId, contextAt, confirmedBy = null }) {
-  const scheduledSubjects = new Set(events.filter(e => e.kind === 'combat_pairing'
-    && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
-  const summary = { round, claims: [], players: {}, boundaries: [], continuity: [], battles: [],
-    eliminations: [], placements: [], combatOpenings: [], protections: [], recruitment: [],
-    affordability: [], selections: {}, activities: [], buildObservations: [], states: [],
-    closed: confirmedBy != null, confirmedBy, firstSeq: events[0]?.seq ?? null, lastSeq: events.at(-1)?.seq ?? null };
-  const claim = (event, kind, subjectPlayerId, value, extra = {}) => {
-    if (subjectPlayerId == null || value == null) return;
-    const context = contextAt(event.seq);
-    const gameScoped = kind.startsWith('identity.') || ['player.hero', 'placement.final', 'elimination.round'].includes(kind);
-    summary.claims.push({ kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),
-      evidenceRefs: [reference(event)], sourceId: captureId, perspectiveOwner: context.perspectiveOwner ?? null,
-      sourceSeq: event.seq,
-      sourceContext: { ...pick(context, ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayer',
-        'localPlayerId', 'perspectiveOwner', 'intervalId', 'generation', 'bindingConflict', 'gameTypeConflict',
-        'perspectiveOwnerOutsideRoom', 'watchedPlayerInRoom']), perspectiveOwner: copy(context.perspectiveOwner ?? null) },
-      visibility: event.visibility ?? 'public', ownerPlayerId: event.evidence?.ownerPlayerId ?? null,
-      quality: event.payload.quality ?? event.evidence?.quality ?? 'observed',
-      completeness: event.payload.complete ?? event.evidence?.complete ?? null,
-      observedRound: event.gameRound ?? null, ...extra });
+// Per-event extraction output is a pure function of the frozen event, its
+// round, source, context object (memoized per context generation) and, for
+// combat events, whether the subject has a scheduled pairing in the round.
+// Re-extracting a dirty round therefore only reassembles cached pieces.
+const eventPieces = new WeakMap();
+const LIST_FIELDS = ['boundaries', 'continuity', 'battles', 'eliminations', 'placements', 'combatOpenings',
+  'protections', 'recruitment', 'affordability', 'activities', 'buildObservations', 'states'];
+const PLAYER_KINDS = new Set(['player_snapshot', 'player_changed', 'player_outcome', 'game_started', 'game_ended',
+  'board_snapshot', ...IDENTITY_KINDS]);
+const COMBAT_KINDS = new Set(['combat_pairing', 'combat_result', 'public_combat_history', 'public_combat_memory']);
+
+const CONTEXT_FIELDS = ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayer',
+  'localPlayerId', 'perspectiveOwner', 'intervalId', 'generation', 'bindingConflict', 'gameTypeConflict',
+  'perspectiveOwnerOutsideRoom', 'watchedPlayerInRoom'];
+// Every claim from one context interval shares one frozen sourceContext.
+const claimContexts = new WeakMap();
+function claimContext(context) {
+  let value = Object.isFrozen(context) ? claimContexts.get(context) : null;
+  if (!value) {
+    value = Object.freeze({ ...pick(context, CONTEXT_FIELDS), perspectiveOwner: copy(context.perspectiveOwner ?? null) });
+    if (Object.isFrozen(context)) claimContexts.set(context, value);
+  }
+  return value;
+}
+function makeClaim(event, kind, subjectPlayerId, value, extra, { round, captureId, context }) {
+  if (subjectPlayerId == null || value == null) return null;
+  const gameScoped = kind.startsWith('identity.') || ['player.hero', 'placement.final', 'elimination.round'].includes(kind);
+  return { kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),
+    evidenceRefs: [reference(event)], sourceId: captureId, perspectiveOwner: context.perspectiveOwner ?? null,
+    sourceSeq: event.seq,
+    sourceContext: claimContext(context),
+    visibility: event.visibility ?? 'public', ownerPlayerId: event.evidence?.ownerPlayerId ?? null,
+    quality: event.payload.quality ?? event.evidence?.quality ?? 'observed',
+    completeness: event.payload.complete ?? event.evidence?.complete ?? null,
+    observedRound: event.gameRound ?? null, ...extra };
+}
+
+function extractEvent(event, scope, scheduled) {
+  const pieces = { claims: [], players: [], selections: [] };
+  for (const field of LIST_FIELDS) pieces[field] = [];
+  const claim = (kind, subjectPlayerId, value, extra = {}) => {
+    const value_ = makeClaim(event, kind, subjectPlayerId, value, extra, scope);
+    if (value_) pieces.claims.push(value_);
   };
-  const observePlayer = (event, p) => {
+  const observePlayer = p => {
     if (p.playerId == null) return;
-    const player = summary.players[p.playerId] ??= { playerId: p.playerId, observations: [], latest: {} };
     const observed = pick(p, playerFields);
-    player.observations.push(record(event, observed));
-    Object.assign(player.latest, observed);
+    pieces.players.push([p.playerId, record(event, observed), observed]);
     for (const [field, kind] of [['name', 'identity.name'], ['fullBattleTag', 'identity.fullBattleTag'],
       ['battleTag', 'identity.fullBattleTag'], ['heroCardId', 'player.hero'], ['health', 'player.health_observed'],
       ['tavernTier', 'player.tavern_tier'], ['tavernLevel', 'player.tavern_tier'],
       ['opponentPlayerId', 'battle.pair']]) {
-      if (own(p, field)) claim(event, kind, p.playerId, p[field]);
+      if (own(p, field)) claim(kind, p.playerId, p[field]);
     }
     // Core's observed leaderboard is provisional even if a legacy terminal
     // flag accompanies it. Other statuses retain independently explicit proof.
@@ -102,51 +125,84 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
       if (rank != null) {
         const outcome = pick(p, ['placementStatus', 'eliminated', 'playState', 'settlement']);
         if (own(p, 'evidence')) outcome.outcomeEvidence = copy(p.evidence);
-        claim(event, 'placement.final', p.playerId, rank, outcome);
-        summary.placements.push(record(event, { playerId: p.playerId, rank,
+        claim('placement.final', p.playerId, rank, outcome);
+        pieces.placements.push(record(event, { playerId: p.playerId, rank,
           terminalEvidence: p.terminalEvidence ?? p.playState, ...outcome }));
       }
     }
     // An explicit producer round is independent of placement proof. Preserve
     // legacy terminal-loss timing while never deriving it from eliminated alone.
     if (p.eliminationRound != null || finalOutcome && ['LOST', 'CONCEDED'].includes(p.playState)) {
-      const eliminationRound = p.eliminationRound ?? round;
+      const eliminationRound = p.eliminationRound ?? scope.round;
       const proof = pick(p, ['eliminationEvidence']);
-      claim(event, 'elimination.round', p.playerId, eliminationRound, proof);
-      summary.eliminations.push(record(event, { playerId: p.playerId, round: eliminationRound, ...proof }));
+      claim('elimination.round', p.playerId, eliminationRound, proof);
+      pieces.eliminations.push(record(event, { playerId: p.playerId, round: eliminationRound, ...proof }));
     }
     if (own(p, 'endHealth') && p.endHealthConfirmed === true)
-      claim(event, 'player.health_end', p.playerId, p.endHealth);
+      claim('player.health_end', p.playerId, p.endHealth);
   };
+  const p = compact(event, event.payload);
+  if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(record(event, p));
+  if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(record(event, p));
+  if (PLAYER_KINDS.has(event.kind)) for (const player of playerRows(event)) observePlayer(player);
+  if (COMBAT_KINDS.has(event.kind)) {
+    pieces.battles.push(record(event, p));
+    const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
+    const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
+    if (opponent != null && (event.kind === 'combat_pairing' || !scheduled))
+      claim('battle.pair', subject, opponent, pick(p, ['pairingScope', 'boundary']));
+    if (event.kind !== 'combat_pairing') {
+      claim('battle.result', subject, p.outcome ?? p.result);
+      claim('battle.damage', subject, p.damage ?? p.damageApplied ?? p.damageDealt);
+      if (p.killerPlayerId != null && p.victimPlayerId != null) claim('kill.actor', p.victimPlayerId, p.killerPlayerId);
+    }
+  }
+  if (event.kind === 'board_snapshot') pieces.combatOpenings.push(record(event, p));
+  if (event.kind === 'combat_start_protection') pieces.protections.push(record(event, p));
+  if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(record(event, p));
+  if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(record(event, p));
+  if (['tavern_upgraded', 'player_activity'].includes(event.kind)) pieces.activities.push(record(event, p));
+  if (['selection_snapshot', 'selection_picked'].includes(event.kind)) {
+    const key = p.choiceId ?? p.selectionId ?? `${p.category ?? 'unknown'}:${p.origin ?? 'unknown'}`;
+    pieces.selections.push([key, record(event, { kind: event.kind, ...p })]);
+  }
+  if (event.kind === 'game_build_observed') pieces.buildObservations.push(record(event, p));
+  if (event.kind === 'game_state') pieces.states.push(record(event, p));
+  return pieces;
+}
+
+function cachedPieces(event, scope, scheduled) {
+  const cached = Object.isFrozen(event) ? eventPieces.get(event) : null;
+  if (cached && cached.round === scope.round && cached.captureId === scope.captureId
+      && cached.context === scope.context && cached.scheduled === scheduled) return cached.pieces;
+  const pieces = extractEvent(event, scope, scheduled);
+  if (Object.isFrozen(event)) eventPieces.set(event, { round: scope.round, captureId: scope.captureId,
+    context: scope.context, scheduled, pieces });
+  return pieces;
+}
+
+export function extractRound(events, { round, captureId, contextAt, confirmedBy = null }) {
+  const scheduledSubjects = new Set(events.filter(e => e.kind === 'combat_pairing'
+    && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
+  const summary = { round, claims: [], players: {}, boundaries: [], continuity: [], battles: [],
+    eliminations: [], placements: [], combatOpenings: [], protections: [], recruitment: [],
+    affordability: [], selections: {}, activities: [], buildObservations: [], states: [],
+    closed: confirmedBy != null, confirmedBy, firstSeq: events[0]?.seq ?? null, lastSeq: events.at(-1)?.seq ?? null };
   for (const event of events) {
-    const p = compact(event, event.payload);
-    if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) summary.boundaries.push(record(event, p));
-    if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) summary.continuity.push(record(event, p));
-    if (['player_snapshot', 'player_changed', 'player_outcome', 'game_started', 'game_ended', 'board_snapshot',
-      ...IDENTITY_KINDS].includes(event.kind)) for (const player of playerRows(event)) observePlayer(event, player);
-    if (['combat_pairing', 'combat_result', 'public_combat_history', 'public_combat_memory'].includes(event.kind)) {
-      summary.battles.push(record(event, p));
-      const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
-      const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
-      if (opponent != null && (event.kind === 'combat_pairing' || !scheduledSubjects.has(subject)))
-        claim(event, 'battle.pair', subject, opponent, pick(p, ['pairingScope', 'boundary']));
-      if (event.kind !== 'combat_pairing') {
-        claim(event, 'battle.result', subject, p.outcome ?? p.result);
-        claim(event, 'battle.damage', subject, p.damage ?? p.damageApplied ?? p.damageDealt);
-        if (p.killerPlayerId != null && p.victimPlayerId != null) claim(event, 'kill.actor', p.victimPlayerId, p.killerPlayerId);
-      }
+    let scheduled = false;
+    if (COMBAT_KINDS.has(event.kind)) {
+      const p = event.payload;
+      scheduled = scheduledSubjects.has(p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId);
     }
-    if (event.kind === 'board_snapshot') summary.combatOpenings.push(record(event, p));
-    if (event.kind === 'combat_start_protection') summary.protections.push(record(event, p));
-    if (event.kind === 'recruitment_snapshot') summary.recruitment.push(record(event, p));
-    if (event.kind === 'tavern_upgrade_affordability') summary.affordability.push(record(event, p));
-    if (['tavern_upgraded', 'player_activity'].includes(event.kind)) summary.activities.push(record(event, p));
-    if (['selection_snapshot', 'selection_picked'].includes(event.kind)) {
-      const key = p.choiceId ?? p.selectionId ?? `${p.category ?? 'unknown'}:${p.origin ?? 'unknown'}`;
-      (summary.selections[key] ??= []).push(record(event, { kind: event.kind, ...p }));
+    const pieces = cachedPieces(event, { round, captureId, context: contextAt(event.seq) }, scheduled);
+    for (const value of pieces.claims) summary.claims.push(value);
+    for (const [playerId, observation, observed] of pieces.players) {
+      const player = summary.players[playerId] ??= { playerId, observations: [], latest: {} };
+      player.observations.push(observation);
+      Object.assign(player.latest, observed);
     }
-    if (event.kind === 'game_build_observed') summary.buildObservations.push(record(event, p));
-    if (event.kind === 'game_state') summary.states.push(record(event, p));
+    for (const field of LIST_FIELDS) for (const value of pieces[field]) summary[field].push(value);
+    for (const [key, value] of pieces.selections) (summary.selections[key] ??= []).push(value);
   }
   // Only a later recruitment boundary confirms the final visible health of the
   // preceding round; the final game marker does not invent a health observation.
@@ -154,8 +210,10 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
     const health = player.observations.findLast(x => own(x.value, 'health'));
     if (health) {
       const event = events.find(x => x.seq === health.seq);
-      claim(event, 'player.health_end', player.playerId, health.value.health,
-        { confirmationEvidence: copy(confirmedBy), completeness: 'next_recruitment_boundary' });
+      const value = makeClaim(event, 'player.health_end', player.playerId, health.value.health,
+        { confirmationEvidence: copy(confirmedBy), completeness: 'next_recruitment_boundary' },
+        { round, captureId, context: contextAt(event.seq) });
+      if (value) summary.claims.push(value);
     }
   }
   // Keep the full occurrence records above for rule queries; public claims use
