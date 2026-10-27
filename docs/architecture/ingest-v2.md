@@ -177,14 +177,14 @@ SQLite WAL、`synchronous=NORMAL`、单写者；每25–50ms组提交，只有CO
 | devices | device_id；account_id、token_hash、generation、revoked_at；配对码独立pairings表含expiry/used |
 | sessions | session_id；device_id、generation、expires_at、token_hash；会话授权 |
 | captures | capture_id；session/device/account、game_uuid、context_json、ack、isolated_reason；来源生命周期 |
-| frames | (capture_id,first_seq)；last_seq、canonical_hash、event_hashes、encoded_payload、codec、round_index、committed_at；seq覆盖唯一校验 |
-| checkpoints | (capture_id,through_seq)；schema/reducer_version、summary_json、state_hash、binding_revision；最近2份有效快照 |
-| room_state | room_id；context_revision/json、aggregator摘要、last_rev、last_seal；持久身份和合并状态 |
+| frames | (capture_id,first_seq)；last_seq、canonical_hash、event_hashes、codec、round_index、committed_at；`events-ref-v1`不重复存事件内容（`encoded_payload`为空），内容只在events表，旧`canonical-json`帧仍可恢复 |
+| checkpoints | (capture_id,through_seq)；schema/reducer_version、summary_json、state_hash、binding_revision；最近2份有效快照；schema 3的hash取自存储文本本身 |
+| room_state | room_id；context_revision/json、last_rev、last_seal；seal不再写整份聚合快照（state_json保留列，仅显式传入时写） |
 | control_records | control_id；room_id、type、canonical_payload；seal、source_unavailable及权威上下文输入 |
 | room_events | cursor整数主键；唯一(room_id,room_rev)、唯一event_id；key/value、证据摘要、seal_id |
 | archives | (room_id,room_round,source_id,archive_id)；manifest/hash、offset、state、path |
 
-每capture每1000事件或10秒在当前已提交seq生成checkpoint，局末强制生成；frame/index/checkpoint/ack在同一提交内一致。房间seal、room_state与其room_events同一事务，不能只恢复来源而重发已发布领域事件。
+每capture每1000事件或120秒在当前已提交seq生成checkpoint，局末强制生成；frame/index/checkpoint/ack在同一提交内一致。房间seal在该帧所在组提交的savepoint内执行，帧、control record与room_events同一事务，已ack的帧必有其seal。
 启动验证schema/reducer版本和checkpoint hash，选最近有效快照；损坏则退前一份，再不行从frames重放并报警。按capture seq重放尾帧，加载room context/control records和已发布rev，重建dirty/反向索引；恢复完才接收上传。
 帧canonical hash不符或seq冲突隔离该capture并记录最后安全ack，不能跳过损坏帧继续归约；其他房间可服务。普通checkpoint不删除frames，晚到回合与恢复依赖保留；未来清理必须先定义可恢复保留期，不在本轮擅删。
 验证：C3提交前不ack、重复/gap/冲突、checkpoint坏退回；C8 kill ingest后room_events逐条相同，网站事务故障重试效果恰一次；数据修复只用自动快照+dry-run脚本和隔离副本。
@@ -241,6 +241,11 @@ C5对照C0逐回合旧参考，差异逐条附证据，不能复制旧身份门�
 设计原则对应：dirty-round成本与摘要释放→C4增量/迟到回合；verify→C4四切批；seal/存储→C4乱序及C8恢复；单路径→C6旧路由删除检查；职责边界→C6网站事务恰一次与C5规则权威对拍。
 
 
-## 计划 E 收尾状态（2026-10-26）
-C6–C9 的实现和验收已合入内测主线 270af81。C8 公网实测、C9 容量与正确性证据保存在 ../zoo-work/logs/optimization/round-20261026e/；start-local、旧路径删除和归档协议按本文件与 runbook 执行。容量结果是本机合成负载测量，不能替代真实多伴侣测试。
+## 13. 吞吐修复（2026-10-27，topic/ingest-perf）
 
+结论：每帧成本不再随房间历史增长。依据：真实派生单房间从每秒3帧提升到约820帧（文件库、27帧一组提交），20房间约550帧/秒，ingest堆约2.6MB/房间；5房间room_events与修复前逐字节一致，T-REAL 43/43与C4的11项门槛在最终代码上重跑通过。验证：`tools/ingest/bench-throughput.mjs`、`npm run test:ingest`、C4工具链。
+- RoomAggregator重建：重启后由room_events（applied、review、emitted、revision）、control_records（seal hash）和store已恢复的SourceReducer摘要重建，不读整份快照；在任意control序号重建，后续room_events都与不中断运行逐条相同（`tests/ingest/room-consumer.test.mjs`，以及真实派生房间的重启复核）。
+- seal只检查自上次seal后候选、已应用值或人工修正有变化的key，以及被回合门控延后的key；冻结claim经引用稳定的缓存映射。review按(key, reason)分槽：同一key同时存在来源冲突和已应用值变化时，旧实现每次重查都会交替重发两条review，真实派生房间的room_events因此约翻倍，结果还依赖重建时机。
+- SourceReducer：事件入库前深冻结，回合提取按事件缓存片段，只重组不复制；上下文按appliesFrom/appliesThrough断点区间记忆；身份事件不再重提取该玩家全部回合（提取不读身份，聚合器在身份变化时重映射）；有持久加载器时，关闭回合只保留claims，已应用seq的hash只留在SQLite。
+- 网关：帧上传路径对in_room解析结果缓存`resolveCacheMs`（默认2秒），idle或失败不缓存，网站推送房间上下文或归档开关时清空；状态、建capture和归档请求仍每次询问网站。
+- 容量边界：单进程按C9的15分钟压缩时间线（约1.48帧/秒/房间）可承载数百房间；1000房间实时需要按roomId分片到多个worker或进程，分片尚未实现，C9报告给出实测上限。
