@@ -170,15 +170,24 @@ async function ingestChild(options) {
 
 class ChildRpc {
   constructor(mode, options) {
-    this.next = 1; this.pending = new Map();
+    this.mode = mode; this.next = 1; this.pending = new Map(); this.unexpectedExit = null;
     this.child = fork(script, [`--child=${mode}`, `--options=${Buffer.from(JSON.stringify(options)).toString('base64url')}`],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+        execArgv: mode === 'ingest' ? ['--max-old-space-size=32768'] : ['--max-old-space-size=8192'] });
     this.stderr = '';
     this.child.stderr.on('data', chunk => { this.stderr += chunk; });
     this.ready = new Promise((accept, reject) => {
       const onMessage = message => { if (message?.ready) { this.child.off('error', reject); accept(); } };
       this.child.on('message', onMessage); this.child.once('error', reject);
-      this.child.once('exit', code => { if (code && !this.killed) reject(new Error(`${mode} exited ${code}: ${this.stderr}`)); });
+      this.child.once('exit', (code, signal) => {
+        if (this.killed) return;
+        this.unexpectedExit = { code, signal };
+        const detail = this.diagnostic();
+        process.stderr.write(`${detail}\n`);
+        reject(new Error(detail));
+        for (const pending of this.pending.values()) pending.reject(new Error(detail));
+        this.pending.clear();
+      });
     });
     this.child.on('message', message => {
       const pending = this.pending.get(message?.replyTo); if (!pending) return;
@@ -187,6 +196,7 @@ class ChildRpc {
   }
   async call(command, fields = {}) {
     await this.ready; const id = this.next++;
+    if (this.unexpectedExit) throw new Error(this.diagnostic());
     return await new Promise((accept, reject) => {
       this.pending.set(id, { accept, reject }); this.child.send({ id, command, ...fields });
     });
@@ -196,7 +206,15 @@ class ChildRpc {
     for (const pending of this.pending.values()) pending.reject(new Error('child terminated'));
     this.pending.clear();
   }
-  async close() { if (this.child.exitCode == null) await this.call('close'); await once(this.child, 'exit').catch(() => {}); }
+  async close() {
+    if (this.child.exitCode == null) { await this.call('close'); this.killed = true; }
+    if (this.child.exitCode == null) await once(this.child, 'exit').catch(() => {});
+  }
+  diagnostic() {
+    const stderr = this.stderr.trim().slice(-8000);
+    return `${this.mode} child exited code=${this.child.exitCode ?? this.unexpectedExit?.code ?? 'running'} `
+      + `signal=${this.child.signalCode ?? this.unexpectedExit?.signal ?? 'none'}${stderr ? ` stderr=${stderr}` : ''}`;
+  }
 }
 
 async function freePort() {
@@ -610,6 +628,10 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
           && recovery.oldEpoch !== recovery.newEpoch) };
     if (!report.passed) throw Object.assign(new Error('capacity correctness or recovery failed'), { report });
     return report;
+  } catch (error) {
+    const detail = [ingest, website].filter(child => child.unexpectedExit).map(child => child.diagnostic()).join('; ');
+    if (detail) error.message += `; ${detail}`;
+    throw error;
   } finally {
     for (const child of [ingest, website]) {
       try { await child.close(); } catch { if (child.child.exitCode == null) await child.terminate().catch(() => {}); }

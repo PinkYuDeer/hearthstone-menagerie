@@ -5,22 +5,50 @@ import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
 import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
+import { ensureC8bAuthFixture } from '../ingest/c8b-auth-fixture.mjs';
 import { ingestV2DeploymentConfig, parseIngestV2Arguments } from './v2-config.mjs';
 
-export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig()) {
-  await mkdir(config.dataDirectory, { recursive: true });
-  const token = randomBytes(32).toString('hex');
-  const website = await createServer({ dataFile: join(config.dataDirectory, 'rooms.json'),
-    sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: config.authEnabled,
-    joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
-    legacyPlatformBridge: false });
-  const ingest = await startIngest({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
-    ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
-    ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin }) });
+export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(), {
+  c8bCredentialOutput = process.env.ZOO_C8B_BOOTSTRAP_OUTPUT,
+  createWebsite = createServer,
+  startIngestService = startIngest,
+  ensureFixture = ensureC8bAuthFixture,
+} = {}) {
+  if (c8bCredentialOutput && !config.authEnabled)
+    throw new Error('C8b credential output requires --auth-enabled');
+  let website = null, ingest = null;
   try {
+    await mkdir(config.dataDirectory, { recursive: true });
+    const token = randomBytes(32).toString('hex');
+    website = await createWebsite({ dataFile: join(config.dataDirectory, 'rooms.json'),
+      sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: config.authEnabled,
+      joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
+      legacyPlatformBridge: false });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
-    return { website, ingest, config, stop: async () => { await ingest.close(); website.closeAllConnections(); await new Promise(done => website.close(done)); } };
-  } catch (error) { await ingest.close(); website.closeAllConnections(); await new Promise(done => website.close(done)); throw error; }
+    ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
+      ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
+      ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin }) });
+    const c8bFixture = c8bCredentialOutput ? await ensureFixture({ accounts: website.accounts,
+      outputPath: c8bCredentialOutput, internalToken: token }) : null;
+    let stopped;
+    return { website, ingest, config, c8bFixture,
+      stop: () => stopped ??= closeRuntime({ website, ingest }) };
+  } catch (error) {
+    try { await closeRuntime({ website, ingest }); }
+    catch (cleanupError) { error.cleanupError = cleanupError; }
+    throw error;
+  }
+}
+
+async function closeRuntime({ website, ingest }) {
+  const closing = [];
+  if (ingest) closing.push(Promise.resolve().then(() => ingest.close()));
+  if (website) closing.push(new Promise((accept, reject) => {
+    website.closeAllConnections?.();
+    website.close(error => error && error.code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : accept());
+  }));
+  const results = await Promise.allSettled(closing), failures = results.filter(item => item.status === 'rejected');
+  if (failures.length) throw new AggregateError(failures.map(item => item.reason), 'Failed to close formal beta v2 resources');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
@@ -30,6 +58,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     else {
       const runtime = await startFormalBetaIngestV2(config);
       console.log(`FORMAL_BETA_INGEST_V2_READY ${runtime.config.websiteOrigin}/ (ingest ${runtime.config.ingestOrigin})`);
+      if (runtime.c8bFixture) console.log(`C8B_AUTH_FIXTURE_READY ${runtime.c8bFixture.path} accounts=${runtime.c8bFixture.playerCount + 1}`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void runtime.stop().then(() => process.exit(0)); });
     }
   } catch (error) { console.error('FORMAL_BETA_INGEST_V2_START_FAILED ' + error.message); process.exitCode = 1; }
