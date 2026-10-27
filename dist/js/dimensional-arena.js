@@ -1,16 +1,16 @@
-/* Tournament-only presentation for the account that owns this visual identity. */
+/* Tournament-only presentation for accounts sharing this visual identity. */
 (() => {
   'use strict';
   const effect = globalThis.ZooDimensionalIdentity;
   const app = document.getElementById('app');
   if (!effect || !app) return;
 
-  const battleTag = '四维#51547';
+  const battleTags = new Set(['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541']);
   effect.applySettings(document.body, { palette:'violet', period:8, intensity:100 });
-  const matches = node => node?.textContent?.trim().normalize('NFC') === battleTag;
+  const matches = node => battleTags.has(node?.textContent?.trim().normalize('NFC'));
   function decorateName(link) {
     if (!matches(link) || link.querySelector('.dimensional-name')) return false;
-    link.innerHTML = effect.nameMarkup(battleTag);
+    link.innerHTML = effect.nameMarkup(link.textContent.trim().normalize('NFC'));
     return true;
   }
   function decorateContainer(container, context, link) {
@@ -38,13 +38,13 @@
     }
     for (const champion of app.querySelectorAll('.champion-panel')) {
       const links = [...champion.querySelectorAll('.champion-name .profile-name-link')];
-      const target = links.find(matches);
-      if (!target) continue;
+      const targets = links.filter(matches);
+      if (!targets.length) continue;
       if (!champion.classList.contains('dimensional-identity')) {
         champion.classList.add('dimensional-identity');
         champion.insertAdjacentHTML('afterbegin', effect.ornamentMarkup('champion'));
       }
-      decorateName(target);
+      targets.forEach(decorateName);
       effect.updateOrbitCount(champion, 'champion');
     }
   }
