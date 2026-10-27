@@ -261,12 +261,14 @@ export function createSharedBatchPlan({ prepared, captures, maximumEvents = 64 }
 
 function materializeBatch(template, state, fixture) {
   const events = template.events.map((original, index) => {
-    const seq = template.firstSeq + index, event = clone(original);
-    event.seq = seq; event.evidence = { ...(event.evidence ?? {}), eventId: `${state.captureId}:${seq}` };
-    if (event.visibility === 'owner_private') event.evidence.ownerPlayerId ??= state.seat;
-    if (['session_context', 'role_changed', 'perspective_changed'].includes(event.kind))
-      Object.assign(event.payload, { gameUuid: state.gameUuid, gameType: 'normal', localRole: fixture.role ?? 'player',
-        localPlayerId: state.seat, perspectiveOwner: fixture.perspectiveOwner ?? state.seat });
+    const seq = template.firstSeq + index;
+    const evidence = { ...(original.evidence ?? {}), eventId: `${state.captureId}:${seq}` };
+    if (original.visibility === 'owner_private') evidence.ownerPlayerId ??= state.seat;
+    const contextual = ['session_context', 'role_changed', 'perspective_changed'].includes(original.kind);
+    const payload = contextual ? { ...original.payload, gameUuid: state.gameUuid, gameType: 'normal',
+      localRole: fixture.role ?? 'player', localPlayerId: state.seat,
+      perspectiveOwner: fixture.perspectiveOwner ?? state.seat } : original.payload;
+    const event = { ...original, seq, evidence, payload };
     return event;
   });
   return { ...template, events };
