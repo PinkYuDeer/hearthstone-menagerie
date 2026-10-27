@@ -1,14 +1,10 @@
 # 正式内测运维入口
 
-<<<<<<< HEAD
-=======
-C3的独立ingest开发入口与环境变量见 [服务说明](../services/ingest/README.md)，`npm run start:ingest`仅启动隔离网关/SQLite，不启动或替换线上网站；`npm run test:ingest`验证新链路模块。网站resolve与本地一键启动在C6接入前，不把网关启动当端到端完成。
+独立ingest开发入口与环境变量见 [服务说明](../services/ingest/README.md)。`npm run start:ingest`仅启动隔离网关/SQLite，不启动或替换线上网站；`node tools/dev/start-local.mjs`在随机或显式loopback端口联启隔离网站与ingest。R2协议、持久ACK和恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)。
 
-C4入口已启用`sourceFactory`与`source-v2-3` checkpoint版本；旧C3空归约或旧来源checkpoint版本不符时从持久事件重放，不能把空快照当来源摘要，也不能忽略身份字段规范化升级。恢复关闭回合后的迟到事实依赖原始events回合索引，验收完成前不要清理frames/events。C5规则reader只读已提取回合摘要，网站 adapter 尚未替代线上网站结算，真实日志对拍状态以外置checklist为准。
+R2验收顺序：运行`npm run test:ingest`与`dotnet run --project tools/zoo-platform/tests/Zoo.Agent.Tests/Zoo.Agent.Tests.csproj -c Release`，再运行`node tools/ingest/desktop-default-e2e.mjs --output <zoo-work目录>`。报告必须同时出现成功ACK、非零`roomEvents`和`wire.frameBodyBytes`；S1同一局当前基准为50862 bytes。断线、409 reset、gap或401后不得手工清本地队列；Agent会重POST capture读取权威ACK并用新epoch chunk0恢复。ACK领先本地连续分配、回退或不连续时保持暂停，先保留SQLite副本排查，不删除observations或改ACK。
 
-计划 E 已完成C5，协议、双侧状态和目标恢复流程见 [ingest-v2设计](architecture/ingest-v2.md)；独立ingest服务可开发启动，网站适配与`start-local`命令尚待C6，不将设计示例当作线上操作步骤。C4真实43段对拍、四切批、观战边界、局中血量和九场景证据见外置`round-20261026e/c4/acceptance.json`；C5规则对拍见`architecture/ingest-v2-golden-diff.md`及外置`round-20261026e/c5/golden-diff-verification.json`；真实多伴侣和网站消费仍待后续阶段。C0恢复后当前PG与旧内测服务在线，临时恢复任务为`Zoo-Beta-E-Recovery`，应在C10收尾清理。详细恢复证据保存在外置`round-20261026e/c0/service-restoration.md`。
-
->>>>>>> topic/ingest-v2
+SourceReducer使用`source-v2-4` checkpoint版本；旧版本从持久事件重放。恢复关闭回合后的迟到事实依赖原始events回合索引，验收完成前不要清理frames/events。C4真实43段对拍、四切批、观战边界、局中血量和九场景证据见外置`round-20261026e/c4/acceptance.json`。
 计划 E 的测试分级入口为 `node tools/testing/run-tests.mjs changed [--base <ref>]`（改动验证）、`npm run test:smoke`（网站提交验证）和 `npm test`（阶段全量）。默认并发最多 12，可用 `ZOO_TEST_CONCURRENCY` 指定 1–16；冲突文件独占串行，历史耗时保存在外置 `$W/state/test-durations-beta.json`。隔离 worktree 由 Git common-dir 识别主工作区；建议显式设置 `ZOO_WORK_ROOT`，使测试子进程和旧工具也统一写到外置根。静态依赖图的覆盖限制及完整命令见 [测试入口说明](../tools/testing/README.md)。
 
 SQLite主题7尚未上线；当前正式4175/4182仍使用主题1–6、PG55435。完整停写快照、55498隔离迁移、校验、配置切换及abb8e7f回退步骤见 [SQLite切线手册](sqlite-cutover-runbook.md)。C容量门槛失败不阻止D隔离演练，但仍阻止正式切线和账号委托上线。

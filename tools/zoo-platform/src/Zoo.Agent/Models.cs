@@ -40,7 +40,8 @@ public sealed record FrameMetadata(int ProtocolMajor, int ProtocolMinor, string 
 public sealed record StoredFrame(long Id, FrameMetadata Metadata, byte[] Payload, int Attempts, DateTimeOffset NextAttempt);
 public sealed record Observation(string ObservationId, string ControlSeq, int SchemaVersion, string ProviderVersion,
     DateTimeOffset ObservedAt, object[] RelatedSourceWatermarks, string Kind, JsonElement Payload);
-public sealed record StoredObservation(long Id, Observation Metadata, int Attempts, DateTimeOffset NextAttempt);
+public sealed record StoredObservation(long Id, Observation Metadata, int Attempts, DateTimeOffset NextAttempt,
+    long? IngestSequence = null);
 public sealed record SourceState(string SourceEpoch, string SourceKind, string Path, string FileIdentity,
     string Fingerprint, long InitialOffset, long SpooledOffset, long NextFrameSeq, long RawAcceptedOffset,
     long DeliverySettledOffset, string Status)

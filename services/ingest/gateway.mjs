@@ -24,6 +24,7 @@ function validTree(value, depth = 0) {
 }
 function validateFrame(frame, captureId, maximum) {
   if (!frame || frame.schema !== 2 || frame.captureId !== captureId || !Array.isArray(frame.events)
+      || Object.hasOwn(frame, 'stateEncoding') || Object.hasOwn(frame, 'stateBaselines')
       || frame.events.length < 1 || frame.events.length > maximum || !validTree(frame)) throw new IngestHttpError(422, 'invalid_frame');
   if (!Number.isSafeInteger(frame.firstSeq) || frame.firstSeq < 1 || frame.lastSeq !== frame.firstSeq + frame.events.length - 1) throw new IngestHttpError(422, 'invalid_sequence');
   for (const [i, event] of frame.events.entries()) {
@@ -191,7 +192,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
             if (!committed.gap) await onFrameAccepted?.(captureId);
-            return { ...committed, ...resolution };
+            return { ...committed, ...(committed.gap ? { resetRequired: true } : {}), ...resolution };
           } catch (error) { decoder.reset(captureId); throw error; }
         });
         return respond(response, 200, result);

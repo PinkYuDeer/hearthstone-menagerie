@@ -67,14 +67,17 @@ internal static class IngestV2UploadChecks
         using var store = new SpoolStore(fixture.Options);
         store.BindCapture(auth);
         Add(store, 1, "round_changed");
-        var frames = new List<JsonElement>(); var captureAck = 0L;
+        var frames = new List<(string Codec, string Epoch, string Chunk, bool Reset)>(); var captureAck = 0L;
         using var handler = new Handler(request =>
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"session\"}"));
             if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"v2-capture\",\"ack\":" + captureAck + "}"));
-            using var doc = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
-            frames.Add(doc.RootElement.Clone()); captureAck = doc.RootElement.GetProperty("lastSeq").GetInt64();
+            frames.Add((request.Headers.GetValues("x-ingest-codec").Single(),
+                request.Headers.GetValues("x-ingest-epoch").Single(),
+                request.Headers.GetValues("x-ingest-chunk").Single(),
+                request.Headers.Contains("x-ingest-reset")));
+            captureAck++;
             return Task.FromResult(Json("{\"ack\":" + captureAck + "}"));
         });
         using (var client = new IngestV2Client("https://example.test", handler))
@@ -82,15 +85,13 @@ internal static class IngestV2UploadChecks
             var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth);
             if (!await worker.TickAsync() || frames.Count != 1) throw new Exception("v2 worker did not upload first event");
         }
-        var frame = frames[0];
-        var eventValue = frame.GetProperty("events")[0];
-        if (frame.GetProperty("schema").GetInt32() != 2 || frame.GetProperty("firstSeq").GetInt64() != 1 || eventValue.GetProperty("kind").GetString() != "round_changed"
-            || eventValue.GetProperty("visibility").GetString() != "public" || eventValue.GetProperty("evidence").GetProperty("eventId").GetString() != "v2-capture:1")
-            throw new Exception("v2 frame did not contain a legal mapped event");
+        if (frames[0].Codec != "br-stream-v1" || frames[0].Chunk != "0" || !frames[0].Reset)
+            throw new Exception("v2 frame did not use a reset br-stream-v1 epoch");
         Add(store, 2, "round_changed");
         using var restartedClient = new IngestV2Client("https://example.test", handler);
         var restarted = new IngestV2UploadWorker(store, new IngestV2Session(restartedClient, auth.DeviceToken), () => auth);
-        if (!await restarted.TickAsync() || frames.Count != 2 || frames[1].GetProperty("firstSeq").GetInt64() != 2) throw new Exception("v2 restart did not resume at capture ack+1");
+        if (!await restarted.TickAsync() || frames.Count != 2 || frames[1].Chunk != "0" || !frames[1].Reset
+            || frames[1].Epoch == frames[0].Epoch) throw new Exception("v2 restart did not resume with a new reset epoch at capture ack+1");
         if (!store.IsDrained) throw new Exception("v2 worker did not reclaim accepted observations");
     }
 

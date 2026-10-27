@@ -1,8 +1,8 @@
 # 当前架构与分支边界
 
-计划 E 的目标协议、来源分类、双侧状态机、SQLite恢复及旧模块迁移边界见 [ingest-v2设计](architecture/ingest-v2.md)。C0–C5已验收，C3独立网关/SQLite存储、C4来源归约与C5摘要证据规则在`services/ingest/`，开发入口为`npm run start:ingest`；C6网站与C7客户端尚待实现。当前线上内测仍使用原PG平台。后续按C6–C10逐阶段实现并替换本页内测部分。
+计划 E 的目标协议、来源分类、双侧状态机、SQLite恢复及旧模块迁移边界见 [ingest-v2设计](architecture/ingest-v2.md)。R1/R2返工后，Desktop默认启动的Agent仅走ingest-v2；客户端和网关使用`br-stream-v1`连续Brotli q6与`state-delta-v1`，开发入口为`npm run start:ingest`。当前线上内测仍使用原PG平台，返工验收不能当作生产切换。
 
-C4模块已验收：SourceReducer按回合索引，只重提取dirty回合，关闭回合原事件从内存释放、迟到事件经SQLite回合索引读取；checkpoint才序列化完整紧凑摘要，逐帧归约与外层组提交共享可回滚事务。独立入口以`source-v2-3`版本加载该归约器，精确全BattleTag名称提升为身份/claim字段；RoomAggregator提供分类、证据优先级、稳定身份、公开补全/冲突和覆盖分母。冻结Core df8f6123的43段T-REAL、精确观战区间、332初始血量状态与381有序变化、九场景3321覆盖槽位均匹配，证据为外置C4的acceptance.json及其独立报告。网站领域消费仍待C6，真实多伴侣仍待C8。
+C4模块已验收：SourceReducer按回合索引，只重提取dirty回合，关闭回合原事件从内存释放、迟到事件经SQLite回合索引读取；checkpoint才序列化完整紧凑摘要，逐帧归约与外层组提交共享可回滚事务。独立入口以`source-v2-4`版本加载该归约器，capture原始上下文与网站权威房间上下文分开保存；精确全BattleTag名称提升为身份/claim字段。RoomAggregator提供分类、证据优先级、稳定身份、公开补全/冲突和覆盖分母。冻结Core df8f6123的43段T-REAL、精确观战区间、332初始血量状态与381有序变化、九场景3321覆盖槽位均匹配，证据为外置C4的acceptance.json及其独立报告。
 
 C5规则证据已验收：`evidence-rules.mjs`为28个稳定`animalKey`声明claim kind、摘要section和回合边界，reader只读SourceReducer摘要并隔离owner-private证据；旧规则对拍见 [golden diff](architecture/ingest-v2-golden-diff.md)，43局前缀校验无错误。网站 adapter 对接仍属C6，不能将C5 reader当作线上结算入口。
 

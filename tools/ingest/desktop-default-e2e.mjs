@@ -49,6 +49,14 @@ export async function runDesktopDefaultE2e(options = argumentsFromCli(process.ar
   const dataDirectory = join(options.output, 'runtime');
   const agentData = join(options.output, 'desktop-agent');
   const local = await startLocal({ websitePort, ingestPort, fixture: options.fixture, dataDirectory });
+  const wire = { frameRequests: 0, frameBodyBytes: 0 };
+  local.ingest.server.on('request', request => {
+    if (!request.url?.match(/^\/ingest\/v2\/captures\/[A-Za-z0-9_-]+\/frames(?:\?|$)/)) return;
+    const length = Number(request.headers['content-length']);
+    if (!Number.isSafeInteger(length) || length < 0) throw new Error('Desktop E2E frame omitted Content-Length');
+    wire.frameRequests += 1;
+    wire.frameBodyBytes += length;
+  });
   const startedAt = new Date().toISOString();
   try {
     const invite = local.website.accounts.bootstrapInvite();
@@ -79,13 +87,14 @@ export async function runDesktopDefaultE2e(options = argumentsFromCli(process.ar
     database.close();
     const identityValue = identityEvent ? JSON.parse(identityEvent.value_json) : null;
     if (!desktop.passed || !capture || capture.ack < 1 || roomEvents < 1
-        || !identityEvent || identityValue !== registered.account.name)
+        || !identityEvent || identityValue !== registered.account.name || wire.frameBodyBytes < 1)
       throw new Error(`Desktop ingest-v2 E2E incomplete: ${JSON.stringify({
-        desktop, capture, roomEvents, identityEvent: identityEvent && { key: identityEvent.key, value: identityValue },
+        desktop, capture, roomEvents, wire,
+        identityEvent: identityEvent && { key: identityEvent.key, value: identityValue },
       })}`);
     const report = { passed: true, startedAt, finishedAt: new Date().toISOString(), websitePort, ingestPort,
       fixture: options.fixture, roomId: room.id, accountId: registered.account.id,
-      desktop, capture, roomEvents, identityEvent: { key: identityEvent.key, value: identityValue },
+      desktop, capture, roomEvents, wire, identityEvent: { key: identityEvent.key, value: identityValue },
       stdout: run.stdout, stderr: run.stderr };
     await writeFile(join(options.output, 'report.json'), JSON.stringify(report, null, 2));
     return report;
@@ -100,5 +109,6 @@ export async function runDesktopDefaultE2e(options = argumentsFromCli(process.ar
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   const report = await runDesktopDefaultE2e();
-  console.log(JSON.stringify({ passed: report.passed, roomEvents: report.roomEvents, ack: report.capture.ack }));
+  console.log(JSON.stringify({ passed: report.passed, roomEvents: report.roomEvents, ack: report.capture.ack,
+    frameRequests: report.wire.frameRequests, frameBodyBytes: report.wire.frameBodyBytes }));
 }

@@ -33,6 +33,7 @@ public sealed partial class SpoolStore : IDisposable
         SetDefault("captureId", "local_" + Guid.NewGuid().ToString("N"));
         SetDefault("controlSeq", "1");
         InitializeSemanticCoalescing();
+        InitializeIngestV2Transport();
         InitializeSemantic();
         MigrateSemanticObservationOffsets();
         MigrateSemanticCoalescing();
@@ -114,6 +115,10 @@ public sealed partial class SpoolStore : IDisposable
                 Set("recoveryRequired", "false", tx);
                 using var semanticArchive = Command((preserveLiveSource ? "" : "UPDATE semantic_sources SET status='archived' WHERE status='open'; ") + "DELETE FROM semantic_journal; DELETE FROM semantic_snapshot_signatures;"); semanticArchive.Transaction = tx; semanticArchive.ExecuteNonQuery();
                 Set("semanticEventSeq", "1", tx); Set("capturePlan", "{}", tx);
+                Set("ingestV2Ack", "0", tx); Set("ingestV2Epoch", "", tx);
+                Set("ingestV2Chunk", "0", tx); Set("ingestV2BaselinePlayers", "[]", tx);
+                Set("ingestV2PendingCapture", "", tx); Set("ingestV2PendingFrom", "0", tx);
+                Set("ingestV2PendingThrough", "0", tx); Set("ingestV2PendingBaselinePlayers", "[]", tx);
             }
             Set("captureId", credential.CaptureId, tx); Set("profileDigest", credential.ProfileDigest, tx); Set("serverRecoveryEpoch", credential.ServerRecoveryEpoch, tx);
             tx.Commit(); Checkpoint();
@@ -424,6 +429,14 @@ public sealed partial class SpoolStore : IDisposable
             Set("recoveryRequired", "false", tx);
             Set("profileDigest", "", tx);
             Set("serverRecoveryEpoch", "", tx);
+            Set("ingestV2Ack", "0", tx);
+            Set("ingestV2Epoch", "", tx);
+            Set("ingestV2Chunk", "0", tx);
+            Set("ingestV2BaselinePlayers", "[]", tx);
+            Set("ingestV2PendingCapture", "", tx);
+            Set("ingestV2PendingFrom", "0", tx);
+            Set("ingestV2PendingThrough", "0", tx);
+            Set("ingestV2PendingBaselinePlayers", "[]", tx);
             tx.Commit();
             Reclaim();
         }

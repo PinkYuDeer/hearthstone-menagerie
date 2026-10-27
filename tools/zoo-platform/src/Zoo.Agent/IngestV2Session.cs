@@ -7,10 +7,14 @@ namespace Zoo.Agent;
 /// to its durable spool: a lost response is retried with the same event seq
 /// and the returned ack becomes the next upload boundary.
 /// </summary>
-public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
+public sealed record IngestV2UploadResult(JsonElement Response, long Ack, string NextEpoch,
+    int NextChunk, JsonElement BaselinePlayers);
+
+public sealed class IngestV2Session : IDisposable
 {
-    private readonly IngestV2Client client = client ?? throw new ArgumentNullException(nameof(client));
-    private readonly string deviceToken = string.IsNullOrWhiteSpace(deviceToken) ? throw new ArgumentException("deviceToken is required.", nameof(deviceToken)) : deviceToken;
+    private readonly IngestV2Client client;
+    private readonly string deviceToken;
+    private IngestV2StreamEncoder? encoder;
     public string? SessionToken { get; private set; }
     public string? CaptureId { get; private set; }
     public long Ack { get; private set; }
@@ -20,6 +24,14 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
     public string? GameUuid { get; private set; }
     public string? AccountId { get; private set; }
     public string WebState { get; private set; } = "unpaired";
+    public long UploadedFrameBodyBytes => client.UploadedFrameBodyBytes;
+
+    public IngestV2Session(IngestV2Client client, string deviceToken)
+    {
+        this.client = client ?? throw new ArgumentNullException(nameof(client));
+        this.deviceToken = string.IsNullOrWhiteSpace(deviceToken)
+            ? throw new ArgumentException("deviceToken is required.", nameof(deviceToken)) : deviceToken;
+    }
 
     public async Task<JsonElement> LoginAsync(CancellationToken ct = default)
     {
@@ -37,9 +49,24 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         CaptureId = captureId;
         GameUuid = gameUuid;
         UpdateRoomState(result);
-        Ack = result.TryGetProperty("ack", out var ack) && ack.TryGetInt64(out var value) ? value : 0;
+        if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out var value) || value < 0)
+            throw new IngestV2TransportException("ingest-v2 capture ack is missing or invalid.");
+        Ack = value;
         UpdateArchiveState(result);
         return result;
+    }
+
+    public void StartTransport(JsonElement baselinePlayers)
+    {
+        encoder?.Dispose();
+        encoder = new IngestV2StreamEncoder(baselinePlayers);
+    }
+
+    public void RequireRecovery(bool requireLogin = false)
+    {
+        encoder?.Dispose(); encoder = null;
+        CaptureId = null;
+        if (requireLogin) SessionToken = null;
     }
 
     public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default)
@@ -51,17 +78,45 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         return result;
     }
 
-    public async Task<JsonElement> UploadAsync(IReadOnlyList<JsonElement> events, CancellationToken ct = default)
+    public async Task<IngestV2UploadResult> UploadAsync(IReadOnlyList<JsonElement> events,
+        Action<IngestV2EncodedChunk>? prepared = null, CancellationToken ct = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before upload.");
         if (events is null || events.Count == 0) throw new ArgumentException("events are required.", nameof(events));
-        var result = await client.UploadEventsAsync(SessionToken, CaptureId, Ack + 1, events, ct: ct);
-        if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out var next) || next < Ack)
-            throw new InvalidDataException("ingest-v2 ack is missing or regressed");
+        if (encoder is null) throw new InvalidOperationException("StartTransport must complete before upload.");
+        long expected = checked(Ack + events.Count);
+        var chunk = await encoder.EncodeAsync(CaptureId, Ack + 1, events, ct);
+        prepared?.Invoke(chunk);
+        JsonElement result;
+        try { result = await client.UploadCompressedFrameAsync(SessionToken, CaptureId, chunk, ct); }
+        catch (HttpRequestException error)
+        {
+            RequireRecovery(error.StatusCode == System.Net.HttpStatusCode.Unauthorized);
+            throw;
+        }
+        catch { RequireRecovery(); throw; }
+        if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out long next))
+        {
+            RequireRecovery();
+            throw new IngestV2TransportException("ingest-v2 ack is missing or invalid.");
+        }
+        if (next != expected || result.TryGetProperty("gap", out var gap) && gap.ValueKind == JsonValueKind.True
+            || result.TryGetProperty("resetRequired", out var reset) && reset.ValueKind == JsonValueKind.True)
+        {
+            RequireRecovery();
+            throw new IngestV2TransportException(next < Ack
+                ? "ingest-v2 ack regressed." : "ingest-v2 ack did not cover exactly the submitted frame.");
+        }
         Ack = next;
         UpdateArchiveState(result);
         UpdateRoomState(result);
-        return result;
+        JsonElement baseline = chunk.BaselinePlayers;
+        if (encoder.Chunk >= 64)
+        {
+            encoder.Dispose();
+            encoder = new IngestV2StreamEncoder(baseline);
+        }
+        return new(result, Ack, encoder.Epoch, encoder.Chunk, baseline);
     }
 
     private void UpdateArchiveState(JsonElement result)
@@ -84,4 +139,6 @@ public sealed class IngestV2Session(IngestV2Client client, string deviceToken)
         if (context.TryGetProperty("gameUuid", out game) && game.ValueKind == JsonValueKind.String)
             GameUuid = game.GetString();
     }
+
+    public void Dispose() => encoder?.Dispose();
 }

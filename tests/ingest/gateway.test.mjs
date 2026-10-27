@@ -13,6 +13,10 @@ const event = (seq, value = seq) => ({ seq, kind: 'player_snapshot', gameRound: 
   observedAt: '2026-10-26T00:00:00Z', visibility: 'public', subjectPlayerId: 1,
   payload: { value }, evidence: { eventId: `capture-a:${seq}`, source: 'test-anonymous', line: seq } });
 const frame = events => ({ schema: 2, captureId: 'capture-a', firstSeq: events[0].seq, lastSeq: events.at(-1).seq, events });
+const deltaEvent = (seq, value = seq) => ({ ...event(seq, value), payload: { boundary: 'round_start',
+  stateDelta: { key: 'players', full: false, players: [{ playerId: 1, set: { value }, unset: [] }] } } });
+const deltaFrame = (events, players) => ({ ...frame(events), stateEncoding: 'state-delta-v1',
+  ...(players === undefined ? {} : { stateBaselines: { players } }) });
 async function setup(t) {
   const work = join(root, 'tests/ingest-gateway'); await mkdir(work, { recursive: true });
   const directory = await mkdtemp(join(work, 'case-'));
@@ -132,23 +136,126 @@ test('br-stream-v1 accepts real flush chunks and resets at ack+1 after uncertain
   const encode = await compressor();
   const upload = (body, epoch, chunk, reset) => x.request('/ingest/v2/captures/capture-a/frames', body, { token,
     headers: { 'x-ingest-codec': 'br-stream-v1', 'x-ingest-epoch': epoch, 'x-ingest-chunk': String(chunk), ...(reset ? { 'x-ingest-reset': '1' } : {}) } });
-  const chunk0 = await encode(frame([event(1)]));
+  const chunk0 = await encode(deltaFrame([deltaEvent(1)], [{ playerId: 1, value: 0 }]));
   assert.equal((await upload(chunk0, 'epoch-a', 0, true)).body.ack, 1);
-  assert.equal((await upload(await encode(frame([event(2)])), 'epoch-a', 1, false)).body.ack, 2);
-  assert.equal((await upload(chunk0, 'epoch-a', 0, false)).status, 409);
+  assert.equal((await upload(await encode(deltaFrame([deltaEvent(2)])), 'epoch-a', 1, false)).body.ack, 2);
+  const reconciled = await x.capture(token);
+  assert.equal(reconciled.status, 200); assert.equal(reconciled.body.ack, 2);
+  const stale = await upload(await encode(deltaFrame([deltaEvent(3)])), 'epoch-a', 2, false);
+  assert.equal(stale.status, 409); assert.equal(stale.body.resetRequired, true);
   const fresh = await compressor();
-  assert.equal((await upload(await fresh(frame([event(3)])), 'epoch-b', 0, true)).body.ack, 3);
+  assert.equal((await upload(await fresh(deltaFrame([deltaEvent(3)], [{ playerId: 1, value: 2 }])), 'epoch-b', 0, true)).body.ack, 3);
+});
+test('state-delta-v1 restores complete player snapshots before validation, hashing and persistence', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
+  const stream = createBrotliCompress({ params: { [constants.BROTLI_PARAM_QUALITY]: 6 } });
+  let output = []; stream.on('data', chunk => output.push(chunk)); t.after(() => stream.destroy());
+  const encode = async value => {
+    output = [];
+    await new Promise((resolve, reject) => {
+      stream.write(JSON.stringify(value));
+      stream.flush(constants.BROTLI_OPERATION_FLUSH, error => error ? reject(error) : resolve());
+    });
+    return Buffer.concat(output);
+  };
+  const upload = (body, chunk, reset = false) => x.request('/ingest/v2/captures/capture-a/frames', body, { token,
+    headers: { 'x-ingest-codec': 'br-stream-v1', 'x-ingest-epoch': 'state-a', 'x-ingest-chunk': String(chunk),
+      ...(reset ? { 'x-ingest-reset': '1' } : {}) } });
+  const baseline = [{ playerId: 1, health: 40, armor: 5, name: 'one' }, { playerId: 2, health: 30, armor: 0 }];
+  const first = deltaEvent(1, 1);
+  first.payload.stateDelta.players[0] = { playerId: 1, set: { health: 39 }, unset: ['armor'] };
+  assert.equal((await upload(await encode(deltaFrame([first], baseline)), 0, true)).body.ack, 1);
+  const second = deltaEvent(2, 2);
+  second.payload.boundary = 'intra_round_change';
+  second.payload.stateDelta.players[0] = { playerId: 2, set: { health: 25, tavernTier: 3 }, unset: ['armor'] };
+  assert.equal((await upload(await encode(deltaFrame([second])), 1)).body.ack, 2);
+  const third = deltaEvent(3, 3);
+  third.payload.boundary = 'player_joined'; third.payload.stateDelta.full = true;
+  third.payload.stateDelta.players = [
+    { playerId: 1, set: { health: 39, name: 'one' }, unset: [] },
+    { playerId: 2, set: { health: 25, tavernTier: 3 }, unset: [] },
+    { playerId: 3, set: { health: 40, armor: 2 }, unset: [] },
+  ];
+  assert.equal((await upload(await encode(deltaFrame([third])), 2)).body.ack, 3);
+  const fourth = deltaEvent(4, 4), fifth = deltaEvent(5, 5);
+  fourth.payload.boundary = 'same_frame_first';
+  fourth.payload.stateDelta.players[0] = { playerId: 1, set: { health: 38 }, unset: [] };
+  fifth.payload.boundary = 'same_frame_second';
+  fifth.payload.stateDelta.players[0] = { playerId: 2, set: { health: 24 }, unset: [] };
+  assert.equal((await upload(await encode(deltaFrame([fourth, fifth])), 3)).body.ack, 5);
+  const stored = x.store.readRoundEvents('capture-a', 1);
+  assert.deepEqual(stored[0].payload, { boundary: 'round_start', players: [
+    { playerId: 1, health: 39, name: 'one' }, { playerId: 2, health: 30, armor: 0 },
+  ] });
+  assert.deepEqual(stored[1].payload, { boundary: 'intra_round_change', players: [
+    { playerId: 1, health: 39, name: 'one' }, { playerId: 2, health: 25, tavernTier: 3 },
+  ] });
+  assert.deepEqual(stored[2].payload, { boundary: 'player_joined', players: [
+    { playerId: 1, health: 39, name: 'one' }, { playerId: 2, health: 25, tavernTier: 3 },
+    { playerId: 3, health: 40, armor: 2 },
+  ] });
+  assert.equal(stored[3].payload.players.find(player => player.playerId === 1).health, 38);
+  assert.equal(stored[3].payload.players.find(player => player.playerId === 2).health, 25);
+  assert.equal(stored[4].payload.players.find(player => player.playerId === 1).health, 38);
+  assert.equal(stored[4].payload.players.find(player => player.playerId === 2).health, 24);
+  assert.equal(JSON.stringify(stored).includes('stateDelta'), false);
+  const unexpected = { ...deltaFrame([deltaEvent(6)]), stateBaselines: null };
+  const rejected = await upload(await encode(unexpected), 4);
+  assert.equal(rejected.status, 422); assert.equal(rejected.body.error, 'unexpected_state_baseline');
+});
+test('stream epochs require one full baseline and clear it on gaps and unknown epochs', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
+  const send = (body, epoch, chunk, reset = false) => x.request('/ingest/v2/captures/capture-a/frames',
+    brotliCompressSync(JSON.stringify(body)), { token, headers: { 'x-ingest-codec': 'br-stream-v1',
+      'x-ingest-epoch': epoch, 'x-ingest-chunk': String(chunk), ...(reset ? { 'x-ingest-reset': '1' } : {}) } });
+  const missing = await send(deltaFrame([deltaEvent(1)]), 'missing', 0, true);
+  assert.equal(missing.status, 409); assert.equal(missing.body.error, 'state_baseline_required');
+  assert.equal(missing.body.resetRequired, true);
+  const unsupported = await send({ ...deltaFrame([deltaEvent(1)], []), stateEncoding: 'state-delta-v2' }, 'unsupported', 0, true);
+  assert.equal(unsupported.status, 415); assert.equal(unsupported.body.resetRequired, true);
+  const invalidBaseline = await send(deltaFrame([deltaEvent(1)], [{ playerId: 1, label: 'x'.repeat(262145) }]), 'invalid', 0, true);
+  assert.equal(invalidBaseline.status, 422); assert.equal(invalidBaseline.body.error, 'invalid_state_baseline');
+  assert.equal(invalidBaseline.body.resetRequired, true);
+  const firstFull = deltaEvent(1); firstFull.payload.stateDelta.full = true;
+  firstFull.payload.stateDelta.players = [{ playerId: 1, set: { value: 1 }, unset: [] }];
+  const accepted = await send(deltaFrame([firstFull], []), 'good', 0, true);
+  assert.equal(accepted.body.ack, 1);
+  const wrongEpoch = await send(deltaFrame([deltaEvent(2)]), 'unknown', 1);
+  assert.equal(wrongEpoch.status, 409); assert.equal(wrongEpoch.body.error, 'reset_required');
+  assert.equal(wrongEpoch.body.resetRequired, true);
+  const gap = await send(deltaFrame([deltaEvent(3)], [{ playerId: 1, value: 1 }]), 'gap', 0, true);
+  assert.equal(gap.status, 200); assert.equal(gap.body.ack, 1); assert.equal(gap.body.expectedSeq, 2);
+  assert.equal(gap.body.resetRequired, true);
+  const afterGap = await send(deltaFrame([deltaEvent(2)]), 'gap', 1);
+  assert.equal(afterGap.status, 409); assert.equal(afterGap.body.resetRequired, true);
+  const noBaselineAfterGap = await send(deltaFrame([deltaEvent(2)]), 'no-baseline', 0, true);
+  assert.equal(noBaselineAfterGap.status, 409); assert.equal(noBaselineAfterGap.body.error, 'state_baseline_required');
+  const resumed = await send(deltaFrame([deltaEvent(2)], [{ playerId: 1, value: 1 }]), 'resumed', 0, true);
+  assert.equal(resumed.body.ack, 2);
+});
+test('a seq conflict clears both the compressed stream and its delta baseline', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
+  const send = (body, epoch, chunk, reset = false) => x.request('/ingest/v2/captures/capture-a/frames',
+    brotliCompressSync(JSON.stringify(body)), { token, headers: { 'x-ingest-codec': 'br-stream-v1',
+      'x-ingest-epoch': epoch, 'x-ingest-chunk': String(chunk), ...(reset ? { 'x-ingest-reset': '1' } : {}) } });
+  assert.equal((await send(deltaFrame([deltaEvent(1)], [{ playerId: 1, value: 0 }]), 'accepted', 0, true)).body.ack, 1);
+  const conflict = deltaEvent(1, 999);
+  const rejected = await send(deltaFrame([conflict], [{ playerId: 1, value: 0 }]), 'conflict', 0, true);
+  assert.equal(rejected.status, 409); assert.equal(rejected.body.error, 'seq_content_conflict');
+  assert.equal(rejected.body.resetRequired, true);
+  const stale = await send(deltaFrame([deltaEvent(2)]), 'conflict', 1);
+  assert.equal(stale.status, 409); assert.equal(stale.body.error, 'reset_required');
 });
 test('a failing queued stream request cannot reset the next request epoch', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
   let entered; const started = new Promise(resolve => { entered = resolve; });
   let release; const gate = new Promise(resolve => { release = resolve; }); let first = true;
   x.setResolverHook(async () => { if (first) { first = false; entered(); await gate; } });
-  const bad = brotliCompressSync(JSON.stringify({ ...frame([event(1)]), schema: 99 }));
+  const bad = brotliCompressSync(JSON.stringify({ ...deltaFrame([deltaEvent(1)], [{ playerId: 1, value: 0 }]), schema: 99 }));
   const request = (bytes, epoch) => x.request('/ingest/v2/captures/capture-a/frames', bytes, { token,
     headers: { 'x-ingest-codec': 'br-stream-v1', 'x-ingest-epoch': epoch, 'x-ingest-chunk': '0', 'x-ingest-reset': '1' } });
   const failing = request(bad, 'bad'); await started;
-  const valid = request(brotliCompressSync(JSON.stringify(frame([event(1)]))), 'good');
+  const valid = request(brotliCompressSync(JSON.stringify(deltaFrame([deltaEvent(1)], [{ playerId: 1, value: 0 }]))), 'good');
   release();
   assert.equal((await failing).status, 422);
   assert.equal((await valid).body.ack, 1);

@@ -10,6 +10,7 @@ namespace Zoo.Agent;
 public sealed class IngestV2Client : IDisposable
 {
     private readonly HttpClient http;
+    public long UploadedFrameBodyBytes { get; private set; }
     public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null)
     {
         http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
@@ -57,6 +58,22 @@ public sealed class IngestV2Client : IDisposable
         if (chunk is not null) request.Headers.Add("x-ingest-chunk", chunk.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         if (reset) request.Headers.Add("x-ingest-reset", "1");
         request.Content = new StringContent(frame.GetRawText(), Encoding.UTF8, "application/json");
+        return await SendAsync(request, ct);
+    }
+
+    public async Task<JsonElement> UploadCompressedFrameAsync(string sessionToken, string captureId,
+        IngestV2EncodedChunk chunk, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"ingest/v2/captures/{Uri.EscapeDataString(captureId)}/frames");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken);
+        request.Headers.Add("x-ingest-codec", "br-stream-v1");
+        request.Headers.Add("x-ingest-epoch", chunk.Epoch);
+        request.Headers.Add("x-ingest-chunk", chunk.Chunk.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (chunk.Reset) request.Headers.Add("x-ingest-reset", "1");
+        request.Content = new ByteArrayContent(chunk.Body);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        UploadedFrameBodyBytes = checked(UploadedFrameBodyBytes + chunk.Body.LongLength);
         return await SendAsync(request, ct);
     }
 

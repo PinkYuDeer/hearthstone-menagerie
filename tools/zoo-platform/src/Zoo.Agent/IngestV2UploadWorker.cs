@@ -30,9 +30,13 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             {
                 if (session.SessionToken is null) await session.LoginAsync(ct);
                 if (session.CaptureId is null)
+                {
                     await session.EnsureCaptureAsync(auth.CaptureId, "agent-" + auth.CaptureId,
                         captureContext?.Invoke(auth) ?? new { provider = "zoo-agent", profileDigest = auth.ProfileDigest,
                             gameUuid = "agent-" + auth.CaptureId }, ct);
+                    store.ReconcileIngestV2Ack(session.Ack);
+                    session.StartTransport(store.IngestV2BaselinePlayers());
+                }
                 var decision = captureGate?.Invoke();
                 if (requireServerState)
                 {
@@ -46,19 +50,29 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 rows = store.NextObservations(semanticOnly: true, maximumCount: MaximumObservationBatchCount,
                     maximumBytes: MaximumObservationBatchBytes);
                 if (rows.Length == 0) return await DrainArchivesAsync(ct);
-                long firstSequence = session.Ack + 1;
-                var events = rows.Select((row, index) => IngestV2EventMapper.Map(row, auth.CaptureId, firstSequence + index)).ToArray();
+                rows = store.AssignIngestV2Sequences(rows, session.Ack + 1);
+                long firstSequence = rows[0].IngestSequence!.Value;
+                var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId, row.IngestSequence!.Value)).ToArray();
                 ValidateContiguous(events, session.Ack + 1);
-                await session.UploadAsync(events, ct);
+                var uploaded = await session.UploadAsync(events,
+                    chunk => store.PrepareIngestV2Upload(rows, chunk), ct);
                 var receipts = rows.Select(row => AgentJson.Element(new
                 {
                     status = "accepted", receiptId = "ingest-v2:" + row.Metadata.ObservationId,
                     observationId = row.Metadata.ObservationId, controlSeq = row.Metadata.ControlSeq
                 })).ToArray();
-                store.AcceptObservations(rows, receipts);
+                store.CommitIngestV2Batch(rows, receipts, uploaded.Ack, uploaded.NextEpoch,
+                    uploaded.NextChunk, uploaded.BaselinePlayers);
                 if (store.PendingSemantic().Count == 0) await DrainArchivesAsync(ct);
                 LastError = null;
                 return true;
+            }
+            catch (IngestV2TransportException error)
+            {
+                LastError = error.Message;
+                session.RequireRecovery();
+                if (rows.Length > 0) store.RetryObservations(rows, DateTimeOffset.UtcNow);
+                return false;
             }
             catch (InvalidDataException error)
             {
@@ -69,6 +83,8 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 LastError = error.Message;
+                session.RequireRecovery(error is HttpRequestException http
+                    && http.StatusCode == System.Net.HttpStatusCode.Unauthorized);
                 if (rows.Length > 0) store.RetryObservations(rows, DateTimeOffset.UtcNow);
                 return false;
             }
