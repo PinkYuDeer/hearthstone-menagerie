@@ -199,3 +199,18 @@ test('existing browser demo routing maps the shared companion path to the privat
   assert.equal(client.route('/api/rooms/demo-id/companion'), '/api/demo/rooms/demo-id/companion');
   assert.equal(client.route('/api/rooms/real-id/companion'), '/api/rooms/real-id/companion');
 });
+
+test('demo views simulate the lobby party from their own seats with judge-only ratings', () => {
+  const room = { ...sample(), phase: 'lobby' };
+  const judge = projectFormalDemoCompanion({ room, viewer: { isJudge: true } }).party;
+  assert.equal(judge.simulated, true); assert.equal(judge.reporterPlayerId, 'p1');
+  assert.deepEqual(judge.members.slice(0, 3).map(item => [item.status, item.name, item.fullTag, item.playerId]),
+    [['leader', '演示1#1000', true, 'p1'], ['joined', '演示2#1000', true, 'p2'], ['joined', '演示3', false, 'p3']]);
+  assert.ok(judge.members.every(item => Number.isInteger(item.duosRating)));
+  const player = projectFormalDemoCompanion({ room, viewer: { playerId: 'p2' } }).party;
+  assert.ok(player.members.every(item => !Object.hasOwn(item, 'duosRating')));
+  assert.equal(projectFormalDemoCompanion({ room, viewer: {} }).party, null);
+  assert.equal(projectFormalDemoCompanion({ room: sample(), viewer: { isJudge: true } }).party, null, 'no party after the game');
+  const html = runtime.ZooFormalCompanion.rosterStatusMarkup({ ...room, formalCompanion: projectFormalDemoCompanion({ room, viewer: { isJudge: true } }) }, { isJudge: true });
+  assert.match(html, /游戏内队伍 <small>8\/8/); assert.match(html, /双人 \d+/);
+});

@@ -6,7 +6,8 @@ namespace Zoo.Agent;
 /// <summary>Strict delivery of durable semantic observations to ingest-v2.</summary>
 public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
     Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false,
-    GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null)
+    GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null,
+    Func<object?>? partyStatus = null)
 {
     public const int MaximumObservationBatchCount = 64;
     public const int MaximumObservationBatchBytes = 512 * 1024;
@@ -40,7 +41,8 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 var decision = captureGate?.Invoke();
                 if (requireServerState)
                 {
-                    var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct);
+                    // Lobby party rosters ride only on this heartbeat, never in semantic frames.
+                    var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct, partyStatus?.Invoke());
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
                     { LastError = null; return false; }

@@ -78,6 +78,7 @@ if (args.Length == 2 && args[0] == "--write-live-trace-fixture")
     return 0;
 }
 
+if (PartyRosterClientChecks.TryRunFakeBridge(args)) return 0;
 if (args.Length is 2 or 4 && args[0] == "--library-dir")
 {
     Console.OutputEncoding = new UTF8Encoding(false);
@@ -889,6 +890,7 @@ Run("玩家回放typed与JSON保留同回合叠血，序列选择及新局重置
     Equal(0, state.GetPlayers().Count);
     state.Reset(); Equal(0L, state.LastSequence); Equal<string?>(null, state.SessionId);
 });
+PartyRosterClientChecks.Run(Run);
 var collectorRoot = new DirectoryInfo(AppContext.BaseDirectory);
 while (collectorRoot is not null && !File.Exists(Path.Combine(collectorRoot.FullName, "Directory.Build.props")))
     collectorRoot = collectorRoot.Parent;

@@ -111,6 +111,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),
+    ("party roster monitor reads in the background and offers only fresh non-empty rosters", PartyRosterStatusChecks.MonitorFreshnessAndBackground),
+    ("ingest-v2 status heartbeat carries a fresh party roster and omits stale or absent ones", PartyRosterStatusChecks.StatusBodyIncludesOnlyFreshParty),
     ("semantic event storage persists proven private visibility and owner", IngestV2MapperChecks.SemanticStoreAddsProvenanceEnvelope),
     ("ingest-v2 session retains login, capture and ack+1 upload state", IngestV2SessionChecks.HandshakeAndAckBoundary),
     ("ingest-v2 client preserves ordered frame envelopes, reconnect headers and validation", async () => { await IngestV2Checks.OrderedBatchAndHeaders(); await IngestV2Checks.RejectsInvalidBatch(); }),

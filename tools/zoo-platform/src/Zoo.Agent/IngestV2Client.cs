@@ -28,8 +28,10 @@ public sealed class IngestV2Client : IDisposable
     public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
 
-    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct)
-        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", new { captureId, gameState }, sessionToken, ct);
+    /// <param name="party">Optional fresh pre-game party roster (schema 1); omitted from the body when null.</param>
+    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct, object? party = null)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status",
+            party is null ? new { captureId, gameState } : new { captureId, gameState, party }, sessionToken, ct);
 
     public async Task<JsonElement> CreateArchiveAsync(string sessionToken, object manifest, CancellationToken ct = default)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/archives", manifest, sessionToken, ct);

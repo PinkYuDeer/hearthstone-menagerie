@@ -8,6 +8,9 @@ param(
     [string]$UpdateSigningDirectory,
     [string]$CertificateThumbprint,
     [string]$SignToolPath,
+    # x64 HearthMirror/Scry libraries for the optional party-roster reader. Defaults to
+    # $env:ZOO_WORK_ROOT (or <repo>/../zoo-work) + dependencies/IdentityLibraries.
+    [string]$IdentityLibraryDirectory,
     [switch]$SkipTests,
     [switch]$SkipUpdatePublication
 )
@@ -32,6 +35,14 @@ if (-not $versionNode -or $versionNode.InnerText -notmatch '^\d{1,6}\.\d{1,6}\.\
     throw '桌面项目必须包含明确的三段版本号。'
 }
 $releaseVersion = $versionNode.InnerText
+if (-not $IdentityLibraryDirectory) {
+    $identityWorkRoot = if ($env:ZOO_WORK_ROOT) { $env:ZOO_WORK_ROOT } else { Join-Path $workspaceRoot '../zoo-work' }
+    $IdentityLibraryDirectory = Join-Path $identityWorkRoot 'dependencies/IdentityLibraries'
+}
+$identityLibraryPath = [IO.Path]::GetFullPath($IdentityLibraryDirectory)
+if (-not (Test-Path -LiteralPath (Join-Path $identityLibraryPath 'HearthMirror.dll') -PathType Leaf)) {
+    throw "组队名单读取依赖缺失：$identityLibraryPath 中没有 HearthMirror.dll（x64）。请准备 zoo-work/dependencies/IdentityLibraries 或传入 -IdentityLibraryDirectory。"
+}
 
 function Assert-ChildPath([string]$Path, [string]$Parent) {
     $absolute = [IO.Path]::GetFullPath($Path)
@@ -180,6 +191,8 @@ try {
             Invoke-Dotnet -Arguments @('build', $testPath, '-c', 'Release', '-m:1', '-t:Rebuild', '--artifacts-path', $testOutput)
             Invoke-Dotnet -Arguments @('run', '--project', $testPath, '-c', 'Release', '--no-build', '--artifacts-path', $testOutput)
         }
+        $bridgeTests = Join-Path $workspaceRoot 'tools/battle-collector/tests/Zoo.Collector.IdentityBridge.Tests/Zoo.Collector.IdentityBridge.Tests.csproj'
+        Invoke-Dotnet -Arguments @('run', '--project', $bridgeTests, '-c', 'Release', '--artifacts-path', ((Join-Path $compilationRoot 'checks') + [IO.Path]::DirectorySeparatorChar))
         & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/test.ps1')
         & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Tests/test.ps1')
         $checksPath = Assert-ChildPath (Join-Path $compilationRoot 'checks') $compilationRoot
@@ -197,6 +210,20 @@ try {
     }
     [void](Assert-ChildPath $buildArtifacts $compilationRoot)
     Remove-Item -LiteralPath $buildArtifacts -Recurse -Force
+    # The game is a 64-bit Mono process: the bridge and every library are x64. The
+    # libraries are user-provided third-party files copied verbatim, never rebuilt.
+    $bridgeOutput = Assert-ChildPath (Join-Path $compilationRoot 'identity-bridge') $compilationRoot
+    Invoke-Dotnet -Arguments @('build', (Join-Path $workspaceRoot 'tools/battle-collector/src/Zoo.Collector.IdentityBridge/Zoo.Collector.IdentityBridge.csproj'), '-c', 'Release', '-m:1', '-t:Rebuild', '-p:PlatformTarget=x64', "-p:HearthMirrorLibraryDir=$identityLibraryPath", '-p:DebugType=None', '-p:DebugSymbols=false', '--artifacts-path', ((Join-Path $compilationRoot 'identity-bridge-build') + [IO.Path]::DirectorySeparatorChar), '-o', $bridgeOutput)
+    $stageBridge = Join-Path $stageApp 'IdentityBridge'
+    New-Item -ItemType Directory -Path $stageBridge -Force | Out-Null
+    foreach ($file in Get-ChildItem -LiteralPath $bridgeOutput -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stageBridge $file.Name) -Force }
+    # Library files win over the bridge's own copies (e.g. a newer Newtonsoft.Json 13.x).
+    foreach ($file in Get-ChildItem -LiteralPath $identityLibraryPath -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stageBridge $file.Name) -Force }
+    foreach ($required in @('Zoo.Collector.IdentityBridge.exe', 'HearthMirror.dll')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $stageBridge $required) -PathType Leaf)) { throw "组队名单读取组件缺少 $required。" }
+    }
+    $bridgeBytes = [IO.File]::ReadAllBytes((Join-Path $stageBridge 'Zoo.Collector.IdentityBridge.exe'))
+    if ([BitConverter]::ToUInt16($bridgeBytes, [BitConverter]::ToInt32($bridgeBytes, 0x3c) + 4) -ne 0x8664) { throw '组队名单读取组件必须是 x64 构建。' }
     # Native package symbols are unnecessary for running the application.
     foreach ($symbol in Get-ChildItem -LiteralPath $stageApp -Filter '*.pdb' -File -Recurse) {
         $symbolPath = Assert-ChildPath $symbol.FullName $stagePath

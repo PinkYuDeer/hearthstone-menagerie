@@ -4,7 +4,7 @@
 
 - 独立外部只读适配器，一次读取后退出；不运行 HDT/bg_tool，不调用游戏方法、不注入插件、不联网查询身份或消费网络包队列。
 - 使用与游戏匹配的 x64 HearthMirror/Scry；用户允许先随伴侣提供该库再用自有读取器替换，分发许可仍须逐项确认。
-- 运行要求 .NET Framework 4.7.2+；参数为 `--library-dir <目录> --process-id <PID>`，`--metadata-only` 跳过本机完整身份与 combatCache，只取大厅和评分。
+- 运行要求 .NET Framework 4.7.2+；参数为 `--library-dir <目录> --process-id <PID>`，`--metadata-only` 跳过本机完整身份与 combatCache，只取大厅和评分；`--party` 只输出组队名单（schema 1，见 `../../IDENTITY-BRIDGE.md`）。默认 x64 构建，需 x64 依赖。
 - 无游戏返回 not_running 且不加载库；query/read 拒绝、加载或 API 不兼容须明确诊断，不自行改变权限。父进程超时 10 秒，失败继续日志采集。
 - 输出单行 UTF-8 JSON：battleTag、account、gameUuid、players、rating、source、observedAt、diagnostic；Hi/Lo 是十进制字符串，未知为 null，真实零分保留。
 - 名单通过完整账号键映射实际 playerId，不按昵称、英雄或榜位猜测；名字不剥离 #数字，不归并重名。

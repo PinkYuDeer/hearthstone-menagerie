@@ -69,11 +69,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   }
   // Only the per-frame upload path uses the short cache; status, capture
   // creation and archive requests always ask the website.
-  async function resolve(identity, capture = null, { cached: useCache = false } = {}) {
+  async function resolve(identity, capture = null, { cached: useCache = false, party } = {}) {
     const cacheKey = useCache && resolveCacheMs > 0 && capture?.captureId ? `${identity.deviceId}|${identity.accountId}|${capture.captureId}` : null;
     const cached = cacheKey && resolutions.get(cacheKey);
     if (cached && cached.expiresAt > now()) return cached.value;
-    const value = await resolveUncached(identity, capture);
+    const value = await resolveUncached(identity, capture, party);
     // Only an active membership is reused; idle or failed lookups always
     // re-ask the website so leaving a room or an outage fails closed.
     if (cacheKey && value.webState.state === 'in_room') {
@@ -82,9 +82,12 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     }
     return value;
   }
-  async function resolveUncached(identity, capture = null) {
+  async function resolveUncached(identity, capture = null, party = undefined) {
+    // The website owns validation of the companion's lobby party roster; the
+    // gateway only relays it from the heartbeat that carried it.
     const result = await resolveCapture({ deviceAccount: identity.accountId, deviceId: identity.deviceId,
-      captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null });
+      captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null,
+      ...(party !== undefined ? { party } : {}) });
     if (!result || !result.webState || !['unpaired', 'paired_idle', 'ambiguous_room', 'in_room'].includes(result.webState.state)) throw new IngestHttpError(503, 'website_state_unavailable');
     // The website is authoritative for membership, but the ingest store keeps
     // the latest room projection locally so room_events can be consumed after
@@ -173,7 +176,8 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         if (!validTree(body)) throw new IngestHttpError(422, 'invalid_status');
         const capture = body.captureId ? captureFor(identity, body.captureId) : null;
         if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });
-        return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}), ...await resolve(identity, capture) });
+        return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}),
+          ...await resolve(identity, capture, { party: body.party ?? null }) });
       }
       const archiveCreate = path.match(/^\/ingest\/v2\/archives$/);
       if (method === 'POST' && archiveCreate) {

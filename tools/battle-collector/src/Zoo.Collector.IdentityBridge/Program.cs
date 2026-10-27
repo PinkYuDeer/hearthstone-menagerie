@@ -58,6 +58,8 @@ internal static class Program
         // Keep the protocol to one JSON line, even if an external library logs to stdout.
         Console.SetOut(TextWriter.Null);
         var observation = new Observation();
+        // Party mode always answers with the party shape, even for rejected arguments.
+        var party = args.Contains("--party") ? new PartyObservation() : null;
         try
         {
             // Framework process enumeration can omit a process when its name cannot be
@@ -70,31 +72,64 @@ internal static class Program
             var processes = suppliedId.HasValue ? new List<int> { suppliedId.Value } : FindGameProcesses();
             var running = processes.Count != 0;
             var processId = running ? processes[0] : 0;
+            string? diagnostic = null;
             if(!running)
-                observation.Diagnostic = "not_running";
+                diagnostic = "not_running";
             else if(processes.Count > 1)
-                observation.Diagnostic = "ambiguous_game_process";
+                diagnostic = "ambiguous_game_process";
             else
             {
                 var directory = options.LibraryDirectory;
                 if(!File.Exists(Path.Combine(directory, "HearthMirror.dll")))
-                    observation.Diagnostic = "library_missing:HearthMirror.dll";
+                    diagnostic = "library_missing:HearthMirror.dll";
                 else
-                    Read(directory, processId, observation, options.MetadataOnly);
+                {
+                    var reader = CreateReader(directory, processId, out diagnostic);
+                    if(reader != null)
+                    {
+                        try
+                        {
+                            if(party != null) ReadParty(reader, party);
+                            else Read(reader, observation, options.MetadataOnly);
+                        }
+                        finally { (reader as IDisposable)?.Dispose(); }
+                    }
+                }
             }
+            if(diagnostic != null) SetDiagnostic(observation, party, diagnostic);
         }
         catch(Exception ex)
         {
-            observation.Diagnostic = "bridge_error:" + Describe(ex);
+            SetDiagnostic(observation, party, "bridge_error:" + Describe(ex));
         }
-        observation.ObservedAt = DateTimeOffset.UtcNow;
-        output.WriteLine(JsonConvert.SerializeObject(observation, new JsonSerializerSettings
+        var settings = new JsonSerializerSettings
         {
             ContractResolver = new CamelCasePropertyNamesContractResolver(),
             NullValueHandling = NullValueHandling.Include
-        }));
+        };
+        if(party != null)
+        {
+            party.ObservedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+            output.WriteLine(JsonConvert.SerializeObject(party, settings));
+        }
+        else
+        {
+            observation.ObservedAt = DateTimeOffset.UtcNow;
+            output.WriteLine(JsonConvert.SerializeObject(observation, settings));
+        }
         output.Flush();
         return 0;
+    }
+
+    private static void SetDiagnostic(Observation observation, PartyObservation? party, string diagnostic)
+    {
+        observation.Diagnostic = diagnostic;
+        if(party != null)
+        {
+            // Any failure before or during the roster read reports no members.
+            party.Diagnostic = diagnostic;
+            party.Members.Clear();
+        }
     }
 
     private static Options? ParseOptions(string[] args)
@@ -106,6 +141,7 @@ internal static class Program
             var option = args[index];
             if(!seen.Add(option)) return null;
             if(option == "--metadata-only") options.MetadataOnly = true;
+            else if(option == "--party") options.Party = true;
             else if(option == "--library-dir" && index + 1 < args.Length && !string.IsNullOrWhiteSpace(args[index + 1]))
                 options.LibraryDirectory = Path.GetFullPath(args[++index]);
             else if(option == "--process-id" && index + 1 < args.Length &&
@@ -113,6 +149,7 @@ internal static class Program
                 options.ProcessId = id;
             else return null;
         }
+        if(options.Party && options.MetadataOnly) return null;
         return string.IsNullOrWhiteSpace(options.LibraryDirectory) ? null : options;
     }
 
@@ -137,13 +174,15 @@ internal static class Program
         return result;
     }
 
-    private static void Read(string directory, int processId, Observation observation, bool metadataOnly)
+    /// <summary>Prepares the bundled reader. Null with a diagnostic when the game cannot be read.</summary>
+    private static object? CreateReader(string directory, int processId, out string? diagnostic)
     {
+        diagnostic = null;
         // The native search path is limited to this short-lived bridge process.
         if(!SetDllDirectory(directory))
         {
-            observation.Diagnostic = "native_dependency_path_failed";
-            return;
+            diagnostic = "native_dependency_path_failed";
+            return null;
         }
         AppDomain.CurrentDomain.AssemblyResolve += (_, request) =>
         {
@@ -152,14 +191,13 @@ internal static class Program
             var path = Path.Combine(directory, fileName);
             return File.Exists(path) ? Assembly.LoadFrom(path) : null;
         };
-        var errors = new List<string>();
         // Probe only query/read rights. This adapter never requests write or injection rights,
         // changes token privileges, or relaunches the game/collector with elevation.
         var processHandle = OpenProcess(0x0010 | 0x0400, false, processId);
         if(processHandle == IntPtr.Zero)
         {
-            observation.Diagnostic = "process_read_access_unavailable:win32=" + Marshal.GetLastWin32Error();
-            return;
+            diagnostic = "process_read_access_unavailable:win32=" + Marshal.GetLastWin32Error();
+            return null;
         }
         else CloseHandle(processHandle);
         var frameworkGames = Process.GetProcessesByName("Hearthstone");
@@ -167,13 +205,47 @@ internal static class Program
         foreach(var process in frameworkGames) process.Dispose();
         if(!readerCanDiscoverGame)
         {
-            observation.Diagnostic = "legacy_reader_process_discovery_unavailable";
-            return;
+            diagnostic = "legacy_reader_process_discovery_unavailable";
+            return null;
         }
         var assembly = Assembly.LoadFrom(Path.Combine(directory, "HearthMirror.dll"));
         var reflectionType = assembly.GetType("HearthMirror.Reflection", throwOnError: true)!;
-        var reader = Activator.CreateInstance(reflectionType)!;
+        return Activator.CreateInstance(reflectionType)!;
+    }
+
+    /// <summary>Battlegrounds party roster (schema 1). See PartyRosterReader.</summary>
+    private static void ReadParty(object reader, PartyObservation party)
+    {
+        var errors = new List<string>();
+        PartySelfInput? self = null;
+        // The first call also waits, bounded, for the game's Mono image.
+        var account = Invoke(reader, "GetAccountId", errors, retryInitialization: true);
         try
+        {
+            var own = Account(account);
+            if(own != null)
+            {
+                var battleTag = Invoke(reader, "GetBattleTag", errors);
+                self = new PartySelfInput
+                {
+                    Hi = ulong.Parse(own.Hi, CultureInfo.InvariantCulture),
+                    Lo = ulong.Parse(own.Lo, CultureInfo.InvariantCulture),
+                    Name = SafeValue(battleTag, "Name", errors)?.ToString(),
+                    Number = SafeValue(battleTag, "Number", errors)?.ToString()
+                };
+            }
+            else errors.Add("account_unavailable");
+        }
+        catch(Exception ex) { errors.Add("account:" + Describe(ex)); }
+        var roster = PartyRosterReader.Read(reader, self, errors);
+        party.Members.Clear();
+        party.Members.AddRange(roster.Members);
+        if(errors.Count > 0) party.Diagnostic = string.Join(";", errors);
+    }
+
+    private static void Read(object reader, Observation observation, bool metadataOnly)
+    {
+        var errors = new List<string>();
         {
             var spectating = Invoke(reader, "IsSpectating", errors, retryInitialization: true);
             if (spectating is bool spectatorMode) observation.IsSpectating = spectatorMode;
@@ -275,7 +347,6 @@ internal static class Program
             else errors.Add("battlegrounds_rating_unavailable");
             observation.Diagnostic = errors.Count == 0 ? "ok" : string.Join(";", errors);
         }
-        finally { (reader as IDisposable)?.Dispose(); }
     }
 
     private static object? Invoke(object reader, string method, List<string> errors,
@@ -394,6 +465,17 @@ internal static class Program
         public string LibraryDirectory { get; set; } = "";
         public int? ProcessId { get; set; }
         public bool MetadataOnly { get; set; }
+        public bool Party { get; set; }
+    }
+
+    private sealed class PartyObservation
+    {
+        public int Schema { get; } = 1;
+        public string ObservedAt { get; set; } = "";
+        public string Source { get; } = "hearthmirror_party";
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string? Diagnostic { get; set; }
+        public List<PartyMemberDto> Members { get; } = new List<PartyMemberDto>();
     }
 
     private sealed class RatingDto

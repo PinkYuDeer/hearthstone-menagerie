@@ -229,7 +229,45 @@ public sealed partial class AgentSession : IDisposable
             info.ArgumentList.Add("--fixture-input");
             info.ArgumentList.Add(fixtureInput);
         }
+        // Optional memory reader for the pre-game party roster. Absent files simply
+        // leave the Agent on log-only capture.
+        if (LocateIdentityBridge() is var (bridge, libraryDirectory))
+        {
+            info.ArgumentList.Add("--identity-bridge");
+            info.ArgumentList.Add(bridge);
+            info.ArgumentList.Add("--identity-library-dir");
+            info.ArgumentList.Add(libraryDirectory);
+        }
         return AgentStartupProcess.Start(info).Exited;
+    }
+
+    /// <summary>
+    /// Packaged layout: app/IdentityBridge holds the bridge and its x64 libraries. Development
+    /// runs from a bin folder fall back to the bridge build output plus the shared
+    /// zoo-work/dependencies/IdentityLibraries folder (ZOO_WORK_ROOT overrides).
+    /// </summary>
+    internal static (string Bridge, string LibraryDirectory)? LocateIdentityBridge()
+    {
+        const string exe = "Zoo.Collector.IdentityBridge.exe";
+        var packaged = Path.Combine(AppContext.BaseDirectory, "IdentityBridge");
+        if (File.Exists(Path.Combine(packaged, exe)) && File.Exists(Path.Combine(packaged, "HearthMirror.dll")))
+            return (Path.Combine(packaged, exe), packaged);
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (!File.Exists(Path.Combine(dir.FullName, "AGENTS.md"))) continue;
+            var output = Path.Combine(dir.FullName, "tools", "battle-collector", "src", "Zoo.Collector.IdentityBridge", "bin");
+            var work = Environment.GetEnvironmentVariable("ZOO_WORK_ROOT");
+            var libraries = Path.Combine(string.IsNullOrWhiteSpace(work) ? Path.Combine(dir.Parent?.FullName ?? dir.FullName, "zoo-work") : work,
+                "dependencies", "IdentityLibraries");
+            if (!File.Exists(Path.Combine(libraries, "HearthMirror.dll"))) return null;
+            foreach (var configuration in new[] { "Release", "Debug" })
+            {
+                var candidate = Path.Combine(output, configuration, "net472", exe);
+                if (File.Exists(candidate)) return (candidate, libraries);
+            }
+            return null;
+        }
+        return null;
     }
 
     public void OpenBrowser(string serverUrl, string? path = null)

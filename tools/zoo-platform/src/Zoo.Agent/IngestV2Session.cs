@@ -103,11 +103,11 @@ public sealed class IngestV2Session : IDisposable
         if (requireLogin) SessionToken = null;
     }
 
-    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default)
+    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default, object? party = null)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
         JsonElement result;
-        try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct); }
+        try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct, party); }
         catch { ClearCompanionContext(); throw; }
         UpdateArchiveState(result);
         UpdateRoomState(result, authoritativeStatus: true);

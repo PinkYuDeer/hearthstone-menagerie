@@ -35,6 +35,8 @@ public sealed partial class AgentHost : IAsyncDisposable
     private PairingView? pairing;
     private string? pollToken;
     private DateTimeOffset nextIdentityPoll;
+    // Pre-game party roster: background reads, attached only to fresh status heartbeats.
+    private readonly PartyRosterMonitor? partyRoster;
     private long scheduledMatchmakingSequence;
     private CancellationTokenSource captureReads = new();
     public CancellationTokenSource Shutdown { get; } = new();
@@ -46,6 +48,8 @@ public sealed partial class AgentHost : IAsyncDisposable
         this.httpHandler = handler;
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
         this.cardDataClient = cardDataClient ?? new CardDataClient(handler: handler);
+        if (options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null)
+            partyRoster = PartyRosterMonitor.ForBridge(options.IdentityBridgePath, options.IdentityLibraryDirectory);
         locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
         Directory.CreateDirectory(options.DataDirectory);
         // FileShare.None is an OS-held lock and is released even after a hard process kill.
@@ -197,6 +201,8 @@ public sealed partial class AgentHost : IAsyncDisposable
             { readIdentity = true; identityCollector = semantic; identityToken = captureReads.Token; nextIdentityPoll = DateTimeOffset.UtcNow.AddSeconds(5); }
         }
         finally { gate.Release(); }
+        // Never awaited: the bridge subprocess cannot delay log capture or the gate.
+        partyRoster?.Tick(captureEnabled && !CaptureStopping, Shutdown.Token);
         if (matchmakingChanged) await TickNativeSessionAsync(ct);
         if (readIdentity)
         {
@@ -359,7 +365,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                     }
                     store.SetSetting("captureEnabled", "false");
                     if (accountSession is not null && !forExit) { store.SetSetting("nativePaused", "true"); nativeConnectionState = "paused"; }
-                    captureEnabled = false; captureReads.Cancel(); collector.Stop(); store.SetSetting("unsealed", "false"); return AgentJson.Element(Status());
+                    captureEnabled = false; captureReads.Cancel(); partyRoster?.Clear(); collector.Stop(); store.SetSetting("unsealed", "false"); return AgentJson.Element(Status());
                 case "resetLocal":
                     if (!args.TryGetProperty("confirmed", out var resetConfirmed) || resetConfirmed.ValueKind != JsonValueKind.True)
                         throw new InvalidOperationException("清除本地测试会话需要明确确认。");
@@ -598,7 +604,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken);
         archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
         ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true,
-            archiveCoordinator, IngestV2CaptureContext);
+            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusPayload());
     }
 
     private void OnGameCompleted(GameArchiveBoundary boundary)

@@ -103,6 +103,17 @@ html[data-theme="dark"] .ingest-context-panel { --formal-surface:#292724; --form
 .formal-roster-selection { min-width:0; }
 .formal-roster-pending { margin:10px 0; color:var(--formal-muted); font-size:12px; line-height:1.7; }
 .formal-roster-battle.has-selection>.formal-roster-pending { display:none; }
+.formal-party { margin-top:18px; padding-top:14px; border-top:1px solid var(--formal-line); }
+.formal-party h3 { margin:0 0 10px; font-size:14px; }
+.formal-party h3 small { margin-left:6px; color:var(--formal-muted); font-size:12px; font-weight:400; }
+.formal-party-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; margin:0; padding:0; list-style:none; }
+.formal-party-member { display:flex; align-items:center; gap:8px; min-width:0; padding:8px 10px; border:1px solid var(--formal-line); border-radius:8px; background:var(--formal-card); font-size:13px; }
+.formal-party-status { flex-shrink:0; padding:1px 6px; border-radius:5px; font-size:11px; color:var(--formal-muted); border:1px solid var(--formal-line); }
+.formal-party-member.is-leader .formal-party-status { color:var(--formal-warning); border-color:currentColor; }
+.formal-party-member.is-joined .formal-party-status { color:var(--formal-positive); border-color:currentColor; }
+.formal-party-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.formal-party-rating { flex-shrink:0; color:var(--formal-muted); font-size:11px; }
+.formal-party-seat { margin-left:auto; flex-shrink:0; color:var(--formal-muted); font-size:11px; }
 .formal-roster-stats:empty { display:none; }
 .formal-roster-stats { display:flex; flex-wrap:wrap; gap:20px; margin:0 0 12px; font-variant-numeric:tabular-nums; }
 .formal-roster-stat { display:flex; align-items:baseline; gap:7px; }

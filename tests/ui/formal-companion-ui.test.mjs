@@ -853,3 +853,30 @@ test('ingest v2 room context uses the same formal surface for player, judge and 
   }
   assert.equal(outputs[0].replace(/data-demo-mode="[^"]+"/g, ''), outputs[1].replace(/data-demo-mode="[^"]+"/g, ''));
 });
+
+test('before a match the member list shows the Battlegrounds party; names without #suffix still help players find each other', () => {
+  const runtime = rosterRuntime(), fixture = room({ party: { reporterPlayerId: 'p1', observedAt: '2026-10-27T18:00:00.000Z', members: [
+    { slot: 1, status: 'joined', readied: false, name: '路人乙', fullTag: false, playerId: null, duosRating: 6200 },
+    { slot: 0, status: 'leader', readied: false, name: '测试选手1#1000', fullTag: true, playerId: 'p1', duosRating: null },
+    { slot: 2, status: 'joining', readied: false, name: '测试选手2', fullTag: false, playerId: 'p2', duosRating: 8400 },
+    { slot: 3, status: 'vacant', name: '不应显示' }] } });
+  fixture.phase = 'lobby';
+  const judgeView = runtime.rosterStatusMarkup(fixture, { isJudge: true });
+  const section = /<section class="formal-party"[\s\S]*?<\/section>/.exec(judgeView)?.[0] ?? '';
+  assert.match(section, /游戏内队伍 <small>3\/8 · 由 测试选手1#1000 的伴侣同步<\/small>/);
+  const order = [...section.matchAll(/<li class="formal-party-member is-(\w+)"><span class="formal-party-status">([^<]+)<\/span><strong class="formal-party-name"[^>]*>([^<]+)<\/strong>/g)].map(match => match.slice(1));
+  assert.deepEqual(order, [['leader', '房主', '测试选手1#1000'], ['joined', '已加入', '路人乙'], ['joining', '正在加入', '测试选手2']]);
+  assert.match(section, /双人 6200/); assert.match(section, /双人 8400/);
+  assert.match(section, /title="未识别 # 编号，按游戏内显示名查找">路人乙/);
+  assert.match(section, /未入座/); assert.match(section, /2 号位/);
+  assert.doesNotMatch(section, /不应显示/);
+  assert.match(rosterRow(judgeView, 'p1').body, /游戏队伍房主 · 等待进入酒馆对局/);
+  assert.match(rosterRow(judgeView, 'p2').body, /游戏队伍正在加入/);
+  // Players receive no ratings from the server; the markup never fabricates them.
+  for (const item of fixture.formalCompanion.party.members) delete item.duosRating;
+  assert.doesNotMatch(runtime.rosterStatusMarkup(fixture, viewer), /双人 \d/);
+  // Once the match is entered the panel switches to live game information.
+  fixture.formalCompanion.gameUuid = 'observed-game';
+  assert.doesNotMatch(runtime.rosterStatusMarkup(fixture, viewer), /formal-party/);
+  assert.match(styles, /\.formal-party-list \{[^}]*grid-template-columns/);
+});

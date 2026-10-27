@@ -4,5 +4,7 @@
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/ParticipantIdentityFallback.cs" Link="ParticipantIdentityFallback.cs" />
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/PublicCombatCacheReader.cs" Link="PublicCombatCacheReader.cs" />
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/PresenceIdentityReader.cs" Link="PresenceIdentityReader.cs" />
+    <Compile Include="../../src/Zoo.Collector.IdentityBridge/PartyRosterMapping.cs" Link="PartyRosterMapping.cs" />
+    <Compile Include="../../src/Zoo.Collector.IdentityBridge/PartyRosterReader.cs" Link="PartyRosterReader.cs" />
   </ItemGroup>
 </Project>

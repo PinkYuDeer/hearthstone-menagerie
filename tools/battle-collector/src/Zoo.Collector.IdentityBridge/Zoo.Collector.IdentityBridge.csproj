@@ -2,7 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net472</TargetFramework>
-    <PlatformTarget Condition="'$(PlatformTarget)' == ''">x86</PlatformTarget>
+    <!-- Hearthstone is a 64-bit Mono process; the x64 reader cannot be hosted by x86. Override with -p:PlatformTarget=... -->
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
     <ImplicitUsings>disable</ImplicitUsings>
     <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == '' and '$(ZOO_IDENTITY_LIBRARY_DIR)' != ''">$(ZOO_IDENTITY_LIBRARY_DIR)</HearthMirrorLibraryDir>

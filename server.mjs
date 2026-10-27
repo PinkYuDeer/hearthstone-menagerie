@@ -45,6 +45,7 @@ import { resolveIngestCapture } from './lib/ingest-authority.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
 import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
+import { projectRoomParty } from './lib/ingest-party-roster.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
@@ -674,6 +675,8 @@ export async function createServer(options = {}) {
   function refreshRoomProjection(projected, room, viewer) {
     const connections = ingestCompanionPresence.connections(room.id);
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
+    const party = projectRoomParty(ingestCompanionPresence.party(room.id), room, viewer);
+    if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
     if (engine.betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
@@ -1233,7 +1236,8 @@ export async function createServer(options = {}) {
         if (!account) return json(response, 403, { error: 'account_not_found' });
         const capture = { ...body, deviceId: body.deviceId ?? null };
         const resolve = () => resolveIngestCapture({ rooms: engine.rooms, account, capture });
-        await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve() }));
+        await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve(),
+          ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}) }));
         const resolution = resolve();
         return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
           rooms: engine.rooms, account, resolution, catalog: animalCatalog }) });

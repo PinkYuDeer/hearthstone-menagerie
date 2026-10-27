@@ -195,7 +195,21 @@ test('real authenticated v2 status supplies own animal and publishes presence ed
   const otherStatus = await post('/ingest/v2/status', {}, await login(other));
   assert.equal(otherStatus.body.companionContext.animalKey, 'flamingo');
   const both = await nextRoom(); assert.equal(both.formalCompanion.connections.length, 2);
-  time += 19_999; await website.expireIngestCompanionPresence(); assert.equal(current.revision, both.revision);
+  // The lobby party roster rides the same authenticated heartbeat. Account ids
+  // stay on the server; the judge stream carries the Duos rating.
+  const party = { schema: 1, observedAt: '2026-10-27T00:00:00Z', source: 'hearthmirror_party', members: [
+    { slot: 0, status: 'leader', readied: false, self: true, accountHi: '144115211015832391', accountLo: '987650001',
+      name: 'Player', battleTag: account.name, duosRating: null },
+    { slot: 1, status: 'joined', readied: false, self: false, accountHi: '144115211015832391', accountLo: '987650002',
+      name: 'Stranger', battleTag: null, duosRating: 6236 }] };
+  assert.equal((await post('/ingest/v2/status', { party }, session)).status, 200);
+  const withParty = await nextRoom();
+  assert.deepEqual(withParty.formalCompanion.party.members.map(member => [member.status, member.name, member.fullTag, member.playerId, member.duosRating]),
+    [['leader', account.name, true, current.players[0].id, null], ['joined', 'Stranger', false, null, 6236]]);
+  assert.equal(JSON.stringify(withParty).includes('98765000'), false);
+  assert.equal((await post('/ingest/v2/status', { party }, session)).status, 200);
+  assert.equal(current.revision, withParty.revision);
+  time += 19_999; await website.expireIngestCompanionPresence(); assert.equal(current.revision, withParty.revision);
   time += 1; await website.expireIngestCompanionPresence();
   const offline = await nextRoom(); assert.ok(offline.formalCompanion.connections.every(connection => !connection.connected));
   const disconnectedRevision = current.revision; await website.expireIngestCompanionPresence(); assert.equal(current.revision, disconnectedRevision);
