@@ -5,6 +5,7 @@ import vm from 'node:vm';
 
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
 const battleTagClient = await readFile(new URL('../../dist/js/battletag.js', import.meta.url), 'utf8');
+const workshopClient = await readFile(new URL('../../dist/js/discussion-workshop.js', import.meta.url), 'utf8');
 const exposedClient = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
   window.__discussionTest = { state, renderTopic, renderTopicDetail, renderShell, bootstrap, loadTopics, shuffleRecommendations, syncRecommendationShuffleButton, loadTopic, closeTopic, toggleVote, submitVoteReason, toggleCommentVote, adoptTopic, adoptComment, setIdentity, openTopic, saveTopic, continueAnimalProposal, syncTopicForm, validateTopicTitle, openDelete, confirmDelete, focusLinkedComment, openCommentEditor, saveComment, saveEditedComment, cancelCommentEdit, refreshCommentEdit };
 })();`);
@@ -425,7 +426,7 @@ test('topic forms merge animal choices and use new/change radios for every categ
       h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
       h.api.openTopic();
       const markup = h.element('topic-dialog').innerHTML;
-      assert.equal((markup.match(/type="radio" name="category"/g) || []).length, 4);
+      assert.equal((markup.match(/type="radio" name="category"/g) || []).length, 5);
       assert.equal((markup.match(/type="radio" name="requestType"/g) || []).length, 2);
       assert.match(markup, /name="category" value="animal"/);
       assert.doesNotMatch(markup, /type="radio" name="kind"|<select[^>]*name="requestType"/);
@@ -620,8 +621,8 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
         payload = { discussion: structuredClone(item) };
       } else if (url.pathname === '/api/discussions') {
         const filter = url.searchParams.get('status');
-        const kind = url.searchParams.get('kind'), requestType = url.searchParams.get('requestType');
-        const items = records.filter(item => (!filter || item.status === filter) && (!kind || item.kind === kind) && (!requestType || item.requestType === requestType));
+        const kind = url.searchParams.get('kind'), requestType = url.searchParams.get('requestType'), workshopCategory = url.searchParams.get('workshopCategory');
+        const items = records.filter(item => (!filter || item.status === filter) && (!kind || item.kind === kind) && (!requestType || item.requestType === requestType) && (!workshopCategory || item.workshopCategory === workshopCategory));
         const limit = Number(url.searchParams.get('limit') || 12), pageCount = Math.max(1, Math.ceil(items.length / limit));
         const page = Math.min(Number(url.searchParams.get('page') || 1), pageCount);
         const pending = records.filter(item => item.status === 'pending');
@@ -695,6 +696,7 @@ function harness({ cookies = {}, search = '', topics = [topicFixture()], session
   context.window = context;
   if(account){context.ZooAccount={account};context.ZooAccountReady=Promise.resolve(account);}
   vm.runInContext(battleTagClient, context, { filename: 'battletag.js' });
+  vm.runInContext(workshopClient, context, { filename: 'discussion-workshop.js' });
   vm.runInContext(exposedClient, context, { filename: 'discussions.js' });
   return { api: context.__discussionTest, context, requests, navigations, jar, records, element };
 }
@@ -720,16 +722,18 @@ function markupBlocks(markup, className) {
 
 const remembered = (overrides = {}) => ({ zoo_display_name: '当前玩家#1001', zoo_display_role: 'player', zoo_discussion_token: 'current-token', ...overrides });
 
-test('skin creative entry opens a website addition draft once without publishing', async () => {
+test('skin creative entry opens a skin workshop draft once without publishing', async () => {
   const h = harness({ cookies: remembered(), search: '?compose=skin&kind=mechanism&requestType=change&title=untrusted' });
-  const form = topicForm('website', 'new');
+  const form = topicForm('workshop', 'new');
+  form.elements.workshopCategory = {value:'skin-effect'};
   h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
   await h.api.bootstrap();
   const dialog = h.element('topic-dialog');
   assert.equal(dialog.open, true);
   assert.match(dialog.innerHTML, /<h2 id="topic-dialog-title">发起议题<\/h2>/);
-  assert.match(dialog.innerHTML, /name="category" value="website" checked/);
-  assert.match(dialog.innerHTML, /name="requestType" value="new" checked/);
+  assert.match(dialog.innerHTML, /name="category" value="workshop" checked/);
+  assert.match(dialog.innerHTML, /name="workshopCategory" value="skin-effect" checked/);
+  assert.equal(form.querySelector('[data-topic-request-field]').hidden,true);
   assert.match(dialog.innerHTML, /name="title" maxlength="80" required value="皮肤创意"/);
   assert.equal(h.api.state.editingTopic, null);
   assert.equal(h.context.location.search.includes('compose='), false);
@@ -741,7 +745,8 @@ test('skin creative entry opens a website addition draft once without publishing
 
 test('skin creative entry waits for identity and resumes after identification', async () => {
   const h = harness({ search: '?compose=skin' });
-  const form = topicForm('website', 'new');
+  const form = topicForm('workshop', 'new');
+  form.elements.workshopCategory = {value:'skin-effect'};
   h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
   await h.api.bootstrap();
   assert.equal(h.element('topic-dialog').open, false);
@@ -760,6 +765,58 @@ test('unknown creative entry parameters keep the ordinary discussion page', asyn
   await h.api.bootstrap();
   assert.equal(h.element('topic-dialog').open, false);
   assert.equal(h.element('identity-dialog').open, false);
+});
+
+test('workshop subtype filters survive location reads and switch independently with matching detail labels', async () => {
+  const topics = ['website-theme','skin-effect'].map(workshopCategory => topicFixture({id:workshopCategory,kind:'workshop',workshopCategory,title:'星雨来信'}));
+  const h = harness({search:'?kind=workshop&workshopCategory=skin-effect',topics});
+  await h.api.bootstrap();
+  assert.equal(h.api.state.kind,'workshop');assert.equal(h.api.state.workshopCategory,'skin-effect');
+  assert.deepEqual(h.api.state.topics.map(topic=>topic.id),['skin-effect']);
+  assert.match(h.element('discussion-app').innerHTML,/data-kind-filter="workshop" aria-pressed="true"/);
+  assert.match(h.element('discussion-app').innerHTML,/aria-label="创意工坊分类"/);
+  assert.match(h.api.renderTopic(topics[0]),/创意工坊 · 网站主题/);
+  assert.match(h.api.renderTopicDetail(topics[1]),/创意工坊 · 皮肤特效/);
+  const button = {dataset:{workshopCategoryFilter:'website-theme'},matches:selector=>selector==='[data-workshop-category-filter]'};
+  for(const handler of h.element('discussion-app').listeners.get('click')) handler({target:{closest:selector=>selector==='button, a'?button:null}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.api.state.workshopCategory,'website-theme');
+  assert.equal(h.api.state.topics[0].id,'website-theme');
+  assert.match(h.context.location.search,/workshopCategory=website-theme/);
+  assert.doesNotMatch(h.context.location.search,/requestType/);
+});
+
+test('workshop form submits a required description and optional empty image series without animal fields', async () => {
+  const h=harness({cookies:remembered()});await h.api.bootstrap();
+  const form=topicForm('workshop','new');form.elements.workshopCategory={value:'skin-effect'};
+  h.element('topic-dialog').querySelector=selector=>selector==='form'?form:null;
+  h.api.openTopic();
+  assert.equal(form.querySelector('[data-topic-request-field]').hidden,true);
+  assert.equal(form.querySelector('[data-new-animal-field]').hidden,true);
+  assert.equal(form.elements.animalName.required,false);
+  assert.equal(form.elements.body.required,true);
+  assert.equal(form.querySelector('[data-general-body-field] .field-label').textContent,'创意描述（必填）');
+  h.context.FormData=class {constructor(value){this.form=value;}*entries(){for(const [key,field]of Object.entries(this.form.elements))if(!field.disabled)yield[key,field.value];}};
+  form.elements.body.value=' ';
+  await h.api.saveTopic(form);
+  assert.equal(h.requests.some(request=>request.path==='/api/discussions'&&request.options.method==='POST'),false);
+  assert.match(form.querySelector('[data-form-error]').textContent,/请填写创意描述/);
+  form.elements.body.value='四幅画面共享星雨色彩，姓名区域保持清楚。';
+  await h.api.saveTopic(form);
+  const created=h.requests.find(request=>request.path==='/api/discussions'&&request.options.method==='POST');
+  assert.equal(created.body.kind,'workshop');assert.equal(created.body.workshopCategory,'skin-effect');
+  assert.deepEqual(created.body.workshopImages,[]);
+  for(const key of ['animalName','animalId','requestType','positiveBody','negativeBody','category']) assert.equal(created.body[key],undefined,key);
+});
+
+test('an open workshop draft cannot be submitted after its author identity changes', async () => {
+  const h=harness({cookies:remembered()});await h.api.bootstrap();
+  const form=topicForm('workshop','new');form.elements.workshopCategory={value:'skin-effect'};
+  h.element('topic-dialog').querySelector=selector=>selector==='form'?form:null;h.api.openTopic();
+  h.api.state.session={...h.api.state.session,name:'其他玩家#9999'};
+  await h.api.saveTopic(form);
+  assert.match(form.querySelector('[data-form-error]').textContent,/登录身份已改变/);
+  assert.equal(h.requests.some(request=>request.path==='/api/discussions'&&request.options.method==='POST'),false);
 });
 const voteRequests = h => h.requests.filter(request => request.path.endsWith('/vote'));
 const supportReason = '这个提议能让比赛更有趣且公平';

@@ -20,11 +20,7 @@
 .account-skin-title h3{font-size:17px;font-weight:650;letter-spacing:-.3px}
 .account-skin-badge{flex:none;border:1px solid var(--account-line);border-radius:20px;padding:3px 9px;font-size:10px;color:var(--account-muted);white-space:nowrap}
 .is-selected .account-skin-badge{color:var(--account-gold);border-color:color-mix(in srgb,var(--account-gold) 45%,transparent)}
-.account-skin-copy>.account-muted{font-size:12px;line-height:1.8;min-height:3.6em;margin:0!important}
-.account-skin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 22px;padding-top:17px;border-top:1px solid var(--account-line)}
-.account-skin-metrics dt{font-size:10px;color:var(--account-muted);white-space:nowrap}
-.account-skin-metrics dd{margin:6px 0 0;font-size:18px;font-weight:550;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.account-skin-metrics dd>span{font-size:10px;font-weight:400;color:var(--account-muted);margin-left:3px}
+.account-skin-copy>.account-muted{font-size:12px;line-height:1.8;min-height:3.6em;margin:0 0 24px!important}
 .account-skin-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
 .account-skin-footer>.account-muted{font-size:10px}
 .account-skin-footer .account-button{min-height:40px;padding:8px 13px}

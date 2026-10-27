@@ -48,13 +48,16 @@ function harness(responder) {
   return {context,get,calls,listeners,emitted,styles,setContext,click,location};
 }
 
-test('locked asset keeps the shared visual preview, shows actual statistics and offers only sponsor unlock', async () => {
+test('locked asset keeps the shared preview, hides population statistics and explains skin origins and shared creative assets', async () => {
   const h = harness(() => result('default',false)); h.setContext(); await flush();
   const html = h.get('account-skins-grid').innerHTML;
   assert.match(html,/account-skin-locked/);
   assert.match(html,/class="account-skin-preview dimensional-identity"/);
   assert.match(html,/点击解锁 · 查看赞助伙伴身份/);
-  assert.match(html,/20<span>%<\/span>/);
+  assert.doesNotMatch(html,/account-skin-metrics|解锁比例|正在使用<\/dt>|已解锁<\/dt>/);
+  assert.match(html,/第一款动态特效.*开普勒第三定律/);
+  assert.match(html,/被采纳的静态 PNG 皮肤创意，将向全园所有人开放使用/);
+  assert.match(html,/创意工坊 · 皮肤特效/);
   assert.doesNotMatch(html,/data-skin-select="starry-god"/);
   assert.match(html,/href="\/discussions\?compose=skin"/);
   h.click('starry-god'); await flush();

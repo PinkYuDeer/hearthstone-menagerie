@@ -10,9 +10,13 @@ D1优化已在双站验收，默认reference。D2设计和D3.1–3.4增量reduce
 
 ## 主站
 
-皮肤是独立账户资产，`lib/account-skins.mjs` 管理 `account_skin_grants`（来源/解锁时间）、`account_skin_settings`（当前皮肤/实际切换次数）和一次性迁移标记。默认皮肤全员可用；星空之神由赞助伙伴身份解锁，四位历史赠送迁移为稳定 account ID 并保留初始展示。以后解锁默认不替用户切换，重复保存不增加次数，切回默认不收回资产。解锁和当前装备人数按账本实时统计，投稿入口不计入资产数量。
+皮肤是独立账户资产，`lib/account-skins.mjs` 管理 `account_skin_grants`（来源/解锁时间）、`account_skin_settings`（当前皮肤/实际切换次数）和一次性迁移标记。默认皮肤全员可用；星空之神由赞助伙伴身份解锁，四位历史赠送迁移为稳定 account ID 并保留初始展示。以后解锁默认不替用户切换，重复保存不增加次数，切回默认不收回资产。后台保留解锁和当前装备人数账本，个人页不显示人数/比例；投稿入口不计入资产数量。
 
 本人 `/api/account/skins` 只允许账户cookie鉴权读写，写入校验来源与账户名；公开展示通过已登录的 `/api/skins/appearances` 按批次查询当前选择，不泄露资产来源或私密成就。房间各区域共用星空装饰，30秒/回到前台刷新，可完整移除；四种模拟视角不读取真实皮肤。个人页设置使用独立模块并遵守面板暂停/账号切换约束；议事厅 `compose=skin` 只预填草稿，不发布。
+
+创意工坊是议题类型 `workshop`，分为 `website-theme`（网站主题）、`skin-effect`（皮肤特效）。`compose=skin` 现在预选工坊/皮肤特效，标题为皮肤创意；两类均须填写标题和描述，皮肤图片可选。`dist/js/discussion-workshop.js` 负责四个构图示例、上传草稿、异步读取保护和详情画廊。采纳的静态 PNG 创意制作上线后向全园开放；提交或采纳议题本身不自动生成可装备的皮肤资产。
+
+`lib/discussion-workshop.mjs` 以 `discussion_workshops` 保存分类、`discussion_workshop_images` 保存最多四张同系列 PNG BLOB，槽位为 `seat`、`leaderboard-long`、`leaderboard-short`、`champion`。图片单张最多 2 MiB、边长最多 4096、像素最多 8388608；服务端校验 PNG 分块/CRC、静态格式和解压布局，拒绝 APNG。议题和图片在同一事务中创建/更新；保留引用须属于当前议题，删除议题级联删除图片。普通 API JSON 仍限 64 KiB，仅议题创建/编辑允许工坊扩至 12 MiB；GET/HEAD `/api/discussions/images/:id` 经网站账户鉴权返回 PNG，私有且不缓存，列表/详情只返回元数据和受控图片 URL。既有议题 CHECK 通过保留原记录的迁移扩展，维护工具及回退流程见 runbook。
 
 计划 E 的主站服务端已移除采集器、伴侣更新下载、旧测试房与平台桥入口；采集器、伴侣、平台在内测分支开发，合并前主站不提供这些能力。Oracle 防滥用、账号、BattleTag 与权威赛事规则保留。历史数据库旧表不动、不迁移，退役模块不再创建或读写这些表；正式统计继续排除历史测试房。页面和资源清理及上线验收以总进度的 M2 状态为准。
 

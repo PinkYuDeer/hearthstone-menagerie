@@ -1,0 +1,100 @@
+(() => {
+  'use strict';
+  const categories = Object.freeze({'website-theme':'网站主题','skin-effect':'皮肤特效'});
+  const slots = Object.freeze([
+    {id:'seat',label:'入座背景',size:'960 × 600',ratio:'8 / 5',caption:'为选手姓名与状态留出清晰位置'},
+    {id:'leaderboard-long',label:'积分榜长条',size:'1600 × 240',ratio:'20 / 3',caption:'长条适合宽屏积分榜，左右预留姓名与分数'},
+    {id:'leaderboard-short',label:'积分榜短条',size:'800 × 240',ratio:'10 / 3',caption:'短条适合紧凑积分榜，与长条保持同一主题'},
+    {id:'champion',label:'结算第一名大图',size:'1600 × 900',ratio:'16 / 9',caption:'用完整画面迎接冠军，中央留出姓名'},
+  ]);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const drafts = new WeakMap();
+  const safeImage = image => image && slots.some(slot => slot.id === image.slot)
+    && /^\/api\/discussions\/images\/[\da-f-]{36}$/i.test(image.url || '');
+  function example(slot) {
+    const wide = slot.id.startsWith('leaderboard');
+    return `<svg class="workshop-example" viewBox="0 0 ${wide ? 400 : 320} ${wide ? 100 : 200}" role="img" aria-label="${slot.label}构图示例"><rect width="100%" height="100%" rx="12" fill="currentColor" opacity=".06"/><path d="M0 170Q110 80 320 140M0 130Q180 30 400 110" fill="none" stroke="currentColor" opacity=".14"/><circle cx="${wide ? 340 : 250}" cy="${wide ? 30 : 52}" r="${wide ? 28 : 45}" fill="none" stroke="currentColor" opacity=".22"/><circle cx="${wide ? 325 : 278}" cy="${wide ? 11 : 18}" r="3" fill="currentColor"/><text x="${wide ? 25 : 160}" y="${wide ? 57 : 104}" text-anchor="${wide ? 'start' : 'middle'}" fill="currentColor" font-size="${wide ? 18 : 17}">${slot.id === 'champion' ? '冠军的名字' : '选手的名字'}</text>${wide ? '<text x="365" y="57" text-anchor="end" fill="currentColor" font-size="17">12</text>' : ''}</svg>`;
+  }
+  function fields(topic, {skinCreative = false, category: preferredCategory} = {}) {
+    const category = topic?.workshopCategory || (skinCreative ? 'skin-effect' : Object.hasOwn(categories,preferredCategory) ? preferredCategory : 'website-theme');
+    return `<fieldset class="topic-choice-group workshop-category" data-workshop-field hidden><legend class="field-label">工坊分类</legend><div class="field-grid">${Object.entries(categories).map(([value,label]) => `<label class="identity-choice"><input type="radio" name="workshopCategory" value="${value}"${category === value ? ' checked' : ''}> ${label}</label>`).join('')}</div><p class="field-help">静态 PNG 创意被采纳并制作上线后，全园所有人都可以使用。</p></fieldset><section class="workshop-upload" data-workshop-images hidden aria-label="同系列皮肤图片，可选"><header><h3>让同一片想象，出现在四个地方。</h3><p class="field-help">图片可选，描述必填。可提供同系列的 0–4 张静态 PNG，每张最多 2 MiB；下方是构图示例，尺寸仅供参考。</p></header><div class="workshop-upload-grid">${slots.map(slot => `<article class="workshop-upload-slot" data-workshop-slot="${slot.id}"><div class="workshop-example-wrap" style="--workshop-ratio:${slot.ratio}">${example(slot)}</div><h4>${slot.label}</h4><p class="field-help">建议 ${slot.size} px · ${slot.caption}</p><label class="workshop-file-label"><span>选择 PNG（可选）</span><input type="file" accept="image/png,.png" data-workshop-file="${slot.id}" aria-label="${slot.label} PNG，可选"></label><div class="workshop-file-preview" data-workshop-preview="${slot.id}" hidden></div><p class="form-error" data-workshop-error="${slot.id}" role="alert" hidden></p><button class="button subtle small" type="button" data-workshop-remove="${slot.id}" hidden>移除图片</button></article>`).join('')}</div><p class="workshop-upload-status field-help" data-workshop-status role="status" aria-live="polite"></p></section>`;
+  }
+  function draw(form, slot) {
+    const draft = drafts.get(form), item = draft?.images.get(slot), error = draft?.errors.get(slot);
+    const preview = form.querySelector(`[data-workshop-preview="${slot}"]`);
+    if (preview) {
+      preview.hidden = !item;
+      preview.innerHTML = item ? `<img src="${esc(item.dataUrl || item.url)}" alt="${esc(slots.find(value => value.id === slot).label)}投稿预览"><span>${esc(item.name || 'PNG 图片')}</span>` : '';
+    }
+    const remove = form.querySelector(`[data-workshop-remove="${slot}"]`);
+    if (remove) remove.hidden = !item && !error;
+    const message = form.querySelector(`[data-workshop-error="${slot}"]`);
+    if (message) { message.hidden = !error; message.textContent = error || ''; }
+    const status = form.querySelector('[data-workshop-status]');
+    if (status) status.textContent = draft.pending.size ? '正在读取图片…' : `已选择 ${draft.images.size} / 4 张，同一议题中的图片视为同一系列。`;
+  }
+  const readFile = file => new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('图片读取失败，请重新选择。'));
+    reader.readAsDataURL(file);
+  });
+  async function choose(form, input) {
+    const draft = drafts.get(form), slot = input.dataset.workshopFile, file = input.files?.[0];
+    if (!draft || !slots.some(value => value.id === slot) || !file) return;
+    const version = (draft.versions.get(slot) || 0) + 1; draft.versions.set(slot,version);
+    draft.errors.delete(slot); draft.pending.delete(slot);
+    if (file.type !== 'image/png' || !/\.png$/i.test(file.name)) draft.errors.set(slot,'请选择静态 PNG 图片。');
+    else if (!file.size || file.size > 2 * 1024 * 1024) draft.errors.set(slot,'每张 PNG 须大于 0 且不超过 2 MiB。');
+    if (draft.errors.has(slot)) { input.value = ''; draw(form,slot); return; }
+    draft.pending.add(slot); draw(form,slot);
+    try {
+      const dataUrl = await readFile(file);
+      if (draft.versions.get(slot) !== version) return;
+      if (!/^data:image\/png;base64,/i.test(dataUrl)) throw new Error('请选择有效的 PNG 图片。');
+      draft.images.set(slot,{slot,dataUrl,name:file.name});
+    } catch (error) { if (draft.versions.get(slot) === version) draft.errors.set(slot,error.message); }
+    finally { if (draft.versions.get(slot) === version) { draft.pending.delete(slot); draw(form,slot); } }
+  }
+  function bind(form, topic) {
+    const images = new Map((topic?.workshopImages || []).filter(safeImage).map(image => [image.slot,{id:image.id,slot:image.slot,url:image.url,name:image.name}]));
+    drafts.set(form,{images,errors:new Map(),pending:new Set(),versions:new Map()});
+    form.addEventListener('change',event => { if (event.target.matches?.('[data-workshop-file]')) void choose(form,event.target); });
+    form.addEventListener('click',event => {
+      const button = event.target.closest?.('[data-workshop-remove]');
+      if (!button) return;
+      const slot = button.dataset.workshopRemove, draft = drafts.get(form);
+      draft.versions.set(slot,(draft.versions.get(slot) || 0) + 1); draft.pending.delete(slot); draft.images.delete(slot); draft.errors.delete(slot);
+      const input = form.querySelector(`[data-workshop-file="${slot}"]`); if (input) input.value = '';
+      draw(form,slot);
+    });
+    for (const slot of slots) draw(form,slot.id);
+  }
+  function sync(form) {
+    const workshop = form.elements.kind.value === 'workshop', category = form.elements.workshopCategory?.value || 'website-theme';
+    const controls = form.querySelector('[data-workshop-field]'); if (controls) controls.hidden = !workshop;
+    const uploads = form.querySelector('[data-workshop-images]'); if (uploads) uploads.hidden = !workshop || category !== 'skin-effect';
+    for (const input of form.querySelectorAll?.('[name="workshopCategory"]') || []) { input.disabled = !workshop; input.required = workshop; }
+    for (const input of form.querySelectorAll?.('[data-workshop-file]') || []) input.disabled = !workshop || category !== 'skin-effect';
+    const label = form.querySelector('[data-general-body-field] .field-label');
+    if (label) label.textContent = workshop ? '创意描述（必填）' : '正文';
+  }
+  function payload(form) {
+    if (form.elements.kind.value !== 'workshop') return {};
+    const category = form.elements.workshopCategory?.value;
+    if (!Object.hasOwn(categories,category)) throw new Error('请选择创意工坊分类。');
+    if (!form.elements.body.value.trim()) throw new Error('请填写创意描述。');
+    const draft = drafts.get(form);
+    if (category === 'skin-effect' && draft?.pending.size) throw new Error('图片正在读取，请稍候再提交。');
+    if (category === 'skin-effect' && draft?.errors.size) throw new Error('请先处理图片错误，或移除该图片。');
+    return {workshopCategory:category,workshopImages:category === 'skin-effect' ? [...(draft?.images.values() || [])].map(image => image.dataUrl
+      ? {slot:image.slot,dataUrl:image.dataUrl,name:image.name} : {slot:image.slot,id:image.id}) : []};
+  }
+  function gallery(topic) {
+    if (topic.kind !== 'workshop') return '';
+    const images = (topic.workshopImages || []).filter(safeImage);
+    if (!images.length) return '';
+    return `<section class="workshop-gallery" aria-label="同系列皮肤创意"><h2>同一系列 · ${images.length} 张画面</h2><div>${images.map(image => `<figure><a href="${esc(image.url)}" target="_blank" rel="noopener" aria-label="查看${esc(slots.find(slot => slot.id === image.slot).label)}原图"><img src="${esc(image.url)}" alt="${esc(slots.find(slot => slot.id === image.slot).label)} · ${esc(topic.title)}" loading="lazy"></a><figcaption>${esc(slots.find(slot => slot.id === image.slot).label)}${Number.isSafeInteger(image.width) && Number.isSafeInteger(image.height) ? ` · ${image.width} × ${image.height}` : ''}</figcaption></figure>`).join('')}</div></section>`;
+  }
+  globalThis.ZooDiscussionWorkshop = Object.freeze({categories,slots,fields,bind,sync,payload,gallery});
+})();

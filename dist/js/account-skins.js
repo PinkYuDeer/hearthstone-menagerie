@@ -27,15 +27,13 @@
   function card(skin) {
     const id = skin.id, starry = id === 'starry-god', locked = !skin.unlocked;
     const selected = data.selectedSkinId === id;
-    const description = starry ? '星云流转，星轨环绕。' : '熟悉的名字，轻盈的出场。';
-    const stats = skin.stats || {};
+    const description = starry ? '动物园的第一款动态特效。近星轻舞，远星慢行，每一道星轨都循着开普勒第三定律的节律，在你的名字旁，留下一小片会呼吸的宇宙。' : '熟悉的名字，轻盈的出场。';
     const action = locked
       ? '<span class="account-button account-skin-unlock">前往解锁 <span aria-hidden="true">→</span><span id="account-skin-unlock-hint" class="account-skin-unlock-tooltip" role="tooltip">点击解锁 · 查看赞助伙伴身份</span></span>'
       : `<button class="account-button${selected ? ' account-subtle' : ' account-primary'}" type="button" data-skin-select="${id}" aria-pressed="${selected}"${selected || loading || saving ? ' disabled' : ''}>${selected ? '正在使用' : saving ? '正在保存…' : '使用皮肤'}</button>`;
     const tag = locked ? 'a' : 'article';
     return `<${tag} class="account-skin-card${locked ? ' account-skin-locked' : ''}${selected ? ' is-selected' : ''}" data-skin-id="${id}"${locked ? ' href="#achievements" data-skin-unlock aria-describedby="account-skin-unlock-hint" title="点击解锁 · 查看赞助伙伴身份"' : ''}>
       ${preview(id)}<div class="account-skin-copy"><div class="account-skin-title"><h3>${escape(skin.title)}</h3><span class="account-skin-badge">${locked ? '未解锁' : selected ? '使用中' : '已解锁'}</span></div><p class="account-muted">${description}</p>
-      <dl class="account-skin-metrics"><div><dt>已解锁</dt><dd>${number(stats.unlockedUsers)}<span>人</span></dd></div><div><dt>正在使用</dt><dd>${number(stats.equippedUsers)}<span>人</span></dd></div><div><dt>解锁比例</dt><dd>${number(Number(stats.unlockRate) * 100)}<span>%</span></dd></div></dl>
       <div class="account-skin-footer"><span class="account-muted">${locked ? '成为赞助伙伴后解锁' : starry ? '专属星空特效' : '每位园长均可使用'}</span>${action}</div></div></${tag}>`;
   }
   function render() {
@@ -44,7 +42,7 @@
     if (!data) return;
     const selected = data.skins.find(skin => skin.id === data.selectedSkinId);
     $('account-skins-summary').innerHTML = `<div><dt>我的皮肤</dt><dd>${number(data.summary.unlocked)}<span> / ${number(data.summary.total)} 款</span></dd></div><div><dt>当前展示</dt><dd class="account-skins-current">${escape(selected?.title || '默认皮肤')}</dd></div><div><dt>累计切换</dt><dd>${number(data.summary.switchCount)}<span> 次</span></dd></div>`;
-    $('account-skins-grid').innerHTML = data.skins.filter(skin => ['default','starry-god'].includes(skin.id)).map(card).join('') + `<article class="account-skin-card account-skin-creative"><div class="account-skin-preview account-skin-preview-creative"><span class="account-skin-creative-lines" aria-hidden="true">＋</span><span>下一种样子，由你想象</span></div><div class="account-skin-copy"><div class="account-skin-title"><h3>创意投稿</h3><span class="account-skin-badge">共创</span></div><p class="account-muted">把喜欢的配色、主题与动效带到议事厅，让新皮肤从一个念头开始。</p><div class="account-skin-creative-space" aria-hidden="true">✧</div><div class="account-skin-footer"><span class="account-muted">议事厅 · 网站 · 新增</span><a class="account-button account-subtle" href="/discussions?compose=skin">提交创意 <span aria-hidden="true">↗</span></a></div></div></article>`;
+    $('account-skins-grid').innerHTML = data.skins.filter(skin => ['default','starry-god'].includes(skin.id)).map(card).join('') + `<article class="account-skin-card account-skin-creative"><div class="account-skin-preview account-skin-preview-creative"><span class="account-skin-creative-lines" aria-hidden="true">＋</span><span>下一种样子，由你想象</span></div><div class="account-skin-copy"><div class="account-skin-title"><h3>创意投稿</h3><span class="account-skin-badge">共创</span></div><p class="account-muted">把同一个灵感，画成一组属于动物园的风景。被采纳的静态 PNG 皮肤创意，将向全园所有人开放使用。</p><div class="account-skin-creative-space" aria-hidden="true">✧</div><div class="account-skin-footer"><span class="account-muted">议事厅 · 创意工坊 · 皮肤特效</span><a class="account-button account-subtle" href="/discussions?compose=skin">提交创意 <span aria-hidden="true">↗</span></a></div></div></article>`;
     for (const element of $('account-skins-grid').querySelectorAll('.dimensional-identity')) effect?.updateOrbitCount(element, 'seat');
   }
   async function api(path, options) {

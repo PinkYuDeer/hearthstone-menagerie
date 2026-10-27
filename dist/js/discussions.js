@@ -9,6 +9,8 @@
   const voteReasonDialog = document.getElementById('vote-reason-dialog');
   const animalBalanceDialog = document.getElementById('animal-balance-dialog');
   const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
+  const workshop = globalThis.ZooDiscussionWorkshop;
+  const workshopCategories = workshop?.categories || {'website-theme':'网站主题','skin-effect':'皮肤特效'};
   const battleTag = window.ZooBattleTag || {
     isValid: value => {
       if (typeof value !== 'string') return false;
@@ -41,6 +43,7 @@
     mineCount: 0,
     kind: '',
     requestType: '',
+    workshopCategory: '',
     animalId: null,
     newTopicId: null,
     animalFilters: [],
@@ -67,7 +70,7 @@
   let cardView = null;
   let listReturnPoint = null;
   let pendingSkinCreative = new URLSearchParams(location.search).get('compose') === 'skin';
-  const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'animalId', 'newTopicId', 'query'];
+  const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'workshopCategory', 'animalId', 'newTopicId', 'query'];
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
   const cookie = name => document.cookie.split('; ').find(part => part.startsWith(`${name}=`))?.slice(name.length + 1) || '';
@@ -189,6 +192,7 @@
     if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
     if (state.kind) params.set('kind', state.kind);
     if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
+    if (state.kind === 'workshop' && state.workshopCategory) params.set('workshopCategory', state.workshopCategory);
     if (state.animalId) params.set('animalId', state.animalId);
     if (state.newTopicId) params.set('newTopic', state.newTopicId);
     if (state.query) params.set('q', state.query);
@@ -372,15 +376,15 @@
     return `<section class="filter-group discussion-status-nav"><h3 class="filter-heading">议题分类</h3><div class="discussion-filters" role="group" aria-label="议题分类">${Object.entries({ all: '全部议题', mine: '我的议题', ...topicStatusLabels }).map(([value, label]) => `<button class="filter-button ${state.topicStatus === value ? 'is-active' : ''}" type="button" data-status-filter="${value}" aria-pressed="${state.topicStatus === value}"><span>${label}</span><small>${value === 'all' ? ['pending', 'accepted', 'applied'].reduce((sum, key) => sum + Number(state.statusCounts[key] || 0), 0) : value === 'mine' ? state.mineCount : Number(state.statusCounts?.[value] || 0)}</small></button>`).join('')}</div></section>`;
   }
 
-  const topicKindLabels = { new: '新动物', change: '调整', achievement: '成就', mechanism: '机制', website: '网站' };
-  const topicCategoryLabels = { animal: '动物', achievement: '成就', mechanism: '游戏机制', website: '网站' };
+  const topicKindLabels = { new: '新动物', change: '调整', achievement: '成就', mechanism: '机制', website: '网站', workshop: '创意工坊' };
+  const topicCategoryLabels = { animal: '动物', achievement: '成就', mechanism: '游戏机制', website: '网站', workshop: '创意工坊' };
   const hasRequestType = kind => ['achievement', 'mechanism', 'website'].includes(kind);
   const requestTypeLabels = { new: '新增', change: '调整' };
   const topicKind = topic => Object.hasOwn(topicKindLabels, topic.kind) ? topic.kind : 'new';
-  const topicKindLabel = topic => hasRequestType(topicKind(topic)) ? `${topicKindLabels[topicKind(topic)]} · ${requestTypeLabels[topic.requestType] || '调整'}` : topicKindLabels[topicKind(topic)];
+  const topicKindLabel = topic => topic.kind === 'workshop' ? `创意工坊 · ${workshopCategories[topic.workshopCategory] || '创意提案'}` : hasRequestType(topicKind(topic)) ? `${topicKindLabels[topicKind(topic)]} · ${requestTypeLabels[topic.requestType] || '调整'}` : topicKindLabels[topicKind(topic)];
 
   function renderKindNav() {
-    return `<details class="filter-group filter-disclosure kind-nav" data-filter-group="kind"${state.filterGroupsOpen.kind ? ' open' : ''}><summary class="filter-heading">议题类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters" role="group" aria-label="议题类型"><button class="filter-button" type="button" data-kind-filter="" aria-pressed="${!state.kind}">全部类型</button><button class="filter-button" type="button" data-kind-filter="new" aria-pressed="${state.kind === 'new'}">新动物 <small>＋</small></button><button class="filter-button" type="button" data-kind-filter="change" aria-pressed="${state.kind === 'change'}">调整 <small>↗</small></button><button class="filter-button" type="button" data-kind-filter="achievement" aria-pressed="${state.kind === 'achievement'}">成就 <small>✧</small></button><button class="filter-button" type="button" data-kind-filter="mechanism" aria-pressed="${state.kind === 'mechanism'}">游戏机制 <small>⚙</small></button><button class="filter-button" type="button" data-kind-filter="website" aria-pressed="${state.kind === 'website'}">网站功能请求 <small>⌘</small></button></div>${hasRequestType(state.kind) ? `<div class="discussion-filters website-request-filters" role="group" aria-label="${topicCategoryLabels[state.kind]}提议类型"><button class="filter-button" type="button" data-request-type-filter="" aria-pressed="${!state.requestType}">全部提议</button>${Object.entries(requestTypeLabels).map(([value, label]) => `<button class="filter-button" type="button" data-request-type-filter="${value}" aria-pressed="${state.requestType === value}">${label}</button>`).join('')}</div>` : ''}</details>`;
+    return `<details class="filter-group filter-disclosure kind-nav" data-filter-group="kind"${state.filterGroupsOpen.kind ? ' open' : ''}><summary class="filter-heading">议题类型<span class="filter-chevron" aria-hidden="true">⌄</span></summary><div class="discussion-filters" role="group" aria-label="议题类型"><button class="filter-button" type="button" data-kind-filter="" aria-pressed="${!state.kind}">全部类型</button><button class="filter-button" type="button" data-kind-filter="new" aria-pressed="${state.kind === 'new'}">新动物 <small>＋</small></button><button class="filter-button" type="button" data-kind-filter="change" aria-pressed="${state.kind === 'change'}">调整 <small>↗</small></button><button class="filter-button" type="button" data-kind-filter="achievement" aria-pressed="${state.kind === 'achievement'}">成就 <small>✧</small></button><button class="filter-button" type="button" data-kind-filter="mechanism" aria-pressed="${state.kind === 'mechanism'}">游戏机制 <small>⚙</small></button><button class="filter-button" type="button" data-kind-filter="website" aria-pressed="${state.kind === 'website'}">网站功能请求 <small>⌘</small></button><button class="filter-button" type="button" data-kind-filter="workshop" aria-pressed="${state.kind === 'workshop'}">创意工坊 <small>✦</small></button></div>${hasRequestType(state.kind) ? `<div class="discussion-filters website-request-filters" role="group" aria-label="${topicCategoryLabels[state.kind]}提议类型"><button class="filter-button" type="button" data-request-type-filter="" aria-pressed="${!state.requestType}">全部提议</button>${Object.entries(requestTypeLabels).map(([value, label]) => `<button class="filter-button" type="button" data-request-type-filter="${value}" aria-pressed="${state.requestType === value}">${label}</button>`).join('')}</div>` : ''}${state.kind === 'workshop' ? `<div class="discussion-filters workshop-category-filters" role="group" aria-label="创意工坊分类"><button class="filter-button" type="button" data-workshop-category-filter="" aria-pressed="${!state.workshopCategory}">全部创意</button>${Object.entries(workshopCategories).map(([value,label]) => `<button class="filter-button" type="button" data-workshop-category-filter="${value}" aria-pressed="${state.workshopCategory === value}">${label}</button>`).join('')}</div>` : ''}</details>`;
   }
 
   function renderAnimalNav() {
@@ -509,7 +513,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}${renderTopicViews(topic)}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}${renderTopicViews(topic)}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${workshop?.gallery(topic) || ''}${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -606,14 +610,16 @@
     if (topic && !topicCanBeEdited(topic)) { flash('当前议题不能编辑。', true); return; }
     if (!requireIdentity()) return;
     state.editingTopic = topic;
-    const kind = topic ? topicKind(topic) : skinCreative ? 'website' : 'new', change = kind === 'change';
+    const kind = topic ? topicKind(topic) : skinCreative || state.kind === 'workshop' ? 'workshop' : 'new', change = kind === 'change';
     const category = ['new', 'change'].includes(kind) ? 'animal' : kind;
     const requestType = skinCreative ? 'new' : change ? 'change' : kind === 'new' ? 'new' : topic?.requestType || (kind === 'mechanism' || kind === 'website' ? 'change' : 'new');
-    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || (skinCreative ? '皮肤创意' : ''))}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div>${renderAnimalBodyFields(topic, kind)}<div class="full" data-general-body-field><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
+    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset>${workshop?.fields(topic, {skinCreative,category:state.workshopCategory}) || ''}<div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || (skinCreative ? '皮肤创意' : ''))}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div>${renderAnimalBodyFields(topic, kind)}<div class="full" data-general-body-field><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
     const form = topicDialog.querySelector('form');
-    form.addEventListener('change', event => { if (['category', 'requestType'].includes(event.target.name)) syncTopicForm(form); });
+    form.workshopOwnerKey = readIdentityKey();
+    form.addEventListener('change', event => { if (['category', 'requestType', 'workshopCategory'].includes(event.target.name)) syncTopicForm(form); });
     form.addEventListener('input', event => { if (['positiveBody', 'negativeBody'].includes(event.target.name)) validateAnimalSections(form); });
     form.elements.title.addEventListener('input', () => validateTopicTitle(form));
+    workshop?.bind(form, topic);
     syncTopicForm(form);
     topicDialog.showModal();
     topicDialog.querySelector('#topic-title')?.focus();
@@ -642,7 +648,10 @@
     const kind = form.elements.category ? category === 'animal' ? (form.elements.requestType.value === 'change' ? 'change' : 'new') : category : form.elements.kind.value;
     form.elements.kind.value = kind;
     const change = kind === 'change', mechanism = kind === 'mechanism', website = kind === 'website', achievement = kind === 'achievement';
-    const nonAnimal = hasRequestType(kind);
+    const isWorkshop = kind === 'workshop', nonAnimal = hasRequestType(kind) || isWorkshop;
+    const requestField = form.querySelector('[data-topic-request-field]');
+    if (requestField) requestField.hidden = isWorkshop;
+    for (const input of form.querySelectorAll?.('[name="requestType"]') || []) input.disabled = isWorkshop;
     const animalBodyField = form.querySelector('[data-animal-body-field]');
     if (animalBodyField) animalBodyField.hidden = nonAnimal;
     const generalBodyField = form.querySelector('[data-general-body-field]');
@@ -650,20 +659,21 @@
     form.elements.body.disabled = !nonAnimal;
     form.elements.body.required = nonAnimal;
     for (const name of ['positiveBody', 'negativeBody']) if (form.elements[name]) form.elements[name].disabled = nonAnimal;
-    form.querySelector('[data-new-animal-field]').hidden = change;
+    form.querySelector('[data-new-animal-field]').hidden = change || isWorkshop;
     form.querySelector('[data-change-animal-field]').hidden = !change;
     form.querySelector('[data-topic-skill-field]').hidden = nonAnimal;
     form.querySelector('[data-topic-title-field]').classList.toggle('full', nonAnimal);
-    form.elements.animalName.required = !change;
-    form.elements.animalName.disabled = change;
+    form.elements.animalName.required = !change && !isWorkshop;
+    form.elements.animalName.disabled = change || isWorkshop;
     form.elements.animalId.disabled = !change;
     form.elements.skillName.disabled = nonAnimal;
-    form.querySelector('#topic-title-label').textContent = achievement ? '成就名称' : mechanism ? '标题（5 字以内）' : change || website ? '标题' : '新动物名称';
+    form.querySelector('#topic-title-label').textContent = isWorkshop ? '创意标题' : achievement ? '成就名称' : mechanism ? '标题（5 字以内）' : change || website ? '标题' : '新动物名称';
     form.elements.title.maxLength = mechanism ? 10 : 80;
-    form.elements.title.placeholder = achievement ? '例如：绝境翻盘' : website ? '例如：增加对局搜索' : mechanism ? '例如：选角流程' : change ? '一句话说清楚修改议题' : '例如：水獭';
+    form.elements.title.placeholder = isWorkshop ? '为这一系列创意起个名字' : achievement ? '例如：绝境翻盘' : website ? '例如：增加对局搜索' : mechanism ? '例如：选角流程' : change ? '一句话说清楚修改议题' : '例如：水獭';
     form.querySelector('#topic-animal-name-label').textContent = nonAnimal ? '一句话描述' : '一句话介绍';
     form.elements.animalName.placeholder = achievement ? '用一句话概括这个成就' : website ? '用一句话概括网站功能请求' : mechanism ? '用一句话概括游戏机制提议' : '用一句话介绍它的特点';
-    form.elements.body.placeholder = achievement ? '说明成就的解锁条件、设计想法或调整建议…' : website ? '描述使用场景、现有问题和期望的网站功能…' : mechanism ? '描述想新增的机制，或现有机制的问题和调整方案…' : '描述技能设想、现状问题，或给出可验证的修改方案…';
+    form.elements.body.placeholder = isWorkshop ? '描述你的主题、配色、同系列画面的关联与想带给大家的感受；图片可以稍后再补充…' : achievement ? '说明成就的解锁条件、设计想法或调整建议…' : website ? '描述使用场景、现有问题和期望的网站功能…' : mechanism ? '描述想新增的机制，或现有机制的问题和调整方案…' : '描述技能设想、现状问题，或给出可验证的修改方案…';
+    workshop?.sync(form);
     validateTopicTitle(form);
     validateAnimalSections(form);
   }
@@ -693,6 +703,7 @@
       else if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
       if (state.kind) params.set('kind', state.kind);
       if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
+      if (state.kind === 'workshop' && state.workshopCategory) params.set('workshopCategory', state.workshopCategory);
       if (state.animalId) params.set('animalId', String(state.animalId));
       if (state.newTopicId) params.set('newTopicId', state.newTopicId);
       if (state.query) params.set('q', state.query);
@@ -788,9 +799,20 @@
   }
   async function saveTopic(form, { allowUnbalanced = false } = {}) {
     if (!requireIdentity() || topicSaves.has(form)) return;
+    if (form.workshopOwnerKey && form.workshopOwnerKey !== readIdentityKey()) {
+      const error = form.querySelector('[data-form-error]'); error.hidden = false; error.textContent = '登录身份已改变，请重新打开发起议题窗口后提交。'; return;
+    }
     syncTopicForm(form);
     const payload = Object.fromEntries(new FormData(form).entries());
     delete payload.category;
+    delete payload.workshopCategory;
+    if (form.elements.kind.value === 'workshop') {
+      try {
+        if (!workshop) throw new Error('创意工坊暂未载入，请刷新后重试。');
+        Object.assign(payload, workshop.payload(form));
+      } catch (error) { const target = form.querySelector('[data-form-error]'); target.hidden = false; target.textContent = error.message; return; }
+      delete payload.animalName;
+    }
     if (!validateTopicTitle(form)) { form.elements.title.reportValidity(); return; }
     if (!validateAnimalSections(form)) { form.elements.positiveBody.reportValidity(); return; }
     payload.kind = Object.hasOwn(topicKindLabels, payload.kind) ? payload.kind : 'new';
@@ -1037,9 +1059,10 @@
     if (target.matches('[data-action="shuffle-recommendations"]')) return void shuffleRecommendations();
     if (target.matches('[data-status-filter]')) { navigationVersion++; state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-request-type-filter]')) { navigationVersion++; state.requestType = target.dataset.requestTypeFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-kind-filter]')) { navigationVersion++; state.kind = target.dataset.kindFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-animal-filter]')) { navigationVersion++; state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
-    if (target.matches('[data-new-animal-filter]')) { navigationVersion++; state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-workshop-category-filter]')) { navigationVersion++; state.kind = 'workshop'; state.workshopCategory = target.dataset.workshopCategoryFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-kind-filter]')) { navigationVersion++; state.kind = target.dataset.kindFilter; state.requestType = ''; state.workshopCategory = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-animal-filter]')) { navigationVersion++; state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.workshopCategory = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-new-animal-filter]')) { navigationVersion++; state.newTopicId = target.dataset.newAnimalFilter; state.animalId = null; state.kind = ''; state.workshopCategory = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-page]')) { state.page = Number(target.dataset.page); return void loadTopics(); }
     if (target.matches('[data-topic-open]') && !target.matches('[data-vote]') && !target.closest('[data-vote]')) return void loadTopic(target.dataset.topicOpen, true, card);
     if (target.matches('[data-adopt-topic]')) return void adoptTopic(target.dataset.adoptTopic);
@@ -1123,6 +1146,7 @@
     state.topicStatus = topicFilterStatus(params.get('status'));
     state.kind = Object.hasOwn(topicKindLabels, params.get('kind')) ? params.get('kind') : '';
     state.requestType = hasRequestType(state.kind) && Object.hasOwn(requestTypeLabels, params.get('requestType')) ? params.get('requestType') : '';
+    state.workshopCategory = state.kind === 'workshop' && Object.hasOwn(workshopCategories, params.get('workshopCategory')) ? params.get('workshopCategory') : '';
     state.animalId = Number(params.get('animalId')) || null;
     state.newTopicId = params.get('newTopic') || null;
     state.query = params.get('q') || '';

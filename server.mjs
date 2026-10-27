@@ -86,21 +86,23 @@ function json(response, status, value) {
     cache: response.getHeader('Cache-Control') ?? 'no-store' });
 }
 
-async function readBodyJson(request) {
+async function readBodyJson(request, limit = 65536) {
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > 65536) throw new TournamentError('请求内容超过 64 KB', 413);
+    if (length > limit) throw new TournamentError(limit === 65536 ? '请求内容超过 64 KB' : '创意图片请求不能超过 12 MB', 413);
     chunks.push(chunk);
   }
+  let value;
   try {
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('object required');
-    return value;
   } catch {
     throw new TournamentError('请求须为有效 JSON 对象');
   }
+  if (length > 65536 && value.kind !== 'workshop') throw new TournamentError('请求内容超过 64 KB', 413);
+  return value;
 }
 
 function imageBody(request) {
@@ -515,8 +517,8 @@ export async function createServer(options = {}) {
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
   const oracleResponses = new WeakMap();
-  async function bodyJson(request) {
-    const payload = await readBodyJson(request);
+  async function bodyJson(request, { workshop = false } = {}) {
+    const payload = await readBodyJson(request, workshop ? 12 * 1024 * 1024 : 65536);
     const action = oracleOptions.enabled && oracleAction(request, payload);
     if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
     return payload;
@@ -1153,6 +1155,14 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const workshopImageRoute = /^\/api\/discussions\/images\/([^/]+)$/.exec(path);
+        if (workshopImageRoute) {
+          if (!['GET', 'HEAD'].includes(request.method)) { response.setHeader('Allow', 'GET, HEAD'); return json(response, 405, { error:'请求方法不支持' }); }
+          const image = discussionStore.workshopImage(workshopImageRoute[1]);
+          response.writeHead(200, { 'Content-Type':image.mimeType, 'Content-Length':image.data.length,
+            'Content-Disposition':'inline; filename="workshop.png"', 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
+          response.end(request.method === 'HEAD' ? undefined : image.data); return;
+        }
         const viewRoute = /^\/api\/discussions\/([^/]+)\/views$/.exec(path);
         if (viewRoute) {
           const [, topicId] = viewRoute;
@@ -1243,6 +1253,7 @@ export async function createServer(options = {}) {
             const result = discussionStore.list({
               mine: mine === 'true',
               kind: url.searchParams.get('kind') ?? undefined,
+              workshopCategory: url.searchParams.get('workshopCategory') ?? undefined,
               requestType: url.searchParams.get('requestType') ?? undefined,
               status: url.searchParams.get('status') ?? undefined,
               animalId: numberParam('animalId'),
@@ -1260,7 +1271,7 @@ export async function createServer(options = {}) {
           }
           if (request.method === 'POST') {
             const actor = discussionActor(request);
-            const payload = await bodyJson(request);
+            const payload = await bodyJson(request, { workshop:true });
             const discussion = await queueMutation(() => {
               // create() is a single INSERT today; keep it under the same
               // explicit SQLite transaction boundary as the other writes so
@@ -1309,7 +1320,7 @@ export async function createServer(options = {}) {
         }
         if (request.method === 'PATCH') {
           const actor = discussionActor(request);
-          const payload = await bodyJson(request);
+          const payload = await bodyJson(request, { workshop:true });
           const discussion = await queueMutation(() => discussionStore.update(topicId, actor, payload), 'discussions');
           return json(response, 200, { discussion });
         }
