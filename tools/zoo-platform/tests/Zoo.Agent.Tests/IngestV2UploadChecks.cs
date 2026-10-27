@@ -7,20 +7,42 @@ internal static class IngestV2UploadChecks
 {
     public static async Task ServerWebStateFailsClosed()
     {
+        foreach (string state in new[] { "paired_idle", "missing", "unavailable", "unauthorized" })
+            await CheckServerState(state);
+    }
+
+    private static async Task CheckServerState(string state)
+    {
         using var fixture = new Fixture();
         var auth = new DeviceCredential("state-device", "state-capture", "epoch", "profile");
         using var store = new SpoolStore(fixture.Options); store.BindCapture(auth); Add(store, 1, "round_changed");
+        int frameRequests = 0;
         using var handler = new Handler(request =>
         {
-            string body = request.RequestUri!.AbsolutePath.EndsWith("/sessions", StringComparison.Ordinal) ? "{\"sessionToken\":\"s\"}"
-                : request.RequestUri.AbsolutePath.EndsWith("/captures", StringComparison.Ordinal) ? "{\"captureId\":\"state-capture\",\"ack\":0}" : "{\"webState\":{\"state\":\"paired_idle\"}}";
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/frames", StringComparison.Ordinal)) frameRequests++;
+            if (path.EndsWith("/status", StringComparison.Ordinal) && state is "unavailable" or "unauthorized")
+                return Task.FromResult(new HttpResponseMessage(state == "unavailable" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.Unauthorized));
+            string body = path.EndsWith("/sessions", StringComparison.Ordinal) ? "{\"sessionToken\":\"s\"}"
+                : path.EndsWith("/captures", StringComparison.Ordinal) ? "{\"captureId\":\"state-capture\",\"ack\":0,\"webState\":{\"state\":\"in_room\"}}"
+                : state == "missing" ? "{}" : "{\"webState\":{\"state\":\"paired_idle\"}}";
             return Task.FromResult(Json(body));
         });
         using var client = new IngestV2Client("https://example.test", handler);
-        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth,
+        var session = new IngestV2Session(client, auth.DeviceToken);
+        var worker = new IngestV2UploadWorker(store, session, () => auth,
             () => IngestV2CaptureGate.Decide("in_room", true, false), true);
-        if (await worker.TickAsync() || store.NextSemanticObservation() is null || worker.LastError is null)
+        var pending = store.PendingSemantic();
+        string observation = JsonSerializer.Serialize(store.NextSemanticObservation(), AgentJson.Options);
+        if (await worker.TickAsync() || frameRequests != 0
+            || store.PendingSemantic() != pending
+            || JsonSerializer.Serialize(store.NextSemanticObservation(), AgentJson.Options) != observation)
             throw new Exception("stale/non-room server state was not fail-closed");
+        bool failed = state is "unavailable" or "unauthorized";
+        if (failed != (worker.LastError is not null))
+            throw new Exception("Normal waiting-room state and network failures were conflated.");
+        if (failed && session.CaptureId is not null || state == "unauthorized" && session.SessionToken is not null)
+            throw new Exception("Failed server-state validation retained expired capture or session authority.");
     }
 
     public static async Task CaptureGateStopsIdleAndBackfillsOnEntry()

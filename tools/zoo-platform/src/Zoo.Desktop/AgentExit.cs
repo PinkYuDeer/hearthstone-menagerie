@@ -6,8 +6,6 @@ namespace Zoo.Desktop;
 /// <summary>Confirm stopped capture and process exit before removing the tray.</summary>
 public static class AgentExit
 {
-    private static readonly TimeSpan DrainTimeout = TimeSpan.FromMinutes(2);
-
     public static bool IsRunning(string dataDirectory)
     {
         try
@@ -39,26 +37,20 @@ public static class AgentExit
                 if (!stopped.TryGetProperty("captureEnabled", out var capture) || capture.ValueKind != JsonValueKind.False)
                     throw new InvalidOperationException("后台尚未确认停止采集，请重试。");
 
-                // Stopping capture only prevents new reads. The Agent must stay
-                // alive long enough to deliver the immutable local journal before
-                // the UI asks it to exit; otherwise a normal tray exit strands
-                // semantic events and blocks the next pairing forever.
-                var drainUntil = DateTimeOffset.UtcNow + DrainTimeout;
-                while (true)
-                {
-                    var status = await send("getStatus");
-                    if (!status.TryGetProperty("pendingFrames", out var pending) ||
-                        (pending.ValueKind != JsonValueKind.Number && pending.ValueKind != JsonValueKind.String) ||
-                        !long.TryParse(pending.ToString(), out var count) || count <= 0) break;
-                    if (DateTimeOffset.UtcNow >= drainUntil)
-                        throw new InvalidOperationException("采集已停止，但旧会话仍有待同步数据。请保持应用运行并检查网络后重试；本地缓存已保留。");
-                    await Task.Delay(500);
-                }
+                // The durable outbox belongs to the next launch as well. An
+                // offline receiver or a local-only control record must not keep
+                // the application open. Agent shutdown still refuses any parsed
+                // evidence that it has not safely committed to local storage.
             }
 
             var shutdown = await send(forUpdate ? "shutdownForUpdate" : "shutdown");
             if (!shutdown.TryGetProperty("shuttingDown", out var acknowledged) || acknowledged.ValueKind != JsonValueKind.True)
                 throw new InvalidOperationException("后台未确认退出请求，请重试。");
+            // Older Agents acknowledge only shuttingDown. The preceding stop
+            // already confirmed capture is disabled; still reject an explicit
+            // contradictory response and wait for process/lock release below.
+            if (!forUpdate && shutdown.TryGetProperty("captureEnabled", out var captureStopped) && captureStopped.ValueKind != JsonValueKind.False)
+                throw new InvalidOperationException("后台尚未确认停止采集，请重试。");
         }
         catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException)
         {

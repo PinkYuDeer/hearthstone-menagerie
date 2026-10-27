@@ -99,6 +99,21 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         ResetNativeUser();
         nativeRouting = false;
     }
+    public void ResumeIngestRouting()
+    {
+        if (!nativeRouting) return;
+        RetryPendingCommit();
+        if (nativePending is not null)
+        {
+            // Same verified device/capture: finish its existing staged input
+            // before leaving the legacy per-game handshake. Incomplete input
+            // remains live and is read normally until the definition is ready.
+            if (PendingGameSessionId is not string session) return;
+            CommitNativeSession(session);
+            if (nativePending is not null || HasPendingCommit) return;
+        }
+        nativeRouting = false;
+    }
     public void ArmNativeInput(string? selectedDirectory)
     {
         if (options.FixtureInput is null) matchmaking.Arm(selectedDirectory);

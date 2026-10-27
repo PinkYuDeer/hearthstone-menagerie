@@ -137,11 +137,13 @@ public sealed partial class AgentHost : IAsyncDisposable
         {
             if (updateShutdownRequested) return false;
             bool commitBlocked = false;
-            if (collector is LocalSemanticCollector { HasPendingCommit: true } pending)
+            if (collector is LocalSemanticCollector pending && (pending.HasPendingCommit
+                || accountSession?.Protocol == "ingest-v2" && ingestAccountVerified))
             {
                 try
                 {
                     pending.RetryPendingCommit();
+                    if (accountSession?.Protocol == "ingest-v2" && ingestAccountVerified) pending.ResumeIngestRouting();
                     if (lastError == localCommitError) lastError = null;
                     localCommitError = null;
                     if (accountSession is not null && pending.BoundNativeSessionId is string restored)
@@ -221,7 +223,8 @@ public sealed partial class AgentHost : IAsyncDisposable
         }
         // Network I/O never holds the authorization/configuration gate.
         // A slow telemetry request cannot delay the user's stop action or a task command.
-        if (ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
+        if (!updateShutdownRequested && !Shutdown.IsCancellationRequested
+            && ingestV2Uploader is not null && !NativeLoginRequired && !NativeReauthenticationRequired
             && (accountSession?.Protocol != "ingest-v2" || ingestAccountVerified)
             && credential is not null && (accountSession is not null || options.PersistSemanticJournal || explicitLegacyAuthorization)
             && store.GetSetting("nativeMode") != "logged_out" && store.GetSetting("recoveryRequired") != "true")
@@ -401,9 +404,14 @@ public sealed partial class AgentHost : IAsyncDisposable
                     Shutdown.CancelAfter(TimeSpan.FromMilliseconds(150));
                     return AgentJson.Element(new { shuttingDown = true, captureEnabled = false });
                 case "shutdown":
-                    if (collector is LocalSemanticCollector { HasPendingCommit: true })
-                        throw new InvalidOperationException("仍有已解析事件尚未落盘，请保持后台运行，等待缓存空间释放后重试；不能将这些记录视为已安全保存。");
-                    Shutdown.CancelAfter(TimeSpan.FromMilliseconds(150)); return AgentJson.Element(new { shuttingDown = true });
+                    // Exit relies on local durability, not successful network
+                    // delivery. Never discard an unsaved parsed batch to exit.
+                    if (collector is LocalSemanticCollector pendingExit) pendingExit.RetryPendingCommit();
+                    updateShutdownRequested = true;
+                    captureEnabled = false; store.SetSetting("captureEnabled", "false");
+                    captureReads.Cancel();
+                    Shutdown.CancelAfter(TimeSpan.FromMilliseconds(150));
+                    return AgentJson.Element(new { shuttingDown = true, captureEnabled = false });
                 default: throw new ArgumentException("不支持的后台命令：" + operation);
             }
         }

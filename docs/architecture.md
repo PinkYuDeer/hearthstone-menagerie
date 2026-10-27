@@ -1,6 +1,8 @@
 # 当前架构与分支边界
 
-2026-10-27 网页登录入口已接入 ingest-v2：Agent 创建 `/ingest/v2/pairings`，Desktop 仅接收同源配对页与公开请求ID；网站登录账号批准后，Agent 使用仅留在自身的设备秘密调用 `/ingest/v2/sessions`。`AccountSessionCredential.Protocol`区分旧凭据与v2身份；记住登录仍用当前Windows用户DPAPI。冷启动须重新核对服务返回账户，身份不符硬暂停，未同步旧capture禁止重配。v2房间状态走`/ingest/v2/status`，不再进入旧原生握手/任务链。IPC新增`loginProtocol`，Desktop对v2使用网站下载更新，不能等待已退役的原生更新票据。
+2026-10-27 网页登录入口已接入 ingest-v2：Agent 创建 `/ingest/v2/pairings`，Desktop 仅接收同源配对页与公开请求ID；网站登录账号批准后，Agent 使用仅留在自身的设备秘密调用 `/ingest/v2/sessions`。`AccountSessionCredential.Protocol`区分旧凭据与v2身份；记住登录仍用当前Windows用户DPAPI。冷启动须重新核对服务返回账户，身份不符硬暂停。已有v2设备含积压时仍允许发起网页登录；批准后私下复验原设备，服务端账户与网页账户、已有本地归属均一致才复用原device/capture，并更新原设备session；不重绑、不重置ACK/encoder/来源和待传记录。取消、退出及归属变化在最终落盘前再次核对。旧原生账号包装的同设备路由在后续tick中保留parser和源，先落盘已有批次再转v2，不走ResetNativeUser。v2房间状态走`/ingest/v2/status`，不再进入旧原生握手/任务链。IPC新增`loginProtocol`，Desktop对v2使用网站下载更新，不能等待已退役的原生更新票据。
+
+普通桌面退出依赖停止读取、已解析批次本地落盘和Agent实际退出，不依赖网络队列清空。退出IPC可越过等待网络的普通请求队列；Agent设置退出栅栏，迟到登录结果不能重新启用读取。Desktop同时围住前台重连、后台恢复和已启动未建锁的子进程，后台确认停止并释放锁后才关闭托盘；停止或后续更新/迁移回调失败时恢复界面与显式重连能力。
 
 计划 E 的目标协议、来源分类、双侧状态机、SQLite恢复及旧模块迁移边界见 [ingest-v2设计](architecture/ingest-v2.md)。R1/R2返工后，Desktop默认启动的Agent仅走ingest-v2；客户端和网关使用`br-stream-v1`连续Brotli q6与`state-delta-v1`，开发入口为`npm run start:ingest`。当前线上内测仍使用原PG平台，返工验收不能当作生产切换。
 

@@ -8,7 +8,7 @@
 2. 浏览器使用当前网站账号登录，批准`POST /api/ingest/v2/pairings/approve`；网站校验同源与账号，再通过内部接口确认设备归属。
 3. Desktop轮询`pollWebLogin`；Agent用私有设备凭证调用`POST /ingest/v2/sessions`，未批准401仅代表pending。成功后界面状态含账号ID、隐私同意、记住登录及`loginProtocol: ingest-v2`，不含设备或会话秘密。
 4. 记住登录使用Windows当前用户DPAPI；冷启动重新验证设备所属账号。账户不符或设备撤销会暂停，短期session过期则重新登录设备并核对归属。临时登录彻底退出后不自动进入工作区。
-5. 取消、过期、在途取消不会保存新凭据；未同步旧capture禁止重新配对。旧账号密码API返回Oracle门槛或已退役的401/404时，同样转入v2网页批准。
+5. 取消、过期、在途取消或退出不会保存迟到凭据。已有v2设备含积压时允许网页重新认证；网页批准后再用原设备证明相同账号，同时校验保存的账户归属。成功仅更新原设备登录session，保留原capture、ACK、encoder及本地记录；新配对设备不会接收旧capture。原设备撤销或账号不符保持原记录。旧账号密码API返回Oracle门槛或已退役的401/404时，同样转入v2网页批准。
 6. v2房间状态使用`/ingest/v2/status`，来源尚未创建时只查询、不持久化空绑定；加入网页房间后自动采集。当前v2使用网站下载更新。旧账号、任务及签名更新兼容代码按协议标记隔离。
 
 定向回归：`Zoo.Agent.Tests --check-web-login`与`tests/ingest/{website-pairing,website-proxy,gateway}.test.mjs`。`tools/ingest/desktop-default-e2e.mjs`使用真实Desktop默认登录IPC、真实Agent进程和隔离ingest；网页批准由隔离内部确认替代，网站认证/同源约束由独立HTTP测试验证，不等同替用户完成公网账号登录。

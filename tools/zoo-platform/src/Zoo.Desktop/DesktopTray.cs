@@ -120,7 +120,7 @@ internal sealed partial class DesktopTray : IDisposable
         var exitWasEnabled = _exitItem.IsEnabled;
         var tooltip = _icon.ToolTipText;
         _exitInProgress = true;
-        // A stopped Agent reports "paused" while its queue drains. Fence the
+        // A stopped Agent reports "paused" before its process exits. Fence the
         // reconnect and other live controls until exit succeeds or is rejected.
         _window.IsEnabled = false;
         _exitItem.IsEnabled = false;
@@ -137,6 +137,7 @@ internal sealed partial class DesktopTray : IDisposable
         {
             if (!_exiting)
             {
+                _session.ResumeAfterFailedExit();
                 _exitInProgress = false;
                 // Migration owns its existing disabled window and restores it
                 // only after its own rollback/finally has completed.
@@ -175,9 +176,9 @@ internal sealed partial class DesktopTray : IDisposable
         var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var shutdownCalled = false;
         var exiting = StopAndExitCoreAsync(() => stopped.Task, () => shutdownCalled = true);
-        checks["windowAndTrayExitDisabledWhileDraining"] = !_window.IsEnabled && !_exitItem.IsEnabled && _exitInProgress;
+        checks["windowAndTrayExitDisabledWhileStopping"] = !_window.IsEnabled && !_exitItem.IsEnabled && _exitInProgress;
         Restore();
-        checks["restoreCannotEnableControlsWhileDraining"] = _window.IsVisible && !_window.IsEnabled;
+        checks["restoreCannotEnableControlsWhileStopping"] = _window.IsVisible && !_window.IsEnabled;
         var secondStopCalled = false;
         try { await StopAndExitCoreAsync(() => { secondStopCalled = true; return Task.CompletedTask; }, () => { }); }
         catch (InvalidOperationException) { }

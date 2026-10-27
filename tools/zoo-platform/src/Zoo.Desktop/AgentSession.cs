@@ -14,6 +14,7 @@ public sealed partial class AgentSession : IDisposable
     // At most one observed launch, with only a safe code and exit status retained.
     private Task<AgentStartupException>? _startupExit;
     private bool _startupPipeReady;
+    private int _exitState;
     public string DataDirectory { get; }
     public string ServerUrl { get; }
     public string[] Arguments { get; }
@@ -47,36 +48,61 @@ public sealed partial class AgentSession : IDisposable
         DataDirectoryMigration.ThrowIfRetired(DataDirectory);
     }
 
-    public Task StopAndShutdownAsync()
-    {
-        // Exit, updater handoff and migration must fence recovery before waiting
-        // for serialized requests or draining the queue.
-        DisableBackgroundRecovery();
-        return AgentExit.StopAndShutdownAsync(SendExitOperationAsync, () => AgentExit.IsRunning(DataDirectory));
-    }
+    public Task StopAndShutdownAsync() => ExitAsync(forUpdate: false);
 
-    public Task ShutdownForUpdateAsync()
+    public Task ShutdownForUpdateAsync() => ExitAsync(forUpdate: true);
+
+    private async Task ExitAsync(bool forUpdate)
     {
-        DisableBackgroundRecovery();
-        return AgentExit.ShutdownForUpdateAsync(SendExitOperationAsync, () => AgentExit.IsRunning(DataDirectory));
+        EnsureLiveSession();
+        lock (_recoveryLaunchGate)
+        {
+            if (_exitState == 2) return;
+            if (_exitState != 0) throw new InvalidOperationException("应用正在退出，请稍候。");
+            _exitState = 1;
+            DisableBackgroundRecovery();
+        }
+        try
+        {
+            if (forUpdate) await AgentExit.ShutdownForUpdateAsync(SendExitOperationAsync, AgentProcessRunning);
+            else await AgentExit.StopAndShutdownAsync(SendExitOperationAsync, AgentProcessRunning);
+            Volatile.Write(ref _exitState, 2);
+        }
+        catch { Volatile.Write(ref _exitState, 0); throw; }
     }
 
     private async Task<JsonElement> SendExitOperationAsync(string operation)
     {
         EnsureLiveSession();
-        if (operation is "shutdown" or "shutdownForUpdate") DisableBackgroundRecovery();
-        await _requests.WaitAsync();
-        try { return await SendCore(operation, null, AgentExit.IsRunning(DataDirectory) ? 30000 : 1800); }
-        finally { _requests.Release(); }
+        // Exit must reach the Agent while a login poll or task request is still
+        // awaiting the network. These commands use the same guarded IPC client,
+        // with the Agent's own gate enforcing local storage serialization.
+        return await SendCore(operation, null, AgentProcessRunning() ? 30000 : 1800);
     }
+
+    // A child can be alive before creating its data lock. Do not dismiss that
+    // startup window as an absent Agent after a disconnected exit request.
+    private bool AgentProcessRunning() => AgentExit.IsRunning(DataDirectory)
+        || Volatile.Read(ref _startupExit) is { IsCompleted: false };
+
+    private void ThrowIfExiting()
+    {
+        if (Volatile.Read(ref _exitState) != 0) throw new InvalidOperationException("应用正在退出，请稍候。");
+    }
+
+    // Agent may already be stopped when a later update, migration or window
+    // shutdown callback fails. The restored UI must allow an explicit reconnect.
+    internal void ResumeAfterFailedExit() => Interlocked.CompareExchange(ref _exitState, 0, 2);
 
     public async Task<JsonElement> SendAsync(string operation, object? args = null, bool startIfNeeded = false)
     {
         EnsureLiveSession();
         if (operation is "shutdown" or "shutdownForUpdate") { DisableBackgroundRecovery(); startIfNeeded = false; }
+        ThrowIfExiting();
         await _requests.WaitAsync();
         try
         {
+            ThrowIfExiting();
             var timeout = operation == "getStatus" ? 1800 : 30000;
             try
             {
@@ -104,9 +130,15 @@ public sealed partial class AgentSession : IDisposable
                     }
                     throw;
                 }
-                _startupExit = null;
-                _startupPipeReady = false;
-                _startupExit = _start();
+                lock (_recoveryLaunchGate)
+                {
+                    // An in-flight or queued foreground refresh must not undo
+                    // tray exit after the Agent releases its process lock.
+                    ThrowIfExiting();
+                    _startupExit = null;
+                    _startupPipeReady = false;
+                    _startupExit = _start();
+                }
                 var status = await WaitForStartupAsync(_startupExit);
                 _startupPipeReady = true;
                 if (_startupExit.IsCompletedSuccessfully && _startupExit.Result.Code == "DATA_IN_USE") _startupExit = null;

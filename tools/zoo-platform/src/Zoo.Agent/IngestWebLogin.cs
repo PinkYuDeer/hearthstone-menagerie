@@ -7,7 +7,7 @@ namespace Zoo.Agent;
 public sealed partial class AgentHost
 {
     private sealed record IngestWebLogin(string Id, string DeviceToken, DateTimeOffset ExpiresAt,
-        bool RememberMe, AccountSessionCredential? Previous, string Server);
+        bool RememberMe, AccountSessionCredential? Previous, DeviceCredential? PreviousDevice, string Server);
     private IngestWebLogin? ingestWebLogin;
     private bool ingestAccountVerified;
 
@@ -25,7 +25,8 @@ public sealed partial class AgentHost
         await nativeGate.WaitAsync(ct);
         try
         {
-            if (!DeliveryDrained)
+            if (updateShutdownRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
+            if (!DeliveryDrained && !IsIngestDevice(credential))
                 throw new InvalidOperationException("原设备还有待同步记录，请先恢复原登录并完成同步，再重新配对；本地记录已保留。");
             lock (webLoginSync) ingestWebLogin = null;
             using var client = new IngestV2Client(serverUrl, httpHandler);
@@ -39,7 +40,7 @@ public sealed partial class AgentHost
                 || expires <= DateTimeOffset.UtcNow || expires > DateTimeOffset.UtcNow.AddMinutes(10))
                 throw new InvalidDataException("网页登录配对信息无效，请重新发起。");
             var uri = serverUrl.TrimEnd('/') + "/collector-pairing.html?code=" + Uri.EscapeDataString(code);
-            lock (webLoginSync) ingestWebLogin = new(id, token, expires, persist, accountSession, serverUrl);
+            lock (webLoginSync) ingestWebLogin = new(id, token, expires, persist, accountSession, credential, serverUrl);
             return AgentJson.Element(new { status = "web_authorization_required", authorizationId = id,
                 verificationUri = uri, expiresAt = expires });
         }
@@ -53,7 +54,7 @@ public sealed partial class AgentHost
         {
             IngestWebLogin pending;
             lock (webLoginSync) pending = ingestWebLogin ?? throw new InvalidOperationException("请先发起网页登录。");
-            if (pending.Server != serverUrl || pending.Previous != accountSession)
+            if (pending.Server != serverUrl || pending.Previous != accountSession || pending.PreviousDevice != credential)
                 throw new InvalidOperationException("登录状态已变化，请重新发起网页登录。");
             if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
             {
@@ -65,15 +66,26 @@ public sealed partial class AgentHost
             try { result = await client.LoginAsync(pending.DeviceToken, ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
             { return AgentJson.Element(new { status = "pending" }); }
+            JsonElement? existingDeviceLogin = null;
+            if (!DeliveryDrained && IsIngestDevice(pending.PreviousDevice))
+            {
+                // Browser approval proves the account; only the original device
+                // can authorize the original capture and its durable outbox.
+                try { existingDeviceLogin = await client.LoginAsync(pending.PreviousDevice!.DeviceToken, ct); }
+                catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                { throw new InvalidOperationException("原设备授权已失效，待同步记录已保留；不能用新设备替换旧记录的归属。", error); }
+            }
             await gate.WaitAsync(ct);
             try
             {
                 lock (webLoginSync)
                 {
                     if (!ReferenceEquals(ingestWebLogin, pending)) return AgentJson.Element(new { status = "cancelled" });
+                    if (updateShutdownRequested || Shutdown.IsCancellationRequested)
+                    { ingestWebLogin = null; return AgentJson.Element(new { status = "cancelled" }); }
                     if (pending.ExpiresAt <= DateTimeOffset.UtcNow)
                     { ingestWebLogin = null; return AgentJson.Element(new { status = "expired" }); }
-                    ApplyIngestLogin(result, pending);
+                    ApplyIngestLogin(result, pending, existingDeviceLogin);
                     ingestWebLogin = null;
                 }
             }
@@ -94,23 +106,40 @@ public sealed partial class AgentHost
     private static JsonElement IngestLoginRetry(string message, int retryAfterSeconds = 3) =>
         AgentJson.Element(new { status = "retry", retryAfterSeconds, message });
 
-    private void ApplyIngestLogin(JsonElement result, IngestWebLogin pending)
+    private static bool IsIngestDevice(DeviceCredential? device) =>
+        device is { ServerRecoveryEpoch: "ingest-v2", ProfileDigest: "ingest-v2-semantic-v1" };
+
+    private void ApplyIngestLogin(JsonElement result, IngestWebLogin pending, JsonElement? existingDeviceLogin)
     {
+        if (pending.Server != serverUrl || pending.Previous != accountSession || pending.PreviousDevice != credential)
+            throw new InvalidOperationException("登录状态已变化，请重新发起网页登录。");
         string owner = result.GetProperty("accountId").GetString() ?? "";
         string sessionToken = result.GetProperty("sessionToken").GetString() ?? "";
         if (string.IsNullOrWhiteSpace(owner) || owner.Length > 128 || string.IsNullOrWhiteSpace(sessionToken))
             throw new InvalidDataException("网页尚未确认账号身份，请重新发起登录。");
-        if (!DeliveryDrained) throw new InvalidOperationException("原设备仍有待同步记录，不能更换配对；本地记录已保留。");
+        bool resumeDevice = !DeliveryDrained;
+        if (resumeDevice)
+        {
+            string? knownOwner = store.GetSetting("nativeAccountId");
+            if (!IsIngestDevice(credential) || existingDeviceLogin is not { } proof
+                || proof.GetProperty("accountId").GetString() != owner
+                || pending.Previous is { } previous && previous.AccountId != owner
+                || !string.IsNullOrWhiteSpace(knownOwner) && knownOwner != owner)
+                throw new InvalidOperationException("原账号还有待同步记录，请在网页使用原账号登录；本地记录已保留。");
+            sessionToken = proof.GetProperty("sessionToken").GetString() ?? "";
+            if (string.IsNullOrWhiteSpace(sessionToken) || ingestV2Session is null)
+                throw new InvalidDataException("原设备登录信息无效；本地记录已保留。");
+        }
         string name = result.TryGetProperty("accountName", out var accountName) && accountName.ValueKind == JsonValueKind.String
             ? accountName.GetString() ?? owner : pending.Previous?.AccountId == owner ? pending.Previous.AccountName : owner;
         var session = new AccountSessionCredential(sessionToken, owner, name, serverUrl, PrivacyVersion)
             { Protocol = "ingest-v2", RememberMe = pending.RememberMe };
-        var received = new DeviceCredential(pending.DeviceToken, pending.Id, "ingest-v2", "ingest-v2-semantic-v1");
-        store.ValidateBindCapture(received.CaptureId);
-        credentialStore.Save(received);
+        var received = resumeDevice ? credential!
+            : new DeviceCredential(pending.DeviceToken, pending.Id, "ingest-v2", "ingest-v2-semantic-v1");
+        if (!resumeDevice) { store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); }
         if (pending.RememberMe) accountSessions.Save(session); else accountSessions.Clear();
-        store.BindCapture(received); credential = received;
-        InitializeIngestV2(received);
+        if (resumeDevice) ingestV2Session!.ResumeLogin(existingDeviceLogin!.Value, owner);
+        else { store.BindCapture(received); credential = received; InitializeIngestV2(received); }
         ingestV2Session!.RequireAccount(owner);
         accountSession = session; ingestAccountVerified = true; rememberMe = pending.RememberMe;
         SaveNativeAccountOwner(session);
@@ -118,11 +147,13 @@ public sealed partial class AgentHost
         store.SetSetting("nativePrivacyVersion", PrivacyVersion); store.SetSetting("nativePrivacyServer", serverUrl);
         store.SetSetting("nativeMode", "true"); store.SetSetting("nativePaused", "false");
         store.SetSetting("nativeReauthenticationRequired", "false");
-        nativeTaskBindingReady = false; nativeRoomId = null; boundGameSession = null;
+        nativeTaskBindingReady = false;
+        if (!resumeDevice) { nativeRoomId = null; boundGameSession = null; }
+        else { nativeRoomId ??= store.GetSetting("nativeRoomId"); boundGameSession ??= store.GetSetting("nativeGameSessionId"); }
         nativeTaskBindingError = null; lastError = null;
         captureEnabled = false; store.SetSetting("captureEnabled", "false");
         nativeConnectionState = "waiting_room"; nextNativeHandshake = DateTimeOffset.MinValue;
-        (collector as LocalSemanticCollector)?.UseIngestRouting();
+        if (!resumeDevice) (collector as LocalSemanticCollector)?.UseIngestRouting();
         (collector as LocalSemanticCollector)?.ArmNativeInput(logDirectory);
     }
 

@@ -48,6 +48,17 @@ public sealed class IngestV2Session : IDisposable
     public void RequireAccount(string accountId) => expectedAccountId =
         !string.IsNullOrWhiteSpace(accountId) ? accountId : throw new ArgumentException("accountId is required.");
 
+    internal void ResumeLogin(JsonElement result, string accountId)
+    {
+        if (result.GetProperty("accountId").GetString() != accountId)
+            throw new InvalidDataException("Recovered device does not belong to the authenticated account.");
+        string token = result.GetProperty("sessionToken").GetString() ?? "";
+        if (string.IsNullOrWhiteSpace(token)) throw new InvalidDataException("Recovered device session is missing.");
+        // Retain the current capture, ACK, encoder and queued archives. This is
+        // renewed account consent for the same device, not a new receiver.
+        RequireAccount(accountId); AccountId = accountId; SessionToken = token;
+    }
+
     public async Task<JsonElement> EnsureCaptureAsync(string captureId, string gameUuid, object context, CancellationToken ct = default)
     {
         if (SessionToken is null) throw new InvalidOperationException("LoginAsync must complete before capture creation.");

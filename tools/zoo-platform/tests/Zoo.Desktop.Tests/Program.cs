@@ -93,6 +93,13 @@ void Check(bool condition, string message)
     passed++;
 }
 
+if (args.Contains("--exit-checks"))
+{
+    await AgentExitChecks.RunAsync(Check);
+    Console.WriteLine($"{passed} desktop exit checks passed.");
+    return;
+}
+
 await PackageBoundaryChecks.RunAsync(Check);
 
 JsonElement TaskFixture(string fields, int schema = 1) => JsonSerializer.Deserialize<JsonElement>($$"""

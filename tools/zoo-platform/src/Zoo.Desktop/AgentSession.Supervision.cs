@@ -94,7 +94,7 @@ public sealed partial class AgentSession
             if (Interlocked.Exchange(ref _recoveryDisabled, 1) == 0) _recoveryStopped.Cancel();
     }
 
-    // Disposing the Desktop session only ends supervision; Agent exit/drain is
+    // Disposing the Desktop session only ends supervision; Agent shutdown is
     // still performed by the explicit, existing StopAndShutdownAsync path.
     public void Dispose() => DisableBackgroundRecovery();
 }

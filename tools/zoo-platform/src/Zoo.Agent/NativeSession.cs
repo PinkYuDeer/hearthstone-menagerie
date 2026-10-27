@@ -167,6 +167,7 @@ public sealed partial class AgentHost
 
     private void ApplyNativeLoginResult(JsonElement result, bool persist, AccountSessionCredential? oldSession, bool resumeDevice, string? ownerId)
     {
+        if (updateShutdownRequested) throw new InvalidOperationException("采集后台正在退出，请重新打开后登录。");
         var account = result.GetProperty("account");
         var session = new AccountSessionCredential(result.GetProperty("sessionToken").GetString()!, account.GetProperty("id").GetString()!,
             account.GetProperty("name").GetString()!, serverUrl, PrivacyVersion) { RememberMe = persist };

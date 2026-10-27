@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$DesktopPath = (Join-Path $PSScriptRoot '../../artifacts/dist/app/Zoo.Desktop.exe'),
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot '../../../../outputs/companion-refinement-2026-10-20')
+    [string]$OutputDirectory = (Join-Path $(if ($env:ZOO_WORK_ROOT) { $env:ZOO_WORK_ROOT } else { Join-Path $env:USERPROFILE 'Documents/ChatGPT/zoo-work' }) 'logs/desktop-lifecycle')
 )
 $ErrorActionPreference = 'Stop'
 $desktop = [IO.Path]::GetFullPath($DesktopPath)
@@ -25,7 +25,7 @@ $tray = Get-Content -LiteralPath $trayReport -Raw | ConvertFrom-Json
 if (-not ($tray.closeRequestsSafeExit -and $tray.trayAvailableUntilShutdown -and $tray.restoreShowsMainWindow -and $tray.explicitShutdown -and $tray.windowHasWebsiteIcon)) {
     throw 'Tray lifecycle checks failed.'
 }
-$expectedExitChecks = @('windowAndTrayExitDisabledWhileDraining','restoreCannotEnableControlsWhileDraining',
+$expectedExitChecks = @('windowAndTrayExitDisabledWhileStopping','restoreCannotEnableControlsWhileStopping',
     'concurrentExitCannotStartAnotherStop','failedStopRestoresControlsWithoutShutdown',
     'failedMigrationKeepsPreviouslyDisabledWindow','failedShutdownRestoresControls','successfulExitKeepsControlsDisabled',
     'completedExitCannotRestoreWindow','completedExitCannotStartAnotherStop')

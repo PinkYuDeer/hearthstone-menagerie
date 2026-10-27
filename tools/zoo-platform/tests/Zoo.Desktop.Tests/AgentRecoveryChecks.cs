@@ -19,7 +19,7 @@ internal static class AgentRecoveryChecks
         await RecoverWithoutForegroundPoll(root, check);
         await BoundedFailures(root, check);
         await RecoveryFences(root, check);
-        await StopFencesBeforeDrain(root, check);
+        await StopFencesBeforeShutdown(root, check);
     }
 
     private static void PolicyChecks(Action<bool, string> check)
@@ -156,25 +156,25 @@ internal static class AgentRecoveryChecks
         }
     }
 
-    private static async Task StopFencesBeforeDrain(string root, Action<bool, string> check)
+    private static async Task StopFencesBeforeShutdown(string root, Action<bool, string> check)
     {
         var child = ExitSource();
-        var draining = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stopping = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowStop = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         int launches = 0;
         using var session = new AgentSession(Arguments(root), async (operation, _, ct) =>
         {
             if (launches == 0) throw new IOException();
-            if (operation == "stop") { draining.TrySetResult(); await allowStop.Task.WaitAsync(ct); }
-            return operation == "shutdown" ? JsonSerializer.SerializeToElement(new { shuttingDown = true }) : Status();
+            if (operation == "stop") { stopping.TrySetResult(); await allowStop.Task.WaitAsync(ct); }
+            return operation == "shutdown" ? JsonSerializer.SerializeToElement(new { shuttingDown = true, captureEnabled = false }) : Status();
         }, () => { Interlocked.Increment(ref launches); return child.Task; }, (_, ct) => { ct.ThrowIfCancellationRequested(); return Task.CompletedTask; });
         await session.SendAsync("getStatus", startIfNeeded: true);
         var exit = session.StopAndShutdownAsync();
-        await draining.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await stopping.Task.WaitAsync(TimeSpan.FromSeconds(3));
         child.SetResult(Crash());
         allowStop.SetResult();
         await exit.WaitAsync(TimeSpan.FromSeconds(3));
         await session.BackgroundRecovery.WaitAsync(TimeSpan.FromSeconds(3));
-        check(launches == 1, "tray exit, update and migration fence recovery before stop and queue drain begins");
+        check(launches == 1, "tray exit, update and migration fence recovery before stopped capture is acknowledged");
     }
 }
