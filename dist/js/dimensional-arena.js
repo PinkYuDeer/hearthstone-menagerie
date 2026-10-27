@@ -5,7 +5,7 @@
   const app = document.getElementById('app');
   if (!effect || !app) return;
 
-  const battleTags = new Set(['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541']);
+  const battleTags = new Set(['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541', '闪亮培根#5713']);
   effect.applySettings(document.body, { palette:'violet', period:8, intensity:100 });
   const matches = node => battleTags.has(node?.textContent?.trim().normalize('NFC'));
   function decorateName(link) {

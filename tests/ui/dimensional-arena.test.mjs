@@ -7,7 +7,7 @@ import { ui, actions } from '../../dist/js/tournament/runtime.js';
 
 const primitives = readFileSync(new URL('../../dist/js/dimensional-identity.js', import.meta.url), 'utf8');
 const arena = readFileSync(new URL('../../dist/js/dimensional-arena.js', import.meta.url), 'utf8');
-const owners = ['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541'];
+const owners = ['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541', '闪亮培根#5713'];
 
 // Model only the selectors used by the decoration adapter, retaining real shared
 // markup, row sizing and orbit selection. Each fixture owns its live contents.
@@ -63,12 +63,12 @@ function harness(names = owners, { demo = false } = {}) {
   return { fixtures, champion, body, rerender };
 }
 
-test('all three owners keep their names and share the same effect in every tournament region', () => {
+test('all effect owners keep their names and share the same effect in every tournament region', () => {
   const h = harness([...owners, '普通玩家#1234']);
   assert.equal(h.body.dataset.dimensionPalette, 'violet');
   assert.equal(h.body.style.properties['--dimension-period'], '8s');
   assert.equal(h.body.style.properties['--dimension-intensity'], 1);
-  for (const item of h.fixtures.slice(0, 3)) {
+  for (const item of h.fixtures.slice(0, owners.length)) {
     for (const link of Object.values(item.links)) {
       assert.ok(link.innerHTML.includes(`<span class="dimensional-name-text">${item.name}</span>`));
       assert.equal((link.innerHTML.match(/class="dimensional-name"/g) || []).length, 1);
@@ -102,7 +102,7 @@ test('repeated room updates do not duplicate owner names or visual surfaces', ()
 });
 
 test('similar names and isolated tutorial names do not receive real-account effects', () => {
-  const h = harness(['四维#9999', '唛唛唛朴#53200', '天道啊啊啊#55410', '云朵', '松果', 'tester#1111']);
+  const h = harness(['四维#9999', '唛唛唛朴#53200', '天道啊啊啊#55410', '闪亮培根#57130', '云朵', '松果', 'tester#1111']);
   for (const item of h.fixtures) {
     for (const link of Object.values(item.links)) assert.equal(link.innerHTML, '');
     assert.equal(item.seat.insertions.length, 0);

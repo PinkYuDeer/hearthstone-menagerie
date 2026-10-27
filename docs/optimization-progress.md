@@ -4,6 +4,11 @@
 
 ## 当前接续点
 
+- **2026-10-27 闪亮培根同款皮肤（本轮）**：证据根 `../zoo-work/logs/optimization/bacon-skin-20261027/`。
+  - [x] 只读唯一匹配`闪亮培根#5713`，加入四维同款紫色星轨特效名单并保留本人姓名；座位、积分榜、历史行和并列冠军共用既有装饰，四种演示/教程仍使用独立模拟姓名。
+  - [x] 定向`node --test tests/ui/dimensional-arena.test.mjs tests/ui/dimensional-identity.test.mjs`9/9；`npm run test:smoke`32/32文件、423/423、零跳过、16.178秒；source guard/diff通过。4174浏览器独立DOM复用实际CSS/JS，闪亮培根四区域姓名与四人装饰通过，普通选手无特效，明暗/窄屏截图已看。浏览器Node包装两次挂起后中止，改用原生CLI完成，不把首次null origin当预览通过。
+  - [ ] 提交及正式页面发布；本轮不改数据库、不重启线上服务，不纳入其他轮次既有进度改动。
+
 - **2026-10-27 解散对局恢复与人工作废确认（本轮）**：证据根 `../zoo-work/logs/optimization/disband-recovery-20261027/`。
   - [x] 只读核对最新解散记录：`5AEZX8` / `01900022-7edf-443f-bb83-1bdf7ba4718c` 有 3 局完整已确认结算；同批空局不恢复。
   - [x] 新增带自动快照、端口保护和 `--dry-run` 的定向恢复工具；隔离副本事务、SQLite `quick_check` 与生产库 dry-run 通过，预期恢复为 `finished`、revision 258。
