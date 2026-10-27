@@ -535,3 +535,8 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 - [x] 压测环境：`zoo-bench-pg` 容器已停止（数据保留在 `workspaces/projection-refactor/data/pg`），4176/4183/4199/55499 无监听残留。
 - [x] 内测服务重启（用户授权）：备份 → 释放 4177 验证 → `restart.ps1` 重启为 PID 9448 → 冒烟 32/32 → 公网 303/200；主站 4173 进程未变（17948）。
 - 证据根：`../zoo-work/logs/optimization/round-20261025b/stage1`（基线/一致性/profile/决策）与 `stage5`（四组修复、服务操作、全量）。
+
+
+## 计划 E（2026-10-26）
+内测 ingest-v2 已合入 codex/formal-room-companion-beta（270af81）。C8 公网 10 房与 C9 千房容量/恢复/正确性证据位于 ../zoo-work/logs/optimization/round-20261026e/；旧 companion-journal、sqlite-cutover、projection-refactor、reducer-perf 分支保留为历史/被 E 取代，不合并。
+
