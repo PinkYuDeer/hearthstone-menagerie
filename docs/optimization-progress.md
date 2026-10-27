@@ -4,6 +4,8 @@
 
 ## 当前接续点
 
+- **计划E返工R3.1/R3.2已验收提交，等待R3.3公网前置条件。** 内测`cc6bbad`新增标准8来源真实Collector fixture、Agent同协议`br-stream-v1`/`state-delta-v1`发送、网站`room_events`同事务投影与正式SSE测量。`r3/loadgen-real-8source-smoke.json`为9112/9112事件、8/8 capture完整ACK、8条room_events、0失败；ingest84/84、smoke423/423、lint/source/diff通过。R3.3仍未勾：4175/4182当前未监听，v2正式配置仍`authEnabled:false`，环境无内部token、认证裁判cookie及80个唯一真实玩家cookie；替换线上服务须人工确认。R4容量/恢复、R5.3停止PG、最终报告/推送仍待，不得沿用旧C8/C9报告宣称计划E完成。
+
 - **C4已完整验收并提交，下一阶段C5动物规则。** 主题及wip已push `3fe5443`，当前干净；44/44 ingest、零跳过0.725秒，smoke423/423、零跳过13.015秒，lint/diff通过。最终冻结Core df8f6123（bundle bf66cf07）16原始文件/43段完整重放、43/43字段及历史当时证明匹配：1248回合末血量、186对手、180姓名、148完整标签、153最终名次、81出局；额外未证明终局0。类型43匹配，角色/精确观战区间41匹配及2未知保持。独立局中血量873raw→724原子观察→332初始+381真实变化，713/713按序及时间窗匹配、1060原始字节检查。好友选手/公开观战四切批一致；九场景84/84行为、3321/3321独立覆盖槽位、22/22战斗值与457重复seq幂等通过。acceptance.json的11项构建/输入/truth/生产JS守卫全部通过，首次汇总schema错误报告保留。报告c4/t-real-report.md、health-observation-audit.md、simulation-report.md；外置checklist C4.1–C4.4均已勾。C5尚未实施，C6–C10及计划E最终门槛仍待；当前线上服务未替换或启停。
 
 - **C4.1/C4.2已按实际测试验收，C4.3/C4.4继续。** `717e260`已push主题+wip：verify原切批/单条/固定seed随机/整批与逆序一致；新增跨批乱序、缺口pending重复包和snapshot重启后收敛，连同迟到身份/SQLite尾帧恢复及房间排列/review测试实际通过。ingest44/44、零跳过、0.742秒，smoke423/423、零跳过、13.806秒；分类表全分支已验收。4a旧候选完整43段已比较，40段通过，仅三份g002各缺4final；df8新构建全库重放在运行（session28716），前18段全字段与当时历史证明匹配，已修缺失名次。独立局中稳定血量变化审计正在补齐，不能只用1248回合末血量代表全部变化；最终df8九场景也在运行。证据c4/full-source-comparison-4a-before-snapshot-fix.json、final-df8-full-replay.log及test-ingest-disorder-restart.log。C5未开始。
@@ -537,6 +539,6 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 - 证据根：`../zoo-work/logs/optimization/round-20261025b/stage1`（基线/一致性/profile/决策）与 `stage5`（四组修复、服务操作、全量）。
 
 
-## 计划 E（2026-10-26）
-内测 ingest-v2 已合入 codex/formal-room-companion-beta（270af81）。C8 公网 10 房与 C9 千房容量/恢复/正确性证据位于 ../zoo-work/logs/optimization/round-20261026e/；旧 companion-journal、sqlite-cutover、projection-refactor、reducer-perf 分支保留为历史/被 E 取代，不合并。
+## 计划 E（2026-10-27返工状态）
+内测 ingest-v2 基线已合入`270af81`，R1/R2/R3.1/R3.2返工另有提交。旧C8公网与C9容量报告经审查不符合规格，仅保留为历史失败证据；新的R3.3公网10房完整一局、R4三档容量/指标/离线逐条对拍与同capture恢复尚未完成。旧companion-journal、sqlite-cutover、projection-refactor、reducer-perf分支保留为历史/被E取代，不合并。
 
