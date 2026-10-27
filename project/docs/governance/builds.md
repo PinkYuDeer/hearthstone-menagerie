@@ -11,4 +11,6 @@
 - 五种不同指纹的冻结 producer 与旧版对照属于验证资料，已原样迁至 samples/validation/ingest-v2，305文件逐一SHA256核对。三个外部 C4/legacy 工具同步默认路径并通过 Node 语法检查；本轮不重复运行大型回放。
 - 旧测试 fixture 的原始日志/测试DB保存在 evidence/legacy-builds-20261027；旧构建剩余配置、源码及日志集中在 archive/investigations/builds-20261027，均有搬迁指纹，属于历史资料。
 
-本轮证据：zoo-work/logs/maintenance/project-organization-20261027/ 下 package-cleanup-apply.json、final-tidy-apply.json、latest-package-verification.json、protocol-path-repair.json。目录恢复按清单反向同卷移动；已经删除的生成物按保留源码/manifest重建。原始真实数据不在删除清单。
+归档内另有10份旧完整采集器ZIP，已逐份核对无运行库/真实日志，提取配置和manifest并核对SHA后删除；归档仅保轻量指纹/配置，不再保存旧完整包。
+
+本轮证据：zoo-work/logs/maintenance/project-organization-20261027/ 下 package-cleanup-apply.json、final-tidy-apply.json、latest-package-verification.json、protocol-path-repair.json、archive-package-cleanup-apply.json。目录恢复按清单反向同卷移动；已经删除的生成物按保留源码/manifest重建。原始真实数据不在删除清单。

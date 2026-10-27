@@ -4,7 +4,7 @@
 
 ## 当前接续点
 
-- **2026-10-27 目录、项目事实与分支整理（本轮）**：用户要求 project/docs 分类维护实时事实/沟通约定/思路、project/data 珍贵数据、每轮落结论并清理；[本轮 checklist](project-organization-20261027.md)。主站79项、内测148项资料分类完成；累计按清单回收151.84GiB，删除8对冗余本地/远端分支。构建固定latest并复用，运行旧采集器包待正常退出清理，详见[构建登记](../governance/builds.md)。两站最终smoke各423/423、零跳过，公开数据/参考图及原历史check标记保留；提交、合入及自身worktree收尾按本轮清单更新。保护实时采集与其他会话现场；证据根 zoo-work/logs/maintenance/project-organization-20261027/。
+- **2026-10-27 目录、项目事实与分支整理（本轮）**：用户要求 project/docs 分类维护实时事实/沟通约定/思路、project/data 珍贵数据、每轮落结论并清理；[本轮 checklist](project-organization-20261027.md)。主站79项、内测148项资料分类完成；累计按清单回收152.17GiB，删除8对冗余本地/远端分支。构建固定latest并复用，运行旧采集器包待正常退出清理，详见[构建登记](../governance/builds.md)。两站最终smoke各423/423、零跳过，公开数据/参考图及原历史check标记保留；整理已提交并push主站e21ab70、内测78d7544；两处本轮临时worktree及任务分支已清理，逐项状态见本轮清单。保护实时采集与其他会话现场；证据根 zoo-work/logs/maintenance/project-organization-20261027/。
 
 - **2026-10-27 工坊其他分类与实景浏览（追加）**：接续`171ec0c`，证据根`../zoo-work/logs/optimization/workshop-browse-20261027/`。
   - [x] 新增“其他”分类，创建/编辑/筛选/详情及持久化兼容既有工坊数据；旧分类CHECK升级保留图片BLOB、rowid、索引/触发器及外键，事务失败回滚有专项测试。

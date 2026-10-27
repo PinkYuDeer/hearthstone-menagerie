@@ -26,7 +26,7 @@
 - wip/main-2026-10-26：本地 23fe3f8，远端 23fe3f8；已被保留主线包含，本地与远端均已删除。
 - wip/beta-2026-10-25：本地 737df0b，远端 737df0b；与保留的SQLite主题完全相同，本地与远端均已删除。
 
-main-reducer/wt已核对干净、仅忽略依赖，随后用git worktree remove移除。两条本轮整理临时分支会在合入后删除。
+main-reducer/wt已核对干净、仅忽略依赖，随后用git worktree remove移除。本轮两处project-organization临时worktree与两条codex/project-organization任务分支均已在合入并push后删除。当前保留12个本地分支、10个远端分支（不计origin/HEAD），5处worktree；未合历史和未提交现场不动。
 
 ## 恢复
 
