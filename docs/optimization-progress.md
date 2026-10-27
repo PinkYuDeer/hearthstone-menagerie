@@ -4,6 +4,20 @@
 
 ## 当前接续点
 
+- **2026-10-27 解散对局恢复与人工作废确认（本轮）**：证据根 `../zoo-work/logs/optimization/disband-recovery-20261027/`。
+  - [x] 只读核对最新解散记录：`5AEZX8` / `01900022-7edf-443f-bb83-1bdf7ba4718c` 有 3 局完整已确认结算；同批空局不恢复。
+  - [x] 新增带自动快照、端口保护和 `--dry-run` 的定向恢复工具；隔离副本事务、SQLite `quick_check` 与生产库 dry-run 通过，预期恢复为 `finished`、revision 258。
+  - [x] 解散提示新增必选“我确认作废此次对局” checkbox；前端仅在勾选后提交，后端拒绝缺失确认；正式、测试、裁判、自动演示视角共用控件，选手视角不显示。
+  - [x] 定向 84 项测试、`npm run test:smoke`（32/32 文件、423/423、0 skip）、lint、source guard 通过。冒烟证据：`../zoo-work/logs/optimization/smoke-2026-10-27T14-17-09-614Z.json`。
+  - [x] 已获人工授权并停止主站 4173/4174；生产 `--apply` 自动快照目录为 `data/backups/targeted-disbanded-2026-10-27T14-27-15-724Z-d66d70e7/`。恢复后 `quick_check=ok`、房间 28→29、`5AEZX8`/`01900022-7edf-443f-bb83-1bdf7ba4718c` 在 rooms 与历史均为 `finished`、3 局/3 局确认、revision 258（重启启动修复后内存 revision 261）；4173/4174 已恢复监听。最终冒烟 32/32 文件、423/423、0 skip，公网首页 303、认证页 200。证据：`../zoo-work/logs/optimization/smoke-2026-10-27T14-33-24-378Z.json`。
+
+- **2026-10-27 采集器退出与积压后重新登录（续修）**：证据根`../zoo-work/logs/optimization/collector-exit-relogin-20261027/`。
+  - [x] 修复点叉/托盘退出依赖网络清空队列而长期不退的问题；确认停止读取、落盘与进程/锁释放，退出IPC不被网页登录阻塞，前后台恢复不可重新拉起后台，兼容旧Agent退出响应。退出29/29、完整Desktop640/640，Avalonia生命周期通过。
+  - [x] 修复已有v2设备含待传记录时网页登录被登录前保护拦截；原设备向服务端复验owner与新网页账号及既有归属一致后恢复，不重绑capture或重置队列/ACK/encoder/来源。错账号/撤销、取消/退出中的迟到批准不写入；旧native包装路由后续tick保留parser/源并落盘后转v2。最终Agent135/135与登录定向通过。
+  - [x] 原本地缓存只读一致性快照，3条待传game_event现场形态回归；真实缓存副本运行最终包、真实Agent IPC向公网创建网页登录入口后取消成功，未批准/未上传。新版`../zoo-work/builds/collector-exit-relogin-final/Zoo.exe`沿用原目录；独立本机签名、无Authenticode、未发布更新源。smoke423/423、零跳过，lint/source通过。首次旧断言及夹具/文件替换失败保留，最终完整复跑已通过。
+  - [x] 独立复核并修复旧Agent退出响应兼容、跨identity等待后的退出网络入口及测试tuple断言问题；更新架构/运行说明，21个已审文件提交`9613476`并推送内测主线。最终135/135、640/640、29/29及smoke423/423证据均保留。原有`.claude/`未纳入；真实账号浏览器批准另验，不沿用接口探测宣称真人登录通过。
+  - [ ] 用户人工验收：computer-use已确认副本窗口正常显示；点叉操作被用户Escape中断，用户说“我来测试”后已停止全部界面操作。点叉/托盘实点、真实账号批准由用户测试，不声明已通过。本轮未停启线上服务。
+
 - **2026-10-27 采集器网页登录修复（本轮）**：证据根 `../zoo-work/logs/optimization/collector-web-login-20261027/`。
   - [x] 定位截图401：Desktop默认网页登录仍调用已退役的 `/collector/v1/authorizations`，落入网站账号拦截；v2配对现有底层未接入登录界面。
   - [x] 接入 ingest-v2 网页配对、账户状态、隐私同意、记住登录与冷启动恢复；取消/过期不写入凭据，保留旧队列归属。旧授权创建/领取已移除，Oracle/退役401/404转同一v2入口；session短期过期重验owner，账户错配硬暂停；更新页使用网站下载避免旧票据阻塞。
