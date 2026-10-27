@@ -24,9 +24,9 @@ function mergePatch(previous, patch) {
 export function createSourceReducer({ captureId, verify = false, loadRoundEvents, snapshot, sourceContext = {} } = {}) {
   if (!captureId) throw new Error('SourceReducer requires captureId');
   let throughSeq = snapshot?.throughSeq ?? 0;
-  let rounds = snapshot?.rounds ?? {}, identities = snapshot?.identities ?? {};
-  let contextEvents = snapshot?.contextEvents ?? [], gameState = snapshot?.gameState ?? {};
-  let buildState = snapshot?.buildState ?? {};
+  let rounds = snapshot?.rounds ?? {}, identities = frozen(snapshot?.identities ?? {});
+  let contextEvents = snapshot?.contextEvents ?? [], gameState = frozen(snapshot?.gameState ?? {});
+  let buildState = frozen(snapshot?.buildState ?? {});
   const baseContext = clone(sourceContext ?? {});
   let context = snapshot?.context ?? baseContext, closed = new Map(snapshot?.closed ?? []);
   let raw = new Map((snapshot?.activeEvents ?? []).map(([r, events]) => [Number(r), events.map(frozen)]));
@@ -153,16 +153,17 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
                 && (event.payload.appliesThroughSeq == null || value.firstSeq <= event.payload.appliesThroughSeq)) dirty.add(Number(key));
           }
         }
-        if (event.kind === 'game_state') gameState = mergePatch(gameState, event.payload);
-        if (event.kind === 'game_build_observed') buildState = mergePatch(buildState, event.payload);
+        if (event.kind === 'game_state') gameState = frozen(mergePatch(gameState, event.payload));
+        if (event.kind === 'game_build_observed') buildState = frozen(mergePatch(buildState, event.payload));
         if (IDENTITY_KINDS.has(event.kind) || event.kind === 'game_started') {
           if (event.kind !== 'player_names_restored' || event.payload.expectedGameUuid === context.gameUuid) {
             // Round extraction does not read identities; RoomAggregator remaps
             // every claim when a source's identities change, so an identity
             // event must not re-extract the player's whole history here.
-            identities = { ...identities };
+            const next = { ...identities };
             for (const player of playerRows(event)) if (player.playerId != null)
-              identities[player.playerId] = frozen(mergePatch(identities[player.playerId] ?? {}, player));
+              next[player.playerId] = frozen(mergePatch(next[player.playerId] ?? {}, player));
+            identities = Object.freeze(next);
           }
         }
         if (event.kind === 'round_changed' && round > 1 && event.phase === 'recruit') {

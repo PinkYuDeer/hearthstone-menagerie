@@ -59,7 +59,13 @@ for (let room = 0; room < rooms; room++) {
     let seq = 1;
     for (const batch of batchTimeline(source.events, { maximumEvents: 64, windowMs: 250 })) {
       const events = batch.events.map(original => {
-        const event = { ...original, seq: seq++, evidence: { ...(original.evidence ?? {}), eventId: `${id}:${seq - 1}` } };
+        // Rebind context events to this bench room's game, as the C9 driver
+        // does; otherwise every source is isolated for game_uuid_mismatch and
+        // RoomAggregator does almost no work.
+        const contextual = ['session_context', 'role_changed', 'perspective_changed'].includes(original.kind);
+        const payload = contextual ? { ...original.payload, gameUuid, gameType: 'normal', localRole: source.role ?? 'player',
+          localPlayerId: seat, perspectiveOwner: source.perspectiveOwner ?? seat } : original.payload;
+        const event = { ...original, payload, seq: seq++, evidence: { ...(original.evidence ?? {}), eventId: `${id}:${seq - 1}` } };
         if (event.visibility === 'owner_private') event.evidence.ownerPlayerId ??= seat;
         return event;
       });

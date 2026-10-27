@@ -7,7 +7,11 @@ const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player
   'elimination.round', 'placement.final']);
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);
-const sorted = values => [...values].sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
+// Same order as comparing canonicalJson(a).localeCompare(canonicalJson(b)), but
+// each value is serialized once and compared with one cached collator.
+const collator = new Intl.Collator();
+const sorted = values => values.length < 2 ? [...values] : values.map(value => [canonicalJson(value), value])
+  .sort((a, b) => collator.compare(a[0], b[0])).map(entry => entry[1]);
 const hasValue = x => x !== undefined && x !== null;
 // Seal results expose the full room snapshot and coverage status lazily: both
 // scale with room history, so the per-frame path must not build them.
@@ -35,6 +39,14 @@ export function createRoomAggregator({ context, state } = {}) {
   const reviewState = new Map(state?.reviews ?? []), seals = new Map(state?.seals ?? []);
   const emitted = new Set(state?.emitted ?? []);
   const metrics = { recomputedKeys: 0, updates: 0 };
+  // Keys whose effective candidate, applied value or manual correction may
+  // have changed since the last seal (plus keys deferred by the round gate).
+  // Re-examining any other key cannot emit an event, so seals skip them.
+  const sealPending = new Set([...applied.keys(), ...reviewState.keys()]);
+  // mapped() is pure in (claim, room, source identity/identities, scoped
+  // classification inputs); frozen SourceReducer claims are memoized so an
+  // unchanged claim maps to the identical object and compares by reference.
+  const mappedCache = new WeakMap();
 
   function mapped(source, claim, classification) {
     // Ownership/role is an event-time property. The latest source context is
@@ -88,9 +100,20 @@ export function createRoomAggregator({ context, state } = {}) {
     return result;
   }
 
+  function mappedCached(source, claim, classification, classKey) {
+    const hit = mappedCache.get(claim);
+    if (hit && hit.room === room && hit.sourceId === source.sourceId && hit.identities === source.summary.identities
+        && hit.classKey === classKey) return hit.value;
+    const value = mapped(source, claim, classification);
+    if (Object.isFrozen(claim)) mappedCache.set(claim, { room, sourceId: source.sourceId,
+      identities: source.summary.identities, classKey, value });
+    return value;
+  }
   function refresh(source, changedRounds = null) {
     const classification = classifySource(room, source);
     source.classification = classification;
+    const classKey = canonicalJson({ classification, accountId: source.accountId ?? null,
+      webState: source.webState ?? null, context: source.summary.context ?? {} });
     const previous = sourceKeys.get(source.sourceId) ?? new Map();
     const incremental = changedRounds != null && sourceKeys.has(source.sourceId);
     const partitions = incremental ? sourcePartitions.get(source.sourceId) : new Map();
@@ -106,7 +129,7 @@ export function createRoomAggregator({ context, state } = {}) {
       }
       const keys = new Set();
       for (const claim of input) {
-        const value = mapped(source, claim, classification); if (!value) continue;
+        const value = mappedCached(source, claim, classification, classKey); if (!value) continue;
         let entries = versions.get(value.key); if (!entries) { entries = new Map(); versions.set(value.key, entries); }
         const existing = entries.get(partition);
         const order = c => c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
@@ -122,7 +145,8 @@ export function createRoomAggregator({ context, state } = {}) {
       const priorValue = previous.get(key);
       const all = [...(versions.get(key)?.values() ?? [])].sort((a, b) => order(b) - order(a));
       if (all.length) next.set(key, all[0]); else { next.delete(key); versions.delete(key); }
-      if (canonicalJson(priorValue ?? null) === canonicalJson(next.get(key) ?? null)) continue;
+      const nextValue = next.get(key);
+      if (priorValue === nextValue || canonicalJson(priorValue ?? null) === canonicalJson(nextValue ?? null)) continue;
       let entries = candidates.get(key);
       if (!entries) { entries = new Map(); candidates.set(key, entries); }
       if (next.has(key)) entries.set(source.sourceId, next.get(key)); else entries.delete(source.sourceId);
@@ -133,6 +157,7 @@ export function createRoomAggregator({ context, state } = {}) {
   }
 
   function resolveKey(key) {
+    sealPending.add(key);
     const claims = [...(candidates.get(key)?.values() ?? [])];
     if (!claims.length) { effective.delete(key); return; }
     const groups = new Map();
@@ -192,10 +217,12 @@ export function createRoomAggregator({ context, state } = {}) {
         `source/${source.sourceId}`, { reason: source.classification.reason, sourceId: source.sourceId }, sealId);
     }
     const manual = room.manualCorrections ?? {};
-    for (const key of [...new Set([...effective.keys(), ...applied.keys()])].sort()) {
+    const keys = [...sealPending].filter(key => effective.has(key) || applied.has(key)).sort();
+    sealPending.clear();
+    for (const key of keys) {
       const candidate = effective.get(key), previous = applied.get(key);
       if (candidate?.visibility === 'owner_private') continue;
-      if (candidate?.gameRound != null && gameRound != null && candidate.gameRound > gameRound) continue;
+      if (candidate?.gameRound != null && gameRound != null && candidate.gameRound > gameRound) { sealPending.add(key); continue; }
       if (Object.hasOwn(manual, key)) {
         const value = manual[key];
         if (!previous || canonicalJson(previous.value) !== canonicalJson(value)) {
@@ -300,13 +327,16 @@ export function createRoomAggregator({ context, state } = {}) {
       const previous = sources.get(source.sourceId);
       if (previous && source.summary.throughSeq < previous.summary.throughSeq) throw new Error('source_watermark_regressed');
       const summary = source.summary;
-      const changedContext = previous && (canonicalJson(previous.summary.context ?? {}) !== canonicalJson(summary.context ?? {})
-        || canonicalJson(previous.summary.identities ?? {}) !== canonicalJson(summary.identities ?? {})
-        || previous.accountId !== source.accountId || canonicalJson(previous.webState ?? null) !== canonicalJson(source.webState ?? null));
+      const same = (a, b, empty) => a === b || canonicalJson(a ?? empty) === canonicalJson(b ?? empty);
+      const changedContext = previous && (!same(previous.summary.context, summary.context, {})
+        || !same(previous.summary.identities, summary.identities, {})
+        || previous.accountId !== source.accountId || !same(previous.webState, source.webState, null));
       // SourceReducer provides immutable round references and changedRounds.
-      // Do not clone/flatten all historical claims on each frame.
+      // Do not clone/flatten all historical claims on each frame; frozen
+      // context/identity objects are kept by reference (the mapping cache key).
+      const keep = value => value && Object.isFrozen(value) ? value : copy(value ?? {});
       const stored = { ...source, summary: { captureId: summary.captureId, throughSeq: summary.throughSeq,
-        context: copy(summary.context ?? {}), gameState: copy(summary.gameState ?? {}), identities: copy(summary.identities ?? {}),
+        context: keep(summary.context), gameState: keep(summary.gameState), identities: keep(summary.identities),
         rounds: summary.rounds ?? {}, gameClaims: summary.gameClaims ?? [],
         ...(summary.changedRounds == null ? { claims: summary.claims ?? [] } : {}) } };
       sources.set(source.sourceId, stored); refresh(stored, changedContext ? null : summary.changedRounds ?? null); metrics.updates++;
@@ -318,6 +348,7 @@ export function createRoomAggregator({ context, state } = {}) {
       if ((next.revision ?? 0) < (room.revision ?? 0)) throw new Error('context_revision_regressed');
       const previous = room;
       room = copy(next);
+      for (const key of [...effective.keys(), ...applied.keys(), ...Object.keys(room.manualCorrections ?? {})]) sealPending.add(key);
       const rosterChanged = canonicalJson(previous.players) !== canonicalJson(room.players)
         || previous.active !== room.active;
       for (const source of sources.values()) if (rosterChanged
