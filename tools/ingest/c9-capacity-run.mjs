@@ -1,4 +1,4 @@
-import { fork, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer as createNetServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
@@ -17,6 +17,7 @@ import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs'
 import { batchTimeline } from './loadgen-fixture.mjs';
 import { createIngestStreamEncoder, streamHeaders } from './loadgen-stream.mjs';
 import { canonicalRoomEvent } from './c9-oracle.mjs';
+import { ChildRpc } from './c9-child-rpc.mjs';
 import { workPath } from '../maintenance/work-root.mjs';
 
 const HOST = '127.0.0.1';
@@ -168,55 +169,6 @@ async function ingestChild(options) {
     } catch (error) { answer(false, error); }
   });
   process.send?.({ ready: true });
-}
-
-class ChildRpc {
-  constructor(mode, options) {
-    this.mode = mode; this.next = 1; this.pending = new Map(); this.unexpectedExit = null;
-    this.child = fork(script, [`--child=${mode}`, `--options=${Buffer.from(JSON.stringify(options)).toString('base64url')}`],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-        execArgv: mode === 'ingest' ? ['--max-old-space-size=32768'] : ['--max-old-space-size=8192'] });
-    this.stderr = '';
-    this.child.stderr.on('data', chunk => { this.stderr += chunk; });
-    this.ready = new Promise((accept, reject) => {
-      const onMessage = message => { if (message?.ready) { this.child.off('error', reject); accept(); } };
-      this.child.on('message', onMessage); this.child.once('error', reject);
-      this.child.once('exit', (code, signal) => {
-        if (this.killed) return;
-        this.unexpectedExit = { code, signal };
-        const detail = this.diagnostic();
-        process.stderr.write(`${detail}\n`);
-        reject(new Error(detail));
-        for (const pending of this.pending.values()) pending.reject(new Error(detail));
-        this.pending.clear();
-      });
-    });
-    this.child.on('message', message => {
-      const pending = this.pending.get(message?.replyTo); if (!pending) return;
-      this.pending.delete(message.replyTo); message.ok ? pending.accept(message.value) : pending.reject(new Error(message.error));
-    });
-  }
-  async call(command, fields = {}) {
-    await this.ready; const id = this.next++;
-    if (this.unexpectedExit) throw new Error(this.diagnostic());
-    return await new Promise((accept, reject) => {
-      this.pending.set(id, { accept, reject }); this.child.send({ id, command, ...fields });
-    });
-  }
-  async terminate() {
-    this.killed = true; this.child.kill('SIGKILL'); await once(this.child, 'exit');
-    for (const pending of this.pending.values()) pending.reject(new Error('child terminated'));
-    this.pending.clear();
-  }
-  async close() {
-    if (this.child.exitCode == null) { await this.call('close'); this.killed = true; }
-    if (this.child.exitCode == null) await once(this.child, 'exit').catch(() => {});
-  }
-  diagnostic() {
-    const stderr = this.stderr.trim().slice(-8000);
-    return `${this.mode} child exited code=${this.child.exitCode ?? this.unexpectedExit?.code ?? 'running'} `
-      + `signal=${this.child.signalCode ?? this.unexpectedExit?.signal ?? 'none'}${stderr ? ` stderr=${stderr}` : ''}`;
-  }
 }
 
 async function freePort() {
@@ -566,9 +518,9 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
   await mkdir(directory, { recursive: true });
   const websitePort = await freePort(); let ingestPort = await freePort();
   while (ingestPort === websitePort) ingestPort = await freePort();
-  const token = randomBytes(32).toString('hex'), website = new ChildRpc('website',
+  const token = randomBytes(32).toString('hex'), website = new ChildRpc(script, 'website',
     { directory, token, port: websitePort, ingestPort });
-  let ingest = new ChildRpc('ingest', { directory, token, port: ingestPort, websitePort });
+  let ingest = new ChildRpc(script, 'ingest', { directory, token, port: ingestPort, websitePort });
   const startedAt = new Date().toISOString(), observedHttpReturnOrder = createReturnOrderRecorder();
   const states = [];
   let recovery = null, ingestMetrics, preRestartMetrics = null, preRestartDurableTimings = [], loadGenerator;
@@ -622,7 +574,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
         [preRestartMetrics, preRestartDurableTimings] = await Promise.all([
           ingest.call('metrics'), readDurableTimings(ingest)]);
         await ingest.terminate();
-        ingest = new ChildRpc('ingest', { directory, token, port: ingestPort, websitePort }); await ingest.ready;
+        ingest = new ChildRpc(script, 'ingest', { directory, token, port: ingestPort, websitePort }); await ingest.ready;
         await ingest.call('contexts', { contexts: roomContexts });
         await ingest.call('startMetrics');
         const resumed = await jsonRequest(origin, '/ingest/v2/captures', { token: recoveryState.sessionToken,
@@ -723,7 +675,11 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
     if (!report.passed) throw Object.assign(new Error('capacity correctness or recovery failed'), { report });
     return report;
   } catch (error) {
-    const detail = [ingest, website].filter(child => child.unexpectedExit).map(child => child.diagnostic()).join('; ');
+    if (error?.cause?.code === 'ECONNREFUSED') await Promise.race([
+      Promise.all([ingest.exited, website.exited]), wait(250),
+    ]);
+    const detail = [ingest, website].filter(child => child.unexpectedExit || child.child.exitCode != null)
+      .map(child => child.diagnostic()).join('; ');
     if (detail) error.message += `; ${detail}`;
     throw error;
   } finally {
