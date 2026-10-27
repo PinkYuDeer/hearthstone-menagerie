@@ -22,5 +22,25 @@ test('workshop CLI dry-run is byte-preserving, snapshots before schema changes a
   const applied=run(['--apply']);assert.deepEqual(applied.foreignKeys,[]);
   const snap=new DatabaseSync(applied.snapshot,{readOnly:true});assert.equal(snap.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='discussion_workshops'").get().n,0);assert.deepEqual(snap.prepare('SELECT * FROM discussion_topics ORDER BY id').all(),beforeRows);snap.close();
   const migrated=new DatabaseSync(file,{readOnly:true});assert.deepEqual(migrated.prepare('SELECT * FROM discussion_topics ORDER BY id').all(),beforeRows);assert.equal(migrated.prepare('PRAGMA quick_check').get().quick_check,'ok');migrated.close();
-  assert.deepEqual(run([]).plan,{expandTopicConstraint:false,createTables:[],topics:beforeRows.length});
+  assert.deepEqual(run([]).plan,{expandTopicConstraint:false,expandWorkshopCategoryConstraint:false,createTables:[],topics:beforeRows.length});
+});
+
+test('workshop CLI upgrades existing categories with a recoverable snapshot while preserving image bytes',async t=>{
+  const root=workPath('scratch','tests');await mkdir(root,{recursive:true});const directory=await mkdtemp(join(root,'workshop-category-cli-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+  const file=join(directory,'copy.sqlite'),db=new DatabaseSync(file),store=new DiscussionStore(db);
+  const topic=store.create({token:'author',name:'工坊作者#1000',role:'player'},{kind:'workshop',workshopCategory:'skin-effect',title:'已有皮肤提案',body:'保留既有图片和分类。'});
+  const image=Buffer.from('existing-image-bytes');
+  db.prepare('INSERT INTO discussion_workshop_images VALUES(?,?,?,?,?,?,?,?)').run('old-image',topic.id,'seat','原图.png',1,1,'old-digest',image);
+  const schema=db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql;
+  db.exec('PRAGMA foreign_keys=OFF');db.exec(schema.replace(/CREATE TABLE\s+"?discussion_workshops"?/,'CREATE TABLE old_workshops').replace(",'other'",''));
+  db.exec('INSERT INTO old_workshops SELECT * FROM discussion_workshops; DROP TABLE discussion_workshops; ALTER TABLE old_workshops RENAME TO discussion_workshops;');db.close();
+  const script=join(repositoryRoot,'tools/maintenance/migrate-discussion-workshop.mjs');
+  const run=args=>JSON.parse(execFileSync(process.execPath,[script,'--db',file,...args],{cwd:directory,encoding:'utf8',windowsHide:true}));
+  const digest=async()=>createHash('sha256').update(await readFile(file)).digest('hex'),before=await digest();
+  assert.equal(run(['--dry-run']).plan.expandWorkshopCategoryConstraint,true);assert.equal(await digest(),before);
+  const applied=run(['--apply']);assert.equal(applied.plan.expandTopicConstraint,false);assert.deepEqual(applied.foreignKeys,[]);
+  const snap=new DatabaseSync(applied.snapshot,{readOnly:true});assert.doesNotMatch(snap.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql,/'other'/);assert.deepEqual(Buffer.from(snap.prepare('SELECT data FROM discussion_workshop_images').get().data),image);snap.close();
+  const migrated=new DatabaseSync(file);assert.match(migrated.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql,/'other'/);assert.deepEqual(Buffer.from(migrated.prepare('SELECT data FROM discussion_workshop_images').get().data),image);
+  assert.equal(migrated.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(),[]);migrated.close();
+  assert.equal(run([]).plan.expandWorkshopCategoryConstraint,false);
 });

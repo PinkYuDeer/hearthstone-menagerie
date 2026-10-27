@@ -768,7 +768,7 @@ test('unknown creative entry parameters keep the ordinary discussion page', asyn
 });
 
 test('workshop subtype filters survive location reads and switch independently with matching detail labels', async () => {
-  const topics = ['website-theme','skin-effect'].map(workshopCategory => topicFixture({id:workshopCategory,kind:'workshop',workshopCategory,title:'星雨来信'}));
+  const topics = ['website-theme','skin-effect','other'].map(workshopCategory => topicFixture({id:workshopCategory,kind:'workshop',workshopCategory,title:'星雨来信'}));
   const h = harness({search:'?kind=workshop&workshopCategory=skin-effect',topics});
   await h.api.bootstrap();
   assert.equal(h.api.state.kind,'workshop');assert.equal(h.api.state.workshopCategory,'skin-effect');
@@ -777,6 +777,9 @@ test('workshop subtype filters survive location reads and switch independently w
   assert.match(h.element('discussion-app').innerHTML,/aria-label="创意工坊分类"/);
   assert.match(h.api.renderTopic(topics[0]),/创意工坊 · 网站主题/);
   assert.match(h.api.renderTopicDetail(topics[1]),/创意工坊 · 皮肤特效/);
+  assert.match(h.api.renderTopicDetail(topics[2]),/创意工坊 · 其他/);
+  assert.match(h.api.renderTopic(topics[1]),/data-workshop-browse="skin-effect"/);
+  assert.doesNotMatch(h.api.renderTopic(topics[2]),/data-workshop-browse/);
   const button = {dataset:{workshopCategoryFilter:'website-theme'},matches:selector=>selector==='[data-workshop-category-filter]'};
   for(const handler of h.element('discussion-app').listeners.get('click')) handler({target:{closest:selector=>selector==='button, a'?button:null}});
   await new Promise(resolve=>setImmediate(resolve));
@@ -784,6 +787,11 @@ test('workshop subtype filters survive location reads and switch independently w
   assert.equal(h.api.state.topics[0].id,'website-theme');
   assert.match(h.context.location.search,/workshopCategory=website-theme/);
   assert.doesNotMatch(h.context.location.search,/requestType/);
+  button.dataset.workshopCategoryFilter='other';
+  for(const handler of h.element('discussion-app').listeners.get('click')) handler({target:{closest:selector=>selector==='button, a'?button:null}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.api.state.workshopCategory,'other');assert.equal(h.api.state.topics[0].id,'other');
+  assert.match(h.context.location.search,/workshopCategory=other/);
 });
 
 test('workshop form submits a required description and optional empty image series without animal fields', async () => {

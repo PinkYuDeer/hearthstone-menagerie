@@ -51,6 +51,9 @@ test('workshop HTTP supports four optional PNG slots, filters, exact image reads
   const head=await h.api(first.url,{user:h.other,method:'HEAD'});assert.equal(head.status,200);assert.equal(head.bytes.length,0);assert.equal(Number(head.headers.get('Content-Length')),image.length);
   assert.equal((await h.api(first.url,{user:h.owner,method:'POST',body:{}})).status,405);
   const theme=await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'website-theme',title:'清晨主题',workshopImages:[]})});assert.equal(theme.status,201);
+  const miscellaneous=await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'other',title:'其他创意',workshopImages:[]})});assert.equal(miscellaneous.status,201);assert.equal(miscellaneous.data.discussion.workshopCategory,'other');
+  assert.equal((await h.api('/api/discussions?kind=workshop&workshopCategory=other',{user:h.other})).data.items[0].id,miscellaneous.data.discussion.id);
+  assert.equal((await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'other',workshopImages:[images[0]]})})).status,400);
   const filtered=await h.api('/api/discussions?kind=workshop&workshopCategory=skin-effect',{user:h.other});assert.equal(filtered.status,200);assert.equal(filtered.data.total,1);assert.equal(filtered.data.items[0].id,topic.id);
   assert.equal((await h.api('/api/discussions',{user:h.owner,body:proposal({body:' '})})).status,400);
   assert.equal((await h.api('/api/discussions',{user:h.owner,body:proposal({workshopImages:[...images,images[0]]})})).status,400);
@@ -59,7 +62,9 @@ test('workshop HTTP supports four optional PNG slots, filters, exact image reads
   const patch=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:topic.revision,body:'更新同系列的留白描述，保留原有四幅图。'})});assert.equal(patch.status,200,JSON.stringify(patch.data));topic=patch.data.discussion;assert.equal(topic.workshopImages[0].id,first.id);
   assert.equal((await h.api('/api/discussions/'+topic.id,{user:h.other,method:'PATCH',body:proposal({revision:topic.revision,workshopImages:[]})})).status,403);
   await h.restart();
+  assert.equal((await h.api('/api/discussions/'+miscellaneous.data.discussion.id,{user:h.owner})).data.discussion.workshopCategory,'other');
   topic=(await h.api('/api/discussions/'+topic.id,{user:h.owner})).data.discussion;assert.equal(topic.workshopImages.length,4);assert.deepEqual((await h.api(first.url,{user:h.other})).bytes,image);
   const cleared=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:topic.revision,workshopImages:[]})});assert.equal(cleared.status,200);assert.equal(cleared.data.discussion.workshopImages.length,0);assert.equal((await h.api(first.url,{user:h.other})).status,404);
+  const reclassified=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:cleared.data.discussion.revision,workshopCategory:'other'})});assert.equal(reclassified.status,200);assert.equal(reclassified.data.discussion.workshopCategory,'other');
   const db=new DatabaseSync(join(h.directory,'rooms.json.sqlite'),{readOnly:true});assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);db.close();
 });

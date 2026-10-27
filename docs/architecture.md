@@ -18,7 +18,9 @@ D1优化已在双站验收，默认reference。D2设计和D3.1–3.4增量reduce
 
 `lib/skin-codes.mjs` 使用 `account_skin_codes` 保存发放者/皮肤/理由/截止时间/幂等键，`account_skin_redemptions` 保存领取收据并唯一约束(兑换码,账号)。开发者资格查实际身份账本及撤回状态，记录只可查询本人发放。POST `/api/account/skins/codes` 纳入敏感操作防护；GET `/api/account/skins/distributions` 支持白名单排序和分页，不触发刷新币保护入账。`ZSK-` 加24位随机十六进制的皮肤码接入原 `/api/account/rewards/redeem`，与邀请码及刷新币码统一识别、多码拒绝和当前账号保护。同一码多个账号各领取一次；已拥有皮肤拒绝新领取，成功重试在到期后仍返回原收据。解锁和收据原子写入，来源为 `redemption-code`，不会改变身份或当前皮肤。旧来源 CHECK 单独迁移，保留原记录、rowid、索引/触发器与外键；维护工具扩展既有 `migrate-account-skins.mjs`，启动前快照保护仍保留。
 
-创意工坊是议题类型 `workshop`，分为 `website-theme`（网站主题）、`skin-effect`（皮肤特效）。`compose=skin` 现在预选工坊/皮肤特效，标题为皮肤创意；两类均须填写标题和描述，皮肤图片可选。`dist/js/discussion-workshop.js` 负责四个构图示例、上传草稿、异步读取保护和详情画廊。采纳的静态 PNG 创意制作上线后向全园开放；提交或采纳议题本身不自动生成可装备的皮肤资产。
+创意工坊是议题类型 `workshop`，分为 `website-theme`（网站主题）、`skin-effect`（皮肤特效）、`other`（其他）。`compose=skin` 预选工坊/皮肤特效，标题为皮肤创意；三类均须填写标题和描述，仅皮肤特效支持可选图片。`dist/js/discussion-workshop.js` 负责四个真实页面示例、上传草稿、异步读取保护和详情画廊。采纳的静态 PNG 创意制作上线后向全园开放；动态特效投稿需设解锁条件。提交或采纳议题本身不自动生成可装备的皮肤资产。
+
+`dist/js/workshop-browser.js` 从投稿草稿、议题列表或详情打开隔离 iframe `workshop-preview.html`，仅接收同源且来自该 iframe 的ready消息；关闭后卸载帧并清空图片。预览模块以独立模拟状态/动作适配器调用正式 `seatsMarkup`、`leaderboardMarkup`、`finishedMarkup`，共享正式赛事CSS；不启动赛事连接或账户资产请求。四张图片分别作为入座、积分榜长短条和冠军区域背景，缺图/错误图回退默认外观。上传示例复用真实星空特效及现有nebula等图片素材；子帧只接受父窗口同源消息及严格站内图片API或受限静态PNG dataURL，模拟内容不可操作。
 
 `lib/discussion-workshop.mjs` 以 `discussion_workshops` 保存分类、`discussion_workshop_images` 保存最多四张同系列 PNG BLOB，槽位为 `seat`、`leaderboard-long`、`leaderboard-short`、`champion`。图片单张最多 2 MiB、边长最多 4096、像素最多 8388608；服务端校验 PNG 分块/CRC、静态格式和解压布局，拒绝 APNG。议题和图片在同一事务中创建/更新；保留引用须属于当前议题，删除议题级联删除图片。普通 API JSON 仍限 64 KiB，仅议题创建/编辑允许工坊扩至 12 MiB；GET/HEAD `/api/discussions/images/:id` 经网站账户鉴权返回 PNG，私有且不缓存，列表/详情只返回元数据和受控图片 URL。既有议题 CHECK 通过保留原记录的迁移扩展，维护工具及回退流程见 runbook。
 

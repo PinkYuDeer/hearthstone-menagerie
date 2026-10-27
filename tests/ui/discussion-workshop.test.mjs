@@ -7,8 +7,8 @@ const source = readFileSync(new URL('../../dist/js/discussion-workshop.js',impor
 const styles = readFileSync(new URL('../../dist/css/discussion-workshop.css',import.meta.url),'utf8');
 const image = (slot = 'seat', overrides = {}) => ({id:'11111111-2222-4333-8444-555555555555',slot,url:'/api/discussions/images/11111111-2222-4333-8444-555555555555',name:'同系列.png',width:960,height:600,...overrides});
 function harness({deferred = false} = {}) {
-  const readers = [];
-  const context = vm.createContext({FileReader:class {
+  const readers = [], previews = [];
+  const context = vm.createContext({ZooWorkshopBrowser:{open:(images,options)=>previews.push({images,options}),examples(){}},FileReader:class {
     constructor() { readers.push(this); }
     readAsDataURL(file) { this.result=file.dataUrl || 'data:image/png;base64,aGVsbG8='; if (!deferred) this.onload(); }
   }});
@@ -27,15 +27,16 @@ function harness({deferred = false} = {}) {
     return {form:current,get,fields,inputs,
       choose(slot,file) {const input=inputs.find(value=>value.dataset.workshopFile===slot);input.files=[file];for(const callback of listeners.get('change'))callback({target:input});},
       remove(slot) {for(const callback of listeners.get('click'))callback({target:{closest:()=>({dataset:{workshopRemove:slot}})}});},
+      browse() {for(const callback of listeners.get('click'))callback({target:{closest:selector=>selector==='[data-workshop-browse-draft]'?{dataset:{workshopBrowseDraft:''}}:null}});},
     };
   }
-  return {api,form,readers};
+  return {api,form,readers,previews};
 }
 const flush = () => new Promise(resolve=>setImmediate(resolve));
 
-test('workshop offers two categories and four independently optional series slots with examples', () => {
+test('workshop offers three categories and four independently optional series slots with real page examples', () => {
   const {api} = harness();
-  assert.deepEqual(Object.values(api.categories),['网站主题','皮肤特效']);
+  assert.deepEqual(Object.values(api.categories),['网站主题','皮肤特效','其他']);
   const fields = api.fields(null,{skinCreative:true});
   assert.match(fields,/name="workshopCategory" value="skin-effect" checked/);
   for (const label of ['入座背景','积分榜长条','积分榜短条','结算第一名大图']) assert.match(fields,new RegExp(label+'构图示例'));
@@ -43,6 +44,9 @@ test('workshop offers two categories and four independently optional series slot
   assert.doesNotMatch(fields,/type="file"[^>]*\brequired/);
   assert.match(fields,/图片可选，描述必填/);
   assert.match(fields,/全园所有人都可以使用/);
+  assert.match(fields,/data-workshop-browse-draft>浏览/);
+  assert.equal((fields.match(/src="\/workshop-preview.html#/g)||[]).length,4);
+  assert.doesNotMatch(fields,/<svg/);
 });
 
 test('wide examples remain bounded by their upload slot even when the minimum preview height overrides the ratio', () => {
@@ -51,7 +55,7 @@ test('wide examples remain bounded by their upload slot even when the minimum pr
     assert.ok(rule,selector);
     for (const declaration of ['width:100%','max-width:100%','min-width:0']) assert.ok(rule.split(';').includes(declaration),`${selector}: ${declaration}`);
   }
-  assert.match(styles,/\.workshop-example\{[^}]*height:auto/);
+  assert.match(styles,/\.workshop-example\{[^}]*height:100%/);
 });
 
 test('description is required with no pictures, while website theme hides files and submits no skin images', () => {
@@ -115,4 +119,16 @@ test('editing retains server image IDs and gallery renders only authenticated im
   assert.doesNotMatch(gallery,/javascript:|data:image|<夜空>/);
   f.remove('seat');assert.equal(h.api.payload(f.form).workshopImages.length,0);
   assert.equal(h.api.gallery({kind:'website',workshopImages:[image()]}),'');
+});
+
+test('draft browse waits for image reads, supports no description, and reflects removal while other categories stay outside skin preview', async()=>{
+  const h=harness({deferred:true}),f=h.form();f.form.elements.body.value='';
+  f.choose('seat',{name:'draft.png',type:'image/png',size:10});f.browse();assert.equal(h.previews.length,0);
+  h.readers[0].onload();await flush();f.browse();assert.equal(h.previews[0].images[0].slot,'seat');
+  f.remove('seat');f.browse();assert.equal(h.previews[1].images.length,0);
+  f.form.elements.workshopCategory.value='other';f.browse();assert.equal(h.previews.length,2);
+  assert.equal(h.api.browseButton({kind:'workshop',workshopCategory:'other'}),'');
+  const topic={id:'skin',kind:'workshop',workshopCategory:'skin-effect',title:'预览',workshopImages:[image()]};
+  h.api.browse(topic);assert.equal(h.previews[2].images[0].url,image().url);
+  assert.match(h.api.gallery({...topic,workshopImages:[]}),/尚未上传图片/);
 });

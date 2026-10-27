@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { deflateSync } from 'node:zlib';
 import { DiscussionStore } from '../../lib/discussions.mjs';
-import { validateWorkshopPng, WORKSHOP_IMAGE_SLOTS } from '../../lib/discussion-workshop.mjs';
+import { DiscussionWorkshopStore, migrateWorkshopCategories, validateWorkshopPng, WORKSHOP_IMAGE_SLOTS } from '../../lib/discussion-workshop.mjs';
 
 const author = {token:'workshop-owner',name:'创作者#1000',role:'player'};
 const other = {token:'workshop-other',name:'其他园长#1001',role:'player'};
@@ -24,7 +24,7 @@ function fixture(t, options) { const db=new DatabaseSync(':memory:'); t.after(()
 
 test('workshop categories require a description and accept no images without requiring animal fields', t => {
   const {store}=fixture(t);
-  for (const category of ['website-theme','skin-effect']) {
+  for (const category of ['website-theme','skin-effect','other']) {
     const topic=store.create(author,payload({workshopCategory:category}));
     assert.equal(topic.workshopCategory,category);assert.deepEqual(topic.workshopImages,[]);
     assert.equal(topic.animalId,null);assert.equal(topic.requestType,null);
@@ -35,6 +35,9 @@ test('workshop categories require a description and accept no images without req
   }
   assert.equal(store.list({kind:'workshop',workshopCategory:'skin-effect'}).total,1);
   assert.equal(store.list({kind:'workshop',workshopCategory:'website-theme'}).total,1);
+  const miscellaneous=store.list({kind:'workshop',workshopCategory:'other'});
+  assert.equal(miscellaneous.total,1);
+  assert.equal(new DiscussionStore(store.db).get(miscellaneous.items[0].id).workshopCategory,'other');
   assert.throws(()=>store.list({workshopCategory:'skin-effect'}),{status:400});
 });
 
@@ -87,7 +90,7 @@ test('invalid image submissions are rejected without partially creating or rewri
     assert.throws(()=>store.create(author,payload({workshopImages:images})),{status:400});
     assert.equal(db.prepare('SELECT COUNT(*) n FROM discussion_topics').get().n,0);
   }
-  assert.throws(()=>store.create(author,payload({workshopCategory:'website-theme',workshopImages:[image()]})),{status:400});
+  for(const workshopCategory of ['website-theme','other']) assert.throws(()=>store.create(author,payload({workshopCategory,workshopImages:[image()]})),{status:400});
   const topic=store.create(author,payload({workshopImages:[image()]}));
   assert.throws(()=>store.update(topic.id,author,payload({revision:topic.revision,workshopImages:[
     {slot:'seat',id:topic.workshopImages[0].id},{slot:'champion',id:topic.workshopImages[0].id}]})),{status:400});
@@ -110,6 +113,50 @@ test('a PNG-only change can republish an expired workshop proposal while an unch
   assert.throws(()=>store.update(topic.id,author,payload({revision:topic.revision})),{status:400});
   const revised=store.update(topic.id,author,payload({revision:topic.revision,workshopImages:[image()]}));
   assert.equal(revised.status,'pending');assert.equal(revised.workshopImages.length,1);
+});
+
+function downgradeWorkshopCategory(db) {
+  const schema=db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql;
+  db.exec('PRAGMA foreign_keys=OFF');
+  db.exec(schema.replace(/CREATE TABLE\s+"?discussion_workshops"?/,'CREATE TABLE old_workshops').replace(",'other'",''));
+  db.exec('INSERT INTO old_workshops(rowid,topic_id,category) SELECT rowid,topic_id,category FROM discussion_workshops; DROP TABLE discussion_workshops; ALTER TABLE old_workshops RENAME TO discussion_workshops; PRAGMA foreign_keys=ON');
+}
+
+test('category migration preserves existing images, rowids, dependent foreign keys, indexes and triggers',t=>{
+  const {db,store}=fixture(t), topic=store.create(author,payload({workshopImages:[image('seat'),image('champion')]}));
+  store.create(other,payload({workshopCategory:'website-theme'}));
+  downgradeWorkshopCategory(db);
+  db.exec(`CREATE TABLE workshop_child(topic_id TEXT REFERENCES discussion_workshops(topic_id));
+    CREATE TABLE workshop_audit(topic_id TEXT);
+    CREATE INDEX workshop_custom_index ON discussion_workshops(category,topic_id);
+    CREATE TRIGGER workshop_custom_trigger AFTER INSERT ON discussion_workshops BEGIN INSERT INTO workshop_audit VALUES(new.topic_id); END;`);
+  db.prepare('INSERT INTO workshop_child VALUES(?)').run(topic.id);
+  const rows=db.prepare('SELECT rowid,* FROM discussion_workshops ORDER BY rowid').all();
+  const images=db.prepare('SELECT * FROM discussion_workshop_images ORDER BY id').all();
+  db.exec('BEGIN');assert.throws(()=>migrateWorkshopCategories(db),/outside a transaction/);db.exec('ROLLBACK');
+  new DiscussionWorkshopStore(db);migrateWorkshopCategories(db);
+  assert.deepEqual(db.prepare('SELECT rowid,* FROM discussion_workshops ORDER BY rowid').all(),rows);
+  assert.deepEqual(db.prepare('SELECT * FROM discussion_workshop_images ORDER BY id').all(),images);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM workshop_child').get().n,1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('workshop_custom_index','workshop_custom_trigger')").get().n,2);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  const created=store.create(author,payload({workshopCategory:'other'}));
+  assert.equal(db.prepare('SELECT topic_id FROM workshop_audit').get().topic_id,created.id);
+  assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');
+});
+
+test('category migration rolls back on foreign key validation failure and restores the caller setting',t=>{
+  const {db,store}=fixture(t);store.create(author,payload({workshopImages:[image()]}));
+  downgradeWorkshopCategory(db);
+  db.exec("PRAGMA foreign_keys=OFF; CREATE TABLE invalid_workshop_child(topic_id TEXT REFERENCES discussion_workshops(topic_id)); INSERT INTO invalid_workshop_child VALUES('missing');");
+  const schema=db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql;
+  const rows=db.prepare('SELECT rowid,* FROM discussion_workshops').all();
+  assert.throws(()=>migrateWorkshopCategories(db),/foreign key validation/);
+  assert.equal(db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql,schema);
+  assert.deepEqual(db.prepare('SELECT rowid,* FROM discussion_workshops').all(),rows);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys,0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='discussion_workshops_next'").get().n,0);
 });
 
 test('startup expands the deployed topic CHECK and preserves comments, votes, views and adoption records', t => {

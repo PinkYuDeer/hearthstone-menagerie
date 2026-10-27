@@ -1,0 +1,26 @@
+.workshop-preview-body{display:block!important;min-width:0;padding:0}
+.workshop-preview-app{position:relative;z-index:1;max-width:960px;margin:0 auto;padding:24px;min-width:0}
+.workshop-preview-heading{margin:0 0 30px;color:#fff9ff;text-shadow:0 2px 7px #24334c88}
+.workshop-preview-heading h1{font-size:25px;line-height:1.5;margin:0 0 10px}
+.workshop-preview-heading>p:last-child{font-size:12px;line-height:1.8;max-width:680px}
+.workshop-preview-region{margin:0 0 28px;min-width:0}
+.workshop-preview-label{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0 0 12px;color:#fff9ff;text-shadow:0 1px 4px #24334c88}
+.workshop-preview-label h2{font-size:16px;line-height:1.5;margin:0}
+.workshop-preview-label p{font-size:11px;margin:0}
+.workshop-preview-viewport{position:relative;width:100%;min-width:0;overflow:hidden}
+.workshop-preview-scene{transform-origin:0 0;position:absolute;top:0;left:0}
+.workshop-preview-scene .seat-grid{display:block;margin:0}
+.workshop-preview-scene .leaderboard{margin:18px 0 0}
+.workshop-preview-scene .leaderboard>li{padding:14px 12px;border-radius:7px}
+.workshop-preview-scene .champion-panel{margin:0}
+.workshop-preview-scene .workshop-uploaded-surface{background-position:center;background-repeat:no-repeat;background-size:cover;isolation:isolate}
+.workshop-preview-scene .workshop-uploaded-surface>:not(.workshop-image-underlay){position:relative;z-index:1}
+.workshop-preview-scene .workshop-uploaded-surface .profile-name-link{color:inherit}
+.workshop-preview-image-failed{color:#ffe9c0;font-size:11px;margin:6px 0 0}
+html[data-workshop-single] .workshop-preview-heading,html[data-workshop-single] .workshop-preview-label{display:none}
+html[data-workshop-single],html[data-workshop-single] .workshop-preview-body{height:100%;min-height:0;overflow:hidden}
+html[data-workshop-single] .workshop-preview-app{padding:8px;height:100%;max-width:none}
+html[data-workshop-single] #workshop-preview-regions,html[data-workshop-single] .workshop-preview-region{height:100%;margin:0}
+html[data-workshop-single] .workshop-preview-viewport{height:100%}
+@media(max-width:500px){.workshop-preview-app{padding:16px}.workshop-preview-heading h1{font-size:21px}.workshop-preview-region{margin-bottom:22px}}
+@media(prefers-reduced-motion:reduce){.workshop-preview-body *,.workshop-preview-body *::before,.workshop-preview-body *::after{animation:none!important;transition:none!important}}

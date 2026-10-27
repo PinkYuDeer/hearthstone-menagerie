@@ -10,7 +10,7 @@
   const animalBalanceDialog = document.getElementById('animal-balance-dialog');
   const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
   const workshop = globalThis.ZooDiscussionWorkshop;
-  const workshopCategories = workshop?.categories || {'website-theme':'网站主题','skin-effect':'皮肤特效'};
+  const workshopCategories = workshop?.categories || {'website-theme':'网站主题','skin-effect':'皮肤特效',other:'其他'};
   const battleTag = window.ZooBattleTag || {
     isValid: value => {
       if (typeof value !== 'string') return false;
@@ -460,7 +460,7 @@
     const voteButton = renderTopicVote(topic);
     const kindLabel = topicKindLabel(topic);
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
-    const footer = `<div class="topic-card-footer">${meta}${statusBadge}</div>`;
+    const footer = `<div class="topic-card-footer">${meta}<span class="workshop-card-actions">${workshop?.browseButton(topic) || ''}${statusBadge}</span></div>`;
     return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span>${footer}</div></div></article>`;
   }
   function renderTopicVote(topic) {
@@ -1053,6 +1053,12 @@
     if (target?.matches('[data-profile-link]')) return;
     if (!target && card) return void loadTopic(card.dataset.topicOpen, true, card);
     if (!target) return;
+    if (target.matches('[data-workshop-browse]')) {
+      const id = target.dataset.workshopBrowse;
+      const topic = state.selected?.id === id ? state.selected : [...state.topics,...(state.recommendations || [])].find(item => item.id === id);
+      if (topic) workshop?.browse(topic);
+      return;
+    }
     if (target.matches('[data-action="new-topic"]')) return openTopic();
     if (target.matches('[data-action="identity"]')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
