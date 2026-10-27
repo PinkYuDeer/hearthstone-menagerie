@@ -9,6 +9,15 @@
   - [x] 定向`node --test tests/ui/dimensional-arena.test.mjs tests/ui/dimensional-identity.test.mjs`9/9；`npm run test:smoke`32/32文件、423/423、零跳过、16.178秒；source guard/diff通过。4174浏览器独立DOM复用实际CSS/JS，闪亮培根四区域姓名与四人装饰通过，普通选手无特效，明暗/窄屏截图已看。浏览器Node包装两次挂起后中止，改用原生CLI完成，不把首次null origin当预览通过。
   - [x] 功能提交`37302c8`；正式`node tools/release/publish.mjs --id bacon-skin-20261027`发布，发布smoke423/423、零跳过、18.923秒；current=`bacon-skin-20261027`、previous=`disband-confirm-20261027`。正式包含完整账号，本机/公网首页303与认证状态200，证据`publish.log`、`final-checks.json`。本轮未改数据库或重启服务；仅提交本轮进度，其他轮次既有未提交进度保持原样。
 
+- **2026-10-27 采集器启动识别与网页连接（续修）**：证据根 `../zoo-work/logs/optimization/collector-startup-connection-20261027/`。
+  - [x] 核对实际运行包、原缓存与启动日志；初查 Zoo 已正常退出、内测 4175/4182 无监听且公网 502。三库只读一致性快照 quick_check 均 ok，按原外置 `tooling/live-room/run.mjs`、原认证与 live-20261027 数据恢复至 PID73960；初次恢复没有停止运行中的服务。
+  - [x] 补齐网站唯一本人动物/技能私有 context → v2 status → Agent → Desktop，采用网页冻结历史映射 animalKey，目录版本不符宁空；离房、多房、换人、暂停、断网清旧身份。经鉴权设备心跳投影网页既有连接状态，20秒断线，仅边沿持久化revision/SSE；失败保留版本化边沿重试。私密字段不进入公共context/capture/room_events，v2展示不恢复旧技能命令API。
+  - [x] 修复普通退出误写永久暂停；保留主动暂停选择，临时退出门禁防止stop与shutdown间的tick、迟到session/网页登录批准重新开采，显式恢复重建读取CTS。原profile经正常handshake/getTasks单次验证已取得当前本人动物，原3条待传记录字节、capture、ACK与sequence一致，未运行日志采集/上传循环。
+  - [x] 最终Agent137/137、Desktop643/643、网站实际鉴权HTTP/SSE35/35；最终恢复后smoke32/32文件、423/423用例、零跳过、16990ms，lint/source/diff通过。复核补齐鹦鹉复制与首个持久化失败重试，两位交叉复审无剩P1/P2；首次archive ACK兼容和鹦鹉红测失败证据保留。
+  - [x] 用户明确“允许重启并完成验证”后再次一致性快照两库ok，原runner由PID73960→53676，Windows定点停止/WAL恢复（不宣称优雅退出），主站61916未动；本机/公网健康200、首页303、认证200，重启后原缓存身份复验通过。证据`activation-final.json`、`snapshot-final.json`、`verification.json`与`smoke-after-activation.log`。
+  - [x] 20个已审文件提交`496727a`并push内测主线，原`.claude/`未纳入。最终包`../zoo-work/builds/collector-startup-connection-final/Zoo.exe`沿用原profile，含最后退出竞态保护；无Authenticode、未发布更新源，构建及哈希证据保留。
+  - [ ] 用户人工验收新版实际窗口与网页显示、真实游戏采集；本轮未操作用户界面。游戏已开局后中途恢复仍受旧CurrentGameBootstrap nativeRouting门禁限制，未宣称整局或中途采集通过。
+
 - **2026-10-27 解散对局恢复与人工作废确认（本轮）**：证据根 `../zoo-work/logs/optimization/disband-recovery-20261027/`。
   - [x] 只读核对最新解散记录：`5AEZX8` / `01900022-7edf-443f-bb83-1bdf7ba4718c` 有 3 局完整已确认结算；同批空局不恢复。
   - [x] 新增带自动快照、端口保护和 `--dry-run` 的定向恢复工具；隔离副本事务、SQLite `quick_check` 与生产库 dry-run 通过，预期恢复为 `finished`、revision 258。
