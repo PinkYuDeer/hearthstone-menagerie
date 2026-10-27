@@ -106,6 +106,10 @@ powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskNa
 
 ## 测试与提交
 
+皮肤设置启用：本轮先完成隔离副本验证，再申请主站4173/4174维护重启。启动前既有 `snapshotBeforeStartup` 自动快照必须成功，随后新表和四位赠送迁移只执行一次。可用 `node tools/maintenance/migrate-account-skins.mjs --db data/rooms.json.sqlite --dry-run` 只读查看计划；人工确认停服后可执行同命令 `--apply`，自动生成 `data/backups/skin-migration-*.sqlite` 并检查完整性。运行中生产库拒绝 apply；隔离副本放外部 zoo-work。迁移后先核对四位既有赠送为解锁且装备、其他赞助伙伴解锁但默认，再经正式发布工具上线匹配页面，验证本人切换与房间展示。
+
+皮肤迁移回退须停服：保留当前数据库和关联WAL/SHM到外部故障证据目录，使用迁移前一致性快照恢复完整数据库，切回旧后端提交和原页面逻辑槽后启动；不要只删除皮肤表或在线覆盖文件。恢复整库会丢弃快照之后的新写入，先核对时间与记录；仅页面故障优先用正式发布回退，后端新表可保留。功能已验源码与正式已启用状态分别以总进度记录为准。
+
 2026-10-27 完赛修复已获授权并上线：结算阶段“完赛本局”会归档当前局，并在历史记录及选手、上帝和动物统计中计入；名次不完整或尚有待确认登记时原子拒绝，房间不变。未进入结算时仍只保留上一已确认局。以后同类改动须先经人工确认维护重启4173，再通过 `tools/release/publish.mjs` 发布匹配的弹窗文案，不要提前只发文案。当前页面版本`finish-settlement-20261027`，previous为`skin-shared-20261027`。主站最终以标准`run-site-task.mjs`工具管道会话运行，计划任务配置未改；首次任务启动收到控制台终止的失败记录见总进度及外置`finish/operations.md`。本轮快照恢复须遵循前文隔离恢复流程，不能直接覆盖线上数据库。
 
 昨日 FCBXBK 第二局尚无可靠恢复来源，详见外置 `../zoo-work/logs/optimization/skin-finish-20261027/recovery/report.md`。现有备份不足以重建当局，不执行猜分修复。若后续获得完整截图/导出/完赛前副本，须先提供带自动快照、`--dry-run` 和回退步骤的修复脚本，隔离验收后再应用。

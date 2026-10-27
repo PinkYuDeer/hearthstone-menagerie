@@ -16,6 +16,7 @@ import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, pro
 import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
+import { AccountSkinStore } from './lib/account-skins.mjs';
 import { RefreshCoinStore } from './lib/refresh-coins.mjs';
 import { readManagementPasswordHash } from './lib/management-login.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
@@ -380,11 +381,14 @@ export async function createServer(options = {}) {
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   let refreshCoins = null;
+  let skins = null;
   const accounts = new AccountStore(discussionDb, {
     tutorialVersions: options.tutorialVersions,
     onRegistration: accountId => refreshCoins?.initializeRegistration(accountId),
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
-    onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => notifications.create({
+    onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => {
+      if (achievement.id === 'sponsor') skins?.grantSponsor(name, achievement.earnedAt);
+      return notifications.create({
       recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
       body: achievement.id === 'judge_tutorial' ? '你已完成裁判教程，裁判身份已解锁。'
         : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
@@ -395,8 +399,10 @@ export async function createServer(options = {}) {
         : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
         : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
       url: '/profile#achievements', eventKey, dedupePrefix,
-    }),
+      });
+    },
   });
+  skins = new AccountSkinStore(discussionDb);
   const notifications = new NotificationStore(discussionDb);
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
@@ -520,7 +526,7 @@ export async function createServer(options = {}) {
   const gardenAnalytics = new GardenAnalyticsStore(discussionDb, {engine, refreshCoins});
   gardenAnalytics.reconcileHistory();
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
+    accounts, skins, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
     afterRegistration: account => {
       gardenAnalytics.reconcileHistory();
       reconcileGameplayAchievements(account.name);

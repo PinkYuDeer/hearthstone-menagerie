@@ -283,6 +283,8 @@
     const analyticsAllowed = canViewGardenAnalytics();
     $('account-garden-analytics').hidden = !analyticsAllowed;
     globalThis.ZooGardenAnalytics?.setContext({account,allowed:analyticsAllowed,active:analyticsAllowed && location.hash === '#garden-analytics'});
+    const skinsAllowed = accountRewardsAllowed();
+    globalThis.ZooAccountSkins?.setContext({account,allowed:skinsAllowed,active:skinsAllowed && location.hash === '#skins'});
   }
   function setTab() {
     $('account-tabs').hidden = publicProfile;
@@ -290,16 +292,16 @@
       globalThis.ZooProfilePanels?.activate(['stats','achievements']);
       renderAccountTools();
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
-      ['account','invites','stats','animals','achievements','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
+      ['account','invites','stats','animals','achievements','skins','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
       if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); loadGameplayAchievements(); }
       return;
     }
-    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements',...(canViewGardenAnalytics() ? ['garden-analytics'] : []),...(canDistributeCoins() ? ['coin-distribution'] : [])];
+    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements','skins',...(canViewGardenAnalytics() ? ['garden-analytics'] : []),...(canDistributeCoins() ? ['coin-distribution'] : [])];
     const tab = allowed.includes(raw) ? raw : 'achievements';
     globalThis.ZooProfilePanels?.activate([tab]);
     renderAccountTools();
     document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = link.dataset.accountTab === 'coin-distribution' ? !canDistributeCoins() : link.dataset.accountTab === 'garden-analytics' ? !canViewGardenAnalytics() : false; if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
-    ['account','invites','stats','animals','achievements','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
+    ['account','invites','stats','animals','achievements','skins','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
     if (tab !== 'account') $('account-coin-receipt').close();
     if (tab !== 'invites') $('account-quota-dialog').close();
     if (tab === 'stats' && account && !statsLoaded) loadStats();

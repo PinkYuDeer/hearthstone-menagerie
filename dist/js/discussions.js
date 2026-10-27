@@ -66,6 +66,7 @@
   let pendingTopicView = null;
   let cardView = null;
   let listReturnPoint = null;
+  let pendingSkinCreative = new URLSearchParams(location.search).get('compose') === 'skin';
   const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'animalId', 'newTopicId', 'query'];
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
 
@@ -184,6 +185,7 @@
   }
   const queryString = () => {
     const params = new URLSearchParams();
+    if (pendingSkinCreative) params.set('compose', 'skin');
     if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
     if (state.kind) params.set('kind', state.kind);
     if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
@@ -600,14 +602,14 @@
       <textarea id="topic-negative-body" name="negativeBody" maxlength="5000" aria-describedby="animal-design-guidance" placeholder="描述扣分、代价或不利效果，以及触发条件…">${esc(structured ? topic.negativeBody || '' : '')}</textarea>
     </div>`;
   }
-  function openTopic(topic = null) {
+  function openTopic(topic = null, skinCreative = false) {
     if (topic && !topicCanBeEdited(topic)) { flash('当前议题不能编辑。', true); return; }
     if (!requireIdentity()) return;
     state.editingTopic = topic;
-    const kind = topic ? topicKind(topic) : 'new', change = kind === 'change';
+    const kind = topic ? topicKind(topic) : skinCreative ? 'website' : 'new', change = kind === 'change';
     const category = ['new', 'change'].includes(kind) ? 'animal' : kind;
-    const requestType = change ? 'change' : kind === 'new' ? 'new' : topic?.requestType || (kind === 'mechanism' || kind === 'website' ? 'change' : 'new');
-    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || '')}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div>${renderAnimalBodyFields(topic, kind)}<div class="full" data-general-body-field><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
+    const requestType = skinCreative ? 'new' : change ? 'change' : kind === 'new' ? 'new' : topic?.requestType || (kind === 'mechanism' || kind === 'website' ? 'change' : 'new');
+    topicDialog.innerHTML = `<div class="dialog-heading"><div><h2 id="topic-dialog-title">${topic?.status === 'expired' ? '重新编辑议题' : topic ? '编辑议题' : '发起议题'}</h2><p>${topic?.status === 'expired' ? '修改内容后重新发布，获得新的 14 天展示期。' : '把想法写成一条其他人可以回应的提案。'}</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="关闭">×</button></div><form data-topic-form><input type="hidden" name="kind" value="${kind}"><fieldset class="topic-choice-group"><legend class="field-label">议题类型</legend><div class="field-grid topic-kind-choices">${Object.entries(topicCategoryLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="category" value="${value}" ${category === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><fieldset class="topic-choice-group" data-topic-request-field><legend class="field-label">提议方式</legend><div class="field-grid topic-request-choices">${Object.entries(requestTypeLabels).map(([value, label]) => `<label class="identity-choice"><input type="radio" name="requestType" value="${value}" ${requestType === value ? 'checked' : ''} required> ${label}</label>`).join('')}</div></fieldset><div class="field-grid"><div data-topic-title-field><label class="field-label" id="topic-title-label" for="topic-title">新动物名称</label><input id="topic-title" name="title" maxlength="80" required value="${attr(topic?.title || (skinCreative ? '皮肤创意' : ''))}" placeholder="例如：水獭"></div><div data-topic-skill-field><label class="field-label" for="topic-skill">技能名称（可选）</label><input id="topic-skill" name="skillName" maxlength="40" value="${attr(topic?.skillName || '')}" placeholder="例如：反弹"></div><div class="full" data-new-animal-field><label class="field-label" id="topic-animal-name-label" for="topic-animal-name">一句话介绍</label><input id="topic-animal-name" name="animalName" maxlength="160" value="${attr(!change ? topic?.animalName || '' : '')}" placeholder="用一句话介绍它的特点"></div><div class="full" data-change-animal-field><label class="field-label" for="topic-animal-id">要修改的动物</label><select id="topic-animal-id" name="animalId">${roles.map(role => `<option value="${role.id}" ${Number(topic?.animalId) === Number(role.id) ? 'selected' : ''}>${esc(role.name)}</option>`).join('')}</select></div>${renderAnimalBodyFields(topic, kind)}<div class="full" data-general-body-field><label class="field-label" for="topic-body">正文</label><textarea id="topic-body" name="body" maxlength="5000" required placeholder="描述技能设想、现状问题，或给出可验证的修改方案…">${esc(topic?.body || '')}</textarea></div></div><p class="field-help">发布后 14 天内未达到 5 人支持，议题将自动过期；作者可修改内容后重新发布。</p><p class="form-error" data-form-error hidden></p><div class="dialog-actions"><button class="button outline" type="button" data-dialog-close>取消</button><button class="button gold" type="submit">${topic?.status === 'expired' ? '重新发布' : topic ? '保存修改' : '发布议题'}</button></div></form>`;
     const form = topicDialog.querySelector('form');
     form.addEventListener('change', event => { if (['category', 'requestType'].includes(event.target.name)) syncTopicForm(form); });
     form.addEventListener('input', event => { if (['positiveBody', 'negativeBody'].includes(event.target.name)) validateAnimalSections(form); });
@@ -615,6 +617,13 @@
     syncTopicForm(form);
     topicDialog.showModal();
     topicDialog.querySelector('#topic-title')?.focus();
+  }
+  function openLinkedSkinDraft() {
+    if (!pendingSkinCreative || topicDialog.open) return;
+    if (!requireIdentity()) return;
+    openTopic(null, true);
+    pendingSkinCreative = false;
+    syncUrl();
   }
   function validateTopicTitle(form) {
     const tooLong = form.elements.kind.value === 'mechanism' && [...form.elements.title.value.trim()].length > 5;
@@ -761,7 +770,7 @@
       const completing = !account&&form.dataset?.completeIdentity === 'true';
       const data = await request(completing ? '/api/session/identity' : '/api/session', { method: 'POST', body: completing ? { name } : account?{role}:{name,role} });
       rememberSession({ ...(completing ? state.session : {}), ...(data.session || data), requiresBattleTag: false });
-      identityLabel(); identityDialog.close(); flash(`${completing ? '已补全战网 ID：' : '已切换为 '}${state.session.name}`); await loadTopics();
+      identityLabel(); identityDialog.close(); flash(`${completing ? '已补全战网 ID：' : '已切换为 '}${state.session.name}`); await loadTopics(); openLinkedSkinDraft();
     } catch (error) { const target = identityDialog.querySelector('.form-error'); if (target) { target.hidden = false; target.textContent = error.message; } else flash(error.message, true); }
   }
   function warnAnimalBalance(form, payload) {
@@ -1140,6 +1149,7 @@
       catch { state.session = null; }
     }
     identityLabel(); renderShell(); await loadTopics({ recordSelectedView: !!state.selectedId });
+    openLinkedSkinDraft();
   }
   bootstrap();
 })();

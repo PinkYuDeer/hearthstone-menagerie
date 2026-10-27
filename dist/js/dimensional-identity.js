@@ -79,13 +79,13 @@
       orbit.style.display = selected.has(Number(orbit.dataset.orbitIndex)) ? '' : 'none';
     }
   }
-  function installSponsorTooltip(root) {
+  function installSponsorTooltip(root, { label = '赞助者' } = {}) {
     if (!root || typeof document.createElement !== 'function') return;
     const tooltip = document.createElement('span');
     tooltip.className = 'dimensional-sponsor-tooltip';
     tooltip.setAttribute('role', 'tooltip');
     tooltip.hidden = true;
-    tooltip.innerHTML = '<span class="dimensional-sponsor-material" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg><strong>赞助者</strong>';
+    tooltip.innerHTML = '<span class="dimensional-sponsor-material" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/></svg><strong>' + escape(label) + '</strong>';
     document.body.append(tooltip);
     const showMaterial = () => {
       if (globalThis.ZooPrestigeMaterials) {

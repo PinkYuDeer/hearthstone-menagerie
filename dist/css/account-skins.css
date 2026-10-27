@@ -1,0 +1,45 @@
+.account-skins .account-section-heading .account-muted{margin-top:8px;font-size:13px}
+.account-skins-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 22px;padding:22px 26px;border:1px solid var(--account-line);border-radius:16px;background:var(--account-glass)}
+.account-skins-summary>div{min-width:0;padding-left:22px;border-left:1px solid var(--account-line)}
+.account-skins-summary>div:first-child{border:0;padding-left:0}
+.account-skins-summary dt{font-size:12px;color:var(--account-muted)}
+.account-skins-summary dd{margin:8px 0 0;font-size:28px;font-weight:550;line-height:1.35;font-variant-numeric:tabular-nums}
+.account-skins-summary dd>span{font-size:12px;color:var(--account-muted);font-weight:400}
+.account-skins-summary dd.account-skins-current{font-size:21px;padding-top:4px;overflow-wrap:anywhere}
+.account-skins-status{min-height:1.65em;margin:0 0 18px!important;font-size:12px}
+.account-skins-status[data-kind=error]{color:var(--account-error)}
+.account-skins-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:stretch}
+.account-skin-card{display:flex;flex-direction:column;min-width:0;border:1px solid var(--account-line);border-radius:17px;background:var(--account-surface);box-shadow:var(--account-shadow);color:var(--account-ink);text-decoration:none}
+.account-skin-card.is-selected{border-color:var(--account-gold);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--account-gold) 25%,transparent),var(--account-shadow)}
+.account-skin-preview{height:155px;flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:11px;isolation:isolate;border-radius:16px 16px 0 0;border-bottom:1px solid var(--account-line);background:var(--dimension-sky,var(--account-soft));overflow:hidden}
+.account-skin-preview-mark{font-size:34px;font-weight:600;letter-spacing:-2px;color:var(--dimension-silver,var(--account-gold));line-height:1}
+.account-skin-preview-name{max-width:100%;padding:0 15px;font-size:13px;font-weight:600;overflow-wrap:anywhere;text-align:center;color:var(--dimension-text,var(--account-ink))}
+.account-skin-preview-default{background:radial-gradient(ellipse at 50% 130%,color-mix(in srgb,var(--account-gold) 10%,transparent),transparent 70%),var(--account-soft)}
+.account-skin-copy{display:flex;flex:1;flex-direction:column;min-width:0;padding:22px}
+.account-skin-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.account-skin-title h3{font-size:17px;font-weight:650;letter-spacing:-.3px}
+.account-skin-badge{flex:none;border:1px solid var(--account-line);border-radius:20px;padding:3px 9px;font-size:10px;color:var(--account-muted);white-space:nowrap}
+.is-selected .account-skin-badge{color:var(--account-gold);border-color:color-mix(in srgb,var(--account-gold) 45%,transparent)}
+.account-skin-copy>.account-muted{font-size:12px;line-height:1.8;min-height:3.6em;margin:0!important}
+.account-skin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 22px;padding-top:17px;border-top:1px solid var(--account-line)}
+.account-skin-metrics dt{font-size:10px;color:var(--account-muted);white-space:nowrap}
+.account-skin-metrics dd{margin:6px 0 0;font-size:18px;font-weight:550;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.account-skin-metrics dd>span{font-size:10px;font-weight:400;color:var(--account-muted);margin-left:3px}
+.account-skin-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:auto}
+.account-skin-footer>.account-muted{font-size:10px}
+.account-skin-footer .account-button{min-height:40px;padding:8px 13px}
+.account-skin-locked .account-skin-preview{filter:grayscale(1);opacity:.46}
+.account-skin-locked .account-skin-title h3{color:var(--account-muted)}
+.account-skin-locked:hover,.account-skin-locked:focus-visible{border-color:var(--account-gold)}
+.account-skin-locked .account-skin-badge::before{content:'🔒';font-size:9px;margin-right:4px}
+.account-skin-locked .account-skin-preview .dimensional-ornament *,.account-skin-locked .dimensional-name-text,.account-skin-locked .dimensional-name-orbit::after{animation-play-state:paused!important}
+.account-skin-unlock{position:relative}
+.account-skin-unlock-tooltip{position:absolute;bottom:calc(100% + 10px);right:0;width:205px;max-width:calc(100vw - 70px);padding:10px 13px;border:1px solid var(--account-line);border-radius:9px;background:var(--account-surface);box-shadow:var(--account-shadow);font-size:11px;white-space:normal;text-align:center;line-height:1.7;color:var(--account-ink);opacity:0;visibility:hidden;pointer-events:none;z-index:3}
+.account-skin-locked:hover .account-skin-unlock-tooltip,.account-skin-locked:focus-within .account-skin-unlock-tooltip{visibility:visible;opacity:1}
+.account-skin-preview-creative{gap:10px;background:repeating-linear-gradient(0deg,transparent,transparent 24px,var(--account-line) 25px),repeating-linear-gradient(90deg,transparent,transparent 24px,var(--account-line) 25px),var(--account-soft);color:var(--account-muted);font-size:11px}
+.account-skin-creative-lines{font-size:45px;font-weight:200;line-height:1;color:var(--account-gold)}
+.account-skin-creative-space{display:flex;align-items:center;justify-content:center;height:77px;font-size:31px;color:var(--account-gold);opacity:.5}
+.account-skins-note{font-size:11px;margin:20px 0 0!important;line-height:1.8}
+@media(max-width:1050px){.account-skins-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.account-skin-creative{grid-column:auto}}
+@media(max-width:650px){.account-skins-grid{grid-template-columns:1fr;gap:16px}.account-skins-summary{gap:12px;padding:18px 16px}.account-skins-summary>div{padding-left:12px}.account-skins-summary dd{font-size:22px}.account-skins-summary dd.account-skins-current{font-size:15px;padding-top:6px}.account-skins-summary dd>span{font-size:10px}.account-skins-summary dt{font-size:10px}.account-skin-preview{height:145px}.account-skin-copy{padding:21px}.account-skins .account-section-heading{gap:12px}.account-skins .account-section-heading h2{font-size:22px}}
+@media(prefers-reduced-motion:reduce){.account-skins .dimensional-ornament *,.account-skins .dimensional-name-orbit{animation:none!important;transition:none!important}}

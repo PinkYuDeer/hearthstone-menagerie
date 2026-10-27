@@ -19,6 +19,8 @@
   <link rel="stylesheet" href="/css/refresh-coin.css">
   <link rel="stylesheet" href="/css/coin-distribution.css">
   <link rel="stylesheet" href="/css/garden-analytics.css">
+  <link rel="stylesheet" href="/css/dimensional-identity.css">
+  <link rel="stylesheet" href="/css/account-skins.css">
   <script src="/js/refresh-coin.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
@@ -32,6 +34,8 @@
   <script src="/js/garden-analytics.js" defer></script>
   <script src="/js/coin-distribution.js" defer></script>
   <script src="/js/match-records.js" defer></script>
+  <script src="/js/dimensional-identity.js" defer></script>
+  <script src="/js/account-skins.js" defer></script>
   <script src="/js/account.js" defer></script>
   <script src="/js/sponsorship.js" defer></script>
   <script src="/js/management-application.js" defer></script>
@@ -43,8 +47,15 @@
   <header class="account-header"><a href="/" class="account-brand"><span class="account-brand-mark">Z.</span><span>动物园里有什么？<small>萌友小酒馆·个人主页</small></span></a><nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile" title="个人主页">个人主页</a></span></nav></header>
   <main class="account-main" id="account-main" aria-busy="true">
     <section class="account-hero" aria-labelledby="account-name"><div><p id="account-eyebrow" class="account-eyebrow">YOUR PLACE IN THE ZOO</p><h1 id="account-name">个人主页</h1><p id="account-since" class="account-muted">正在读取个人资料…</p></div><div id="account-achievements" class="account-achievements" aria-label="账户成就"></div></section>
-    <nav id="account-tabs" class="account-tabs" aria-label="个人主页栏目"><a href="#achievements" data-account-tab="achievements" aria-current="page">成就</a><a href="#stats" data-account-tab="stats">赛事统计</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>兑换码</a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据</a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币</a></nav>
+    <nav id="account-tabs" class="account-tabs" aria-label="个人主页栏目"><a href="#achievements" data-account-tab="achievements" aria-current="page">成就</a><a href="#stats" data-account-tab="stats">赛事统计</a><a href="#skins" data-account-tab="skins" hidden>皮肤设置</a><a href="#account" data-account-tab="account" hidden>账户</a><a href="#invites" data-account-tab="invites" hidden>兑换码</a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据</a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币</a></nav>
     <p id="account-message" class="account-message" role="status" aria-live="polite" hidden></p>
+    <section id="account-panel-skins" class="account-panel account-skins" aria-labelledby="account-skins-title" hidden>
+      <header class="account-section-heading"><div><p class="account-eyebrow">YOUR APPEARANCE</p><h2 id="account-skins-title">皮肤设置</h2><p class="account-muted">选一种样子，走进下一场比赛。</p></div><button id="account-skins-reload" class="account-button account-subtle" type="button">更新</button></header>
+      <dl id="account-skins-summary" class="account-skins-summary" aria-label="我的皮肤资产"></dl>
+      <p id="account-skins-status" class="account-skins-status account-muted" role="status" aria-live="polite">打开此页时读取皮肤资产。</p>
+      <div id="account-skins-grid" class="account-skins-grid"></div>
+      <p class="account-skins-note account-muted">解锁人数与使用人数按当前注册账户统计；创意投稿不计入皮肤资产。</p>
+    </section>
     <section id="account-panel-account" class="account-panel" aria-labelledby="account-section-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">03 / ACCOUNT</p><h2 id="account-section-title">账户与安全</h2></div><span id="account-tier" class="account-tier"></span></div>
       <div class="account-settings-grid">

@@ -1,68 +1,148 @@
-/* Tournament-only presentation for accounts sharing this visual identity. */
+/* Public tournament cosmetics follow each account's saved skin selection. */
 (() => {
   'use strict';
   const effect = globalThis.ZooDimensionalIdentity;
   const app = document.getElementById('app');
   if (!effect || !app) return;
 
-  const battleTags = new Set(['四维#51547', '唛唛唛朴#5320', '天道啊啊啊#5541', '闪亮培根#5713']);
+  const selected = new Map(), attempted = new Map();
+  const refreshPeriod = 30000;
+  let loading = null, suspended = false, timer;
   effect.applySettings(document.body, { palette:'violet', period:8, intensity:100 });
-  const matches = node => battleTags.has(node?.textContent?.trim().normalize('NFC'));
-  function decorateName(link) {
-    if (!matches(link) || link.querySelector('.dimensional-name')) return false;
-    link.innerHTML = effect.nameMarkup(link.textContent.trim().normalize('NFC'));
-    return true;
-  }
-  function decorateContainer(container, context, link) {
-    if (!link || !matches(link)) return;
-    if (!container.classList.contains('dimensional-identity')) {
-      container.classList.add('dimensional-identity');
-      container.insertAdjacentHTML('afterbegin', effect.ornamentMarkup(context));
+  const nameOf = link => link?.textContent?.trim().normalize('NFC') || '';
+  const enabled = link => selected.get(nameOf(link))?.skinId === 'starry-god';
+  const simulated = () => Boolean(app.querySelector('[data-demo-mode]'));
+
+  function regions() {
+    const result = new Map();
+    function add(node, context, links) {
+      if (!node) return;
+      const entry = result.get(node) || { node, context, links:[] };
+      entry.links.push(...links.filter(Boolean));
+      result.set(node, entry);
     }
-    decorateName(link);
-    effect.updateOrbitCount(container, context);
-  }
-  function decorate() {
-    for (const seat of app.querySelectorAll('.seat-card.occupied')) {
-      decorateContainer(seat, 'seat', seat.querySelector('.player-name .profile-name-link'));
+    for (const seat of app.querySelectorAll('.seat-card')) {
+      add(seat, 'seat', [seat.querySelector('.player-name .profile-name-link')]);
     }
     for (const entry of app.querySelectorAll('.leaderboard > li')) {
-      decorateContainer(entry, 'leaderboard', entry.querySelector(':scope > div > strong > .profile-name-link'));
+      add(entry, 'leaderboard', [entry.querySelector(':scope > div > strong > .profile-name-link')]);
     }
     for (const person of app.querySelectorAll('.history-person')) {
-      const link = person.querySelector('strong > .profile-name-link');
-      if (!matches(link)) continue;
-      decorateName(link);
-      effect.decorateHistoryRow(person.closest('tr'));
-      effect.updateOrbitCount(person.closest('tr'), 'table');
+      add(person.closest('tr'), 'table', [person.querySelector('strong > .profile-name-link')]);
     }
+    for (const row of app.querySelectorAll('.dimensional-history-row')) add(row, 'table', []);
     for (const champion of app.querySelectorAll('.champion-panel')) {
-      const links = [...champion.querySelectorAll('.champion-name .profile-name-link')];
-      const targets = links.filter(matches);
-      if (!targets.length) continue;
-      if (!champion.classList.contains('dimensional-identity')) {
-        champion.classList.add('dimensional-identity');
-        champion.insertAdjacentHTML('afterbegin', effect.ornamentMarkup('champion'));
-      }
-      targets.forEach(decorateName);
-      effect.updateOrbitCount(champion, 'champion');
+      add(champion, 'champion', [...champion.querySelectorAll('.champion-name .profile-name-link')]);
     }
+    return [...result.values()];
   }
 
+  function decorateName(link, active) {
+    if (active && !link.querySelector('.dimensional-name')) {
+      link.innerHTML = effect.nameMarkup(nameOf(link));
+      link.dataset.skinName = 'starry-god';
+    } else if (!active && link.dataset.skinName === 'starry-god') {
+      link.textContent = nameOf(link);
+      delete link.dataset.skinName;
+    }
+  }
+  function clearRegion(node, context) {
+    if (node.dataset.skinAppearance !== 'starry-god') return;
+    const surface = context === 'table' ? node.cells?.[1] : node;
+    const selector = context === 'table' ? ':scope > .dimensional-row-surface' : ':scope > .dimensional-ornament';
+    for (const ornament of surface?.querySelectorAll(selector) || []) ornament.remove();
+    surface?.style.removeProperty('--dimension-row-width');
+    node.classList.remove('dimensional-identity', 'dimensional-history-row');
+    node.style.removeProperty('--dimension-nebula-x');
+    node.style.removeProperty('--dimension-nebula-y');
+    delete node.dataset.skinAppearance;
+    delete node.dataset.dimensionOrbitCount;
+  }
+  function decorate() {
+    if (suspended) return;
+    const entries = regions(), demo = simulated();
+    // Disconnect while applying our own surfaces so mutation delivery cannot
+    // turn a cosmetic update into another observer/render cycle.
+    observer.disconnect();
+    try {
+      for (const { node, context, links } of entries) {
+        const active = !demo && links.some(enabled);
+        for (const link of links) decorateName(link, !demo && enabled(link));
+        if (!active) { clearRegion(node, context); continue; }
+        if (context === 'table') effect.decorateHistoryRow(node);
+        else if (!node.classList.contains('dimensional-identity')) {
+          node.classList.add('dimensional-identity');
+          node.insertAdjacentHTML('afterbegin', effect.ornamentMarkup(context));
+        }
+        node.dataset.skinAppearance = 'starry-god';
+        effect.updateOrbitCount(node, context);
+      }
+    } finally {
+      observer.observe(app, { childList:true, subtree:true });
+    }
+    if (!demo) void refresh(entries, false);
+  }
+
+  async function refresh(entries, force) {
+    if (loading || suspended || document.hidden || simulated()) return;
+    const now = Date.now();
+    const names = [...new Set(entries.flatMap(entry => entry.links.map(nameOf)).filter(Boolean))];
+    const pending = names.filter(name => force || now - (attempted.get(name) ?? -Infinity) >= refreshPeriod);
+    if (!pending.length) return;
+    const controller = new AbortController();
+    loading = controller;
+    try {
+      for (let index = 0; index < pending.length; index += 100) {
+        const batch = pending.slice(index, index + 100);
+        for (const name of batch) attempted.set(name, now);
+        const query = new URLSearchParams();
+        for (const name of batch) query.append('name', name);
+        const response = await fetch('/api/skins/appearances?' + query, { credentials:'same-origin', signal:controller.signal });
+        if (!response.ok) throw new Error('皮肤状态暂时不可用');
+        const payload = await response.json();
+        if (!Array.isArray(payload?.appearances)) throw new Error('皮肤状态格式无效');
+        if (suspended || controller.signal.aborted) return;
+        const requested = new Set(batch);
+        for (const item of payload.appearances) {
+          if (requested.has(item?.name) && ['default', 'starry-god'].includes(item.skinId)) {
+            selected.set(item.name, { skinId:item.skinId, refreshedAt:now });
+          }
+        }
+      }
+    } catch {
+      // Keep the last confirmed choice on temporary network/authentication
+      // failure. The next focus/foreground poll retries without guessing.
+    } finally {
+      if (loading === controller) loading = null;
+      for (const [name, time] of attempted) {
+        if (!names.includes(name) && now - time > 300000) { attempted.delete(name); selected.delete(name); }
+      }
+      decorate();
+    }
+  }
   const observer = new MutationObserver(decorate);
   observer.observe(app, { childList:true, subtree:true });
+  const refreshVisible = () => { if (!document.hidden) void refresh(regions(), true); };
   document.addEventListener('visibilitychange', () => {
     document.body.dataset.dimensionBackgrounded = String(document.hidden);
+    refreshVisible();
   });
-  window.addEventListener('resize', () => {
-    for (const row of app.querySelectorAll('.dimensional-history-row')) {
-      effect.decorateHistoryRow(row);
-      effect.updateOrbitCount(row, 'table');
-    }
-    for (const seat of app.querySelectorAll('.seat-card.dimensional-identity')) effect.updateOrbitCount(seat, 'seat');
-    for (const entry of app.querySelectorAll('.leaderboard li.dimensional-identity')) effect.updateOrbitCount(entry, 'leaderboard');
-    for (const champion of app.querySelectorAll('.champion-panel.dimensional-identity')) effect.updateOrbitCount(champion, 'champion');
+  window.addEventListener('focus', refreshVisible);
+  window.addEventListener('resize', decorate);
+  window.addEventListener('pagehide', () => {
+    suspended = true;
+    clearInterval(timer);
+    loading?.abort();
+    observer.disconnect();
   });
-  effect.installSponsorTooltip(app);
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    suspended = false;
+    timer = setInterval(refreshVisible, refreshPeriod);
+    decorate();
+    refreshVisible();
+  });
+  timer = setInterval(refreshVisible, refreshPeriod);
+  effect.installSponsorTooltip(app, { label:'星空之神' });
   decorate();
 })();

@@ -719,6 +719,48 @@ function markupBlocks(markup, className) {
 }
 
 const remembered = (overrides = {}) => ({ zoo_display_name: '当前玩家#1001', zoo_display_role: 'player', zoo_discussion_token: 'current-token', ...overrides });
+
+test('skin creative entry opens a website addition draft once without publishing', async () => {
+  const h = harness({ cookies: remembered(), search: '?compose=skin&kind=mechanism&requestType=change&title=untrusted' });
+  const form = topicForm('website', 'new');
+  h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
+  await h.api.bootstrap();
+  const dialog = h.element('topic-dialog');
+  assert.equal(dialog.open, true);
+  assert.match(dialog.innerHTML, /<h2 id="topic-dialog-title">发起议题<\/h2>/);
+  assert.match(dialog.innerHTML, /name="category" value="website" checked/);
+  assert.match(dialog.innerHTML, /name="requestType" value="new" checked/);
+  assert.match(dialog.innerHTML, /name="title" maxlength="80" required value="皮肤创意"/);
+  assert.equal(h.api.state.editingTopic, null);
+  assert.equal(h.context.location.search.includes('compose='), false);
+  assert.equal(h.requests.some(request => request.path === '/api/discussions' && request.options.method === 'POST'), false);
+  dialog.close();
+  await h.api.bootstrap();
+  assert.equal(dialog.open, false, 'refreshing list data cannot reopen a consumed entry or replace a draft');
+});
+
+test('skin creative entry waits for identity and resumes after identification', async () => {
+  const h = harness({ search: '?compose=skin' });
+  const form = topicForm('website', 'new');
+  h.element('topic-dialog').querySelector = selector => selector === 'form' ? form : null;
+  await h.api.bootstrap();
+  assert.equal(h.element('topic-dialog').open, false);
+  assert.equal(h.element('identity-dialog').open, true);
+  assert.equal(h.context.location.search, '?compose=skin');
+  await h.api.setIdentity({ elements: { name: { value: '创意玩家#1002' }, role: { value: 'player' } }, dataset: {} });
+  assert.equal(h.element('identity-dialog').open, false);
+  assert.equal(h.element('topic-dialog').open, true);
+  assert.match(h.element('topic-dialog').innerHTML, /name="title" maxlength="80" required value="皮肤创意"/);
+  assert.equal(h.context.location.search.includes('compose='), false);
+  assert.equal(h.requests.some(request => request.path === '/api/discussions' && request.options.method === 'POST'), false);
+});
+
+test('unknown creative entry parameters keep the ordinary discussion page', async () => {
+  const h = harness({ cookies: remembered(), search: '?compose=other' });
+  await h.api.bootstrap();
+  assert.equal(h.element('topic-dialog').open, false);
+  assert.equal(h.element('identity-dialog').open, false);
+});
 const voteRequests = h => h.requests.filter(request => request.path.endsWith('/vote'));
 const supportReason = '这个提议能让比赛更有趣且公平';
 function reasonForm(reason = supportReason) {
