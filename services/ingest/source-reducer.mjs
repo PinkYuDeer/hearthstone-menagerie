@@ -90,14 +90,16 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     raw.set(round, values); stats.loadedRounds++;
     return values;
   }
-  function applyBatch(events) {
+  function applyBatch(events, { contentHashes = null } = {}) {
+    if (contentHashes != null && (!Array.isArray(contentHashes) || contentHashes.length !== events.length))
+      throw new Error('Source event hashes must match the batch');
     const owns = !transaction; if (owns) begin();
     try {
       const dirty = new Set(), mutableRounds = new Set();
-      for (const original of events) {
+      for (const [index, original] of events.entries()) {
         if (!Number.isSafeInteger(original.seq) || original.seq < 1 || !original.payload)
           throw new Error('Invalid source event');
-        const hash = contentHash(original), previous = hashes.get(original.seq);
+        const hash = contentHashes?.[index] ?? contentHash(original), previous = hashes.get(original.seq);
         if (previous && previous !== hash) throw new Error('Source sequence content conflict');
         if (!previous) { hashes.set(original.seq, hash); transaction.newHashes.push(original.seq); pending.set(original.seq, clone(original)); }
       }

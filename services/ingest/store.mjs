@@ -20,7 +20,8 @@ export function canonicalJson(value) {
   };
   return JSON.stringify(visit(value));
 }
-export const contentHash = value => createHash('sha256').update(canonicalJson(value)).digest('hex');
+const hashJson = json => createHash('sha256').update(json).digest('hex');
+export const contentHash = value => hashJson(canonicalJson(value));
 const parse = text => text == null ? null : JSON.parse(text);
 const clone = x => structuredClone(x);
 
@@ -244,7 +245,11 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       if (!Array.isArray(events) || !events.length || !Number.isSafeInteger(firstSeq) || firstSeq < 1
         || !Number.isSafeInteger(lastSeq) || lastSeq !== firstSeq + events.length - 1
         || events.some((e, i) => e.seq !== firstSeq + i)) throw new StoreError(422, 'invalid_frame_sequence');
-      const hashes = events.map(contentHash);
+      // Canonicalizing large player snapshots dominates real replay CPU. Keep
+      // one canonical representation per event and reuse it for conflict
+      // checks, SourceReducer, the frame envelope, and the events table.
+      const canonicalEvents = events.map(canonicalJson);
+      const hashes = canonicalEvents.map(hashJson);
       for (let i = 0; i < events.length && events[i].seq <= current.ack; i++) {
         const prior = stmt('SELECT event_hash FROM events WHERE capture_id=? AND seq=?').get(id, events[i].seq);
         if (!prior || prior.event_hash !== hashes[i]) {
@@ -253,13 +258,15 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         }
       }
       if (firstSeq > current.ack + 1) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0, gap: true };
-      const added = events.filter(e => e.seq > current.ack);
+      const addedFrom = events.findIndex(e => e.seq > current.ack);
+      const added = addedFrom < 0 ? [] : events.slice(addedFrom);
       if (!added.length) return { ack: current.ack, expectedSeq: current.ack + 1, appended: 0 };
+      const retainedHashes = hashes.slice(addedFrom), retainedJson = canonicalEvents.slice(addedFrom);
       const source = sources.get(id);
       let nextState;
       if (source) {
         source.begin();
-        try { nextState = source.applyBatch(added).summary; }
+        try { nextState = source.applyBatch(added, { contentHashes: retainedHashes }).summary; }
         catch (error) { source.rollback(); throw error; }
       } else {
         nextState = clone(states.get(id));
@@ -270,12 +277,15 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         || now() - (checkpointTimes.get(id) ?? 0) >= checkpointMs
         || added.some(e => e.kind === 'game_ended' || e.kind === 'game_end');
       try { tx(() => {
-        const payload = canonicalJson(added), retainedHashes = added.map(contentHash);
+        const payload = `[${retainedJson.join(',')}]`;
         stmt('INSERT INTO frames VALUES(?,?,?,?,?,?,?,?,?)').run(id, added[0].seq, lastSeq,
-          contentHash(added), canonicalJson(retainedHashes), payload, 'canonical-json',
+          hashJson(payload), canonicalJson(retainedHashes), payload, 'canonical-json',
           canonicalJson([...new Set(added.map(e => e.gameRound ?? null))]), now());
         const insert = stmt('INSERT INTO events VALUES(?,?,?,?,?)');
-        for (const event of added) insert.run(id, event.seq, contentHash(event), canonicalJson(event), event.gameRound ?? null);
+        for (let index = 0; index < added.length; index++) {
+          const event = added[index];
+          insert.run(id, event.seq, retainedHashes[index], retainedJson[index], event.gameRound ?? null);
+        }
         stmt('UPDATE captures SET ack=? WHERE capture_id=?').run(lastSeq, id);
         if (checkpointDue) writeCheckpoint(id, source ? source.snapshot() : nextState, lastSeq, current.context_revision ?? 0);
       }); } catch (error) { source?.rollback(); throw error; }
