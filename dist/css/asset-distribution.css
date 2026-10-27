@@ -1,0 +1,25 @@
+.asset-distribution{min-width:0}
+.asset-distribution-heading{margin-bottom:24px}
+.asset-distribution-heading .account-muted{margin-top:8px;font-size:12px}
+.asset-distribution-tabs{display:flex;gap:8px;align-items:center;margin:0 0 24px;padding:5px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-soft);width:fit-content}
+.asset-distribution-tabs a{display:flex;align-items:center;justify-content:center;gap:10px;min-width:132px;padding:12px 22px;color:var(--account-muted);text-decoration:none;font-size:13px;border-radius:8px;transition:background .2s,color .2s}
+.asset-distribution-tabs a[aria-current=page]{color:var(--account-gold);background:var(--account-surface);box-shadow:0 2px 8px #00000008}
+.asset-distribution-tabs a:focus-visible{outline:2px solid var(--account-gold);outline-offset:2px}
+.asset-distribution-tabs a>span{font-size:19px;line-height:1}
+.skin-grant-mark{display:grid;place-items:center;width:48px;height:48px;flex:none;font-size:32px;border:1px solid color-mix(in srgb,var(--account-gold) 30%,var(--account-line));border-radius:50%;color:var(--account-gold);background:color-mix(in srgb,var(--account-gold) 6%,transparent)}
+.skin-grant-intro{font-size:12px;line-height:1.9;max-width:650px;margin:18px 0 26px}
+.skin-grant-fields{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.skin-grant-fields .account-field{margin:0;min-width:0}
+.skin-grant-fields small{display:block;font-size:11px;line-height:1.8;margin-top:7px}
+.skin-grant-reason{grid-column:1/-1}
+.skin-grant-fields input[type=datetime-local]{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+#skin-records-status{margin:18px 0 12px}
+.skin-records-toolbar .coin-records-search{flex-basis:100%}
+.skin-records-table{min-width:900px}
+.skin-records-table th:nth-child(n+3):nth-child(-n+5){text-align:left}
+.skin-records-table th:nth-child(4){text-align:center}
+.skin-records-table .skin-record-title{min-width:130px}
+.skin-records-table .skin-record-code{font-size:11px;margin:0;user-select:all;color:var(--account-ink)}
+.skin-records-table .coin-record-reason{min-width:220px;max-width:320px}
+@media(max-width:680px){.asset-distribution-heading{gap:12px}.asset-distribution-heading .account-tier{font-size:10px}.asset-distribution-tabs{width:100%;box-sizing:border-box;margin-bottom:18px}.asset-distribution-tabs a{min-width:0;flex:1;padding:12px}.skin-grant-fields{grid-template-columns:1fr;gap:20px}.skin-grant-reason{grid-column:auto}.skin-records-toolbar .account-field:not(.coin-records-search){flex-basis:calc(50% - 10px)}.skin-grant-mark{width:38px;height:38px;font-size:26px}}
+@media(prefers-reduced-motion:reduce){.asset-distribution-tabs a{transition:none}}

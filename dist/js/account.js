@@ -241,13 +241,18 @@
         if (!accountAssetsAllowed()) return;
         displayAccountWallet(data.wallet || {balance:data.balance});
         form.reset(); showAccountCoinReceipt(data);
+      } else if (data.kind === 'skin' && typeof data.skinTitle === 'string') {
+        form.reset();
+        message.textContent = `${data.replayed ? '这枚兑换码已领取过' : '兑换成功'}，已解锁「${data.skinTitle}」。可前往皮肤设置选择使用。`;
+        message.dataset.kind = 'success'; message.hidden = false;
+        globalThis.dispatchEvent?.(new CustomEvent('zoo:skin-updated', {detail:{accountId:account.id,unlocked:true}}));
       } else if (data.kind === 'invite' && assetAccountKey(data.account) === owner) {
         account = data.account; updateAccount(); form.reset();
         const gained = (account.achievements || []).filter(item => !previous.has(item.id)).map(item => item.title || tierLabels[item.id]).filter(Boolean);
         notify(Number(account.friendshipInviteCount) > friendshipCount ? '友情邀请已兑换。' : '欢迎，' + (gained.join('、') || tierLabels[account.inviteTier] || '动物园伙伴') + '。专属身份已记录。', 'success');
       } else throw new Error('未能读取兑换结果，请刷新后查看奖励。');
     } catch (error) {
-      if (owner === assetAccountKey(account) && accountRewardsAllowed()) { message.textContent = error.message; message.hidden = false; }
+      if (owner === assetAccountKey(account) && accountRewardsAllowed()) { message.textContent = error.message; message.dataset.kind = 'error'; message.hidden = false; }
     } finally {
       assetRedeeming = false; assetRequest = null; renderAccountAssets();
       $('account-assets').setAttribute('aria-busy','false');
@@ -268,18 +273,31 @@
       schedulePrestigeMotion();
     });
   }
-  function canDistributeCoins() {
-    return accountAssetsAllowed() && Boolean(account.inviteTier === 'developer' || account.identities?.some(identity => (identity.id || identity.tier || identity) === 'developer'));
+  function canDistributeAssets() {
+    return accountRewardsAllowed() && Boolean(account.inviteTier === 'developer' || account.identities?.some(identity => (identity.id || identity.tier || identity) === 'developer'));
   }
+  function canDistributeCoins() { return refreshCoinsEnabled && canDistributeAssets(); }
+  function assetDistributionPage() {
+    return location.hash === '#asset-distribution/skins' ? 'skins' : 'coins';
+  }
+  const assetDistributionHashes = ['#coin-distribution','#asset-distribution','#asset-distribution/coins','#asset-distribution/skins'];
   function canViewGardenAnalytics() {
     return accountRewardsAllowed() && account.canViewGardenAnalytics === true;
   }
   function renderAccountTools() {
     renderAccountAssets();
+    const assetsAllowed = canDistributeAssets(), page = assetDistributionPage();
+    const active = assetsAllowed && assetDistributionHashes.includes(location.hash);
     const allowed = canDistributeCoins();
-    $('account-coin-grants').hidden = !allowed;
-    $('account-panel-coin-distribution').hidden = !allowed || location.hash !== '#coin-distribution';
-    globalThis.ZooCoinDistribution?.setContext({account,allowed,active:allowed && location.hash === '#coin-distribution'});
+    $('account-coin-grants').hidden = !assetsAllowed;
+    $('account-panel-coin-distribution').hidden = !active || page !== 'coins' || !allowed;
+    $('asset-coins-disabled').hidden = !active || page !== 'coins' || allowed;
+    $('asset-skin-distribution').hidden = !active || page !== 'skins';
+    document.querySelectorAll('[data-asset-page]').forEach(link => {
+      if (link.dataset.assetPage === page) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current');
+    });
+    globalThis.ZooCoinDistribution?.setContext({account,allowed,active:allowed && active && page === 'coins'});
+    globalThis.ZooSkinDistribution?.setContext({account,allowed:assetsAllowed,active:active && page === 'skins'});
     const analyticsAllowed = canViewGardenAnalytics();
     $('account-garden-analytics').hidden = !analyticsAllowed;
     globalThis.ZooGardenAnalytics?.setContext({account,allowed:analyticsAllowed,active:analyticsAllowed && location.hash === '#garden-analytics'});
@@ -292,16 +310,16 @@
       globalThis.ZooProfilePanels?.activate(['stats','achievements']);
       renderAccountTools();
       document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = true; });
-      ['account','invites','stats','animals','achievements','skins','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
+      ['account','invites','stats','animals','achievements','skins','garden-analytics','asset-distribution'].forEach(name => { $('account-panel-' + name).hidden = !['stats','achievements'].includes(name); });
       if (account) { renderPublicPrivacy(); schedulePrestigeMotion(); if (!statsLoaded && !hiddenStats()) loadStats(); loadAchievementStats(); loadGameplayAchievements(); }
       return;
     }
-    const raw = location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements','skins',...(canViewGardenAnalytics() ? ['garden-analytics'] : []),...(canDistributeCoins() ? ['coin-distribution'] : [])];
+    const raw = assetDistributionHashes.includes(location.hash) ? 'asset-distribution' : location.hash.slice(1), allowed = ['account','invites','stats','animals','achievements','skins',...(canViewGardenAnalytics() ? ['garden-analytics'] : []),...(canDistributeAssets() ? ['asset-distribution'] : [])];
     const tab = allowed.includes(raw) ? raw : 'achievements';
     globalThis.ZooProfilePanels?.activate([tab]);
     renderAccountTools();
-    document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = link.dataset.accountTab === 'coin-distribution' ? !canDistributeCoins() : link.dataset.accountTab === 'garden-analytics' ? !canViewGardenAnalytics() : false; if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
-    ['account','invites','stats','animals','achievements','skins','garden-analytics','coin-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
+    document.querySelectorAll('[data-account-tab]').forEach(link => { link.hidden = link.dataset.accountTab === 'asset-distribution' ? !canDistributeAssets() : link.dataset.accountTab === 'garden-analytics' ? !canViewGardenAnalytics() : false; if (link.dataset.accountTab === (tab === 'animals' ? 'stats' : tab)) link.setAttribute('aria-current','page'); else link.removeAttribute('aria-current'); });
+    ['account','invites','stats','animals','achievements','skins','garden-analytics','asset-distribution'].forEach(name => { $('account-panel-' + name).hidden = name !== tab; });
     if (tab !== 'account') $('account-coin-receipt').close();
     if (tab !== 'invites') $('account-quota-dialog').close();
     if (tab === 'stats' && account && !statsLoaded) loadStats();

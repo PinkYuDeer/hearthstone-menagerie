@@ -254,3 +254,26 @@ test('the asset explanation supports mouse, keyboard, and touch expansion',()=>{
   assert.match(source,/\$\('account-assets-help'\)\.addEventListener\('click'/);
   assert.match(source,/button\.setAttribute\('aria-expanded',String\(open\)\)/);
 });
+
+test('skin redemption shows its own receipt and supports disabled coins without opening a coin receipt',async()=>{
+  for(const replayed of [false,true]) {
+    const h=harness({enabled:false,hash:'#invites'}), redeeming=h.redeem('ZSK-1234567890ABCDEF12345678');
+    const preflight=h.requests.at(-1);preflight.resolve({account:{...h.scope.account,refreshCoinsEnabled:false}});await tick();
+    const redemption=h.requests.at(-1);assert.equal(redemption.path,'/api/account/rewards/redeem');
+    redemption.resolve({kind:'skin',skinId:'starry-god',skinTitle:'星空之神',replayed});await redeeming;
+    assert.equal(h.form.elements.code.value,'');assert.equal(h.get('account-coin-receipt').open,false);
+    assert.equal(h.get('account-assets').hidden,true);assert.equal(h.get('account-redeem-message').hidden,false);
+    assert.match(h.get('account-redeem-message').textContent,replayed?/已领取过/:/兑换成功/);
+    assert.match(h.get('account-redeem-message').textContent,/已解锁「星空之神」.*皮肤设置/);
+    assert.equal(h.get('account-redeem-message').dataset.kind,'success');
+  }
+});
+
+test('a late skin redemption cannot clear or show a receipt on a switched account',async()=>{
+  const h=harness({hash:'#invites'}), redeeming=h.redeem('ZSK-1234567890ABCDEF12345678');
+  const redemption=await h.authorizeRedemption();h.switchAccount();
+  const resetsAfterSwitch=h.form.resets;h.form.elements.code.value='new-account-draft';
+  redemption.resolve({kind:'skin',skinId:'starry-god',skinTitle:'星空之神',replayed:false});await redeeming;
+  assert.doesNotMatch(h.get('account-redeem-message').textContent,/星空之神|兑换成功/);
+  assert.equal(h.form.resets,resetsAfterSwitch);assert.equal(h.form.elements.code.value,'new-account-draft');
+});

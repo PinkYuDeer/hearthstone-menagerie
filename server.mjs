@@ -17,6 +17,7 @@ import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
 import { AccountSkinStore } from './lib/account-skins.mjs';
+import { SkinCodeStore } from './lib/skin-codes.mjs';
 import { RefreshCoinStore } from './lib/refresh-coins.mjs';
 import { readManagementPasswordHash } from './lib/management-login.mjs';
 import { NotificationStore } from './lib/notifications.mjs';
@@ -405,6 +406,7 @@ export async function createServer(options = {}) {
     },
   });
   skins = new AccountSkinStore(discussionDb);
+  const skinCodes = new SkinCodeStore(discussionDb, { skins, ...options.skinCodeOptions });
   const notifications = new NotificationStore(discussionDb);
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
@@ -528,7 +530,7 @@ export async function createServer(options = {}) {
   const gardenAnalytics = new GardenAnalyticsStore(discussionDb, {engine, refreshCoins});
   gardenAnalytics.reconcileHistory();
   const accountHttp = createAccountHttp({
-    accounts, skins, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
+    accounts, skins, skinCodes, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
     afterRegistration: account => {
       gardenAnalytics.reconcileHistory();
       reconcileGameplayAchievements(account.name);
@@ -1604,6 +1606,7 @@ export async function createServer(options = {}) {
   server.accounts = accounts;
   server.oracleGate = oracleGate;
   server.refreshCoins = refreshCoins;
+  server.skinCodes = skinCodes;
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;

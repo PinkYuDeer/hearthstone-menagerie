@@ -10,9 +10,13 @@ D1优化已在双站验收，默认reference。D2设计和D3.1–3.4增量reduce
 
 ## 主站
 
-皮肤是独立账户资产，`lib/account-skins.mjs` 管理 `account_skin_grants`（来源/解锁时间）、`account_skin_settings`（当前皮肤/实际切换次数）和一次性迁移标记。默认皮肤全员可用；星空之神由赞助伙伴身份解锁，四位历史赠送迁移为稳定 account ID 并保留初始展示。以后解锁默认不替用户切换，重复保存不增加次数，切回默认不收回资产。后台保留解锁和当前装备人数账本，个人页不显示人数/比例；投稿入口不计入资产数量。
+皮肤是独立账户资产，`lib/account-skins.mjs` 管理 `account_skin_grants`（来源/解锁时间）、`account_skin_settings`（当前皮肤/实际切换次数）和一次性迁移标记。默认皮肤全员可用；星空之神由赞助伙伴身份或皮肤兑换码解锁，四位历史赠送迁移为稳定 account ID 并保留初始展示。以后解锁默认不替用户切换，重复保存不增加次数，切回默认不收回资产。后台保留解锁和当前装备人数账本，个人页不显示人数/比例；投稿入口不计入资产数量。
 
 本人 `/api/account/skins` 只允许账户cookie鉴权读写，写入校验来源与账户名；公开展示通过已登录的 `/api/skins/appearances` 按批次查询当前选择，不泄露资产来源或私密成就。房间各区域共用星空装饰，30秒/回到前台刷新，可完整移除；四种模拟视角不读取真实皮肤。个人页设置使用独立模块并遵守面板暂停/账号切换约束；议事厅 `compose=skin` 只预填草稿，不发布。
+
+开发者本人个人页的资产发放是单一惰性面板 `asset-distribution`，子路由为 `#asset-distribution/coins` 与 `#asset-distribution/skins`，默认及历史 `#coin-distribution` 进入刷新币。刷新币沿用原模块/接口，开关不影响皮肤发放。`dist/js/skin-distribution.js` 管理皮肤发码确认、复制和服务端筛选/排序/分页，切换账号清理全部私有数据，离开子页中止读取并隔离迟到响应。
+
+`lib/skin-codes.mjs` 使用 `account_skin_codes` 保存发放者/皮肤/理由/截止时间/幂等键，`account_skin_redemptions` 保存领取收据并唯一约束(兑换码,账号)。开发者资格查实际身份账本及撤回状态，记录只可查询本人发放。POST `/api/account/skins/codes` 纳入敏感操作防护；GET `/api/account/skins/distributions` 支持白名单排序和分页，不触发刷新币保护入账。`ZSK-` 加24位随机十六进制的皮肤码接入原 `/api/account/rewards/redeem`，与邀请码及刷新币码统一识别、多码拒绝和当前账号保护。同一码多个账号各领取一次；已拥有皮肤拒绝新领取，成功重试在到期后仍返回原收据。解锁和收据原子写入，来源为 `redemption-code`，不会改变身份或当前皮肤。旧来源 CHECK 单独迁移，保留原记录、rowid、索引/触发器与外键；维护工具扩展既有 `migrate-account-skins.mjs`，启动前快照保护仍保留。
 
 创意工坊是议题类型 `workshop`，分为 `website-theme`（网站主题）、`skin-effect`（皮肤特效）。`compose=skin` 现在预选工坊/皮肤特效，标题为皮肤创意；两类均须填写标题和描述，皮肤图片可选。`dist/js/discussion-workshop.js` 负责四个构图示例、上传草稿、异步读取保护和详情画廊。采纳的静态 PNG 创意制作上线后向全园开放；提交或采纳议题本身不自动生成可装备的皮肤资产。
 

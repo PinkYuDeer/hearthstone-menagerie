@@ -94,12 +94,13 @@ function harness({ hash = '#stats', pathname = '/profile', search = '', currentA
     }
     timerNow = until;
   }
-  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites','garden-analytics','coin-distribution'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
+  const elements = new Map(), events = new Map(), requests = [], requestDetails = [], confirmations = [], copied = [], tabs = ['stats','achievements','account','invites','garden-analytics','asset-distribution'].map(tab => { const link = new Element(); link.dataset.accountTab = tab; return link; });
+  const assetPages = ['coins','skins'].map(page => { const link = new Element(); link.dataset.assetPage = page; return link; });
   function get(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); }
   get('account-assets-help').parentElement = new Element();
   get('account-animal-sort').value = 'uses';
   get('account-panel-achievements').parsedChildren = ['account-gameplay-achievements','account-identity-achievements','account-tutorial-achievements'].map(get);
-  const redirects = [], storageReads = [], replacements = [], distributionContexts = [], analyticsContexts = [];
+  const redirects = [], storageReads = [], replacements = [], distributionContexts = [], skinDistributionContexts = [], analyticsContexts = [];
   const controllers = new Map(), panelActivations = [];
   const inactive = new AbortController(); inactive.abort();
   const panels = {
@@ -115,8 +116,9 @@ function harness({ hash = '#stats', pathname = '/profile', search = '', currentA
   const location = { hash, pathname, search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
   const context = vm.createContext({
     ZooCoinDistribution:{setContext(value){distributionContexts.push(value);}},
+    ZooSkinDistribution:{setContext(value){skinDistributionContexts.push(value);}},
     ZooGardenAnalytics:{setContext(value){analyticsContexts.push(value);}},
-    document:{ getElementById:get, querySelectorAll:() => tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
+    document:{ getElementById:get, querySelectorAll:selector => selector === '[data-asset-page]' ? assetPages : tabs, querySelector:selector => tabs.find(link => selector.includes('"' + link.dataset.accountTab + '"')) },
     location, sessionStorage:{getItem(key){storageReads.push(key);return null;}}, URL, URLSearchParams, Intl, Date, matchMedia:()=>({matches:true}),
     history:{ replaceState(state,title,path) { replacements.push(path); const url = new URL(path,location.origin); location.pathname = url.pathname; location.search = url.search; location.hash = url.hash; } },
     navigator:{clipboard:{async writeText(value) { copied.push(value); }}},
@@ -138,7 +140,7 @@ function harness({ hash = '#stats', pathname = '/profile', search = '', currentA
   if (accountReady !== undefined || viewerAccount !== undefined) context.ZooAccountReady = accountReady ?? Promise.resolve(viewerAccount);
   context.window = { addEventListener(name, listener) { events.set(name, listener); } };
   vm.runInContext(client, context, {filename:'account.js'});
-  return {get,requests,requestDetails,distributionContexts,analyticsContexts,panelActivations,panels,events,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
+  return {get,requests,requestDetails,distributionContexts,skinDistributionContexts,assetPages,analyticsContexts,panelActivations,panels,events,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
 }
 
 test('God Bureau privacy uses an initially hidden accessible switch in the account form', () => {
@@ -250,9 +252,9 @@ for (const initiallyHidden of [false,true]) test('pending God Bureau ' + (initia
   assert.equal(h.get('account-privacy-message').textContent,'隐私设置已保存。');
 });
 
-test('profile code tab keeps its route and places garden analytics before refresh coin distribution', () => {
+test('profile code tab keeps its route and places garden analytics before asset distribution', () => {
   const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
-  assert.match(html, /<a href="#invites" data-account-tab="invites" hidden>兑换码<\/a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据<\/a><a id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden>发放刷新币<\/a>/);
+  assert.match(html, /<a href="#invites" data-account-tab="invites" hidden>兑换码<\/a><a id="account-garden-analytics" href="#garden-analytics" data-account-tab="garden-analytics" hidden>全园大数据<\/a><a id="account-coin-grants" href="#asset-distribution" data-account-tab="asset-distribution" hidden>资产发放<\/a>/);
 });
 
 test('garden analytics uses the stored permission and mounts only when its owner opens the page', async () => {
@@ -335,9 +337,9 @@ for (const [tab,path] of [['stats','/api/account/stats?view=summary'],['animals'
   assert.equal(h.get('account-panel-' + tab).hidden,false);
 });
 
-test('only the enabled developer sees refresh coin distribution throughout their own profile', async () => {
+test('only developers see asset distribution throughout their own profile, independent of refresh coins', async () => {
   for (const [inviteTier, refreshCoinsEnabled, visible] of [
-    ['developer',true,true], ['developer',false,false], ['ordinary',true,false], ['management',true,false],
+    ['developer',true,true], ['developer',false,true], ['ordinary',true,false], ['management',true,false],
   ]) {
     const currentAccount = {...account,inviteTier};
     const h = harness({hash:'#stats',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled}});
@@ -360,19 +362,38 @@ test('visiting another developer profile never exposes their refresh coin distri
   assert.equal(h.get('account-coin-grants').hidden,true);
 });
 
-test('the developer distribution is an own-profile tab and forbidden identities cannot select it',async()=>{
-  for(const [inviteTier,enabled,allowed] of [['developer',true,true],['developer',false,false],['management',true,false],['ordinary',true,false]]) {
+test('the developer asset tab supports legacy coin links and keeps unavailable coin functionality separate',async()=>{
+  for(const [inviteTier,enabled,allowed] of [['developer',true,true],['developer',false,true],['management',true,false],['ordinary',true,false]]) {
     const currentAccount={...account,id:'owner',inviteTier};
     const h=harness({hash:'#coin-distribution',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled:enabled}});await settle();
-    assert.equal(h.get('account-panel-coin-distribution').hidden,!allowed);
-    assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').hidden,!allowed);
+    assert.equal(h.get('account-panel-asset-distribution').hidden,!allowed);
+    assert.equal(h.get('account-panel-coin-distribution').hidden,!(allowed && enabled));
+    assert.equal(h.get('asset-coins-disabled').hidden,!(allowed && !enabled));
+    assert.equal(h.tabs.find(link=>link.dataset.accountTab==='asset-distribution').hidden,!allowed);
     assert.equal(h.get('account-panel-achievements').hidden,allowed);
-    assert.equal(h.distributionContexts.at(-1).allowed,allowed);
-    assert.equal(h.distributionContexts.at(-1).active,allowed);
-    if(allowed)assert.equal(h.tabs.find(link=>link.dataset.accountTab==='coin-distribution').attributes.get('aria-current'),'page');
+    assert.equal(h.distributionContexts.at(-1).allowed,allowed && enabled);
+    assert.equal(h.distributionContexts.at(-1).active,allowed && enabled);
+    if(allowed)assert.equal(h.tabs.find(link=>link.dataset.accountTab==='asset-distribution').attributes.get('aria-current'),'page');
     await h.open('invites');
     assert.equal(h.get('account-panel-coin-distribution').hidden,true);
     assert.equal(h.distributionContexts.at(-1).active,false);
+  }
+});
+
+test('asset subpages share one lazy panel and only activate their own module, even when coins are disabled',async()=>{
+  for (const enabled of [false,true]) {
+    const currentAccount={...account,id:'asset-owner',inviteTier:'developer'};
+    const h=harness({hash:'#asset-distribution',currentAccount,viewerAccount:{...currentAccount,refreshCoinsEnabled:enabled},withPanels:true});await settle();
+    assert.deepEqual(h.panelActivations.at(-1),['asset-distribution']);
+    assert.equal(h.distributionContexts.at(-1).active,enabled);assert.equal(h.skinDistributionContexts.at(-1).active,false);
+    await h.open('asset-distribution/skins');
+    assert.deepEqual(h.panelActivations.at(-1),['asset-distribution']);
+    assert.equal(h.get('asset-skin-distribution').hidden,false);assert.equal(h.get('account-panel-coin-distribution').hidden,true);
+    assert.equal(h.distributionContexts.at(-1).active,false);assert.equal(h.skinDistributionContexts.at(-1).allowed,true);assert.equal(h.skinDistributionContexts.at(-1).active,true);
+    assert.equal(h.assetPages.find(link=>link.dataset.assetPage==='skins').attributes.get('aria-current'),'page');
+    await h.open('asset-distribution/coins');assert.equal(h.skinDistributionContexts.at(-1).active,false);
+    await h.open('stats');assert.equal(h.get('account-panel-asset-distribution').hidden,true);
+    assert.equal(h.skinDistributionContexts.at(-1).active,false);
   }
 });
 

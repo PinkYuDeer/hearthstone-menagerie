@@ -54,6 +54,7 @@ test('configuration is explicit, validates independent secrets, and protected ac
     ['POST', '/api/rooms', {}, 'room.create'], ['POST', '/api/rooms/a/actions', { type: 'join' }, 'room.join'],
     ['POST', '/api/rooms/a/actions', { type: 'skill' }, null], ['POST', '/api/demo/rooms', {}, null],
     ['POST', '/api/account/rewards/redeem', {}, 'reward.redeem'], ['POST', '/api/account/password', {}, 'account.sensitive'],
+    ['POST', '/api/account/skins/codes', {}, 'account.sensitive'], ['GET', '/api/account/skins/distributions', {}, null],
   ]) assert.equal(oracleAction({ method, url }, payload), expected);
 });
 

@@ -51,9 +51,10 @@ function harness() {
   };
 }
 
-test('distribution is mounted on the profile after redemption, with history and the economy moved into garden analytics, and removed from the wallet',()=>{
+test('coin distribution is retained inside developer asset distribution, with history and the economy kept in garden analytics',()=>{
   const html=readFileSync(new URL('../../dist/profile.html',import.meta.url),'utf8');
-  assert.match(html,/id="account-coin-grants" href="#coin-distribution" data-account-tab="coin-distribution" hidden/);
+  assert.match(html,/id="account-coin-grants" href="#asset-distribution" data-account-tab="asset-distribution" hidden/);
+  assert.match(html,/<section id="account-panel-asset-distribution"[\s\S]*?<div id="account-panel-coin-distribution" class="coin-admin" hidden>/);
   assert.match(html,/id="account-panel-coin-distribution"[\s\S]*?给所有人一点好运。[\s\S]*?id="coin-records-title">我的分发/);
   assert.doesNotMatch(readFileSync(new URL('../../dist/refresh-coins.html',import.meta.url),'utf8'),/给所有人一点好运|id="coin-grant-form"|id="coin-grant-dialog"/);
 });

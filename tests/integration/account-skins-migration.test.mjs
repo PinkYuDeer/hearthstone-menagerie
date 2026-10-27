@@ -24,15 +24,20 @@ test('skin maintenance defaults to byte-preserving dry-run and snapshots the old
   const run = mode => JSON.parse(execFileSync(process.execPath, ['tools/maintenance/migrate-account-skins.mjs','--db',file,...mode],
     {cwd:repositoryRoot,encoding:'utf8',windowsHide:true}));
   const planned = run([]); assert.equal(planned.dryRun, true); assert.equal(planned.plan.legacy.length, 1);
+  assert.deepEqual(planned.plan.codes.createTables, ['account_skin_codes','account_skin_redemptions']);
   assert.equal(await digest(), before);
   const explicit = run(['--dry-run']); assert.deepEqual(explicit, planned);
   const applied = run(['--apply']); assert.equal(applied.dryRun, false);
   const snapshot = new DatabaseSync(applied.snapshot, {readOnly:true});
   assert.equal(snapshot.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='account_skin_grants'").get().n, 0);
+  assert.equal(snapshot.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE 'account_skin_code%' OR name='account_skin_redemptions'").get().n, 0);
   assert.equal(snapshot.prepare('PRAGMA quick_check').get().quick_check, 'ok');
   assert.deepEqual(snapshot.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name").all(), originalSchema);
   assert.deepEqual(snapshot.prepare('SELECT * FROM accounts ORDER BY id').all(), originalAccounts); snapshot.close();
   const changed = new DatabaseSync(file);
+  assert.ok(changed.prepare("SELECT sql FROM sqlite_master WHERE name='account_skin_grants'").get().sql.includes("'redemption-code'"));
+  assert.equal(changed.prepare('SELECT COUNT(*) n FROM account_skin_codes').get().n, 0);
+  assert.equal(changed.prepare('SELECT COUNT(*) n FROM account_skin_redemptions').get().n, 0);
   assert.equal(changed.prepare('SELECT selected_skin_id FROM account_skin_settings').get().selected_skin_id, 'starry-god');
   changed.prepare("UPDATE account_skin_settings SET selected_skin_id='default'").run(); changed.close();
   run(['--apply']);

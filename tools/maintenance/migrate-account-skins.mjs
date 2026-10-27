@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { AccountSkinStore, skinMigrationPlan } from '../../lib/account-skins.mjs';
+import { initializeSkinCodesSchema } from '../../lib/skin-codes.mjs';
 import { repositoryRoot } from './work-root.mjs';
 
 const { values } = parseArgs({ options: { db: { type: 'string' }, 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' } } });
@@ -29,6 +30,9 @@ if (values.apply && !isAbsolute(fromData) && fromData !== '..' && !fromData.star
 const db = new DatabaseSync(file, { readOnly: !values.apply });
 try {
   const plan = skinMigrationPlan(db);
+  const grantSchema = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='account_skin_grants'").get()?.sql;
+  plan.codes = { expandGrantSources: Boolean(grantSchema && !grantSchema.includes("'redemption-code'")),
+    createTables: ['account_skin_codes','account_skin_redemptions'].filter(name => !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name)) };
   if (!values.apply) process.stdout.write(JSON.stringify({ dryRun: true, file, plan }, null, 2) + '\n');
   else {
     const directory = join(dirname(file), 'backups');
@@ -38,6 +42,7 @@ try {
     try { db.prepare('VACUUM INTO ?').run(snapshot); }
     catch (error) { if (existsSync(snapshot)) unlinkSync(snapshot); throw error; }
     new AccountSkinStore(db);
+    initializeSkinCodesSchema(db);
     const integrity = db.prepare('PRAGMA quick_check').all();
     if (integrity.some(row => row.quick_check !== 'ok') || db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('迁移后完整性检查失败，保留快照供离线恢复');
     process.stdout.write(JSON.stringify({ dryRun: false, file, snapshot, plan, integrity,
