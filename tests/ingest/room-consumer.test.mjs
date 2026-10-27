@@ -112,3 +112,28 @@ test('a key with a source conflict and an applied-value change is not re-reviewe
   assert.deepEqual(reasons(), before);
   store.close();
 });
+
+test('a newer room context pushed mid-game remaps sources to the new roster', async t => {
+  const directory = await mkdtemp(join(work, 'ingest-room-context-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const { store, consumer } = open(join(directory, 'context.sqlite'));
+  // Seat 2 is a placeholder until the website renames it to the observed BattleTag.
+  const placeholder = { ...context, bindings: { 'capture-1': { 1: 'seat-1' } },
+    players: [players[0], { playerId: 'seat-2', accountId: 'account-2', fullBattleTag: 'Placeholder#9999' }] };
+  const renamed = [players[0], { playerId: 'seat-2', accountId: 'account-2', fullBattleTag: 'Anonymous2#0000' }];
+  store.putRoomContext(roomId, placeholder);
+  store.createCapture({ captureId: 'capture-1', accountId: 'account-1', gameUuid, context: placeholder, classification: 'player_primary',
+    sourceContext: { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 } });
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  const send = (seq, kind, round, payload) => assert(store.appendFramesBatch([{ captureId: 'capture-1',
+    frame: { firstSeq: seq, lastSeq: seq, events: [event('capture-1', seq, kind, round, payload)] } }])[0].result);
+  send(1, 'session_context', 1, { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 });
+  send(2, 'player_name_observed', 1, { playerId: 2, name: 'Anonymous2#0000', fullBattleTag: 'Anonymous2#0000' });
+  const seat2 = () => store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(e => e.key.endsWith('/seat-2'));
+  assert.equal(seat2().length, 0);
+  store.putRoomContext(roomId, { ...placeholder, revision: 2, players: renamed });
+  send(3, 'player_snapshot', 1, { players: [{ playerId: 2, health: 29 }] });
+  assert(seat2().some(e => e.key.includes('identity.fullBattleTag') && e.value === 'Anonymous2#0000'));
+  assert(seat2().some(e => e.key.includes('player.health_observed') && e.value === 29));
+  store.close();
+});

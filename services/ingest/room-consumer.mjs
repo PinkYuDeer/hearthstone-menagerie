@@ -6,7 +6,7 @@ const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {})
 
 /** Bridges durable source summaries into the persistent room projection. */
 export function createRoomConsumer(store) {
-  const rooms = new Map();
+  const rooms = new Map(), contextRevisions = new Map();
   const roomRounds = new Map();
   // Rebuild a room after restart from what each seal already persisted:
   // room_events give applied facts, reviews and emitted ids; control records
@@ -28,6 +28,7 @@ export function createRoomConsumer(store) {
     const saved = store.getRoomState(roomId);
     if (!saved?.context) return null;
     room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
+    contextRevisions.set(roomId, saved.contextRevision ?? saved.context.revision ?? 0);
     for (const capture of store.listRoomCaptures(roomId)) {
       const summary = store.getSourceSummary(capture.captureId);
       if (summary?.throughSeq) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
@@ -39,6 +40,9 @@ export function createRoomConsumer(store) {
   function accept(captureId) {
     const capture = store.getCapture(captureId), roomId = roomIdOf(capture);
     if (!roomId) return { skipped: true, reason: 'capture_without_room' };
+    // A newer website context (roster, bindings, manual corrections) rebuilds
+    // the projection from durable state so every source is remapped to it.
+    if (rooms.has(roomId) && (store.getRoomContextRevision(roomId) ?? 0) > (contextRevisions.get(roomId) ?? 0)) rooms.delete(roomId);
     const room = projection(roomId);
     if (!room) return { skipped: true, reason: 'room_context_missing' };
     const summary = store.getSourceSummary(captureId);

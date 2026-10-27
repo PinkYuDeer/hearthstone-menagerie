@@ -421,6 +421,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return { roomId, webState: clone(webState), updatedAt };
     },
     getRoomContext(roomId) { return parse(stmt('SELECT context_json FROM room_state WHERE room_id=?').get(roomId)?.context_json); },
+    getRoomContextRevision(roomId) { return stmt('SELECT context_revision FROM room_state WHERE room_id=?').get(roomId)?.context_revision ?? null; },
     getRoomState(roomId) {
       const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
       return row && { roomId, context: parse(row.context_json), state: parse(row.state_json),
