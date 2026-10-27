@@ -1,4 +1,5 @@
 import './lib/server-timezone.mjs';
+import { createIngestPairingHttp } from './lib/ingest-pairing-http.mjs';
 import { createServer as httpCreateServer } from 'node:http';
 import { readFile, writeFile, mkdir, rename, unlink, stat, realpath } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
@@ -1188,6 +1189,8 @@ export async function createServer(options = {}) {
     clientIp: request => oracleGate.clientIp(request),
     authorize: authEnabled ? request => Boolean(request.account || verifyCompanionUpdateAccess(
       /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN })) : undefined });
+  const ingestPairing = createIngestPairingHttp({ ingestOrigin: options.ingestOrigin,
+    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -1227,6 +1230,7 @@ export async function createServer(options = {}) {
         response.end(); return;
       }
       await accountHttp.authenticate(request, response);
+      if (await ingestPairing(request, response, url, readBodyJson)) return;
       if (path === '/api/ingest/v2/status' && request.method === 'GET') {
         if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
         const roomId = url.searchParams.get('roomId');
