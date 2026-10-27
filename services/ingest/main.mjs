@@ -1,0 +1,72 @@
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { createIngestStore } from './store.mjs';
+import { createIngestGateway } from './gateway.mjs';
+import { loadIngestConfig } from './config.mjs';
+import { createSourceReducer } from './source-reducer.mjs';
+import { createRoomConsumer } from './room-consumer.mjs';
+
+export function createWebsiteResolver(config) {
+  return async function resolveCapture(input) {
+    try {
+      const response = await fetch(new URL('/internal/ingest/v2/resolve-capture', config.websiteUrl), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${config.internalToken}` },
+        body: JSON.stringify(input),
+        signal: AbortSignal.timeout(5000),
+        redirect: 'error',
+      });
+      if (!response.ok) throw new Error('Website authority unavailable');
+      return await response.json();
+    } catch {
+      throw Object.assign(new Error('Website capture resolution unavailable'), { status: 503 });
+    }
+  };
+}
+
+export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
+  const ownsStore = !store;
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-3' });
+  const roomConsumer = createRoomConsumer(store);
+  // The store validates checkpoints and replays committed tails before the
+  // socket accepts new frames. Domain application remains the website's job.
+  const server = createIngestGateway({ store, config,
+    resolveCapture: resolveCapture ?? createWebsiteResolver(config),
+    roomStatus: roomId => roomConsumer.status(roomId),
+    onFrameAccepted: captureId => roomConsumer.accept(captureId) });
+  try {
+    await new Promise((accept, reject) => {
+      server.once('error', reject);
+      server.listen(config.port, config.host, () => {
+        server.removeListener('error', reject);
+        accept();
+      });
+    });
+  } catch (error) {
+    if (ownsStore) store.close();
+    throw error;
+  }
+  let closing;
+  const close = () => closing ??= new Promise((accept, reject) => {
+    server.close(error => {
+      if (ownsStore) store.close();
+      if (error) reject(error); else accept();
+    });
+    server.closeIdleConnections();
+  });
+  return { server, store, close };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  try {
+    const service = await startIngest();
+    const address = service.server.address();
+    console.log(`ingest ready ${address.address}:${address.port}`);
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+      service.close().catch(() => { process.exitCode = 1; });
+    });
+  } catch (error) {
+    console.error(`ingest startup failed: ${error.code ?? error.name}`);
+    process.exitCode = 1;
+  }
+}

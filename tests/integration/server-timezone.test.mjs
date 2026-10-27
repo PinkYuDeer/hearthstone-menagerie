@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
-for (const entry of ['../../server.mjs', '../../services/platform/app.ts']) {
+for (const entry of ['../../server.mjs']) {
   test(`${entry} overrides the host timezone without changing UTC timestamps`, () => {
     const entryUrl = new URL(entry, import.meta.url).href;
     const source = `

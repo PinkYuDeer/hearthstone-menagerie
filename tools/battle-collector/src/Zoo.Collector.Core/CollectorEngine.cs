@@ -22,6 +22,7 @@ public sealed partial class CollectorEngine
     }
     private sealed record Attack(int Attacker, int Defender, int? AttackValue, int? Hp, int? Armor, int Depth);
     private readonly IEventSink sink;
+    private readonly GameStateTracker gameState = new();
     private readonly object gate = new();
     private readonly Dictionary<int, Entity> entities = [];
     private readonly Dictionary<string, long> lastOffsets = [];
@@ -78,6 +79,9 @@ public sealed partial class CollectorEngine
     private static Regex Time => CoreRegex.TimePattern();
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
+    public GameStateSnapshot GameState => gameState.Snapshot;
+    public event Action<GameStateSnapshot>? GameStateChanged;
+
     public void Feed(LogInput value)
     {
         lock (gate)
@@ -98,6 +102,11 @@ public sealed partial class CollectorEngine
             if (blocks.Count == 0 && nextTime != logTime) FlushRecruitmentPending("observed_boundary");
             input = value; historicalFeed = value.Historical; ordinal = 0; lines++; logTime = nextTime;
             gameBuild = sourceGameBuilds.GetValueOrDefault(value.SourceId);
+            if (gameState.Observe(value, round) is { } state)
+            {
+                Emit("game_state_changed", state, round > 0 ? round : null, state.State);
+                GameStateChanged?.Invoke(state);
+            }
             // DebugDump repeats the same Power history; it must not drive a second combat state machine.
             if (value.Text.Contains("PowerTaskList.", StringComparison.Ordinal))
             {
@@ -109,6 +118,7 @@ public sealed partial class CollectorEngine
                     && known.Name == null) known.Name = reference.Groups[1].Value;
                 return;
             }
+            ObserveRawSessionContext(value.Text);
             // CREATE_GAME abandons an interrupted definition. A reconnect/new game
             // is not evidence that the previous partial definition was complete.
             if (current?.DefinitionStarted == true && !value.Text.Contains("CREATE_GAME", StringComparison.Ordinal)
@@ -122,6 +132,7 @@ public sealed partial class CollectorEngine
                 ObservePlayerChanges("log_state_change");
             }
             CompleteEliminationRankBatch(value.Text);
+            PublishSessionContext();
         }
     }
     private bool Parse(string line)
@@ -153,12 +164,15 @@ public sealed partial class CollectorEngine
         // These Power.log markers are also used by HDT's Power watcher. They can
         // precede CREATE_GAME; the observer's signed-in account is not a game participant.
         if (line.Contains("Begin Spectating", StringComparison.Ordinal)
-            || line.Contains("Start Spectator", StringComparison.Ordinal))
+            || line.Contains("Start Spectator", StringComparison.Ordinal)
+            || line.Contains("BeginSpectating", StringComparison.Ordinal))
         {
             SetSpectating(true, "power_spectator_marker");
             return true;
         }
-        if (line.Contains("End Spectator", StringComparison.Ordinal))
+        if (line.Contains("End Spectator", StringComparison.Ordinal)
+            || line.Contains("End Spectating", StringComparison.Ordinal)
+            || line.Contains("EndSpectating", StringComparison.Ordinal))
         {
             if (spectating == true)
             {
@@ -189,6 +203,8 @@ public sealed partial class CollectorEngine
             ResetOrigins();
             lastOutcomeSignatures.Clear();
             finalOutcomes.Clear();
+            confirmedEliminationEvidence.Clear();
+            recruitDeadObservations.Clear();
             lethalOutcomeLines.Clear();
             eliminationRankBatchStart = null;
             outcomeTagsAfterGap = null;
@@ -538,6 +554,7 @@ public sealed partial class CollectorEngine
                 rawTurn = turn; round = nextRound; phase = nextPhase;
                 if (nextPhase == "combat" && !combatOpen) { combatOpen = true; combatHasResult = false; clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false; }
                 Emit("round_changed", new { turn, round, phase });
+                if (nextPhase == "combat") CaptureScheduledCombatPairing();
                 CapturePlayerBoundary();
                 CaptureEconomy("round_start");
                 if (nextPhase == "combat") CaptureCombatStartProtection("combat_phase_start");
@@ -672,7 +689,11 @@ public sealed partial class CollectorEngine
             identity = null;
         }
         ResolveLocal();
-        if (changed) Emit("perspective_changed", Perspective());
+        if (changed)
+        {
+            Emit("perspective_changed", Perspective());
+            watchedSignature = sessionId + ":" + input.SourceId + ":" + spectating + ":" + Perspective().WatchedPlayerId;
+        }
     }
     private ObservationPerspective Perspective()
     {
@@ -1060,7 +1081,7 @@ public sealed partial class CollectorEngine
     {
         lock (gate) return new(sessionId, sessionGameUuid, identity?.BattleTag, localPlayer, round, phase,
             active, entities.Count, reconnects, lines, sequence, HistoryPlayers(), lastBattle, lastCombat, diagnostics.ToArray(), identity?.Rating,
-            Perspective(), lastShop, DarkGiftOpportunities());
+            Perspective(), lastShop, DarkGiftOpportunities(), gameState.Snapshot);
     }
     private void Diagnose(string reason)
     {

@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir, rename, unlink, stat, realpath } from 'node
 import { createReadStream, existsSync } from 'node:fs';
 import { dirname, extname, resolve, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from './lib/database-snapshot.mjs';
@@ -36,14 +36,9 @@ import { restoreKnownAssistantReferees } from './lib/migrations/assistant-refere
 import { applyRefreshCoinTopic } from './lib/migrations/refresh-coin-topic.mjs';
 import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
-import { createPlatformBridge } from './lib/platform-bridge.mjs';
 import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
-import { createFormalCompanion } from './lib/formal-companion.mjs';
-import { createFormalAutomation } from './lib/formal-automation.mjs';
-import { fillBetaTestSeats } from './lib/beta-test-bots.mjs';
-import { formalPublicOriginDecision, normalizeFormalForwarding } from './lib/formal-public-origin.mjs';
-import { createAcmeHttpHandler } from './tools/formal-beta/acme-http.mjs';
+import { resolveIngestCapture } from './lib/ingest-authority.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
 import { createSseTransport } from './lib/sse-transport.mjs';
@@ -89,6 +84,11 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
 function json(response, status, value) {
   sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
     cache: response.getHeader('Cache-Control') ?? 'no-store' });
+}
+
+function sameSecret(actual, expected) {
+  const left = Buffer.from(String(actual ?? '')), right = Buffer.from(String(expected ?? ''));
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 async function readBodyJson(request, maximum = 65536) {
@@ -358,7 +358,7 @@ export async function createServer(options = {}) {
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
   if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
   const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
-    fullCompanionTestOnly: options.fullCompanionTestOnly === true && options.formalCompanion === true, betaTestRoomsEnabled: options.betaTestRooms === true && options.formalCompanion === true });
+    fullCompanionTestOnly: false, betaTestRoomsEnabled: false });
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
   if (Object.values(savedState.rooms ?? {}).some(room => {
     const restored = engine.getPrivateRoom(room.id);
@@ -574,6 +574,12 @@ export async function createServer(options = {}) {
   };
   const decorateDiscussion = topic => topic ? { ...topic, animalStats: discussionAnimalStats(topic) } : topic;
   const streams = new Map();
+  // Ingest-driven revisions can arrive much faster than a browser needs.
+  // Keep the initial snapshot immediate, then coalesce live revisions into a
+  // single full projection at most once per two seconds (S6 choice b).
+  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 2000 : 0);
+  const ssePublishTimers = new Map();
+  const ssePublishPending = new Map();
   // SSE projections are expensive because visibility is calculated over the
   // complete audit room. Keep one serialized projection per room revision and
   // viewer identity. Multiple tabs for the same player/judge can then reuse
@@ -590,7 +596,6 @@ export async function createServer(options = {}) {
   const NO_MUTATION = Symbol('no-mutation');
   let stopping = false;
   const demoRooms = new DemoRooms({ ...options.demoOptions,
-    formalCompanionDemo: options.formalCompanion === true,
     onGraduate: authEnabled ? (accountId, mode) => {
       const account = accounts.profile(accountId);
       if (mode === 'judge' && !account.hasJudgeCertification) {
@@ -652,7 +657,6 @@ export async function createServer(options = {}) {
     }
   }
 
-  let formalCompanion = null, formalAutomation = null;
   function viewRoom(room, token) {
     engine.refreshRabbitReceiptWindows(room);
     const viewer = roomViewer(engine, engine.getPrivateRoom(room.id), actorForToken(token));
@@ -660,14 +664,6 @@ export async function createServer(options = {}) {
   }
 
   function refreshRoomProjection(projected, room, viewer) {
-    if (formalCompanion && !room.liveTest) {
-      let capture = { connectedSources: 0, acceptedSources: 0, ownCapture: 'missing', connections: formalCompanion.connections(room.id) };
-      if (viewer.isJudge || viewer.playerId) {
-        const player = engine.getPrivateRoom(room.id).players.find(p => p.id === viewer.playerId);
-        capture = formalCompanion.snapshot(room.id, { ...viewer, accountId: 'authenticated-room-session', accountName: player?.name });
-      }
-      projected.formalCompanion = formalAutomation.visible(room.id, viewer, { ...capture, projections: formalCompanion.projections(room.id) });
-    }
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
     for (const receipt of projected.current?.animalRefreshes ?? []) {
@@ -893,7 +889,21 @@ export async function createServer(options = {}) {
   }
 
   function publish(room) {
-    for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
+    if (!ssePublishIntervalMs) {
+      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
+      return;
+    }
+    ssePublishPending.set(room.id, room);
+    if (ssePublishTimers.has(room.id)) return;
+    const timer = setTimeout(() => {
+      ssePublishTimers.delete(room.id);
+      const latest = ssePublishPending.get(room.id);
+      ssePublishPending.delete(room.id);
+      if (!latest) return;
+      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, latest);
+    }, ssePublishIntervalMs);
+    timer.unref();
+    ssePublishTimers.set(room.id, timer);
   }
 
   function activeClaimed(player) {
@@ -1082,52 +1092,80 @@ export async function createServer(options = {}) {
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
-  if (options.formalCompanion === true) {
-    if (!store || !authEnabled) throw new Error('正式伴侣需要账户认证与 SQLite 持久化');
-    formalAutomation = createFormalAutomation({ engine, db: discussionDb, projections: id => formalCompanion?.projections(id) ?? [] });
-    engine.formalSettlementGuard = room => formalAutomation.guard(room);
-    formalCompanion = createFormalCompanion({ engine, db: discussionDb, transaction,
-      broadcast: room => { synchronizePresence(room.id); publish(room); }, applyEffects: input => formalAutomation.run(input) });
-    engine.formalGameProjections = id => formalCompanion.projections(id);
-  }
-  const platformBridge = createPlatformBridge({ engine, accounts, animalCatalog, db: discussionDb, transaction,
-    broadcast: room => { synchronizePresence(room.id); publish(room); }, json, bodyJson,
-    readRoomFactsBody: request => readBodyJson(request, 8 * 1024 * 1024),
-    enabled: authEnabled, secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
-    origin: options.platformApiOrigin ?? process.env.PLATFORM_API_ORIGIN,
-    accountCookieName: options.platformAccountCookieName,
-    nativeAccountAuthority: options.platformNativeAccountAuthority,
-    oracleGate,
-    matchSummary: options.platformMatchSummary, formalCompanion, formalAutomation });
+  // The legacy formal companion was retired in favor of ingest-v2 room
+  // projections. Keep a loud guard for stale callers instead of dynamically
+  // loading the removed runtime and silently starting the old stack.
   const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
     broadcast: room => publish(room) });
   const companionUpdates = createCompanionUpdateHttp({ repositoryDirectory: options.companionUpdatesDirectory,
     clientIp: request => oracleGate.clientIp(request),
     authorize: authEnabled ? request => Boolean(request.account || verifyCompanionUpdateAccess(
       /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN })) : undefined });
-  const acmeHttp = options.formalCompanion === true && options.acmeHttpDirectory
-    ? createAcmeHttpHandler({ directory: options.acmeHttpDirectory, hostname: new URL(options.publicOrigin).hostname }) : null;
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
-      if (acmeHttp && await acmeHttp(request, response)) return;
-      if (!request.zooPreview && options.formalCompanion === true && options.publicOrigin) {
-        const decision = formalPublicOriginDecision(request, options.publicOrigin, { trustedProxyToken: options.trustedHttpsProxyToken });
-        if (decision) {
-          response.setHeader('Cache-Control', 'no-store');
-          if (decision.location) response.setHeader('Location', decision.location);
-          return json(response, decision.status, { error: decision.status === 426 ? '请通过 HTTPS 连接正式内测服务' : '请使用正式内测 HTTPS 入口' });
-        }
-        normalizeFormalForwarding(request, options.publicOrigin);
-      }
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      if (path === '/internal/ingest/v2/resolve-capture') {
+        if (request.method !== 'POST') return json(response, 405, { error: 'method_not_allowed' });
+        const secret = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
+        if (!secret || !sameSecret(request.headers.authorization, `Bearer ${secret}`))
+          return json(response, 401, { error: 'internal_unauthorized' });
+        const body = await readBodyJson(request, 128 * 1024);
+        let account;
+        try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
+        if (!account) return json(response, 403, { error: 'account_not_found' });
+        return json(response, 200, resolveIngestCapture({ rooms: engine.rooms, account,
+          capture: { ...body, deviceId: body.deviceId ?? null } }));
+      }
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
+      if (path.startsWith('/ingest/v2/') && options.ingestOrigin) {
+        if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(request.method)) return json(response, 405, { error: 'method_not_allowed' });
+        const headers = {};
+        for (const name of ['authorization', 'content-type', 'content-encoding', 'content-length', 'x-ingest-codec', 'x-ingest-epoch', 'x-ingest-chunk', 'x-ingest-reset']) {
+          if (request.headers[name]) headers[name] = request.headers[name];
+        }
+        const upstream = await fetch(new URL(path + url.search, options.ingestOrigin), {
+          method: request.method, headers, redirect: 'manual', duplex: 'half',
+          ...(!['GET', 'HEAD'].includes(request.method) ? { body: request } : {}), signal: AbortSignal.timeout(30_000),
+        });
+        const responseHeaders = {};
+        for (const name of ['content-type', 'content-length', 'cache-control', 'retry-after', 'x-ingest-epoch', 'x-ingest-chunk']) {
+          const value = upstream.headers.get(name); if (value) responseHeaders[name] = value;
+        }
+        response.writeHead(upstream.status, responseHeaders);
+        if (request.method === 'HEAD') { response.end(); return; }
+        for await (const chunk of upstream.body ?? []) response.write(chunk);
+        response.end(); return;
+      }
       await accountHttp.authenticate(request, response);
+      if (path === '/api/ingest/v2/status' && request.method === 'GET') {
+        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
+        const roomId = url.searchParams.get('roomId');
+        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId)) return json(response, 400, { error: 'room_required' });
+        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/status`, options.ingestOrigin), {
+          headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}` },
+          signal: AbortSignal.timeout(5000), redirect: 'error' });
+        const body = await upstream.text();
+        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
+        response.end(body); return;
+      }
+      if (path === '/api/ingest/v2/archive' && request.method === 'POST') {
+        if (!options.ingestOrigin) return json(response, 503, { error: 'ingest_unavailable' });
+        const body = await readBodyJson(request, 16 * 1024);
+        const roomId = body.roomId;
+        if (!roomId || !/^[A-Za-z0-9_-]{1,128}$/.test(roomId) || typeof body.enabled !== 'boolean')
+          return json(response, 400, { error: 'invalid_archive_toggle' });
+        const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(roomId)}/archive`, options.ingestOrigin), {
+          method: 'POST', headers: { authorization: `Bearer ${options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ enabled: body.enabled }), signal: AbortSignal.timeout(5000), redirect: 'error' });
+        const text = await upstream.text();
+        response.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' });
+        response.end(text); return;
+      }
       if (await companionUpdates(request, response, url)) return;
       if (extension && await extension(request, response, url)) return;
-      if (await platformBridge(request, response, url)) return;
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
       if (path === '/companion/download') {
@@ -1192,9 +1230,9 @@ export async function createServer(options = {}) {
           // Some older kernels/runtime combinations cannot enumerate interfaces.
           // The public join origin still works, so leave the optional LAN list empty.
         }
-        if (options.publicOrigin) return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls: [options.publicOrigin], publicOrigin: options.publicOrigin, formalCompanion: !!formalCompanion, betaTestRooms: engine.betaTestRoomsEnabled, fullCompanionTestOnly: engine.fullCompanionTestOnly });
+        if (options.publicOrigin) return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls: [options.publicOrigin], publicOrigin: options.publicOrigin });
         const urls = lanUrls(port, interfaces);
-        return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls, localhost: `http://localhost:${port}`, formalCompanion: !!formalCompanion, betaTestRooms: engine.betaTestRoomsEnabled, fullCompanionTestOnly: engine.fullCompanionTestOnly });
+        return json(response, 200, { port, joinOrigin, skillStages: ROLE_SKILL_STAGES, refreshCoinsEnabled, urls, localhost: `http://localhost:${port}` });
       }
 
       if (path.startsWith('/api/animals/')) {
@@ -1505,39 +1543,6 @@ export async function createServer(options = {}) {
       if (route) {
         const [, reference, subroute] = route;
         const id = engine.resolveRoomId(reference);
-        if (subroute === 'companion' && request.method === 'POST') {
-          if (!formalCompanion) throw new TournamentError('正式伴侣尚未启用', 404);
-          const actor = engine.session(bearer(request));
-          requireBattleTag(actor);
-          const viewer = roomViewer(engine, engine.getPrivateRoom(id), actor);
-          if (!viewer.playerId && !viewer.isJudge) throw new TournamentError('请先加入本局', 403);
-          const payload = await bodyJson(request);
-          let pending;
-          const result = await transaction(id, () => {
-            const fresh = engine.getPrivateRoom(id);
-            if (payload.revision !== fresh.revision) throw new TournamentError('房间已更新，请核对后重试', 409);
-            const input = { roomId: id, state: { projections: formalCompanion.projections(id) } };
-            if (payload.type === 'start_beta_test') {
-              fillBetaTestSeats(engine, fresh, actor);
-              pending = formalCompanion.reconcile(id);
-              return engine.getRoom(id);
-            }
-            pending = payload.type === 'pregame_ready' ? formalAutomation.pregame(input, viewer, payload)
-              : payload.type === 'review_conflict' ? formalAutomation.conflict(input, viewer, payload)
-              : payload.type === 'review' ? formalAutomation.confirm(input, viewer)
-              : payload.type === 'complete' ? formalAutomation.complete(input, viewer, payload)
-              : (() => { throw new TournamentError('不支持的补录操作', 400); })();
-            return engine.getRoom(id);
-          }, room => { synchronizePresence(room.id); publish(room); }, { trackSessions: payload.type === 'start_beta_test', persistExtra: () => {
-            pending?.persistExtra?.();
-            if (authEnabled && payload.type === 'review') {
-              accounts.grantGameplayAchievements(gameplayAchievementEvents(engine.getPrivateRoom(id)));
-              accounts.grantGodService(godServiceEvents(engine.getPrivateRoom(id)));
-              reconcileJudgeCertifications();
-            }
-          } });
-          return json(response, 200, { room: viewRoom(result, bearer(request)) });
-        }
         if (!subroute && request.method === 'GET') {
           const token = bearer(request) ?? url.searchParams.get('token');
           const room = viewRoom(engine.getRoom(id), token);
@@ -1566,18 +1571,14 @@ export async function createServer(options = {}) {
           const archive = payload.type === 'dissolve_room' ? structuredClone(engine.getPrivateRoom(id)) : null;
           if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || engine.getPrivateRoom(id).betaTest?.enabled)) throw new TournamentError('当前房间不使用账户刷新币', 403);
           const applyAction = async () => {
-            let formalPersistence;
             const result = await transaction(id, () => {
               reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
               const result = engine.action(id, bearer(request), payload);
-              if (formalCompanion && !result.deleted) formalPersistence = formalCompanion.reconcile(id,
-                input => formalAutomation.run({ ...input, manualAction: payload }))?.persistExtra;
               return result.deleted ? result : engine.getRoom(id);
             }, result => {
               if (result.deleted) publishDeletion(result.id);
               else { synchronizePresence(result.id); publish(result); }
             }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
-              formalPersistence?.();
               if (payload.type === 'refresh_animal') {
                 const receipt = engine.getPrivateRoom(id).current.animalRefreshes.find(item => item.operationId === payload.operationId);
                 if (!receipt) throw new TournamentError('刷新记录未保存', 409);
@@ -1693,45 +1694,9 @@ export async function createServer(options = {}) {
   discussionExpiryTimer.unref();
   // Timed reveals and bot choices advance without browser clicks. A tick that
   // makes no progress neither writes the room nor sends another SSE update.
-  let betaTickRunning = false;
-  const betaIdleTicks = new Map();
-  const betaTickKey = room => JSON.stringify([room.revision, room.roundNumber, room.phase,
-    room.phase === 'draw' && Date.parse(room.current.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
-  const betaTickTimer = formalCompanion ? setInterval(async () => {
-    if (stopping || betaTickRunning) return;
-    betaTickRunning = true;
-    try {
-      const expired = new Set(formalCompanion.expireConnections());
-      const activeIds = Object.values(engine.rooms).filter(room => engine.betaTestRoomsEnabled
-        && room.betaTest?.started && room.phase !== 'finished').map(room => room.id);
-      const active = new Set(activeIds);
-      for (const id of betaIdleTicks.keys()) if (!active.has(id)) betaIdleTicks.delete(id);
-      const ids = new Set([...expired, ...activeIds.filter(id => betaIdleTicks.get(id) !== betaTickKey(engine.rooms[id]))]);
-      for (const id of ids) {
-        let pending;
-        await transaction(id, () => {
-          if (stopping || !engine.rooms[id]) return NO_MUTATION;
-          const before = JSON.stringify(engine.rooms[id]);
-          const tickKey = betaTickKey(engine.rooms[id]);
-          if (expired.has(id)) engine.rooms[id].revision++;
-          if (engine.rooms[id].betaTest?.started) pending = formalCompanion.reconcile(id);
-          if (JSON.stringify(engine.rooms[id]) === before) { betaIdleTicks.set(id, tickKey); return NO_MUTATION; }
-          betaIdleTicks.delete(id);
-          return engine.getRoom(id);
-        }, room => {
-          if (expired.has(room.id)) formalCompanion.acknowledgeConnectionExpiry(room.id);
-          synchronizePresence(room.id); publish(room);
-        }, { persistExtra: () => pending?.persistExtra?.() });
-      }
-    } catch (error) {
-      if (!stopping) console.error('内测自动流程暂缓', error.code ?? error.message);
-    } finally { betaTickRunning = false; }
-  }, 1000) : null;
-  betaTickTimer?.unref();
   server.closeEventStreams = () => {
     stopping = true;
     clearInterval(discussionExpiryTimer);
-    clearInterval(betaTickTimer);
     demoRooms.close();
     mengSite.close();
     for (const roomId of new Set([...presenceTimers.keys(), ...judgePresenceTimers.keys(), ...presenceConnections.keys()])) clearRoomPresence(roomId);
@@ -1742,6 +1707,9 @@ export async function createServer(options = {}) {
     }
     streams.clear();
     sseProjectionCache.clear();
+    for (const timer of ssePublishTimers.values()) clearTimeout(timer);
+    ssePublishTimers.clear();
+    ssePublishPending.clear();
   };
   const closeServer = server.close;
   server.close = function (callback) {

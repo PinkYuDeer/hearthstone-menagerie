@@ -58,6 +58,24 @@
     const canStart = canStartBetaTestRoom(room, viewer);
     return `<aside class="beta-test-notice" aria-label="真实测试房说明"><div><strong>真实测试房 · 不计正式成绩</strong><p>空位可由人机补齐，自动完成动物选择与技能声明；真人仍需准备和核对。人机在采集到本局身份后显示真实游戏 ID，未观测到的技能事实仍需补录。</p><p>本房不使用账户刷新币；动物揭晓后可准备就绪或取消准备。</p>${room.phase === 'lobby' && !canStart ? '<p>房主以选手身份入座后，可补齐人机开始测试。</p>' : ''}</div>${canStart ? `<button type="button" class="button outline small" data-action="start-beta-test" data-submit${viewer.busy ? ' disabled' : ''}>补齐人机，开始测试</button>` : ''}</aside>`;
   }
+  const ingestLabels = { normal: '普通对局', friendly: '好友房', duo: '双人', non_tavern: '非酒馆', unknown: '类型未知', player: '选手', spectator: '观战', judge: '裁判', self: '本人视角', other: '他人补全', missing: '缺失', paired: '已配对', paired_idle: '已配对 · 等待对局', in_room: '已在房间', unpaired: '未配对' };
+  const ingestText = value => ingestLabels[value] || (value == null || value === '' ? '未知' : String(value));
+  function ingestContextMarkup(room, viewer = {}) {
+    const data = room?.ingestV2 || room?.ingest || room?.ingestContext || room?.formalCompanion?.ingestV2 || room?.formalCompanion?.ingest;
+    if (!data || (!viewer.isJudge && !viewer.playerId)) return '';
+    const context = data.context || data;
+    const sources = array(data.sources || data.captures || context.sources);
+    const coverage = data.coverage || context.coverage || {};
+    const status = data.webState?.state || data.state || context.companionState;
+    const row = (label, value) => `<div class="ingest-context-item"><dt>${esc(label)}</dt><dd>${esc(ingestText(value))}</dd></div>`;
+    const sourceRows = sources.map((source, index) => {
+      const owner = source.perspectiveOwner || source.viewOwner || source.owner || source.playerName;
+      const coverageState = source.coverage?.state || source.coverageState || source.coverage;
+      return `<li data-source-id="${esc(source.captureId || source.sourceId || index)}"><strong>${esc(source.label || source.captureId || source.sourceId || `来源 ${index + 1}`)}</strong><span>${esc(ingestText(source.classification || source.sourceClass))}</span><span>${esc(ingestText(source.role))}</span><span>${esc(ingestText(owner))}</span><span>${esc(ingestText(source.gameType || source.matchType))}</span><span>${esc(ingestText(source.companionState || source.state))}</span><span>${esc(ingestText(coverageState))}</span></li>`;
+    }).join('');
+    const coverageValue = coverage.state || coverage.status || (Number.isFinite(coverage.complete) ? (coverage.complete ? 'complete' : 'partial') : null);
+    return `<section class="panel ingest-context-panel" aria-labelledby="ingest-context-heading"><header class="formal-panel-heading"><div><p class="formal-eyebrow">INGEST V2 / ROOM CONTEXT</p><h2 id="ingest-context-heading">来源与采集状态</h2></div><span class="formal-badge${status === 'in_room' || status === 'paired' ? ' is-verified' : ''}">${esc(ingestText(status))}</span></header><dl class="ingest-context-summary">${row('对局类型', context.gameType || context.matchType)}${row('本机角色', context.localRole || context.role)}${row('视角所有者', context.perspectiveOwner || context.viewOwner)}${row('网页侧状态', status)}${row('游戏侧状态', context.gameState || data.gameState)}${row('基础事实覆盖', coverageValue)}</dl>${sourceRows ? `<details class="ingest-context-sources" open><summary>来源明细 · ${sources.length}</summary><ul>${sourceRows}</ul></details>` : '<p class="formal-help">尚未收到来源明细；缺失事实可以由裁判在本局信息登记中手动补录。</p>'}<a class="button outline small ingest-context-manual" href="#formal-companion-heading">打开本局信息登记</a></section>`;
+  }
   const playersFor = room => array(room.players).filter(player => (player.membership ?? 'active') === 'active'
     && typeof player.id === 'string' && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8)
     .map(player => ({ ...player, name: playerDisplayName(room, player) }));
@@ -547,6 +565,6 @@
     if (reportType === 'lion_target' && !values.targetId) throw new Error('请选择生效回合最后一个真实出局者作为裁决目标。');
     return { requirementKey, reportType, values, complete: true };
   }
-  globalThis.ZooFormalCompanion = Object.freeze({ formalCompanionMarkup, rosterStatusMarkup, hasOnlineCompanion, readFormalCompletion, playerDisplayName,
+  globalThis.ZooFormalCompanion = Object.freeze({ formalCompanionMarkup, rosterStatusMarkup, ingestContextMarkup, hasOnlineCompanion, readFormalCompletion, playerDisplayName,
     playerConnectionMarkup, betaTestRoomMarkup, canStartBetaTestRoom, executionPenaltyLabel, matchmakingProgress });
 })();

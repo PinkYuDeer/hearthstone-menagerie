@@ -439,6 +439,25 @@ internal static class SemanticFactChecks
             f.Feed("TAG_CHANGE Entity=5 tag=DAMAGE value=45");
             f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=4");
             f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=5");
+            Require(f.Facts<PlayerOutcome>().Last(o => o.PlayerId == 2).FinalPlacement == null,
+                "缺口后的初始负血快照被提升为最终名次");
+            f.Feed("TAG_CHANGE Entity=4 tag=HEALTH value=40");
+            f.Feed("TAG_CHANGE Entity=4 tag=DAMAGE value=0");
+            f.Feed("TAG_CHANGE Entity=4 tag=PLAYER_LEADERBOARD_PLACE value=7");
+            for (var player = 3; player <= 8; player++)
+            {
+                f.Feed($"FULL_ENTITY - Creating ID={100 + player} CardID=TB_BaconShop_HERO_28");
+                f.Feed("tag=CARDTYPE value=HERO"); f.Feed($"tag=PLAYER_ID value={player}");
+                f.Feed("tag=CONTROLLER value=14"); f.Feed("tag=ZONE value=SETASIDE");
+                f.Feed("tag=HEALTH value=30"); f.Feed("tag=DAMAGE value=0");
+                f.Feed($"tag=PLAYER_LEADERBOARD_PLACE value={player - 2}"); f.Feed("definition_end");
+            }
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=6");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=7");
+            Require(f.Facts<PlayerOutcome>().Last(o => o.PlayerId == 2).FinalPlacement == null,
+                "首次完整缺口后榜单不应跳过后续边界确认");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=8");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=9");
             Require(f.Facts<PlayerOutcome>().Last(o => o.PlayerId == 2).FinalPlacement == 8,
                 "缺口后完整新伤害和榜位不能恢复最终名次判断");
             f.Engine.NotifySourceGap("later_gap", "gap", DateTimeOffset.UtcNow);

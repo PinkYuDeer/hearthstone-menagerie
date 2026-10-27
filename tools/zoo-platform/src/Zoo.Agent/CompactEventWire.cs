@@ -30,7 +30,9 @@ public static class CompactEventWire
             if (o.Kind != "game_event" || o.SchemaVersion != 1 || o.ProviderVersion != provider || o.RelatedSourceWatermarks.Length != 0 ||
                 !o.Payload.TryGetProperty("schemaVersion", out var version) || version.GetInt32() != 1 ||
                 !o.Payload.TryGetProperty("event", out var e) || e.ValueKind != JsonValueKind.Object ||
-                o.Payload.EnumerateObject().Count() != 2 || e.EnumerateObject().Count() != EventFields.Count ||
+                o.Payload.EnumerateObject().Count() is < 2 or > 4
+                || o.Payload.EnumerateObject().Any(p => p.Name is not ("schemaVersion" or "event" or "visibility" or "ownerPlayerId"))
+                || e.EnumerateObject().Count() != EventFields.Count ||
                 e.EnumerateObject().Any(p => !EventFields.Contains(p.Name))) return false;
             if (!e.TryGetProperty("kind", out var kind) || !Kinds.TryGetValue(kind.GetString() ?? "", out int code) ||
                 e.GetProperty("historical").ValueKind != JsonValueKind.False ||

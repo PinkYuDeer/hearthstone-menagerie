@@ -26,6 +26,9 @@ public sealed record AgentOptions
     public bool PersistSemanticJournal { get; init; }
     public string? IdentityBridgePath { get; init; }
     public string? IdentityLibraryDirectory { get; init; }
+    // Opt-in migration hook. The legacy CollectorApi remains the default until
+    // the website pairing flow issues a v2 device token.
+    public bool UseIngestV2 { get; init; }
 }
 
 public interface ILocalCollector : IDisposable
@@ -53,4 +56,8 @@ public sealed record AccountSessionCredential(string SessionToken, string Accoun
     public bool RememberMe { get; init; } = true;
 }
 public sealed record DeviceCredential(string DeviceToken, string CaptureId, string ServerRecoveryEpoch, string ProfileDigest);
+public sealed record GameArchiveRange(string RangeId, string SourceEpoch, string SessionId,
+    long StartOffset, long EndOffset, string State, DateTimeOffset RecordedAt);
+public sealed record GameArchiveBoundary(string SourcePath, string SourceEpoch, string SessionId,
+    long StartOffset, long EndOffset, DateTimeOffset CompletedAt);
 public sealed class SpoolCapacityException(string message) : IOException(message);

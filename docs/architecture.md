@@ -1,5 +1,11 @@
 # 当前架构与分支边界
 
+计划 E 的目标协议、来源分类、双侧状态机、SQLite恢复及旧模块迁移边界见 [ingest-v2设计](architecture/ingest-v2.md)。C0–C5已验收，C3独立网关/SQLite存储、C4来源归约与C5摘要证据规则在`services/ingest/`，开发入口为`npm run start:ingest`；C6网站与C7客户端尚待实现。当前线上内测仍使用原PG平台。后续按C6–C10逐阶段实现并替换本页内测部分。
+
+C4模块已验收：SourceReducer按回合索引，只重提取dirty回合，关闭回合原事件从内存释放、迟到事件经SQLite回合索引读取；checkpoint才序列化完整紧凑摘要，逐帧归约与外层组提交共享可回滚事务。独立入口以`source-v2-3`版本加载该归约器，精确全BattleTag名称提升为身份/claim字段；RoomAggregator提供分类、证据优先级、稳定身份、公开补全/冲突和覆盖分母。冻结Core df8f6123的43段T-REAL、精确观战区间、332初始血量状态与381有序变化、九场景3321覆盖槽位均匹配，证据为外置C4的acceptance.json及其独立报告。网站领域消费仍待C6，真实多伴侣仍待C8。
+
+C5规则证据已验收：`evidence-rules.mjs`为28个稳定`animalKey`声明claim kind、摘要section和回合边界，reader只读SourceReducer摘要并隔离owner-private证据；旧规则对拍见 [golden diff](architecture/ingest-v2-golden-diff.md)，43局前缀校验无错误。网站 adapter 对接仍属C6，不能将C5 reader当作线上结算入口。
+
 发布构建先捕获完整dist内存快照，再用固定版本esbuild合并赛事入口的静态ESM依赖，随后执行hash和预压缩。只压缩空白，不启用tree shaking或标识符压缩；按需模块保持外置并重定位引用。模块只从已捕获快照解析，拒绝包导入、缺失文件和越界路径。源码预览继续加载小模块，发布产物的单入口用于减少请求和恢复共享压缩字典。
 
 核对日期：2026-10-26（America/Los_Angeles）。唯一总进度在相邻主站 `docs/optimization-progress.md`。D1优化69ae0f6已在双站验收上线，生产继续PG55435与默认reference。D2设计/D3.1–3.4只在隔离topic/beta-reducer-perf（8f463d7）；3.5 CPU p99超过三倍预算，按计划停止，不切incremental默认，不合入/部署隔离增量reducer，不进入后续投影/journal/容量阶段。完整可变输入校验与独立输出仍有O(N)成本，缓存不是整体O(batch)证明。主题7/8仍未合生产，不切SQLite；证据round-20261026d/stage3/3.5。进程PID只见带时间的运行证据，不在架构中固定旧值。
@@ -17,6 +23,8 @@
 主题7的 `--with-parser` 保留PG/Worker恢复路径；旧abb8e7f不支持此参数，不传 `--no-parser` 就默认PG。生产容器 `zoo-formal-beta-pg`（55435）不停不删。主题7遇旧部署且无迁移收据会拒绝启动；最新备份的27表隔离校验及八账户整链按总进度记录。正式切线必须停写、最终快照恢复到55498再迁移和校验，不能直接迁移生产库。切线/回退见 [专用手册](sqlite-cutover-runbook.md)。
 
 主题7的路径为 Agent → Core本地解析 → 紧凑语义事件 → 直接fact物化 → 房间事实 → 网页，默认不启动Parser；当前生产仍保留PG/Worker。兼容Worker模式保留原factId/runId/receipt与fencing合同。签名卡表按build提供给Agent，有界下载、签名验证与原子缓存后安装目录；未知build仍明确标记未匹配，不能假装采用默认版本。原始争议日志独立归档、规则推导服务端化、完整事件schema与模拟退役尚按总进度推进。
+
+计划E的 ingest-v2 旁路 runner（`tools/formal-beta/run-v2.mjs`及 `start-v2.ps1`/`restart-v2.ps1`）使用独立SQLite和两个本机监听器，不加载旧 platform bridge、PG或Parser Worker。它是旧正式账号/技能链迁移期间的可复现验证入口，旧 runner 的兼容边界和删除门槛记录在 `round-20261026e/c6/formal-beta-migration-blocker.md`。
 
 伴侣包括 Launcher、Desktop、Agent、Updater。2026-10-24 起移除 BepInEx GameBridge 插件（`tools/game-bridge/`、Agent 插件安装器、`%LocalAppData%/Zoo/GameBridge/identity.json` 读取与桌面插件提示）；0.1.25 起安装包不得含 `plugins/`/`bundled-plugins/`（`verify-client.mjs` 校验）。当前局恢复保留 `CurrentGameBootstrap` 的已存连接证据路径，插件身份证明路径默认关闭（仅测试注入）；Core 的 `hsmod_presence_bridge` 来源标签未改；HearthMirror 外部身份桥于 2026-10-25 从主站回迁：新增 `PresenceIdentityReader` 反射读取已在场的账号（只读补充，账号未在场时不补），并加入 `audit-power-identities.py` 与 `PowerIdentityChecks` 的 power 身份审计，`ParticipantIdentityFallback` 与 IdentityBridge 用例同步。Launcher、Updater 与 Desktop 在切换目录或安装前统一预检运行环境（`RuntimePrerequisite`、`checking-runtime` 阶段、Launcher「动物园 · 运行环境」对话框与「重新检测」）；安装器拒绝含 `plugins/` 的补丁。更新回滚仍用内测自身的 delete-previous 事务模型，不引入主站保留上一版目录的路径。完整BattleTag与身份冲突仍须按现有证据边界处理。
 

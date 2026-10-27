@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup>
+    <None Include="../../../../tests/fixtures/ingest-v2/power-spectator.log;../../../../tests/fixtures/ingest-v2/power-snapshot.log;../../../../tests/fixtures/ingest-v2/loading-scene.log;../../../../tests/fixtures/ingest-v2/truth-loading-scene.json" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Zoo.Collector.Core/Zoo.Collector.Core.csproj" />
     <None Include="../../fixtures/*.powerlog" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../fixtures/ice-block-card-definitions.254477.json" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

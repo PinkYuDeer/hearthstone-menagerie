@@ -4,7 +4,7 @@
 https://test.pinkyudeer.asia:8443 {
     bind 127.0.0.1
     tls "{$ZOO_FORMAL_CERT_CHAIN}" "{$ZOO_FORMAL_CERT_KEY}"
-    @private path /internal/* /live-test.html /live-dev.html /api/live-test/*
+    @private path /internal/*
     respond @private 404
     reverse_proxy 127.0.0.1:4175 {
         header_up Host test.pinkyudeer.asia

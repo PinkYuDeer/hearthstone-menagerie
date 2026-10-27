@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
-import { validateGeneratedEventData } from '../../services/platform/generated-events.ts';
+import { validateGeneratedEventData } from '../../services/ingest/generated-events.ts';
 import { workPath } from '../maintenance/work-root.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));

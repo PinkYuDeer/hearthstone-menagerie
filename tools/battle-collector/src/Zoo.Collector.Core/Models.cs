@@ -59,7 +59,11 @@ public sealed record CombatStartProtection(int Round, string Trigger, string Qua
     IReadOnlyList<CombatStartPlayerProtection> Players);
 public sealed record PlayerOutcome(int PlayerId, int EntityId, string? PlayState, bool? Eliminated,
     int? Placement, string PlacementStatus, IReadOnlyList<string> Evidence, int? FinalPlacement = null,
-    EliminationSettlement? Settlement = null);
+    EliminationSettlement? Settlement = null, int? EliminationRound = null,
+    PlayerEliminationEvidence? EliminationEvidence = null);
+public sealed record PlayerEliminationEvidence(int HeroEntityId, int TransitionRound, long TransitionLine,
+    int HealthBefore, int HealthAfter, string TransitionTag, int ConfirmationRound, long ConfirmationLine,
+    string ConfirmationBoundary);
 public sealed record EliminationSettlementPlayer(int PlayerId, int Rank, int PreviousRank, int EliminationRound);
 public sealed record EliminationSettlement(string Id, int ObservationRound, IReadOnlyList<EliminationSettlementPlayer> Players);
 public sealed record EntityOrigin(string Kind, int? SourceEntityId, string? SourceCardId, string? SourceName,
@@ -92,7 +96,10 @@ public sealed record BattleSnapshot(int Round, string Phase, int? LocalPlayerId,
 public sealed record CombatSummary(int Round, int? LocalPlayerId, int? OpponentPlayerId, string Outcome,
     int? AttackerEntityId, int? DefenderEntityId, int? AttackValue, int? DamageApplied,
     int? HealthLost, int? ArmorLost, int? DamageCap, bool? Lethal, string Quality,
-    IReadOnlyList<string> Issues, ObservationPerspective? Perspective = null, PlayerStateSource? Source = null);
+    IReadOnlyList<string> Issues, ObservationPerspective? Perspective = null, PlayerStateSource? Source = null,
+    string PairingScope = "actual_participant_result");
+public sealed record CombatPairing(int PlayerId, int OpponentPlayerId, string Boundary,
+    string PairingScope, IReadOnlyList<string> Evidence);
 public sealed record ObservationPerspective(bool? IsSpectating, int? WatchedPlayerId,
     string? WatchedPlayerName, AccountKey? WatchedAccount, string Source);
 public sealed record RecruitmentAction(string Action, string Observation, int? PlayerId,
@@ -141,6 +148,7 @@ public sealed record CollectorStatus(string? SessionId, string? GameUuid, string
     long Lines, long Events, IReadOnlyList<PlayerSnapshot> Players,
     BattleSnapshot? LastBattle, CombatSummary? LastCombat, IReadOnlyList<string> Diagnostics,
     BattlegroundsRating? Rating = null, ObservationPerspective? Perspective = null,
-    ShopSnapshot? LastShop = null, IReadOnlyList<DarkGiftOpportunity>? DarkGiftOpportunities = null);
+    ShopSnapshot? LastShop = null, IReadOnlyList<DarkGiftOpportunity>? DarkGiftOpportunities = null,
+    GameStateSnapshot? GameState = null);
 
 public interface IEventSink { void Write(CollectorEvent value); }

@@ -88,7 +88,9 @@ if (args.Length is 2 or 4 && args[0] == "--library-dir")
     return 0;
 }
 var failures = new List<string>();
+GameStateChecks.Run((ok, message) => { if (!ok) failures.Add(message); });
 var checks = 0;
+SessionContextChecks.Register(Run);
 ShopActionParserChecks.Register(Run);
 ShopSnapshotExtractorChecks.Register(Run);
 RecruitmentTraceChecks.Register(Run);
@@ -117,6 +119,7 @@ ParserCompatibilityChecks.Register(Run);
 EventSemanticsChecks.Register(Run);
 SemanticFactChecks.Register(Run);
 EliminationEvidenceChecks.Register(Run);
+CombatPairingChecks.Register(Run);
 PlayerLoadoutChecks.Register(Run);
 HeroCombatSettlementChecks.Register(Run);
 GrowthCounterChecks.Register(Run);

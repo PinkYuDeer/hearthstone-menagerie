@@ -1,0 +1,103 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Security.Cryptography;
+
+namespace Zoo.Agent;
+
+/// <summary>Small v2 client.  Pairing confirmation remains website-owned.</summary>
+public sealed class IngestV2Client : IDisposable
+{
+    private readonly HttpClient http;
+    public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null)
+    {
+        http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
+        http.BaseAddress = new Uri(AgentServerUrl.Normalize(serverUrl).TrimEnd('/') + "/");
+        http.Timeout = TimeSpan.FromSeconds(20);
+    }
+
+    public async Task<JsonElement> LoginAsync(string deviceToken, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/sessions", new { deviceToken }, null, ct);
+
+    /// <summary>Starts website-owned pairing and returns the one-time device token/code.</summary>
+    public async Task<JsonElement> CreatePairingAsync(CancellationToken ct = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/pairings", new { }, null, ct);
+
+    public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
+
+    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", new { captureId, gameState }, sessionToken, ct);
+
+    public async Task<JsonElement> CreateArchiveAsync(string sessionToken, object manifest, CancellationToken ct = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/archives", manifest, sessionToken, ct);
+
+    public async Task<JsonElement> UploadArchiveChunkAsync(string sessionToken, string uploadId, long offset, ReadOnlyMemory<byte> bytes, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(uploadId) || offset < 0 || bytes.Length is < 1 or > 262144) throw new ArgumentOutOfRangeException(nameof(bytes));
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"ingest/v2/archives/{Uri.EscapeDataString(uploadId)}/chunks?offset={offset}");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken);
+        request.Headers.Add("x-archive-sha256", Convert.ToHexStringLower(SHA256.HashData(bytes.Span)));
+        request.Content = new ByteArrayContent(bytes.ToArray());
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        return await SendAsync(request, ct);
+    }
+
+    public Task<JsonElement> CompleteArchiveAsync(string sessionToken, string uploadId, string sha256, CancellationToken ct = default)
+        => JsonAsync(HttpMethod.Post, $"ingest/v2/archives/{Uri.EscapeDataString(uploadId)}/complete", new { sha256 }, sessionToken, ct);
+
+    public async Task<JsonElement> UploadFrameAsync(string sessionToken, string captureId, JsonElement frame,
+        string codec = "json", string? epoch = null, int? chunk = null, bool reset = false, CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"ingest/v2/captures/{Uri.EscapeDataString(captureId)}/frames");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", sessionToken);
+        request.Headers.Add("x-ingest-codec", codec);
+        if (epoch is not null) request.Headers.Add("x-ingest-epoch", epoch);
+        if (chunk is not null) request.Headers.Add("x-ingest-chunk", chunk.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (reset) request.Headers.Add("x-ingest-reset", "1");
+        request.Content = new StringContent(frame.GetRawText(), Encoding.UTF8, "application/json");
+        return await SendAsync(request, ct);
+    }
+
+    /// <summary>Builds the v2 frame envelope from an ordered event batch.</summary>
+    /// <remarks>The caller owns durable sequencing. This method refuses empty or
+    /// non-positive sequences so a reconnect cannot silently create a new stream.</remarks>
+    public Task<JsonElement> UploadEventsAsync(string sessionToken, string captureId,
+        long firstSeq, IReadOnlyList<JsonElement> events, string codec = "json",
+        string? epoch = null, int? chunk = null, bool reset = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(captureId)) throw new ArgumentException("captureId is required.", nameof(captureId));
+        if (firstSeq < 1) throw new ArgumentOutOfRangeException(nameof(firstSeq));
+        if (events is null || events.Count is < 1 or > 4096) throw new ArgumentOutOfRangeException(nameof(events));
+        long lastSeq = checked(firstSeq + events.Count - 1);
+        var frame = AgentJson.Element(new { schema = 2, captureId, firstSeq, lastSeq, events });
+        return UploadFrameAsync(sessionToken, captureId, frame, codec, epoch, chunk, reset, ct);
+    }
+
+    private async Task<JsonElement> JsonAsync(HttpMethod method, string path, object body, string? token, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (token is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new StringContent(JsonSerializer.Serialize(body, AgentJson.Options), Encoding.UTF8, "application/json");
+        return await SendAsync(request, ct);
+    }
+
+    private static async Task<JsonElement> Read(HttpResponseMessage response, CancellationToken ct)
+    {
+        string text = await response.Content.ReadAsStringAsync(ct);
+        try { return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text).RootElement.Clone(); }
+        catch (JsonException ex) { throw new HttpRequestException("ingest-v2 returned invalid JSON", ex, response.StatusCode); }
+    }
+
+    private async Task<JsonElement> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var json = await Read(response, ct);
+        if ((int)response.StatusCode is < 200 or >= 300) throw new HttpRequestException($"ingest-v2 returned {(int)response.StatusCode}", null, response.StatusCode);
+        return json;
+    }
+
+    public void Dispose() => http.Dispose();
+}
+

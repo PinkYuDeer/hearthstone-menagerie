@@ -49,7 +49,8 @@ for (const event of schema.events) {
   ts += `    case ${JSON.stringify(event.kind)}: {\n      if (input === null || typeof input !== 'object' || Array.isArray(input)) return false;\n      const data = input as Record<string, unknown>;\n      return ${fields.join('\n        && ')};\n    }\n`;
 }
 ts += '    default: return undefined;\n  }\n}\n';
-const outputs = [['tools/battle-collector/src/Zoo.Collector.Core/GeneratedEvents.cs', cs], ['services/platform/generated-events.ts', ts]];
+const outputs = [['tools/battle-collector/src/Zoo.Collector.Core/GeneratedEvents.cs', cs],
+  ['services/ingest/generated-events.ts', ts]];
 let stale = false;
 for (const [path, content] of outputs) {
   const fullPath = resolve(root, path);

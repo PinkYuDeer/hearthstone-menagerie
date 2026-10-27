@@ -92,6 +92,20 @@ if (args.Length == 2 && args[0] == "--child-spool")
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("agent archive packages compress ranges and move older files to pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),
+    ("agent archive ranges retain game byte boundaries and idempotent manifests", ArchiveRangeChecks.RecordsIdempotentRangesAndFiltersBySession),
+    ("agent archive packages compress declared ranges and retain twenty before pending-delete", ArchiveRangeChecks.PackageWriterCompressesDeclaredRangeAndRetainsTwenty),
+    ("agent archive coordinator requires authoritative context before packaging", ArchiveRangeChecks.CoordinatorRequiresAuthoritativeContextAndPackagesBoundary),
+    ("ingest-v2 capture gate stops outside rooms and backfills on entry", IngestV2CaptureGateChecks.DecisionsFollowWebsiteAndGameState),
+    ("ingest-v2 event mapper validates visibility and evidence", IngestV2MapperChecks.MapsDurableEventAndEvidence),
+    ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
+    ("ingest-v2 worker uploads queued archive after semantic drain", IngestV2UploadChecks.UploadsQueuedArchiveAfterSemanticDrain),
+    ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
+    ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
+    ("AgentHost exposes explicit ingest-v2 opt-in state", IngestV2UploadChecks.HostExposesOptInV2State),
+    ("semantic event storage persists proven private visibility and owner", IngestV2MapperChecks.SemanticStoreAddsProvenanceEnvelope),
+    ("ingest-v2 session retains login, capture and ack+1 upload state", IngestV2SessionChecks.HandshakeAndAckBoundary),
+    ("ingest-v2 client preserves ordered frame envelopes, reconnect headers and validation", async () => { await IngestV2Checks.OrderedBatchAndHeaders(); await IngestV2Checks.RejectsInvalidBatch(); }),
     ("explicit update preserves an offline active-game outbox and resumes the same native receiver after restart", UpdateShutdownChecks.OfflineActiveGameAndRestart),
     ("in-flight native handshakes cannot undo an acknowledged update shutdown", UpdateShutdownChecks.InFlightHandshakeCannotUndoExit),
     ("native connection proof preserves exact original continuity across reconnects and cold bounded reads", NativeConnectionIdentityChecks.BoundedProofAndContinuity),

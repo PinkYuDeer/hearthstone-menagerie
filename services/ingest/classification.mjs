@@ -1,0 +1,67 @@
+const types = new Map([
+  ['GT_BATTLEGROUNDS', 'normal'], ['normal', 'normal'],
+  ['GT_BATTLEGROUNDS_FRIENDLY', 'friendly'], ['friendly', 'friendly'],
+  ['GT_BATTLEGROUNDS_DUO', 'unsupported_duo'], ['duo', 'unsupported_duo'],
+  ['unsupported_duo', 'unsupported_duo'],
+]);
+const text = x => typeof x === 'string' && x.length > 0;
+export const websitePlayerId = player => player.playerId ?? player.id;
+
+export function normalizeGameType(raw) {
+  if (types.has(raw)) return types.get(raw);
+  if (raw == null || raw === '' || raw === 'unknown') return 'unknown';
+  return 'not_battlegrounds';
+}
+
+export function bindGamePlayer(room, sourceId, identity) {
+  if (identity == null) return null;
+  const person = typeof identity === 'object' ? identity : { playerId: identity };
+  const rawId = person.playerId ?? person.gamePlayerId;
+  const binding = room.bindings?.[sourceId]?.[rawId];
+  const players = room.players ?? [];
+  const matches = players.filter(p => {
+    if (binding != null) return websitePlayerId(p) === binding;
+    if (rawId != null && p.gamePlayerId != null && String(p.gamePlayerId) === String(rawId)) return true;
+    if (text(person.fullBattleTag) && p.fullBattleTag === person.fullBattleTag) return true;
+    return person.accountHi != null && person.accountLo != null
+      && p.accountHi === person.accountHi && p.accountLo === person.accountLo;
+  });
+  return matches.length === 1 ? websitePlayerId(matches[0]) : null;
+}
+
+export function classifySource(room, source) {
+  const context = source.summary?.context ?? source.context ?? {};
+  const gameType = normalizeGameType(context.gameTypeRaw ?? context.gameType);
+  const role = context.localRole ?? context.role ?? 'unknown';
+  const perspective = Object.hasOwn(context, 'perspectiveOwner') ? context.perspectiveOwner
+    : context.localPlayer ?? context.localPlayerId;
+  const perspectiveOwner = bindGamePlayer(room, source.sourceId, perspective);
+  const base = { gameType, role, perspectiveOwner, accountId: source.accountId,
+    memberRole: source.webState?.memberRole ?? null, eligible: false };
+  const result = (classification, reason, eligible = false) => ({ ...base, classification, reason, eligible });
+  if (!room.roomId || room.active === false || source.webState?.state && source.webState.state !== 'in_room')
+    return result('paired_idle', 'not_in_active_room');
+  if (context.gameUuid && room.gameUuid && context.gameUuid !== room.gameUuid)
+    return result('isolated_review', 'game_uuid_mismatch');
+  if (context.bindingConflict || context.gameTypeConflict) return result('isolated_review', 'context_conflict');
+  if (gameType === 'unsupported_duo') return result('unsupported_duo', 'unsupported_duo');
+  if (gameType === 'not_battlegrounds') return result('not_battlegrounds', 'not_battlegrounds');
+  if (gameType === 'unknown' || !['player', 'spectator', 'player_eliminated_watching'].includes(role)
+      || perspective == null) return result('unknown', 'unconfirmed_context');
+  if (!context.gameUuid || !room.gameUuid) return result('unknown', 'unconfirmed_game_identity');
+  if (role === 'spectator' || role === 'player_eliminated_watching') {
+    if (perspectiveOwner != null) return result('spectator_corroboration', 'in_room_spectator', true);
+    const person = typeof perspective === 'object' ? perspective : { playerId: perspective };
+    const knownRoster = (room.players ?? []).length > 0;
+    const outside = context.perspectiveOwnerOutsideRoom === true || context.watchedPlayerInRoom === false
+      || knownRoster && person.fullBattleTag && room.players.every(p => p.fullBattleTag)
+      || knownRoster && person.playerId != null && room.players.every(p => p.gamePlayerId != null);
+    return outside ? result('ignored_spectator', 'spectator_target_outside_room')
+      : result('unknown', 'unbound_spectator_identity');
+  }
+  if (perspectiveOwner == null) return result('unknown', 'unbound_player_identity');
+  const player = (room.players ?? []).find(p => websitePlayerId(p) === perspectiveOwner);
+  return player?.accountId === source.accountId
+    ? result('player_primary', 'paired_account_matches_perspective', true)
+    : result('isolated_review', 'account_perspective_mismatch');
+}

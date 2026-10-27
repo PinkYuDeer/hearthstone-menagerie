@@ -79,6 +79,12 @@ Check(CapturePresentation.Description(waitingCapture).Contains("等待游戏生�
 var observedCapture = JsonSerializer.Deserialize<JsonElement>("""{"captureEnabled":true,"sources":[{"spooledOffset":"1024","rawAcceptedOffset":"512"},{"spooledOffset":"1024","rawAcceptedOffset":"512"}]}""");
 Check(CapturePresentation.Progress(observedCapture) == "正在监听对局事件", "capture progress describes event collection without treating file offsets as uploaded bytes");
 Check(CapturePresentation.Progress(JsonSerializer.Deserialize<JsonElement>("""{"captureEnabled":false,"sources":[]}""")) == "尚未开始采集", "disabled empty capture reports not started");
+Check(ConnectionPresentation.IngestV2Summary(JsonSerializer.Deserialize<JsonElement>("""{"ingestV2Enabled":true,"ingestV2SessionReady":true,"gameActive":true,"pendingFrames":2}""")) == "v2 · 会话已建立 · 游戏中 · 待传 2", "v2 status summary exposes session, game and queue state");
+var detailedV2 = JsonSerializer.Deserialize<JsonElement>("""{"ingestV2Enabled":true,"ingestV2SessionReady":true,"gameActive":true,"pendingFrames":0,"webState":"in_room","gameState":{"state":"combat"},"gameType":"GT_BATTLEGROUNDS","localRole":"spectator","watchedPlayer":"Player#1234","uploadState":"idle"}""");
+Check(ConnectionPresentation.WebState(detailedV2) == "in_room" && ConnectionPresentation.GameState(detailedV2) == "combat"
+    && ConnectionPresentation.UploadState(detailedV2) == "idle" && ConnectionPresentation.IngestV2Summary(detailedV2).Contains("观战 Player#1234"),
+    "v2 desktop status exposes web/game/upload state, battleground type and watched player");
+Check(ConnectionPresentation.IngestV2Summary(JsonSerializer.Deserialize<JsonElement>("""{"captureEnabled":true}""")) == "", "legacy status keeps the v2 summary hidden");
 var legacyPaired = JsonSerializer.Deserialize<JsonElement>("""{"pairingState":"paired","privacyAccepted":true}""");
 Check(!ConnectionPresentation.HasAccount(legacyPaired) && ConnectionPresentation.State(legacyPaired) == "login_required", "legacy device pairing cannot impersonate a website account login");
 Check(ConnectionPresentation.State(JsonSerializer.Deserialize<JsonElement>("""{"accountId":"account-1","privacyAccepted":false}""")) == "consent_required", "first-use privacy acceptance precedes account connection");

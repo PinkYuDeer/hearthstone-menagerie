@@ -6,8 +6,18 @@ public sealed partial class CollectorEngine
     {
         if (phase is not ("combat" or "recruit") || !hero.DefinitionComplete || hero.Number("HEALTH") is not > 0
             || hero.Hp is not <= 0 || !FreshOutcomeTag(hero, "HEALTH") || !FreshOutcomeTag(hero, "DAMAGE")
-            || hero.Tag("IMMUNE") == "1" || !int.TryParse(previous, out var old)
+            || hero.Tag("IMMUNE") == "1"
             || HistoryPlayers().FirstOrDefault(p => p.PlayerId == hero.PlayerId)?.HeroEntityId != hero.Id) return false;
+        if (!int.TryParse(previous, out var old))
+        {
+            // A closed definition with omitted DAMAGE has zero damage. Require
+            // an already published positive-life state of this exact hero;
+            // an initial negative definition cannot satisfy this condition.
+            if (outcomeTagsAfterGap != null || tag != "DAMAGE" || hero.PlayerId is not int player
+                || !lastPlayerStates.TryGetValue(player, out var prior)
+                || prior.HeroEntityId != hero.Id || prior.Health is not > 0) return false;
+            old = 0;
+        }
         var beforeHealth = tag == "DAMAGE" ? hero.Number("HEALTH") - old : old - (hero.Number("DAMAGE") ?? 0);
         if (beforeHealth is not > 0) return false;
         return !entities.Values.Any(e => IceBlockCards.Contains(e.CardId ?? "")
@@ -15,15 +25,17 @@ public sealed partial class CollectorEngine
             && !consumedIceBlockEntities.Contains(e.Id) && e.Tag("TRANSIENT_ENTITY") != "1");
     }
 
-    // A recruit leaderboard can settle simultaneous deaths before the whole
+    // A recruit or local COMPLETE leaderboard can settle simultaneous deaths before the whole
     // game ends. Only a complete dead tail may permute already proven deaths
     // from the same round; living ranks never become final in this path.
-    private void ReconcileSettledEliminations(IReadOnlyList<PlayerSnapshot> players)
+    private void ReconcileSettledEliminations(IReadOnlyList<PlayerSnapshot> players, bool gameEnd = false)
     {
-        if (!active || coverageGap || phase != "recruit" || players.Count != 8
+        if (!active || !(phase == "recruit" || gameEnd && phase == "combat") || players.Count != 8
             || players.Any(p => p.Health == null || p.Placement is not (>= 1 and <= 8)
                 || p.HeroEntityId is not int heroId || !entities.TryGetValue(heroId, out var hero)
-                || !hero.DefinitionComplete || !PersistentHistoryHero(hero))
+                || !hero.DefinitionComplete || !PersistentHistoryHero(hero)
+                || !FreshOutcomeTag(hero, "HEALTH") || !FreshOutcomeTag(hero, "DAMAGE")
+                || !FreshOutcomeTag(hero, "PLAYER_LEADERBOARD_PLACE"))
             || players.Select(p => p.Placement).Distinct().Count() != 8) return;
         var dead = players.Where(p => p.Health <= 0).ToArray();
         if (dead.Length is < 2 or >= 8
@@ -40,7 +52,8 @@ public sealed partial class CollectorEngine
         {
             var previous = finalOutcomes[player.PlayerId];
             finalOutcomes[player.PlayerId] = new(player.Placement!.Value, true,
-                previous.Evidence.Concat(new[] { "complete_eight_player_settled_eliminations", "stable_outcome_boundary:recruit_settlement" }).Distinct().ToArray(), settlement);
+                previous.Evidence.Concat(new[] { "complete_eight_player_settled_eliminations", gameEnd
+                    ? "stable_outcome_boundary:game_end_settlement" : "stable_outcome_boundary:recruit_settlement" }).Distinct().ToArray(), settlement);
         }
         foreach (var player in changed) CapturePlayerOutcome(entities[player.HeroEntityId!.Value]);
         Emit("player_snapshot", new PlayerStateFrame("elimination_settlement", players, Perspective(), PlayerHistoryQuality(players)));
