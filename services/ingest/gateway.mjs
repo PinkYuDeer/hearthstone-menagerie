@@ -41,7 +41,7 @@ function respond(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': bytes.length, 'cache-control': 'no-store' });
   response.end(bytes);
 }
-export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, now = Date.now }) {
+export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, now = Date.now }) {
   if (!store || !config || typeof resolveCapture !== 'function') throw new Error('Ingest gateway requires store, config and website resolver');
   const auth = createDeviceAuth({ store, config, now });
   const decoder = createFrameDecoder(config), locks = new Map();
@@ -187,6 +187,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
+            if (!committed.gap) await onFrameAccepted?.(captureId);
             return { ...committed, ...resolution };
           } catch (error) { decoder.reset(captureId); throw error; }
         });

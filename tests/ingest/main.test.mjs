@@ -67,3 +67,42 @@ test('standalone entry persists source summaries and recovers before accepting r
   assert.equal(app.store.getCapture('entry-capture').ack, 1);
   assert.deepEqual(app.store.getSourceSummary('entry-capture').rounds, expected);
 });
+
+test('standalone entry projects accepted source facts into room_events', async t => {
+  const root = resolve(process.env.ZOO_WORK_ROOT || 'C:/Users/pinky/Documents/ChatGPT/zoo-work');
+  const directory = await mkdtemp(join(root, 'ingest-room-consumer-test-'));
+  const room = 'consumer-room';
+  const players = Array.from({ length: 8 }, (_, index) => ({ playerId: `seat-${index + 1}`, gamePlayerId: index + 1,
+    accountId: `consumer-account-${index + 1}`, fullBattleTag: `Anonymous${index + 1}#0000` }));
+  let app;
+  t.after(async () => { await app?.close(); await rm(directory, { recursive: true, force: true }); });
+  const config = { ...loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: 'consumer-test-internal-token-24',
+    ZOO_INGEST_DATABASE: join(directory, 'ingest.sqlite') }), port: 0 };
+  const options = { config, resolveCapture: async ({ context }) => ({
+    webState: { state: 'in_room', roomId: room },
+    context: { roomId: room, roomRound: 1, gameUuid: 'consumer-game', revision: 1, active: true, players },
+    classification: context?.role === 'spectator' ? 'spectator_corroboration' : 'player_primary',
+  }) };
+  app = await startIngest(options);
+  const base = `http://127.0.0.1:${app.server.address().port}`;
+  const post = async (path, body, token) => {
+    const response = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    assert(response.ok, `HTTP ${response.status}`); return response.json();
+  };
+  const pairing = await post('/ingest/v2/pairings', {});
+  await post('/internal/v2/pairings/confirm', { code: pairing.code, accountId: 'consumer-account-1' }, config.internalToken);
+  const session = await post('/ingest/v2/sessions', { deviceToken: pairing.deviceToken });
+  await post('/ingest/v2/captures', { captureId: 'consumer-capture', gameUuid: 'consumer-game', context: {
+    roomId: room, gameUuid: 'consumer-game', gameType: 'GT_BATTLEGROUNDS_FRIENDLY', role: 'player', perspectiveOwner: 1,
+  } }, session.sessionToken);
+  const events = [{ seq: 1, kind: 'session_context', gameRound: 1, phase: 'recruit', visibility: 'public',
+    payload: { gameUuid: 'consumer-game', gameType: 'GT_BATTLEGROUNDS_FRIENDLY', role: 'player', perspectiveOwner: 1 }, evidence: { eventId: 'consumer-capture:1' } },
+  { seq: 2, kind: 'player_snapshot', gameRound: 1, phase: 'recruit', visibility: 'public',
+    payload: { players: [{ playerId: 1, health: 27 }] }, evidence: { eventId: 'consumer-capture:2' } }];
+  await post('/ingest/v2/captures/consumer-capture/frames', { schema: 2, captureId: 'consumer-capture',
+    firstSeq: 1, lastSeq: 2, events }, session.sessionToken);
+  const status = await (await fetch(`${base}/internal/v2/rooms/${room}/status`, { headers: { authorization: `Bearer ${config.internalToken}` } })).json();
+  assert(status.lastRev > 0);
+  assert(app.store.readRoomEvents({ cursor: 0 }).some(event => event.roomId === room && event.key.includes('player.health_observed')));
+});

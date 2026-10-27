@@ -4,6 +4,7 @@ import { createIngestStore } from './store.mjs';
 import { createIngestGateway } from './gateway.mjs';
 import { loadIngestConfig } from './config.mjs';
 import { createSourceReducer } from './source-reducer.mjs';
+import { createRoomConsumer } from './room-consumer.mjs';
 
 export function createWebsiteResolver(config) {
   return async function resolveCapture(input) {
@@ -26,10 +27,13 @@ export function createWebsiteResolver(config) {
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
   const ownsStore = !store;
   store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-3' });
+  const roomConsumer = createRoomConsumer(store);
   // The store validates checkpoints and replays committed tails before the
   // socket accepts new frames. Domain application remains the website's job.
   const server = createIngestGateway({ store, config,
-    resolveCapture: resolveCapture ?? createWebsiteResolver(config) });
+    resolveCapture: resolveCapture ?? createWebsiteResolver(config),
+    roomStatus: roomId => roomConsumer.status(roomId),
+    onFrameAccepted: captureId => roomConsumer.accept(captureId) });
   try {
     await new Promise((accept, reject) => {
       server.once('error', reject);
