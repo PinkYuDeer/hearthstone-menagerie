@@ -745,8 +745,9 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 
 - [x] A：选择心跳接入 presence/resolve-capture/逐观看者投影，覆盖清除、隐私、SSE；新类别、卡目录、教程和演示同步；定向测试、ingest、smoke、lint 后提交 push 并生效。
 - [x] B：伴侣匹配状态心跳、revision 回显、在线席位的真实投影与事实出现后清除；Agent、presence、网关及 UI 定向测试；提交 push 并生效。
-- [ ] C：重建先 IPC shutdownForUpdate 并限时等待，保留强制回退；四组 C# 测试、smoke/lint、正式包构建和更新源；验证当前对局延续、ack 增长、网页更新。
+- [x] C 实现与发布：重建先 IPC shutdownForUpdate 并限时等待，保留强制回退；四组 C# runner 退出0（既有符号链接子夹具跳过另记），ingest/smoke/lint、正式安装包构建与更新源完整性通过。
+- [ ] C 真实对局验收：新版从本局开始采集，再在局中更新；确认无 authorization_resumed_from_now、ingest ACK增长、网页继续更新。当前无炉石/伴侣进程，等待用户开启真实对局。
 - [x] D：保留积压跨局 capture 混入和生命旧值的已知风险，记录但不实现。
-- [ ] 完成逐项证据审计、事实/运维文档、产物清理及最终提交 push；未验证的真实场景保持未完成。
+- [x] 完成逐项证据审计与事实/验收文档，源码和记录提交 push；隔离目录清理被自动审批拒绝，原地保留为清理例外。真实场景未勾选。
 
-A网站与源码5911336、B网站与源码23f44c9已push；A公网首页303/ingest200，B重启结果见内测验收记录；新版伴侣统一随C构建。A/B最终ingest143/143、smoke423/423（0skip）、lint绿，UI/演示定向及真实Agent心跳均有隔离证据。C真局跨更新尚未验证，保留未完成。
+A网站与源码5911336、B网站与源码23f44c9、入房重报5c61fe3、C674fd87及文件末尾规范1b9e4cc已push。最终ingest143/143、smoke423/423（0skip）、lint绿；四组C# runner为153/645/336/117，Agent/Desktop各一个既有symlink子夹具因权限未验，不计通过。正式伴侣0.1.24/build1793187569202构建一次并发布，安装包57文件、签名应用53文件和全部更新blob校验通过；便携候选门控因保留安装配置失败，未计通过。最终公网首页303/ingest200，签名更新清单200且与本地一致，匿名blob401。详见内测 `project/records/testing/live-roster-followups-20261028.md`；C真局跨更新仍未完成。
