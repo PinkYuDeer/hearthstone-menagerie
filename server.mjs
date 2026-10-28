@@ -584,11 +584,12 @@ export async function createServer(options = {}) {
   const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.rooms,
     now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   // Ingest-driven revisions can arrive much faster than a browser needs.
-  // Keep the initial snapshot immediate, then coalesce live revisions into a
-  // single full projection at most once per two seconds (S6 choice b).
-  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 2000 : 0);
+  // Every change is pushed as soon as it happens; only bursts closer than
+  // this minimum gap are merged into one projection of the latest room.
+  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 250 : 0);
   const ssePublishTimers = new Map();
   const ssePublishPending = new Map();
+  const ssePublishedAt = new Map();
   // SSE projections are expensive because visibility is calculated over the
   // complete audit room. Keep one serialized projection per room revision and
   // viewer identity. Multiple tabs for the same player/judge can then reuse
@@ -907,6 +908,14 @@ export async function createServer(options = {}) {
       for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
       return;
     }
+    // A change after a quiet period is sent at once; only a burst within the
+    // minimum gap is merged into one trailing update with the latest room.
+    const now = Date.now(), last = ssePublishedAt.get(room.id) ?? -Infinity;
+    if (!ssePublishTimers.has(room.id) && now - last >= ssePublishIntervalMs) {
+      ssePublishedAt.set(room.id, now);
+      for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, room);
+      return;
+    }
     ssePublishPending.set(room.id, room);
     if (ssePublishTimers.has(room.id)) return;
     const timer = setTimeout(() => {
@@ -914,8 +923,9 @@ export async function createServer(options = {}) {
       const latest = ssePublishPending.get(room.id);
       ssePublishPending.delete(room.id);
       if (!latest) return;
+      ssePublishedAt.set(room.id, Date.now());
       for (const state of streams.get(room.id)?.values() ?? []) writeStreamUpdate(state, latest);
-    }, ssePublishIntervalMs);
+    }, Math.max(0, last + ssePublishIntervalMs - now));
     timer.unref();
     ssePublishTimers.set(room.id, timer);
   }
@@ -1891,6 +1901,7 @@ export async function createServer(options = {}) {
     for (const timer of ssePublishTimers.values()) clearTimeout(timer);
     ssePublishTimers.clear();
     ssePublishPending.clear();
+    ssePublishedAt.clear();
   };
   const closeServer = server.close;
   server.close = function (callback) {
