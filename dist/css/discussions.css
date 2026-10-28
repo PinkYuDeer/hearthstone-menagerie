@@ -18,6 +18,7 @@
   --d-blue: #4662a9;
   --d-blue-soft: #edf1fc;
   --d-danger: #b24453;
+  --d-positive: #26704b;
   --d-danger-soft: #fcf0f2;
   --d-shadow: 0 8px 32px #26345908;
   --d-font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -50,6 +51,7 @@ html[data-theme="dark"] .discussion-body {
   --d-blue: #a7b7e8;
   --d-blue-soft: #849bdb14;
   --d-danger: #eba0ad;
+  --d-positive: #9edab8;
   --d-danger-soft: #a6526520;
   --d-shadow: 0 10px 34px #07091220;
 }
@@ -152,6 +154,10 @@ html[data-theme="dark"] .discussion-body .brand-mark { background: #f0d88f; colo
 .discussion-body .topic-card-labels .topic-kind { max-width: 100%; overflow-wrap: anywhere; }
 .discussion-body .topic-card-votes { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .discussion-body .topic-card-votes .vote-button { flex-shrink: 0; min-width: 46px; margin: 0; padding-inline: 8px; gap: 4px; }
+.discussion-body .topic-card-back .topic-card-heading-main { display: flex; align-self: stretch; flex-direction: column; justify-content: space-between; }
+.discussion-body .topic-card-back .topic-card-labels { margin-top: 8px; }
+.discussion-body .topic-card-back .topic-card-votes { gap: 4px; }
+.discussion-body .topic-card-back .topic-card-votes .vote-button:not(.vote-button-static) { min-height: 28px; padding-block: 2px; }
 .discussion-body .topic-intro { display: block; margin-top: 14px; color: var(--d-muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .discussion-body .topic-card-front .topic-intro { flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .discussion-body .topic-card-back .topic-intro { flex-shrink: 0; }
@@ -266,7 +272,9 @@ html[data-theme="dark"] .discussion-body .topic-timeline.is-opposed { --d-gold: 
 .discussion-body .topic-expiry-note.is-expired strong { color: var(--d-muted); }
 .discussion-body .topic-body { padding-top: 23px; margin-top: 22px; border-top: 1px solid var(--d-line); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.95; font-size: 14px; }
 .discussion-body .topic-body-section + .topic-body-section { margin-top: 22px; }
-.discussion-body .topic-body-section h2 { margin-bottom: 9px; font-size: 13px; font-weight: 600; }
+.discussion-body .topic-body-section h2 { margin-bottom: 9px; font-size: 13px; font-weight: 700; }
+.discussion-body .topic-benefit-positive { color: var(--d-positive); }
+.discussion-body .topic-benefit-negative { color: var(--d-danger); }
 .discussion-body .body-section-empty { color: var(--d-faint); font-size: 13px; }
 .discussion-body .topic-boosts { margin-top: 24px; }
 .discussion-body .boost-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 10px; color: var(--d-gold); font-size: 12px; letter-spacing: .04em; }

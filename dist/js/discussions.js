@@ -452,9 +452,11 @@
     const currentStatus = topicStatus(topic.status);
     const name = kind === 'change' ? animalName(topic.animalId) : (topic.title || (kind === 'mechanism' ? '游戏机制' : kind === 'website' ? '网站功能请求' : kind === 'achievement' ? '未命名成就' : '未命名动物'));
     const nameCharacters = [...name];
-    const cardName = nameCharacters.length > 5 ? nameCharacters.slice(0, 5).join('') + '…' : name;
+    const cardName = nameCharacters.length > 7 ? nameCharacters.slice(0, 7).join('') + '…' : name;
     const cardTitle = `<h3${cardName !== name ? ` title="${attr(name)}"` : ''}>${esc(cardName)}</h3>`;
     const intro = kind === 'change' ? (topic.title || '修改建议') : (topic.animalName || '暂未填写一句话介绍');
+    const escapedBody = esc(topic.body);
+    const cardBody = ['new', 'change'].includes(kind) ? escapedBody.replace(/^(正收益部分|负收益部分)(?=\r?$)/gm, (_match, label) => `<strong class="topic-benefit-${label === '正收益部分' ? 'positive' : 'negative'}">${label}</strong>`) : escapedBody;
     const voted = topic.votedByMe ? ' voted' : '';
     const author = `<div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div>`;
     const meta = `<div class="topic-meta"><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time>${renderTopicComments(topic)}${renderTopicViews(topic)}</div>`;
@@ -466,7 +468,7 @@
     const preview = workshop?.browseButton(topic) || '';
     const previewAction = preview ? `<div class="topic-card-preview">${preview}</div>` : '';
     const footer = `<div class="topic-card-footer">${author}<div class="topic-card-bottom">${meta}${previewAction}</div></div>`;
-    return `<article class="topic-card${preview ? ' has-preview' : ''}" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front">${heading(cardTitle)}<p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true">${heading(`<h3>${esc(name)}</h3>`,renderTopicOpposition(topic))}<div class="topic-back-content"><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span></div>${footer}</div></div></article>`;
+    return `<article class="topic-card${preview ? ' has-preview' : ''}" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front">${heading(cardTitle)}<p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${cardBody}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true">${heading(`<h3>${esc(name)}</h3>`,renderTopicOpposition(topic))}<div class="topic-back-content"><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${cardBody}</p><span class="topic-back-hint">点击查看议题</span></div>${footer}</div></div></article>`;
   }
   function renderTopicVote(topic) {
     const voted = topic.votedByMe ? ' voted' : '';
@@ -497,7 +499,7 @@
   }
   function renderTopicBody(topic) {
     if (!['new', 'change'].includes(topic.kind) || typeof topic.positiveBody !== 'string' && typeof topic.negativeBody !== 'string') return esc(topic.body);
-    return [['正收益部分', topic.positiveBody], ['负收益部分', topic.negativeBody]].map(([label, content]) => `<section class="topic-body-section"><h2>${label}</h2><p>${content ? esc(content) : '<span class="body-section-empty">未填写</span>'}</p></section>`).join('');
+    return [['正收益部分', topic.positiveBody, 'positive'], ['负收益部分', topic.negativeBody, 'negative']].map(([label, content, tone]) => `<section class="topic-body-section"><h2 class="topic-benefit-${tone}">${label}</h2><p>${content ? esc(content) : '<span class="body-section-empty">未填写</span>'}</p></section>`).join('');
   }
   function renderTopicDetail(topic) {
     if (!topic) return '';

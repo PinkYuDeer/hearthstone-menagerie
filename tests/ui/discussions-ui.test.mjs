@@ -330,12 +330,12 @@ test('website requests show their subtype on both card faces and detail without 
   }
 });
 
-test('front titles keep five visible characters while backs and details show complete titles', () => {
+test('front titles keep seven visible characters while backs and details show complete titles', () => {
   const h = harness();
   for (const [kind, title, expected] of [
-    ['website', '新增前台页面互动反馈面板', '新增前台页…'],
-    ['new', '特别可爱的狐狸', '特别可爱的…'],
-    ['mechanism', '回合计分排序', '回合计分排…'],
+    ['website', '新增前台页面互动反馈面板', '新增前台页面互…'],
+    ['new', '特别可爱的北极狐狸', '特别可爱的北极…'],
+    ['mechanism', '回合计分排序流程', '回合计分排序流…'],
   ]) {
     const topic = topicFixture({ kind, title, requestType: kind === 'website' ? 'change' : null });
     const card = h.api.renderTopic(topic);
@@ -346,17 +346,17 @@ test('front titles keep five visible characters while backs and details show com
     assert.equal(topic.title, title, 'rendering must not rewrite the stored title');
     assert.ok(card.includes(`aria-label="查看 ${title} 议题详情"`));
   }
-  h.context.ZOO_ROLES.push({ id: 2, name: '特别可爱的狐狸' });
+  h.context.ZOO_ROLES.push({ id: 2, name: '特别可爱的北极狐狸' });
   const animalCard = h.api.renderTopic(topicFixture({ kind: 'change', animalId: 2, title: '技能调整' }));
-  assert.equal((animalCard.match(/<h3 title="特别可爱的狐狸">特别可爱的…<\/h3>/g) || []).length, 1);
-  assert.match(animalCard,/<h3>特别可爱的狐狸<\/h3>/);
-  for (const title of ['五字内标题', '🦚🦉🐢🐓🦊']) {
+  assert.equal((animalCard.match(/<h3 title="特别可爱的北极狐狸">特别可爱的北极…<\/h3>/g) || []).length, 1);
+  assert.match(animalCard,/<h3>特别可爱的北极狐狸<\/h3>/);
+  for (const title of ['七字以内的标题', '🦚🦉🐢🐓🦊🦔🐈']) {
     const card = h.api.renderTopic(topicFixture({ title }));
     assert.equal((card.match(/<h3>/g) || []).length, 2);
     assert.equal([...card.matchAll(/<h3>([^<]*)<\/h3>/g)].every(match => match[1] === title), true);
   }
-  const emojiCard = h.api.renderTopic(topicFixture({ title: '🦚🦉🐢🐓🦊🦔' }));
-  assert.deepEqual([...emojiCard.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)].map(match=>match[1]),['🦚🦉🐢🐓🦊…','🦚🦉🐢🐓🦊🦔']);
+  const emojiCard = h.api.renderTopic(topicFixture({ title: '🦚🦉🐢🐓🦊🦔🐈🐇' }));
+  assert.deepEqual([...emojiCard.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)].map(match=>match[1]),['🦚🦉🐢🐓🦊🦔🐈…','🦚🦉🐢🐓🦊🦔🐈🐇']);
 });
 
 test('website form requires its subtype and description but hides skill and animal selection', () => {
@@ -494,8 +494,17 @@ test('animal editors place three design suggestions before separate benefit and 
   assert.match(h.element('topic-dialog').innerHTML, /name="negativeBody"[^>]*>自己 -1<\/textarea>/);
   assert.doesNotMatch(h.element('topic-dialog').innerHTML, /已有正文尚未分段/);
   const details = h.api.renderTopicDetail({ ...topic, positiveBody: '<收益>', negativeBody: '' });
-  assert.match(details, /<h2>正收益部分<\/h2><p>&lt;收益&gt;<\/p>/);
-  assert.match(details, /<h2>负收益部分<\/h2>.*未填写/);
+  assert.match(details, /<h2 class="topic-benefit-positive">正收益部分<\/h2><p>&lt;收益&gt;<\/p>/);
+  assert.match(details, /<h2 class="topic-benefit-negative">负收益部分<\/h2>.*未填写/);
+  const body = '正收益部分\n<收益>\n正文提及负收益部分\n\n负收益部分\n<代价>';
+  for (const kind of ['new', 'change']) {
+    const card = h.api.renderTopic({ ...topic, kind, body });
+    assert.equal((card.match(/<strong class="topic-benefit-positive">正收益部分<\/strong>/g) || []).length, 2);
+    assert.equal((card.match(/<strong class="topic-benefit-negative">负收益部分<\/strong>/g) || []).length, 2);
+    assert.match(card, /<\/strong>\n&lt;收益&gt;\n正文提及负收益部分/);
+    assert.doesNotMatch(card, /<strong[^>]*>&lt;收益&gt;|<代价>/);
+  }
+  assert.doesNotMatch(h.api.renderTopic({ ...topic, kind: 'website', body }), /<strong[^>]*>正收益部分/);
 });
 
 test('one-sided animal proposals warn before saving, keep drafts when dismissed and allow explicit submission', async () => {
