@@ -738,3 +738,15 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 - [ ] 两个临时worktree的依赖junction删除被自动安全检查拒绝（blocked by policy）；已转detached保留，未递归删除共享依赖。
 
 旧计划E“不合并旧分支”仍禁止整条恢复旧架构；用户追加要求以新队列尽快提取有效差异，并逐项核销已等效内容。
+
+## 2026-10-28 对局实时信息后续（live-roster-followups）
+
+执行计划：内测 `project/records/plans/live-roster-followups-20261028.md`；范围为 A/B/C 实现、测试、内测生效与验收，D 仅记录，不实现。以下是唯一任务状态，计划文件仅回填分节验收说明。
+
+- [x] A：选择心跳接入 presence/resolve-capture/逐观看者投影，覆盖清除、隐私、SSE；新类别、卡目录、教程和演示同步；定向测试、ingest、smoke、lint 后提交 push 并生效。
+- [x] B：伴侣匹配状态心跳、revision 回显、在线席位的真实投影与事实出现后清除；Agent、presence、网关及 UI 定向测试；提交 push 并生效。
+- [ ] C：重建先 IPC shutdownForUpdate 并限时等待，保留强制回退；四组 C# 测试、smoke/lint、正式包构建和更新源；验证当前对局延续、ack 增长、网页更新。
+- [x] D：保留积压跨局 capture 混入和生命旧值的已知风险，记录但不实现。
+- [ ] 完成逐项证据审计、事实/运维文档、产物清理及最终提交 push；未验证的真实场景保持未完成。
+
+A网站与源码5911336、B网站与源码23f44c9已push；A公网首页303/ingest200，B重启结果见内测验收记录；新版伴侣统一随C构建。A/B最终ingest143/143、smoke423/423（0skip）、lint绿，UI/演示定向及真实Agent心跳均有隔离证据。C真局跨更新尚未验证，保留未完成。
