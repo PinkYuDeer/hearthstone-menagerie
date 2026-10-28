@@ -1,4 +1,4 @@
-.topic-kind.workshop{background:color-mix(in srgb,var(--gold,#d0ad64) 17%,transparent);color:var(--ink,#e8dfcb)}
+.topic-kind.workshop{background:var(--d-gold-soft,#f6edda);color:var(--d-strong,#14223a)}
 .workshop-category .field-help{margin-top:11px}
 .workshop-upload{margin:24px 0;padding-top:21px;border-top:1px solid var(--line,#ffffff20)}
 .workshop-upload>header h3{font-size:17px;font-weight:600;line-height:1.6}
@@ -20,9 +20,7 @@
 .workshop-gallery h2{font-size:16px;margin-bottom:15px}
 .workshop-gallery>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
 .workshop-gallery>header h2{margin:0}
-.workshop-upload>header>.button{margin-top:12px}
-.workshop-card-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
-.workshop-card-actions>.button{padding:4px 9px;min-height:30px}
+.workshop-upload-actions{display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#ffffff20)}
 .discussion-body .workshop-browser-dialog{width:min(1040px,calc(100% - 24px));height:min(900px,calc(100svh - 32px));padding:22px;overflow:hidden}
 .workshop-browser-dialog[open]{display:flex;flex-direction:column}
 .workshop-browser-dialog .dialog-heading{flex:none;margin-bottom:14px}

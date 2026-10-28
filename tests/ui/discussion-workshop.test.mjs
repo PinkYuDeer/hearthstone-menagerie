@@ -44,7 +44,8 @@ test('workshop offers three categories and four independently optional series sl
   assert.doesNotMatch(fields,/type="file"[^>]*\brequired/);
   assert.match(fields,/图片可选，描述必填/);
   assert.match(fields,/全园所有人都可以使用/);
-  assert.match(fields,/data-workshop-browse-draft>浏览/);
+  assert.match(fields,/workshop-upload-actions"><button[^>]+data-workshop-browse-draft>预览/);
+  assert.ok(fields.indexOf('data-workshop-browse-draft') > fields.lastIndexOf('data-workshop-file='));
   assert.equal((fields.match(/src="\/workshop-preview.html#/g)||[]).length,4);
   assert.doesNotMatch(fields,/<svg/);
 });

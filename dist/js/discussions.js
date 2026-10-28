@@ -86,7 +86,7 @@
   const attr = value => esc(value).replace(/`/g, '&#96;');
   const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }).format(new Date(value)) : '';
   const topicViewCount = topic => Number.isSafeInteger(topic?.viewCount) && topic.viewCount >= 0 ? topic.viewCount : 0;
-  const renderTopicViews = topic => `<span class="topic-view-count" data-topic-views="${attr(topic.id)}" role="img" aria-label="${topicViewCount(topic)} 次浏览" title="浏览数；打开详情或悬浮阅读背面至少 3 秒计入，同一账号每个议题在 1 小时内只计一次"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-topic-view-value>${topicViewCount(topic)}</span></span>`;
+  const renderTopicViews = topic => `<span class="topic-view-count" data-topic-views="${attr(topic.id)}" role="img" aria-label="${topicViewCount(topic)} 次浏览" title="浏览数；打开详情、皮肤预览或悬浮阅读背面至少 3 秒计入，同一账号每个议题在 1 小时内只计一次"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-topic-view-value>${topicViewCount(topic)}</span></span>`;
   const renderTopicComments = topic => `<span class="topic-comment-count" role="img" aria-label="${topic.commentCount || 0} 条留言" title="留言数"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span>${topic.commentCount || 0}</span></span>`;
   const profileNameMarkup = name => battleTag.isValid(name)
     ? `<a class="discussion-profile-link" data-profile-link href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
@@ -456,12 +456,17 @@
     const cardTitle = `<h3${cardName !== name ? ` title="${attr(name)}"` : ''}>${esc(cardName)}</h3>`;
     const intro = kind === 'change' ? (topic.title || '修改建议') : (topic.animalName || '暂未填写一句话介绍');
     const voted = topic.votedByMe ? ' voted' : '';
-    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time>${renderTopicComments(topic)}${renderTopicViews(topic)}</div>`;
+    const author = `<div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div>`;
+    const meta = `<div class="topic-meta"><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time>${renderTopicComments(topic)}${renderTopicViews(topic)}</div>`;
     const voteButton = renderTopicVote(topic);
     const kindLabel = topicKindLabel(topic);
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
-    const footer = `<div class="topic-card-footer">${meta}<span class="workshop-card-actions">${workshop?.browseButton(topic) || ''}${statusBadge}</span></div>`;
-    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span>${footer}</div></div></article>`;
+    const labels = `<div class="topic-card-labels"><span class="topic-kind ${kind}">${kindLabel}</span>${statusBadge}</div>`;
+    const heading = (title, opposition = '') => `<div class="topic-card-heading"><div class="topic-card-heading-main"><div class="topic-card-title-row">${title}</div>${labels}</div><div class="topic-card-votes">${voteButton}${opposition}</div></div>`;
+    const preview = workshop?.browseButton(topic) || '';
+    const previewAction = preview ? `<div class="topic-card-preview">${preview}</div>` : '';
+    const footer = `<div class="topic-card-footer">${author}<div class="topic-card-bottom">${meta}${previewAction}</div></div>`;
+    return `<article class="topic-card${preview ? ' has-preview' : ''}" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front">${heading(cardTitle)}<p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true">${heading(`<h3>${esc(name)}</h3>`,renderTopicOpposition(topic))}<div class="topic-back-content"><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span></div>${footer}</div></div></article>`;
   }
   function renderTopicVote(topic) {
     const voted = topic.votedByMe ? ' voted' : '';
@@ -1056,7 +1061,10 @@
     if (target.matches('[data-workshop-browse]')) {
       const id = target.dataset.workshopBrowse;
       const topic = state.selected?.id === id ? state.selected : [...state.topics,...(state.recommendations || [])].find(item => item.id === id);
-      if (topic) workshop?.browse(topic);
+      if (topic && workshop?.browse(topic)) {
+        stopCardView();
+        void recordTopicView(id, navigationVersion, readIdentityKey());
+      }
       return;
     }
     if (target.matches('[data-action="new-topic"]')) return openTopic();

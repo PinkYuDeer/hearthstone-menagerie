@@ -272,7 +272,7 @@ test('mechanism cards and details display custom titles and descriptions with th
   assert.match(card, /topic-kind mechanism">机制/);
   assert.equal((card.match(/<h3>选角流程<\/h3>/g) || []).length, 2);
   assert.equal((card.match(/缩短多人选角的等待时间/g) || []).length, 2);
-  assert.equal((card.match(/data-vote="topic-one"/g) || []).length, 2);
+  assert.equal((card.match(/data-vote="topic-one"/g) || []).length, 3);
   assert.doesNotMatch(card, /动物 null|topic-kind change/);
   const detail = h.api.renderTopicDetail(topic);
   assert.match(detail, /<h1>选角流程<\/h1>/);
@@ -330,7 +330,7 @@ test('website requests show their subtype on both card faces and detail without 
   }
 });
 
-test('card titles use five visible characters on both faces, preserve complete hover titles and leave details unchanged', () => {
+test('front titles keep five visible characters while backs and details show complete titles', () => {
   const h = harness();
   for (const [kind, title, expected] of [
     ['website', '新增前台页面互动反馈面板', '新增前台页…'],
@@ -340,22 +340,23 @@ test('card titles use five visible characters on both faces, preserve complete h
     const topic = topicFixture({ kind, title, requestType: kind === 'website' ? 'change' : null });
     const card = h.api.renderTopic(topic);
     const headings = [...card.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)];
-    assert.deepEqual(headings.map(match => match[1]), [expected, expected]);
-    for (const heading of headings) assert.ok(heading[0].includes(`title="${title}"`));
+    assert.deepEqual(headings.map(match => match[1]), [expected, title]);
+    assert.ok(headings[0][0].includes(`title="${title}"`));
     assert.ok(h.api.renderTopicDetail(topic).includes(`<h1>${title}</h1>`));
     assert.equal(topic.title, title, 'rendering must not rewrite the stored title');
     assert.ok(card.includes(`aria-label="查看 ${title} 议题详情"`));
   }
   h.context.ZOO_ROLES.push({ id: 2, name: '特别可爱的狐狸' });
   const animalCard = h.api.renderTopic(topicFixture({ kind: 'change', animalId: 2, title: '技能调整' }));
-  assert.equal((animalCard.match(/<h3 title="特别可爱的狐狸">特别可爱的…<\/h3>/g) || []).length, 2);
+  assert.equal((animalCard.match(/<h3 title="特别可爱的狐狸">特别可爱的…<\/h3>/g) || []).length, 1);
+  assert.match(animalCard,/<h3>特别可爱的狐狸<\/h3>/);
   for (const title of ['五字内标题', '🦚🦉🐢🐓🦊']) {
     const card = h.api.renderTopic(topicFixture({ title }));
     assert.equal((card.match(/<h3>/g) || []).length, 2);
     assert.equal([...card.matchAll(/<h3>([^<]*)<\/h3>/g)].every(match => match[1] === title), true);
   }
   const emojiCard = h.api.renderTopic(topicFixture({ title: '🦚🦉🐢🐓🦊🦔' }));
-  assert.equal([...emojiCard.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)].every(match => match[1] === '🦚🦉🐢🐓🦊…'), true);
+  assert.deepEqual([...emojiCard.matchAll(/<h3(?:\s[^>]*)?>([^<]*)<\/h3>/g)].map(match=>match[1]),['🦚🦉🐢🐓🦊…','🦚🦉🐢🐓🦊🦔']);
 });
 
 test('website form requires its subtype and description but hides skill and animal selection', () => {
@@ -778,7 +779,10 @@ test('workshop subtype filters survive location reads and switch independently w
   assert.match(h.api.renderTopic(topics[0]),/创意工坊 · 网站主题/);
   assert.match(h.api.renderTopicDetail(topics[1]),/创意工坊 · 皮肤特效/);
   assert.match(h.api.renderTopicDetail(topics[2]),/创意工坊 · 其他/);
-  assert.match(h.api.renderTopic(topics[1]),/data-workshop-browse="skin-effect"/);
+  const skinCard = h.api.renderTopic(topics[1]);
+  assert.equal((skinCard.match(/data-workshop-browse="skin-effect"/g) || []).length,2);
+  assert.match(skinCard,/topic-card-preview"><button[^>]*data-workshop-browse="skin-effect"[^>]*>预览<\/button>/);
+  for (const face of ['topic-card-front','topic-card-back']) assert.equal((markupBlocks(skinCard,face)[0].match(/data-workshop-browse="skin-effect"/g) || []).length,1);
   assert.doesNotMatch(h.api.renderTopic(topics[2]),/data-workshop-browse/);
   const button = {dataset:{workshopCategoryFilter:'website-theme'},matches:selector=>selector==='[data-workshop-category-filter]'};
   for(const handler of h.element('discussion-app').listeners.get('click')) handler({target:{closest:selector=>selector==='button, a'?button:null}});
@@ -1088,19 +1092,35 @@ test('Boost deletion refresh cannot supersede a navigation whose destination is 
   assert.equal(h.api.state.editingComment.topicId, 'topic-two');
 });
 
-test('topic card status lives in both footers and leaves title rows for the animal, kind and vote', () => {
+test('topic card labels occupy a separate row while titles, votes and footers keep their own space', () => {
   const h = harness();
   const markup = h.api.renderTopic(topicFixture());
   const titleRows = markupBlocks(markup, 'topic-card-title-row');
   const footers = markupBlocks(markup, 'topic-card-footer');
+  const labels = markupBlocks(markup, 'topic-card-labels');
   assert.equal(titleRows.length, 2, 'The front and flipped face each need a title row');
-  assert.equal(footers.length, 2, 'The status must have a footer on both card faces');
+  assert.equal(footers.length, 2);
+  assert.equal(labels.length, 2);
   for (const row of titleRows) {
     assert.match(row, /<h3>火烈鸟<\/h3>/);
-    assert.match(row, /data-vote="topic-one"/);
-    assert.doesNotMatch(row, /topic-status|待采纳议题/);
+    assert.doesNotMatch(row, /data-vote|topic-kind|topic-status|待采纳议题/);
   }
-  for (const footer of footers) assert.match(footer, /topic-status pending[^>]*>待采纳议题<\/span>/);
+  for (const label of labels) {
+    assert.match(label, /topic-kind new/);
+    assert.match(label, /topic-status pending[^>]*>待采纳议题<\/span>/);
+  }
+  for (const face of ['topic-card-front','topic-card-back']) {
+    const header=markupBlocks(markupBlocks(markup,face)[0],'topic-card-heading')[0];
+    const main=markupBlocks(header,'topic-card-heading-main')[0],votes=markupBlocks(header,'topic-card-votes')[0];
+    assert.match(main,/topic-card-title-row/);assert.match(main,/topic-card-labels/);
+    assert.match(votes,/data-vote="topic-one"/);
+    assert.equal(votes.includes('data-vote-direction="down"'),face==='topic-card-back');
+  }
+  for (const footer of footers) {
+    assert.doesNotMatch(footer, /topic-status/);
+    assert.match(footer, /topic-card-author/);
+    assert.match(footer, /topic-card-bottom/);
+  }
 });
 
 test('adopt action shares the animal title line and is absent from the toolbar', () => {
@@ -1350,7 +1370,7 @@ test('accepted topics allow support and replies while applied topics stop both',
   assert.match(markup, /data-reply-comment/);
   assert.match(markup, /采纳后的支持不计入邀请奖励/);
   assert.doesNotMatch(markup, /data-edit-topic|data-adopt-comment|vote-button-static|新增留言已结束/);
-  assert.equal((open.api.renderTopic(open.api.state.selected).match(/data-vote="topic-one"/g) || []).length, 2, 'support is available on both card faces');
+  assert.equal((open.api.renderTopic(open.api.state.selected).match(/data-vote="topic-one"/g) || []).length, 3, 'support is available on both card faces and opposition on the back');
   await open.api.toggleVote('topic-one');
   assert.match(open.element('vote-reason-dialog').innerHTML, /此次支持不计入邀请奖励/);
   await open.api.submitVoteReason(reasonForm());
@@ -1808,11 +1828,12 @@ test('topic voting sends the desired state explicitly for support and cancellati
   assert.equal(h.api.state.topics[0].votedByMe, false);
 });
 
-test('topic opposition appears only inside details and shows a separate count and public reason', () => {
+test('topic opposition appears on the back and in details with a separate count and public reason', () => {
   const h = harness();
   const topic = topicFixture({ opposeCount: 4, opposedByMe: true, votedDirection: 'down', oppositions: [{ id: 'opposition-one', body: '<反对理由>需要更多测试', direction: 'down', author: { name: '反对者#1234' }, canModerate: true }] });
   const card = h.api.renderTopic(topic);
-  assert.doesNotMatch(card, /data-vote-direction|oppose-button|反对理由/);
+  assert.doesNotMatch(markupBlocks(card,'topic-card-front')[0], /data-vote-direction|oppose-button|反对理由/);
+  assert.match(markupBlocks(card,'topic-card-back')[0], /data-vote-direction="down"[^>]*aria-label="取消反对"/);
   assert.match(card, /<strong>6<\/strong>/);
   const detail = h.api.renderTopicDetail(topic);
   assert.match(detail, /class="vote-button oppose-button voted"[^>]*data-vote-direction="down"[^>]*aria-label="取消反对"[^>]*aria-pressed="true"[^>]*><span aria-hidden="true">↓<\/span><strong>4<\/strong>/);

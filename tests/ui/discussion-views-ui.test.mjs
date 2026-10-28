@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
 const client = await readFile(new URL('../../dist/js/discussions.js', import.meta.url), 'utf8');
+const workshopClient = await readFile(new URL('../../dist/js/discussion-workshop.js', import.meta.url), 'utf8');
 const css = await readFile(new URL('../../dist/css/discussions.css', import.meta.url), 'utf8');
 const exposed = client.replace(/\s+bootstrap\(\);\s*\}\)\(\);\s*$/, `
   window.__viewsTest = { state, renderTopic, renderTopicDetail, renderShell, renderSelectedTopic, bootstrap, loadTopics, loadTopic, closeTopic, refreshSelected, toggleVote, saveTopic, saveComment };
@@ -24,7 +25,7 @@ const deferred = () => {
 };
 
 function harness({ search = '', authenticated = true, topics = [fixture(), fixture('topic-two')], beforeResponse } = {}) {
-  const elements = new Map(), listeners = new Map(), documentListeners = new Map(), requests = [], redirects = [], timers = new Map();
+  const elements = new Map(), listeners = new Map(), documentListeners = new Map(), requests = [], redirects = [], timers = new Map(), previews = [];
   let now = 0, nextTimer = 0;
   const records = structuredClone(topics);
   const addListener = (collection, name, callback) => {
@@ -50,7 +51,7 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
         });
       const recommendedStart = value.indexOf('<section class="topic-recommendations"');
       const recommendedEnd = value.indexOf('</section>', recommendedStart);
-      this.cards = [...value.matchAll(/<article class="topic-card" data-topic-id="([^"]+)" data-topic-open="([^"]+)"/g)].map(match => {
+      this.cards = [...value.matchAll(/<article class="topic-card(?: [^"]*)?" data-topic-id="([^"]+)" data-topic-open="([^"]+)"/g)].map(match => {
         const card = new Element(); card.type = 'card'; card.parentElement = this;
         card.dataset = { topicId: match[1], topicOpen: match[2] };
         card.recommended = recommendedStart !== -1 && match.index > recommendedStart && match.index < recommendedEnd;
@@ -104,6 +105,7 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
   });
   const context = vm.createContext({
     document, location, URL, URLSearchParams,
+    ZooWorkshopBrowser: { open: (images, options) => previews.push({ images, options }), examples() {} },
     history: { replaceState(_state, _title, path) { location.href = new URL(path, location).href; } },
     setTimeout(callback, delay = 0) { const id = ++nextTimer; timers.set(id, { callback, at: now + Number(delay) }); return id; },
     clearTimeout(id) { timers.delete(id); },
@@ -139,13 +141,14 @@ function harness({ search = '', authenticated = true, topics = [fixture(), fixtu
     },
   });
   context.window = context;
+  vm.runInContext(workshopClient, context, { filename: 'discussion-workshop.js' });
   vm.runInContext(exposed, context, { filename: 'discussions.js' });
   const api = context.__viewsTest;
   if (authenticated) api.state.session = { ...session };
-  return { api, element, content, app, context, document, documentListeners, records, requests, listeners, redirects, timers,
+  return { api, element, content, app, context, document, documentListeners, records, requests, listeners, redirects, timers, previews,
     card: (id = 'topic-one', recommended = false) => content.cards.find(card => card.dataset.topicId === id && card.recommended === recommended),
-    async click(dataset) {
-      const target = new Element(); target.type = 'button'; target.dataset = dataset; target.parentElement = app;
+    async click(dataset, parent = app) {
+      const target = new Element(); target.type = 'button'; target.dataset = dataset; target.parentElement = parent;
       app.listeners.get('click')({ target }); await flush();
     },
     pointer(type, target, { relatedTarget = null, pointerType = 'mouse' } = {}) {
@@ -210,6 +213,89 @@ test('successful real navigation records the existing bearer identity and update
   assert.equal(h.api.state.recommendations[0].viewCount, 8);
   assert.equal(h.content.counters[0].number.textContent, '8');
   assert.equal(h.content.counters[0].attributes.get('aria-label'), '8 次浏览');
+});
+
+test('skin previews on either card face record a view without navigation or a second hover record', async () => {
+  for (const face of ['front', 'back']) {
+    const h = harness({ topics: [fixture('topic-one', { kind: 'workshop', workshopCategory: 'skin-effect' })] });
+    await h.api.loadTopics();
+    const card = h.card(), frames = h.content.frames.length;
+    h.pointer('pointerover', card[face]);
+    await h.advance(1000);
+    await h.click({ workshopBrowse: 'topic-one' }, card[face]);
+    assert.equal(h.previews.length, 1, face);
+    assert.equal(h.api.state.selectedId, null, face);
+    assert.equal(h.context.location.search, '', face);
+    assert.equal(h.views().length, 1, face);
+    assert.equal(h.views()[0].options.headers.Authorization, 'Bearer existing-token');
+    assert.deepEqual(h.views()[0].body, {});
+    assert.equal(h.api.state.topics[0].viewCount, 8);
+    assert.equal(h.api.state.recommendations[0].viewCount, 8);
+    assert.ok(h.content.counters.every(counter => counter.number.textContent === '8'));
+    assert.equal(h.content.frames.length, frames, 'counting must not replace the card or preview');
+    await h.advance(10000);
+    assert.equal(h.views().length, 1, 'opening the preview ends the pending back-face dwell');
+  }
+});
+
+test('detail skin preview uses the server view total and keeps the selected topic', async () => {
+  const h = harness({ topics: [fixture('topic-one', { kind: 'workshop', workshopCategory: 'skin-effect' })],
+    beforeResponse: request => request.path.endsWith('/views') ? { viewCount: 8 } : undefined });
+  await h.api.loadTopic('topic-one');
+  await flush();
+  assert.equal(h.views().length, 1);
+  await h.click({ workshopBrowse: 'topic-one' });
+  assert.equal(h.previews.length, 1);
+  assert.equal(h.views().length, 2, 'the server applies the same hourly deduplication to detail and preview');
+  assert.equal(h.api.state.selectedId, 'topic-one');
+  assert.equal(h.api.state.selected.viewCount, 8, 'preview never adds an optimistic extra view');
+  assert.match(h.content.innerHTML, /皮肤预览/);
+});
+
+test('skin preview recording failures stay silent and late responses respect navigation and identity changes', async () => {
+  const skin = fixture('topic-one', { kind: 'workshop', workshopCategory: 'skin-effect' });
+  const failed = harness({ topics: [skin], beforeResponse: request => request.path.endsWith('/views') ? { error: '连接中断', status: 503 } : undefined });
+  await failed.api.loadTopics();
+  await failed.click({ workshopBrowse: 'topic-one' });
+  assert.equal(failed.previews.length, 1, 'recording is independent of opening the preview');
+  assert.equal(failed.views().length, 1);
+  assert.equal(failed.element('discussion-status').textContent, '');
+  assert.equal(failed.element('identity-dialog').open, false);
+  assert.equal(failed.redirects.length, 0);
+  for (const changeIdentity of [false, true]) {
+    const waiting = deferred();
+    const h = harness({ topics: [skin, fixture('topic-two')], beforeResponse: request => request.path === '/api/discussions/topic-one/views' ? waiting.promise : undefined });
+    await h.api.loadTopics();
+    await h.click({ workshopBrowse: 'topic-one' });
+    assert.equal(h.previews.length, 1);
+    if (changeIdentity) h.api.state.session = { ...session, token: 'changed-token' };
+    else await h.api.loadTopic('topic-two');
+    waiting.resolve({ viewCount: 99 });
+    await flush();
+    assert.equal(h.api.state.topics.find(topic => topic.id === 'topic-one').viewCount, 7);
+    assert.ok(h.content.counters.every(counter => counter.number.textContent !== '99'));
+  }
+});
+
+test('draft previews, invalid workshop categories and unavailable previews never record topic views', async () => {
+  const h = harness({ topics: [fixture('topic-one', { kind: 'workshop', workshopCategory: 'other' }),
+    fixture('topic-two', { kind: 'workshop', workshopCategory: 'skin-effect' })] });
+  await h.api.loadTopics();
+  await h.click({ workshopBrowse: 'topic-one' });
+  assert.equal(h.previews.length, 0);
+  assert.equal(h.views().length, 0);
+  const nodes = new Map(), handlers = new Map();
+  const form = { elements: { kind: { value: 'workshop' }, workshopCategory: { value: 'skin-effect' }, title: { value: '尚未发布的皮肤' } },
+    querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, {}); return nodes.get(selector); },
+    addEventListener(name, handler) { handlers.set(name, handler); } };
+  h.context.ZooDiscussionWorkshop.bind(form);
+  handlers.get('click')({ target: { closest: selector => selector === '[data-workshop-browse-draft]' ? { dataset: { workshopBrowseDraft: '' } } : null } });
+  assert.equal(h.previews.length, 1);
+  assert.equal(h.views().length, 0, 'an unpublished form has no topic visit to record');
+  delete h.context.ZooWorkshopBrowser;
+  await h.click({ workshopBrowse: 'topic-two' });
+  assert.equal(h.previews.length, 1);
+  assert.equal(h.views().length, 0, 'a missing preview must not count an opening');
 });
 
 test('initial deep links count once, and opening again uses the server count without optimistic increments', async () => {

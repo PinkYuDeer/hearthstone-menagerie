@@ -29,7 +29,7 @@
     dialog = document.createElement('dialog');
     dialog.className = 'discussion-dialog workshop-browser-dialog';
     dialog.setAttribute('aria-labelledby','workshop-browser-title');
-    dialog.innerHTML = '<header class="dialog-heading"><div><h2 id="workshop-browser-title">皮肤实景浏览</h2><p>图片应用于实际对局布局；未上传的位置保留原样。姓名、积分与按钮为演示内容。</p></div><button class="dialog-close" type="button" aria-label="关闭皮肤浏览">×</button></header><iframe class="workshop-browser-frame" title="皮肤在真实页面中的效果" sandbox="allow-scripts allow-same-origin"></iframe>';
+    dialog.innerHTML = '<header class="dialog-heading"><div><h2 id="workshop-browser-title">皮肤实景预览</h2><p>图片应用于实际对局布局；未上传的位置保留原样。姓名、积分与按钮为演示内容。</p></div><button class="dialog-close" type="button" aria-label="关闭皮肤预览">×</button></header><iframe class="workshop-browser-frame" title="皮肤在真实页面中的效果" sandbox="allow-scripts allow-same-origin"></iframe>';
     frame = dialog.querySelector('iframe');
     frame.addEventListener('load',() => { if (selection) send(frame.contentWindow,selection); });
     dialog.querySelector('button').addEventListener('click',() => dialog.close());
@@ -37,11 +37,11 @@
     dialog.addEventListener('close',clear);
     document.body.append(dialog);
   }
-  function open(images, {title = '皮肤实景浏览'} = {}) {
+  function open(images, {title = '皮肤实景预览'} = {}) {
     if (!dialog) createDialog();
     selection = imagesOf(images);
     trigger = document.activeElement;
-    dialog.querySelector('h2').textContent = String(title || '皮肤实景浏览').slice(0,100);
+    dialog.querySelector('h2').textContent = String(title || '皮肤实景预览').slice(0,100);
     frame.setAttribute('src','/workshop-preview.html');
     if (!dialog.open) dialog.showModal();
   }
