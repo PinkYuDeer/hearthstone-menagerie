@@ -1,4 +1,11 @@
-.topic-kind.workshop{background:var(--d-gold-soft,#f6edda);color:var(--d-strong,#14223a)}
+.discussion-body .topic-kind.workshop{--workshop-color:#a35c88;--workshop-gold:#997037;--workshop-teal:#277e7a;--workshop-blue:#536fbc;--workshop-pink:#a45d9e;gap:0;color:var(--workshop-color);border-color:transparent;background:linear-gradient(110deg,color-mix(in srgb,var(--workshop-gold) 9%,var(--d-panel-solid)),color-mix(in srgb,var(--workshop-teal) 9%,var(--d-panel-solid)) 35%,color-mix(in srgb,var(--workshop-blue) 9%,var(--d-panel-solid)) 65%,color-mix(in srgb,var(--workshop-pink) 9%,var(--d-panel-solid))) padding-box,linear-gradient(110deg,color-mix(in srgb,var(--workshop-gold) 45%,transparent),color-mix(in srgb,var(--workshop-teal) 45%,transparent) 35%,color-mix(in srgb,var(--workshop-blue) 45%,transparent) 65%,color-mix(in srgb,var(--workshop-pink) 45%,transparent)) border-box}
+.workshop-kind-name{white-space:nowrap;color:transparent;background:linear-gradient(110deg,var(--workshop-gold),var(--workshop-teal) 35%,var(--workshop-blue) 65%,var(--workshop-pink));background-clip:text}
+.discussion-body .topic-kind.workshop[data-workshop-category="website-theme"]{--workshop-color:#7958b8}
+.discussion-body .topic-kind.workshop[data-workshop-category="skin-effect"]{--workshop-color:#287e8e}
+html[data-theme="dark"] .discussion-body .topic-kind.workshop{--workshop-color:#e3a0c8;--workshop-gold:#dfbf84;--workshop-teal:#83c7c4;--workshop-blue:#9cb7eb;--workshop-pink:#dda1cd}
+html[data-theme="dark"] .discussion-body .topic-kind.workshop[data-workshop-category="website-theme"]{--workshop-color:#b9a3ec}
+html[data-theme="dark"] .discussion-body .topic-kind.workshop[data-workshop-category="skin-effect"]{--workshop-color:#82cbd7}
+@media(forced-colors:active){.discussion-body .topic-kind.workshop{border-color:CanvasText;background:Canvas;color:CanvasText}.workshop-kind-name{color:CanvasText;background:none}}
 .workshop-category .field-help{margin-top:11px}
 .workshop-upload{margin:24px 0;padding-top:21px;border-top:1px solid var(--line,#ffffff20)}
 .workshop-upload>header h3{font-size:17px;font-weight:600;line-height:1.6}
@@ -21,6 +28,12 @@
 .workshop-gallery>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
 .workshop-gallery>header h2{margin:0}
 .workshop-upload-actions{display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#ffffff20)}
+.workshop-archive-file{margin-top:12px;padding:12px;border:1px solid var(--d-line-strong);border-radius:8px;background:var(--d-inset);overflow-wrap:anywhere}
+.workshop-archive-file strong{display:block;font-size:13px}
+.workshop-archive-file span{display:block;margin-top:4px;color:var(--d-muted);font-size:11px}
+.workshop-archive-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;padding:13px;border:1px solid var(--d-line-strong);border-radius:8px;color:var(--d-blue);background:var(--d-inset);font-size:13px;overflow-wrap:anywhere}
+.workshop-archive-link:hover{border-color:var(--d-blue);background:var(--d-blue-soft)}
+.discussion-body .workshop-archive-download h2{font-size:16px}
 .discussion-body .workshop-browser-dialog{width:min(1040px,calc(100% - 24px));height:min(900px,calc(100svh - 32px));padding:22px;overflow:hidden}
 .workshop-browser-dialog[open]{display:flex;flex-direction:column}
 .workshop-browser-dialog .dialog-heading{flex:none;margin-bottom:14px}

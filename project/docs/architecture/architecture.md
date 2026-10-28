@@ -6,6 +6,7 @@
 - 服务使用 Node `node:http`，正式端口 4173；系统 Node 必须为 26+，`ZOO_NODE_PATH` 必须是绝对路径。
 - 页面源码在 `dist/`，赛事规则在 `lib/tournament.mjs`、`lib/skills.mjs`；房间通过 HTTP 动作与 SSE 同步可见性投影。
 - 账户、讨论、成就、房间共用 SQLite WAL `data/rooms.json.sqlite`；附件在 `data/attachments/`。
+- 工坊 PNG 与网站主题 ZIP 例外：以 BLOB 保存在共享 SQLite 中，与议题同事务并级联删除；只返回鉴权资源元数据，ZIP 作为附件下载、不执行。
 - 数据库打开后、建表和迁移前必须执行 `VACUUM INTO` 启动快照，保留最近 10 份；失败即停止启动。
 - 新业务使用稳定 `animalKey`；历史数字动物编号必须按对应规则版本映射。
 - 浏览器赛事入口为 `dist/js/tournament/main.js`；runtime 保存共享状态和动作，composition 装配模块；经典脚本桥加载同一入口。

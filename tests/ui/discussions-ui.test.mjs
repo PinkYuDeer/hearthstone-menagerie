@@ -785,9 +785,13 @@ test('workshop subtype filters survive location reads and switch independently w
   assert.deepEqual(h.api.state.topics.map(topic=>topic.id),['skin-effect']);
   assert.match(h.element('discussion-app').innerHTML,/data-kind-filter="workshop" aria-pressed="true"/);
   assert.match(h.element('discussion-app').innerHTML,/aria-label="创意工坊分类"/);
-  assert.match(h.api.renderTopic(topics[0]),/创意工坊 · 网站主题/);
-  assert.match(h.api.renderTopicDetail(topics[1]),/创意工坊 · 皮肤特效/);
-  assert.match(h.api.renderTopicDetail(topics[2]),/创意工坊 · 其他/);
+  assert.match(h.api.renderTopic(topics[0]),/<span class="workshop-kind-name">创意工坊·<\/span>网站/);
+  assert.match(h.api.renderTopicDetail(topics[1]),/<span class="workshop-kind-name">创意工坊·<\/span>皮肤/);
+  assert.match(h.api.renderTopicDetail(topics[2]),/<span class="workshop-kind-name">创意工坊·<\/span>其他/);
+  for (const topic of topics) {
+    assert.match(h.api.renderTopic(topic), new RegExp(`class="topic-kind workshop" data-workshop-category="${topic.workshopCategory}"`));
+    assert.match(h.api.renderTopicDetail(topic), new RegExp(`class="topic-kind workshop" data-workshop-category="${topic.workshopCategory}"`));
+  }
   const skinCard = h.api.renderTopic(topics[1]);
   assert.equal((skinCard.match(/data-workshop-browse="skin-effect"/g) || []).length,2);
   assert.match(skinCard,/topic-card-preview"><button[^>]*data-workshop-browse="skin-effect"[^>]*>预览<\/button>/);

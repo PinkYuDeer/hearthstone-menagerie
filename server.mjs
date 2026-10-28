@@ -92,7 +92,7 @@ async function readBodyJson(request, limit = 65536) {
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > limit) throw new TournamentError(limit === 65536 ? '请求内容超过 64 KB' : '创意图片请求不能超过 12 MB', 413);
+    if (length > limit) throw new TournamentError(limit === 65536 ? '请求内容超过 64 KB' : '创意附件请求不能超过 12 MB', 413);
     chunks.push(chunk);
   }
   let value;
@@ -1157,6 +1157,16 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const workshopArchiveRoute = /^\/api\/discussions\/archives\/([^/]+)$/.exec(path);
+        if (workshopArchiveRoute) {
+          if (!['GET', 'HEAD'].includes(request.method)) { response.setHeader('Allow', 'GET, HEAD'); return json(response, 405, { error:'请求方法不支持' }); }
+          const archive = discussionStore.workshopArchive(workshopArchiveRoute[1]);
+          const filename = encodeURIComponent(archive.name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+          response.writeHead(200, { 'Content-Type':archive.mimeType, 'Content-Length':archive.data.length,
+            'Content-Disposition':`attachment; filename="workshop-theme.zip"; filename*=UTF-8''${filename}`,
+            'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
+          response.end(request.method === 'HEAD' ? undefined : archive.data); return;
+        }
         const workshopImageRoute = /^\/api\/discussions\/images\/([^/]+)$/.exec(path);
         if (workshopImageRoute) {
           if (!['GET', 'HEAD'].includes(request.method)) { response.setHeader('Allow', 'GET, HEAD'); return json(response, 405, { error:'请求方法不支持' }); }

@@ -6,28 +6,38 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../../dist/js/discussion-workshop.js',import.meta.url),'utf8');
 const styles = readFileSync(new URL('../../dist/css/discussion-workshop.css',import.meta.url),'utf8');
 const image = (slot = 'seat', overrides = {}) => ({id:'11111111-2222-4333-8444-555555555555',slot,url:'/api/discussions/images/11111111-2222-4333-8444-555555555555',name:'同系列.png',width:960,height:600,...overrides});
+const archive = overrides => ({id:'11111111-2222-4333-8444-555555555555',url:'/api/discussions/archives/11111111-2222-4333-8444-555555555555',name:'森林主题.zip',size:1024,...overrides});
+const zipFile = overrides => ({name:'forest.zip',type:'application/zip',size:1024,dataUrl:'data:application/zip;base64,UEsFBg==',...overrides});
 function harness({deferred = false} = {}) {
   const readers = [], previews = [];
   const context = vm.createContext({ZooWorkshopBrowser:{open:(images,options)=>previews.push({images,options}),examples(){}},FileReader:class {
     constructor() { readers.push(this); }
-    readAsDataURL(file) { this.result=file.dataUrl || 'data:image/png;base64,aGVsbG8='; if (!deferred) this.onload(); }
+    readAsDataURL(file) { this.result=file.dataUrl || 'data:image/png;base64,aGVsbG8='; if (!deferred) { if (file.readError) this.onerror(); else this.onload(); } }
   }});
   vm.runInContext(source,context);
   const api = context.ZooDiscussionWorkshop;
   function form(category = 'skin-effect',topic = null) {
     const nodes = new Map(), listeners = new Map();
+    const dialogListeners = new Map(), dialog = {addEventListener(name,callback) {const list=dialogListeners.get(name)||[];list.push(callback);dialogListeners.set(name,list);}};
     const get = selector => { if (!nodes.has(selector)) nodes.set(selector,{hidden:false,innerHTML:'',textContent:'',value:'',disabled:false}); return nodes.get(selector); };
     const fields = Object.keys(api.categories).map(value => ({value,disabled:false,required:false}));
     const inputs = api.slots.map(({id}) => ({dataset:{workshopFile:id},value:'',files:[],disabled:false,matches:s=>s==='[data-workshop-file]'}));
-    const current = {elements:{kind:{value:'workshop'},workshopCategory:{value:category},body:{value:'这是一组在晨曦里相遇的星空。'}},
+    const archiveInput = {dataset:{workshopArchiveFile:''},value:'',files:[],disabled:false,matches:s=>s==='[data-workshop-archive-file]'};
+    nodes.set('[data-workshop-archive-file]',archiveInput);
+    const current = {isConnected:true,elements:{kind:{value:'workshop'},workshopCategory:{value:category},body:{value:'这是一组在晨曦里相遇的星空。'}},
       querySelector:get,querySelectorAll:s=>s==='[name="workshopCategory"]'?fields:s==='[data-workshop-file]'?inputs:[],
+      closest:selector=>selector==='dialog'?dialog:null,
       addEventListener(name,callback) {const list=listeners.get(name)||[];list.push(callback);listeners.set(name,list);},
     };
     api.bind(current,topic);api.sync(current);
-    return {form:current,get,fields,inputs,
+    return {form:current,get,fields,inputs,archiveInput,
       choose(slot,file) {const input=inputs.find(value=>value.dataset.workshopFile===slot);input.files=[file];for(const callback of listeners.get('change'))callback({target:input});},
       remove(slot) {for(const callback of listeners.get('click'))callback({target:{closest:()=>({dataset:{workshopRemove:slot}})}});},
       browse() {for(const callback of listeners.get('click'))callback({target:{closest:selector=>selector==='[data-workshop-browse-draft]'?{dataset:{workshopBrowseDraft:''}}:null}});},
+      chooseArchive(...files) {archiveInput.files=files;for(const callback of listeners.get('change'))callback({target:archiveInput});},
+      removeArchive() {for(const callback of listeners.get('click'))callback({target:{closest:selector=>selector==='[data-workshop-archive-remove]'?{dataset:{workshopArchiveRemove:''}}:null}});},
+      category(value) {current.elements.workshopCategory.value=value;api.sync(current);},
+      close() {for(const callback of dialogListeners.get('close')||[])callback();dialogListeners.delete('close');},
     };
   }
   return {api,form,readers,previews};
@@ -40,7 +50,8 @@ test('workshop offers three categories and four independently optional series sl
   const fields = api.fields(null,{skinCreative:true});
   assert.match(fields,/name="workshopCategory" value="skin-effect" checked/);
   for (const label of ['入座背景','积分榜长条','积分榜短条','结算第一名大图']) assert.match(fields,new RegExp(label+'构图示例'));
-  assert.equal((fields.match(/type="file"/g)||[]).length,4);
+  assert.equal((fields.match(/type="file"[^>]*data-workshop-file=/g)||[]).length,4);
+  assert.equal((fields.match(/type="file"[^>]*data-workshop-archive-file/g)||[]).length,1);
   assert.doesNotMatch(fields,/type="file"[^>]*\brequired/);
   assert.match(fields,/图片可选，描述必填/);
   assert.match(fields,/全园所有人都可以使用/);
@@ -48,6 +59,8 @@ test('workshop offers three categories and four independently optional series sl
   assert.ok(fields.indexOf('data-workshop-browse-draft') > fields.lastIndexOf('data-workshop-file='));
   assert.equal((fields.match(/src="\/workshop-preview.html#/g)||[]).length,4);
   assert.doesNotMatch(fields,/<svg/);
+  assert.match(fields,/data-workshop-archive-file[^>]*aria-label="网站主题 ZIP，可选"/);
+  assert.match(fields,/1 个 ZIP 压缩文件，最多 8 MiB/);
 });
 
 test('wide examples remain bounded by their upload slot even when the minimum preview height overrides the ratio', () => {
@@ -132,4 +145,78 @@ test('draft browse waits for image reads, supports no description, and reflects 
   const topic={id:'skin',kind:'workshop',workshopCategory:'skin-effect',title:'预览',workshopImages:[image()]};
   h.api.browse(topic);assert.equal(h.previews[2].images[0].url,image().url);
   assert.match(h.api.gallery({...topic,workshopImages:[]}),/尚未上传图片/);
+});
+
+test('website themes accept one optional ZIP, normalize browser MIME types and keep skin images independent', async () => {
+  const h=harness(),f=h.form('website-theme');
+  assert.equal(f.get('[data-workshop-archive]').hidden,false);
+  assert.equal(f.archiveInput.disabled,false);
+  assert.equal(h.api.payload(f.form).workshopArchive,null);
+  for (const type of ['application/zip','application/x-zip-compressed','application/octet-stream','']) {
+    f.chooseArchive(zipFile({type,dataUrl:`data:${type};base64,UEsFBg==`,name:'<森林>.ZIP'}));await flush();
+    const payload=h.api.payload(f.form);
+    assert.equal(payload.workshopArchive.name,'<森林>.ZIP');
+    assert.equal(payload.workshopArchive.dataUrl,'data:application/zip;base64,UEsFBg==');
+    assert.equal(payload.workshopImages.length,0);
+    assert.equal(f.get('[data-workshop-archive-preview]').textContent,'<森林>.ZIP · 1 KiB');
+    assert.equal(f.get('[data-workshop-archive-preview]').innerHTML,'');
+  }
+  f.category('skin-effect');
+  assert.equal(f.get('[data-workshop-archive]').hidden,true);
+  assert.equal(f.archiveInput.disabled,true);
+  assert.equal(Object.hasOwn(h.api.payload(f.form),'workshopArchive'),false);
+  f.choose('seat',{name:'skin.png',type:'image/png',size:1024});await flush();
+  assert.equal(h.api.payload(f.form).workshopImages.length,1);
+  f.category('website-theme');assert.equal(h.api.payload(f.form).workshopArchive,null);
+});
+
+test('archive errors block only website themes and can be corrected or removed before saving', async () => {
+  const h=harness(),f=h.form('website-theme');
+  for (const files of [[zipFile({name:'theme.html'})],[zipFile({type:'text/html'})],[zipFile({size:0})],[zipFile({size:8*1024*1024+1})],[zipFile(),zipFile()]]) {
+    f.chooseArchive(...files);
+    assert.throws(()=>h.api.payload(f.form),/先处理 ZIP 错误/);
+    assert.equal(f.get('[data-workshop-archive-error]').hidden,false);
+    f.removeArchive();assert.equal(h.api.payload(f.form).workshopArchive,null);
+  }
+  f.chooseArchive(zipFile({dataUrl:'data:text/html;base64,UEsFBg=='}));await flush();
+  assert.throws(()=>h.api.payload(f.form),/先处理 ZIP 错误/);
+  f.category('skin-effect');assert.doesNotThrow(()=>h.api.payload(f.form));
+  f.category('website-theme');f.chooseArchive(zipFile({readError:true}));await flush();
+  assert.equal(f.get('[data-workshop-archive-error]').textContent,'ZIP 读取失败，请重新选择。');
+  f.chooseArchive(zipFile());await flush();assert.equal(h.api.payload(f.form).workshopArchive.name,'forest.zip');
+});
+
+test('archive reads cannot restore removed, superseded, hidden or closed form attachments', async () => {
+  const h=harness({deferred:true}),f=h.form('website-theme');
+  f.chooseArchive(zipFile({name:'removed.zip'}));assert.throws(()=>h.api.payload(f.form),/ZIP 正在读取/);
+  f.removeArchive();h.readers[0].onload();await flush();assert.equal(h.api.payload(f.form).workshopArchive,null);
+  f.chooseArchive(zipFile({name:'old.zip'}));f.chooseArchive(zipFile({name:'new.zip'}));
+  h.readers[1].onload();await flush();assert.throws(()=>h.api.payload(f.form),/ZIP 正在读取/);
+  h.readers[2].onload();await flush();assert.equal(h.api.payload(f.form).workshopArchive.name,'new.zip');
+  f.chooseArchive(zipFile({name:'hidden.zip'}));f.category('other');h.readers[3].onload();await flush();
+  f.category('website-theme');assert.equal(h.api.payload(f.form).workshopArchive,null);
+  f.chooseArchive(zipFile({name:'closed.zip'}));f.close();h.readers[4].onload();await flush();
+  assert.equal(h.api.payload(f.form).workshopArchive,null);
+  const next=h.form('website-theme');assert.equal(h.api.payload(next.form).workshopArchive,null);
+  f.chooseArchive(zipFile({name:'detached.zip'}));f.form.isConnected=false;h.readers[5].onload();await flush();
+  assert.equal(h.api.payload(next.form).workshopArchive,null);
+  f.form.isConnected=true;h.api.bind(f.form,null);assert.equal(h.api.payload(f.form).workshopArchive,null);
+});
+
+test('archive editing preserves owned metadata, supports removal and exposes only safe authenticated downloads', async () => {
+  const h=harness(),f=h.form('website-theme',{workshopArchive:archive()});
+  assert.deepEqual(JSON.parse(JSON.stringify(h.api.payload(f.form).workshopArchive)),{id:archive().id});
+  assert.match(f.get('[data-workshop-archive-preview]').textContent,/森林主题.zip · 1 KiB/);
+  const topic={kind:'workshop',workshopCategory:'website-theme',workshopArchive:archive({name:'<夜空>.zip'})};
+  const html=h.api.gallery(topic);
+  assert.match(html,/workshop-archive-link/);assert.match(html,/href="\/api\/discussions\/archives\//);
+  assert.match(html,/download="&lt;夜空&gt;.zip"/);assert.doesNotMatch(html,/<夜空>|<iframe|<script|data:/);
+  for (const unsafe of [{url:'javascript:alert(1)'},{url:'https://example.test/theme.zip'},{url:archive().url+'?raw=1'},{id:'other-id'},{name:'theme.html'},{size:9*1024*1024}]) {
+    assert.equal(h.api.gallery({...topic,workshopArchive:archive(unsafe)}),'');
+    const invalid=h.form('website-theme',{workshopArchive:archive(unsafe)});assert.equal(h.api.payload(invalid.form).workshopArchive,null);
+  }
+  assert.equal(h.api.gallery({...topic,kind:'website'}),'');
+  assert.equal(h.api.gallery({...topic,workshopCategory:'other'}),'');
+  f.removeArchive();assert.equal(h.api.payload(f.form).workshopArchive,null);
+  f.chooseArchive(zipFile({name:'replacement.zip'}));await flush();assert.equal(h.api.payload(f.form).workshopArchive.name,'replacement.zip');
 });

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
+import { workshopZip, archiveUpload } from '../fixtures/workshop-zip.mjs';
 
 function crc32(data) {
   let crc=0xffffffff;
@@ -67,4 +68,27 @@ test('workshop HTTP supports four optional PNG slots, filters, exact image reads
   const cleared=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:topic.revision,workshopImages:[]})});assert.equal(cleared.status,200);assert.equal(cleared.data.discussion.workshopImages.length,0);assert.equal((await h.api(first.url,{user:h.other})).status,404);
   const reclassified=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:cleared.data.discussion.revision,workshopCategory:'other'})});assert.equal(reclassified.status,200);assert.equal(reclassified.data.discussion.workshopCategory,'other');
   const db=new DatabaseSync(join(h.directory,'rooms.json.sqlite'),{readOnly:true});assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);db.close();
+});
+
+test('website theme ZIP uploads are authenticated attachments with HEAD, owner edits and persistence',async t=>{
+  const h=await fixture(t),bytes=workshopZip([{name:'theme.css',content:randomBytes(90000),method:0}]);
+  const created=await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'website-theme',workshopArchive:archiveUpload('晨光主题.zip',bytes)})});assert.equal(created.status,201,JSON.stringify(created.data));
+  let topic=created.data.discussion;const archive=topic.workshopArchive;
+  assert.equal(archive.size,bytes.length);assert.equal(archive.name,'晨光主题.zip');assert.doesNotMatch(JSON.stringify(archive),/dataUrl|base64/);
+  for(const method of ['GET','HEAD'])assert.equal((await h.api(archive.url,{method})).status,401);
+  const downloaded=await h.api(archive.url,{user:h.other});assert.equal(downloaded.status,200);assert.deepEqual(downloaded.bytes,bytes);
+  assert.equal(downloaded.headers.get('Content-Type'),'application/zip');assert.equal(downloaded.headers.get('Cache-Control'),'private, no-store');assert.equal(downloaded.headers.get('X-Content-Type-Options'),'nosniff');assert.match(downloaded.headers.get('Content-Disposition'),/^attachment; filename="workshop-theme\.zip"; filename\*=UTF-8''%/);
+  const head=await h.api(archive.url,{user:h.other,method:'HEAD'});assert.equal(head.status,200);assert.equal(head.bytes.length,0);assert.equal(Number(head.headers.get('Content-Length')),bytes.length);
+  const cookieOnly=await h.api(archive.url,{user:h.other,headers:{Authorization:''}});assert.equal(cookieOnly.status,200);assert.deepEqual(cookieOnly.bytes,bytes);
+  assert.equal((await h.api(archive.url,{user:h.other,method:'HEAD',headers:{Authorization:''}})).status,200);
+  const denied=await h.api(archive.url,{user:h.owner,method:'POST',body:{}});assert.equal(denied.status,405);assert.equal(denied.headers.get('Allow'),'GET, HEAD');
+  assert.equal((await h.api('/api/discussions/archives/missing',{user:h.owner})).status,404);
+  assert.equal((await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'skin-effect',workshopArchive:archiveUpload()})})).status,400);
+  assert.equal((await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'website-theme',workshopArchive:{name:'theme.zip',dataUrl:'data:application/zip;base64,ZmFrZQ=='}})})).status,400);
+  const changed=await h.api('/api/discussions/'+topic.id,{user:h.other,method:'PATCH',body:proposal({workshopCategory:'website-theme',revision:topic.revision,workshopArchive:null})});assert.equal(changed.status,403);
+  const patch=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({workshopCategory:'website-theme',revision:topic.revision,body:'更新主题说明，保留压缩包。'})});assert.equal(patch.status,200);topic=patch.data.discussion;assert.deepEqual(topic.workshopArchive,archive);
+  await h.restart();topic=(await h.api('/api/discussions/'+topic.id,{user:h.owner})).data.discussion;assert.deepEqual(topic.workshopArchive,archive);assert.deepEqual((await h.api(archive.url,{user:h.other})).bytes,bytes);
+  assert.equal((await h.api('/api/auth/logout',{user:h.other,body:{}})).status,200);
+  for(const method of ['GET','HEAD'])assert.equal((await h.api(archive.url,{user:h.other,method,headers:{Authorization:''}})).status,401);
+  const cleared=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({workshopCategory:'other',revision:topic.revision})});assert.equal(cleared.status,200);assert.equal(cleared.data.discussion.workshopArchive,null);assert.equal((await h.api(archive.url,{user:h.owner})).status,404);
 });
