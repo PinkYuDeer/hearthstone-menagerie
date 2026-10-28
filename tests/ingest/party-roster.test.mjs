@@ -56,7 +56,7 @@ test('projection names members without inventing suffixes, matches seats, and hi
   assert.equal(projectRoomParty(null, room(), { isJudge: true }), null);
 });
 
-test('presence keeps a roster across non-status resolutions, clears it on an empty heartbeat, and drops it when offline', () => {
+test('presence keeps a roster across omitted reports, clears it on an explicit null, and drops it when offline', () => {
   let time = 1000;
   const current = room(), rooms = { [current.id]: current }, account = { id: 'a1', name: '房主#1001' };
   const presence = createIngestCompanionPresence({ rooms: () => rooms, now: () => time, ttlMs: 20 });
@@ -81,4 +81,37 @@ test('presence keeps a roster across non-status resolutions, clears it on an emp
   const stranger = { id: 'someone-else', name: '房主#1001' };
   presence.record({ deviceId: 'd2', account: stranger, resolution, party });
   assert.equal(presence.party(current.id), null, 'a device that does not own the seat cannot report');
+});
+
+test('presence echoes the received revision so companions send only on change, and resets it when a resend is needed', () => {
+  let time = 1000;
+  const current = room(), rooms = { [current.id]: current }, account = { id: 'a1', name: '房主#1001' };
+  const presence = createIngestCompanionPresence({ rooms: () => rooms, now: () => time, ttlMs: 20 });
+  const resolution = { webState: { state: 'in_room', roomId: current.id, playerId: 'p1' } };
+  const party = { ...roster(member(0, 'leader', { self: true, name: '房主' })), revision: 'rev-a' };
+  assert.equal(presence.partyRevision('d1'), null);
+  presence.record({ deviceId: 'd1', account, resolution, party });
+  assert.equal(presence.partyRevision('d1'), 'rev-a');
+  assert.equal(presence.party(current.id).party.revision, 'rev-a');
+  time += 10; presence.record({ deviceId: 'd1', account, resolution });
+  assert.equal(presence.partyRevision('d1'), 'rev-a', 'an omitted report keeps roster and echo');
+  assert.equal(presence.party(current.id).party.members.length, 1);
+  // A rejected report clears the roster but echoes its revision, so it is not resent in a loop.
+  presence.record({ deviceId: 'd1', account, resolution, party: { ...roster(member(0, 'vacant')), revision: 'rev-bad' } });
+  assert.equal(presence.party(current.id), null); assert.equal(presence.partyRevision('d1'), 'rev-bad');
+  presence.record({ deviceId: 'd1', account, resolution, party: null });
+  assert.equal(presence.partyRevision('d1'), null);
+  presence.record({ deviceId: 'd1', account, resolution, party: { ...party, revision: 'rev-c' } });
+  // Moving to another seat drops the roster and the echo so the companion re-reports.
+  presence.record({ deviceId: 'd1', account: { id: 'a2', name: '好友甲#2001' },
+    resolution: { webState: { state: 'in_room', roomId: current.id, playerId: 'p2' } } });
+  assert.equal(presence.partyRevision('d1'), null); assert.equal(presence.party(current.id), null);
+  // Outside any room the echo still stops repeats; going offline clears everything.
+  presence.record({ deviceId: 'd2', account, resolution: { webState: { state: 'paired_idle' } }, party: { ...party, revision: 'rev-idle' } });
+  assert.equal(presence.partyRevision('d2'), 'rev-idle');
+  presence.record({ deviceId: 'd1', account, resolution, party: { ...party, revision: 'rev-d' } });
+  time += 20; presence.expire();
+  assert.equal(presence.partyRevision('d1'), null); assert.equal(presence.partyRevision('d2'), null);
+  presence.record({ deviceId: 'd1', account, resolution });
+  assert.equal(presence.party(current.id), null, 'a reconnecting device must re-report its roster');
 });

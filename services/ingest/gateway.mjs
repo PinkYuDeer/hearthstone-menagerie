@@ -177,7 +177,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         const capture = body.captureId ? captureFor(identity, body.captureId) : null;
         if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });
         return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}),
-          ...await resolve(identity, capture, { party: body.party ?? null }) });
+          ...await resolve(identity, capture, Object.hasOwn(body, 'party') ? { party: body.party } : {}) });
       }
       const archiveCreate = path.match(/^\/ingest\/v2\/archives$/);
       if (method === 'POST' && archiveCreate) {

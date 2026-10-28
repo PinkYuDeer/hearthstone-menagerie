@@ -27,6 +27,9 @@ internal static class Program
     private static extern bool CloseHandle(IntPtr handle);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -59,7 +62,12 @@ internal static class Program
         Console.SetOut(TextWriter.Null);
         var observation = new Observation();
         // Party mode always answers with the party shape, even for rejected arguments.
-        var party = args.Contains("--party") ? new PartyObservation() : null;
+        var party = args.Contains("--party") || args.Contains("--party-watch") ? new PartyObservation() : null;
+        var settings = new JsonSerializerSettings
+        {
+            ContractResolver = new CamelCasePropertyNamesContractResolver(),
+            NullValueHandling = NullValueHandling.Include
+        };
         try
         {
             // Framework process enumeration can omit a process when its name cannot be
@@ -89,6 +97,12 @@ internal static class Program
                     {
                         try
                         {
+                            if(options.PartyWatch)
+                            {
+                                // Long-running: emits its own lines and exits with the game/parent.
+                                RunPartyWatch(reader, processId, options, output, settings);
+                                return 0;
+                            }
                             if(party != null) ReadParty(reader, party);
                             else Read(reader, observation, options.MetadataOnly);
                         }
@@ -102,15 +116,11 @@ internal static class Program
         {
             SetDiagnostic(observation, party, "bridge_error:" + Describe(ex));
         }
-        var settings = new JsonSerializerSettings
-        {
-            ContractResolver = new CamelCasePropertyNamesContractResolver(),
-            NullValueHandling = NullValueHandling.Include
-        };
         if(party != null)
         {
-            party.ObservedAt = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-            output.WriteLine(JsonConvert.SerializeObject(party, settings));
+            party.ObservedAt = Timestamp(DateTime.UtcNow);
+            try { output.WriteLine(JsonConvert.SerializeObject(party, settings)); }
+            catch(IOException) { return 0; }
         }
         else
         {
@@ -142,6 +152,13 @@ internal static class Program
             if(!seen.Add(option)) return null;
             if(option == "--metadata-only") options.MetadataOnly = true;
             else if(option == "--party") options.Party = true;
+            else if(option == "--party-watch") options.PartyWatch = true;
+            else if(option == "--interval-ms" && index + 1 < args.Length &&
+                int.TryParse(args[++index], NumberStyles.None, CultureInfo.InvariantCulture, out var interval) && interval > 0)
+                options.IntervalMs = Math.Max(PartyWatchLoop.MinimumIntervalMs, Math.Min(interval, 60000));
+            else if(option == "--parent-pid" && index + 1 < args.Length &&
+                int.TryParse(args[++index], NumberStyles.None, CultureInfo.InvariantCulture, out var parent) && parent > 0)
+                options.ParentPid = parent;
             else if(option == "--library-dir" && index + 1 < args.Length && !string.IsNullOrWhiteSpace(args[index + 1]))
                 options.LibraryDirectory = Path.GetFullPath(args[++index]);
             else if(option == "--process-id" && index + 1 < args.Length &&
@@ -149,7 +166,8 @@ internal static class Program
                 options.ProcessId = id;
             else return null;
         }
-        if(options.Party && options.MetadataOnly) return null;
+        if((options.Party ? 1 : 0) + (options.PartyWatch ? 1 : 0) + (options.MetadataOnly ? 1 : 0) > 1) return null;
+        if(!options.PartyWatch && (seen.Contains("--interval-ms") || options.ParentPid.HasValue)) return null;
         return string.IsNullOrWhiteSpace(options.LibraryDirectory) ? null : options;
     }
 
@@ -217,31 +235,84 @@ internal static class Program
     private static void ReadParty(object reader, PartyObservation party)
     {
         var errors = new List<string>();
-        PartySelfInput? self = null;
-        // The first call also waits, bounded, for the game's Mono image.
-        var account = Invoke(reader, "GetAccountId", errors, retryInitialization: true);
-        try
-        {
-            var own = Account(account);
-            if(own != null)
-            {
-                var battleTag = Invoke(reader, "GetBattleTag", errors);
-                self = new PartySelfInput
-                {
-                    Hi = ulong.Parse(own.Hi, CultureInfo.InvariantCulture),
-                    Lo = ulong.Parse(own.Lo, CultureInfo.InvariantCulture),
-                    Name = SafeValue(battleTag, "Name", errors)?.ToString(),
-                    Number = SafeValue(battleTag, "Number", errors)?.ToString()
-                };
-            }
-            else errors.Add("account_unavailable");
-        }
-        catch(Exception ex) { errors.Add("account:" + Describe(ex)); }
+        var self = ReadSelf(reader, errors);
         var roster = PartyRosterReader.Read(reader, self, errors);
         party.Members.Clear();
         party.Members.AddRange(roster.Members);
         if(errors.Count > 0) party.Diagnostic = string.Join(";", errors);
     }
+
+    private static PartySelfInput? ReadSelf(object reader, List<string> errors)
+    {
+        // The first call also waits, bounded, for the game's Mono image.
+        var account = Invoke(reader, "GetAccountId", errors, retryInitialization: true);
+        try
+        {
+            var own = Account(account);
+            if(own == null) { errors.Add("account_unavailable"); return null; }
+            var battleTag = Invoke(reader, "GetBattleTag", errors);
+            return new PartySelfInput
+            {
+                Hi = ulong.Parse(own.Hi, CultureInfo.InvariantCulture),
+                Lo = ulong.Parse(own.Lo, CultureInfo.InvariantCulture),
+                Name = SafeValue(battleTag, "Name", errors)?.ToString(),
+                Number = SafeValue(battleTag, "Number", errors)?.ToString()
+            };
+        }
+        catch(Exception ex) { errors.Add("account:" + Describe(ex)); return null; }
+    }
+
+    /// <summary>
+    /// <c>--party-watch</c>: keeps this reader open, reads every interval and writes a schema 1 line
+    /// only when the roster changes. Returns when the game or parent exits, or stdout breaks.
+    /// </summary>
+    private static void RunPartyWatch(object reader, int processId, Options options, TextWriter output, JsonSerializerSettings settings)
+    {
+        const uint synchronize = 0x00100000, queryLimited = 0x1000;
+        var game = OpenProcess(synchronize | queryLimited, false, processId);
+        var parent = IntPtr.Zero;
+        if(options.ParentPid is int parentId)
+        {
+            parent = OpenProcess(synchronize | queryLimited, false, parentId);
+            // The parent is already gone: nobody reads this output.
+            if(parent == IntPtr.Zero) { if(game != IntPtr.Zero) CloseHandle(game); return; }
+        }
+        try
+        {
+            PartySelfInput? self = null;
+            var tags = new Dictionary<Tuple<ulong, ulong>, string?>();
+            bool Running(IntPtr handle) => WaitForSingleObject(handle, 0) == 0x00000102; // WAIT_TIMEOUT
+            bool GameRunning() => game != IntPtr.Zero ? Running(game) : FindGameProcesses().Contains(processId);
+            PartyWatchLoop.Run(() =>
+            {
+                var errors = new List<string>();
+                var readAt = DateTime.UtcNow;
+                self ??= ReadSelf(reader, errors);
+                var roster = PartyRosterReader.Read(reader, self, errors, tags);
+                var diagnostic = errors.Count == 0 ? null : string.Join(";", errors);
+                return new PartyWatchRead
+                {
+                    ReadAt = readAt,
+                    Members = roster.Members,
+                    Failure = roster.Failed ? diagnostic ?? "party_read_failed" : null,
+                    Diagnostic = roster.Failed ? null : diagnostic
+                };
+            }, read =>
+            {
+                var line = new PartyObservation { ObservedAt = Timestamp(read.ReadAt), Diagnostic = read.Failure ?? read.Diagnostic };
+                line.Members.AddRange(read.Members);
+                try { output.WriteLine(JsonConvert.SerializeObject(line, settings)); output.Flush(); return true; }
+                catch(IOException) { return false; }
+            }, () => GameRunning() && (parent == IntPtr.Zero || Running(parent)), options.IntervalMs);
+        }
+        finally
+        {
+            if(game != IntPtr.Zero) CloseHandle(game);
+            if(parent != IntPtr.Zero) CloseHandle(parent);
+        }
+    }
+
+    private static string Timestamp(DateTime utc) => utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     private static void Read(object reader, Observation observation, bool metadataOnly)
     {
@@ -466,6 +537,9 @@ internal static class Program
         public int? ProcessId { get; set; }
         public bool MetadataOnly { get; set; }
         public bool Party { get; set; }
+        public bool PartyWatch { get; set; }
+        public int IntervalMs { get; set; } = PartyWatchLoop.DefaultIntervalMs;
+        public int? ParentPid { get; set; }
     }
 
     private sealed class PartyObservation

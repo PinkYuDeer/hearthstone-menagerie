@@ -70,6 +70,7 @@ Check(freshWrapperReader.Resolve(known, out _) == "好友#5678"
 Check(gameMapReads == 1 && playerMapReads == 1, "global presence maps are captured once per observation despite fresh Scry wrappers");
 PublicCombatCacheChecks.Run(Check);
 PartyRosterChecks.Run(Check);
+PartyWatchChecks.Run(Check);
 Console.WriteLine($"{passed} identity cache checks passed.");
 
 static MemoryCell Cell(params (string Key, object? Value)[] fields) => new(fields.ToDictionary(x => x.Key, x => x.Value));

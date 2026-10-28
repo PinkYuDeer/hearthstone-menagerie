@@ -28,10 +28,23 @@ public sealed class IngestV2Client : IDisposable
     public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
 
-    /// <param name="party">Optional fresh pre-game party roster (schema 1); omitted from the body when null.</param>
-    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct, object? party = null)
-        => await JsonAsync(HttpMethod.Post, "ingest/v2/status",
-            party is null ? new { captureId, gameState } : new { captureId, gameState, party }, sessionToken, ct);
+    /// <param name="party">Pre-game party roster decision: Omit writes no <c>party</c> property (unchanged),
+    /// SendNull writes an explicit <c>"party": null</c> (no party now), SendRoster writes the object.</param>
+    public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct,
+        PartyStatusDecision party = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", StatusBody(captureId, gameState, party), sessionToken, ct);
+
+    internal static object StatusBody(string? captureId, object? gameState, PartyStatusDecision party)
+    {
+        if (party.Action == PartyStatusAction.Omit) return new { captureId, gameState };
+        // An anonymous object cannot express "present but null"; build the body explicitly.
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["captureId"] = captureId,
+            ["gameState"] = JsonSerializer.SerializeToNode(gameState, AgentJson.Options),
+            ["party"] = party.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(party.Roster, AgentJson.Options) : null
+        };
+    }
 
     public async Task<JsonElement> CreateArchiveAsync(string sessionToken, object manifest, CancellationToken ct = default)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/archives", manifest, sessionToken, ct);

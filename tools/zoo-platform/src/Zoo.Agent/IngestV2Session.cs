@@ -103,12 +103,16 @@ public sealed class IngestV2Session : IDisposable
         if (requireLogin) SessionToken = null;
     }
 
-    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default, object? party = null)
+    /// <summary>Receives every successful status response (party revision echo).</summary>
+    public Action<JsonElement>? StatusObserved { get; set; }
+
+    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default, PartyStatusDecision party = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
         JsonElement result;
         try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct, party); }
         catch { ClearCompanionContext(); throw; }
+        StatusObserved?.Invoke(result);
         UpdateArchiveState(result);
         UpdateRoomState(result, authoritativeStatus: true);
         return result;
@@ -120,6 +124,7 @@ public sealed class IngestV2Session : IDisposable
         JsonElement result;
         try { result = await client.StatusAsync(SessionToken, CaptureId, null, ct); }
         catch { ClearCompanionContext(); throw; }
+        StatusObserved?.Invoke(result);
         UpdateArchiveState(result);
         UpdateRoomState(result, authoritativeStatus: true);
         // A new authoritative resolution may leave the previously joined room.

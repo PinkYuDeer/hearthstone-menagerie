@@ -100,10 +100,11 @@
 - 无唯一活动房间或结束时返回 null；历史规则版本与当前目录不符时文案为空。技能操作仍由网页处理，桌面不自动执行。
 - 网站只接收 ingest 鉴权后的设备心跳，默认二十秒失活，按账号合并多设备；重启后须新心跳才在线。ingest 来源可用性阈值为十五秒，两者不得混用。
 - 在线、断开和换房边沿只持久化一次 revision 并发 SSE；重复时间戳不改变 context revision。
-- 组队读取约定使用只读 IdentityBridge `--party`，先捆绑 x64 HearthMirror/Scry，再替换为自研；名单仅附带在 status，须十五秒内新鲜，无组队时省略。
-- party 契约为 `{schema:1,observedAt,source:"hearthmirror_party",members:[{slot,status,readied,self,accountHi,accountLo,name,battleTag,duosRating}]}`；最多八人，slot 0–7，status 为 leader/joined/joining/spectating，未知 BattleTag/分数为 null。
+- 组队读取使用只读 IdentityBridge 常驻模式 `--party-watch`（每 500 ms 读一次，名单变化才输出一行）；先捆绑 x64 HearthMirror/Scry，再替换为自研。单次 `--party` 保留用于诊断。名单仅附带在 status。
+- party 契约为 `{schema:1,observedAt,source:"hearthmirror_party",revision,members:[{slot,status,readied,self,accountHi,accountLo,name,battleTag,duosRating}]}`；最多八人，slot 0–7，status 为 leader/joined/joining/spectating，未知 BattleTag/分数为 null。revision 为伴侣对规范化成员 JSON 取的 SHA-256 前 32 位十六进制。
+- 只在变化时发送：status 省略 party 表示不变，`null` 表示当前无组队。网站在 status/resolve 响应回显该设备保存的 `partyRevision`（被拒名单也回显其 revision，避免循环重发）；伴侣在期望 revision 与回显不同时才发送，名单变化时立即唤醒发送。网站重启、设备离线或换房换座后回显为 null，伴侣自动补发。
 - 数据来自 BaconParty memberInfo、partyPlanner dataModels，好友可经 GetBattleTag(AccountId) 补完整标签；禁止猜测 #编号。
-- 网关只转给网站，网站清洗后只存设备在线内存，离线清除，不持久化或产生 room_events；hi/lo 永不进入浏览器。非法名单整体丢弃但接受心跳，status 未带 party 清除该设备名单，capture/frame 不改变名单。
+- 网关只转给网站，网站清洗后只存设备在线内存，离线清除，不持久化或产生 room_events；hi/lo 永不进入浏览器。非法名单整体丢弃但接受心跳，capture/frame 不改变名单。
 - 组队投影仅给入座选手和裁判，Duos 分数仅裁判可见；优先房主上报，否则选最新。完整 BattleTag 精确匹配或唯一短名仅用于名单展示，不放宽 capture 权威绑定。
 - 赛前成员面板显示游戏内队伍，赛中显示对局信息；演示使用本房间模拟席位。名单内容变化可触发房间 revision，接收时间变化不能触发。
 - 浏览器初连完整快照，后续最多每两秒合并；权限缓存与 viewer 私有切片分开，权限改变或重连须新流完整快照。可选阵容订阅最多 1Hz。

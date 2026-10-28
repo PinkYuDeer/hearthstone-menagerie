@@ -1240,7 +1240,8 @@ export async function createServer(options = {}) {
           ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}) }));
         const resolution = resolve();
         return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
-          rooms: engine.rooms, account, resolution, catalog: animalCatalog }) });
+          rooms: engine.rooms, account, resolution, catalog: animalCatalog }),
+          partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId) });
       }
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));

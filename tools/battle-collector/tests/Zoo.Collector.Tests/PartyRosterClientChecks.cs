@@ -9,6 +9,7 @@ internal static class PartyRosterClientChecks
     /// <summary>Handles a <c>--party</c> invocation by the client under test; the library dir names the fixture.</summary>
     public static bool TryRunFakeBridge(string[] args)
     {
+        if (args.Contains("--party-watch") && args.Length >= 3 && args[0] == "--library-dir") { RunFakeWatch(args); return true; }
         if (!args.Contains("--party") || args.Length < 3 || args[0] != "--library-dir") return false;
         Console.OutputEncoding = new UTF8Encoding(false);
         var fixture = Path.GetFileName(args[1]);
@@ -68,12 +69,64 @@ internal static class PartyRosterClientChecks
             Check(Read("party-wrong-schema").Diagnostic == "party_protocol_invalid", "schema 2 rejected");
             Check(Read("party-garbage").Diagnostic == "party_protocol_invalid:JsonException", "non-JSON rejected");
         });
+        run("组队名单常驻监视逐行校验并在身份桥退出时返回", () =>
+        {
+            var rosters = new List<PartyRosterObservation>();
+            var watch = client.WatchPartyAsync(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), "watch-two"), rosters.Add);
+            Check(watch.Wait(TimeSpan.FromSeconds(30)), "watch returns when the bridge exits");
+            Check(rosters.Count == 2 && rosters[0].Diagnostic is null && rosters[0].Members.Single().Status == "joining"
+                && rosters[1].Diagnostic is null && rosters[1].Members.Count == 0, "two watch lines delivered in order: " + rosters.Count);
+            rosters.Clear();
+            client.WatchPartyAsync(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), "watch-invalid"), rosters.Add).GetAwaiter().GetResult();
+            Check(rosters.Count == 2 && rosters[0].Diagnostic == "party_protocol_invalid:status" && rosters[0].Members.Count == 0
+                && rosters[1].Members.Count == 1, "an invalid line reports a failure and later lines continue");
+        });
+        run("组队名单常驻监视取消时结束身份桥", () =>
+        {
+            using var cancel = new CancellationTokenSource();
+            var first = new TaskCompletionSource();
+            var watch = client.WatchPartyAsync(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), "watch-hang"),
+                _ => first.TrySetResult(), cancel.Token);
+            Check(first.Task.Wait(TimeSpan.FromSeconds(30)), "first watch line arrives before exit");
+            Check(!watch.IsCompleted, "watch keeps running while the bridge runs");
+            cancel.Cancel();
+            Check(watch.Wait(TimeSpan.FromSeconds(10)), "cancel returns and kills the bridge");
+            var missing = new List<PartyRosterObservation>();
+            client.WatchPartyAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".exe"), AppContext.BaseDirectory, missing.Add).GetAwaiter().GetResult();
+            Check(missing.Single().Diagnostic == "bridge_missing", "missing watch bridge reports once");
+        });
         run("组队名单身份桥不存在时提供诊断", () =>
         {
             var party = client.ReadPartyAsync(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".exe"), AppContext.BaseDirectory)
                 .GetAwaiter().GetResult();
             Check(party.Members.Count == 0 && party.Diagnostic == "bridge_missing", "missing bridge diagnostic");
         });
+    }
+
+    /// <summary>Fake <c>--party-watch</c>: requires the interval and parent pid, then prints its fixture lines.</summary>
+    private static void RunFakeWatch(string[] args)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        int Value(string name) => Array.IndexOf(args, name) is var i and >= 0 && i + 1 < args.Length && int.TryParse(args[i + 1], out var v) ? v : -1;
+        if (Value("--interval-ms") != 500 || Value("--parent-pid") <= 0) { Console.WriteLine("missing watch arguments"); return; }
+        switch (Path.GetFileName(args[1]))
+        {
+            case "watch-two":
+                Console.WriteLine(Single("\"status\":\"joining\""));
+                Console.Out.Flush();
+                Thread.Sleep(100);
+                Console.WriteLine("""{"schema":1,"observedAt":"2026-10-27T18:14:54Z","source":"hearthmirror_party","members":[]}""");
+                break;
+            case "watch-invalid":
+                Console.WriteLine(Single("\"status\":\"left\""));
+                Console.WriteLine(Single(""));
+                break;
+            case "watch-hang":
+                Console.WriteLine(Single(""));
+                Console.Out.Flush();
+                Thread.Sleep(Timeout.Infinite);
+                break;
+        }
     }
 
     private static string Member(int slot, string replacement)

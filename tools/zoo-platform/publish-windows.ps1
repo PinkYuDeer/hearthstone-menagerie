@@ -35,6 +35,8 @@ if (-not $versionNode -or $versionNode.InnerText -notmatch '^\d{1,6}\.\d{1,6}\.\
     throw '桌面项目必须包含明确的三段版本号。'
 }
 $releaseVersion = $versionNode.InnerText
+# Same precedence as the bridge project and the collector's library locator.
+if (-not $IdentityLibraryDirectory -and $env:ZOO_IDENTITY_LIBRARY_DIR) { $IdentityLibraryDirectory = $env:ZOO_IDENTITY_LIBRARY_DIR }
 if (-not $IdentityLibraryDirectory) {
     $identityWorkRoot = if ($env:ZOO_WORK_ROOT) { $env:ZOO_WORK_ROOT } else { Join-Path $workspaceRoot '../zoo-work' }
     $IdentityLibraryDirectory = Join-Path $identityWorkRoot 'dependencies/IdentityLibraries'

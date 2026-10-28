@@ -29,7 +29,9 @@ internal static class PartyRosterReader
     /// result. Structural failures empty the roster; optional lookups (planner names, friend
     /// tags) only add bounded diagnostics. Diagnostics never contain names or accounts.
     /// </summary>
-    public static Result Read(object reader, PartySelfInput? self, List<string> errors)
+    /// <param name="tagCache">Optional per-session cache of friend-tag lookups (watch mode); null results are cached too.</param>
+    public static Result Read(object reader, PartySelfInput? self, List<string> errors,
+        Dictionary<Tuple<ulong, ulong>, string?>? tagCache = null)
     {
         var result = new Result();
         List<PartySlotInput> slots;
@@ -62,6 +64,20 @@ internal static class PartyRosterReader
         catch (Exception ex) { errors.Add("party_planner:" + Name(ex)); }
 
         var tagLookup = FriendTagLookup(reader, errors);
+        if (tagLookup != null && tagCache != null)
+        {
+            var uncached = tagLookup;
+            tagLookup = (hi, lo) =>
+            {
+                var key = Tuple.Create(hi, lo);
+                if (tagCache.TryGetValue(key, out var known)) return known;
+                var errorCount = errors.Count;
+                var tag = uncached(hi, lo);
+                // Failed lookups are retried on a later read; answers (including "not a friend") are kept.
+                if (errors.Count == errorCount && tagCache.Count < 64) tagCache[key] = tag;
+                return tag;
+            };
+        }
         try { result.Members.AddRange(PartyRosterMapping.Map(slots, planner, self, tagLookup)); }
         catch (Exception ex) { Fail(result, errors, "party_map:" + Name(ex)); }
         return result;

@@ -35,8 +35,12 @@ public sealed partial class AgentHost : IAsyncDisposable
     private PairingView? pairing;
     private string? pollToken;
     private DateTimeOffset nextIdentityPoll;
-    // Pre-game party roster: background reads, attached only to fresh status heartbeats.
+    // Pre-game party roster: a background watcher; status carries it only when it changed.
     private readonly PartyRosterMonitor? partyRoster;
+    /// <summary>The party watcher when an identity bridge is configured (diagnostics and checks).</summary>
+    public PartyRosterMonitor? PartyRoster => partyRoster;
+    // Released when the desired party revision changes so the loop sends without waiting PollInterval.
+    private readonly SemaphoreSlim loopWake = new(0, 1);
     private long scheduledMatchmakingSequence;
     private CancellationTokenSource captureReads = new();
     public CancellationTokenSource Shutdown { get; } = new();
@@ -49,7 +53,10 @@ public sealed partial class AgentHost : IAsyncDisposable
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
         this.cardDataClient = cardDataClient ?? new CardDataClient(handler: handler);
         if (options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null)
+        {
             partyRoster = PartyRosterMonitor.ForBridge(options.IdentityBridgePath, options.IdentityLibraryDirectory);
+            partyRoster.Changed += WakeLoop;
+        }
         locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
         Directory.CreateDirectory(options.DataDirectory);
         // FileShare.None is an OS-held lock and is released even after a hard process kill.
@@ -118,7 +125,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                 // Drain a ready backlog at network speed. Idle/retry polling keeps
                 // the normal interval; every pass still observes stop/shutdown.
                 if (progressed) await Task.Yield();
-                else await Task.Delay(collector is LocalSemanticCollector { IsBootstrapping: true }
+                else await loopWake.WaitAsync(collector is LocalSemanticCollector { IsBootstrapping: true }
                     ? TimeSpan.FromMilliseconds(50) : options.PollInterval, ct);
             }
         }
@@ -590,10 +597,18 @@ public sealed partial class AgentHost : IAsyncDisposable
         pollToken = null;
         return pairing = pairing with { Status = "approved" };
     }
+    /// <summary>Wakes the main loop's idle wait once; extra signals coalesce.</summary>
+    private void WakeLoop()
+    {
+        try { loopWake.Release(); }
+        catch (SemaphoreFullException) { }
+        catch (ObjectDisposedException) { }
+    }
+
     public async ValueTask DisposeAsync()
     {
         Shutdown.Cancel(); await gate.WaitAsync();
-        try { captureReads.Cancel(); collector.Dispose(); ingestV2Client?.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
+        try { captureReads.Cancel(); partyRoster?.Dispose(); collector.Dispose(); ingestV2Client?.Dispose(); api.Dispose(); cardDataClient.Dispose(); store.Dispose(); instanceLock.Dispose(); }
         finally { captureReads.Dispose(); gate.Release(); gate.Dispose(); Shutdown.Dispose(); }
     }
 
@@ -604,7 +619,8 @@ public sealed partial class AgentHost : IAsyncDisposable
         ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken);
         archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
         ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true,
-            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusPayload());
+            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusDecision() ?? default);
+        if (partyRoster is not null) ingestV2Session.StatusObserved = partyRoster.Acknowledge;
     }
 
     private void OnGameCompleted(GameArchiveBoundary boundary)

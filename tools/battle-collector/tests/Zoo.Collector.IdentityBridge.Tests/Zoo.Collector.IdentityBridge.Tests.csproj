@@ -6,5 +6,6 @@
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/PresenceIdentityReader.cs" Link="PresenceIdentityReader.cs" />
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/PartyRosterMapping.cs" Link="PartyRosterMapping.cs" />
     <Compile Include="../../src/Zoo.Collector.IdentityBridge/PartyRosterReader.cs" Link="PartyRosterReader.cs" />
+    <Compile Include="../../src/Zoo.Collector.IdentityBridge/PartyWatch.cs" Link="PartyWatch.cs" />
   </ItemGroup>
 </Project>

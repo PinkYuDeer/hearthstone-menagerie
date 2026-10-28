@@ -92,6 +92,13 @@ function dotnet {
     if ($env:ZOO_FIXTURE_DRIFT -eq 'yes') { Add-Content -LiteralPath $source -Value 'concurrent edit'; $env:ZOO_FIXTURE_DRIFT='' }
     if ($Arguments[0] -eq 'build') {
         New-Item -ItemType Directory -Path $Arguments[[Array]::IndexOf($Arguments,'--artifacts-path')+1] -Force | Out-Null
+        if ($Arguments[1] -like '*Zoo.Collector.IdentityBridge.csproj') {
+            # Minimal x64 PE header: the publisher verifies the bridge architecture.
+            $out=$Arguments[[Array]::IndexOf($Arguments,'-o')+1]; New-Item -ItemType Directory -Path $out -Force | Out-Null
+            $pe=[byte[]]::new(0x48); $pe[0]=0x4D; $pe[1]=0x5A; [BitConverter]::GetBytes([int]0x40).CopyTo($pe,0x3c)
+            $pe[0x40]=0x50; $pe[0x41]=0x45; [BitConverter]::GetBytes([uint16]0x8664).CopyTo($pe,0x44)
+            [IO.File]::WriteAllBytes((Join-Path $out 'Zoo.Collector.IdentityBridge.exe'), $pe)
+        }
         return
     }
     if ($Arguments[0] -eq 'run') { return }
@@ -103,17 +110,17 @@ function dotnet {
     @{runtimeOptions=@{tfm='net10.0'; framework=@{name='Microsoft.NETCore.App';version='10.0.0'}; rollForward='LatestPatch'}} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $destination ($project+'.runtimeconfig.json'))
 }
 & $publisher @options
-Check ((Calls) -eq 4) 'Initial build did not use exactly two build and two publish operations'
+Check ((Calls) -eq 5) 'Initial build did not use exactly three build (two apps and the identity bridge) and two publish operations'
 $before=Snapshot
 & $publisher @options
-Check ((Calls) -eq 4 -and (Snapshot) -eq $before) 'Unchanged package was rebuilt or rewritten'
+Check ((Calls) -eq 5 -and (Snapshot) -eq $before) 'Unchanged package was rebuilt or rewritten'
 New-Item -ItemType Directory -Path (Join-Path $package '.update') -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $package '.update/install.lock') -Value ''
 $before=Snapshot
 & $publisher @options
-Check ((Calls) -eq 4 -and (Snapshot) -eq $before) 'Updater runtime state invalidated the package cache'
+Check ((Calls) -eq 5 -and (Snapshot) -eq $before) 'Updater runtime state invalidated the package cache'
 $handle=[IO.File]::Open((Join-Path $package 'app/Zoo.Desktop.exe'),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-try { & $publisher @options; Check ((Calls) -eq 4) 'Running unchanged package was rebuilt' } finally { $handle.Dispose() }
+try { & $publisher @options; Check ((Calls) -eq 5) 'Running unchanged package was rebuilt' } finally { $handle.Dispose() }
 foreach ($change in @('source','sdk','identity','parameter','tamper','missing','unknown-app-file')) {
     $count=Calls
     switch ($change) {
@@ -126,7 +133,7 @@ foreach ($change in @('source','sdk','identity','parameter','tamper','missing','
         unknown-app-file { Set-Content -LiteralPath (Join-Path $package 'app/unmanaged.json') -Value '{}' }
     }
     & $publisher @options
-    Check ((Calls) -eq $count+4) ('Changed input or output was incorrectly reused: '+$change)
+    Check ((Calls) -eq $count+5) ('Changed input or output was incorrectly reused: '+$change)
     Clean
 }
 Add-Content -LiteralPath $source -Value 'must rebuild'
@@ -160,13 +167,13 @@ Clean
 $count=Calls
 $options.SkipTests=$false
 & $publisher @options
-Check ((Calls) -eq $count+6) 'Default checks did not build both existing test projects before packaging'
+Check ((Calls) -eq $count+7) 'Default checks did not build both existing test projects before packaging'
 $log=@(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG)
-Check (@($log | Where-Object { $_ -eq 'run' }).Count -eq 2) 'Default checks did not run both test projects'
+Check (@($log | Where-Object { $_ -eq 'run' }).Count -eq 3) 'Default checks did not run both test projects and the identity bridge tests'
 Check ($log -contains 'launcher-check' -and $log -contains 'update-check') 'Default native checks were omitted'
 $before=Snapshot
 & $publisher @options
-Check ((Calls) -eq $count+6 -and (Snapshot) -eq $before) 'A package that passed default checks was rebuilt'
+Check ((Calls) -eq $count+7 -and (Snapshot) -eq $before) 'A package that passed default checks was rebuilt'
 $options.SkipTests=$true
 $baseline=Join-Path $Root 'external-baseline'
 New-Item -ItemType Directory -Path (Join-Path $baseline 'app') -Force | Out-Null
@@ -176,7 +183,7 @@ $options.InstalledPackageDirectory=$baseline
 $count=Calls
 Set-Content -LiteralPath (Join-Path $baseline 'app/update-installed.json') -Value 'changed baseline'
 & $publisher @options
-Check ((Calls) -eq $count+4) 'A changed external installed receipt was reused'
+Check ((Calls) -eq $count+5) 'A changed external installed receipt was reused'
 $tool=Join-Path $Root 'mock-sdk/x64/signtool.ps1'
 New-Item -ItemType Directory -Path (Split-Path -Parent $tool) -Force | Out-Null
 Set-Content -LiteralPath $tool -Value @'
@@ -197,10 +204,10 @@ function Get-ChildItem {
 $options.CertificateThumbprint='AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
 $count=Calls
 & $publisher @options
-Check ((Calls) -eq $count+4) 'Automatically resolved signing tool changed the fingerprint during preparation'
+Check ((Calls) -eq $count+5) 'Automatically resolved signing tool changed the fingerprint during preparation'
 $before=Snapshot
 & $publisher @options
-Check ((Calls) -eq $count+4 -and (Snapshot) -eq $before) 'An unchanged signed package was rebuilt'
+Check ((Calls) -eq $count+5 -and (Snapshot) -eq $before) 'An unchanged signed package was rebuilt'
 $log=@(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG)
 Check (@($log | Where-Object { $_ -eq 'resolve-sign-tool' }).Count -eq 2) 'Signing tool was not resolved before each cache lookup'
 Check (@($log | Where-Object { $_ -eq 'sign-app' }).Count -eq 1) 'Signing application path was not exercised once'
