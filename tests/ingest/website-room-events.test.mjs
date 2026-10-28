@@ -100,6 +100,35 @@ test('sealed ingest room events commit with their cursor and publish through the
     .get('website-room-projection-v1').cursor, 4);
   assert.equal(replayDb.prepare('SELECT COUNT(*) AS count FROM ingest_room_event_applications').get().count, 3);
   replayDb.close();
+
+  const observedAt = '2026-10-28T01:04:00Z', endedAt = '2026-10-28T01:10:00Z';
+  events.push({ ...base, cursor: 5, roomRev: 4, eventId: 'confirmed-hero',
+    key: encoded([room.id, round, gameUuid, 4, 'player.hero', playerId]),
+    value: 'BG31_HERO_005_SKIN_A', evidence: [{ observedAt }] });
+  assert.deepEqual(await server.drainIngestRoomEvents(), { cursor: 5, processed: 1 });
+  const playing = await nextRoom();
+  assert.equal(playing.formalCompanion.rosterStatus.players.find(player => player.playerId === playerId).heroCardId,
+    'BG31_HERO_005_SKIN_A');
+  assert.deepEqual(playing.formalCompanion.liveStage, { stage: 'in_game', gameRound: 4, since: observedAt });
+  events.push({ ...base, cursor: 6, roomRev: 5, eventId: 'local-game-ended',
+    key: encoded([room.id, round, gameUuid, 'game', 'game.ended', playerId]),
+    value: { ended: true }, evidence: [{ observedAt: endedAt }] },
+  { ...base, cursor: 7, roomRev: 6, eventId: 'local-final-outcome',
+    key: encoded([room.id, round, gameUuid, 'game', 'player.ended', playerId, 'final_placement']),
+    value: { ended: true, placement: 2 }, evidence: [{ observedAt: endedAt }] });
+  const rankings = [...engine.getPrivateRoom(room.id).current.rankings];
+  assert.deepEqual(await server.drainIngestRoomEvents(), { cursor: 7, processed: 2 });
+  const ended = await nextRoom();
+  assert.deepEqual(ended.formalCompanion.gameOver, { at: endedAt, localPlayerId: playerId, placement: 2 });
+  assert.deepEqual(ended.formalCompanion.liveStage, { stage: 'game_over', since: endedAt });
+  assert.equal(ended.formalCompanion.rosterStatus.gameRound, 4);
+  assert.deepEqual(engine.getPrivateRoom(room.id).current.rankings, rankings, 'preview facts do not apply ranking actions');
+  assert.equal(ended.phase, 'playing');
+  const read = await fetch(`http://127.0.0.1:${server.address().port}/api/rooms/${room.id}?token=${judge.token}`);
+  assert.equal(read.status, 200);
+  const snapshot = (await read.json()).room;
+  assert.deepEqual(snapshot.formalCompanion.gameOver, ended.formalCompanion.gameOver);
+  assert.deepEqual(snapshot.formalCompanion.liveStage, ended.formalCompanion.liveStage);
 });
 
 test('invalid private facts and SQLite commit failures change neither room, cursor, applications, nor SSE', async t => {

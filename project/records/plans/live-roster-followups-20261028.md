@@ -64,7 +64,12 @@ C 实现/隔离验收：四组dotnet命令退出0（Agent153、Desktop645、Coll
 
 分工：本节只改数据与投影（`services/ingest/*`、`lib/ingest-*`、`lib/formal-demo-adapter.mjs`、`server.mjs`、伴侣 C#）。**不要改** `dist/js/formal-companion.js` 的行渲染、`dist/css/formal-companion.css`、`dist/js/hero-selection-preview.js`、`dist/css/hero-selection-preview.css`——主 Agent 正在重设计「对局实时信息」区域与选择动画，只按下面约定的字段读取数据。
 
-- [ ] E1 英雄没有进头像：实测本人一行有英雄技能、生命、护甲、酒馆等级，但 `heroCardId` 为空（头像显示座位号占位）。查 `player.hero` 声明是否因选英雄阶段快照里的候选/占位英雄产生冲突或复核而未生效；修复使最终选定的英雄成为 `rosterStatus.players[].heroCardId`（例如忽略 hero_selection 阶段的 heroCardId，或按回合取最新），补测试。
-- [ ] E2 对局结束后网页停在第 10 回合：上报者的对局结束（`game_ended`、本人最终名次）后投影应进入结束状态。新增 `formalCompanion.gameOver = { at, localPlayerId?, placement? }`（网站席位 id 与名次，能证明的才填），已知的最终名次写入各行 `gameRank`/`eliminated`；`rosterStatus.gameRound` 不再停留在旧回合的“进行中”含义。补测试。
-- [ ] E3 实时阶段字段：新增 `formalCompanion.liveStage = { stage, gameRound?, since }`，`stage` 取值依次为 `waiting_start`（房间进入对局阶段但伴侣尚未匹配）→ `matching` → `connecting` →（匹配取消或连接失败回到 `waiting_start`）→ `hero_selection` → `in_game`（`gameRound` ≥ 1）→ `game_over`。来源：matchmaking 上报、选择事件/对局开始、房间事实回合、E2 的结束。演示适配器同步给出模拟值（视角同步）。补投影与演示测试。
-- [ ] E4 文档：`project/docs/architecture/ingest-v2.md` 记录 `liveStage`、`gameOver` 字段与来源。
+- [x] E1 英雄没有进头像：过滤空/占位及选英雄阶段观察，正式英雄按回合生成，迟到旧轮不回退；同轮异值仍复核。真实空英雄根因及36/36定向通过见验收记录。
+- [x] E2 对局结束后网页停在第10回合：新增已绑定本人来源的gameOver与可证名次行显示，不改完整终局结算门控；gameRound保留最后回合作历史，liveStage明确game_over。49/49定向与真实HTTP/SSE夹具通过。
+- [x] E3 实时阶段字段：liveStage为waiting_start/matching/connecting/hero_selection/in_game/game_over，含可证gameRound及稳定since；取消回waiting_start，四视角演示使用同一归约。投影/演示与HTTP/SSE通过。
+- [x] E4 文档：`project/docs/architecture/ingest-v2.md` 已记录liveStage、gameOver、英雄回合与来源契约。
+- [ ] E5 实测停传：只读实测本机round13仍采集，服务端ACK4840/round10不再增长、待传累积；查HTTP响应读取和上传等待，补完整响应超时/恢复ACK回归后构建并验证真实续传。
+
+E实现与部署：cef8a6f、ed4a449已push并原地重启；ingest164/164、smoke423/423（0skip）、lint通过，四组C# runner155/645/336/117退出0（既有symlink子夹具未验另记）。正式伴侣0.1.24/build1793199090161只构建一次，安装包57文件、签名应用53文件、全部blob及公网签名清单一致性通过。
+
+真实边界：新包启动后已waiting_game，同capture保留，ACK4840/队列268；当前无游戏，按现行开关未补传。未新增authorization_resumed_from_now，但源已消失导致source_missing_after_restart，不能据此计C通过。用户“正在调整，之后开”，C及E5真实续传待下一场验收；字段HTTP/SSE证据为隔离环境，不冒充真实账号API。

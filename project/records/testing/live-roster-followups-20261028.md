@@ -56,3 +56,23 @@
 - 最终证据：`c-build.log`、`c-candidate-tests.log`、`c-candidate.json`（失败文本）、`c-installed-cache.log`、`c-installed-verification.json`、`final-public-probes.json`；部署见 `a-deploy.log`、`b-deploy.log`、`presence-deploy.log`。测试/失败/跳过均保留原日志，未复跑已绿项目来替代真实验收。
 - 收尾仅更新本轮计划/验收及主站唯一进度；`.claude/`和其他会话现场未暂存。隔离清理例外继续保留。
 - 唯一未完成的功能验收为C真实当前对局跨更新：需要新版从本局开始观测，再在局中触发更新，确认无 `authorization_resumed_from_now`、ingest ACK持续增长且网页继续更新。当前无炉石/伴侣进程，等待用户开启真实对局；不以模拟、旧日志回放或本轮隔离测试代替。
+
+## E 新增实测反馈：实现与隔离验收
+
+- 只读实测确认本机英雄先以空字符串生成已应用事实，随后真实英雄进入applied_value_changed复核；并非仅图片加载失败。E1过滤空/非法/占位ID及选英雄阶段观察，正式英雄按游戏回合生成；sourceSeq参与最新分区排序，迟到旧轮不能回退头像，同轮/跨源冲突仍复核。定向36/36。
+- E2原game_ended只有内部boundary，没有网站事件；现生成已绑定本人的game.ended/player.ended公开显示事实。终止与最终名次使用不同discriminator，支持先结束后补名次；时间在evidence中，重复观察不重置。动态排行榜不填预览最终名次，不改变既有placement.final领域及完整终局门控。乱序边界保留同人的既知名次，不串其他人的名次。定向49/49。
+- E3用在线席位匹配/本局选择/已封存回合/明确结束生成liveStage，取消或失败回waiting_start；since随阶段/回合/尝试/游戏改变，同态轮询稳定。四视角演示复用同一进度归约，旧选择session不推进新局，公开字段无选择内容。E4契约已同步ingest-v2文档。
+- E5实测ACK4840停留第10回合，本机队列仍增长至第13回合。可控HTTP夹具证明旧ResponseHeadersRead路径在响应头到达后正文挂起不受原HttpClient超时约束；统一20秒总deadline覆盖headers/body后，超时保留队列和ACK、释放gate、重新握手后ACK继续。调用方取消仍为取消；不凭夹具声称实测停传一定是同一根因。
+- E5红→绿证据e5-deadline-red.log/e5-deadline-green.log；完整Agent155/155 runner退出0（既有retirement symlink子夹具因权限未执行）。Desktop645、Collector336/336、Identity117命令均退出0，Desktop另有同类symlink子夹具未验；未将跳过记为通过。
+- 本轮最终JS：ingest164/164、smoke423/423（32文件，0跳过）、额外演示14/14、lint退出0。日志e-final-ingest.log/e-final-smoke.log/e-demo.log/e-final-lint.log；C#为e5-agent.log/e-desktop.log/e-collector.log/e-identity.log，功能定向为e-hero-portrait.log/e-game-over-directed.log/e-live-stage-directed.log。
+- 初轮失败如实保留说明：E2一次undefined测试字段被规范hash拒绝，修为合法null；新增终止后补名次回归48/49暴露extractRound去重缺discriminator，修复后49/49；E3首次28/29为测试写旧room引用，改取engine当前房间。独审另发现演示hero_selection计时每次轮询重置，补稳定合成起点及四视角重复快照断言后通过。
+- C现场不能按进程存在或Agent.gameActive验收：只读发现Power原源已不存在、LoadingScreen最后明确GAMEPLAY→BACON，已有本人finalPlacement=5的终局outcome。当前是结束后的陈旧Agent状态；需要另一场确实进行中的真实对局。脱敏现场见e-live-audit.json，未输出身份/令牌，未改运行库。
+- 本轮不修改或提交另一会话的dist/UI/资产现场；服务生效、正式构建和真实续传结果另记。
+
+## E 部署与真实边界
+
+- 数据/投影/演示契约提交cef8a6f、完整HTTP响应期限提交ed4a449已push；内测restart-live预检成功并恢复公网首页303、ingest health200，见e-deploy.log。未提交另一会话的UI/资产。
+- 正式构建命令与首轮相同、SkipTests基于已执行的四组C#测试；只构建一次并成功发布，自动重启伴侣。0.1.24/build1793199090161、releaseId `67ebfecc090f479468f8be82185ad1c2`。e-build.log退出0，e-installed-verification.json验证57个分发文件、53个签名应用文件及全部更新源blob、保留安装配置、根launcher一致；RSA更新清单有效，Authenticode仍unsigned。公网stable200与本地一致，匿名blob401。
+- 补完整网站链路断言：真实网站进程的内部事件消费→SQLite游标→裁判SSE及HTTP快照输出heroCardId、in_game回合/since、gameOver、game_over，且预览不新增排名动作或自动结算。隔离测试2/2，日志e-website-stage-sse.log；最终ingest164/164、smoke423/423（0skip）、lint仍通过，见e-release-ingest.log/e-release-smoke.log/e-release-lint.log。
+- 实际新包postbuild：同capture保留，Agent waiting_game/gameActive=false；ACK4840、待传268。diagnostics9→11新增source_missing_after_restart，未新增authorization_resumed_from_now。当前无炉石游戏，按现行gate不在局外补传，不计真实ACK恢复。实际账号房间匿名HTTP401，未绕过鉴权，不把隔离HTTP/SSE当真实房间验收。
+- e-postbuild-live-verification.json保留脱敏现场。用户答复“正在调整，之后开”；C真实进行中的跨更新以及E5真实续传继续待验。旧局积压和源已消失不能证明C通过，D对局外补传限制保持不变。
