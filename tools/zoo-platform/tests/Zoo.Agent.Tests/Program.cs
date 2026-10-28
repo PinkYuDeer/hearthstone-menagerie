@@ -7,6 +7,14 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-ingest-response-deadline"])
+{
+    await IngestV2DeadlineChecks.StalledBodyPreservesQueueAndReleasesWorker();
+    await IngestV2DeadlineChecks.HeadersAndBodyShareDeadlineAndCallerCancellation();
+    Console.WriteLine("PASS ingest-v2 response body deadline, durable queue retention and re-handshake after timeout.");
+    return 0;
+}
+
 if (args is ["--check-web-login"])
 {
     await IngestV2WebLoginChecks.BrowserLoginUsesV2AndPreservesBoundaries();
@@ -113,6 +121,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 maps sessionless control events instead of pausing uploads", IngestV2MapperChecks.MapsSessionlessControlEvents),
     ("ingest-v2 maps unlabelled own-view detail rows as private to the observer", IngestV2MapperChecks.UnlabelledOwnViewDetailMapsPrivate),
     ("ingest-v2 default plan captures context, selections and boards ingest consumes", IngestV2MapperChecks.DefaultPlanCapturesWhatIngestConsumes),
+    ("ingest-v2 response body deadline preserves queues and releases worker for recovery", IngestV2DeadlineChecks.StalledBodyPreservesQueueAndReleasesWorker),
+    ("ingest-v2 headers and body share one deadline and preserve caller cancellation", IngestV2DeadlineChecks.HeadersAndBodyShareDeadlineAndCallerCancellation),
     ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
     ("ingest-v2 worker uploads queued archive after semantic drain", IngestV2UploadChecks.UploadsQueuedArchiveAfterSemanticDrain),
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),

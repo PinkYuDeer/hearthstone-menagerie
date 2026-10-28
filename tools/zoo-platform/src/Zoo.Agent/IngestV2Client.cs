@@ -10,12 +10,16 @@ namespace Zoo.Agent;
 public sealed class IngestV2Client : IDisposable
 {
     private readonly HttpClient http;
+    private readonly TimeSpan requestTimeout;
     public long UploadedFrameBodyBytes { get; private set; }
-    public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null)
+    public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null, TimeSpan? requestTimeout = null)
     {
+        this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(20);
+        if (this.requestTimeout <= TimeSpan.Zero || this.requestTimeout.TotalMilliseconds > uint.MaxValue - 1)
+            throw new ArgumentOutOfRangeException(nameof(requestTimeout));
         http = handler is null ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) : new HttpClient(handler, false);
         http.BaseAddress = new Uri(AgentServerUrl.Normalize(serverUrl).TrimEnd('/') + "/");
-        http.Timeout = TimeSpan.FromSeconds(20);
+        http.Timeout = Timeout.InfiniteTimeSpan;
     }
 
     public async Task<JsonElement> LoginAsync(string deviceToken, CancellationToken ct)
@@ -133,6 +137,23 @@ public sealed class IngestV2Client : IDisposable
     }
 
     private async Task<JsonElement> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        // ResponseHeadersRead ends HttpClient's timeout once headers arrive.
+        // One deadline must also cover a truncated or stalled JSON response,
+        // otherwise the upload worker retains its send gate indefinitely.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(requestTimeout);
+        try
+        {
+            return await SendWithinDeadlineAsync(request, deadline.Token);
+        }
+        catch (OperationCanceledException error) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new TimeoutException("ingest-v2 response timed out.", error);
+        }
+    }
+
+    private async Task<JsonElement> SendWithinDeadlineAsync(HttpRequestMessage request, CancellationToken ct)
     {
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         var json = await Read(response, ct);
