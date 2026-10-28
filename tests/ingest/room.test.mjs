@@ -221,3 +221,15 @@ test('unknown early interval is not filled from latest owner; explicit same-inte
   update(); const confirmed = room.claims().find(c => c.kind === 'player.health_observed');
   assert.equal(confirmed.perspectiveOwner, 'seat-1'); assert.equal(confirmed.priority, 2);
 });
+
+test('a bare in-game perspective binds through the source\'s own observed identity, still gated by its paired account', () => {
+  const room = context(), unbound = { ...room, players: room.players.map(({ gamePlayerId: _game, ...p }) => p) };
+  const live = (accountId, identities) => ({ sourceId: 'source-live', accountId, summary: { captureId: 'capture-live', throughSeq: 1,
+    context: { gameUuid: 'game', gameType: 'GT_BATTLEGROUNDS', localRole: 'player', localPlayerId: 4, perspectiveOwner: 4 },
+    identities, claims: [] } });
+  const own = { 4: { playerId: 4, fullBattleTag: 'Anonymous4#0000' } };
+  assert.equal(classifySource(unbound, live('account-4', {})).classification, 'unknown', 'a bare number alone cannot bind');
+  const bound = classifySource(unbound, live('account-4', own));
+  assert.equal(bound.classification, 'player_primary'); assert.equal(bound.perspectiveOwner, 'seat-4');
+  assert.equal(classifySource(unbound, live('account-5', own)).classification, 'isolated_review', 'another account cannot claim the seat');
+});

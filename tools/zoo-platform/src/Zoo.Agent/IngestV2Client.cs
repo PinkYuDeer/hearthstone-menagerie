@@ -31,19 +31,23 @@ public sealed class IngestV2Client : IDisposable
     /// <param name="party">Pre-game party roster decision: Omit writes no <c>party</c> property (unchanged),
     /// SendNull writes an explicit <c>"party": null</c> (no party now), SendRoster writes the object.</param>
     public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct,
-        PartyStatusDecision party = default)
-        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", StatusBody(captureId, gameState, party), sessionToken, ct);
+        PartyStatusDecision party = default, PartyStatusDecision selections = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", StatusBody(captureId, gameState, party, selections), sessionToken, ct);
 
-    internal static object StatusBody(string? captureId, object? gameState, PartyStatusDecision party)
+    internal static object StatusBody(string? captureId, object? gameState, PartyStatusDecision party, PartyStatusDecision selections = default)
     {
-        if (party.Action == PartyStatusAction.Omit) return new { captureId, gameState };
+        if (party.Action == PartyStatusAction.Omit && selections.Action == PartyStatusAction.Omit) return new { captureId, gameState };
         // An anonymous object cannot express "present but null"; build the body explicitly.
-        return new System.Text.Json.Nodes.JsonObject
+        var body = new System.Text.Json.Nodes.JsonObject
         {
             ["captureId"] = captureId,
-            ["gameState"] = JsonSerializer.SerializeToNode(gameState, AgentJson.Options),
-            ["party"] = party.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(party.Roster, AgentJson.Options) : null
+            ["gameState"] = JsonSerializer.SerializeToNode(gameState, AgentJson.Options)
         };
+        if (party.Action != PartyStatusAction.Omit)
+            body["party"] = party.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(party.Roster, AgentJson.Options) : null;
+        if (selections.Action != PartyStatusAction.Omit)
+            body["selections"] = selections.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(selections.Roster, AgentJson.Options) : null;
+        return body;
     }
 
     /// <summary>Short-lived, download-only capability for signed companion update blobs.</summary>

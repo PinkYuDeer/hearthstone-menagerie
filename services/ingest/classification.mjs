@@ -33,8 +33,13 @@ export function classifySource(room, source) {
   const context = source.summary?.context ?? source.context ?? {};
   const gameType = normalizeGameType(context.gameTypeRaw ?? context.gameType);
   const role = context.localRole ?? context.role ?? 'unknown';
-  const perspective = Object.hasOwn(context, 'perspectiveOwner') ? context.perspectiveOwner
+  const observed = Object.hasOwn(context, 'perspectiveOwner') ? context.perspectiveOwner
     : context.localPlayer ?? context.localPlayerId;
+  // A bare in-game player number is resolved through the source's own observed
+  // identities (full BattleTag/account), as claim subjects are; the seat must
+  // still belong to this source's paired account to become primary.
+  const identities = source.summary?.identities ?? {};
+  const perspective = observed != null && typeof observed !== 'object' && identities[observed] ? identities[observed] : observed;
   const perspectiveOwner = bindGamePlayer(room, source.sourceId, perspective);
   const base = { gameType, role, perspectiveOwner, accountId: source.accountId,
     memberRole: source.webState?.memberRole ?? null, eligible: false };

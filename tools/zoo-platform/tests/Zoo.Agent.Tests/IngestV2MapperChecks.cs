@@ -50,6 +50,21 @@ internal static class IngestV2MapperChecks
         return Task.CompletedTask;
     }
 
+    /// <summary>Own-view detail rows stored without a label map as private to the observing player.</summary>
+    public static Task UnlabelledOwnViewDetailMapsPrivate()
+    {
+        foreach (var (kind, field) in new[] { ("recruitment_snapshot", "viewPlayerId"), ("tavern_upgrade_affordability", "playerId"), ("board_snapshot", "localPlayerId") })
+        {
+            var data = new System.Text.Json.Nodes.JsonObject { ["round"] = 1, [field] = 4 };
+            var source = AgentJson.Element(new { eventId = kind + "-1", sequence = 1L, kind, sessionId = "game-1", gameRound = 1, phase = "recruit",
+                observedAt = "2026-10-28T00:00:00Z", historical = false, data });
+            var mapped = IngestV2EventMapper.Map(Row(source), "capture-1", 1);
+            if (mapped.GetProperty("visibility").GetString() != "owner_private" || mapped.GetProperty("evidence").GetProperty("ownerPlayerId").GetString() != "4")
+                throw new Exception(kind + " without a stored label must map as owner_private to player 4");
+        }
+        return Task.CompletedTask;
+    }
+
     public static Task SemanticStoreAddsProvenanceEnvelope()
     {
         using var fixture = new Fixture();

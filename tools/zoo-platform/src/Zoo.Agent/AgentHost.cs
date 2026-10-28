@@ -37,6 +37,8 @@ public sealed partial class AgentHost : IAsyncDisposable
     private DateTimeOffset nextIdentityPoll;
     // Pre-game party roster: a background watcher; status carries it only when it changed.
     private readonly PartyRosterMonitor? partyRoster;
+    // Current game's open choices for the website, sent on change with the status heartbeat.
+    private SelectionStatusMonitor selectionStatus = new(() => []);
     /// <summary>The party watcher when an identity bridge is configured (diagnostics and checks).</summary>
     public PartyRosterMonitor? PartyRoster => partyRoster;
     // Released when the desired party revision changes so the loop sends without waiting PollInterval.
@@ -622,8 +624,8 @@ public sealed partial class AgentHost : IAsyncDisposable
         ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken);
         archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
         ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true,
-            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusDecision() ?? default);
-        if (partyRoster is not null) ingestV2Session.StatusObserved = partyRoster.Acknowledge;
+            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusDecision() ?? default, selectionStatus.StatusDecision);
+        ingestV2Session.StatusObserved = response => { partyRoster?.Acknowledge(response); selectionStatus.Acknowledge(response); };
     }
 
     private void OnGameCompleted(GameArchiveBoundary boundary)

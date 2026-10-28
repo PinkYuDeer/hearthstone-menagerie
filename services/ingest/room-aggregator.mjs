@@ -58,10 +58,10 @@ export function createRoomAggregator({ context, state } = {}) {
       // SourceReducer re-extraction from an explicit appliesFromSeq context
       // correction may fill this value, within the specified interval.
       if (scoped.perspectiveOwner == null) { scoped.localPlayer = null; scoped.localPlayerId = null; }
-      classification = classifySource(room, { ...source, summary: { context: scoped } });
+      classification = classifySource(room, { ...source, summary: { context: scoped, identities: source.summary.identities } });
     }
     else if (Object.hasOwn(claim, 'perspectiveOwner')) classification = classifySource(room, {
-      ...source, summary: { context: { ...source.summary.context, perspectiveOwner: claim.perspectiveOwner } },
+      ...source, summary: { context: { ...source.summary.context, perspectiveOwner: claim.perspectiveOwner }, identities: source.summary.identities },
     });
     if (!classification.eligible || !hasValue(claim.value)) return null;
     const identity = source.summary.identities?.[claim.subjectPlayerId] ?? claim.subjectPlayerId;

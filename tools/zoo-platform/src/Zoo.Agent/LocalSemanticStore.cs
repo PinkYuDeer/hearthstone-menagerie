@@ -107,6 +107,7 @@ public sealed partial class SpoolStore
                 var item = value with { Sequence = seq++ };
                 var observation = new Observation("event_" + item.EventId, Number(controlSeq++), 1,
                     "local-semantic/1", item.ObservedAt, [], "game_event", SemanticEnvelope(item));
+                TrackSelection(item, observation.Payload);
                 if (EncodingSize(JsonSerializer.Serialize(observation, AgentJson.Options)) > 32768)
                     throw new InvalidDataException("语义事件超过32 KiB；已保留本地读取位置，未上传原文。");
                 observations.Add((observation, key));
@@ -192,7 +193,7 @@ public sealed partial class SpoolStore
             }
             if (visibility is null && PrivateKinds.Contains(item.Kind))
             {
-                owner = data["playerId"]?.GetValue<int?>() ?? data["viewPlayerId"]?.GetValue<int?>();
+                owner = data["playerId"]?.GetValue<int?>() ?? data["viewPlayerId"]?.GetValue<int?>() ?? data["localPlayerId"]?.GetValue<int?>();
                 if (owner is not null) visibility = "private";
             }
         }
@@ -203,7 +204,25 @@ public sealed partial class SpoolStore
         return AgentJson.Element(envelope);
     }
 
-    private static readonly HashSet<string> PrivateKinds = ["selection_snapshot", "selection_picked", "dark_gift_opportunity"];
+    // Own-view detail kinds (choices, shop/hand/board, upgrade gold) are private to the observing player.
+    internal static readonly HashSet<string> PrivateKinds = ["selection_snapshot", "selection_picked", "dark_gift_opportunity",
+        "recruitment_snapshot", "tavern_upgrade_affordability", "board_snapshot"];
+
+    // The current game's latest choice events in their uploaded form, for the
+    // website's live choice panel (status heartbeat). Display-only and in memory.
+    private readonly List<JsonElement> currentSelections = [];
+    private string? currentSelectionSession;
+
+    public IReadOnlyList<JsonElement> CurrentSelections() { lock (gate) return currentSelections.ToArray(); }
+
+    private void TrackSelection(CollectorEvent item, JsonElement payload)
+    {
+        if (item.Kind == "game_started" || item.SessionId is not null && item.SessionId != currentSelectionSession)
+        { currentSelections.Clear(); currentSelectionSession = item.SessionId; }
+        if (item.Kind is not ("selection_snapshot" or "selection_picked") || !payload.TryGetProperty("event", out var value)) return;
+        currentSelections.Add(value.Clone());
+        if (currentSelections.Count > 16) currentSelections.RemoveRange(0, currentSelections.Count - 16);
+    }
 
     public (int Count, long Bytes, DateTimeOffset? Oldest) PendingSemantic()
     {

@@ -121,11 +121,12 @@ public sealed class IngestV2Session : IDisposable
     /// <summary>Receives every successful status response (party revision echo).</summary>
     public Action<JsonElement>? StatusObserved { get; set; }
 
-    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default, PartyStatusDecision party = default)
+    public async Task<JsonElement> StatusAsync(object? gameState = null, CancellationToken ct = default, PartyStatusDecision party = default,
+        PartyStatusDecision selections = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before status.");
         JsonElement result;
-        try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct, party); }
+        try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct, party, selections); }
         catch { ClearCompanionContext(); throw; }
         StatusObserved?.Invoke(result);
         UpdateArchiveState(result);

@@ -26,8 +26,14 @@ public static class IngestV2EventMapper
         string observedAt = RequiredString(source, "observedAt");
         if (!source.TryGetProperty("historical", out var historical) || historical.ValueKind != JsonValueKind.False)
             throw new InvalidDataException("ingest-v2 rejects historical or unmarked events.");
-        string visibility = RequiredString(metadata.Payload, "visibility");
         string? ownerPlayerId = metadata.Payload.TryGetProperty("ownerPlayerId", out var owner) && owner.ValueKind == JsonValueKind.String ? owner.GetString() : null;
+        string? storedVisibility = metadata.Payload.TryGetProperty("visibility", out var storedValue) && storedValue.ValueKind == JsonValueKind.String
+            ? storedValue.GetString() : null;
+        // Rows stored before own-view detail kinds were labelled get the same rule now.
+        if (storedVisibility is null && SpoolStore.PrivateKinds.Contains(kind) && source.TryGetProperty("data", out var ownData)
+            && OwnPlayer(ownData) is int ownPlayer)
+        { storedVisibility = "private"; ownerPlayerId = ownPlayer.ToString(CultureInfo.InvariantCulture); }
+        string visibility = storedVisibility ?? throw new InvalidDataException("ingest-v2 event visibility is missing.");
         if (visibility is not ("public" or "private")) throw new InvalidDataException("ingest-v2 visibility is invalid.");
         if (visibility == "private" && string.IsNullOrWhiteSpace(ownerPlayerId))
             throw new InvalidDataException("ingest-v2 private event ownerPlayerId is missing.");
@@ -64,6 +70,14 @@ public static class IngestV2EventMapper
                 ownerPlayerId
             }
         });
+    }
+
+    private static int? OwnPlayer(JsonElement data)
+    {
+        if (data.ValueKind != JsonValueKind.Object) return null;
+        foreach (var name in new[] { "playerId", "viewPlayerId", "localPlayerId" })
+            if (data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int id) && id > 0) return id;
+        return null;
     }
 
     private static string RequiredString(JsonElement source, string property)
