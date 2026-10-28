@@ -741,13 +741,21 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 
 ## 2026-10-28 对局实时信息后续（live-roster-followups）
 
-执行计划：内测 `project/records/plans/live-roster-followups-20261028.md`；范围为 A/B/C 实现、测试、内测生效与验收，D 仅记录，不实现。以下是唯一任务状态，计划文件仅回填分节验收说明。
+执行计划：内测 `project/records/plans/live-roster-followups-20261028.md`；范围为A/B/C及新增实测反馈E的实现、测试、内测生效与验收，D仅记录不实现。以下是唯一任务状态，计划文件仅回填分节验收说明。
 
 - [x] A：选择心跳接入 presence/resolve-capture/逐观看者投影，覆盖清除、隐私、SSE；新类别、卡目录、教程和演示同步；定向测试、ingest、smoke、lint 后提交 push 并生效。
 - [x] B：伴侣匹配状态心跳、revision 回显、在线席位的真实投影与事实出现后清除；Agent、presence、网关及 UI 定向测试；提交 push 并生效。
 - [x] C 实现与发布：重建先 IPC shutdownForUpdate 并限时等待，保留强制回退；四组 C# runner 退出0（既有符号链接子夹具跳过另记），ingest/smoke/lint、正式安装包构建与更新源完整性通过。
-- [ ] C 真实对局验收：新版从本局开始采集，再在局中更新；确认无 authorization_resumed_from_now、ingest ACK增长、网页继续更新。当前无炉石/伴侣进程，等待用户开启真实对局。
+- [ ] C 真实对局验收：新版从本局开始采集，再在局中更新；确认无新增 authorization_resumed_from_now、ingest ACK增长、网页继续更新。新增现场已确认GAMEPLAY→BACON，不能以Agent陈旧gameActive视作真实局中；等待下一场进行中的对局。
 - [x] D：保留积压跨局 capture 混入和生命旧值的已知风险，记录但不实现。
+- [x] E1 实测头像：过滤空/选英雄阶段的占位英雄，按回合投影正式英雄并防迟到回退；保留同回合冲突复核。
+- [x] E2 实测结束：显式终局边界进入gameOver，能证实的本人最终名次更新行显示，保留完整终局结算门控；HTTP/SSE链路通过。
+- [x] E3 实时阶段：waiting_start/matching/connecting/hero_selection/in_game/game_over，稳定since与本局回合，真实投影及四视角演示回归通过。
+- [x] E4 字段契约、实测证据、smoke/ingest/lint、提交push与内测部署；另一会话的UI/资产未纳入本轮提交。
+- [x] E5 实现：完整HTTP响应共享20秒期限，保留队列/ACK并可重握手；旧路径正文挂起红→绿，已构建发布。
+- [ ] E5 真实续传：旧现场ACK4840/第10回合积压，当前无游戏、新包waiting_game/同capture/队列268；按现行gate不做局外补传，等待下一局确认ACK与网页继续更新。
 - [x] 完成逐项证据审计与事实/验收文档，源码和记录提交 push；隔离目录清理被自动审批拒绝，原地保留为清理例外。真实场景未勾选。
 
 A网站与源码5911336、B网站与源码23f44c9、入房重报5c61fe3、C674fd87及文件末尾规范1b9e4cc已push。最终ingest143/143、smoke423/423（0skip）、lint绿；四组C# runner为153/645/336/117，Agent/Desktop各一个既有symlink子夹具因权限未验，不计通过。正式伴侣0.1.24/build1793187569202构建一次并发布，安装包57文件、签名应用53文件和全部更新blob校验通过；便携候选门控因保留安装配置失败，未计通过。最终公网首页303/ingest200，签名更新清单200且与本地一致，匿名blob401。详见内测 `project/records/testing/live-roster-followups-20261028.md`；C真局跨更新仍未完成。
+
+E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/build1793199090161构建一次，完整安装包与公网更新源校验通过。ingest164/164、smoke423/423（0skip）、lint绿，四组C# runner155/645/336/117退出0，既有symlink子夹具未验另记。真实源已消失、LoadingScreen已回BACON；新包未新增authorization_resumed_from_now，仅新增source_missing_after_restart，不能计C通过。用户“正在调整，之后开”，保留C和E5真实验收，证据见内测同名验收记录。
