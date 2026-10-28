@@ -102,9 +102,11 @@ public sealed partial class AgentHost
         {
             if (accountSession is null || !NativePrivacyAccepted)
                 throw new InvalidOperationException("请先登录网站账户，再下载伴侣更新。");
+            JsonElement access;
             if (accountSession.Protocol == "ingest-v2")
-                throw new InvalidOperationException("当前采集器请从网站下载更新版本。");
-            var access = await api.UpdateAccessAsync(accountSession, ct);
+                access = ingestV2Session is { } session ? await session.UpdateAccessAsync(ct)
+                    : throw new InvalidOperationException("伴侣尚未连接网站，请稍后再检查更新。");
+            else access = await api.UpdateAccessAsync(accountSession, ct);
             // Return only the short-lived, download-only capability through
             // the current-user pipe. The account session stays in the Agent.
             var token = access.GetProperty("token").GetString();

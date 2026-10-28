@@ -29,6 +29,13 @@ if (-not $OutputDirectory) { $OutputDirectory = $canonicalOutput }
 $releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
 if ($releasePath -ne $canonicalOutput) { throw "Companion builds only go to $canonicalOutput." }
 $packageParent = Split-Path -Parent $releasePath
+# In-app updates: by default publish to the beta feed that run-v2 serves, signed
+# with the beta update key. An existing key file is required; none is created.
+if (-not $UpdateRepositoryDirectory) { $UpdateRepositoryDirectory = Join-Path $workspaceRoot 'data/formal-beta/companion-updates' }
+$betaSigningKey = Join-Path $workspaceRoot 'data/formal-beta/update-signing/private-key.pem'
+if (-not $UpdateSigningDirectory -and -not $env:ZOO_UPDATE_SIGNING_KEY -and (Test-Path -LiteralPath $betaSigningKey -PathType Leaf)) {
+    $env:ZOO_UPDATE_SIGNING_KEY = $betaSigningKey
+}
 . (Join-Path $PSScriptRoot 'package-cache.ps1')
 $installedPath = if ($InstalledPackageDirectory) { [IO.Path]::GetFullPath($InstalledPackageDirectory) } else { $releasePath }
 [xml]$desktopProject = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'src/Zoo.Desktop/Zoo.Desktop.csproj') -Raw

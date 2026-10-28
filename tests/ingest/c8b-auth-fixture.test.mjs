@@ -170,6 +170,7 @@ test('formal beta v2 enables the draw confirmation and refresh flow whenever aut
       startIngestService: async () => ({ close: async () => {} }) });
     assert.equal(options.refreshCoinsEnabled, authEnabled);
     assert.equal(options.pagesFromDist, true); assert.equal(options.betaTestRooms, true);
+    assert.ok(options.companionUpdatesDirectory.replaceAll('\\', '/').endsWith('data/formal-beta/companion-updates'));
     await runtime.stop();
   }
 });

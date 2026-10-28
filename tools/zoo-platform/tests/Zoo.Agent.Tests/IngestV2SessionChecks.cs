@@ -32,6 +32,32 @@ internal static class IngestV2SessionChecks
         return;
     }
 
+    /// <summary>In-app updates: an ingest-v2 session obtains the download capability, renewing an expired session once.</summary>
+    public static async Task UpdateAccessRenewsExpiredSession()
+    {
+        var paths = new List<(string Path, string? Token)>();
+        int sessions = 0, accesses = 0;
+        using var handler = new CaptureHandler(request =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            paths.Add((path, request.Headers.Authorization?.Parameter));
+            if (path.EndsWith("/sessions", StringComparison.Ordinal))
+                return Task.FromResult(Json(HttpStatusCode.OK, $"{{\"sessionToken\":\"session-{++sessions}\"}}"));
+            if (path.EndsWith("/update-access", StringComparison.Ordinal))
+                return Task.FromResult(++accesses == 1 ? Json(HttpStatusCode.Unauthorized, "{\"error\":\"session_expired\"}")
+                    : Json(HttpStatusCode.OK, "{\"token\":\"zupdate_x.y\",\"expiresAt\":\"2099-01-01T00:00:00Z\"}"));
+            return Task.FromResult(Json(HttpStatusCode.NotFound, "{}"));
+        });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var session = new IngestV2Session(client, "device-v2");
+        var access = await session.UpdateAccessAsync();
+        Require(access.GetProperty("token").GetString() == "zupdate_x.y", "update access token was not returned");
+        Require(paths.Count == 4 && paths[1] == ("/ingest/v2/update-access", "session-1") && paths[3] == ("/ingest/v2/update-access", "session-2"),
+            "update access must log in, then renew an expired session exactly once: " + string.Join(",", paths));
+    }
+
+    private static HttpResponseMessage Json(HttpStatusCode status, string body) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     private static JsonElement Event(int seq) => JsonSerializer.SerializeToElement(new { seq, kind = "game_started", gameRound = (int?)null,
         phase = "hero_select", visibility = "public", payload = new { }, evidence = new { eventId = $"capture-v2:{seq}" } }, AgentJson.Options);
     private static void Require(bool value, string message)

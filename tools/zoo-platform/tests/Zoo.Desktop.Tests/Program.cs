@@ -225,13 +225,11 @@ Check(UpdatePresentation.ShowStartupGate(false, true, false, signedInUpdateStatu
 Check(UpdatePresentation.ShowStartupGate(true, false, false, anonymousUpdateStatus), "startup initialization remains visible until status and signed metadata settle");
 var ingestUpdateStatus = JsonSerializer.SerializeToElement(new { connectionState = "waiting_room", accountId = "v2-account",
     privacyAccepted = true, loginProtocol = "ingest-v2" });
-Check(ConnectionPresentation.CanEnterWorkspace(ingestUpdateStatus) && UpdatePresentation.UsesWebsiteDownload(ingestUpdateStatus)
-    && !UpdatePresentation.CanDownload(ingestUpdateStatus), "ingest-v2 enters the authenticated workspace while keeping retired native update access disabled");
-Check(!UpdatePresentation.ShowStartupGate(false, true, true, ingestUpdateStatus)
+Check(ConnectionPresentation.CanEnterWorkspace(ingestUpdateStatus) && UpdatePresentation.CanDownload(ingestUpdateStatus),
+    "ingest-v2 logins update in-app with the ingest download capability");
+Check(UpdatePresentation.ShowStartupGate(false, true, false, ingestUpdateStatus)
     && UpdatePresentation.ShowStartupGate(true, false, false, ingestUpdateStatus),
-    "ingest-v2 website downloads do not strand approved logins behind legacy version checks or bypass initialization");
-Check(TaskPresentation.ResolveWebUri("https://zoo.example", UpdatePresentation.WebsiteUpdatePath)?.AbsoluteUri == "https://zoo.example/companion/download"
-    && UpdatePresentation.WebsiteUpdateMessage.Contains("网站"), "ingest-v2 update action keeps downloads on the approved website");
+    "an offered update opens before the workspace for ingest-v2 logins too");
 var idleForUpdate = JsonSerializer.SerializeToElement(new { gameActive = false, connectionState = "waiting_game" });
 Check(MaintenancePresentation.BlockedReason(idleForUpdate) is null, "an observed lobby permits maintenance");
 Check(MaintenancePresentation.BlockedReason(liveGame) is not null, "maintenance cannot change local data during a game");

@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createDeviceAuth, secureEqual } from './auth.mjs';
 import { createFrameDecoder, IngestHttpError, parseJson, readBody } from './codec.mjs';
+import { issueCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
 
 const PREFIX = '/ingest/v2';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -150,6 +151,12 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       if (method === 'POST' && path === `${PREFIX}/sessions`) return respond(response, 201, auth.login(parseJson(await readBody(request, 16384))));
       if (!path.startsWith(`${PREFIX}/`)) throw new IngestHttpError(404, 'not_found');
       const identity = auth.session(request);
+      if (method === 'POST' && path === `${PREFIX}/update-access`) {
+        // In-app companion updates: a short-lived, download-only capability for
+        // signed update blobs. The website verifies it with the shared secret.
+        await readBody(request, 16384);
+        return respond(response, 200, issueCompanionUpdateAccess({ secret: config.internalToken, accountId: identity.accountId, now: now() }));
+      }
       if (method === 'POST' && path === `${PREFIX}/captures`) {
         const body = parseJson(await readBody(request, config.maxBodyBytes));
         const captureId = body.captureId || randomUUID();

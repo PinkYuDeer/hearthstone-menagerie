@@ -46,6 +46,10 @@ public sealed class IngestV2Client : IDisposable
         };
     }
 
+    /// <summary>Short-lived, download-only capability for signed companion update blobs.</summary>
+    public Task<JsonElement> UpdateAccessAsync(string sessionToken, CancellationToken ct = default)
+        => JsonAsync(HttpMethod.Post, "ingest/v2/update-access", new { }, sessionToken, ct);
+
     public async Task<JsonElement> CreateArchiveAsync(string sessionToken, object manifest, CancellationToken ct = default)
         => await JsonAsync(HttpMethod.Post, "ingest/v2/archives", manifest, sessionToken, ct);
 

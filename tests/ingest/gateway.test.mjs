@@ -330,3 +330,17 @@ test('frame uploads reuse an active website resolution briefly and a pushed cont
   assert.equal((await upload(4)).body.ack, 4);
   assert.equal(calls, 4);
 });
+
+test('a companion session obtains a short-lived download-only update capability for its own account', async t => {
+  const { verifyCompanionUpdateAccess } = await import('../../lib/companion-update-access.mjs');
+  const x = await setup(t);
+  assert.equal((await x.request('/ingest/v2/update-access', {})).status, 401, 'requires a companion session');
+  const session = await x.login('account-update');
+  const issued = await x.request('/ingest/v2/update-access', {}, { token: session.sessionToken });
+  assert.equal(issued.status, 200);
+  assert.match(issued.body.token, /^zupdate_/);
+  const verified = verifyCompanionUpdateAccess(issued.body.token, { secret: config.internalToken });
+  assert.equal(verified.accountId, 'account-update');
+  assert.ok(Date.parse(issued.body.expiresAt) - Date.now() <= 10 * 60 * 1000);
+  assert.equal(verifyCompanionUpdateAccess(issued.body.token, { secret: 'another-secret-that-is-long-enough-123456' }), null);
+});

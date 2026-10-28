@@ -60,6 +60,21 @@ public sealed class IngestV2Session : IDisposable
         return result;
     }
 
+    /// <summary>
+    /// Download-only capability for in-app updates. Logs in when needed and
+    /// renews an expired session once; the device token stays in this session.
+    /// </summary>
+    public async Task<JsonElement> UpdateAccessAsync(CancellationToken ct = default)
+    {
+        if (SessionToken is null) await LoginAsync(ct);
+        try { return await client.UpdateAccessAsync(SessionToken!, ct); }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            await LoginAsync(ct);
+            return await client.UpdateAccessAsync(SessionToken!, ct);
+        }
+    }
+
     public void RequireAccount(string accountId) => expectedAccountId =
         !string.IsNullOrWhiteSpace(accountId) ? accountId : throw new ArgumentException("accountId is required.");
 

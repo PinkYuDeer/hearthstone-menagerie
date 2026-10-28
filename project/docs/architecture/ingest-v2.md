@@ -84,7 +84,7 @@
 
 - 公网入口使用短期一次性配对、网站账号批准、设备凭据换会话和 capture 绑定；设备、账号、会话、gameUuid 不能跨归属复用。
 - 设备秘密只存本机受保护存储，SQLite 只存 hash，日志禁止打印；撤销/重配通过 generation 失效会话。
-- 公网 `POST /pairings /sessions /captures` 建立关系，`POST /captures/:id/frames` 上传，`POST /status` 返回网页状态、分类和归档请求；无房间也可报状态。
+- 公网 `POST /pairings /sessions /captures` 建立关系，`POST /captures/:id/frames` 上传，`POST /status` 返回网页状态、分类和归档请求；无房间也可报状态。`POST /update-access` 为设备会话签发最长 10 分钟的伴侣更新下载票据。
 - 内部接口只监听 loopback，校验独立 internal token；网站上下文、身份解析和领域消费权限分开，公网代理禁止访问内部路由。
 - `POST /internal/ingest/v2/resolve-capture` 由 deviceAccount/context/captureId 获取权威房间、席位、绑定、归档开关及 contextRevision；无匹配为 paired_idle。
 - `PUT /internal/v2/rooms/:id/context` 使用单调 revision；同 revision 同 hash 幂等，异值 409，旧 revision 拒绝。

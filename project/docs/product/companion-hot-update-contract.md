@@ -3,12 +3,12 @@
 ## 来源与信任
 
 - 更新源与公钥固定于 `app/deployment.json`；禁止网页或用户输入替换来源、公钥和目录。仅 HTTPS 或回环 HTTP 可用，拒绝不可信重定向。
-- v2 设备登录使用网站下载；旧原生签名更新接口仅按原协议兼容，不为匿名旧恢复程序开放文件。
+- v2 设备登录也在应用内增量更新（2026-10-28）：Agent 以设备会话调用 `POST /ingest/v2/update-access` 领取下载专用票据；旧原生签名更新接口仅按原协议兼容，不为匿名旧恢复程序开放文件。
 - 更新信封为 schemaVersion、Base64 payload、Base64 signature；使用固定公钥对原始 payload 字节执行 RSA PKCS#1 v1.5 SHA256 验签，密钥至少 2048 位。
 - 签名载荷完整描述目标 app 文件集合及 product、rid、channel、version、build、releaseId；逐文件核验规范路径、长度和 SHA-256。
 - 拒绝路径穿越、大小写重复、Windows 保留名、ADS、反斜线及重解析点；文件总数与总大小必须有界。
 - blob 的 GET、HEAD、Range、ETag 均先鉴权，再读取文件；使用 `private, no-store`，按 Cookie/Authorization 区分。
-- 旧原生 Agent 仅在有效登录后申请最长 10 分钟的专用更新票据；账户会话、proof 和私钥不得进入 Desktop、安装器参数、清单、URL 或日志。
+- Agent（原生或 v2 设备会话）仅在有效登录后申请最长 10 分钟的专用更新票据，v2 票据由 ingest 用与网站共享的内部密钥签发；账户会话、proof 和私钥不得进入 Desktop、安装器参数、清单、URL 或日志。
 - 已安装信封保存在 `app/update-installed.json`；build 严格递增，同 releaseId 不重复安装，不接受回退载荷。
 
 ## 下载与准备
@@ -33,8 +33,8 @@
 
 ## 发布
 
-- 构建遵守 [构建约定](../governance/builds.md)，直接使用 `zoo-work/builds/<目标>/`；完整且输入未变时复用，不重复构建。
+- 构建遵守 [构建约定](../governance/builds.md)：最新伴侣构建到 `release/companion/`，默认同时发布到内测更新源 `data/formal-beta/companion-updates`（内测 run-v2 提供），签名密钥为 `data/formal-beta/update-signing/private-key.pem`；完整且输入未变时复用，不重复构建。
 - 本机替换与更新源发布分别核验，发布后必须使用同一签名清单及文件集合。
-- 签名私钥在仓库外独立保存与备份；缺少既有私钥时发布失败，不生成替代信任根。
+- 签名私钥不入 Git、须独立备份；缺少既有私钥时发布失败，不生成替代信任根。2026-10-28 原 0.1.24 更新源的私钥已不在本机，更新源改以现用伴侣信任的密钥重建，旧清单存于 `archive/`，旧版安装需一次手动下载。
 - 发布使用进程文件锁；HTTP 只暴露 stable 和内容哈希文件，不公开锁、密钥或配置。
 - 新包不得安装 BepInEx GameBridge 或携带官方 `bundled-plugins/`；用户自有插件仍按保留合同处理。

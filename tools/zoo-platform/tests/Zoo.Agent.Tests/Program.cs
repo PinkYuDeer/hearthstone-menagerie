@@ -117,6 +117,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("a party roster change wakes the Agent loop immediately", PartyRosterStatusChecks.HostWakesOnPartyChange),
     ("semantic event storage persists proven private visibility and owner", IngestV2MapperChecks.SemanticStoreAddsProvenanceEnvelope),
     ("ingest-v2 session retains login, capture and ack+1 upload state", IngestV2SessionChecks.HandshakeAndAckBoundary),
+    ("ingest-v2 update access logs in and renews an expired session once", IngestV2SessionChecks.UpdateAccessRenewsExpiredSession),
     ("ingest-v2 client preserves ordered frame envelopes, reconnect headers and validation", async () => { await IngestV2Checks.OrderedBatchAndHeaders(); await IngestV2Checks.RejectsInvalidBatch(); }),
     ("ingest-v2 state delta keeps pre/post baselines and replaces on new players", IngestV2TransportChecks.StateDeltaCarriesPreBaselineAndReplacesForNewPlayers),
     ("ingest-v2 durable assignments promote prepared baselines and reject ack faults", IngestV2TransportChecks.DurableAssignmentsPromotePreparedBaselineAndRejectAckFaults),

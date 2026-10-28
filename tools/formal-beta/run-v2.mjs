@@ -7,6 +7,7 @@ import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
 import { ensureC8bAuthFixture } from '../ingest/c8b-auth-fixture.mjs';
 import { ingestV2DeploymentConfig, parseIngestV2Arguments } from './v2-config.mjs';
+import { ROOT } from './config.mjs';
 
 export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(), {
   c8bCredentialOutput = process.env.ZOO_C8B_BOOTSTRAP_OUTPUT,
@@ -27,7 +28,9 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
       // Like the CLI default: the first-round draw confirmation and animal
       // refresh (also used by test-bot rooms) need refresh coins, which
       // require authentication and SQLite persistence.
-      refreshCoinsEnabled: config.authEnabled === true });
+      refreshCoinsEnabled: config.authEnabled === true,
+      // In-app companion updates: the signed feed publish-windows.ps1 writes.
+      companionUpdatesDirectory: join(ROOT, 'data/formal-beta/companion-updates') });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
     ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
       ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
