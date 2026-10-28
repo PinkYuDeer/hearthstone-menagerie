@@ -23,11 +23,11 @@ async function setup(t, { sourceBindings = false } = {}) {
   let time = Date.now(), active = true, unavailable = false, resolverHook = async () => {};
   const store = createIngestStore({ path: join(directory, 'store.sqlite'), now: () => time });
   const server = createIngestGateway({ store, config, now: () => time, resolveCapture: async capture => {
-    await resolverHook();
+    const additional = await resolverHook(capture);
     if (unavailable) throw Object.assign(new Error('offline'), { status: 503 });
     return { webState: { state: active ? 'in_room' : 'paired_idle', revision: 1, roomId: active ? 'room-a' : null },
       ...(active ? { context: { roomId: 'room-a', revision: 1, roomRound: 1,
-        ...(sourceBindings ? { bindings: capture.captureId ? { [capture.captureId]: { 1: 'player-a' } } : {} } : {}) } } : {}), classification: 'unknown' };
+        ...(sourceBindings ? { bindings: capture.captureId ? { [capture.captureId]: { 1: 'player-a' } } : {} } : {}) } } : {}), classification: 'unknown', ...additional };
   } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
@@ -343,4 +343,27 @@ test('a companion session obtains a short-lived download-only update capability 
   assert.equal(verified.accountId, 'account-update');
   assert.ok(Date.parse(issued.body.expiresAt) - Date.now() <= 10 * 60 * 1000);
   assert.equal(verifyCompanionUpdateAccess(issued.body.token, { secret: 'another-secret-that-is-long-enough-123456' }), null);
+});
+
+
+test('status relays matchmaking presence, omission and explicit null with the website revision echo', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  const seen = [];
+  x.setResolverHook(async report => {
+    seen.push(report);
+    return { matchmakingRevision: report.matchmaking?.revision ?? null };
+  });
+  const matchmaking = { stage: 'matching', observedAt: '2026-10-28T12:00:00Z', attemptId: 'fixture-attempt', revision: 'fixture-revision' };
+  const sent = await x.request('/ingest/v2/status', { matchmaking }, { token });
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.matchmakingRevision, 'fixture-revision');
+  assert.deepEqual(seen.at(-1).matchmaking, matchmaking);
+  assert.ok(seen.at(-1).deviceId);
+  const omitted = await x.request('/ingest/v2/status', {}, { token });
+  assert.equal(omitted.status, 200);
+  assert.equal(Object.hasOwn(seen.at(-1), 'matchmaking'), false);
+  const cleared = await x.request('/ingest/v2/status', { matchmaking: null }, { token });
+  assert.equal(cleared.status, 200);
+  assert.equal(cleared.body.matchmakingRevision, null);
+  assert.equal(seen.at(-1).matchmaking, null);
 });

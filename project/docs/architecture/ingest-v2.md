@@ -105,6 +105,7 @@
 - 只在变化时发送：status 省略 party 表示不变，`null` 表示当前无组队。网站在 status/resolve 响应回显该设备保存的 `partyRevision`（被拒名单也回显其 revision，避免循环重发）；伴侣在期望 revision 与回显不同时才发送，名单变化时立即唤醒发送。网站重启、设备离线或换房换座后回显为 null，伴侣自动补发。
 - 选择心跳为 `selections:{schema:1,revision,events[]}`，最多16条本局选择事件；省略保留、null清除，网站回显 `selectionsRevision`。仅在线席位所有者的上报进入内存投影，换房、换座、换局或离线后清除；裁判见全部，选手只见本人，旁观者不见。
 - 普通 discover 的候选全为英雄技能时归为 `hero_power`，全为 `BG*_Reward_*` 时归为 `quest_reward`；名称、描述和图片来自锁定卡表，芬利技能可在首回合前展示。
+- 匹配心跳为 `matchmaking:{stage,observedAt,attemptId,revision}`，stage为matching/connecting/waiting_hero_selection，idle发null；网站回显 `matchmakingRevision`，省略/清除/换席位/离线规则与其他心跳一致。房间仅在pregame/playing且没有本局事实或选择时投影最新在线席位的进度。
 - 数据来自 BaconParty memberInfo、partyPlanner dataModels，好友可经 GetBattleTag(AccountId) 补完整标签；禁止猜测 #编号。
 - 网关只转给网站，网站清洗后只存设备在线内存，离线清除，不持久化或产生 room_events；hi/lo 永不进入浏览器。非法名单整体丢弃但接受心跳，capture/frame 不改变名单。
 - 组队投影仅给入座选手和裁判，Duos 分数仅裁判可见；优先房主上报，否则选最新。完整 BattleTag 精确匹配或唯一短名仅用于名单展示，不放宽 capture 权威绑定。

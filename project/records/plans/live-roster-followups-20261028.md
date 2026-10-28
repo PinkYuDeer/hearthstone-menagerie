@@ -28,9 +28,11 @@ A 验收：ingest138/138、UI/四视角41/41、smoke423/423与lint通过；实�
 
 现状：伴侣 `LocalSemanticCollector.Matchmaking`（`MatchmakingObservation(Stage, ObservedAt, AttemptId, Sequence)`，Stage 为 matching/connecting/waiting_hero_selection/idle）只用于旧原生会话；网站只有演示适配器会设 `formalCompanion.matchmaking`，浏览器渲染已存在（`dist/js/formal-companion.js` 读 `room.formalCompanion.matchmaking`）。
 
-- [ ] Agent：仿照 SelectionStatusMonitor 新增 `matchmaking` 心跳字段 `{ stage, observedAt, attemptId }`（revision 回显 `matchmakingRevision`；idle 时发 null），变化时唤醒主循环。
-- [ ] 网站：presence 存每设备最新 matchmaking（同 A 的泛化机制，离线清除）；`refreshRoomProjection` 在 `pregame`/`playing` 且本局尚无对局事实时设 `formalCompanion.matchmaking = { stage, roomId, roundNumber }`（取任一入座选手的最新非 idle 状态）。
-- [ ] 测试：Agent 心跳体检查；网站 presence 与投影；UI 已有演示测试，补一条真实投影。
+- [x] Agent：仿照 SelectionStatusMonitor 新增 `matchmaking` 心跳字段 `{ stage, observedAt, attemptId }`（revision 回显 `matchmakingRevision`；idle 时发 null），变化时唤醒主循环。
+- [x] 网站：presence 存每设备最新 matchmaking（同 A 的泛化机制，离线清除）；`refreshRoomProjection` 在 `pregame`/`playing` 且本局尚无对局事实时设 `formalCompanion.matchmaking = { stage, roomId, roundNumber }`（取任一入座选手的最新非 idle 状态）。
+- [x] 测试：Agent 心跳体检查；网站 presence 与投影；UI 已有演示测试，补一条真实投影。
+
+B 验收：Agent runner149项通过（既有symlink子夹具权限跳过另记）；网关17/17，网站/真实UI/演示定向68/68，ingest143/143、smoke423/423、lint通过。
 
 ## C. 重建伴侣时优雅停止（避免丢失进行中的对局）
 

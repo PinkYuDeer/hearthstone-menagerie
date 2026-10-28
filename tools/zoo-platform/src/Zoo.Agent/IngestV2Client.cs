@@ -31,12 +31,12 @@ public sealed class IngestV2Client : IDisposable
     /// <param name="party">Pre-game party roster decision: Omit writes no <c>party</c> property (unchanged),
     /// SendNull writes an explicit <c>"party": null</c> (no party now), SendRoster writes the object.</param>
     public async Task<JsonElement> StatusAsync(string sessionToken, string? captureId, object? gameState, CancellationToken ct,
-        PartyStatusDecision party = default, PartyStatusDecision selections = default)
-        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", StatusBody(captureId, gameState, party, selections), sessionToken, ct);
+        PartyStatusDecision party = default, PartyStatusDecision selections = default, PartyStatusDecision matchmaking = default)
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/status", StatusBody(captureId, gameState, party, selections, matchmaking), sessionToken, ct);
 
-    internal static object StatusBody(string? captureId, object? gameState, PartyStatusDecision party, PartyStatusDecision selections = default)
+    internal static object StatusBody(string? captureId, object? gameState, PartyStatusDecision party, PartyStatusDecision selections = default, PartyStatusDecision matchmaking = default)
     {
-        if (party.Action == PartyStatusAction.Omit && selections.Action == PartyStatusAction.Omit) return new { captureId, gameState };
+        if (party.Action == PartyStatusAction.Omit && selections.Action == PartyStatusAction.Omit && matchmaking.Action == PartyStatusAction.Omit) return new { captureId, gameState };
         // An anonymous object cannot express "present but null"; build the body explicitly.
         var body = new System.Text.Json.Nodes.JsonObject
         {
@@ -47,6 +47,8 @@ public sealed class IngestV2Client : IDisposable
             body["party"] = party.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(party.Roster, AgentJson.Options) : null;
         if (selections.Action != PartyStatusAction.Omit)
             body["selections"] = selections.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(selections.Roster, AgentJson.Options) : null;
+        if (matchmaking.Action != PartyStatusAction.Omit)
+            body["matchmaking"] = matchmaking.Action == PartyStatusAction.SendRoster ? JsonSerializer.SerializeToNode(matchmaking.Roster, AgentJson.Options) : null;
         return body;
     }
 

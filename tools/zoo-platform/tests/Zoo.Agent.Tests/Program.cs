@@ -116,6 +116,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),
     ("parsed four-hero choices reach the AgentHost status heartbeat and clear on stop", SelectionStatusChecks.ParsedChoicesReachHostHeartbeat),
     ("choice changes signal the Agent loop once per revision", SelectionStatusChecks.ChangesSignalOnce),
+    ("matchmaking revisions signal changes and preserve omit, null, progress and server echo", MatchmakingStatusChecks.RevisionDecisionsAndChanges),
+    ("parsed matchmaking progresses through the ingest heartbeat and clears on cancellation", MatchmakingStatusChecks.ParsedProgressReachesIngestHeartbeat),
     ("party roster revisions are stable and drive omit, null and roster heartbeat decisions with server echo", PartyRosterStatusChecks.RevisionAndDecisions),
     ("party watcher keeps one background bridge, restarts with backoff and stops when disabled", PartyRosterStatusChecks.WatcherLifecycle),
     ("ingest-v2 status body omits, nulls or carries the party according to the acknowledged revision", PartyRosterStatusChecks.StatusBodyFollowsDecision),

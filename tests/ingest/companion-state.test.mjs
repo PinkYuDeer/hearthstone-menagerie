@@ -212,6 +212,13 @@ test('real authenticated v2 status supplies own animal and publishes presence ed
   const omitted = await post('/ingest/v2/status', {}, session);
   assert.equal(omitted.status, 200); assert.equal(omitted.body.partyRevision, 'party-rev-1');
   assert.equal(current.revision, withParty.revision);
+  const matchmaking = { stage: 'matching', revision: 'match-rev-1', observedAt: new Date(time).toISOString(), attemptId: 'isolated-attempt' };
+  const matchingStatus = await post('/ingest/v2/status', { matchmaking }, session);
+  assert.equal(matchingStatus.body.matchmakingRevision, 'match-rev-1');
+  const matching = await nextRoom();
+  assert.deepEqual(matching.formalCompanion.matchmaking, { stage: 'matching', roomId: room.id, roundNumber: current.roundNumber });
+  const matchingOmitted = await post('/ingest/v2/status', {}, session);
+  assert.equal(matchingOmitted.body.matchmakingRevision, 'match-rev-1'); assert.equal(current.revision, matching.revision);
   const selections = { schema: 1, revision: 'selection-rev-1', events: [{ kind: 'selection_snapshot',
     eventId: 'isolated-choice-1', sequence: 1, sessionId: 'isolated-session', gameRound: 0, phase: 'hero_selection',
     observedAt: new Date(time).toISOString(), data: { category: 'hero_selection', playerId: 1, choiceId: 1,
@@ -220,6 +227,7 @@ test('real authenticated v2 status supplies own animal and publishes presence ed
   assert.equal(selectionStatus.status, 200); assert.equal(selectionStatus.body.selectionsRevision, 'selection-rev-1');
   const withSelections = await nextRoom();
   assert.equal(withSelections.formalCompanion.enabled, true);
+  assert.equal(withSelections.formalCompanion.matchmaking, undefined);
   assert.deepEqual(withSelections.formalCompanion.selectionPreviews.players.map(p => p.playerId), [current.players[0].id]);
   const readRoom = async token => (await (await fetch(`${origin}/api/rooms/${room.id}?token=${token}`)).json()).room;
   const own = await readRoom(sessions[0].token), remote = await readRoom(sessions[1].token);
@@ -231,6 +239,7 @@ test('real authenticated v2 status supplies own animal and publishes presence ed
   time += 1; await website.expireIngestCompanionPresence();
   const offline = await nextRoom(); assert.ok(offline.formalCompanion.connections.every(connection => !connection.connected));
   assert.equal(offline.formalCompanion.selectionPreviews, undefined);
+  assert.equal(offline.formalCompanion.matchmaking, undefined);
   const disconnectedRevision = current.revision; await website.expireIngestCompanionPresence(); assert.equal(current.revision, disconnectedRevision);
   await post('/ingest/v2/status', {}, session); const reconnected = await nextRoom();
   assert.equal(reconnected.formalCompanion.connections.find(connection => connection.playerId === current.players[0].id).connected, true);

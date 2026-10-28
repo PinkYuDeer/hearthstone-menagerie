@@ -7,7 +7,8 @@ namespace Zoo.Agent;
 public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
     Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false,
     GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null,
-    Func<PartyStatusDecision>? partyStatus = null, Func<PartyStatusDecision>? selectionStatus = null)
+    Func<PartyStatusDecision>? partyStatus = null, Func<PartyStatusDecision>? selectionStatus = null,
+    Func<PartyStatusDecision>? matchmakingStatus = null)
 {
     public const string ProvenancePauseReason = "ingest-v2_event_provenance_required";
     public const int MaximumObservationBatchCount = 64;
@@ -42,8 +43,8 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 var decision = captureGate?.Invoke();
                 if (requireServerState)
                 {
-                    // Lobby party rosters ride only on this heartbeat, never in semantic frames.
-                    var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct, partyStatus?.Invoke() ?? default, selectionStatus?.Invoke() ?? default);
+                    // Live party, choice and matchmaking reports ride on this heartbeat.
+                    var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct, partyStatus?.Invoke() ?? default, selectionStatus?.Invoke() ?? default, matchmakingStatus?.Invoke() ?? default);
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
                     { LastError = null; return false; }

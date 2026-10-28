@@ -84,8 +84,8 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     return value;
   }
   async function resolveUncached(identity, capture = null, reports = {}) {
-    // The website owns validation of the companion's party roster and choice events; the
-    // gateway only relays it from the heartbeat that carried it.
+    // The website validates the companion's party, choices and matchmaking reports;
+    // the gateway only relays fields present in the heartbeat.
     const result = await resolveCapture({ deviceAccount: identity.accountId, deviceId: identity.deviceId,
       captureId: capture?.captureId ?? null, context: capture?.sourceContext ?? capture?.context ?? null,
       ...reports });
@@ -184,7 +184,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         const capture = body.captureId ? captureFor(identity, body.captureId) : null;
         if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });
         return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}),
-          ...await resolve(identity, capture, Object.fromEntries(['party', 'selections']
+          ...await resolve(identity, capture, Object.fromEntries(['party', 'selections', 'matchmaking']
             .filter(name => Object.hasOwn(body, name)).map(name => [name, body[name]]))) });
       }
       const archiveCreate = path.match(/^\/ingest\/v2\/archives$/);

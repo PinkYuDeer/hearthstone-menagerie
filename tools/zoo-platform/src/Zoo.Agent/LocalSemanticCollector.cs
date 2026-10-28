@@ -259,7 +259,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     public void Tick(string? selectedDirectory)
     {
-        if (nativeRouting && options.FixtureInput is null)
+        if (options.FixtureInput is null)
         {
             matchmaking.Arm(selectedDirectory); matchmaking.Tick(selectedDirectory);
             var status = CurrentStatus;

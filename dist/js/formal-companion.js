@@ -482,6 +482,7 @@
     const value = room?.formalCompanion?.matchmaking;
     if (!['pregame', 'playing'].includes(room?.phase) || !value || value.roomId !== room.id || value.roundNumber !== room.roundNumber
         || array(room.current?.rankings).some(Boolean) || Number(room.formalCompanion?.rosterStatus?.gameRound) > 0
+          && (room.formalCompanion.roomRound == null || room.formalCompanion.roomRound === room.roundNumber)
         || array(room.formalCompanion?.selectionPreviews?.players).some(player => player.category === 'hero_selection')) return null;
     const labels = { matching: '匹配中', connecting: '正在连接对局', waiting_hero_selection: '等待英雄选择' };
     if (!labels[value.stage]) return null;

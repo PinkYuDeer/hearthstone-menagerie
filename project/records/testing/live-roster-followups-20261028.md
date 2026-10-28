@@ -14,6 +14,16 @@
 
 - 独立审核修复：合法空确认不会丢整报告；无候选仅已选结果也改标技能/任务；实际move_seat保持playerId时按seat号清除。最新ingest138项包含并行准备的B网关回归。
 
+## B 匹配进度
+
+- collector在已授权ingest-v2模式下读取匹配日志，三阶段经AgentHost心跳到网关/presence/裁判SSE；revision回显后省略，idle为null，离线和换席位清除。
+- 网站只在当前局尚无事实/选择时显示最新在线席位进度；旧roomRound事实不阻止新一局，浏览器同步按roomRound判断。
+- Agent runner149项通过，既有retirement symlink子夹具因权限未验；网关17/17、网站/真实UI/演示定向68/68、ingest143/143、smoke423/423、lint通过，均无失败；JS无跳过。
+- 证据 `matchmaking/{agent-tests.log,gateway-tests.log,summary.md}`、`b-directed.log`、`b-ingest.log`、`b-smoke.log`、`b-lint.log`。C后续修改另验。
+- A提交5911336已push；网站precheck及重启成功，公网首页303、ingest health200，见a-deploy.log。新版伴侣随C集中构建一次。
+
+- 独审补齐旧轮roster不遮挡当前匹配UI；相同observedAt以阶段/playerId/attemptId稳定排序，重复心跳不会在无SSE时改变最终状态。
+
 ## D 暂缓风险
 
 - 长期capture的占位游戏ID可能让对局外积压混入另一房间；按游戏拆capture前不实施对局外补传。
