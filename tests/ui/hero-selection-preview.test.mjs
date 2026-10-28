@@ -356,18 +356,20 @@ test('refresh suppresses stale offers until the confirmed model returns without 
   f.advance(1); assert.equal(handle.active, false); handle.destroy();
 });
 
-test('roster Dark Gift offers show hand cards with their gifts beside them and native gift cards on hover', () => {
+test('roster Dark Gift offers show the gift card beside the minion and the blue gift panel on hover', () => {
   const f = fixture(), all = element => element.children.flatMap(child => [child, ...all(child)]);
   const gift = n => ({ cardId: `BG36_MidGameEffect_00${n}`, name: `赐福${n}`, text: `赐福说明${n}` });
   const offer = { roomId: 'gifts', roundNumber: 1, players: [{ playerId: 'p1', category: 'dark_gift_discover', choiceId: 3, status: 'offered', selected: [],
     candidates: [{ cardId: 'BG21_018', imageId: 'BG21_018', name: '随从甲', text: '', effects: [gift(1), gift(2)] }, { cardId: 'BG21_020', imageId: 'BG21_020', name: '随从乙', text: '', effects: [] }] }] };
   const root = f.api.render(offer, { document: f.document, viewer: { isJudge: true }, placement: 'roster', ownerPlayerId: 'p1', categories: ['dark_gift_discover'] });
   const nodes = all(root), byClass = name => nodes.filter(node => node.className.split(' ').includes(name));
-  assert.deepEqual(byClass('hero-selection-gift-tag').map(node => node.textContent), ['赐福1', '赐福2']);
   assert.deepEqual(byClass('hero-selection-hand-card').map(node => node.getAttribute('src')),
     ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_018.png', 'https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_020.png']);
-  assert.deepEqual(byClass('hero-selection-zoom-gift').map(node => node.getAttribute('src')),
-    ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_001.png', 'https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_002.png']);
+  assert.deepEqual(byClass('hero-selection-gift-art').map(node => [node.getAttribute('src'), node.alt]),
+    [['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_001.png', '赐福1'], ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_002.png', '赐福2']]);
+  assert.deepEqual(byClass('hero-selection-gift-icon').map(node => node.getAttribute('src')),
+    ['https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_001.jpg', 'https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_002.jpg']);
+  assert.deepEqual(byClass('hero-selection-gift-row').map(node => node.textContent), ['赐福1赐福说明1', '赐福2赐福说明2']);
   assert.equal(byClass('has-gift').length, 2, 'the gifted card and its zoomed copy carry the Discover motes');
   assert.match(byClass('hero-selection-card')[0].className, /is-hand-card has-effects/);
   assert.doesNotMatch(byClass('hero-selection-card')[1].className, /has-effects/);

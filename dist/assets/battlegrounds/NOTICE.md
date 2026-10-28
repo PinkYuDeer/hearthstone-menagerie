@@ -100,7 +100,7 @@ f1c5c94391fb3d45ea6b2d6bde7b1454ff7bb9f45a585191883f3d3294641e88  hero-frame.png
 
 Roster choices other than heroes use the finished HSJSON hand-card PNGs described in the collector preview update above. Trinket and hero-power tooltips use the same PNGs.
 
-The animal label reuses `native-hand-race-banner-cropped.png`, the hand card's own tribe plate.
+The animal label uses `native-hand-race-plate.png` (344×74, sha256 `877e8304…be0c16d`). It is the same hand-card tribe plate as `native-hand-race-banner-cropped.png`, cropped to x 84–428 so that the thin side rails are removed.
 
 Hero offers use Blizzard's Battlegrounds hero-selection renders: an arched frame with each hero's default armor. These come from the public card library at `https://hearthstone.blizzard.com/en-us/api/cards?gameMode=battlegrounds&bgCardType=hero`.
 

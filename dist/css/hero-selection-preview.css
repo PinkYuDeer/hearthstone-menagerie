@@ -63,18 +63,28 @@
 .hero-selection-preview.is-roster .is-hand-card .hero-selection-summary { grid-auto-flow:column; align-items:center; justify-items:start; gap:6px; }
 .hero-selection-preview.is-roster .is-hand-card .hero-selection-summary:hover { background:none; }
 .hero-selection-preview.is-roster .is-hand-card .hero-selection-name { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-.hero-selection-preview.is-roster .hero-selection-gift-tags { display:grid; gap:4px; max-width:88px; }
-.hero-selection-preview.is-roster .hero-selection-gift-tag { padding:2px 6px; border:1px solid #8a6bb0; border-radius:4px; background:linear-gradient(#3a2a52,#241a36); color:#ecdcff;
-  font-size:11px; font-weight:600; line-height:1.35; text-align:left; box-shadow:inset 0 0 0 1px #0006, 0 1px 3px #0007; }
+/* The single gift beside its minion: the gift's own card, enlarged on hover. */
+.hero-selection-preview.is-roster .hero-selection-gift-side { display:flex; gap:4px; }
+.hero-selection-preview.is-roster .hero-selection-gift-card { position:relative; display:block; height:62px; aspect-ratio:512/776; }
+.hero-selection-preview.is-roster .hero-selection-gift-art { display:block; width:100%; height:100%; pointer-events:none; transform-origin:0 50%; transition:transform .18s ease; filter:drop-shadow(0 3px 5px #0008); }
+.hero-selection-preview.is-roster .hero-selection-gift-card:hover { z-index:45; }
+.hero-selection-preview.is-roster .hero-selection-gift-card:hover .hero-selection-gift-art { transform:scale(2.8); filter:drop-shadow(0 10px 20px #000c); }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected .hero-selection-hand-card { filter:drop-shadow(0 0 8px #edcb70); }
 /* Hover/focus: the card at reading size, its gifts' own cards below. */
 .hero-selection-preview.is-roster .hero-selection-zoom { position:absolute; left:50%; top:calc(100% + 6px); z-index:40; display:none; justify-items:center; gap:6px;
   transform:translateX(-50%); pointer-events:none; filter:drop-shadow(0 14px 24px #000c); }
-.hero-selection-preview.is-roster .hero-selection-summary:is(:hover,:focus-visible) .hero-selection-zoom { display:grid; }
-.hero-selection-preview.is-roster .hero-selection-zoom-card { position:relative; display:block; width:184px; aspect-ratio:512/776; }
+.hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-zoom { display:grid; }
+.hero-selection-preview.is-roster .hero-selection-zoom-card { position:relative; z-index:1; display:block; width:184px; aspect-ratio:512/776; }
 .hero-selection-preview.is-roster .hero-selection-zoom-art { display:block; width:100%; height:100%; }
-.hero-selection-preview.is-roster .hero-selection-zoom-gifts { display:flex; gap:6px; }
-.hero-selection-preview.is-roster .hero-selection-zoom-gift { display:block; width:104px; aspect-ratio:512/776; }
+/* The game's blue gift panel opens under the card. */
+.hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
+.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:156px; margin-top:-24px; padding:20px 10px 11px; border:2px solid #6f86c9; border-top-width:1px; border-radius:0 0 10px 10px;
+  background:linear-gradient(#26387a,#18245a); box-shadow:inset 0 0 0 1px #0d1640, inset 0 8px 14px #0006; color:#fff; text-align:left; }
+.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:40px minmax(0,1fr); gap:8px; align-items:start; }
+.hero-selection-preview.is-roster .hero-selection-gift-icon { width:40px; height:40px; object-fit:cover; border:2px solid #d8b25e; border-radius:7px; box-shadow:0 1px 3px #0008; }
+.hero-selection-preview.is-roster .hero-selection-gift-words { display:grid; gap:2px; min-width:0; }
+.hero-selection-preview.is-roster .hero-selection-gift-name { color:#c9d6ff; font-size:11px; font-weight:600; }
+.hero-selection-preview.is-roster .hero-selection-gift-text { font-size:12px; line-height:1.45; white-space:normal; }
 .hero-selection-preview.is-roster .hero-selection-card.is-hand-card:not(.has-effects) .hero-selection-description { display:none; }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected { border:0; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-name { max-width:92px; line-height:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }

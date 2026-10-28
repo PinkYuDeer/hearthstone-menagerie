@@ -160,23 +160,33 @@
         const imageId = safeId(card.imageId), heroRender = placement === 'roster' && category === 'hero_selection' ? heroRenderFor(id) : null;
         if (placement === 'roster' && category !== 'hero_selection') {
           // In the live roster non-hero offers look like the game's hand cards.
-          // Dark Gift offers name their gifts beside the card, carry the
-          // Discover motes, and on hover show the card above its gift cards.
+          // A Dark Gift offer shows its gift's own card beside it and carries
+          // the Discover motes. Hover opens the card with the game's blue
+          // gift panel underneath: icon, name and text.
           const gifts = array(card.effects).filter(effect => safeId(effect?.cardId)).slice(0, 4);
-          const image = (className, cardId, alt) => {
+          // Popover images load eagerly so they are ready on the first hover.
+          const image = (className, cardId, alt, loading = 'lazy') => {
             const art = node('img', className); art.alt = alt;
-            art.setAttribute('loading', 'lazy'); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
+            art.setAttribute('loading', loading); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
             art.setAttribute('src', handCardUrl(cardId)); return art;
           };
           const hand = node('span', `hero-selection-hand${gifts.length ? ' has-gift' : ''}`), art = image('hero-selection-hand-card', id, card.name || id);
           art.onerror = () => { art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) hand.append(globalThis.ZooCardRenderer.cardPortrait(imageId)); };
           hand.append(art); summary.append(hand);
           const zoom = node('span', 'hero-selection-zoom'), zoomCard = node('span', `hero-selection-zoom-card${gifts.length ? ' has-gift' : ''}`);
-          zoom.setAttribute('aria-hidden', 'true'); zoomCard.append(image('hero-selection-zoom-art', id, '')); zoom.append(zoomCard);
+          zoom.setAttribute('aria-hidden', 'true'); zoomCard.append(image('hero-selection-zoom-art', id, '', 'eager')); zoom.append(zoomCard);
           if (gifts.length) {
-            const tags = node('span', 'hero-selection-gift-tags'), giftCards = node('span', 'hero-selection-zoom-gifts');
-            for (const gift of gifts) { tags.append(node('span', 'hero-selection-gift-tag', gift.name || '黑暗之赐')); giftCards.append(image('hero-selection-zoom-gift', gift.cardId, '')); }
-            summary.append(tags); zoom.append(giftCards);
+            const side = node('span', 'hero-selection-gift-side'), panel = node('span', 'hero-selection-gift-panel');
+            for (const gift of gifts) {
+              const giftCard = node('span', 'hero-selection-gift-card'); giftCard.append(image('hero-selection-gift-art', gift.cardId, gift.name || '黑暗之赐'));
+              side.append(giftCard);
+              const row = node('span', 'hero-selection-gift-row'), icon = node('img', 'hero-selection-gift-icon'), words = node('span', 'hero-selection-gift-words');
+              icon.alt = ''; icon.setAttribute('decoding', 'async'); icon.setAttribute('referrerpolicy', 'no-referrer');
+              icon.setAttribute('src', `https://art.hearthstonejson.com/v1/256x/${safeId(gift.cardId)}.jpg`);
+              words.append(node('strong', 'hero-selection-gift-name', gift.name || '黑暗之赐'), node('span', 'hero-selection-gift-text', gift.text || '赐福效果说明尚未识别'));
+              row.append(icon, words); panel.append(row);
+            }
+            summary.append(side); zoom.append(panel);
             for (const target of [hand, zoomCard]) globalThis.ZooDarkGiftMotes?.attach?.(target);
           }
           summary.append(zoom);
