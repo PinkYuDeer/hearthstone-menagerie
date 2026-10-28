@@ -110,6 +110,11 @@ Hero offers use Blizzard's Battlegrounds hero-selection renders: an arched frame
 
 Dark Gift offers carry the client's `EDRFX_DarkGift_Discover_Motes` particles, drawn by the existing native renderer (see "Dark Gift particles and wording" below).
 
+- On hand cards, the measured 1–99% spread of the motes on the renderer's 300×330 canvas (x 37–215, y 57–239) is stretched onto the card face plus 5%. The card face is (20,65)–(469,693) of the 512×776 render.
+- The stretch is non-uniform (about 1.37× vertically), so that the oval disc covers the tall card.
+
+The hover panel under a Dark Gift card uses `enchantment-banner.png` (147×256, sha256 `50e84ed3…e29c9e`). It is the blue banner the game draws beneath a card's enchantments, downloaded from `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/enchantments/enchantment-banner.png` (Coliseum's `card-enchantments.component.scss`).
+
 ## Firestone / Coliseum images
 
 The following names use this exact URL prefix:

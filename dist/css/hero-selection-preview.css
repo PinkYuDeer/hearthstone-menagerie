@@ -58,7 +58,9 @@
    gifts beside the card and carry the Discover motes. */
 .hero-selection-preview.is-roster .hero-selection-hand { position:relative; display:block; height:84px; aspect-ratio:512/776; }
 .hero-selection-preview.is-roster .hero-selection-hand-card { display:block; width:100%; height:100%; filter:drop-shadow(0 3px 5px #0008); }
-.hero-selection-preview.is-roster .dark-gift-motes { position:absolute; left:4.7%; top:-1.5%; width:104.5%; height:75.8%; pointer-events:none; }
+/* The motes' measured spread (canvas 37–215 × 57–239 of 300×330) is mapped
+   onto the card face (20,65)–(469,693) of the 512×776 render plus 5%. */
+.hero-selection-preview.is-roster .dark-gift-motes { position:absolute; left:-20.5%; top:-23.5%; width:162.6%; height:161.4%; pointer-events:none; }
 .hero-selection-preview.is-roster .hero-selection-card.is-hand-card { flex:0 0 auto; min-width:0; }
 .hero-selection-preview.is-roster .is-hand-card .hero-selection-summary { grid-auto-flow:column; align-items:center; justify-items:start; gap:6px; }
 .hero-selection-preview.is-roster .is-hand-card .hero-selection-summary:hover { background:none; }
@@ -76,15 +78,16 @@
 .hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-zoom { display:grid; }
 .hero-selection-preview.is-roster .hero-selection-zoom-card { position:relative; z-index:1; display:block; width:184px; aspect-ratio:512/776; }
 .hero-selection-preview.is-roster .hero-selection-zoom-art { display:block; width:100%; height:100%; }
-/* The game's blue gift panel opens under the card. */
+/* The game's enchantment banner continues under the card: name on top,
+   then the gift's icon and text. */
 .hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
-.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:156px; margin-top:-24px; padding:20px 10px 11px; border:2px solid #6f86c9; border-top-width:1px; border-radius:0 0 10px 10px;
-  background:linear-gradient(#26387a,#18245a); box-shadow:inset 0 0 0 1px #0d1640, inset 0 8px 14px #0006; color:#fff; text-align:left; }
-.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:40px minmax(0,1fr); gap:8px; align-items:start; }
-.hero-selection-preview.is-roster .hero-selection-gift-icon { width:40px; height:40px; object-fit:cover; border:2px solid #d8b25e; border-radius:7px; box-shadow:0 1px 3px #0008; }
-.hero-selection-preview.is-roster .hero-selection-gift-words { display:grid; gap:2px; min-width:0; }
-.hero-selection-preview.is-roster .hero-selection-gift-name { color:#c9d6ff; font-size:11px; font-weight:600; }
-.hero-selection-preview.is-roster .hero-selection-gift-text { font-size:12px; line-height:1.45; white-space:normal; }
+.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:150px; margin-top:-46px; padding:38px 13px 20px;
+  background:url('/assets/battlegrounds/enchantment-banner.png') center top/100% 100% no-repeat; color:#fff; text-align:left; }
+.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:34px minmax(0,1fr); gap:3px 7px; align-items:start; }
+.hero-selection-preview.is-roster .hero-selection-gift-icon { grid-column:1; grid-row:2; width:34px; height:34px; object-fit:cover; border:2px solid #d8b25e; border-radius:5px; box-shadow:0 1px 3px #0008; }
+.hero-selection-preview.is-roster .hero-selection-gift-words { display:contents; }
+.hero-selection-preview.is-roster .hero-selection-gift-name { grid-column:1 / -1; grid-row:1; color:#c9d4f2; font-size:11px; font-weight:500; }
+.hero-selection-preview.is-roster .hero-selection-gift-text { grid-column:2; grid-row:2; font-size:11.5px; line-height:1.45; white-space:normal; text-shadow:0 1px 1px #0008; }
 .hero-selection-preview.is-roster .hero-selection-card.is-hand-card:not(.has-effects) .hero-selection-description { display:none; }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected { border:0; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-name { max-width:92px; line-height:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
