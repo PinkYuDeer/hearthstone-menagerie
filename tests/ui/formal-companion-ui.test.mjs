@@ -511,8 +511,8 @@ test('live roster renders all eight players by actual game rank with observed li
   const own = rosterRow(html, 'p1');
   assert.match(own.className, /is-self/); assert.match(own.body, /本人/);
   assert.match(own.body, /is-health"><dt>生命<\/dt><dd>30<\/dd>/);
-  assert.match(own.body, /is-armor"><dt>护甲<\/dt><dd>0<\/dd>/);
-  assert.match(own.body, /is-tier"><dt>酒馆<\/dt><dd>4 级<\/dd>/);
+  assert.doesNotMatch(own.body, /is-armor/, 'zero armor is not shown, as in the game');
+  assert.match(own.body, /class="formal-roster-stat is-tier" role="img" aria-label="酒馆 4 级"[^>]*><b>4<\/b>/);
   assert.match(own.body, /沃金/); assert.match(own.body, /灵魂互换/);
   assert.match(own.body, /冰箱磁贴/); assert.match(own.body, /大饰品示例/);
   assert.match(own.body, /https:\/\/art\.hearthstonejson\.com\/v1\/256x\/HERO_A_ART\.jpg/);
@@ -533,7 +533,7 @@ test('live roster refresh replaces hero, current power and trinkets and an expli
   assert.doesNotMatch(refreshed, /沃金|灵魂互换|冰箱磁贴|HERO_A_ART|POWER_A_ART|LESSER_A_ART/);
   assert.match(refreshed, /is-health"><dt>生命<\/dt><dd>18<\/dd>/);
   assert.match(refreshed, /is-armor"><dt>护甲<\/dt><dd>7<\/dd>/);
-  assert.match(refreshed, /is-tier"><dt>酒馆<\/dt><dd>5 级<\/dd>/);
+  assert.match(refreshed, /class="formal-roster-stat is-tier" role="img" aria-label="酒馆 5 级"[^>]*><b>5<\/b>/);
   Object.assign(current, { heroPowerDbId: 0, heroPowerCardId: 'POWER_A', heroPowerName: '旧技能不应残留',
     lesserTrinketDbId: 0, lesserTrinketCardId: 'LESSER_A', lesserTrinketName: '旧小饰品不应残留',
     greaterTrinketDbId: 0, greaterTrinketCardId: 'GREATER_A', greaterTrinketName: '旧大饰品不应残留' });
@@ -587,8 +587,9 @@ test('live roster greys only server-confirmed eliminated rows and preserves a li
   assert.match(rosterRow(html, 'p3').body, /已淘汰/);
   assert.doesNotMatch(rosterRow(html, 'p2').className, /is-eliminated/);
   assert.doesNotMatch(rosterRow(html, 'p2').body, /已淘汰/);
-  assert.match(styles, /\.formal-roster-player\.is-eliminated[^}]*\{[^}]*background:var\(--formal-surface\)/s);
-  assert.match(styles, /\.formal-roster-player\.is-eliminated[^}]*\{[^}]*filter:grayscale\(1\)/s);
+  const rosterStyles = readFileSync(new URL('../../dist/css/live-roster.css', import.meta.url), 'utf8');
+  assert.match(rosterStyles, /\.formal-roster-player\.is-eliminated \{[^}]*color:var\(--live-muted\)/);
+  assert.match(rosterStyles, /\.formal-roster-player\.is-eliminated :is\([^)]*\.formal-roster-portrait[^)]*\) \{[^}]*filter:grayscale\(1\)/);
 });
 
 test('live roster shows only observed fields and never invents ranks, equipment or unbound players', () => {
@@ -819,9 +820,9 @@ test('each selected animal is labelled directly below its player hero portrait i
     const html = runtime.rosterStatusMarkup(fixture, ['judge', 'auto'].includes(mode) ? { isJudge: true } : viewer);
     for (const [index, person] of players.entries()) {
       const body = rosterRow(html, person.id).body, role = animalRoles.find(role => role.id === roles[index]);
-      assert.match(body, /<div class="formal-roster-avatar"><span class="formal-roster-portrait"[^>]*><\/span><span class="formal-roster-animal"/);
+      assert.match(body, /<div class="formal-roster-avatar"><span class="formal-roster-portrait"[^>]*><\/span>(?:<span class="formal-roster-stat is-tier"[^>]*><b>\d+<\/b><\/span>)?<span class="formal-roster-animal"/);
       assert.ok(body.includes(`aria-label="本局动物：${role.name}"`));
-      assert.ok(body.includes(`>${role.name}</span></div><div><div class="formal-roster-name">`));
+      assert.ok(body.includes(`>${role.name}</span></div>`));
     }
     assert.match(rosterRow(html, 'p3').className, /is-eliminated/, 'the animal badge shares its eliminated row style');
     assert.deepEqual(fixture, before);

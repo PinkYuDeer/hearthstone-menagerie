@@ -160,7 +160,9 @@
     let currentModel = model, currentOptions = options;
     const clock = options.clock || presentationClock;
     const schedule = options.schedule || globalThis.setTimeout, cancel = options.cancel || globalThis.clearTimeout;
-    let timer = null, root = null, destroyed = false, renderedKey = null;
+    let timer = null, leaveTimer = null, root = null, destroyed = false, renderedKey = null;
+    const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    const cancelLeave = () => { if (leaveTimer !== null) cancel?.(leaveTimer); leaveTimer = null; };
     function paint() {
       if (destroyed) return;
       if (timer !== null) cancel?.(timer);
@@ -177,7 +179,20 @@
         const disclosures = new Map(Array.from(host.querySelectorAll?.('[data-hero-selection-key]') || [])
           .map(node => [node.getAttribute('data-hero-selection-key'), { open: node.open,
             focused: node.contains?.(host.ownerDocument?.activeElement) }]));
-        root = render(presentation.model, { document: host.ownerDocument || globalThis.document, ...currentOptions });
+        const next = render(presentation.model, { document: host.ownerDocument || globalThis.document, ...currentOptions });
+        cancelLeave();
+        // In a roster row a closing choice fades out while the seat's info
+        // fades back in; the hidden replacement lands after the fade.
+        if (root && !root.hidden && next.hidden && currentOptions.placement === 'roster' && schedule && !reducedMotion()) {
+          const outgoing = root; outgoing.classList?.add('is-leaving');
+          leaveTimer = schedule(() => { leaveTimer = null; if (!destroyed && outgoing.parentNode === host) host.replaceChildren(next); }, 300);
+          root = next; renderedKey = key;
+          currentOptions.onActiveChange?.(false);
+          timer = presentation.nextChangeAt !== null && schedule
+            ? schedule(paint, Math.max(1, presentation.nextChangeAt - clock.now())) : null;
+          return;
+        }
+        root = next;
         host.replaceChildren(root);
         renderedKey = key;
         for (const node of root.querySelectorAll?.('[data-hero-selection-key]') || []) {
@@ -194,7 +209,7 @@
     paint();
     return Object.freeze({ host, get root() { return root; }, get active() { return !root?.hidden; },
       update(nextModel, nextOptions = currentOptions) { currentModel = nextModel; currentOptions = nextOptions; paint(); },
-      destroy() { destroyed = true; if (timer !== null) cancel?.(timer); timer = null; } });
+      destroy() { destroyed = true; if (timer !== null) cancel?.(timer); timer = null; cancelLeave(); } });
   }
   globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, createPresentationClock, presentationClock });
 })();
