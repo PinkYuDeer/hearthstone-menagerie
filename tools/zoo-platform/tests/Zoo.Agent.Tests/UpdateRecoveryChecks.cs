@@ -255,4 +255,3 @@ internal static class UpdateRecoveryChecks
         }
     }
 }
-
