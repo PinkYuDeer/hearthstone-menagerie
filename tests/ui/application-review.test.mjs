@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import { SPONSORSHIP_KINDS } from '../../lib/sponsorships.mjs';
 
 const client = readFileSync(new URL('../../dist/js/application-review.js', import.meta.url), 'utf8');
 const id = 'a458c435-5dce-4b51-9463-52a414e1b5e0';
@@ -350,7 +351,7 @@ test('untrusted application, identities, status and replies render as escaped te
 });
 
 test('sponsorship application details use the actual support category and show budget', async () => {
-  for (const [kind,label] of [['daily_rewards','日常比赛触发条件发放奖金'],['tournament_rewards','比赛发放奖金'],['other','其他']]) {
+  for (const [kind,label] of Object.entries(SPONSORSHIP_KINDS)) {
     const h = await harness({type:'sponsorship',handler:() => response({application:application({kind})})}).start();
     const detail = h.get('[data-application-detail]').innerHTML;
     assert.ok(detail.includes('<dt>支持方式</dt><dd>' + label + '</dd>'));

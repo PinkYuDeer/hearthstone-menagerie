@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AccountStore } from '../../lib/accounts.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
-import { SponsorshipStore, SponsorshipError } from '../../lib/sponsorships.mjs';
+import { SponsorshipStore, SponsorshipError, SPONSORSHIP_KINDS } from '../../lib/sponsorships.mjs';
 
 const INITIAL_TIME = Date.parse('2026-10-13T06:00:00.000Z');
 const DAY = 86400000;
@@ -72,7 +72,7 @@ test('stores the submitted intention and notifies only currently authorized invi
     assert.match(notice.body, /你的同行#1001/);
     assert.ok(notice.body.includes(body.idea));
     assert.ok(notice.body.includes(body.budget));
-    assert.match(notice.body, /日常比赛触发条件发放奖金/);
+    assert.match(notice.body, /日常内战触发条件发放奖金/);
     assert.match(notice.body, /处理此事/);
     assert.equal(notice.url, `/profile?application=${result.application.id}&applicationType=sponsorship#achievements`);
     assert.ok(!notice.body.includes('伪造#9999'));
@@ -107,10 +107,13 @@ test('checks support kinds, UUIDs and bounded plain text before saving or notify
   ]) throwsStatus(() => f.store.submit(alice, invalid));
   assert.equal(count(f, 'account_sponsorships'), 0);
   assert.equal(count(f, 'account_notifications'), 0);
-  for (const kind of ['daily_rewards', 'tournament_rewards', 'other']) {
+  for (const kind of Object.keys(SPONSORSHIP_KINDS)) {
     const result = f.store.submit(alice, payload({ kind, idea: '  <script>原样文字</script>\n第二行\t文字  ', budget: null }));
     assert.equal(result.application.idea, '<script>原样文字</script>\n第二行\t文字');
     assert.equal(result.application.budget, '');
+    assert.equal(result.application.kind, kind);
+    assert.ok(f.notifications.list('manager').items[0].body.includes(SPONSORSHIP_KINDS[kind]));
+    f.advance(DAY);
   }
   const max = f.store.submit(alice, payload({ idea: '🦚'.repeat(1500), budget: '元'.repeat(100) }));
   assert.equal([...max.application.idea].length, 1500);

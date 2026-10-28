@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import { SPONSORSHIP_KINDS } from '../../lib/sponsorships.mjs';
 
 const client = readFileSync(new URL('../../dist/js/sponsorship.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');
@@ -62,13 +63,14 @@ function harness({publicProfile = false,search = '',handler,cryptoApi} = {}) {
   };
 }
 
-test('sponsorship form explains the support, offers the three methods, optional budget and management notification', () => {
+test('sponsorship form offers every supported method, optional budget and management notification', () => {
   const dialog = html.slice(html.indexOf('<dialog class="account-quota-dialog account-sponsor-dialog"'),html.indexOf('</dialog>',html.indexOf('id="account-sponsor-dialog"')));
   assert.match(dialog,/aria-labelledby="account-sponsor-title"/);
   assert.match(dialog,/aria-describedby="account-sponsor-intro"/);
-  assert.ok(dialog.indexOf('赞助让日常比赛') < dialog.indexOf('感谢您愿意点开这里'));
+  assert.ok(dialog.indexOf('赞助让日常内战') < dialog.indexOf('感谢您愿意点开这里'));
   assert.ok(dialog.indexOf('感谢您愿意点开这里') < dialog.indexOf('您希望以何种方式支持'));
-  for (const [value,label] of [['daily_rewards','日常比赛触发条件发放奖金'],['tournament_rewards','比赛发放奖金'],['other','其他']]) assert.ok(dialog.includes(`<option value="${value}">${label}</option>`));
+  assert.equal((dialog.match(/<option value=/g) || []).length,7);
+  for (const [value,label] of Object.entries(SPONSORSHIP_KINDS)) assert.ok(dialog.includes(`<option value="${value}">${label}</option>`));
   assert.match(dialog,/<textarea[^>]*name="idea"[^>]*required/);
   const budget = dialog.match(/<input[^>]*name="budget"[^>]*>/)?.[0];
   assert.ok(budget); assert.doesNotMatch(budget,/\brequired\b/);
@@ -172,6 +174,16 @@ test('failed submissions keep the draft and retry key; editing the draft obtains
   assert.equal(localHttp.get('account-sponsor-receipt').hidden,false);
 });
 
+test('each support method retains its label in the private receipt and its value when edited', async () => {
+  for (const [kind,label] of Object.entries(SPONSORSHIP_KINDS)) {
+    const h = harness({handler:() => response({application:application({kind})})});
+    await h.open();
+    assert.equal(h.get('account-sponsor-receipt-kind').textContent,label);
+    await h.click('account-sponsor-edit');
+    assert.equal(h.form.elements.kind.value,kind);
+  }
+});
+
 test('the private receipt renders untrusted text safely and edits the existing application', async () => {
   const idea = '<img src=x onerror=alert(1)>', budget = '<script>alert(1)</script>';
   const h = harness({handler:() => response({application:application({idea,budget}),otherAccounts:[{idea:'不得展示的他人信息'}]})});
@@ -179,7 +191,7 @@ test('the private receipt renders untrusted text safely and edits the existing a
   assert.equal(h.form.hidden,true);
   assert.equal(h.get('account-sponsor-receipt-idea').textContent,idea);
   assert.equal(h.get('account-sponsor-receipt-budget').textContent,budget);
-  assert.equal(h.get('account-sponsor-receipt-kind').textContent,'日常比赛触发条件发放奖金');
+  assert.equal(h.get('account-sponsor-receipt-kind').textContent,'日常内战触发条件发放奖金');
   for (const id of ['account-sponsor-receipt-idea','account-sponsor-receipt-budget']) assert.equal(h.get(id).htmlWrites.length,0);
   assert.doesNotMatch(h.get('account-sponsor-submitted-at').textContent,/Invalid Date/);
   assert.doesNotMatch(h.get('account-sponsor-receipt').textContent,/不得展示/);

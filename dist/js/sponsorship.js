@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const kinds = {daily_rewards:'日常比赛触发条件发放奖金',tournament_rewards:'比赛发放奖金',other:'其他'};
+  const kinds = {daily_rewards:'日常内战触发条件发放奖金',tournament_rewards:'组织赛事发放奖金',event_prizes:'赛事奖品与实物赞助',community_giveaways:'社区福利与抽奖',site_operations:'网站与服务器运营',broadcast_content:'直播与内容制作',other:'其他'};
   const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
   function requestId() {
     if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
+import { SPONSORSHIP_KINDS } from '../../lib/sponsorships.mjs';
 
 const path = '/api/account/sponsorships';
 const password = 'Sponsorships-Test!2026';
@@ -148,4 +149,34 @@ test('failed management delivery rolls back a submission over HTTP and leaves th
   assert.equal((await h.request(path, { user: applicant, body })).status, 201);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM account_sponsorships').get().count, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM account_notifications WHERE kind = 'sponsorship'").get().count, 2);
+});
+
+test('expanded support kinds can edit existing applications, notify managers and remain saved after restart', async t => {
+  const h = await fixture(t), saved = [];
+  const kinds = ['event_prizes', 'community_giveaways', 'site_operations', 'broadcast_content'];
+  for (const [index, kind] of kinds.entries()) {
+    const applicant = await h.user(`赞助拓展#${1701 + index}`);
+    const created = await h.request(path, { user: applicant, body: payload({ kind: 'other' }) });
+    assert.equal(created.status, 201);
+    const body = payload({ kind, idea: `我想参与${SPONSORSHIP_KINDS[kind]}。` });
+    const edited = await h.request(path, { user: applicant, body });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.data.application.id, created.data.application.id);
+    assert.equal(edited.data.application.revision, 2);
+    assert.equal(edited.data.application.kind, kind);
+    const notices = (await h.request('/api/account/notifications', { user: h.dev })).data.items
+      .filter(item => item.kind === 'sponsorship' && item.application?.id === created.data.application.id);
+    assert.equal(notices.length, 1);
+    assert.ok(notices[0].body.includes(SPONSORSHIP_KINDS[kind]));
+    saved.push({ applicant, body, application: edited.data.application });
+  }
+  await h.restart();
+  for (const { applicant, body, application } of saved) {
+    assert.deepEqual((await h.request(path, { user: applicant })).data.application, application);
+    const retry = await h.request(path, { user: applicant, body });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.data.replayed, true);
+    assert.deepEqual(retry.data.application, application);
+  }
+  assert.equal((await h.request('/api/account/notifications', { user: h.dev })).data.items.filter(item => item.kind === 'sponsorship').length, 4);
 });

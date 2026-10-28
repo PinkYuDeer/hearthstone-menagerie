@@ -57,6 +57,7 @@ npm run test:smoke
 - 修复先在外部一致性副本 dry-run/apply 验证，正式 apply 须自动快照及恢复步骤；禁止直接试改生产库。
 - 皮肤迁移：`node tools/maintenance/migrate-account-skins.mjs --db <SQLite> --dry-run`。
 - 工坊迁移：`node tools/maintenance/migrate-discussion-workshop.mjs --db <SQLite> --dry-run`。
+- 赞助方向迁移：`node tools/maintenance/migrate-sponsorship-kinds.mjs --db <SQLite> --dry-run`；启动自动扩展旧分类约束，保留申请、沟通、认领及重试记录；离线apply自动快照。
 - 工坊迁移包含PNG/ZIP资源表、既有分类及ZIP大小约束升级；8→20MiB须验证一致性副本与自动快照，保留附件BLOB、rowid、索引/触发器和外键。
 - 指定解散对局恢复：`node scripts/restore-targeted-disbanded-match.mjs --db <SQLite> --room-id <ID> --dry-run`。
 - 上述工具只有 --apply 写入且须先备份；要求停服的工具须保留端口检查，dry-run 与 apply 不得同时使用。

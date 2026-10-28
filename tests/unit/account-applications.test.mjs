@@ -6,6 +6,7 @@ import { AccountStore } from '../../lib/accounts.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
 import { SponsorshipStore } from '../../lib/sponsorships.mjs';
 import { ManagementApplicationStore } from '../../lib/management-applications.mjs';
+import { AccountApplicationWorkflow } from '../../lib/account-applications.mjs';
 
 const START = Date.parse('2026-10-14T03:00:00Z');
 const actors = Object.fromEntries(['applicant','other','manager','developer'].map(id => [id,{id}]));
@@ -137,7 +138,8 @@ test('sponsorship and management applications have independent rows, threads and
 test('old multiple sponsorships merge into the latest editable row; previous retry IDs and notification links still resolve', t => {
   const h = fixture(t,{legacy:true}), oldId = randomUUID(), latestId = randomUUID(), firstRequest = randomUUID(), latestRequest = randomUUID();
   h.db.exec(`CREATE TABLE account_sponsorships(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
-    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,request_id TEXT NOT NULL,kind TEXT NOT NULL,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,request_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('daily_rewards','tournament_rewards','other')),
     idea TEXT NOT NULL,budget TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(account_id,request_id));`);
   const insert = h.db.prepare('INSERT INTO account_sponsorships(id,account_id,request_id,kind,idea,budget,created_at) VALUES(?,?,?,?,?,?,?)');
   insert.run(oldId,'applicant',firstRequest,'other','旧申请','100 元',new Date(START - 1000).toISOString());
@@ -156,4 +158,38 @@ test('old multiple sponsorships merge into the latest editable row; previous ret
   assert.equal(store.latest(actors.applicant).application.replies.length,1);
   h.db.prepare('DELETE FROM accounts WHERE id = ?').run('applicant');
   assert.equal(count(h,'account_application_replies'),0); assert.equal(count(h,'account_application_aliases'),0);
+});
+
+test('startup kind migration keeps a claimed sponsorship thread and retry receipts usable', t => {
+  const h = fixture(t, {legacy:true});
+  h.db.exec(`CREATE TABLE account_sponsorships(sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,request_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('daily_rewards','tournament_rewards','other')),
+    idea TEXT NOT NULL,budget TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(account_id,request_id));`);
+  const originalStore = new AccountApplicationWorkflow(h.db, {notifications:h.notifications,now:() => START,
+    type:'sponsorship',table:'account_sponsorships',kind:'sponsorship',prefix:'sponsorship',title:'原赞助申请',
+    fields:['kind','idea','budget'],fail:(message,status,code) => {throw Object.assign(new Error(message),{status,code});},
+    formatBody:(_account,values) => values.idea});
+  const body = payload('sponsorship'), first = originalStore.submit(actors.applicant,
+    {kind:body.kind,idea:body.idea,budget:body.budget},body.requestId).application;
+  const alias = h.db.prepare("INSERT INTO account_application_aliases(application_type,old_id,application_id) VALUES('sponsorship',?,?)");
+  alias.run(first.id,first.id);
+  alias.run('historical-application',first.id);
+  originalStore.claim(actors.manager,first.id);
+  const response = reply('迁移前已沟通，请保留处理人和回复。');
+  originalStore.reply(actors.manager,first.id,response);
+  const before = originalStore.latest(actors.applicant).application;
+  const tables = ['account_sponsorships','account_application_requests','account_application_aliases','account_application_replies','account_notifications'];
+  const snapshot = () => tables.map(table => h.db.prepare(`SELECT rowid,* FROM ${table} ORDER BY rowid`).all());
+  const raw = snapshot(), store = new SponsorshipStore(h.db,{notifications:h.notifications,now:() => START});
+  assert.deepEqual(snapshot(),raw);
+  assert.deepEqual(store.latest(actors.applicant).application,before);
+  assert.equal(store.submit(actors.applicant,body).replayed,true);
+  assert.equal(store.reply(actors.manager,first.id,response).replayed,true);
+  const edited = store.submit(actors.applicant,payload('sponsorship',{kind:'site_operations'})).application;
+  assert.equal(edited.id,first.id);
+  assert.equal(edited.kind,'site_operations');
+  assert.deepEqual(edited.claimedBy,before.claimedBy);
+  assert.deepEqual(edited.replies,before.replies);
+  assert.equal(store.reply(actors.applicant,first.id,reply('迁移后继续沟通。')).application.replies.length,2);
 });
