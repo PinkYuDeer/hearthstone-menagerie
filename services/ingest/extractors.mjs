@@ -13,6 +13,8 @@ const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'account
   'damageCap', 'immune', 'iceBlock'];
 const dbId = value => Number.isSafeInteger(value) && value > 0 ? value : null;
 const cardId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
+const portraitCardId = value => cardId(value) && !value.startsWith('TB_BaconShopBob')
+  && !['TB_BaconShop_HERO_PH', 'TB_BaconShop_HERO_KelThuzad'].includes(value) ? value : null;
 // The observed hero power list (Finley, multi-power heroes) or the single power.
 function heroPowers(p) {
   const raw = Array.isArray(p.heroPowers) ? p.heroPowers
@@ -66,7 +68,9 @@ export function eventSubjects(event) {
     p.viewPlayerId, ...playerRows(event).map(x => x.playerId)].filter(x => x != null))];
 }
 function reference(event) {
-  return { ...copy(event.evidence ?? {}), eventId: event.evidence?.eventId ?? `${event.captureId}:${event.seq}` };
+  return { ...copy(event.evidence ?? {}), eventId: event.evidence?.eventId ?? `${event.captureId}:${event.seq}`,
+    ...(typeof event.observedAt === 'string' && event.observedAt.length <= 64 && Number.isFinite(Date.parse(event.observedAt))
+      ? { observedAt: event.observedAt } : {}) };
 }
 function record(event, value) {
   return { seq: event.seq, phase: event.phase, observedRound: event.gameRound, value: copy(value),
@@ -100,7 +104,7 @@ function claimContext(context) {
 }
 function makeClaim(event, kind, subjectPlayerId, value, extra, { round, captureId, context }) {
   if (subjectPlayerId == null || value == null) return null;
-  const gameScoped = kind.startsWith('identity.') || ['player.hero', 'placement.final', 'elimination.round'].includes(kind);
+  const gameScoped = kind.startsWith('identity.') || ['placement.final', 'elimination.round', 'game.ended', 'player.ended'].includes(kind);
   return { kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),
     evidenceRefs: [reference(event)], sourceId: captureId, perspectiveOwner: context.perspectiveOwner ?? null,
     sourceSeq: event.seq,
@@ -123,11 +127,16 @@ function extractEvent(event, scope, scheduled) {
     const observed = pick(p, playerFields);
     pieces.players.push([p.playerId, record(event, observed), observed]);
     for (const [field, kind] of [['name', 'identity.name'], ['fullBattleTag', 'identity.fullBattleTag'],
-      ['battleTag', 'identity.fullBattleTag'], ['heroCardId', 'player.hero'], ['health', 'player.health_observed'],
+      ['battleTag', 'identity.fullBattleTag'], ['health', 'player.health_observed'],
       ['tavernTier', 'player.tavern_tier'], ['tavernLevel', 'player.tavern_tier'], ['armor', 'player.armor'],
       ['opponentPlayerId', 'battle.pair']]) {
       if (own(p, field)) claim(kind, p.playerId, p[field]);
     }
+    // Hero-selection snapshots may still describe an offered or placeholder
+    // hero. Publish the chosen hero only after the first gameplay round, and
+    // keep it round-scoped so a later legitimate transformation is a new fact.
+    if (scope.round >= 1 && event.phase !== 'hero_select' && portraitCardId(p.heroCardId))
+      claim('player.hero', p.playerId, p.heroCardId);
     const powers = heroPowers(p);
     if (powers !== undefined) claim('player.hero_powers', p.playerId, powers);
     for (const [field, kind] of [['lesserTrinketDbId', 'player.trinket_lesser'], ['greaterTrinketDbId', 'player.trinket_greater']])
@@ -159,6 +168,26 @@ function extractEvent(event, scope, scheduled) {
   };
   const p = compact(event, event.payload);
   if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(record(event, p));
+  // An observed game boundary is a display fact, independent of the complete
+  // eight-player placement proof used by settlement. The server binds its
+  // subject to this source's paired local player before making it public.
+  const local = scope.context.localPlayerId ?? scope.context.localPlayer?.playerId;
+  const at = typeof event.observedAt === 'string' && event.observedAt.length <= 64 && Number.isFinite(Date.parse(event.observedAt))
+    ? event.observedAt : null;
+  if (event.kind === 'game_ended' && at && local != null) claim('game.ended', local, { ended: true });
+  if (event.kind === 'player_outcome' && at) for (const player of playerRows(event)) {
+    const ended = player.placementStatus !== 'observed_leaderboard'
+      && (player.placementStatus === 'final' || player.final === true || player.terminalEvidence
+        || finalStates.has(player.playState));
+    const placement = player.finalPlacement ?? player.placement ?? player.rank ?? player.leaderboardPlace;
+    // A terminal play state proves this player stopped, but its concurrent
+    // leaderboard value is still provisional until a final outcome is proven.
+    const ranked = player.placementStatus === 'final' || player.final === true || player.terminalEvidence;
+    const knownPlacement = ranked && Number.isSafeInteger(placement) && placement >= 1 && placement <= 8;
+    if (ended) claim('player.ended', player.playerId, { ended: true,
+      ...(knownPlacement ? { placement } : {}) },
+    { requestId: knownPlacement ? 'final_placement' : 'terminal' });
+  }
   if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(record(event, p));
   if (PLAYER_KINDS.has(event.kind)) for (const player of playerRows(event)) observePlayer(player);
   if (COMBAT_KINDS.has(event.kind)) {
@@ -235,7 +264,8 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
   // Keep the full occurrence records above for rule queries; public claims use
   // last observation per key and preserve the chosen original evidence.
   const latest = new Map();
-  for (const value of summary.claims) latest.set(`${value.kind}:${value.subjectPlayerId}`, value);
+  for (const value of summary.claims) latest.set(JSON.stringify([value.kind, value.subjectPlayerId,
+    value.requestId ?? value.pairId ?? null]), value);
   summary.claims = [...latest.values()].sort((a, b) => a.kind.localeCompare(b.kind)
     || String(a.subjectPlayerId).localeCompare(String(b.subjectPlayerId)));
   return summary;

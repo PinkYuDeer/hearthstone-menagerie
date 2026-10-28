@@ -106,6 +106,9 @@
 - 选择心跳为 `selections:{schema:1,revision,events[]}`，最多16条本局选择事件；省略保留、null清除，网站回显 `selectionsRevision`。仅在线席位所有者的上报进入内存投影，换房、换座、换局或离线后清除；裁判见全部，选手只见本人，旁观者不见。
 - 普通 discover 的候选全为英雄技能时归为 `hero_power`，全为 `BG*_Reward_*` 时归为 `quest_reward`；名称、描述和图片来自锁定卡表，芬利技能可在首回合前展示。
 - 匹配心跳为 `matchmaking:{stage,observedAt,attemptId,revision}`，stage为matching/connecting/waiting_hero_selection，idle发null；网站回显 `matchmakingRevision`，省略/清除/换席位/离线规则与其他心跳一致。房间仅在pregame/playing且没有本局事实或选择时投影最新在线席位的进度。
+- `formalCompanion.liveStage`为`{stage,gameRound?,since}`：waiting_start、matching、connecting、hero_selection、in_game、game_over。来源依次为房间对局阶段、在线匹配心跳、本局选择/开始事实、正回合事实、明确终局；取消匹配回waiting_start，waiting_hero_selection在真正选择事件到达前仍为connecting。since在阶段/回合/尝试不变时保持稳定，不随HTTP轮询重置；只投影进度，不包含选择内容或来源账号。
+- `game.ended/player.ended`为已绑定本人来源的公开显示事实，时间保存在evidence.observedAt；只有明确终局outcome能携带placement，动态排行榜不能证明终局。网站投影`formalCompanion.gameOver:{at,localPlayerId?,placement?}`并更新已证名次的行显示，不替代完整终局结算门控；game_over时rosterStatus.gameRound保留最后观测回合作历史值，rosterStatus.observedAt为该回合最早有效事实时间。
+- 英雄事实只接纳正式回合的非空、非占位cardId，按gameRound独立生成；头像取最高已证回合，迟到旧轮不能覆盖。同一回合异值仍复核，禁止以最新到达绕过冲突规则。
 - 数据来自 BaconParty memberInfo、partyPlanner dataModels，好友可经 GetBattleTag(AccountId) 补完整标签；禁止猜测 #编号。
 - 网关只转给网站，网站清洗后只存设备在线内存，离线清除，不持久化或产生 room_events；hi/lo 永不进入浏览器。非法名单整体丢弃但接受心跳，capture/frame 不改变名单。
 - 组队投影仅给入座选手和裁判，Duos 分数仅裁判可见；优先房主上报，否则选最新。完整 BattleTag 精确匹配或唯一短名仅用于名单展示，不放宽 capture 权威绑定。

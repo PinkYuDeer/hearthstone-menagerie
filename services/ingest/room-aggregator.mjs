@@ -5,7 +5,7 @@ const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater',
   'battle.pair', 'battle.result', 'battle.damage', 'kill.actor',
-  'elimination.round', 'placement.final']);
+  'elimination.round', 'placement.final', 'game.ended', 'player.ended']);
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);
 // Same order as comparing canonicalJson(a).localeCompare(canonicalJson(b)), but
@@ -68,6 +68,18 @@ export function createRoomAggregator({ context, state } = {}) {
     const identity = source.summary.identities?.[claim.subjectPlayerId] ?? claim.subjectPlayerId;
     const subjectPlayerId = bindGamePlayer(room, source.sourceId, identity);
     if (subjectPlayerId == null) return null;
+    if (['game.ended', 'player.ended'].includes(claim.kind)) {
+      const endedContext = claim.sourceContext ?? source.summary.context ?? {};
+      const local = endedContext.localPlayerId ?? endedContext.localPlayer?.playerId;
+      const localIdentity = source.summary.identities?.[local] ?? local;
+      const localPlayerId = bindGamePlayer(room, source.sourceId, localIdentity);
+      const player = room.players.find(value => websitePlayerId(value) === subjectPlayerId);
+      const role = endedContext.localRole ?? endedContext.role;
+      // An observer ending a spectator session cannot declare a player's game
+      // over. A player may still finish after switching to an eliminated view.
+      if (!['player', 'player_eliminated_watching'].includes(role)
+          || localPlayerId !== subjectPlayerId || player?.accountId !== source.accountId) return null;
+    }
     const visibility = claim.visibility;
     // Public eligibility is server-owned; arbitrary private kinds cannot be
     // promoted merely by changing the client visibility bit.
@@ -133,7 +145,7 @@ export function createRoomAggregator({ context, state } = {}) {
         const value = mappedCached(source, claim, classification, classKey); if (!value) continue;
         let entries = versions.get(value.key); if (!entries) { entries = new Map(); versions.set(value.key, entries); }
         const existing = entries.get(partition);
-        const order = c => c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
+        const order = c => c.sourceSeq ?? c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
         if (!existing || order(value) >= order(existing)) entries.set(partition, value);
         keys.add(value.key); affected.add(value.key);
       }
@@ -141,7 +153,7 @@ export function createRoomAggregator({ context, state } = {}) {
     }
     sourcePartitions.set(source.sourceId, partitions); sourceVersions.set(source.sourceId, versions);
     const next = incremental ? previous : new Map();
-    const order = c => c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
+    const order = c => c.sourceSeq ?? c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
     for (const key of affected) {
       const priorValue = previous.get(key);
       const all = [...(versions.get(key)?.values() ?? [])].sort((a, b) => order(b) - order(a));
