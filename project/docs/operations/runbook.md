@@ -1,6 +1,6 @@
 # 启动、发布与维护
 
-- 停止或重启线上服务必须另获人工确认；目录整理、代码落盘与测试不得视为停服授权。
+- 主站4173与内测4175/4182服务原地运行；重启无需另获确认，须尽快恢复并做公网探测。
 - 主站使用系统 Node 26+，正式 4173、回环预览 4174；运行库为 `data/rooms.json.sqlite`，附件为 `data/attachments/`。
 - 启动使用 `npm start` 或 `启动赛事.ps1`；`-PreviewPort 0` 明确关闭预览，不表示随机端口。
 - 内测启动与切线须遵守[内测手册](../../../../动物园里有什么-正式内测/project/docs/operations/runbook.md)，不得从主站推断其运行后端。
@@ -17,7 +17,7 @@ powershell.exe -NoProfile -File tools/maintenance/register-site-task.ps1 -TaskNa
 - 配置路径必须绝对，包含 site、workspace、node、args、ports、logDirectory、stateFile，不保存密码。
 - 注册默认 dry-run，明确加 -Apply 才注册；不得自动接管或重启现有进程。
 - 监督器只管理所属子进程，拒绝端口占用和活跃 owner 锁，不得按端口杀未知进程。
-- 维护前先[备份](backup-runbook.md)，获确认后以 `supervise-site.mjs --config <配置> --stop` 请求关闭，等待状态、锁和监听端口退出。
+- 维护前先[备份](backup-runbook.md)；受监督服务以 `supervise-site.mjs --config <配置> --stop` 请求关闭，等待状态、锁和监听端口退出。
 - 重试等待期可能保留 `<stateFile>.stop`；恢复前须核实无锁 owner 与端口监听，再清理该标志并启动计划任务。
 - 原始日志与 `<site>.events.jsonl` 分别轮转；日志或状态 IO 故障非零退出，异常每 60 秒最多重试 5 次，正常维护退出不重试。
 - 旧锁或 recovery 标志须核对实际进程后处理；重启后必须跑冒烟及公网首页、认证探测。
@@ -52,7 +52,7 @@ npm run test:smoke
 ```
 
 - source 回退只恢复已提交 dist/lib，默认 scope=all；不操作数据、分支或暂存区，目标有未提交改动必须拒绝覆盖。
-- lib 回退须核对 server.mjs 整体兼容，启用新后端须获准重启；数据库恢复单独处理。
+- lib 回退须核对 server.mjs 整体兼容；启用新后端须快速恢复并探测，数据库恢复单独处理。
 - SQLite 启动前必须快照，失败停止启动；日备不能由启动快照替代。
 - 修复先在外部一致性副本 dry-run/apply 验证，正式 apply 须自动快照及恢复步骤；禁止直接试改生产库。
 - 皮肤迁移：`node tools/maintenance/migrate-account-skins.mjs --db <SQLite> --dry-run`。
