@@ -59,3 +59,12 @@ C 实现/隔离验收：四组dotnet命令退出0（Agent153、Desktop645、Coll
 - 网站/ingest：`node tools/formal-beta/restart-live.mjs`（内测重启无需确认，脚本自带预检与公网探测）。
 - 页面：内测 `dist` 原地生效，无需发布。
 - 伴侣：先跑上面的 C# 测试，再 `pwsh tools/zoo-platform/publish-windows.ps1 -ServerUrl https://test.pinkyudeer.asia -SkipTests`（构建到 `release/companion/` 并发布更新源；运行中的伴侣会被结束并自动重启，可能弹 UAC）。
+
+## E. 实测问题的逻辑修复（2026-10-28 第二轮验收，quick-coder）
+
+分工：本节只改数据与投影（`services/ingest/*`、`lib/ingest-*`、`lib/formal-demo-adapter.mjs`、`server.mjs`、伴侣 C#）。**不要改** `dist/js/formal-companion.js` 的行渲染、`dist/css/formal-companion.css`、`dist/js/hero-selection-preview.js`、`dist/css/hero-selection-preview.css`——主 Agent 正在重设计「对局实时信息」区域与选择动画，只按下面约定的字段读取数据。
+
+- [ ] E1 英雄没有进头像：实测本人一行有英雄技能、生命、护甲、酒馆等级，但 `heroCardId` 为空（头像显示座位号占位）。查 `player.hero` 声明是否因选英雄阶段快照里的候选/占位英雄产生冲突或复核而未生效；修复使最终选定的英雄成为 `rosterStatus.players[].heroCardId`（例如忽略 hero_selection 阶段的 heroCardId，或按回合取最新），补测试。
+- [ ] E2 对局结束后网页停在第 10 回合：上报者的对局结束（`game_ended`、本人最终名次）后投影应进入结束状态。新增 `formalCompanion.gameOver = { at, localPlayerId?, placement? }`（网站席位 id 与名次，能证明的才填），已知的最终名次写入各行 `gameRank`/`eliminated`；`rosterStatus.gameRound` 不再停留在旧回合的“进行中”含义。补测试。
+- [ ] E3 实时阶段字段：新增 `formalCompanion.liveStage = { stage, gameRound?, since }`，`stage` 取值依次为 `waiting_start`（房间进入对局阶段但伴侣尚未匹配）→ `matching` → `connecting` →（匹配取消或连接失败回到 `waiting_start`）→ `hero_selection` → `in_game`（`gameRound` ≥ 1）→ `game_over`。来源：matchmaking 上报、选择事件/对局开始、房间事实回合、E2 的结束。演示适配器同步给出模拟值（视角同步）。补投影与演示测试。
+- [ ] E4 文档：`project/docs/architecture/ingest-v2.md` 记录 `liveStage`、`gameOver` 字段与来源。
