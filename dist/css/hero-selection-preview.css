@@ -81,9 +81,9 @@
 /* The game's enchantment banner continues under the card: name on top,
    then the gift's icon and text. */
 .hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
-.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:138px; margin-top:-40px; padding:23px 11px 15px;
+.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; left:-4px; display:grid; gap:6px; box-sizing:border-box; width:130px; margin-top:-40px; padding:17px 10px 14px;
   background:url('/assets/battlegrounds/enchantment-banner.png') center top/100% 100% no-repeat; color:#fff; text-align:left; }
-.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:30px minmax(0,1fr); gap:3px 6px; align-items:start; }
+.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:30px minmax(0,1fr); gap:1px 6px; align-items:start; }
 .hero-selection-preview.is-roster .hero-selection-gift-icon { grid-column:1; grid-row:2; width:30px; height:30px; object-fit:cover; border:2px solid #d8b25e; border-radius:5px; box-shadow:0 1px 3px #0008; }
 .hero-selection-preview.is-roster .hero-selection-gift-words { display:contents; }
 .hero-selection-preview.is-roster .hero-selection-gift-name { grid-column:1 / -1; grid-row:1; color:#fff; font-size:11px; font-weight:700; -webkit-text-stroke:2px #000; paint-order:stroke fill; }
