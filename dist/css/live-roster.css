@@ -51,7 +51,7 @@ html[data-theme="dark"] .formal-roster {
   -webkit-text-stroke:1.5px #000; paint-order:stroke fill; text-shadow:0 1px 2px #0009; }
 .formal-roster-stat.is-health dd { left:calc(91% + 1px); top:85%; width:24px; height:34px; padding-top:9px; font-size:14px;
   background:url('/assets/battlegrounds/hero-health.png') center/100% 100% no-repeat; filter:drop-shadow(0 1px 2px #0008); }
-.formal-roster-stat.is-armor dd { left:calc(91% + 3px); top:58%; width:25px; height:29px; padding-bottom:2px; font-size:14px;
+.formal-roster-stat.is-armor dd { left:calc(91% + 2px); top:58%; width:25px; height:29px; padding-bottom:2px; font-size:14px;
   background:url('/assets/battlegrounds/hero-armor.png') center/100% 100% no-repeat; filter:drop-shadow(0 1px 2px #0008); }
 
 /* Stage: info and the open choice share one cell and cross-fade. */
