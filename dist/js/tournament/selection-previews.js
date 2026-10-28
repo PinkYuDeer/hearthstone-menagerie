@@ -56,13 +56,13 @@ export function syncSelectionPreviews() {
   };
   for (const host of viewState.app.querySelectorAll('[data-selection-preview-player]')) {
     attach(host, { viewer, clock: viewState.selectionPresentationClock, ownerPlayerId: host.dataset.selectionPreviewPlayer,
-      placement: 'roster', categories: viewer.isJudge ? ['hero_selection','trinket','dark_gift_discover'] : ['hero_selection'],
+      placement: 'roster', categories: viewer.isJudge ? ['hero_selection','trinket','dark_gift_discover','hero_power','quest_reward'] : ['hero_selection'],
       onActiveChange(active) { host.parentElement?.classList.toggle('has-selection', active); } });
   }
   const side = viewState.app.querySelector('[data-selection-preview-sidebar]');
   const original = viewState.app.querySelector('[data-selection-sidebar-original]');
   if (side && !viewer.isJudge && viewer.playerId) attach(side, {
-    viewer, clock: viewState.selectionPresentationClock, categories: ['trinket','dark_gift_discover'],
+    viewer, clock: viewState.selectionPresentationClock, categories: ['trinket','dark_gift_discover','hero_power','quest_reward'],
     placement: 'right',
     onActiveChange(active) { if (original) original.hidden = active; }
   });

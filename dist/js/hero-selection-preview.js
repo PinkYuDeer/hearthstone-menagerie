@@ -3,7 +3,7 @@
   'use strict';
   const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
   const array = value => Array.isArray(value) ? value : [];
-  const labels = { hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗之赐' };
+  const labels = { hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗之赐', hero_power: '英雄技能', quest_reward: '任务奖励' };
   const storageKey = 'zoo-selection-presentation-v1';
   const defaultStorage = () => { try { return globalThis.sessionStorage; } catch { return null; } };
   // Stable equality markers only; their inputs never leave memory. These are

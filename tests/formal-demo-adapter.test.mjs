@@ -175,7 +175,7 @@ test('independent initial demo choices use all eight production roster rows befo
     const live = runtime.ZooFormalCompanion.rosterStatusMarkup(room, perspective);
     assert.equal((live.match(/class="formal-roster-player/g) || []).length, 8);
     for (const person of room.players) assert.ok(live.includes(`data-selection-preview-player="${person.id}"`));
-    assert.equal(room.formalCompanion.selectionPreviews.players.length, perspective.isJudge ? 8 : 1);
+    assert.equal(room.formalCompanion.selectionPreviews.players.length, perspective.isJudge ? 16 : 2);
     assert.doesNotMatch(live, /formal-roster-stat is-health|formal-roster-stat is-tier/);
     delete room.formalCompanion;
     assert.deepEqual(room, before, 'rendering never changes simulated actions or assets');

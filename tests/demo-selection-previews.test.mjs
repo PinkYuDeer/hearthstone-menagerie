@@ -40,14 +40,14 @@ function productionUI() {
   return runtime.ZooHeroSelectionPreview;
 }
 
-test('real DemoRooms supplies nonempty hero/trinket/dark-gift examples to all four perspectives through the formal adapter', () => {
+test('real DemoRooms supplies hero/trinket/dark-gift/Finley examples to all four perspectives through the formal adapter', () => {
   const ui = productionUI();
   for (const mode of MODES) {
     const f = fixture(mode);
     try {
       for (const phase of ['pregame', 'playing']) {
         const snapshot = f.snapshot(phase), model = snapshot.formalCompanion.selectionPreviews;
-        const categories = phase === 'pregame' ? ['hero_selection'] : ['trinket', 'dark_gift_discover'];
+        const categories = phase === 'pregame' ? ['hero_selection', 'hero_power'] : ['trinket', 'dark_gift_discover'];
         const owners = f.viewer.isJudge ? 8 : 1;
         assert.equal(model.simulated, true); assert.equal(snapshot.formalCompanion.simulated, true);
         assert.equal(model.players.length, owners * categories.length, `${mode}/${phase}`);
@@ -63,12 +63,14 @@ test('real DemoRooms supplies nonempty hero/trinket/dark-gift examples to all fo
         const presentation = clock.view(model, { viewer: f.viewer, categories });
         const control = ui.render(presentation.model, { viewer: f.viewer, categories, placement: phase === 'playing' ? 'right' : 'main' });
         const elements = descendants(control), cards = elements.filter(element => element.tagName === 'DETAILS');
-        assert.equal(cards.length, owners * (phase === 'pregame' ? 4 : 4), `${mode}/${phase} uses the shared real disclosures`);
+        assert.equal(cards.length, owners * (phase === 'pregame' ? 7 : 4), `${mode}/${phase} uses the shared real disclosures`);
         assert.equal(elements.filter(element => element.tagName === 'SUMMARY').length, cards.length);
         assert.equal(elements.filter(element => element.tagName === 'IMG').length, cards.length);
         assert.ok(elements.filter(element => element.tagName === 'IMG').every(image => /^\/assets\/battlegrounds\/art\//.test(image.getAttribute('src'))));
         if (phase === 'pregame') {
           assert.match(control.textContent, /沃金/); assert.match(control.textContent, /灵魂互换/); assert.match(control.textContent, /选择2个随从/);
+          assert.match(control.textContent, /英雄技能选择/); assert.match(control.textContent, /战斗的荣耀/);
+          assert.ok(model.players.filter(player => player.category === 'hero_power').every(player => player.gameRound === 0));
         } else {
           assert.match(control.textContent, /永恒肖像/); assert.match(control.textContent, /获取一张永恒骑士/);
           assert.match(control.textContent, /进攻献祭/); assert.match(control.textContent, /\+10攻击力/);
@@ -141,6 +143,7 @@ test('playing-start player/judge copy explains native disclosures, timing, right
     const markup = prototype.milestoneMarkup.call(instance, { kind: 'orientation', step, waiting: false });
     assert.match(markup, /英雄候选显示在所属选手栏位右侧.*至少展示 10 秒后再显示已选结果/s);
     assert.match(markup, /饰品与黑暗之赐候选至少展示 5 秒后再显示结果/s);
+    assert.match(markup, /选择面板也会展示芬利的英雄技能与大帝的任务奖励候选，同样至少展示 5 秒后再显示结果/);
     assert.match(markup, /结果展示 5 秒后收起，栏位保留/s);
     assert.match(markup, /查看英雄技能.*查看详情.*展开说明.*键盘.*Enter/s);
     assert.match(markup, /实际选择仍需回到炉石游戏内完成/);

@@ -114,6 +114,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),
+    ("parsed four-hero choices reach the AgentHost status heartbeat and clear on stop", SelectionStatusChecks.ParsedChoicesReachHostHeartbeat),
+    ("choice changes signal the Agent loop once per revision", SelectionStatusChecks.ChangesSignalOnce),
     ("party roster revisions are stable and drive omit, null and roster heartbeat decisions with server echo", PartyRosterStatusChecks.RevisionAndDecisions),
     ("party watcher keeps one background bridge, restarts with backoff and stops when disabled", PartyRosterStatusChecks.WatcherLifecycle),
     ("ingest-v2 status body omits, nulls or carries the party according to the acknowledged revision", PartyRosterStatusChecks.StatusBodyFollowsDecision),

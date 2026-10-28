@@ -30,7 +30,7 @@ test('all four actual demo perspectives use the production matchmaking control, 
       const heroes = demos.snapshot(entry);
       assert.equal(progress(heroes), null);
       assert.ok(heroes.formalCompanion.selectionPreviews.players.length > 0);
-      assert.ok(heroes.formalCompanion.selectionPreviews.players.every(player => player.category === 'hero_selection'));
+      assert.deepEqual([...new Set(heroes.formalCompanion.selectionPreviews.players.map(player => player.category))], ['hero_selection', 'hero_power']);
       clock = 114600; assert.equal(progress(demos.snapshot(entry)), null);
       assert.ok(demos.snapshot(entry).formalCompanion.selectionPreviews.players.some(player => player.category === 'trinket'));
       assert.equal(heroes.formalCompanion.simulated, true);

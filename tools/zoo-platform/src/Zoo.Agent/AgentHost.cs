@@ -72,6 +72,8 @@ public sealed partial class AgentHost : IAsyncDisposable
             // Fence that final boundary before opening or rewriting the spool.
             DataDirectoryRetirement.ThrowIfRetired(options.DataDirectory);
             store = new SpoolStore(options);
+            selectionStatus = new(() => captureEnabled ? store.CurrentSelections() : []);
+            selectionStatus.Changed += WakeLoop;
             this.credentialStore = credentialStore ?? new DpapiCredentialStore(options.DataDirectory);
             string? savedServer = store.GetSetting("serverUrl");
             serverUrl = CollectorApi.NormalizeServerUrl(options.FixedServerUrl ?? savedServer ?? options.ServerUrl);
@@ -215,6 +217,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         finally { gate.Release(); }
         // Never awaited: the bridge subprocess cannot delay log capture or the gate.
         partyRoster?.Tick(captureEnabled && !CaptureStopping, Shutdown.Token);
+        selectionStatus.Refresh();
         if (matchmakingChanged) await TickNativeSessionAsync(ct);
         if (readIdentity)
         {

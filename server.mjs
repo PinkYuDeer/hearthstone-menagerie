@@ -45,6 +45,7 @@ import { resolveIngestCapture } from './lib/ingest-authority.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
 import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
+import { projectRoomSelections } from './lib/ingest-selection-previews.mjs';
 import { projectRoomParty } from './lib/ingest-party-roster.mjs';
 
 import { sendContent } from './lib/http-content.mjs';
@@ -681,6 +682,11 @@ export async function createServer(options = {}) {
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
     const party = projectRoomParty(ingestCompanionPresence.party(room.id), room, viewer);
     if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
+    const selections = ingestCompanionPresence.selections(room.id);
+    if (selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
+      && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8)))
+      projected.formalCompanion = { ...projected.formalCompanion,
+        selectionPreviews: projectRoomSelections(room, selections, viewer) };
     if (engine.betaTestRoomsEnabled && viewer.isJudge && room.phase === 'lobby' && !room.betaTest) projected.testBotsAvailable = true;
     if (refreshCoinsEnabled && viewer.playerId && !room.betaTest?.enabled) projected.animalRefresh = animalRefreshAvailability(engine.getPrivateRoom(room.id), viewer.playerId);
     // Receipts are an internal retry contract; only their owner needs the key.
@@ -1250,11 +1256,13 @@ export async function createServer(options = {}) {
         const capture = { ...body, deviceId: body.deviceId ?? null };
         const resolve = () => resolveIngestCapture({ rooms: engine.rooms, account, capture });
         await publishIngestPresenceEdges(ingestCompanionPresence.record({ deviceId: capture.deviceId, account, resolution: resolve(),
-          ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}) }));
+          ...(Object.hasOwn(body, 'party') ? { party: body.party } : {}),
+          ...(Object.hasOwn(body, 'selections') ? { selections: body.selections } : {}) }));
         const resolution = resolve();
         return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
           rooms: engine.rooms, account, resolution, catalog: animalCatalog }),
-          partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId) });
+          partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId),
+          selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId) });
       }
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));

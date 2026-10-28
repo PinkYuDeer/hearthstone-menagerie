@@ -170,6 +170,27 @@ test('right-side trinket/dark gift choices use five-second offer minimum and res
   }
 });
 
+test('Finley and Denathrius labels, private cards and five-second timing use the shared control in every demo perspective', () => {
+  for (const mode of ['auto-player', 'auto-judge', 'test-player', 'test-judge']) {
+    for (const [category, label] of [['hero_power', '英雄技能'], ['quest_reward', '任务奖励']]) {
+      const f = timedFixture(), data = selectedModel(category), judge = mode.endsWith('judge');
+      data.players.push({ ...data.players[0], playerId: 'p2', selectionKey: 'other-choice', candidates: [hero(80)], selected: [hero(80)] });
+      const options = { ...f.options, viewer: judge ? { isJudge: true } : viewer, ownerPlayerId: 'p1',
+        placement: judge ? 'roster' : 'right', categories: [category] };
+      const handle = f.api.mount(f.host, data, options);
+      assert.match(handle.root.textContent, new RegExp(`${label}选择`), mode);
+      assert.equal(handle.root.querySelectorAll('details').length, 4);
+      assert.doesNotMatch(handle.root.textContent, /英雄80/);
+      f.advance(4999); assert.doesNotMatch(handle.root.textContent, new RegExp(`已选${label}`));
+      f.advance(1); assert.match(handle.root.textContent, new RegExp(`已选${label}：英雄1`));
+      assert.equal(handle.root.querySelectorAll('details').length, 1);
+      f.advance(5000); assert.equal(handle.active, false);
+      handle.destroy();
+      assert.equal(f.api.render(data, { viewer: { playerId: 'p3' }, categories: [category] }).hidden, true);
+    }
+  }
+});
+
 test('one shared clock survives polling, host destruction, browser refresh and phase changes without restarting durations', () => {
   const f = timedFixture(), data = selectedModel('hero_selection');
   let handle = f.api.mount(f.host, data, f.options);

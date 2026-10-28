@@ -1,6 +1,6 @@
 # 对局实时信息后续（2026-10-28，quick-coder 执行清单）
 
-分支 `codex/formal-room-companion-beta`，起点提交 `e0a3a64`。每完成一节：跑对应测试 → 提交（结尾 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`）→ push → 按「部署」生效。完成后在本文件勾选并写一句验收结果。
+分支 `codex/formal-room-companion-beta`，起点提交 `e0a3a64`。每完成一节：跑对应测试 → 按实际作者提交 → push → 按「部署」生效。完成后在本文件勾选并写一句验收结果。
 
 ## 已经生效的现状（勿重做）
 
@@ -14,13 +14,15 @@
 
 ## A. 选择面板接入网站（英雄四选一、饰品、黑暗之赐、芬利技能、大帝任务）
 
-- [ ] `lib/ingest-companion-state.mjs`：把 `record` 里 party 的「省略=保留、null=清除、回显 revision、换房/换座清除、离线清除」逻辑泛化为 party 与 selections 两种上报（selections 用 `sanitizeSelectionReport`/`selectionsRevision`），新增 `selections(roomId)`（只取在线且席位属于该账号的设备，返回 `[{ playerId, selections }]`）与 `selectionsRevision(deviceId)`；`signature` 加入按 playerId 排序的 `selectionsSignature`，使选择变化触发房间推送。
-- [ ] `server.mjs` resolve-capture：`body` 有 `selections` 时传给 `record`；响应加 `selectionsRevision`。
-- [ ] `server.mjs` `refreshRoomProjection`：有上报且观看者是裁判或入座选手时，`formalCompanion.selectionPreviews = projectRoomSelections(room, reports, viewer)`（保持 `formalCompanion.enabled`）。确认选手看不到他人的选择、裁判看到全部（投影器已实现）。
-- [ ] 浏览器：`dist/js/hero-selection-preview.js` 的 `labels` 加 `hero_power: '英雄技能'`、`quest_reward: '任务奖励'`；`dist/js/tournament/selection-previews.js` 裁判席位栏与选手右侧栏的 categories 加入这两类。
-- [ ] 卡牌目录没有任务奖励卡：确认 `tools/battle-collector/update-web-card-visuals.mjs` 能否加入 `BG*_Reward_*` 卡（名称、文本、图），能则更新 `dist/data/battlegrounds-card-visuals.json`；不能则在本文件记录原因（届时显示「待识别卡牌 <cardId>」）。
-- [ ] 测试：新增 `tests/ingest/selection-previews.test.mjs`（清洗、非法整体丢弃、改标芬利/大帝、裁判见全部/选手只见自己、回显与清除）；在 `tests/ingest/companion-state.test.mjs` 端到端里加一段：status 带 selections → 裁判 SSE 出现 `selectionPreviews`、`selectionsRevision` 回显；UI 测试覆盖新标签。
-- [ ] 视角同步（`.cursor/rules/room-view-parity.mdc`）：`lib/demo-selection-previews.mjs` 的演示示例加一条芬利英雄技能选择，教程文案提及选择面板。
+- [x] `lib/ingest-companion-state.mjs`：把 `record` 里 party 的「省略=保留、null=清除、回显 revision、换房/换座清除、离线清除」逻辑泛化为 party 与 selections 两种上报（selections 用 `sanitizeSelectionReport`/`selectionsRevision`），新增 `selections(roomId)`（只取在线且席位属于该账号的设备，返回 `[{ playerId, selections }]`）与 `selectionsRevision(deviceId)`；`signature` 加入按 playerId 排序的 `selectionsSignature`，使选择变化触发房间推送。
+- [x] `server.mjs` resolve-capture：`body` 有 `selections` 时传给 `record`；响应加 `selectionsRevision`。
+- [x] `server.mjs` `refreshRoomProjection`：有上报且观看者是裁判或入座选手时，`formalCompanion.selectionPreviews = projectRoomSelections(room, reports, viewer)`（保持 `formalCompanion.enabled`）。确认选手看不到他人的选择、裁判看到全部（投影器已实现）。
+- [x] 浏览器：`dist/js/hero-selection-preview.js` 的 `labels` 加 `hero_power: '英雄技能'`、`quest_reward: '任务奖励'`；`dist/js/tournament/selection-previews.js` 裁判席位栏与选手右侧栏的 categories 加入这两类。
+- [x] 卡牌目录没有任务奖励卡：确认 `tools/battle-collector/update-web-card-visuals.mjs` 能否加入 `BG*_Reward_*` 卡（名称、文本、图），能则更新 `dist/data/battlegrounds-card-visuals.json`；不能则在本文件记录原因（届时显示「待识别卡牌 <cardId>」）。
+- [x] 测试：新增 `tests/ingest/selection-previews.test.mjs`（清洗、非法整体丢弃、改标芬利/大帝、裁判见全部/选手只见自己、回显与清除）；在 `tests/ingest/companion-state.test.mjs` 端到端里加一段：status 带 selections → 裁判 SSE 出现 `selectionPreviews`、`selectionsRevision` 回显；UI 测试覆盖新标签。
+- [x] 视角同步（`.cursor/rules/room-view-parity.mdc`）：`lib/demo-selection-previews.mjs` 的演示示例加一条芬利英雄技能选择，教程文案提及选择面板。
+
+A 验收：ingest138/138、UI/四视角41/41、smoke423/423与lint通过；实际Agent选择接线已补齐，runner147项通过（符号链接子夹具未执行另记）。部署结果见验收记录。
 
 ## B. 「匹配中 / 正在连接」状态
 

@@ -14,6 +14,20 @@ public sealed class SelectionStatusMonitor(Func<IReadOnlyList<JsonElement>> curr
 {
     private readonly object sync = new();
     private string? acknowledged;
+    private string? desiredRevision;
+    public event Action? Changed;
+
+    public void Refresh()
+    {
+        var events = current();
+        string? revision = events.Count == 0 ? null : Revision(events);
+        lock (sync)
+        {
+            if (revision == desiredRevision) return;
+            desiredRevision = revision;
+        }
+        Changed?.Invoke();
+    }
 
     public void Acknowledge(JsonElement response)
     {

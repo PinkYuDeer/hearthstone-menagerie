@@ -27,11 +27,11 @@ function description(value = '') {
   }
   return result;
 }
-const faces = Object.fromEntries(cards.filter(card => ['MINION', 'SPELL', 'BATTLEGROUND_SPELL', 'BATTLEGROUND_TRINKET', 'HERO_POWER', 'HERO'].includes(card.type)
+const faces = Object.fromEntries(cards.filter(card => ['MINION', 'SPELL', 'BATTLEGROUND_SPELL', 'BATTLEGROUND_TRINKET', 'BATTLEGROUND_QUEST_REWARD', 'HERO_POWER', 'HERO'].includes(card.type)
   && (card.set === 'BATTLEGROUNDS' || card.techLevel || card.battlegroundsNormalDbfId || card.battlegroundsPremiumDbfId))
   .sort((a, b) => a.id.localeCompare(b.id)).map(card => [card.id, {
     name: card.name, type: card.type, text: description(card.text),
-    ...(['HERO', 'HERO_POWER', 'BATTLEGROUND_TRINKET'].includes(card.type) ? { dbfId: card.dbfId } : {}),
+    ...(['HERO', 'HERO_POWER', 'BATTLEGROUND_TRINKET', 'BATTLEGROUND_QUEST_REWARD'].includes(card.type) ? { dbfId: card.dbfId } : {}),
     // HSJSON renders premium identities with _triple, not the normal ID plus
     // _triple (nor the unadorned premium ID). Old TB_BaconUps IDs need the same
     // explicit DBF relationship as modern _G identities; never guess suffixes.
