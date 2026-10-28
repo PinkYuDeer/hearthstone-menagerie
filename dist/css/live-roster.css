@@ -48,11 +48,11 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-stat dt { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 .formal-roster-stat dd { position:absolute; margin:0; display:grid; place-items:center; transform:translate(-50%,-50%); color:#fff;
   font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-variant-numeric:tabular-nums; line-height:1;
-  text-shadow:-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 3px #000a; }
-.formal-roster-stat.is-health dd { left:91%; top:85%; width:40px; height:38px; padding:9px 0 0 2px; font-size:14px;
-  background:url('/assets/battlegrounds/hero-health.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
-.formal-roster-stat.is-armor dd { left:91%; top:58%; width:24px; height:29px; padding-bottom:2px; font-size:14px;
-  background:url('/assets/battlegrounds/hero-armor.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
+  -webkit-text-stroke:3px #000; paint-order:stroke fill; text-shadow:0 1px 2px #0009; }
+.formal-roster-stat.is-health dd { left:calc(91% + 1px); top:85%; width:24px; height:34px; padding-top:9px; font-size:14px;
+  background:url('/assets/battlegrounds/hero-health.png') center/100% 100% no-repeat; filter:drop-shadow(0 1px 2px #0008); }
+.formal-roster-stat.is-armor dd { left:calc(91% + 1px); top:58%; width:25px; height:29px; padding-bottom:2px; font-size:14px;
+  background:url('/assets/battlegrounds/hero-armor.png') center/100% 100% no-repeat; filter:drop-shadow(0 1px 2px #0008); }
 
 /* Stage: info and the open choice share one cell and cross-fade. */
 .formal-roster-stage { display:grid; min-width:0; }
@@ -118,8 +118,8 @@ html[data-theme="dark"] .formal-roster {
   .formal-roster-player { grid-template-columns:68px minmax(0,1fr); gap:12px; }
   .formal-roster-avatar { width:68px; }
   .formal-roster-tier { width:28px; right:-10px; }
-  .formal-roster-stat.is-health dd { font-size:12px; }
-  .formal-roster-stat.is-armor dd { width:20px; height:24px; font-size:12px; }
+  .formal-roster-stat.is-health dd { width:20px; height:28px; padding-top:7px; font-size:12px; }
+  .formal-roster-stat.is-armor dd { width:21px; height:24px; font-size:12px; }
   .formal-roster-rank { display:none; }
   .formal-roster-actions { grid-column:2; }
 }

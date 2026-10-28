@@ -81,15 +81,21 @@ art inside the arched frame, health on a blood drop and armor on a shield.
 The images were downloaded from the same Firestone static host (same commit reference as below):
 
 - `hero-frame.png` ← `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/hero/hero_frame.png` (242×275). This is Coliseum's `hero-frame.component.ts`.
-- `hero-armor.png` ← `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/armor.png` (32×39). This is Coliseum's `hero-stats.component.ts`.
-- `hero-health.png` ← `https://static.zerotoheroes.com/hearthstone/asset/firestone/images/health.png` (78×75). This is Firestone's `bgs-hero-portrait.component.ts`.
+The shield and drop use HDT's higher-resolution 100×100 originals. They are cropped to their opaque bounds (alpha > 24) so the CSS boxes register exactly.
+
+- `hero-armor.png` ← `https://raw.githubusercontent.com/HearthSim/Hearthstone-Deck-Tracker/master/Hearthstone%20Deck%20Tracker/Resources/armor.png`
+  - HDT master `51000834bbba42e90f877d23387fb88c43fca9ae`.
+  - Original sha256 `60ce422c…5d16dc`, cropped to (14,10)–(88,96), giving 74×86.
+- `hero-health.png` ← the same directory's `health.png`.
+  - Original sha256 `ff2e8c25…dcf3`, cropped to (16,0)–(85,100), giving 69×100.
+- They replace the first, lower-resolution Coliseum `armor.png` (32×39) and Firestone `health.png` (78×75).
 
 SHA-256 values:
 
 ```text
 f1c5c94391fb3d45ea6b2d6bde7b1454ff7bb9f45a585191883f3d3294641e88  hero-frame.png
-239ef2c7e56e6194afd71e75ef2a240053ad84b18eb6f50e2a2a38ac18d07b46  hero-armor.png
-d85b6889813c92d0e3ad6196d2b6a4ed447994df46de31d81ad50862b47de0b0  hero-health.png
+1ec9703870bd6dd5305a5e70db4507329f1444a40f19c31972d75d29a9c74b88  hero-armor.png
+1876401a5799506bdf73c814b4ae09b64a3131dcd68c9fa73c59567ab872c843  hero-health.png
 ```
 
 Roster choices other than heroes use the finished HSJSON hand-card PNGs described in the collector preview update above.
