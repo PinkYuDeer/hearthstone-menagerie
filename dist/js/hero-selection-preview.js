@@ -137,8 +137,20 @@
         const summary = node('summary', 'hero-selection-summary');
         summary.setAttribute('aria-label', `${card.name || id}${chosen ? `，已选${label}` : ''}，展开${category === 'hero_selection' ? '英雄技能' : label}详情`);
         const imageId = safeId(card.imageId);
-        if (imageId && globalThis.ZooCardRenderer?.cardPortrait)
-          summary.append(globalThis.ZooCardRenderer.cardPortrait(imageId));
+        if (placement === 'roster' && category !== 'hero_selection') {
+          // In the live roster non-hero offers look like the game's hand cards.
+          const face = globalThis.ZooCardVisuals?.cardFace?.(id);
+          const art = node('img', 'hero-selection-hand-card'); art.alt = card.name || id;
+          art.setAttribute('loading', 'lazy'); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
+          art.setAttribute('src', `https://art.hearthstonejson.com/v1/${face ? 'bgs' : 'render'}/latest/zhCN/512x/${safeId(face?.imageId) || id}.png`);
+          art.onerror = () => { art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) summary.prepend?.(globalThis.ZooCardRenderer.cardPortrait(imageId)); };
+          summary.append(art);
+          detail.className += array(card.effects).length ? ' is-hand-card has-effects' : ' is-hand-card';
+        } else if (imageId && globalThis.ZooCardRenderer?.cardPortrait) {
+          const portrait = globalThis.ZooCardRenderer.cardPortrait(imageId);
+          if (placement === 'roster') { const hero = node('span', 'hero-selection-hero'); hero.append(portrait, node('span', 'hero-selection-hero-frame')); summary.append(hero); }
+          else summary.append(portrait);
+        }
         summary.append(node('strong', 'hero-selection-name', card.name || id),
           node('span', 'hero-selection-expand', category === 'hero_selection' ? '查看英雄技能' : '查看详情'));
         if (chosen) summary.append(node('span', 'hero-selection-selected', '已选择'));

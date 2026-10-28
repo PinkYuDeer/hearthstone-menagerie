@@ -74,6 +74,26 @@ Historical pre-correction fallback hashes:
 1296024b90d45d9697a99a082c7f127e52d9be63c1316abde424eefde492419e  client-dark-gift.webp
 ```
 
+## Live roster hero frame, health and armor (2026-10-28)
+
+The tournament live roster draws each player's hero like the in-game hero:
+art inside the arched frame, health on a blood drop and armor on a shield.
+The images were downloaded from the same Firestone static host (same commit reference as below):
+
+- `hero-frame.png` ← `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/hero/hero_frame.png` (242×275). This is Coliseum's `hero-frame.component.ts`.
+- `hero-armor.png` ← `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/armor.png` (32×39). This is Coliseum's `hero-stats.component.ts`.
+- `hero-health.png` ← `https://static.zerotoheroes.com/hearthstone/asset/firestone/images/health.png` (78×75). This is Firestone's `bgs-hero-portrait.component.ts`.
+
+SHA-256 values:
+
+```text
+f1c5c94391fb3d45ea6b2d6bde7b1454ff7bb9f45a585191883f3d3294641e88  hero-frame.png
+239ef2c7e56e6194afd71e75ef2a240053ad84b18eb6f50e2a2a38ac18d07b46  hero-armor.png
+d85b6889813c92d0e3ad6196d2b6a4ed447994df46de31d81ad50862b47de0b0  hero-health.png
+```
+
+Roster choices other than heroes use the finished HSJSON hand-card PNGs described in the collector preview update above.
+
 ## Firestone / Coliseum images
 
 The following names use this exact URL prefix:

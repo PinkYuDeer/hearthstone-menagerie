@@ -36,7 +36,7 @@
 
 /* Roster placement: the open choice replaces the seat's info in the same row
    (see live-roster.css), fading in and out without adding height. */
-.hero-selection-preview.is-roster { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none; backdrop-filter:none; color:inherit; animation:live-choice-in .36s ease both; }
+.hero-selection-preview.is-roster { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none; backdrop-filter:none; color:inherit; animation:live-choice-in .36s ease backwards; }
 .hero-selection-preview.is-roster.is-leaving { animation:live-choice-out .3s ease both; pointer-events:none; }
 .hero-selection-preview.is-roster .hero-selection-owner + .hero-selection-owner { margin-top:6px; }
 .hero-selection-preview.is-roster .hero-selection-owner h3 { margin:0; line-height:13px; color:var(--live-gold,#c99a3a); font-size:11px; font-weight:600; letter-spacing:.06em; }
@@ -45,8 +45,21 @@
 .hero-selection-preview.is-roster .hero-selection-card { position:relative; flex:0 1 96px; min-width:60px; overflow:visible; border:0; border-radius:12px; background:none; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-summary { gap:3px; padding:1px 2px; font-size:11px; border-radius:12px; }
 .hero-selection-preview.is-roster .hero-selection-summary:hover { background:var(--live-chip,#ffffff14); }
-.hero-selection-preview.is-roster .hero-selection-summary .entity-portrait { width:52px; height:64px; aspect-ratio:auto; border-radius:50%; box-shadow:0 0 0 2px #ffffff40; }
-.hero-selection-preview.is-roster .hero-selection-card.is-selected .entity-portrait { box-shadow:0 0 0 2px var(--live-gold,#c99a3a), 0 0 14px #edcb7080; }
+/* Hero offers: the same arched in-game frame as the roster portrait. */
+.hero-selection-preview.is-roster .hero-selection-hero { position:relative; display:block; width:58px; aspect-ratio:242/275; }
+.hero-selection-preview.is-roster .hero-selection-hero .entity-portrait { position:absolute; left:6%; right:9%; top:5%; bottom:7%; width:auto; height:auto; aspect-ratio:auto; border-radius:0; box-shadow:none;
+  clip-path:polygon(0% 100%, 0% 50%, 12% 22%, 30% 8%, 50% 0%, 70% 8%, 88% 22%, 100% 50%, 100% 100%); }
+.hero-selection-preview.is-roster .hero-selection-hero-frame { position:absolute; inset:0; background:url('/assets/battlegrounds/hero-frame.png') center/100% 100% no-repeat; }
+.hero-selection-preview.is-roster .hero-selection-card.is-selected .hero-selection-hero { filter:drop-shadow(0 0 8px #edcb70cc); }
+/* Other offers: the game's finished hand card, enlarged on hover/focus. */
+.hero-selection-preview.is-roster .hero-selection-hand-card { display:block; height:84px; width:auto; aspect-ratio:512/776; transform-origin:50% 0; transition:transform .18s ease, filter .18s ease;
+  filter:drop-shadow(0 3px 5px #0008); position:relative; z-index:1; }
+.hero-selection-preview.is-roster .hero-selection-card:has(.hero-selection-hand-card) { flex:0 0 auto; min-width:0; }
+.hero-selection-preview.is-roster .hero-selection-summary:has(.hero-selection-hand-card) .hero-selection-name { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.hero-selection-preview.is-roster .hero-selection-summary:has(.hero-selection-hand-card):hover { background:none; }
+.hero-selection-preview.is-roster .hero-selection-summary:is(:hover,:focus-visible) .hero-selection-hand-card { transform:scale(2.4); z-index:30; filter:drop-shadow(0 10px 20px #000b); }
+.hero-selection-preview.is-roster .hero-selection-card.is-selected .hero-selection-hand-card { filter:drop-shadow(0 0 8px #edcb70); }
+.hero-selection-preview.is-roster .hero-selection-card.is-hand-card:not(.has-effects) .hero-selection-description { display:none; }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected { border:0; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-name { max-width:92px; line-height:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
 .hero-selection-preview.is-roster .hero-selection-expand { display:none; }

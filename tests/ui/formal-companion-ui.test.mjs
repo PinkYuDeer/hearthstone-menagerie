@@ -36,7 +36,7 @@ test('seating and animal selection show room names immediately without stale gam
       if (phase === 'finished') assert.equal(live, '');
       else {
         assert.equal(rosterRows(live).length, 8);
-        assert.match(live, /测试选手1#1000/);
+        assert.match(live, /测试选手1<span class="formal-roster-tag">#1000<\/span>/);
         assert.doesNotMatch(live, /第 11 回合|formal-roster-stat is-health|formal-roster-stat is-armor/);
       }
     }
@@ -512,7 +512,7 @@ test('live roster renders all eight players by actual game rank with observed li
   assert.match(own.className, /is-self/); assert.match(own.body, /本人/);
   assert.match(own.body, /is-health"><dt>生命<\/dt><dd>30<\/dd>/);
   assert.doesNotMatch(own.body, /is-armor/, 'zero armor is not shown, as in the game');
-  assert.match(own.body, /class="formal-roster-stat is-tier" role="img" aria-label="酒馆 4 级"[^>]*><b>4<\/b>/);
+  assert.match(own.body, /<img class="formal-roster-tier" src="\/assets\/battlegrounds\/native-tier-4\.png" alt="酒馆 4 级"/);
   assert.match(own.body, /沃金/); assert.match(own.body, /灵魂互换/);
   assert.match(own.body, /冰箱磁贴/); assert.match(own.body, /大饰品示例/);
   assert.match(own.body, /https:\/\/art\.hearthstonejson\.com\/v1\/256x\/HERO_A_ART\.jpg/);
@@ -533,7 +533,7 @@ test('live roster refresh replaces hero, current power and trinkets and an expli
   assert.doesNotMatch(refreshed, /沃金|灵魂互换|冰箱磁贴|HERO_A_ART|POWER_A_ART|LESSER_A_ART/);
   assert.match(refreshed, /is-health"><dt>生命<\/dt><dd>18<\/dd>/);
   assert.match(refreshed, /is-armor"><dt>护甲<\/dt><dd>7<\/dd>/);
-  assert.match(refreshed, /class="formal-roster-stat is-tier" role="img" aria-label="酒馆 5 级"[^>]*><b>5<\/b>/);
+  assert.match(refreshed, /<img class="formal-roster-tier" src="\/assets\/battlegrounds\/native-tier-5\.png" alt="酒馆 5 级"/);
   Object.assign(current, { heroPowerDbId: 0, heroPowerCardId: 'POWER_A', heroPowerName: '旧技能不应残留',
     lesserTrinketDbId: 0, lesserTrinketCardId: 'LESSER_A', lesserTrinketName: '旧小饰品不应残留',
     greaterTrinketDbId: 0, greaterTrinketCardId: 'GREATER_A', greaterTrinketName: '旧大饰品不应残留' });
@@ -614,7 +614,7 @@ test('live roster shows only observed fields and never invents ranks, equipment 
   assert.deepEqual(rosterRows(html).map(row => row.id), ['p3', 'p1', 'p2', 'p4', 'p5', 'p6', 'p7', 'p8']);
   assert.match(rosterRow(html, 'p1').body, /formal-roster-rank" aria-hidden="true"><\/div>/);
   assert.match(rosterRow(html, 'p1').body, /is-health"><dt>生命<\/dt><dd>0<\/dd>/);
-  assert.doesNotMatch(rosterRow(html, 'p3').body, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-stat is-tier/);
+  assert.doesNotMatch(rosterRow(html, 'p3').body, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-tier/);
   assert.doesNotMatch(html, /尚未识别|未选择|不属于本房间|重复记录不应覆盖|undefined|null|NaN/);
   assert.equal(runtime.rosterStatusMarkup(fixture, {}), '');
   fixture.formalCompanion.enabled = false;
@@ -755,9 +755,9 @@ test('all initial room seats own a right-side choice host before any companion o
       assert.deepEqual(rosterRows(html).map(row => row.id), players.map(player => player.id));
       for (const person of players) {
         const row = rosterRow(html, person.id).body;
-        assert.ok(row.includes(`<strong>${person.name}</strong>`));
+        assert.ok(row.includes(`<strong>${person.name.replace(/(#\d+)$/, '<span class="formal-roster-tag">$1</span>')}</strong>`));
         assert.ok(row.includes(`data-selection-preview-player="${person.id}"`));
-        assert.doesNotMatch(row, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-stat is-tier|游戏第/);
+        assert.doesNotMatch(row, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-tier|游戏第/);
       }
     }
   }
@@ -820,7 +820,7 @@ test('each selected animal is labelled directly below its player hero portrait i
     const html = runtime.rosterStatusMarkup(fixture, ['judge', 'auto'].includes(mode) ? { isJudge: true } : viewer);
     for (const [index, person] of players.entries()) {
       const body = rosterRow(html, person.id).body, role = animalRoles.find(role => role.id === roles[index]);
-      assert.match(body, /<div class="formal-roster-avatar"><span class="formal-roster-portrait"[^>]*><\/span>(?:<span class="formal-roster-stat is-tier"[^>]*><b>\d+<\/b><\/span>)?<span class="formal-roster-animal"/);
+      assert.match(body, /<div class="formal-roster-avatar"><span class="formal-roster-portrait"[^>]*><\/span><span class="formal-roster-frame" aria-hidden="true"><\/span><dl class="formal-roster-stats">[\s\S]*?<\/dl>(?:<img class="formal-roster-tier"[^>]*>)?<span class="formal-roster-animal"/);
       assert.ok(body.includes(`aria-label="本局动物：${role.name}"`));
       assert.ok(body.includes(`>${role.name}</span></div>`));
     }

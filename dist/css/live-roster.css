@@ -4,14 +4,13 @@
 .formal-roster {
   --live-gold:#c99a3a; --live-gold-soft:#f2dfa9; --live-text:#1d2440; --live-muted:#68708c; --live-line:#1d24401a;
   --live-row:#ffffff9e; --live-chip:#ffffffcc; --live-tip:#1b2238f5; --live-tip-text:#f3efff;
-  --live-health-a:#ff8b78; --live-health-b:#c4372b; --live-armor-a:#e7ecf3; --live-armor-b:#8e9ab0;
+ 
   --formal-text:var(--live-text); --formal-muted:var(--live-muted); --formal-line:var(--live-line); --formal-surface:var(--live-row); --formal-card:var(--live-chip);
   margin:24px 0; padding:0; overflow:visible; border-radius:16px; color:var(--live-text);
 }
 html[data-theme="dark"] .formal-roster {
   --live-gold:#edcb70; --live-gold-soft:#f7e5b1; --live-text:#f3efff; --live-muted:#b9b3d6; --live-line:#e9e5ff24;
   --live-row:#ffffff08; --live-chip:#ffffff0f; --live-tip:#0f1528f7; --live-tip-text:#f3efff;
-  --live-armor-a:#dfe6f1; --live-armor-b:#6f7b93;
   border:1px solid #e9e5ff33; background:linear-gradient(135deg,#17213ae8,#2f2a52de); box-shadow:inset 1px 1px 0 #ffffff17; backdrop-filter:blur(14px) saturate(1.1);
 }
 .formal-roster-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:18px 22px 14px; border-bottom:1px solid var(--live-line); }
@@ -21,38 +20,39 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-list { list-style:none; margin:0; padding:6px 0; }
 .formal-roster-waiting { margin:0; padding:24px 22px; color:var(--live-muted); font-size:13px; }
 
-.formal-roster-player { position:relative; display:grid; grid-template-columns:28px 92px 54px minmax(0,1fr) auto; align-items:center; gap:14px;
-  min-height:128px; padding:14px 22px; border-top:1px solid var(--live-line); transition:background .3s ease; }
+@font-face { font-family:"Battlegrounds Numerals"; src:url('/assets/battlegrounds/numerals-client-zhcn.ttf?v=ba8eebda') format('truetype'); font-display:swap; }
+.formal-roster-player { position:relative; display:grid; grid-template-columns:28px 96px minmax(0,1fr) auto; align-items:center; gap:16px;
+  min-height:128px; padding:12px 22px; border-top:1px solid var(--live-line); transition:background .3s ease; }
 .formal-roster-player:first-child { border-top:0; }
 .formal-roster-player.is-self::before { content:''; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:var(--live-gold); }
-.formal-roster-player.is-member { grid-template-columns:28px 92px minmax(0,1fr) auto; min-height:96px; }
-.formal-roster-rank { font-size:22px; font-weight:700; text-align:center; color:var(--live-muted); font-variant-numeric:tabular-nums; }
+.formal-roster-player.is-member { min-height:96px; }
+.formal-roster-rank { font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:24px; text-align:center; color:var(--live-muted); font-variant-numeric:tabular-nums; }
 
-/* Portrait oval, tier banner (top right), animal ribbon (bottom). */
-.formal-roster-avatar { position:relative; justify-self:center; width:78px; height:98px; }
-.formal-roster-avatar.is-animal-only { height:auto; display:grid; place-items:center; }
-.formal-roster-portrait { display:block; width:78px; height:98px; border-radius:50%; background-color:#2a2550; background-size:cover; background-position:center 30%;
-  box-shadow:0 0 0 2px var(--live-gold), 0 0 0 4px #0000001f, 0 6px 16px #0b173240; }
-.formal-roster-portrait.is-placeholder { display:grid; place-items:center; background:radial-gradient(circle at 50% 35%,#ffffff2e,#ffffff08); color:var(--live-muted); font-size:22px; font-weight:600; }
-.formal-roster-stat.is-tier { position:absolute; top:-6px; right:-10px; display:grid; place-items:start center; width:26px; height:34px; padding-top:4px;
-  clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%); background:linear-gradient(#f3d98d,#b8862f); color:#2c1d05; font-size:14px; font-weight:800;
-  filter:drop-shadow(0 2px 3px #0005); }
-.formal-roster-stat.is-tier b { font-weight:800; }
-.formal-roster-animal { position:absolute; left:50%; bottom:-9px; transform:translateX(-50%); max-width:92px; padding:2px 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  border:1px solid var(--live-gold); border-radius:999px; background:linear-gradient(#3d3570,#231d43); color:var(--live-gold-soft); font-size:11px; font-weight:600; line-height:1.5;
-  box-shadow:0 2px 6px #0004; }
+/* In-game hero: art inside the arched frame (health drop baked into the
+   frame), armor shield above the drop, native tavern flag, animal ribbon. */
+.formal-roster-avatar { position:relative; justify-self:center; width:92px; aspect-ratio:242/275; }
+.formal-roster-avatar.is-animal-only { width:auto; aspect-ratio:auto; display:grid; place-items:center; }
+.formal-roster-portrait { position:absolute; left:6%; right:9%; top:5%; bottom:7%; background-color:#241d3c; background-size:cover; background-position:center 25%;
+  clip-path:polygon(0% 100%, 0% 50%, 12% 22%, 30% 8%, 50% 0%, 70% 8%, 88% 22%, 100% 50%, 100% 100%); }
+.formal-roster-portrait.is-placeholder { display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,#4a3f72,#1c1733); color:#cfc6ee; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:26px; }
+.formal-roster-frame { position:absolute; inset:0; background:url('/assets/battlegrounds/hero-frame.png') center/100% 100% no-repeat; filter:drop-shadow(0 4px 8px #0b173266); pointer-events:none; }
+.formal-roster-tier { position:absolute; top:-8px; right:-14px; width:34px; height:auto; filter:drop-shadow(0 2px 3px #0007); }
+.formal-roster-animal { position:absolute; left:44%; bottom:-8px; transform:translateX(-50%); max-width:84px; padding:1px 9px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  border:1px solid #c9a24e; border-radius:4px; background:linear-gradient(#4a3d78,#271f48); color:#f7e5b1; font-size:11px; font-weight:600; line-height:1.5;
+  box-shadow:0 2px 6px #0006; }
 .formal-roster-avatar.is-animal-only .formal-roster-animal { position:static; transform:none; }
 
-/* Vitals beside the portrait: health gem, armor shield (only when present). */
-.formal-roster-stats { display:flex; flex-direction:column; align-items:center; gap:8px; margin:0; }
-.formal-roster-stats:empty { display:none; }
-.formal-roster-stat { position:relative; display:grid; place-items:center; margin:0; }
+/* Numbers sit on the frame's own drop; armor uses the game's shield. */
+.formal-roster-stats { position:absolute; inset:0; margin:0; pointer-events:none; }
+.formal-roster-stat { margin:0; }
 .formal-roster-stat dt { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-.formal-roster-stat dd { margin:0; display:grid; place-items:center; font-weight:800; font-variant-numeric:tabular-nums; color:#fff; text-shadow:0 1px 2px #0008; }
-.formal-roster-stat.is-health dd { width:44px; height:44px; border-radius:50% 50% 46% 46%; font-size:18px;
-  background:radial-gradient(circle at 35% 28%,var(--live-health-a),var(--live-health-b) 62%,#6e1a12); box-shadow:0 0 0 2px #ffffff33, 0 4px 10px #6e1a1255; }
-.formal-roster-stat.is-armor dd { width:34px; height:38px; font-size:14px; color:#1e2433; text-shadow:none;
-  clip-path:polygon(50% 0,100% 14%,100% 58%,50% 100%,0 58%,0 14%); background:linear-gradient(var(--live-armor-a),var(--live-armor-b)); }
+.formal-roster-stat dd { position:absolute; margin:0; display:grid; place-items:center; transform:translate(-50%,-50%); color:#fff;
+  font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-variant-numeric:tabular-nums; line-height:1;
+  text-shadow:-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 3px #000a; }
+.formal-roster-stat.is-health dd { left:91%; top:85%; width:40px; height:38px; padding-top:9px; font-size:14px;
+  background:url('/assets/battlegrounds/hero-health.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
+.formal-roster-stat.is-armor dd { left:91%; top:63%; width:24px; height:29px; padding-bottom:2px; font-size:14px;
+  background:url('/assets/battlegrounds/hero-armor.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
 
 /* Stage: info and the open choice share one cell and cross-fade. */
 .formal-roster-stage { display:grid; min-width:0; }
@@ -72,22 +72,23 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-pending { margin:8px 0 0; color:var(--live-muted); font-size:12px; line-height:1.6; }
 
 /* Loadout chips with hover/focus tips (the tip never changes row height). */
-.formal-roster-loadout { position:relative; isolation:isolate; min-width:0; margin-top:9px; }
+.formal-roster-loadout { position:relative; isolation:isolate; min-width:0; margin-top:10px; }
 .formal-roster.is-members .formal-roster-loadout { display:none; }
-.formal-roster-loadout-current { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0; }
-.formal-roster-loadout-previous { position:absolute; inset:0; pointer-events:none; overflow:hidden; display:flex; flex-wrap:wrap; gap:6px 8px; }
+.formal-roster-loadout-current { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; min-width:0; padding-left:5px; }
+.formal-roster-loadout-previous { position:absolute; inset:0; pointer-events:none; overflow:hidden; display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding-left:5px; }
 .formal-roster-equipment-grid { display:contents; }
-.formal-roster-equipment,.formal-roster-gift { position:relative; display:inline-flex; align-items:center; gap:7px; min-width:0; max-width:220px; margin:0; padding:3px 11px 3px 3px;
-  border:1px solid var(--live-line); border-radius:999px; background:var(--live-chip); font-size:12px; cursor:help; }
-.formal-roster-card-art { flex:0 0 28px; width:28px; height:28px; border-radius:50%; background-size:cover; background-position:center; box-shadow:0 0 0 2px #8f6bd8; }
-.formal-roster-card-art.is-empty { background:var(--live-line); }
-.formal-roster-equipment.is-lesser .formal-roster-card-art { box-shadow:0 0 0 2px #b9c3d6; }
-.formal-roster-equipment.is-greater .formal-roster-card-art { box-shadow:0 0 0 2px var(--live-gold); }
-.formal-roster-equipment-label { display:grid; min-width:0; line-height:1.2; }
-.formal-roster-equipment-label small { color:var(--live-muted); font-size:9px; letter-spacing:.04em; }
+.formal-roster-equipment { position:relative; display:inline-flex; align-items:center; gap:8px; min-width:0; max-width:170px; margin:0 6px 0 0; padding:0; font-size:12px; cursor:help; }
+/* Round in-game icons: bronze rim, gold bezel (hero power slightly larger). */
+.formal-roster-card-art { flex:0 0 36px; width:36px; height:36px; border-radius:50%; background-color:#2a2134; background-size:135%; background-position:center 30%;
+  box-shadow:inset 0 0 0 2px #f0d58a, inset 0 0 6px 2px #0008, 0 0 0 2px #7a552b, 0 0 0 4px #b48a4c, 0 0 0 5px #3b2913, 0 3px 6px #0007; }
+.formal-roster-equipment.is-power .formal-roster-card-art { flex-basis:40px; width:40px; height:40px; }
+.formal-roster-equipment.is-lesser .formal-roster-card-art { box-shadow:inset 0 0 0 2px #d9dde6, inset 0 0 6px 2px #0008, 0 0 0 2px #6d5a42, 0 0 0 4px #a08a68, 0 0 0 5px #352a1c, 0 3px 6px #0007; }
+.formal-roster-card-art.is-empty { background:#ffffff14; }
+.formal-roster-equipment-label { display:grid; min-width:0; line-height:1.25; }
+.formal-roster-equipment-label small { color:var(--live-muted); font-size:10px; }
 .formal-roster-equipment-label strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; }
+.formal-roster-gift { position:relative; display:inline-flex; align-items:center; margin:0 4px 0 0; padding:2px 8px; border:1px solid #edcb7055; border-radius:4px; background:#edcb7014; font-size:12px; cursor:help; }
 .formal-roster-gifts { display:contents; }
-.formal-roster-gift { padding:4px 11px; }
 .formal-roster-gift-keyword { color:var(--live-gold); font-weight:600; white-space:nowrap; }
 .formal-roster-gift-keyword i { margin-right:4px; font-style:normal; }
 .formal-roster-gift-pending { color:var(--live-muted); font-size:11px; }
@@ -104,26 +105,27 @@ html[data-theme="dark"] .formal-roster {
 
 /* Eliminated seats recede below the survivors. */
 .formal-roster-player.is-eliminated { background:linear-gradient(90deg,#0000000a,transparent); color:var(--live-muted); }
-.formal-roster-player.is-eliminated :is(.formal-roster-portrait,.formal-roster-card-art,.formal-roster-stats) { filter:grayscale(1); opacity:.55; }
+.formal-roster-player.is-eliminated :is(.formal-roster-portrait,.formal-roster-frame,.formal-roster-tier,.formal-roster-card-art,.formal-roster-stats) { filter:grayscale(1); opacity:.6; }
 .formal-roster-player.is-eliminated .formal-roster-rank { color:var(--live-text); }
 
 @media(max-width:760px) {
-  .formal-roster-player { grid-template-columns:24px 76px 46px minmax(0,1fr); gap:10px; padding:14px 14px; }
-  .formal-roster-player.is-member { grid-template-columns:24px 76px minmax(0,1fr); }
-  .formal-roster-actions { grid-column:4; justify-self:start; }
-  .formal-roster-avatar,.formal-roster-portrait { width:66px; height:84px; }
+  .formal-roster-player { grid-template-columns:24px 80px minmax(0,1fr); gap:12px; padding:14px 14px; }
+  .formal-roster-actions { grid-column:3; justify-self:start; }
+  .formal-roster-avatar { width:80px; }
 }
 @media(max-width:480px) {
   .formal-roster-heading { padding:14px; }
-  .formal-roster-player { grid-template-columns:58px 40px minmax(0,1fr); gap:10px; }
-  .formal-roster-player.is-member { grid-template-columns:58px minmax(0,1fr); }
-  .formal-roster-avatar,.formal-roster-portrait { width:56px; height:72px; }
-  .formal-roster-stat.is-tier { right:-8px; width:22px; height:29px; font-size:12px; }
-  .formal-roster-stat.is-health dd { width:38px; height:38px; font-size:16px; }
+  .formal-roster-player { grid-template-columns:68px minmax(0,1fr); gap:12px; }
+  .formal-roster-avatar { width:68px; }
+  .formal-roster-tier { width:28px; right:-10px; }
+  .formal-roster-stat.is-health dd { font-size:12px; }
+  .formal-roster-stat.is-armor dd { width:20px; height:24px; font-size:12px; }
   .formal-roster-rank { display:none; }
-  .formal-roster-actions { grid-column:3; }
+  .formal-roster-actions { grid-column:2; }
 }
 @media(prefers-reduced-motion:reduce) {
   .formal-roster-loadout-previous { display:none; }
   .formal-roster-info,.formal-roster-tip { transition:none; }
 }
+/* A zoomed hand card or open tip must paint above the following rows. */
+.formal-roster-player:has(:is(.hero-selection-summary,.formal-roster-equipment,.formal-roster-gift):is(:hover,:focus-visible,:focus-within)) { z-index:5; }
