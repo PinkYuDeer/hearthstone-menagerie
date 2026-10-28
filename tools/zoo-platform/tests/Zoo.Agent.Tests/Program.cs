@@ -57,7 +57,11 @@ if (args is ["--check-public-combat-memory"])
 if (args is ["--check-update-shutdown"])
 {
     await UpdateShutdownChecks.InFlightHandshakeCannotUndoExit();
-    Console.WriteLine("PASS explicit update in-flight fences; ingest-v2 restart/outbox coverage runs in IngestV2 checks.");
+    await UpdateRecoveryChecks.SameGameWithoutRawJournal();
+    await UpdateRecoveryChecks.RejectsChangedInputAndAuthority();
+    await UpdateRecoveryChecks.IpcOnlyCommand();
+    await UpdateRecoveryChecks.RememberedHostContinuesAcknowledgements();
+    Console.WriteLine("PASS update in-flight fences, IPC-only shutdown, same-game recovery and fail-closed input/authority boundaries.");
     return 0;
 }
 
@@ -131,6 +135,10 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 gap unknown epoch and disconnect rotate to reset epochs", IngestV2TransportChecks.GapUnknownEpochAndDisconnectRotateToResetEpoch),
     ("ingest-v2 stream rotates after sixty-four successful chunks", IngestV2TransportChecks.SuccessfulStreamRotatesAfterSixtyFourChunks),
     ("in-flight native handshakes cannot undo an acknowledged update shutdown", UpdateShutdownChecks.InFlightHandshakeCannotUndoExit),
+    ("update recovery preserves the same game and multi-source cursors without raw storage or duplicate events", UpdateRecoveryChecks.SameGameWithoutRawJournal),
+    ("update recovery rejects replaced input, expired checkpoints and changed authority", UpdateRecoveryChecks.RejectsChangedInputAndAuthority),
+    ("update shutdown command sends only IPC without starting another Agent", UpdateRecoveryChecks.IpcOnlyCommand),
+    ("remembered ingest-v2 host keeps pre-game context and continues contiguous ACKs after update", UpdateRecoveryChecks.RememberedHostContinuesAcknowledgements),
     ("native connection proof preserves exact original continuity across reconnects and cold bounded reads", NativeConnectionIdentityChecks.BoundedProofAndContinuity),
     ("native connection proof rejects missing malformed spectating rotated and unbounded sources", NativeConnectionIdentityChecks.UnsafeSourcesFailClosed),
     ("native real-file staging and cold saved receivers use separate connection proof without a UUID", NativeConnectionIdentityChecks.ActualStagingAndColdSavedReceiver),

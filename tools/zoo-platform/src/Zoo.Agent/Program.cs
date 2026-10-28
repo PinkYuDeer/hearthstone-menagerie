@@ -4,6 +4,7 @@ var values = new Dictionary<string, string>(StringComparer.Ordinal);
 bool authorized = false;
 bool fromNow = false;
 bool diagnosticRaw = false;
+bool requestUpdateShutdown = false;
 AgentRuntimeDiagnostics? runtimeDiagnostics = null;
 try
 {
@@ -13,9 +14,10 @@ try
         if (args[i] == "--from-now") { fromNow = true; continue; }
         if (args[i] == "--diagnostic-raw") { diagnosticRaw = true; continue; }
         if (args[i] == "--start-authorized") { authorized = true; continue; }
+        if (args[i] == "--request-shutdown-for-update") { requestUpdateShutdown = true; continue; }
         if (args[i] is "--help" or "-h")
         {
-            Console.WriteLine($"Zoo.Agent {AgentBuild.Version} --headless [--data-dir PATH] [--server HTTPS_URL] [--fixed-server HTTPS_URL] [--log-dir PATH] [--fixture-input FILE] [--from-now] [--start-authorized] [--diagnostic-raw] [--identity-bridge EXE --identity-library-dir DIR] | --ipc OP [--args-json JSON]");
+            Console.WriteLine($"Zoo.Agent {AgentBuild.Version} --headless [--data-dir PATH] [--server HTTPS_URL] [--fixed-server HTTPS_URL] [--log-dir PATH] [--fixture-input FILE] [--from-now] [--start-authorized] [--diagnostic-raw] [--identity-bridge EXE --identity-library-dir DIR] | --ipc OP [--args-json JSON] | --request-shutdown-for-update [--data-dir PATH]");
             Console.WriteLine("默认首次同意隐私说明并使用网站账号登录，之后自动握手并在有授权房间时本地解析，仅上传订阅语义事件。--diagnostic-raw为显式原文诊断模式，绝不自动启用；--start-authorized仅保留兼容诊断入口。不需要管理员。");
             return;
         }
@@ -23,6 +25,17 @@ try
         values[args[i]] = args[++i];
     }
     var dataDirectory = AgentPaths.ResolveDataDirectory(values.GetValueOrDefault("--data-dir"), values.GetValueOrDefault("--fixed-server"));
+    if (requestUpdateShutdown)
+    {
+        if (values.ContainsKey("--ipc") || authorized || diagnosticRaw || fromNow)
+            throw new ArgumentException("Update shutdown cannot be combined with capture or another IPC operation.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var response = await new AgentIpcClient(dataDirectory, values.GetValueOrDefault("--fixed-server"))
+            .SendAsync("shutdownForUpdate", ct: timeout.Token);
+        if (!response.TryGetProperty("shuttingDown", out var stopped) || stopped.ValueKind != System.Text.Json.JsonValueKind.True)
+            throw new InvalidDataException("The running Agent did not acknowledge update shutdown.");
+        Console.WriteLine(response.GetRawText()); return;
+    }
     if (values.TryGetValue("--ipc", out string? operation))
     {
         using var json = System.Text.Json.JsonDocument.Parse(values.GetValueOrDefault("--args-json") ?? "{}");

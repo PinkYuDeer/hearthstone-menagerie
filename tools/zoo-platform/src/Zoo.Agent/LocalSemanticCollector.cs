@@ -164,7 +164,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         }, events, pending.Inputs, before.Epoch, sessionId);
     }
     private long VisibleLength(FileStream file) => readLimit is null ? file.Length : Math.Min(file.Length, Math.Max(0, readLimit()));
-    public bool CaughtUp => !HasPendingCommit && bootstrap is null && active.Count > 0 && active.Values.All(s => s.State.Offset == VisibleLength(s.Stream) && s.State.PendingLine.Length == 0);
+    public bool CaughtUp => !HasPendingCommit && bootstrap is null && updateReplay is null && active.Count > 0 && active.Values.All(s => s.State.Offset == VisibleLength(s.Stream) && s.State.PendingLine.Length == 0);
     // An unterminated line is already read: waiting for its newline must not spin.
     // A classified native start waits for routing, not more log bytes.
     public bool HasUnreadInput => HasPendingCommit || bootstrap is not null || (nativePending is { } pending
@@ -187,7 +187,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     }
     public bool HasPendingNativeInput => nativePending is not null;
     public long ConsumedInputBytes => active.Values.Select(s => s.State.Offset).DefaultIfEmpty(0).Max();
-    public CollectorStatus CurrentStatus => bootstrap is null ? CardDataCollectorStatus()
+    public CollectorStatus CurrentStatus => bootstrap is null && updateReplay is null ? CardDataCollectorStatus()
         : CardDataCollectorStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
     public IdentityObservation? IdentityCandidate { get; private set; }
 
@@ -268,6 +268,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         if (RetryPendingCommit()) return;
         if (inputReadError is string readError) throw new InvalidDataException(readError);
         var desired = DesiredSources(selectedDirectory);
+        if (TryRestoreUpdate(desired)) return;
         if (bootstrap is not null) { AdvanceBootstrap(desired); return; }
         if (nativePending is null && active.Values.Any(TryBeginBootstrap)) { AdvanceBootstrap(desired); return; }
         if (nativePending is not null)
@@ -378,7 +379,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         source.State.PendingLine.CopyTo(combined, 0); buffer.AsSpan(0, count).CopyTo(combined.AsSpan(source.State.PendingLine.Length));
         var entries = new List<SemanticJournalEntry>(); var selected = new List<CollectorEvent>();
         int start = 0; bool discard = source.State.DiscardPrefix; int? lastStart = null;
-        LogInput? lastInput = null;
+        LogInput? lastInput = null, firstInput = null;
+        UpdateStep[]? updatePreamble = null;
         long? boundaryOffset = null;
         long stagedCharacters = continuation?.Inputs.Sum(entry => (long)entry.Payload.Length) ?? 0;
         long lineOffset = source.State.Offset - source.State.PendingLine.Length;
@@ -401,8 +403,9 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                             // Eligible headers after consent belong to the next
                             // game. Observe only that header; never derive or
                             // flush facts from the rejected preceding game.
-                            if (IsCardDataBuildHeader(input.Text))
+                            if (IsCardDataBuildHeader(input.Text) || IsSessionContextPreamble(input.Text))
                             {
+                                ObserveUpdateHeader(input);
                                 sink.Events.Clear(); bool headerBoundary = FeedWithCardData(input);
                                 entries.Add(new("log", JsonSerializer.Serialize(input, AgentJson.Options))); sink.Events.Clear();
                                 if (headerBoundary) { boundaryOffset = lineOffset + i + 1; start = i + 1; break; }
@@ -416,6 +419,9 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                     if (nativeRouting && entries.Count > 0 && input.Text.Contains("CREATE_GAME", StringComparison.Ordinal))
                     { boundaryOffset = lineOffset + start; break; }
                     if (input.Text.Contains("CREATE_GAME", StringComparison.Ordinal)) { nativeDefinitionReady = false; nativeGameEntity = null; }
+                    firstInput ??= input;
+                    if (input.Text.Contains("CREATE_GAME", StringComparison.Ordinal)) updatePreamble = updateHeaders.Select(header => header.Step).ToArray();
+                    ObserveUpdateHeader(input);
                     int entityAt = input.Text.IndexOf("GameEntity EntityID=", StringComparison.Ordinal);
                     if (entityAt >= 0 && int.TryParse(input.Text[(entityAt + 20)..].Split(' ')[0], out int gameEntity)) nativeGameEntity = gameEntity;
                     sink.Events.Clear(); bool cardDataBoundary = FeedWithCardData(input); Derive(input);
@@ -482,6 +488,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 store.CommitSemantic(before, after, entries, events, lastStart);
                 PublishArchiveBoundaries(before.Path, before.Epoch, after.Offset, events);
                 source.State = after;
+                RememberUpdateRead(before, after, firstInput, lastInput, started, updatePreamble);
             }, events, entries, before.Epoch, engine.GetStatus().SessionId);
             sink.Events.Clear();
         }
@@ -552,6 +559,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private sealed record Gap(string Reason, string SourceId, DateTimeOffset ObservedAt);
     private void CloseState(SemanticSourceState state, string reason, bool gap, Action? committed = null)
     {
+        InvalidateUpdateHistory();
         sink.Events.Clear(); var entries = new List<SemanticJournalEntry>();
         if (gap)
         {
@@ -632,7 +640,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         {
             SemanticJournalEntry[] inputs = [new("identity", JsonSerializer.Serialize(observation, AgentJson.Options))];
             var events = sink.Events.Where(plan.Allows).Select(plan.Project).ToArray();
-            CommitOrHold(() => { store.CommitSemantic(null, null, inputs, events); lastIdentityAt = observation.ObservedAt; },
+            CommitOrHold(() => { store.CommitSemantic(null, null, inputs, events); lastIdentityAt = observation.ObservedAt; RememberUpdateIdentity(observation); },
                 events, inputs, observation.Source, status.SessionId);
             sink.Events.Clear();
             return true;
@@ -668,6 +676,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     private void RecoverParserAfterFailure(bool force = false)
     {
+        InvalidateUpdateHistory();
         bootstrap = null;
         if (options.PersistSemanticJournal && !force) { Restore(); return; }
         lostContinuitySession = pendingCommit?.SessionId ?? boundNativeSession ?? engine.GetStatus().SessionId;
@@ -680,6 +689,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     public void Stop()
     {
+        InvalidateUpdateHistory();
         inputReadError = null;
         matchmaking.Stop();
         ResetNativeConnectionIdentity();

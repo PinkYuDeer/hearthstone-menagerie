@@ -29,9 +29,19 @@ async function setup(t, { sourceBindings = false } = {}) {
       ...(active ? { context: { roomId: 'room-a', revision: 1, roomRound: 1,
         ...(sourceBindings ? { bindings: capture.captureId ? { [capture.captureId]: { 1: 'player-a' } } : {} } : {}) } } : {}), classification: 'unknown', ...additional };
   } });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
-  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => { if (server.listening) await new Promise(resolve => server.close(resolve)); store.close(); });
+  let base;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    base = `http://127.0.0.1:${server.address().port}`;
+    try { await fetch(base + '/__port_probe__'); break; }
+    catch (error) {
+      // Windows can allocate a fetch-forbidden port to listen(0). Rebind
+      // before the scenario starts; application/network failures still fail.
+      if (error.cause?.message !== 'bad port' || attempt === 9) throw error;
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
   async function request(path, body, { token, headers = {}, method = 'POST' } = {}) {
     const response = await fetch(base + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers },
       ...(method === 'GET' ? {} : { body: Buffer.isBuffer(body) ? body : JSON.stringify(body ?? {}) }) });

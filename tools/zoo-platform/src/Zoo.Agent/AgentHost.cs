@@ -179,6 +179,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             {
                 try
                 {
+                    (collector as LocalSemanticCollector)?.SetUpdateRecoveryScope(accountSession?.AccountId, nativeRoomId, UpdateRecoveryPlayerId(), ingestV2Session?.RoomRound);
                     collector.Tick(logDirectory);
                     if (collector is LocalSemanticCollector observedCollector)
                     {
@@ -442,6 +443,7 @@ public sealed partial class AgentHost : IAsyncDisposable
                     // original receiver, durable queue and auto-connect intent.
                     // Refuse shutdown if a parsed batch still cannot be saved.
                     if (collector is LocalSemanticCollector pendingUpdate) pendingUpdate.RetryPendingCommit();
+                    (collector as LocalSemanticCollector)?.PrepareUpdateRecovery(accountSession?.AccountId, nativeRoomId, UpdateRecoveryPlayerId(), ingestV2Session?.RoomRound);
                     captureEnabled = false;
                     captureReads.Cancel();
                     updateShutdownRequested = true;

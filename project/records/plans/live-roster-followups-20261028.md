@@ -38,9 +38,11 @@ B 验收：Agent runner149项通过（既有symlink子夹具权限跳过另记�
 
 现状：`publish-windows.ps1` 的 `Stop-PackageProcesses` 直接结束进程，重启后采集器「从现在开始」等待下一局（`authorization_resumed_from_now`），当前对局后续数据丢失。Agent 已有 IPC 操作 `shutdownForUpdate`（保存解析批次、保留采集意图，`AgentHost.cs`），客户端 `AgentIpcClient(dataDirectory)`（`Zoo.Agent.Contracts/Ipc.cs`）。
 
-- [ ] 为 `Zoo.Agent.exe` 增加一个只发 IPC 的命令行模式（例如 `--request-shutdown-for-update --data-dir <dir>`），数据目录取自包根 `Zoo.config.json` 的 `dataDirectory`。
-- [ ] `Stop-PackageProcesses` 先调用该模式并等待最多 10 秒，再结束仍占用文件的伴侣进程（保留现有 Restart Manager 识别与提权回退）。
+- [x] 为 `Zoo.Agent.exe` 增加一个只发 IPC 的命令行模式（例如 `--request-shutdown-for-update --data-dir <dir>`），数据目录取自包根 `Zoo.config.json` 的 `dataDirectory`。
+- [x] `Stop-PackageProcesses` 先调用该模式并等待最多 10 秒，再结束仍占用文件的伴侣进程（保留现有 Restart Manager 识别与提权回退）。
 - [ ] 验证：对局中重建后，重启的伴侣继续当前对局（spool `idleCoverageDiagnostics` 不出现 `authorization_resumed_from_now`，ingest ack 连续增长，网页继续更新）。若仍从现在开始，查 `LocalSemanticCollector` 的 `resumed`/`authorizedTails` 条件并记录结论。
+
+C 实现/隔离验收：四组dotnet命令退出0（Agent153、Desktop645、Collector336、Identity117；Agent/Desktop符号链接子夹具未验另记），同局第二局/选择/半行/序号/ACK回归已通过。正式构建及真实对局验收分开记录，真实验收仍未勾选。
 
 ## D. 暂缓与已知风险（记录即可，不实现）
 

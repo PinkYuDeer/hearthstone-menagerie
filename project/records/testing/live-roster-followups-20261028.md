@@ -33,3 +33,15 @@
 
 - 离房后的roomless报告也可能被回显；重新入房时必须清除旧回显以请求重报。echo现绑定账号/room/playerId/round/数值seat，不因没有旧device对象而保留roomless回显；presence定向21/21。
 - B提交23f44c9已push；precheck和原地重启成功，公网首页303、ingest health200，见b-deploy.log。
+
+## C 更新恢复
+
+- IPC-only CLI不打开Agent锁或spool；发布脚本按安装配置定位dataDirectory，新/旧IPC和退出等待共用10秒上限，保留RestartManager与提权回退。
+- 无raw journal时保存单次更新检查点，按源身份、坐标和哈希在内存重建当前局，已提交事实不重发；当前选择状态保持，半行从原源恢复。绑定账号/capture/room/playerId/roomRound，15分钟过期，文件替换/截断/改写、授权变更及stop均拒绝恢复。
+- 独审补齐CREATE_GAME前游戏类型/build头；首次授权等待也仅接受严格匹配的已观测语义头，不读取授权前旧局。第二局回归验证选择序号保持、更新后semanticEventSeq单调、记住登录重新resolve后同session续传且ACK连续。语义序号由SpoolStore的持久计数器分配，不依赖新engine的局部计数。
+- 四组dotnet命令均退出0：Agent runner153、Desktop runner645、Collector336/336、IdentityBridge117；Agent和Desktop各有一个既有符号链接子夹具因权限未执行，不把它们记为通过。
+- 最终ingest143/143、smoke423/423（32文件/0skip）、lint通过；发布/更新JS首轮20通过、1正式候选包检查因未指定目录而跳过，构建后须补验，不计已通过。
+- ingest最终首轮142/143：Windows随机分配到fetch禁用端口，报bad port，请求未出站。夹具仅对此错误在情景开始前重新绑定，完整重跑143/143；失败日志保留c-ingest-bad-port.log。
+- 证据：c-agent.log、c-desktop.log、c-collector.log、c-identity.log、c-ingest.log、c-smoke.log、c-lint.log、c-publisher-updates.log及graceful/update-recovery-directed.log。
+- 尚未完成真实对局跨构建验收；旧版首次升级不能提供新版检查点，须新版先完整观测本局再更新验证。当前无炉石/伴侣进程，不以隔离回放代替真实验收。
+- 自动审批以blocked by policy拒绝清理本轮隔离二进制目录 `zoo-work/tmp/live-roster-graceful-checks`；未重试或绕过，保留为清理例外。

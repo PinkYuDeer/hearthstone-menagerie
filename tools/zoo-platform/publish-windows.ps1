@@ -142,6 +142,52 @@ public static class ZooRestartManager {
     }
     return [ZooRestartManager]::Lockers($files)
 }
+function Invoke-UpdateShutdownProcess([string]$Agent, [string]$PackagePath, [string[]]$Arguments, [int]$TimeoutMs) {
+    $start = [Diagnostics.ProcessStartInfo]::new($Agent)
+    $start.WorkingDirectory = $PackagePath; $start.UseShellExecute = $false; $start.CreateNoWindow = $true
+    $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $request = [Diagnostics.Process]::Start($start)
+    try {
+        if (-not $request.WaitForExit($TimeoutMs)) { $request.Kill(); return -1 }
+        return $request.ExitCode
+    }
+    finally { $request.Dispose() }
+}
+function Request-PackageUpdateShutdown([string]$Path, [Diagnostics.Stopwatch]$Clock) {
+    $agent = Join-Path $Path 'app/Zoo.Agent.exe'
+    if (-not (Test-Path -LiteralPath $agent -PathType Leaf)) { $agent = Join-Path $Path 'Zoo.Agent.exe' }
+    if (-not (Test-Path -LiteralPath $agent -PathType Leaf)) { return }
+    try {
+        $configPath = Join-Path $Path 'Zoo.config.json'
+        $configuredData = if (Test-Path -LiteralPath $configPath -PathType Leaf) { [string](Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json).dataDirectory } else { '' }
+        $arguments = @('--request-shutdown-for-update')
+        if (-not [string]::IsNullOrWhiteSpace($configuredData)) {
+            $targetData = if ([IO.Path]::IsPathRooted($configuredData)) { [IO.Path]::GetFullPath($configuredData) } else { [IO.Path]::GetFullPath((Join-Path $Path $configuredData)) }
+            $arguments += @('--data-dir', $targetData)
+        }
+        else {
+            # Match the launcher's deployment-scoped default when Zoo.config.json
+            # intentionally has no explicit dataDirectory.
+            $deployment = Join-Path $Path 'app/deployment.json'
+            if (Test-Path -LiteralPath $deployment -PathType Leaf) {
+                $fixedServer = [string](Get-Content -LiteralPath $deployment -Raw | ConvertFrom-Json).serverUrl
+                if (-not [string]::IsNullOrWhiteSpace($fixedServer)) { $arguments += @('--fixed-server', $fixedServer) }
+            }
+        }
+        # Older installed Agents already support the generic IPC entry point.
+        # The compatibility attempt shares the same ten-second deadline.
+        foreach ($mode in @('current', 'legacy')) {
+            $remainingMs = [int][Math]::Max(0, 10000 - $Clock.ElapsedMilliseconds)
+            if ($remainingMs -eq 0) { return }
+            $modeArguments = if ($mode -eq 'legacy') { @('--ipc', 'shutdownForUpdate') + @($arguments | Select-Object -Skip 1) } else { $arguments }
+            $exit = Invoke-UpdateShutdownProcess $agent $Path $modeArguments $remainingMs
+            if ($exit -eq -1) { return }
+            if ($exit -eq 0) { Write-Output 'Agent acknowledged update shutdown.'; return }
+        }
+    }
+    catch { Write-Warning 'Agent update shutdown unavailable; using the package process fallback.' }
+}
 function Stop-PackageProcesses([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
     $names = @('Zoo', 'Zoo.Desktop', 'Zoo.Agent', 'Zoo.Update', 'Zoo.Launcher', 'Zoo.Collector.IdentityBridge')
@@ -149,6 +195,18 @@ function Stop-PackageProcesses([string]$Path) {
         Where-Object { $names -contains $_.ProcessName } | ForEach-Object Id | Select-Object -Unique)
     if ($ids.Count -eq 0) { return }
     $script:relaunchCompanion = $true
+    $gracefulClock = [Diagnostics.Stopwatch]::StartNew()
+    Request-PackageUpdateShutdown $Path $gracefulClock
+    # shutdownForUpdate saves parsed batches before acknowledging, then allows
+    # the IPC reply to flush before cancelling the Agent loop.
+    do {
+        $agentIds = @($ids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } | Where-Object ProcessName -eq 'Zoo.Agent')
+        if ($agentIds.Count -eq 0 -or $gracefulClock.ElapsedMilliseconds -ge 10000) { break }
+        Start-Sleep -Milliseconds 100
+    } while ($true)
+    $ids = @((@($ids) + @(Get-PackageLockers $Path)) | Where-Object { $_ -ne $PID } |
+        ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } |
+        Where-Object { $names -contains $_.ProcessName } | ForEach-Object Id | Select-Object -Unique)
     foreach ($id in $ids) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 500
     $remaining = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
@@ -383,7 +441,7 @@ try {
         ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding utf8
 
     # Never publish over mapped executables or runtime files. The old directory
-    # stays intact if preflight fails; no process is stopped by the publisher.
+    # stays intact if preflight fails; updates request durable shutdown first.
     Assert-NoReparsePoints $releasePath
     Stop-PackageProcesses $releasePath
     Assert-UnlockedPackage $releasePath
@@ -415,7 +473,7 @@ try {
     }
     Write-Output "Open directly: $(Join-Path $releasePath 'Zoo.exe')"
     # A companion stopped for this build is started again (the launcher asks for elevation).
-    if ($script:relaunchCompanion) { Start-Process -FilePath (Join-Path $releasePath 'Zoo.exe') -WorkingDirectory $releasePath; Write-Output 'Companion restarted.' }
+    if ($script:relaunchCompanion) { Start-Process -FilePath (Join-Path $releasePath 'Zoo.exe') -WorkingDirectory $releasePath -WindowStyle Hidden; Write-Output 'Companion restarted.' }
     Write-Output "Authenticode: $signatureState"
     if ($SkipUpdatePublication) { Write-Output 'Local test package only; update feed unchanged.' }
     else { Write-Output "Update: $($publishedUpdate.version) / $($publishedUpdate.build) / $($publishedUpdate.releaseId)" }

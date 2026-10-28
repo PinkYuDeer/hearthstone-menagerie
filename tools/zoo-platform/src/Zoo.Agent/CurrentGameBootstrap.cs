@@ -40,7 +40,7 @@ public sealed partial class LocalSemanticCollector
     }
     private CurrentGameBootstrap? bootstrap;
     private DateTimeOffset nextBootstrapAttempt;
-    public bool IsBootstrapping => bootstrap is not null;
+    public bool IsBootstrapping => bootstrap is not null || updateReplay is not null;
 
     private static bool FreshIdentity(IdentityObservation? value) => value is not null && value.IsSpectating != true
         && value.Source == "hsmod_presence_bridge" && value.Account is { Lo: not "0" }
