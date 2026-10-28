@@ -37,7 +37,8 @@
         for (const [target, entry] of entries) {
           if (!target.isConnected && entry.attached) { entries.delete(target); observer?.unobserve(target); continue; }
           if (target.isConnected) entry.attached = true;
-          if (entry.visible) paint(renderer, entry, timestamp / 1000);
+          // A closed hover zoom stays laid out but hidden; skip drawing it.
+          if (entry.visible && (target.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true)) paint(renderer, entry, timestamp / 1000);
         }
       }
       schedule();

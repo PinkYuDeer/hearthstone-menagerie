@@ -190,7 +190,7 @@
             summary.append(side); zoom.append(panel);
             for (const target of [hand, zoomCard]) globalThis.ZooDarkGiftMotes?.attach?.(target);
           }
-          summary.append(zoom);
+          hand.append(zoom);
           detail.className += gifts.length ? ' is-hand-card has-effects' : ' is-hand-card';
         } else if (heroRender) {
           // The game's own selection render: arched frame with default armor.

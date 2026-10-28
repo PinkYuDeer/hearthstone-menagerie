@@ -75,15 +75,23 @@
 .hero-selection-preview.is-roster .hero-selection-gift-card:hover { z-index:45; }
 .hero-selection-preview.is-roster .hero-selection-gift-card:hover .hero-selection-gift-art { transform:scale(2.8); filter:drop-shadow(0 10px 20px #000c); }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected .hero-selection-hand-card { filter:drop-shadow(0 0 8px #edcb70); }
-/* Hover/focus: the card at reading size, its gifts' own cards below. */
-.hero-selection-preview.is-roster .hero-selection-zoom { position:absolute; left:50%; top:calc(100% + 6px); z-index:40; display:none; justify-items:center; gap:6px;
-  transform:translateX(-50%); pointer-events:none; filter:drop-shadow(0 14px 24px #000c); }
-.hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-zoom { display:grid; }
-.hero-selection-preview.is-roster .hero-selection-zoom-card { position:relative; z-index:1; display:block; width:184px; aspect-ratio:512/776; }
+/* Hover/focus: the card grows in place from the small card (at .3 the
+   184px card is exactly the 55×84 one), then the banner unrolls beneath it.
+   Leaving reverses: the banner rolls up, the card shrinks back. */
+.hero-selection-preview.is-roster .hero-selection-zoom { position:absolute; left:calc(50% - 92px); top:calc(50% - 139.5px); z-index:40; display:grid; justify-items:center; gap:6px;
+  pointer-events:none; filter:drop-shadow(0 14px 24px #000c); visibility:hidden; transition:visibility 0s linear .34s; }
+.hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-zoom { visibility:visible; transition-delay:0s; }
+.hero-selection-preview.is-roster .hero-selection-zoom-card { position:relative; z-index:1; display:block; width:184px; aspect-ratio:512/776;
+  transform-origin:50% 50%; transform:scale(.3); opacity:0; transition:transform .2s ease-in .14s, opacity .16s ease-in .18s; }
+.hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-zoom-card {
+  transform:none; opacity:1; transition:transform .24s cubic-bezier(.2,.9,.25,1.08), opacity .12s ease-out; }
 .hero-selection-preview.is-roster .hero-selection-zoom-art { display:block; width:100%; height:100%; }
 /* The game's enchantment banner continues under the card: name on top,
    then the gift's icon and text. */
 .hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
+.hero-selection-preview.is-roster .hero-selection-zoom .hero-selection-gift-panel { clip-path:inset(0 0 100% 0); transition:clip-path .14s ease-in; }
+.hero-selection-preview.is-roster .hero-selection-summary:is(:has(.hero-selection-hand:hover),:focus-visible) .hero-selection-gift-panel {
+  clip-path:inset(0 0 0 0); transition:clip-path .26s cubic-bezier(.3,.7,.3,1) .2s; }
 .hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; left:-2px; display:grid; gap:6px; box-sizing:border-box; width:134px; margin-top:-40px; padding:9px 10px 14px;
   background:url('/assets/battlegrounds/enchantment-banner.png') center top/100% 100% no-repeat; color:#fff; text-align:left; }
 .hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:30px minmax(0,1fr); gap:1px 6px; align-items:start; }
