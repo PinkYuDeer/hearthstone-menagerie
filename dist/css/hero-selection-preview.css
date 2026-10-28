@@ -81,7 +81,7 @@
 /* The game's enchantment banner continues under the card: name on top,
    then the gift's icon and text. */
 .hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
-.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; left:-2px; display:grid; gap:6px; box-sizing:border-box; width:134px; margin-top:-40px; padding:13px 10px 14px;
+.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; left:-2px; display:grid; gap:6px; box-sizing:border-box; width:134px; margin-top:-40px; padding:9px 10px 14px;
   background:url('/assets/battlegrounds/enchantment-banner.png') center top/100% 100% no-repeat; color:#fff; text-align:left; }
 .hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:30px minmax(0,1fr); gap:1px 6px; align-items:start; }
 .hero-selection-preview.is-roster .hero-selection-gift-icon { grid-column:1; grid-row:2; width:30px; height:30px; object-fit:cover; border:2px solid #d8b25e; border-radius:5px; box-shadow:0 1px 3px #0008; }
