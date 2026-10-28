@@ -36,6 +36,20 @@ internal static class IngestV2MapperChecks
         return Task.CompletedTask;
     }
 
+    /// <summary>Without a server plan the Agent still captures what ingest consumes.</summary>
+    public static Task DefaultPlanCapturesWhatIngestConsumes()
+    {
+        var plan = SemanticCapturePlan.IngestV2Default();
+        Zoo.Collector.Core.CollectorEvent Event(string kind, string phase = "recruit", int round = 3) =>
+            new(kind + "-1", 1, kind, "game-1", round, phase, DateTimeOffset.UtcNow, null, "fixture", 1, false, new { playerId = 7 });
+        foreach (var kind in new[] { "session_context", "role_changed", "selection_snapshot", "selection_picked", "board_snapshot",
+            "recruitment_snapshot", "tavern_upgrade_affordability", "player_snapshot", "game_started" })
+            if (!plan.Allows(Event(kind))) throw new Exception("default ingest-v2 plan drops " + kind);
+        foreach (var kind in new[] { "shop_snapshot", "combat_trace", "recruitment_trace" })
+            if (plan.Allows(Event(kind))) throw new Exception("default ingest-v2 plan uploads unused detail " + kind);
+        return Task.CompletedTask;
+    }
+
     public static Task SemanticStoreAddsProvenanceEnvelope()
     {
         using var fixture = new Fixture();

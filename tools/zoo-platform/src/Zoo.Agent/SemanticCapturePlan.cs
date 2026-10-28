@@ -23,6 +23,19 @@ public sealed class SemanticCapturePlan
         return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out number);
     }
 
+    /// <summary>
+    /// The plan used when the server sends none (every ingest-v2 login): the detail
+    /// kinds ingest extracts - hero/trinket/dark-gift selections, combat-opening
+    /// boards, recruitment snapshots and upgrade affordability.
+    /// </summary>
+    public static SemanticCapturePlan IngestV2Default()
+    {
+        var plan = new SemanticCapturePlan { Revision = "ingest-v2-default" };
+        foreach (var kind in new[] { "selection_snapshot", "selection_picked", "board_snapshot", "recruitment_snapshot", "tavern_upgrade_affordability" })
+            plan.enabled.Add(kind);
+        return plan;
+    }
+
     public static SemanticCapturePlan Parse(JsonElement value)
     {
         var plan = new SemanticCapturePlan();

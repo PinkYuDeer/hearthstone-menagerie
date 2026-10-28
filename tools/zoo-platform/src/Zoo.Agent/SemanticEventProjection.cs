@@ -6,7 +6,9 @@ namespace Zoo.Collector.Transport;
 /// <summary>The observable event contract shared by local capture and the legacy raw worker.</summary>
 public static class SemanticEventProjection
 {
-    public static readonly string[] BaseKinds = ["game_started", "game_ended", "session_interrupted",
+    // session_context/role_changed tell ingest the game type, role and local player;
+    // without them a source can never be classified and produces no room facts.
+    public static readonly string[] BaseKinds = ["game_started", "game_ended", "session_interrupted", "session_context", "role_changed",
         "round_changed", "combat_started", "combat_pairing", "combat_result", "player_registered",
         "player_name_observed", "player_names_restored", "player_snapshot", "player_changed",
         "tavern_upgraded", "player_activity", "identity_observed", "perspective_changed",

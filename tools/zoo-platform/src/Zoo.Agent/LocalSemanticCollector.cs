@@ -206,6 +206,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         { store.SetSetting("semanticSkipResume", "true"); waitForFreshGame = true; lostContinuitySession = store.GetSetting("nativeGameSessionId"); }
         if (store.GetSetting("capturePlan") is string saved)
             try { plan = SemanticCapturePlan.Parse(JsonDocument.Parse(saved).RootElement); } catch (JsonException) { }
+        // No server plan (ingest-v2 sends none): capture what ingest consumes.
+        if (plan.Revision == "base") plan = SemanticCapturePlan.IngestV2Default();
     }
 
     public void ApplyCapturePlan(JsonElement value)
