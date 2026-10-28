@@ -161,3 +161,15 @@ test('formal beta v2 closes website and ingest when fixture creation fails', asy
     ensureFixture: async () => { throw new Error('fixture failed'); } }), /fixture failed/);
   assert.equal(ingestClosed, 1); assert.equal(website.closed, 1); assert.equal(website.connectionsClosed, 1);
 });
+
+test('formal beta v2 enables the draw confirmation and refresh flow whenever authentication is on', async t => {
+  for (const authEnabled of [true, false]) {
+    const website = new FakeWebsite(), config = await runtimeTestConfig(t, authEnabled);
+    let options = null;
+    const runtime = await startFormalBetaIngestV2(config, { createWebsite: async value => { options = value; return website; },
+      startIngestService: async () => ({ close: async () => {} }) });
+    assert.equal(options.refreshCoinsEnabled, authEnabled);
+    assert.equal(options.pagesFromDist, true); assert.equal(options.betaTestRooms, true);
+    await runtime.stop();
+  }
+});
