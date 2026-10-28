@@ -840,11 +840,11 @@ html[data-theme="dark"] .account-prestige-chair{--chair-ink:#d2e3d3;--chair-mute
 .account-asset-help{align-self:center;margin-left:1px}
 .account-asset-question{display:grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid var(--account-line);border-radius:50%;background:transparent;color:var(--account-muted);font-size:11px!important;line-height:1}
 .account-asset-question:hover{color:var(--account-gold);border-color:var(--account-gold)}
-.account-asset-tooltip{position:absolute;z-index:30;left:0;right:0;top:calc(100% - 8px);padding:17px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 12px 36px #0002;line-height:1.7;font-size:12px;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .16s,transform .16s,visibility .16s}
+.account-asset-tooltip{display:none;position:absolute;z-index:30;left:0;right:0;top:calc(100% - 8px);padding:17px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 12px 36px #0002;line-height:1.7;font-size:12px;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .16s,transform .16s,visibility .16s}
 .account-asset-tooltip>strong{display:block;margin-bottom:8px;font-size:12px;letter-spacing:0;color:var(--account-gold);font-weight:650}
 .account-asset-tooltip p+p{margin-top:7px}
-.account-asset-help:has(.account-asset-question:focus-visible) .account-asset-tooltip:not([data-open=false]),.account-asset-tooltip[data-open=true]{visibility:visible;opacity:1;pointer-events:auto;transform:none}
-@media(hover:hover) and (pointer:fine){.account-asset-help:hover .account-asset-tooltip:not([data-open=false]){visibility:visible;opacity:1;pointer-events:auto;transform:none}}
+.account-asset-help:focus-within .account-asset-tooltip:not([data-open=false]),.account-asset-tooltip[data-open=true]{display:block;visibility:visible;opacity:1;pointer-events:auto;transform:none}
+@media(hover:hover) and (pointer:fine){.account-asset-help:hover .account-asset-tooltip:not([data-open=false]){display:block;visibility:visible;opacity:1;pointer-events:auto;transform:none}}
 .account-assets #account-assets-status{margin-bottom:5px;font-size:11px}
 .account-assets-caption{font-size:12px;color:var(--account-muted);margin-bottom:24px!important}
 .account-assets-links{display:flex;flex-wrap:wrap;gap:11px 22px;margin-top:auto;padding-top:17px;border-top:1px solid var(--account-line);font-size:12px}
