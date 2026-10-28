@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DiscussionStore } from '../../lib/discussions.mjs';
 import { validateWorkshopZip, WORKSHOP_MAX_ARCHIVE_BYTES } from '../../lib/discussion-workshop-archive.mjs';
 import { workshopZip,zipDataUrl,archiveUpload } from '../fixtures/workshop-zip.mjs';
+import { migrateWorkshopArchiveLimit } from '../../lib/discussion-workshop.mjs';
 
 const author={token:'theme-owner',name:'主题作者#1000',role:'player'},other={token:'theme-other',name:'他人#1001',role:'player'};
 const payload=extra=>({kind:'workshop',workshopCategory:'website-theme',title:'清晨主题',body:'让清晨的阳光进入园区。',...extra});
@@ -35,6 +36,27 @@ test('ZIP paths, symlinks, duplicate names and inconsistent records are rejected
   for(const name of ['../escape','folder/../../escape','/absolute','C:\\absolute','folder\\..\\escape','bad\0name'])assert.throws(()=>validateWorkshopZip(zipDataUrl(workshopZip([{name,content:'x'}]))),{status:400});
   for(const entries of [[{name:'link',attributes:0xa1ff0000}],[{name:'same.css'},{name:'same.css'}]])assert.throws(()=>validateWorkshopZip(zipDataUrl(workshopZip(entries))),{status:400});
   const mismatch=workshopZip();mismatch[30]^=1;assert.throws(()=>validateWorkshopZip(zipDataUrl(mismatch)),{status:400});
+});
+
+test('theme ZIP accepts the full 20 MiB boundary and rejects one byte beyond it',()=>{
+  const overhead=workshopZip([{name:'theme.css',content:'',method:0}]).length;
+  const bytes=workshopZip([{name:'theme.css',content:Buffer.alloc(WORKSHOP_MAX_ARCHIVE_BYTES-overhead,65),method:0}]);
+  assert.equal(bytes.length,20*1024*1024);
+  assert.equal(validateWorkshopZip(zipDataUrl(bytes)).size,bytes.length);
+  assert.throws(()=>validateWorkshopZip(zipDataUrl(Buffer.concat([bytes,Buffer.from([0])]))),{status:400});
+});
+
+test('archive limit migration rolls back schema and restores foreign keys on invalid legacy references',t=>{
+  const {db}=fixture(t);
+  db.exec('PRAGMA foreign_keys=OFF');
+  const sql=db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshop_archives'").get().sql;
+  db.exec('DROP TABLE discussion_workshop_archives');db.exec(sql.replace('20971520','8388608'));
+  db.exec("INSERT INTO discussion_workshop_archives VALUES('old','missing','old.zip',22,'old',zeroblob(22)); PRAGMA foreign_keys=ON");
+  assert.throws(()=>migrateWorkshopArchiveLimit(db),/foreign key validation/);
+  assert.match(db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshop_archives'").get().sql,/8388608/);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM discussion_workshop_archives').get().n,1);
+  assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys,1);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='discussion_workshop_archives_next'").get().n,0);
 });
 
 test('one theme ZIP persists as metadata and bytes through reads and store restart',t=>{

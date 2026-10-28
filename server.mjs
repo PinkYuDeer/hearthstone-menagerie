@@ -92,7 +92,7 @@ async function readBodyJson(request, limit = 65536) {
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
-    if (length > limit) throw new TournamentError(limit === 65536 ? '请求内容超过 64 KB' : '创意附件请求不能超过 12 MB', 413);
+    if (length > limit) throw new TournamentError(limit === 65536 ? '请求内容超过 64 KB' : '创意附件请求不能超过 28 MB', 413);
     chunks.push(chunk);
   }
   let value;
@@ -520,7 +520,7 @@ export async function createServer(options = {}) {
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
   const oracleResponses = new WeakMap();
   async function bodyJson(request, { workshop = false } = {}) {
-    const payload = await readBodyJson(request, workshop ? 12 * 1024 * 1024 : 65536);
+    const payload = await readBodyJson(request, workshop ? 28 * 1024 * 1024 : 65536);
     const action = oracleOptions.enabled && oracleAction(request, payload);
     if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
     return payload;

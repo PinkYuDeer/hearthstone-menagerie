@@ -71,7 +71,7 @@ test('workshop HTTP supports four optional PNG slots, filters, exact image reads
 });
 
 test('website theme ZIP uploads are authenticated attachments with HEAD, owner edits and persistence',async t=>{
-  const h=await fixture(t),bytes=workshopZip([{name:'theme.css',content:randomBytes(90000),method:0}]);
+  const h=await fixture(t),bytes=workshopZip([{name:'theme.css',content:randomBytes(9*1024*1024),method:0}]);
   const created=await h.api('/api/discussions',{user:h.owner,body:proposal({workshopCategory:'website-theme',workshopArchive:archiveUpload('晨光主题.zip',bytes)})});assert.equal(created.status,201,JSON.stringify(created.data));
   let topic=created.data.discussion;const archive=topic.workshopArchive;
   assert.equal(archive.size,bytes.length);assert.equal(archive.name,'晨光主题.zip');assert.doesNotMatch(JSON.stringify(archive),/dataUrl|base64/);

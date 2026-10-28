@@ -9,7 +9,7 @@
   ]);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const drafts = new WeakMap();
-  const archiveLimit = 8 * 1024 * 1024;
+  const archiveLimit = 20 * 1024 * 1024;
   const safeImage = image => image && slots.some(slot => slot.id === image.slot)
     && /^\/api\/discussions\/images\/[\da-f-]{36}$/i.test(image.url || '');
   const safeArchive = archive => archive && /^[\da-f-]{36}$/i.test(archive.id || '')
@@ -19,10 +19,11 @@
   function example(slot) {
     return `<iframe class="workshop-example" src="/workshop-preview.html#${slot.id}" title="${slot.label}构图示例 · 来自实际页面" data-workshop-example="${slot.id}" loading="lazy" tabindex="-1" sandbox="allow-scripts allow-same-origin"></iframe>`;
   }
+  const attachments = () => '<section class="workshop-upload workshop-archive" data-workshop-archive hidden aria-label="网站主题 ZIP，可选"><header><h3>附件（可选）</h3><p class="field-help">可附上 1 个 ZIP 压缩文件，最多 20 MB，供大家下载参考。</p></header><label class="workshop-file-label"><span>选择 ZIP（可选）</span><input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-workshop-archive-file aria-label="网站主题 ZIP，可选"></label><div class="workshop-archive-file" data-workshop-archive-preview hidden></div><p class="form-error" data-workshop-archive-error role="alert" hidden></p><p class="workshop-archive-status field-help" data-workshop-archive-status role="status" aria-live="polite"></p><button class="button subtle small" type="button" data-workshop-archive-remove hidden>移除 ZIP</button></section>';
   function fields(topic, {skinCreative = false, category: preferredCategory} = {}) {
     const category = topic?.workshopCategory || (skinCreative ? 'skin-effect' : Object.hasOwn(categories,preferredCategory) ? preferredCategory : 'website-theme');
-    const archiveFields = '<section class="workshop-upload workshop-archive" data-workshop-archive hidden aria-label="网站主题 ZIP，可选"><header><h3>把主题的想象，装进一个小小的包裹。</h3><p class="field-help">可选上传 1 个 ZIP 压缩文件，最多 8 MiB，供大家下载查看；创意描述仍须填写。</p></header><label class="workshop-file-label"><span>选择 ZIP（可选）</span><input type="file" accept=".zip,application/zip,application/x-zip-compressed" data-workshop-archive-file aria-label="网站主题 ZIP，可选"></label><div class="workshop-archive-file" data-workshop-archive-preview hidden></div><p class="form-error" data-workshop-archive-error role="alert" hidden></p><p class="workshop-archive-status field-help" data-workshop-archive-status role="status" aria-live="polite"></p><button class="button subtle small" type="button" data-workshop-archive-remove hidden>移除 ZIP</button></section>';
-    return `<fieldset class="topic-choice-group workshop-category" data-workshop-field hidden><legend class="field-label">工坊分类</legend><div class="field-grid">${Object.entries(categories).map(([value,label]) => `<label class="identity-choice"><input type="radio" name="workshopCategory" value="${value}"${category === value ? ' checked' : ''}> ${label}</label>`).join('')}</div><p class="field-help">静态 PNG 创意被采纳并制作上线后，全园所有人都可以使用。</p></fieldset><section class="workshop-upload" data-workshop-images hidden aria-label="同系列皮肤图片，可选"><header><h3>让同一片想象，出现在四个地方。</h3><p class="field-help">图片可选，描述必填。可提供同系列的 0–4 张静态 PNG，每张最多 2 MiB；下方复用真实页面与星空素材，尺寸仅供参考。</p></header><div class="workshop-upload-grid">${slots.map(slot => `<article class="workshop-upload-slot" data-workshop-slot="${slot.id}"><div class="workshop-example-wrap" style="--workshop-ratio:${slot.ratio}">${example(slot)}</div><h4>${slot.label}</h4><p class="field-help">建议 ${slot.size} px · ${slot.caption}</p><label class="workshop-file-label"><span>选择 PNG（可选）</span><input type="file" accept="image/png,.png" data-workshop-file="${slot.id}" aria-label="${slot.label} PNG，可选"></label><div class="workshop-file-preview" data-workshop-preview="${slot.id}" hidden></div><p class="form-error" data-workshop-error="${slot.id}" role="alert" hidden></p><button class="button subtle small" type="button" data-workshop-remove="${slot.id}" hidden>移除图片</button></article>`).join('')}</div><p class="workshop-upload-status field-help" data-workshop-status role="status" aria-live="polite"></p><div class="workshop-upload-actions"><button class="button outline small" type="button" data-workshop-browse-draft>预览</button></div></section>${archiveFields}`;
+
+    return `<fieldset class="topic-choice-group workshop-category" data-workshop-field hidden><legend class="field-label">工坊分类</legend><div class="field-grid">${Object.entries(categories).map(([value,label]) => `<label class="identity-choice"><input type="radio" name="workshopCategory" value="${value}"${category === value ? ' checked' : ''}> ${label}</label>`).join('')}</div><p class="field-help">静态 PNG 创意被采纳并制作上线后，全园所有人都可以使用。</p></fieldset><section class="workshop-upload" data-workshop-images hidden aria-label="同系列皮肤图片，可选"><header><h3>让同一片想象，出现在四个地方。</h3><p class="field-help">图片可选，描述必填。可提供同系列的 0–4 张静态 PNG，每张最多 2 MiB；下方复用真实页面与星空素材，尺寸仅供参考。</p></header><div class="workshop-upload-grid">${slots.map(slot => `<article class="workshop-upload-slot" data-workshop-slot="${slot.id}"><div class="workshop-example-wrap" style="--workshop-ratio:${slot.ratio}">${example(slot)}</div><h4>${slot.label}</h4><p class="field-help">建议 ${slot.size} px · ${slot.caption}</p><label class="workshop-file-label"><span>选择 PNG（可选）</span><input type="file" accept="image/png,.png" data-workshop-file="${slot.id}" aria-label="${slot.label} PNG，可选"></label><div class="workshop-file-preview" data-workshop-preview="${slot.id}" hidden></div><p class="form-error" data-workshop-error="${slot.id}" role="alert" hidden></p><button class="button subtle small" type="button" data-workshop-remove="${slot.id}" hidden>移除图片</button></article>`).join('')}</div><p class="workshop-upload-status field-help" data-workshop-status role="status" aria-live="polite"></p><div class="workshop-upload-actions"><button class="button outline small" type="button" data-workshop-browse-draft>预览</button></div></section>`;
   }
   function draw(form, slot) {
     const draft = drafts.get(form), item = draft?.images.get(slot), error = draft?.errors.get(slot);
@@ -69,7 +70,7 @@
     const version = ++draft.archiveVersion;
     draft.archiveError = ''; draft.archivePending = false;
     if (input.files.length !== 1 || !/\.zip$/i.test(file.name) || !['','application/zip','application/x-zip-compressed','application/octet-stream'].includes(file.type || '')) draft.archiveError = '请选择 1 个 ZIP 压缩文件。';
-    else if (!file.size || file.size > archiveLimit) draft.archiveError = 'ZIP 须大于 0 且不超过 8 MiB。';
+    else if (!file.size || file.size > archiveLimit) draft.archiveError = 'ZIP 须大于 0 且不超过 20 MB。';
     if (draft.archiveError) { input.value = ''; drawArchive(form); return; }
     const current = () => drafts.get(form) === draft && draft.archiveVersion === version && form.isConnected !== false
       && form.elements.kind.value === 'workshop' && form.elements.workshopCategory?.value === 'website-theme';
@@ -176,5 +177,5 @@
     globalThis.ZooWorkshopBrowser.open((topic.workshopImages || []).filter(safeImage),{title:topic.title});
     return true;
   }
-  globalThis.ZooDiscussionWorkshop = Object.freeze({categories,slots,fields,bind,sync,payload,gallery,browseButton,browse});
+  globalThis.ZooDiscussionWorkshop = Object.freeze({categories,slots,fields,attachments,bind,sync,payload,gallery,browseButton,browse});
 })();

@@ -816,6 +816,9 @@ test('workshop form submits a required description and optional empty image seri
   const form=topicForm('workshop','new');form.elements.workshopCategory={value:'skin-effect'};
   h.element('topic-dialog').querySelector=selector=>selector==='form'?form:null;
   h.api.openTopic();
+  const markup=h.element('topic-dialog').innerHTML;
+  assert.ok(markup.indexOf('data-workshop-archive hidden')>markup.indexOf('id="topic-body"'),'optional theme attachment follows the description');
+  assert.ok(markup.indexOf('data-workshop-archive hidden')<markup.indexOf('class="dialog-actions"'),'attachment stays above submission controls');
   assert.equal(form.querySelector('[data-topic-request-field]').hidden,true);
   assert.equal(form.querySelector('[data-new-animal-field]').hidden,true);
   assert.equal(form.elements.animalName.required,false);

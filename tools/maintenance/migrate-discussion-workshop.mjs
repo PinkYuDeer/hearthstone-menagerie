@@ -22,7 +22,8 @@ try{
   if(!schema)throw new Error('目标库缺少议题表');
   const tables=db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('discussion_workshops','discussion_workshop_images','discussion_workshop_archives') ORDER BY name").all().map(row=>row.name);
   const workshopSchema=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='discussion_workshops'").get()?.sql;
-  const plan={expandTopicConstraint:!schema.includes("'workshop'"),expandWorkshopCategoryConstraint:Boolean(workshopSchema&&!workshopSchema.includes("'other'")),createTables:['discussion_workshops','discussion_workshop_images','discussion_workshop_archives'].filter(name=>!tables.includes(name)),topics:db.prepare('SELECT COUNT(*) n FROM discussion_topics').get().n};
+  const archiveSchema=db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='discussion_workshop_archives'").get()?.sql;
+  const plan={expandArchiveSizeConstraint:Boolean(archiveSchema&&!/size\s+BETWEEN\s+22\s+AND\s+20971520/i.test(archiveSchema)),expandTopicConstraint:!schema.includes("'workshop'"),expandWorkshopCategoryConstraint:Boolean(workshopSchema&&!workshopSchema.includes("'other'")),createTables:['discussion_workshops','discussion_workshop_images','discussion_workshop_archives'].filter(name=>!tables.includes(name)),topics:db.prepare('SELECT COUNT(*) n FROM discussion_topics').get().n};
   if(!values.apply)process.stdout.write(JSON.stringify({dryRun:true,file,plan},null,2)+'\n');
   else{
     const directory=join(dirname(file),'backups');mkdirSync(directory,{recursive:true});

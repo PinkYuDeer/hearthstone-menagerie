@@ -47,7 +47,7 @@ const flush = () => new Promise(resolve=>setImmediate(resolve));
 test('workshop offers three categories and four independently optional series slots with real page examples', () => {
   const {api} = harness();
   assert.deepEqual(Object.values(api.categories),['网站主题','皮肤特效','其他']);
-  const fields = api.fields(null,{skinCreative:true});
+  const fields = api.fields(null,{skinCreative:true}) + api.attachments();
   assert.match(fields,/name="workshopCategory" value="skin-effect" checked/);
   for (const label of ['入座背景','积分榜长条','积分榜短条','结算第一名大图']) assert.match(fields,new RegExp(label+'构图示例'));
   assert.equal((fields.match(/type="file"[^>]*data-workshop-file=/g)||[]).length,4);
@@ -60,7 +60,7 @@ test('workshop offers three categories and four independently optional series sl
   assert.equal((fields.match(/src="\/workshop-preview.html#/g)||[]).length,4);
   assert.doesNotMatch(fields,/<svg/);
   assert.match(fields,/data-workshop-archive-file[^>]*aria-label="网站主题 ZIP，可选"/);
-  assert.match(fields,/1 个 ZIP 压缩文件，最多 8 MiB/);
+  assert.match(fields,/1 个 ZIP 压缩文件，最多 20 MB/);
 });
 
 test('wide examples remain bounded by their upload slot even when the minimum preview height overrides the ratio', () => {
@@ -172,7 +172,7 @@ test('website themes accept one optional ZIP, normalize browser MIME types and k
 
 test('archive errors block only website themes and can be corrected or removed before saving', async () => {
   const h=harness(),f=h.form('website-theme');
-  for (const files of [[zipFile({name:'theme.html'})],[zipFile({type:'text/html'})],[zipFile({size:0})],[zipFile({size:8*1024*1024+1})],[zipFile(),zipFile()]]) {
+  for (const files of [[zipFile({name:'theme.html'})],[zipFile({type:'text/html'})],[zipFile({size:0})],[zipFile({size:20*1024*1024+1})],[zipFile(),zipFile()]]) {
     f.chooseArchive(...files);
     assert.throws(()=>h.api.payload(f.form),/先处理 ZIP 错误/);
     assert.equal(f.get('[data-workshop-archive-error]').hidden,false);
@@ -211,7 +211,7 @@ test('archive editing preserves owned metadata, supports removal and exposes onl
   const html=h.api.gallery(topic);
   assert.match(html,/workshop-archive-link/);assert.match(html,/href="\/api\/discussions\/archives\//);
   assert.match(html,/download="&lt;夜空&gt;.zip"/);assert.doesNotMatch(html,/<夜空>|<iframe|<script|data:/);
-  for (const unsafe of [{url:'javascript:alert(1)'},{url:'https://example.test/theme.zip'},{url:archive().url+'?raw=1'},{id:'other-id'},{name:'theme.html'},{size:9*1024*1024}]) {
+  for (const unsafe of [{url:'javascript:alert(1)'},{url:'https://example.test/theme.zip'},{url:archive().url+'?raw=1'},{id:'other-id'},{name:'theme.html'},{size:21*1024*1024}]) {
     assert.equal(h.api.gallery({...topic,workshopArchive:archive(unsafe)}),'');
     const invalid=h.form('website-theme',{workshopArchive:archive(unsafe)});assert.equal(h.api.payload(invalid.form).workshopArchive,null);
   }

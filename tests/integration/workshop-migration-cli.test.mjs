@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { DiscussionStore } from '../../lib/discussions.mjs';
 import { workPath,repositoryRoot } from '../../tools/maintenance/work-root.mjs';
+import { archiveUpload } from '../fixtures/workshop-zip.mjs';
 
 test('workshop CLI dry-run is byte-preserving, snapshots before schema changes and is safe from a different cwd',async t=>{
   const root=workPath('scratch','tests');await mkdir(root,{recursive:true});const directory=await mkdtemp(join(root,'workshop-cli-'));t.after(()=>rm(directory,{recursive:true,force:true}));
@@ -22,7 +23,7 @@ test('workshop CLI dry-run is byte-preserving, snapshots before schema changes a
   const applied=run(['--apply']);assert.deepEqual(applied.foreignKeys,[]);
   const snap=new DatabaseSync(applied.snapshot,{readOnly:true});assert.equal(snap.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='discussion_workshops'").get().n,0);assert.deepEqual(snap.prepare('SELECT * FROM discussion_topics ORDER BY id').all(),beforeRows);snap.close();
   const migrated=new DatabaseSync(file,{readOnly:true});assert.deepEqual(migrated.prepare('SELECT * FROM discussion_topics ORDER BY id').all(),beforeRows);assert.equal(migrated.prepare('PRAGMA quick_check').get().quick_check,'ok');migrated.close();
-  assert.deepEqual(run([]).plan,{expandTopicConstraint:false,expandWorkshopCategoryConstraint:false,createTables:[],topics:beforeRows.length});
+  assert.deepEqual(run([]).plan,{expandArchiveSizeConstraint:false,expandTopicConstraint:false,expandWorkshopCategoryConstraint:false,createTables:[],topics:beforeRows.length});
 });
 
 test('workshop CLI upgrades existing categories with a recoverable snapshot while preserving image bytes',async t=>{
@@ -44,4 +45,29 @@ test('workshop CLI upgrades existing categories with a recoverable snapshot whil
   const migrated=new DatabaseSync(file);assert.match(migrated.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshops'").get().sql,/'other'/);assert.deepEqual(Buffer.from(migrated.prepare('SELECT data FROM discussion_workshop_images').get().data),image);
   assert.equal(migrated.prepare('SELECT COUNT(*) n FROM discussion_workshop_archives').get().n,0);assert.equal(migrated.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(),[]);migrated.close();
   assert.equal(run([]).plan.expandWorkshopCategoryConstraint,false);
+});
+
+test('workshop CLI expands the old ZIP limit preserving bytes, rowids, child references, indexes and triggers',async t=>{
+  const root=workPath('scratch','tests');await mkdir(root,{recursive:true});const directory=await mkdtemp(join(root,'workshop-archive-cli-'));let migrated;t.after(()=>{migrated?.close();return rm(directory,{recursive:true,force:true});});
+  const file=join(directory,'copy.sqlite'),db=new DatabaseSync(file),store=new DiscussionStore(db);
+  const topic=store.create({token:'author',name:'工坊作者#1000',role:'player'},{kind:'workshop',workshopCategory:'website-theme',title:'已有主题',body:'保留原附件。',workshopArchive:archiveUpload()});
+  const schema=db.prepare("SELECT sql FROM sqlite_master WHERE name='discussion_workshop_archives'").get().sql;
+  db.exec('PRAGMA foreign_keys=OFF');db.exec(schema.replace('discussion_workshop_archives','old_archives').replace('20971520','8388608'));
+  db.exec('INSERT INTO old_archives SELECT * FROM discussion_workshop_archives; DROP TABLE discussion_workshop_archives; ALTER TABLE old_archives RENAME TO discussion_workshop_archives;');
+  db.exec('CREATE INDEX archive_name_idx ON discussion_workshop_archives(name); CREATE TABLE archive_audit(id TEXT); CREATE TRIGGER archive_update AFTER UPDATE ON discussion_workshop_archives BEGIN INSERT INTO archive_audit VALUES(new.id); END; CREATE TABLE archive_child(id TEXT REFERENCES discussion_workshop_archives(id));');
+  db.prepare('INSERT INTO archive_child VALUES(?)').run(topic.workshopArchive.id);db.exec('PRAGMA foreign_keys=ON');
+  const beforeRows=db.prepare('SELECT rowid,* FROM discussion_workshop_archives').all();db.close();
+  const run=args=>JSON.parse(execFileSync(process.execPath,[join(repositoryRoot,'tools/maintenance/migrate-discussion-workshop.mjs'),'--db',file,...args],{encoding:'utf8',windowsHide:true}));
+  const digest=async()=>createHash('sha256').update(await readFile(file)).digest('hex'),before=await digest();
+  assert.equal(run(['--dry-run']).plan.expandArchiveSizeConstraint,true);assert.equal(await digest(),before);
+  const applied=run(['--apply']);assert.deepEqual(applied.foreignKeys,[]);
+  const snapshot=new DatabaseSync(applied.snapshot,{readOnly:true});assert.deepEqual(snapshot.prepare('SELECT rowid,* FROM discussion_workshop_archives').all(),beforeRows);snapshot.close();
+  migrated=new DatabaseSync(file);
+  assert.deepEqual(migrated.prepare('SELECT rowid,* FROM discussion_workshop_archives').all(),beforeRows);
+  assert.equal(migrated.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('archive_name_idx','archive_update')").get().n,2);
+  migrated.prepare('UPDATE discussion_workshop_archives SET size=?,data=zeroblob(?) WHERE id=?').run(9*1024*1024,9*1024*1024,topic.workshopArchive.id);
+  assert.equal(migrated.prepare('SELECT COUNT(*) n FROM archive_audit').get().n,1);
+  assert.equal(migrated.prepare('SELECT COUNT(*) n FROM archive_child').get().n,1);
+  assert.equal(migrated.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(migrated.prepare('PRAGMA foreign_key_check').all(),[]);
+  assert.equal(run(['--dry-run']).plan.expandArchiveSizeConstraint,false);
 });
