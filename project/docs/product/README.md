@@ -3,6 +3,7 @@
 - [账户与隐私](accounts.md)
 - [邀请与策划奖励](invites.md)
 - [成就与教程认证](achievements.md)
+- [教程与选禁控件](tutorial-controls.md)
 - [议事厅](discussions.md)
 - [皮肤资产](skins.md)
 - [创意工坊](workshop.md)

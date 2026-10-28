@@ -186,7 +186,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     }
     if (mode) {
       if ((entered || automaticChanged) && automation && !automation.manual && !room.demo.paused) {
-        const delay = this.playerReady() || ['orientation', 'elimination', 'settlement'].includes(guide.kind) ? 3500 : this.firstAutoReviewKey === automation.key ? 3200 : automation.fast ? this.preview?.dialog.open ? 650 : 280 : guide.kind === 'player' && guide.step === 'operate' && (this.dialog.open || this.preview?.dialog.open) ? 1100 + this.fields(guide.payload || {}).length * 380 : 1100;
+        const delay = this.playerReady() || this.secondRabbitReceiptLesson(guide) && guide.kind === 'progress' || ['orientation', 'elimination', 'settlement'].includes(guide.kind) ? 3500 : this.firstAutoReviewKey === automation.key ? 3200 : automation.fast ? this.preview?.dialog.open ? 650 : 280 : guide.kind === 'player' && guide.step === 'operate' && (this.dialog.open || this.preview?.dialog.open) ? 1100 + this.fields(guide.payload || {}).length * 380 : 1100;
         this.scheduleAuto(automation.key, delay);
       }
     } else if (entered && !guide.detailed && guide.kind !== 'god' && (guide.kind !== 'review' || !guide.waiting)) this.later(() => void this.next(), guide.step === 'operate' ? 3200 : 2000);
@@ -282,12 +282,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
   markup(guide) {
     const role = this.role(guide.roleId), animal = this.escape(role?.name || '动物技能');
     const number = guide.number ? `${guide.number} 号 · ` : '';
-    const secondRabbit = this.room.demo.mode === 'player' && guide.roleId === 9 && guide.skillUseNumber === 2;
+    const secondRabbit = this.room.demo.mode === 'player' && guide.kind === 'player' && guide.roleId === 9 && guide.skillUseNumber === 2;
     let title, copy, button = '继续演示', waiting = !!guide.waiting;
     if (guide.kind === 'refresh') return this.refreshPracticeMarkup(guide);
     if (['orientation', 'receipt', 'elimination'].includes(guide.kind)) return this.milestoneMarkup(guide);
     if (this.quietProgress()) return this.firstPregameLesson() ? this.lessonProgressMarkup(guide) : this.participantProgressMarkup(guide);
-    if (guide.kind !== 'settlement' && this.room.demo.mode && (this.room.demo.mode === 'auto' || this.automation && !this.automation.manual)) {
+    if (guide.kind !== 'settlement' && !this.secondRabbitReceiptLesson(guide) && this.room.demo.mode && (this.room.demo.mode === 'auto' || this.automation && !this.automation.manual)) {
       const label = guide.actionType === 'record_elimination' ? '登记出局' : ['review', 'god'].includes(guide.kind) ? '裁判确认' : ['stage', 'progress'].includes(guide.kind) ? '继续流程' : '选手操作';
       return `<p class="eyebrow muted">${this.automation?.fast ? '已学过的流程 · 快速进行' : '流程演示'}</p><h3>${label}</h3><p class="demo-guide-copy">${guide.playerId ? this.escape(this.name(guide.playerId))+' · ' : ''}${this.escape(role?.name || ({ draw: '抽签', ban: '选角与禁用', pick: '选择动物', pregame: '赛前准备', playing: '游戏进行', postgame: '局后技能', settlement: '积分结算' })[this.room.phase] || '')}</p><ol class="demo-guide-journey">${['选手操作', '裁判确认', '继续'].map(text => `<li class="${text === label || text === '继续' && label === '继续流程' ? 'current' : ''}">${text}</li>`).join('')}</ol><button type="button" class="button outline small" data-demo-pause-guide>暂停演示</button>`;
     }
@@ -325,7 +325,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       const handoff = this.room.current.banOrder?.indexOf(guide.playerId) === this.room.current.banOrder?.length - 1
         ? '进入其余五人的选角' : '交给下一位选手';
       title = guide.actionType === 'stage_draft' ? '第二局起 · 先选再禁' : '其余选手一起选择';
-      const draftInput = '<span class="draft-pointer-hint">电脑左键禁用动物，右键选择。</span><span class="draft-touch-hint">点击卡片左下角“禁用”按钮禁用，点击其他空白区域选择。</span>';
+      const draftInput = '<span class="draft-pointer-hint">电脑左键选择动物，右键禁用。</span><span class="draft-touch-hint">点击卡片左下角“禁用”按钮禁用，点击其他空白区域选择。</span>';
       copy = guide.actionType === 'stage_draft' ? '第八名先选一禁一，第七名选一禁二，第六名选一禁三。'+draftInput+'选齐后确认。接下来模拟一次选择与禁用。' : '剩余五名选手从可用动物中同时选择。选中动物后还需点击“准备就绪”，裁判再确认进入赛前准备。';
       if (this.room.demo.mode !== 'player') copy += ` 本次选择「${this.escape(this.role(guide.payload?.roleId)?.name)}」${guide.payload?.roles?.length ? '，禁用「' + guide.payload.roles.map(id => this.escape(this.role(id)?.name)).join('、') + '」' : ''}。`;
       button = '模拟选择并确认';
@@ -367,6 +367,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
       if (this.room.demo.mode === 'player' && guide.actionType === 'request_skill') {
         copy = '你的技能已提交并确认。进度条显示仍在等待谁发动或确认；等待它走满后，才可以开始游戏。后续会静默同步其他玩家的操作。';
         button = '了解了，等待其他玩家';
+        if (this.secondRabbitReceiptLesson(guide)) {
+          copy = '兔子第二次发动的通知已全部确认收到。上方进度条已同步更新，可以查看仍在等待谁操作或确认。';
+          button = '了解了，继续';
+        }
       }
     } else if (guide.kind === 'review') {
       const request = this.room.current.skills.find(item => item.id === guide.requestId);
@@ -378,6 +382,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
         : automatic ? '这项技能只影响结算，系统已自动确认。裁判仍可在这里查看选手的选择。' : request?.status === 'pending' ? '请在高亮的裁判确认区核对选手的选择，再点击确认收到；相关模拟选手会自动确认通知。' : request?.collaboration?.autoCompleteOnAcknowledgement ? request.collaboration.completedAt ? '相关选手已全部确认收到，通知已自动完成。' : '相关选手已收到通知。在协作台查看确认名单，全部确认收到后自动完成。' : '相关选手已收到通知。技能实际生效后，点击确认完成。';
       waiting = request?.status === 'pending' || !!guide.waiting;
       button = waiting ? '等待你在确认区处理' : '查看进度';
+      if (this.secondRabbitReceiptLesson(guide)) {
+        title = '兔子 · 第二次发动确认';
+        copy = request?.status === 'pending' ? '技能已提交，裁判正在自动确认。随后在此查看其他选手的确认情况。'
+          : '相关选手正在陆续确认收到。在协作台查看确认名单，全部确认后会引导你查看上方进度条。';
+        button = request?.status === 'pending' ? '等待裁判自动确认' : '等待相关选手确认收到';
+      }
       if (this.room.demo.mode === 'judge' && guide.roleId === 13 && guide.step === 'viper-live') {
         title = '蝮蛇 · 留心指定回合的实时名次';
         copy = '蝮蛇的回合与名次声明会自动收录，但实际中毒对象不会自动确认。这个技能与对局实时过程有关：请留心选手声明的回合，在该回合开始时核对场上名次，再按实际情况填写中毒选手。';
@@ -419,7 +429,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const goToSkill = operation && this.activeSkillLesson() && this.skillCenterKey !== guide.key ? '<button type="button" class="button gold small" data-demo-skill-center>前往技能协作台</button>' : '';
     const draftConfirm = this.draftReady(guide) ? '<button type="button" class="button gold small" data-demo-draft-confirm>前往确认</button>' : '';
     const crowdReady = this.room.demo.mode === 'player' && guide.kind === 'draft' && guide.manualPick && guide.step === 'ready' ? '<button type="button" class="button gold small" data-demo-pick-ready>前往准备就绪</button>' : '';
-    const note = guide.kind === 'settlement' ? '核对本局积分后，裁判确认结算并继续比赛。' : secondRabbit ? '裁判会自动确认，其他选手会在 2 秒内陆续随机确认收到。' : this.room.demo.mode === 'player' ? '裁判确认会自动进行，同类操作只引导一次。' : '学过的流程会快速自动进行。';
+    const note = guide.kind === 'settlement' ? '核对本局积分后，裁判确认结算并继续比赛。' : secondRabbit ? '裁判会自动确认，其他选手会在 2 秒内陆续随机确认收到。' : this.secondRabbitReceiptLesson(guide) ? '确认进度会自动同步，可以继续观察。' : this.room.demo.mode === 'player' ? '裁判确认会自动进行，同类操作只引导一次。' : '学过的流程会快速自动进行。';
     const timing = this.firstPregameLesson() && guide.kind === 'player' && guide.step === 'intro' ? `<p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p>` : '';
     const perspective = secondRabbit ? `<p class="demo-guide-copy">兔子每局有两次发动机会。第一次选择了第 ${Number(guide.previousEffectiveRound)} 回合，本次请选择更晚的回合。</p>` : this.activeSkillLesson() && Number(guide.roleId) === 9 ? '<p class="demo-guide-copy">现在切换到 2 号选手（兔子）的视角，学习局中技能。</p>' : '';
     const nativeGod = guide.kind === 'god' && this.room.demo.mode === 'judge' && guide.step === 'operate';
@@ -526,7 +536,8 @@ window.ZooDemoGuide = class ZooDemoGuide {
     return `<p class="eyebrow muted">四类技能讲解 · ${guide.number} / 4</p><h3>${guide.number} 号 · ${this.escape(role?.name || '动物技能')} · ${this.phaseFor(guide.roleId)}</h3><p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p><p class="demo-guide-copy">${status}</p><button type="button" class="button outline small" data-demo-pause-guide>暂停演示</button>`;
   }
 
-  quietProgress() { return !!this.automation?.silent || ['judge', 'player'].includes(this.room?.demo?.mode) && !this.automation?.manual && !this.playerReady() && !['orientation', 'receipt', 'elimination', 'refresh'].includes(this.guide?.kind); }
+  secondRabbitReceiptLesson(guide = this.guide) { return this.room?.demo?.mode === 'player' && guide?.skillUseNumber === 2 && ['review', 'progress'].includes(guide.kind); }
+  quietProgress() { return !this.secondRabbitReceiptLesson() && (!!this.automation?.silent || ['judge', 'player'].includes(this.room?.demo?.mode) && !this.automation?.manual && !this.playerReady() && !['orientation', 'receipt', 'elimination', 'refresh'].includes(this.guide?.kind)); }
 
   refreshPracticeWaiting(guide) { return guide.kind === 'refresh' && guide.step === 'ready' && Date.now() + (Number(this.room?.demo?.refreshCoins?.clockOffsetMs) || 0) < Number(guide.payload?.revealUntil); }
 
@@ -750,7 +761,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
         || guide.kind === 'orientation' && guide.step === 'identities-confirm'
         || guide.kind === 'stage' && guide.actionType === 'confirm_settlement');
       const settlementControl = guide.kind === 'settlement' && ['adjustment', 'adjustment-review'].includes(guide.step);
-      const overview = guide.kind === 'draft' || guide.kind === 'orientation' || guide.kind === 'settlement' && ['overview', 'skill-details'].includes(guide.step);
+      const overview = guide.kind === 'draft' || guide.kind === 'orientation' || this.secondRabbitReceiptLesson(guide) || guide.kind === 'settlement' && ['overview', 'skill-details'].includes(guide.step);
       if (settlementControl || judgeConfirmation || rect.top == null || rect.top < 80 || rect.bottom > innerHeight - 80) target.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: overview || judgeConfirmation || settlementControl ? 'start' : 'center', inline: 'center' });
     }
     const control = target?.querySelector('button:not(:disabled), select') || target;

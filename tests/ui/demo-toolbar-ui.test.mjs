@@ -137,7 +137,7 @@ test('manual skill and progress lessons have specific descriptions', () => {
   assert.match(describe('playing', { guide: { kind: 'player', step: 'operate', actionType: 'request_skill' } }), /现在发动技能.*裁判会自动确认/);
   assert.match(describe('playing', { guide: { kind: 'player', step: 'operate', actionType: 'record_skill_battle' } }), /登记实际回合、作用人和结果/);
   assert.match(describe('pregame', { guide: { kind: 'progress' } }), /技能已提交并确认.*走满/);
-  assert.match(describe('ban', { guide: { kind: 'draft', actionType: 'stage_draft' } }), /左键禁用、右键选择/);
+  assert.match(describe('ban', { guide: { kind: 'draft', actionType: 'stage_draft' } }), /左键选择、右键禁用/);
   assert.match(describe('playing', { guide: { kind: 'player', step: 'operate', number: 2, roleId: 9, actionType: 'request_skill' } }), /切换到 2 号选手.*兔子.*确认进度/);
 });
 

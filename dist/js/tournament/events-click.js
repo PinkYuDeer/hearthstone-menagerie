@@ -9,7 +9,7 @@ document.addEventListener('click',async event=>{const button=event.target.closes
   if(button.hasAttribute('data-flip-control')){const card=button.closest('[data-arena-flip]');const key=card.dataset.arenaFlip;const pinned=!viewState.arenaPinnedFlips.has(key);if(pinned)viewState.arenaPinnedFlips.add(key);else viewState.arenaPinnedFlips.delete(key);viewActions.setArenaFlip(card,pinned);return;}
   if(button.dataset.room){viewState.editingPlayerId=null;await viewActions.enterRoom(button.dataset.room);return;}
   if(button.dataset.rounds){document.getElementById('planned-rounds').value=button.dataset.rounds;document.querySelectorAll('[data-rounds]').forEach(b=>b.classList.toggle('active',b===button));return;}
-  if(button.dataset.draft==='stage'){await viewActions.updateStageDraft(button,viewActions.stageDraftClickBans(event));return;}
+  if(button.dataset.draft==='stage'){await viewActions.updateStageDraft(button);return;}
   if(button.dataset.draft==='ban'){if(viewState.busy)return;const id=Number(button.dataset.role),playerId=button.dataset.player;const selection=new Set(viewState.room.current.bans[playerId]||[]),required=viewState.room.roundNumber===1?1:4;if(selection.has(id))selection.delete(id);else if(required===1){selection.clear();selection.add(id);}else if(selection.size<required)selection.add(id);else{viewActions.toast('先释放一位动物，再选择新的禁用',true);return;}await viewActions.act('ban',{playerId,roles:[...selection],confirmed:selection.size===required});return;}
   if(button.dataset.draft==='pick'){await viewActions.act('pick',{playerId:button.dataset.player,roleId:Number(button.dataset.role)},'本局身份已选择');return;}
   if(button.dataset.editSkill){viewActions.openJudgeSkillEditDialog(button.dataset.request);return;}

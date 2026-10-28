@@ -32,7 +32,7 @@ document.addEventListener('input',viewActions.rememberFormDraft);
 // @tournament-source {"order":457,"kind":"event","name":"register33"}
 export function register33(){
 
-document.addEventListener('contextmenu',event=>{const button=event.target.closest?.('button[data-draft="stage"]');if(!button)return;event.preventDefault();const mouse=event.pointerType?event.pointerType==='mouse':!matchMedia('(hover: none), (pointer: coarse)').matches;if(!button.disabled&&mouse)viewActions.updateStageDraft(button);});
+document.addEventListener('contextmenu',event=>{const button=event.target.closest?.('button[data-draft="stage"]');if(!button)return;event.preventDefault();const mouse=event.pointerType?event.pointerType==='mouse':!matchMedia('(hover: none), (pointer: coarse)').matches;if(!button.disabled&&mouse)viewActions.updateStageDraft(button,true);});
 }
 // @tournament-end
 

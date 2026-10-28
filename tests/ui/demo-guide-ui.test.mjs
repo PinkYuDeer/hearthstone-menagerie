@@ -916,6 +916,50 @@ test('the second rabbit activation explains both uses and the actual earlier rou
   }
 });
 
+for (const width of [1280, 390]) test(`second rabbit receipts guide to the native record then progress at ${width}px`, async () => {
+  const h = harness(), record = new Element();
+  h.context.innerWidth = width;
+  record.getBoundingClientRect = () => ({ left: 0, top: 1700, bottom: 2100 });
+  h.progress.getBoundingClientRect = () => ({ left: 0, top: -1600, bottom: -1400 });
+  h.targets.set('skill-request-rabbit-second', record);
+  const review = guide({ key: 'rabbit:second:review', kind: 'review', step: 'intro', number: 2,
+    roleId: 9, playerId: 'player-2', requestId: 'rabbit-second', actionType: 'request_skill', skillUseNumber: 2, waiting: true });
+  const request = { id: review.requestId, playerId: review.playerId, status: 'approved',
+    collaboration: { mode: 'two_step', autoCompleteOnAcknowledgement: true, playerIds: ['player-1', 'player-2'], acknowledgedPlayerIds: ['player-2'] } };
+  const state = lesson => viewRoom(lesson, 'player', { key: lesson.key, kind: 'guide', manual: false, silent: true, fast: true },
+    { phase: 'playing', roundNumber: 1, current: { skills: [request] } });
+  request.status = 'pending';
+  h.instance.sync(state(review), h.env);
+  assert.match(h.instance.panel.innerHTML, /裁判正在自动确认/);
+  assert.doesNotMatch(h.instance.panel.innerHTML, /等待你在确认区处理|再点击确认收到/);
+  request.status = 'approved';
+  h.instance.sync(state(review), h.env);
+  assert.equal(h.instance.highlight, record);
+  assert.equal(record.scrolled, 1);
+  assert.equal(record.scrollOptions.block, 'start');
+  assert.match(h.instance.panel.innerHTML, /在协作台查看确认名单/);
+  assert.doesNotMatch(h.instance.panel.innerHTML, /本次请选择更晚的回合/);
+  h.instance.sync(state(review), h.env);
+  h.instance.sync({ ...state(review), demo: { ...state(review).demo, paused: true } }, h.env);
+  h.instance.sync(state(review), h.env);
+  assert.equal(record.scrolled, 1, 'polls and resume keep the confirmation region steady');
+  assert.equal(h.progress.scrolled, 0, 'unfinished receipts do not move to progress');
+  request.collaboration.acknowledgedPlayerIds.push('player-1');
+  request.collaboration.completedAt = 'now';
+  const progress = { ...review, key: 'rabbit:second:progress', kind: 'progress', waiting: false };
+  h.instance.sync(state(progress), h.env);
+  assert.equal(h.instance.highlight, h.progress);
+  assert.equal(h.progress.scrolled, 1);
+  assert.equal(h.progress.scrollOptions.block, 'start');
+  assert.match(h.instance.panel.innerHTML, /第二次发动的通知已全部确认收到.*进度条已同步更新/s);
+  h.instance.sync(state(progress), h.env);
+  await h.advance(3499);
+  assert.deepEqual(h.autoRequests, [], 'leave enough time to read progress');
+  await h.advance(1);
+  assert.deepEqual(h.autoRequests, [progress.key]);
+  assert.equal(h.progress.scrolled, 1);
+});
+
 test('a later draft for another player is observed without asking the visitor to use inaccessible controls', () => {
   const h = harness();
   const current = guide({ key: 'draft:other', kind: 'draft', step: 'operate', playerId: 'player-8', number: 8,
@@ -1683,7 +1727,7 @@ test('a player draft acknowledgement opens manual controls without selecting or 
     const state = viewRoom(intro, 'player', { key: intro.key, kind: 'guide', manual: true }, { phase: 'ban', roundNumber: 2,
       current: { skills: [], banOrder: ['player-1', 'player-2', 'player-3'], draftTurnId: 'player-1', picks: {}, bans: {}, banConfirmed: {} } });
     h.instance.sync(state, h.env);
-    assert.match(h.instance.panel.innerHTML, /左键禁用.*右键选择.*手动选择一个动物.*禁用 1 个.*我已知晓/s);
+    assert.match(h.instance.panel.innerHTML, /左键选择.*右键禁用.*手动选择一个动物.*禁用 1 个.*我已知晓/s);
     assert.doesNotMatch(h.instance.panel.innerHTML, /先选择第一个动物|本次选择「|data-demo-draft-confirm/);
     assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled, false);
     await h.advance(10000);

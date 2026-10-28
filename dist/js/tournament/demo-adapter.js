@@ -106,7 +106,7 @@ export function demoToolbarDescription(view,{drawRolling=false}={}){
       return '从可用动物中手动选择一个，其他选手会自动选择。';
     }
     return action==='stage_draft'
-      ? '第二局起按排名先选再禁：第八名选一禁一，第七名选一禁二，第六名选一禁三。本次切换到第八名，左键禁用、右键选择，选齐后手动确认。'
+      ? '第二局起按排名先选再禁：第八名选一禁一，第七名选一禁二，第六名选一禁三。本次切换到第八名，左键选择、右键禁用，选齐后手动确认。'
       : '轮到其余选手一起选择动物。从可用角色中选择并确认，然后等待全员进入赛前准备。';
   }
   if(guide?.kind==='review'){const request=(view.current?.skills||[]).find(item=>item.id===guide.requestId);return player

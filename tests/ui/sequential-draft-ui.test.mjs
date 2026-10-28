@@ -11,7 +11,7 @@ function definition(name){
   const next=source.slice(start+1).search(/\n(?:async )?function \w+\(/);
   return next<0?source.slice(start):source.slice(start,start+next+1);
 }
-const functions=['stageProgressMarkup','draftProgressMarkup','sequentialDraft','crowdPickState','crowdPickReadyMarkup','confirmPickAnimal','openCrowdPickAdvanceDialog','submitCrowdPickAdvance','stageDraftTurnId','draftRosterOrder','draftPlayerStatusMarkup','sortedDraftAnimals','stageDraftAnimalMarkup','stageDraftPhaseMarkup','updateStageDraft','stageDraftClickBans','legacyDraftPhaseMarkup','draftAnimalMarkup','draftPhaseMarkup','stepperMarkup','seatPhaseMarkup','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','demoRabbitRoundBounds','skillFields','playerOptions','isArmorRequest','isPassiveRole'].map(definition).join('\n');
+const functions=['stageProgressMarkup','draftProgressMarkup','sequentialDraft','crowdPickState','crowdPickReadyMarkup','confirmPickAnimal','openCrowdPickAdvanceDialog','submitCrowdPickAdvance','stageDraftTurnId','draftRosterOrder','draftPlayerStatusMarkup','sortedDraftAnimals','stageDraftAnimalMarkup','stageDraftPhaseMarkup','updateStageDraft','legacyDraftPhaseMarkup','draftAnimalMarkup','draftPhaseMarkup','stepperMarkup','seatPhaseMarkup','skillTargetEffectRound','skillTargetPlayerOptions','skillTargetAttributes','targetField','demoRabbitRoundBounds','skillFields','playerOptions','isArmorRequest','isPassiveRole'].map(definition).join('\n');
 const clickStart=source.indexOf("document.addEventListener('click',async event=>{const button=event.target.closest('button')");
 const clickHandler=source.slice(clickStart,source.indexOf('\nlet battleTagCopyPointer',clickStart));
 const rolesScope=createContext({window:{}});runInContext(readFileSync(new URL('../../dist/js/roles.js',import.meta.url),'utf8'),rolesScope);
@@ -22,7 +22,7 @@ function fixture({judge=true,mine='p8',phase='ban',round=2}={}){
   const room={id:'draft-ui',roundNumber:round,workflowVersion:2,settings:{draftWorkflowVersion:3},phase,players,current:{draftWorkflowVersion:3,banOrder:['p8','p7','p6'],pickOrder:players.map(p=>p.id).reverse(),draftTurnId:'p8',lockedPickIds:[],bans:{},banConfirmed:{},picks:{},rankings:[],skills:[]}};
   const calls=[],messages=[],listeners=new Map();
   const dialog={innerHTML:'',open:false,showModal(){this.open=true;},close(){this.open=false;}};
-  const context=createContext({room,roles,busy:false,editingPlayerId:null,selectionKey:'',banSelection:new Set(),escapeHTML,
+  const context=createContext({room,roles,busy:false,editingPlayerId:null,selectionKey:'',banSelection:new Set(),escapeHTML,app:{contains:()=>true},
     document:{addEventListener:(name,callback)=>listeners.set(name,callback),getElementById:()=>dialog},matchMedia:()=>({matches:false}),isJudge:()=>judge,myPlayer:()=>players.find(p=>p.id===mine),
     playerName:id=>players.find(p=>p.id===id)?.name||'未指定',playerById:id=>players.find(p=>p.id===id),roleById:id=>roles.find(r=>r.id===Number(id)),
     phaseLabels:{lobby:'入座',ban:'选禁',draw:'随机动物',pick:'选角',pregame:'赛前准备',playing:'对局',postgame:'局后技能',settlement:'结算',finished:'完赛'},
@@ -30,7 +30,7 @@ function fixture({judge=true,mine='p8',phase='ban',round=2}={}){
     toast:(message,error)=>messages.push({message,error}),async act(type,payload){calls.push({type,payload:JSON.parse(JSON.stringify(payload))});room.current.picks[payload.playerId]=payload.roleId;room.current.bans[payload.playerId]=payload.roles;}
   });
   runInContext(functions+'\n'+clickHandler+'\n'+source.split('\n').find(line=>line.startsWith("document.addEventListener('contextmenu'")),context);
-  const click=async (dataset,event={})=>{const button={dataset,disabled:false,hasAttribute:()=>false};await listeners.get('click')({detail:0,...event,target:{closest:()=>button}});};
+  const click=async (dataset,event={})=>{const button={dataset,disabled:false,hasAttribute:()=>false,matches:()=>false};await listeners.get('click')({detail:0,...event,target:{closest:()=>button}});};
   return {context,room,calls,messages,click,dialog,listeners,button:(id,player='p8')=>({dataset:{role:String(id),player}})};
 }
 
@@ -43,7 +43,7 @@ test('first-round seating starts drawing directly and its stepper contains no ba
 
 test('sequential draft shows visible mouse guidance, individual progress and a gated confirmation',()=>{
   const f=fixture();let html=f.context.stageDraftPhaseMarkup();
-  assert.match(html,/左键禁用动物 · 右键选择动物/);assert.match(html,/Shift＋Enter/);
+  assert.match(html,/左键选择动物 · 右键禁用动物/);assert.match(html,/再次左键可撤回选择；再次右键可撤回禁用/);assert.match(html,/Shift＋Enter/);
   assert.match(html,/aria-label="本局选禁顺序"/);assert.match(html,/class="crowd-step"/);assert.match(html,/众选/);assert.match(html,/其余五人同时选择/);
   assert.match(html,/等待第 8 名选禁/);assert.match(html,/身份 <strong>0<\/strong> \/ 1/);
   assert.match(html,/data-action="confirm-stage-draft"[^>]*disabled/);
@@ -58,29 +58,57 @@ test('sequential draft shows visible mouse guidance, individual progress and a g
   assert.doesNotMatch(html,/draft-stage-phase is-draft-ready/);
 });
 
-test('desktop left click bans, right click selects, while touch and keyboard select with an explicit ban control',async()=>{
+test('desktop left click selects and right click bans for players and proxy judges',async()=>{
   for(const judge of [false,true]){
     const f=fixture({judge}),dataset={draft:'stage',role:'21',player:'p8'};
     await f.click(dataset,{detail:1,pointerType:'mouse'});
-    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[21],confirmed:false});
+    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:21,roles:[],confirmed:false});
+    await f.click(dataset,{detail:1,pointerType:'mouse'});
+    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[],confirmed:false});
     const button={dataset,disabled:false};let prevented=false;
     await f.listeners.get('contextmenu')({target:{closest:()=>button},preventDefault(){prevented=true;}});
     assert.equal(prevented,true);
-    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:21,roles:[],confirmed:false});
+    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[21],confirmed:false});
+    await f.listeners.get('contextmenu')({pointerType:'mouse',target:{closest:()=>button},preventDefault(){}});
+    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[],confirmed:false},'right click withdraws its ban');
     await f.click(dataset,{detail:1,pointerType:'touch'});
-    assert.equal(f.calls.at(-1).payload.roleId,null);
-    f.context.matchMedia=()=>({matches:true});
-    await f.click(dataset,{detail:1});
-    assert.equal(f.calls.at(-1).payload.roleId,21,'coarse-pointer fallback selects');
+    assert.equal(f.calls.at(-1).payload.roleId,21);
     await f.click({action:'stage-ban-role',role:'1',player:'p8'});
     assert.deepEqual(f.calls.at(-1).payload.roles,[1]);
     await f.click(dataset);
     assert.equal(f.calls.at(-1).payload.roleId,null,'keyboard Enter toggles selection');
+    await f.click({action:'stage-ban-role',role:'1',player:'p8'});
     const count=f.calls.length;
     await f.listeners.get('contextmenu')({pointerType:'touch',target:{closest:()=>button},preventDefault(){}});
     assert.equal(f.calls.length,count,'touch long press never chooses or bans');
+    f.context.matchMedia=()=>({matches:true});
+    await f.listeners.get('contextmenu')({target:{closest:()=>button},preventDefault(){}});
+    assert.equal(f.calls.length,count,'legacy long press on a coarse pointer never chooses or bans');
     await f.listeners.get('contextmenu')({pointerType:'mouse',target:{closest:()=>button},preventDefault(){}});
-    assert.equal(f.calls.at(-1).payload.roleId,21,'an attached mouse can right-click to choose on a coarse-pointer device');
+    assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[21],confirmed:false},'an attached mouse can right-click to ban on a coarse-pointer device');
+  }
+});
+
+test('phone taps and compatibility clicks select in manual views while automatic observers stay read-only',async()=>{
+  for(const mode of [null,'player','judge','auto','test'])for(const coarse of [false,true]){
+    for(const event of [{detail:1,pointerType:'touch'},{detail:1,pointerType:'pen'},{detail:1},{detail:1,sourceCapabilities:{firesTouchEvents:true}}]){
+      const f=fixture({judge:mode!=='player'}),dataset={draft:'stage',role:'21',player:'p8'};
+      if(mode)f.room.demo={mode,...(mode==='auto'?{observer:{}}:{})};
+      f.context.matchMedia=()=>({matches:coarse});
+      await f.click(dataset,event);
+      if(mode==='auto'){
+        await f.click({action:'stage-ban-role',role:'1',player:'p8'},event);
+        assert.equal(f.calls.length,0,'automatic observers cannot choose or ban');
+        continue;
+      }
+      assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:21,roles:[],confirmed:false},`${mode||'production'} card tap selects`);
+      await f.click({action:'stage-ban-role',role:'1',player:'p8'},event);
+      assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:21,roles:[1],confirmed:false},'only the explicit ban button adds a ban');
+      await f.click({action:'stage-ban-role',role:'1',player:'p8'},event);
+      assert.deepEqual(f.calls.at(-1).payload.roles,[],'explicit ban button withdraws a ban');
+      await f.click(dataset,event);
+      assert.deepEqual(f.calls.at(-1).payload,{playerId:'p8',roleId:null,roles:[],confirmed:false},'repeated taps withdraw selection without banning');
+    }
   }
 });
 

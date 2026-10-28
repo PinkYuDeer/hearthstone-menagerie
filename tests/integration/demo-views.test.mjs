@@ -887,12 +887,15 @@ for (const firstRound of [2, 8, 9]) {
     room = g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
     assert.equal(request().status, 'approved');
     assert.equal(room.demo.guide.kind, 'review', 'the confirmation lesson is not repeated for the second use');
+    assert.equal(room.demo.guide.skillUseNumber, 2, 'the native confirmation region remains a camera target');
     assert.equal(room.demo.confirmingRecipients, true);
     assert.deepEqual(request().collaboration.acknowledgedPlayerIds, [rabbit]);
     const counts = new Set([1]);
     for (let time = 100; time <= 2000; time += 100) {
       room = g.tick(100);
       assert.equal(room.demo.viewerPlayerId, rabbit);
+      assert.equal(room.demo.guide.kind, request().collaboration.completedAt ? 'progress' : 'review', 'only complete receipts move guidance to progress');
+      assert.equal(room.demo.guide.skillUseNumber, 2, 'confirmation and progress both retain the second-use camera lesson');
       counts.add(request().collaboration.acknowledgedPlayerIds.length);
     }
     assert.ok(counts.size > 2, 'the second receipts are staggered');
