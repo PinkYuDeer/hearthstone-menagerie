@@ -3,7 +3,8 @@ import { bindGamePlayer, classifySource, websitePlayerId } from './classificatio
 
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
-  'player.dark_gifts', 'battle.pair', 'battle.result', 'battle.damage', 'kill.actor',
+  'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater',
+  'battle.pair', 'battle.result', 'battle.damage', 'kill.actor',
   'elimination.round', 'placement.final']);
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);

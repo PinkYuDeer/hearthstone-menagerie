@@ -9,7 +9,19 @@ const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'account
   'finalPlacement', 'final', 'terminalEvidence', 'playState', 'placementStatus', 'eliminated', 'evidence',
   'settlement', 'eliminationRound', 'eliminationEvidence', 'opponentPlayerId',
   'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'handCount', 'trinketCardId', 'trinketDbId',
-  'heroPowerDbId', 'quality', 'boundary', 'complete', 'damageCap', 'immune', 'iceBlock'];
+  'heroPowerDbId', 'heroPowers', 'lesserTrinketDbId', 'greaterTrinketDbId', 'quality', 'boundary', 'complete',
+  'damageCap', 'immune', 'iceBlock'];
+const dbId = value => Number.isSafeInteger(value) && value > 0 ? value : null;
+const cardId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
+// The observed hero power list (Finley, multi-power heroes) or the single power.
+function heroPowers(p) {
+  const raw = Array.isArray(p.heroPowers) ? p.heroPowers
+    : own(p, 'heroPowerDbId') || own(p, 'heroPowerCardId') ? [{ dbId: p.heroPowerDbId, cardId: p.heroPowerCardId }] : null;
+  if (!raw) return undefined;
+  const powers = raw.slice(0, 9).map(power => ({ dbId: dbId(power?.dbId), cardId: cardId(power?.cardId) }))
+    .filter(power => power.dbId || power.cardId);
+  return powers.length ? powers : null;
+}
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
   'attack', 'health', 'maxHealth', 'damage', 'armor', 'tier', 'tavernTier', 'races', 'race', 'tribes',
   'golden', 'premium', 'darkGifts', 'effects', 'keywordFlags', 'tags'];
@@ -112,10 +124,14 @@ function extractEvent(event, scope, scheduled) {
     pieces.players.push([p.playerId, record(event, observed), observed]);
     for (const [field, kind] of [['name', 'identity.name'], ['fullBattleTag', 'identity.fullBattleTag'],
       ['battleTag', 'identity.fullBattleTag'], ['heroCardId', 'player.hero'], ['health', 'player.health_observed'],
-      ['tavernTier', 'player.tavern_tier'], ['tavernLevel', 'player.tavern_tier'],
+      ['tavernTier', 'player.tavern_tier'], ['tavernLevel', 'player.tavern_tier'], ['armor', 'player.armor'],
       ['opponentPlayerId', 'battle.pair']]) {
       if (own(p, field)) claim(kind, p.playerId, p[field]);
     }
+    const powers = heroPowers(p);
+    if (powers !== undefined) claim('player.hero_powers', p.playerId, powers);
+    for (const [field, kind] of [['lesserTrinketDbId', 'player.trinket_lesser'], ['greaterTrinketDbId', 'player.trinket_greater']])
+      if (own(p, field) && dbId(p[field])) claim(kind, p.playerId, dbId(p[field]));
     // Core's observed leaderboard is provisional even if a legacy terminal
     // flag accompanies it. Other statuses retain independently explicit proof.
     const finalOutcome = p.placementStatus !== 'observed_leaderboard'

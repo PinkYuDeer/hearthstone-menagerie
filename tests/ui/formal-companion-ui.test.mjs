@@ -880,3 +880,14 @@ test('before a match the member list shows the Battlegrounds party; names withou
   assert.doesNotMatch(runtime.rosterStatusMarkup(fixture, viewer), /formal-party/);
   assert.match(styles, /\.formal-party-list \{[^}]*grid-template-columns/);
 });
+
+test('survivors stay above eliminated players in the live roster', () => {
+  const runtime = rosterRuntime(), fixture = room({ gameUuid: 'observed-game', rosterStatus: { gameRound: 12, players: [
+    { playerId: 'p4', gameRank: 4, eliminated: true, health: 0 }, { playerId: 'p8', gameRank: 8, eliminated: true, health: 0 },
+    { playerId: 'p2', gameRank: null, eliminated: false, health: 21 }, { playerId: 'p6', gameRank: null, eliminated: false, health: 9 }] } });
+  fixture.phase = 'playing';
+  const order = rosterRows(runtime.rosterStatusMarkup(fixture, viewer)).map(row => row.id);
+  const firstOut = Math.min(order.indexOf('p4'), order.indexOf('p8'));
+  for (const alive of ['p1', 'p2', 'p3', 'p5', 'p6', 'p7']) assert.ok(order.indexOf(alive) < firstOut, `${alive} must be above eliminated players: ${order}`);
+  assert.ok(order.indexOf('p4') < order.indexOf('p8'), 'eliminated players follow their final rank');
+});

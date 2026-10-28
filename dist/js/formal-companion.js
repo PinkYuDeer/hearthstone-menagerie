@@ -301,7 +301,9 @@
       return { item, person, rank: rosterRank(item.gameRank), hero: rosterCard(item, 'hero'),
         powers: rosterPowers(item), lesser: rosterCard(item, 'lesserTrinket', 'lesserTrinketDbId'),
         greater: rosterCard(item, 'greaterTrinket', 'greaterTrinketDbId'), gifts: rosterGifts(item) };
-    }).sort((a, b) => (a.rank ?? 9) - (b.rank ?? 9) || a.person.seat - b.person.seat);
+    // Survivors stay above eliminated players; each group then follows its game rank and seat.
+    }).sort((a, b) => Number(a.item.eliminated === true) - Number(b.item.eliminated === true)
+      || (a.rank ?? 9) - (b.rank ?? 9) || a.person.seat - b.person.seat);
     const round = gameStarted ? data.rosterStatus?.gameRound : null;
     const rankings = array(room.current?.rankings);
     const nextRank = Array.from({ length: 8 }, (_, index) => index + 1).reverse().find(rank => !rankings[rank - 1]) || 0;
