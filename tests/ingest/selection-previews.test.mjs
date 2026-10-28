@@ -104,6 +104,11 @@ test('presence retains omitted reports and echoes, clears null/invalid, room/sea
   heartbeat({ selections: report() }); acknowledge();
   heartbeat({ resolution: { webState: { state: 'paired_idle' } } }); acknowledge();
   assert.deepEqual(presence.selections(r.id), []); assert.equal(presence.selectionsRevision('device'), null);
+  heartbeat({ resolution: { webState: { state: 'paired_idle' } }, selections: report() });
+  assert.equal(presence.selectionsRevision('device'), 'selection-1');
+  heartbeat(); acknowledge();
+  assert.equal(presence.selectionsRevision('device'), null, 'entering a room must request a fresh report even after an idle echo');
+  assert.deepEqual(presence.selections(r.id), []);
   heartbeat({ selections: report(), account: { id: 'stranger', name: r.players[0].name } }); acknowledge();
   assert.deepEqual(presence.selections(r.id), [], 'matching name cannot replace account ownership');
   heartbeat({ selections: report() }); acknowledge();

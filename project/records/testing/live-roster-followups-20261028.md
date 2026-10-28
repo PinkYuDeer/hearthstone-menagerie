@@ -28,3 +28,8 @@
 
 - 长期capture的占位游戏ID可能让对局外积压混入另一房间；按游戏拆capture前不实施对局外补传。
 - 当前生命事实按最后到达更新，未按gameRound排序，出局者可能显示旧生命；保持待调查，本轮不实现。
+
+## 接入审计补充
+
+- 离房后的roomless报告也可能被回显；重新入房时必须清除旧回显以请求重报。echo现绑定账号/room/playerId/round/数值seat，不因没有旧device对象而保留roomless回显；presence定向21/21。
+- B提交23f44c9已push；precheck和原地重启成功，公网首页303、ingest health200，见b-deploy.log。
