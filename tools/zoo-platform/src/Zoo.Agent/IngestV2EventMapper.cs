@@ -19,7 +19,10 @@ public static class IngestV2EventMapper
         string kind = RequiredString(source, "kind");
         string eventId = RequiredString(source, "eventId");
         long sourceSequence = RequiredPositiveInt64(source, "sequence");
-        string sessionId = RequiredString(source, "sessionId");
+        // Control events between games (perspective_changed, spectator_ended…)
+        // legitimately have no game session; ingest does not require one.
+        string? sessionId = source.TryGetProperty("sessionId", out var session) && session.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(session.GetString()) ? session.GetString() : null;
         string observedAt = RequiredString(source, "observedAt");
         if (!source.TryGetProperty("historical", out var historical) || historical.ValueKind != JsonValueKind.False)
             throw new InvalidDataException("ingest-v2 rejects historical or unmarked events.");

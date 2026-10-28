@@ -15,6 +15,7 @@ param(
     [switch]$SkipUpdatePublication
 )
 $ErrorActionPreference = 'Stop'
+$script:relaunchCompanion = $false
 $env:MSBuildEnableWorkloadResolver = 'false'
 $nodePath = 'C:\Program Files\nodejs\node.exe'
 $workspaceRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..')).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -105,28 +106,58 @@ function Assert-UnlockedPackage([string]$Path) {
 }
 
 # A running companion from this package is stopped instead of waiting for the user.
-# The launcher runs elevated, so when a normal kill cannot see or stop its
-# processes the same kill is repeated elevated (one UAC prompt).
+# Windows Restart Manager names the processes holding package files open (also
+# elevated ones, whose paths a normal shell cannot read); only companion
+# processes among them are stopped, elevated when needed (one UAC prompt).
+function Get-PackageLockers([string]$Path) {
+    $files = [string[]]@(Get-ChildItem -LiteralPath $Path -File -Recurse -Force | ForEach-Object FullName)
+    if ($files.Count -eq 0) { return @() }
+    if (-not ('ZooRestartManager' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class ZooRestartManager {
+    [StructLayout(LayoutKind.Sequential)] struct UniqueProcess { public int ProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME StartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct ProcessInfo {
+        public UniqueProcess Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName;
+        public int ApplicationType; public uint AppStatus; public uint SessionId; [MarshalAs(UnmanagedType.Bool)] public bool Restartable; }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint handle, int flags, string key);
+    [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint handle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint handle, uint fileCount, string[] files, uint processCount, UniqueProcess[] processes, uint serviceCount, string[] services);
+    [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] ProcessInfo[] info, ref uint reasons);
+    public static int[] Lockers(string[] files) {
+        uint handle; if (RmStartSession(out handle, 0, Guid.NewGuid().ToString()) != 0) return new int[0];
+        try {
+            if (RmRegisterResources(handle, (uint)files.Length, files, 0, null, 0, null) != 0) return new int[0];
+            uint needed, count = 0, reasons = 0;
+            if (RmGetList(handle, out needed, ref count, null, ref reasons) != 234 || needed == 0) return new int[0];
+            var info = new ProcessInfo[needed]; count = needed;
+            if (RmGetList(handle, out needed, ref count, info, ref reasons) != 0) return new int[0];
+            var ids = new List<int>(); for (int i = 0; i < count; i++) ids.Add(info[i].Process.ProcessId); return ids.ToArray();
+        } finally { RmEndSession(handle); }
+    }
+}
+'@
+    }
+    return [ZooRestartManager]::Lockers($files)
+}
 function Stop-PackageProcesses([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
     $names = @('Zoo', 'Zoo.Desktop', 'Zoo.Agent', 'Zoo.Update', 'Zoo.Launcher', 'Zoo.Collector.IdentityBridge')
-    $prefix = $Path.TrimEnd('\') + '\'
-    $candidates = { @(Get-CimInstance Win32_Process | Where-Object { $names -contains [IO.Path]::GetFileNameWithoutExtension($_.Name) -and
-        (-not $_.ExecutablePath -or $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) }) }
-    $running = & $candidates
-    if ($running.Count -eq 0) { return }
-    foreach ($process in $running) {
-        if ($process.ExecutablePath) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
-    }
+    $ids = @(Get-PackageLockers $Path | Where-Object { $_ -ne $PID } | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue } |
+        Where-Object { $names -contains $_.ProcessName } | ForEach-Object Id | Select-Object -Unique)
+    if ($ids.Count -eq 0) { return }
+    $script:relaunchCompanion = $true
+    foreach ($id in $ids) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Milliseconds 500
-    $running = & $candidates
-    if ($running.Count -gt 0) {
-        $kill = "`$p='$($prefix.Replace("'", "''"))'; Get-CimInstance Win32_Process | Where-Object { `$_.ExecutablePath -and `$_.ExecutablePath.StartsWith(`$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force -ErrorAction SilentlyContinue }"
-        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($kill))
+    $remaining = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+    if ($remaining.Count -gt 0) {
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Stop-Process -Id $($remaining -join ',') -Force -ErrorAction SilentlyContinue"))
         Write-Output 'Stopping the running companion (elevated)...'
         Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded)
     }
-    for ($i = 0; $i -lt 20 -and (& $candidates | Where-Object { $_.ExecutablePath }).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
+    for ($i = 0; $i -lt 20 -and @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
 }
 
 # Refuse source directories and drive roots before any move or recursive cleanup.
@@ -383,6 +414,8 @@ try {
         $previousMoved = $false
     }
     Write-Output "Open directly: $(Join-Path $releasePath 'Zoo.exe')"
+    # A companion stopped for this build is started again (the launcher asks for elevation).
+    if ($script:relaunchCompanion) { Start-Process -FilePath (Join-Path $releasePath 'Zoo.exe') -WorkingDirectory $releasePath; Write-Output 'Companion restarted.' }
     Write-Output "Authenticode: $signatureState"
     if ($SkipUpdatePublication) { Write-Output 'Local test package only; update feed unchanged.' }
     else { Write-Output "Update: $($publishedUpdate.version) / $($publishedUpdate.build) / $($publishedUpdate.releaseId)" }

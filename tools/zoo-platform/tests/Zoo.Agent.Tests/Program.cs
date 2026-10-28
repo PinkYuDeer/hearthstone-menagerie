@@ -106,6 +106,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("agent archive coordinator requires authoritative context before packaging", ArchiveRangeChecks.CoordinatorRequiresAuthoritativeContextAndPackagesBoundary),
     ("ingest-v2 capture gate stops outside rooms and backfills on entry", IngestV2CaptureGateChecks.DecisionsFollowWebsiteAndGameState),
     ("ingest-v2 event mapper validates visibility and evidence", IngestV2MapperChecks.MapsDurableEventAndEvidence),
+    ("ingest-v2 maps sessionless control events instead of pausing uploads", IngestV2MapperChecks.MapsSessionlessControlEvents),
     ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
     ("ingest-v2 worker uploads queued archive after semantic drain", IngestV2UploadChecks.UploadsQueuedArchiveAfterSemanticDrain),
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),

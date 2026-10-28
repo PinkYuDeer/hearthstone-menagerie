@@ -97,6 +97,9 @@ public sealed partial class AgentHost : IAsyncDisposable
                 semanticCollector.GameCompleted += OnGameCompleted;
             InitializeNativeSession(sessions, savedSession);
             if (store.GetSetting("recoveryRequired") == "true") lastError = "recovery_required：服务器恢复后需要对账，上传已暂停。";
+            // A mapping pause is re-evaluated by each version: the mapper checks the
+            // queue again and pauses only if an event is still invalid.
+            if (store.GetSetting("uploadPausedReason") == IngestV2UploadWorker.ProvenancePauseReason) store.SetSetting("uploadPausedReason", "");
             if (!string.IsNullOrEmpty(store.GetSetting("uploadPausedReason"))) lastError = store.GetSetting("uploadPausedReason");
         }
         catch { store?.Dispose(); instanceLock.Dispose(); throw; }

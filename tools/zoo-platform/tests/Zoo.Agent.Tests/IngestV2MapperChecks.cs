@@ -21,6 +21,21 @@ internal static class IngestV2MapperChecks
         return Task.CompletedTask;
     }
 
+    /// <summary>Control events between games have no session; they must not pause uploads.</summary>
+    public static Task MapsSessionlessControlEvents()
+    {
+        var source = AgentJson.Element(new { eventId = "control-1", sequence = 1L, kind = "spectator_ended", sessionId = (string?)null,
+            gameRound = (int?)null, phase = (string?)null, observedAt = "2026-10-28T00:00:00Z", historical = false, visibility = "public",
+            ownerPlayerId = (string?)null, data = new { } });
+        var mapped = IngestV2EventMapper.Map(Row(source), "capture-1", 1);
+        if (mapped.GetProperty("sessionId").ValueKind != JsonValueKind.Null || mapped.GetProperty("kind").GetString() != "spectator_ended")
+            throw new Exception("a sessionless control event must map with a null sessionId");
+        var missingId = AgentJson.Element(new { sequence = 2L, kind = "round_changed", sessionId = "game-1", observedAt = "2026-10-28T00:00:00Z",
+            historical = false, visibility = "public", data = new { } });
+        Reject(Row(missingId), "eventId");
+        return Task.CompletedTask;
+    }
+
     public static Task SemanticStoreAddsProvenanceEnvelope()
     {
         using var fixture = new Fixture();

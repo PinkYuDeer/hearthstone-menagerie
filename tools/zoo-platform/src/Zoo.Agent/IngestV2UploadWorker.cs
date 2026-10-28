@@ -9,6 +9,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
     GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null,
     Func<PartyStatusDecision>? partyStatus = null)
 {
+    public const string ProvenancePauseReason = "ingest-v2_event_provenance_required";
     public const int MaximumObservationBatchCount = 64;
     public const int MaximumObservationBatchBytes = 512 * 1024;
     private readonly SemaphoreSlim sendGate = new(1, 1);
@@ -79,7 +80,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             catch (InvalidDataException error)
             {
                 LastError = error.Message;
-                store.SetSetting("uploadPausedReason", "ingest-v2_event_provenance_required");
+                store.SetSetting("uploadPausedReason", ProvenancePauseReason);
                 return false;
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
