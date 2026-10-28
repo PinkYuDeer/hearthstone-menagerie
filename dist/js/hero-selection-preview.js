@@ -178,8 +178,9 @@
           if (gifts.length) {
             const side = node('span', 'hero-selection-gift-side'), panel = node('span', 'hero-selection-gift-panel');
             for (const gift of gifts) {
-              const giftCard = node('span', 'hero-selection-gift-card'); giftCard.append(image('hero-selection-gift-art', gift.cardId, gift.name || '黑暗之赐'));
-              side.append(giftCard);
+              const item = node('span', 'hero-selection-gift-item'), giftCard = node('span', 'hero-selection-gift-card');
+              giftCard.append(image('hero-selection-gift-art', gift.cardId, gift.name || '黑暗之赐'));
+              item.append(giftCard, node('span', 'hero-selection-gift-caption', gift.name || '黑暗之赐')); side.append(item);
               const row = node('span', 'hero-selection-gift-row'), icon = node('img', 'hero-selection-gift-icon'), words = node('span', 'hero-selection-gift-words');
               icon.alt = ''; icon.setAttribute('decoding', 'async'); icon.setAttribute('referrerpolicy', 'no-referrer');
               icon.setAttribute('src', `https://art.hearthstonejson.com/v1/256x/${safeId(gift.cardId)}.jpg`);

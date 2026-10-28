@@ -367,6 +367,7 @@ test('roster Dark Gift offers show the gift card beside the minion and the blue 
     ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_018.png', 'https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_020.png']);
   assert.deepEqual(byClass('hero-selection-gift-art').map(node => [node.getAttribute('src'), node.alt]),
     [['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_001.png', '赐福1'], ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_002.png', '赐福2']]);
+  assert.deepEqual(byClass('hero-selection-gift-caption').map(node => node.textContent), ['赐福1', '赐福2'], 'each gift card is named beneath it');
   assert.deepEqual(byClass('hero-selection-gift-icon').map(node => node.getAttribute('src')),
     ['https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_001.jpg', 'https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_002.jpg']);
   assert.deepEqual(byClass('hero-selection-gift-row').map(node => node.textContent), ['赐福1赐福说明1', '赐福2赐福说明2']);
