@@ -42,7 +42,7 @@ B 验收：Agent runner149项通过（既有symlink子夹具权限跳过另记�
 - [x] `Stop-PackageProcesses` 先调用该模式并等待最多 10 秒，再结束仍占用文件的伴侣进程（保留现有 Restart Manager 识别与提权回退）。
 - [ ] 验证：对局中重建后，重启的伴侣继续当前对局（spool `idleCoverageDiagnostics` 不出现 `authorization_resumed_from_now`，ingest ack 连续增长，网页继续更新）。若仍从现在开始，查 `LocalSemanticCollector` 的 `resumed`/`authorizedTails` 条件并记录结论。
 
-C 实现/隔离验收：四组dotnet命令退出0（Agent153、Desktop645、Collector336、Identity117；Agent/Desktop符号链接子夹具未验另记），同局第二局/选择/半行/序号/ACK回归已通过。正式构建及真实对局验收分开记录，真实验收仍未勾选。
+C 实现/隔离验收：四组dotnet命令退出0（Agent153、Desktop645、Collector336、Identity117；Agent/Desktop符号链接子夹具未验另记），同局第二局/选择/半行/序号/ACK回归已通过。正式伴侣0.1.24/build1793187569202已构建一次并发布更新源，安装包57文件、签名应用53文件及公网更新清单验证通过；便携候选门控因安装配置而失败，原始结果保留，未计通过。真实对局跨更新仍未验证，上项保持未勾选；详见验收记录。
 
 ## D. 暂缓与已知风险（记录即可，不实现）
 

@@ -45,3 +45,14 @@
 - 证据：c-agent.log、c-desktop.log、c-collector.log、c-identity.log、c-ingest.log、c-smoke.log、c-lint.log、c-publisher-updates.log及graceful/update-recovery-directed.log。
 - 尚未完成真实对局跨构建验收；旧版首次升级不能提供新版检查点，须新版先完整观测本局再更新验证。当前无炉石/伴侣进程，不以隔离回放代替真实验收。
 - 自动审批以blocked by policy拒绝清理本轮隔离二进制目录 `zoo-work/tmp/live-roster-graceful-checks`；未重试或绕过，保留为清理例外。
+
+## 最终构建、部署与证据审计
+
+- 源码已push：A `5911336`、B `23f44c9`、重新入房重报 `5c61fe3`、C `674fd87`、文件末尾规范 `1b9e4cc`。C代码冻结后只构建一次：`pwsh -NoProfile -File tools/zoo-platform/publish-windows.ps1 -ServerUrl https://test.pinkyudeer.asia -SkipTests` 退出0；四组C#测试已在此前执行，SkipTests不作为测试证据。
+- 最新安装包入口 `release/companion/Zoo.exe`；版本0.1.24、build1793187569202、releaseId `f3f37b7d56629c9d9f6539b5de4af492`。使用既有更新密钥发布，未重建相同输入。RSA更新清单签名有效，Windows Authenticode仍为unsigned，不混同两类签名。
+- 构建后指定 `ZOO_LEAN_CLIENT_DIRECTORY=release/companion` 重跑发布/更新JS组：20通过、1失败、0跳过。失败为便携候选校验拒绝安装包保留的本机 `Zoo.config.json.dataDirectory`；独立 `verify-client.mjs` 同样失败。未清空用户配置、放宽便携门控或将该项计通过。
+- 对安装包另做完整验证：既有 `Test-DistributionCache` 以实际inputFingerprint核验57个分发文件；RSA签名应用的53文件、更新源所有blob的长度/哈希、根启动器与签名launcher一致性、版本/build/releaseId及.NET 10 x64运行时模式均通过。安装配置保持原值，未输出配置路径。安装包与stable更新源一致。
+- 网站已按A、B、入房重报三次原地重启，各次预检与公网恢复通过。最终公网首页303、ingest health200、公开签名stable清单200且与本地新包完全一致；匿名blob HEAD401。公开签名元数据是既有契约，下载blob仍需授权。
+- 最终证据：`c-build.log`、`c-candidate-tests.log`、`c-candidate.json`（失败文本）、`c-installed-cache.log`、`c-installed-verification.json`、`final-public-probes.json`；部署见 `a-deploy.log`、`b-deploy.log`、`presence-deploy.log`。测试/失败/跳过均保留原日志，未复跑已绿项目来替代真实验收。
+- 收尾仅更新本轮计划/验收及主站唯一进度；`.claude/`和其他会话现场未暂存。隔离清理例外继续保留。
+- 唯一未完成的功能验收为C真实当前对局跨更新：需要新版从本局开始观测，再在局中触发更新，确认无 `authorization_resumed_from_now`、ingest ACK持续增长且网页继续更新。当前无炉石/伴侣进程，等待用户开启真实对局；不以模拟、旧日志回放或本轮隔离测试代替。
