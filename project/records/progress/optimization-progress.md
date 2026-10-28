@@ -13,7 +13,8 @@
   - [x] 生产只读dry-run及VACUUM一致性副本累计迁移通过，50张原表行内容完全一致、quick_check=ok、外键0异常，自动快照路径与摘要保存在copy-migration.json。4176隔离库快照后升级既有分类CHECK，预览重启为PID29900；正式4173/4174 PID61916未动。
   - [x] 39相关文件417/417、零跳过；标准`npm run test:smoke`并发2，32/32文件、423/423、零跳过、25.569秒。全仓eslint、source guard（18源码/0问题）、diff通过。紧接smoke执行`publish.mjs --id workshop-browse-ready-20261027 --dry-run --skip-smoke`1030文件构建通过（仅检查，未激活）；独立复核131/131、17项依赖闭包及共享哈希runtime通过，无剩P1/P2。未运行全量。
   - [x] 4176真实HTTP创建4PNG投稿，草稿/已发布浏览4区各1背景、cover/no-repeat、无可用模拟控件；其他创建/刷新/筛选通过。明暗及390px截图已看，无整页溢出。4174独立DOM内联实际HTML/CSS/共享renderer/真实图像，4帧各1真实星空区域，文档375≤390、弹窗宽/滚动宽均322，最终截图已看；首次外链鉴权失败夹具不计通过。架构/运维/失败分诊已同步。
-  - [ ] 已审文件提交推送及最终探测；4176保留供用户查看，正式current仍bacon-skin-20261027。
+  - [x] 22个已审文件提交并push `acf407d`；最终本机/公网首页303、认证状态200，4174/4176认证页200；正式current仍bacon-skin-20261027，未写生产库或重启主站。
+  - [x] 接续收尾时原4176进程及临时库已不存在；以独立`zoo-work/runtime/workshop-preview-20261027/`恢复测试账号和两条示例，PID71256，仅监听127.0.0.1。真实HTTP验证其他分类、四图读取及浏览HTML/JS均通过；证据`preview-restored.json`、更新后的`final-checks.json`。正式4173/4174仍PID61916；保留4176供用户预览。
 
 - **2026-10-27 皮肤设置文案与简化（追加）**：接续`b2b8f9b`，证据根`../zoo-work/logs/optimization/skin-copy-20261027/`。
   - [x] 顶部仅12px小字保留我的皮肤数量，移除当前展示与累计切换大块统计。
