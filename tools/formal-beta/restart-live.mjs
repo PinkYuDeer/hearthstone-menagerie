@@ -4,13 +4,13 @@
 //    free ports and throwaway data; it must answer before the live process is touched.
 // 2. Stop only the run-v2 process of this repository that owns 4175, reusing
 //    its arguments so the live configuration is preserved.
-// 3. Start a detached runner (it outlives the caller) logging to zoo-work.
+// 3. Start an independent runner via WMI (no inherited handles) logging to zoo-work.
 // 4. Probe local and public endpoints; a failure exits non-zero with the log tail.
 //
 // Usage: node tools/formal-beta/restart-live.mjs [--skip-precheck] [-- <run-v2 args when nothing is running>]
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ROOT } from './config.mjs';
@@ -35,6 +35,22 @@ export function runnerArguments(commandLine) {
   if (at < 0) return null;
   const rest = commandLine.slice(at + marker.length).replace(/^"/, '').trim();
   return [...rest.matchAll(/"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2]);
+}
+
+/**
+ * Starts the runner through WMI so it inherits no handle (console, pipes, job)
+ * from whoever launched the restart and keeps running after it exits.
+ */
+function startIndependent(args) {
+  const quote = value => `"${value}"`, literal = value => `'${String(value).replaceAll("'", "''")}'`;
+  const command = `cmd.exe /d /s /c "${[process.execPath, RUNNER, ...args].map(quote).join(' ')} >> ${quote(LOG)} 2>&1"`;
+  const script = [
+    "$ProgressPreference = 'SilentlyContinue'",
+    '$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }',
+    `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${literal(command)}; CurrentDirectory = ${literal(ROOT)}; ProcessStartupInformation = $si }`,
+    'if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create failed: $($r.ReturnValue)" }', '$r.ProcessId'].join('\n');
+  return Number(execFileSync('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+    { encoding: 'utf8' }).trim());
 }
 
 async function waitForListen(port, present, ms = 30_000) {
@@ -94,12 +110,8 @@ async function main(argv) {
     await waitForListen(4175, false);
   }
   await mkdir(dirname(LOG), { recursive: true });
-  const log = await open(LOG, 'a');
-  await log.write(`\n=== restart ${new Date().toISOString()} args: ${args.join(' ')}\n`);
-  const child = spawn(process.execPath, [RUNNER, ...args], { cwd: ROOT, detached: true, windowsHide: true,
-    stdio: ['ignore', log.fd, log.fd] });
-  child.unref(); await log.close();
-  console.log(`started runner pid ${child.pid}; log ${LOG}`);
+  await appendFile(LOG, `\n=== restart ${new Date().toISOString()} args: ${args.join(' ')}\n`);
+  console.log(`started runner via pid ${startIndependent(args)}; log ${LOG}`);
   try {
     await waitForListen(4175, true); await waitForListen(4182, true);
     const config = JSON.parse(execFileSync(process.execPath, [RUNNER, ...args, '--check'], { cwd: ROOT, encoding: 'utf8' }));

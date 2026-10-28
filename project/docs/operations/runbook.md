@@ -1,7 +1,7 @@
 # 内测运维
 
 - 内测公开源固定为 `https://test.pinkyudeer.asia`，默认网站 4175、ingest 4182；隔离验证使用 4176/4183 或独立回环端口。
-- 服务原地运行：内测 4175/4182 用 `node tools/formal-beta/restart-live.mjs` 重启（先在空闲端口预检，再结束本仓库 run-v2、分离启动并探测本机与公网），无需确认但须尽快恢复；主站 4173 同样原地重启、尽快恢复。
+- 服务原地运行：内测 4175/4182 双击仓库根 `启动赛事.cmd` 或运行 `node tools/formal-beta/restart-live.mjs` 启动/重启（无运行实例时默认数据目录 data/formal-beta-v2/live-20261027；运行器经 WMI 独立启动，不继承调用方句柄）（先在空闲端口预检，再结束本仓库 run-v2、分离启动并探测本机与公网），无需确认但须尽快恢复；主站 4173 同样原地重启、尽快恢复。
 - 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口。
 - 使用系统 Node 26+、PowerShell 7；测试产物归外置 zoo-work，构建遵循 [构建约定](../governance/builds.md)，不得重复构建或增加 latest 层。
 - v2 启动见 [启动入口](formal-beta-v2-operations.md)；数据切换与恢复边界见 [SQLite 约定](sqlite-cutover-runbook.md)。存储模式切换不得同时清房。
