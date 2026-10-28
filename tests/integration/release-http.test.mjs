@@ -103,3 +103,23 @@ test('compressed sidecars cannot be fetched as URLs around dedicated asset autho
     for (const method of ['GET', 'HEAD']) assert.equal((await raw(h.origin + file, h.headers, method)).status, 404, file);
   }
 });
+
+test('the beta site serves dist in place: edits are live on the next request even with a published release', async t => {
+  const h = await fixture(t);
+  const beta = await createServer({ dataFile: join(h.directory, 'beta-rooms.json'), staticDirectory: h.dist,
+    releaseRoot: h.releaseRoot, pagesFromDist: true, mengConfig: null });
+  beta.listen(0, '127.0.0.1'); await once(beta, 'listening');
+  try {
+  const user = await beta.accounts.register({ name: '内测页面#1234', password: 'Release-Test!2026', inviteCode: beta.accounts.pendingBootstrapInvite().code });
+  const origin = `http://127.0.0.1:${beta.address().port}`, headers = { cookie: `zoo_account=${user.token}` };
+  assert.match(await fetch(origin + '/', { headers }).then(response => response.text()), /index A/);
+  await writeFile(join(h.dist, 'index.html'), '<h1>index edited</h1><script src="js/app.js"></script>');
+  const page = await raw(origin + '/', headers);
+  assert.match(page.bytes.toString(), /index edited/);
+  assert.equal(page.headers['cache-control'], 'private, no-cache');
+  const script = await raw(origin + '/js/app.js', headers);
+  assert.equal(script.status, 200); assert.equal(script.headers['cache-control'], 'private, no-cache'); assert.ok(script.headers.etag);
+  // The main site keeps serving the published release until the next publication.
+  assert.match(await fetch(h.origin + '/', { headers: h.headers }).then(response => response.text()), /index A/);
+  } finally { beta.closeAllConnections(); await new Promise(done => beta.close(done)); }
+});

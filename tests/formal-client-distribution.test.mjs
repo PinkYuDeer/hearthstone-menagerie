@@ -74,7 +74,7 @@ $env:ZOO_IDENTITY_LIBRARY_DIR = Join-Path $Root 'identity'
 $env:ZOO_FIXTURE_LOG = Join-Path $Root 'calls.log'
 $env:ZOO_FIXTURE_SDK = '10.0.100'
 $publisher = Join-Path $Root 'tools/zoo-platform/publish-windows.ps1'
-$package = Join-Path $env:ZOO_WORK_ROOT 'builds/collector'
+$package = Join-Path $Root 'release/companion'
 $source = Join-Path $Root 'tools/zoo-platform/src/Zoo.Agent/input.cs'
 $options = @{SkipTests=$true; SkipUpdatePublication=$true; UpdateSigningDirectory=(Join-Path $Root 'signing'); ServerUrl='http://127.0.0.1:4175'}
 New-Item -ItemType Directory -Path $env:ZOO_IDENTITY_LIBRARY_DIR -Force | Out-Null
@@ -82,7 +82,7 @@ Set-Content -LiteralPath (Join-Path $env:ZOO_IDENTITY_LIBRARY_DIR 'HearthMirror.
 function Check([bool]$condition, [string]$message) { if (-not $condition) { throw $message } }
 function Snapshot { return (@(Get-ChildItem -LiteralPath $package -File -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash }) -join '|') }
 function Calls { return @(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG | Where-Object { $_ -match '^(build|publish)$' }).Count }
-function Clean { Check (@(Get-ChildItem -LiteralPath (Split-Path -Parent $package) -Directory -Force | Where-Object Name -like '.collector.*').Count -eq 0) 'Temporary build tree leaked' }
+function Clean { foreach ($parent in @((Split-Path -Parent $package), (Join-Path $env:ZOO_WORK_ROOT 'builds'))) { if (Test-Path -LiteralPath $parent) { Check (@(Get-ChildItem -LiteralPath $parent -Directory -Force | Where-Object Name -like '.collector.*').Count -eq 0) 'Temporary build tree leaked' } } }
 function dotnet {
     param([Parameter(ValueFromRemainingArguments=$true)][string[]]$Arguments)
     $global:LASTEXITCODE = 0
@@ -156,7 +156,7 @@ Clean
 & $publisher @options
 Clean
 $before=Snapshot
-$lock=[IO.File]::Open((Join-Path (Split-Path -Parent $package) '.collector.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+$lock=[IO.File]::Open((Join-Path $env:ZOO_WORK_ROOT 'builds/.collector.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
 try { $failed=$false; try { & $publisher @options } catch { $failed=$true }; Check $failed 'Concurrent publisher was not rejected' } finally { $lock.Dispose() }
 Check ((Snapshot) -eq $before) 'Concurrent publisher changed the package'
 $failed=$false

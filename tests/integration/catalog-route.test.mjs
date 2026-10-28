@@ -8,7 +8,7 @@ import { createServer } from '../../server.mjs';
 
 async function fixture(t, { authEnabled = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-catalog-route-'));
-  const server = await createServer({ dataFile:join(directory,'rooms.json'), mengConfig:null, authEnabled });
+  const server = await createServer({ dataFile:join(directory,'rooms.json'), mengConfig:null, authEnabled, pagesFromDist:true });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{

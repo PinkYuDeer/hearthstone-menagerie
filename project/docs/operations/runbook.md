@@ -1,13 +1,13 @@
 # 内测运维
 
 - 内测公开源固定为 `https://test.pinkyudeer.asia`，默认网站 4175、ingest 4182；隔离验证使用 4176/4183 或独立回环端口。
-- 停止或重启主站 4173 须人工确认；内测 4175/4182 可直接重启（用户 2026-10-27 授权），重启后确认端口与公网探测；源码修改、隔离验收不能视为已部署。
+- 服务原地运行：内测 4175/4182 用 `node tools/formal-beta/restart-live.mjs` 重启（先在空闲端口预检，再结束本仓库 run-v2、分离启动并探测本机与公网），无需确认但须尽快恢复；主站 4173 同样原地重启、尽快恢复。
 - 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口。
 - 使用系统 Node 26+、PowerShell 7；测试产物归外置 zoo-work，构建遵循 [构建约定](../governance/builds.md)，不得重复构建或增加 latest 层。
 - v2 启动见 [启动入口](formal-beta-v2-operations.md)；数据切换与恢复边界见 [SQLite 约定](sqlite-cutover-runbook.md)。存储模式切换不得同时清房。
 - 运行配置与密钥保留原文件；缺少既有 runtime 配置时拒绝启动，不生成替代身份。
 - 备份统一使用主站维护入口，不安装第二个重复日备任务；启动迁移前创建一致性快照，失败即停止启动。
-- 页面源在 dist，4177 预览共享真实后端；验证后由 `tools/release/publish.mjs` 发布，不直接改 release。
+- 内测页面在 dist 原地生效（服务以 pagesFromDist 运行，不读 release 指针）；主站页面仍经 `tools/release/publish.mjs` 压缩发布。
 - 页面回退使用 `tools/release/rollback.mjs`；源码回退先核对 server/lib/数据兼容，再按授权流程重启。
 - 发布前运行 `npm run test:smoke`；未运行、失败、超时或跳过不得记作通过。
 

@@ -23,7 +23,7 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
     website = await createWebsite({ dataFile: join(config.dataDirectory, 'rooms.json'),
       sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: config.authEnabled,
       joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
-      legacyPlatformBridge: false, betaTestRooms: true });
+      legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
     ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
       ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),

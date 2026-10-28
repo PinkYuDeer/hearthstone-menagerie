@@ -1,5 +1,7 @@
 # 重要变更
 
+- 2026-10-27 组队名单与即时上线：伴侣经 x64 IdentityBridge 常驻读取酒馆战棋组队（BaconParty 成员状态、planner 名字与 Duos 分数，好友补全 #编号），每 0.5 秒检测、只在变化时随 status 发送（revision 回显）；网站只存在线内存并投影「游戏内队伍」，Duos 分数仅裁判可见，无编号显示游戏内名字。房间 SSE 改为变化即推送，仅 250ms 内连续变化合并。快速迭代部署规则：主站页面仍经 publish.mjs，内测页面 dist 原地生效（pagesFromDist），服务原地重启（restart-live.mjs 预检→结束→分离启动→探测）且无需确认；最新伴侣构建到 release/companion/ 并自动结束运行中的伴侣。提交 04a2820、8ec4c17、aed8ec1、f53f033 及本条规则提交；smoke 423/423，伴侣/桥/采集器测试 141/117/336 通过。
+
 - 2026-10-27 ingest吞吐修复：真实派生单房间从每秒3帧提升到约820帧（进程内），20房间约550帧/秒，堆约2.6MB/房间；seal不再写整份房间快照，房间由room_events/control_records/来源摘要重建，seal与帧原子提交；修复review在同一key存在冲突和已应用值变化时交替重发（真实派生房间room_events约减半）。test:ingest106/106、smoke423/423，T-REAL43/43与C4的11项门槛在最终代码上重跑通过。2分钟评估：100房间开局突发正确但单进程接近饱和，50房间中途硬杀3.8秒恢复且结果一致。1000房间分片与公网10房间暂缓。
 
 - 2026-10-26 D轮收口：D1优化69ae0f6已验收上线，生产继续PG/reference；D2及D3.1–3.4仅隔离topic/beta-reducer-perf至8f463d7，定向118pass/1optional skip、增量冒烟423全通过。D3.5同备份warm100 CPU p99追加64/追加1/重复64/无关64/空批次110/156/93/94/79ms，均超三倍门槛，依计划停止3.6与D4–D7。不合入/部署隔离增量reducer，不切生产SQLite；未合topic和worktree保留。唯一接续点在相邻主站optimization-progress，实测与独审在外置round-20261026d。

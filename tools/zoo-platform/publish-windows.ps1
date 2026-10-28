@@ -22,10 +22,12 @@ $workRootModule = Join-Path $workspaceRoot 'tools/maintenance/work-root.mjs'
 $workRoot = & $nodePath --input-type=module -e "import { pathToFileURL } from 'node:url'; const { workRoot } = await import(pathToFileURL(process.argv[1])); console.log(workRoot());" $workRootModule
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($workRoot)) { throw '无法解析外置构建目录。' }
 $workBuildRoot = Join-Path $workRoot 'builds'
-$canonicalOutput = [IO.Path]::GetFullPath((Join-Path $workBuildRoot 'collector'))
+# The latest companion lives in the repository's ignored release/companion,
+# where it is started directly. Build intermediates stay in zoo-work/builds.
+$canonicalOutput = [IO.Path]::GetFullPath((Join-Path $workspaceRoot 'release/companion'))
 if (-not $OutputDirectory) { $OutputDirectory = $canonicalOutput }
 $releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
-if ($releasePath -ne $canonicalOutput) { throw "伴侣构建仅允许统一输出 $canonicalOutput；隔离验证请设置 ZOO_WORK_ROOT。" }
+if ($releasePath -ne $canonicalOutput) { throw "Companion builds only go to $canonicalOutput." }
 $packageParent = Split-Path -Parent $releasePath
 . (Join-Path $PSScriptRoot 'package-cache.ps1')
 $installedPath = if ($InstalledPackageDirectory) { [IO.Path]::GetFullPath($InstalledPackageDirectory) } else { $releasePath }
@@ -93,6 +95,31 @@ function Assert-UnlockedPackage([string]$Path) {
         }
     }
     finally { foreach ($handle in $handles) { $handle.Dispose() } }
+}
+
+# A running companion from this package is stopped instead of waiting for the user.
+# The launcher runs elevated, so when a normal kill cannot see or stop its
+# processes the same kill is repeated elevated (one UAC prompt).
+function Stop-PackageProcesses([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
+    $names = @('Zoo', 'Zoo.Desktop', 'Zoo.Agent', 'Zoo.Update', 'Zoo.Launcher', 'Zoo.Collector.IdentityBridge')
+    $prefix = $Path.TrimEnd('\') + '\'
+    $candidates = { @(Get-CimInstance Win32_Process | Where-Object { $names -contains [IO.Path]::GetFileNameWithoutExtension($_.Name) -and
+        (-not $_.ExecutablePath -or $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) }) }
+    $running = & $candidates
+    if ($running.Count -eq 0) { return }
+    foreach ($process in $running) {
+        if ($process.ExecutablePath) { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
+    Start-Sleep -Milliseconds 500
+    $running = & $candidates
+    if ($running.Count -gt 0) {
+        $kill = "`$p='$($prefix.Replace("'", "''"))'; Get-CimInstance Win32_Process | Where-Object { `$_.ExecutablePath -and `$_.ExecutablePath.StartsWith(`$p, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { Stop-Process -Id `$_.ProcessId -Force -ErrorAction SilentlyContinue }"
+        $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($kill))
+        Write-Output 'Stopping the running companion (elevated)...'
+        Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-EncodedCommand', $encoded)
+    }
+    for ($i = 0; $i -lt 20 -and (& $candidates | Where-Object { $_.ExecutablePath }).Count -gt 0; $i++) { Start-Sleep -Milliseconds 250 }
 }
 
 # Refuse source directories and drive roots before any move or recursive cleanup.
@@ -179,6 +206,7 @@ try {
     }
     # Check mapped files before doing work. Unchanged verified packages above
     # are safe to reuse while running; only replacements require exclusive access.
+    Stop-PackageProcesses $releasePath
     Assert-UnlockedPackage $releasePath
     $ownsStage = $true
     $ownsCompilation = $true
@@ -319,6 +347,7 @@ try {
     # Never publish over mapped executables or runtime files. The old directory
     # stays intact if preflight fails; no process is stopped by the publisher.
     Assert-NoReparsePoints $releasePath
+    Stop-PackageProcesses $releasePath
     Assert-UnlockedPackage $releasePath
     if (Test-Path -LiteralPath $releasePath -PathType Container) {
         [void](Assert-ChildPath $releasePath $packageParent)

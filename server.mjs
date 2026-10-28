@@ -325,7 +325,10 @@ export async function createServer(options = {}) {
   const sqlitePersistence = options.persistenceMode !== 'legacy';
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? resolve(ROOT, 'dist'));
-  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: resolve(options.releaseRoot ?? resolve(options.staticDirectory ? dirname(staticDirectory) : ROOT, 'release')) });
+  // The main site serves published releases; the beta site edits dist in place
+  // (pagesFromDist) so a page change is live on the next reload.
+  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: options.pagesFromDist ? null
+    : resolve(options.releaseRoot ?? resolve(options.staticDirectory ? dirname(staticDirectory) : ROOT, 'release')) });
   const animalCatalogSeed = await readAnimalCatalogSeed((await staticHttp.locate({}, '/js/roles.js')).file);
   const attachmentRoot = resolve(dirname(dataFile), 'attachments');
   let attachments = await loadAttachments(attachmentRoot);
