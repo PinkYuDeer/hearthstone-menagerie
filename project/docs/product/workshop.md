@@ -1,7 +1,7 @@
 # 创意工坊
 
 - 议题 kind 为 workshop，分类为 website-theme、skin-effect、other；三类均须标题与描述。
-- 标签简称网站、皮肤、其他；“创意工坊·”文字、边框及低亮度底色为彩色渐变，分类文字各有对应色；与议题状态标签共用字体、尺寸和内间距。
+- 标签简称网站、皮肤、其他；“创意工坊·”文字、边框及淡底使用低饱和黄铜、鼠尾草、雾蓝、灰紫渐变，分类文字分别为灰紫、灰青、灰玫瑰；与议题状态标签共用字体、尺寸和内间距。
 - compose=skin 只预填皮肤创意草稿，不自动发布；只有 skin-effect 支持可选图片。
 - website-theme 可选上传一个 ZIP，最多 8 MiB；编辑可保留、替换或移除，详情须登录后下载原文件，不执行投稿内容。
 - 同系列最多 4 张静态 PNG，槽位为 seat、leaderboard-long、leaderboard-short、champion。
