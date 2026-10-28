@@ -273,9 +273,17 @@
       seen.add(key); return [card];
     });
   }
+  // Hover/focus shows the game's finished card (HearthstoneJSON render). The
+  // opaque card covers its text, which shows through if the image is missing.
+  const rosterCardRender = card => card?.cardId
+    ? `https://art.hearthstonejson.com/v1/${card.imageId ? 'bgs' : 'render'}/latest/zhCN/512x/${card.cardId}.png` : '';
   function rosterEquipmentMarkup(card, kind, label) {
     if (!card) return '';
-    return `<article class="formal-roster-equipment is-${kind}" tabindex="0" data-player="${kind}-${esc(card.cardId || card.name)}" aria-label="${esc(`${label}：${card.name}`)}">${rosterArt(card, 'formal-roster-card-art') || '<span class="formal-roster-card-art is-empty" aria-hidden="true"></span>'}<span class="formal-roster-equipment-label"><small>${label}</small><strong>${esc(card.name)}</strong></span><p class="formal-roster-tip${card.text ? '' : ' is-pending'}">${esc(card.text || '效果说明尚未识别')}</p></article>`;
+    const render = rosterCardRender(card), text = esc(card.text || '效果说明尚未识别');
+    const tip = render
+      ? `<p class="formal-roster-tip is-card${card.text ? '' : ' is-pending'}"><span class="formal-roster-tip-text">${text}</span><span class="formal-roster-tip-card" aria-hidden="true" style="background-image:url('${render}')"></span></p>`
+      : `<p class="formal-roster-tip${card.text ? '' : ' is-pending'}">${text}</p>`;
+    return `<article class="formal-roster-equipment is-${kind}" tabindex="0" data-player="${kind}-${esc(card.cardId || card.name)}" aria-label="${esc(`${label}：${card.name}`)}">${rosterArt(card, 'formal-roster-card-art') || '<span class="formal-roster-card-art is-empty" aria-hidden="true"></span>'}<span class="formal-roster-equipment-label"><small>${label}</small><strong>${esc(card.name)}</strong></span>${tip}</article>`;
   }
   function rosterGifts(item) {
     const gifts = new Map();

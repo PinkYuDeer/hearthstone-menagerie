@@ -97,6 +97,27 @@
   }
   const presentationClock = createPresentationClock();
 
+  const handCardUrl = cardId => {
+    const face = globalThis.ZooCardVisuals?.cardFace?.(cardId);
+    return `https://art.hearthstonejson.com/v1/${face ? 'bgs' : 'render'}/latest/zhCN/512x/${safeId(face?.imageId) || cardId}.png`;
+  };
+  // Hero-selection renders (arched frame with default armor) pinned per CardID
+  // by tools/battle-collector/update-web-bg-hero-renders.mjs; loaded once.
+  const heroRenderUrl = /^https:\/\/d15f34w2p8l1cc\.cloudfront\.net\/hearthstone\/[0-9a-f]{64}\.png$/;
+  const heroRenderListeners = new Set();
+  let heroRenders = null, heroRendersRequested = false;
+  function heroRenderFor(cardId) {
+    if (heroRenders) return heroRenders.get(cardId) || null;
+    if (!heroRendersRequested && typeof globalThis.fetch === 'function') {
+      heroRendersRequested = true;
+      globalThis.fetch('/data/battlegrounds-hero-renders.json').then(response => response.ok ? response.json() : null).catch(() => null).then(data => {
+        heroRenders = new Map(Object.entries(data?.heroes || {}).filter(([key, value]) => safeId(key) && heroRenderUrl.test(value?.image)));
+        if (heroRenders.size) for (const listener of [...heroRenderListeners]) listener();
+      });
+    }
+    return null;
+  }
+
   function render(model, { document = globalThis.document, viewer = {}, categories = Object.keys(labels), placement = 'main', ownerPlayerId = null } = {}) {
     const node = (tag, cls, value) => {
       const element = document.createElement(tag); element.className = cls;
@@ -136,16 +157,35 @@
         detail.setAttribute('data-hero-selection-key', JSON.stringify([model.roomId, model.roundNumber, player.selectionKey, player.playerId, category, player.choiceId, id]));
         const summary = node('summary', 'hero-selection-summary');
         summary.setAttribute('aria-label', `${card.name || id}${chosen ? `，已选${label}` : ''}，展开${category === 'hero_selection' ? '英雄技能' : label}详情`);
-        const imageId = safeId(card.imageId);
+        const imageId = safeId(card.imageId), heroRender = placement === 'roster' && category === 'hero_selection' ? heroRenderFor(id) : null;
         if (placement === 'roster' && category !== 'hero_selection') {
           // In the live roster non-hero offers look like the game's hand cards.
-          const face = globalThis.ZooCardVisuals?.cardFace?.(id);
-          const art = node('img', 'hero-selection-hand-card'); art.alt = card.name || id;
-          art.setAttribute('loading', 'lazy'); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
-          art.setAttribute('src', `https://art.hearthstonejson.com/v1/${face ? 'bgs' : 'render'}/latest/zhCN/512x/${safeId(face?.imageId) || id}.png`);
-          art.onerror = () => { art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) summary.prepend?.(globalThis.ZooCardRenderer.cardPortrait(imageId)); };
-          summary.append(art);
-          detail.className += array(card.effects).length ? ' is-hand-card has-effects' : ' is-hand-card';
+          // Dark Gift offers name their gifts beside the card, carry the
+          // Discover motes, and on hover show the card above its gift cards.
+          const gifts = array(card.effects).filter(effect => safeId(effect?.cardId)).slice(0, 4);
+          const image = (className, cardId, alt) => {
+            const art = node('img', className); art.alt = alt;
+            art.setAttribute('loading', 'lazy'); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
+            art.setAttribute('src', handCardUrl(cardId)); return art;
+          };
+          const hand = node('span', `hero-selection-hand${gifts.length ? ' has-gift' : ''}`), art = image('hero-selection-hand-card', id, card.name || id);
+          art.onerror = () => { art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) hand.append(globalThis.ZooCardRenderer.cardPortrait(imageId)); };
+          hand.append(art); summary.append(hand);
+          const zoom = node('span', 'hero-selection-zoom'), zoomCard = node('span', `hero-selection-zoom-card${gifts.length ? ' has-gift' : ''}`);
+          zoom.setAttribute('aria-hidden', 'true'); zoomCard.append(image('hero-selection-zoom-art', id, '')); zoom.append(zoomCard);
+          if (gifts.length) {
+            const tags = node('span', 'hero-selection-gift-tags'), giftCards = node('span', 'hero-selection-zoom-gifts');
+            for (const gift of gifts) { tags.append(node('span', 'hero-selection-gift-tag', gift.name || '黑暗之赐')); giftCards.append(image('hero-selection-zoom-gift', gift.cardId, '')); }
+            summary.append(tags); zoom.append(giftCards);
+            for (const target of [hand, zoomCard]) globalThis.ZooDarkGiftMotes?.attach?.(target);
+          }
+          summary.append(zoom);
+          detail.className += gifts.length ? ' is-hand-card has-effects' : ' is-hand-card';
+        } else if (heroRender) {
+          // The game's own selection render: arched frame with default armor.
+          const hero = node('span', 'hero-selection-hero-render'); hero.setAttribute('aria-hidden', 'true');
+          if (hero.style) hero.style.backgroundImage = `url("${heroRender.image}")`;
+          summary.append(hero);
         } else if (imageId && globalThis.ZooCardRenderer?.cardPortrait) {
           const portrait = globalThis.ZooCardRenderer.cardPortrait(imageId);
           if (placement === 'roster') { const hero = node('span', 'hero-selection-hero'); hero.append(portrait, node('span', 'hero-selection-hero-frame')); summary.append(hero); }
@@ -218,10 +258,13 @@
       timer = presentation.nextChangeAt !== null && schedule
         ? schedule(paint, Math.max(1, presentation.nextChangeAt - clock.now())) : null;
     }
+    // Hero renders arrive once per page; redraw an open choice with them.
+    const refreshHeroes = () => { renderedKey = null; paint(); };
+    heroRenderListeners.add(refreshHeroes);
     paint();
     return Object.freeze({ host, get root() { return root; }, get active() { return !root?.hidden; },
       update(nextModel, nextOptions = currentOptions) { currentModel = nextModel; currentOptions = nextOptions; paint(); },
-      destroy() { destroyed = true; if (timer !== null) cancel?.(timer); timer = null; cancelLeave(); } });
+      destroy() { destroyed = true; heroRenderListeners.delete(refreshHeroes); if (timer !== null) cancel?.(timer); timer = null; cancelLeave(); } });
   }
   globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, createPresentationClock, presentationClock });
 })();

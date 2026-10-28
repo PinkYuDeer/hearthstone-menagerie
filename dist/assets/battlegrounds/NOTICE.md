@@ -98,7 +98,17 @@ f1c5c94391fb3d45ea6b2d6bde7b1454ff7bb9f45a585191883f3d3294641e88  hero-frame.png
 1876401a5799506bdf73c814b4ae09b64a3131dcd68c9fa73c59567ab872c843  hero-health.png
 ```
 
-Roster choices other than heroes use the finished HSJSON hand-card PNGs described in the collector preview update above.
+Roster choices other than heroes use the finished HSJSON hand-card PNGs described in the collector preview update above. Trinket and hero-power tooltips use the same PNGs.
+
+The animal label reuses `native-hand-race-banner-cropped.png`, the hand card's own tribe plate.
+
+Hero offers use Blizzard's Battlegrounds hero-selection renders: an arched frame with each hero's default armor. These come from the public card library at `https://hearthstone.blizzard.com/en-us/api/cards?gameMode=battlegrounds&bgCardType=hero`.
+
+- `tools/battle-collector/update-web-bg-hero-renders.mjs` pins each `battlegrounds.image.zh_CN` CDN URL and the armor value per CardID, joining on our catalog's DBF IDs.
+- The result is written to `dist/data/battlegrounds-hero-renders.json`. The page hotlinks those images.
+- A hero without a pinned render falls back to the arched roster frame.
+
+Dark Gift offers carry the client's `EDRFX_DarkGift_Discover_Motes` particles, drawn by the existing native renderer (see "Dark Gift particles and wording" below).
 
 ## Firestone / Coliseum images
 
