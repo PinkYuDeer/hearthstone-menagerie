@@ -480,11 +480,38 @@
         : `<p class="formal-help">${pending ? '你的赛前技能已提交，等待审核或相关选手确认收到。' : '等待尚未处理的赛前技能及必要通知完成。'}</p>`}</div>`;
   }
 
+  // Game flow from the companion: waiting → matching → connecting (a failed
+  // connection returns to waiting) → hero selection → in game. After the game
+  // ends, or once all eight places are recorded, the registration flow resumes
+  // (null). undefined means no live stage, so the legacy signals apply.
+  const LIVE_STAGES = {
+    waiting_start: ['等待房间开始', '选手进入炉石酒馆战棋并开始匹配后自动更新。'],
+    matching: ['匹配中', '已收到本房间选手的匹配信号。'],
+    connecting: ['连接中', '匹配已找到，正在进入炉石对局；连接失败会回到等待开始。'],
+    hero_selection: ['选择英雄', '对局已开始，选手正在选择英雄。'],
+  };
+  function liveStageProgress(room) {
+    const value = room?.formalCompanion?.liveStage;
+    if (room?.phase !== 'playing' || !value || typeof value.stage !== 'string') return undefined;
+    const registered = array(room.current?.rankings).filter(Boolean).length;
+    if (value.stage === 'game_over' || registered === 8) return null;
+    const base = { state: 'waiting', className: 'elimination-progress matchmaking-progress live-stage-progress', ariaLabel: '炉石对局进度' };
+    if (value.stage === 'in_game') {
+      const round = Number.isInteger(value.gameRound) && value.gameRound >= 1 ? `第 ${value.gameRound} 回合 · ` : '';
+      return { ...base, label: '等待对局完成', count: registered, total: 8, valueText: `已登记 ${registered} / 8 名次`,
+        help: `${round}已登记 ${registered} 人名次，出局后在下方对局实时信息中登记。` };
+    }
+    const [label, help] = LIVE_STAGES[value.stage] || [];
+    return label ? { ...base, label, help, symbol: '◷' } : undefined;
+  }
+
   function matchmakingProgress(room) {
     if (['pregame', 'playing'].includes(room?.phase) && array(room?.formalCompanion?.connections)
         .some(connection => connection.connected === true && connection.verified === true && waitingForGameTransition(connection)))
       return { label: '当前对局采集受阻', help: '当前游戏与房间已有采集记录尚未衔接，等待核对；现有记录已保留。',
         state: 'waiting', symbol: '!', className: 'elimination-progress matchmaking-progress', ariaLabel: '炉石对局接入等待' };
+    const live = liveStageProgress(room);
+    if (live !== undefined) return live;
     const value = room?.formalCompanion?.matchmaking;
     if (!['pregame', 'playing'].includes(room?.phase) || !value || value.roomId !== room.id || value.roundNumber !== room.roundNumber
         || array(room.current?.rankings).some(Boolean) || Number(room.formalCompanion?.rosterStatus?.gameRound) > 0

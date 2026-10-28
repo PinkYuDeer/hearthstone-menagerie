@@ -49,7 +49,7 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-stat dd { position:absolute; margin:0; display:grid; place-items:center; transform:translate(-50%,-50%); color:#fff;
   font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-variant-numeric:tabular-nums; line-height:1;
   text-shadow:-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 2px 3px #000a; }
-.formal-roster-stat.is-health dd { left:91%; top:85%; width:40px; height:38px; padding:9px 4px 0 0; font-size:14px;
+.formal-roster-stat.is-health dd { left:91%; top:85%; width:40px; height:38px; padding:9px 0 0 2px; font-size:14px;
   background:url('/assets/battlegrounds/hero-health.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
 .formal-roster-stat.is-armor dd { left:91%; top:58%; width:24px; height:29px; padding-bottom:2px; font-size:14px;
   background:url('/assets/battlegrounds/hero-armor.png') center/contain no-repeat; filter:drop-shadow(0 1px 2px #0008); }
