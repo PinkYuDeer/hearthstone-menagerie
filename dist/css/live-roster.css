@@ -39,13 +39,13 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-tier { position:absolute; top:-8px; right:-14px; width:34px; height:auto; filter:drop-shadow(0 2px 3px #0007); }
 /* The animal sits on the hand card's native tribe plate. */
 /* Centered on the arch (the drop widens the box on the right). */
-.formal-roster-animal { position:absolute; left:47.5%; bottom:-7px; transform:translateX(-50%); width:84px; height:18px; padding:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+.formal-roster-animal { position:absolute; z-index:1; left:47.5%; bottom:-7px; transform:translateX(-50%); width:84px; height:18px; padding:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   background:url('/assets/battlegrounds/native-hand-race-plate.png') center/100% 100% no-repeat; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center;
   -webkit-text-stroke:1.5px #2b1d0c; paint-order:stroke fill; filter:drop-shadow(0 2px 3px #0008); }
 .formal-roster-avatar.is-animal-only .formal-roster-animal { position:static; transform:none; }
 
 /* Numbers sit on the frame's own drop; armor uses the game's shield. */
-.formal-roster-stats { position:absolute; inset:0; margin:0; pointer-events:none; }
+.formal-roster-stats { position:absolute; inset:0; z-index:2; margin:0; pointer-events:none; }
 .formal-roster-stat { margin:0; }
 .formal-roster-stat dt { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 .formal-roster-stat dd { position:absolute; margin:0; display:grid; place-items:center; transform:translate(-50%,-50%); color:#fff;

@@ -81,13 +81,13 @@
 /* The game's enchantment banner continues under the card: name on top,
    then the gift's icon and text. */
 .hero-selection-preview.is-roster .hero-selection-zoom { gap:0; }
-.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:150px; margin-top:-46px; padding:38px 13px 20px;
+.hero-selection-preview.is-roster .hero-selection-gift-panel { position:relative; display:grid; gap:8px; box-sizing:border-box; width:138px; margin-top:-40px; padding:23px 11px 15px;
   background:url('/assets/battlegrounds/enchantment-banner.png') center top/100% 100% no-repeat; color:#fff; text-align:left; }
-.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:34px minmax(0,1fr); gap:3px 7px; align-items:start; }
-.hero-selection-preview.is-roster .hero-selection-gift-icon { grid-column:1; grid-row:2; width:34px; height:34px; object-fit:cover; border:2px solid #d8b25e; border-radius:5px; box-shadow:0 1px 3px #0008; }
+.hero-selection-preview.is-roster .hero-selection-gift-row { display:grid; grid-template-columns:30px minmax(0,1fr); gap:3px 6px; align-items:start; }
+.hero-selection-preview.is-roster .hero-selection-gift-icon { grid-column:1; grid-row:2; width:30px; height:30px; object-fit:cover; border:2px solid #d8b25e; border-radius:5px; box-shadow:0 1px 3px #0008; }
 .hero-selection-preview.is-roster .hero-selection-gift-words { display:contents; }
-.hero-selection-preview.is-roster .hero-selection-gift-name { grid-column:1 / -1; grid-row:1; color:#c9d4f2; font-size:11px; font-weight:500; }
-.hero-selection-preview.is-roster .hero-selection-gift-text { grid-column:2; grid-row:2; font-size:11.5px; line-height:1.45; white-space:normal; text-shadow:0 1px 1px #0008; }
+.hero-selection-preview.is-roster .hero-selection-gift-name { grid-column:1 / -1; grid-row:1; color:#fff; font-size:11px; font-weight:700; -webkit-text-stroke:2px #000; paint-order:stroke fill; }
+.hero-selection-preview.is-roster .hero-selection-gift-text { grid-column:2; grid-row:2; font-size:11px; line-height:1.45; white-space:normal; text-shadow:0 1px 1px #0008; }
 .hero-selection-preview.is-roster .hero-selection-card.is-hand-card:not(.has-effects) .hero-selection-description { display:none; }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected { border:0; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-name { max-width:92px; line-height:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
