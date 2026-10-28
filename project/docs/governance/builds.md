@@ -1,6 +1,6 @@
 # 构建规则
 
-- 完整构建直接放 zoo-work/builds/<目标>/；采集器入口是 builds/collector/Zoo.exe，网站隔离构建分别用 builds/server-main/、builds/server-beta/。
+- 最新伴侣直接构建到内测仓库 release/companion/（入口 Zoo.exe，构建时结束运行中的伴侣）；其他完整构建放 zoo-work/builds/<目标>/，网站隔离构建分别用 builds/server-main/、builds/server-beta/。两分支合并后 release/ 下分 pages/ 与 companion/。
 - 每个目标仅保一个最新成功完整包；源码、锁文件、平台和参数未变且manifest完整时直接复用，禁止重复构建。
 - 替换只使用一个临时staging；成功后清旧包和bin/obj，失败清staging并保留最后成功包。
 - 禁止 latest 子层、final2、ready、日期副本、旧完整包与重复ZIP；版本、参数和指纹写轻量manifest。
