@@ -41,7 +41,7 @@ if (-not $IdentityLibraryDirectory) {
 }
 $identityLibraryPath = [IO.Path]::GetFullPath($IdentityLibraryDirectory)
 if (-not (Test-Path -LiteralPath (Join-Path $identityLibraryPath 'HearthMirror.dll') -PathType Leaf)) {
-    throw "组队名单读取依赖缺失：$identityLibraryPath 中没有 HearthMirror.dll（x64）。请准备 zoo-work/dependencies/IdentityLibraries 或传入 -IdentityLibraryDirectory。"
+    throw "Party roster dependency missing: no x64 HearthMirror.dll in $identityLibraryPath. Prepare zoo-work/dependencies/IdentityLibraries or pass -IdentityLibraryDirectory."
 }
 
 function Assert-ChildPath([string]$Path, [string]$Parent) {
@@ -220,10 +220,10 @@ try {
     # Library files win over the bridge's own copies (e.g. a newer Newtonsoft.Json 13.x).
     foreach ($file in Get-ChildItem -LiteralPath $identityLibraryPath -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stageBridge $file.Name) -Force }
     foreach ($required in @('Zoo.Collector.IdentityBridge.exe', 'HearthMirror.dll')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $stageBridge $required) -PathType Leaf)) { throw "组队名单读取组件缺少 $required。" }
+        if (-not (Test-Path -LiteralPath (Join-Path $stageBridge $required) -PathType Leaf)) { throw "Party roster bridge is missing $required." }
     }
     $bridgeBytes = [IO.File]::ReadAllBytes((Join-Path $stageBridge 'Zoo.Collector.IdentityBridge.exe'))
-    if ([BitConverter]::ToUInt16($bridgeBytes, [BitConverter]::ToInt32($bridgeBytes, 0x3c) + 4) -ne 0x8664) { throw '组队名单读取组件必须是 x64 构建。' }
+    if ([BitConverter]::ToUInt16($bridgeBytes, [BitConverter]::ToInt32($bridgeBytes, 0x3c) + 4) -ne 0x8664) { throw 'Party roster bridge must be an x64 build.' }
     # Native package symbols are unnecessary for running the application.
     foreach ($symbol in Get-ChildItem -LiteralPath $stageApp -Filter '*.pdb' -File -Recurse) {
         $symbolPath = Assert-ChildPath $symbol.FullName $stagePath
