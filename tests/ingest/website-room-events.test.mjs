@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
+import { applyIngestRoomEvents } from '../../lib/ingest-room-projection.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 const encoded = values => values.map(value => encodeURIComponent(String(value))).join('/');
@@ -196,4 +197,17 @@ test('invalid private facts and SQLite commit failures change neither room, curs
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ingest_room_event_applications').get().count, 0);
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM ingest_room_event_consumers').get().count, 0);
   assert.equal(initial.revision, before.revision);
+});
+
+test('a source-level isolation review passes the cursor without becoming a room fact', () => {
+  const room = { id: 'room-s', roundNumber: 1, revision: 5, phase: 'playing',
+    players: [{ id: 'p1', seat: 1, name: 'Seat#1001', membership: 'active' }] };
+  const engine = { rooms: { [room.id]: room } };
+  const base = { roomId: room.id, contextRevision: 5, roomRev: 1, sealId: 'source-seal', evidence: [] };
+  applyIngestRoomEvents(engine, [
+    { ...base, cursor: 1, eventId: 'source-review', key: 'review/source/capture-old',
+      value: { reason: 'game_uuid_mismatch', sourceId: 'capture-old' } },
+    { ...base, cursor: 2, eventId: 'health', key: encoded([room.id, 1, 'game-a', 2, 'player.health_observed', 'p1']), value: 21 }]);
+  assert.equal(room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'p1').health, 21);
+  assert.equal(room.formalCompanion.reviews, undefined);
 });

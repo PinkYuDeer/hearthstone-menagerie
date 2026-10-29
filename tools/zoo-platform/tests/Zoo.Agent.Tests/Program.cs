@@ -154,6 +154,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("native real-file staging and cold saved receivers use separate connection proof without a UUID", NativeConnectionIdentityChecks.ActualStagingAndColdSavedReceiver),
     ("pregame queue progresses without a game session and clears on cancellation handoff stop and new attempt", MatchmakingChecks.Progression),
     ("explicit cancellation and matchmaking failures close attempts and requeue with fresh identities", MatchmakingChecks.CancellationAndFailureRequeue),
+    ("a requeue logged as CLIENT_STARTED then a queue delay is a fresh matching attempt", MatchmakingChecks.ClientStartedRequeue),
     ("network log fallback bounds split lines midnight staleness channel switches and consent cursors", MatchmakingChecks.FallbackAndBoundaries),
     ("matchmaking handshake sends only authorized semantic state under the current capture", MatchmakingChecks.AuthenticatedHandshake),
     ("a new Hearthstone process retains fresh queue events written after companion authorization", MatchmakingChecks.SessionRotation),

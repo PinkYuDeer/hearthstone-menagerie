@@ -129,11 +129,16 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
         string state = match.Groups["state"].Value;
         if (state is "BNET_QUEUE_ENTERED" or "BNET_QUEUE_DELAYED" or "BNET_QUEUE_UPDATED")
         {
+            // A queue state straight after CLIENT_STARTED is a fresh queue too:
+            // current clients requeue as CLIENT_STARTED -> BNET_QUEUE_DELAYED
+            // without BNET_QUEUE_ENTERED. CLIENT_STARTED alone is not a queue
+            // (spectating starts the same way).
+            bool entry = state == "BNET_QUEUE_ENTERED" || match.Groups["previous"].Value == "CLIENT_STARTED";
             // A late queue update cannot resurrect an explicitly ended attempt.
             // First attach may observe only a delay/update; once retired, require
             // a new queue entry before accepting those progress-only signals.
-            if (Current is { Stage: "idle" } && state != "BNET_QUEUE_ENTERED") return;
-            bool newAttempt = Current is null or { Stage: "idle" } || state == "BNET_QUEUE_ENTERED" && Current.Stage != "matching";
+            if (Current is { Stage: "idle" } && !entry) return;
+            bool newAttempt = Current is null or { Stage: "idle" } || entry && Current.Stage != "matching";
             if (!newAttempt && Current!.Stage != "matching") return;
             Publish("matching", at, newAttempt ? Guid.NewGuid().ToString("N") : Current!.AttemptId);
         }

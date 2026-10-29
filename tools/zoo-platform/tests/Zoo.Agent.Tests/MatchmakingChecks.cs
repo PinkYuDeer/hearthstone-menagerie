@@ -90,6 +90,42 @@ internal static class MatchmakingChecks
         return Task.CompletedTask;
     }
 
+    public static Task ClientStartedRequeue()
+    {
+        // The 2026-10-28 game: a canceled first queue, then a requeue that the
+        // client logs as CLIENT_STARTED -> BNET_QUEUE_DELAYED (no ENTERED).
+        foreach (bool combined in new[] { false, true })
+        {
+            using var f = new Fixture(); f.PowerFile("");
+            var at = new DateTimeOffset(2026, 10, 28, 6, 42, 34, TimeSpan.FromHours(-7));
+            string path = Path.Combine(f.Directory, combined ? "Hearthstone.log" : "GameNetLogger.log");
+            File.WriteAllText(path, "");
+            using var observer = new MatchmakingLogObserver(_ => "file", () => at);
+            observer.Arm(f.Directory);
+            void Append(string state, string previous)
+            {
+                at = at.AddSeconds(1); File.AppendAllText(path, State(at, state, previous, combined)); observer.Tick(f.Directory);
+            }
+            Append("CLIENT_STARTED", "INVALID");
+            Require(observer.Current is null, "CLIENT_STARTED alone started matchmaking.");
+            Append("BNET_QUEUE_DELAYED", "CLIENT_STARTED"); var first = observer.Current!;
+            Require(first.Stage == "matching", "The first queue after CLIENT_STARTED was not matching.");
+            Append("CLIENT_CANCELED", "BNET_QUEUE_DELAYED"); Append("BNET_QUEUE_CANCELED", "CLIENT_CANCELED"); Append("INVALID", "BNET_QUEUE_CANCELED");
+            Require(observer.Current?.Stage == "idle", "The canceled queue stayed open.");
+            Append("BNET_QUEUE_UPDATED", "BNET_QUEUE_DELAYED");
+            Require(observer.Current?.Stage == "idle", "A late queue update resurrected the canceled queue.");
+            Append("CLIENT_STARTED", "INVALID"); Append("BNET_QUEUE_DELAYED", "CLIENT_STARTED"); var second = observer.Current!;
+            Require(second.Stage == "matching" && second.AttemptId != first.AttemptId, "The CLIENT_STARTED requeue was not a new matching attempt.");
+            Append("BNET_QUEUE_UPDATED", "BNET_QUEUE_DELAYED");
+            Require(observer.Current?.AttemptId == second.AttemptId && observer.Current.Stage == "matching", "A queue update split the requeue.");
+            Append("SERVER_GAME_CONNECTING", "BNET_QUEUE_UPDATED");
+            Require(observer.Current is { Stage: "connecting" } && observer.Current.AttemptId == second.AttemptId, "The requeue did not connect.");
+            Append("SERVER_GAME_STARTED", "SERVER_GAME_CONNECTING");
+            Require(observer.Current is { Stage: "waiting_hero_selection" }, "The requeue did not reach hero selection.");
+        }
+        return Task.CompletedTask;
+    }
+
     public static Task FallbackAndBoundaries()
     {
         using var f = new Fixture(); f.PowerFile("");
