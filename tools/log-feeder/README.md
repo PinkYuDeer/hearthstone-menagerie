@@ -15,7 +15,7 @@ node tools/log-feeder/feeder.mjs
 参数：
 
 - `--site`：本机网站，默认内测 `http://127.0.0.1:4175`。
-- `--token-file`：默认 `data/formal-beta-v2/feeder.token`，内测进程每次启动时重写。
+- `--token-file`：默认取 `data/formal-beta-v2/` 下最新的 `feeder.token`，内测进程每次启动时会把它写进自己的数据目录。
 - `--agent`：默认 `release/companion/app/Zoo.Agent.exe`。
 - `--port`：默认 4196。
 - `--work`：默认 `zoo-work/runtime/log-feeder`。

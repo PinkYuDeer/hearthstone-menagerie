@@ -5,7 +5,7 @@
 // Then open http://127.0.0.1:<port>/ (default 4196).
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repositoryRoot, workPath } from '../maintenance/work-root.mjs';
@@ -17,7 +17,7 @@ const MAX_PLAYERS = 8, PREROLL_MS = 3000, TICK_MS = 100;
 
 export function parseArguments(argv) {
   const options = { site: 'http://127.0.0.1:4175', port: 4196,
-    tokenFile: join(repositoryRoot, 'data', 'formal-beta-v2', 'feeder.token'),
+    tokenFile: null,
     agent: join(repositoryRoot, 'release', 'companion', 'app', 'Zoo.Agent.exe'),
     work: workPath('runtime', 'log-feeder') };
   const names = { '--site': 'site', '--token-file': 'tokenFile', '--agent': 'agent', '--port': 'port', '--work': 'work' };
@@ -39,7 +39,19 @@ export function createFeeder(options) {
     players: [], runId: null };
   let run = null;
 
-  const token = async () => (await readFile(options.tokenFile, 'utf8')).trim();
+  // The beta runner rewrites feeder.token in its data directory on every
+  // start; by default use the newest one under data/formal-beta-v2.
+  async function tokenFile() {
+    if (options.tokenFile) return options.tokenFile;
+    const root = join(repositoryRoot, 'data', 'formal-beta-v2');
+    const candidates = [join(root, 'feeder.token'), ...(await readdir(root, { withFileTypes: true }).catch(() => []))
+      .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'feeder.token'))];
+    const found = (await Promise.all(candidates.map(async path => ({ path, at: (await stat(path).catch(() => null))?.mtimeMs }))))
+      .filter(item => item.at).sort((a, b) => b.at - a.at)[0];
+    if (!found) throw new Error('未找到 feeder.token：请先用当前代码重启内测服务，或用 --token-file 指定');
+    return found.path;
+  }
+  const token = async () => (await readFile(await tokenFile(), 'utf8')).trim();
   async function site(path, { method = 'GET', body } = {}) {
     const response = await fetch(options.site + path, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: { authorization: `Bearer ${await token()}`, ...(body ? { 'content-type': 'application/json' } : {}) },
