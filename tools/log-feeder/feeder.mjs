@@ -3,9 +3,10 @@
 // companion test room through real headless Agents, at a chosen speed.
 //   node tools/log-feeder/feeder.mjs [--site URL] [--token-file FILE] [--agent EXE] [--port N]
 // Then open http://127.0.0.1:<port>/ (default 4196).
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repositoryRoot, workPath } from '../maintenance/work-root.mjs';
@@ -19,7 +20,8 @@ export function parseArguments(argv) {
   const options = { site: 'http://127.0.0.1:4175', port: 4196,
     tokenFile: null,
     agent: join(repositoryRoot, 'release', 'companion', 'app', 'Zoo.Agent.exe'),
-    work: workPath('runtime', 'log-feeder') };
+    work: workPath('runtime', 'log-feeder'),
+    bridgeBuild: workPath('builds', 'log-feeder-identity-bridge') };
   const names = { '--site': 'site', '--token-file': 'tokenFile', '--agent': 'agent', '--port': 'port', '--work': 'work' };
   for (let i = 0; i < argv.length; i += 2) {
     const name = names[argv[i]];
@@ -31,6 +33,18 @@ export function parseArguments(argv) {
   options.site = site.origin;
   if (!Number.isInteger(options.port) || options.port < 1024 || options.port > 65535) throw new Error('--port 无效');
   return options;
+}
+
+// The replay's stand-in for the companion's game-memory identity bridge,
+// built once from tools/log-feeder/identity-bridge.
+function identityBridge(options) {
+  const exe = join(options.bridgeBuild, 'bin', 'ReplayIdentityBridge', 'release', 'ReplayIdentityBridge.exe');
+  if (existsSync(exe)) return exe;
+  const project = join(here, 'identity-bridge', 'ReplayIdentityBridge.csproj');
+  const built = spawnSync('dotnet', ['build', project, '-c', 'Release', '--artifacts-path', options.bridgeBuild],
+    { encoding: 'utf8', windowsHide: true });
+  if (built.status !== 0 || !existsSync(exe)) throw new Error('无法构建回放身份桥：' + (built.stdout || built.stderr).slice(-400));
+  return exe;
 }
 
 export function createFeeder(options) {
@@ -79,6 +93,14 @@ export function createFeeder(options) {
 
   async function writeUpTo(limit) {
     let pending = false;
+    for (const player of run.players) {
+      // Memory names the lobby once the game exists; expose it at that point.
+      const lobby = player.session.lobby;
+      if (lobby && !player.lobbyWritten && limit >= lobby.at) {
+        player.lobbyWritten = true;
+        await writeFile(join(player.identityDirectory, 'replay-identity.json'), JSON.stringify(lobby.observation));
+      }
+    }
     for (const player of run.players) for (const [name, log] of Object.entries(player.session.files)) {
       const from = log.cursor ?? 0;
       let to = from;
@@ -159,7 +181,10 @@ export function createFeeder(options) {
         const logDirectory = join(options.work, 'slots', `p${index + 1}`, 'Logs');
         const sessionDirectory = join(logDirectory, 'Hearthstone_replay');
         await mkdir(sessionDirectory, { recursive: true });
-        const player = { battleTag: tags[index], session: item, handles: {}, logDirectory,
+        const identityDirectory = join(options.work, 'slots', `p${index + 1}`, 'identity');
+        await mkdir(identityDirectory, { recursive: true });
+        await writeFile(join(identityDirectory, 'replay-identity.json'), '{}');
+        const player = { battleTag: tags[index], session: item, handles: {}, logDirectory, identityDirectory, lobbyWritten: false,
           dataDirectory: join(options.work, 'runs', state.runId, `p${index + 1}`), agent: null, child: null };
         current.players.push(player);
         for (const name of FEED_FILES) {
@@ -169,9 +194,10 @@ export function createFeeder(options) {
         for (const log of Object.values(item.files)) log.cursor = 0;
       }
       state.message = '启动 Agent 并登录…';
+      const bridge = identityBridge(options);
       for (const player of current.players) {
         const started = await startAgent({ executable: options.agent, dataDirectory: player.dataDirectory,
-          logDirectory: player.logDirectory, site: options.site,
+          logDirectory: player.logDirectory, site: options.site, identityBridge: bridge, identityDirectory: player.identityDirectory,
           onExit: code => { if (run?.players.includes(player)) player.agent = { error: `Agent 已退出（${code}）` }; } });
         player.child = started.child;
         if (!live()) { started.child.kill(); return; }

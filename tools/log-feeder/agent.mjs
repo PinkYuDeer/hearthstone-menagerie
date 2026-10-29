@@ -46,8 +46,9 @@ export function agentRequest(dataDirectory, operation, args = {}, timeoutMs = 15
 
 const delay = ms => new Promise(done => setTimeout(done, ms));
 
-export async function startAgent({ executable, dataDirectory, logDirectory, site, onExit }) {
-  const child = spawn(executable, ['--headless', '--data-dir', dataDirectory, '--fixed-server', site, '--log-dir', logDirectory],
+export async function startAgent({ executable, dataDirectory, logDirectory, site, identityBridge, identityDirectory, onExit }) {
+  const child = spawn(executable, ['--headless', '--data-dir', dataDirectory, '--fixed-server', site, '--log-dir', logDirectory,
+    ...(identityBridge ? ['--identity-bridge', identityBridge, '--identity-library-dir', identityDirectory] : [])],
     { windowsHide: true, stdio: 'ignore' });
   child.once('exit', code => onExit?.(code));
   for (let attempt = 0; attempt < 100; attempt++) {

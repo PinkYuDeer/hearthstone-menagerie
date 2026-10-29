@@ -903,3 +903,16 @@ test('survivors stay above eliminated players in the live roster', () => {
   for (const alive of ['p1', 'p2', 'p3', 'p5', 'p6', 'p7']) assert.ok(order.indexOf(alive) < firstOut, `${alive} must be above eliminated players: ${order}`);
   assert.ok(order.indexOf('p4') < order.indexOf('p8'), 'eliminated players follow their final rank');
 });
+
+test('unranked survivors follow live health plus armor like the game leaderboard', () => {
+  const runtime = rosterRuntime(), fixture = room({ gameUuid: 'observed-game', rosterStatus: { players: [
+    { playerId: 'p1', gameRank: null, eliminated: false, health: 30, armor: 9 },
+    { playerId: 'p2', gameRank: null, eliminated: false },
+    { playerId: 'p4', gameRank: null, eliminated: false, health: 30, armor: 17 },
+    { playerId: 'p5', gameRank: null, eliminated: false, health: 25, armor: 0 },
+    { playerId: 'p6', gameRank: 8, eliminated: true, health: 0, armor: 0 },
+  ] } });
+  fixture.phase = 'playing';
+  assert.deepEqual(rosterRows(runtime.rosterStatusMarkup(fixture, viewer)).map(row => row.id),
+    ['p4', 'p1', 'p5', 'p2', 'p3', 'p7', 'p8', 'p6']);
+});

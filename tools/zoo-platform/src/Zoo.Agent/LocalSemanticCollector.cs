@@ -301,7 +301,10 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         if (switched)
         {
             foreach (var source in active.Values) source.Dispose(); active.Clear();
-            captureId = store.CaptureId; engine = new(sink); sink.Events.Clear(); nextOpponents.Clear(); emittedPairings.Clear(); lastRound = 0; lastGift = null; plan = new();
+            captureId = store.CaptureId; engine = new(sink); sink.Events.Clear(); nextOpponents.Clear(); emittedPairings.Clear(); lastRound = 0; lastGift = null;
+            // A new capture starts from the same plan as a fresh start; a bare
+            // base plan would silently drop choices, boards and recruitment.
+            plan = SemanticCapturePlan.IngestV2Default();
         }
         bool resumed = store.GetSetting("semanticSkipResume") == "true";
         // --from-now applies equally to the explicit fixture used by acceptance

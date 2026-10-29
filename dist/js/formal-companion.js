@@ -300,6 +300,8 @@
     const round = Number.isInteger(item.darkGiftsRound) && item.darkGiftsRound >= 1 && item.darkGiftsRound <= 100 ? item.darkGiftsRound : null;
     return `<section class="formal-roster-gifts" aria-label="场上黑暗之赐词条（${round ? `第 ${round} 回合观测` : '最近观测场上'}）">${gifts.map(gift => `<span class="formal-roster-gift" tabindex="0"><span class="formal-roster-gift-keyword"><i aria-hidden="true">✦</i>${esc(gift.name)}${gift.count > 1 ? `<small title="携带此赐福的场上随从数"> ×${gift.count}</small>` : ''}</span><span class="formal-roster-tip">${esc(gift.text || '赐福效果说明尚未识别')}</span></span>`).join('')}${item.darkGiftsUnknown === true ? '<span class="formal-roster-gift-pending">已观测到黑暗之赐，部分词条待识别</span>' : ''}</section>`;
   }
+  const rosterLife = item => Number.isInteger(item.health)
+    ? item.health + (Number.isInteger(item.armor) && item.armor > 0 ? item.armor : 0) : -1;
   function rosterStatusMarkup(room, viewer = {}) {
     const data = room?.formalCompanion;
     if (!['lobby', 'draw', 'ban', 'pick', 'pregame', 'playing', 'postgame', 'settlement'].includes(room?.phase) || !data?.enabled || !viewer.isJudge && !viewer.playerId) return '';
@@ -312,9 +314,12 @@
       return { item, person, rank: rosterRank(item.gameRank), hero: rosterCard(item, 'hero'),
         powers: rosterPowers(item), lesser: rosterCard(item, 'lesserTrinket', 'lesserTrinketDbId'),
         greater: rosterCard(item, 'greaterTrinket', 'greaterTrinketDbId'), gifts: rosterGifts(item) };
-    // Survivors stay above eliminated players; each group then follows its game rank and seat.
+    // Survivors stay above eliminated players; each group follows its game
+    // rank when known. Unranked survivors follow live health plus armor like
+    // the game's leaderboard (unobserved last). Seat breaks ties.
     }).sort((a, b) => Number(a.item.eliminated === true) - Number(b.item.eliminated === true)
-      || (a.rank ?? 9) - (b.rank ?? 9) || a.person.seat - b.person.seat);
+      || (a.rank ?? 9) - (b.rank ?? 9)
+      || (a.item.eliminated === true ? 0 : rosterLife(b.item) - rosterLife(a.item)) || a.person.seat - b.person.seat);
     const round = gameStarted ? data.rosterStatus?.gameRound : null;
     const rankings = array(room.current?.rankings);
     const nextRank = Array.from({ length: 8 }, (_, index) => index + 1).reverse().find(rank => !rankings[rank - 1]) || 0;
