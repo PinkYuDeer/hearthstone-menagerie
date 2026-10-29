@@ -42,6 +42,11 @@
 .hero-selection-preview.is-roster .hero-selection-owner h3 { margin:0; line-height:13px; color:var(--live-gold,#c99a3a); font-size:11px; font-weight:600; letter-spacing:.06em; }
 .hero-selection-preview.is-roster .hero-selection-status { display:none; }
 .hero-selection-preview.is-roster .hero-selection-grid { display:flex; flex-wrap:nowrap; gap:10px; overflow:visible; padding:1px 2px; }
+/* Confirming in place: no entrance fade; only the other offers fade out. */
+.hero-selection-preview.is-roster.is-settling { animation:none; }
+.hero-selection-preview.is-roster.hero-selection-ghosts { position:absolute; inset:0; animation:none; pointer-events:none; }
+/* A confirmed choice keeps its card in the first slot (where the roster's "已选择" card takes over). */
+.hero-selection-preview.is-roster .hero-selection-grid[data-candidate-count="1"] { max-width:none; margin-inline:0; }
 .hero-selection-preview.is-roster .hero-selection-card { position:relative; flex:0 1 96px; min-width:60px; overflow:visible; border:0; border-radius:12px; background:none; box-shadow:none; }
 .hero-selection-preview.is-roster .hero-selection-summary { gap:3px; padding:1px 2px; font-size:11px; border-radius:12px; }
 .hero-selection-preview.is-roster .hero-selection-summary:hover { background:var(--live-chip,#ffffff14); }

@@ -812,6 +812,16 @@ test('settlement keeps the last observable roster above scoring while an authent
 });
 
 
+test('the rank column appears only with a game rank, so hero selection does not push the portraits right', () => {
+  const runtime = rosterRuntime(), fixture = rosterFixture();
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /<section class="panel formal-roster has-ranks" data-roster-round="6"/);
+  for (const seat of fixture.formalCompanion.rosterStatus.players) delete seat.gameRank;
+  fixture.formalCompanion.rosterStatus.gameRound = 1;
+  assert.match(runtime.rosterStatusMarkup(fixture, viewer), /<section class="panel formal-roster" data-roster-round="1"/);
+  const css = readFileSync(new URL('../../dist/css/live-roster.css', import.meta.url), 'utf8');
+  assert.match(css, /\.formal-roster:not\(\.has-ranks\) \.formal-roster-rank \{ display:none; \}/);
+});
+
 test('a seat whose hero is not known yet keeps the default portrait with its live stats', () => {
   const runtime = rosterRuntime(), fixture = rosterFixture();
   const seat = fixture.formalCompanion.rosterStatus.players.find(item => item.playerId === 'p2');

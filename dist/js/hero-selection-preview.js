@@ -237,6 +237,41 @@
     return root;
   }
 
+  const cardIdOf = node => { try { return JSON.parse(node.getAttribute('data-hero-selection-key')).at(-1); } catch { return null; } };
+  function cardRects(root) {
+    const cards = new Map();
+    for (const node of root.querySelectorAll?.('[data-hero-selection-key]') || [])
+      if (typeof node.getBoundingClientRect === 'function') cards.set(cardIdOf(node), { node, rect: node.getBoundingClientRect() });
+    return cards;
+  }
+  function settleChoice(host, root, offers) {
+    if (typeof host.getBoundingClientRect !== 'function') return;
+    const base = host.getBoundingClientRect(), kept = new Set();
+    for (const node of root.querySelectorAll('[data-hero-selection-key]')) {
+      const old = offers.get(cardIdOf(node)); if (!old || !node.animate) continue;
+      kept.add(cardIdOf(node));
+      const rect = node.getBoundingClientRect(), dx = old.rect.left - rect.left, dy = old.rect.top - rect.top;
+      if (Math.abs(dx) + Math.abs(dy) >= 1) node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 460, delay: 120, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' });
+    }
+    // The old cards fade where they stood, inside a decorative copy of the
+    // roster styling (outside it their figures would lose their layout).
+    let ghosts = null;
+    for (const [id, { node, rect }] of offers) {
+      if (kept.has(id) || !node.animate) continue;
+      if (!ghosts) {
+        ghosts = host.ownerDocument.createElement('div');
+        ghosts.className = 'hero-selection-preview is-roster hero-selection-ghosts';
+        ghosts.setAttribute('aria-hidden', 'true'); ghosts.setAttribute('inert', '');
+        host.append(ghosts);
+      }
+      Object.assign(node.style, { position: 'absolute', left: `${rect.left - base.left}px`, top: `${rect.top - base.top}px`,
+        width: `${rect.width}px`, height: `${rect.height}px`, margin: '0' });
+      ghosts.append(node);
+      node.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.9)' }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+    }
+    if (ghosts) setTimeout(() => ghosts.remove(), 300);
+  }
+
   function mount(host, model, options = {}) {
     if (!host) return null;
     let currentModel = model, currentOptions = options;
@@ -274,9 +309,16 @@
             ? schedule(paint, Math.max(1, presentation.nextChangeAt - clock.now())) : null;
           return;
         }
+        // A roster choice that confirms its result keeps the chosen card in
+        // view: it slides to the first slot while the other offers fade.
+        const confirming = currentOptions.placement === 'roster' && root && !root.hidden && !next.hidden && !reducedMotion()
+          && next.querySelector?.('.hero-selection-card.is-selected') && !root.querySelector?.('.hero-selection-card.is-selected');
+        const offers = confirming ? cardRects(root) : null;
+        if (offers) next.classList?.add('is-settling');
         root = next;
         host.replaceChildren(root);
         renderedKey = key;
+        if (offers) settleChoice(host, root, offers);
         for (const node of root.querySelectorAll?.('[data-hero-selection-key]') || []) {
           const previous = disclosures.get(node.getAttribute('data-hero-selection-key'));
           if (!previous) continue;

@@ -1,15 +1,21 @@
 // Shared by formal play, tutorials and isolated previews: loadout cross-fades,
-// rows that slide to their new rank, and a chosen hero that flies into the
-// seat's default portrait before its skills appear. Runs around each render
-// (capture before, restore after); the morph renderer keeps rows mounted, so
-// classes and decorative nodes added here survive later refreshes.
+// rows that slide to their new place, and the hero-selection phase (chosen
+// heroes wait as "已选择" cards, fly into every seat together, then the rows
+// re-sort). Runs around each render (capture before, restore after); the morph
+// renderer keeps rows mounted, so classes and decorative nodes added here
+// survive later refreshes.
 (() => {
   'use strict';
   const selector = '[data-roster-effects]';
   const rowSelector = 'li.formal-roster-player[data-player]';
-  const contexts = new WeakMap(), slides = new WeakMap(), arrivals = new WeakMap();
+  const contexts = new WeakMap(), slides = new WeakMap(), phases = new WeakMap();
   const reduced = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-  const offsetOf = row => row.getBoundingClientRect().top - (row.parentElement?.getBoundingClientRect().top ?? 0);
+  const top = element => element.getBoundingClientRect().top;
+  const offsetOf = row => top(row) - (row.parentElement ? top(row.parentElement) : 0);
+  const avatarX = row => {
+    const avatar = row.querySelector('.formal-roster-avatar');
+    return avatar?.getBoundingClientRect ? avatar.getBoundingClientRect().left - row.getBoundingClientRect().left : null;
+  };
 
   function capture(root) {
     const players = new Map(), rows = new Map();
@@ -17,15 +23,18 @@
       const current = host.querySelector('.formal-roster-loadout-current');
       if (current) players.set(host.dataset.rosterEffects, { markup: current.innerHTML, node: current.cloneNode(true) });
     }
-    for (const row of root.querySelectorAll(rowSelector)) rows.set(row.dataset.player, {
-      offset: row.getBoundingClientRect ? offsetOf(row) : null,
-      hero: row.querySelector('.formal-roster-avatar')?.dataset?.rosterHero || '' });
+    for (const row of root.querySelectorAll(rowSelector)) if (row.getBoundingClientRect)
+      rows.set(row.dataset.player, { offset: offsetOf(row), x: avatarX(row) });
     return { context: contexts.get(root), players, rows };
   }
 
   function restore(root, previous, context) {
     contexts.set(root, context);
-    if (!previous || previous.context !== context || reduced()) return;
+    const same = !!previous && previous.context === context;
+    if (reduced()) { endPhase(root, false); return; }
+    // The phase keeps rows in their order until the heroes are in place.
+    const phase = syncPhase(root);
+    if (!same) return;
     for (const host of root.querySelectorAll(selector)) {
       const current = host.querySelector('.formal-roster-loadout-current');
       const old = previous.players.get(host.dataset.rosterEffects);
@@ -41,132 +50,235 @@
       fade.finished.then(() => outgoing.remove(), () => outgoing.remove());
       current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: 'ease-in-out', fill: 'backwards' });
     }
-    const rows = [...root.querySelectorAll(rowSelector)].filter(row => row.getBoundingClientRect && row.animate);
-    slideRows(rows, previous.rows);
-    for (const row of rows) {
-      const avatar = row.querySelector('.formal-roster-avatar'), hero = avatar?.dataset?.rosterHero || '';
-      const before = previous.rows.get(row.dataset.player);
-      if (before && !before.hero && hero && !arrivals.has(row)) arrive(row, avatar, hero);
-    }
+    slideRows([...root.querySelectorAll(rowSelector)], previous.rows);
+    phase?.tick();
   }
 
   // Rank changes: every row starts where it was drawn and slides to its new
   // place, so seats visibly swap. Offsets are list-relative (content above
   // the roster may grow); a row still sliding continues from where it is.
+  // When the rank column appears, portraits and stages slide sideways too.
   function slideRows(rows, before) {
-    for (const row of rows) slides.get(row)?.cancel();
+    rows = rows.filter(row => row.getBoundingClientRect && row.animate);
+    for (const row of rows) for (const animation of slides.get(row) || []) animation.cancel();
     const moves = rows.map(row => {
-      const old = before.get(row.dataset.player)?.offset;
-      return [row, Number.isFinite(old) ? old - offsetOf(row) : 0];
+      const old = before.get(row.dataset.player);
+      return [row, Number.isFinite(old?.offset) ? old.offset - offsetOf(row) : 0,
+        Number.isFinite(old?.x) && Number.isFinite(avatarX(row)) ? old.x - avatarX(row) : 0];
     });
-    for (const [row, delta] of moves) {
-      if (Math.abs(delta) < 1) continue;
-      // A climbing row passes over the rows it overtakes.
-      const zIndex = delta > 0 ? 2 : 1;
-      slides.set(row, row.animate([{ transform: `translateY(${delta}px)`, zIndex }, { transform: 'none', zIndex }],
-        { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)' }));
+    for (const [row, dy, dx] of moves) {
+      const running = [];
+      if (Math.abs(dy) >= 1) {
+        // A climbing row passes over the rows it overtakes.
+        const zIndex = dy > 0 ? 2 : 1;
+        running.push(row.animate([{ transform: `translateY(${dy}px)`, zIndex }, { transform: 'none', zIndex }],
+          { duration: 560, easing: 'cubic-bezier(.3,.7,.2,1)' }));
+      }
+      if (Math.abs(dx) >= 1) for (const part of row.querySelectorAll('.formal-roster-avatar,.formal-roster-stage'))
+        running.push(part.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,.7,.2,1)' }));
+      slides.set(row, running);
     }
   }
 
-  // Hero arrival. The seat keeps its default portrait (is-arriving) and hides
-  // its skills while the chosen hero is presented: the open hero choice's
-  // selected card once the game confirms it, otherwise (another player, or no
-  // choice preview) a matching "已选择" card shown in the seat's stage. That
-  // hero then flies into the portrait, embeds, and the skills fade in.
+  // Hero-selection phase. From entering the game until every seat's hero is
+  // known: seats keep the default portrait and hide their skills; the rows
+  // keep their order. A seat whose choice the companion shows hands its
+  // confirmed card ("已选择", skills to its right) over to the roster; any
+  // other seat shows the same card, without skills, once its hero is known.
+  // When all seats have one, every hero flies into its portrait together,
+  // the skills appear, and only then do the rows re-sort.
   const figureSelector = '.hero-selection-hero-render';
-  function arrive(row, avatar, heroId) {
-    const stage = row.querySelector('.formal-roster-stage');
-    if (!stage || !avatar) return;
-    const state = { row, avatar, stage, heroId, started: Date.now(), timers: new Set() };
-    arrivals.set(row, state);
-    avatar.classList.add('is-arriving'); stage.classList.add('is-hero-arriving');
-    awaitChoice(state);
-  }
-  function later(state, ms, next) {
-    const timer = setTimeout(() => {
-      state.timers.delete(timer);
-      if (!state.row.isConnected || !state.avatar.isConnected) finish(state); else next();
-    }, ms);
-    state.timers.add(timer);
-  }
-  const heroChoice = state => [...state.stage.querySelectorAll('.formal-roster-selection [data-selection-category="hero_selection"]')]
+  const HOLD_MS = 1200, PICK_WAIT_MS = 20_000, PHASE_MS = 150_000;
+  const rosterOf = root => root.querySelector?.('section.formal-roster') || null;
+  const heroOf = row => row.querySelector('.formal-roster-avatar')?.dataset?.rosterHero || '';
+  const heroChoice = row => [...row.querySelectorAll('.formal-roster-selection [data-selection-category="hero_selection"]')]
     .find(section => !section.closest('.is-leaving'));
-  function awaitChoice(state) {
-    const choice = heroChoice(state), card = choice?.querySelector('.hero-selection-card.is-selected');
-    if (card) { state.fromChoice = true; return later(state, 900, () => fly(state, card.querySelector(figureSelector))); }
-    if (!choice || Date.now() - state.started > 20_000) return present(state);
-    later(state, 200, () => awaitChoice(state));
+  const roundOf = roster => Number(roster?.dataset?.rosterRound) || 0;
+
+  function syncPhase(root) {
+    const roster = rosterOf(root);
+    let phase = phases.get(root);
+    if (!roster || roster.classList.contains('is-members')) { endPhase(root, false); if (phase) phase.completed = false; return null; }
+    const rows = [...roster.querySelectorAll(rowSelector)];
+    if (phase?.active) { if (phase.roster !== roster) phase.roster.classList.remove('is-hero-phase'); phase.roster = roster; roster.classList.add('is-hero-phase'); phase.hold(rows); return phase; }
+    const missing = rows.some(row => !heroOf(row));
+    // A finished phase stays finished until the seats lose their heroes again (a new game).
+    if (phase?.completed) { if (rows.every(row => !heroOf(row))) phase.completed = false; else return null; }
+    if (!missing || roundOf(roster) >= 2 || !rows.length) return null;
+    phase = startPhase(root, roster, rows);
+    phases.set(root, phase);
+    return phase;
   }
-  function present(state) {
-    const document = state.row.ownerDocument;
-    const face = globalThis.ZooCardVisuals?.cardFace?.(state.heroId);
-    const figure = globalThis.ZooHeroSelectionPreview?.heroFigure?.(document, state.heroId, face?.imageId);
-    if (!figure) return later(state, 300, () => embed(state));
+
+  function startPhase(root, roster, rows) {
+    const phase = { root, roster, active: true, completed: false, started: Date.now(), order: rows.map(row => row.dataset.player),
+      seats: new Map(), timer: null, flying: false };
+    roster.classList.add('is-hero-phase');
+    // The held order is visual (flex order); the DOM keeps the renderer's order.
+    phase.hold = current => {
+      for (const row of current) if (!phase.order.includes(row.dataset.player)) phase.order.push(row.dataset.player);
+      for (const row of current) row.style.order = String(phase.order.indexOf(row.dataset.player));
+    };
+    phase.tick = () => tickPhase(phase);
+    phase.hold(rows);
+    phase.timer = setInterval(phase.tick, 200);
+    phase.tick();
+    return phase;
+  }
+
+  function tickPhase(phase) {
+    const { roster } = phase;
+    if (!phase.active) return;
+    if (!roster.isConnected) { endPhase(phase.root, false); return; }
+    if (phase.flying) return;
+    const rows = [...roster.querySelectorAll(rowSelector)];
+    const now = Date.now();
+    for (const row of rows) {
+      const id = row.dataset.player, hero = heroOf(row), avatar = row.querySelector('.formal-roster-avatar');
+      const seat = phase.seats.get(id) || {};
+      phase.seats.set(id, seat);
+      if (hero) { avatar?.classList.add('is-arriving'); seat.heroAt ??= now; }
+      if (seat.card && !seat.card.isConnected) seat.card = null;
+      const choice = heroChoice(row), picked = choice?.querySelector('.hero-selection-card.is-selected');
+      if (!seat.card) {
+        if (picked) {
+          // Let the choice finish sliding its card to the first slot.
+          if (picked.getAnimations?.().some(animation => animation.playState === 'running')) continue;
+          seat.card = arrivalCard(row, picked.querySelector(figureSelector)?.cloneNode(true), picked.querySelector('.hero-selection-name')?.textContent, true);
+          seat.fromChoice = true; seat.shownAt = now;
+        } else if (hero && (!choice || now - seat.heroAt > PICK_WAIT_MS)) {
+          const face = globalThis.ZooCardVisuals?.cardFace?.(hero);
+          seat.card = arrivalCard(row, globalThis.ZooHeroSelectionPreview?.heroFigure?.(row.ownerDocument, hero, face?.imageId),
+            row.querySelector('.formal-roster-hero')?.textContent || face?.name, false);
+          seat.shownAt = now;
+        }
+      }
+      if (seat.card && seat.fromChoice) syncSkills(row, seat.card);
+    }
+    const ready = rows.length && rows.every(row => heroOf(row) && phase.seats.get(row.dataset.player)?.card);
+    const lastShown = Math.max(0, ...[...phase.seats.values()].map(seat => seat.shownAt || 0));
+    const expired = roundOf(roster) >= 2 || now - phase.started > PHASE_MS;
+    if (ready && now - lastShown >= HOLD_MS || expired) flyAll(phase, rows);
+  }
+
+  function arrivalCard(row, figure, name, handover) {
+    const stage = row.querySelector('.formal-roster-stage');
+    if (!stage) return null;
+    const document = row.ownerDocument;
     const element = (tag, className, text) => { const node = document.createElement(tag); node.className = className; if (text) node.textContent = text; return node; };
-    const wrapper = element('div', 'hero-selection-preview is-roster formal-roster-arrival');
+    // The same structure as the roster choice, so a handed-over card stays put.
+    const wrapper = element('div', `hero-selection-preview is-roster formal-roster-arrival${handover ? ' is-handover' : ''}`);
+    const owner = element('section', 'hero-selection-owner'), grid = element('div', 'hero-selection-grid');
     const card = element('div', 'hero-selection-card is-selected'), summary = element('div', 'hero-selection-summary');
-    wrapper.setAttribute('aria-hidden', 'true');
-    summary.append(figure, element('strong', 'hero-selection-name', state.row.querySelector('.formal-roster-hero')?.textContent || face?.name || ''),
-      element('span', 'hero-selection-selected', '已选择'));
-    card.append(summary); wrapper.append(card); state.stage.append(wrapper);
-    state.card = wrapper; state.stage.classList.add('has-arrival');
-    later(state, 1400, () => fly(state, figure));
+    wrapper.setAttribute('aria-hidden', 'true'); wrapper.setAttribute('inert', '');
+    if (figure) { figure.style.visibility = ''; summary.append(figure); }
+    summary.append(element('strong', 'hero-selection-name', name || ''), element('span', 'hero-selection-selected', '已选择'));
+    card.append(summary); grid.append(card);
+    owner.append(element('h3', '', '英雄已选择 · 等待其他选手'), grid); wrapper.append(owner);
+    stage.append(wrapper); stage.classList.add('has-arrival');
+    return wrapper;
   }
-  function fly(state, figure) {
-    const from = figure?.getBoundingClientRect?.(), to = state.avatar.getBoundingClientRect();
-    if (!from?.width || !to.width || !figure.animate) return embed(state);
+
+  // Skills beside a handed-over card: the seat's own hero power chips.
+  function syncSkills(row, card) {
+    const powers = [...row.querySelectorAll('.formal-roster-loadout-current .formal-roster-equipment.is-power')];
+    const markup = powers.map(power => power.outerHTML).join('');
+    if (card.dataset.skills === markup) return;
+    card.dataset.skills = markup;
+    let skills = card.querySelector('.formal-roster-arrival-skills');
+    if (!markup) { skills?.remove(); return; }
+    if (!skills) {
+      skills = row.ownerDocument.createElement('div'); skills.className = 'formal-roster-arrival-skills';
+      card.querySelector('.hero-selection-grid')?.append(skills);
+      skills.animate?.([{ opacity: 0, transform: 'translateX(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    }
+    skills.replaceChildren(...powers.map(power => power.cloneNode(true)));
+  }
+
+  function flyAll(phase, rows) {
+    phase.flying = true;
+    const landings = rows.map(row => {
+      const seat = phase.seats.get(row.dataset.player), avatar = row.querySelector('.formal-roster-avatar');
+      const figure = seat?.card?.querySelector(figureSelector);
+      if (!seat?.card || !avatar || !heroOf(row)) return Promise.resolve();
+      return fly(figure, avatar).then(() => embed(avatar));
+    });
+    Promise.all(landings).then(() => setTimeout(() => {
+      for (const row of rows) {
+        const seat = phase.seats.get(row.dataset.player), stage = row.querySelector('.formal-roster-stage');
+        if (seat?.card) {
+          const card = seat.card; seat.card = null;
+          const fade = card.animate?.([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 280, easing: 'ease', fill: 'forwards' });
+          if (fade) fade.finished.then(() => card.remove(), () => card.remove()); else card.remove();
+        }
+        stage?.classList.remove('has-arrival');
+        // A choice still presenting its result stays closed.
+        if (heroChoice(row)) stage?.classList.add('has-arrived');
+      }
+      phase.roster.classList.remove('is-hero-phase');
+      // Skills fade in with the seat info; then the rows take their sorted places.
+      setTimeout(() => endPhase(phase.root, true), 480);
+    }, 280));
+  }
+
+  function fly(figure, avatar) {
+    const from = figure?.getBoundingClientRect?.(), to = avatar.getBoundingClientRect();
+    if (!from?.width || !to.width || !figure.animate) return Promise.resolve();
     // The copy keeps the roster choice's styling outside the row.
-    const ghost = state.row.ownerDocument.createElement('div');
+    const document = avatar.ownerDocument, ghost = document.createElement('div');
     ghost.className = 'hero-selection-preview is-roster formal-roster-flight';
     ghost.setAttribute('aria-hidden', 'true');
     Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
     ghost.append(figure.cloneNode(true));
-    state.row.ownerDocument.body.append(ghost); state.ghost = ghost;
+    document.body.append(ghost);
     figure.style.visibility = 'hidden';
     const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
-    const scale = to.height / from.height;
+    const scale = to.height / from.height, landed = `translate(${dx}px, ${dy}px) scale(${scale})`;
     const flight = ghost.animate([
       { transform: 'none' },
       { transform: `translate(${dx * .45}px, ${dy * .45 - 28}px) scale(${(1 + scale) / 2 * 1.08})`, offset: .5 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${scale})` }
+      { transform: landed }
     ], { duration: 720, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' });
-    flight.finished.then(() => embed(state, `translate(${dx}px, ${dy}px) scale(${scale})`), () => finish(state));
-  }
-  function embed(state, landed) {
-    const { avatar, stage } = state;
-    avatar.classList.replace('is-arriving', 'is-embedding');
-    avatar.animate?.([{ transform: 'scale(1.1)', filter: 'brightness(1.7)' }, { transform: 'none', filter: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.3,1)' });
-    if (state.ghost) {
-      const ghost = state.ghost; state.ghost = null;
+    const settle = () => {
       const fade = ghost.animate([{ opacity: 1, transform: landed }, { opacity: 0, transform: `${landed} scale(1.12)` }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
       fade.finished.then(() => ghost.remove(), () => ghost.remove());
+    };
+    return flight.finished.then(settle, () => ghost.remove());
+  }
+
+  function embed(avatar) {
+    avatar.classList.replace('is-arriving', 'is-embedding');
+    avatar.animate?.([{ transform: 'scale(1.1)', filter: 'brightness(1.7)' }, { transform: 'none', filter: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    setTimeout(() => avatar.classList.remove('is-embedding'), 300);
+  }
+
+  function endPhase(root, animate) {
+    const phase = phases.get(root);
+    if (!phase?.active) return;
+    phase.active = false; phase.completed = true;
+    clearInterval(phase.timer);
+    const roster = phase.roster;
+    roster.classList.remove('is-hero-phase');
+    const rows = [...roster.querySelectorAll(rowSelector)];
+    for (const row of rows) {
+      row.querySelector('.formal-roster-avatar')?.classList.remove('is-arriving', 'is-embedding');
+      const seat = phase.seats.get(row.dataset.player);
+      seat?.card?.remove();
+      row.querySelector('.formal-roster-stage')?.classList.remove('has-arrival');
     }
-    later(state, 280, () => {
-      avatar.classList.remove('is-embedding');
-      stage.classList.remove('is-hero-arriving', 'has-arrival');
-      if (state.card) {
-        const card = state.card; state.card = null;
-        const fade = card.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }], { duration: 280, easing: 'ease', fill: 'forwards' });
-        fade.finished.then(() => card.remove(), () => card.remove());
-      }
-      if (!state.fromChoice) return finish(state);
-      // The choice already showed its result: close it now and keep it closed
-      // until the preview itself expires.
-      stage.classList.add('has-arrived');
-      settle(state, 0);
-    });
+    // Rows move from their held order to the current sorted order.
+    const before = new Map(rows.filter(row => row.getBoundingClientRect).map(row => [row.dataset.player, { offset: offsetOf(row) }]));
+    for (const row of rows) row.style.order = '';
+    if (animate && roster.isConnected) slideRows(rows, before);
+    watchArrived(roster);
   }
-  function settle(state, attempt) {
-    if (!heroChoice(state) || attempt > 30) { state.stage.classList.remove('has-arrived'); return finish(state); }
-    later(state, 1000, () => settle(state, attempt + 1));
+
+  // Closed hero choices reopen the seat info until the choice expires.
+  function watchArrived(roster, attempt = 0) {
+    const open = [...roster.querySelectorAll('.formal-roster-stage.has-arrived')];
+    for (const stage of open) if (!heroChoice(stage.closest(rowSelector) || stage)) stage.classList.remove('has-arrived');
+    if (open.length && attempt < 30 && roster.isConnected) setTimeout(() => watchArrived(roster, attempt + 1), 1000);
   }
-  function finish(state) {
-    for (const timer of state.timers) clearTimeout(timer);
-    state.timers.clear();
-    state.ghost?.remove(); state.card?.remove();
-    state.avatar.classList.remove('is-arriving', 'is-embedding');
-    state.stage.classList.remove('is-hero-arriving', 'has-arrival', 'has-arrived');
-    if (arrivals.get(state.row) === state) arrivals.delete(state.row);
-  }
+
   globalThis.ZooRosterEffectsMotion = Object.freeze({ capture, restore });
 })();

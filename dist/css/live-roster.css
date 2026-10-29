@@ -17,7 +17,7 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-heading h2 { margin:0; font-size:17px; letter-spacing:.04em; }
 .formal-roster-heading p { margin:5px 0 0; color:var(--live-muted); font-size:12px; }
 .formal-roster-round { padding:5px 12px; border:1px solid var(--live-gold); border-radius:999px; color:var(--live-gold); white-space:nowrap; font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
-.formal-roster-list { list-style:none; margin:0; padding:6px 0; }
+.formal-roster-list { display:flex; flex-direction:column; list-style:none; margin:0; padding:6px 0; }
 .formal-roster-waiting { margin:0; padding:24px 22px; color:var(--live-muted); font-size:13px; }
 
 @font-face { font-family:"Battlegrounds Numerals"; src:url('/assets/battlegrounds/numerals-client-zhcn.ttf?v=ba8eebda') format('truetype'); font-display:swap; }
@@ -27,6 +27,9 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-player.is-self::before { content:''; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:var(--live-gold); }
 .formal-roster-player.is-member { grid-template-columns:96px minmax(0,1fr) auto; min-height:96px; }
 .formal-roster-player.is-member > .formal-roster-rank { display:none; }
+/* The rank column appears with the first game rank (empty, it only pushed the portraits right). */
+.formal-roster:not(.has-ranks) .formal-roster-player { grid-template-columns:96px minmax(0,1fr) auto; }
+.formal-roster:not(.has-ranks) .formal-roster-rank { display:none; }
 .formal-roster-rank { font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:24px; text-align:center; color:var(--live-muted); font-variant-numeric:tabular-nums; }
 
 /* In-game hero: art inside the arched frame (health drop baked into the
@@ -69,8 +72,14 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-avatar.is-embedding::before { opacity:0; }
 .formal-roster-avatar.is-arriving > :is(.formal-roster-portrait,.formal-roster-frame) { opacity:0; }
 .formal-roster-loadout { transition:opacity .32s ease .1s, visibility 0s; }
-.formal-roster-stage.is-hero-arriving .formal-roster-loadout { opacity:0; visibility:hidden; }
-.formal-roster-stage > .formal-roster-arrival { align-self:center; }
+.formal-roster.is-hero-phase .formal-roster-loadout { opacity:0; visibility:hidden; }
+/* The "已选择" card sits where the roster choice shows its result. */
+.formal-roster-stage > .formal-roster-arrival { align-self:start; }
+.formal-roster-stage.has-arrival > .formal-roster-selection { visibility:hidden; }
+.formal-roster-selection { position:relative; }
+.hero-selection-preview.is-roster.is-handover { animation:none; }
+.formal-roster-arrival .hero-selection-grid { align-items:center; }
+.formal-roster-arrival-skills { display:flex; align-items:center; gap:8px 10px; padding-left:10px; }
 .formal-roster-stage.has-arrived > .formal-roster-selection { opacity:0; visibility:hidden; pointer-events:none; transition:opacity .28s ease, visibility 0s linear .28s; }
 .formal-roster-stage.has-arrived.has-selection > .formal-roster-info { opacity:1; transform:none; visibility:visible; pointer-events:auto; transition:opacity .32s ease .12s, transform .32s ease .12s, visibility 0s; }
 .hero-selection-preview.is-roster.formal-roster-flight { position:fixed; z-index:70; margin:0; animation:none; pointer-events:none; transform-origin:50% 50%; will-change:transform; }
@@ -127,6 +136,8 @@ html[data-theme="dark"] .formal-roster {
   .formal-roster-player.is-member { grid-template-columns:80px minmax(0,1fr); }
   .formal-roster-actions { grid-column:3; justify-self:start; }
   .formal-roster-player.is-member > .formal-roster-actions { grid-column:2; }
+  .formal-roster:not(.has-ranks) .formal-roster-player { grid-template-columns:80px minmax(0,1fr); }
+  .formal-roster:not(.has-ranks) .formal-roster-actions { grid-column:2; }
   .formal-roster-avatar { --roster-avatar-size:80px; }
 }
 @media(max-width:480px) {

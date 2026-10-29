@@ -348,7 +348,8 @@
       return connection?.connected === true ? '伴侣在线 · 等待进入酒馆对局' : connection ? '伴侣已断开 · 请检查伴侣' : '尚未连接伴侣';
     };
     const metric = (kind, label, value) => `<div class="formal-roster-stat is-${kind}"><dt>${label}</dt><dd>${esc(value)}</dd></div>`;
-    return `<section class="panel formal-roster${matchEntered ? '' : ' is-members'}" aria-labelledby="formal-roster-heading"><header class="formal-roster-heading">${matchEntered
+    const ranked = matchEntered && rows.some(row => row.rank);
+    return `<section class="panel formal-roster${matchEntered ? '' : ' is-members'}${ranked ? ' has-ranks' : ''}"${Number.isInteger(round) ? ` data-roster-round="${round}"` : ''} aria-labelledby="formal-roster-heading"><header class="formal-roster-heading">${matchEntered
       ? `<div><h2 id="formal-roster-heading">对局实时信息</h2><p>存活选手在前 · 出局按名次排列 · 选择出现时在原位预览，回游戏确认</p></div>${Number.isInteger(round) && round >= 1 ? `<span class="formal-roster-round">第 ${round} 回合</span>` : ''}`
       : `<div><h2 id="formal-roster-heading">房间成员</h2><p>进入酒馆对局后切换为对局实时信息</p></div><span class="formal-roster-round">${people.length}/8 人</span>`}</header>${rows.length ? `<ol class="formal-roster-list">${rows.map(({ item, person, rank, hero, powers, lesser, greater, gifts }) => {
       const eliminated = item.eliminated === true;
