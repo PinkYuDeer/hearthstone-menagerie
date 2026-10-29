@@ -35,7 +35,6 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-default-portrait { position:absolute; inset:0; background:url('/assets/battlegrounds/default-battlegrounds-portrait.png') center/contain no-repeat; }
 .formal-roster-portrait { position:absolute; left:6%; right:9%; top:5%; bottom:7%; background-color:#241d3c; background-size:cover; background-position:center 25%;
   clip-path:polygon(0% 100%, 0% 50%, 12% 22%, 30% 8%, 50% 0%, 70% 8%, 88% 22%, 100% 50%, 100% 100%); }
-.formal-roster-portrait.is-placeholder { display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,#4a3f72,#1c1733); color:#cfc6ee; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:26px; }
 .formal-roster-frame { position:absolute; inset:0; background:url('/assets/battlegrounds/hero-frame.png') center/100% 100% no-repeat; filter:drop-shadow(0 4px 8px #0b173266); pointer-events:none; }
 .formal-roster-tier { position:absolute; top:2px; right:-9px; width:34px; height:auto; filter:drop-shadow(0 2px 3px #0007); }
 /* The animal sits on the hand card's native tribe plate. */
@@ -61,8 +60,20 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-stage { display:grid; min-width:0; }
 .formal-roster-stage > * { grid-area:1/1; min-width:0; }
 .formal-roster-info { min-width:0; transition:opacity .32s ease .12s, transform .32s ease .12s, visibility 0s linear 0s; }
-.formal-roster-stage.has-selection > .formal-roster-info { opacity:0; transform:translateY(-6px); visibility:hidden; pointer-events:none;
+.formal-roster-stage:is(.has-selection,.has-arrival) > .formal-roster-info { opacity:0; transform:translateY(-6px); visibility:hidden; pointer-events:none;
   transition:opacity .28s ease, transform .28s ease, visibility 0s linear .28s; }
+/* Hero arrival (roster-effects-motion.js): the seat keeps its default
+   portrait and hides its skills until the chosen hero has flown in. */
+.formal-roster-portrait,.formal-roster-frame { transition:opacity .28s ease; }
+.formal-roster-avatar:is(.is-arriving,.is-embedding)::before { content:''; position:absolute; inset:0; background:url('/assets/battlegrounds/default-battlegrounds-portrait.png') center/contain no-repeat; transition:opacity .28s ease; pointer-events:none; }
+.formal-roster-avatar.is-embedding::before { opacity:0; }
+.formal-roster-avatar.is-arriving > :is(.formal-roster-portrait,.formal-roster-frame) { opacity:0; }
+.formal-roster-loadout { transition:opacity .32s ease .1s, visibility 0s; }
+.formal-roster-stage.is-hero-arriving .formal-roster-loadout { opacity:0; visibility:hidden; }
+.formal-roster-stage > .formal-roster-arrival { align-self:center; }
+.formal-roster-stage.has-arrived > .formal-roster-selection { opacity:0; visibility:hidden; pointer-events:none; transition:opacity .28s ease, visibility 0s linear .28s; }
+.formal-roster-stage.has-arrived.has-selection > .formal-roster-info { opacity:1; transform:none; visibility:visible; pointer-events:auto; transition:opacity .32s ease .12s, transform .32s ease .12s, visibility 0s; }
+.hero-selection-preview.is-roster.formal-roster-flight { position:fixed; z-index:70; margin:0; animation:none; pointer-events:none; transform-origin:50% 50%; will-change:transform; }
 .formal-roster-name { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .formal-roster-name strong { font-size:15px; font-weight:700; overflow-wrap:anywhere; }
 .formal-roster-tag { margin-left:1px; color:var(--live-muted); font-size:12px; font-weight:500; }

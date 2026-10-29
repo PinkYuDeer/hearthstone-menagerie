@@ -125,6 +125,22 @@ Dark Gift offers carry the client's `EDRFX_DarkGift_Discover_Motes` particles, d
 
 The hover panel under a Dark Gift card uses `enchantment-banner.png` (147×256, sha256 `50e84ed3…e29c9e`). It is the blue banner the game draws beneath a card's enchantments, downloaded from `https://static.zerotoheroes.com/hearthstone/asset/coliseum/images/enchantments/enchantment-banner.png` (Coliseum's `card-enchantments.component.scss`).
 
+## Hero selection frames for skins (2026-10-29)
+
+Blizzard's card library renders only base heroes (`battlegrounds-hero-renders.json`).
+Skins are composed in their rarity's selection frame. The rare, epic and legendary
+frames were cropped by the project owner from the 410×470 skin portraits on
+https://wiki.ifindhs.com/index.php?title=酒馆战棋/英雄皮肤. The page bakes in
+an inner shadow measured from the official renders: inside the opening, black
+with alpha 0.77·(1−d/12.5)^1.4, where d is the distance to the edge. Each
+`hero-select-mask-*` is the opening dilated by 3 px.
+
+Registered against the official render frame, the rare frame matches at ×1.0575
+and offset (12, −59.5). In those coordinates, HSJSON's 512px art is placed at
+(27.9, 60) and is 357.4 px square, the same crop as the official renders.
+Generation scripts and the three source crops are kept outside the repository
+in `zoo-work/tooling/hero-select-frame/`.
+
 ## Firestone / Coliseum images
 
 The following names use this exact URL prefix:
@@ -243,4 +259,10 @@ fc98e537ec116e0b8352df24bee4672389389c061fb409f680aafdccf6144953  minion-legenda
 fde107e117f3494eea7b1c11c0e5f4fdd6484522c31e9b57f879352df0fb99e7  minion-windfury.png
 7d4ee123537b55fecd1b55c6d931e16136fb4b8710a065cc092a57cc9da3df98  numerals-chunkfive.otf
 ba8eebdafb18c1a33312cd5600813536358e22090b553c88a4ab61b793165477  numerals-client-zhcn.ttf
+ad2d385241cc77821bda350ec768b485c186efdb703583efa0002f37ba1a1d3f  hero-select-frame-epic.webp
+d91e129416c7a057ed645c63c68cee7f89e56b5704f08287282368675cecc4ac  hero-select-frame-legendary.webp
+c61c5d65795059054813383fac9aae9f70249d4a7abf87ca8423036fda72c453  hero-select-frame-rare.webp
+effbdbbd38b1270ebe6a336201bb727caa668f21dd78f27fb12d3d81f284e760  hero-select-mask-epic.png
+f52352f5b1d6e78696da995d8985d71fd36ebf1c3ac8c1dd01383484aa624734  hero-select-mask-legendary.png
+3bcf6fbd160998115fb989c8fa15ad235886857a7b76e64bf8e6046007dade86  hero-select-mask-rare.png
 ```

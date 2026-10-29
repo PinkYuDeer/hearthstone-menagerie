@@ -255,7 +255,11 @@
     // Keep every pregame seat anchored by the native Battlegrounds default portrait.
     if (!portrait) return `<div class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"></span>${animal}</div>`;
     const flag = tier ? `<img class="formal-roster-tier" src="/assets/battlegrounds/native-tier-${tier}.png" alt="酒馆 ${tier} 级" title="酒馆 ${tier} 级" decoding="async">` : '';
-    return `<div class="formal-roster-avatar">${hero ? rosterArt(hero, 'formal-roster-portrait') : `<span class="formal-roster-portrait is-placeholder" aria-hidden="true">${esc(person.seat)}</span>`}<span class="formal-roster-frame" aria-hidden="true"></span>${stats}${flag}${animal}</div>`;
+    // Until the seat's hero art is known it keeps the same default portrait;
+    // the roster motion flies the chosen hero into it (data-roster-hero).
+    const art = rosterArt(hero, 'formal-roster-portrait');
+    return art ? `<div class="formal-roster-avatar" data-roster-hero="${esc(hero.cardId || hero.imageId)}">${art}<span class="formal-roster-frame" aria-hidden="true"></span>${stats}${flag}${animal}</div>`
+      : `<div class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"></span>${stats}${flag}${animal}</div>`;
   }
   function rosterPowers(item) {
     // A present list replaces the entire skill set, including an explicit [].

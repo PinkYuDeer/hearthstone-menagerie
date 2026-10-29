@@ -7,7 +7,7 @@ const source = readFileSync(new URL('../../dist/js/hero-selection-preview.js', i
 const styles = readFileSync(new URL('../../dist/css/hero-selection-preview.css', import.meta.url), 'utf8');
 const all = element => element.children.flatMap(child => [child, ...all(child)]);
 class Element {
-  constructor(tag, doc) { this.tagName = tag.toUpperCase(); this.ownerDocument = doc; this.children = []; this.attributes = new Map(); this._text = ''; this.open = false; }
+  constructor(tag, doc) { this.tagName = tag.toUpperCase(); this.ownerDocument = doc; this.children = []; this.attributes = new Map(); this._text = ''; this.open = false; this.style = {}; }
   set textContent(value) { this._text = String(value); this.children = []; }
   get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
   set innerHTML(_) { throw new Error('HTML injection forbidden'); }
@@ -24,7 +24,7 @@ function fixture() {
   const portraits = [], document = { createElement: tag => new Element(tag, document) };
   const context = { document, ZooCardRenderer: { cardPortrait(id) { portraits.push(id); const node = document.createElement('div'); node.className = 'entity-portrait'; return node; } } };
   runInNewContext(source, context);
-  return { api: context.ZooHeroSelectionPreview, document, portraits, host: document.createElement('div') };
+  return { api: context.ZooHeroSelectionPreview, context, document, portraits, host: document.createElement('div') };
 }
 const hero = n => ({ cardId: `HERO_${n}`, imageId: `HERO_${n}`, name: `英雄${n}`, text: '', powers: [{ name: `技能${n}`, text: `技能说明${n}` }] });
 const model = (count = 2) => ({ roomId: 'heroes', roundNumber: 1, players: [{ playerId: 'p1', displayName: '选手', choiceId: 1,
@@ -93,6 +93,30 @@ test('all four isolated demo perspectives render the same production control', (
   }
 });
 
+test('roster hero offers frame skins like the game: own art, rare/epic/legendary frame, base armor or Patchwerk health', async () => {
+  const f = fixture(), image = 'https://d15f34w2p8l1cc.cloudfront.net/hearthstone/' + 'a'.repeat(64) + '.png';
+  const data = { heroes: { HERO_1: { image, armor: 12 }, HERO_2: { image, health: 60 } }, skinTiers: { epic: ['HERO_1_SKIN_C'], legendary: ['HERO_1_SKIN_B'] } };
+  f.context.fetch = async () => ({ ok: true, json: async () => data });
+  f.api.heroFigure(f.document, 'HERO_1', 'HERO_1');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const classes = node => node.className;
+  const base = f.api.heroFigure(f.document, 'HERO_1', 'HERO_1');
+  assert.equal(classes(base), 'hero-selection-hero-render');
+  assert.equal(base.querySelectorAll('span').length, 0, 'the render already shows its armor');
+  const rare = f.api.heroFigure(f.document, 'HERO_1_SKIN_A', 'HERO_1_SKIN_A'), legendary = f.api.heroFigure(f.document, 'HERO_1_SKIN_B', 'HERO_1_SKIN_B');
+  assert.equal(classes(rare), 'hero-selection-hero-render is-composed is-rare');
+  assert.equal(classes(f.api.heroFigure(f.document, 'HERO_1_SKIN_C', 'HERO_1_SKIN_C')), 'hero-selection-hero-render is-composed is-epic');
+  assert.equal(classes(legendary), 'hero-selection-hero-render is-composed is-legendary');
+  const stat = node => node.querySelectorAll('span').find(child => child.className.startsWith('hero-selection-hero-stat'));
+  assert.equal(stat(rare).className, 'hero-selection-hero-stat is-armor'); assert.equal(stat(rare).textContent, '12');
+  assert.match(rare.querySelectorAll('span').find(child => child.className === 'hero-selection-hero-art').style.backgroundImage, /v1\/512x\/HERO_1_SKIN_A\.jpg/);
+  for (const id of ['HERO_2', 'HERO_2_SKIN_A']) {
+    const patchwerk = f.api.heroFigure(f.document, id, id);
+    assert.equal(stat(patchwerk).className, 'hero-selection-hero-stat is-health'); assert.equal(stat(patchwerk).textContent, '60');
+  }
+  assert.equal(f.api.heroFigure(f.document, 'HERO_3_SKIN_A', null), null);
+});
+
 test('roster hosts keep each owner separate and retain the real control through heartbeats and other owners changes', () => {
   const f = fixture(), data = model(4);
   data.players.push({ ...data.players[0], playerId: 'p2', displayName: '另一名选手', candidates: [hero(8), hero(9)] });
@@ -102,6 +126,9 @@ test('roster hosts keep each owner separate and retain the real control through 
   assert.equal(original.querySelectorAll('[data-selection-category]').length, 1);
   assert.equal(original.querySelectorAll('details').length, 4);
   assert.doesNotMatch(original.textContent, /英雄8|另一名选手/);
+  const figures = () => original.querySelectorAll('span').filter(node => node.className.includes('hero-selection-hero-render'));
+  const portraits = figures();
+  assert.equal(portraits.length, 4);
   for (let n = 0; n < 25; n++) {
     handle.update({ ...data, heartbeatAt: n, players: [data.players[0], { ...data.players[1], candidates: [hero(n + 20)] }] }, options);
     assert.equal(handle.root, original);
@@ -109,7 +136,7 @@ test('roster hosts keep each owner separate and retain the real control through 
     assert.equal(details.open, true);
     assert.equal(f.document.activeElement, details.querySelector('summary'));
   }
-  assert.equal(f.portraits.length, 4, 'no portrait remount on polling');
+  assert.ok(figures().length === 4 && figures().every((node, index) => node === portraits[index]), 'no portrait remount on polling');
   const other = f.api.render(data, { ...options, ownerPlayerId: 'p2' });
   assert.match(other.textContent, /英雄8/); assert.doesNotMatch(other.textContent, /技能说明0/);
   assert.equal(f.api.render(data, { ...options, viewer, ownerPlayerId: 'p2' }).hidden, true, 'ownership filter never expands viewer rights');

@@ -105,17 +105,42 @@
   // by tools/battle-collector/update-web-bg-hero-renders.mjs; loaded once.
   const heroRenderUrl = /^https:\/\/d15f34w2p8l1cc\.cloudfront\.net\/hearthstone\/[0-9a-f]{64}\.png$/;
   const heroRenderListeners = new Set();
-  let heroRenders = null, heroRendersRequested = false;
+  let heroRenders = null, skinTiers = new Map(), heroRendersRequested = false;
   function heroRenderFor(cardId) {
     if (heroRenders) return heroRenders.get(cardId) || null;
     if (!heroRendersRequested && typeof globalThis.fetch === 'function') {
       heroRendersRequested = true;
       globalThis.fetch('/data/battlegrounds-hero-renders.json').then(response => response.ok ? response.json() : null).catch(() => null).then(data => {
         heroRenders = new Map(Object.entries(data?.heroes || {}).filter(([key, value]) => safeId(key) && heroRenderUrl.test(value?.image)));
+        skinTiers = new Map(['epic', 'legendary'].flatMap(tier => array(data?.skinTiers?.[tier]).filter(safeId).map(id => [id, tier])));
         if (heroRenders.size) for (const listener of [...heroRenderListeners]) listener();
       });
     }
     return null;
+  }
+  // The library has no renders for skins (CardID_SKIN_X). A skin's own art is
+  // placed exactly as the renders crop it, inside its tier's selection frame
+  // (rare, epic or legendary), with its base hero's armor where the render
+  // shows it. A hero without armor (Patchwerk) shows its health there.
+  const heroBaseId = cardId => /^(.+?)_SKIN_[A-Za-z0-9]+$/.exec(cardId)?.[1] || null;
+  /** The hero as the game offers it. Null without a render or art. */
+  function heroFigure(document, cardId, imageId) {
+    const node = cls => { const element = document.createElement('span'); element.className = cls; element.setAttribute('aria-hidden', 'true'); return element; };
+    const id = safeId(cardId), render = id ? heroRenderFor(id) : null;
+    const base = !render && id ? heroBaseId(id) : null, stats = render || (base ? heroRenderFor(base) : null);
+    const art = safeId(imageId);
+    if (!render && !art) return null;
+    const hero = node(`hero-selection-hero-render${render ? '' : ` is-composed is-${skinTiers.get(id) || 'rare'}`}`);
+    if (render) { if (hero.style) hero.style.backgroundImage = `url("${render.image}")`; }
+    else {
+      const canvas = node('hero-selection-hero-canvas'), opening = node('hero-selection-hero-window'), portrait = node('hero-selection-hero-art');
+      if (portrait.style) portrait.style.backgroundImage = `url("https://art.hearthstonejson.com/v1/512x/${art}.jpg")`;
+      opening.append(portrait); canvas.append(opening, node('hero-selection-hero-border')); hero.append(canvas);
+    }
+    const armor = !render && Number.isSafeInteger(stats?.armor) && stats.armor > 0 ? stats.armor : null;
+    const health = !armor && Number.isSafeInteger(stats?.health) && stats.health > 0 ? stats.health : null;
+    if (armor || health) { const stat = node(`hero-selection-hero-stat ${armor ? 'is-armor' : 'is-health'}`); stat.textContent = String(armor || health); hero.append(stat); }
+    return hero;
   }
 
   function render(model, { document = globalThis.document, viewer = {}, categories = Object.keys(labels), placement = 'main', ownerPlayerId = null } = {}) {
@@ -157,7 +182,7 @@
         detail.setAttribute('data-hero-selection-key', JSON.stringify([model.roomId, model.roundNumber, player.selectionKey, player.playerId, category, player.choiceId, id]));
         const summary = node('summary', 'hero-selection-summary');
         summary.setAttribute('aria-label', `${card.name || id}${chosen ? `，已选${label}` : ''}，展开${category === 'hero_selection' ? '英雄技能' : label}详情`);
-        const imageId = safeId(card.imageId), heroRender = placement === 'roster' && category === 'hero_selection' ? heroRenderFor(id) : null;
+        const imageId = safeId(card.imageId);
         if (placement === 'roster' && category !== 'hero_selection') {
           // In the live roster non-hero offers look like the game's hand cards.
           // A Dark Gift offer shows its gift's own card beside it and carries
@@ -192,16 +217,10 @@
           }
           hand.append(zoom);
           detail.className += gifts.length ? ' is-hand-card has-effects' : ' is-hand-card';
-        } else if (heroRender) {
-          // The game's own selection render: arched frame with default armor.
-          const hero = node('span', 'hero-selection-hero-render'); hero.setAttribute('aria-hidden', 'true');
-          if (hero.style) hero.style.backgroundImage = `url("${heroRender.image}")`;
-          summary.append(hero);
-        } else if (imageId && globalThis.ZooCardRenderer?.cardPortrait) {
-          const portrait = globalThis.ZooCardRenderer.cardPortrait(imageId);
-          if (placement === 'roster') { const hero = node('span', 'hero-selection-hero'); hero.append(portrait, node('span', 'hero-selection-hero-frame')); summary.append(hero); }
-          else summary.append(portrait);
-        }
+        } else if (placement === 'roster') {
+          // The game's own selection look: arched frame with default armor.
+          const hero = heroFigure(document, id, imageId); if (hero) summary.append(hero);
+        } else if (imageId && globalThis.ZooCardRenderer?.cardPortrait) summary.append(globalThis.ZooCardRenderer.cardPortrait(imageId));
         summary.append(node('strong', 'hero-selection-name', card.name || id),
           node('span', 'hero-selection-expand', category === 'hero_selection' ? '查看英雄技能' : '查看详情'));
         if (chosen) summary.append(node('span', 'hero-selection-selected', '已选择'));
@@ -277,5 +296,5 @@
       update(nextModel, nextOptions = currentOptions) { currentModel = nextModel; currentOptions = nextOptions; paint(); },
       destroy() { destroyed = true; heroRenderListeners.delete(refreshHeroes); if (timer !== null) cancel?.(timer); timer = null; cancelLeave(); } });
   }
-  globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, createPresentationClock, presentationClock });
+  globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, heroFigure, createPresentationClock, presentationClock });
 })();

@@ -812,6 +812,17 @@ test('settlement keeps the last observable roster above scoring while an authent
 });
 
 
+test('a seat whose hero is not known yet keeps the default portrait with its live stats', () => {
+  const runtime = rosterRuntime(), fixture = rosterFixture();
+  const seat = fixture.formalCompanion.rosterStatus.players.find(item => item.playerId === 'p2');
+  delete seat.heroCardId; delete seat.heroPowerDbId;
+  const row = rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p2').body;
+  assert.match(row, /<div class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"><\/span><dl class="formal-roster-stats">/);
+  assert.match(row, /is-health"><dt>生命<\/dt><dd>29<\/dd>/);
+  assert.doesNotMatch(row, /data-roster-hero|formal-roster-frame|is-placeholder/);
+  assert.match(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /<div class="formal-roster-avatar" data-roster-hero="HERO_A">/);
+});
+
 test('each selected animal is labelled directly below its player hero portrait in every shared perspective', () => {
   const roles = [13, 7, 20, 9, 15, 23, 25, 28], runtime = rosterRuntime();
   for (const mode of ['player', 'judge', 'auto', 'test']) {
@@ -821,7 +832,7 @@ test('each selected animal is labelled directly below its player hero portrait i
     const html = runtime.rosterStatusMarkup(fixture, ['judge', 'auto'].includes(mode) ? { isJudge: true } : viewer);
     for (const [index, person] of players.entries()) {
       const body = rosterRow(html, person.id).body, role = animalRoles.find(role => role.id === roles[index]);
-      assert.match(body, /<div class="formal-roster-avatar"><span class="formal-roster-portrait"[^>]*><\/span><span class="formal-roster-frame" aria-hidden="true"><\/span><dl class="formal-roster-stats">[\s\S]*?<\/dl>(?:<img class="formal-roster-tier"[^>]*>)?<span class="formal-roster-animal"/);
+      assert.match(body, /<div class="formal-roster-avatar" data-roster-hero="[A-Z_]+"><span class="formal-roster-portrait"[^>]*><\/span><span class="formal-roster-frame" aria-hidden="true"><\/span><dl class="formal-roster-stats">[\s\S]*?<\/dl>(?:<img class="formal-roster-tier"[^>]*>)?<span class="formal-roster-animal"/);
       assert.ok(body.includes(`aria-label="本局动物：${role.name}"`));
       assert.ok(body.includes(`>${role.name}</span></div>`));
     }

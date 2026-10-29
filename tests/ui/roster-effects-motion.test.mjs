@@ -21,7 +21,11 @@ function fixture() {
   }
   const host = (id, markup) => ({ dataset: { rosterEffects: id }, current: new Content(markup), outgoing: [],
     querySelector() { return this.current; }, append(node) { this.outgoing.push(node); } });
-  const root = { hosts: [host('p1', 'old power'), host('p2', 'same power')], querySelectorAll() { return this.hosts; } };
+  const list = { top: 100, getBoundingClientRect() { return { top: this.top }; } };
+  const row = (id, top) => ({ dataset: { player: id }, parentElement: list, top, getBoundingClientRect() { return { top: this.top }; },
+    querySelector: () => null, animate: Content.prototype.animate });
+  const root = { hosts: [host('p1', 'old power'), host('p2', 'same power')], rows: [],
+    querySelectorAll(query) { return query === '[data-roster-effects]' ? this.hosts : this.rows; } };
   const context = { matchMedia: () => ({ matches: reduced }) };
   runInNewContext(source, context);
   const motion = context.ZooRosterEffectsMotion;
@@ -32,7 +36,7 @@ function fixture() {
   };
   // First mount registers the scope without replaying old content.
   motion.restore(root, motion.capture(root), 'room:1:playing');
-  return { motion, root, refresh, animations, nodes, reduce: value => { reduced = value; } };
+  return { motion, root, row, list, refresh, animations, nodes, reduce: value => { reduced = value; } };
 }
 
 test('only a changed player effects section crossfades; ordinary refreshes do not flash', async () => {
@@ -64,4 +68,18 @@ test('cancelled outgoing animations release their decorative copy', async () => 
   const f = fixture(); f.refresh('new power');
   f.animations[0].cancel(new Error('element replaced')); await Promise.resolve();
   assert.equal(f.animations[0].node.removed, true);
+});
+
+test('rank changes slide each row from its previous place instead of jumping', () => {
+  const f = fixture();
+  f.root.rows = [f.row('p1', 100), f.row('p2', 228)];
+  f.refresh('old power');
+  const old = f.motion.capture(f.root);
+  // p2 overtakes p1; content above the roster moved everything down by 40px.
+  f.list.top = 140;
+  f.root.rows = [Object.assign(f.root.rows[1], { top: 140 }), Object.assign(f.root.rows[0], { top: 268 })];
+  f.motion.restore(f.root, old, 'room:1:playing');
+  const slides = f.animations.filter(animation => animation.node.dataset?.player);
+  assert.deepEqual(slides.map(animation => [animation.node.dataset.player, animation.frames[0].transform, animation.frames[0].zIndex]),
+    [['p2', 'translateY(128px)', 2], ['p1', 'translateY(-128px)', 1]]);
 });
