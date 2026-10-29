@@ -4,6 +4,12 @@
 
 ## 当前接续点
 
+- **2026-10-29 主站部分访客 503 排查**：[调查记录](../research/main-http-503-20261029.md)，证据 `../zoo-work/evidence/main-http-503-20261029/`。
+  - [x] 公共 DNS 与两个真实 IP 的双域名/双协议对照完成：主站 HTTP 均返回与截图一致的 SakuraFrp 503（节点#61/郑州三线PLUS1），HTTPS 正常；测试站两协议正常。用户确认完整 HTTPS 可访问，定位到主站 HTTP 入口缺少有效路由/跳转。
+  - [x] 运维文档写明完整 HTTPS 地址及 HTTP 独立配置事实；未改隧道/DNS/源码/生产库，未重启服务。
+  - [x] 已给出修复建议：主站 HTTPS 隧道开启“创建 HTTP 重定向”后验收；本轮只排查，未启用，不记为已修复。
+  - [x] 标准smoke32/32文件、424/424、零跳过、23.494秒；diff检查通过，未运行全量。只审核本轮三份文档并提交push，结果见Git。
+
 - **2026-10-29 炉石局中 UI 原始资源调查（本轮）**：核对用户两张截图，仅调查与保存原图，不改页面。
   - [x] 图1：面板`Battlegrounds_Leaderboard_LongBacker`、三连/连胜共用`Default_T_Leaderboard_Frame_Texture`、红橙爆炸`BloodSplatC`，均从本机bundle解码并逐项目视吻合；图标为不透明图集，未冒充独立透明成品。
   - [x] 图2：`EmoteUI_Bubble_L`空白气泡264×155，客户端原图及Wiki公开原图均已获取；尺寸和Alpha完全一致，少量RGB有差异，未宣称像素完全相同。

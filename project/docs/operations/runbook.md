@@ -7,6 +7,11 @@
 - 运行时检查用 `node tools/maintenance/check-runtime.mjs`；ZOO_NODE_PATH 必须为绝对路径。
 - 每次修改须完成 `npm run test:smoke`；测试范围、超时与日志见[测试入口](../../../tools/testing/README.md)。
 
+## 公网访问协议
+
+- 主站使用完整地址 `https://web.pinkyudeer.asia/`；当前 HTTP 入口返回 SakuraFrp 503，不会自动跳转 HTTPS。
+- SakuraFrp 的 HTTP 与 HTTPS 入口分别配置；HTTPS 可用不代表 HTTP 可用。需要兼容裸域名访问时，在 HTTPS 隧道配置“创建 HTTP 重定向”并实测跳转。
+
 ## 监督运行
 
 ```powershell
