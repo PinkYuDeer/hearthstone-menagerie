@@ -763,3 +763,8 @@ D最新验收：09:10快照在55498恢复至全新数据库，27表count/digest�
 A网站与源码5911336、B网站与源码23f44c9、入房重报5c61fe3、C674fd87及文件末尾规范1b9e4cc已push。最终ingest143/143、smoke423/423（0skip）、lint绿；四组C# runner为153/645/336/117，Agent/Desktop各一个既有symlink子夹具因权限未验，不计通过。正式伴侣0.1.24/build1793187569202构建一次并发布，安装包57文件、签名应用53文件和全部更新blob校验通过；便携候选门控因保留安装配置失败，未计通过。最终公网首页303/ingest200，签名更新清单200且与本地一致，匿名blob401。详见内测 `project/records/testing/live-roster-followups-20261028.md`；C真局跨更新仍未完成。
 
 E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/build1793199090161构建一次，完整安装包与公网更新源校验通过。ingest164/164、smoke423/423（0skip）、lint绿，四组C# runner155/645/336/117退出0，既有symlink子夹具未验另记。真实源已消失、LoadingScreen已回BACON；新包未新增authorization_resumed_from_now，仅新增source_missing_after_restart，不能计C通过。用户“正在调整，之后开”，保留C和E5真实验收，证据见内测同名验收记录。
+
+## 2026-10-28 内测伴侣启动登录恢复
+
+- [x] 修复初始化将已记住登录的验证中状态当作未登录；验证成功后直接进入主页，先完成认证后的更新检查。
+- [x] 回归覆盖未登录、恢复成功、失效、网络故障与暂停重启；smoke423/423（0skip）、Desktop657、Agent155项runner通过，既有两个symlink子夹具未验另记；真实空数据启动和5个界面场景通过。伴侣0.1.24/build1793251285104已发布，安装包与公网签名清单一致；提交push见Git。详见内测 `project/records/testing/companion-startup-login-20261028.md`。
