@@ -4,7 +4,7 @@
 
 ## 结论
 
-网站接入建议以 HearthstoneJSON 维护中文皮肤目录、稳定 cardId 和原画，按需要使用自行制作的展示框；需要现成拱形头像时，可评估 HS BG Cards 的皮肤图片。Wiki 适合人工核对，但本次访问受限，未确认可批量取得截图完全相同的无文字头像。
+网站接入建议以 HearthstoneJSON 维护中文皮肤目录、稳定 cardId，并优先评估其 `heroes/latest` 现成无文字拱形头像；HS BG Cards 可提供带英文名的现成头像。首次只核对了 HearthstoneJSON 的原画与完整卡面，后续追加调查找到了专用 heroes 路径，见下方补充。Wiki 适合人工核对，但本次访问受限。
 
 本次只调查来源、抽查图片并保存证据，没有接入网站、批量下载全库或发布页面。
 
@@ -40,6 +40,17 @@ const artUrl = `https://art.hearthstonejson.com/v1/512x/${skin.id}.webp`;
 
 HearthstoneJSON 请求高流量网站避免直接嵌入其图片，建议自行托管；商用用途请联系 HearthSim。网站的 CC0 声明不等于暴雪游戏美术版权被转让。
 
+### 追加：现成无文字拱形头像（2026-10-29）
+
+HearthstoneJSON 还提供 `https://art.hearthstonejson.com/v1/heroes/latest/{256x|512x}/{cardId}.png`。该路径在 [Hearthstone Deck Tracker 一手源码](https://github.com/HearthSim/Hearthstone-Deck-Tracker/blob/master/Hearthstone%20Deck%20Tracker/Utility/Assets/AssetDownloaders.cs)中作为英雄头像下载地址使用；[HSReplay Tickatus 页](https://hsreplay.net/battlegrounds/heroes/67356/tickatus)也使用512px版本。它与 `render/latest/{locale}/...` 完整卡面不同。
+
+- 稀有「日光浴阿凯」：[512px原图](https://art.hearthstonejson.com/v1/heroes/latest/512x/TB_BaconShop_HERO_16_SKIN_A.png)，dbfId 75166，322,341字节。
+- 史诗「板凳队员阿凯」：[512px原图](https://art.hearthstonejson.com/v1/heroes/latest/512x/TB_BaconShop_HERO_16_SKIN_E.png)，dbfId 99059，328,494字节。
+- 传说「学习中的阿凯」：[512px原图](https://art.hearthstonejson.com/v1/heroes/latest/512x/TB_BaconShop_HERO_16_SKIN_F.png)，dbfId 102495，316,050字节。
+- 截图同款「火热牛头人酋长」：[512px原图](https://art.hearthstonejson.com/v1/heroes/latest/512x/BG25_HERO_105_SKIN_A.png)，dbfId 103799，332,706字节。
+
+四张512px图片均GET200、512×543、RGBA PNG，边角alpha为0；逐张目视确认有完整拱形框且无图内文字。前三张256px版本也均GET200、256×272，约99–103KB；未在本次修改或重绘原始图片。稀有度取卡表，三个阿凯示例均银灰外圈与紫色内框，不能按边框颜色推断稀有度。仅抽查这些样图，不宣称603张均已逐图验收。
+
 ## 2. HS BG Cards：现成拱形头像与皮肤关联
 
 - [公开 API 文档](https://hsbg.cards/api-docs)。皮肤接口不需密钥；文档注明匿名每 IP 每分钟 120 次请求，支持 CORS。
@@ -48,7 +59,9 @@ HearthstoneJSON 请求高流量网站避免直接嵌入其图片，建议自行�
 - 对默认、火热、舞龙、魔王经理、L800、摇滚之王共 6 个图片 URL 做 HEAD，全部 200/image-webp；仅火热图片进一步下载并目视核对。未验证其他英雄的全量覆盖，也未把某个成功例子当作服务长期稳定性保证。
 - 批量目录可按文档使用 `GET /api/v1/cards?pool=all&cardType=hero&limit=200&offset=0` 翻页，再逐英雄请求 `/skins`；图片地址使用返回值解析，不自行拼 slug。本次未执行全量爬取。
 
-网站可用中文卡表与这里的 `cardId` 对齐名称；若要求图内也无英文，应改用原画和独立边框，或另行核对 Wiki 的无文字原图。公开接口可用不代表美术可以任意商业分发。
+网站可用中文卡表与这里的 `cardId` 对齐名称；若要求图内也无英文，可用上一节已实测的 HearthstoneJSON heroes 无文字现成头像。公开接口可用不代表美术可以任意商业分发。
+
+追加实测：阿凯皮肤接口返回三类示例的英文名和WebP地址，三张均GET200、512×512，约37–41KB，逐张目视确认含英文名称；`locale=zh_CN` 与 `locale=zhCN` 两种请求和默认请求的响应SHA256完全一致，未找到已验证的中文或无文字HS BG Cards图片参数。公开文档提及的旧PNG接口本次实际返回410 `png_removed`，以实测为准，不继续推荐旧PNG归档。无文字PNG来源是HearthstoneJSON，与HS BG Cards来源分别注明。
 
 ## 3. Wiki：人工找图和补缺
 
@@ -64,8 +77,12 @@ HearthstoneJSON 请求高流量网站避免直接嵌入其图片，建议自行�
 
 ## 后续接入建议
 
-以 `cardId` 作为皮肤键，保留父 dbfId、中文名、来源、校验时间和本地图片路径；固定卡表快照，定期比对新增项。按需下载并验证内容类型与图片尺寸，缺图保留占位。原画、现成头像、完整卡面分开使用，避免把卡面 PNG 直接当截图中的头像。若要求“全部”，接入验收须再对目录逐图核验，并与当前客户端版本和已发布名单对账。
+以 `cardId` 作为皮肤键，保留父 dbfId、中文名、来源、校验时间和本地图片路径；固定卡表快照，定期比对新增项。按需下载并验证内容类型与图片尺寸，缺图保留占位。网站优先评估heroes无文字头像，再于图片外显示中文名；原画、现成头像、完整卡面分开使用。若要求“全部”，接入验收须再对目录逐图核验，并与当前客户端版本和已发布名单对账。
 
 原始证据：共享 `zoo-work/evidence/bg-hero-skin-sources-20261029/` 下的 `catalog-audit.json`、`hsbg-etc-skins.json`、`image-checks.json`、`six-portrait-head-checks.json` 及三张目视样图。未保存完整上游卡表副本。
 
+追加证据：同目录 `hsbg-afkay-skins.json`、`three-rarities.json`、`hsbg-locale-checks.json`、`hsbg-png-archive-checks.json`、`no-text-hero-image-checks.json` 及三张HSBG样图、四张heroes 512px样图和三张256px预览原图。
+
 记录改动后的标准 `npm run test:smoke`：32/32文件、424/424测试通过、零跳过，14.407秒；未运行全量。日志为上述证据目录 `smoke.log`，结构化结果在 `zoo-work/logs/optimization/smoke-2026-10-29T07-47-57-404Z.json`。该回归结果不替代上游全量图片验收。
+
+追加三级样图及heroes路径后再次标准smoke：32/32文件、424/424、零跳过，14.020秒；日志 `smoke-three-rarities.log`，结构化结果 `zoo-work/logs/optimization/smoke-2026-10-29T07-57-42-879Z.json`。未运行全量，未修改网站或服务。
