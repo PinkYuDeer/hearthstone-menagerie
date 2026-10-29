@@ -45,6 +45,38 @@ internal static class IngestV2UploadChecks
             throw new Exception("Failed server-state validation retained expired capture or session authority.");
     }
 
+    public static async Task ResetRequiredResyncsAtOnce()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("resync-device", "resync-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options); store.BindCapture(auth); Add(store, 1, "round_changed");
+        int refusals = 1, ack = 0; var resets = new List<bool>();
+        using var handler = new Handler(request =>
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"s\"}"));
+            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json($"{{\"captureId\":\"resync-capture\",\"ack\":{ack}}}"));
+            resets.Add(request.Headers.Contains("x-ingest-reset"));
+            if (refusals-- > 0) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+                { Content = new StringContent("{\"error\":\"reset_required\",\"resetRequired\":true}", Encoding.UTF8, "application/json") });
+            return Task.FromResult(Json($"{{\"ack\":{++ack}}}"));
+        });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth);
+        // The server lost the compression stream (idle expiry or restart): a fresh
+        // epoch goes out on the very next tick, with no backoff and no error.
+        if (!await worker.TickAsync() || worker.LastError is not null || store.IsDrained)
+            throw new Exception("reset_required was reported as an upload failure");
+        if (!await worker.TickAsync() || !store.IsDrained || resets.Count != 2 || !resets.All(reset => reset))
+            throw new Exception("reset_required did not resend at once on a fresh epoch");
+        // A stream that keeps refusing still falls back to the usual error and backoff.
+        Add(store, 2, "round_changed"); refusals = 100;
+        for (int tick = 0; tick < 3; tick++) await worker.TickAsync();
+        if (worker.LastError is not null) throw new Exception("immediate resyncs ended early");
+        if (await worker.TickAsync() || worker.LastError is null || store.NextObservations(true, 64, 512 * 1024).Length != 0)
+            throw new Exception("a server that keeps refusing was retried without backoff");
+    }
+
     public static async Task CaptureGateStopsIdleAndBackfillsOnEntry()
     {
         using var fixture = new Fixture();

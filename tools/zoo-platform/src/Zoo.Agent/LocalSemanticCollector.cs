@@ -524,7 +524,9 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private void Derive(LogInput input)
     {
         if (sink.Events.Any(e => e.Kind == "game_started")) { nextOpponents.Clear(); emittedPairings.Clear(); lastRound = 0; lastGift = null; }
-        var status = engine.GetStatus();
+        // Runs on every line: the player list is read only for a new pairing.
+        var status = engine.GetStatus(includePlayers: false);
+        IReadOnlyList<PlayerSnapshot>? players = null;
         if (lastRound > 0 && status.Round != lastRound) nextOpponents.Clear();
         lastRound = status.Round;
         foreach (var delta in sink.Events.Select(e => e.Data).OfType<ReplayEntityDelta>().ToArray())
@@ -540,7 +542,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 string key = $"{status.SessionId}:{status.Round}:{playerId}:{opponentPlayer}:{local}";
                 if (emittedPairings.Add(key))
                     sink.Events.Add(Derived("combat_pairing", input, status, new { round = status.Round, playerId,
-                        localPlayerId = local, opponentPlayerId = opponentPlayer, players = status.Players,
+                        localPlayerId = local, opponentPlayerId = opponentPlayer, players = players ??= engine.GetStatus().Players,
                         perspective = status.Perspective }, playerId.ToString()));
             }
         }

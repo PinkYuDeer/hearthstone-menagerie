@@ -14,6 +14,11 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
     public const int MaximumObservationBatchCount = 64;
     public const int MaximumObservationBatchBytes = 512 * 1024;
     private readonly SemaphoreSlim sendGate = new(1, 1);
+    // The server drops an idle compression stream (or all of them on restart)
+    // and asks for a fresh epoch. That is a resync, not a failure: resend at
+    // once. Only a stream that keeps refusing falls back to the usual backoff.
+    private const int MaximumImmediateResyncs = 3;
+    private int consecutiveResyncs;
     public string? LastError { get; private set; }
     private readonly ConcurrentQueue<GameArchiveBoundary> pendingArchives = new();
     public void EnqueueArchive(GameArchiveBoundary boundary) => pendingArchives.Enqueue(boundary);
@@ -74,6 +79,13 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     uploaded.NextChunk, uploaded.BaselinePlayers);
                 if (store.PendingSemantic().Count == 0) await DrainArchivesAsync(ct);
                 LastError = null;
+                consecutiveResyncs = 0;
+                return true;
+            }
+            catch (HttpRequestException error) when (IsResync(error) && consecutiveResyncs < MaximumImmediateResyncs)
+            {
+                consecutiveResyncs++;
+                session.RequireRecovery();
                 return true;
             }
             catch (IngestV2TransportException error)
@@ -100,6 +112,9 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
         }
         finally { sendGate.Release(); }
     }
+
+    private static bool IsResync(HttpRequestException error) => error.StatusCode == System.Net.HttpStatusCode.Conflict
+        && error.Message.EndsWith(": reset_required", StringComparison.Ordinal);
 
     private void ClearRecoveredIdleError()
     {

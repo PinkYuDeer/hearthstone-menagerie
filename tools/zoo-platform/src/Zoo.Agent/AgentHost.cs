@@ -35,6 +35,8 @@ public sealed partial class AgentHost : IAsyncDisposable
     private PairingView? pairing;
     private string? pollToken;
     private DateTimeOffset nextIdentityPoll;
+    private static readonly TimeSpan CatchUpUploadInterval = TimeSpan.FromSeconds(1);
+    private DateTimeOffset nextCatchUpUpload;
     // Pre-game party roster: a background watcher; status carries it only when it changed.
     private readonly PartyRosterMonitor? partyRoster;
     // Current game's open choices for the website, sent on change with the status heartbeat.
@@ -200,8 +202,16 @@ public sealed partial class AgentHost : IAsyncDisposable
                     // round trip per chunk. This also drains event-free/retrying logs.
                     if (collector is LocalSemanticCollector semanticReader)
                     {
-                        if (semanticReader.ContinueCatchUp()) return true;
-                        unreadAfterHorizon = semanticReader.HasUnreadInput;
+                        // A backlog longer than a second of parsing (a fast replay, or a
+                        // log that grew while the host slept) still delivers what is
+                        // already committed once a second instead of only at the horizon.
+                        if (semanticReader.ContinueCatchUp())
+                        {
+                            if (DateTimeOffset.UtcNow < nextCatchUpUpload) return true;
+                            unreadAfterHorizon = true;
+                        }
+                        else unreadAfterHorizon = semanticReader.HasUnreadInput;
+                        nextCatchUpUpload = DateTimeOffset.UtcNow + CatchUpUploadInterval;
                     }
                     if ((accountSession is null || nativeConnectionState == "waiting_game") && lastError is not null && !lastError.StartsWith("recovery_required", StringComparison.Ordinal)) lastError = null;
                 }

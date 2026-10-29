@@ -133,6 +133,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 headers and body share one deadline and preserve caller cancellation", IngestV2DeadlineChecks.HeadersAndBodyShareDeadlineAndCallerCancellation),
     ("ingest-v2 worker uploads legal frames and resumes after restart", IngestV2UploadChecks.UploadsLegalFrameAndResumesAfterRestart),
     ("ingest-v2 worker uploads queued archive after semantic drain", IngestV2UploadChecks.UploadsQueuedArchiveAfterSemanticDrain),
+    ("ingest-v2 reset_required resyncs at once, then backs off if it persists", IngestV2UploadChecks.ResetRequiredResyncsAtOnce),
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),

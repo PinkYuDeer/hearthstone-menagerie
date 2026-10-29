@@ -1077,10 +1077,13 @@ public sealed partial class CollectorEngine
         }
     }
     public void FinishInput() { lock (gate) { FinishRecruitmentCounterInput(); if (current?.DefinitionStarted == true) CompleteEntityDefinition(current, boundaryConfirmed: false); current = null; FlushPowerObservations(); CompleteSelectionPacket(); CompleteRecruitmentBlock("input_end_partial"); CapturePlayerBoundary(); ObservePlayerChanges("input_end_partial"); CaptureShop("input_end_partial"); EndCombat(); } }
-    public CollectorStatus GetStatus()
+    public CollectorStatus GetStatus() => GetStatus(includePlayers: true);
+    /// <summary>Per-line callers may skip the player history: it scans every entity
+    /// for each player, about twenty times the cost of parsing the line itself.</summary>
+    public CollectorStatus GetStatus(bool includePlayers)
     {
         lock (gate) return new(sessionId, sessionGameUuid, identity?.BattleTag, localPlayer, round, phase,
-            active, entities.Count, reconnects, lines, sequence, HistoryPlayers(), lastBattle, lastCombat, diagnostics.ToArray(), identity?.Rating,
+            active, entities.Count, reconnects, lines, sequence, includePlayers ? HistoryPlayers() : [], lastBattle, lastCombat, diagnostics.ToArray(), identity?.Rating,
             Perspective(), lastShop, DarkGiftOpportunities(), gameState.Snapshot);
     }
     private void Diagnose(string reason)
