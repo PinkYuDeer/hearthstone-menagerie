@@ -7,6 +7,14 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-ingest-error-status"])
+{
+    await IngestV2ErrorStatusChecks.UploadErrorsSurviveHandshakeAndClearWithoutLosingCommitErrors();
+    await IngestV2ErrorStatusChecks.HealthyIdleHeartbeatClearsOnlyCompletedDeliveryErrors();
+    Console.WriteLine("PASS ingest-v2 upload errors survive native handshakes, clear on delivery or healthy idle recovery and preserve pending delivery/local commit errors.");
+    return 0;
+}
+
 if (args is ["--check-ingest-response-deadline"])
 {
     await IngestV2DeadlineChecks.StalledBodyPreservesQueueAndReleasesWorker();
@@ -128,6 +136,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),
+    ("AgentHost upload errors survive handshakes, clear on delivery and preserve pending commit errors", IngestV2ErrorStatusChecks.UploadErrorsSurviveHandshakeAndClearWithoutLosingCommitErrors),
+    ("healthy idle heartbeats clear completed delivery errors and preserve retry/archive failures", IngestV2ErrorStatusChecks.HealthyIdleHeartbeatClearsOnlyCompletedDeliveryErrors),
     ("parsed four-hero choices reach the AgentHost status heartbeat and clear on stop", SelectionStatusChecks.ParsedChoicesReachHostHeartbeat),
     ("choice changes signal the Agent loop once per revision", SelectionStatusChecks.ChangesSignalOnce),
     ("matchmaking revisions signal changes and preserve omit, null, progress and server echo", MatchmakingStatusChecks.RevisionDecisionsAndChanges),

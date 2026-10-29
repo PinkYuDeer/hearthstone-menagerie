@@ -259,7 +259,6 @@ public sealed partial class AgentHost : IAsyncDisposable
         {
             try { uploaded = await ingestV2Uploader.TickAsync(ct) || uploaded; }
             catch (Exception ex) when (ex is IOException or Microsoft.Data.Sqlite.SqliteException) { lastError = "v2 上传状态无法持久保存，缓存保留：" + ex.Message; }
-            if (ingestV2Uploader.LastError is not null) lastError = ingestV2Uploader.LastError;
         }
         return uploaded || unreadAfterHorizon;
     }
@@ -516,14 +515,23 @@ public sealed partial class AgentHost : IAsyncDisposable
         string webState = ingestV2Session?.WebState ?? (nativeRoomId is not null ? "in_room" : credential is null ? "unpaired" : "paired_idle");
         string? localRole = game?.Perspective?.IsSpectating == true ? "spectator"
             : game?.LocalPlayerId is not null ? "player" : "unknown";
-        string uploadState = ingestV2Uploader?.LastError is not null ? "error"
+        // The worker owns its error lifetime. Native handshakes clear host
+        // errors independently, and successful delivery clears only this one.
+        string? uploadError = ingestV2Uploader?.LastError;
+        string? statusError = uploadError ?? lastError;
+        if (volatilePending?.HasPendingCommit == true)
+        {
+            string? commitError = localCommitError ?? lastError;
+            statusError = "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + commitError
+                + (uploadError is not null && uploadError != commitError ? " 上传失败：" + uploadError : "");
+        }
+        string uploadState = uploadError is not null ? "error"
             : semanticPending.Count > 0 || pending.Frames > 0 ? "pending"
             : ingestV2Session?.SessionToken is not null ? "idle" : "waiting";
         return new(AgentBuild.Version, captureEnabled, logDirectory, serverUrl, state, deviceName, credential?.CaptureId,
             pending.Frames + semanticPending.Count + (volatilePending?.PendingCommitEvents ?? 0),
             pending.Bytes + semanticPending.Bytes + (volatilePending?.PendingCommitBytes ?? 0), store.DiskBytes,
-            options.HardLimitBytes, oldest, volatilePending?.HasPendingCommit == true
-                ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
+            options.HardLimitBytes, oldest, statusError, sources)
         { AccountId = accountSession?.Protocol == "ingest-v2" && !ingestAccountVerified ? null : accountSession?.AccountId,
             LoginRestorePending = accountSession?.Protocol == "ingest-v2" && credential is not null
                 && NativePrivacyAccepted && !ingestAccountVerified && !NativeReauthenticationRequired,

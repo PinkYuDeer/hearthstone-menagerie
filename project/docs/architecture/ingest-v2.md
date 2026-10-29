@@ -20,6 +20,7 @@
 - 规范 hash 针对还原后 JSON：对象键排序、数组顺序保留、禁止 NaN；不得用传输压缩字节或整帧边界判断重复事件。
 - 同 seq 同 hash 幂等；重叠相同前缀只追加连续后缀；同 seq 异值返回 409 并隔离。gap 返回 200、当前 ACK 和 expectedSeq，不推进 ACK、不丢客户端队列。
 - 未知 schema/kind、非法字段或超限返回 422，禁止静默忽略。默认解压请求上限 4MiB、每帧最多 1024 事件；归档另走专用端点。
+- status 使用同一请求上限（默认 4MiB，配置最高 16MiB）；内部 resolve-capture 接收完整 capture 上下文、当前选择快照和设备信封，边界共用 `lib/ingest-body-limits.mjs`。
 
 ## 允许上传的事实
 
@@ -51,6 +52,7 @@
 - 网页状态含 revision、state、roomId、roomRound、roomStarted、memberRole、archiveEnabled；握手、ACK 与 status 均返回最新状态。Agent 空闲或等待 ACK 时每五秒查询 ingest status。
 - 每条 claim 保存当时 sourceSeq/sourceContext。区间更正须给 appliesFromSeq、appliesThroughSeq、intervalId，显式 null 清空视角；只重算相交回合，不将历史私有事实归给后来观战目标。
 - 桌面须分别显示网页状态、游戏状态、上传/暂停原因、类型、角色与服务端分类；断连不证明出局。
+- 上传错误由上传 worker 保有，成功原生握手不得遮蔽；上传完成或健康心跳确认队列已空后清除，本地落盘错误独立保留。
 
 ## claim、覆盖率与领域效果
 

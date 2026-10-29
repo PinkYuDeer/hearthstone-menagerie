@@ -42,6 +42,7 @@ import { DemoRooms } from './lib/demo-rooms.mjs';
 import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
 import { feederAccount, resolveIngestCapture } from './lib/ingest-authority.mjs';
+import { MAX_INGEST_RESOLVE_BYTES } from './lib/ingest-body-limits.mjs';
 import { createLogFeederHttp } from './lib/log-feeder-http.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
@@ -1261,7 +1262,7 @@ export async function createServer(options = {}) {
         const secret = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
         if (!secret || !sameSecret(request.headers.authorization, `Bearer ${secret}`))
           return json(response, 401, { error: 'internal_unauthorized' });
-        const body = await readBodyJson(request, 128 * 1024);
+        const body = await readBodyJson(request, MAX_INGEST_RESOLVE_BYTES);
         let account;
         try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
         if (!account && options.feederToken && engine.betaTestRoomsEnabled) account = feederAccount(body.deviceAccount, engine.rooms);

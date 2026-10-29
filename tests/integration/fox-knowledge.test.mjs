@@ -106,6 +106,27 @@ test('fox declares the next round during play, privately requests target knowled
   assert.ok(g.room.rounds[0].skills.find(item => item.id === id).collaboration.completedAt);
 });
 
+test('only room judges can register a deferred fox opponent and target, timing and use limits stay validated', () => {
+  const g = fixture({ roles: [10, 11, 4, 6, 21, 22, 17, 18] });
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
+  g.approve(id);
+  assert.equal(g.skill(id).collaboration, undefined);
+  const revision = targetId => ({ requestId: id, payload: { targetId } });
+  g.reject(g.actorFor(g.role(10)), 'revise_skill', revision(g.role(4).id), 403);
+  g.reject(g.actorFor(g.role(4)), 'revise_skill', revision(g.role(4).id), 403);
+  g.reject(g.outsider, 'revise_skill', revision(g.role(4).id), 403);
+  g.reject(g.judge, 'revise_skill', revision('not-in-this-room'), 400);
+  g.reject(g.judge, 'revise_skill', revision(g.role(11).id), 409);
+  g.reject(g.judge, 'revise_skill', { requestId: id, payload: { gameRound: 3, effectiveRound: 3 } }, 400);
+  g.action(g.helper, 'revise_skill', revision(g.role(4).id));
+  assertKnowledge(g.skill(id), g.role(4));
+  assert.deepEqual(g.skill(id).payload, { targetId: g.role(4).id, gameRound: 1, effectiveRound: 2 });
+  g.action(g.judge, 'revise_skill', revision(g.role(6).id));
+  assertKnowledge(g.skill(id), g.role(6));
+  assert.equal(g.room.current.skills.filter(request => request.roleId === 10).length, 1, 'registering the opponent never consumes another use');
+});
+
 test('only the actual target can finish a fox knowledge notice, repeated knowledge and compatibility completion are idempotent', () => {
   const g = fixture(), target = g.role(4), actor = g.actorFor(target);
   g.action(g.judge, 'start_game');

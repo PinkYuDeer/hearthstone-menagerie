@@ -119,6 +119,30 @@ test('the feeder pairs replay devices into a test room seat and restarts the tes
   const status = (await request(ingestOrigin, '/ingest/v2/status', { body: {}, auth: session.sessionToken })).body;
   assert.equal(status.webState.state, 'in_room'); assert.equal(status.webState.roomId, room.id);
 
+  // Use the actual gateway -> website resolver, rather than a mocked authority:
+  // full late-game choice reports used to pass the gateway but hit its 128 KiB limit.
+  const card = { cardId: 'BG_TEST_CARD', text: '说明'.repeat(400),
+    tags: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`TAG_${i}`, String(i)])) };
+  const selections = { schema: 1, revision: 'late-game-full-choices', events: Array.from({ length: 16 }, (_, i) => ({
+    kind: 'selection_snapshot', eventId: `late-choice-${i}`, sequence: i + 1, sessionId: 'game-a',
+    gameRound: 10, phase: 'recruit', observedAt: new Date().toISOString(),
+    data: { category: 'discover', playerId: 1, candidates: [card, card, card], selected: [] },
+  })) };
+  assert.ok(Buffer.byteLength(JSON.stringify({ selections })) > 128 * 1024);
+  assert.equal((await request(origin, '/internal/ingest/v2/resolve-capture', { body: { selections } })).status, 401);
+  const captureId = 'late-game-capture';
+  assert.equal((await request(ingestOrigin, '/ingest/v2/captures', { auth: session.sessionToken,
+    body: { captureId, gameUuid: 'game-a', context: { gameType: 'friendly', localPlayerId: 1 } } })).status, 201);
+  const lateStatus = await request(ingestOrigin, '/ingest/v2/status', { auth: session.sessionToken, body: { captureId, selections } });
+  assert.equal(lateStatus.status, 200);
+  assert.equal(lateStatus.body.selectionsRevision, selections.revision, 'website received and validated the full report');
+  const uploaded = await request(ingestOrigin, `/ingest/v2/captures/${captureId}/frames`, { auth: session.sessionToken,
+    body: { schema: 2, captureId, firstSeq: 1, lastSeq: 1, events: [{ seq: 1, kind: 'player_snapshot',
+      gameRound: 10, phase: 'recruit', observedAt: new Date().toISOString(), visibility: 'public', subjectPlayerId: 1,
+      payload: { playerId: 1 }, evidence: { eventId: `${captureId}:1`, source: 'test-anonymous', line: 1 } }] } });
+  assert.equal(uploaded.status, 200, JSON.stringify(uploaded.body));
+  assert.equal(uploaded.body.ack, 1, 'uploads continue after the large status heartbeat');
+
   assert.equal((await request(origin, `/internal/feeder/rooms/${plain.id}/restart`, { auth: feederToken })).status, 404);
   const sessions = Object.keys(engine.sessions).length;
   const restart = await request(origin, `/internal/feeder/rooms/${room.id}/restart`, { auth: feederToken });

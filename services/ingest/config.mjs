@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { DEFAULT_INGEST_BODY_BYTES, MAX_INGEST_BODY_BYTES } from '../../lib/ingest-body-limits.mjs';
 
 function integer(value, fallback, min, max) {
   if (value == null || value === '') return fallback;
@@ -13,7 +14,7 @@ export function loadIngestConfig(env = process.env, { cwd = process.cwd() } = {}
     host: env.ZOO_INGEST_HOST || '127.0.0.1', port: integer(env.ZOO_INGEST_PORT, 4190, 1, 65535),
     databasePath: resolve(cwd, env.ZOO_INGEST_DATABASE || 'data/ingest/ingest.sqlite'), internalToken,
     websiteUrl: env.ZOO_INGEST_WEBSITE_URL || 'http://127.0.0.1:4175',
-    maxBodyBytes: integer(env.ZOO_INGEST_MAX_BODY_BYTES, 4 * 1024 * 1024, 1024, 16 * 1024 * 1024),
+    maxBodyBytes: integer(env.ZOO_INGEST_MAX_BODY_BYTES, DEFAULT_INGEST_BODY_BYTES, 1024, MAX_INGEST_BODY_BYTES),
     maxEvents: integer(env.ZOO_INGEST_MAX_EVENTS, 1024, 1, 1024),
     // Website membership is re-resolved at most this often per capture; a
     // pushed room context invalidates every cached resolution immediately.

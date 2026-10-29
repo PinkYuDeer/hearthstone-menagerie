@@ -37,6 +37,11 @@ internal static class NativeTaskBindingChecks
                 handshakes++;
                 return Task.FromResult(waiting ? Json(new { status = "waiting_room", accountId = "account" }) : Ready(Old));
             }
+            // Routine ingest heartbeats are independent of task authority;
+            // keep them healthy while forbidding evidence and command posts.
+            if (route.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json(new { sessionToken = "ingest-session", accountId = "account" }));
+            if (route.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json(new { captureId = Old.CaptureId, ack = 0 }));
+            if (route.EndsWith("/status", StringComparison.Ordinal)) return Task.FromResult(Json(new { webState = new { state = waiting ? "waiting_room" : "in_room" } }));
             Require(request.Method == HttpMethod.Get, "A task-only recovery posted evidence or a command.");
             taskCalls++;
             return Task.FromResult(taskError is null ? Json(new { tasks = new[] { new { taskId = "current-task" } } })

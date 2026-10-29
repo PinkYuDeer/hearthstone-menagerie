@@ -47,13 +47,18 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     var status = await session.StatusAsync(new { gameActive = decision?.GameActive == true }, ct, partyStatus?.Invoke() ?? default, selectionStatus?.Invoke() ?? default, matchmakingStatus?.Invoke() ?? default);
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
-                    { LastError = null; return false; }
+                    { ClearRecoveredIdleError(); return false; }
                     decision = captureGate?.Invoke();
                 }
-                if (decision is { Upload: false }) return false;
+                if (decision is { Upload: false }) { ClearRecoveredIdleError(); return false; }
                 rows = store.NextObservations(semanticOnly: true, maximumCount: MaximumObservationBatchCount,
                     maximumBytes: MaximumObservationBatchBytes);
-                if (rows.Length == 0) return await DrainArchivesAsync(ct);
+                if (rows.Length == 0)
+                {
+                    bool archived = await DrainArchivesAsync(ct);
+                    ClearRecoveredIdleError();
+                    return archived;
+                }
                 rows = store.AssignIngestV2Sequences(rows, session.Ack + 1);
                 long firstSequence = rows[0].IngestSequence!.Value;
                 var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId, row.IngestSequence!.Value)).ToArray();
@@ -94,6 +99,13 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
             }
         }
         finally { sendGate.Release(); }
+    }
+
+    private void ClearRecoveredIdleError()
+    {
+        // No eligible rows can also mean pending observations are in backoff.
+        // A healthy heartbeat proves recovery only once all delivery is done.
+        if (store.PendingSemantic().Count == 0 && pendingArchives.IsEmpty) LastError = null;
     }
 
     private async Task<bool> DrainArchivesAsync(CancellationToken ct)
