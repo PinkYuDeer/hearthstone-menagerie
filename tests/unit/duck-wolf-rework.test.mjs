@@ -245,16 +245,16 @@ test('God copied wolf binds its actual host and preserves distinct native and bo
   assert.ok(godTrace.every(entry => entry.requestId === use.id));
 });
 
-test('overlapping duck pairs average current final totals in native-before-copy order independent of approval order', () => {
+test('overlapping duck pairs share the complete group total once independent of approval order', () => {
   const state = room({ p1: 19, p2: 7 });
   approve(state, 'p1', { targetId: 'p3' });
   approve(state, 'p2', { mode: 'copy', targetId: 'p1' });
   approve(state, 'p2', { mode: 'use', targetId: 'p3' });
   state.current.adjustments.p3 = 2;
   const result = scores(state);
-  assert.equal(result.p1.finalScore, 8.5);
-  assert.equal(result.p2.finalScore, 7.75);
-  assert.equal(result.p3.finalScore, 7.75, 'target first shares 9 + 8, then shares its 8.5 with copied duck’s 7');
+  assert.equal(result.p1.finalScore, 8);
+  assert.equal(result.p2.finalScore, 8);
+  assert.equal(result.p3.finalScore, 8, 'all three share 9 + 7 + 8 once');
   state.current.skills.reverse();
   assert.deepEqual(Object.values(scores(state)).map(item => item.finalScore), Object.values(result).map(item => item.finalScore));
 });

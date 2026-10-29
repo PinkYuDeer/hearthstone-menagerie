@@ -1,5 +1,6 @@
 # 产品约定
 
+- [积分结算与显示](scoring.md)
 - [账户与邀请码](accounts.md)
 - [缺人真实对局](beta-test-rooms.md)
 - [金币与版本化卡表](coin-and-card-catalog.md)
