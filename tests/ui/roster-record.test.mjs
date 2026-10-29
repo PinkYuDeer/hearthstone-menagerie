@@ -79,7 +79,11 @@ test('hovering an in-game hero opens its leaderboard card with the animal, tribe
   assert.match(own, /<span class="formal-record-burst is-opponent">-7<\/span>/);
   assert.match(own, /<span class="formal-record-face is-self"[^>]*><\/span><img class="formal-record-skull" src="\/assets\/battlegrounds\/roster-record-skull\.webp" alt="击杀"/, 'a kill puts the skull between the two heroes');
   const bands = [...own.matchAll(/class="formal-record-battle[^"]*" style="--record-band:([\d.]+)"/g)].map(m => Number(m[1]));
-  assert.deepEqual(bands, [1, 0.4, 0.12, 0.1], 'each older row is fainter, like the client bands');
+  assert.deepEqual(bands, [1, 0.57, 0.26, 0.12], 'a longer list runs from 1 to .12, newest to oldest');
+  const { bandOpacity } = context.ZooRosterRecord;
+  assert.deepEqual([0, 1, 2].map(index => bandOpacity(index, 3)), [1, 0.4, 0.12], 'three rows match the client bands');
+  assert.deepEqual([0, 1].map(index => bandOpacity(index, 2)), [1, 0.4]);
+  assert.deepEqual([0, 4, 8].map(index => bandOpacity(index, 9)), [1, 0.4, 0.12], 'the halfway row stays at .4');
   // An unobserved board reads as unknown, never as a mixed warband.
   assert.match(row(html, 'p6'), /<p class="formal-record-tribe is-unknown"><span>随从类型未观测<\/span><\/p>/);
   assert.match(row(html, 'p6'), /尚无已知战斗/);

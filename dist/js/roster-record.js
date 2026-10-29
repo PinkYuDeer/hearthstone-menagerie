@@ -76,9 +76,17 @@
     return `<span class="formal-record-face is-${kind}${image ? '' : ' is-empty'}${ghost ? ' is-ghost' : ''}" title="${esc(ghost ? `${person?.name || ''}（幽灵）` : person?.name || '')}"${image}></span>`;
   }
 
-  function battleMarkup(esc, battle, self, opponent, index = 0) {
-    // Like the client's three bands, each older row is fainter than the last.
-    const band = ` style="--record-band:${index === 0 ? 1 : index === 1 ? 0.4 : Math.max(0.04, Math.round(0.12 * 0.8 ** (index - 2) * 100) / 100)}"`;
+  // The client's three bands fade 1, .4, .12. A longer list keeps both ends
+  // (newest 1, oldest .12) and spreads the rows between on the same curve,
+  // which passes through .4 halfway.
+  const FADE_CURVE = Math.log(0.88 / 0.28) / Math.LN2;
+  function bandOpacity(index, count) {
+    if (count <= 3) return [1, 0.4, 0.12][index] ?? 0.12;
+    return Math.round((0.12 + 0.88 * (1 - index / (count - 1)) ** FADE_CURVE) * 100) / 100;
+  }
+
+  function battleMarkup(esc, battle, self, opponent, index = 0, count = 1) {
+    const band = ` style="--record-band:${bandOpacity(index, count)}"`;
     if (battle.result === 'next') return `<li class="formal-record-battle is-next"${band} aria-label="${esc(`第 ${battle.round} 回合 · 即将对战${opponent?.name ? ` ${opponent.name}` : ''}`)}" title="第 ${battle.round} 回合 · 即将对战">${face(esc, self, 'self')}<span class="formal-record-next">下回合</span>${face(esc, opponent, 'opponent')}</li>`;
     const label = { win: '胜', loss: '负', tie: '平' }[battle.result];
     const burst = battle.damage ? `<span class="formal-record-burst is-${battle.result === 'loss' ? 'self' : 'opponent'}">-${battle.damage}</span>` : '';
@@ -93,10 +101,10 @@
     const tribe = tribeLabel(model.tribe);
     const counter = (kind, image, value, label) => `<span class="formal-record-counter is-${kind}" title="${label}"><img src="${image}" alt="${label}" decoding="async">${value === null ? '' : `<b>${esc(value)}</b>`}</span>`;
     // Newest result first; the next known pairing closes the list.
-    const battles = [...model.battles, ...(model.next ? [model.next] : [])]
-      .map((battle, index) => battleMarkup(esc, battle, model.self, model.opponents.get(battle.opponentId), index)).join('');
+    const rows = [...model.battles, ...(model.next ? [model.next] : [])];
+    const battles = rows.map((battle, index) => battleMarkup(esc, battle, model.self, model.opponents.get(battle.opponentId), index, rows.length)).join('');
     return `<div class="formal-roster-record" role="tooltip"><div class="formal-record-sheet"><div class="formal-record-top">${model.hero}</div><p class="formal-record-role"><small>扮演……</small><strong>${esc(model.animal || '动物尚未公开')}</strong></p><i class="formal-record-divider is-plus" aria-hidden="true"></i><p class="formal-record-tribe${tribe ? '' : ' is-unknown'}"><span>${esc(tribe || '随从类型未观测')}</span>${model.tribe?.tribe && integer(model.tribe.count, 1, 7) ? `<b>${model.tribe.count}</b>` : ''}</p><div class="formal-record-counters">${model.tier ? counter('tier', `${ASSETS}native-tier-${model.tier}.png`, null, `酒馆 ${model.tier} 级`) : '<span class="formal-record-counter is-tier is-empty"></span>'}${counter('triple', `${ASSETS}roster-record-triple.webp`, model.triples, `三连 ${model.triples} 次`)}${counter('streak', `${ASSETS}roster-record-flame.webp`, model.streak, `连胜 ${model.streak} 场`)}</div><i class="formal-record-divider" aria-hidden="true"></i><h4>战斗记录</h4>${battles ? `<ol class="formal-record-battles">${battles}</ol>` : '<p class="formal-record-empty">尚无已知战斗</p>'}</div></div>`;
   }
 
-  globalThis.ZooRosterRecord = Object.freeze({ playerBattles, nextBattle, winStreak, panelMarkup, tribeLabel });
+  globalThis.ZooRosterRecord = Object.freeze({ playerBattles, nextBattle, winStreak, panelMarkup, tribeLabel, bandOpacity });
 })();
