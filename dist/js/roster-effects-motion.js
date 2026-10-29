@@ -31,6 +31,7 @@
   function restore(root, previous, context) {
     contexts.set(root, context);
     const same = !!previous && previous.context === context;
+    if (!same) { endPhase(root, false); phases.delete(root); }
     if (reduced()) { endPhase(root, false); return; }
     // The phase keeps rows in their order until the heroes are in place.
     const phase = syncPhase(root);
@@ -148,12 +149,17 @@
 
   function startPhase(root, roster, rows) {
     const phase = { root, roster, active: true, completed: false, started: Date.now(), order: rows.map(row => row.dataset.player),
-      seats: new Map(), timer: null, flying: false };
+      seats: new Map(), flights: new Set(), timer: null, flying: false };
     roster.classList.add('is-hero-phase');
     // The held order is visual (flex order); the DOM keeps the renderer's order.
     phase.hold = current => {
       for (const row of current) if (!phase.order.includes(row.dataset.player)) phase.order.push(row.dataset.player);
-      for (const row of current) row.style.order = String(phase.order.indexOf(row.dataset.player));
+      for (const row of current) {
+        row.style.order = String(phase.order.indexOf(row.dataset.player));
+        const avatar = row.querySelector('.formal-roster-avatar');
+        if (phase.seats.get(row.dataset.player)?.landed) avatar?.classList.add('is-landed');
+        else avatar?.classList.remove('is-landed');
+      }
     };
     phase.tick = () => tickPhase(phase);
     phase.hold(rows);
@@ -170,10 +176,10 @@
     const rows = [...roster.querySelectorAll(rowSelector)];
     const now = Date.now();
     for (const row of rows) {
-      const id = row.dataset.player, hero = heroOf(row), avatar = row.querySelector('.formal-roster-avatar');
+      const id = row.dataset.player, hero = heroOf(row);
       const seat = phase.seats.get(id) || {};
       phase.seats.set(id, seat);
-      if (hero) { avatar?.classList.add('is-arriving'); seat.heroAt ??= now; }
+      if (hero) seat.heroAt ??= now;
       if (seat.card && !seat.card.isConnected) seat.card = null;
       const choice = heroChoice(row), picked = choice?.querySelector('.hero-selection-card.is-selected');
       if (!seat.card) {
@@ -237,10 +243,18 @@
       const seat = phase.seats.get(row.dataset.player), avatar = row.querySelector('.formal-roster-avatar');
       const figure = seat?.card?.querySelector(figureSelector);
       if (!seat?.card || !avatar || !heroOf(row)) return Promise.resolve();
-      return fly(figure, avatar).then(() => embed(avatar));
+      return fly(figure, avatar, phase).then(() => {
+        if (!phase.active) return;
+        // Resolve the live seat after landing: a refresh may replace its avatar
+        // while the decorative card is in flight.
+        const current = [...phase.roster.querySelectorAll(rowSelector)].find(current => current.dataset.player === row.dataset.player);
+        const target = current?.querySelector('.formal-roster-avatar');
+        if (target && heroOf(current)) { seat.landed = true; embed(target); }
+      });
     });
     Promise.all(landings).then(() => setTimeout(() => {
-      for (const row of rows) {
+      if (!phase.active) return;
+      for (const row of phase.roster.querySelectorAll(rowSelector)) {
         const seat = phase.seats.get(row.dataset.player), stage = row.querySelector('.formal-roster-stage');
         if (seat?.card) {
           const card = seat.card; seat.card = null;
@@ -253,11 +267,11 @@
       }
       phase.roster.classList.remove('is-hero-phase');
       // Skills fade in with the seat info; then the rows take their sorted places.
-      setTimeout(() => endPhase(phase.root, true), 480);
+      setTimeout(() => { if (phase.active) endPhase(phase.root, true); }, 480);
     }, 280));
   }
 
-  function fly(figure, avatar) {
+  function fly(figure, avatar, phase) {
     const from = figure?.getBoundingClientRect?.(), to = avatar.getBoundingClientRect();
     if (!from?.width || !to.width || !figure.animate) return Promise.resolve();
     // The copy keeps the roster choice's styling outside the row.
@@ -275,15 +289,20 @@
       { transform: `translate(${dx * .45}px, ${dy * .45 - 28}px) scale(${(1 + scale) / 2 * 1.08})`, offset: .5 },
       { transform: landed }
     ], { duration: 720, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'forwards' });
+    const running = { ghost, animation: flight };
+    phase.flights.add(running);
+    const remove = () => { ghost.remove(); phase.flights.delete(running); };
     const settle = () => {
+      if (!phase.active) { remove(); return; }
       const fade = ghost.animate([{ opacity: 1, transform: landed }, { opacity: 0, transform: `${landed} scale(1.12)` }], { duration: 260, easing: 'ease-out', fill: 'forwards' });
-      fade.finished.then(() => ghost.remove(), () => ghost.remove());
+      running.animation = fade;
+      fade.finished.then(remove, remove);
     };
-    return flight.finished.then(settle, () => ghost.remove());
+    return flight.finished.then(settle, remove);
   }
 
   function embed(avatar) {
-    avatar.classList.replace('is-arriving', 'is-embedding');
+    avatar.classList.add('is-landed', 'is-embedding');
     avatar.animate?.([{ transform: 'scale(1.1)', filter: 'brightness(1.7)' }, { transform: 'none', filter: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.3,1)' });
     setTimeout(() => avatar.classList.remove('is-embedding'), 300);
   }
@@ -293,11 +312,13 @@
     if (!phase?.active) return;
     phase.active = false; phase.completed = true;
     clearInterval(phase.timer);
+    for (const { ghost, animation } of phase.flights) { animation.cancel(); ghost.remove(); }
+    phase.flights.clear();
     const roster = phase.roster;
     roster.classList.remove('is-hero-phase');
     const rows = [...roster.querySelectorAll(rowSelector)];
     for (const row of rows) {
-      row.querySelector('.formal-roster-avatar')?.classList.remove('is-arriving', 'is-embedding');
+      row.querySelector('.formal-roster-avatar')?.classList.remove('is-landed', 'is-embedding');
       const seat = phase.seats.get(row.dataset.player);
       seat?.card?.remove();
       row.querySelector('.formal-roster-stage')?.classList.remove('has-arrival');

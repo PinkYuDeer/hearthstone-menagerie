@@ -68,9 +68,10 @@ html[data-theme="dark"] .formal-roster {
 /* Hero arrival (roster-effects-motion.js): the seat keeps its default
    portrait and hides its skills until the chosen hero has flown in. */
 .formal-roster-portrait,.formal-roster-frame { transition:opacity .28s ease; }
-.formal-roster-avatar:is(.is-arriving,.is-embedding)::before { content:''; position:absolute; inset:0; background:url('/assets/battlegrounds/default-battlegrounds-portrait.png') center/contain no-repeat; transition:opacity .28s ease; pointer-events:none; }
-.formal-roster-avatar.is-embedding::before { opacity:0; }
-.formal-roster-avatar.is-arriving > :is(.formal-roster-portrait,.formal-roster-frame) { opacity:0; }
+.formal-roster.is-hero-phase .formal-roster-avatar[data-roster-hero]:not(.is-landed)::before { content:''; position:absolute; inset:0; background:url('/assets/battlegrounds/default-battlegrounds-portrait.png') center/contain no-repeat; pointer-events:none; }
+/* Hold before the renderer adds any hero art. A stats refresh must never
+   transition from a visible hero back to the default portrait. */
+.formal-roster.is-hero-phase .formal-roster-avatar:not(.is-landed) > :is(.formal-roster-portrait,.formal-roster-frame) { visibility:hidden; opacity:0; transition:none; }
 .formal-roster-loadout { transition:opacity .32s ease .1s, visibility 0s; }
 .formal-roster.is-hero-phase .formal-roster-loadout { opacity:0; visibility:hidden; }
 /* The "已选择" card sits where the roster choice shows its result. */
