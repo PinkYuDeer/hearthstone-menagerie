@@ -757,6 +757,7 @@ test('all initial room seats own a right-side choice host before any companion o
         const row = rosterRow(html, person.id).body;
         assert.ok(row.includes(`<strong>${person.name.replace(/(#\d+)$/, '<span class="formal-roster-tag">$1</span>')}</strong>`));
         assert.ok(row.includes(`data-selection-preview-player="${person.id}"`));
+        assert.match(row, /class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"><\/span>/);
         assert.doesNotMatch(row, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-tier|游戏第/);
       }
     }
@@ -831,6 +832,16 @@ test('each selected animal is labelled directly below its player hero portrait i
     assert.doesNotMatch(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /本局动物：蝮蛇/);
     delete fixture.current.picks.p1;
     assert.doesNotMatch(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /formal-roster-animal/);
+    fixture.phase = 'pregame'; fixture.formalCompanion.gameUuid = null; fixture.formalCompanion.rosterStatus = null;
+    const waiting = runtime.rosterStatusMarkup(fixture, ['judge', 'auto'].includes(mode) ? { isJudge: true } : viewer);
+    assert.equal((waiting.match(/class="formal-roster-default-portrait"/g) || []).length, 8, mode);
+    for (const person of players) {
+      const body = rosterRow(waiting, person.id).body;
+      assert.match(body, /class="formal-roster-avatar is-default"/, mode);
+      if (person.id !== 'p1') assert.match(body, /本局动物：/, mode);
+      assert.doesNotMatch(body, /formal-roster-frame|formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-tier/, mode);
+    }
+    assert.doesNotMatch(html, /formal-roster-default-portrait/, 'observed heroes replace the pregame default portrait');
   }
 });
 

@@ -25,13 +25,14 @@ html[data-theme="dark"] .formal-roster {
   min-height:128px; padding:12px 22px; border-top:1px solid var(--live-line); transition:background .3s ease; }
 .formal-roster-player:first-child { border-top:0; }
 .formal-roster-player.is-self::before { content:''; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:var(--live-gold); }
-.formal-roster-player.is-member { min-height:96px; }
+.formal-roster-player.is-member { grid-template-columns:96px minmax(0,1fr) auto; min-height:96px; }
+.formal-roster-player.is-member > .formal-roster-rank { display:none; }
 .formal-roster-rank { font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:24px; text-align:center; color:var(--live-muted); font-variant-numeric:tabular-nums; }
 
 /* In-game hero: art inside the arched frame (health drop baked into the
    frame), armor shield above the drop, native tavern flag, animal ribbon. */
 .formal-roster-avatar { position:relative; justify-self:center; width:92px; aspect-ratio:242/275; }
-.formal-roster-avatar.is-animal-only { width:auto; aspect-ratio:auto; display:grid; place-items:center; }
+.formal-roster-default-portrait { position:absolute; inset:0; background:url('/assets/battlegrounds/default-battlegrounds-portrait.png') center/contain no-repeat; }
 .formal-roster-portrait { position:absolute; left:6%; right:9%; top:5%; bottom:7%; background-color:#241d3c; background-size:cover; background-position:center 25%;
   clip-path:polygon(0% 100%, 0% 50%, 12% 22%, 30% 8%, 50% 0%, 70% 8%, 88% 22%, 100% 50%, 100% 100%); }
 .formal-roster-portrait.is-placeholder { display:grid; place-items:center; background:radial-gradient(circle at 50% 40%,#4a3f72,#1c1733); color:#cfc6ee; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:26px; }
@@ -42,7 +43,7 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-animal { position:absolute; z-index:1; left:47.5%; bottom:-7px; transform:translateX(-50%); width:84px; height:18px; padding:0 10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   background:url('/assets/battlegrounds/native-hand-race-plate.png') center/100% 100% no-repeat; color:#fff; font-size:11px; font-weight:700; line-height:18px; text-align:center;
   -webkit-text-stroke:1.5px #2b1d0c; paint-order:stroke fill; filter:drop-shadow(0 2px 3px #0008); }
-.formal-roster-avatar.is-animal-only .formal-roster-animal { position:static; transform:none; }
+.formal-roster-avatar.is-default .formal-roster-animal { left:50%; }
 
 /* Numbers sit on the frame's own drop; armor uses the game's shield. */
 .formal-roster-stats { position:absolute; inset:0; z-index:2; margin:0; pointer-events:none; }
@@ -112,12 +113,14 @@ html[data-theme="dark"] .formal-roster {
 
 @media(max-width:760px) {
   .formal-roster-player { grid-template-columns:24px 80px minmax(0,1fr); gap:12px; padding:14px 14px; }
+  .formal-roster-player.is-member { grid-template-columns:80px minmax(0,1fr); }
   .formal-roster-actions { grid-column:3; justify-self:start; }
+  .formal-roster-player.is-member > .formal-roster-actions { grid-column:2; }
   .formal-roster-avatar { width:80px; }
 }
 @media(max-width:480px) {
   .formal-roster-heading { padding:14px; }
-  .formal-roster-player { grid-template-columns:68px minmax(0,1fr); gap:12px; }
+  .formal-roster-player,.formal-roster-player.is-member { grid-template-columns:68px minmax(0,1fr); gap:12px; }
   .formal-roster-avatar { width:68px; }
   .formal-roster-tier { width:28px; top:0; right:-2px; }
   .formal-roster-stat.is-health dd { width:20px; height:28px; padding-top:5px; font-size:16px; }

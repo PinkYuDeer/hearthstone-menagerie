@@ -4,6 +4,16 @@ The PNGs and fonts in this directory cache the sources listed below. The SHA-256
 
 Hearthstone artwork and game visuals remain the property of Blizzard Entertainment and their respective rights holders. Firestone and Hearthstone Deck Tracker are the upstream distributors/reference implementations identified here. This notice records provenance; it does not grant additional rights to the artwork.
 
+## Pregame default portrait
+
+`default-battlegrounds-portrait.png` is the native brown Battlegrounds temporary
+hero portrait, cached without modification from
+https://hearthstone.wiki.gg/images/Battlegrounds_hero_temp.png?ae2d0a
+([file page](https://hearthstone.wiki.gg/wiki/File:Battlegrounds_hero_temp.png)).
+The transparent PNG is 170×194 pixels, 44,850 bytes; SHA-256
+`6a2c089f866a4980dc3a1a1d877bc6915d142db48cf560c6a271952636ccc639`.
+It identifies waiting seats before a match and contains no observed game data.
+
 ## Collector preview update (2026-10-19)
 
 Only the isolated `live-dev` collector preview uses these changes. Hand cards

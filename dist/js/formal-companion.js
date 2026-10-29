@@ -252,8 +252,8 @@
     const roleId = Number(room.current?.picks?.[person.id]);
     const role = array(globalThis.ZOO_ROLES).find(item => item.id === roleId);
     const animal = role ? `<span class="formal-roster-animal" aria-label="本局动物：${esc(role.name)}" title="${esc(`${role.name} · ${role.skill}`)}">${esc(role.name)}</span>` : '';
-    // Before a match there is no hero: show only this round's animal, if any.
-    if (!portrait) return animal ? `<div class="formal-roster-avatar is-animal-only">${animal}</div>` : '';
+    // Keep every pregame seat anchored by the native Battlegrounds default portrait.
+    if (!portrait) return `<div class="formal-roster-avatar is-default"><span class="formal-roster-default-portrait" aria-hidden="true"></span>${animal}</div>`;
     const flag = tier ? `<img class="formal-roster-tier" src="/assets/battlegrounds/native-tier-${tier}.png" alt="酒馆 ${tier} 级" title="酒馆 ${tier} 级" decoding="async">` : '';
     return `<div class="formal-roster-avatar">${hero ? rosterArt(hero, 'formal-roster-portrait') : `<span class="formal-roster-portrait is-placeholder" aria-hidden="true">${esc(person.seat)}</span>`}<span class="formal-roster-frame" aria-hidden="true"></span>${stats}${flag}${animal}</div>`;
   }
