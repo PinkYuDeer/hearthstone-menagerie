@@ -40,7 +40,9 @@
   line-height:1; -webkit-text-stroke:2.5px #000; paint-order:stroke fill; }
 .formal-record-sheet h4 { margin:0 0 6px; font-size:13px; letter-spacing:.1em; color:#5a3527; }
 .formal-record-battles { display:grid; gap:4px; margin:0 -4px; padding:0; list-style:none; }
-.formal-record-battle { position:relative; display:flex; justify-content:space-between; align-items:center; height:46px; padding:0 9px;
+.formal-record-battle { position:relative; display:flex; justify-content:space-between; align-items:center; height:46px; padding:0 9px; isolation:isolate; }
+/* The band fades row by row, as the client's own three rows do (1, .4, .12). */
+.formal-record-battle::before { content:''; position:absolute; inset:0; z-index:-1; opacity:var(--record-band,1);
   background:url('/assets/battlegrounds/roster-record-battle-band.webp') center/100% 100% no-repeat; }
 .formal-record-face { width:36px; height:36px; border-radius:5px; background:#33263d center 22%/cover no-repeat; box-shadow:0 0 0 2px #1e5f9e, 0 0 0 3px #b9e2ff, 0 2px 4px 3px #0005; }
 .formal-record-face.is-opponent { box-shadow:0 0 0 2px #8e1f19, 0 0 0 3px #ffb19c, 0 2px 4px 3px #0005; }
@@ -51,10 +53,8 @@
 .formal-record-burst.is-self { left:36px; }
 .formal-record-burst.is-opponent { right:36px; transform:translateY(-50%) rotate(6deg); }
 .formal-record-tie { position:absolute; left:50%; top:50%; width:28px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #0007); }
-.formal-record-skull { position:absolute; top:50%; width:24px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #000); }
-.formal-record-skull.is-self { left:27px; }
-.formal-record-skull.is-opponent { left:calc(100% - 27px); }
-.formal-record-battle.is-next { opacity:.72; }
+.formal-record-skull { position:absolute; left:50%; top:50%; width:30px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #000); }
+.formal-record-face.is-ghost { filter:grayscale(1) brightness(.85); opacity:.7; }
 .formal-record-next { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#fff; font-size:12px; font-weight:800; letter-spacing:.1em;
   -webkit-text-stroke:2.5px #4a2a1c; paint-order:stroke fill; }
 .formal-record-empty { margin:4px 0 0; font-size:12px; color:#7a5240; }

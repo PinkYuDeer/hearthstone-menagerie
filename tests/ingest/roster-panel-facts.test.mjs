@@ -157,3 +157,38 @@ test('the tournament engine accepts the round-eight binding from ingest facts as
   assert.deepEqual(god.rankingsAtBinding, [ids[1], ids[0], ...ids.slice(2)]);
   assert.deepEqual(god.alivePlayerIds, [ids[1], ids[0], ...ids.slice(2, 7)]);
 });
+
+test('a concession is that round\'s elimination; the fight against its ghost is not a hit; a lethal attack names the killer', () => {
+  const reducer = createSourceReducer({ captureId: 'panel-capture', sourceContext: { ...sourceContext, localPlayerId: 5, perspectiveOwner: 5 } });
+  const changed = (seq, round, playerId, before, after, phase) => event(seq, 'player_changed', round,
+    { playerId, before: { playerId, health: before }, after: { playerId, health: after }, reason: 'log_state_change' }, phase);
+  const result = (seq, round, opponentPlayerId, extra) => event(seq, 'combat_result', round,
+    { localPlayerId: 5, opponentPlayerId, outcome: 'win', damageApplied: 15, pairingScope: 'actual_participant_result', ...extra }, 'combat');
+  reducer.applyBatch([
+    event(1, 'player_snapshot', 10, { boundary: 'round_start', players: [{ playerId: 2, health: 7 }, { playerId: 5, health: 30 }] }, 'combat'),
+    result(2, 10, 2, { lethal: true }),
+    changed(3, 10, 2, 7, -8, 'combat'),
+    event(4, 'player_snapshot', 14, { boundary: 'round_start', players: [{ playerId: 3, health: 1 }, { playerId: 5, health: 30 }] }),
+    // Player 3 concedes in the recruit phase, then player 5 meets its ghost.
+    changed(5, 14, 3, 1, 0, 'recruit'),
+    result(6, 14, 3, { lethal: true, damageApplied: 47 }),
+  ]);
+  const summary = reducer.getSummary();
+  const claims = [...summary.gameClaims, ...Object.values(summary.rounds).flatMap(round => round.claims)];
+  const of = kind => claims.filter(claim => claim.kind === kind).map(claim => [claim.gameRound, claim.subjectPlayerId, claim.value]);
+  assert.deepEqual(of('elimination.round').sort(), [[null, 2, 10], [null, 3, 14]]);
+  assert.deepEqual(of('kill.actor'), [[10, 2, 5]], 'only the real lethal attack is a kill');
+  assert.deepEqual(of('battle.ghost'), [[14, 5, true]]);
+
+  const aggregator = createRoomAggregator({ context: roomContext() });
+  aggregator.updateSource({ sourceId: 'source-5', accountId: 'account-5', summary });
+  const target = website(); target.engine.getPrivateRoom = id => target.engine.rooms[id];
+  target.room.current = { rankings: [], eliminationRounds: {} };
+  const applied = [];
+  target.engine.applyCompanionAction = (id, payload) => { applied.push(payload); };
+  apply(target, aggregator.seal({ sealId: 'end', gameRound: 14 }));
+  assert.equal(target.room.formalCompanion.battles['14:seat-5'].ghost, true);
+  assert.equal(target.room.formalCompanion.battles['10:seat-2'].killerPlayerId, 'seat-5');
+  assert.deepEqual(applied.filter(item => item.type === 'set_elimination_round').map(item => [item.playerId, item.gameRound]).sort(),
+    [['seat-2', 10], ['seat-3', 14]], 'the judge no longer fills the concession round by hand');
+});

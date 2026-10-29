@@ -4,7 +4,7 @@ import { bindGamePlayer, classifySource, websitePlayerId } from './classificatio
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater',
-  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'kill.actor',
+  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.ghost', 'kill.actor',
   'player.leaderboard_place', 'player.triples', 'player.tribe',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended']);
 // Live display state changes within a round (an upgrade, a triple, combat

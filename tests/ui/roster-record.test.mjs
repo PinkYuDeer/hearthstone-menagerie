@@ -43,7 +43,7 @@ const row = (html, id) => {
 test('battles merge own results, mirrored opponent results and public history; the streak counts consecutive wins', () => {
   const { ZooRosterRecord: api } = runtime(), room = fixture();
   const p1 = JSON.parse(JSON.stringify(api.playerBattles(room.formalCompanion.battles, 'p1')));
-  assert.deepEqual(p1.map(b => [b.round, b.opponentId, b.result, b.damage, b.killed]),
+  assert.deepEqual(p1.map(b => [b.round, b.opponentId, b.result, b.damage, b.lethal]),
     [[4, 'p4', 'win', 7, true], [3, 'p3', 'win', 3, false], [2, 'p2', 'win', 5, false]]);
   assert.equal(api.winStreak(p1), 3);
   const p2 = JSON.parse(JSON.stringify(api.playerBattles(room.formalCompanion.battles, 'p2')));
@@ -71,17 +71,19 @@ test('hovering an in-game hero opens its leaderboard card with the animal, tribe
   assert.match(own, /native-tier-3\.png" alt="酒馆 3 级"/);
   assert.match(own, /title="三连 2 次"><img src="\/assets\/battlegrounds\/roster-record-triple\.webp"[^>]*><b>2<\/b>/);
   assert.match(own, /title="连胜 3 场"><img src="\/assets\/battlegrounds\/roster-record-flame\.webp"[^>]*><b>3<\/b>/);
-  const battles = [...own.matchAll(/<li class="formal-record-battle is-(\w+)" aria-label="([^"]+)"/g)].map(m => [m[1], m[2]]);
+  const battles = [...own.matchAll(/<li class="formal-record-battle is-(\w+)" style="[^"]*" aria-label="([^"]+)"/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(battles.map(b => b[0]), ['win', 'win', 'win', 'next'], 'all known battles newest first, then the next pairing');
   assert.match(battles[3][1], /第 5 回合 · 即将对战 沃金/);
   assert.match(own, /<span class="formal-record-next">下回合<\/span>/);
   assert.match(battles[0][1], /第 4 回合 · 胜 · 对手 沃金 · 7 伤害/);
   assert.match(own, /<span class="formal-record-burst is-opponent">-7<\/span>/);
-  assert.match(own, /roster-record-skull\.webp/);
+  assert.match(own, /<span class="formal-record-face is-self"[^>]*><\/span><img class="formal-record-skull" src="\/assets\/battlegrounds\/roster-record-skull\.webp" alt="击杀"/, 'a kill puts the skull between the two heroes');
+  const bands = [...own.matchAll(/class="formal-record-battle[^"]*" style="--record-band:([\d.]+)"/g)].map(m => Number(m[1]));
+  assert.deepEqual(bands, [1, 0.4, 0.12, 0.1], 'each older row is fainter, like the client bands');
   // An unobserved board reads as unknown, never as a mixed warband.
   assert.match(row(html, 'p6'), /<p class="formal-record-tribe is-unknown"><span>随从类型未观测<\/span><\/p>/);
   assert.match(row(html, 'p6'), /尚无已知战斗/);
-  assert.match(row(html, 'p3'), /<li class="formal-record-battle is-loss" aria-label="第 3 回合 · 负[^"]*"[^>]*><span class="formal-record-face is-self"[^>]*><\/span><span class="formal-record-burst is-self">-3<\/span>/);
+  assert.match(row(html, 'p3'), /<li class="formal-record-battle is-loss" style="[^"]*" aria-label="第 3 回合 · 负[^"]*"[^>]*><span class="formal-record-face is-self"[^>]*><\/span><span class="formal-record-burst is-self">-3<\/span>/);
   // The members list (before a game) has no record card.
   room.phase = 'pregame'; delete room.formalCompanion.rosterStatus; room.formalCompanion.battles = {};
   assert.doesNotMatch(context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' }), /formal-roster-record/);
@@ -112,4 +114,21 @@ test('the page loads the record card after the companion and its stylesheet afte
   const page = read('../../dist/tournament.html');
   assert.ok(page.indexOf('js/roster-record.js') > page.indexOf('js/formal-companion.js'));
   assert.ok(page.indexOf('css/roster-record.css') > page.indexOf('css/live-roster.css'));
+});
+
+test('a fight against a conceded player is a ghost fight: no damage, no kill and no row for the dead player', () => {
+  const { ZooRosterRecord: api } = runtime();
+  const battles = {
+    '12:p1': { gameRound: 12, playerId: 'p1', opponentPlayerId: 'p3', result: 'win', damage: 15 },
+    // p3 conceded in round 14's recruit phase; p1 then fought its ghost.
+    '14:p1': { gameRound: 14, playerId: 'p1', opponentPlayerId: 'p3', result: 'win', damage: 47, ghost: true },
+  };
+  const p1 = JSON.parse(JSON.stringify(api.playerBattles(battles, 'p1')));
+  assert.deepEqual(p1.map(b => [b.round, b.result, b.ghost, b.damage, b.lethal]), [[14, 'win', true, null, false], [12, 'win', false, 15, false]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.playerBattles(battles, 'p3'))).map(b => [b.round, b.result, b.damage]), [[12, 'loss', 15]]);
+  const html = api.panelMarkup(value => String(value), { hero: '', animal: '', tribe: null, tier: null, triples: 0, streak: 0,
+    battles: api.playerBattles(battles, 'p1'), self: { name: '甲', imageId: 'A' }, opponents: new Map([['p3', { name: '乙', imageId: 'B' }]]) });
+  assert.match(html, /<li class="formal-record-battle is-win is-ghost"[^>]*aria-label="第 14 回合 · 胜 · 对手 乙（幽灵）"/);
+  assert.match(html, /formal-record-face is-opponent is-ghost" title="乙（幽灵）"/);
+  assert.doesNotMatch(html.slice(0, html.indexOf('第 12 回合')), /formal-record-burst|formal-record-skull/);
 });

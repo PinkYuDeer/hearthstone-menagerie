@@ -227,6 +227,13 @@ function extractEvent(event, scope, scheduled) {
       if (p.killerPlayerId != null && p.victimPlayerId != null) claim('kill.actor', p.victimPlayerId, p.killerPlayerId);
     }
   }
+  // A persistent hero falling to zero or below is the round its player is
+  // eliminated: in combat, or in the recruit phase when the player concedes.
+  // The last eliminations of a game have no later boundary to confirm them.
+  if (event.kind === 'player_changed' && Number.isSafeInteger(event.payload.before?.health)
+      && Number.isSafeInteger(event.payload.after?.health) && event.payload.before.health > 0
+      && event.payload.after.health <= 0 && scope.round >= 1)
+    claim('elimination.round', event.payload.playerId, scope.round, { eliminationEvidence: 'persistent_hero_lethal_transition' });
   if (event.kind === 'board_snapshot') pieces.combatOpenings.push(record(event, p));
   // The dominant tribe of each complete combat-start board, as on the
   // in-game leaderboard: a unique most common tribe, else a mixed warband.
@@ -269,6 +276,27 @@ function cachedPieces(event, scope, scheduled) {
   return pieces;
 }
 
+// An opponent already at zero health when combat starts (it conceded or
+// died earlier) is only a ghost: the result is the local player's own, never
+// damage to or a kill of that player. A lethal hero attack otherwise names
+// the killer of the losing player.
+function combatOutcomes(events, summary, { round, captureId, contextAt }) {
+  const life = new Map();
+  for (const event of events) {
+    if (PLAYER_KINDS.has(event.kind) && event.kind !== 'player_outcome') for (const player of playerRows(event))
+      if (player.playerId != null && Number.isSafeInteger(player.health)) life.set(player.playerId, player.health);
+    if (event.kind !== 'combat_result') continue;
+    const p = event.payload, local = p.localPlayerId ?? p.playerId, opponent = p.opponentPlayerId;
+    if (local == null || opponent == null) continue;
+    const scope = { round, captureId, context: contextAt(event.seq) };
+    const ghost = life.has(opponent) && life.get(opponent) <= 0;
+    const victim = p.outcome === 'win' ? opponent : p.outcome === 'loss' ? local : null;
+    const value = ghost ? makeClaim(event, 'battle.ghost', local, true, {}, scope)
+      : p.lethal === true && victim != null ? makeClaim(event, 'kill.actor', victim, victim === local ? opponent : local, {}, scope) : null;
+    if (value) summary.claims.push(value);
+  }
+}
+
 export function extractRound(events, { round, captureId, contextAt, confirmedBy = null }) {
   const scheduledSubjects = new Set(events.filter(e => e.kind === 'combat_pairing'
     && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
@@ -292,6 +320,7 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
     for (const field of LIST_FIELDS) for (const value of pieces[field]) summary[field].push(value);
     for (const [key, value] of pieces.selections) (summary.selections[key] ??= []).push(value);
   }
+  combatOutcomes(events, summary, { round, captureId, contextAt });
   // Only a later recruitment boundary confirms the final visible health of the
   // preceding round; the final game marker does not invent a health observation.
   if (confirmedBy && round > 0) for (const player of Object.values(summary.players)) {
