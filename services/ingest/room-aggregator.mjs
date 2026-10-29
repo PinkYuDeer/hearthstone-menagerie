@@ -4,8 +4,14 @@ import { bindGamePlayer, classifySource, websitePlayerId } from './classificatio
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater',
-  'battle.pair', 'battle.result', 'battle.damage', 'kill.actor',
+  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'kill.actor',
+  'player.leaderboard_place', 'player.triples', 'player.tribe',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended']);
+// Live display state changes within a round (an upgrade, a triple, combat
+// damage). A single agreed value replaces the applied one; only a conflict
+// between sources still needs review. Settlement facts never change silently.
+const LIVE_KINDS = new Set(['player.health_observed', 'player.armor', 'player.tavern_tier', 'player.hero_powers',
+  'player.triples', 'player.tribe', 'player.leaderboard_place']);
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);
 // Same order as comparing canonicalJson(a).localeCompare(canonicalJson(b)), but
@@ -104,6 +110,11 @@ export function createRoomAggregator({ context, state } = {}) {
     } else if (claim.kind === 'battle.pair') {
       result.value = bindGamePlayer(room, source.sourceId, source.summary.identities?.[value] ?? value);
       if (result.value == null || result.value === subjectPlayerId) return null;
+    }
+    if (claim.kind === 'battle.public') {
+      const opponent = value?.opponentPlayerId == null ? null
+        : bindGamePlayer(room, source.sourceId, source.summary.identities?.[value.opponentPlayerId] ?? value.opponentPlayerId);
+      result.value = { ...value, opponentPlayerId: opponent === subjectPlayerId ? null : opponent ?? null };
     }
     if (claim.kind === 'kill.actor' && value != null) {
       result.value = bindGamePlayer(room, source.sourceId, source.summary.identities?.[value] ?? value);
@@ -254,6 +265,11 @@ export function createRoomAggregator({ context, state } = {}) {
       }
       if (candidate.conflict) review(events, key, { reason: 'source_conflict',
         candidates: candidate.alternatives, current: previous?.value ?? null }, sealId);
+      if (previous && previous.valueHash !== candidate.valueHash && LIVE_KINDS.has(candidate.kind) && !candidate.conflict) {
+        appendEvent(events, 'fact', key, candidate.value, candidate.evidenceRefs, sealId);
+        applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash });
+        continue;
+      }
       if (previous && previous.valueHash !== candidate.valueHash) {
         review(events, key, { reason: 'applied_value_changed', current: previous.value,
           candidates: candidate.alternatives }, sealId);

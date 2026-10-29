@@ -1,0 +1,83 @@
+/* The in-game leaderboard card: hovering (or focusing) a seat's hero opens
+   it beside the portrait. Parchment, dividers, tribe bar, battle bands and
+   icons are the client's own textures (assets/battlegrounds/NOTICE.md). */
+.formal-roster-hero-slot { position:relative; justify-self:center; border-radius:12px; outline:none; }
+.formal-roster-hero-slot:focus-visible { box-shadow:0 0 0 3px var(--live-gold); }
+.formal-roster:has(.formal-roster-hero-slot:is(:hover,:focus-visible)) { position:relative; z-index:20; }
+.formal-roster-record { position:absolute; z-index:40; left:calc(100% + 10px); top:-26px; width:236px; pointer-events:none;
+  opacity:0; visibility:hidden; transform:translateX(-6px) scale(.98); transform-origin:left top;
+  transition:opacity .16s ease, transform .16s ease, visibility 0s linear .16s; }
+.formal-roster-player:nth-child(n+5) .formal-roster-record { top:auto; bottom:-26px; transform-origin:left bottom; }
+.formal-roster-hero-slot:is(:hover,:focus-visible) > .formal-roster-record { opacity:1; visibility:visible; transform:none; transition-delay:0s; }
+.formal-roster.is-hero-phase .formal-roster-record { display:none; }
+
+.formal-record-sheet { margin-top:86px; padding:0 18px 22px; color:#5a3527; text-align:center;
+  border:solid transparent; border-width:56px 19px 28px; border-image:url('/assets/battlegrounds/roster-record-parchment.webp') 120 40 60 40 fill stretch;
+  filter:drop-shadow(0 10px 18px #0007); }
+.formal-record-top { margin:-132px auto 0; }
+.formal-record-hero { --roster-avatar-size:149px; position:relative; width:var(--roster-avatar-size); aspect-ratio:242/275; margin:0 auto; }
+.formal-record-hero .formal-roster-stat.is-health dd { width:calc(var(--roster-avatar-size) * 24 / 92); height:calc(var(--roster-avatar-size) * 34 / 92);
+  padding-top:calc(var(--roster-avatar-size) * 6 / 92); font-size:calc(var(--roster-avatar-size) * 18 / 92); -webkit-text-stroke:2px #000; }
+.formal-record-hero .formal-roster-stat.is-armor dd { width:calc(var(--roster-avatar-size) * 25 / 92); height:calc(var(--roster-avatar-size) * 29 / 92);
+  padding-bottom:calc(var(--roster-avatar-size) * 5 / 92); font-size:calc(var(--roster-avatar-size) * 18 / 92); -webkit-text-stroke:2px #000; }
+.formal-record-name { position:absolute; z-index:1; left:4%; right:20%; bottom:9%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left;
+  color:#fff; font-size:16px; font-weight:800; line-height:1.2; -webkit-text-stroke:3px #1b0f08; paint-order:stroke fill; }
+.formal-record-role { margin:2px 0 0; line-height:1.25; }
+.formal-record-role small { display:block; font-size:11px; color:#7a5240; }
+.formal-record-role strong { display:block; font-size:17px; letter-spacing:.08em; color:#4a2418; }
+.formal-record-divider { display:block; height:14px; margin:6px -4px 4px; background:url('/assets/battlegrounds/roster-record-divider.webp') center/100% 9px no-repeat; }
+.formal-record-divider.is-plus { background-image:url('/assets/battlegrounds/roster-record-divider-plus.webp'); background-size:100% 100%; }
+.formal-record-tribe { display:flex; justify-content:space-between; align-items:center; height:30px; margin:0 -4px; padding:0 12px;
+  background:url('/assets/battlegrounds/roster-record-tribe-bar.webp') center/100% 100% no-repeat;
+  color:#fff; font-size:14px; font-weight:800; -webkit-text-stroke:2.5px #4a2a1c; paint-order:stroke fill; }
+.formal-record-tribe.is-unknown span { color:#efe2c8; font-size:12px; font-weight:600; }
+.formal-record-tribe b { font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:17px; font-weight:400; }
+.formal-record-counters { display:grid; grid-template-columns:repeat(3,1fr); align-items:center; justify-items:center; height:46px; margin-top:4px; }
+.formal-record-counter { position:relative; display:grid; place-items:center; width:42px; height:40px; }
+.formal-record-counter img { max-width:100%; max-height:100%; filter:drop-shadow(0 2px 2px #0006); }
+.formal-record-counter.is-tier img { width:34px; }
+.formal-record-counter b { position:absolute; left:50%; top:50%; transform:translate(-50%,-58%); color:#fff; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:27px; font-weight:400;
+  line-height:1; -webkit-text-stroke:2.5px #000; paint-order:stroke fill; }
+.formal-record-sheet h4 { margin:0 0 6px; font-size:13px; letter-spacing:.1em; color:#5a3527; }
+.formal-record-battles { display:grid; gap:4px; margin:0 -4px; padding:0; list-style:none; }
+.formal-record-battle { position:relative; display:flex; justify-content:space-between; align-items:center; height:46px; padding:0 9px;
+  background:url('/assets/battlegrounds/roster-record-battle-band.webp') center/100% 100% no-repeat; }
+.formal-record-face { width:36px; height:36px; border-radius:5px; background:#33263d center 22%/cover no-repeat; box-shadow:0 0 0 2px #1e5f9e, 0 0 0 3px #b9e2ff, 0 2px 4px 3px #0005; }
+.formal-record-face.is-opponent { box-shadow:0 0 0 2px #8e1f19, 0 0 0 3px #ffb19c, 0 2px 4px 3px #0005; }
+.formal-record-face.is-empty { background-image:url('/assets/battlegrounds/default-battlegrounds-portrait.png'); background-size:150%; }
+.formal-record-burst { position:absolute; top:50%; display:grid; place-items:center; width:42px; height:48px; transform:translateY(-50%) rotate(-6deg);
+  background:url('/assets/battlegrounds/roster-record-burst.webp') center/contain no-repeat;
+  padding:0 4px 5px 0; color:#fff; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:15px; line-height:1; -webkit-text-stroke:2.5px #000; paint-order:stroke fill; }
+.formal-record-burst.is-self { left:36px; }
+.formal-record-burst.is-opponent { right:36px; transform:translateY(-50%) rotate(6deg); }
+.formal-record-tie { position:absolute; left:50%; top:50%; width:28px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #0007); }
+.formal-record-skull { position:absolute; top:50%; width:24px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #000); }
+.formal-record-skull.is-self { left:27px; }
+.formal-record-skull.is-opponent { left:calc(100% - 27px); }
+.formal-record-battle.is-next { opacity:.72; }
+.formal-record-next { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#fff; font-size:12px; font-weight:800; letter-spacing:.1em;
+  -webkit-text-stroke:2.5px #4a2a1c; paint-order:stroke fill; }
+.formal-record-empty { margin:4px 0 0; font-size:12px; color:#7a5240; }
+
+/* Wounded heroes show their health in the game's red. */
+.formal-roster-stat.is-health.is-wounded dd { color:#ff3a2f; }
+
+/* Tier up, triple and win streak: the client's speech bubble beside the hero. */
+.formal-roster-bubble { position:absolute; z-index:35; left:calc(100% - 8px); top:-6px; display:grid; place-items:center; width:88px; aspect-ratio:259/155;
+  padding-left:14px; background:url('/assets/battlegrounds/roster-bubble.webp') center/100% 100% no-repeat; pointer-events:none;
+  transform-origin:2% 55%; animation:roster-bubble 2.4s cubic-bezier(.2,.8,.3,1) both; filter:drop-shadow(0 4px 6px #0006); }
+.formal-roster-bubble img { max-width:46px; max-height:38px; }
+.formal-roster-bubble b { position:absolute; left:30px; bottom:10px; color:#fff; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:17px; font-weight:400;
+  line-height:1; -webkit-text-stroke:2.5px #000; paint-order:stroke fill; }
+@keyframes roster-bubble {
+  0% { opacity:0; transform:scale(.2); }
+  14% { opacity:1; transform:scale(1.1); }
+  22% { transform:scale(1); }
+  84% { opacity:1; transform:scale(1); }
+  100% { opacity:0; transform:scale(.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .formal-roster-record { transition:none; }
+  .formal-roster-bubble { animation-duration:2.4s; animation-name:roster-bubble-still; }
+  @keyframes roster-bubble-still { 0%,100% { opacity:0; } 8%,92% { opacity:1; } }
+}

@@ -24,7 +24,7 @@
       if (current) players.set(host.dataset.rosterEffects, { markup: current.innerHTML, node: current.cloneNode(true) });
     }
     for (const row of root.querySelectorAll(rowSelector)) if (row.getBoundingClientRect)
-      rows.set(row.dataset.player, { offset: offsetOf(row), x: avatarX(row) });
+      rows.set(row.dataset.player, { offset: offsetOf(row), x: avatarX(row), counters: countersOf(row) });
     return { context: contexts.get(root), players, rows };
   }
 
@@ -51,7 +51,43 @@
       current.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 60, easing: 'ease-in-out', fill: 'backwards' });
     }
     slideRows([...root.querySelectorAll(rowSelector)], previous.rows);
+    if (!phase?.active) for (const row of root.querySelectorAll(rowSelector)) announce(row, previous.rows.get(row.dataset.player)?.counters);
     phase?.tick();
+  }
+
+  // Tier up, triple and a growing win streak (two or more) pop the client's
+  // speech bubble beside the hero, one after another.
+  const count = value => value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  const countersOf = row => row.dataset ? { tier: count(row.dataset.rosterTier), triples: count(row.dataset.rosterTriples),
+    streak: count(row.dataset.rosterStreak) } : null;
+  const bubbleQueues = new WeakMap();
+  function announce(row, before) {
+    const now = countersOf(row), slot = row.querySelector('.formal-roster-hero-slot');
+    if (!before || !now || !slot?.append || !slot.ownerDocument) return;
+    const items = [];
+    if (before.tier !== null && now.tier > before.tier) items.push(['tier', `/assets/battlegrounds/native-tier-${now.tier}.png`, '', `升至酒馆 ${now.tier} 级`]);
+    if (now.triples > (before.triples ?? 0)) items.push(['triple', '/assets/battlegrounds/roster-record-triple.webp', '', `第 ${now.triples} 次三连`]);
+    if (now.streak >= 2 && now.streak > (before.streak ?? 0)) items.push(['streak', '/assets/battlegrounds/roster-record-flame.webp', String(now.streak), `${now.streak} 连胜`]);
+    if (!items.length) return;
+    const queue = bubbleQueues.get(slot) ?? { items: [], showing: false };
+    bubbleQueues.set(slot, queue);
+    queue.items.push(...items);
+    if (!queue.showing) showNext(slot, queue);
+  }
+  function showNext(slot, queue) {
+    const item = queue.items.shift();
+    if (!item || !slot.isConnected) { queue.showing = false; queue.items.length = 0; return; }
+    queue.showing = true;
+    const [kind, image, value, label] = item, document = slot.ownerDocument;
+    const bubble = document.createElement('span');
+    bubble.className = `formal-roster-bubble is-${kind}`;
+    bubble.setAttribute('role', 'status'); bubble.setAttribute('aria-label', label);
+    const icon = document.createElement('img');
+    icon.src = image; icon.alt = ''; icon.decoding = 'async';
+    bubble.append(icon);
+    if (value) { const number = document.createElement('b'); number.textContent = value; bubble.append(number); }
+    slot.append(bubble);
+    setTimeout(() => { bubble.remove(); showNext(slot, queue); }, 2450);
   }
 
   // Rank changes: every row starts where it was drawn and slides to its new

@@ -77,6 +77,22 @@ function record(event, value) {
     evidence: reference(event), visibility: event.visibility, ownerPlayerId: event.evidence?.ownerPlayerId ?? null };
 }
 const finalStates = new Set(['LOST', 'WON', 'TIED', 'CONCEDED']);
+const TRIBES = ['BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL', 'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'UNDEAD', 'ABERRATION'];
+// An all-tribe minion counts toward every tribe; a board with no unique most
+// common tribe (including an empty or tribeless one) is a mixed warband.
+export function boardTribe(board) {
+  const counts = new Map();
+  let all = 0;
+  for (const minion of board.slice(0, 7)) {
+    const races = minion?.metadata?.races ?? minion?.races ?? (minion?.metadata?.race ? [minion.metadata.race] : []);
+    if (!Array.isArray(races)) continue;
+    if (races.includes('ALL')) { all++; continue; }
+    for (const race of new Set(races)) if (TRIBES.includes(race)) counts.set(race, (counts.get(race) ?? 0) + 1);
+  }
+  const ranked = [...counts].sort((a, b) => b[1] - a[1]);
+  if (!ranked.length || ranked[1]?.[1] === ranked[0][1]) return { tribe: null };
+  return { tribe: ranked[0][0], count: ranked[0][1] + all };
+}
 
 // Per-event extraction output is a pure function of the frozen event, its
 // round, source, context object (memoized per context generation) and, for
@@ -132,10 +148,14 @@ function extractEvent(event, scope, scheduled) {
       ['opponentPlayerId', 'battle.pair']]) {
       if (own(p, field)) claim(kind, p.playerId, p[field]);
     }
-    // Hero-selection snapshots may still describe an offered or placeholder
-    // hero. Publish the chosen hero only after the first gameplay round, and
-    // keep it round-scoped so a later legitimate transformation is a new fact.
-    if (scope.round >= 1 && event.phase !== 'hero_select' && portraitCardId(p.heroCardId))
+    // The local player's hero-selection snapshots may still describe an
+    // offered or placeholder hero; its choice is shown by the companion. Any
+    // other player's hero is only revealed once chosen, so it is published as
+    // soon as it appears and each seat completes on its own. Gameplay heroes
+    // stay round-scoped so a later legitimate transformation is a new fact.
+    const localId = scope.context.localPlayerId ?? scope.context.localPlayer?.playerId;
+    if (portraitCardId(p.heroCardId) && (scope.round >= 1 && event.phase !== 'hero_select'
+        || event.phase === 'hero_select' && localId != null && p.playerId !== localId))
       claim('player.hero', p.playerId, p.heroCardId);
     const powers = heroPowers(p);
     if (powers !== undefined) claim('player.hero_powers', p.playerId, powers);
@@ -165,6 +185,11 @@ function extractEvent(event, scope, scheduled) {
     }
     if (own(p, 'endHealth') && p.endHealthConfirmed === true)
       claim('player.health_end', p.playerId, p.endHealth);
+    // The live leaderboard as of the round's start boundary: one stable value
+    // per round, also the ranking the server binds God to at round eight.
+    const place = p.placement ?? p.leaderboardPlace;
+    if (!finalOutcome && event.kind === 'player_snapshot' && event.payload.boundary === 'round_start'
+        && Number.isSafeInteger(place) && place >= 1 && place <= 8) claim('player.leaderboard_place', p.playerId, place);
   };
   const p = compact(event, event.payload);
   if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(record(event, p));
@@ -203,6 +228,24 @@ function extractEvent(event, scope, scheduled) {
     }
   }
   if (event.kind === 'board_snapshot') pieces.combatOpenings.push(record(event, p));
+  // The dominant tribe of each complete combat-start board, as on the
+  // in-game leaderboard: a unique most common tribe, else a mixed warband.
+  // The board itself stays private; the game shows every player this summary.
+  if (event.kind === 'board_snapshot' && event.payload.trigger === 'combat_setup_complete') {
+    for (const [playerId, board, complete] of [[event.payload.localPlayerId, event.payload.friendlyBoard, event.payload.friendlyBoardComplete],
+      [event.payload.opponentPlayerId, event.payload.opponentBoard, event.payload.opponentBoardComplete]])
+      if (playerId != null && complete === true && Array.isArray(board))
+        claim('player.tribe', playerId, boardTribe(board), { visibility: 'public', ownerPlayerId: null });
+  }
+  if (event.kind === 'player_activity' && event.payload.action === 'triple' && Number.isSafeInteger(event.payload.toValue)
+      && event.payload.toValue >= 1 && event.payload.toValue <= 100) claim('player.triples', event.payload.playerId, event.payload.toValue);
+  // The game's own per-round history of every pairing (memory bridge): each
+  // row is one player's opponent and the damage that player took.
+  if (event.kind === 'public_combat_history' && Array.isArray(event.payload.players)) for (const row of event.payload.players.slice(0, 8)) {
+    if (row?.playerId == null || !Number.isSafeInteger(row.damageTaken) || row.damageTaken < 0) continue;
+    claim('battle.public', row.playerId, { opponentPlayerId: row.opponentPlayerId ?? null, damageTaken: row.damageTaken,
+      dead: row.dead === true, diedThisRound: row.diedThisRound === true });
+  }
   if (event.kind === 'combat_start_protection') pieces.protections.push(record(event, p));
   if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(record(event, p));
   if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(record(event, p));

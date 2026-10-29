@@ -58,6 +58,7 @@ artifacts/
 !/dist/data/animal-history.json
 !/dist/data/battlegrounds-card-visuals.json
 !/dist/data/battlegrounds-hero-renders.json
+!/dist/data/battlegrounds-art-crops.json
 
 # Reviewed public project references; private valuable data stays ignored.
 !/project/data/

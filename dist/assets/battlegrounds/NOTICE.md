@@ -141,6 +141,17 @@ and offset (12, −59.5). In those coordinates, HSJSON's 512px art is placed at
 Generation scripts and the three source crops are kept outside the repository
 in `zoo-work/tooling/hero-select-frame/`.
 
+## Live roster battle record and bubbles (2026-10-29)
+
+The project owner supplied in-game client textures: the leaderboard parchment
+panel, the damage starburst, the speech bubble and an icon atlas (color sprites
+on black beside gray masks on white). `roster-record-parchment` stitches the
+panel's plain top to its bottom edge. The tribe bar, both dividers and the
+battle band are separated from the parchment by projecting each pixel onto
+the line from the parchment just above and below to the overlay color. Atlas
+icons (swords, skull, triple, flame) take their alpha from the matching gray
+mask, aligned by correlation. Scripts: `zoo-work/tooling/roster-record/`.
+
 ## Firestone / Coliseum images
 
 The following names use this exact URL prefix:
@@ -265,4 +276,15 @@ c61c5d65795059054813383fac9aae9f70249d4a7abf87ca8423036fda72c453  hero-select-fr
 effbdbbd38b1270ebe6a336201bb727caa668f21dd78f27fb12d3d81f284e760  hero-select-mask-epic.png
 f52352f5b1d6e78696da995d8985d71fd36ebf1c3ac8c1dd01383484aa624734  hero-select-mask-legendary.png
 3bcf6fbd160998115fb989c8fa15ad235886857a7b76e64bf8e6046007dade86  hero-select-mask-rare.png
+141c2ad5556f752376662fdc79a679a0ea44c7b251ec7f839b6fa24c04bb8c83  roster-bubble.webp
+41ddce58321b33201e094a22ed32c8e40737d21cda5d7329c50e2313c327dfc0  roster-record-battle-band.webp
+bb39f93b8f70ce9e3d8ff9caf824b1f2636ca565905ea0eadc8a923834076400  roster-record-burst.webp
+73270b267a97b18d8ea84f82ee20c340dce36cc8e42e4ad2b20cecf14591199d  roster-record-divider-plus.webp
+e393271e9ed549e2a55d786491bd9373439019fab1d75030ff8d50c54f00a23f  roster-record-divider.webp
+6fff135f668d5cc135364bfeb9d8c7f7011a4928af4fb0af4eab050d4e87f340  roster-record-flame.webp
+55e1867adcce78c9cd34ab3e2048a10e80f6e59296efd53f968181d50328f8e8  roster-record-parchment.webp
+ce634bd8f9c6552e661806883465844822448cd11d7ffffad459e4d79ab6e8c4  roster-record-skull.webp
+ff27142030b150c4d7368c7498b01c961344a7b607d0bc69c7b3faa1002e1124  roster-record-swords.webp
+18d6e5ca6bb6171d288adbb5257fabbab1a4923b7ef20e8ea6a5934b0ed84518  roster-record-tribe-bar.webp
+7e1e0796a17e707eb92d51ed2868b94b2837f8966b0e506410a86240f6e9a31c  roster-record-triple.webp
 ```

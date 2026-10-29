@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const companion = read('../../dist/js/formal-companion.js'), record = read('../../dist/js/roster-record.js');
+const styles = read('../../dist/css/roster-record.css');
+const roles = { window: {} };
+runInNewContext(read('../../dist/js/roles.js'), roles);
+const faces = { HERO_A: { cardId: 'HERO_A', imageId: 'HERO_A_ART', name: '沃金', text: '' },
+  HERO_P: { cardId: 'HERO_P', imageId: 'HERO_P_ART', name: '帕奇维克', text: '' } };
+function runtime() {
+  const context = { ZOO_ROLES: roles.window.ZOO_ROLES, ZooCardVisuals: { cardFace: id => faces[id] ?? null, cardByDbfId: () => null },
+    ZooHeroSelectionPreview: { heroMaxHealth: id => ({ HERO_A: 30, HERO_P: 60 })[id] ?? null } };
+  runInNewContext(record, context); runInNewContext(companion, context);
+  return context;
+}
+const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, seat: i + 1, name: `测试选手${i + 1}#100${i}`, membership: 'active' }));
+function fixture() {
+  return { id: 'record-room', phase: 'playing', roundNumber: 1, players: structuredClone(players),
+    current: { picks: { p1: roles.window.ZOO_ROLES[0].id } },
+    formalCompanion: { enabled: true, connections: [], rosterStatus: { gameRound: 5, players: players.map((player, index) => ({
+      playerId: player.id, health: index === 1 ? 45 : 30 - index, armor: 0, tavernTier: 3,
+      heroCardId: index === 1 ? 'HERO_P' : 'HERO_A', ...(index === 0 ? { triples: 2, tribe: { tribe: 'UNDEAD', count: 4 }, place: 1 } : {}) })) },
+    battles: {
+      // p1's own captures: wins over p2 and p3.
+      '2:p1': { gameRound: 2, playerId: 'p1', opponentPlayerId: 'p2', result: 'win', damage: 5 },
+      '3:p1': { gameRound: 3, playerId: 'p1', opponentPlayerId: 'p3', result: 'win', damage: 3 },
+      // Public history only: p4 took 7 from p1 and died.
+      '4:p1': { gameRound: 4, playerId: 'p1', publicOpponentPlayerId: 'p4', damageTaken: 0 },
+      '4:p4': { gameRound: 4, playerId: 'p4', publicOpponentPlayerId: 'p1', damageTaken: 7, died: true },
+      // A scheduled pairing without a result is the next battle, not a result.
+      '5:p1': { gameRound: 5, playerId: 'p1', opponentPlayerId: 'p5' },
+    } } };
+}
+const row = (html, id) => {
+  const start = html.indexOf(`<li class="formal-roster-player`, html.indexOf(`data-player="${id}"`) - 80);
+  const end = html.indexOf('<li class="formal-roster-player', start + 1);
+  return html.slice(start, end < 0 ? undefined : end);
+};
+
+test('battles merge own results, mirrored opponent results and public history; the streak counts consecutive wins', () => {
+  const { ZooRosterRecord: api } = runtime(), room = fixture();
+  const p1 = JSON.parse(JSON.stringify(api.playerBattles(room.formalCompanion.battles, 'p1')));
+  assert.deepEqual(p1.map(b => [b.round, b.opponentId, b.result, b.damage, b.killed]),
+    [[4, 'p4', 'win', 7, true], [3, 'p3', 'win', 3, false], [2, 'p2', 'win', 5, false]]);
+  assert.equal(api.winStreak(p1), 3);
+  const p2 = JSON.parse(JSON.stringify(api.playerBattles(room.formalCompanion.battles, 'p2')));
+  assert.deepEqual(p2.map(b => [b.round, b.opponentId, b.result, b.damage]), [[2, 'p1', 'loss', 5]], 'the loser sees the mirrored loss');
+  assert.equal(api.winStreak(p2), 0);
+  assert.equal(api.winStreak([{ round: 6, result: 'win' }, { round: 4, result: 'win' }]), 1, 'an unknown round ends the streak');
+  assert.equal(api.winStreak([{ round: 6, result: 'win' }, { round: 5, result: 'tie' }, { round: 4, result: 'win' }]), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.nextBattle(room.formalCompanion.battles, 'p5', api.playerBattles(room.formalCompanion.battles, 'p5')))),
+    { round: 5, opponentId: 'p1', result: 'next' }, 'the opponent sees the same pairing');
+  assert.equal(api.nextBattle(room.formalCompanion.battles, 'p2', p2), null, 'an older pairing is not upcoming');
+  assert.equal(api.tribeLabel({ tribe: null }), '混编战团');
+  assert.equal(api.tribeLabel({ tribe: 'ABERRATION', count: 1 }), '畸变怪');
+});
+
+test('hovering an in-game hero opens its leaderboard card with the animal, tribe, counters and every battle', () => {
+  const context = runtime(), room = fixture();
+  const html = context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' });
+  const own = row(html, 'p1');
+  assert.match(own, /data-roster-tier="3" data-roster-triples="2" data-roster-streak="3"/);
+  assert.match(own, /<div class="formal-roster-hero-slot" tabindex="0" aria-label="测试选手1 的战斗记录"><div class="formal-roster-avatar"/);
+  assert.match(own, /<div class="formal-roster-record" role="tooltip">/);
+  assert.match(own, /<div class="formal-record-hero">[\s\S]*?<span class="formal-record-name">测试选手1<\/span>/);
+  assert.match(own, new RegExp(`<small>扮演……</small><strong>${roles.window.ZOO_ROLES[0].name}</strong>`));
+  assert.match(own, /<p class="formal-record-tribe"><span>亡灵<\/span><b>4<\/b><\/p>/);
+  assert.match(own, /native-tier-3\.png" alt="酒馆 3 级"/);
+  assert.match(own, /title="三连 2 次"><img src="\/assets\/battlegrounds\/roster-record-triple\.webp"[^>]*><b>2<\/b>/);
+  assert.match(own, /title="连胜 3 场"><img src="\/assets\/battlegrounds\/roster-record-flame\.webp"[^>]*><b>3<\/b>/);
+  const battles = [...own.matchAll(/<li class="formal-record-battle is-(\w+)" aria-label="([^"]+)"/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(battles.map(b => b[0]), ['win', 'win', 'win', 'next'], 'all known battles newest first, then the next pairing');
+  assert.match(battles[3][1], /第 5 回合 · 即将对战 沃金/);
+  assert.match(own, /<span class="formal-record-next">下回合<\/span>/);
+  assert.match(battles[0][1], /第 4 回合 · 胜 · 对手 沃金 · 7 伤害/);
+  assert.match(own, /<span class="formal-record-burst is-opponent">-7<\/span>/);
+  assert.match(own, /roster-record-skull\.webp/);
+  // An unobserved board reads as unknown, never as a mixed warband.
+  assert.match(row(html, 'p6'), /<p class="formal-record-tribe is-unknown"><span>随从类型未观测<\/span><\/p>/);
+  assert.match(row(html, 'p6'), /尚无已知战斗/);
+  assert.match(row(html, 'p3'), /<li class="formal-record-battle is-loss" aria-label="第 3 回合 · 负[^"]*"[^>]*><span class="formal-record-face is-self"[^>]*><\/span><span class="formal-record-burst is-self">-3<\/span>/);
+  // The members list (before a game) has no record card.
+  room.phase = 'pregame'; delete room.formalCompanion.rosterStatus; room.formalCompanion.battles = {};
+  assert.doesNotMatch(context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' }), /formal-roster-record/);
+});
+
+test('health below the hero starting maximum is red; Patchwerk is only red below sixty', () => {
+  const context = runtime(), room = fixture();
+  const html = context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' });
+  assert.match(row(html, 'p1'), /<div class="formal-roster-stat is-health"><dt>生命<\/dt><dd>30<\/dd>/);
+  assert.match(row(html, 'p3'), /<div class="formal-roster-stat is-health is-wounded"><dt>生命<\/dt><dd>28<\/dd>/);
+  assert.match(row(html, 'p2'), /<div class="formal-roster-stat is-health is-wounded"><dt>生命<\/dt><dd>45<\/dd>/);
+  room.formalCompanion.rosterStatus.players[1].health = 60;
+  assert.doesNotMatch(row(context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' }), 'p2'), /is-wounded/);
+  assert.match(styles, /\.formal-roster-stat\.is-health\.is-wounded dd \{ color:#ff3a2f; \}/);
+  assert.match(styles, /\.formal-roster-hero-slot:is\(:hover,:focus-visible\) > \.formal-roster-record \{ opacity:1; visibility:visible;/);
+  assert.match(styles, /\.formal-roster\.is-hero-phase \.formal-roster-record \{ display:none; \}/);
+});
+
+test('the round-start leaderboard place orders survivors ahead of life totals', () => {
+  const context = runtime(), room = fixture();
+  room.formalCompanion.rosterStatus.players.forEach((seat, index) => { seat.place = 8 - index; });
+  const html = context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' });
+  const order = [...html.matchAll(/<li class="formal-roster-player[^"]*" data-player="(p\d)"/g)].map(m => m[1]);
+  assert.deepEqual(order, ['p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2', 'p1']);
+});
+
+test('the page loads the record card after the companion and its stylesheet after the roster', () => {
+  const page = read('../../dist/tournament.html');
+  assert.ok(page.indexOf('js/roster-record.js') > page.indexOf('js/formal-companion.js'));
+  assert.ok(page.indexOf('css/roster-record.css') > page.indexOf('css/live-roster.css'));
+});

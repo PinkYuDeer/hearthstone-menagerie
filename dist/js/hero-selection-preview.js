@@ -123,6 +123,14 @@
   // (rare, epic or legendary), with its base hero's armor where the render
   // shows it. A hero without armor (Patchwerk) shows its health there.
   const heroBaseId = cardId => /^(.+?)_SKIN_[A-Za-z0-9]+$/.exec(cardId)?.[1] || null;
+  /** A hero's starting health (skins use their base hero); null until the
+   * renders are loaded or for an unknown hero. */
+  function heroMaxHealth(cardId) {
+    const id = safeId(cardId);
+    if (!id) return null;
+    const render = heroRenderFor(id) || (heroBaseId(id) ? heroRenderFor(heroBaseId(id)) : null);
+    return render ? Number.isSafeInteger(render.health) && render.health > 0 ? render.health : 30 : null;
+  }
   /** The hero as the game offers it. Null without a render or art. */
   function heroFigure(document, cardId, imageId) {
     const node = cls => { const element = document.createElement('span'); element.className = cls; element.setAttribute('aria-hidden', 'true'); return element; };
@@ -134,7 +142,12 @@
     if (render) { if (hero.style) hero.style.backgroundImage = `url("${render.image}")`; }
     else {
       const canvas = node('hero-selection-hero-canvas'), opening = node('hero-selection-hero-window'), portrait = node('hero-selection-hero-art');
-      if (portrait.style) portrait.style.backgroundImage = `url("https://art.hearthstonejson.com/v1/512x/${art}.jpg")`;
+      if (portrait.style) {
+        portrait.style.backgroundImage = `url("https://art.hearthstonejson.com/v1/512x/${art}.jpg")`;
+        // Each tile's own white margin is trimmed before the art fills the window.
+        const trim = globalThis.ZooArtCrops?.fit?.(art);
+        if (trim) Object.assign(portrait.style, trim);
+      }
       opening.append(portrait); canvas.append(opening, node('hero-selection-hero-border')); hero.append(canvas);
     }
     const armor = !render && Number.isSafeInteger(stats?.armor) && stats.armor > 0 ? stats.armor : null;
@@ -209,6 +222,9 @@
               const row = node('span', 'hero-selection-gift-row'), icon = node('img', 'hero-selection-gift-icon'), words = node('span', 'hero-selection-gift-words');
               icon.alt = ''; icon.setAttribute('decoding', 'async'); icon.setAttribute('referrerpolicy', 'no-referrer');
               icon.setAttribute('src', `https://art.hearthstonejson.com/v1/256x/${safeId(gift.cardId)}.jpg`);
+              // Each tile's own white margin is trimmed before it covers the icon.
+              const trim = globalThis.ZooArtCrops?.viewBox?.(gift.cardId);
+              if (trim && icon.style) icon.style.objectViewBox = trim;
               words.append(node('strong', 'hero-selection-gift-name', gift.name || '黑暗之赐'), node('span', 'hero-selection-gift-text', gift.text || '赐福效果说明尚未识别'));
               row.append(icon, words); panel.append(row);
             }
@@ -338,5 +354,5 @@
       update(nextModel, nextOptions = currentOptions) { currentModel = nextModel; currentOptions = nextOptions; paint(); },
       destroy() { destroyed = true; heroRenderListeners.delete(refreshHeroes); if (timer !== null) cancel?.(timer); timer = null; cancelLeave(); } });
   }
-  globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, heroFigure, createPresentationClock, presentationClock });
+  globalThis.ZooHeroSelectionPreview = Object.freeze({ render, mount, heroFigure, heroMaxHealth, createPresentationClock, presentationClock });
 })();

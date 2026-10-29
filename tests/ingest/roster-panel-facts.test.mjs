@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
+import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
+import { boardTribe } from '../../services/ingest/extractors.mjs';
+import { applyIngestRoomEvents, roundEightGodRanking } from '../../lib/ingest-room-projection.mjs';
+
+const sourceContext = { gameUuid: 'panel-game', gameType: 'friendly', localRole: 'player',
+  localPlayerId: 1, perspectiveOwner: 1 };
+const seats = [1, 2, 3, 4, 5, 6, 7, 8];
+const roomContext = () => ({ roomId: 'panel-room', roomRound: 1, gameUuid: 'panel-game', revision: 1,
+  players: seats.map(id => ({ playerId: `seat-${id}`, gamePlayerId: id, accountId: `account-${id}` })) });
+const event = (seq, kind, gameRound, payload, phase = 'recruit', visibility = 'public') => ({ seq, kind, gameRound, phase,
+  visibility, observedAt: '2026-10-29T01:00:00Z', payload, evidence: { eventId: `panel:${seq}` } });
+const source = reducer => ({ sourceId: 'source-1', accountId: 'account-1', summary: reducer.getSummary() });
+const minion = (...races) => ({ cardType: 'MINION', metadata: { races } });
+const website = () => {
+  const room = { id: 'panel-room', roundNumber: 1, revision: 20, phase: 'playing',
+    players: seats.map(id => ({ id: `seat-${id}`, seat: id })) };
+  return { room, engine: { rooms: { 'panel-room': room } }, cursor: 0 };
+};
+const apply = (target, sealed) => applyIngestRoomEvents(target.engine, sealed.events
+  .filter(value => value.type === 'fact').map(value => ({ ...value, cursor: ++target.cursor })));
+const row = (target, id) => target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === `seat-${id}`);
+
+test('the board tribe is the unique most common tribe; amalgams count for it and ties are a mixed warband', () => {
+  assert.deepEqual(boardTribe([minion('MECHANICAL'), minion('MECHANICAL'), minion('BEAST'), minion('ALL')]),
+    { tribe: 'MECHANICAL', count: 3 });
+  assert.deepEqual(boardTribe([minion('PIRATE', 'DRAGON'), minion('PIRATE'), minion('DRAGON')]), { tribe: null });
+  assert.deepEqual(boardTribe([minion('ALL'), minion()]), { tribe: null });
+  assert.deepEqual(boardTribe([minion('ABERRATION')]), { tribe: 'ABERRATION', count: 1 });
+});
+
+test('round-start places, triples, complete combat boards and public combat rows become roster facts', () => {
+  const reducer = createSourceReducer({ captureId: 'panel-capture', sourceContext });
+  reducer.applyBatch([
+    event(1, 'player_snapshot', 3, { boundary: 'round_start', players: [{ playerId: 1, placement: 2 }, { playerId: 2, placement: 1 }] }),
+    event(2, 'player_snapshot', 3, { boundary: 'intra_round_change', players: [{ playerId: 3, placement: 5 }] }),
+    event(3, 'player_activity', 3, { playerId: 2, action: 'triple', fromValue: 0, toValue: 1 }),
+    event(4, 'board_snapshot', 3, { trigger: 'combat_setup_complete', localPlayerId: 1, opponentPlayerId: 2,
+      friendlyBoard: [minion('UNDEAD'), minion('UNDEAD')], friendlyBoardComplete: true,
+      opponentBoard: [minion('BEAST')], opponentBoardComplete: false }, 'combat', 'owner_private'),
+    event(5, 'public_combat_history', 3, { round: 3, mode: 'solo', players: [
+      { playerId: 1, opponentPlayerId: 2, damageTaken: 0, dead: false, diedThisRound: false },
+      { playerId: 2, opponentPlayerId: 1, damageTaken: 6, dead: false, diedThisRound: false }] }, 'combat'),
+  ]);
+  const claims = reducer.getSummary().rounds[3].claims;
+  const of = kind => claims.filter(claim => claim.kind === kind).map(claim => [claim.subjectPlayerId, claim.value]);
+  assert.deepEqual(of('player.leaderboard_place'), [[1, 2], [2, 1]], 'only the round-start leaderboard is a place');
+  assert.deepEqual(of('player.triples'), [[2, 1]]);
+  assert.deepEqual(of('player.tribe'), [[1, { tribe: 'UNDEAD', count: 2 }]], 'an incomplete opponent board is not a tribe');
+  assert.equal(claims.find(claim => claim.kind === 'player.tribe').visibility, 'public', 'only the private board summary is public');
+  assert.equal(of('battle.public').length, 2);
+
+  const aggregator = createRoomAggregator({ context: roomContext() });
+  aggregator.updateSource(source(reducer));
+  const target = website(); apply(target, aggregator.seal({ sealId: 'round-3', gameRound: 3 }));
+  assert.equal(row(target, 1).place, 2); assert.equal(row(target, 2).place, 1);
+  assert.equal(row(target, 2).triples, 1);
+  assert.deepEqual(row(target, 1).tribe, { tribe: 'UNDEAD', count: 2 });
+  const battles = target.room.formalCompanion.battles;
+  assert.deepEqual([battles['3:seat-1'].publicOpponentPlayerId, battles['3:seat-1'].damageTaken], ['seat-2', 0]);
+  assert.deepEqual([battles['3:seat-2'].publicOpponentPlayerId, battles['3:seat-2'].damageTaken], ['seat-1', 6]);
+});
+
+test('a live value changed later in the same round updates the roster; a source conflict still needs review', () => {
+  const reducer = createSourceReducer({ captureId: 'panel-capture', sourceContext });
+  const aggregator = createRoomAggregator({ context: roomContext() }), target = website();
+  reducer.applyBatch([event(1, 'player_snapshot', 4, { players: [{ playerId: 1, tavernTier: 3, health: 30 }] })]);
+  aggregator.updateSource(source(reducer)); apply(target, aggregator.seal({ sealId: 'start', gameRound: 4 }));
+  reducer.applyBatch([event(2, 'player_snapshot', 4, { players: [{ playerId: 1, tavernTier: 4, health: 30 }] })]);
+  aggregator.updateSource(source(reducer));
+  const upgraded = aggregator.seal({ sealId: 'upgrade', gameRound: 4 });
+  assert(!upgraded.events.some(value => value.type === 'review'));
+  apply(target, upgraded);
+  assert.equal(row(target, 1).tavernTier, 4);
+
+  const other = createSourceReducer({ captureId: 'other-capture', sourceContext: { ...sourceContext, localPlayerId: 2, perspectiveOwner: 2 } });
+  other.applyBatch([event(1, 'player_snapshot', 4, { players: [{ playerId: 1, tavernTier: 5 }] })]);
+  aggregator.updateSource({ sourceId: 'source-2', accountId: 'account-2', summary: other.getSummary() });
+  const disputed = aggregator.seal({ sealId: 'conflict', gameRound: 4 });
+  assert(disputed.events.some(value => value.type === 'review' && value.key.includes('/player.tavern_tier/')
+    && value.value.reason === 'source_conflict'));
+  assert(!disputed.events.some(value => value.type === 'fact' && value.key.includes('/player.tavern_tier/')));
+});
+
+test('God is bound at round eight to the last of the complete leaderboard, eliminated players at their place', () => {
+  const target = website(), calls = [];
+  Object.assign(target.room, { god: { id: 'god-panel-room' }, current: { god: { boundPlayerId: null }, rankings: [] } });
+  target.engine.getPrivateRoom = id => target.engine.rooms[id];
+  target.engine.applyCompanionAction = (id, payload) => {
+    if (payload.type === 'rank') { target.room.current.rankings[payload.rank - 1] = payload.playerId; return; }
+    if (payload.type !== 'bind_god') return;
+    calls.push(payload);
+    target.room.current.god.boundPlayerId = payload.playerId;
+  };
+  const fact = (gameRound, kind, seat, value) => ({ type: 'fact', roomId: 'panel-room', roomRev: ++target.cursor,
+    contextRevision: 1, sealId: `seal-${target.cursor}`, eventId: `event-${target.cursor}`, cursor: target.cursor,
+    key: ['panel-room', 1, 'panel-game', gameRound ?? 'game', kind, `seat-${seat}`].map(encodeURIComponent).join('/'), value });
+  // Seat 8 died in round 6 at eighth place; the living seven are ranked at round eight.
+  applyIngestRoomEvents(target.engine, [fact(6, 'elimination.round', 8, 6), fact(null, 'placement.final', 8, 8)]);
+  const places = [3, 1, 2, 4, 7, 5, 6];
+  applyIngestRoomEvents(target.engine, places.slice(0, 6).map((place, index) => fact(8, 'player.leaderboard_place', index + 1, place)));
+  assert.equal(calls.length, 0, 'an incomplete round-eight leaderboard does not bind');
+  applyIngestRoomEvents(target.engine, [fact(8, 'player.leaderboard_place', 7, places[6])]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0], { type: 'bind_god', gameRound: 8, playerId: 'seat-8',
+    rankings: ['seat-2', 'seat-3', 'seat-1', 'seat-4', 'seat-6', 'seat-7', 'seat-5', 'seat-8'],
+    alivePlayerIds: ['seat-2', 'seat-3', 'seat-1', 'seat-4', 'seat-6', 'seat-7', 'seat-5'] });
+  applyIngestRoomEvents(target.engine, [fact(8, 'player.health_observed', 1, 20)]);
+  assert.equal(calls.length, 1, 'an existing binding is never replaced');
+});
+
+test('a rejected round-eight ranking becomes one review and is not retried; later games never auto-bind', () => {
+  const room = { id: 'r', roundNumber: 1, players: seats.map(id => ({ id: `seat-${id}` })),
+    formalCompanion: { rosterStatus: { gameRound: 8, players: seats.map(id => ({ playerId: `seat-${id}`, place: id, placeRound: 8 })) } } };
+  assert.equal(roundEightGodRanking(room).rankings.at(-1), 'seat-8');
+  room.formalCompanion.rosterStatus.players[0].place = 2;
+  assert.equal(roundEightGodRanking(room), null, 'duplicate places are not a complete ranking');
+
+  const target = website();
+  Object.assign(target.room, { god: { id: 'god-panel-room' }, current: { god: { boundPlayerId: null } } });
+  let attempts = 0;
+  target.engine.applyCompanionAction = () => { attempts++; throw Object.assign(new Error('rejected'), { status: 409 }); };
+  const facts = seats.map(seat => ({ type: 'fact', roomId: 'panel-room', roomRev: seat, contextRevision: 1,
+    sealId: `s${seat}`, eventId: `e${seat}`, cursor: seat,
+    key: ['panel-room', 1, 'panel-game', 8, 'player.leaderboard_place', `seat-${seat}`].map(encodeURIComponent).join('/'), value: seat }));
+  applyIngestRoomEvents(target.engine, facts);
+  applyIngestRoomEvents(target.engine, [{ ...facts[0], eventId: 'again', cursor: 9, roomRev: 9 }]);
+  assert.equal(attempts, 1);
+  assert.equal(target.room.formalCompanion.reviews.filter(review => review.kind === 'god.binding').length, 1);
+  target.room.roundNumber = 2;
+  target.room.formalCompanion.godBindingRejected = null;
+  applyIngestRoomEvents(target.engine, [{ ...facts[0], eventId: 'later', cursor: 10, roomRev: 10, key: facts[0].key.replace('/1/', '/2/') }]);
+  assert.equal(attempts, 1);
+});
+
+test('the tournament engine accepts the round-eight binding from ingest facts as an automatic companion action', async () => {
+  const { TournamentEngine } = await import('../../lib/tournament.mjs');
+  const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
+  const judge = engine.createSession({ name: '共生裁判', role: 'judge' });
+  const sessions = seats.map(seat => engine.createSession({ name: `共生${seat}#1000`, role: 'player' }));
+  const id = engine.createRoom(judge.token, { title: '第八回合共生', plannedRounds: 1 }).id;
+  for (const [index, session] of sessions.entries()) engine.action(id, session.token,
+    { type: 'join', seat: index + 1, revision: engine.getPrivateRoom(id).revision });
+  const room = engine.getPrivateRoom(id), ids = room.players.map(player => player.id);
+  room.phase = 'playing';
+  let cursor = 0;
+  const fact = (gameRound, kind, index, value) => ({ type: 'fact', roomId: id, roomRev: ++cursor, contextRevision: 0,
+    sealId: `seal-${cursor}`, eventId: `event-${cursor}`, cursor,
+    key: [id, 1, 'panel-game', gameRound ?? 'game', kind, ids[index]].map(encodeURIComponent).join('/'), value });
+  applyIngestRoomEvents(engine, [fact(5, 'elimination.round', 7, 5), fact(null, 'placement.final', 7, 8),
+    ...[2, 1, 3, 4, 5, 6, 7].map((place, index) => fact(8, 'player.leaderboard_place', index, place))]);
+  const god = engine.getPrivateRoom(id).current.god;
+  assert.equal(god.boundPlayerId, ids[7]);
+  assert.equal(god.bindingAutomatic, true); assert.equal(god.bindingSource, 'round-eight');
+  assert.deepEqual(god.rankingsAtBinding, [ids[1], ids[0], ...ids.slice(2)]);
+  assert.deepEqual(god.alivePlayerIds, [ids[1], ids[0], ...ids.slice(2, 7)]);
+});

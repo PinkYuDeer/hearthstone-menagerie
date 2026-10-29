@@ -118,3 +118,16 @@ test('a late older-round portrait cannot replace the newer chosen hero in the we
   assert.equal(target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-1').heroCardId,
     'BG35_HERO_001');
 });
+
+test('another player\'s hero revealed during hero selection reaches the roster at once; the local offer does not', () => {
+  const reducer = createSourceReducer({ captureId: 'hero-capture', sourceContext });
+  reducer.applyBatch([{ ...snapshot(1, 'OFFERED_HERO', null, 'hero_select'), payload: { players: [
+    { playerId: 1, heroCardId: 'OFFERED_HERO', health: 30, armor: 5 }, { playerId: 2, heroCardId: 'TB_BaconShop_HERO_PH' }] } },
+  { ...snapshot(2, 'OFFERED_HERO', null, 'hero_select'), payload: { players: [{ playerId: 2, heroCardId: 'BG20_HERO_201', health: 30, armor: 12 }] } }]);
+  const heroes = reducer.getSummary().claims.filter(claim => claim.kind === 'player.hero').map(claim => [claim.subjectPlayerId, claim.value]);
+  assert.deepEqual(heroes, [[2, 'BG20_HERO_201']]);
+  const aggregator = createRoomAggregator({ context: roomContext() }); aggregator.updateSource(source(reducer));
+  const target = website(); applyHeroFacts(target, aggregator.seal({ sealId: 'selection', gameRound: null }));
+  assert.equal(target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-2').heroCardId, 'BG20_HERO_201');
+  assert.equal(target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-1').heroCardId, undefined);
+});

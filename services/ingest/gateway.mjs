@@ -179,7 +179,9 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         return respond(response, 201, { captureId, ack: capture.ack, ...resolution, codecs: ['br-stream-v1', 'br', 'gzip', 'json'] });
       }
       if (method === 'POST' && path === `${PREFIX}/status`) {
-        const body = parseJson(await readBody(request, 65536));
+        // Up to 16 relayed choices carry complete card snapshots, which in a
+        // late game exceed 64 KiB; a rejected status also stalled uploads.
+        const body = parseJson(await readBody(request, config.maxBodyBytes));
         if (!validTree(body)) throw new IngestHttpError(422, 'invalid_status');
         const capture = body.captureId ? captureFor(identity, body.captureId) : null;
         if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });

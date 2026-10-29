@@ -377,3 +377,11 @@ test('status relays matchmaking presence, omission and explicit null with the we
   assert.equal(cleared.body.matchmakingRevision, null);
   assert.equal(seen.at(-1).matchmaking, null);
 });
+test('a late-game status relaying sixteen full choice snapshots is accepted, not rejected as too large', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  const card = { cardId: 'BG_TEST_CARD', name: '测试', text: '说明'.repeat(400), tags: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`TAG_${i}`, String(i)])) };
+  const selections = { schema: 1, revision: 'r', events: Array.from({ length: 16 }, (_, i) => ({ kind: 'selection_snapshot', eventId: `e${i}`, sequence: i + 1,
+    data: { category: 'dark_gift_discover', candidates: [card, card, card] } })) };
+  assert.ok(JSON.stringify({ selections }).length > 65536);
+  assert.equal((await x.request('/ingest/v2/status', { selections }, { token })).status, 200);
+});

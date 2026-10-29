@@ -1,0 +1,94 @@
+(() => {
+  'use strict';
+
+  // The in-game leaderboard card of one seat: hero, the animal it plays, its
+  // board's dominant tribe, tavern tier, triples, win streak and every battle
+  // the room knows (the client only fits the last three; we list them all).
+  const TRIBES = Object.freeze({ BEAST: '野兽', DEMON: '恶魔', DRAGON: '龙', ELEMENTAL: '元素', MECHANICAL: '机械',
+    MURLOC: '鱼人', NAGA: '娜迦', PIRATE: '海盗', QUILBOAR: '野猪人', UNDEAD: '亡灵', ABERRATION: '畸变怪' });
+  const RESULTS = new Set(['win', 'loss', 'tie']);
+  const FLIP = Object.freeze({ win: 'loss', loss: 'win', tie: 'tie' });
+  const ASSETS = '/assets/battlegrounds/';
+  const integer = (value, minimum, maximum) => Number.isInteger(value) && value >= minimum && value <= maximum;
+  const id = value => typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : null;
+
+  /** One seat's battles, newest first. A round counts once its result is
+   * known from the seat's own capture, its opponent's (mirrored) or the
+   * game's public history (whoever took damage lost; nobody means a tie). */
+  function playerBattles(battles, playerId) {
+    const records = Object.values(battles && typeof battles === 'object' ? battles : {})
+      .filter(record => record && integer(record.gameRound, 1, 100) && id(record.playerId));
+    const at = new Map(records.map(record => [`${record.gameRound}:${record.playerId}`, record]));
+    const opponentOf = record => id(record?.opponentPlayerId) ?? id(record?.publicOpponentPlayerId);
+    const rounds = new Set(records.filter(record => record.playerId === playerId || opponentOf(record) === playerId)
+      .map(record => record.gameRound));
+    const list = [];
+    for (const round of [...rounds].sort((a, b) => b - a)) {
+      const own = at.get(`${round}:${playerId}`);
+      const mirror = records.find(record => record.gameRound === round && record.playerId !== playerId && opponentOf(record) === playerId);
+      const opponentId = opponentOf(own) ?? mirror?.playerId ?? null;
+      if (opponentId === playerId) continue;
+      const theirs = opponentId ? at.get(`${round}:${opponentId}`) : null;
+      const taken = integer(own?.damageTaken, 0, 1_000_000) ? own.damageTaken : null;
+      const dealt = integer(theirs?.damageTaken, 0, 1_000_000) ? theirs.damageTaken : null;
+      let result = RESULTS.has(own?.result) ? own.result : RESULTS.has(theirs?.result) ? FLIP[theirs.result] : null;
+      if (!result && taken !== null && dealt !== null) result = taken > 0 ? 'loss' : dealt > 0 ? 'win' : 'tie';
+      if (!result) continue;
+      const applied = [own?.damage, theirs?.damage].find(value => integer(value, 0, 1_000_000)) ?? null;
+      const damage = result === 'loss' ? taken ?? applied : result === 'win' ? dealt ?? applied : null;
+      list.push({ round, opponentId, result, damage: integer(damage, 1, 1_000_000) ? damage : null,
+        died: own?.died === true || !!id(own?.killerPlayerId), killed: theirs?.died === true || !!id(theirs?.killerPlayerId) });
+    }
+    return list;
+  }
+
+  /** The scheduled pairing after the newest result (the companion sees the
+   * next opponent before combat), or null. */
+  function nextBattle(battles, playerId, list) {
+    const records = Object.values(battles && typeof battles === 'object' ? battles : {})
+      .filter(record => record && integer(record.gameRound, 1, 100) && record.gameRound > (list[0]?.round ?? 0));
+    const own = records.filter(record => record.playerId === playerId && id(record.opponentPlayerId) && id(record.opponentPlayerId) !== playerId);
+    const mirrored = records.filter(record => record.playerId !== playerId && id(record.opponentPlayerId) === playerId);
+    const latest = [...own.map(record => [record.gameRound, record.opponentPlayerId]), ...mirrored.map(record => [record.gameRound, record.playerId])]
+      .sort((a, b) => b[0] - a[0])[0];
+    return latest ? { round: latest[0], opponentId: latest[1], result: 'next' } : null;
+  }
+
+  /** Consecutive wins ending at the newest known battle. A loss, a tie or an
+   * unknown round in between ends the streak. */
+  function winStreak(list) {
+    let streak = 0;
+    for (const [index, battle] of list.entries()) {
+      if (battle.result !== 'win' || index && battle.round !== list[index - 1].round - 1) break;
+      streak++;
+    }
+    return streak;
+  }
+
+  const tribeLabel = tribe => tribe && Object.hasOwn(TRIBES, tribe.tribe) ? TRIBES[tribe.tribe] : tribe?.tribe === null ? '混编战团' : '';
+
+  function face(esc, person, kind) {
+    const image = person?.imageId ? ` style="background-image:url('https://art.hearthstonejson.com/v1/256x/${esc(person.imageId)}.jpg');${globalThis.ZooArtCrops?.background?.(person.imageId) || ''}"` : '';
+    return `<span class="formal-record-face is-${kind}${image ? '' : ' is-empty'}" title="${esc(person?.name || '')}"${image}></span>`;
+  }
+
+  function battleMarkup(esc, battle, self, opponent) {
+    if (battle.result === 'next') return `<li class="formal-record-battle is-next" aria-label="${esc(`第 ${battle.round} 回合 · 即将对战${opponent?.name ? ` ${opponent.name}` : ''}`)}" title="第 ${battle.round} 回合 · 即将对战">${face(esc, self, 'self')}<span class="formal-record-next">下回合</span>${face(esc, opponent, 'opponent')}</li>`;
+    const label = { win: '胜', loss: '负', tie: '平' }[battle.result];
+    const burst = battle.damage ? `<span class="formal-record-burst is-${battle.result === 'loss' ? 'self' : 'opponent'}">-${battle.damage}</span>` : '';
+    const skull = side => `<img class="formal-record-skull is-${side}" src="${ASSETS}roster-record-skull.webp" alt="" decoding="async">`;
+    return `<li class="formal-record-battle is-${battle.result}" aria-label="${esc(`第 ${battle.round} 回合 · ${label}${opponent?.name ? ` · 对手 ${opponent.name}` : ''}${battle.damage ? ` · ${battle.damage} 伤害` : ''}`)}" title="第 ${battle.round} 回合">${face(esc, self, 'self')}${battle.died ? skull('self') : ''}${battle.result === 'tie' ? `<img class="formal-record-tie" src="${ASSETS}roster-record-swords.webp" alt="" decoding="async">` : ''}${burst}${face(esc, opponent, 'opponent')}${battle.killed ? skull('opponent') : ''}</li>`;
+  }
+
+  /** The hover card; `model.hero` is the seat's own hero markup. */
+  function panelMarkup(esc, model) {
+    const tribe = tribeLabel(model.tribe);
+    const counter = (kind, image, value, label) => `<span class="formal-record-counter is-${kind}" title="${label}"><img src="${image}" alt="${label}" decoding="async">${value === null ? '' : `<b>${esc(value)}</b>`}</span>`;
+    // Newest result first; the next known pairing closes the list.
+    const battles = [...model.battles, ...(model.next ? [model.next] : [])]
+      .map(battle => battleMarkup(esc, battle, model.self, model.opponents.get(battle.opponentId))).join('');
+    return `<div class="formal-roster-record" role="tooltip"><div class="formal-record-sheet"><div class="formal-record-top">${model.hero}</div><p class="formal-record-role"><small>扮演……</small><strong>${esc(model.animal || '动物尚未公开')}</strong></p><i class="formal-record-divider is-plus" aria-hidden="true"></i><p class="formal-record-tribe${tribe ? '' : ' is-unknown'}"><span>${esc(tribe || '随从类型未观测')}</span>${model.tribe?.tribe && integer(model.tribe.count, 1, 7) ? `<b>${model.tribe.count}</b>` : ''}</p><div class="formal-record-counters">${model.tier ? counter('tier', `${ASSETS}native-tier-${model.tier}.png`, null, `酒馆 ${model.tier} 级`) : '<span class="formal-record-counter is-tier is-empty"></span>'}${counter('triple', `${ASSETS}roster-record-triple.webp`, model.triples, `三连 ${model.triples} 次`)}${counter('streak', `${ASSETS}roster-record-flame.webp`, model.streak, `连胜 ${model.streak} 场`)}</div><i class="formal-record-divider" aria-hidden="true"></i><h4>战斗记录</h4>${battles ? `<ol class="formal-record-battles">${battles}</ol>` : '<p class="formal-record-empty">尚无已知战斗</p>'}</div></div>`;
+  }
+
+  globalThis.ZooRosterRecord = Object.freeze({ playerBattles, nextBattle, winStreak, panelMarkup, tribeLabel });
+})();
