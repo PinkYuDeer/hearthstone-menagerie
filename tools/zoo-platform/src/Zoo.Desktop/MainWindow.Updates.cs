@@ -151,7 +151,7 @@ public sealed partial class MainWindow
 
     private void CompleteInitializationView()
     {
-        _startupStatusCheckFailed |= _backendUnavailable;
+        _startupStatusCheckFailed |= _backendUnavailable || _latestStatus.Flag("loginRestorePending");
         _initializing = _backendUnavailable || _startupStatusCheckFailed || _startupLauncherRefreshFailed;
         // Applying stale status would clear _backendUnavailable and allow the
         // workspace before the authenticated version check ever ran.

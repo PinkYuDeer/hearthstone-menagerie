@@ -11,6 +11,7 @@ public sealed record AgentStatus(string ClientVersion, bool CaptureEnabled, stri
     long DiskBytes, long HardLimitBytes, DateTimeOffset? OldestPendingAt, string? LastError, SourceStatus[] Sources)
 {
     public string? AccountId { get; init; }
+    public bool LoginRestorePending { get; init; }
     public string LoginProtocol { get; init; } = "legacy";
     public string? AccountName { get; init; }
     public bool PrivacyAccepted { get; init; }

@@ -18,6 +18,8 @@ internal static class IngestV2WebLoginChecks
         Require(AgentJson.Element(old).GetProperty("protocol").GetString() == "legacy", "A saved credential without a protocol marker was reinterpreted as v2.");
         await PrivacyBeforeNetwork();
         foreach (bool remember in new[] { true, false }) await ApprovalAndRestart(remember);
+        await ApprovalAndRestart(remember: true, paused: true);
+        await ColdNetworkFailureKeepsLoginRestorePending();
         await MissingDisplayNameUsesAccountId();
         await ExpiredRequestCannotCreateSession();
         await CancelledRequestCannotPoll();
@@ -62,6 +64,7 @@ internal static class IngestV2WebLoginChecks
         Require(status.GetProperty("accountName").GetString() == name, "Approved v2 account display name was lost.");
         Require(status.GetProperty("privacyAccepted").GetBoolean(), "Approved v2 login lost accepted privacy consent.");
         Require(status.GetProperty("rememberMe").GetBoolean() == remember, "V2 login lost the local remember-me preference.");
+        Require(!status.GetProperty("loginRestorePending").GetBoolean(), "A verified account still reports pending login restoration.");
         Require(status.GetProperty("connectionState").GetString() is not ("login_required" or "consent_required" or "authorization_required"),
             "Approved v2 login still blocks the Desktop workspace.");
         NoCapabilities(status);
@@ -97,7 +100,7 @@ internal static class IngestV2WebLoginChecks
         Require(requests == 0, "Browser login sent a request before the current privacy agreement.");
     }
 
-    private static async Task ApprovalAndRestart(bool remember)
+    private static async Task ApprovalAndRestart(bool remember, bool paused = false)
     {
         using var fixture = new WebFixture();
         var sessions = new MemoryAccountSessionStore();
@@ -120,6 +123,9 @@ internal static class IngestV2WebLoginChecks
                 case "/ingest/v2/status":
                     Require(request.Headers.Authorization?.Parameter == SessionToken, "V2 status omitted its session bearer.");
                     return Json(HttpStatusCode.OK, new { webState = new { state = "paired_idle", accountId = AccountId } });
+                case "/ingest/v2/captures" when paused:
+                    return Json(HttpStatusCode.OK, new { ack = 0,
+                        webState = new { state = "paired_idle", accountId = AccountId } });
                 default: throw new Exception("Unexpected browser login request: " + request.RequestUri.AbsolutePath);
             }
         });
@@ -146,16 +152,38 @@ internal static class IngestV2WebLoginChecks
                 var saved = AgentJson.Element(sessions.Load()!);
                 Require(saved.GetProperty("protocol").GetString() == "ingest-v2", "Saved v2 login has no explicit protocol marker.");
             }
+            if (paused) await host.ExecuteAsync("stop", Empty);
         }
         int beforeRestart = calls.Count, sessionsBeforeRestart = polls;
         await using (var restarted = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions))
         {
-            await restarted.ExecuteAsync("handshake", Empty);
+            var initial = await restarted.ExecuteAsync("getStatus", Empty);
+            Require(initial.GetProperty("accountId").ValueKind == JsonValueKind.Null
+                && initial.GetProperty("loginRestorePending").GetBoolean() == remember
+                && calls.Count == beforeRestart, "Cold startup did not distinguish remembered login restoration from a temporary signed-out session.");
+            NoCapabilities(initial);
+            if (paused) await restarted.TickAsync();
+            else await restarted.ExecuteAsync("handshake", Empty);
             var status = await restarted.ExecuteAsync("getStatus", Empty);
             if (remember)
             {
                 AccountReady(status, true);
                 Require(polls > sessionsBeforeRestart, "Cold remembered login trusted cached identity without v2 device revalidation.");
+                if (paused)
+                {
+                    Require(status.GetProperty("connectionState").GetString() == "paused"
+                        && !status.GetProperty("captureEnabled").GetBoolean() && !status.GetProperty("captureReady").GetBoolean()
+                        && status.GetProperty("sources").GetArrayLength() == 0
+                        && calls.Skip(beforeRestart).Count(path => path == "/ingest/v2/sessions") == 1,
+                        "Paused cold startup failed to verify its owner while leaving collection paused: "
+                        + status.GetProperty("connectionState").GetString() + "; capture=" + status.GetProperty("captureEnabled")
+                        + "; ready=" + status.GetProperty("captureReady") + "; routes=" + string.Join(",", calls.Skip(beforeRestart)));
+                    await restarted.TickAsync();
+                    var stillPaused = await restarted.ExecuteAsync("getStatus", Empty);
+                    Require(polls == sessionsBeforeRestart + 1 && !stillPaused.GetProperty("captureEnabled").GetBoolean()
+                        && stillPaused.GetProperty("connectionState").GetString() == "paused",
+                        "A verified paused account resumed collection or repeated device login on the next tick.");
+                }
             }
             else
             {
@@ -165,6 +193,51 @@ internal static class IngestV2WebLoginChecks
             }
         }
         Require(calls.All(path => path.StartsWith("/ingest/v2/", StringComparison.Ordinal)), "V2 browser flow contacted a legacy endpoint.");
+    }
+
+    private static async Task ColdNetworkFailureKeepsLoginRestorePending()
+    {
+        using var fixture = new WebFixture();
+        var sessions = new MemoryAccountSessionStore(); var credentials = new MemoryCredentials();
+        bool failRestore = false; int pairings = 0, logins = 0, statuses = 0;
+        using var handler = new Handler(request => {
+            switch (request.RequestUri!.AbsolutePath)
+            {
+                case "/ingest/v2/pairings": pairings++; return Task.FromResult(Json(HttpStatusCode.Created, Pairing()));
+                case "/ingest/v2/sessions":
+                    logins++;
+                    if (failRestore) throw new HttpRequestException("Isolated cold-login network failure.");
+                    return Task.FromResult(Json(HttpStatusCode.Created, Approved()));
+                case "/ingest/v2/status":
+                    statuses++;
+                    return Task.FromResult(Json(HttpStatusCode.OK, new { webState = new { state = "paired_idle", accountId = AccountId } }));
+                default: throw new Exception("Unexpected network-recovery request: " + request.RequestUri.AbsolutePath);
+            }
+        });
+        await using (var host = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions))
+        {
+            await host.ExecuteAsync("beginWebLogin", Args());
+            AccountReady(await host.ExecuteAsync("pollWebLogin", Empty), true);
+        }
+        var savedAccount = sessions.Load(); var savedDevice = credentials.Load();
+        failRestore = true;
+        await using var restarted = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions);
+        Require((await restarted.ExecuteAsync("getStatus", Empty)).GetProperty("loginRestorePending").GetBoolean(),
+            "Remembered cold startup did not report pending identity verification.");
+        await restarted.ExecuteAsync("handshake", Empty);
+        var offline = await restarted.ExecuteAsync("getStatus", Empty);
+        Require(offline.GetProperty("loginRestorePending").GetBoolean()
+            && offline.GetProperty("accountId").ValueKind == JsonValueKind.Null
+            && offline.GetProperty("connectionState").GetString() == "offline"
+            && !offline.GetProperty("captureEnabled").GetBoolean() && statuses == 0
+            && sessions.Load() == savedAccount && credentials.Load() == savedDevice,
+            "A temporary cold-login network failure became logged-out state, enabled capture or changed saved ownership.");
+        NoCapabilities(offline);
+        failRestore = false;
+        await restarted.ExecuteAsync("handshake", Empty);
+        AccountReady(await restarted.ExecuteAsync("getStatus", Empty), true);
+        Require(pairings == 1 && logins == 3 && statuses == 1,
+            "Cold-login retry did not recover the saved device directly without another browser pairing.");
     }
 
     private static async Task MissingDisplayNameUsesAccountId()
@@ -286,7 +359,9 @@ internal static class IngestV2WebLoginChecks
                 context = new { roomId = "another-account-room", roomRound = 1 } }));
         });
         await using var host = new AgentHost(fixture.Options, credentials, handler, accountSessionStore: sessions);
-        Require((await host.ExecuteAsync("getStatus", Empty)).GetProperty("accountId").ValueKind == JsonValueKind.Null,
+        var initial = await host.ExecuteAsync("getStatus", Empty);
+        Require(initial.GetProperty("accountId").ValueKind == JsonValueKind.Null
+            && initial.GetProperty("loginRestorePending").GetBoolean(),
             "Cold v2 startup trusted the saved account without device verification.");
         for (int i = 0; i < 3; i++)
         {
@@ -294,6 +369,7 @@ internal static class IngestV2WebLoginChecks
             await host.TickAsync();
             var status = await host.ExecuteAsync("getStatus", Empty);
             Require(status.GetProperty("accountId").ValueKind == JsonValueKind.Null
+                && !status.GetProperty("loginRestorePending").GetBoolean()
                 && !status.GetProperty("captureEnabled").GetBoolean() && !status.GetProperty("captureReady").GetBoolean()
                 && status.GetProperty("connectionState").GetString() == "authorization_required",
                 "A later tick promoted the wrong device owner into an authenticated workspace or capture.");

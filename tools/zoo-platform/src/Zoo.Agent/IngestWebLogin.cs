@@ -162,7 +162,7 @@ public sealed partial class AgentHost
     {
         if (accountSession is null || credential is null || ingestV2Session is null || !NativePrivacyAccepted
             || CaptureStopping || NativeReauthenticationRequired) return;
-        if (store.GetSetting("nativePaused") == "true")
+        if (store.GetSetting("nativePaused") == "true" && ingestAccountVerified)
         { nativeConnectionState = "paused"; ingestV2Session.ClearCompanionContext(); return; }
         if (DateTimeOffset.UtcNow < nextNativeHandshake || !await nativeGate.WaitAsync(0, ct)) return;
         try
@@ -185,6 +185,10 @@ public sealed partial class AgentHost
                 ingestAccountVerified = true;
             }
             if (CaptureStopping) return;
+            // Pausing collection must not prevent a remembered account from
+            // being verified on cold startup. Keep collection and room reads paused.
+            if (store.GetSetting("nativePaused") == "true")
+            { nativeConnectionState = "paused"; ingestV2Session.ClearCompanionContext(); return; }
             try { await ingestV2Session.RefreshStatusAsync(ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
             {

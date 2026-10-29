@@ -7,7 +7,7 @@ public static class HomePresentation
 {
     public static string Page(bool authorizationChecked, JsonElement status)
     {
-        if (!authorizationChecked || !HasStatus(status)) return "loading";
+        if (!authorizationChecked || !HasStatus(status) || status.Flag("loginRestorePending")) return "loading";
         return ConnectionPresentation.CanEnterWorkspace(status) ? "home" : "login";
     }
 

@@ -210,6 +210,7 @@ Check(MatchPresentation.IsObservedGame(liveGame, JsonSerializer.SerializeToEleme
 var endedGame = JsonSerializer.SerializeToElement(new { accountId = "account", privacyAccepted = true, connectionState = "waiting_game", roomId = "room", gameSessionId = "live-game", gameActive = false, gamePhase = "complete" });
 Check(MatchPresentation.IsObservedGame(endedGame, liveSummary), "locally observed completed games remain available as previous-game records");
 HomePresentationChecks.Run(Check);
+await StartupLoginChecks.RunAsync(Check);
 OverlayOrbPresentationChecks.Run(Check);
 OverlayReceiptChecks.Run(Check);
 OrbWaveMotionChecks.Run(Check);

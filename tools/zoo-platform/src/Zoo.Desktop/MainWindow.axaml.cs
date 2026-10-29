@@ -91,7 +91,7 @@ public sealed partial class MainWindow : Window
         InitializeDataDirectoryEditing();
         InitializeUpdates();
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _timer.Tick += async (_, _) => { if (IsVisible && !IsMinimized()) await RefreshAsync(false); };
+        _timer.Tick += async (_, _) => { if (!_initializing && IsVisible && !IsMinimized()) await RefreshAsync(false); };
         Opened += async (_, _) =>
         {
             if (!ApplyPreviewScene()) { ObserveInitializationFrame(); await InitializeApplicationAsync(); }
@@ -187,7 +187,9 @@ public sealed partial class MainWindow : Window
         _refreshing = true;
         try
         {
-            var status = await _session.SendAsync("getStatus", startIfNeeded: startIfNeeded);
+            var status = startIfNeeded
+                ? await _session.GetStartupStatusAsync(_launcherRefreshCancellation.Token)
+                : await _session.SendAsync("getStatus");
             _backendUnavailable = false;
             var fingerprint = status.GetRawText();
             if (_statusFingerprint != fingerprint)

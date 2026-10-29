@@ -525,6 +525,8 @@ public sealed partial class AgentHost : IAsyncDisposable
             options.HardLimitBytes, oldest, volatilePending?.HasPendingCommit == true
                 ? "已解析事件等待落盘，请保持后台运行；旧上传队列仍可继续同步。" + lastError : lastError, sources)
         { AccountId = accountSession?.Protocol == "ingest-v2" && !ingestAccountVerified ? null : accountSession?.AccountId,
+            LoginRestorePending = accountSession?.Protocol == "ingest-v2" && credential is not null
+                && NativePrivacyAccepted && !ingestAccountVerified && !NativeReauthenticationRequired,
             AccountName = accountSession?.AccountName, PrivacyAccepted = NativePrivacyAccepted, RememberMe = rememberMe,
             LoginProtocol = accountSession?.Protocol ?? "ingest-v2",
             IngestV2Enabled = true, IngestV2SessionReady = ingestV2Session?.SessionToken is not null, IngestV2Ack = ingestV2Session?.Ack ?? 0,
