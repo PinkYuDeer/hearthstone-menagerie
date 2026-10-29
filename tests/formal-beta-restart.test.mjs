@@ -322,3 +322,12 @@ test('God pregame choice is retained with a fresh first-game binding and later r
   assert.deepEqual(f.room.totals, totals);
   assert.equal(f.room.current.skills.find(request => request.actorType === 'god').playerId, f.ids[3]);
 });
+
+test('restart drops the discarded game live companion projection so the room waits to start again', () => {
+  const f = fixture();
+  f.room.phase = 'playing';
+  f.room.formalCompanion = { enabled: true, version: 2, roomRound: 1, gameUuid: 'agent-old',
+    rosterStatus: { gameRound: 9, players: [{ playerId: f.ids[0], health: 12 }] }, gameOver: { at: '2026-10-28T07:10:12Z' } };
+  f.restart();
+  assert.equal(f.room.formalCompanion, undefined);
+});

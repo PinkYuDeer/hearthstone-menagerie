@@ -41,7 +41,8 @@ import { createMengSite } from './lib/meng-site.mjs';
 import { DemoRooms } from './lib/demo-rooms.mjs';
 import { createCompanionUpdateHttp } from './lib/companion-updates.mjs';
 import { verifyCompanionUpdateAccess } from './lib/companion-update-access.mjs';
-import { resolveIngestCapture } from './lib/ingest-authority.mjs';
+import { feederAccount, resolveIngestCapture } from './lib/ingest-authority.mjs';
+import { createLogFeederHttp } from './lib/log-feeder-http.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
 import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
@@ -1247,6 +1248,9 @@ export async function createServer(options = {}) {
       /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN })) : undefined });
   const ingestPairing = createIngestPairingHttp({ ingestOrigin: options.ingestOrigin,
     internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
+  const logFeeder = createLogFeederHttp({ engine, feederToken: options.feederToken, ingestOrigin: options.ingestOrigin,
+    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN, sameSecret, readBodyJson, json,
+    transaction, publish, presence: ingestCompanionPresence, publishPresenceEdges: publishIngestPresenceEdges });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
     try {
@@ -1260,6 +1264,7 @@ export async function createServer(options = {}) {
         const body = await readBodyJson(request, 128 * 1024);
         let account;
         try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
+        if (!account && options.feederToken && engine.betaTestRoomsEnabled) account = feederAccount(body.deviceAccount, engine.rooms);
         if (!account) return json(response, 403, { error: 'account_not_found' });
         const capture = { ...body, deviceId: body.deviceId ?? null };
         const resolve = () => resolveIngestCapture({ rooms: engine.rooms, account, capture });
@@ -1274,6 +1279,7 @@ export async function createServer(options = {}) {
           selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
           matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) });
       }
+      if (await logFeeder(request, response, path)) return;
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
       if (path.startsWith('/ingest/v2/') && options.ingestOrigin) {

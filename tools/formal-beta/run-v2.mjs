@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -21,10 +21,14 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
   try {
     await mkdir(config.dataDirectory, { recursive: true });
     const token = randomBytes(32).toString('hex');
+    // The local log feeder (tools/log-feeder) reads this per-start token from
+    // the ignored data directory; it unlocks only the internal feeder routes.
+    const feederToken = randomBytes(32).toString('hex');
+    await writeFile(join(config.dataDirectory, 'feeder.token'), feederToken + '\n', { mode: 0o600 });
     website = await createWebsite({ dataFile: join(config.dataDirectory, 'rooms.json'),
       sqliteFile: join(config.dataDirectory, 'website.sqlite'), mengConfig: null, authEnabled: config.authEnabled,
       joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
-      legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true,
+      legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true, feederToken,
       // Like the CLI default: the first-round draw confirmation and animal
       // refresh (also used by test-bot rooms) need refresh coins, which
       // require authentication and SQLite persistence.

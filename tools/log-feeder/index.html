@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>日志回放</title>
+<style>
+  body { font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif; margin:24px auto; max-width:920px; padding:0 16px; color:#1f2328; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  fieldset { border:1px solid #d0d7de; border-radius:8px; margin:0 0 14px; padding:12px 14px; }
+  legend { font-weight:600; padding:0 6px; }
+  label { margin-right:14px; }
+  input[type=text] { width:100%; box-sizing:border-box; font:inherit; padding:4px 6px; }
+  input[type=number] { width:70px; font:inherit; }
+  select { font:inherit; }
+  button { font:inherit; padding:4px 12px; margin:0 6px 6px 0; cursor:pointer; }
+  button.primary { background:#1f6feb; color:#fff; border:1px solid #1f6feb; border-radius:6px; }
+  .player { display:grid; grid-template-columns:52px 1fr 190px; gap:8px; align-items:center; margin:6px 0; }
+  .player .tag { width:100%; box-sizing:border-box; font:inherit; padding:4px 6px; }
+  .muted { color:#656d76; font-size:12px; }
+  .error { color:#cf222e; white-space:pre-wrap; }
+  .status td { padding:2px 10px 2px 0; vertical-align:top; }
+  .bar { height:6px; background:#eaeef2; border-radius:3px; overflow:hidden; width:160px; }
+  .bar > i { display:block; height:100%; background:#2da44e; }
+  .seats { margin-top:6px; }
+</style>
+</head>
+<body>
+<h1>日志回放 · 伴侣测试房</h1>
+
+<fieldset>
+  <legend>房间</legend>
+  <select id="room"></select> <button id="refreshRooms">刷新</button>
+  <div class="seats muted" id="seats"></div>
+  <div class="muted">只列出裁判创建的伴侣测试房。回放时请先关闭本机真实伴侣。</div>
+</fieldset>
+
+<fieldset>
+  <legend>选手与日志</legend>
+  <label>人数 <select id="count"></select></label>
+  <span class="muted">每人填一个 Hearthstone_* 会话目录（含 Power.log）；BattleTag 自动识别，必须与房间座位名一致。</span>
+  <datalist id="saved"></datalist>
+  <div id="players"></div>
+</fieldset>
+
+<fieldset>
+  <legend>播放</legend>
+  <label>速度 <input type="number" id="speed" min="0.25" max="100" step="0.25" value="5">×</label>
+  <span id="speedPresets"></span>
+  <br>
+  <label><input type="radio" name="start" value="matchmaking" checked> 从开始匹配前 3 秒</label>
+  <label><input type="radio" name="start" value="beginning"> 从日志开头</label>
+  <div style="margin-top:10px">
+    <button class="primary" id="start">开始</button>
+    <button id="pause">暂停</button>
+    <button id="replay">重放</button>
+    <button id="stop">停止</button>
+  </div>
+  <div class="muted">重放会停止当前 Agent，把房间恢复到等待开始（与“开始下一场测试”相同），再从头播放。</div>
+</fieldset>
+
+<fieldset>
+  <legend>状态</legend>
+  <div id="phase"></div>
+  <div class="error" id="error"></div>
+  <table class="status" id="status"></table>
+</fieldset>
+
+<script>
+const $ = id => document.getElementById(id);
+const phases = { idle:'未开始', preparing:'准备中', running:'播放中', paused:'已暂停', finished:'日志已播完', stopped:'已停止', error:'出错' };
+let rooms = [], saved = [], snapshot = null;
+const remembered = JSON.parse(localStorage.getItem('log-feeder') || '{}');
+
+async function call(action, body) {
+  const response = await fetch('/api/' + action, { method:'POST', headers:{ 'content-type':'application/json', 'x-log-feeder':'1' },
+    body: JSON.stringify(body ?? {}) });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || response.status);
+  return value;
+}
+const clock = ms => ms == null ? '—' : new Date(Date.UTC(2000, 0, 1) + ms).toISOString().slice(11, 19);
+const showError = error => { $('error').textContent = error ? String(error.message ?? error) : ''; };
+
+async function loadRooms() {
+  try {
+    rooms = (await call('rooms')).rooms;
+    const room = $('room'), previous = room.value || remembered.roomId;
+    room.innerHTML = rooms.length ? rooms.map(r => `<option value="${r.id}">${escape(r.title || r.id)} · ${r.phase}</option>`).join('')
+      : '<option value="">没有伴侣测试房</option>';
+    if (rooms.some(r => r.id === previous)) room.value = previous;
+    renderSeats(); showError('');
+  } catch (error) { showError(error); }
+}
+function renderSeats() {
+  const room = rooms.find(r => r.id === $('room').value);
+  $('seats').textContent = room ? room.players.map(p => `${p.seat}. ${p.name}${p.testBot ? '（人机）' : ''}`).join('　') : '';
+}
+const escape = text => String(text).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+
+function renderPlayers() {
+  const count = Number($('count').value), rows = $('players');
+  const values = [...rows.querySelectorAll('.player')].map(row => ({ logDir: row.querySelector('.dir').value, battleTag: row.querySelector('.tag').value }));
+  const stored = remembered.players ?? [];
+  rows.innerHTML = '';
+  for (let i = 0; i < count; i++) {
+    const value = values[i] ?? stored[i] ?? { logDir: i === 0 ? saved[0]?.path ?? '' : '', battleTag: '' };
+    const row = document.createElement('div'); row.className = 'player';
+    row.innerHTML = `<span>选手 ${i + 1}</span><input type="text" class="dir" list="saved" placeholder="…\\Logs\\Hearthstone_2026_…">
+      <input type="text" class="tag" placeholder="BattleTag（自动）">`;
+    row.querySelector('.dir').value = value.logDir; row.querySelector('.tag').value = value.battleTag ?? '';
+    row.querySelector('.dir').addEventListener('change', event => inspect(row));
+    rows.append(row);
+    if (value.logDir && !value.battleTag) inspect(row);
+  }
+}
+async function inspect(row) {
+  const dir = row.querySelector('.dir').value.trim(); if (!dir) return;
+  row.querySelector('.tag').placeholder = '识别中…';
+  try { const info = await call('inspect', { logDir: dir }); row.querySelector('.tag').value = info.battleTag ?? '';
+    row.querySelector('.tag').placeholder = 'BattleTag（未识别，请填写）'; showError(''); }
+  catch (error) { row.querySelector('.tag').placeholder = 'BattleTag'; showError(error); }
+}
+function config() {
+  const players = [...document.querySelectorAll('.player')].map(row => ({ logDir: row.querySelector('.dir').value.trim(),
+    battleTag: row.querySelector('.tag').value.trim() || null }));
+  const value = { roomId: $('room').value, speed: Number($('speed').value),
+    startMode: document.querySelector('input[name=start]:checked').value, players };
+  localStorage.setItem('log-feeder', JSON.stringify(value));
+  return value;
+}
+async function act(action, body) {
+  try { showError(''); snapshot = await call(action, body); render(); } catch (error) { showError(error); }
+}
+
+function render() {
+  if (!snapshot) return;
+  const s = snapshot;
+  $('phase').innerHTML = `<b>${phases[s.phase] ?? s.phase}</b>　日志时间 ${clock(s.logTime)}　速度 ${s.speed}×　${escape(s.message || '')}`;
+  if (s.error) showError(s.error);
+  $('pause').textContent = s.phase === 'paused' ? '继续' : '暂停';
+  $('status').innerHTML = s.players.map((p, i) => {
+    const a = p.agent ?? {};
+    const detail = a.error ? `<span class="error">${escape(a.error)}</span>`
+      : ['connectionState', 'webState', 'gameRound', 'uploadState', 'ingestV2Ack', 'pendingFrames', 'lastError'].filter(k => a[k] != null && a[k] !== '')
+        .map(k => `${k}=${escape(typeof a[k] === 'object' ? JSON.stringify(a[k]) : a[k])}`).join('　');
+    return `<tr><td>选手 ${i + 1}</td><td>${escape(p.battleTag ?? '')}</td>
+      <td><div class="bar"><i style="width:${(p.progress * 100).toFixed(1)}%"></i></div>${clock(p.start)}–${clock(p.end)}</td>
+      <td class="muted">${detail}</td></tr>`;
+  }).join('');
+}
+async function poll() {
+  try { snapshot = await (await fetch('/api/state')).json(); render(); } catch {}
+  setTimeout(poll, 1000);
+}
+
+for (let i = 1; i <= 8; i++) $('count').append(new Option(String(i), String(i)));
+$('count').value = String(remembered.players?.length || 1);
+if (remembered.speed) $('speed').value = remembered.speed;
+if (remembered.startMode) document.querySelector(`input[name=start][value=${remembered.startMode}]`).checked = true;
+for (const speed of [1, 2, 5, 10, 20]) {
+  const button = document.createElement('button'); button.textContent = speed + '×';
+  button.onclick = () => { $('speed').value = speed; act('speed', { speed }); }; $('speedPresets').append(button);
+}
+$('speed').addEventListener('change', () => act('speed', { speed: Number($('speed').value) }));
+$('count').addEventListener('change', renderPlayers);
+$('room').addEventListener('change', renderSeats);
+$('refreshRooms').onclick = loadRooms;
+$('start').onclick = () => act('start', config());
+$('pause').onclick = () => act(snapshot?.phase === 'paused' ? 'resume' : 'pause');
+$('replay').onclick = () => { if (confirm('停止当前回放，并把房间恢复到等待开始后从头重放？')) act('replay'); };
+$('stop').onclick = () => act('stop');
+(async () => {
+  try { saved = (await call('logs')).logs; $('saved').innerHTML = saved.map(l => `<option value="${escape(l.path)}">${escape(l.name)}</option>`).join(''); } catch {}
+  renderPlayers(); await loadRooms(); poll();
+})();
+</script>
+</body>
+</html>

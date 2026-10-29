@@ -3,6 +3,10 @@ import { contentHash } from './store.mjs';
 
 const roomIdOf = capture => capture?.context?.roomId;
 const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
+// A judge's beta test restart starts a new attempt within the same website
+// round. Captures last bound to an earlier attempt belong to the discarded
+// game and must not merge into (or conflict with) the new one.
+const sameAttempt = (capture, context) => (capture?.context?.attemptId ?? null) === (context?.attemptId ?? null);
 
 /** Bridges durable source summaries into the persistent room projection. */
 export function createRoomConsumer(store) {
@@ -30,6 +34,7 @@ export function createRoomConsumer(store) {
     room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
     contextRevisions.set(roomId, saved.contextRevision ?? saved.context.revision ?? 0);
     for (const capture of store.listRoomCaptures(roomId)) {
+      if (!sameAttempt(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
       if (summary?.throughSeq) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
         summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
@@ -45,6 +50,7 @@ export function createRoomConsumer(store) {
     if (rooms.has(roomId) && (store.getRoomContextRevision(roomId) ?? 0) > (contextRevisions.get(roomId) ?? 0)) rooms.delete(roomId);
     const room = projection(roomId);
     if (!room) return { skipped: true, reason: 'room_context_missing' };
+    if (!sameAttempt(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
     room.updateSource({ sourceId: captureId, accountId: capture.accountId,
       summary, webState: { state: 'in_room', roomId }, classification: capture.classification });

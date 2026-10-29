@@ -146,3 +146,32 @@ test('a newer room context pushed mid-game remaps sources to the new roster', as
   assert(seat2().some(e => e.key.includes('player.health_observed') && e.value === 29));
   store.close();
 });
+
+test('after a judge test restart only captures bound to the new attempt reach the room', async t => {
+  const { directory, open } = await fixture(t, 'attempt');
+  const { store, consumer } = open(join(directory, 'attempt.sqlite'));
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  const first = { ...context, attemptId: 'attempt-a', bindings: { 'capture-1': { 1: 'seat-1' } } };
+  store.putRoomContext(roomId, first);
+  store.createCapture({ captureId: 'capture-1', accountId: 'account-1', gameUuid, context: first, classification: 'player_primary',
+    sourceContext: { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 } });
+  const send = (captureId, seq, kind, round, payload) => assert(store.appendFramesBatch([{ captureId,
+    frame: { firstSeq: seq, lastSeq: seq, events: [event(captureId, seq, kind, round, payload)] } }])[0].result);
+  send('capture-1', 1, 'session_context', 2, { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 });
+  send('capture-1', 2, 'player_snapshot', 2, { players: [{ playerId: 1, name: 'Alpha#1111', health: 25 }] });
+  // The website restarts the test game: same round, new attempt and game.
+  const second = { ...context, gameUuid: 'restart-game-b', revision: 2, attemptId: 'attempt-b', bindings: { 'capture-3': { 1: 'seat-1' } } };
+  store.putRoomContext(roomId, second);
+  store.createCapture({ captureId: 'capture-3', accountId: 'account-1', gameUuid: 'restart-game-b', context: second,
+    classification: 'player_primary', sourceContext: { gameUuid: 'restart-game-b', gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 } });
+  send('capture-3', 1, 'session_context', 2, { gameUuid: 'restart-game-b', gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 });
+  send('capture-3', 2, 'player_snapshot', 2, { players: [{ playerId: 1, name: 'Alpha#1111', health: 24 }] });
+  const fresh = store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(item => item.key.includes('/restart-game-b/'));
+  assert.equal(fresh.some(item => item.type === 'review'), false);
+  assert(fresh.some(item => item.key.includes('player.health_observed') && item.value === 24));
+  // A late frame of the discarded attempt cannot reach the new game.
+  send('capture-1', 3, 'player_snapshot', 2, { players: [{ playerId: 1, health: 3 }] });
+  assert.equal(consumer.accept('capture-1').reason, 'earlier_attempt');
+  assert.equal(store.readRoomEvents({ cursor: 0, limit: 1000 }).some(item => item.key.includes('/restart-game-b/') && item.value === 3), false);
+  store.close();
+});

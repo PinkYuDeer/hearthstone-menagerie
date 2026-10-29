@@ -32,6 +32,8 @@ export const smokeGroups = {
     'tests/integration/invite-revocation.test.mjs',
     'tests/integration/short-room-links.test.mjs',
     'tests/integration/battletag-session.test.mjs',
+    // Log feeder replay devices: test-room-only seats behind a separate token.
+    'tests/ingest/log-feeder.test.mjs',
   ],
   '持久化与恢复': [
     'tests/integration/sqlite-persistence.test.mjs',
