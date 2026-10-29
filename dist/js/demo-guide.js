@@ -534,7 +534,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const ready = guide.step === 'ready', revealing = this.refreshPracticeWaiting(guide);
     const animal = this.escape(this.role(guide.roleId)?.name || '随机动物');
     const title = ready ? '刷新后，确认准备就绪' : '首局抽签 · 练习刷新动物';
-    const copy = ready ? '新动物会直接在你的席位揭晓，所有人可见。揭晓后，点击就绪人数右侧的“准备就绪”。进入赛前准备前仍可取消准备。' : '点击角色区右上角的“刷新动物”，在确认弹窗中完成一次刷新。正式比赛消耗 1 枚刷新币，每局最多刷新 2 次。';
+    const copy = ready ? '新动物会直接在你的席位揭晓，所有人可见。揭晓后，点击就绪人数右侧的“准备就绪”。进入赛前准备前仍可取消准备。' : '点击角色区右上角的“刷新动物”，在确认弹窗中完成一次刷新。正式比赛消耗 1 枚刷新币，每局最多刷新 5 次。';
     const status = revealing ? '正在席位上揭晓小鹿…' : ready ? `当前动物：${animal}` : `本次抽到${animal}，试着刷新为小鹿。`;
     return `<p class="eyebrow muted">选手教程 · 模拟练习</p><h3>${title}</h3><p class="demo-guide-copy">${copy}</p><p class="demo-guide-copy" role="status"><strong>${status}</strong></p><button type="button" class="button gold small" data-demo-refresh-control ${this.pending || revealing ? 'disabled' : ''}>${ready ? '前往手动准备' : '前往刷新动物'}</button><p class="demo-guide-note"><strong>本次模拟不扣除账户刷新币。</strong><br>首次完成选手教程，赠送 5 枚刷新币。</p>`;
   }
@@ -614,7 +614,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       if (judge && guide.step === 'identities') note = '点击“我已知晓”，再确认身份并进入赛前准备。';
       if (judge && guide.step === 'identities-confirm') {
         title = '确认身份，进入赛前准备';
-        copy = '核对八名选手的动物身份与上帝借用选择。正式比赛中，选手可花费 1 枚刷新币刷新动物，最多 2 次；等待八人准备就绪，再进入赛前准备。若刷新得到上帝借用的动物，需要重新选择借用。';
+        copy = '核对八名选手的动物身份与上帝借用选择。正式比赛中，选手可花费 1 枚刷新币刷新动物，最多 5 次；等待八人准备就绪，再进入赛前准备。若刷新得到上帝借用的动物，需要重新选择借用。';
         note = '进入赛前准备后，逐项核对技能申报与通知确认。';
         button = null;
       }

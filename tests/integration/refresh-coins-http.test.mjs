@@ -419,7 +419,7 @@ test('HTTP manual readiness can be canceled repeatedly, persists through restart
     body: { type: 'advance', revision: g.room().revision } });
   const blocked = await advance();assert.equal(blocked.status, 409);assert.match(blocked.body.error, /准备就绪/);
   const refreshed = await g.refresh();assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
-  assert.equal(refreshed.body.refreshCoinWallet.balance, 2);assert.equal(refreshed.body.room.animalRefresh.remaining, 1);
+  assert.equal(refreshed.body.refreshCoinWallet.balance, 2);assert.equal(refreshed.body.room.animalRefresh.remaining, 4);
   t.mock.method(Date, 'now', () => Date.parse(g.room().current.animalRefreshes[0].createdAt) + ANIMAL_REFRESH_REVEAL_MS);
   assert.equal((await confirm()).status, 200);
   assert.equal((await advance()).body.room.phase, 'pregame');
@@ -449,8 +449,13 @@ test('HTTP cancel readiness rejects stale animals, stale revisions, other player
   assert.equal((await f.wallet(f.developer)).balance, 3);
 });
 
-test('HTTP refresh persists one new animal and one debit, retries after restart, and enforces own seat, stale role and two-refresh limit', async t => {
-  const f = await fixture(t), g = drawnRoom(f);
+test('HTTP refresh persists one new animal and one debit, retries after restart, and enforces own seat, stale role and five-refresh limit', async t => {
+  const f = await fixture(t);
+  const grant = await f.request(`${WALLET}/grants`, { method: 'POST', body: {
+    amount: 3, reason: '验证五次刷新上限', idempotencyKey: 'five-refresh-limit-funding',
+  } });
+  assert.equal(grant.status, 201, JSON.stringify(grant.body));
+  const g = drawnRoom(f);
   const originalRole = g.room().current.picks[g.playerId], originalRevision = g.room().revision;
   const rejectWithoutMutation = async (extra, options, status) => {
     const room = structuredClone(g.room()), stored = g.stored(), balance = (await f.wallet(f.developer)).balance;
@@ -468,35 +473,44 @@ test('HTTP refresh persists one new animal and one debit, retries after restart,
   const calls = f.randomCalls;
   const first = await g.refresh();
   assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.equal(first.body.refreshCoinWallet.balance, 2);
+  assert.equal(first.body.refreshCoinWallet.balance, 5);
   assert.notEqual(g.room().current.picks[g.playerId], originalRole);
   assert.equal(g.room().phase, 'draw'); assert.equal(g.room().current.animalRefreshes.length, 1);
   assert.equal(f.randomCalls, calls + 1); assert.deepEqual(g.stored(), g.room());
-  assert.equal(first.body.room.animalRefresh.remaining, 1);
+  assert.equal(first.body.room.animalRefresh.remaining, 4);
   assert.equal(new Set(Object.values(g.room().current.picks)).size, 8);
   const committed = structuredClone(g.room());
   await f.restart();
   const replay = await g.refresh({ expectedRoleId: originalRole, revision: originalRevision });
   assert.equal(replay.status, 200, JSON.stringify(replay.body));
-  assert.equal(replay.body.refreshCoinWallet.balance, 2); assert.equal(f.randomCalls, calls + 1);
+  assert.equal(replay.body.refreshCoinWallet.balance, 5); assert.equal(f.randomCalls, calls + 1);
   assert.deepEqual(g.room(), committed); assert.deepEqual(g.stored(), committed);
   f.setTime(new Date(Date.parse(committed.current.animalRefreshes[0].createdAt) + ANIMAL_REFRESH_REVEAL_MS).toISOString());
   t.mock.method(Date, 'now', () => f.time);
   await rejectWithoutMutation({ expectedRoleId: originalRole, operationId: 'http-refresh-stale-role-0002' }, {}, 409);
   const second = await g.refresh({ operationId: 'http-refresh-operation-0002' });
   assert.equal(second.status, 200, JSON.stringify(second.body));
-  assert.equal(second.body.refreshCoinWallet.balance, 1); assert.equal(second.body.room.animalRefresh.remaining, 0);
-  assert.equal(second.body.room.animalRefresh.confirmed, true);
+  assert.equal(second.body.refreshCoinWallet.balance, 4); assert.equal(second.body.room.animalRefresh.remaining, 3);
+  assert.equal(second.body.room.animalRefresh.confirmed, false);
+  for (let used = 3; used <= 5; used++) {
+    f.setTime(new Date(Date.parse(g.room().current.animalRefreshes.at(-1).createdAt) + ANIMAL_REFRESH_REVEAL_MS).toISOString());
+    const response = await g.refresh({ operationId: `http-refresh-operation-000${used}` });
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    assert.equal(response.body.refreshCoinWallet.balance, 6 - used);
+    assert.equal(response.body.room.animalRefresh.remaining, 5 - used);
+    assert.equal(response.body.room.animalRefresh.confirmed, used === 5);
+    assert.deepEqual(g.stored(), g.room());
+  }
   assert.equal(g.stored().current.animalDrawConfirmed[g.playerId].automaticReason, 'refresh_limit');
-  assert.equal(g.room().current.animalRefreshes.length, 2);
-  await rejectWithoutMutation({ operationId: 'http-refresh-operation-0003' }, {}, 409);
-  f.setTime(new Date(Date.parse(g.room().current.animalRefreshes[1].createdAt) + ANIMAL_REFRESH_REVEAL_MS).toISOString());
+  assert.equal(g.room().current.animalRefreshes.length, 5);
+  await rejectWithoutMutation({ operationId: 'http-refresh-operation-0006' }, {}, 409);
+  f.setTime(new Date(Date.parse(g.room().current.animalRefreshes.at(-1).createdAt) + ANIMAL_REFRESH_REVEAL_MS).toISOString());
   const exhausted = structuredClone(g.room());
   const cancelExhausted = await f.request(`/api/rooms/${g.id}/actions`, { method: 'POST', actor: g.actor,
     body: { type: 'confirm_draw_animal', ready: false, expectedRoleId: g.room().current.picks[g.playerId], revision: g.room().revision } });
   assert.equal(cancelExhausted.status, 409);assert.match(cancelExhausted.body.error, /自动准备就绪/);
   assert.deepEqual(g.room(), exhausted);assert.deepEqual(g.stored(), exhausted);
-  assert.equal(f.db.prepare("SELECT count(*) AS n FROM account_refresh_coin_ledger WHERE kind='consume'").get().n, 2);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM account_refresh_coin_ledger WHERE kind='consume'").get().n, 5);
 });
 
 test('historical accounts with no wallet are ready in every room view and cannot skip the initial reveal', async t => {
@@ -533,7 +547,7 @@ test('the last coin atomically saves automatic readiness with its debit and late
   const refreshed = await g.refresh();
   assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body));
   assert.equal(refreshed.body.refreshCoinWallet.balance, 0);
-  assert.equal(refreshed.body.room.animalRefresh.remaining, 1);
+  assert.equal(refreshed.body.room.animalRefresh.remaining, 4);
   assert.equal(refreshed.body.room.animalRefresh.confirmed, true);
   assert.equal(g.stored().current.animalDrawConfirmed[g.playerId].automaticReason, 'no_coins');
   const saved = structuredClone(g.room()), receipt = saved.current.animalRefreshes[0];
@@ -711,7 +725,7 @@ test('simultaneous authenticated visits restore one daily coin and startup prese
   assert.equal(f.server.notificationStore.summary(id).unreadCount, 1);
 });
 
-test('a protected last coin keeps the first refresh open but never bypasses the two-refresh limit', async t => {
+test('a protected last coin keeps the first refresh open and the next empty wallet readies before the five-refresh limit', async t => {
   const f = await fixture(t), id = f.developer.account.id;
   // Keep both refreshes on one Beijing day rather than crossing midnight during the reveal.
   f.setTime('2026-10-19T02:00:00.000Z');
@@ -730,9 +744,9 @@ test('a protected last coin keeps the first refresh open but never bypasses the 
   const second = await g.refresh({ operationId: 'second-protected-draw-refresh' });
   assert.equal(second.status, 200, JSON.stringify(second.body));
   assert.equal(second.body.refreshCoinWallet.balance, 0);
-  assert.equal(second.body.room.animalRefresh.remaining, 0);
+  assert.equal(second.body.room.animalRefresh.remaining, 3);
   assert.equal(second.body.room.animalRefresh.confirmed, true);
-  assert.equal(g.stored().current.animalDrawConfirmed[g.playerId].automaticReason, 'refresh_limit');
+  assert.equal(g.stored().current.animalDrawConfirmed[g.playerId].automaticReason, 'no_coins');
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM account_refresh_coin_ledger WHERE account_id=? AND kind='bankruptcy_protection'").get(id).n, 1);
 });
 

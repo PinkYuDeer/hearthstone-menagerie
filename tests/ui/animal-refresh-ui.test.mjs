@@ -17,7 +17,7 @@ const confirmationBalances = html => html.match(/class="animal-refresh-balance"[
 function fixture() {
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `p${index + 1}`, name: `选手${index + 1}`, connected: true }));
   const room = { id: 'refresh-room', workflowVersion: 2, roundNumber: 1, phase: 'draw', players,
-    animalRefresh: { available: true, reason: '', expectedRoleId: 2, remaining: 2, confirmed: false },
+    animalRefresh: { available: true, reason: '', expectedRoleId: 2, remaining: 5, confirmed: false },
     current: { picks: Object.fromEntries(players.map((player, index) => [player.id, index + 2])), bans: {},
       animalRefreshes: [], animalDrawConfirmed: {}, animalRefreshOpensAt: new Date(1000).toISOString() } };
   const account = { id: 'account-p1', name: players[0].name }, calls = [], messages = [], requests = [], scrolled = [];
@@ -74,7 +74,7 @@ test('refresh controls are limited to the enabled first-round draw after the ful
 test('stale availability never permits an unaffordable refresh, and automatic readiness hides both actions', () => {
   const f = fixture();f.scope.refreshCoinWallet.balance = 0;f.scope.render();
   assert.equal(f.buttons()[0].disabled, true);assert.equal(f.buttons()[1].disabled, false);
-  f.scope.room.animalRefresh = { ...f.scope.room.animalRefresh, available: false, remaining: 0, reason: '本轮 2 次刷新已用完，请保留当前动物' };
+  f.scope.room.animalRefresh = { ...f.scope.room.animalRefresh, available: false, remaining: 0, reason: '本轮 5 次刷新已用完，请保留当前动物' };
   f.scope.render();assert.equal(f.buttons()[0].disabled, true);assert.equal(f.buttons()[1].disabled, false);
   f.scope.room.current.animalDrawConfirmed.p1 = { confirmedBy: 'automatic', automaticReason: 'refresh_limit' };
   f.scope.room.animalRefresh.confirmed = true;f.scope.render();assert.equal(f.buttons().length, 0);
@@ -91,6 +91,7 @@ for (const mode of ['player', 'judge', 'auto', 'test']) test(`${mode} demo reuse
   assert.match(html, /data-action="open-animal-refresh"/);
   assert.match(html, /拥有 2 模拟币/);
   assert.match(html, /本次模拟不扣除账户刷新币/);
+  assert.match(html, /本局 5\/5 次/);
   assert.match(html, /正式账户破产保护：刷新币用尽时自动补给 1 枚，每天最多 1 枚、每周最多 5 枚；北京时间每日 00:00 重置日额度，周一 00:00 重置周额度。/);
   assert.doesNotMatch(html, /href="\/refresh-coins/);
   assert.match(f.scope.drawPhaseMarkup(), /draw-ready-confirmation/);
@@ -99,6 +100,7 @@ for (const mode of ['player', 'judge', 'auto', 'test']) test(`${mode} demo reuse
   assert.match(f.dialog.innerHTML, /id="animal-refresh-form"/);
   assert.match(f.dialog.innerHTML, /不扣除账户刷新币/);
   assert.match(f.dialog.innerHTML, /免费模拟刷新/);
+  assert.match(f.dialog.innerHTML, /每局最多五次刷新机会/);
   assert.doesNotMatch(f.dialog.innerHTML, /破产保护将自动补给/, 'simulated assets never receive real bankruptcy funds');
   assert.deepEqual(f.requests, ['/api/rooms/refresh-room']);
   assert.equal(f.scope.refreshCoinWallet.balance, 3, 'the real cached wallet is untouched');
@@ -145,12 +147,12 @@ test('completed player refresh practice explains its one-use limit while simulat
 test('refresh exposes its coin hover trigger and keeps readiness in the status row after the lineup', () => {
   const f = fixture(), heading = f.scope.animalRefreshMarkup(), html = f.scope.drawPhaseMarkup();
   assert.match(heading, /拥有 3 币/);
-  assert.match(heading, /本局 2\/2 次/);
+  assert.match(heading, /本局 5\/5 次/);
   assert.match(heading, /<a class="animal-refresh-owned" href="\/refresh-coins#coin-ledger-title"/);
   assert.doesNotMatch(heading, /refresh-coin--xs|>余 /);
   assert.match(heading, /aria-describedby="animal-refresh-help"/);
   assert.match(heading, /role="tooltip"/);
-  assert.match(heading, /role="tooltip">消耗一枚刷新币重抽动物，每局最多2次<\/span>/);
+  assert.match(heading, /role="tooltip">消耗一枚刷新币重抽动物，每局最多5次<\/span>/);
   assert.match(heading, /animal-refresh-owned[\s\S]*?aria-describedby="animal-refresh-sources"/);
   assert.match(heading, /role="tooltip">获取途径：议事厅每日签到领取 1 枚；<br>参与活动获得更多刷新币奖励。<br>破产保护：刷新币用尽时自动补给 1 枚，每天最多 1 枚、每周最多 5 枚；北京时间每日 00:00 重置日额度，周一 00:00 重置周额度。<\/span>/);
   assert.match(heading, /refresh-coin--sm/);
@@ -207,7 +209,7 @@ test('the confirmation refreshes wallet and snapshot before showing the exact on
   assert.match(f.dialog.innerHTML, /data-operation="refresh-operation-ui-1234"/);
   assert.match(f.dialog.innerHTML, /data-role="2"/);
   assert.match(f.dialog.innerHTML, /消耗 <strong>1 枚刷新币/);
-  assert.match(f.dialog.innerHTML, /本局剩余 2 次/);
+  assert.match(f.dialog.innerHTML, /本局剩余 5 次/);
   assert.match(f.dialog.innerHTML, /不能选择或撤销/);
   assert.doesNotMatch(f.dialog.innerHTML, /狮子|猴子|排除|禁抽/);
 });

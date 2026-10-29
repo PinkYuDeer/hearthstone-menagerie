@@ -119,11 +119,11 @@ test('refresh lesson highlights real room actions and never submits a duplicate 
   h.targets.set('[data-action="open-animal-refresh"]', refreshButton);
   h.targets.set('[data-action="confirm-draw-animal"]', readyButton);
   const refresh = guide({ key: 'refresh:first', kind: 'refresh', step: 'refresh', roleId: 1,
-    payload: { roleId: 1, balance: 2, remaining: 2, simulated: true }, actionType: 'refresh_animal' });
+    payload: { roleId: 1, balance: 2, remaining: 5, simulated: true }, actionType: 'refresh_animal' });
   const state = current => room(current, { id: 'demo-refresh', phase: 'draw', roundNumber: 1,
     demo: { mode: 'player', guide: current, paused: false, refreshCoins: {simulated: true, balance: 2}, automation: { key: current.key, kind: 'guide', manual: true } } });
   h.instance.sync(state(refresh), h.env);
-  assert.match(h.instance.panel.innerHTML, /1 枚刷新币.*最多刷新 2 次/s);
+  assert.match(h.instance.panel.innerHTML, /1 枚刷新币.*最多刷新 5 次/s);
   assert.match(h.instance.panel.innerHTML, /本次抽到狮子，试着刷新为小鹿/);
   assert.match(h.instance.panel.innerHTML, /本次模拟不扣除账户刷新币/);
   assert.match(h.instance.panel.innerHTML, /首次完成选手教程，赠送 5 枚刷新币/);
@@ -1454,7 +1454,7 @@ test('after the judge progress explanation, the native identity button flashes a
   assert.deepEqual(h.requests, [introduction.key]);
   const identities = { ...introduction, step: 'identities-confirm', key: 'judge:identities:confirm', waiting: true };
   h.instance.sync(viewRoom(identities, 'judge', { key: identities.key, kind: 'guide', manual: true }, { phase: 'draw' }), h.env);
-  assert.match(h.instance.panel.innerHTML, /核对.*1 枚刷新币.*最多 2 次.*八人准备就绪.*重新选择借用/s);
+  assert.match(h.instance.panel.innerHTML, /核对.*1 枚刷新币.*最多 5 次.*八人准备就绪.*重新选择借用/s);
   assert.doesNotMatch(h.instance.panel.innerHTML, /我已知晓|data-demo-next/);
   assert.equal(h.instance.highlight, advance);
   assert.equal(advance.scrollOptions.block, 'start', 'move the confirmation up even when it is already within the viewport');
