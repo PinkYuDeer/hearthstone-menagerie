@@ -53,6 +53,8 @@ HearthstoneJSON 还提供 `https://art.hearthstonejson.com/v1/heroes/latest/{256
 
 追加牛头人三款对照：默认 `BG25_HERO_105`（307,770字节）与摇滚之王 `BG26_HERO_100_SKIN_A`（339,321字节）512px头像均GET200、512×543，复用已验证的火热样图；三款256px预览也均GET200、256×272。逐张目视为默认/摇滚之王银灰外圈、火热金外圈，与用户最初截图中摇滚之王金框/火热银框不同；不能把本源的外框当作游戏中实际框色证明。原始样图和校验清单 `etc-three-portrait-checks.json` 保存在同一证据目录，未修改图像、网站或服务。
 
+追加「炽蓝仙野的伊瑟拉」`TB_BaconShop_HERO_53_SKIN_F`（dbfId 120885、333,381字节）与「魔力守护者伊莉斯」`TB_BaconShop_HERO_42_SKIN_D`（dbfId 89702、330,879字节）：heroes 512px原图均GET200、512×543，已逐张目视确认无文字拱形头像，均为银灰外圈与紫色内框。原始PNG及 `ysera-elise-portrait-checks.json` 保存在同一证据目录；只展示样图，未接入网站。
+
 ## 2. HS BG Cards：现成拱形头像与皮肤关联
 
 - [公开 API 文档](https://hsbg.cards/api-docs)。皮肤接口不需密钥；文档注明匿名每 IP 每分钟 120 次请求，支持 CORS。
