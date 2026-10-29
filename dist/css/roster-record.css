@@ -66,8 +66,8 @@
 .formal-roster-bubble { position:absolute; z-index:35; left:calc(100% - 8px); top:-6px; display:grid; place-items:center; width:88px; aspect-ratio:259/155;
   padding-left:14px; background:url('/assets/battlegrounds/roster-bubble.webp') center/100% 100% no-repeat; pointer-events:none;
   transform-origin:2% 55%; animation:roster-bubble 2.4s cubic-bezier(.2,.8,.3,1) both; filter:drop-shadow(0 4px 6px #0006); }
-.formal-roster-bubble img { max-width:46px; max-height:38px; }
-.formal-roster-bubble b { position:absolute; left:30px; bottom:10px; color:#fff; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:17px; font-weight:400;
+.formal-roster-bubble img { grid-area:1/1; max-width:46px; max-height:38px; }
+.formal-roster-bubble b { grid-area:1/1; transform:translateY(-8%); color:#fff; font-family:"Battlegrounds Numerals",system-ui,sans-serif; font-size:17px; font-weight:400;
   line-height:1; -webkit-text-stroke:2.5px #000; paint-order:stroke fill; }
 @keyframes roster-bubble {
   0% { opacity:0; transform:scale(.2); }

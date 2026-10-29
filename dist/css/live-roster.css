@@ -76,7 +76,8 @@ html[data-theme="dark"] .formal-roster {
 /* The "已选择" card sits where the roster choice shows its result. */
 .formal-roster-stage > .formal-roster-arrival { align-self:start; }
 .formal-roster-stage.has-arrival > .formal-roster-selection { visibility:hidden; }
-.formal-roster-selection { position:relative; }
+.formal-roster-selection { position:relative; pointer-events:none; }
+.formal-roster-stage.has-selection > .formal-roster-selection { pointer-events:auto; }
 .hero-selection-preview.is-roster.is-handover { animation:none; }
 .formal-roster-arrival .hero-selection-grid { align-items:center; }
 .formal-roster-arrival-skills { display:flex; align-items:center; gap:8px 10px; padding-left:10px; }
@@ -132,6 +133,8 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-player.is-eliminated .formal-roster-rank { color:var(--live-text); }
 
 @media(max-width:760px) {
+  /* Wide detail cards anchor to the loadout, keeping every chip's tip on screen. */
+  .formal-roster-loadout .formal-roster-equipment { position:static; }
   .formal-roster-player { grid-template-columns:24px 80px minmax(0,1fr); gap:12px; padding:14px 14px; }
   .formal-roster-player.is-member { grid-template-columns:80px minmax(0,1fr); }
   .formal-roster-actions { grid-column:3; justify-self:start; }
