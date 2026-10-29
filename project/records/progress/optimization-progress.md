@@ -4,6 +4,11 @@
 
 ## 当前接续点
 
+- **2026-10-29 炉石局中 UI 原始资源调查（本轮）**：核对用户两张截图，仅调查与保存原图，不改页面。
+  - [x] 图1：面板`Battlegrounds_Leaderboard_LongBacker`、三连/连胜共用`Default_T_Leaderboard_Frame_Texture`、红橙爆炸`BloodSplatC`，均从本机bundle解码并逐项目视吻合；图标为不透明图集，未冒充独立透明成品。
+  - [x] 图2：`EmoteUI_Bubble_L`空白气泡264×155，客户端原图及Wiki公开原图均已获取；尺寸和Alpha完全一致，少量RGB有差异，未宣称像素完全相同。
+  - [x] 主/子Agent独立目视核对五项；四张客户端原图重解码、源bundle和PNG摘要及像素复验通过。标准smoke32/32文件、424/424、零跳过，14.548秒，未运行全量；只调查未接入页面。原图/预览/复现脚本`../zoo-work/evidence/bg-ui-assets-20261029/`；[调查记录](../research/battlegrounds-ingame-ui-assets-20261029.md)，仅审核本轮两份记录提交push见Git。
+
 - **2026-10-29 酒馆战棋皮肤图片来源调查（本轮）**：用户请求调查网站展示来源；[调查记录](../research/battlegrounds-hero-skin-image-sources-20261029.md)，原始证据 `../zoo-work/evidence/bg-hero-skin-sources-20261029/`。
   - [x] 追加炽蓝仙野的伊瑟拉、魔力守护者伊莉斯：按中文目录精确匹配cardId，两张heroes 512×543原始无文字头像GET200且目视核对，保存源图和SHA256，只展示样图。标准smoke32/32文件、424/424、零跳过，15.192秒；本轮仅审核两份记录，提交推送见Git。
   - [x] 追加指定牛头人三款原图对照：默认、摇滚之王、火热的256px预览与512px原图均已获取并逐张目视，火热512px复用既有样图；记录源站默认/摇滚之王银框、火热金框与首张截图框色差异，只展示源图。记录更新后标准smoke32/32文件、424/424、零跳过，14.885秒；本轮仅审核两份记录，提交推送见Git。
