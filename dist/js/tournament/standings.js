@@ -15,6 +15,11 @@ export function standingStats(playerId,includeCurrent=true){
 }
 // @tournament-end
 
+// @tournament-source {"order":87.5,"kind":"declaration","name":"formatStandingScore"}
+
+export function formatStandingScore(value){return Number.isFinite(value)?new Intl.NumberFormat('zh-CN',{maximumFractionDigits:2,useGrouping:false,signDisplay:'negative'}).format(value):'—';}
+// @tournament-end
+
 // @tournament-source {"order":88,"kind":"declaration","name":"standingPreviewActive"}
 
 export function standingPreviewActive(){return viewState.room.phase==='settlement'&&!!viewState.room.current&&!viewState.room.rounds.some(round=>round.number===viewState.room.roundNumber);}

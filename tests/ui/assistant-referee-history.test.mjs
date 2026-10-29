@@ -1,3 +1,4 @@
+import { formatStandingScore } from '../../dist/js/tournament/standings.js';
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +29,7 @@ function fixture() {
     current: { referees: [], notes: {}, godResult, battleReports: [], combatReports: [] },
   };
   const scope = {
+    formatStandingScore,
     room, session: { name: helper, role: 'judge' }, demoSkillActorId: null, auditRoundNumber: 0,
     serverInfo: {}, competitivePeople: () => [...room.players, { ...room.god, kind: 'god' }],
     competitionOrder: () => 0, competitionPlace: () => 1, competitionTied: () => false,

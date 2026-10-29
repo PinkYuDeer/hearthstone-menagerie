@@ -1,3 +1,4 @@
+import { formatStandingScore } from '../../dist/js/tournament/standings.js';
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ const settlement=source.slice(start,source.indexOf('\nfunction ',legacy+1));
 function fixture(){
   let renders=0,focuses=0;
   const scope={
+    formatStandingScore,
     settlementAdjustmentEditorKey:'',session:{name:'裁判#1000',role:'judge'},
     room:{id:'room-a',phase:'settlement',roundNumber:1,plannedRounds:3,current:{notes:{a:'违规扣分 <核对>',b:''},battleReports:[]}},
     currentResults:()=>[
