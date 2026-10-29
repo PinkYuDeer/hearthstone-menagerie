@@ -63,5 +63,6 @@ export const isJudge = () => !viewState.demoSkillActorId && viewState.room?.demo
 
 // @tournament-source {"order":88,"kind":"declaration","name":"signed"}
 
-export const signed = n => Number(n) > 0 ? `+${n}` : String(n || 0);
+// Deltas show at most two decimals, like the standings.
+export const signed = n => { const value = Math.round((Number(n) || 0) * 100) / 100; return value > 0 ? `+${value}` : String(value || 0); };
 // @tournament-end

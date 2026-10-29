@@ -1,3 +1,4 @@
+import { formatStandingScore } from '../../dist/js/tournament/standings.js';
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,6 +16,7 @@ const submit=source.slice(submitStart,source.indexOf("\ndocument.addEventListene
 function fixture(demo=null){
   let renders=0,focuses=0;
   const scope={
+    formatStandingScore,
     settlementAdjustmentEditorKey:'',demoSkillActorId:null,session:{name:'裁判#1000',role:'judge'},
     room:{id:'room-a',judgeName:'裁判#1000',phase:'settlement',roundNumber:1,plannedRounds:3,demo,current:{notes:{a:'违规扣分 <核对>',b:''},battleReports:[]}},
     currentResults:()=>[
@@ -90,7 +92,8 @@ for(const [view,demo,editable] of [
   assert.match(readonly,/<span class="delta negative">-2\.75<\/span>/);
   assert.match(readonly,/<span class="delta positive">\+0\.125<\/span>/);
   assert.match(readonly,/<span class="score-total-value">7\.25<\/span>/);
-  assert.match(readonly,/<span class="score-total-value">7\.125<\/span>/);
+  assert.match(readonly,/<span class="score-total-value">7\.13<\/span>/);
+  assert.equal(scope.currentResults()[1].finalScore,7.125,'display precision does not change the stored result');
   scope.toggleSettlementAdjustments();
   const html=scope.legacySettlementMarkup();
   assert.equal(scope.settlementAdjustmentsOpen(),editable);
