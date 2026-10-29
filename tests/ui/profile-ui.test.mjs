@@ -82,7 +82,7 @@ const gameplayPage = (page, ids = gameplayIds) => ({achievements:ids.slice((page
 const renderedGameplayIds = h => [...h.get('account-gameplay-achievements').innerHTML.matchAll(/data-achievement-id="([^"]+)"/g)].map(match=>match[1]);
 const visibilityTarget = (id, hidden = false) => ({closest:selector => selector === '[data-achievement-visibility]' ? {dataset:{achievementVisibility:id,hidden:String(hidden)}} : null});
 
-function harness({ hash = '#stats', pathname = '/profile', search = '', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true, withPanels = false } = {}) {
+function harness({ hash = '#stats', pathname = '/profile', search = '', origin = 'https://web.pinkyudeer.asia', currentAccount = account, viewerAccount, accountReady, currentInvites = [], handler, confirmResult = true, withPanels = false } = {}) {
   let timerNow = 0, timerId = 0;
   const timers = new Map();
   function tick(milliseconds) {
@@ -113,7 +113,7 @@ function harness({ hash = '#stats', pathname = '/profile', search = '', currentA
     isActive:name => controllers.has(name),
     signal:name => controllers.get(name)?.signal || inactive.signal,
   };
-  const location = { hash, pathname, search, origin:'https://web.pinkyudeer.asia', replace(value) { redirects.push(value); } };
+  const location = { hash, pathname, search, origin, replace(value) { redirects.push(value); } };
   const context = vm.createContext({
     ZooCoinDistribution:{setContext(value){distributionContexts.push(value);}},
     ZooSkinDistribution:{setContext(value){skinDistributionContexts.push(value);}},
@@ -1779,7 +1779,7 @@ test('revoking an already redeemed invite confirms only its grant is removed and
 
 test('cancelling invite revocation sends no mutation and copying retains the friendship-specific invitation prefix', async () => {
   const invite = {id:'friend',tier:'friendship',label:'友情',status:'active',code:'FRIEND',canRevoke:true};
-  const h = harness({hash:'#invites',currentInvites:[invite],confirmResult:false}); await settle();
+  const h = harness({hash:'#invites',currentInvites:[invite],confirmResult:false,origin:'http://web.pinkyudeer.asia'}); await settle();
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteRevoke:'friend'},disabled:false} : null});
   assert.deepEqual(h.requests,['/api/account?achievementView=summary']);
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteCopy:'friend'},disabled:false} : null});
@@ -1792,7 +1792,7 @@ test('copying an ordinary invite uses the beta prefix and short invitation link'
   const h = harness({hash:'#invites',currentInvites:[invite]}); await settle();
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteCopy:'ordinary'},disabled:false} : null});
   await h.click('account-invite-list',{closest:selector=>selector==='[data-invite-copy],[data-invite-link],[data-invite-revoke]' ? {dataset:{inviteLink:'ordinary'},disabled:false} : null});
-  assert.deepEqual(h.copied,['内测专属邀请码：ORDINARY','内测专属邀请码：ORDINARY\n点击链接直达：\nweb.pinkyudeer.asia/i?=ORDINARY']);
+  assert.deepEqual(h.copied,['内测专属邀请码：ORDINARY','内测专属邀请码：ORDINARY\n点击链接直达：\nhttps://web.pinkyudeer.asia/i?=ORDINARY']);
 });
 
 test('support, comment and authored topic rewards show separate thresholds and progress', async () => {
