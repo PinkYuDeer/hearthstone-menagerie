@@ -9,8 +9,8 @@
 
 ## 公网访问协议
 
-- 主站使用完整地址 `https://web.pinkyudeer.asia/`；当前 HTTP 入口返回 SakuraFrp 503，不会自动跳转 HTTPS。
-- SakuraFrp 的 HTTP 与 HTTPS 入口分别配置；HTTPS 可用不代表 HTTP 可用。需要兼容裸域名访问时，在 HTTPS 隧道配置“创建 HTTP 重定向”并实测跳转。
+- 主站域名 `web.pinkyudeer.asia` 的 HTTP 入口通过 SakuraFrp 301 跳转同域 HTTPS，并保留路径与查询参数。
+- HTTPS 隧道已启用“创建 HTTP 重定向”；维护隧道后须实测 HTTP 跳转及 HTTPS 可用性。
 
 ## 监督运行
 

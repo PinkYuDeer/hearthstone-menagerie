@@ -592,19 +592,19 @@ test('sharing and room labels use the six-character alias and configured public 
   assert.match(h.read('roomListMarkup()'), /class="room-number">ABC123</);
   h.read("room={id:'uuid-room-id',joinCode:'ABC123',title:'短链接房',roundNumber:1,plannedRounds:3,judges:[],players:[],judgeName:'裁判'};stepperMarkup=()=>''");
   const header=h.read('roomHeaderMarkup()');
-  assert.match(header, /data-url="https:\/\/web\.pinkyudeer\.asia\/\?r=ABC123"/);
-  assert.match(header, /<span>https:\/\/web\.pinkyudeer\.asia\/\?r=ABC123<\/span>/);
+  assert.match(header, /data-url="web\.pinkyudeer\.asia\/\?r=ABC123"/);
+  assert.match(header, /<span>web\.pinkyudeer\.asia\/\?r=ABC123<\/span>/);
   assert.match(header, /ROOM ABC123/);
   assert.doesNotMatch(header, /room=uuid-room-id/);
   h.read("serverInfo.joinOrigin='http://test.pinkyudeer.asia/';toast=()=>''");
   const httpHeader=h.read('roomHeaderMarkup()');
-  assert.match(httpHeader, /data-url="https:\/\/test\.pinkyudeer\.asia\/\?r=ABC123"/);
-  assert.match(httpHeader, /<span>https:\/\/test\.pinkyudeer\.asia\/\?r=ABC123<\/span>/);
+  assert.match(httpHeader, /data-url="test\.pinkyudeer\.asia\/\?r=ABC123"/);
+  assert.match(httpHeader, /<span>test\.pinkyudeer\.asia\/\?r=ABC123<\/span>/);
   const copied=[];
   h.context.navigator={clipboard:{async writeText(value){copied.push(value);}}};
   const button={dataset:{action:'copy-room',url:httpHeader.match(/data-url="([^"]+)"/)[1]},hasAttribute:()=>false};
   for(const listener of h.listeners.get('click'))await listener({button:0,target:{closest:selector=>selector==='button'||selector.startsWith('button,')?button:null}});
-  assert.deepEqual(copied,['https://test.pinkyudeer.asia/?r=ABC123']);
+  assert.deepEqual(copied,['test.pinkyudeer.asia/?r=ABC123']);
 });
 
 test('homepage identity uses the remembered name and role, and refreshes when returning from the arena', () => {
