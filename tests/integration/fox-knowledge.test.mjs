@@ -107,11 +107,14 @@ test('fox declares the next round during play, privately requests target knowled
 });
 
 test('only room judges can register a deferred fox opponent and target, timing and use limits stay validated', () => {
-  const g = fixture({ roles: [10, 11, 4, 6, 21, 22, 17, 18] });
+  // The judge-reviewed path; a targetless fox otherwise takes effect at once.
+  const g = fixture({ engine: new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false }), roles: [10, 11, 4, 6, 21, 22, 17, 18] });
   g.action(g.judge, 'start_game');
   const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
   g.approve(id);
-  assert.equal(g.skill(id).collaboration, undefined);
+  // Without a registered opponent the charm is announced to the whole field.
+  assert.equal(g.skill(id).collaboration.mode, 'acknowledgement');
+  assert.equal(g.skill(id).collaboration.playerIds.length, 8);
   const revision = targetId => ({ requestId: id, payload: { targetId } });
   g.reject(g.actorFor(g.role(10)), 'revise_skill', revision(g.role(4).id), 403);
   g.reject(g.actorFor(g.role(4)), 'revise_skill', revision(g.role(4).id), 403);

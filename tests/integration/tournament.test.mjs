@@ -1419,7 +1419,7 @@ test('legacy pending skunk reports retain subthreshold losses and win/tie on app
 });
 
 test('judge pending target revisions unlock legitimate screenshots, refresh evidence recipients, and do not approve or consume the skill', async (t) => {
-  const h = await harness(t);
+  const h = await harness(t, { engineOptions: { autoConfirmScoreSkills: false } });
   const { game, ids } = await secondRoundWithRoles(h, [10, 9, 11, 12, 13, 14, 15, 16]);
   await game.action(game.judge, 'start_game');
   await game.action(game.players[0], 'request_skill', { payload: { effectiveRound: 4 } });

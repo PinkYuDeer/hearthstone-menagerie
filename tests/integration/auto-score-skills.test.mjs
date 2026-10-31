@@ -89,7 +89,7 @@ for (const role of [3, 4, 6, 12, 13, 14, 19]) test(`native scoring animal ${role
   assert.equal(other.automaticReason, undefined); assert.equal(other.automatic, undefined); assert.equal(other.targetIds, undefined); assert.equal(other.payload, undefined);
 });
 
-for (const role of [1, 5, 8, 9, 10, 15, 16, 17, 18]) test(`execution or additional-record animal ${role} keeps judge confirmation`, () => {
+for (const role of [1, 5, 8, 9, 10, 16, 18]) test(`execution or additional-record animal ${role} keeps judge confirmation`, () => {
   const roles = [role, ...[14, 10, 17, 9, 8, 11, 20, 13, 15].filter(id => id !== role).slice(0, 7)];
   const g = game(roles);
   if ([1, 8, 9, 10].includes(role)) g.action(g.judge, 'start_game');
@@ -99,6 +99,16 @@ for (const role of [1, 5, 8, 9, 10, 15, 16, 17, 18]) test(`execution or addition
   if ([17, 18].includes(role)) g.reject(g.judge, 'notify_skill', { requestId: request.id }, 409);
   g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true, ...(role === 9 ? { payload: { canUpgrade: true } } : {}) });
   assert.equal(g.room.current.skills.find(item => item.id === request.id).status, 'approved');
+});
+
+// Wolf's three targets and pangolin's entry rule take effect without the judge.
+for (const role of [15, 17]) test(`animal ${role} takes effect without judge approval`, () => {
+  const roles = [role, ...[14, 10, 17, 9, 8, 11, 20, 13, 15].filter(id => id !== role).slice(0, 7)];
+  const g = game(roles);
+  const request = role === 15 ? g.room.current.skills.find(item => item.playerId === g.ids[0] && item.automaticReason === 'entry_execution')
+    : g.request(0, payloadFor(role, g.ids));
+  assert.equal(request.status, 'approved');
+  assert.equal(role === 15 ? request.autoAccepted : request.automaticReason, role === 15 ? true : 'score_only');
 });
 
 test('elephant needs no application and derives promotion only from its actual registered rank', () => {
@@ -166,7 +176,7 @@ for (const copiedRole of [3, 4, 6, 12, 13, 14, 19, 11, 20, 21, 10, 17, 18]) test
   const roles = [7, copiedRole, ...[15, 17, 9, 8, 11, 20, 10, 13].filter(id => id !== copiedRole).slice(0, 6)];
   const g = game(roles);
   const request = g.request(0, { mode: 'copy', targetId: g.ids[1] });
-  const automatic = ![10, 17, 18].includes(copiedRole);
+  const automatic = ![10, 18].includes(copiedRole);
   assert.equal(request.status, automatic ? 'approved' : 'pending'); assert.equal(request.automaticReason, automatic ? 'score_only' : undefined);
   g.reject(g.judge, 'notify_skill', { requestId: request.id }, 409);
   if ([11, 21, 20].includes(copiedRole)) {
@@ -183,11 +193,11 @@ for (const borrowedRole of [3, 4, 12, 13, 14, 19, 17, 18]) test(`God borrowing $
   const g = game([15, 10, 7, 9, 8, 11, 20, 16], borrowedRole);
   g.action(g.judge, 'request_god_skill', { payload: payloadFor(borrowedRole, g.ids) });
   const request = g.room.current.skills.at(-1);
-  assert.equal(request.status, [17, 18].includes(borrowedRole) ? 'pending' : 'approved');
+  assert.equal(request.status, borrowedRole === 18 ? 'pending' : 'approved');
   assert.equal(request.effectStartRound, 9); assert.equal(request.awaitingBinding, true); assert.equal(request.playerId, null);
-  assert.equal(request.automaticReason, [17, 18].includes(borrowedRole) ? undefined : 'score_only');
+  assert.equal(request.automaticReason, borrowedRole === 18 ? undefined : 'score_only');
   g.reject(g.judge, 'notify_skill', { requestId: request.id }, 409);
-  if ([17, 18].includes(borrowedRole)) g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
+  if (borrowedRole === 18) g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
   g.action(g.judge, 'start_game'); g.action(g.judge, 'bind_god', { gameRound: 8, playerId: g.ids[7] });
   const bound = g.room.current.skills.find(item => item.id === request.id);
   assert.equal(bound.playerId, g.ids[7]); assert.equal(bound.effectStartRound, 9);

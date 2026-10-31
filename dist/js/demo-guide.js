@@ -375,7 +375,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
       copy = guide.actionType === 'bind_god' ? '真实房间在首局第 8 回合开始时，由服务器根据完整八人排名自动绑定最后一名作为共生者，包含已淘汰选手，无需主动确认。缺少可靠证据时才由裁判补录。本演示没有真实采集，请在高亮的正式选单中选择完整八人末位，再补录共生；技能仍从第 9 回合起生效。'
         : guide.actionType === 'set_elimination_round' ? '补录这名选手实际出局的回合，用来核对共生能力的生效时间。'
         : guide.reportId ? '选手已登记战斗事实。核对作用人、回合和结果后，点击高亮的确认按钮。'
-        : automatic ? '这项技能只影响结算，系统已自动确认。裁判仍可在这里查看选手的选择。' : request?.status === 'pending' ? '请在高亮的裁判确认区核对选手的选择，再点击确认收到；相关模拟选手会自动确认通知。' : request?.collaboration?.autoCompleteOnAcknowledgement ? request.collaboration.completedAt ? '相关选手已全部确认收到，通知已自动完成。' : '相关选手已收到通知。在协作台查看确认名单，全部确认收到后自动完成。' : '相关选手已收到通知。技能实际生效后，点击确认完成。';
+        : automatic ? '这项技能只影响结算，系统已自动确认。裁判仍可在这里查看选手的选择。' : request?.status === 'pending' ? '请在高亮的裁判确认区核对选手的选择，再点击确认收到；相关模拟选手会自动确认通知。' : request?.autoAccepted && !request.collaboration?.completedAt ? '这项技能无需裁判确认，申报后已直接通知全场（包括裁判）。全部确认收到后提醒自动消失；也可以点击“确认全部已知晓”。' : request?.collaboration?.autoCompleteOnAcknowledgement ? request.collaboration.completedAt ? '相关选手已全部确认收到，通知已自动完成。' : '相关选手已收到通知。在协作台查看确认名单，全部确认收到后自动完成。' : '相关选手已收到通知。技能实际生效后，点击确认完成。';
       waiting = request?.status === 'pending' || !!guide.waiting;
       button = waiting ? '等待你在确认区处理' : '查看进度';
       if (this.room.demo.mode === 'judge' && guide.roleId === 13 && guide.step === 'viper-live') {
@@ -394,12 +394,12 @@ window.ZooDemoGuide = class ZooDemoGuide {
         button = '我已知晓';
       } else if (this.judgePregameLesson() && guide.roleId === 15) {
         const introduction = guide.step === 'intro';
-        title = introduction ? '穿山甲 · 需要通知全场配合' : '穿山甲 · 手动确认已提醒全场';
-        copy = introduction ? '穿山甲进入对局自动生效，但前两回合其他选手不能上怪，需要大家配合。裁判先向选手说明要求，再手动确认已提醒全场；相关选手需要确认收到。'
-          : request?.status === 'pending' ? '提醒大家前两回合不能上怪（穿山甲自己除外），然后点击黄色闪烁的“确认已提醒全场”。系统会通知相关选手，由他们确认收到。'
-          : '已确认提醒全场。相关选手正在确认收到，可以在此查看确认名单；全部收到后，赛前准备进度会同步更新。';
-        waiting = !introduction && (request?.status === 'pending' || !!guide.waiting);
-        button = introduction ? '前往手动确认' : waiting ? '等待选手确认收到' : '我已知晓';
+        title = introduction ? '穿山甲 · 自动通知全场' : '穿山甲 · 等待全场确认收到';
+        copy = introduction ? '穿山甲进入对局自动申报并立即生效，无需裁判确认：系统已直接通知全场（包括裁判），前两回合其他选手不能上怪。相关选手确认收到后，你的提醒自动消失；也可以点击“确认全部已知晓”结束提醒。'
+          : guide.waiting ? '相关选手正在确认收到，可以在此查看确认名单；全部收到后，提醒自动消失，赛前准备进度同步更新。'
+          : '相关选手已全部确认收到，通知已自动完成。';
+        waiting = !introduction && !!guide.waiting;
+        button = introduction ? '查看确认名单' : waiting ? '等待选手确认收到' : '我已知晓';
       }
     } else {
       title = `${number}${animal} · ${secondRabbit ? '第二次发动' : guide.step === 'operate' && guide.actionType === 'request_skill' ? '发动技能' : this.phaseFor(guide.roleId)}`;
@@ -423,11 +423,10 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const timing = this.firstPregameLesson() && guide.kind === 'player' && guide.step === 'intro' ? `<p class="demo-guide-copy">${this.pregameTimingCopy(guide.roleId)}</p>` : '';
     const perspective = secondRabbit ? `<p class="demo-guide-copy">兔子每局有两次发动机会。第一次选择了第 ${Number(guide.previousEffectiveRound)} 回合，本次请选择更晚的回合。</p>` : this.activeSkillLesson() && Number(guide.roleId) === 9 ? '<p class="demo-guide-copy">现在切换到 2 号选手（兔子）的视角，学习局中技能。</p>' : '';
     const nativeGod = guide.kind === 'god' && this.room.demo.mode === 'judge' && guide.step === 'operate';
-    const nativeNotice = this.judgePregameLesson() && guide.kind === 'review' && guide.roleId === 15 && guide.step === 'operate' && waiting;
     const nativeDraft = this.room.demo.mode === 'player' && guide.kind === 'draft' && (guide.actionType === 'stage_draft' || guide.manualPick)
       && ['operate', 'ready'].includes(guide.step) && (!this.room.demo.viewerPlayerId || guide.playerId === this.room.demo.viewerPlayerId);
     const nativeViper = this.room.demo.mode === 'judge' && guide.actionType === 'confirm_viper_target';
-    return `<p class="eyebrow muted">${guide.detailed ? '一步一步认识比赛' : '当前操作引导'}</p><h3>${title}</h3>${timing}${perspective}<p class="demo-guide-copy">${copy}</p>${journey}${goToSkill}${draftConfirm || crowdReady || (operation || nativeGod || nativeNotice || nativeDraft || nativeViper ? '' : `<button type="button" class="button ${waiting ? 'outline' : 'gold'} small" data-demo-next ${waiting || this.pending ? 'disabled' : ''}>${button}</button>`)}<p class="demo-guide-note">${note}</p>`;
+    return `<p class="eyebrow muted">${guide.detailed ? '一步一步认识比赛' : '当前操作引导'}</p><h3>${title}</h3>${timing}${perspective}<p class="demo-guide-copy">${copy}</p>${journey}${goToSkill}${draftConfirm || crowdReady || (operation || nativeGod || nativeDraft || nativeViper ? '' : `<button type="button" class="button ${waiting ? 'outline' : 'gold'} small" data-demo-next ${waiting || this.pending ? 'disabled' : ''}>${button}</button>`)}<p class="demo-guide-note">${note}</p>`;
   }
 
   playerReady() { return this.room?.demo?.mode === 'player' && this.room.phase === 'pregame' && this.room.roundNumber === 1 && this.guide?.kind === 'orientation' && this.guide.step === 'pregame-ready'; }
@@ -548,7 +547,7 @@ window.ZooDemoGuide = class ZooDemoGuide {
     const judge = this.room.demo.mode === 'judge';
     if (guide.kind === 'receipt') {
       title = '确认收到 · 停止声音提醒';
-      copy = '穿山甲的赛前效果已由裁判确认提醒。你是 1 号小鹿，也会受到影响。阅读要求后点击高亮的“确认收到”，即可停止声音和视觉提醒；其他选手会静默确认。';
+      copy = '穿山甲的赛前效果无需裁判确认，申报后已直接通知全场。你是 1 号小鹿，也会受到影响。阅读要求后点击高亮的“确认收到”，即可停止声音和视觉提醒；其他选手会静默确认。';
       note = '若浏览器尚未允许声音，先点击页面中的“开启声音提醒”。';
       button = null;
     } else if (guide.kind === 'elimination') {
@@ -701,10 +700,6 @@ window.ZooDemoGuide = class ZooDemoGuide {
         : guide.actionType === 'record_combat' ? document.querySelector('.player-combat-form')
         : document.querySelector('.skill-center [data-action="open-skill"]') || document.querySelector('[data-action="open-skill"]');
       if (controls) return controls;
-    }
-    if (this.judgePregameLesson() && guide.kind === 'review' && guide.roleId === 15 && guide.step === 'operate') {
-      const request = document.getElementById(`skill-request-${guide.requestId}`);
-      return request?.querySelector('[data-action="acknowledge-skill"]') || request;
     }
     if (this.room.demo.mode === 'judge' && guide.actionType === 'confirm_viper_target') return document.querySelector(`[data-action="confirm-viper-target"][data-request="${guide.requestId}"]`)
       || document.getElementById(`skill-request-${guide.requestId}`);

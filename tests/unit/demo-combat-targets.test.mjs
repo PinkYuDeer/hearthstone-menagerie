@@ -61,7 +61,7 @@ for (const mode of ['auto', 'test', 'player', 'judge']) {
   });
 }
 
-for (const source of ['native', 'copy']) test(`${source} wolf demo combat retains its actual skill owner and referee review`, () => {
+for (const source of ['native', 'copy']) test(`${source} wolf demo combat retains its actual skill owner and takes effect without referee review`, () => {
   const g = fixture('test', source);
   const plan = g.controller.reportPlan(g.room, g.judge.token);
   assert.equal(plan.payload.skillRequestId, g.requestId);
@@ -69,7 +69,9 @@ for (const source of ['native', 'copy']) test(`${source} wolf demo combat retain
   const report = g.room.current.combatReports.at(-1);
   assert.equal(report.skillRequestId, g.requestId);
   assert.equal(report.playerId, g.ids[0]);
-  assert.equal(report.status, 'pending');
+  assert.equal(report.status, 'approved');
+  assert.equal(report.automatic, true);
   assert.ok(g.declared.includes(report.victimId));
-  assert.equal(g.room.current.combatEvents.length, 0, 'a player report still waits for real judge confirmation');
+  assert.equal(g.room.current.combatEvents.length, 1, 'a wolf hunt registration takes effect at once');
+  assert.equal(g.room.current.combatEvents[0].id, report.eventId);
 });

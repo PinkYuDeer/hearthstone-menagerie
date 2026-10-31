@@ -59,13 +59,12 @@ for (const roleId of [16]) test(`reflected pregame ability ${roleId} notifies it
   assert.equal(g.skill(id).executionConfirmed, true);
 });
 
-test('pangolin automatically declares its opening rule and notifies every affected player after judge receipt', () => {
+test('pangolin automatically declares its opening rule and notifies every affected player without judge receipt', () => {
   const g = fixture(15); g.reflect();
   const request = g.room.current.skills.find(item => item.roleId === 15 && item.playerId === g.ids[0]);
   assert.equal(request.automaticReason, 'entry_execution');
-  assert.equal(request.status, 'pending');
+  assert.equal(request.status, 'approved');
   g.reject(g.actors[0], 'request_skill', { payload: {} });
-  g.act(g.judge, 'acknowledge_skill', { requestId: request.id });
   const recipients = g.ids.filter(id => ![g.ids[0], g.ids[3]].includes(id));
   assert.deepEqual(g.skill(request.id).collaboration.playerIds, recipients);
   g.reject(g.actors[0], 'acknowledge_skill_collaboration', { requestId: request.id }, 403);

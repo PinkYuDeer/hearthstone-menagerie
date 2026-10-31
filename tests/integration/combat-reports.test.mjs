@@ -12,7 +12,7 @@ import { createServer } from '../../server.mjs';
 import { prepareHttpBattleTags } from '../helpers/http-battletag-fixture.mjs';
 import { prepareEntryNotices, completeEntryNotices } from '../helpers/integration-entry-notices.mjs';
 
-function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 }), { roles = [17, 18, 7, 10, 15, 8, 9, 22], borrowedRole, start = true } = {}) {
+function game(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false }), { roles = [17, 18, 7, 10, 15, 8, 9, 22], borrowedRole, start = true } = {}) {
   const judge = engine.createSession({ name: '击杀裁判', role: 'judge' });
   const helper = engine.createSession({ name: '辅助击杀裁判', role: 'judge' });
   const outsider = engine.createSession({ name: '未入房击杀裁判', role: 'judge' });
@@ -190,7 +190,7 @@ test('HTTP/SSE player submissions, judge assistance, privacy and pending audit p
   let server, base;
   const controller = new AbortController();
   async function start() {
-    server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
+    server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false } });
     server.listen(0, '127.0.0.1'); await once(server, 'listening'); base = `http://127.0.0.1:${server.address().port}`;
   }
   async function stop() { server.closeEventStreams(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }

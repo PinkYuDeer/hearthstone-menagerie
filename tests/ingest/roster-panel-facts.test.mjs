@@ -158,6 +158,42 @@ test('the tournament engine accepts the round-eight binding from ingest facts as
   assert.deepEqual(god.alivePlayerIds, [ids[1], ids[0], ...ids.slice(2, 7)]);
 });
 
+test('a viper\'s declared place on the round\'s complete start board is confirmed as its target; the judge can still correct it', async () => {
+  const { TournamentEngine } = await import('../../lib/tournament.mjs');
+  const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
+  const judge = engine.createSession({ name: '毒液裁判', role: 'judge' });
+  const sessions = seats.map(seat => engine.createSession({ name: `毒液${seat}#1000`, role: 'player' }));
+  const id = engine.createRoom(judge.token, { title: '毒液目标', plannedRounds: 1 }).id;
+  const act = (session, type, payload = {}) => engine.action(id, session.token, { type, ...payload, revision: engine.getPrivateRoom(id).revision });
+  for (const [index, session] of sessions.entries()) act(session, 'join', { seat: index + 1 });
+  const room = engine.getPrivateRoom(id), ids = room.players.map(player => player.id);
+  room.current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, [13, 2, 3, 4, 6, 11, 20, 21][index]]));
+  room.phase = 'pregame';
+  act(sessions[0], 'request_skill', { payload: { gameRound: 6, targetRank: 3 } });
+  engine.getPrivateRoom(id).phase = 'playing';
+  const viper = () => engine.getPrivateRoom(id).current.skills.find(request => request.playerId === ids[0]);
+  assert.equal(viper().status, 'approved');
+  assert.equal(viper().payload.targetId, undefined);
+  let cursor = 0;
+  const fact = (gameRound, kind, index, value) => ({ type: 'fact', roomId: id, roomRev: ++cursor, contextRevision: engine.getPrivateRoom(id).revision,
+    sealId: `seal-${cursor}`, eventId: `event-${cursor}`, cursor,
+    key: [id, 1, 'panel-game', gameRound ?? 'game', kind, ids[index]].map(encodeURIComponent).join('/'), value });
+  // Seat 8 died in round 4 at eighth place; round 5's board does not count.
+  applyIngestRoomEvents(engine, [fact(4, 'elimination.round', 7, 4), fact(null, 'placement.final', 7, 8),
+    ...[1, 2, 3, 4, 5, 6, 7].map((place, index) => fact(5, 'player.leaderboard_place', index, place))]);
+  assert.equal(viper().payload.targetId, undefined, 'another round\'s board names no target');
+  const places = [4, 1, 7, 2, 3, 5, 6];
+  applyIngestRoomEvents(engine, places.slice(0, 6).map((place, index) => fact(6, 'player.leaderboard_place', index, place)));
+  assert.equal(viper().payload.targetId, undefined, 'an incomplete board names no target');
+  applyIngestRoomEvents(engine, [fact(6, 'player.leaderboard_place', 6, places[6])]);
+  assert.equal(viper().payload.targetId, ids[4], 'third at the start of round six');
+  assert.equal(viper().executionStatus, 'confirmed');
+  act(judge, 'confirm_viper_target', { requestId: viper().id, payload: { targetId: ids[2] } });
+  assert.equal(viper().payload.targetId, ids[2], 'the judge corrects the automatic target');
+  applyIngestRoomEvents(engine, [fact(6, 'player.health_observed', 1, 20)]);
+  assert.equal(viper().payload.targetId, ids[2], 'a confirmed target is never replaced');
+});
+
 test('a concession is that round\'s elimination; the fight against its ghost is not a hit; a lethal attack names the killer', () => {
   const reducer = createSourceReducer({ captureId: 'panel-capture', sourceContext: { ...sourceContext, localPlayerId: 5, perspectiveOwner: 5 } });
   const changed = (seq, round, playerId, before, after, phase) => event(seq, 'player_changed', round,

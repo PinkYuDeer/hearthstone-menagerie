@@ -796,14 +796,18 @@ test('both workflow versions and all four isolated views use the upper replaceme
 });
 
 
-test('settlement keeps the last observable roster above scoring while an authenticated companion is online', () => {
+test('settlement shows the last observable roster as the final board below the public skill record', () => {
   const fixture = rosterFixture(); fixture.phase = 'settlement';
   for (const perspective of [viewer, { isJudge: true }]) {
     const runtime = { room: fixture, myPlayer: () => fixture.players.find(p => p.id === perspective.playerId),
-      isJudge: () => !!perspective.isJudge, settlementMarkup: () => '<section class="settlement-table">积分结算</section>' };
-    runInNewContext(source + '\n' + tournamentDefinition('settlementPhaseMarkup'), runtime);
+      isJudge: () => !!perspective.isJudge, settlementRevealed: () => true,
+      settlementMarkup: () => '<section class="settlement-table">积分结算</section>' + runtime.skillCenterMarkup(),
+      publicSkillRecordsMarkup: () => '<section class="public-skill-center">本局技能公开记录</section>',
+      postgameCombatChecksMarkup: () => '', skillBattleLedgerMarkup: () => '' };
+    runInNewContext(source + '\n' + tournamentDefinition('settlementPhaseMarkup') + '\n' + tournamentDefinition('skillCenterMarkup'), runtime);
     const html = runtime.settlementPhaseMarkup();
-    assert.match(html, /对局实时信息[\s\S]*积分结算/);
+    assert.match(html, /积分结算[\s\S]*本局技能公开记录[\s\S]*终局面板/);
+    assert.doesNotMatch(html, /对局实时信息/);
     assert.equal((html.match(/id="formal-roster-heading"/g) || []).length, 1);
     fixture.formalCompanion.connections[0].connected = false;
     assert.equal(rosterRows(runtime.settlementPhaseMarkup()).length, 8);

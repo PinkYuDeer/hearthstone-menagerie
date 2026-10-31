@@ -194,10 +194,13 @@ export async function advanceRoomToPlaying({ publicOrigin, room, judgeToken, jud
   room = await action({ type: 'draw' });
   room = await action({ type: 'choose_god_role', roleId: 12 });
   room = await action({ type: 'advance' });
-  for (const pending of room.current.skills.filter(item => item.automaticReason === 'entry_execution' && item.status === 'pending')) {
-    room = await action({ type: 'acknowledge_skill', requestId: pending.id });
-    const request = room.current.skills.find(item => item.id === pending.id);
+  // Entry notices notify the field on declaration; an engine that keeps judge
+  // approval waits for the judge to acknowledge them first.
+  for (const entry of room.current.skills.filter(item => item.automaticReason === 'entry_execution' && ['pending', 'approved'].includes(item.status))) {
+    if (entry.status === 'pending') room = await action({ type: 'acknowledge_skill', requestId: entry.id });
+    const request = room.current.skills.find(item => item.id === entry.id);
     if (request.collaboration?.mode === 'two_step') for (const playerId of request.collaboration.playerIds) {
+      if (request.collaboration.acknowledgedPlayerIds?.includes(playerId)) continue;
       const player = room.players.find(item => item.id === playerId);
       const session = player && playerSessionsByName?.get(player.name);
       if (!session) throw new Error(`entry notice target ${playerId} has no real website session`);

@@ -100,8 +100,9 @@ export function matchLineupMarkup(){
 
 // @tournament-source {"order":304,"kind":"declaration","name":"settlementPhaseMarkup"}
 
+// The game's roster becomes the final board below the public skill record.
 export function settlementPhaseMarkup(){
-  return (globalThis.ZooFormalCompanion?.rosterStatusMarkup(viewState.room,{playerId:viewActions.myPlayer()?.id,isJudge:viewActions.isJudge()})||'')+viewActions.settlementMarkup();
+  return viewActions.settlementMarkup();
 }
 // @tournament-end
 

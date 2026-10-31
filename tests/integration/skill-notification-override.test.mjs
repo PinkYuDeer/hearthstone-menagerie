@@ -169,7 +169,7 @@ for (const roleId of [8, 9, 15]) test(`role ${roleId}: judge confirmation comple
 });
 
 test('judge knowledge confirmation does not waive screenshot requirements or rabbit inability verification', () => {
-  const g = fixture(9);
+  const g = fixture(9, { autoConfirmScoreSkills: false });
   g.room.phase = 'playing';
   const id = g.request({ effectiveRound: 3 });
   g.action(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });
@@ -184,7 +184,7 @@ test('judge knowledge confirmation does not waive screenshot requirements or rab
 });
 
 test('a skill owner declaration cannot waive screenshots or grant the owner judge execution authority', () => {
-  const g = fixture(8);
+  const g = fixture(8, { autoConfirmScoreSkills: false });
   g.room.phase = 'playing';
   const id = g.request({ effectiveRound: 3 });
   g.action(g.judge, 'acknowledge_skill', { requestId: id, requireEvidence: true });

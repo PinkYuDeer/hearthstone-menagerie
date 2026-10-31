@@ -417,7 +417,7 @@ test('God skunk is declared pregame and never charges blood lost in the first ei
 });
 
 test('God copied rabbit follows separate copy, next-round declaration, target revision and gold approval', () => {
-  const g = game(1);
+  const g = game(1, 1, false);
   firstBorrowedPregame(g, 7, [9]);
   const rabbit = g.room.players.find((player) => g.room.current.picks[player.id] === 9);
   assert.ok(rabbit);
