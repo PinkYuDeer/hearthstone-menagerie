@@ -211,6 +211,7 @@ var endedGame = JsonSerializer.SerializeToElement(new { accountId = "account", p
 Check(MatchPresentation.IsObservedGame(endedGame, liveSummary), "locally observed completed games remain available as previous-game records");
 HomePresentationChecks.Run(Check);
 await StartupLoginChecks.RunAsync(Check);
+LoadingQuipChecks.Run(Check);
 OverlayOrbPresentationChecks.Run(Check);
 OverlayReceiptChecks.Run(Check);
 OrbWaveMotionChecks.Run(Check);

@@ -5,7 +5,7 @@
     <RollForward>LatestPatch</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.30</Version>
+    <Version>0.1.31</Version>
     <AppHostDotNetSearch>Global</AppHostDotNetSearch>
     <AssemblyName>Zoo.Desktop</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>

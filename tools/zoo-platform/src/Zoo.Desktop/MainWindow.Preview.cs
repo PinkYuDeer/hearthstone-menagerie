@@ -12,6 +12,7 @@ public sealed partial class MainWindow
 {
     private bool _isPreview;
     private bool _initializationFrameVisible;
+    private string? _previewInitialLoadingQuip;
 
     private async Task<bool> TrySmokeUpdateHandoffAsync()
     {
@@ -62,7 +63,12 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("界面预览必须同时指定 --smoke-ui 和独立的 --data-dir。");
         _isPreview = true;
         Title += " · 界面预览";
-        if (scene == "loading") { SetLoadingStage("正在检测登录状态…"); return true; }
+        if (scene == "loading")
+        {
+            SetLoadingStage("正在检测登录状态…");
+            _previewInitialLoadingQuip = C<TextBlock>("LoadingQuipText").Text;
+            return true;
+        }
         if (scene == "startup-launcher-failed")
         {
             ApplyStatus(JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false, gameActive = false }));
@@ -277,7 +283,8 @@ public sealed partial class MainWindow
                 var stage = C<TextBlock>("LoadingMessage");
                 var animals = C<UniformGrid>("LoadingProgress");
                 checks["quip-changes-each-second-independently-of-stage"] = _loadingAnimationStep >= 10 &&
-                    quip.Text == LoadingQuips[_loadingAnimationStep / 5 % LoadingQuips.Length] && quip.Text != LoadingQuips[0] &&
+                    LoadingQuipPool.Phrases.Contains(quip.Text) && quip.Text != _previewInitialLoadingQuip &&
+                    _loadingQuipStep == _loadingAnimationStep / 5 &&
                     stage.Text == "正在检测登录状态…";
                 checks["quip-above-real-stage"] = quip.IsEffectivelyVisible && stage.IsEffectivelyVisible &&
                     quip.TranslatePoint(default, this) is { } top && stage.TranslatePoint(default, this) is { } bottom &&

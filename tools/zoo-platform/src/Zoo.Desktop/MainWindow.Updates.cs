@@ -92,6 +92,7 @@ public sealed partial class MainWindow
         _startupLauncherRefreshFailed = false;
         _backendUnavailable = false;
         _loadingAnimationStep = 0;
+        _loadingQuipStep = -1;
         RenderLoadingAnimation();
         SetLoadingStage("正在初始化");
         UpdatePageVisibility(); UpdateControls();

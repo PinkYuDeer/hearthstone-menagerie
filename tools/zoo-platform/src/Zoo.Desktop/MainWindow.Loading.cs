@@ -10,21 +10,10 @@ public sealed partial class MainWindow
 {
     private static readonly string[] LoadingAnimals =
         ["🦁", "🐻", "🐷", "🐮", "🐯", "🐭", "🐱", "🐼", "🦊", "🐴", "🐺", "🐗", "🐢", "🐡", "🐔", "🐟", "🦅", "🐍", "🕷️", "🦔", "🦚", "🦉"];
-    private static readonly string[] LoadingQuips =
-    [
-        "正在给狮子梳一个不服输的发型…",
-        "正在劝熊猫先放下手里的竹子…",
-        "正在确认河豚不是被气鼓的…",
-        "正在把猫的键盘踩踏记录撤回…",
-        "正在提醒乌龟：今天不用跑第一…",
-        "正在和狐狸核对第八百个小心思…",
-        "正在给刺猬安排一个不扎人的座位…",
-        "正在请孔雀收起挡住屏幕的尾巴…",
-        "正在通知猫头鹰：这班还没下…",
-        "正在清点动物，怎么又多了一只猫…"
-    ];
+    private readonly LoadingQuipPool _loadingQuips = new();
     private DispatcherTimer? _loadingAnimationTimer;
     private int _loadingAnimationStep;
+    private int _loadingQuipStep = -1;
 
     private void InitializeLoadingAnimation()
     {
@@ -53,7 +42,10 @@ public sealed partial class MainWindow
             animals.Children[index].Opacity = index == _loadingAnimationStep % LoadingAnimals.Length ? 1 : .3;
         // Five 200ms animal steps make one second. Stage changes never reset
         // this independent caption, and retries start with a fresh queue.
-        C<TextBlock>("LoadingQuipText").Text = LoadingQuips[_loadingAnimationStep / 5 % LoadingQuips.Length];
+        var quipStep = _loadingAnimationStep / 5;
+        if (_loadingQuipStep == quipStep) return;
+        _loadingQuipStep = quipStep;
+        C<TextBlock>("LoadingQuipText").Text = _loadingQuips.Next();
     }
 
     private void SyncLoadingAnimation()
