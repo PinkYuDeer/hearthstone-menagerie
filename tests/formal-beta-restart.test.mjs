@@ -331,3 +331,15 @@ test('restart drops the discarded game live companion projection so the room wai
   f.restart();
   assert.equal(f.room.formalCompanion, undefined);
 });
+
+test('a restart names its bots again from the new game and records when the attempt began', () => {
+  const f = fixture();
+  const bots = f.room.players.slice(6);
+  for (const [index, bot] of bots.entries()) Object.assign(bot, { testBot: true, name: `EarlierGame${index}#1000`,
+    betaPlaceholderName: `人机${index + 1}`, betaIdentityRound: f.room.roundNumber });
+  f.room.betaTest.identityRound = f.room.roundNumber;
+  f.restart();
+  assert.deepEqual(bots.map(bot => f.room.players.find(player => player.id === bot.id).name), ['人机1', '人机2']);
+  assert(bots.every(bot => f.room.players.find(player => player.id === bot.id).betaIdentityRound === undefined));
+  assert.match(f.room.current.companionAttemptStartedAt, /^\d{4}-\d{2}-\d{2}T/);
+});

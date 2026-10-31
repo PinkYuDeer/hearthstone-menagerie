@@ -7,6 +7,14 @@ const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {})
 // round. Captures last bound to an earlier attempt belong to the discarded
 // game and must not merge into (or conflict with) the new one.
 const sameAttempt = (capture, context) => (capture?.context?.attemptId ?? null) === (context?.attemptId ?? null);
+// A source's current game that began before this room round (a backlog from
+// an earlier day, the previous round's game) never enters the round. Ten
+// minutes absorb the companion's clock skew.
+const EARLIER_GAME_MS = 10 * 60_000;
+const earlierGame = (summary, webState) => {
+  const started = Date.parse(summary?.game?.startedAt ?? ''), floor = Date.parse(webState?.roundStartedAt ?? '');
+  return Number.isFinite(started) && Number.isFinite(floor) && started < floor - EARLIER_GAME_MS;
+};
 
 /** Bridges durable source summaries into the persistent room projection. */
 export function createRoomConsumer(store) {
@@ -33,10 +41,11 @@ export function createRoomConsumer(store) {
     if (!saved?.context) return null;
     room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
     contextRevisions.set(roomId, saved.contextRevision ?? saved.context.revision ?? 0);
+    const webState = store.getRoomStatus(roomId).webState;
     for (const capture of store.listRoomCaptures(roomId)) {
       if (!sameAttempt(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
-      if (summary?.throughSeq) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
+      if (summary?.throughSeq && !earlierGame(summary, webState)) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
         summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
     }
     rooms.set(roomId, room);
@@ -52,6 +61,7 @@ export function createRoomConsumer(store) {
     if (!room) return { skipped: true, reason: 'room_context_missing' };
     if (!sameAttempt(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
+    if (earlierGame(summary, store.getRoomStatus(roomId).webState)) return { skipped: true, reason: 'earlier_game' };
     room.updateSource({ sourceId: captureId, accountId: capture.accountId,
       summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
     const round = latestRound(summary);
