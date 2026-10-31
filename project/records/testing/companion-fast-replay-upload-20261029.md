@@ -31,5 +31,6 @@
 - Agent 可靠性测试 159/159，新增 `ingest-v2 reset_required resyncs at once, then backs off if it persists`；Collector 测试 336/336。
 - 基准脚本 `../zoo-work/tooling/agent-bench/`，构建在 `../zoo-work/builds/agent-bench/`。
 - 发布脚本（PowerShell 7）构建 0.1.26：build `1793293360258`，releaseId `7f73480bc70789dd50f0852dd08fd4f5`，包在 `release/companion/`，已发布应用内更新。脚本内复跑 Agent 159/159、Desktop 657、identity cache 117、Launcher 与 Windows update 477 项通过；Agent retirement symlink 与 Desktop symbolic-link 两个子 fixture 因当前账户无法创建符号链接而跳过，不计为通过。
+- **0.1.26 发布失误**：发布时未传 `-ServerUrl`，脚本默认把网站固定为 `http://127.0.0.1:4175`（此前各版均为 `https://test.pinkyudeer.asia`）。用户打开后报 SERVER_SCOPE_MISMATCH，数据和凭据未改动。已用 `-ServerUrl https://test.pinkyudeer.asia` 重新发布 0.1.27：build `1793429431393`，releaseId `83c46e30c3c16aa53f736cb58944dca6`；包内 `app/deployment.json` 为公网地址，包内无 127.0.0.1:4175；线上更新清单为 0.1.27。脚本内复跑 Agent 159/159、Desktop 657、identity cache 117、update 477 通过，两个符号链接子 fixture 同样跳过。已装上 0.1.26 的他人无法自动更新（它向自己本机的 127.0.0.1 查更新），需从内测下载页重装；服务器不记录客户端版本，无法确认是否有人装上。
 - 发布脚本停止了占用包的 feeder Agent，并自动拉起桌面伴侣；回放期间不应运行真实伴侣，已停止该桌面进程。feeder 需重新开始回放。
 - smoke 33/33 文件、428/428（0 skip），证据 `../zoo-work/logs/optimization/beta/smoke-2026-10-29T17-03-38-560Z.json`；源码体量 0 发现。
