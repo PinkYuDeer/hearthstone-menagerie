@@ -9,7 +9,8 @@ const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'account
   'finalPlacement', 'final', 'terminalEvidence', 'playState', 'placementStatus', 'eliminated', 'evidence',
   'settlement', 'eliminationRound', 'eliminationEvidence', 'opponentPlayerId',
   'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'handCount', 'trinketCardId', 'trinketDbId',
-  'heroPowerDbId', 'heroPowers', 'lesserTrinketDbId', 'greaterTrinketDbId', 'quality', 'boundary', 'complete',
+  'heroPowerDbId', 'heroPowers', 'lesserTrinketDbId', 'greaterTrinketDbId', 'questReward', 'heroPowerQuestReward',
+  'quality', 'boundary', 'complete',
   'damageCap', 'immune', 'iceBlock'];
 const dbId = value => Number.isSafeInteger(value) && value > 0 ? value : null;
 const cardId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
@@ -23,6 +24,16 @@ function heroPowers(p) {
   const powers = raw.slice(0, 9).map(power => ({ dbId: dbId(power?.dbId), cardId: cardId(power?.cardId) }))
     .filter(power => power.dbId || power.cardId);
   return powers.length ? powers : null;
+}
+// The quest rewards the in-game leaderboard shows for every hero: a quest's
+// (seasonal quests) and a hero power's (Denathrius), and whether each is earned.
+function questRewards(p) {
+  const rewards = [['questReward', 'quest'], ['heroPowerQuestReward', 'hero_power']].flatMap(([field, source]) => {
+    const reward = p[field];
+    return reward && typeof reward === 'object' && dbId(reward.dbId)
+      ? [{ source, dbId: reward.dbId, cardId: cardId(reward.cardId), completed: reward.completed === true }] : [];
+  });
+  return rewards.length ? rewards : undefined;
 }
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
   'attack', 'health', 'maxHealth', 'damage', 'armor', 'tier', 'tavernTier', 'races', 'race', 'tribes',
@@ -161,6 +172,8 @@ function extractEvent(event, scope, scheduled) {
     if (powers !== undefined) claim('player.hero_powers', p.playerId, powers);
     for (const [field, kind] of [['lesserTrinketDbId', 'player.trinket_lesser'], ['greaterTrinketDbId', 'player.trinket_greater']])
       if (own(p, field) && dbId(p[field])) claim(kind, p.playerId, dbId(p[field]));
+    const rewards = questRewards(p);
+    if (rewards) claim('player.quest_rewards', p.playerId, rewards);
     // Core's observed leaderboard is provisional even if a legacy terminal
     // flag accompanies it. Other statuses retain independently explicit proof.
     const finalOutcome = p.placementStatus !== 'observed_leaderboard'

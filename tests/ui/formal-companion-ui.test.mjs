@@ -937,3 +937,22 @@ test('unranked survivors follow live health plus armor like the game leaderboard
   assert.deepEqual(rosterRows(runtime.rosterStatusMarkup(fixture, viewer)).map(row => row.id),
     ['p4', 'p1', 'p5', 'p2', 'p3', 'p7', 'p8', 'p6']);
 });
+
+test('live roster shows every hero quest reward dimmed until earned, and the owner sees the quest with its progress', () => {
+  const runtime = rosterRuntime({ REWARD_A: { cardId: 'REWARD_A', imageId: 'REWARD_A_ART', name: '偷来的神灯', text: '你只需2个复制即可将随从变为金色。' } });
+  const fixture = rosterFixture(), rows = fixture.formalCompanion.rosterStatus.players;
+  rows.find(row => row.playerId === 'p1').questRewards = [{ source: 'hero_power', dbId: 95867, cardId: 'REWARD_A', completed: false }];
+  rows.find(row => row.playerId === 'p2').questRewards = [{ source: 'quest', dbId: 95867, cardId: 'REWARD_A', completed: true }];
+  fixture.formalCompanion.selectionPreviews = { players: [{ playerId: 'p1', category: 'quest', status: 'selected', selected: [{
+    cardId: 'BG24_Quest_314', name: '采集指纹', imageId: 'BG24_Quest_314', text: '任务：将45张牌置入你的手牌。',
+    quest: { progress: 12, total: 45, completed: false, reward: { cardId: 'REWARD_A', name: '偷来的神灯', text: '你只需2个复制即可将随从变为金色。' } } }] }] };
+  const html = runtime.rosterStatusMarkup(fixture, viewer), own = rosterRow(html, 'p1').body, other = rosterRow(html, 'p2').body;
+  assert.match(own, /<article class="formal-roster-equipment is-quest" [^>]*aria-label="任务 12\/45：采集指纹"/);
+  assert.match(own, /任务：将45张牌置入你的手牌。\n奖励：偷来的神灯\n你只需2个复制/);
+  assert.match(own, /<article class="formal-roster-equipment is-quest-reward" [^>]*aria-label="任务奖励 · 未完成：偷来的神灯"/);
+  assert.match(other, /<article class="formal-roster-equipment is-quest-reward is-complete" [^>]*aria-label="任务奖励 · 已获得：偷来的神灯"/);
+  assert.doesNotMatch(other, /is-quest"/, 'another seat never sees a quest it was not given');
+  assert.doesNotMatch(rosterRow(html, 'p3').body, /is-quest/);
+  fixture.formalCompanion.selectionPreviews.players[0].selected[0].quest = { progress: 45, total: 45, completed: true, reward: null };
+  assert.match(rosterRow(runtime.rosterStatusMarkup(fixture, viewer), 'p1').body, /is-quest is-complete" [^>]*aria-label="任务 · 已完成：采集指纹"/);
+});

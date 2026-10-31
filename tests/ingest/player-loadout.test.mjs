@@ -37,3 +37,22 @@ test('the website roster takes armor, hero powers and trinkets from sealed facts
   assert.deepEqual(row.heroPowers, [{ dbId: 71914, cardId: null }, { dbId: 80244, cardId: null }]);
   assert.equal(room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-1').heroPowers, undefined);
 });
+
+test('every hero quest reward and whether it is earned reaches the public roster', () => {
+  const summary = extractRound([snapshot(1, { playerId: 2, heroPowerQuestReward: { dbId: 95867, cardId: 'BG24_Reward_350', completed: false } }),
+    snapshot(2, { playerId: 3, questReward: { dbId: 95867, cardId: null, completed: true }, heroPowerQuestReward: { dbId: 0 } }),
+    snapshot(3, { playerId: 4, armor: 1 })], { round: 3, captureId: 'capture', contextAt: () => context });
+  const claims = Object.fromEntries(summary.claims.map(claim => [`${claim.kind}/${claim.subjectPlayerId}`, claim]));
+  assert.deepEqual(claims['player.quest_rewards/2'].value, [{ source: 'hero_power', dbId: 95867, cardId: 'BG24_Reward_350', completed: false }]);
+  assert.deepEqual(claims['player.quest_rewards/3'].value, [{ source: 'quest', dbId: 95867, cardId: null, completed: true }]);
+  assert.equal(claims['player.quest_rewards/2'].visibility, 'public');
+  assert.equal(Object.hasOwn(claims, 'player.quest_rewards/4'), false, 'no reward is no claim');
+  const room = { id: 'room', roundNumber: 1, revision: 5, phase: 'playing', players: [{ id: 'seat-2', seat: 2, name: 'B#1002' }] };
+  const engine = { rooms: { room }, getPrivateRoom: id => engine.rooms[id] };
+  const fact = (cursor, value) => ({ cursor, roomRev: cursor, roomId: 'room', eventId: `e${cursor}`, sealId: `s${cursor}`, contextRevision: 1,
+    key: ['room', 1, 'game', 3, 'player.quest_rewards', 'seat-2'].map(encodeURIComponent).join('/'), value });
+  applyIngestRoomEvents(engine, [fact(1, [{ source: 'hero_power', dbId: 95867, cardId: 'BG24_Reward_350', completed: true },
+    { source: 'other', dbId: 1 }, { source: 'quest', dbId: -1 }])]);
+  assert.deepEqual(room.formalCompanion.rosterStatus.players[0].questRewards,
+    [{ source: 'hero_power', dbId: 95867, cardId: 'BG24_Reward_350', completed: true }]);
+});

@@ -3,7 +3,7 @@
   'use strict';
   const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
   const array = value => Array.isArray(value) ? value : [];
-  const labels = { hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗之赐', hero_power: '英雄技能', quest_reward: '任务奖励' };
+  const labels = { hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗之赐', hero_power: '英雄技能', quest_reward: '任务奖励', quest: '任务' };
   const storageKey = 'zoo-selection-presentation-v1';
   const defaultStorage = () => { try { return globalThis.sessionStorage; } catch { return null; } };
   // Stable equality markers only; their inputs never leave memory. These are
@@ -245,6 +245,9 @@
         const powers = array(card.powers).slice(0, 9);
         for (const power of powers) body.append(node('h4', '', power.name || '英雄技能'), node('p', '', power.text || '技能说明尚未收录。'));
         for (const effect of array(card.effects).slice(0, 32)) body.append(node('h4', '', effect.name || '黑暗之赐'), node('p', '', effect.text || '说明尚未收录。'));
+        // A quest shows its observed target and the reward it grants.
+        const reward = card.quest?.reward;
+        if (reward) body.append(node('h4', '', `奖励：${reward.name || '任务奖励'}`), node('p', '', reward.text || '奖励说明尚未收录。'));
         if (!powers.length && !card.text && !array(card.effects).length) body.append(node('p', '', `${label}详情尚未收录。`));
         detail.append(summary, body); list.append(detail);
       }

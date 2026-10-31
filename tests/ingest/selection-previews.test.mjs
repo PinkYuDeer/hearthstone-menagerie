@@ -116,3 +116,28 @@ test('presence retains omitted reports and echoes, clears null/invalid, room/sea
   assert.deepEqual(presence.selections(r.id), []); assert.equal(presence.selectionsRevision('device'), null);
   heartbeat(); assert.deepEqual(presence.selections(r.id), []);
 });
+
+test('a chosen quest shows its target, reward and progress for the rest of the game', () => {
+  const quest = (cardId, progress, total, completed = false) => ({ cardId, entityId: cardId.endsWith('314') ? 315 : 317,
+    quest: { progress, total, rewardCardId: 'BG24_Reward_350', rewardDbId: 95867, completed } });
+  const offer = event({ gameRound: 1, phase: 'recruit' }, { category: 'quest', choiceId: 2,
+    candidates: [quest('BG24_Quest_313', 0, 6), quest('BG24_Quest_314', 0, 45)] });
+  const pick = (sequence, gameRound, phase, progress, completed) => event({ kind: 'selection_picked', eventId: `pick-${sequence}`, sequence,
+    gameRound, phase, observedAt: '2026-10-28T01:00:05Z' }, { category: 'quest', choiceId: 2,
+    candidates: offer.data.candidates, selected: [quest('BG24_Quest_314', progress, 45, completed)] });
+  const project = (...events) => projectRoomSelections(room(), [{ playerId: 'p1', selections: sanitizeSelectionReport(report(...events), now) }],
+    { playerId: 'p1' }, now + 3600_000).players;
+  const [offered] = projectRoomSelections(room(), [{ playerId: 'p1', selections: sanitizeSelectionReport(report(offer), now) }], { playerId: 'p1' }, now).players;
+  assert.equal(offered.category, 'quest');
+  assert.deepEqual(offered.candidates.map(card => card.text), ['任务：购买6个随从。', '任务：将45张牌置入你的手牌。']);
+  assert.equal(offered.candidates[1].quest.reward.name, '偷来的神灯');
+  const early = project(offer, pick(2, 1, 'recruit', 0));
+  const [later] = project(offer, pick(2, 1, 'recruit', 0), pick(3, 7, 'combat', 30));
+  assert.equal(later.status, 'selected');
+  assert.deepEqual([later.gameRound, later.selectionKey], [1, early[0].selectionKey], 'the same choice, an hour later, in combat');
+  assert.deepEqual({ progress: later.selected[0].quest.progress, total: later.selected[0].quest.total }, { progress: 30, total: 45 });
+  assert.equal(project(offer, pick(3, 8, 'recruit', 45, true))[0].selected[0].quest.completed, true);
+  // A companion before 0.1.30 reports the choice as a generic discover.
+  const legacy = event({ gameRound: 1, phase: 'recruit' }, { category: 'discover', candidates: [{ cardId: 'BG24_Quest_313' }, { cardId: 'BG24_Quest_314' }] });
+  assert.equal(sanitizeSelectionReport(report(legacy), now).events[0].data.category, 'quest');
+});
