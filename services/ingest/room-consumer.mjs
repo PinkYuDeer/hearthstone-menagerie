@@ -11,6 +11,9 @@ const sameAttempt = (capture, context) => (capture?.context?.attemptId ?? null) 
 // an earlier day, the previous round's game) never enters the round. Ten
 // minutes absorb the companion's clock skew.
 const EARLIER_GAME_MS = 10 * 60_000;
+// Only Battlegrounds enters a room: a ranked or casual match played while
+// waiting stays out, as does a new game until it reports its type.
+const otherMode = summary => summary?.reportsGameTypes === true && !/^GT_BATTLEGROUNDS/.test(summary.game?.gameType ?? '');
 const earlierGame = (summary, webState) => {
   const started = Date.parse(summary?.game?.startedAt ?? ''), floor = Date.parse(webState?.roundStartedAt ?? '');
   return Number.isFinite(started) && Number.isFinite(floor) && started < floor - EARLIER_GAME_MS;
@@ -45,7 +48,7 @@ export function createRoomConsumer(store) {
     for (const capture of store.listRoomCaptures(roomId)) {
       if (!sameAttempt(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
-      if (summary?.throughSeq && !earlierGame(summary, webState)) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
+      if (summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary)) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
         summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
     }
     rooms.set(roomId, room);
@@ -62,6 +65,7 @@ export function createRoomConsumer(store) {
     if (!sameAttempt(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
     if (earlierGame(summary, store.getRoomStatus(roomId).webState)) return { skipped: true, reason: 'earlier_game' };
+    if (otherMode(summary)) return { skipped: true, reason: 'not_battlegrounds' };
     room.updateSource({ sourceId: captureId, accountId: capture.accountId,
       summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
     const round = latestRound(summary);

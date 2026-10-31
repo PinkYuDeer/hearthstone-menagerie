@@ -26,7 +26,7 @@ export function createWebsiteResolver(config) {
 
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-5' });
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-6' });
   const roomConsumer = createRoomConsumer(store);
   // The room seal commits in the same transaction as its frame, so a crash
   // can never leave an acknowledged frame without its room_events.

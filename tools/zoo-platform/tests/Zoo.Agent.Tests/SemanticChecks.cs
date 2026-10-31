@@ -164,6 +164,22 @@ internal static class SemanticChecks
         return Task.CompletedTask;
     }
 
+    public static Task OtherModesAreNotCaptured()
+    {
+        using var f = new Fixture(); string path = f.PowerFile(FixtureLog);
+        using var store = new SpoolStore(f.Options); using var collector = new LocalSemanticCollector(store, f.Options);
+        collector.Tick(f.Directory); Drain(store);
+        static string GameType(string type) => "D 12:00:05.0000000 GameState.DebugPrintGame() - GameType=" + type + " FormatType=FT_STANDARD ScenarioID=2\n";
+        // A ranked match played while waiting for the room keeps none of its events.
+        File.AppendAllText(path, Line("CREATE_GAME") + GameType("GT_RANKED") + Line("TAG_CHANGE Entity=GameEntity tag=TURN value=2"));
+        collector.Tick(f.Directory);
+        Require(Drain(store).Count(e => Kind(e) == "game_started") == 0, "A ranked match entered the upload queue.");
+        File.AppendAllText(path, Line("CREATE_GAME") + GameType("GT_BATTLEGROUNDS"));
+        collector.Tick(f.Directory);
+        Require(Drain(store).Count(e => Kind(e) == "game_started") == 1, "The Battlegrounds game after it was not captured.");
+        return Task.CompletedTask;
+    }
+
     public static Task FromNowAndStop()
     {
         using var f = new Fixture(); string path = f.PowerFile(FixtureLog);

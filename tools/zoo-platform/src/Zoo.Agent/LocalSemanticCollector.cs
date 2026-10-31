@@ -74,6 +74,12 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private string? inputReadError;
     private Dictionary<string, SemanticSourceState?>? authorizedTails;
     private readonly Dictionary<int, int> nextOpponents = [];
+    // Only Battlegrounds is captured. A session whose own GameType line names
+    // another mode (a ranked or casual match played while waiting) keeps none
+    // of its events; the Battlegrounds session after it is captured as usual.
+    private readonly HashSet<string> otherModeSessions = new(StringComparer.Ordinal);
+    private static bool IsBattlegrounds(string type) => type.StartsWith("GT_BATTLEGROUNDS", StringComparison.Ordinal) || type == "BATTLEGROUNDS";
+    private bool Keep(CollectorEvent value) => plan.Allows(value) && (value.SessionId is null || !otherModeSessions.Contains(value.SessionId));
     private readonly HashSet<string> emittedPairings = [];
     private int lastRound;
     private string? lastGift;
@@ -153,7 +159,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     {
         if (nativePending is not { } pending || PendingGameSessionId != sessionId) return;
         var before = pending.Source.State;
-        var events = pending.Events.Where(plan.Allows).Select(plan.Project).ToArray();
+        var events = pending.Events.Where(Keep).Select(plan.Project).ToArray();
         string? connectionKey = PendingGameConnectionKey;
         CommitOrHold(() =>
         {
@@ -476,7 +482,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 source.State = original;
                 var next = new PendingNativeBatch(source, after, entries, selected, lastStart);
                 long generation = inputGeneration;
-                var oldSelected = oldEvents.Where(plan.Allows).Select(plan.Project).ToArray();
+                var oldSelected = oldEvents.Where(Keep).Select(plan.Project).ToArray();
                 CommitOrHold(() =>
                 {
                     if (oldSelected.Length > 0) store.CommitSemantic(null, null, [], oldSelected);
@@ -485,7 +491,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 sink.Events.Clear(); return;
             }
             var before = source.State;
-            var events = selected.Where(plan.Allows).Select(plan.Project).ToArray();
+            var events = selected.Where(Keep).Select(plan.Project).ToArray();
             CommitOrHold(() =>
             {
                 store.CommitSemantic(before, after, entries, events, lastStart);
@@ -527,6 +533,12 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         // Runs on every line: the player list is read only for a new pairing.
         var status = engine.GetStatus(includePlayers: false);
         IReadOnlyList<PlayerSnapshot>? players = null;
+        if (status.SessionId is string session && status.GameState?.GameType is string gameType
+            && input.Text.Contains("GameType", StringComparison.Ordinal))
+        {
+            if (IsBattlegrounds(gameType)) otherModeSessions.Remove(session);
+            else otherModeSessions.Add(session);
+        }
         if (lastRound > 0 && status.Round != lastRound) nextOpponents.Clear();
         lastRound = status.Round;
         foreach (var delta in sink.Events.Select(e => e.Data).OfType<ReplayEntityDelta>().ToArray())

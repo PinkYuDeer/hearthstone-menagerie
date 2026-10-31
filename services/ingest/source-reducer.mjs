@@ -26,7 +26,9 @@ function mergePatch(previous, patch) {
 // right after session_interrupted) continues it, and a restarted companion's new
 // session rejoins the game it reports the same Hearthstone gameUuid for.
 const gameUuidOf = event => typeof event.payload?.gameUuid === 'string' && event.payload.gameUuid ? event.payload.gameUuid : null;
-const firstGame = () => ({ startSeq: 1, uuid: null, startedAt: null, previous: null });
+const firstGame = () => ({ startSeq: 1, uuid: null, startedAt: null, gameType: null, previous: null });
+const gameTypeOf = event => event.kind === 'session_context' && typeof event.payload?.gameType === 'string'
+  && /^GT_/.test(event.payload.gameType) ? event.payload.gameType : null;
 
 export function createSourceReducer({ captureId, verify = false, loadRoundEvents, snapshot, sourceContext = {} } = {}) {
   if (!captureId) throw new Error('SourceReducer requires captureId');
@@ -40,6 +42,8 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   let hashes = new Map(snapshot?.hashes ?? []), pending = new Map((snapshot?.pending ?? []).map(([seq, event]) => [seq, frozen(event)]));
   let playerRounds = new Map((snapshot?.playerRounds ?? []).map(([id, values]) => [id, new Set(values)]));
   let game = frozen(snapshot?.game ?? firstGame()), lastKind = snapshot?.lastKind ?? null;
+  // Whether this source reports Hearthstone game types at all (fixtures do not).
+  let reportsGameTypes = snapshot?.reportsGameTypes === true;
   // Every round's seq span (all games), and the identity / round-close events
   // since the earliest game a boundary could still return to.
   let roundSpans = new Map(snapshot?.roundSpans ?? []);
@@ -113,7 +117,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   }
   function summary() {
     const result = { captureId, throughSeq, context, gameState, buildState, identities, rounds,
-      game: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt },
+      game: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt, gameType: game.gameType ?? null }, reportsGameTypes,
       gameClaims: rounds[0]?.claims ?? [], changedRounds, stats: { ...stats } };
     Object.defineProperty(result, 'claims', { enumerable: true,
       get: () => Object.values(rounds).flatMap(r => r.claims) });
@@ -121,7 +125,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   }
   function begin() {
     transaction = { throughSeq, rounds, identities, contextEvents, gameState, buildState, context,
-      closed, raw, hashes, pending, playerRounds, changedRounds, game, lastKind, roundSpans, identityLog, closedLog,
+      closed, raw, hashes, pending, playerRounds, changedRounds, game, lastKind, reportsGameTypes, roundSpans, identityLog, closedLog,
       stats: { ...stats }, newHashes: [], parent: transaction };
     raw = new Map(raw); pending = new Map(pending);
     closed = new Map(closed); playerRounds = new Map(playerRounds); roundSpans = new Map(roundSpans);
@@ -131,7 +135,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     for (const seq of transaction.newHashes) hashes.delete(seq);
     const point = transaction;
     ({ throughSeq, rounds, identities, contextEvents, gameState, buildState, context, closed, raw, hashes,
-      pending, playerRounds, changedRounds, game, lastKind, roundSpans, identityLog, closedLog, stats } = point);
+      pending, playerRounds, changedRounds, game, lastKind, reportsGameTypes, roundSpans, identityLog, closedLog, stats } = point);
     transaction = point.parent;
   }
   function commit() {
@@ -175,8 +179,10 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
         raw.get(round).push(event); dirty.add(round);
         const span = roundSpans.get(round); roundSpans.set(round, [span?.[0] ?? event.seq, event.seq]);
         if (event.kind === 'game_started' && lastKind !== 'session_interrupted')
-          moveGame({ startSeq: event.seq, uuid: null, startedAt: event.observedAt ?? null,
-            previous: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt, previous: null } }, dirty);
+          moveGame({ startSeq: event.seq, uuid: null, startedAt: event.observedAt ?? null, gameType: null,
+            previous: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt, gameType: game.gameType ?? null, previous: null } }, dirty);
+        const gameType = gameTypeOf(event);
+        if (gameType) { reportsGameTypes = true; if (gameType !== game.gameType) game = frozen({ ...game, gameType }); }
         const uuid = gameUuidOf(event);
         if (uuid && !game.uuid) {
           if (game.previous?.uuid === uuid) moveGame({ ...game.previous, previous: null }, dirty);
@@ -254,7 +260,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
       const value = { captureId, throughSeq, context, contextEvents, gameState, buildState, identities, rounds,
         closed: [...closed], activeEvents: [...raw], hashes: [...hashes], pending: [...pending],
         playerRounds: [...playerRounds].map(([id, values]) => [id, [...values]]),
-        game, lastKind, roundSpans: [...roundSpans], identityLog, closedLog };
+        game, lastKind, reportsGameTypes, roundSpans: [...roundSpans], identityLog, closedLog };
       return copy ? clone(value) : value;
     },
   };

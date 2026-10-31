@@ -39,7 +39,7 @@ for (const persistent of [false, true]) test(`a capture summarizes only its curr
   let summary = apply(earlier);
   assert.equal(health(summary, 2), 12);
   summary = apply(current);
-  assert.deepEqual(summary.game, { startSeq: 7, uuid: 'game-current', startedAt: '2026-10-31T07:01:00Z' });
+  assert.deepEqual(summary.game, { startSeq: 7, uuid: 'game-current', startedAt: '2026-10-31T07:01:00Z', gameType: null });
   assert.equal(summary.rounds[2], undefined, 'the earlier game\'s rounds are gone');
   assert.equal(health(summary, 1), 40);
   assert.deepEqual(Object.values(summary.identities).map(player => player.fullBattleTag), ['Current#2222']);
@@ -93,4 +93,34 @@ test('the website tells ingest when the round (or a beta restart attempt) began'
   assert.equal(resolve({ drawStartedAt: '2026-10-31T06:56:19Z' }), '2026-10-31T06:56:19Z');
   assert.equal(resolve({ drawStartedAt: '2026-10-31T06:56:19Z', companionAttemptStartedAt: '2026-10-31T07:30:00Z' }), '2026-10-31T07:30:00Z');
   assert.equal(resolve({}), undefined);
+});
+
+test('only Battlegrounds enters a room: a ranked match played while waiting stays out', async t => {
+  const parent = workPath('tmp', 'tests', 'capture-games');
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, 'mode-'));
+  const store = createIngestStore({ path: join(directory, 'ingest.sqlite'), sourceFactory: createSourceReducer, reducerVersion: 'games-test' });
+  t.after(async () => { store.close(); await rm(directory, { recursive: true, force: true }); });
+  const consumer = createRoomConsumer(store);
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  const roomId = 'room-mode', gameUuid = 'agent-capture';
+  const context = { roomId, roomRound: 1, gameUuid, revision: 1, active: true, bindings: { capture: { 1: 'seat-1' } },
+    players: [{ playerId: 'seat-1', gamePlayerId: 1, accountId: 'account-1', fullBattleTag: 'Current#2222' }] };
+  store.putRoomContext(roomId, context);
+  store.putRoomWebState(roomId, { state: 'in_room', roomId, roundStartedAt: '2026-10-31T06:56:19Z' });
+  store.createCapture({ captureId: 'capture', accountId: 'account-1', gameUuid, context, classification: 'player_primary',
+    sourceContext: { gameUuid, localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 } });
+  const send = events => store.appendFramesBatch([{ captureId: 'capture', frame: { firstSeq: events[0].seq, lastSeq: events.at(-1).seq, events } }]);
+  const type = (seq, gameType) => event(seq, 'session_context', null, { gameType, localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 });
+  const values = () => store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(item => item.type !== 'review').map(item => item.value);
+  send([event(1, 'game_started', null, {}, '2026-10-31T07:26:43Z'), snapshot(2, 1, 30)]);
+  assert.equal(consumer.accept('capture').reason, undefined, 'a source that never reports game types is not held back');
+  send([type(3, 'GT_RANKED'), snapshot(4, 2, 21)]);
+  assert.equal(consumer.accept('capture').reason, 'not_battlegrounds');
+  assert(!values().includes(21), 'the ranked match never reaches the room');
+  send([event(5, 'game_started', null, {}, '2026-10-31T07:40:00Z'), snapshot(6, 2, 39)]);
+  assert.equal(consumer.accept('capture').reason, 'not_battlegrounds', 'a new game waits until it reports its type');
+  assert(!values().includes(39));
+  send([type(7, 'GT_BATTLEGROUNDS'), snapshot(8, 3, 37)]);
+  assert(values().includes(37), 'the Battlegrounds game enters once its type is known');
 });
