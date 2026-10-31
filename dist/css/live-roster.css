@@ -65,6 +65,10 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-info { min-width:0; transition:opacity .32s ease .12s, transform .32s ease .12s, visibility 0s linear 0s; }
 .formal-roster-stage:is(.has-selection,.has-arrival) > .formal-roster-info { opacity:0; transform:translateY(-6px); visibility:hidden; pointer-events:none;
   transition:opacity .28s ease, transform .28s ease, visibility 0s linear .28s; }
+/* A non-hero choice that fits opens on the right; the seat's info stays. */
+.formal-roster-stage.is-side-choice { grid-template-columns:minmax(0,1fr) max-content; column-gap:18px; }
+.formal-roster-stage.is-side-choice.has-selection > .formal-roster-info { opacity:1; transform:none; visibility:visible; pointer-events:auto; }
+.formal-roster-stage.is-side-choice > .formal-roster-selection { grid-area:1/2; }
 /* Hero arrival (roster-effects-motion.js): the seat keeps its default
    portrait and hides its skills until the chosen hero has flown in. */
 .formal-roster-portrait,.formal-roster-frame { transition:opacity .28s ease; }

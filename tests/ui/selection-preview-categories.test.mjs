@@ -22,11 +22,11 @@ test('real tournament wiring puts Finley and Denathrius choices in the judge ros
     runInNewContext(declaration, scope); scope.syncSelectionPreviews();
     const rosterMount = mounts.find(mount => mount.host === roster);
     assert.deepEqual(Array.from(rosterMount.options.categories), isJudge
-      ? ['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward'] : ['hero_selection']);
+      ? ['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest'] : ['hero_selection']);
     if (isJudge) assert.equal(mounts.length, 1);
     else {
       const sideMount = mounts.find(mount => mount.host === side);
-      assert.deepEqual(Array.from(sideMount.options.categories), ['trinket', 'dark_gift_discover', 'hero_power', 'quest_reward']);
+      assert.deepEqual(Array.from(sideMount.options.categories), ['trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
       assert.equal(sideMount.options.viewer.playerId, 'p1');
       assert.equal(sideMount.options.placement, 'right');
       sideMount.options.onActiveChange(true); assert.equal(original.hidden, true);

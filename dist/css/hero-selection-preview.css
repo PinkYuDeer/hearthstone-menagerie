@@ -38,7 +38,9 @@
    (see live-roster.css), fading in and out without adding height. */
 .hero-selection-preview.is-roster { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:none; backdrop-filter:none; color:inherit; animation:live-choice-in .36s ease backwards; }
 .hero-selection-preview.is-roster.is-leaving { animation:live-choice-out .3s ease both; pointer-events:none; }
-.hero-selection-preview.is-roster .hero-selection-owner + .hero-selection-owner { margin-top:6px; }
+/* Choices open at the same time sit side by side; a narrow row wraps the next below. */
+.hero-selection-preview.is-roster:not([hidden], .hero-selection-ghosts) { display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 18px; }
+.hero-selection-preview.is-roster .hero-selection-owner { min-width:0; margin-top:0; }
 .hero-selection-preview.is-roster .hero-selection-owner h3 { margin:0; line-height:13px; color:var(--live-gold,#c99a3a); font-size:11px; font-weight:600; letter-spacing:.06em; }
 .hero-selection-preview.is-roster .hero-selection-status { display:none; }
 .hero-selection-preview.is-roster .hero-selection-grid { display:flex; flex-wrap:nowrap; gap:10px; overflow:visible; padding:1px 2px; }
