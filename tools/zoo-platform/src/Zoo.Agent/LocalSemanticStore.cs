@@ -220,9 +220,22 @@ public sealed partial class SpoolStore
         if (item.Kind == "game_started" || item.SessionId is not null && item.SessionId != currentSelectionSession)
         { currentSelections.Clear(); currentSelectionSession = item.SessionId; }
         if (item.Kind is not ("selection_snapshot" or "selection_picked") || !payload.TryGetProperty("event", out var value)) return;
+        // A chosen quest republishes its pick as progress changes; keep only the latest.
+        if (item.Kind == "selection_picked" && ChoiceId(value) is long choice)
+            currentSelections.RemoveAll(previous => previous.GetProperty("kind").GetString() == "selection_picked" && ChoiceId(previous) == choice);
         currentSelections.Add(value.Clone());
-        if (currentSelections.Count > 16) currentSelections.RemoveRange(0, currentSelections.Count - 16);
+        // The quest offer and its pick stay for the whole game; other choices keep the latest.
+        while (currentSelections.Count > 16)
+        {
+            int oldest = currentSelections.FindIndex(previous => Category(previous) != "quest");
+            currentSelections.RemoveAt(oldest < 0 ? 0 : oldest);
+        }
     }
+
+    private static long? ChoiceId(JsonElement value) => value.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+        && data.TryGetProperty("choiceId", out var id) && id.TryGetInt64(out long choice) ? choice : null;
+    private static string? Category(JsonElement value) => value.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+        && data.TryGetProperty("category", out var category) && category.ValueKind == JsonValueKind.String ? category.GetString() : null;
 
     public (int Count, long Bytes, DateTimeOffset? Oldest) PendingSemantic()
     {

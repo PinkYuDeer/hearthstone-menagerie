@@ -9,7 +9,9 @@ public sealed partial class CollectorEngine
     private const int SafetyBadgeDbId = 130838;
     private const string SafetyBadgeCardId = "BG35_MagicItem_820";
     private static readonly string[] AdditionalPowerTags = Enumerable.Range(1, 8).Select(i => $"ADDITIONAL_HERO_POWER_ENTITY_{i}").ToArray();
-    private static readonly string[] LoadoutTags = ["HERO_POWER", "HERO_POWER_ENTITY", LesserTrinketTag, GreaterTrinketTag, .. AdditionalPowerTags];
+    private static readonly string[] QuestRewardTags = ["BACON_HERO_QUEST_REWARD_DATABASE_ID", "BACON_HERO_QUEST_REWARD_COMPLETED",
+        "BACON_HERO_HEROPOWER_QUEST_REWARD_DATABASE_ID", "BACON_HERO_HEROPOWER_QUEST_REWARD_COMPLETED"];
+    private static readonly string[] LoadoutTags = ["HERO_POWER", "HERO_POWER_ENTITY", LesserTrinketTag, GreaterTrinketTag, .. AdditionalPowerTags, .. QuestRewardTags];
     private readonly HashSet<int> loadoutZeroDefaults = [];
     private readonly Dictionary<int, HashSet<string>> loadoutAfterGap = [];
     private readonly Dictionary<(int EntityId, string Tag), long> loadoutTagLines = [];
@@ -122,8 +124,14 @@ public sealed partial class CollectorEngine
         return player with { HeroPowerDbId = powerDbId, HeroPowerCardId = powerCardId,
             HeroPowers = CurrentHeroPowers(hero, powerDbId, powerCardId),
             LesserTrinketDbId = LoadoutNumber(hero, LesserTrinketTag, defaultZero: true),
-            GreaterTrinketDbId = LoadoutNumber(hero, GreaterTrinketTag, defaultZero: true) };
+            GreaterTrinketDbId = LoadoutNumber(hero, GreaterTrinketTag, defaultZero: true),
+            QuestReward = QuestReward(hero, QuestRewardTags[0], QuestRewardTags[1]),
+            HeroPowerQuestReward = QuestReward(hero, QuestRewardTags[2], QuestRewardTags[3]) };
     }
+    // The leaderboard shows every hero's quest reward and whether it is earned.
+    private static QuestRewardSnapshot? QuestReward(Entity? hero, string rewardTag, string completedTag)
+        => hero?.Number(rewardTag) is > 0 and var dbId
+            ? new(dbId, CardNameCatalog.ResolveDbId(dbId)?.CardId, hero.Number(completedTag) == 1) : null;
     private static bool LinkedPower(Entity hero, Entity power) => power.Tag("CARDTYPE") is "HERO_POWER" or "10"
         && power.Tag("TRANSIENT_ENTITY") != "1" && power.Tag("BACON_COMBAT_PHASE_HERO") != "1"
         && (power.Number("CONTROLLER") is not int controller || hero.Number("CONTROLLER") is not int owner || controller == owner);

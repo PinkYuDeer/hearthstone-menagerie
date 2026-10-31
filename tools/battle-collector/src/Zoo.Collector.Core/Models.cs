@@ -40,7 +40,12 @@ public sealed record EntitySnapshot(int EntityId, string? Name, string? CardId, 
     bool? DefinitionComplete = null, IReadOnlyList<AttachedEnchantmentSnapshot>? Enchantments = null,
     EntityMetadata? Metadata = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordFlags = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DarkGifts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DarkGifts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestDetail? Quest = null);
+/// <summary>A quest card's target, progress and reward (the card text prints the target as 0).</summary>
+public sealed record QuestDetail(int? Progress, int? Total, string? RewardCardId, int? RewardDbId, bool Completed);
+/// <summary>A hero's quest reward as the leaderboard shows it to everyone.</summary>
+public sealed record QuestRewardSnapshot(int DbId, string? CardId, bool Completed);
 public sealed record EntityMetadata(string? Race, int? TavernTier, int? Cost, int? BuyCost, int? SellValue,
     IReadOnlyList<string> Evidence, IReadOnlyList<string>? Races = null, string? RaceSource = null,
     string? TavernTierSource = null, string? CatalogBuild = null, string? CatalogSourceSha256 = null,
@@ -82,7 +87,9 @@ public sealed record PlayerSnapshot(int PlayerId, string? Name, AccountKey? Acco
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? LesserTrinketDbId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? GreaterTrinketDbId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeroPowerCardId = null,
-    IReadOnlyList<HeroPowerSnapshot>? HeroPowers = null);
+    IReadOnlyList<HeroPowerSnapshot>? HeroPowers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRewardSnapshot? QuestReward = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRewardSnapshot? HeroPowerQuestReward = null);
 public sealed record PlayerStateFrame(string Boundary, IReadOnlyList<PlayerSnapshot> Players,
     ObservationPerspective? Perspective, string Quality);
 public sealed record PlayerStateSource(string Kind, int? ActorEntityId, int? TargetEntityId,

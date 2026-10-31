@@ -72,6 +72,22 @@ public sealed partial class CollectorEngine
             if (selectionPacket.Selected.Count == selectionPacket.ChosenCount) CompleteSelectionPacket();
         }
     }
+    /// <summary>A chosen quest's progress is part of the choice: republish its
+    /// confirmed packet with the quest's current state. A completed quest is
+    /// removed from the game and its tags reset (progress 0, a new total, no
+    /// reward): its completed state is kept.</summary>
+    private void RefreshQuestSelection(Entity quest)
+    {
+        if (quest.Tag("ZONE") is "REMOVEDFROMGAME" or "5") return;
+        foreach (var state in selections.Values)
+        {
+            if (!state.ChosenPacket) continue;
+            int index = state.Selected.FindIndex(item => item.EntityId == quest.Id);
+            if (index < 0 || state.Selected[index].Quest is not { Completed: false }) continue;
+            state.Selected[index] = state.Selected[index] with { Quest = QuestOf(quest) };
+            PublishSelectionPacket(state);
+        }
+    }
     private void CompleteSelectionPacket(bool keepOpen = false)
     {
         var state = selectionPacket;
@@ -93,7 +109,9 @@ public sealed partial class CollectorEngine
         if (state.Origin is { Kind: "active_dark_gift", SourceEntityId: int buttonId }
             && entities.GetValueOrDefault(buttonId) is { } button)
             state.Opportunity ??= Opportunity(button);
-        var category = state.HeroSelection ? "hero_selection" : source?.CardId is "BG30_Trinket_1st" or "BG30_Trinket_2nd"
+        var category = state.HeroSelection ? "hero_selection"
+            : state.Candidates.Count > 0 && state.Candidates.All(e => e.Quest != null) ? "quest"
+            : source?.CardId is "BG30_Trinket_1st" or "BG30_Trinket_2nd"
             || state.Candidates.Any(e => e.CardType is "BATTLEGROUND_TRINKET" or "44"
                 || e.CardId?.Contains("MagicItem", StringComparison.Ordinal) == true)
             || source?.Tags.GetValueOrDefault("BACON_IS_MAGIC_ITEM_DISCOVER") == "1"

@@ -136,6 +136,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("ingest-v2 reset_required resyncs at once, then backs off if it persists", IngestV2UploadChecks.ResetRequiredResyncsAtOnce),
     ("a ranked or casual match played while waiting is never captured", SemanticChecks.OtherModesAreNotCaptured),
     ("an own-view event nobody can be shown never blocks the upload queue", IngestV2UploadChecks.UnattributedOwnViewNeverBlocksUploads),
+    ("a chosen quest stays in the live choice report with its latest progress", SelectionReportChecks.ChosenQuestStaysWithLatestProgress),
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),

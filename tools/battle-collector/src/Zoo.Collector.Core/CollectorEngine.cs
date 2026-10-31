@@ -491,6 +491,7 @@ public sealed partial class CollectorEngine
         var processBefore = current == null && e.Tag("CARDTYPE") is "MINION" or "4" && RecruitmentTags.Contains(tag) ? Snapshot(e) : null;
         BeforeRecruitmentTag(e, tag, value);
         e.Tags[tag] = value;
+        if (tag is "QUEST_PROGRESS" or "QUEST_PROGRESS_TOTAL" && e.Tag("QUEST") == "1") RefreshQuestSelection(e);
         ObserveHeroSelectionPhase(e, tag, value);
         if (current == null) ObserveIceBlock(e, tag, old);
         // The server can create the persistent next-turn copy after the setup
@@ -814,7 +815,8 @@ public sealed partial class CollectorEngine
                         HeroPowerCardId = coverageGap ? null : previousState.HeroPowerCardId,
                         HeroPowers = coverageGap ? null : previousState.HeroPowers,
                         LesserTrinketDbId = coverageGap ? null : previousState.LesserTrinketDbId,
-                        GreaterTrinketDbId = coverageGap ? null : previousState.GreaterTrinketDbId
+                        GreaterTrinketDbId = coverageGap ? null : previousState.GreaterTrinketDbId,
+                        QuestReward = previousState.QuestReward, HeroPowerQuestReward = previousState.HeroPowerQuestReward
                     });
                     continue;
                 }
@@ -893,7 +895,18 @@ public sealed partial class CollectorEngine
         e.Number("HEALTH"), e.Hero ? ObservedArmor(e) : e.Number("ARMOR"), e.Number("PREMIUM") is int premium ? premium != 0 : null,
         new Dictionary<string, string>(e.Tags), EntityEffects(e), EntityOrigins(e), e.DefinitionComplete, EntityEnchantments(e),
         EntityMetadataResolver.Resolve(e.CardId, e.Tags, gameBuild),
-        string.IsNullOrEmpty(e.CardId) ? null : EntityKeywordResolver.Resolve(e.Tags, darkGift: gifts.Present), gifts.CardIds);
+        string.IsNullOrEmpty(e.CardId) ? null : EntityKeywordResolver.Resolve(e.Tags, darkGift: gifts.Present), gifts.CardIds, QuestOf(e));
+    }
+    private QuestDetail? QuestOf(Entity e)
+    {
+        if (e.Tag("QUEST") != "1") return null;
+        int? rewardDbId = e.Number("QUEST_REWARD_DATABASE_ID") is > 0 and var dbId ? dbId : null;
+        string? rewardCardId = e.Number("TAG_SCRIPT_DATA_ENT_1") is > 0 and var rewardId && entities.TryGetValue(rewardId, out var reward)
+            && reward.Tag("CARDTYPE") is "BATTLEGROUND_QUEST_REWARD" && !string.IsNullOrEmpty(reward.CardId) ? reward.CardId
+            : rewardDbId is int known ? CardNameCatalog.ResolveDbId(known)?.CardId : null;
+        int progress = e.Number("QUEST_PROGRESS") is >= 0 and var value ? value : 0;
+        int? total = e.Number("QUEST_PROGRESS_TOTAL") is > 0 and var target ? target : null;
+        return new(progress, total, rewardCardId, rewardDbId, total is int goal && progress >= goal);
     }
     private IReadOnlyList<EntityEffectSnapshot> EntityEffects(Entity e)
     {

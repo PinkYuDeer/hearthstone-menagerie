@@ -127,6 +127,7 @@ GrowthCounterChecks.Register(Run);
 EntityKeywordChecks.Register(Run);
 HandLockChecks.Register(Run);
 HeroSelectionChecks.Register(Run);
+QuestChecks.Register(Run);
 TavernUpgradeAffordabilityChecks.Register(Run);
 Run("回放状态增量、序列去重和JSON协议可还原实体", ReplayStateChecks.VerifyBasics);
 Run("变形更新卡名，隐藏后属性变化不会泄漏旧卡牌可见值", () =>

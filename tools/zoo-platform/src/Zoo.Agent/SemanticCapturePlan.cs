@@ -54,8 +54,8 @@ public sealed class SemanticCapturePlan
                 if (item.ValueKind == JsonValueKind.String && DetailKinds.Contains(item.GetString(), StringComparer.Ordinal)) plan.enabled.Add(item.GetString()!);
         if (plan.Mode == "formal" && value.TryGetProperty("selectionCategories", out var categories)
             && categories.ValueKind == JsonValueKind.Array)
-            foreach (var item in categories.EnumerateArray().Take(3))
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is "hero_selection" or "trinket" or "dark_gift_discover")
+            foreach (var item in categories.EnumerateArray().Take(4))
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is "hero_selection" or "trinket" or "dark_gift_discover" or "quest")
                     plan.selectionCategories.Add(item.GetString()!);
         if (value.TryGetProperty("subscriptions", out var requests) && requests.ValueKind == JsonValueKind.Array)
             foreach (var item in requests.EnumerateArray().Take(64))
@@ -109,9 +109,11 @@ public sealed class SemanticCapturePlan
         if (roomBasics && value.Data is PlayerStateFrame { Boundary: "intra_round_change" }) return false;
         if (roomBasics && value.Data is PlayerStateChange { Before: { } before, After: var after }
             && (before.PlayerId, before.HeroEntityId, before.Name, before.Account, before.Health, before.Armor, before.Placement, before.TavernTier,
-                before.HeroCardId, before.HeroPowerDbId, before.HeroPowerCardId, before.LesserTrinketDbId, before.GreaterTrinketDbId)
+                before.HeroCardId, before.HeroPowerDbId, before.HeroPowerCardId, before.LesserTrinketDbId, before.GreaterTrinketDbId,
+                before.QuestReward, before.HeroPowerQuestReward)
             == (after.PlayerId, after.HeroEntityId, after.Name, after.Account, after.Health, after.Armor, after.Placement, after.TavernTier,
-                after.HeroCardId, after.HeroPowerDbId, after.HeroPowerCardId, after.LesserTrinketDbId, after.GreaterTrinketDbId)
+                after.HeroCardId, after.HeroPowerDbId, after.HeroPowerCardId, after.LesserTrinketDbId, after.GreaterTrinketDbId,
+                after.QuestReward, after.HeroPowerQuestReward)
             && (before.HeroPowers is null && after.HeroPowers is null || before.HeroPowers is not null && after.HeroPowers is not null
                 && before.HeroPowers.SequenceEqual(after.HeroPowers))) return false;
         if (BaseKinds.Contains(value.Kind, StringComparer.Ordinal)) return baseKinds is null || baseKinds.Contains(value.Kind);
@@ -120,7 +122,8 @@ public sealed class SemanticCapturePlan
         if (value.Kind is "selection_snapshot" or "selection_picked" && value.Data is SelectionFrame selection
             && selectionCategories.Contains(selection.Category)
             && (selection.Category == "hero_selection" ? value.Phase == "hero_selection" && value.GameRound == 0
-                : value.Phase == "recruit" && value.GameRound is >= 1 and <= 100)) return true;
+                // A chosen quest's progress also changes in combat.
+                : (value.Phase == "recruit" || selection.Category == "quest" && value.Phase == "combat") && value.GameRound is >= 1 and <= 100)) return true;
         var data = AgentJson.Element(value.Data);
         int? Player(string name) => data.ValueKind == JsonValueKind.Object && data.TryGetProperty(name, out var property)
             && property.ValueKind == JsonValueKind.Number && property.TryGetInt32(out int id) ? id : null;
@@ -149,7 +152,8 @@ public sealed class SemanticCapturePlan
         value = Compact(value);
         if (!roomBasics) return value;
         object Player(PlayerSnapshot p) => new { p.PlayerId, p.HeroEntityId, p.Name, p.Account, p.Health, p.Armor, p.Placement,
-            p.TavernTier, p.HeroCardId, p.HeroPowerDbId, p.HeroPowerCardId, p.HeroPowers, p.LesserTrinketDbId, p.GreaterTrinketDbId };
+            p.TavernTier, p.HeroCardId, p.HeroPowerDbId, p.HeroPowerCardId, p.HeroPowers, p.LesserTrinketDbId, p.GreaterTrinketDbId,
+            p.QuestReward, p.HeroPowerQuestReward };
         return value.Data switch
         {
             PlayerStateFrame frame => value with { Data = new { frame.Boundary, Players = frame.Players.Select(Player).ToArray(), frame.Perspective, frame.Quality } },
