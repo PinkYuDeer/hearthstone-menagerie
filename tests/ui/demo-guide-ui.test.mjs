@@ -1517,17 +1517,18 @@ test('judge pregame introduces progress and player status before showing actual 
   assert.deepEqual(h.autoRequests, []);
   await h.instance.next();
   const pangolin = guide({ kind: 'review', step: 'intro', key: 'judge:pangolin-intro', roleId: 15, number: 8, playerId: 'player-8', requestId: 'pangolin', waiting: false });
-  const pending = [{ id: 'pangolin', status: 'pending', automatic: true, automaticReason: 'entry_execution' }];
-  sync(pangolin, pending);
+  const notified = [{ id: 'pangolin', status: 'approved', autoAccepted: true, automatic: true, automaticReason: 'entry_execution',
+    collaboration: { mode: 'two_step', playerIds: ['player-1'], acknowledgedPlayerIds: [], completedAt: null } }];
+  sync(pangolin, notified);
   assert.equal(h.instance.highlight, noticeRecord);
-  assert.match(h.instance.panel.innerHTML, /需要通知全场配合.*前两回合.*手动确认.*前往手动确认/s);
+  assert.match(h.instance.panel.innerHTML, /自动通知全场.*无需裁判确认.*前两回合.*确认全部已知晓.*查看确认名单/s);
   assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled, false, 'the notification introduction is an acknowledgement, not approval');
   await h.instance.next();
-  const operate = { ...pangolin, key: 'judge:pangolin-confirm', step: 'operate', waiting: true };
-  sync(operate, pending);
-  assert.equal(h.instance.highlight, confirm);
-  assert.match(h.instance.panel.innerHTML, /确认已提醒全场.*系统会通知相关选手/s);
-  assert.equal(h.instance.panel.querySelector('[data-demo-next]'), null, 'the real notification button is the only confirmation');
+  const receipts = { ...pangolin, key: 'judge:pangolin-receipts', step: 'receipts', waiting: true };
+  sync(receipts, notified);
+  assert.equal(h.instance.highlight, noticeRecord);
+  assert.match(h.instance.panel.innerHTML, /等待全场确认收到.*正在确认收到/s);
+  assert.equal(h.instance.panel.querySelector('[data-demo-next]').disabled, true, 'receipts, not the referee, finish the notice');
   await h.advance(10000);
   await h.instance.next();
   assert.deepEqual(h.requests, [progress.key, playerStatus.key, deer.key, pangolin.key]);

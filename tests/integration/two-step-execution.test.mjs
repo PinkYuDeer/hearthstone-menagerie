@@ -210,7 +210,7 @@ for (const copied of [false, true]) test(`${copied ? 'parrot-copied' : 'native'}
 });
 
 for (const pending of [false, true]) test(`restoring ${pending ? 'pending notified' : 'approved'} rabbit requests silently repairs the applicant receipt without reopening other receipts or execution`, () => {
-  const g = fixture(9);
+  const g = fixture(9, { autoConfirmScoreSkills: false });
   g.action(g.judge, 'start_game');
   const id = g.request({ effectiveRound: 3 });
   if (pending) g.action(g.judge, 'notify_skill', { requestId: id });
@@ -220,7 +220,7 @@ for (const pending of [false, true]) test(`restoring ${pending ? 'pending notifi
   const before = state.rooms[g.roomId].current.skills.find(item => item.id === id);
   before.collaboration.acknowledgedPlayerIds = [g.ids[5]];
   before.collaboration.acknowledgements = before.collaboration.acknowledgements.filter(item => item.playerId === g.ids[5]);
-  const restored = new TournamentEngine(state);
+  const restored = new TournamentEngine(state, { autoConfirmScoreSkills: false });
   let room = restored.getPrivateRoom(g.roomId);
   const repaired = room.current.skills.find(item => item.id === id);
   assert.deepEqual(repaired.collaboration.acknowledgedPlayerIds, [g.ids[5], g.ids[0]]);
@@ -388,7 +388,7 @@ for (const role of [5, 15, 16]) test(`parrot's copied role ${role} has independe
 });
 
 for (const role of [8, 9, 15]) test(`global role ${role} with an explicit screenshot requirement still waits for judge evidence verification`, () => {
-  const g = fixture(role);
+  const g = fixture(role, { autoConfirmScoreSkills: false });
   let id;
   if (role === 15) {
     activatePassiveSkills(g.room, { createId: () => 'evidence-pangolin' });

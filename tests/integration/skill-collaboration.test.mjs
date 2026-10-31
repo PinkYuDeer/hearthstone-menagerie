@@ -47,10 +47,11 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   // The 1007 pangolin is generated automatically. Prepare its unrelated
   // entry rule here so individual collaboration tests do not leave a second
   // pending declaration behind.
-  for (const entry of room.current.skills.filter(item => item.automaticReason === 'entry_execution' && item.status === 'pending')) {
-    action(judge, 'resolve_skill', { requestId: entry.id, approved: true });
+  // Without the legacy manual option it is already accepted and announced.
+  for (const entry of room.current.skills.filter(item => item.automaticReason === 'entry_execution' && ['pending', 'approved'].includes(item.status))) {
+    if (entry.status === 'pending') action(judge, 'resolve_skill', { requestId: entry.id, approved: true });
     const collaboration = room.current.skills.find(item => item.id === entry.id).collaboration;
-    for (const playerId of collaboration?.playerIds ?? []) {
+    for (const playerId of (collaboration?.playerIds ?? []).filter(id => !collaboration.acknowledgedPlayerIds?.includes(id))) {
       const participant = room.players.find(player => player.id === playerId);
       action(actors.find(actor => actor.name === participant.name), 'acknowledge_skill_collaboration', { requestId: entry.id });
     }
@@ -169,7 +170,7 @@ test('judge revisions of pending notified targets replace collaboration and keep
   g.action(g.judge, 'start_game'); g.rankings(); g.action(g.judge, 'finish_game');
 });
 
-test('unresolved fox/viper targets and automatic God scoring cannot be notified while global rabbit declarations can', () => {
+test('unresolved viper targets and automatic God scoring cannot be notified while field-wide fox and rabbit declarations can', () => {
   const g = fixture(undefined, undefined, 5);
   const poison = g.request(13, { gameRound: 10, targetRank: 3 });
   g.reject(g.judge, 'notify_skill', { requestId: poison }, 409);
@@ -178,9 +179,9 @@ test('unresolved fox/viper targets and automatic God scoring cannot be notified 
   g.action(g.judge, 'start_game');
   for (const passive of g.room.current.skills.filter(item => item.automatic && item.roleId !== 15)) g.reject(g.judge, 'notify_skill', { requestId: passive.id }, 409);
   const fox = g.request(10, { effectiveRound: 4 });
-  g.reject(g.judge, 'notify_skill', { requestId: fox }, 409);
-  g.action(g.judge, 'revise_skill', { requestId: fox, payload: { targetId: g.role(15).id } });
+  // A targetless charm is announced to everyone before its pairing is known.
   g.action(g.judge, 'notify_skill', { requestId: fox });
+  assert.equal(g.skill(fox).collaboration.playerIds.length, 8);
   const rabbit = g.request(9, { effectiveRound: 3 });
   g.action(g.judge, 'notify_skill', { requestId: rabbit });
   assert.equal(g.skill(rabbit).collaboration.playerIds.length, 7);

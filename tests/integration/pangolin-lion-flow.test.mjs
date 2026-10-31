@@ -19,16 +19,14 @@ function fixture(picks, phase = 'pregame') {
   return { engine, roomId, judge, players, action, get room() { return engine.getPrivateRoom(roomId); } };
 }
 
-test('pangolin is auto-declared on entry and judge acknowledgement opens all-player notice', () => {
+test('pangolin is auto-declared on entry and notifies every player without judge approval', () => {
   const game = fixture([15, 11, 20, 21, 1, 2, 6, 8]);
   // Any successful pregame judge action runs the entry auto-registration hook.
   game.action(game.judge, 'rename_room', { title: '技能流程已确认' });
-  let request = game.room.current.skills.find(skill => skill.roleId === 15);
-  assert.equal(request.status, 'pending');
+  const request = game.room.current.skills.find(skill => skill.roleId === 15);
   assert.equal(request.automaticReason, 'entry_execution');
-  game.action(game.judge, 'acknowledge_skill', { requestId: request.id });
-  request = game.room.current.skills.find(skill => skill.id === request.id);
   assert.equal(request.status, 'approved');
+  assert.equal(request.autoAccepted, true);
   assert.equal(request.collaboration.mode, 'two_step');
   assert.equal(request.collaboration.playerIds.length, 6, '熊免疫，不接收穿山甲限制通知');
 });

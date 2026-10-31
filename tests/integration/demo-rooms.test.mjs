@@ -410,7 +410,7 @@ test('simultaneous HTTP polls share one filling operation and preserve the real 
   } finally { db.close(); }
 });
 
-test('draw and detailed guidance wait for manual next while the eighth automatic notice still needs referee approval', () => {
+test('draw and detailed guidance wait for manual next while the eighth automatic notice collects its receipts', () => {
   const harness = controlledRooms();
   const demo = harness.rooms.create();
   const entry = harness.rooms.rooms.get(demo.room.id);
@@ -460,25 +460,17 @@ test('draw and detailed guidance wait for manual next while the eighth automatic
   assert.equal(room.demo.guide.number, 8);
   assert.equal(room.demo.guide.roleId, 15);
   assert.equal(room.demo.guide.step, 'intro');
-  room = nextGuide(harness, demo, room);
-  assert.equal(room.demo.guide.step, 'operate');
-  assert.equal(room.demo.guide.waiting, true);
   const notice = room.current.skills.find(request => request.id === room.demo.guide.requestId);
   assert.ok(notice);
-  assert.equal(notice.status, 'pending');
+  assert.equal(notice.status, 'approved', 'the entry declaration notified the field without the referee');
   assert.equal(notice.automaticReason, 'entry_execution');
-  assert.equal(notice.collaboration?.completedAt, undefined);
-  for (let poll = 0; poll < 10; poll++) {
-    harness.advance(2000);
-    room = harness.rooms.read(room.id, demo.session.token).room;
-  }
-  assert.equal(room.current.skills.find(request => request.id === notice.id).status, 'pending');
-  assert.throws(() => nextGuide(harness, demo, room), { status: 409 });
+  assert.equal(notice.collaboration?.completedAt, null);
   assert.throws(() => harness.rooms.action(room.id, demo.session.token, { type: 'start_game', revision: room.revision }), { status: 409 });
-  assert.equal(room.rounds.length, 0);
-  room = harness.rooms.action(room.id, demo.session.token, { type: 'acknowledge_skill', requestId: notice.id, revision: room.revision }).room;
-  assert.equal(room.demo.guide.kind, 'review');
+  room = nextGuide(harness, demo, room);
+  assert.equal(room.demo.guide.step, 'receipts');
   assert.equal(room.demo.guide.waiting, true);
+  assert.throws(() => nextGuide(harness, demo, room), { status: 409 });
+  assert.equal(room.rounds.length, 0);
   for (let poll = 0; poll < 10 && room.demo.guide.kind === 'review'; poll++) {
     harness.advance(2000);
     room = harness.rooms.read(room.id, demo.session.token).room;
@@ -718,7 +710,8 @@ test('an in-game field-wide notice automatically finishes after every simulated 
   assert.equal(room.demo.guide.step, 'operate');
   room = nextGuide(harness, demo, room);
   const requestId = room.demo.guide.requestId;
-  room = harness.rooms.action(room.id, demo.session.token, { type: 'resolve_skill', requestId, approved: true, revision: room.revision }).room;
+  // The rabbit declaration notifies everyone without the referee.
+  assert.equal(room.current.skills.find(item => item.id === requestId).status, 'approved');
   for (let poll = 0; poll < 10; poll++) { harness.advance(2000); room = harness.rooms.read(room.id, demo.session.token).room; }
   const request = room.current.skills.find(item => item.id === requestId);
   assert.deepEqual(new Set(request.collaboration.acknowledgedPlayerIds), new Set(request.collaboration.playerIds));

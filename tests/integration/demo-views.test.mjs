@@ -385,7 +385,7 @@ test('judge borrowing teaches an introduction then requires native borrowing and
   assert.equal(room.phase, 'pregame');
 });
 
-test('judge pregame teaches progress, automatically confirmed deer, then the native pangolin notification', () => {
+test('judge pregame teaches progress, automatically confirmed deer, then the automatic pangolin notice', () => {
   const g = setup('judge');
   let room = finish(g, current => current.phase === 'pregame').room;
   const progress = structuredClone(room.demo.guide);
@@ -393,8 +393,11 @@ test('judge pregame teaches progress, automatically confirmed deer, then the nat
   assert.equal(progress.step, 'pregame-progress');
   assert.equal(room.demo.automation.manual, true);
   assert.equal(room.current.skills.some(request => request.roleId === 4), false);
-  assert.equal(notice.status, 'pending');
-  for (const type of ['acknowledge_skill', 'notify_skill', 'resolve_skill']) {
+  // The entry declaration notifies the field at once; no referee approval.
+  assert.equal(notice.status, 'approved');
+  assert.equal(notice.autoAccepted, true);
+  assert.equal(notice.collaboration.acknowledgedPlayerIds.length, 0, 'receipts wait for the lesson');
+  for (const type of ['notify_skill', 'resolve_skill']) {
     assert.throws(() => g.action({ type, requestId: notice.id, approved: true, revision: room.revision }), { status: 409 });
   }
   for (let poll = 0; poll < 4; poll++) assert.deepEqual(g.tick().demo.guide, progress);
@@ -426,17 +429,17 @@ test('judge pregame teaches progress, automatically confirmed deer, then the nat
   assert.equal(notification.waiting, false);
   assert.equal(room.demo.automation.kind, 'guide');
   assert.equal(room.demo.automation.manual, true);
-  assert.throws(() => g.action({ type: 'acknowledge_skill', requestId: notice.id, revision: room.revision }), { status: 409 });
   for (let poll = 0; poll < 4; poll++) assert.deepEqual(g.tick().demo.guide, notification);
+  const recipients = g.entry.engine.getPrivateRoom(g.id).current.skills.find(request => request.id === notice.id).collaboration.playerIds;
+  assert.equal(recipients.length > 0, true);
   room = g.action({ type: 'demo_next', guideKey: notification.key });
-  assert.equal(room.demo.guide.step, 'operate');
+  assert.equal(room.demo.guide.step, 'receipts');
   assert.equal(room.demo.guide.waiting, true);
-  assert.equal(room.demo.automation.kind, 'judge');
-  assert.equal(room.demo.automation.manual, true);
-  assert.equal(room.demo.automation.payload.requestId, notice.id);
+  assert.equal(room.demo.automation, null, 'the referee has nothing to approve');
   assert.throws(() => g.action({ type: 'demo_next', guideKey: room.demo.guide.key }), { status: 409 });
-  room = g.action({ ...room.demo.automation.payload, revision: room.revision });
-  assert.equal(room.current.skills.find(request => request.id === notice.id).status, 'approved');
+  for (let poll = 0; poll < recipients.length && room.demo.guide?.step === 'receipts'; poll++) room = g.tick();
+  assert.ok(recipients.every(id => room.current.skills.find(request => request.id === notice.id).collaboration.acknowledgedPlayerIds.includes(id)));
+  assert.notEqual(room.demo.guide?.step, 'receipts', 'the lesson continues once every recipient confirmed receipt');
   const rest = finish(g, current => current.phase === 'playing');
   assert.equal(rest.observations.some(item => item.guide?.kind === 'player' && item.operation.manual), false);
   assert.deepEqual(rest.manual.map(operation => operation.lesson), ['review:viper-live', 'stage:pregame'], 'after notification receipts the real-time viper explanation precedes native start-game confirmation');
@@ -754,8 +757,9 @@ test('the player ready gate waits for actual automatic pregame declarations and 
   const g = setup('player', 97);
   let room = finish(g, room => room.phase === 'pregame').room;
   const privateRoom = () => g.entry.engine.getPrivateRoom(g.id);
-  const declaration = privateRoom().current.skills.find(request => request.automaticReason === 'entry_execution' && request.status === 'pending');
+  const declaration = privateRoom().current.skills.find(request => request.automaticReason === 'entry_execution');
   assert.ok(declaration, 'the real pangolin pregame notice has been registered');
+  assert.equal(declaration.status, 'approved', 'the notice takes effect without the referee');
   assert.equal(declaration.roleId, 15);
   assert.notEqual(room.demo.guide?.step, 'pregame-ready');
   assert.equal(g.entry.controller.stagePlan(privateRoom(), g.token), null);
@@ -763,7 +767,7 @@ test('the player ready gate waits for actual automatic pregame declarations and 
   room = finish(g, room => room.demo.guide?.step === 'pregame-ready').room;
   const confirmed = privateRoom().current.skills.find(request => request.id === declaration.id);
   assert.equal(confirmed.status, 'approved');
-  assert.ok(confirmed.acknowledgedAt, 'the referee actually confirmed the automatic notice');
+  assert.equal(confirmed.autoAccepted, true);
   assert.ok(confirmed.collaboration.playerIds.every(id => confirmed.collaboration.acknowledgedPlayerIds.includes(id)), 'every real recipient has acknowledged the notice');
   assert.equal(room.current.preparation.ready, true);
   assert.equal(room.demo.automation.manual, true);
@@ -881,11 +885,9 @@ for (const firstRound of [2, 8, 9]) {
     const request = () => privateRoom().current.skills.find(item => item.id === requestId);
     assert.equal(request().payload.effectiveRound, firstRound + 1);
     assert.equal(request().payload.gameRound, firstRound);
-    assert.equal(request().status, 'pending');
-    assert.equal(room.demo.automation.kind, 'judge');
-    assert.equal(room.demo.automation.manual, false);
-    room = g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
+    // The declaration takes effect and notifies the field without the referee.
     assert.equal(request().status, 'approved');
+    assert.equal(request().autoAccepted, true);
     assert.equal(room.demo.guide.kind, 'review', 'the confirmation lesson is not repeated for the second use');
     assert.equal(room.demo.guide.skillUseNumber, 2, 'the native confirmation region remains a camera target');
     assert.equal(room.demo.confirmingRecipients, true);
@@ -1635,7 +1637,7 @@ test('the player draw introduction and the referee identity introduction each re
   }
 });
 
-test('the eighth pangolin teaches one actual pregame receipt only after the first seven lessons and its referee confirmation', () => {
+test('the eighth pangolin notifies the field without the referee and teaches one actual receipt after the first seven lessons', () => {
   const g = setup('player');
   let room = finish(g, room => room.phase === 'pregame').room;
   const privateRoom = () => g.entry.engine.getPrivateRoom(g.id);
@@ -1643,10 +1645,11 @@ test('the eighth pangolin teaches one actual pregame receipt only after the firs
   const fullRequest = () => privateRoom().current.skills.find(item => item.id === declaration.id);
   const pangolin = privateRoom().players.find(player => player.number === 8).id;
   assert.equal(declaration.playerId, pangolin);
-  assert.equal(declaration.status, 'pending');
-  assert.equal(declaration.collaboration, undefined);
+  assert.equal(declaration.status, 'approved');
+  assert.equal(declaration.autoAccepted, true);
+  assert.equal(declaration.collaboration.mode, 'two_step');
   const revision = room.revision;
-  for (const payload of [{ type: 'acknowledge_skill' }, { type: 'notify_skill' }, { type: 'resolve_skill', approved: true }]) {
+  for (const payload of [{ type: 'notify_skill' }, { type: 'resolve_skill', approved: true }]) {
     assert.throws(() => g.action({ ...payload, requestId: declaration.id, revision }), { status: 409 });
   }
   assert.equal(privateRoom().revision, revision);
@@ -1655,21 +1658,8 @@ test('the eighth pangolin teaches one actual pregame receipt only after the firs
   assert.deepEqual([...new Set(firstSeven.observations.filter(item => item.guide?.kind === 'player' && item.guide.step === 'intro')
     .map(item => item.guide.number))], [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(firstSeven.observations.some(item => item.guide?.kind === 'receipt'), false);
-  assert.equal(fullRequest().status, 'pending');
-  assert.equal(fullRequest().acknowledgedAt, undefined);
-  assert.equal(fullRequest().collaboration, undefined);
+  assert.deepEqual(fullRequest().collaboration.acknowledgedPlayerIds, [], 'no simulated receipt precedes the lesson');
   assert.equal(room.demo.viewerPlayerId, room.players.find(player => player.number === 1).id);
-  room = g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
-  assert.equal(room.demo.guide.kind, 'review');
-  assert.equal(room.demo.guide.number, 8);
-  assert.equal(room.demo.guide.requestId, declaration.id);
-  assert.equal(room.demo.automation.payload.type, 'acknowledge_skill');
-  assert.equal(room.demo.automation.silent, true);
-  for (let poll = 0; poll < 5; poll++) {
-    room = g.tick();
-    assert.equal(fullRequest().status, 'pending', 'polls never approve the real automatic declaration');
-    assert.equal(fullRequest().collaboration, undefined);
-  }
   room = g.action({ type: 'demo_auto', automationKey: room.demo.automation.key });
   const guide = room.demo.guide, recipient = guide.playerId;
   assert.equal(room.phase, 'pregame');

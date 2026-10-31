@@ -233,7 +233,9 @@ test('three real rounds demonstrate varied animals, skills, combat and score set
   for (const round of g.room.rounds) {
     assert.equal(new Set(round.rankings).size, 8);
     assert.ok(round.results.every(result => Number.isFinite(result.finalScore)));
-    assert.ok(round.skills.filter(request => request.status === 'approved' && request.collaboration).every(request => request.collaboration.completedAt));
+    // A rabbit notice whose receipt window has passed stays dormant, as in a real room.
+    assert.ok(round.skills.filter(request => request.status === 'approved' && request.collaboration
+      && request.collaboration.receiptWindow?.receiptRequired !== false).every(request => request.collaboration.completedAt));
   }
   const before = g.engine.serialize();
   assert.equal(g.controller.step(g.id, g.judge.token).changed, false);

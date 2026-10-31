@@ -17,7 +17,7 @@ function definition(name) {
 const confirmation = ['executionSkillRequest', 'receiveSkillRequest', 'confirmSkillRequest'].map(definition).join('\n');
 
 function fixture(kind) {
-  const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
+  const engine = new TournamentEngine({}, { godWorkflowVersion: 1, autoConfirmScoreSkills: false });
   const judge = engine.createSession({ name: '必升裁判', role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, i) => engine.createSession({ name: `必升选手${i + 1}`, role: 'player' }));
   const id = engine.createRoom(judge.token, { title: '必升确认回归' }).id;
