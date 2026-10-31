@@ -39,6 +39,14 @@ internal static class IngestV2TransportChecks
         Require(replacement.GetProperty("full").GetBoolean()
             && replacement.GetProperty("players").GetArrayLength() == 2,
             "new player did not produce a complete replacement baseline");
+
+        // A new game drops the previous game's players from the baseline.
+        var next = await encoder.EncodeAsync("capture", 4, [AgentJson.Element(new { eventId = "event-4", seq = 4L, kind = "game_started",
+            sessionId = "next", phase = "unknown", observedAt = "2026-10-26T01:00:00Z", visibility = "public", payload = new { },
+            evidence = new { eventId = "capture:4" } }), Event(5, new object[] { new { playerId = 4, name = "next" } })], default);
+        var fresh = next.Frame.GetProperty("events")[1].GetProperty("payload").GetProperty("stateDelta");
+        Require(fresh.GetProperty("full").GetBoolean() && fresh.GetProperty("players").GetArrayLength() == 1
+            && next.BaselinePlayers.GetArrayLength() == 1, "a new game kept the previous game's players");
     }
 
     public static async Task DurableAssignmentsPromotePreparedBaselineAndRejectAckFaults()

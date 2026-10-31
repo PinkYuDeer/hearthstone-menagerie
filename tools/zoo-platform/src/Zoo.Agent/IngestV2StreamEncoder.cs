@@ -67,6 +67,14 @@ public sealed class IngestV2StreamEncoder : IDisposable
 
     private JsonElement Delta(JsonElement source)
     {
+        // A new game's players replace the previous game's. The server expands
+        // every snapshot to its whole baseline, so a kept baseline would show
+        // the last game's heroes, health and trinkets in the new game.
+        if (source.TryGetProperty("kind", out var started) && started.GetString() == "game_started")
+        {
+            players.Clear();
+            return source.Clone();
+        }
         if (!source.TryGetProperty("kind", out var kind) || kind.GetString() != "player_snapshot"
             || !source.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.Object
             || !payload.TryGetProperty("players", out var sourcePlayers) || sourcePlayers.ValueKind != JsonValueKind.Array)
