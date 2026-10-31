@@ -72,6 +72,18 @@ public static class IngestV2EventMapper
         });
     }
 
+    /// <summary>A queued game event whose visibility cannot be decided (an
+    /// own-view read before the viewer's seat was known). Nobody can be shown
+    /// it, so it is dropped locally rather than pausing every upload behind it.</summary>
+    public static bool Unattributed(StoredObservation stored)
+    {
+        var payload = stored.Metadata.Payload;
+        if (stored.Metadata.Kind != "game_event" || payload.TryGetProperty("visibility", out _)
+            || !payload.TryGetProperty("event", out var source) || source.ValueKind != JsonValueKind.Object
+            || !source.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String) return false;
+        return !(SpoolStore.PrivateKinds.Contains(kind.GetString()!) && source.TryGetProperty("data", out var data) && OwnPlayer(data) is not null);
+    }
+
     private static int? OwnPlayer(JsonElement data)
     {
         if (data.ValueKind != JsonValueKind.Object) return null;

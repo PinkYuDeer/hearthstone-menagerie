@@ -5,7 +5,7 @@
     <RollForward>LatestPatch</RollForward>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.1.28</Version>
+    <Version>0.1.29</Version>
     <AppHostDotNetSearch>Global</AppHostDotNetSearch>
     <AssemblyName>Zoo.Agent</AssemblyName>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>

@@ -77,6 +77,43 @@ internal static class IngestV2UploadChecks
             throw new Exception("a server that keeps refusing was retried without backoff");
     }
 
+    public static async Task UnattributedOwnViewNeverBlocksUploads()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("view-device", "view-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options); store.BindCapture(auth);
+        // An own-view read before the seat was known, already numbered by an
+        // earlier attempt that failed to map it.
+        Add(store, 2, "round_changed"); Snapshot(store, 3, 1); Add(store, 4, "round_changed");
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + Path.Combine(fixture.Directory, "spool", "spool.db") + ";Pooling=False"))
+        {
+            db.Open();
+            using var strip = db.CreateCommand();
+            strip.CommandText = "UPDATE observations SET metadata=json_remove(json_set(metadata,'$.payload.event.data.viewPlayerId',json('null')),'$.payload.visibility','$.payload.ownerPlayerId') WHERE metadata LIKE '%recruitment_snapshot%';"
+                + "UPDATE observations SET ingest_seq=id,ingest_capture='view-capture';";
+            strip.ExecuteNonQuery();
+        }
+        var frames = 0;
+        using var handler = new Handler(request =>
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"s\"}"));
+            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"view-capture\",\"ack\":0}"));
+            frames++;
+            return Task.FromResult(Json("{\"ack\":2}"));
+        });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var worker = new IngestV2UploadWorker(store, new IngestV2Session(client, auth.DeviceToken), () => auth);
+        for (int tick = 0; tick < 3 && !store.IsDrained; tick++) await worker.TickAsync();
+        if (!store.IsDrained || frames != 1 || worker.LastError is not null || !string.IsNullOrEmpty(store.GetSetting("uploadPausedReason")))
+            throw new Exception("an unattributed queued event still blocked the rest of the queue");
+    }
+
+    private static void Snapshot(SpoolStore store, long sequence, int? viewPlayerId)
+        => store.CommitSemantic(null, null, [], [new Zoo.Collector.Core.CollectorEvent("view-" + sequence, sequence, "recruitment_snapshot",
+            "game-1", 1, "recruit", DateTimeOffset.Parse("2026-10-26T00:00:00Z"), null, "fixture", sequence, false,
+            new { round = 1, viewPlayerId, board = Array.Empty<object>() })]);
+
     public static async Task CaptureGateStopsIdleAndBackfillsOnEntry()
     {
         using var fixture = new Fixture();

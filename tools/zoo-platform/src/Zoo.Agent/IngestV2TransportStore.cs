@@ -75,6 +75,32 @@ public sealed partial class SpoolStore
         }
     }
 
+    /// <summary>Drops queued events nobody can be shown (see
+    /// IngestV2EventMapper.Unattributed) and releases the unacknowledged
+    /// transport numbers after them, so the rest upload contiguously. Waits
+    /// while a prepared batch is unsettled.</summary>
+    public bool DropUnattributedObservations(IReadOnlyList<StoredObservation> observations)
+    {
+        lock (gate)
+        {
+            if (!string.IsNullOrEmpty(GetSetting("ingestV2PendingCapture"))) return false;
+            long localAck = long.Parse(GetSetting("ingestV2Ack") ?? "0", CultureInfo.InvariantCulture);
+            Reserve(8192 + observations.Count * 512L, true);
+            using var tx = db.BeginTransaction();
+            foreach (var observation in observations)
+            {
+                using var delete = Command("DELETE FROM observations WHERE id=$i AND observation_id=$o",
+                    ("$i", observation.Id), ("$o", observation.Metadata.ObservationId));
+                delete.Transaction = tx; delete.ExecuteNonQuery();
+            }
+            using (var release = Command("UPDATE observations SET ingest_seq=NULL,ingest_capture=NULL WHERE ingest_seq IS NOT NULL AND ingest_seq>$ack",
+                ("$ack", localAck)))
+            { release.Transaction = tx; release.ExecuteNonQuery(); }
+            tx.Commit(); Checkpoint();
+            return true;
+        }
+    }
+
     public void PrepareIngestV2Upload(IReadOnlyList<StoredObservation> observations,
         IngestV2EncodedChunk chunk)
     {

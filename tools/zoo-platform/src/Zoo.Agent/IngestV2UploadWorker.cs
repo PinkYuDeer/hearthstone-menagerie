@@ -58,6 +58,13 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 if (decision is { Upload: false }) { ClearRecoveredIdleError(); return false; }
                 rows = store.NextObservations(semanticOnly: true, maximumCount: MaximumObservationBatchCount,
                     maximumBytes: MaximumObservationBatchBytes);
+                var unattributed = rows.Where(IngestV2EventMapper.Unattributed).ToArray();
+                if (unattributed.Length > 0)
+                {
+                    bool dropped = store.DropUnattributedObservations(unattributed);
+                    rows = [];
+                    return dropped;
+                }
                 if (rows.Length == 0)
                 {
                     bool archived = await DrainArchivesAsync(ct);
