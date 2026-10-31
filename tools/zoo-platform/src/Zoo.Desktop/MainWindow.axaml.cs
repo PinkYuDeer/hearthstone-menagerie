@@ -50,6 +50,7 @@ public sealed partial class MainWindow : Window
         _session = session;
         _server = session.ServerUrl;
         AvaloniaXamlLoader.Load(this);
+        InitializeLoadingAnimation();
         DisplayStatus(_statusText);
         _tasks = new TaskSurface(session, () => _server, SetStatus);
         _skillTasks = new TaskSurface(session, () => _server, SetStatus);
@@ -101,7 +102,8 @@ public sealed partial class MainWindow : Window
             if (!_isPreview) _timer.Start();
             if (session.Arguments.Contains("--smoke-ui") || AgentSession.ArgumentValue(session.Arguments, "--screenshot") is not null)
             {
-                var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(
+                    AgentSession.ArgumentValue(session.Arguments, "--preview-scene") == "loading" ? 2300 : 900) };
                 delay.Tick += (_, _) =>
                 {
                     delay.Stop();
@@ -180,6 +182,7 @@ public sealed partial class MainWindow : Window
         C<Button>("OverviewNav").Classes.Set("active", _workspaceAllowed && !_editingSettings);
         C<Button>("ConnectionNav").Classes.Set("active", _workspaceAllowed && _editingSettings);
         C<Border>("StatusFooter").IsVisible = _hasOperationStatus && workspaceVisible;
+        SyncLoadingAnimation();
     }
     private async Task RefreshAsync(bool startIfNeeded)
     {
@@ -247,7 +250,7 @@ public sealed partial class MainWindow : Window
             UpdateDataDirectoryAvailability();
             C<Button>("ResetLocalButton").IsEnabled = false;
             C<TextBlock>("LoadingMessage").Text = "暂时无法连接采集后台";
-            C<ProgressBar>("LoadingProgress").IsVisible = false;
+            SyncLoadingAnimation();
             C<Button>("LoadingRetryButton").IsVisible = true;
             RenderHomeSummary();
             SetStatus(AgentSession.FriendlyError(e));
@@ -259,7 +262,6 @@ public sealed partial class MainWindow : Window
     {
         _statusLoaded = true;
         _backendUnavailable = false;
-        C<ProgressBar>("LoadingProgress").IsVisible = true;
         C<Button>("LoadingRetryButton").IsVisible = false;
         _latestStatus = status.Clone();
         var accountId = status.Text("accountId");

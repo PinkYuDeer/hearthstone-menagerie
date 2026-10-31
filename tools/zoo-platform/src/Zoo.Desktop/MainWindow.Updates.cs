@@ -90,8 +90,10 @@ public sealed partial class MainWindow
             DisplayStatus("");
         }
         _startupLauncherRefreshFailed = false;
-        C<TextBlock>("LoadingMessage").Text = "正在初始化";
-        C<ProgressBar>("LoadingProgress").IsVisible = true;
+        _backendUnavailable = false;
+        _loadingAnimationStep = 0;
+        RenderLoadingAnimation();
+        SetLoadingStage("正在初始化");
         UpdatePageVisibility(); UpdateControls();
         try
         {
@@ -100,6 +102,7 @@ public sealed partial class MainWindow
             // release's signed launcher before exposing website login.
             try
             {
+                SetLoadingStage("正在检查启动入口…");
                 if (_updates is not null) await _updates.RefreshLauncherAsync(_launcherRefreshCancellation.Token);
                 if (_updatesClosed) return;
             }
@@ -116,6 +119,7 @@ public sealed partial class MainWindow
             }
             // Resolve the remembered account before contacting the update
             // service. A logged-out client first completes website login.
+            SetLoadingStage("正在检测登录状态…");
             await RefreshAsync(true);
             if (_updatesClosed) return;
             if (_backendUnavailable)
@@ -137,8 +141,10 @@ public sealed partial class MainWindow
             {
                 // The installer observes the new process for two seconds while
                 // holding its lock; leave that observation before checking.
+                SetLoadingStage("正在等待启动就绪…");
                 await Task.Delay(TimeSpan.FromSeconds(4));
                 if (_updatesClosed) return;
+                SetLoadingStage("正在检查应用更新…");
                 var checkedVersion = await CheckUpdatesAsync(false, startup: true);
                 if (!checkedVersion) await RefreshAsync(false);
                 _startupVersionCheckFailed = !checkedVersion && UpdatePresentation.CanDownload(_latestStatus);
@@ -174,7 +180,6 @@ public sealed partial class MainWindow
         C<Button>("StartupCancelUpdateButton").IsVisible = _updateDownloading;
         RenderUpdateProgress();
         var startupInitializationFailed = _startupStatusCheckFailed || _startupLauncherRefreshFailed;
-        C<TextBlock>("LoadingStageText").IsVisible = _initializing && !startupInitializationFailed;
         C<TextBlock>("UpdateSafetyText").Text = "点击重启即安装，无需等待对局结束；待同步事件、登录偏好与配置会保留。";
         C<StackPanel>("StartupUpdatePanel").IsVisible = !_initializing && _startupUpdateOffered;
         C<Button>("StartupExitButton").IsVisible = startupInitializationFailed || !_initializing && (_startupUpdateOffered || !_statusLoaded);
@@ -183,12 +188,10 @@ public sealed partial class MainWindow
         if (_initializing && startupInitializationFailed)
         {
             C<TextBlock>("LoadingMessage").Text = _startupLauncherRefreshFailed ? "暂时无法更新启动入口" : "暂时无法确认登录状态";
-            C<ProgressBar>("LoadingProgress").IsVisible = false;
         }
         if (!_initializing && _startupUpdateOffered)
         {
             C<TextBlock>("LoadingMessage").Text = _startupVersionCheckFailed ? "暂时无法确认应用版本" : "需要更新后继续";
-            C<ProgressBar>("LoadingProgress").IsVisible = false;
             C<TextBlock>("StartupUpdateMessage").Text = C<TextBlock>("UpdateStatusText").Text;
             C<TextBlock>("StartupUpdateDetail").Text = C<TextBlock>("UpdateDetailText").Text;
             C<Button>("StartupUpdateButton").Content = ready ? "重启并更新" : "下载更新";
@@ -197,6 +200,7 @@ public sealed partial class MainWindow
             UpdatePresentation.CanDownload(_latestStatus);
             C<Button>("LoadingRetryButton").IsVisible = _startupVersionCheckFailed || !_statusLoaded;
         }
+        SyncLoadingAnimation();
     }
 
     private void RenderUpdateProgress()

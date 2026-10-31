@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
@@ -43,8 +44,9 @@ public sealed partial class MainWindow
         {
             frame.Stop();
             _initializationFrameVisible = _initializing && C<StackPanel>("LoadingPage").IsEffectivelyVisible &&
-                C<TextBlock>("LoadingMessage").Bounds.Height > 0 && C<TextBlock>("LoadingMessage").Text == "正在初始化" &&
-                C<TextBlock>("LoadingStageText").IsEffectivelyVisible && !C<Grid>("LoginPage").IsVisible && !_workspaceAllowed;
+                C<TextBlock>("LoadingMessage").Bounds.Height > 0 && !string.IsNullOrWhiteSpace(C<TextBlock>("LoadingMessage").Text) &&
+                C<TextBlock>("LoadingQuipText").IsEffectivelyVisible && C<UniformGrid>("LoadingProgress").IsEffectivelyVisible &&
+                !C<Grid>("LoginPage").IsVisible && !_workspaceAllowed;
             SaveScreenshot(Path.ChangeExtension(report, ".initializing.png"));
         };
         frame.Start();
@@ -60,7 +62,7 @@ public sealed partial class MainWindow
             throw new InvalidOperationException("界面预览必须同时指定 --smoke-ui 和独立的 --data-dir。");
         _isPreview = true;
         Title += " · 界面预览";
-        if (scene == "loading") return true;
+        if (scene == "loading") { SetLoadingStage("正在检测登录状态…"); return true; }
         if (scene == "startup-launcher-failed")
         {
             ApplyStatus(JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false, gameActive = false }));
@@ -253,7 +255,7 @@ public sealed partial class MainWindow
                 checks["launcher-refresh-failure-offers-retry-exit-and-copy"] = C<Button>("LoadingRetryButton").IsVisible &&
                     C<Button>("LoadingRetryButton").IsEnabled && C<Button>("StartupExitButton").IsVisible && C<Button>("LoadingErrorCopyButton").IsVisible;
                 checks["launcher-refresh-failure-explains-repair"] = C<TextBlock>("LoadingMessage").Text == "暂时无法更新启动入口" &&
-                    C<TextBlock>("LoadingError").Text!.Contains("最新版完整安装包") && !C<ProgressBar>("LoadingProgress").IsVisible;
+                    C<TextBlock>("LoadingError").Text!.Contains("最新版完整安装包") && !C<UniformGrid>("LoadingProgress").IsVisible;
                 ApplyStatus(_latestStatus.Clone());
                 checks["background-status-cannot-bypass-launcher-refresh"] = _initializing && !_workspaceAllowed &&
                     C<StackPanel>("LoadingPage").IsVisible && !C<Grid>("LoginPage").IsVisible;
@@ -271,12 +273,36 @@ public sealed partial class MainWindow
             }
             if (scene == "loading")
             {
-                checks["initialization-label"] = C<TextBlock>("LoadingMessage").Text == "正在初始化";
+                var quip = C<TextBlock>("LoadingQuipText");
+                var stage = C<TextBlock>("LoadingMessage");
+                var animals = C<UniformGrid>("LoadingProgress");
+                checks["quip-changes-each-second-independently-of-stage"] = _loadingAnimationStep >= 10 &&
+                    quip.Text == LoadingQuips[_loadingAnimationStep / 5 % LoadingQuips.Length] && quip.Text != LoadingQuips[0] &&
+                    stage.Text == "正在检测登录状态…";
+                checks["quip-above-real-stage"] = quip.IsEffectivelyVisible && stage.IsEffectivelyVisible &&
+                    quip.TranslatePoint(default, this) is { } top && stage.TranslatePoint(default, this) is { } bottom &&
+                    bottom.Y >= top.Y + quip.Bounds.Height;
+                checks["full-animal-queue-in-requested-order"] = string.Concat(animals.Children.OfType<TextBlock>().Select(x => x.Text)) ==
+                    "🦁🐻🐷🐮🐯🐭🐱🐼🦊🐴🐺🐗🐢🐡🐔🐟🦅🐍🕷️🦔🦚🦉";
+                checks["animal-queue-advances-without-fake-percent"] = animals.Children.Count == 22 &&
+                    animals.Children.Count(x => x.Opacity == 1) == 1 && animals.Children[_loadingAnimationStep % 22].Opacity == 1;
+                checks["animal-queue-fits-window"] = animals.TranslatePoint(default, this) is { } point &&
+                    point.X >= 0 && point.X + animals.Bounds.Width <= Bounds.Width &&
+                    animals.Children.All(x => x.Bounds.Width > 0 && x.Bounds.Height > 0);
                 // A login result alone must not reveal a workspace before the
                 // independent update check settles.
                 ApplyStatus(JsonSerializer.SerializeToElement(new { accountId = "preview-account", privacyAccepted = true, connectionState = "waiting_room", gameActive = false }));
                 checks["authorization-alone-keeps-initialization"] = C<StackPanel>("LoadingPage").IsVisible && !C<StackPanel>("OverviewPanel").IsVisible;
+                _initializing = false;
+                UpdatePageVisibility();
+                checks["completed-initialization-stops-animation"] = _loadingAnimationTimer?.IsEnabled == false && !quip.IsVisible && !animals.IsVisible;
+                _initializing = true;
+                UpdatePageVisibility();
+                checks["retry-restarts-animation"] = _loadingAnimationTimer?.IsEnabled == true && quip.IsVisible && animals.IsVisible;
             }
+            if (scene is "login" or "waiting" or "startup-failed" or "startup-launcher-failed" or "login-backend-failure")
+                checks["settled-or-failed-startup-stops-animation"] = _loadingAnimationTimer?.IsEnabled == false &&
+                    !C<TextBlock>("LoadingQuipText").IsVisible && !C<UniformGrid>("LoadingProgress").IsVisible;
             if (scene is "startup-update" or "startup-failed")
             {
                 checks["login-before-protected-download"] = scene == "startup-update"
