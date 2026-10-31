@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { defaultConfig, runBackup, verifySnapshot, readManifest, validateConfig, selectRetention, REPOSITORY } from '../tools/maintenance/backup-core.mjs';
 import { prepareRestoreDrill, installReadOnlyPreviewGuard } from '../tools/maintenance/restore-drill.mjs';
+// The retired beta database still exercises the optional PostgreSQL path.
+const RETIRED_POSTGRES = { container: 'zoo-formal-beta-pg', database: 'zoo_formal_beta', user: 'postgres' };
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'zoo-backup-fixture-'));
@@ -32,6 +34,22 @@ test('online VACUUM INTO captures committed WAL, checks counts and publishes dig
   assert.deepEqual((await readdir(f.destination)).filter(name => name.startsWith('.partial')), []);
   await assert.rejects(stat(join(f.destination, '.backup.lock')), { code: 'ENOENT' });
 });
+test('defaults back up the live beta website and ingest databases, without the retired PostgreSQL', () => {
+  const config = defaultConfig(), live = join(REPOSITORY, '..', '动物园里有什么-正式内测', 'data', 'formal-beta-v2', 'live-20261027');
+  assert.equal(config.postgres, false);
+  assert.deepEqual(config.sources.map(source => [source.name, resolve(source.sqlite)]), [
+    ['main', resolve(REPOSITORY, 'data', 'rooms.json.sqlite')],
+    ['formal-beta', resolve(live, 'website.sqlite')], ['formal-beta-ingest', resolve(live, 'ingest.sqlite')]]);
+  assert.equal(config.sources[2].attachments, null);
+});
+test('a database-only source snapshots without an attachment directory', async t => {
+  const f = await fixture(t);
+  const result = await runBackup({ ...f.config, sources: [...f.config.sources, { name: 'ingest', sqlite: f.sqlite, attachments: null }] });
+  const manifest = await verifySnapshot(result.snapshot);
+  assert.deepEqual(manifest.sources.map(source => source.name), ['main', 'ingest']);
+  assert.deepEqual(await readdir(join(result.snapshot, 'attachments', 'ingest')), []);
+  assert.ok((await stat(join(result.snapshot, 'sqlite', 'ingest.sqlite'))).size > 0);
+});
 test('dry-run validates fixture without creating destination or touching source', async t => {
   const f = await fixture(t), result = await runBackup(f.config, { dryRun: true });
   assert.equal(result.dryRun, true);
@@ -52,7 +70,7 @@ test('attachment bytes and pinned metadata are checked; absent formal attachment
 test('failed PostgreSQL step preserves good backup, removes its own partial and redacts arbitrary errors', async t => {
   const f = await fixture(t), good = await runBackup(f.config);
   const secret = 'postgres://postgres:never-log-this-password@localhost/zoo';
-  await assert.rejects(runBackup({ ...f.config, postgres: defaultConfig().postgres }, { postgresDumper: async () => { throw new Error(secret); } }));
+  await assert.rejects(runBackup({ ...f.config, postgres: RETIRED_POSTGRES }, { postgresDumper: async () => { throw new Error(secret); } }));
   await verifySnapshot(good.snapshot);
   assert.equal((await readdir(join(f.destination, 'snapshots'))).length, 1);
   assert.deepEqual((await readdir(f.destination)).filter(name => name.startsWith('.partial-')), []);
@@ -123,7 +141,7 @@ test('destinations overlapping code/data and credential-like PostgreSQL config a
   assert.throws(() => validateConfig({ ...f.config, destination: join(REPOSITORY, 'outputs/unsafe-backups') }), { code: 'DESTINATION_OVERLAPS_REPOSITORY' });
   assert.throws(() => validateConfig({ ...f.config, destination: join(f.source, 'unsafe-backups') }), { code: 'DESTINATION_OVERLAPS_REPOSITORY' });
   assert.throws(() => validateConfig({ ...f.config, destination: f.root }), { code: 'DESTINATION_OVERLAPS_REPOSITORY' });
-  assert.throws(() => validateConfig({ ...f.config, postgres: { ...defaultConfig().postgres, password: 'no-secret-config' } }), { code: 'INVALID_POSTGRES_CONFIG' });
+  assert.throws(() => validateConfig({ ...f.config, postgres: { ...RETIRED_POSTGRES, password: 'no-secret-config' } }), { code: 'INVALID_POSTGRES_CONFIG' });
 });
 test('junction/symlink destination cannot redirect writes', async t => {
   const f = await fixture(t), link = join(f.root, 'backup-link'), target = join(f.root, 'link-target'); await mkdir(target);

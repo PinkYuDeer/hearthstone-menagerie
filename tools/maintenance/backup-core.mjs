@@ -9,6 +9,8 @@ import { pipeline } from 'node:stream/promises';
 
 export const REPOSITORY = resolve(import.meta.dirname, '../..');
 export const FORMAL_REPOSITORY = resolve(REPOSITORY, '../动物园里有什么-正式内测');
+// The beta's default live data directory (see the beta operations runbook).
+const FORMAL_LIVE = join(FORMAL_REPOSITORY, 'data/formal-beta-v2/live-20261027');
 const OWNER = 'zoo-online-backup-v1';
 const SNAPSHOT_ID = /^\d{8}T\d{9}Z-[a-f0-9-]{36}$/;
 const IDENTIFIER = /^[a-zA-Z0-9_-]+$/;
@@ -33,11 +35,14 @@ export function defaultConfig() {
     destination: process.env.ZOO_BACKUP_ROOT || preferred,
     timeZone: 'America/Los_Angeles', retention: { daily: 14, weekly: 8 },
     protectedRoots: [REPOSITORY, FORMAL_REPOSITORY],
+    // The beta runs ingest-v2 from its live data directory: the website and
+    // ingest databases. Its old PostgreSQL chain is retired and not backed up.
     sources: [
       { name: 'main', sqlite: join(REPOSITORY, 'data/rooms.json.sqlite'), attachments: join(REPOSITORY, 'data/attachments') },
-      { name: 'formal-beta', sqlite: join(FORMAL_REPOSITORY, 'data/formal-beta/rooms.json.sqlite'), attachments: join(FORMAL_REPOSITORY, 'data/formal-beta/attachments') },
+      { name: 'formal-beta', sqlite: join(FORMAL_LIVE, 'website.sqlite'), attachments: join(FORMAL_LIVE, 'attachments') },
+      { name: 'formal-beta-ingest', sqlite: join(FORMAL_LIVE, 'ingest.sqlite'), attachments: null },
     ],
-    postgres: { container: 'zoo-formal-beta-pg', database: 'zoo_formal_beta', user: 'postgres' },
+    postgres: false,
   };
 }
 export async function loadConfig(configFile, overrides = {}) {
@@ -59,9 +64,10 @@ export function validateConfig(config) {
   const sources = config.sources.map(source => {
     if (!IDENTIFIER.test(source.name ?? '') || names.has(source.name)) fail('INVALID_SOURCE_NAME');
     names.add(source.name);
-    if (!isAbsolute(source.sqlite ?? '') || !isAbsolute(source.attachments ?? '')) fail('ABSOLUTE_SOURCE_PATH_REQUIRED');
-    const value = { name: source.name, sqlite: resolve(source.sqlite), attachments: resolve(source.attachments) };
-    if ([value.sqlite, value.attachments].some(path => within(destination, path) || within(path, destination))) fail('DESTINATION_OVERLAPS_SOURCE');
+    // A database without uploads (the ingest store) has no attachment directory.
+    if (!isAbsolute(source.sqlite ?? '') || source.attachments !== null && !isAbsolute(source.attachments ?? '')) fail('ABSOLUTE_SOURCE_PATH_REQUIRED');
+    const value = { name: source.name, sqlite: resolve(source.sqlite), attachments: source.attachments === null ? null : resolve(source.attachments) };
+    if ([value.sqlite, value.attachments].some(path => path && (within(destination, path) || within(path, destination)))) fail('DESTINATION_OVERLAPS_SOURCE');
     return value;
   });
   const postgres = config.postgres;
@@ -75,8 +81,10 @@ export async function preflight(config) {
   await assertNoLinks(config.destination);
   await assertNoLinks(join(config.destination, 'snapshots'));
   for (const source of config.sources) {
-    await assertNoLinks(source.sqlite); await assertNoLinks(source.attachments);
+    await assertNoLinks(source.sqlite);
     if (!(await stat(source.sqlite)).isFile()) fail('SQLITE_SOURCE_NOT_FILE');
+    if (source.attachments === null) continue;
+    await assertNoLinks(source.attachments);
     try { if (!(await stat(source.attachments)).isDirectory()) fail('ATTACHMENTS_NOT_DIRECTORY'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
   }
@@ -148,6 +156,7 @@ export async function checkAttachments(root) {
 }
 async function snapshotAttachments(source, target, incremental) {
   await mkdir(target, { recursive: true });
+  if (source === null) return { ...await checkAttachments(target), copiedFiles: 0, reusedFiles: 0 };
   let metadata;
   try { metadata = await readFile(join(source, 'metadata.json')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }

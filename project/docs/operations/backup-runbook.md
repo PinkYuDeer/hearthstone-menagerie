@@ -1,9 +1,9 @@
 # 备份与隔离恢复
 
 - 默认目标为 `D:\zoo-backups`，属于同机副本；不得当作异机备份。签名私钥使用[独立流程](signing-key-runbook.md)。
-- 默认来源包括双站 SQLite、附件和配置的内测 PostgreSQL；来源变更须明确配置，不得静默跳过。
-- 主站 SQLite 为 data/rooms.json.sqlite，内测为 data/formal-beta/rooms.json.sqlite；附件为各站对应 attachments。
-- 默认 PG 来源为容器 zoo-formal-beta-pg 的 zoo_formal_beta；该工具默认值不代表内测当前启用状态。
+- 默认来源为主站 SQLite 与附件、内测 v2 默认数据目录的 website.sqlite 与附件，以及 ingest.sqlite（无附件）；来源变更须明确配置，不得静默跳过。
+- 主站 SQLite 为 data/rooms.json.sqlite；内测为 data/formal-beta-v2/live-20261027/ 下的 website.sqlite 与 ingest.sqlite。附件为各站对应 attachments。
+- 内测旧 PostgreSQL 已退役，默认不备份；需要时以配置的 postgres 项显式启用。
 
 ## 一致性与保留
 
