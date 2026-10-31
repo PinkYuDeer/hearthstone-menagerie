@@ -10,3 +10,4 @@
 - 正式0.1.30/build1793436225585，releaseId `d652bdba531c0145348aecaca60eb66c`。57个安装文件、53个签名应用文件及全部更新blob长度/哈希通过；公网签名清单200且与本地一致，首页303、ingest健康200、匿名blob401。沿用既有无Authenticode构建。发布使用SkipTests，测试证据为前述独立runner和UI验证。
 - 正式包真实空数据启动及8个场景105项检查通过，截图已看；隔离Agent已通过IPC关闭。构建先结束原伴侣，完成后已恢复。主站smoke425/425、内测428/428，均0跳过；增量源码边界和diff检查通过，未跑全量。
 - 本轮只提交UI、版本、预览与相应约定/记录，其他会话修改原地保留。提交push见Git。
+- 收尾：源码`f6cc55f`已push。递归清理被自动审批以`blocked by policy`拒绝；确认无reparse point后使用原生`git worktree remove`成功移除本轮隔离源码，未改其他会话现场。`zoo-work/tmp/companion-loading/checks/`测试二进制仍保留，未绕过递归删除限制；必要日志与截图保留在证据根。
