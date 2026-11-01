@@ -15,7 +15,7 @@ const playerFields = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'account
   'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'handCount', 'trinketCardId', 'trinketDbId',
   'heroPowerDbId', 'heroPowers', 'lesserTrinketDbId', 'greaterTrinketDbId', 'questReward', 'heroPowerQuestReward',
   'quality', 'boundary', 'complete',
-  'damageCap', 'immune', 'iceBlock'];
+  'damageCap', 'damageCapEnabled', 'immune', 'iceBlock', 'iceBlockEntityIds'];
 const dbId = value => Number.isSafeInteger(value) && value > 0 ? value : null;
 const cardId = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value) ? value : null;
 const portraitCardId = value => cardId(value) && !value.startsWith('TB_BaconShopBob')
@@ -42,6 +42,13 @@ function questRewards(p) {
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
   'attack', 'health', 'maxHealth', 'damage', 'armor', 'tier', 'tavernTier', 'races', 'race', 'tribes',
   'golden', 'premium', 'darkGifts', 'effects', 'keywordFlags', 'tags'];
+function compactEntity(value) {
+  const result = pick(value, boardFields);
+  if (value.metadata && typeof value.metadata === 'object') result.metadata = pick(value.metadata,
+    ['race', 'races', 'tavernTier', 'raceSource', 'tavernTierSource', 'catalogBuild', 'catalogSourceSha256',
+      'gameBuild', 'catalogVersionStatus']);
+  return result;
+}
 function compact(_event, value) {
   const result = pick(value, ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'from', 'to',
     'lastCompleteSeq', 'complete', 'quality', 'phase', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds',
@@ -56,11 +63,11 @@ function compact(_event, value) {
     'catalogHash', 'catalogStatus', 'processRunning', 'scene', 'stage', 'spectating', 'basis', 'health', 'armor',
     'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection', 'pairingScope', 'evidence']);
   for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (Array.isArray(value[field]))
-    result[field] = value[field].map(p => pick(p, boardFields));
+    result[field] = value[field].map(compactEntity);
   if (['selection_snapshot', 'selection_picked'].includes(_event.kind)) {
     for (const field of ['candidates', 'selected']) if (Array.isArray(value[field]))
-      result[field] = value[field].map(entity => entity && typeof entity === 'object' ? pick(entity, boardFields) : entity);
-    if (value.source && typeof value.source === 'object') result.source = pick(value.source, boardFields);
+      result[field] = value[field].map(entity => entity && typeof entity === 'object' ? compactEntity(entity) : entity);
+    if (value.source && typeof value.source === 'object') result.source = compactEntity(value.source);
     if (value.origin && typeof value.origin === 'object') result.origin = pick(value.origin,
       ['kind', 'sourceEntityId', 'sourceCardId', 'round', 'order', 'evidence']);
     if (value.opportunity && typeof value.opportunity === 'object') result.opportunity = pick(value.opportunity,
@@ -100,9 +107,10 @@ function reference(event) {
     ...(typeof event.observedAt === 'string' && event.observedAt.length <= 64 && Number.isFinite(Date.parse(event.observedAt))
       ? { observedAt: event.observedAt } : {}) };
 }
-function record(event, value) {
+function record(event, value, context) {
   return { seq: event.seq, phase: event.phase, observedRound: event.gameRound, value: copy(value),
-    evidence: reference(event), visibility: event.visibility, ownerPlayerId: event.evidence?.ownerPlayerId ?? null };
+    evidence: reference(event), visibility: event.visibility, ownerPlayerId: event.evidence?.ownerPlayerId ?? null,
+    sourceContext: claimContext(context) };
 }
 const finalStates = new Set(['LOST', 'WON', 'TIED', 'CONCEDED']);
 const TRIBES = ['BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL', 'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'UNDEAD', 'ABERRATION'];
@@ -161,6 +169,7 @@ function makeClaim(event, kind, subjectPlayerId, value, extra, { round, captureI
 
 function extractEvent(event, scope, scheduled) {
   const pieces = { claims: [], players: [], selections: [] };
+  const occurrence = value => record(event, value, scope.context);
   for (const field of LIST_FIELDS) pieces[field] = [];
   const claim = (kind, subjectPlayerId, value, extra = {}) => {
     const value_ = makeClaim(event, kind, subjectPlayerId, value, extra, scope);
@@ -189,7 +198,7 @@ function extractEvent(event, scope, scheduled) {
   const observePlayer = p => {
     if (p.playerId == null) return;
     const observed = pick(p, playerFields);
-    pieces.players.push([p.playerId, record(event, observed), observed]);
+    pieces.players.push([p.playerId, occurrence(observed), observed]);
     for (const [field, kind] of [['name', 'identity.name'], ['fullBattleTag', 'identity.fullBattleTag'],
       ['battleTag', 'identity.fullBattleTag'], ['health', 'player.health_observed'],
       ['tavernTier', 'player.tavern_tier'], ['tavernLevel', 'player.tavern_tier'], ['armor', 'player.armor'],
@@ -221,7 +230,7 @@ function extractEvent(event, scope, scheduled) {
         const outcome = pick(p, ['placementStatus', 'eliminated', 'playState', 'settlement']);
         if (own(p, 'evidence')) outcome.outcomeEvidence = copy(p.evidence);
         claim('placement.final', p.playerId, rank, outcome);
-        pieces.placements.push(record(event, { playerId: p.playerId, rank,
+        pieces.placements.push(occurrence({ playerId: p.playerId, rank,
           terminalEvidence: p.terminalEvidence ?? p.playState, ...outcome }));
       }
     }
@@ -231,7 +240,7 @@ function extractEvent(event, scope, scheduled) {
       const eliminationRound = p.eliminationRound ?? scope.round;
       const proof = pick(p, ['eliminationEvidence']);
       claim('elimination.round', p.playerId, eliminationRound, proof);
-      pieces.eliminations.push(record(event, { playerId: p.playerId, round: eliminationRound, ...proof }));
+      pieces.eliminations.push(occurrence({ playerId: p.playerId, round: eliminationRound, ...proof }));
     }
     if (own(p, 'endHealth') && p.endHealthConfirmed === true)
       claim('player.health_end', p.playerId, p.endHealth);
@@ -247,7 +256,7 @@ function extractEvent(event, scope, scheduled) {
         && Number.isSafeInteger(place) && place >= 1 && place <= 8) claim('player.leaderboard_place', p.playerId, place);
   };
   const p = compact(event, event.payload);
-  if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(record(event, p));
+  if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(occurrence({ ...p, kind: event.kind }));
   // An observed game boundary is a display fact, independent of the complete
   // eight-player placement proof used by settlement. The server binds its
   // subject to this source's paired local player before making it public.
@@ -268,10 +277,10 @@ function extractEvent(event, scope, scheduled) {
       ...(knownPlacement ? { placement } : {}) },
     { requestId: knownPlacement ? 'final_placement' : 'terminal' });
   }
-  if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(record(event, p));
+  if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(occurrence(p));
   if (PLAYER_KINDS.has(event.kind)) for (const player of playerRows(event)) observePlayer(player);
   if (COMBAT_KINDS.has(event.kind)) {
-    pieces.battles.push(record(event, p));
+    pieces.battles.push(occurrence(p));
     const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
     const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
     if (opponent != null && (event.kind === 'combat_pairing' || !scheduled))
@@ -293,7 +302,7 @@ function extractEvent(event, scope, scheduled) {
       && Number.isSafeInteger(event.payload.after?.health) && event.payload.before.health > 0
       && event.payload.after.health <= 0 && scope.round >= 1)
     claim('elimination.round', event.payload.playerId, scope.round, { eliminationEvidence: 'persistent_hero_lethal_transition' });
-  if (event.kind === 'board_snapshot') pieces.combatOpenings.push(record(event, p));
+  if (event.kind === 'board_snapshot') pieces.combatOpenings.push(occurrence(p));
   // The dominant tribe of each complete combat-start board, as on the
   // in-game leaderboard: a unique most common tribe, else a mixed warband.
   // The board itself stays private; the game shows every player this summary.
@@ -312,16 +321,16 @@ function extractEvent(event, scope, scheduled) {
     claim('battle.public', row.playerId, { opponentPlayerId: row.opponentPlayerId ?? null, damageTaken: row.damageTaken,
       dead: row.dead === true, diedThisRound: row.diedThisRound === true });
   }
-  if (event.kind === 'combat_start_protection') pieces.protections.push(record(event, p));
-  if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(record(event, p));
-  if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(record(event, p));
-  if (['tavern_upgraded', 'player_activity'].includes(event.kind)) pieces.activities.push(record(event, p));
+  if (event.kind === 'combat_start_protection') pieces.protections.push(occurrence(p));
+  if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(occurrence(p));
+  if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(occurrence(p));
+  if (['tavern_upgraded', 'player_activity'].includes(event.kind)) pieces.activities.push(occurrence(p));
   if (['selection_snapshot', 'selection_picked'].includes(event.kind)) {
     const key = p.choiceId ?? p.selectionId ?? `${p.category ?? 'unknown'}:${p.origin ?? 'unknown'}`;
-    pieces.selections.push([key, record(event, { kind: event.kind, ...p })]);
+    pieces.selections.push([key, occurrence({ kind: event.kind, ...p })]);
   }
-  if (event.kind === 'game_build_observed') pieces.buildObservations.push(record(event, p));
-  if (event.kind === 'game_state') pieces.states.push(record(event, p));
+  if (event.kind === 'game_build_observed') pieces.buildObservations.push(occurrence(p));
+  if (event.kind === 'game_state') pieces.states.push(occurrence(p));
   return pieces;
 }
 

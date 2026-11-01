@@ -37,9 +37,10 @@ test('execution conflict forms show actual count and PLAY facts only to the judg
   const room = fixture(), before = clone(room), judge = render(room, { isJudge: true });
   assert.equal((judge.match(/class="formal-execution-evidence-review-form"/g) || []).length, 2);
   assert.match(judge, /name="observedCount" min="0" max="7" step="1" required/);
-  assert.match(judge, /本回合曾使用随从后再卖掉，也算已使用/);
-  assert.match(judge, /使用后卖掉/);
-  assert.match(judge, /本回合禁止使用随从/);
+  assert.match(judge, /按完整开战阵容中是否有随从核对/);
+  assert.match(judge, /开战前已卖掉的随从不计入/);
+  assert.doesNotMatch(judge, /使用后卖掉也算|包括使用后卖掉|整回合未使用/);
+  assert.match(judge, /战斗开场不能有随从/);
   assert.match(judge, /name="note" rows="2" maxlength="500" required/);
   assert.doesNotMatch(judge, /name="verdict"|name="requirement"|name="targetId"|type="file"/);
   const owner = render(room, { playerId: 'p1' });
@@ -54,7 +55,7 @@ test('execution conflict forms show actual count and PLAY facts only to the judg
 test('reflected required PLAY offers a documented cannot-play exception without treating empty board as proof', () => {
   const room = fixture();room.formalCompanion.executionConflicts = [conflict({ requestId: 'pangolin', requirement: 'play_minion' })];
   const html = render(room, { isJudge: true });
-  assert.match(html, /本回合必须使用随从/);assert.match(html, /value="cannot">确认无法上怪，适用例外/);
+  assert.match(html, /战斗开场必须有随从/);assert.match(html, /value="cannot">确认无法上怪，适用例外/);
   assert.match(html, /无法上怪例外须由裁判核实并说明原因/);
   assert.doesNotMatch(render(fixture(), { isJudge: true }), /value="cannot"/);
 });
@@ -149,19 +150,19 @@ test('fox submit derives the verdict from actual count and sends the exact bound
   assert.equal(h.cleared.length, 2);
 });
 
-test('pangolin submit records whole-round usage, reflected direction and a verified cannot-play exception', async () => {
+test('pangolin submit records complete opening counts, reflected direction and a verified cannot-play exception', async () => {
   const h = harness();
-  for (const [requirement, actualUse, verdict] of [
-    ['do_not_play_minion', 'true', 'violation'], ['do_not_play_minion', 'false', 'satisfied'],
-    ['play_minion', 'true', 'satisfied'], ['play_minion', 'false', 'violation'], ['play_minion', 'cannot', 'satisfied'],
+  for (const [requirement, observedCount, actualUse, verdict] of [
+    ['do_not_play_minion', '1', 'false', 'violation'], ['do_not_play_minion', '0', 'false', 'satisfied'],
+    ['play_minion', '1', 'false', 'satisfied'], ['play_minion', '0', 'false', 'violation'], ['play_minion', '0', 'cannot', 'satisfied'],
   ]) {
-    await h.submit(executionForm(requirement, { observedCount: '0', actualUse }));
+    await h.submit(executionForm(requirement, { observedCount, actualUse }));
     const payload = h.calls.at(-1).payload;
     assert.equal(payload.requirement, requirement);assert.equal(payload.verdict, verdict);
-    assert.deepEqual(payload.details, { windowClosed: true, observedCount: 0, hadPlayed: actualUse === 'true', ...(actualUse === 'cannot' ? { cannotPlay: true } : {}) });
+    assert.deepEqual(payload.details, { windowClosed: true, boardComplete: true, observedCount: Number(observedCount), ...(actualUse === 'cannot' ? { cannotPlay: true } : {}) });
   }
   const before = h.calls.length;
-  await h.submit(executionForm('do_not_play_minion', { observedCount: '1', actualUse: 'false' }));
+  await h.submit(executionForm('play_minion', { observedCount: '1', actualUse: 'cannot' }));
   await h.submit(executionForm('do_not_play_minion', { observedCount: '0', actualUse: 'cannot' }));
   assert.equal(h.calls.length, before);assert.equal(h.toasts.length, 2);
 });

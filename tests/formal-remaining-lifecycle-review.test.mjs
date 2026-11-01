@@ -7,6 +7,7 @@ import { createFormalAutomation } from '../lib/formal-automation.mjs';
 import { formalPlayerEvidenceStreams } from '../lib/formal-shared-player-evidence.mjs';
 import { bearImmunityWindows, finishedGameRoundFor, pufferfishExplosions, formalExecutionPenaltyScore, runtimeSkillEffect } from '../lib/skills.mjs';
 import { projectRoom } from '../lib/visibility.mjs';
+import { pangolinFixture, pangolinSnapshot } from './ingest/pangolin-fixtures.mjs';
 
 // These tests deliberately exercise the authoritative engine and coordinator
 // together. Every perspective is independently session-bound; no fake engine
@@ -284,19 +285,17 @@ for (const conflictKind of ['target', 'execution']) test(`a manually revoked Fox
   assert.equal(formalExecutionPenaltyScore(g.room(), g.ids[7]), 0);
 });
 
-test('Pangolin source reflection keeps the source instruction in its actual direction without rejected proposals', t => {
-  const g = fixture(t, 15, { reflectedSource: true });
+test('current v2 Pangolin source reflection keeps the actual prohibition and both opening-round penalties', () => {
+  const g = pangolinFixture({ reflect: 0 });
   assert.ok(runtimeSkillEffect(g.room(), g.request()).targetIds.includes(g.ids[0]));
-  for (let i = 0; i < 8; i++) for (const round of [1, 2]) {
-    g.add(i, 'player_snapshot', { boundary: 'round_start', round, players: fullPlayers() }, round);
-    board(g, i, i === 0 ? 2 : 1, i === 0 ? 1 : 0, round, i === 0 ? 1 : 0);
-  }
-  g.run(); g.run();
-  const own = g.room().current.formalExecutionEvidence.filter(e => e.requestId === g.requestIds[0] && e.playerId === g.ids[0]);
+  const snapshot = pangolinSnapshot(g, [1, 2].map(round => ({ local: 0, opponent: 2, round, count: 1 })));
+  const first = g.engine.applyIngestPangolinEvidence(g.id, snapshot), replay = g.engine.applyIngestPangolinEvidence(g.id, snapshot);
+  const own = g.room().current.formalExecutionEvidence.filter(e => e.requestId === g.requestId && e.playerId === g.ids[0]);
   assert.equal(own.length, 2);
   assert.ok(own.every(e => e.requirement === 'do_not_play_minion' && e.verdict === 'violation'));
-  assert.ok(!g.room().current.formalExecutionEvidence.some(e => e.requestId === g.requestIds[0] && e.playerId === g.ids[0] && e.requirement === 'play_minion'));
-  assert.deepEqual(g.view({ isJudge: true }).issues, []);
+  assert.ok(!g.room().current.formalExecutionEvidence.some(e => e.requestId === g.requestId && e.playerId === g.ids[0] && e.requirement === 'play_minion'));
+  assert.equal(g.score(g.ids[0]).penaltyScore, -6);
+  assert.deepEqual(first.reviewPlans, []); assert.deepEqual(replay.actions, []);
 });
 
 for (const positiveUpgrade of [false, true]) test(`Rabbit ${positiveUpgrade ? 'observed upgrade' : 'initial inability assessment'} stays provisional until combat through the coordinator`, t => {

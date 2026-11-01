@@ -46,6 +46,8 @@ import { MAX_INGEST_RESOLVE_BYTES } from './lib/ingest-body-limits.mjs';
 import { createLogFeederHttp } from './lib/log-feeder-http.mjs';
 import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
+import { createIngestRuleEvidenceStore } from './lib/ingest-rule-evidence.mjs';
+import { refreshIngestRegistrationDisplay } from './lib/ingest-registration-display.mjs';
 import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
 import { projectRoomSelections } from './lib/ingest-selection-previews.mjs';
 import { projectRoomMatchmaking } from './lib/ingest-matchmaking.mjs';
@@ -1154,6 +1156,7 @@ export async function createServer(options = {}) {
   for (const roomId of Object.keys(engine.rooms)) synchronizePresence(roomId);
 
   let ingestRoomEventConsumer = null, ingestRoomEventTimer = null, ingestRoomEventError = null;
+  let ingestRuleEvidenceStore = null;
   const ingestInternalToken = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
   if (options.ingestOrigin && ingestInternalToken) {
     if (!store) throw new Error('ingest room event consumption requires SQLite persistence');
@@ -1174,17 +1177,25 @@ export async function createServer(options = {}) {
       ON CONFLICT(name) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at`);
     const appliedEvent = discussionDb.prepare('SELECT room_id,room_rev FROM ingest_room_event_applications WHERE event_id=?');
     const saveEvent = discussionDb.prepare('INSERT INTO ingest_room_event_applications(event_id,room_id,room_rev,applied_at) VALUES(?,?,?,?)');
-    let stagedCursor = null, stagedRooms = [], stagedEvents = [];
+    ingestRuleEvidenceStore = createIngestRuleEvidenceStore({ db: discussionDb, origin: options.ingestOrigin,
+      token: ingestInternalToken, fetchImpl: options.ingestFetch ?? fetch });
+    const readRoomEvents = createIngestRoomEventReader({ origin: options.ingestOrigin, token: ingestInternalToken,
+      fetchImpl: options.ingestFetch ?? fetch });
+    const preparedRuleEvidence = new WeakMap();
+    let stagedCursor = null, stagedRooms = [], stagedEvents = [], stagedRuleEvidence = null;
     ingestRoomEventConsumer = createIngestRoomEventConsumer({
-      read: createIngestRoomEventReader({ origin: options.ingestOrigin, token: ingestInternalToken,
-        fetchImpl: options.ingestFetch ?? fetch }),
+      read: async options => {
+        const events = await readRoomEvents(options);
+        preparedRuleEvidence.set(events, await ingestRuleEvidenceStore.prepare(events));
+        return events;
+      },
       initialCursor: cursorRow?.cursor ?? 0,
       batchSize: options.ingestRoomEventBatchSize ?? 100,
       transaction: (operation, batch) => queueMutation(async () => {
         const roomIds = [...new Set(batch.events.map(event => event.roomId))];
         const before = { version: 1, rooms: Object.fromEntries(roomIds.filter(id => engine.rooms[id])
           .map(id => [id, structuredClone(engine.rooms[id])])) };
-        stagedCursor = null; stagedRooms = []; stagedEvents = [];
+        stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null;
         try {
           const result = operation();
           if (result && typeof result.then === 'function') throw new TypeError('ingest room projection must be synchronous');
@@ -1195,6 +1206,7 @@ export async function createServer(options = {}) {
             const appliedAt = new Date().toISOString();
             for (const event of stagedEvents) saveEvent.run(event.eventId, event.roomId, event.roomRev, appliedAt);
             saveCursor.run(consumerName, stagedCursor, appliedAt);
+            stagedRuleEvidence?.persist();
           });
           for (const room of stagedRooms) publish(room);
           return result;
@@ -1204,7 +1216,7 @@ export async function createServer(options = {}) {
             else delete engine.rooms[id];
           }
           throw error;
-        } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; }
+        } finally { stagedCursor = null; stagedRooms = []; stagedEvents = []; stagedRuleEvidence = null; }
       }, 'ingest-room-events'),
       apply: events => {
         const seen = new Set(); stagedEvents = [];
@@ -1217,6 +1229,29 @@ export async function createServer(options = {}) {
           if (!prior) stagedEvents.push(event);
         }
         stagedRooms = applyIngestRoomEvents(engine, stagedEvents);
+        stagedRuleEvidence = ingestRuleEvidenceStore.stage(stagedEvents, preparedRuleEvidence.get(events), engine.rooms);
+        const changed = new Map(stagedRooms.map(room => [room.id, room]));
+        for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
+          const room = engine.rooms[roomId];
+          const snapshot = stagedRuleEvidence.snapshots.get(roomId) ?? ingestRuleEvidenceStore.load(room);
+          if (!snapshot) continue;
+          if (!room.formalCompanion?.enabled || room.formalCompanion.version !== 2
+              || room.formalCompanion.roomRound !== snapshot.roomRound || room.formalCompanion.gameUuid !== snapshot.gameUuid) continue;
+          const before = JSON.stringify(room);
+          engine.applyIngestPangolinEvidence(roomId, snapshot);
+          if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
+        }
+        for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
+          const room = engine.rooms[roomId];
+          if (!room) continue;
+          const before = JSON.stringify(room.formalCompanion?.registrations);
+          refreshIngestRegistrationDisplay(room);
+          if (before !== JSON.stringify(room.formalCompanion?.registrations)) {
+            if (!changed.has(roomId)) room.revision = (room.revision ?? 0) + 1;
+            changed.set(roomId, room);
+          }
+        }
+        stagedRooms = [...changed.values()];
       },
       persistCursor: nextCursor => { stagedCursor = nextCursor; },
     });
@@ -1755,6 +1790,11 @@ export async function createServer(options = {}) {
             const result = await transaction(id, () => {
               reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
               const result = engine.action(id, bearer(request), payload);
+              const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(engine.getPrivateRoom(id));
+              const formal = !result.deleted && engine.getPrivateRoom(id).formalCompanion;
+              if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
+                  && formal.gameUuid === ruleSnapshot.gameUuid) engine.applyIngestPangolinEvidence(id, ruleSnapshot);
+              if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);
             }, result => {
               if (result.deleted) publishDeletion(result.id);

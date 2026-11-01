@@ -14,6 +14,7 @@ function fixture(phase) {
     opponentId: 'p1', gameRound: 4, reason: 'conflict', provenanceKey: 'INTERNAL-REVIEW-PROVENANCE',
     raw: 'INTERNAL-REVIEW-RAW' };
   room.current.ingestCombatReviews = [review]; room.current.ingestBattleReviews = [review];
+  room.current.ingestRuleReviews = [{ ...review, canKeep: false, requirement: 'do_not_play_minion' }];
   room.rounds = [{ ...structuredClone(room.current), confirmedAt: 'confirmed', number: 1 }];
   const formal = { enabled: true, version: 2, roomRound: 1, gameUuid: 'public-game',
     gameClock: { gameRound: 4, phase: 'combat', evidenceFactId: 'INTERNAL-CLOCK-FACT' },
@@ -37,8 +38,10 @@ for (const phase of ['playing', 'settlement', 'finished']) {
       const projected = projectRoom(room, viewer);
       assert.equal(projected.current.ingestCombatReviews, undefined);
       assert.equal(projected.current.ingestBattleReviews, undefined);
+      assert.equal(projected.current.ingestRuleReviews, undefined);
       assert.equal(projected.rounds[0].ingestCombatReviews, undefined);
       assert.equal(projected.rounds[0].ingestBattleReviews, undefined);
+      assert.equal(projected.rounds[0].ingestRuleReviews, undefined);
       assert.doesNotMatch(JSON.stringify(projected), /judge-only-digest|INTERNAL-/);
       assert.equal(projected.formalCompanion.rosterStatus.players[0].health, 23);
       assert.equal(projected.formalCompanion.battles['4:p0'].result, 'loss');
@@ -53,6 +56,7 @@ test('judge receives actionable review digests without raw source, audit or prov
   for (const section of [projected.current, projected.rounds[0]]) {
     assert.equal(section.ingestCombatReviews[0].digest, 'judge-only-digest');
     assert.equal(section.ingestBattleReviews[0].id, 'review-one');
+    assert.equal(section.ingestRuleReviews[0].canKeep, false);
   }
   assert.doesNotMatch(JSON.stringify(projected), /INTERNAL-/);
   assert.equal(projected.formalCompanion.enabled, true);

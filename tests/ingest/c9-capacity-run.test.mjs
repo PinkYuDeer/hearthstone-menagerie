@@ -144,4 +144,6 @@ test('capacity driver measures separate processes, strict replay, retry, and rea
   assert(report.load.ackLatency.p99Ms > 0); assert(report.load.scenarioWallMs > 0);
   assert.equal(report.correctness.length, 1); assert.equal(report.correctness[0].equal, true);
   assert.equal(report.correctness[0].expectedCount, report.correctness[0].actualCount);
+  assert.deepEqual(report.correctness[0].integrity,
+    { passed: true, acceptedFrames: 3, snapshotNotifications: 3, errors: [] });
 });

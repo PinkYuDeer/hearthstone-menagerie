@@ -1,5 +1,6 @@
 import { createRoomAggregator } from './room-aggregator.mjs';
 import { contentHash } from './store.mjs';
+import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, ruleSnapshotContextSignature } from './rule-snapshot.mjs';
 
 const roomIdOf = capture => capture?.context?.roomId;
 const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
@@ -7,6 +8,8 @@ const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {})
 // round. Captures last bound to an earlier attempt belong to the discarded
 // game and must not merge into (or conflict with) the new one.
 const sameAttempt = (capture, context) => (capture?.context?.attemptId ?? null) === (context?.attemptId ?? null);
+const sameScope = (capture, context) => sameAttempt(capture, context)
+  && (capture?.context?.roomRound ?? null) === (context?.roomRound ?? null);
 // A source's current game that began before this room round (a backlog from
 // an earlier day, the previous round's game) never enters the round. Ten
 // minutes absorb the companion's clock skew.
@@ -33,16 +36,16 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
       emitted.push(event.eventId);
       const type = event.type ?? (event.key.startsWith('review/') ? 'review' : 'fact');
       if (type === 'review') reviews.set(`${event.key.slice('review/'.length)}#${event.value.reason}`, { hash: contentHash(event.value), ...event.value });
-      else applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
+      else if (type !== 'rule_snapshot') applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
     }
     for (const record of store.readControlRecords(roomId)) if (record.payload?.sealHash) seals.push([record.controlId, record.payload.sealHash]);
     return { revision: lastRev, applied: [...applied], reviews: [...reviews], seals, emitted };
   }
   function projection(roomId) {
     const context = store.getRoomContext(roomId);
-    const signature = context ? contentHash(context) : null;
+    const signature = context ? ruleSnapshotContextSignature(context) : null;
     let room = rooms.get(roomId);
-    if (room && contextSignatures.get(roomId) === signature) return room;
+    if (room && contextSignatures.get(roomId) === signature) { room.updateContext(context); return room; }
     rooms.delete(roomId);
     const saved = store.getRoomState(roomId);
     if (!saved?.context) return null;
@@ -50,7 +53,7 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     contextSignatures.set(roomId, signature);
     const webState = store.getRoomStatus(roomId).webState;
     for (const capture of store.listRoomCaptures(roomId)) {
-      if (!sameAttempt(capture, saved.context)) continue;
+      if (!sameScope(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
       if (summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary)) {
         room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
@@ -60,6 +63,36 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     }
     rooms.set(roomId, room);
     return room;
+  }
+  function snapshotFor(roomId) {
+    const context = store.getRoomContext(roomId);
+    if (!context?.gameUuid || !Number.isSafeInteger(context.roomRound) || !Array.isArray(context.players)) return {};
+    const webState = store.getRoomStatus(roomId).webState;
+    const candidates = store.listRoomCaptures(roomId).filter(capture => sameScope(capture, context)).map(capture => ({
+      sourceId: capture.captureId, accountId: capture.accountId, summary: store.getSourceSummary(capture.captureId),
+    })).filter(source => source.summary?.throughSeq && !earlierGame(source.summary, webState) && !otherMode(source.summary));
+    if (!candidates.length) return {};
+    const sourceWatermarks = Object.fromEntries(candidates.map(source => [source.sourceId, source.summary.throughSeq]));
+    const inputSignature = contentHash({ version: RULE_SNAPSHOT_VERSION, identity: ruleSnapshotContextSignature(context), sourceWatermarks });
+    const latest = store.getLatestRuleSnapshotRef(roomId);
+    if (latest?.inputSignature === inputSignature) return {
+      ruleSnapshotRef: { snapshotId: latest.snapshotId, digest: latest.digest }, sourceWatermarks, ruleSnapshotInput: inputSignature,
+    };
+    const sources = candidates.map(source => ({ sourceId: source.sourceId, accountId: source.accountId,
+      summary: { captureId: source.summary.captureId, throughSeq: source.summary.throughSeq,
+        identities: source.summary.identities ?? {} },
+      rounds: Object.fromEntries(Object.keys(source.summary.rounds ?? {})
+        .map(round => [round, store.getSourceRound(source.sourceId, Number(round))])) }));
+    const ruleSnapshot = createRuleSnapshot({ context, sources });
+    return { ruleSnapshot, ruleSnapshotInput: inputSignature, sourceWatermarks, notifyRuleSnapshot: latest?.digest !== ruleSnapshot.digest,
+      ruleSnapshotRef: { snapshotId: `rules-${ruleSnapshot.digest}`, digest: ruleSnapshot.digest } };
+  }
+  function sealRoom(roomId, room, options, control, snapshot = snapshotFor(roomId)) {
+    const sealed = room.seal({ ...options, sourceWatermarks: snapshot.sourceWatermarks ?? {},
+      ruleSnapshotRef: snapshot.ruleSnapshotRef, notifyRuleSnapshot: snapshot.notifyRuleSnapshot });
+    return { sealed, roomSeal: { roomId, sealId: options.sealId, control: { ...control, sealHash: sealed.sealHash,
+      ...(snapshot.ruleSnapshotRef ? { ruleSnapshotRef: snapshot.ruleSnapshotRef, sourceWatermarks: snapshot.sourceWatermarks } : {}) },
+    events: sealed.events, ruleSnapshot: snapshot.ruleSnapshot, ruleSnapshotInput: snapshot.ruleSnapshotInput } };
   }
   function expireCapture(capture, at, heartbeatAt = null) {
     const roomId = roomIdOf(capture), status = capture.status ?? {};
@@ -71,7 +104,7 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
       return { expired: false };
     }
     const context = store.getRoomContext(roomId), room = context && projection(roomId);
-    if (!room || !sameAttempt(capture, context)) {
+    if (!room || !sameScope(capture, context)) {
       if (heartbeatAt !== null) store.commitCaptureLiveness({ captureId: capture.captureId, status: heartbeat });
       return { expired: false };
     }
@@ -87,11 +120,11 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     const sealId = `source-unavailable-${contentHash({ ...control, roomId, roomRound: context.roomRound, gameUuid: context.gameUuid })}`;
     try {
       room.setAvailability(capture.captureId, false);
-      const sealed = room.seal({ sealId, gameRound: latestRound(summary) || null });
+      const { sealed, roomSeal } = sealRoom(roomId, room, { sealId, gameRound: latestRound(summary) || null }, control);
       store.commitCaptureLiveness({ captureId: capture.captureId,
         status: { ...heartbeat, clockAvailable: false, clockUnavailableThroughSeq: summary.throughSeq,
           clockUnavailableAt: expiredAt },
-        roomSeal: { roomId, sealId, control: { ...control, sealHash: sealed.sealHash }, events: sealed.events } });
+        roomSeal });
       return { expired: true, roomId, captureId: capture.captureId, sealId, emitted: sealed.events.length };
     } catch (error) { rooms.delete(roomId); throw error; }
   }
@@ -110,7 +143,7 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     // from durable facts, preserving prior seals while every source remaps.
     const room = projection(roomId);
     if (!room) return { skipped: true, reason: 'room_context_missing' };
-    if (!sameAttempt(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
+    if (!sameScope(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
     if (earlierGame(summary, store.getRoomStatus(roomId).webState)) return { skipped: true, reason: 'earlier_game' };
     if (otherMode(summary)) return { skipped: true, reason: 'not_battlegrounds' };
@@ -124,12 +157,14 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     room.setAvailability(captureId, capture.status?.clockAvailable !== false || resumedBoundarySeq > 0);
     const round = latestRound(summary);
     roomRounds.set(roomId, Math.max(roomRounds.get(roomId) ?? 0, round));
-    const sealId = `auto-${captureId}-${summary.throughSeq}`;
-    const sealed = room.seal({ sealId, gameRound: round || null, final: summary.gameClaims?.some(x => x.kind === 'game.ended') === true });
-    const roomSeal = { roomId, sealId,
-      control: { type: 'source_update', captureId, throughSeq: summary.throughSeq, gameRound: round || null,
-        ...(resumedBoundarySeq ? { sourceAvailable: true, resumedBoundarySeq, unavailableThroughSeq } : {}),
-        sealHash: sealed.sealHash }, events: sealed.events };
+    const scope = ruleSnapshotContextSignature(store.getRoomContext(roomId));
+    const sealId = `auto-${contentHash({ captureId, throughSeq: summary.throughSeq, scope })}`;
+    const prior = store.getControlRecord(sealId);
+    if (prior) return { duplicate: true, roomId, lastRev: store.getRoomStatus(roomId).lastRev, emitted: 0 };
+    const { sealed, roomSeal } = sealRoom(roomId, room,
+      { sealId, gameRound: round || null, final: summary.gameClaims?.some(x => x.kind === 'game.ended') === true },
+      { type: 'source_update', captureId, throughSeq: summary.throughSeq, gameRound: round || null,
+        ...(resumedBoundarySeq ? { sourceAvailable: true, resumedBoundarySeq, unavailableThroughSeq } : {}) });
     let committed;
     try {
       committed = resumedBoundarySeq ? store.commitCaptureLiveness({ captureId,
@@ -139,6 +174,24 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
   }
   return {
     accept, heartbeat, expire,
+    contextChanged(roomId) {
+      const room = projection(roomId);
+      if (!room) return { skipped: true, reason: 'room_context_missing' };
+      const context = store.getRoomContext(roomId), captures = store.listRoomCaptures(roomId)
+        .filter(capture => sameScope(capture, context));
+      const sourceWatermarks = Object.fromEntries(captures.map(capture => [capture.captureId, store.getSourceSummary(capture.captureId)?.throughSeq ?? 0]));
+      if (!Object.values(sourceWatermarks).some(Boolean)) return { skipped: true, reason: 'source_evidence_missing' };
+      const snapshot = snapshotFor(roomId);
+      if (!snapshot.ruleSnapshot) return { duplicate: true, emitted: 0 };
+      const signature = ruleSnapshotContextSignature(context);
+      const sealId = `context-${contentHash({ input: snapshot.ruleSnapshotInput, digest: snapshot.ruleSnapshot.digest })}`;
+      if (store.getControlRecord(sealId)) return { duplicate: true };
+      try {
+        const { sealed, roomSeal } = sealRoom(roomId, room, { sealId }, { type: 'context_remap', signature }, snapshot);
+        const committed = store.commitRoomSeal(roomSeal);
+        return { ...committed, emitted: sealed.events.length };
+      } catch (error) { rooms.delete(roomId); throw error; }
+    },
     // A failed transaction may have left seals in memory that never reached
     // SQLite; drop those rooms so the next access rebuilds them from disk.
     invalidate(captureIds = null) {

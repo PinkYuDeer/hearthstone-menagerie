@@ -129,4 +129,5 @@ html[data-theme="dark"] :is(.formal-companion-panel,.formal-roster) { --formal-s
 .formal-ingest-review { min-width:0; padding:16px; border:1px solid var(--formal-line); border-radius:10px; background:var(--formal-card); }
 .formal-ingest-review-form { display:grid; grid-template-columns:minmax(150px,1fr) minmax(0,2fr); gap:12px; margin-top:12px; }
 .formal-ingest-review-form>.button { justify-self:start; }
+.formal-pangolin-exception-form { display:grid; gap:12px; padding:16px; margin:12px 0; border:1px solid var(--border); border-radius:12px; }
 @media(max-width:640px) { .formal-ingest-review-form { grid-template-columns:minmax(0,1fr); } .formal-ingest-review { padding:13px; } .formal-ingest-review-form>.button { justify-self:stretch; } }

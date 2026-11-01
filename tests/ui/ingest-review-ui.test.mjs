@@ -70,6 +70,82 @@ test('submit sends explicit boolean decisions, bound digest and trimmed notes fo
   assert.equal(h.cleared.length, 2);
 });
 
+test('pangolin correction uses the shared form, explicit decision protocol and only offers legal preservation', async () => {
+  const room = fixture(); room.current.ingestCombatReviews = []; room.current.ingestBattleReviews = [];
+  room.current.ingestRuleReviews = [review('rule', { requestId: 'pangolin', gameRound: 1,
+    requirement: 'do_not_play_minion', canKeep: false })];
+  let html = render(room, { isJudge: true });
+  assert.match(html, /穿山甲开战阵容|原执行登记/);
+  assert.match(html, /data-kind="rule"/); assert.match(html, /value="false">撤销原登记/);
+  assert.doesNotMatch(html, /value="true">保留原登记/);
+  assert.match(html, /原声明或作用目标已失效，只可撤销/);
+  room.current.ingestRuleReviews[0].canKeep = true;
+  html = render(room, { isJudge: true }); assert.match(html, /value="true">保留原登记/);
+  for (const viewer of [{ playerId: 'p1' }, { playerId: 'p8' }, {}]) assert.doesNotMatch(render(room, viewer), /rule-digest|formal-ingest-review-form/);
+  const h = harness();
+  await h.submit(new Form('rule')); await h.submit(new Form('rule', { approved: 'false' }));
+  assert.deepEqual(h.calls.map(call => call.payload), ['keep', 'withdraw'].map(decision => ({
+    reviewId: 'rule-review', digest: 'rule-digest-v1', decision, note: '实际证据核对' })));
+  assert.ok(h.calls.every(call => call.type === 'review_ingest_rule'));
+  const before = clone(room), payload = { type: 'ingest_rule_review', reviewId: 'rule-review', digest: 'rule-digest-v1', decision: 'withdraw', note: '原目标已更正' };
+  const result = applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload });
+  assert.deepEqual(result.projection.ingestRuleReviews, []); assert.deepEqual(room, before);
+  room.current.ingestRuleReviews[0].canKeep = false;
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload: { ...payload, decision: 'keep' } }), error => error.status === 409);
+});
+
+test('cannot-play is an explicit judge decision bound to the current complete empty opening', async () => {
+  const room = fixture(), digest = 'a'.repeat(64), currentDigest = 'b'.repeat(64);
+  room.current.formalExecutionEvidence = [{ requestId: 'pangolin', playerId: 'p1', gameRound: 1,
+    requirement: 'play_minion', verdict: 'violation', source: 'companion', details: {
+      boardComplete: true, windowClosed: true, observedCount: 0, evidenceDigest: digest,
+    }, currentIngestEvidence: { digest: currentDigest, state: 'violated', requirement: 'play_minion',
+      boardComplete: true, windowClosed: true, observedCount: 0 } }];
+  const html = render(room, { isJudge: true });
+  assert.match(html, /formal-pangolin-exception-form/);
+  assert.match(html, /空场本身不证明无法上怪/);
+  assert.ok(html.includes(`data-digest="${currentDigest}"`));
+  for (const viewer of [{ playerId: 'p1' }, { playerId: 'p8' }, {}]) assert.doesNotMatch(render(room, viewer), /formal-pangolin-exception-form/);
+  class ExceptionForm extends Form {
+    constructor(values = {}) { super('rule', values); this.dataset = { request: 'pangolin', player: 'p1', round: '1', digest: currentDigest }; }
+    matches(selector) { return selector === '.formal-pangolin-exception-form'; }
+  }
+  const h = harness(); await h.submit(new ExceptionForm({ cannotPlay: 'true' }));
+  await h.submit(new ExceptionForm({ cannotPlay: 'false' }));
+  assert.deepEqual(h.calls.map(call => call.payload), [true, false].map(cannotPlay => ({
+    requestId: 'pangolin', playerId: 'p1', gameRound: 1, evidenceDigest: currentDigest, cannotPlay, note: '实际证据核对',
+  })));
+  assert.ok(h.calls.every(call => call.type === 'record_ingest_pangolin_exception'));
+  for (const options of [{ judge: false }, { demo: { mode: 'auto', observer: {} } }]) {
+    const denied = harness(options); await denied.submit(new ExceptionForm({ cannotPlay: 'true' })); assert.deepEqual(denied.calls, []);
+  }
+  room.current.formalExecutionEvidence[0].currentIngestEvidence.observedCount = 1;
+  assert.doesNotMatch(render(room, { isJudge: true }), /formal-pangolin-exception-form/);
+});
+
+test('four tutorial views use the same exception panel and the demo decision changes only isolated state', () => {
+  const room = fixture(), before = clone(room), digest = 'c'.repeat(64);
+  room.current.formalExecutionEvidence = [{ requestId: 'pangolin', playerId: 'p1', gameRound: 1,
+    requirement: 'play_minion', verdict: 'violation', source: 'companion', details: {
+      boardComplete: true, windowClosed: true, observedCount: 0, evidenceDigest: digest,
+    } }];
+  const original = clone(room);
+  for (const mode of ['player', 'judge', 'auto', 'test']) {
+    const viewer = mode === 'judge' ? { isJudge: true } : mode === 'auto' ? {} : { playerId: 'p1' };
+    const projection = projectFormalDemoCompanion({ room, viewer, mode });
+    const html = render({ ...room, formalCompanion: projection }, viewer);
+    assert.equal(html.includes('class="formal-pangolin-exception-form"'), mode === 'judge', mode);
+  }
+  const payload = { type: 'pangolin_exception', requestId: 'pangolin', playerId: 'p1', gameRound: 1,
+    evidenceDigest: digest, cannotPlay: true, note: '演示核实能力' };
+  const result = applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload });
+  assert.equal(result.projection.pangolinExceptions[0].details.cannotPlay, true);
+  assert.deepEqual(room, original);
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer: { playerId: 'p1' }, payload }), error => error.status === 403);
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload: { ...payload, evidenceDigest: 'old' } }), error => error.status === 409);
+  assert.equal(before.current.formalExecutionEvidence, undefined);
+});
+
 test('submit rejects missing decisions, blank notes, invalid forms, nonjudge and auto observers; failed saves keep drafts', async () => {
   for (const config of [{ judge: false }, { demo: { mode: 'auto', observer: {} } }]) {
     const h = harness(config); await h.submit(new Form()); assert.deepEqual(h.calls, []);

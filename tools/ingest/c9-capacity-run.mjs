@@ -12,11 +12,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../../server.mjs';
 import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
-import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
-import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
 import { batchTimeline } from './loadgen-fixture.mjs';
 import { createIngestStreamEncoder, streamHeaders } from './loadgen-stream.mjs';
-import { canonicalRoomEvent } from './c9-oracle.mjs';
+import { canonicalRoomEvent, replayAcceptedRoom } from './c9-oracle.mjs';
 import { ChildRpc } from './c9-child-rpc.mjs';
 import { workPath } from '../maintenance/work-root.mjs';
 
@@ -395,25 +393,17 @@ async function uploadBatch(origin, state, template, fixture, { fetchImpl = fetch
 }
 
 function offlineReplay({ room, stateByCapture, prepared, acceptance }) {
-  const aggregator = createRoomAggregator({ context: room.context });
-  const reducers = room.sources.map((source, index) => createSourceReducer({ captureId: source.captureId,
-    sourceContext: { gameUuid: room.context.gameUuid, gameType: 'normal', localRole: 'player',
-      localPlayerId: source.seat, perspectiveOwner: source.seat } }));
-  const events = [];
+  const sources = room.sources.map(source => ({ ...source,
+    sourceContext: stateByCapture.get(source.captureId).sourceContext }));
+  const batches = room.sources.map(source => {
+    const state = stateByCapture.get(source.captureId), fixture = prepared.sources[state.templateIndex];
+    return state.batches.map(batch => materializeBatch(batch, state, fixture));
+  });
+  const acceptanceOrder = [];
   for (let index = 0; index < acceptance.length; index += 2) {
-    const sourceIndex = acceptance[index], batchIndex = acceptance[index + 1];
-    const source = room.sources[sourceIndex], reducer = reducers[sourceIndex];
-    const state = stateByCapture.get(source.captureId);
-    const fixture = prepared.sources[state.templateIndex];
-    reducer.applyBatch(materializeBatch(state.batches[batchIndex], state, fixture).events);
-    const summary = reducer.getSummary();
-    aggregator.updateSource({ sourceId: source.captureId, accountId: source.accountId, summary,
-      webState: { state: 'in_room', roomId: room.context.roomId }, classification: 'player_primary' });
-    const round = Math.max(0, ...Object.keys(summary.rounds ?? {}).map(Number));
-    events.push(...aggregator.seal({ sealId: `auto-${source.captureId}-${summary.throughSeq}`,
-      gameRound: round || null, final: summary.gameClaims?.some(value => value.kind === 'game.ended') === true }).events);
+    acceptanceOrder.push({ sourceIndex: acceptance[index], batchIndex: acceptance[index + 1] });
   }
-  return events;
+  return replayAcceptedRoom({ context: room.context, sources, batches, acceptanceOrder });
 }
 
 async function durableAcceptanceOrder(ingest, roomContexts, stateByCapture) {
@@ -423,13 +413,14 @@ async function durableAcceptanceOrder(ingest, roomContexts, stateByCapture) {
     const controls = await ingest.call('controls', { roomIds: chunk.map(room => room.context.roomId) });
     for (const room of chunk) {
       const records = controls.find(value => value.roomId === room.context.roomId)?.records ?? [];
+      if (records.some(record => record.payload.type !== 'source_update'))
+        throw new Error('capacity oracle requires frame-only controls; non-frame transitions need explicit replay');
       const pairs = new Uint32Array(records.length * 2), hash = createHash('sha256');
       let first = null, last = null;
       for (const [index, record] of records.entries()) {
         const state = stateByCapture.get(record.payload.captureId);
         const batchIndex = state?.batchIndexByAck.get(record.payload.throughSeq) ?? -1;
-        if (!state || batchIndex < 0 || state.roomIndex !== room.roomIndex
-            || record.controlId !== `auto-${record.payload.captureId}-${record.payload.throughSeq}`)
+        if (!state || batchIndex < 0 || state.roomIndex !== room.roomIndex)
           throw new Error(`unmapped durable control record: ${record.controlId}`);
         pairs[index * 2] = state.sourceIndex; pairs[index * 2 + 1] = batchIndex;
         const item = [state.sourceIndex, batchIndex, record.payload.throughSeq, record.controlId];
@@ -685,8 +676,8 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       const expected = offlineReplay({ room, stateByCapture, prepared,
         acceptance: acceptance.byRoom.get(room.roomIndex) });
       const actual = onlineByRoom.get(room.context.roomId) ?? [];
-      const comparison = compareRoomEvents(expected, actual);
-      return { roomIndex: room.roomIndex, roomId: room.context.roomId, ...comparison,
+      const comparison = compareRoomEvents(expected.events, actual);
+      return { roomIndex: room.roomIndex, roomId: room.context.roomId, ...comparison, integrity: expected.integrity,
         expectedDigest: undefined, actualDigest: undefined };
     });
     const completeCaptures = states.filter(state => state.ack === state.batches.at(-1).lastSeq).length;
@@ -714,7 +705,7 @@ export async function runCapacityScenario({ prepared, directory, profile = 'test
       websiteProjection: { ...websiteProjection, ingestLastCursor, expectedApplicationCount: onlineEvents.length,
         passed: websiteProjection.cursor === ingestLastCursor && websiteProjection.applicationCount === onlineEvents.length },
       factToDurableRoomEvent: latencyReport(onlineEvents, stateByCapture, durableTimings), correctness,
-      passed: correctness.every(value => value.equal) && uploadedEvents === expectedEvents
+      passed: correctness.every(value => value.equal && value.integrity.passed) && uploadedEvents === expectedEvents
         && uploadStats.logicalFrames === expectedFrames && completeCaptures === states.length && completeRooms === rooms
         && websiteProjection.cursor === ingestLastCursor && websiteProjection.applicationCount === onlineEvents.length
         && (!forceRestart || recovery?.exactAckPlusOne === true && recovery.newEpochReset === true

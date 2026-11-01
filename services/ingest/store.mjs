@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mergeResolvedRoomContext } from './resolved-room-context.mjs';
+import { createRuleSnapshotChunkStore, ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
 
 export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
@@ -62,6 +63,7 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
   archiveRoot = path === ':memory:' ? null : join(dirname(path), 'archives') } = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  const ruleSnapshotChunks = createRuleSnapshotChunkStore({ db });
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
     PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS devices(device_id TEXT PRIMARY KEY, account_id TEXT NOT NULL,
@@ -96,6 +98,11 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       room_rev INTEGER NOT NULL, event_id TEXT NOT NULL UNIQUE, key TEXT NOT NULL, value_json TEXT NOT NULL,
       evidence_json TEXT NOT NULL, seal_id TEXT NOT NULL, context_revision INTEGER NOT NULL,
       UNIQUE(room_id,room_rev));
+    CREATE TABLE IF NOT EXISTS rule_snapshots(snapshot_id TEXT PRIMARY KEY, room_id TEXT NOT NULL,
+      seal_id TEXT NOT NULL, digest TEXT NOT NULL, input_signature TEXT NOT NULL, payload_json TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS rule_snapshots_by_room ON rule_snapshots(room_id);
+    CREATE TABLE IF NOT EXISTS rule_snapshot_heads(room_id TEXT PRIMARY KEY, snapshot_id TEXT NOT NULL,
+      input_signature TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS archives(room_id TEXT NOT NULL, room_round INTEGER NOT NULL, source_id TEXT NOT NULL,
       archive_id TEXT NOT NULL, manifest_json TEXT NOT NULL, offset INTEGER NOT NULL DEFAULT 0,
       state TEXT NOT NULL, path TEXT, PRIMARY KEY(room_id,room_round,source_id,archive_id));
@@ -319,6 +326,12 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
     getSourceSummary(id) { requireCapture(id); return sources.get(id)?.getSummary() ?? states.get(id); },
+    // Complete summary only; never expose the raw journal through an HTTP API.
+    getSourceRound(id, round) {
+      requireCapture(id);
+      if (!Number.isSafeInteger(round) || round < 0 || round > 100) throw new StoreError(422, 'invalid_round');
+      return sources.get(id)?.getRound(round) ?? null;
+    },
     appendFrame(id, frame) {
       const current = requireCapture(id);
       if (current.isolated_reason) throw new StoreError(409, 'capture_isolated', current.isolated_reason);
@@ -472,6 +485,25 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return stmt('SELECT * FROM control_records WHERE room_id=? ORDER BY rowid').all(roomId)
         .map(r => ({ controlId: r.control_id, roomId: r.room_id, type: r.type, payload: parse(r.canonical_payload) }));
     },
+    getControlRecord(controlId) {
+      const row = stmt('SELECT * FROM control_records WHERE control_id=?').get(controlId);
+      return row ? { controlId, roomId: row.room_id, type: row.type, payload: parse(row.canonical_payload) } : null;
+    },
+    getRuleSnapshot(snapshotId) {
+      const row = stmt('SELECT * FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
+      if (!row) throw new StoreError(404, 'rule_snapshot_not_found');
+      let value;
+      try { value = ruleSnapshotChunks.decode(row.payload_json); } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
+      const { digest, ...bound } = value;
+      if (digest !== row.digest || ruleSnapshotContentHash(bound) !== digest || snapshotId !== `rules-${digest}`)
+        throw new StoreError(409, 'rule_snapshot_corrupt');
+      return value;
+    },
+    getLatestRuleSnapshotRef(roomId) {
+      const row = stmt(`SELECT h.snapshot_id,s.digest,h.input_signature FROM rule_snapshot_heads h
+        JOIN rule_snapshots s ON s.snapshot_id=h.snapshot_id WHERE h.room_id=?`).get(roomId);
+      return row ? { snapshotId: row.snapshot_id, digest: row.digest, inputSignature: row.input_signature } : null;
+    },
     getRoomStatus(roomId) {
       const row = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
       const archive = stmt('SELECT enabled,updated_at FROM room_archive_settings WHERE room_id=?').get(roomId);
@@ -551,9 +583,14 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         .all(roomId, roomRound ?? null, roomRound ?? null).map(row => ({ archiveId: row.archive_id, roomId: row.room_id,
           roomRound: row.room_round, sourceId: row.source_id, manifest: parse(row.manifest_json), nextOffset: row.offset, state: row.state }));
     },
-    commitRoomSeal({ roomId, sealId, control, state = undefined, events }) {
+    commitRoomSeal({ roomId, sealId, control, state = undefined, events, ruleSnapshot = null, ruleSnapshotInput = null }) {
       return tx(() => {
         const json = canonicalJson(control);
+        if (ruleSnapshot) {
+          const { digest, ...bound } = ruleSnapshot;
+          if (ruleSnapshotContentHash(bound) !== digest || canonicalJson(control.ruleSnapshotRef ?? null)
+              !== canonicalJson({ snapshotId: `rules-${digest}`, digest })) throw new StoreError(409, 'rule_snapshot_content_conflict');
+        }
         const previous = stmt('SELECT canonical_payload FROM control_records WHERE control_id=?').get(sealId);
         if (previous) {
           if (previous.canonical_payload !== json) throw new StoreError(409, 'seal_content_conflict');
@@ -561,6 +598,28 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         }
         const room = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
         if (!room) throw new StoreError(404, 'room_context_missing');
+        if (ruleSnapshot) {
+          const { digest, ...bound } = ruleSnapshot, snapshotId = `rules-${digest}`, context = parse(room.context_json);
+          if (!/^[a-f0-9]{64}$/.test(digest ?? '') || ruleSnapshotContentHash(bound) !== digest
+              || ruleSnapshot.roomId !== roomId || ruleSnapshot.roomRound !== context.roomRound
+              || ruleSnapshot.gameUuid !== context.gameUuid || (ruleSnapshot.attemptId ?? null) !== (context.attemptId ?? null)
+              || ruleSnapshot.contextRevision !== room.context_revision || !/^[a-f0-9]{64}$/.test(ruleSnapshotInput ?? '')
+              || canonicalJson(control.ruleSnapshotRef ?? null) !== canonicalJson({ snapshotId, digest }))
+            throw new StoreError(409, 'rule_snapshot_binding_conflict');
+          const prior = stmt('SELECT digest FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
+          if (prior && prior.digest !== digest) throw new StoreError(409, 'rule_snapshot_content_conflict');
+          if (!prior) {
+            const payload = ruleSnapshotChunks.encode(ruleSnapshot).json;
+            stmt('INSERT INTO rule_snapshots VALUES(?,?,?,?,?,?)').run(snapshotId, roomId, sealId, digest, ruleSnapshotInput, payload);
+          }
+          stmt(`INSERT INTO rule_snapshot_heads VALUES(?,?,?) ON CONFLICT(room_id) DO UPDATE SET
+            snapshot_id=excluded.snapshot_id,input_signature=excluded.input_signature`).run(roomId, snapshotId, ruleSnapshotInput);
+        }
+        if (control.ruleSnapshotRef) {
+          const snapshot = stmt('SELECT room_id,digest FROM rule_snapshots WHERE snapshot_id=?').get(control.ruleSnapshotRef.snapshotId);
+          if (snapshot?.room_id !== roomId || snapshot.digest !== control.ruleSnapshotRef.digest)
+            throw new StoreError(409, 'rule_snapshot_binding_conflict');
+        }
         stmt('INSERT INTO control_records VALUES(?,?,?,?)').run(sealId, roomId, control.type ?? 'seal', json);
         let revision = room.last_rev;
         for (const e of events) {

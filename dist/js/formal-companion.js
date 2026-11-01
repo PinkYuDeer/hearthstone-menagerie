@@ -176,7 +176,7 @@
 
   function recordMarkup(record, context, viewer, manual = false) {
     if (!allowedPrivate(record, viewer)) return '';
-    if (record.payload?.verdict === 'violation') record = { ...record, reviewRequired: true };
+    if (record.payload?.verdict === 'violation' && record.finalized !== true) record = { ...record, reviewRequired: true };
     const payload = record.payload || record.values || {}, player = context.players.find(player => player.id === (payload.playerId || record.playerId));
     const name = id => context.players.find(person => person.id === id)?.name;
     const details = [Number.isInteger(payload.gameRound) ? `第 ${payload.gameRound} 回合` : '',
@@ -184,7 +184,8 @@
       name(payload.targetId) ? `目标：${name(payload.targetId)}` : '', name(payload.opponentId) ? `对手：${name(payload.opponentId)}` : '',
       name(payload.killerId) && name(payload.victimId) ? `${name(payload.killerId)} → ${name(payload.victimId)}` : '',
       Number.isFinite(payload.damage) ? `伤害 ${payload.damage}` : '', Number.isFinite(payload.armor) ? `护甲 ${payload.armor}` : '',
-      ({satisfied:'执行符合要求',violation:'检测到违反要求，待裁判核对',observed_use:'已记录使用'})[payload.verdict]||'',
+      (payload.verdict === 'violation' && record.finalized === true ? '已登记违反要求' : ({satisfied:'执行符合要求',violation:'检测到违反要求，待裁判核对',not_applicable:'该窗口无需适用',conflict:'证据变化，等待复核',observed_use:'已记录使用'})[payload.verdict])||'',
+      Number.isSafeInteger(payload.minionCount) ? `开战随从 ${payload.minionCount} 个` : '',
       ...array(payload.hits).map(hit => `第 ${hit.gameRound} 回合 · 当时第 ${hit.targetRank} 名${name(hit.targetId) ? ` · 目标：${name(hit.targetId)}` : ' · 目标待确认'}`),
       ...array(payload.entries).map(entry => `第 ${entry.gameRound} 回合 · ${name(entry.killerId) || '对手'}造成 ${entry.damage} 点伤害`),
       ...Object.entries(payload.initialArmorByPlayer || payload.payload?.initialArmorByPlayer || {}).filter(([id]) => name(id)).map(([id, armor]) => `${name(id)} · 初始护甲 ${armor}`),
@@ -473,8 +474,8 @@
     const names = [...new Set(roleIds.map(id => globalThis.ZOO_ROLES?.find(role => Number(role.id) === Number(id))?.name).filter(Boolean))];
     const animal = names.join('、') || '动物技能';
     const requirement = ({ maximum_six_minions: '开战阵容最多 6 个随从', upgrade_tavern: '本回合必须升级酒馆',
-      do_not_upgrade_tavern: '本回合禁止升级酒馆', play_minion: '本回合必须使用随从',
-      do_not_play_minion: '本回合禁止使用随从', maximum_two_dark_gifts: '主动黑暗赐福最多 2 次',
+      do_not_upgrade_tavern: '本回合禁止升级酒馆', play_minion: '战斗开场必须有随从',
+      do_not_play_minion: '战斗开场不能有随从', maximum_two_dark_gifts: '主动黑暗赐福最多 2 次',
       concede_before_combat: '旧记录：开战前投降出局', surrender_before_combat: '旧记录：开战前投降出局' })[item.requirement] || '按通知完成技能要求';
     return `${animal} · ${requirement}`;
   }
@@ -495,7 +496,7 @@
     return `<section class="formal-execution-conflicts" aria-label="开战执行证据冲突"><h3>开战执行证据冲突</h3><p class="formal-help">本项自动判定已暂停，相关扣分待复核。请按真实对局核对本回合执行，再由裁判保存结论与说明。</p>${conflicts.map(item => {
       const fox = item.requirement === 'maximum_six_minions', pangolin = ['play_minion', 'do_not_play_minion'].includes(item.requirement);
       const identity = encodeURIComponent(JSON.stringify([item.requestId, item.playerId, item.gameRound, item.requirement, item.conflictDigest]));
-      return `<article class="formal-execution-conflict"><div class="formal-item-heading"><strong>${esc(context.players.find(person => person.id === item.playerId)?.name || '相关选手')} · 第 ${esc(item.gameRound)} 回合</strong><span class="formal-badge is-pending">等待裁判核对</span></div><p class="formal-help">${esc(executionPenaltyLabel({ roleId: fox ? 10 : pangolin ? 15 : item.roleId, requirement: item.requirement }))}</p>${pangolin ? '<p class="formal-help">本回合曾使用随从后再卖掉，也算已使用；仅凭开战空场不能认定未使用。无法上怪例外须由裁判核实并说明原因。</p>' : ''}${viewer.isJudge && (fox || pangolin) ? `<form id="formal-execution-review-${esc(identity)}" class="formal-execution-evidence-review-form" data-request="${esc(item.requestId)}" data-player="${esc(item.playerId)}" data-round="${esc(item.gameRound)}" data-requirement="${esc(item.requirement)}" data-digest="${esc(item.conflictDigest)}"><label class="formal-field"><span>实际开战随从数</span><input type="number" name="observedCount" min="0" max="7" step="1" required></label>${pangolin ? `<label class="formal-field"><span>本回合是否实际使用过随从</span><select name="actualUse" required><option value="">请选择已核实的事实</option><option value="true">已使用（包括使用后卖掉）</option><option value="false">整回合未使用</option>${item.requirement === 'play_minion' ? '<option value="cannot">确认无法上怪，适用例外</option>' : ''}</select></label>` : ''}<label class="formal-field formal-conflict-note"><span>裁判复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存执行复核</button></form>` : '<p class="formal-help">由裁判核对，不需要选手代填裁决结论。</p>'}</article>`;
+      return `<article class="formal-execution-conflict"><div class="formal-item-heading"><strong>${esc(context.players.find(person => person.id === item.playerId)?.name || '相关选手')} · 第 ${esc(item.gameRound)} 回合</strong><span class="formal-badge is-pending">等待裁判核对</span></div><p class="formal-help">${esc(executionPenaltyLabel({ roleId: fox ? 10 : pangolin ? 15 : item.roleId, requirement: item.requirement }))}</p>${pangolin ? '<p class="formal-help">按完整开战阵容中是否有随从核对；开战前已卖掉的随从不计入。无法上怪例外须由裁判核实并说明原因。</p>' : ''}${viewer.isJudge && (fox || pangolin) ? `<form id="formal-execution-review-${esc(identity)}" class="formal-execution-evidence-review-form" data-request="${esc(item.requestId)}" data-player="${esc(item.playerId)}" data-round="${esc(item.gameRound)}" data-requirement="${esc(item.requirement)}" data-digest="${esc(item.conflictDigest)}"><label class="formal-field"><span>实际开战随从数</span><input type="number" name="observedCount" min="0" max="7" step="1" required></label>${pangolin ? `<label class="formal-field"><span>无法上怪例外</span><select name="actualUse" required><option value="">请选择已核实的事实</option><option value="false">不适用例外，按开战随从数判定</option>${item.requirement === 'play_minion' ? '<option value="cannot">确认无法上怪，适用例外</option>' : ''}</select></label>` : ''}<label class="formal-field formal-conflict-note"><span>裁判复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存执行复核</button></form>` : '<p class="formal-help">由裁判核对，不需要选手代填裁决结论。</p>'}</article>`;
     }).join('')}</section>`;
   }
 
@@ -526,20 +527,41 @@
   function ingestReviewsMarkup(room, data, context, viewer) {
     if (!viewer.isJudge) return '';
     const name = id => context.players.find(person => person.id === id)?.name || '相关选手';
-    const records = ['combat', 'battle'].flatMap(kind => array((data.simulated ? data : room.current)?.[kind === 'combat' ? 'ingestCombatReviews' : 'ingestBattleReviews'])
+    const records = ['combat', 'battle', 'rule'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews' }[kind]])
       .filter(item => item?.status === 'pending').map(item => ({ ...item, kind })));
     if (!records.length) return '';
     const reasons = { earlier_qualifying_damage_requires_review: '较早回合补到了符合条件的实际损失，请核对原登记的作用回合。',
       battle_declaration_changed_requires_review: '动物技能声明已变化，请核对原战斗登记。',
       combat_declaration_changed_requires_review: '动物技能声明已变化，请核对原击杀登记。' };
     return `<section class="formal-ingest-reviews" aria-label="迟到战斗证据复核"><h3>迟到战斗证据复核</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明；撤销后可用原登记控件补录真实事实。待复核项处理完毕后才可结算。</p>${records.map(item => {
-      const combat = item.kind === 'combat', report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
-      const detail = combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
+      const combat = item.kind === 'combat', rule = item.kind === 'rule', report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
+      const detail = rule ? `${name(item.playerId)} · 穿山甲开战阵容` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
       const outcome = { win: '胜利', loss: '落败', tie: '平局' }[report?.outcome];
       const damage = array(report?.entries).find(entry => entry.killerId === item.opponentId);
-      const fact = combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
+      const fact = rule ? '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
       const identity = encodeURIComponent(JSON.stringify([item.kind, item.id, item.digest]));
-      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>第 ${esc(item.gameRound)} 回合 · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || '当前可靠证据或原登记已变化，请逐项核对后保存裁决。')}</p><form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required><option value="">请选择核实后的结论</option><option value="true">保留原登记</option><option value="false">撤销原登记</option></select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存战斗证据复核</button></form></article>`;
+      const options = `<option value="">请选择核实后的结论</option>${!rule || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}<option value="false">撤销原登记</option>`;
+      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>第 ${esc(item.gameRound)} 回合 · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || '当前可靠证据或原登记已变化，请逐项核对后保存裁决。')}${rule && item.canKeep !== true ? '原声明或作用目标已失效，只可撤销原登记。' : ''}</p><form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required>${options}</select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存战斗证据复核</button></form></article>`;
+    }).join('')}</section>`;
+  }
+
+  function pangolinExceptionsMarkup(room, data, context, viewer) {
+    if (!viewer.isJudge) return '';
+    const records = data.simulated ? array(data.pangolinExceptions) : array(room.current?.formalExecutionEvidence).map(item => {
+      const observed = item.currentIngestEvidence;
+      return observed ? { ...item, details: { ...item.details, evidenceDigest: observed.digest, boardComplete: observed.boardComplete,
+        windowClosed: observed.windowClosed, observedCount: observed.observedCount }, currentRequirement: observed.requirement,
+        currentState: observed.state } : item;
+    })
+      .filter(item => item.requirement === 'play_minion' && ['satisfied', 'violation'].includes(item.verdict)
+        && (!item.currentState || ['satisfied', 'violated'].includes(item.currentState))
+        && (!item.currentRequirement || item.currentRequirement === 'play_minion')
+        && ['companion', 'judge'].includes(item.source) && item.details?.boardComplete === true
+        && item.details.windowClosed === true && item.details.observedCount === 0 && item.details.evidenceDigest);
+    if (!records.length) return '';
+    return `<section class="formal-pangolin-exceptions"><h3>穿山甲无法上怪例外</h3><p class="formal-help">反射后要求开战有随从而实际空场时，只有裁判核实确实无法上怪才适用例外；空场本身不证明无法上怪。</p>${records.map(item => {
+      const person = context.players.find(player => player.id === item.playerId), identity = encodeURIComponent(JSON.stringify([item.requestId, item.playerId, item.gameRound, item.details.evidenceDigest]));
+      return `<form id="formal-pangolin-exception-${esc(identity)}" class="formal-pangolin-exception-form" data-request="${esc(item.requestId)}" data-player="${esc(item.playerId)}" data-round="${esc(item.gameRound)}" data-digest="${esc(item.details.evidenceDigest)}"><p>${esc(person?.name || '相关选手')} · 第 ${esc(item.gameRound)} 回合 · ${item.details.cannotPlay === true ? '已确认无法上怪例外' : '尚未认定例外'}</p><label class="formal-field"><span>实际能力核对</span><select name="cannotPlay" required><option value="">请选择已核实的事实</option><option value="true">确实无法上怪，适用例外</option><option value="false">不适用例外，按实际空场登记</option></select></label><label class="formal-field"><span>裁判核对说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存无法上怪核对</button></form>`;
     }).join('')}</section>`;
   }
 
@@ -641,6 +663,7 @@
       ${executionConflictsMarkup(data, context, viewer)}
       ${targetConflictsMarkup(data, context, viewer)}
       ${ingestReviewsMarkup(room, data, context, viewer)}
+      ${pangolinExceptionsMarkup(room, data, context, viewer)}
       ${executionPenaltiesMarkup(data, context, viewer)}
       <div class="formal-summary"><span><strong>${registrations.length}</strong> 项已证实自动登记</span><span><strong>${receipts.length}</strong> 项人工确认</span><span><strong>${requirements.length}</strong> 项待补</span></div>
       <section class="formal-remaining" aria-label="剩余需要信息"><h3>剩余需要信息 <span class="formal-badge is-pending">${requirements.length}</span></h3><p class="formal-help">${viewer.isJudge?'裁判可查看全员待登记事项。':'这里只显示你本人的待登记事项。'}自动登记完成后从此处移除。</p><div class="formal-requirements">${requirements.map(requirement => requirementMarkup(requirement, context, viewer)).join('') || '<p class="formal-empty">当前没有待补事项。进入局后请核对本局记录。</p>'}</div>${contested.length ? `<p class="formal-help">以下原登记出现证据差异，待核对后再确认：</p><ul class="formal-record-list">${contested.map(record => recordMarkup(record, context, viewer)).join('')}</ul>` : ''}</section>

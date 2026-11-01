@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
+import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
-import { canonicalJson } from '../../services/ingest/store.mjs';
+import { canonicalJson, contentHash, createIngestStore } from '../../services/ingest/store.mjs';
 import { batchTimeline } from './loadgen-fixture.mjs';
 
 const clone = value => structuredClone(value);
@@ -62,19 +62,110 @@ function validateSchedule(schedule, batches) {
   if (seen.size !== expected) throw new Error(`acceptanceOrder covers ${seen.size} of ${expected} batches`);
 }
 
-function latestRound(summary) {
-  return Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
-}
-
 export function canonicalRoomEvent(event) {
   if (!event || typeof event !== 'object') throw new Error('room event must be an object');
   return { roomId: event.roomId, roomRev: event.roomRev, eventId: event.eventId, key: event.key,
     value: clone(event.value), evidence: clone(event.evidence ?? []), sealId: event.sealId,
-    contextRevision: event.contextRevision };
+    contextRevision: event.contextRevision, type: event.type ?? 'fact' };
 }
 
-/** Replays the same production reducers and per-ACK room seals used by ingest.
- * acceptanceOrder should be captured by the online driver when requests commit. */
+// These assertions derive scope and coverage from the input schedule, rather
+// than comparing two executions of the producer. Strict event comparison is
+// a separate check, so missing notifications and changed batch cuts still fail.
+export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptanceOrder, events, snapshots }) {
+  const errors = [], notices = events.filter(event => event.type === 'rule_snapshot');
+  const watermarks = {}, byId = typeof snapshots === 'function' ? null
+    : new Map(snapshots.map(snapshot => [`rules-${snapshot.digest}`, snapshot]));
+  const readSnapshot = typeof snapshots === 'function' ? snapshots : id => byId.get(id);
+  const roster = context.players.map(player => ({ playerId: player.playerId ?? player.id,
+    name: (player.fullBattleTag ?? player.name ?? null)?.normalize('NFC') ?? null }))
+    .sort((a, b) => a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0);
+  const check = (valid, reason) => { if (!valid) errors.push(reason); };
+  check(notices.length === acceptanceOrder.length, 'snapshot_notification_coverage');
+  const inputs = new Map(sources.map((source, index) => [source.captureId,
+    new Map(batches[index].flatMap(batch => batch.events).map(event => [event.seq, event]))]));
+  const privateKeys = new Set(['raw', 'hand', 'shop', 'animalKey', 'declarationId']);
+  function privateFree(value) {
+    return !value || typeof value !== 'object' || Object.entries(value).every(([key, child]) =>
+      !privateKeys.has(key) && privateFree(child));
+  }
+  for (const [index, step] of acceptanceOrder.entries()) {
+    const source = sources[step.sourceIndex], batch = batches[step.sourceIndex][step.batchIndex];
+    watermarks[source.captureId] = batch.events.at(-1).seq;
+    const notice = notices[index], snapshot = notice ? readSnapshot(notice.value?.snapshotId) : null;
+    check(Boolean(snapshot), `snapshot_missing:${index}`);
+    if (!snapshot) continue;
+    check(notice.roomId === context.roomId && notice.contextRevision === context.revision
+      && notice.key === [context.roomId, context.roomRound, context.gameUuid, 'game', 'rule.snapshot', 'game']
+        .map(encodeURIComponent).join('/'), `notification_scope:${index}`);
+    check(isDeepStrictEqual(Object.keys(notice.value).sort(), ['digest', 'snapshotId'])
+      && notice.evidence.length === 0, `notification_privacy:${index}`);
+    check(snapshot.roomId === context.roomId && snapshot.roomRound === context.roomRound
+      && snapshot.gameUuid === context.gameUuid && snapshot.attemptId === (context.attemptId ?? null)
+      && snapshot.contextRevision === context.revision && snapshot.rosterDigest === contentHash(roster), `snapshot_scope:${index}`);
+    check(isDeepStrictEqual(snapshot.sourceWatermarks, watermarks), `snapshot_watermarks:${index}`);
+    check(isDeepStrictEqual(snapshot.sources.map(value => value.sourceId).sort(), Object.keys(watermarks).sort()),
+      `snapshot_source_coverage:${index}`);
+    const { digest, ...body } = snapshot;
+    check(digest === notice.value.digest && digest === contentHash(body), `snapshot_digest:${index}`);
+    check(privateFree(snapshot), `snapshot_private_fields:${index}`);
+    for (const observed of snapshot.sources) {
+      const definition = sources.find(value => value.captureId === observed.sourceId);
+      check(observed.accountId === definition?.accountId && observed.throughSeq === watermarks[observed.sourceId],
+        `source_binding:${index}:${observed.sourceId}`);
+      for (const round of observed.rounds) {
+        check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['combatOpenings', 'protections', 'affordability',
+          'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity'].sort()),
+        `section_completeness:${index}:${round.round}`);
+        for (const [section, rows] of Object.entries(round.sections)) {
+          const coverage = round.sectionCoverage[section];
+          check(coverage?.accepted === rows.length && (coverage.observed === null
+            || Number.isSafeInteger(coverage.observed) && coverage.observed >= rows.length), `section_coverage:${index}:${section}`);
+        }
+        for (const row of [...Object.values(round.sections).flat(), ...round.players]) {
+          const input = inputs.get(observed.sourceId)?.get(row.seq);
+          check(row.seq <= watermarks[observed.sourceId] && input?.evidence?.eventId === row.proof.eventId,
+            `record_proof:${index}:${observed.sourceId}:${row.seq}`);
+        }
+      }
+    }
+  }
+  return { passed: errors.length === 0, acceptedFrames: acceptanceOrder.length,
+    snapshotNotifications: notices.length, errors };
+}
+
+/** Replays the current durable consumer, including fixed private snapshots.
+ * The independent schedule/scope checks above remain outside this pipeline. */
+export function replayAcceptedRoom({ context, sources, batches, acceptanceOrder, retainSnapshots = false } = {}) {
+  validateSchedule(acceptanceOrder, batches);
+  const store = createIngestStore({ sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now: () => 1000 });
+  const consumer = createRoomConsumer(store, { now: () => 1000 });
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  try {
+    store.putRoomContext(context.roomId, context);
+    for (const source of sources) store.createCapture({ ...source, gameUuid: context.gameUuid,
+      context, classification: 'player_primary' });
+    const seals = [];
+    for (const step of acceptanceOrder) {
+      const source = sources[step.sourceIndex], events = batches[step.sourceIndex][step.batchIndex].events;
+      const result = store.appendFramesBatch([{ captureId: source.captureId,
+        frame: { schema: 2, captureId: source.captureId, firstSeq: events[0].seq, lastSeq: events.at(-1).seq, events } }])[0];
+      if (result.error) throw result.error;
+      seals.push({ ...step, captureId: source.captureId, throughSeq: result.result.ack });
+    }
+    const events = store.readRoomEventsForRoom(context.roomId).map(canonicalRoomEvent);
+    const controls = store.readControlRecords(context.roomId), emitted = new Map();
+    for (const event of events) emitted.set(event.sealId, (emitted.get(event.sealId) ?? 0) + 1);
+    for (const [index, seal] of seals.entries()) Object.assign(seal,
+      { sealId: controls[index].controlId, emitted: emitted.get(controls[index].controlId) ?? 0 });
+    const snapshots = retainSnapshots ? events.filter(event => event.type === 'rule_snapshot')
+      .map(event => store.getRuleSnapshot(event.value.snapshotId)) : null;
+    const integrity = auditAcceptedRoomSnapshots({ context, sources, batches, acceptanceOrder, events,
+      snapshots: snapshots ?? (id => store.getRuleSnapshot(id)) });
+    return { events, snapshots, seals, integrity, state: consumer.status(context.roomId) };
+  } finally { store.close(); }
+}
+
 export function createOfflineRoomOracle({ prepared, roomId, gameUuid, roomRound = 1,
   captureIdForSource, accountIdForSource, acceptanceOrder, batchOptions } = {}) {
   if (!prepared || !Array.isArray(prepared.sources) || !prepared.sources.length)
@@ -83,9 +174,8 @@ export function createOfflineRoomOracle({ prepared, roomId, gameUuid, roomRound 
   const account = accountIdForSource ?? ((_source, index) => `account-${index + 1}`);
   const context = createOracleRoomContext({ roomId, gameUuid, roomRound, sources: prepared.sources,
     captureIdForSource: capture, accountIdForSource: account });
-  const room = createRoomAggregator({ context });
-  const reducers = prepared.sources.map((source, index) => createSourceReducer({
-    captureId: capture(source, index), sourceContext: {
+  const sources = prepared.sources.map((source, index) => ({
+    captureId: capture(source, index), accountId: account(source, index), sourceContext: {
       gameUuid, gameType: 'normal', localRole: source.role ?? 'player',
       localPlayerId: seatOf(source, index), perspectiveOwner: source.perspectiveOwner ?? seatOf(source, index),
     },
@@ -93,23 +183,7 @@ export function createOfflineRoomOracle({ prepared, roomId, gameUuid, roomRound 
   const batches = prepared.sources.map(source => batchTimeline(source.events, batchOptions));
   const schedule = acceptanceOrder ? acceptanceOrder.map(clone) : defaultSchedule(batches);
   validateSchedule(schedule, batches);
-  const events = [], seals = [];
-  for (const step of schedule) {
-    const source = prepared.sources[step.sourceIndex], reducer = reducers[step.sourceIndex];
-    const captureId = capture(source, step.sourceIndex), accountId = account(source, step.sourceIndex);
-    const batch = batches[step.sourceIndex][step.batchIndex];
-    reducer.applyBatch(batch.events);
-    const summary = reducer.getSummary();
-    room.updateSource({ sourceId: captureId, accountId, summary,
-      webState: { state: 'in_room', roomId }, classification: 'player_primary' });
-    const round = latestRound(summary), sealId = `auto-${captureId}-${summary.throughSeq}`;
-    const sealed = room.seal({ sealId, gameRound: round || null,
-      final: summary.gameClaims?.some(value => value.kind === 'game.ended') === true });
-    events.push(...sealed.events.map(canonicalRoomEvent));
-    seals.push({ sourceIndex: step.sourceIndex, batchIndex: step.batchIndex, captureId,
-      throughSeq: summary.throughSeq, sealId, emitted: sealed.events.length });
-  }
-  return { context, schedule, seals, events, state: room.snapshot() };
+  return { context, schedule, ...replayAcceptedRoom({ context, sources, batches, acceptanceOrder: schedule, retainSnapshots: true }) };
 }
 
 export function compareRoomEvents(expected, actual) {

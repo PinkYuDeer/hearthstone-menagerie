@@ -27,7 +27,7 @@ export function createWebsiteResolver(config) {
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture, now = Date.now,
   sourceTtlMs = config.clockSourceTtlMs ?? 20_000, livenessSweepMs = config.clockLivenessSweepMs ?? 1000 } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-8', now });
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now });
   const roomConsumer = createRoomConsumer(store, { now, sourceTtlMs });
   // The room seal commits in the same transaction as its frame, so a crash
   // can never leave an acknowledged frame without its room_events.
@@ -38,9 +38,12 @@ export async function startIngest({ config = loadIngestConfig(), store, resolveC
   // socket accepts new frames. Domain application remains the website's job.
   const server = createIngestGateway({ store, config, now,
     resolveCapture: resolveCapture ?? createWebsiteResolver(config),
-    roomStatus: roomId => roomConsumer.status(roomId), onCaptureSeen: (captureId, at) => roomConsumer.heartbeat(captureId, at) });
+    roomStatus: roomId => roomConsumer.status(roomId), onCaptureSeen: (captureId, at) => roomConsumer.heartbeat(captureId, at),
+    onContext: roomId => roomConsumer.contextChanged(roomId) });
   try {
     roomConsumer.expire();
+    for (const roomId of new Set(store.listCaptures().map(capture => capture.context?.roomId).filter(Boolean)))
+      roomConsumer.contextChanged(roomId);
     await new Promise((accept, reject) => {
       server.once('error', reject);
       // Capacity bursts can contain thousands of independently reconnecting

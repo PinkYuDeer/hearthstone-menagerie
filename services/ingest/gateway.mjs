@@ -103,6 +103,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       });
       if (result.context.revision >= current.revision) store.putRoomWebState?.(result.context.roomId, result.webState);
       if (capture?.captureId) store.bindCaptureContext?.(capture.captureId, result.context, result.classification || 'unknown');
+      await onContext?.(result.context.roomId, current);
     }
     const archive = result.context?.roomId ? store.getRoomArchive(result.context.roomId) : { enabled: false, updatedAt: null };
     return { ...result, webState: result.webState, classification: result.classification || 'unknown', archive };
@@ -152,6 +153,8 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
           if (!Number.isSafeInteger(cursor) || cursor < 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new IngestHttpError(422, 'invalid_cursor');
           return respond(response, 200, store.readRoomEvents({ cursor, limit }));
         }
+        const ruleSnapshot = path.match(/^\/internal\/v2\/rule-snapshots\/(rules-[a-f0-9]{64})$/);
+        if (ruleSnapshot && method === 'GET') return respond(response, 200, store.getRuleSnapshot(ruleSnapshot[1]));
         throw new IngestHttpError(404, 'not_found');
       }
       if (method === 'GET' && path === `${PREFIX}/health`) return respond(response, 200, { ready: true });

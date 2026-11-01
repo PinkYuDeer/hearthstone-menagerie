@@ -227,7 +227,11 @@ test('pregame entry notifications receive fresh acknowledgements and hold the re
     f.action(f.actors[f.ids.indexOf(id)], 'acknowledge_skill_collaboration', { requestId: entry.id });
   }
   entry = f.room.current.skills.find(request => request.id === entry.id);
-  assert.ok(entry.collaboration.completedAt);
+  assert.deepEqual([...entry.collaboration.acknowledgedPlayerIds].sort(), [...entry.collaboration.playerIds].sort());
+  assert.equal(entry.collaboration.completedAt, null, 'real knowledge does not prove either combat opening');
+  assert.deepEqual(entry.collaboration.completedPlayerIds, []);
+  assert.deepEqual(entry.collaboration.completions, []);
+  assert.notEqual(entry.executionConfirmed, true);
   f.room.phase = 'playing';
   f.restart();
   const next = f.room.current.skills.find(request => request.roleId === 15);
@@ -249,6 +253,14 @@ test('pregame entry notifications receive fresh acknowledgements and hold the re
   f.action(f.judge, 'start_game');
   assert.equal(f.room.phase, 'playing');
   assert.equal(f.room.current.skills.filter(request => request.roleId === 15).length, 1);
+  const playing = f.room.current.skills.find(request => request.roleId === 15);
+  assert.deepEqual([...playing.collaboration.acknowledgedPlayerIds].sort(), [...playing.collaboration.playerIds].sort());
+  assert.equal(playing.collaboration.completedAt, null);
+  assert.deepEqual(playing.collaboration.completedPlayerIds, []);
+  assert.notEqual(playing.executionConfirmed, true);
+  f.room.current.rankings = [...f.ids];
+  assert.throws(() => f.action(f.judge, 'finish_game'), /穿山甲实际适用开场的证据核验/);
+  assert.equal(f.room.phase, 'playing', 'restarted knowledge receipts never bypass actual opening evidence');
 });
 
 test('missing or invalid pregame declarations require fresh preparation instead of carrying old pending audit', () => {

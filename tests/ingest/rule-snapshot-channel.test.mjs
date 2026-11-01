@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createIngestStore, contentHash } from '../../services/ingest/store.mjs';
+import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
+import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
+import { startIngest } from '../../services/ingest/main.mjs';
+import { loadIngestConfig } from '../../services/ingest/config.mjs';
+import { ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
+import { workPath } from '../../tools/maintenance/work-root.mjs';
+
+const context = { roomId: 'rule-room', roomRound: 1, gameUuid: 'rule-game', attemptId: 'attempt-1', revision: 1,
+  active: true, players: [1, 2].map(number => ({ playerId: `seat-${number}`, gamePlayerId: number,
+    accountId: `account-${number}`, fullBattleTag: `Player${number}#1234` })),
+  bindings: { 'rule-capture': { 1: 'seat-1', 2: 'seat-2' } } };
+const sourceContext = { gameUuid: context.gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 };
+const event = (seq, kind, gameRound, payload, extra = {}) => ({ seq, kind, gameRound, phase: 'recruit',
+  visibility: 'public', payload, evidence: { eventId: `rule-capture:${seq}` }, ...extra });
+const selection = (seq, card = 'PRIVATE_DARK_GIFT') => event(seq, 'selection_picked', 1,
+  { kind: 'selection_picked', choiceId: 42, category: 'dark_gift', playerId: 1, quality: 'complete',
+    selected: [{ cardId: card }], hand: ['PRIVATE_HAND'], shop: ['PRIVATE_SHOP'] },
+  { visibility: 'owner_private', evidence: { eventId: `rule-capture:${seq}`, ownerPlayerId: 1 } });
+const frame = values => ({ schema: 2, captureId: 'rule-capture', firstSeq: values[0].seq, lastSeq: values.at(-1).seq, events: values });
+const marker = store => store.readRoomEvents({ limit: 1000 }).filter(value => value.type === 'rule_snapshot');
+
+async function fixture(t, name) {
+  const parent = workPath('tmp', 'tests', 'rule-snapshot-channel'); await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, `${name}-`)), path = join(directory, 'ingest.sqlite');
+  let store, consumer; const databases = [];
+  function open() {
+    store = createIngestStore({ path, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now: () => 1000 });
+    consumer = createRoomConsumer(store, { now: () => 1000 });
+    store.setFrameHooks({ beforeAppend: (id, { receivedAt }) => consumer.heartbeat(id, receivedAt ?? 1000),
+      afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  }
+  open(); store.putRoomContext(context.roomId, context);
+  store.createCapture({ captureId: 'rule-capture', accountId: 'account-1', gameUuid: context.gameUuid,
+    context, sourceContext });
+  t.after(async () => { for (const database of databases) database.close(); store.close(); await rm(directory, { recursive: true, force: true }); });
+  return { path, get store() { return store; }, get consumer() { return consumer; },
+    database() { const database = new DatabaseSync(path); databases.push(database); return database; },
+    append(values) { return store.appendFramesBatch([{ captureId: 'rule-capture', frame: frame(values), receivedAt: 1000 }])[0]; },
+    restart() { store.close(); open(); } };
+}
+
+test('private-only frames persist one opaque notification with immutable seal-bound evidence', async t => {
+  const f = await fixture(t, 'private-only');
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const events = f.store.readRoomEvents({ limit: 1000 });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, 'rule_snapshot');
+  assert.equal(events[0].key, 'rule-room/1/rule-game/game/rule.snapshot/game');
+  assert.deepEqual(Object.keys(events[0].value).sort(), ['digest', 'snapshotId']);
+  assert.deepEqual(events[0].evidence, []);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE_|ownerPlayerId|cardId|accountId|sourceWatermarks/);
+  const snapshot = f.store.getRuleSnapshot(events[0].value.snapshotId);
+  assert.equal(snapshot.sources[0].rounds[0].sections.selections[0].value.selected[0].cardId, 'PRIVATE_DARK_GIFT');
+  assert.deepEqual(snapshot.sourceWatermarks, { 'rule-capture': 1 });
+  const control = f.store.getControlRecord(events[0].sealId).payload;
+  assert.deepEqual(control.ruleSnapshotRef, events[0].value);
+  assert.deepEqual(control.sourceWatermarks, snapshot.sourceWatermarks);
+  assert.equal(snapshot.rosterDigest, ruleSnapshotRosterDigest(context.players));
+  assert.equal(f.append([selection(1)]).result.appended, 0);
+  assert.equal(marker(f.store).length, 1);
+});
+
+test('closed complete round getter restores sections, retains event-time owners and caches only immutable dirty rounds', async t => {
+  const f = await fixture(t, 'full-round');
+  assert.equal(f.append([selection(1), event(2, 'round_changed', 2, { round: 2 })]).result.ack, 2);
+  assert.equal(f.store.getSourceSummary('rule-capture').rounds[1].slim, true);
+  const full = f.store.getSourceRound('rule-capture', 1);
+  assert.equal(full.selections[42][0].sourceContext.perspectiveOwner, 1);
+  assert.equal(Object.isFrozen(full.selections[42][0].sourceContext), true);
+  assert.equal(Object.isFrozen(full), true);
+  const loaded = f.store.getSourceSummary('rule-capture').stats.loadedRounds;
+  assert.equal(f.store.getSourceRound('rule-capture', 1), full);
+  assert.equal(f.store.getSourceSummary('rule-capture').stats.loadedRounds, loaded);
+  assert.equal(f.append([event(3, 'perspective_changed', 2, { after: 2 })]).result.ack, 3);
+  assert.equal(f.store.getSourceRound('rule-capture', 1), full, 'an unrelated later view does not reload an older closed round');
+  assert.equal(f.append([event(4, 'session_context', 2, { perspectiveOwner: null, appliesFromSeq: 1, appliesThroughSeq: 1 })]).result.ack, 4);
+  const corrected = f.store.getSourceRound('rule-capture', 1);
+  assert.notEqual(corrected, full);
+  assert.equal(corrected.selections[42][0].sourceContext.perspectiveOwner, null);
+});
+
+test('reducer to fixed snapshot preserves explicit boundary kinds without inferring game end from complete phase', async t => {
+  const f = await fixture(t, 'boundary-kinds');
+  f.append([event(1, 'game_started', 1, { gameUuid: context.gameUuid }),
+    event(2, 'round_changed', 2, { round: 2 }, { phase: 'complete' }),
+    event(3, 'game_ended', 2, { gameUuid: context.gameUuid, kind: 'game_started' }, { phase: 'complete' })]);
+  const snapshot = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  const boundaries = snapshot.sources[0].rounds.flatMap(round => round.sections.boundaries);
+  assert.deepEqual(boundaries.map(row => [row.seq, row.value.kind, row.phase, row.playerId]), [
+    [1, 'game_started', 'recruit', 'seat-1'], [2, 'round_changed', 'complete', 'seat-1'],
+    [3, 'game_ended', 'complete', 'seat-1'],
+  ]);
+  assert.equal(boundaries[2].sourceContext.localPlayerId, 'seat-1');
+  assert.equal(boundaries[2].proof.eventId, 'rule-capture:3');
+  assert.equal(f.store.readRoomEvents({}).some(row => row.key.includes('placement.final')), false);
+});
+
+test('old snapshot ids stay fixed after new facts, lawful interval corrections and process restart', async t => {
+  const f = await fixture(t, 'fixed-id');
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const first = marker(f.store)[0], fixed = JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId));
+  assert.equal(f.append([selection(2, 'CORRECTED_GIFT')]).result.ack, 2);
+  assert.notEqual(marker(f.store).at(-1).value.digest, first.value.digest);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId)), fixed);
+  assert.equal(f.append([event(3, 'session_context', 1, { perspectiveOwner: null, appliesFromSeq: 1, appliesThroughSeq: 2 })]).result.ack, 3);
+  const corrected = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  assert.equal(corrected.sources[0].rounds[0].sections.selections.length, 0);
+  f.restart();
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId)), fixed);
+  const before = marker(f.store).length;
+  assert.equal(f.consumer.accept('rule-capture').duplicate, true);
+  assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(marker(f.store).length, before);
+  assert.throws(() => f.store.getRuleSnapshot(`rules-${'0'.repeat(64)}`), error => error.code === 'rule_snapshot_not_found');
+});
+
+test('roster and same-revision source binding remaps notify without a new frame; pure revisions do not loop', async t => {
+  const f = await fixture(t, 'context');
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const first = marker(f.store)[0], firstSnapshot = f.store.getRuleSnapshot(first.value.snapshotId);
+  f.store.putRoomContext(context.roomId, { ...context, revision: 2, status: 'website-only' });
+  assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(marker(f.store).length, 1);
+  const renamed = { ...context, revision: 3, players: context.players.map(player => ({ ...player,
+    fullBattleTag: player.playerId === 'seat-2' ? 'Renamed#1234' : player.fullBattleTag })) };
+  f.store.putRoomContext(context.roomId, renamed);
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
+  let snapshot = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  assert.equal(snapshot.contextRevision, 3);
+  assert.notEqual(snapshot.rosterDigest, firstSnapshot.rosterDigest);
+  assert.deepEqual(snapshot.sourceWatermarks, firstSnapshot.sourceWatermarks);
+  f.store.putResolvedRoomContext(context.roomId, { ...renamed, bindings: { extra: { 9: 'seat-2' } } },
+    { captureId: 'extra', accountId: 'account-2' });
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 0, 'irrelevant new binding keeps the same already fixed evidence');
+  snapshot = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  assert.equal(snapshot.contextRevision, 3);
+  assert.equal(snapshot.rosterDigest, ruleSnapshotRosterDigest(renamed.players));
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId)), JSON.stringify(firstSnapshot));
+  assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+});
+
+test('snapshot SQL failure rolls back frame ACK, source memory, heartbeat, control, snapshot and notification', async t => {
+  const f = await fixture(t, 'rollback'), db = f.database();
+  db.exec(`CREATE TRIGGER reject_rule_snapshot BEFORE INSERT ON rule_snapshots BEGIN SELECT RAISE(ABORT,'forced_rule_snapshot_failure'); END`);
+  const failed = f.append([selection(1)]);
+  assert.match(failed.error.message, /forced_rule_snapshot_failure/);
+  assert.equal(f.store.getCapture('rule-capture').ack, 0);
+  assert.equal(f.store.getSourceSummary('rule-capture').throughSeq, 0);
+  assert.deepEqual(f.store.getCapture('rule-capture').status, {});
+  assert.equal(f.store.readControlRecords(context.roomId).length, 0);
+  assert.equal(f.store.readRoomEvents({}).length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM rule_snapshots').get().n, 0);
+  db.exec('DROP TRIGGER reject_rule_snapshot');
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  assert.equal(marker(f.store).length, 1);
+});
+
+test('an outer COMMIT failure restores source cache and removes a previously staged snapshot', async t => {
+  const f = await fixture(t, 'outer-rollback'), db = f.database();
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE snapshot_guard_parent(id INTEGER PRIMARY KEY);
+    CREATE TABLE snapshot_guard_child(id INTEGER REFERENCES snapshot_guard_parent DEFERRABLE INITIALLY DEFERRED);
+    CREATE TRIGGER reject_snapshot_commit AFTER INSERT ON rule_snapshots BEGIN INSERT INTO snapshot_guard_child VALUES(999); END`);
+  assert.throws(() => f.append([selection(1)]), /FOREIGN KEY/);
+  assert.equal(f.store.getCapture('rule-capture').ack, 0);
+  assert.equal(f.store.getSourceSummary('rule-capture').throughSeq, 0);
+  assert.equal(f.store.readRoomEvents({}).length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM rule_snapshots').get().n, 0);
+  db.exec('DROP TRIGGER reject_snapshot_commit');
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+});
+
+test('content address and stored payload corruption are checked instead of rebuilding newer evidence', async t => {
+  const f = await fixture(t, 'corrupt'), db = f.database();
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const ref = marker(f.store)[0].value;
+  const value = structuredClone(f.store.getRuleSnapshot(ref.snapshotId)); value.sources[0].rounds[0].sections.selections = [];
+  db.prepare('UPDATE rule_snapshots SET payload_json=? WHERE snapshot_id=?').run(JSON.stringify(value), ref.snapshotId);
+  assert.throws(() => f.store.getRuleSnapshot(ref.snapshotId), error => error.code === 'rule_snapshot_corrupt');
+});
+
+test('real Core public protection players-array shape is admitted only with exactly one primary own player', async t => {
+  const f = await fixture(t, 'core-protection');
+  const players = [1, 2].map(playerId => ({ playerId, heroEntityId: playerId + 10, health: 30,
+    armor: 0, damageCap: 15, damageCapEnabled: true, immune: false, iceBlock: false,
+    iceBlockEntityIds: [], evidence: ['persistent_hero_life_observation'], tavernTier: 3 }));
+  const values = event(1, 'combat_start_protection', 1, {
+    round: 1, trigger: 'combat_setup_complete', quality: 'observed_setup_boundary', players }, { phase: 'combat' });
+  assert.equal(f.append([values]).result.ack, 1);
+  const snapshot = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  const proof = snapshot.sources[0].rounds[0].sections.protections[0];
+  assert.equal(proof.playerId, 'seat-1');
+  assert.deepEqual(proof.value.players.map(player => player.playerId), ['seat-1', 'seat-2']);
+  assert.equal(proof.value.players[0].armor, 0);
+  assert.equal(proof.value.players[1].iceBlock, false);
+  assert.equal(proof.value.players[0].damageCapEnabled, true);
+  const noOwner = event(2, 'combat_start_protection', 1, { ...values.payload, players: [players[1]] }, { phase: 'combat' });
+  assert.equal(f.append([noOwner]).result.ack, 2);
+  const duplicate = event(3, 'combat_start_protection', 1, { ...values.payload, players: [players[0], players[0], players[1]] }, { phase: 'combat' });
+  assert.equal(f.append([duplicate]).result.ack, 3);
+  const latest = f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId);
+  assert.equal(latest.sources[0].rounds[0].sections.protections.length, 1);
+  assert.ok(latest.missing.some(item => item.seq === 2 && item.reason === 'private_owner_unknown'));
+  assert.ok(latest.missing.some(item => item.seq === 3 && item.reason === 'duplicate_local_protection'));
+  assert.equal(f.append([event(4, 'role_changed', 1, { after: 'spectator' }),
+    { ...values, seq: 5, evidence: { eventId: 'rule-capture:5' } }]).result.ack, 5);
+  assert.equal(f.store.getRuleSnapshot(marker(f.store).at(-1).value.snapshotId).sources[0].rounds[0].sections.protections.length, 1);
+});
+
+test('roster digest uses the same NFC stable-id algorithm available to the website', () => {
+  const players = [{ id: 'b', name: 'e\u0301#1234', accountId: 'ignored' }, { playerId: 'a' }];
+  assert.equal(ruleSnapshotRosterDigest(players), contentHash([{ playerId: 'a', name: null }, { playerId: 'b', name: 'é#1234' }]));
+  assert.equal(ruleSnapshotRosterDigest(players.reverse()), ruleSnapshotRosterDigest(players));
+  assert.equal(ruleSnapshotContextSignature({ ...context, revision: 999, phase: 'postgame' }), ruleSnapshotContextSignature(context));
+});
+
+test('production internal snapshot route requires its internal token and returns the exact persisted id', async t => {
+  const parent = workPath('tmp', 'tests', 'rule-snapshot-http'); await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, 'route-'));
+  const config = { ...loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: 'rule-snapshot-internal-token-test',
+    ZOO_INGEST_DATABASE: join(directory, 'ingest.sqlite') }), port: 0 };
+  let currentContext = structuredClone(context);
+  const app = await startIngest({ config, now: () => 1000,
+    resolveCapture: async () => ({ webState: { state: 'in_room', roomId: context.roomId },
+      context: currentContext, classification: 'player_primary' }) });
+  t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
+  const origin = `http://127.0.0.1:${app.server.address().port}`;
+  const post = async (path, body, token) => {
+    const response = await fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    assert.equal(response.ok, true, `${path}: ${response.status}`); return response.json();
+  };
+  const pair = await post('/ingest/v2/pairings', {});
+  await post('/internal/v2/pairings/confirm', { code: pair.code, accountId: 'account-1' }, config.internalToken);
+  const session = await post('/ingest/v2/sessions', { deviceToken: pair.deviceToken });
+  await post('/ingest/v2/captures', { captureId: 'rule-capture', gameUuid: context.gameUuid, context: sourceContext }, session.sessionToken);
+  assert.equal((await post('/ingest/v2/captures/rule-capture/frames', frame([selection(1)]), session.sessionToken)).ack, 1);
+  const ref = marker(app.store)[0].value, url = origin + `/internal/v2/rule-snapshots/${ref.snapshotId}`;
+  assert.equal((await fetch(url)).status, 403);
+  assert.equal((await fetch(url, { headers: { authorization: `Bearer ${session.sessionToken}` } })).status, 403);
+  const response = await fetch(url, { headers: { authorization: `Bearer ${config.internalToken}` } });
+  assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await response.json(), app.store.getRuleSnapshot(ref.snapshotId));
+  assert.equal((await fetch(origin + `/internal/v2/rule-snapshots/rules-${'0'.repeat(64)}`,
+    { headers: { authorization: `Bearer ${config.internalToken}` } })).status, 404);
+  currentContext = { ...currentContext, revision: 2 };
+  await post('/ingest/v2/status', { captureId: 'rule-capture' }, session.sessionToken);
+  assert.equal(marker(app.store).length, 1, 'website consumption revisions cannot feed another snapshot notification');
+  currentContext = { ...currentContext, revision: 3,
+    players: currentContext.players.map(player => ({ ...player, fullBattleTag: player.playerId === 'seat-2' ? 'Changed#1234' : player.fullBattleTag })) };
+  await post('/ingest/v2/status', { captureId: 'rule-capture' }, session.sessionToken);
+  assert.equal(marker(app.store).length, 2, 'an authenticated roster remap needs no extra frame to notify');
+});

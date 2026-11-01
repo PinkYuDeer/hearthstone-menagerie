@@ -50,6 +50,10 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   let identityLog = snapshot?.identityLog ?? [], closedLog = snapshot?.closedLog ?? [];
   let changedRounds = [], transaction = null;
   let stats = { extractedRounds: 0, loadedRounds: 0, verifiedBatches: 0 };
+  // Immutable slim-round references change only when that round is dirty.
+  // Complete server-only reads therefore reload a closed round at most once
+  // per correction, without keeping its raw journal in the active-event cache.
+  const fullRoundCache = new WeakMap();
   // contextAt is a pure function of (contextEvents, seq), and the set of
   // applicable context events only changes at appliesFrom/appliesThrough
   // breakpoints. Memoize one frozen context per breakpoint interval.
@@ -254,7 +258,12 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     getRound(round) {
       const value = rounds[round];
       if (!value?.slim) return value ?? null;
-      return extractRound(roundEvents(round).filter(inGame), { round, captureId, contextAt, confirmedBy: closed.get(round) ?? null });
+      let complete = fullRoundCache.get(value);
+      if (!complete) {
+        complete = frozen(extractRound(roundEvents(round).filter(inGame), { round, captureId, contextAt, confirmedBy: closed.get(round) ?? null }));
+        fullRoundCache.set(value, complete); raw.delete(round);
+      }
+      return complete;
     },
     snapshot({ copy = true } = {}) {
       const value = { captureId, throughSeq, context, contextEvents, gameState, buildState, identities, rounds,

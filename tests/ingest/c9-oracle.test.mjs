@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareRoomEvents, createCaptureResumeCheckpoint, createOfflineRoomOracle,
+import { auditAcceptedRoomSnapshots, compareRoomEvents, createCaptureResumeCheckpoint, createOfflineRoomOracle,
   createOracleRoomContext, verifyCaptureResume } from '../../tools/ingest/c9-oracle.mjs';
 
 const event = (seq, kind, playerId, health) => ({ seq, kind, gameRound: 1, phase: 'recruit',
@@ -29,6 +29,44 @@ test('offline oracle uses production reducers and reproduces each accepted batch
   assert(result.events.every((value, index) => value.roomRev === index + 1));
   assert.equal(result.context.bindings['load-room-0-0'][1], 'seat-1');
   assert.equal(result.context.bindings['load-room-0-1'][2], 'seat-2');
+  assert.deepEqual(result.integrity, { passed: true, acceptedFrames: 4, snapshotNotifications: 4, errors: [] });
+  assert.deepEqual(result.snapshots.at(-1).sourceWatermarks, { 'load-room-0-0': 2, 'load-room-0-1': 2 });
+  assert.deepEqual(result.snapshots.at(-1).sources.map(source => source.rounds[0].players.at(-1).value.health), [39, 38]);
+});
+
+test('independent input oracle rejects missing notifications, wrong scope, watermarks, proof and section coverage', () => {
+  const prepared = fixture(), result = createOfflineRoomOracle({ prepared, roomId: 'room-1', gameUuid: 'game-1' });
+  const input = { context: result.context, sources: prepared.sources.map((_source, index) => ({
+    captureId: `capture-${index + 1}`, accountId: `account-${index + 1}` })),
+    batches: prepared.sources.map(source => source.events.map(item => ({ events: [item.event] }))),
+    acceptanceOrder: result.schedule, events: result.events, snapshots: result.snapshots };
+  assert.equal(auditAcceptedRoomSnapshots(input).passed, true);
+  const missing = auditAcceptedRoomSnapshots({ ...input,
+    events: result.events.filter(event => event !== result.events.find(row => row.type === 'rule_snapshot')) });
+  assert.equal(missing.passed, false); assert.ok(missing.errors.includes('snapshot_notification_coverage'));
+  for (const [reason, mutate] of [
+    ['snapshot_scope:3', value => { value.roomRound = 999; }],
+    ['snapshot_watermarks:3', value => { value.sourceWatermarks['capture-1'] = 999; }],
+    ['record_proof:3:capture-1:999', value => { value.sources[0].rounds[0].players[0].seq = 999; }],
+    ['section_coverage:3:boundaries', value => { value.sources[0].rounds[0].sectionCoverage.boundaries.accepted = 999; }],
+    ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.boundaries; }],
+    ['snapshot_private_fields:3', value => { value.sources[0].rounds[0].raw = 'private'; }],
+  ]) {
+    const snapshots = structuredClone(result.snapshots); mutate(snapshots.at(-1));
+    const invalid = auditAcceptedRoomSnapshots({ ...input, snapshots });
+    assert.equal(invalid.passed, false, reason); assert.ok(invalid.errors.includes(reason), JSON.stringify(invalid));
+  }
+});
+
+test('strict oracle detects different batch cuts even when final source watermarks and health agree', () => {
+  const options = { prepared: fixture(), roomId: 'room-1', gameUuid: 'game-1' };
+  const singles = createOfflineRoomOracle(options);
+  const merged = createOfflineRoomOracle({ ...options, batchOptions: { maximumEvents: 2, windowMs: 1000 } });
+  assert.deepEqual(singles.snapshots.at(-1).sourceWatermarks, merged.snapshots.at(-1).sourceWatermarks);
+  assert.deepEqual(singles.snapshots.at(-1).sources.map(source => source.rounds[0].players.at(-1).value.health), [39, 38]);
+  assert.deepEqual(merged.snapshots.at(-1).sources.map(source => source.rounds[0].players.at(-1).value.health), [39, 38]);
+  assert.equal(singles.integrity.passed, true); assert.equal(merged.integrity.passed, true);
+  assert.equal(compareRoomEvents(singles.events, merged.events).equal, false);
 });
 
 test('oracle accepts the measured commit order but rejects duplicates, omissions, and source reordering', () => {

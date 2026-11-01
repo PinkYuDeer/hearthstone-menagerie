@@ -310,9 +310,14 @@ export function createRoomAggregator({ context, state } = {}) {
     applied.set(key, { value: copy(value), valueHash });
   }
   function seal({ sealId, gameRound = null, final = false, correction = false,
-    sourceWatermarks = {}, unavailableSources = [] } = {}) {
+    sourceWatermarks = {}, unavailableSources = [], ruleSnapshotRef = null, notifyRuleSnapshot = false } = {}) {
     if (!sealId) throw new Error('Explicit persistent sealId required');
     const control = { sealId, gameRound, final, correction, sourceWatermarks, unavailableSources: [...unavailableSources].sort() };
+    if (ruleSnapshotRef) {
+      if (!/^[a-f0-9]{64}$/.test(ruleSnapshotRef.digest ?? '') || ruleSnapshotRef.snapshotId !== `rules-${ruleSnapshotRef.digest}`
+          || Object.keys(ruleSnapshotRef).some(key => !['snapshotId', 'digest'].includes(key))) throw new Error('invalid_rule_snapshot_ref');
+      control.ruleSnapshotRef = ruleSnapshotRef;
+    }
     const hash = contentHash(control);
     if (seals.has(sealId)) {
       if (seals.get(sealId) !== hash) throw new Error('seal_content_conflict');
@@ -365,6 +370,10 @@ export function createRoomAggregator({ context, state } = {}) {
       }
     }
     sealClock(events, sealId, unavailableSources);
+    if (ruleSnapshotRef && notifyRuleSnapshot) {
+      const key = [room.roomId, room.roomRound, room.gameUuid, 'game', 'rule.snapshot', 'game'].map(encodeURIComponent).join('/');
+      appendEvent(events, 'rule_snapshot', key, ruleSnapshotRef, [], sealId);
+    }
     seals.set(sealId, hash);
     return lazy({ events, duplicate: false, revision, sealHash: hash },
       { state: snapshot, status: () => status({ gameRound, final }) });

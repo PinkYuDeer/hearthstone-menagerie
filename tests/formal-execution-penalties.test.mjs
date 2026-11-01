@@ -30,7 +30,7 @@ const record = (g, requirement, overrides = {}) => g.internal('record_formal_exe
 });
 
 for (const [roleId, requirement, gameRound, details] of [[8,'do_not_upgrade_tavern',3,{ fromTier: 1, toTier: 2, windowClosed:true }],
-  [9,'upgrade_tavern',3,{ windowClosed: true }], [15,'do_not_play_minion',1,{ observedCount: 1 }],
+  [9,'upgrade_tavern',3,{ windowClosed: true }], [15,'do_not_play_minion',1,{ windowClosed: true, boardComplete: true, observedCount: 1 }],
   [16,'maximum_two_dark_gifts',3,{ used: 3, windowClosed: false }]]) {
   test(`role ${roleId} verified violation creates a dedicated reviewed -3 ledger outside manual adjustments`, () => {
     const g = fixture(roleId), acknowledgements=[...g.request.collaboration.acknowledgedPlayerIds];
@@ -93,10 +93,10 @@ test('partial target coverage and explicit screenshot requirements still block g
 
 test('pangolin needs both opening rounds for every actual target before its game conclusion is final', () => {
   const g=fixture(15), targets=runtimeSkillEffect(g.room,g.request).targetIds;
-  for (const playerId of targets) record(g,'do_not_play_minion',{playerId,gameRound:1,verdict:'satisfied',details:{windowClosed:true,observedCount:0}});
+  for (const playerId of targets) record(g,'do_not_play_minion',{playerId,gameRound:1,verdict:'satisfied',details:{windowClosed:true,boardComplete:true,observedCount:0}});
   g.room.current.rankings=[...g.ids];
   assert.throws(()=>g.internal('finish_game'),/完成已通知选手的技能要求/);
-  for (const playerId of targets) record(g,'do_not_play_minion',{playerId,gameRound:2,verdict:'satisfied',details:{windowClosed:true,observedCount:0}});
+  for (const playerId of targets) record(g,'do_not_play_minion',{playerId,gameRound:2,verdict:'satisfied',details:{windowClosed:true,boardComplete:true,observedCount:0}});
   g.internal('finish_game'); assert.equal(g.room.phase,'postgame');
   assert.deepEqual(g.request.collaboration.acknowledgedPlayerIds,[]);
   assert.equal(g.request.collaboration.completedAt,null);
