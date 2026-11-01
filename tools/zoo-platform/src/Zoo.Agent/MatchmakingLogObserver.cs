@@ -21,9 +21,15 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
     private bool armed, discardLine;
     private DateTimeOffset consentAt, lastLogAt;
     public MatchmakingObservation? Current { get; private set; }
+    // A mid-game concession reaches only this log; Power.log keeps no final
+    // state for the conceder. The collector takes it once.
+    private DateTimeOffset? concededAt;
+    public DateTimeOffset? TakeConcession() { var value = concededAt; concededAt = null; return value; }
 
     [GeneratedRegex(@"^[DIW] (?<time>\d{2}:\d{2}:\d{2}\.\d{1,7}) (?:\[GameNetLogger\] )?GameMgr\.ChangeFindGameState\(\) - state: (?<state>[A-Z_]+), previous state: (?<previous>[A-Z_]+)\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex StateLine();
+    [GeneratedRegex(@"^[DIW] (?<time>\d{2}:\d{2}:\d{2}\.\d{1,7}) (?:\[GameNetLogger\] )?Player conceded the game\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ConcedeLine();
 
     private static FileStream Open(string value) => new(value, FileMode.Open, FileAccess.Read,
         FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan);
@@ -119,6 +125,12 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
 
     private void Observe(string line)
     {
+        if (ConcedeLine().Match(line) is { Success: true } conceded)
+        {
+            // Only a fresh line read after consent counts; old lines never end a game.
+            if (LogTime(conceded) is DateTimeOffset when && when >= consentAt) concededAt = when;
+            return;
+        }
         var match = StateLine().Match(line);
         if (!match.Success || !TimeSpan.TryParse(match.Groups["time"].Value, CultureInfo.InvariantCulture, out var time)) return;
         var currentTime = now();
@@ -153,6 +165,16 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
         else if (state == "INVALID" && Current?.Stage is "matching" or "connecting") Publish("idle", at, Current.AttemptId);
     }
 
+    private DateTimeOffset? LogTime(Match match)
+    {
+        if (!TimeSpan.TryParse(match.Groups["time"].Value, CultureInfo.InvariantCulture, out var time)) return null;
+        var currentTime = now();
+        var at = new DateTimeOffset(currentTime.Date + time, currentTime.Offset);
+        if (at - currentTime > TimeSpan.FromHours(12)) at = at.AddDays(-1);
+        if (currentTime - at > TimeSpan.FromHours(12)) at = at.AddDays(1);
+        return at > currentTime.AddSeconds(5) || currentTime - at > TimeSpan.FromSeconds(90) ? null : at;
+    }
+
     private void Publish(string stage, DateTimeOffset at, string attemptId)
     {
         if (Current is { } previous && previous.Stage == stage && previous.ObservedAt == at) return;
@@ -172,6 +194,6 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
         stream?.Dispose(); stream = null; path = fileId = null; offset = 0;
         pending.Clear(); discardLine = false;
     }
-    public void Stop() { CloseStream(); armed = false; Current = null; directory = null; lastLogAt = default; }
+    public void Stop() { CloseStream(); armed = false; Current = null; directory = null; lastLogAt = default; concededAt = null; }
     public void Dispose() => Stop();
 }

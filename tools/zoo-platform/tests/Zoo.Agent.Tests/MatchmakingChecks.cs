@@ -41,6 +41,30 @@ internal static class MatchmakingChecks
         return Task.CompletedTask;
     }
 
+    public static Task LocalConcession()
+    {
+        // A mid-game concession reaches only the network log. Each fresh line
+        // is taken once; lines before consent or outside the window never count.
+        foreach (bool combined in new[] { false, true })
+        {
+            using var f = new Fixture(); f.PowerFile("");
+            var at = new DateTimeOffset(2026, 11, 1, 0, 33, 0, TimeSpan.FromHours(-7));
+            string path = Path.Combine(f.Directory, combined ? "Hearthstone.log" : "GameNetLogger.log");
+            string Line(DateTimeOffset when) => $"I {when:HH:mm:ss.fffffff} {(combined ? "[GameNetLogger] " : "")}Player conceded the game\n";
+            File.WriteAllText(path, Line(at.AddMinutes(-5)));
+            using var observer = new MatchmakingLogObserver(_ => "file", () => at);
+            observer.Arm(f.Directory); observer.Tick(f.Directory);
+            Require(observer.TakeConcession() is null, "An old concession line was replayed on startup.");
+            at = at.AddSeconds(4); File.AppendAllText(path, Line(at.AddMinutes(-3))); observer.Tick(f.Directory);
+            Require(observer.TakeConcession() is null, "A stale concession outside the window was accepted.");
+            at = at.AddSeconds(1); File.AppendAllText(path, Line(at)); observer.Tick(f.Directory);
+            Require(observer.TakeConcession() == at, "A fresh concession was not observed.");
+            Require(observer.TakeConcession() is null, "A concession was taken twice.");
+            Require(observer.Current is null, "A concession changed the matchmaking stage.");
+        }
+        return Task.CompletedTask;
+    }
+
     public static Task CancellationAndFailureRequeue()
     {
         // Names verified against the installed game's FindGameState enum and

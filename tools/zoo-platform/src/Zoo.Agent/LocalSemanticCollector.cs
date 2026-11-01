@@ -249,6 +249,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 var gap = JsonSerializer.Deserialize<Gap>(entry.Payload, AgentJson.Options)!;
                 engine.NotifySourceGap(gap.Reason, gap.SourceId, gap.ObservedAt);
             }
+            else if (entry.Kind == "concession")
+                engine.ObserveLocalConcession(JsonSerializer.Deserialize<Concession>(entry.Payload, AgentJson.Options)!.ObservedAt);
         }
         sink.Events.Clear();
     }
@@ -268,11 +270,13 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         if (options.FixtureInput is null)
         {
             matchmaking.Arm(selectedDirectory); matchmaking.Tick(selectedDirectory);
+            if (matchmaking.TakeConcession() is DateTimeOffset conceded) pendingConcession = conceded;
             var status = CurrentStatus;
             if (status.Active && (status.Phase == "hero_selection" || status.Round > 0)) matchmaking.Clear();
         }
         if (RetryPendingCommit()) return;
         if (inputReadError is string readError) throw new InvalidDataException(readError);
+        ApplyConcession();
         var desired = DesiredSources(selectedDirectory);
         if (TryRestoreUpdate(desired)) return;
         if (bootstrap is not null) { AdvanceBootstrap(desired); return; }
@@ -642,6 +646,29 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         var cursor = new SourceState(state.Epoch, state.Kind, state.Path, state.FileIdentity, state.Fingerprint, 0,
             state.Offset, 1, 0, 0, state.Status) { CursorFingerprint = state.CursorFingerprint };
         return WindowsFileIdentity.MatchesCursor(stream, cursor);
+    }
+
+    private sealed record Concession(DateTimeOffset ObservedAt);
+    private DateTimeOffset? pendingConcession;
+    // The local concession ends the current game; it waits while the logs
+    // catch up or a commit is pending, and expires with the observer window.
+    private void ApplyConcession(DateTimeOffset? now = null)
+    {
+        if (pendingConcession is not DateTimeOffset at) return;
+        if ((now ?? DateTimeOffset.UtcNow) - at > TimeSpan.FromSeconds(90)) { pendingConcession = null; return; }
+        if (!CaughtUp || HasPendingCommit) return;
+        var status = engine.GetStatus(includePlayers: false);
+        sink.Events.Clear();
+        if (!engine.ObserveLocalConcession(at)) { pendingConcession = null; sink.Events.Clear(); return; }
+        pendingConcession = null;
+        try
+        {
+            SemanticJournalEntry[] inputs = [new("concession", JsonSerializer.Serialize(new Concession(at), AgentJson.Options))];
+            var events = sink.Events.Where(plan.Allows).Select(plan.Project).ToArray();
+            CommitOrHold(() => store.CommitSemantic(null, null, inputs, events), events, inputs, "game-net-log", status.SessionId);
+            sink.Events.Clear();
+        }
+        catch { if (!HasPendingCommit) RecoverParserAfterFailure(); throw; }
     }
 
     public bool ObserveFreshIdentity(IdentityObservation observation, DateTimeOffset? now = null)

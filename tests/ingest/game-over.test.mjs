@@ -164,3 +164,29 @@ test('an earlier game-ended boundary keeps a proven placement only for the same 
   assert.deepEqual(target.room.formalCompanion.gameOver, { at: '2026-10-28T01:08:00Z', localPlayerId: 'seat-2' });
   assert.equal(target.room.formalCompanion.rosterStatus.players[0].gameRank, 4);
 });
+
+test('a local concession ends the local game and registers its worst open place and round on the website', () => {
+  // Hearthstone writes no final state to Power.log for a mid-game concession;
+  // the companion reports it from the network log as a conceded final outcome.
+  const conceded = { playerId: 1, playState: 'CONCEDED', eliminated: true, placement: 8, finalPlacement: 8,
+    placementStatus: 'final', eliminationRound: 5,
+    evidence: ['game_net_log:player_conceded', 'complete_eight_player_roster_worst_open_place'] };
+  const { sealed } = pipeline([event(1, 'player_outcome', conceded, { gameRound: 5, phase: 'recruit' }),
+    event(2, 'game_ended', { players: [], reason: 'local_concession' }, { gameRound: 5, phase: 'complete' })]);
+  const facts = sealed.events.filter(value => value.type === 'fact');
+  const valueOf = kind => facts.find(value => value.key.includes(`/${kind}/`))?.value;
+  assert.equal(valueOf('placement.final'), 8);
+  assert.equal(valueOf('elimination.round'), 5);
+  assert.deepEqual(valueOf('game.ended'), { ended: true });
+  const room = { id: 'end-room', roundNumber: 1, revision: 20, phase: 'playing',
+    players: [1, 2].map(id => ({ id: `seat-${id}`, seat: id })), current: { rankings: Array(8).fill(null), eliminationRounds: {} } };
+  const actions = [];
+  const engine = { rooms: { 'end-room': room }, getPrivateRoom: () => room,
+    applyCompanionAction(roomId, action) { actions.push(action); } };
+  let cursor = 0;
+  applyIngestRoomEvents(engine, sealed.events.map(value => ({ ...value, cursor: ++cursor })));
+  assert.deepEqual(actions.filter(action => ['rank', 'set_elimination_round'].includes(action.type)), [
+    { type: 'rank', playerId: 'seat-1', rank: 8 },
+    { type: 'set_elimination_round', playerId: 'seat-1', gameRound: 5 },
+  ]);
+});
