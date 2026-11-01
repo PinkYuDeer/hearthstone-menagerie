@@ -22,15 +22,25 @@ export async function recordElimination(playerId){
   const demoActionId=viewState.demoClient.beginAction?.();
   viewState.eliminationRecording=playerId;viewActions.setBusy(true);viewActions.render();
   try{
-    // Use the refreshed snapshot's revision, so a concurrent result cannot be
-    // replaced even if an SSE update arrives between the read and this write.
-    const snapshot=(await viewActions.api(`/api/rooms/${encodeURIComponent(targetRoomId)}`)).room;
-    if(viewState.room?.id!==targetRoomId)return;
-    viewActions.acceptRoom(snapshot,true);
-    if(snapshot.phase!=='playing'||!viewActions.canRecordElimination())return;
-    if(snapshot.current.rankings.includes(playerId)){viewActions.toast('这名选手的名次已登记，已同步最新结果。');return;}
-    const rank=viewActions.nextEliminationRank(snapshot.current.rankings);if(rank<2)return;
-    const result=await viewActions.api(`/api/rooms/${encodeURIComponent(targetRoomId)}/actions`,{type:'record_elimination',revision:snapshot.revision,playerId});
+    // Write at once against the live room's revision. The server rejects a
+    // stale revision, so a concurrent result is never replaced. When only
+    // unrelated facts moved the revision (the registered order is unchanged)
+    // the shortcut retries once against the latest snapshot.
+    const write=room=>viewActions.api(`/api/rooms/${encodeURIComponent(targetRoomId)}/actions`,{type:'record_elimination',revision:room.revision,playerId});
+    if(viewActions.nextEliminationRank()<2)return;
+    const seenOrder=viewActions.eliminationOrderKey();
+    let result;
+    try{result=await write(viewState.room);}
+    catch(error){
+      if(error.status!==409)throw error;
+      const snapshot=(await viewActions.api(`/api/rooms/${encodeURIComponent(targetRoomId)}`)).room;
+      if(viewState.room?.id!==targetRoomId)return;
+      viewActions.acceptRoom(snapshot,true);
+      if(snapshot.phase!=='playing'||!viewActions.canRecordElimination())return;
+      if(snapshot.current.rankings.includes(playerId)){viewActions.toast('这名选手的名次已登记，已同步最新结果。');return;}
+      if(viewActions.eliminationOrderKey(snapshot.current.rankings)!==seenOrder||viewActions.nextEliminationRank(snapshot.current.rankings)<2)throw error;
+      result=await write(snapshot);
+    }
     if(viewState.room?.id===targetRoomId){viewActions.acceptRoom(result.room,true);const actualRank=result.room.current.rankings.indexOf(playerId)+1;viewActions.toast(`${viewActions.playerName(playerId)} · 第 ${actualRank} 名已登记${result.room.current.autoWinnerId?'，最后一位选手自动登记为第 1 名':''}`);}
   }catch(error){
     if(error.status===409&&viewState.room?.id===targetRoomId){

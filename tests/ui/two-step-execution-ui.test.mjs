@@ -406,6 +406,22 @@ test('accepted and acknowledged requirements stay in the active review grid unti
   assert.match(f.scope.skillLogMarkup(f.room.current.skills),/<details class="completed-skills" >/);
 });
 
+test('a charm still waiting for its actual opponent stays active with a judge target button, not under completed',()=>{
+  const f=fixture({phase:'playing'}),request=f.request(10,{status:'approved',autoAccepted:true,payload:{gameRound:2,effectiveRound:3}});
+  f.room.current.notices=[{requestId:request.id,roleId:10,effectRound:3,awaitingTarget:true,immune:false,ineffective:false}];
+  assert.equal(f.scope.skillRequestComplete(request),false);
+  let html=f.scope.skillLogMarkup(f.room.current.skills);
+  assert.match(html,/aria-label="待处理技能"/);assert.doesNotMatch(html,/completed-skills/);
+  const target=buttons(html).find(button=>button.action==='edit-skill-declaration');
+  assert.equal(target?.text,'登记目标');assert.match(target.html,new RegExp(`data-request="${request.id}"`));
+  f.scope.judge=false;f.scope.mine='source';
+  assert.doesNotMatch(f.scope.skillRequestMarkup(request),/登记目标/,'only a judge registers the opponent');
+  f.scope.judge=true;
+  f.room.current.notices=[{requestId:request.id,roleId:10,effectRound:3,awaitingTarget:false,targetIds:['target'],immune:false,ineffective:false}];
+  html=f.scope.skillLogMarkup(f.room.current.skills);
+  assert.match(html,/发动完成 · 1 项/);assert.doesNotMatch(html,/登记目标/);
+});
+
 test('completion retains its evidence gate even if execution fields were prematurely marked finished',()=>{
   const f=fixture({phase:'playing'}),request=f.accepted();
   Object.assign(request.collaboration,{acknowledgedPlayerIds:['target'],requireEvidence:true,completedPlayerIds:['target'],completedAt:'2026-10-04T10:05:00Z'});

@@ -72,7 +72,7 @@ export function executionSkillRequest(request){const entryNotice=request.automat
 
 // @tournament-source {"order":395,"kind":"declaration","name":"skillRequestComplete"}
 
-export function skillRequestComplete(request){return !(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!viewActions.collaborationMissing(request).length&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&request.effectStatus!=='awaiting_binding';}
+export function skillRequestComplete(request){return !(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!viewActions.collaborationMissing(request).length&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';}
 // @tournament-end
 
 // @tournament-source {"order":396,"kind":"declaration","name":"canWithdrawSkill"}

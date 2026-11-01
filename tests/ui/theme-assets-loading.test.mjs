@@ -241,6 +241,18 @@ for(const reduced of [false,true])test(`arena entry waits for identity bootstrap
   assert.equal(f.panel.attributes.has('inert'),false);
 });
 
+test('a missing card art or a lazy image in the room never keeps the arena entry on the forest screen',async()=>{
+  const f=fixture({page:'arena',reduced:true});
+  const broken=f.panel.querySelectorAll('img')[0];broken.naturalWidth=0;
+  const failing=new broken.constructor();failing.complete=false;failing.naturalWidth=0;
+  const lazy=new broken.constructor();lazy.complete=false;lazy.naturalWidth=0;lazy.loading='lazy';
+  f.panel.querySelectorAll=selector=>selector==='img'?[broken,failing,lazy]:[];
+  f.run('theme-assets');f.run('arena-entry');await flush();
+  failing.complete=true;failing.fire('error');f.resolveTheme('dark');await flush();
+  assert.ok(f.marks.includes('arena-entry:assets-ready'));assert.equal(f.body.dataset.arenaEntryState,'ready');
+  assert.equal(f.arenaActions.hidden,true,'no retry prompt for room pictures');assert.equal(f.panel.attributes.has('inert'),false);
+});
+
 test('arena loading waits for the current theme after a switch instead of starting on a stale pair',async()=>{
   const f=fixture({page:'arena'});f.run('theme-assets');f.run('arena-entry');await flush();f.changeTheme('light');await flush();
   f.resolveTheme('dark');await flush();assert.equal(f.marks.includes('arena-entry:animation-start'),false);assert.equal(f.panel.attributes.has('inert'),true);
