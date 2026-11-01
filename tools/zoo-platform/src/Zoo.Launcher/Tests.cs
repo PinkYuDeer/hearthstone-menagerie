@@ -69,7 +69,7 @@ namespace Zoo.Launcher
                 Directory.Delete(brokenNewer);
                 File.Delete(Path.Combine(fixture, "dotnet.exe"));
                 Require(!RuntimePrerequisite.IsAvailable(fixture, new Version(10, 0, 10)), "A missing runtime host must require installation.");
-                Require(RuntimePrerequisite.DownloadUrl == "https://dotnet.microsoft.com/zh-cn/download/dotnet/10.0", "Runtime download must use the fixed Microsoft .NET 10 download page.");
+                Require(RuntimePrerequisite.DownloadUrl == "https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe", "Runtime download must select the Microsoft .NET 10 base runtime for Windows x64 directly.");
                 string globalRoot = RuntimePrerequisite.GlobalRoot();
                 string oldRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
                 string oldX64Root = Environment.GetEnvironmentVariable("DOTNET_ROOT_X64");
@@ -88,6 +88,7 @@ namespace Zoo.Launcher
                 Require(RuntimePrerequisite.IsAvailable(globalRoot, new Version(10, 0, 0)), "The build machine's real installed .NET 10 x64 runtime should pass the bootstrap.");
             }
             finally { Directory.Delete(fixture, true); }
+            RuntimeDiagnostics();
             string[] values = { "", "plain", "有 空格", "\t", "a\"b", "\\", "C:\\目录 with space\\", "\\\\server\\share\\", "slashes\\\\\"quoted\"\\", "https://example.test/path?a=1&b=two words" };
             ProcessStartInfo start = Program.CreateStartInfo(@"C:\应用目录", values);
             Require(start.FileName == @"C:\应用目录\app\Zoo.Desktop.exe", "The launcher must target app/Zoo.Desktop.exe.");
@@ -158,6 +159,90 @@ namespace Zoo.Launcher
             finally { FreeLibrary(module); }
             Console.WriteLine("Launcher checks passed: runtime prerequisite/missing/corrupt/version detection, Microsoft download, app path, inherited elevation, argument round trip, embedded administrator manifest and logo.");
             return 0;
+        }
+
+        private static void RuntimeDiagnostics()
+        {
+            string fixture = Path.Combine(Path.GetTempPath(), "zoo-runtime-diagnostics-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(fixture);
+            var required = new Version(10, 0, 10);
+            try
+            {
+                string global = Path.Combine(fixture, "global"), x86 = Path.Combine(fixture, "x86"), empty = Path.Combine(fixture, "empty");
+                Directory.CreateDirectory(global); Directory.CreateDirectory(empty);
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.Missing, "No runtime must have the base-runtime installation guidance.");
+                Directory.CreateDirectory(Path.Combine(global, "shared", "Microsoft.AspNetCore.App", "10.0.14"));
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.AspNetCoreOnly && !RuntimePrerequisite.IsAvailable(global, required),
+                    "The standalone ASP.NET runtime must identify the missing base runtime and cannot satisfy the application.");
+                WriteRuntime(global, 0x8664); WriteRuntime(x86, 0x014c);
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.Available, "A valid base runtime must satisfy the app even with ASP.NET installed.");
+                Require(RuntimePrerequisite.DiagnoseWithX86Hint(empty, x86, required) == RuntimeAvailability.WrongArchitecture && !RuntimePrerequisite.IsAvailable(empty, required),
+                    "A complete x86 installation is only a diagnostic hint and cannot satisfy the x64 Global root.");
+                Require(RuntimePrerequisite.DiagnoseWithX86Hint(global, x86, required) == RuntimeAvailability.Available, "An unrelated x86 install cannot hide a valid global x64 runtime.");
+                string current = Path.Combine(global, "shared", "Microsoft.NETCore.App", "10.0.14");
+                File.Delete(Path.Combine(current, "System.Private.CoreLib.dll"));
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.IncompleteInstallation, "A missing base-runtime file requires repair, not another generic installation hint.");
+                File.WriteAllText(Path.Combine(current, "System.Private.CoreLib.dll"), "fixture");
+                File.WriteAllText(Path.Combine(current, "coreclr.dll"), "broken PE");
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.IncompleteInstallation, "A malformed runtime PE is damaged, not proof of another architecture.");
+                WriteImage(Path.Combine(current, "coreclr.dll"), 0x014c);
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.WrongArchitecture, "An x86 native core cannot satisfy an x64 application.");
+                WriteImage(Path.Combine(current, "coreclr.dll"), 0x8664);
+                WriteImage(Path.Combine(global, "dotnet.exe"), 0xaa64);
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.WrongArchitecture, "An Arm64 muxer cannot satisfy this x64 application.");
+                WriteImage(Path.Combine(global, "dotnet.exe"), 0x8664);
+                WriteImage(Path.Combine(global, "host", "fxr", "10.0.14", "hostfxr.dll"), 0x014c);
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.WrongArchitecture, "A wrong-architecture native host must be diagnosed explicitly.");
+                WriteImage(Path.Combine(global, "host", "fxr", "10.0.14", "hostfxr.dll"), 0x8664);
+                Directory.CreateDirectory(Path.Combine(global, "shared", "Microsoft.NETCore.App", "10.0.15"));
+                Require(RuntimePrerequisite.Diagnose(global, required) == RuntimeAvailability.IncompleteInstallation, "A damaged newest compatible patch cannot be hidden by an older complete patch.");
+
+                string config = Path.Combine(fixture, "config"); Directory.CreateDirectory(config);
+                string configFile = Path.Combine(config, "Zoo.Desktop.runtimeconfig.json");
+                File.WriteAllText(configFile, "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.10\"},\"rollForward\":\"LatestPatch\"}}");
+                Require(RuntimePrerequisite.RequiredVersion(config) == required, "Runtime diagnostics must preserve the package's exact framework requirement.");
+                File.WriteAllText(configFile, "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.10\"},\"rollForward\":\"Major\"}}");
+                bool rejected = false;
+                try { RuntimeSetupDialog.EnsureAvailable(config); } catch (InvalidDataException) { rejected = true; }
+                Require(rejected, "An invalid runtime configuration must still fail explicitly, before any detection dialog.");
+                File.WriteAllText(configFile, "{\"runtimeOptions\":{\"includedFrameworks\":[{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.14\"}]}}");
+                Require(RuntimePrerequisite.RequiredVersion(config) == null && RuntimePrerequisite.DiagnoseGlobal(null) == RuntimeAvailability.Available,
+                    "A self-contained package cannot require a machine-wide runtime.");
+
+                foreach (RuntimeAvailability availability in Enum.GetValues(typeof(RuntimeAvailability)))
+                {
+                    string message = RuntimePrerequisite.StatusMessage(availability);
+                    Require(message.Length > 0 && !message.Contains(fixture) && !message.Contains("\\") && !message.Contains(":/"), "Runtime guidance must not disclose installation paths.");
+                }
+                Require(RuntimePrerequisite.StatusMessage(RuntimeAvailability.AspNetCoreOnly).Contains("ASP.NET Core") &&
+                    RuntimePrerequisite.StatusMessage(RuntimeAvailability.AspNetCoreOnly).Contains("基础 .NET 10 Runtime"), "ASP.NET-only guidance must identify the specific missing prerequisite.");
+
+                RuntimeAvailability detected = RuntimeAvailability.AspNetCoreOnly; int downloads = 0;
+                using (var dialog = RuntimeSetupDialog.Create(delegate { return detected; }, delegate { downloads++; }))
+                {
+                    var status = dialog.Controls["runtime-status"];
+                    Require(status.Text == RuntimePrerequisite.StatusMessage(detected), "The first dialog must explain the observed failure immediately.");
+                    var click = typeof(System.Windows.Forms.Button).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    click.Invoke(dialog.Controls["runtime-download"], new object[] { EventArgs.Empty });
+                    Require(downloads == 1, "The download control must dispatch exactly one fixed installer action.");
+                    detected = RuntimeAvailability.IncompleteInstallation;
+                    click.Invoke(dialog.Controls["runtime-retry"], new object[] { EventArgs.Empty });
+                    Require(status.Text == RuntimePrerequisite.StatusMessage(detected) && dialog.DialogResult == System.Windows.Forms.DialogResult.None,
+                        "Retry must refresh actionable repair guidance and keep the dialog open until detection succeeds.");
+                    detected = RuntimeAvailability.Available;
+                    click.Invoke(dialog.Controls["runtime-retry"], new object[] { EventArgs.Empty });
+                    Require(dialog.DialogResult == System.Windows.Forms.DialogResult.OK, "A successful recheck must let the launcher continue.");
+                }
+            }
+            finally { Directory.Delete(fixture, true); }
+        }
+        private static void WriteRuntime(string root, ushort machine)
+        {
+            string host = Path.Combine(root, "host", "fxr", "10.0.14"), runtime = Path.Combine(root, "shared", "Microsoft.NETCore.App", "10.0.14");
+            Directory.CreateDirectory(host); Directory.CreateDirectory(runtime);
+            WriteImage(Path.Combine(root, "dotnet.exe"), machine); WriteImage(Path.Combine(host, "hostfxr.dll"), machine);
+            WriteImage(Path.Combine(runtime, "coreclr.dll"), machine); WriteImage(Path.Combine(runtime, "hostpolicy.dll"), machine);
+            File.WriteAllText(Path.Combine(runtime, "System.Private.CoreLib.dll"), "fixture");
         }
 
         private static void WriteImage(string path, ushort machine)

@@ -18,3 +18,16 @@
 - ASP.NET共享框架不能替代伴侣依赖的Microsoft.NETCore.App。Windows Hosting Bundle与Desktop Runtime包含基础.NET，独立ASP.NET安装器不包含；修复不得把ASP.NET-only当成成功。
 - 官方注册位置为32位registry view的 `InstalledVersions/x64/InstallLocation`，与应用AppHostDotNetSearch=Global保持一致；不为通过检测误认x86或私有DOTNET_ROOT安装。
 - 微软页面、官方release metadata、安装器与只读分析保存在 `zoo-work/evidence/runtime-prerequisite-20261101/`，不提交第三方二进制。
+
+## 检测提示修复
+
+- 下载入口直接使用微软基础.NET10 Windows x64稳定安装器，避免用户在总下载页选择独立ASP.NET包。
+- 保留既有IsAvailable与Global x64搜索合同；新增诊断用于区分基础缺失、仅ASP.NET、架构不符、安装不完整或无法读取。x86位置只作为说明依据，不满足x64启动要求。
+- 首次弹窗立即显示具体原因，重新检测更新状态，仅Available才继续；自带包仍跳过全局依赖要求，非法runtimeconfig仍明确报错。
+- 独立只读审查未发现候选补丁会误接受ASP.NET/x86或放宽Global路径。Launcher使用Framework64 csc实际编译并运行原有与新增诊断/UI重试/非法配置/SCD回归，exit0；Windows更新器528/528通过，文件行数199/69/260，git diff --check与source guard通过。
+- 第二阶段内测smoke477/477零跳过通过；四种提示窗离屏渲染保存在共享evidence，ASP.NET-only与残缺状态已目检无截断。共享检测实现同时编入Launcher、Update和Desktop。
+- 最终默认完整构建及发布前双进程实启动通过；0.1.33/build1793535532433，releaseId `4a56c3d286153237e81ca25b4cabdaaa`。包内运行时10.0.10，240签名应用文件，完整ZIP245文件/51281870字节，SHA256 `0871afe5681f8bc3bfb5e6f8b636265267e457f4ea9c0d34d2ecbca754fed1ed`。
+- 最终发布后再次使用错误全局runtime根实际启动Desktop与Agent，确认本地CLR；全部签名文件与blob哈希一致，公网feed200且验签内容一致，下载匿名303至登录、认证页200；真实ZIP解压后候选合同1/1零跳过通过，重复导出reused=true。阶段一交付与阶段二最终记录分别见共享logs中的first-delivered-verification.json与release-verification.json。
+- 保留朋友电脑新包启动及后续更新的现场验收；不以本机隔离验收代替现场结果。
+- 最终本机Zoo.exe已恢复启动，Desktop与Agent进程存在。锁文件自动restore前的7行删除现场已保存补丁并恢复，不纳入提交；其他会话的4处UI修改和.claude目录保留。
+- 自动审批拒绝了任务临时验收副本与失败包的清理命令，仅返回 `blocked by policy`；未重试绕过，临时副本及隔离失败ZIP保留在共享zoo-work，不对外提供。此前2份已提取安装器证据副本的删除同样被拒并保留。源码提交与成功发布不受影响。

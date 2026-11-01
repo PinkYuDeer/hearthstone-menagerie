@@ -45,3 +45,4 @@
 - 新包不得安装 BepInEx GameBridge 或携带官方 `bundled-plugins/`；用户自有插件仍按保留合同处理。
 - 默认Windows完整包自带.NET10 x64运行环境，运行时作为签名应用集合的一部分参与增量更新和完整ZIP验证；共享运行时构建仍在启动或切换前检查Microsoft.NETCore.App，不接受独立ASP.NET框架替代。
 - 自带包的两进程仅从AppLocal加载运行环境；共享包使用Global。默认发布前实际启动桌面和采集后台，并核验包内CLR加载轨迹。
+- 共享包检测提示区分基础.NET缺失、仅ASP.NET、架构不符及安装残缺；下载按钮固定微软.NET10基础Runtime Windows x64安装器，重新检测成功才继续。
