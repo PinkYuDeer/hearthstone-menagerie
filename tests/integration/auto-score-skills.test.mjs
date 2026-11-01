@@ -93,8 +93,9 @@ for (const role of [1, 5, 8, 9, 10, 16, 18]) test(`execution or additional-recor
   const roles = [role, ...[14, 10, 17, 9, 8, 11, 20, 13, 15].filter(id => id !== role).slice(0, 7)];
   const g = game(roles);
   if ([1, 8, 9, 10].includes(role)) g.action(g.judge, 'start_game');
-  const payload = role === 1 ? { targetId: g.ids[1], gameRound: 10 } : [8, 9].includes(role) ? { targetId: g.ids[1], effectiveRound: 3 } : [5, 10, 15, 16].includes(role) ? { targetId: g.ids[1] } : payloadFor(role, g.ids);
-  const request = role === 15 ? g.room.current.skills.find(item => item.playerId === g.ids[0] && item.automaticReason === 'entry_execution') : g.request(0, { ...payload, automatic: true, automaticReason: 'score_only' });
+  const payload = role === 1 ? { gameRound: 10 } : [8, 9].includes(role) ? { targetId: g.ids[1], effectiveRound: 3 } : [5, 10, 15, 16].includes(role) ? { targetId: g.ids[1] } : payloadFor(role, g.ids);
+  if (role === 1) g.reject(g.actors[0], 'request_skill', { payload: { ...payload, automatic: true, automaticReason: 'score_only' } }, 400);
+  const request = role === 15 ? g.room.current.skills.find(item => item.playerId === g.ids[0] && item.automaticReason === 'entry_execution') : g.request(0, role === 1 ? payload : { ...payload, automatic: true, automaticReason: 'score_only' });
   assert.equal(request.status, 'pending'); assert.equal(request.automatic, role === 15 ? true : undefined); assert.equal(request.automaticReason, role === 15 ? 'entry_execution' : undefined);
   if ([17, 18].includes(role)) g.reject(g.judge, 'notify_skill', { requestId: request.id }, 409);
   g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true, ...(role === 9 ? { payload: { canUpgrade: true } } : {}) });

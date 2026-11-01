@@ -28,7 +28,7 @@ export function judgeEvidenceMarkup(ids,checked=new Set()){return `<legend>è§‚æˆ
 
 // @tournament-source {"order":448,"kind":"declaration","name":"formDraftKey"}
 
-export function formDraftKey(form){return form.id||`${form.className}:${form.dataset.player||''}:${form.dataset.seat||''}:${form.dataset.restore||''}:${form.dataset.skill||''}`;}
+export function formDraftKey(form){if(form.matches?.('.lion-survivor-board-form'))return JSON.stringify(['lion-survivor-board',form.dataset.scope,form.dataset.request,form.dataset.round,form.dataset.digest]);return form.id||`${form.className}:${form.dataset.player||''}:${form.dataset.seat||''}:${form.dataset.restore||''}:${form.dataset.skill||''}`;}
 // @tournament-end
 
 // @tournament-source {"order":449,"kind":"declaration","name":"rememberFormDraft"}

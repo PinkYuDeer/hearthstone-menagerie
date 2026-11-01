@@ -324,25 +324,25 @@
       "roleId": 1,
       "god": false,
       "review": false,
-      "sha256": "29c5ade8dbef884e0374e1df42c7fa76d7855d1c63da3edd586231885a280846"
+      "sha256": "9d7b2d62c0febffe040ede4a65d66b3a0098873810c96da81fdb12e752960335"
     },
     {
       "roleId": 1,
       "god": false,
       "review": true,
-      "sha256": "29c5ade8dbef884e0374e1df42c7fa76d7855d1c63da3edd586231885a280846"
+      "sha256": "9d7b2d62c0febffe040ede4a65d66b3a0098873810c96da81fdb12e752960335"
     },
     {
       "roleId": 1,
       "god": true,
       "review": false,
-      "sha256": "29c5ade8dbef884e0374e1df42c7fa76d7855d1c63da3edd586231885a280846"
+      "sha256": "9d7b2d62c0febffe040ede4a65d66b3a0098873810c96da81fdb12e752960335"
     },
     {
       "roleId": 1,
       "god": true,
       "review": true,
-      "sha256": "29c5ade8dbef884e0374e1df42c7fa76d7855d1c63da3edd586231885a280846"
+      "sha256": "9d7b2d62c0febffe040ede4a65d66b3a0098873810c96da81fdb12e752960335"
     },
     {
       "roleId": 2,

@@ -5,6 +5,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 export function register1(){
 
 document.addEventListener('submit',async event=>{const form=event.target;if(!(form instanceof HTMLFormElement))return;event.preventDefault();if(viewState.room?.demo?.observer&&viewState.room.demo.mode==='auto'&&viewState.app.contains(form))return;if(form.dataset.demoPreview&&viewState.room?.demo?.mode==='auto'){await viewState.demoGuide?.auto(viewState.room.demo.automation?.key);return;}if(Number(form.dataset.effectiveRole)===viewActions.legacyRoleIdForAnimal('peacock')&&['skill-form','review-skill-form'].includes(form.id)){viewActions.syncPeacockRounds(form);if(!form.reportValidity())return;}const data=new FormData(form);
+  if(form.matches?.('.lion-survivor-board-form')){await viewActions.submitLionSurvivorBoard(form,data);return;}
   if(form.id==='animal-refresh-form'){await viewActions.submitAnimalRefresh(form);return;}
   if(form.id==='crowd-pick-advance-form'){await viewActions.submitCrowdPickAdvance(form);return;}
   if(form.id==='achievement-report-form'){await viewActions.submitAchievementReport(form,data);return;}

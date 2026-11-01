@@ -4,7 +4,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 // @tournament-source {"order":327,"kind":"event","name":"register2"}
 export function register2(){
 
-document.addEventListener('toggle',event=>{if(event.target.matches?.('.seat-manager'))viewState.membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))viewState.completedSkillsExpanded=event.target.open;if(event.target.matches?.('.achievement-registration > details')&&viewState.app.contains(event.target))viewState.achievementRegistrationExpanded=event.target.open;},true);
+document.addEventListener('toggle',event=>{if(event.target.matches?.('.lion-survivor-registration')&&viewState.app.contains(event.target)){viewState.lionBoardExpanded??=new Set();const key=event.target.dataset.lionBoardKey;if(event.target.open)viewState.lionBoardExpanded.add(key);else viewState.lionBoardExpanded.delete(key);}if(event.target.matches?.('.seat-manager'))viewState.membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))viewState.completedSkillsExpanded=event.target.open;if(event.target.matches?.('.achievement-registration > details')&&viewState.app.contains(event.target))viewState.achievementRegistrationExpanded=event.target.open;},true);
 }
 // @tournament-end
 

@@ -12,6 +12,7 @@ function definition(name) {
   return next < 0 ? tail : tail.slice(0, next + 1);
 }
 const definitions = [
+  'lionSurvivorTargetMarkup',
   'notifySkills', 'notifyWorkflowEvents', 'activeCollaborationRequests',
   'collaborationSoundRequests', 'collaborationAcknowledgementRequests', 'collaborationAcknowledgeMarkup',
   'skillReceiptSourceMarkup', 'collaborationAlertMarkup', 'pregameAttention', 'postgameAttention',

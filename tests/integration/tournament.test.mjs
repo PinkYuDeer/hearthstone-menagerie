@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer, lanUrls } from '../../server.mjs';
 import { TournamentEngine } from '../../lib/tournament.mjs';
+import { projectRoom, roomViewer } from '../../lib/visibility.mjs';
 import { prepareEntryNoticesAsync, completeEntryNoticesAsync } from '../helpers/integration-entry-notices.mjs';
 
 function semanticCurrent(current) {
@@ -254,7 +255,9 @@ test('complete BO3 lifecycle, cumulative order, revisions, negative corrections 
   assert.ok((await readdir(join(h.directory, 'backups'))).some(name => name.startsWith('pre-start-') && name.endsWith('.sqlite')));
   const restored = new TournamentEngine(state);
   const recovered = restored.getRoom(game.room.id);
-  for (const field of ['id', 'title', 'judgeName', 'plannedRounds', 'baseScores', 'orderBasis', 'workflowVersion', 'settings', 'phase', 'revision', 'roundNumber', 'players', 'rounds', 'totals', 'winnerIds', 'createdAt', 'judges', 'god']) assert.deepEqual(recovered[field], game.room[field], `restored ${field}`);
+  const recoveredView = projectRoom(recovered, roomViewer(restored, restored.getPrivateRoom(game.room.id), restored.session(game.judge.token)));
+  assert.deepEqual(recovered.rounds, state.rooms[game.room.id].rounds, 'restore preserves the complete private historical audit');
+  for (const field of ['id', 'title', 'judgeName', 'plannedRounds', 'baseScores', 'orderBasis', 'workflowVersion', 'settings', 'phase', 'revision', 'roundNumber', 'players', 'rounds', 'totals', 'winnerIds', 'createdAt', 'judges', 'god']) assert.deepEqual(recoveredView[field], game.room[field], `restored ${field}`);
   for (const field of ['bans', 'banConfirmed', 'picks', 'banOrder', 'pickOrder', 'rankings', 'eliminationRounds', 'adjustments', 'notes', 'combatEvents', 'damageReports', 'notices', 'skillResults', 'skillTrace', 'god', 'godResult', 'timingRequiredPlayerIds', 'timingMissingPlayerIds']) assert.deepEqual(recovered.current[field], game.room.current[field], `restored current.${field}`);
   assert.deepEqual(recovered.current.skills, game.room.current.skills.map(({ visibility, runtimeEffect, ...skill }) => skill), 'restore retains all passive audit data; visibility and runtime execution are only HTTP projections');
   assert.deepEqual(Object.keys(game.room.current.skillStates).sort(), [...ids, game.room.god.id].sort());
@@ -763,10 +766,10 @@ test('workflow two bans by seat before draw, gates pre/during/post skills, and p
   assert.equal(game.room.phase, 'pregame');
   const lionId = ids[7];
   const weaselId = ids[2];
-  await game.action(actors.get(lionId), 'request_skill', { payload: { targetId: ids[0], gameRound: 10 } }, 409);
+  await game.action(actors.get(lionId), 'request_skill', { payload: { gameRound: 10 } }, 409);
   await game.action(actors.get(weaselId), 'request_skill', { payload: { targetId: ids[0] } }, 409);
   await game.action(game.judge, 'start_game');
-  await game.action(actors.get(lionId), 'request_skill', { payload: { targetId: ids[0], gameRound: 10 } });
+  await game.action(actors.get(lionId), 'request_skill', { payload: { gameRound: 10 } });
   const duringRequest = game.room.current.skills.at(-1);
   for (const [index, playerId] of ids.entries()) await game.action(game.judge, 'rank', { rank: index + 1, playerId });
   await game.action(game.judge, 'finish_game', {}, 409);
@@ -1189,12 +1192,18 @@ test('all twenty-one animals pass public request, judge approval, stage executio
       const copied = await use(6, { mode: 'use', targetId: ids[0] });
       assert.equal(copied.payload.copiedRoleId, 4);
       await game.action(game.judge, 'start_game');
-      await use(0, { targetId: ids[7], gameRound: 10 });
+      const lion = await use(0, { gameRound: 10 });
       const elephant = game.room.current.skills.find(request => request.playerId === ids[1] && request.roleId === 2);
       assert.equal(elephant.status, 'approved'); assert.equal(elephant.automatic, true);
       assert.equal(elephant.payload.rank, undefined, 'unregistered placement cannot trigger promotion');
       exercised.add(2);
       await use(7, { targetId: ids[5], effectiveRound: 6 });
+      await game.action(game.judge, 'record_lion_survivor_board', { requestId: lion.id, gameRound: 11,
+        players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 40 })),
+        confirmed: true, note: '第11回合招募开始完整真实榜，末位存活者为第8席' });
+      assert.notEqual(game.room.current.skills.find(request => request.id === lion.id).executionConfirmed, true);
+      await game.action(game.players[7], 'acknowledge_skill_collaboration', { requestId: lion.id });
+      await game.action(game.judge, 'complete_skill_collaboration', { requestId: lion.id });
       ranked = [ids[0], ids[2], ids[3], ids[1], ...ids.slice(4)];
       assert.deepEqual(game.room.current.notices.map((notice) => notice.roleId).sort((a, b) => a - b), [1, 8], '乌龟已改为积分被动，不产生英雄指挥通知');
     } else if (groupIndex === 1) {
@@ -1243,8 +1252,12 @@ test('all twenty-one animals pass public request, judge approval, stage executio
     assert.deepEqual(ids.map((id) => round.results.find((result) => result.playerId === id).skillScore), group.scores);
     assert.ok(round.skills.every((skill) => skill.status === 'approved'));
     assert.equal(JSON.stringify(round).includes(game.judge.token), false);
-    const restored = new TournamentEngine(JSON.parse(await readFile(h.dataFile, 'utf8')));
-    assert.deepEqual(restored.getRoom(game.room.id).rounds[1], round);
+    const persisted = JSON.parse(await readFile(h.dataFile, 'utf8'));
+    const restored = new TournamentEngine(persisted);
+    const recovered = restored.getRoom(game.room.id);
+    assert.deepEqual(recovered.rounds[1], persisted.rooms[game.room.id].rounds[1], 'private animal evidence survives restoration');
+    const recoveredView = projectRoom(recovered, roomViewer(restored, restored.getPrivateRoom(game.room.id), restored.session(game.judge.token)));
+    assert.deepEqual(recoveredView.rounds[1], round);
   }
   const h = await harness(t, { engineOptions: { godWorkflowVersion: 1, autoConfirmScoreSkills: false } });
   const { game, ids } = await secondRoundWithRoles(h, [12, 21, 11, 2, 3, 4, 6, 20]);

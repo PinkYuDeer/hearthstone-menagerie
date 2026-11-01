@@ -30,7 +30,7 @@ export function pendingSkills(){return [...(viewState.room.current.skills||[]),.
 
 // @tournament-source {"order":360,"kind":"declaration","name":"awaitingTargets"}
 
-export function awaitingTargets(){return (viewState.room.current.skills||[]).filter(r=>r.status==='approved'&&r.executionStatus==='awaiting_target');}
+export function awaitingTargets(){return (viewState.room.current.skills||[]).filter(r=>r.status==='approved'&&r.executionStatus==='awaiting_target'&&r.lionSelection!=='last_survivor_at_recruit_start');}
 // @tournament-end
 
 // @tournament-source {"order":361,"kind":"declaration","name":"pregameCueClass"}
@@ -72,7 +72,7 @@ export function executionSkillRequest(request){const entryNotice=request.automat
 
 // @tournament-source {"order":395,"kind":"declaration","name":"skillRequestComplete"}
 
-export function skillRequestComplete(request){return !(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!viewActions.collaborationMissing(request).length&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';}
+export function skillRequestComplete(request){return (request.lionSelection!=='last_survivor_at_recruit_start'||['bound','not_applicable'].includes(request.lionTargetState))&&!(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!viewActions.collaborationMissing(request).length&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';}
 // @tournament-end
 
 // @tournament-source {"order":396,"kind":"declaration","name":"canWithdrawSkill"}

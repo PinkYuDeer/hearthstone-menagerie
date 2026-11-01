@@ -55,6 +55,8 @@ export function postgameAttentionMarkup(){
 
 export function postgameBlockers(){
   const blockers=[],pending=viewActions.pendingSkills().length,combat=(viewState.room.current.combatReports||[]).filter(report=>report.status==='pending').length;
+  const settlementPending=viewState.room.current.postgamePreparation?.settlementPendingCount||0;
+  if(settlementPending)blockers.push(`${settlementPending} 项结算证据尚待裁判复核`);
   const checks=viewState.room.current.postgamePreparation?.combatChecks||[];
   const waitingChecks=checks.filter(check=>check.required&&check.status==='waiting').length,pendingChecks=checks.filter(check=>check.required&&check.status==='pending').length;
   if(waitingChecks)blockers.push(`${waitingChecks} 项局后击杀结果尚未登记`);
