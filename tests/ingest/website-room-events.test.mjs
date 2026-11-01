@@ -77,7 +77,8 @@ test('sealed ingest room events commit with their cursor and publish through the
   assert.deepEqual(await server.drainIngestRoomEvents(), { cursor: 3, processed: 3 });
   const update = await nextRoom();
   assert.ok(update.revision > initial.revision);
-  assert.equal(update.formalCompanion.ingest.cursor, 3);
+  assert.equal(update.formalCompanion.ingest, undefined, 'browser SSE excludes the internal cursor and event provenance');
+  assert.equal(engine.getPrivateRoom(room.id).formalCompanion.ingest.cursor, 3);
   assert.deepEqual(update.formalCompanion.rosterStatus.players.find(player => player.playerId === playerId),
     { playerId, gameRank: 2, eliminated: true, health: 17, eliminationRound: 9 });
   assert.equal(engine.getPrivateRoom(room.id).current.rankings[1], playerId);

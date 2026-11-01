@@ -1,12 +1,13 @@
 import { contentHash, canonicalJson } from './store.mjs';
 import { bindGamePlayer, classifySource, websitePlayerId } from './classification.mjs';
+import { clockProgress, sourceClockState } from './clock-claims.mjs';
 
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards',
-  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.ghost', 'kill.actor',
+  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.actual', 'battle.ghost', 'kill.actor',
   'player.leaderboard_place', 'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe',
-  'elimination.round', 'placement.final', 'game.ended', 'player.ended']);
+  'elimination.round', 'placement.final', 'game.ended', 'player.ended', 'game.clock']);
 // Live display state changes within a round (an upgrade, a triple, combat
 // damage). A single agreed value replaces the applied one; only a conflict
 // between sources still needs review. Settlement facts never change silently.
@@ -42,6 +43,7 @@ export function createRoomAggregator({ context, state } = {}) {
   let room = copy(context), revision = state?.revision ?? 0;
   const sources = new Map(), sourceKeys = new Map(), candidates = new Map(), dirty = new Set();
   const sourcePartitions = new Map(), sourceVersions = new Map();
+  const sourceClockKeys = new Map(), sourceClocks = new Map();
   const effective = new Map(), applied = new Map(state?.applied ?? []);
   const reviewState = new Map(state?.reviews ?? []), seals = new Map(state?.seals ?? []);
   const emitted = new Set(state?.emitted ?? []);
@@ -102,6 +104,22 @@ export function createRoomAggregator({ context, state } = {}) {
     const value = copy(claim.value);
     const result = { ...copy(claim), value, subjectPlayerId, perspectiveOwner,
       sourceId: source.sourceId, priority, evidenceRefs: sorted(claim.evidenceRefs ?? []) };
+    if (claim.kind === 'game.clock') {
+      if (perspectiveOwner !== subjectPlayerId || !Number.isSafeInteger(claim.sourceSeq)
+          || claim.sourceSeq < 1 || !value || typeof value.available !== 'boolean'
+          || !(claim.evidenceRefs ?? []).some(ref => typeof ref?.eventId === 'string' && ref.eventId.length > 0 && ref.eventId.length <= 256)
+          || Object.keys(value).some(key => !['available', 'gameRound', 'phase'].includes(key))
+          || value.available && !clockProgress(value)
+          || !value.available && (value.gameRound !== null || value.phase !== null)) return null;
+      if (value.phase === 'complete') {
+        const scoped = claim.sourceContext ?? source.summary.context ?? {};
+        const local = scoped.localPlayerId ?? scoped.localPlayer?.playerId ?? scoped.perspectiveOwner;
+        const localPlayerId = bindGamePlayer(room, source.sourceId, source.summary.identities?.[local] ?? local);
+        const player = room.players.find(player => websitePlayerId(player) === subjectPlayerId);
+        if ((scoped.localRole ?? scoped.role) !== 'player' || localPlayerId !== subjectPlayerId
+            || player?.accountId !== source.accountId) result.value = { available: false, gameRound: null, phase: null };
+      }
+    }
     if (claim.kind === 'battle.pair' && Array.isArray(value)) {
       const pair = value.map(id => bindGamePlayer(room, source.sourceId,
         source.summary.identities?.[id] ?? id));
@@ -115,6 +133,12 @@ export function createRoomAggregator({ context, state } = {}) {
       const opponent = value?.opponentPlayerId == null ? null
         : bindGamePlayer(room, source.sourceId, source.summary.identities?.[value.opponentPlayerId] ?? value.opponentPlayerId);
       result.value = { ...value, opponentPlayerId: opponent === subjectPlayerId ? null : opponent ?? null };
+    }
+    if (claim.kind === 'battle.actual') {
+      const opponent = bindGamePlayer(room, source.sourceId,
+        source.summary.identities?.[value.opponentPlayerId] ?? value.opponentPlayerId);
+      if (opponent == null || opponent === subjectPlayerId) return null;
+      result.value = { ...value, opponentPlayerId: opponent };
     }
     if (claim.kind === 'kill.actor' && value != null) {
       result.value = bindGamePlayer(room, source.sourceId, source.summary.identities?.[value] ?? value);
@@ -153,6 +177,8 @@ export function createRoomAggregator({ context, state } = {}) {
     const incremental = changedRounds != null && sourceKeys.has(source.sourceId);
     const partitions = incremental ? sourcePartitions.get(source.sourceId) : new Map();
     const versions = incremental ? sourceVersions.get(source.sourceId) : new Map();
+    const clockKeys = incremental ? sourceClockKeys.get(source.sourceId) ?? new Set() : new Set();
+    let clockDirty = !incremental;
     const affected = new Set(incremental ? [] : previous.keys());
     const roundIds = incremental ? [...new Set(changedRounds)] : Object.keys(source.summary.rounds ?? {});
     const inputs = [['game', source.summary.gameClaims ?? []],
@@ -160,11 +186,13 @@ export function createRoomAggregator({ context, state } = {}) {
     if (source.summary.claims) inputs.push(['flat', source.summary.claims]);
     for (const [partition, input] of inputs) {
       for (const key of partitions.get(partition) ?? []) {
+        if (clockKeys.has(key)) clockDirty = true;
         versions.get(key)?.delete(partition); affected.add(key);
       }
       const keys = new Set();
       for (const claim of input) {
         const value = mappedCached(source, claim, classification, classKey); if (!value) continue;
+        if (value.kind === 'game.clock') { clockKeys.add(value.key); clockDirty = true; }
         let entries = versions.get(value.key); if (!entries) { entries = new Map(); versions.set(value.key, entries); }
         const existing = entries.get(partition);
         const order = c => c.sourceSeq ?? c.sequence ?? c.seq ?? c.evidenceRefs?.at(-1)?.seq ?? 0;
@@ -189,6 +217,12 @@ export function createRoomAggregator({ context, state } = {}) {
       dirty.add(key);
     }
     sourceKeys.set(source.sourceId, next);
+    if (clockDirty) {
+      for (const key of clockKeys) if (!versions.has(key)) clockKeys.delete(key);
+      sourceClockKeys.set(source.sourceId, clockKeys);
+      sourceClocks.set(source.sourceId, sourceClockState([...clockKeys]
+        .flatMap(key => [...(versions.get(key)?.values() ?? [])])));
+    }
   }
 
   function resolveKey(key) {
@@ -237,6 +271,44 @@ export function createRoomAggregator({ context, state } = {}) {
     reviewState.set(slot, { hash, ...copy(detail) });
     appendEvent(events, 'review', `review/${key}`, detail, [], sealId);
   }
+  // Clock candidates stay per-source internally. Publish one safe aggregate,
+  // so captures of different seats/phases do not conflict merely because one
+  // source is behind. An interruption never revives another stale phase.
+  function sealClock(events, sealId, unavailableSources) {
+    const subjectPlayerId = room.players.map(websitePlayerId).sort()[0];
+    if (!subjectPlayerId) return;
+    const key = claimKey(room, { kind: 'game.clock', subjectPlayerId, gameRound: null });
+    const previous = applied.get(key), sourceStates = [];
+    for (const source of sources.values()) {
+      const state = sourceClocks.get(source.sourceId);
+      if (state?.latest) sourceStates.push({ ...state,
+        healthy: source.available !== false && !unavailableSources.includes(source.sourceId)
+          && source.classification?.eligible === true });
+    }
+    if (!sourceStates.length && !previous) return;
+    const frontier = sourceStates.map(state => state.frontier).filter(Boolean)
+      .sort((a, b) => clockProgress(b.value) - clockProgress(a.value))[0];
+    const healthy = sourceStates.filter(state => state.healthy).map(state => state.current).filter(Boolean);
+    const active = healthy.filter(claim => claim.value.phase !== 'complete');
+    // One player's end marker cannot end a game that another healthy source
+    // still observes. Final rankings remain a separate evidence requirement.
+    const choices = (active.length ? active : healthy)
+      .filter(claim => clockProgress(claim.value) >= clockProgress(frontier?.value));
+    choices.sort((a, b) => clockProgress(b.value) - clockProgress(a.value)
+      || canonicalJson(a.evidenceRefs).localeCompare(canonicalJson(b.evidenceRefs)));
+    const chosen = choices[0] ?? null;
+    const witnesses = chosen ? choices.filter(claim => clockProgress(claim.value) === clockProgress(chosen.value))
+      : sourceStates.map(state => state.latest);
+    const evidence = sorted(witnesses.flatMap(claim => claim.evidenceRefs ?? []).filter(ref => typeof ref?.eventId === 'string')
+      .map(ref => ({ eventId: ref.eventId, ...(typeof ref.observedAt === 'string' ? { observedAt: ref.observedAt } : {}) })));
+    const historical = frontier?.value ?? previous?.value;
+    const value = { available: !!chosen, gameRound: chosen?.value.gameRound ?? historical?.gameRound ?? null,
+      phase: chosen?.value.phase ?? historical?.phase ?? null, evidenceFactId: evidence[0]?.eventId ?? null };
+    const valueHash = contentHash(value);
+    if (previous?.valueHash === valueHash) return;
+    appendEvent(events, 'fact', key, value, evidence, sealId);
+    applied.set(key, { value: copy(value), valueHash });
+  }
   function seal({ sealId, gameRound = null, final = false, correction = false,
     sourceWatermarks = {}, unavailableSources = [] } = {}) {
     if (!sealId) throw new Error('Explicit persistent sealId required');
@@ -259,6 +331,7 @@ export function createRoomAggregator({ context, state } = {}) {
     sealPending.clear();
     for (const key of keys) {
       const candidate = effective.get(key), previous = applied.get(key);
+      if (candidate?.kind === 'game.clock' || key.split('/')[4] === 'game.clock') continue;
       if (candidate?.visibility === 'owner_private') continue;
       if (candidate?.gameRound != null && gameRound != null && candidate.gameRound > gameRound) { sealPending.add(key); continue; }
       if (Object.hasOwn(manual, key)) {
@@ -291,6 +364,7 @@ export function createRoomAggregator({ context, state } = {}) {
         applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash });
       }
     }
+    sealClock(events, sealId, unavailableSources);
     seals.set(sealId, hash);
     return lazy({ events, duplicate: false, revision, sealHash: hash },
       { state: snapshot, status: () => status({ gameRound, final }) });

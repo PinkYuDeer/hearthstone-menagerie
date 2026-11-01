@@ -60,6 +60,62 @@ export const ANIMAL_KEYS = Object.freeze(Object.keys(ANIMAL_RULE_DEPENDENCIES));
 const SECTION_NAMES = new Set(['boundaries', 'continuity', 'battles', 'eliminations', 'placements',
   'combatOpenings', 'protections', 'recruitment', 'affordability', 'activities', 'selections',
   'buildObservations', 'states', 'players']);
+// Event visibility alone cannot make a board, resource proof or choice public.
+// These sections are available only to the trusted server-side rule reader.
+const PRIVATE_SECTIONS = new Set(['combatOpenings', 'protections', 'recruitment', 'affordability', 'selections']);
+const PUBLIC_CLAIM_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
+  'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor', 'player.hero_powers',
+  'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards', 'battle.pair', 'battle.result',
+  'battle.damage', 'battle.public', 'battle.actual', 'battle.ghost', 'kill.actor', 'player.leaderboard_place',
+  'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe',
+  'elimination.round', 'placement.final', 'game.ended', 'player.ended', 'game.clock']);
+const PUBLIC_SECTION_FIELDS = {
+  boundaries: ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'complete', 'quality', 'phase'],
+  continuity: ['reason', 'from', 'to', 'lastCompleteSeq', 'complete', 'quality'],
+  battles: ['round', 'boundary', 'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'healthLost',
+    'armorLost', 'attackValue', 'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'ghost', 'observedRound',
+    'targetRound', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds', 'killerPlayerId', 'victimPlayerId',
+    'quality', 'pairingScope', 'damageCap'],
+  eliminations: ['playerId', 'round', 'eliminationEvidence'],
+  placements: ['playerId', 'rank', 'terminalEvidence', 'placementStatus', 'eliminated', 'playState', 'settlement', 'outcomeEvidence'],
+  activities: ['playerId', 'action', 'fromValue', 'toValue', 'fromTier', 'toTier', 'quality', 'round'],
+  buildObservations: ['build', 'catalogHash', 'catalogStatus', 'quality'],
+  states: ['gameUuid', 'gameType', 'round', 'phase', 'processRunning', 'scene', 'stage', 'spectating', 'quality'],
+};
+const PUBLIC_PLAYER_FIELDS = ['playerId', 'name', 'fullBattleTag', 'battleTag', 'heroCardId', 'heroPowerCardId',
+  'health', 'armor', 'tavernTier', 'tavernLevel', 'leaderboardPlace', 'placement', 'rank', 'finalPlacement',
+  'final', 'terminalEvidence', 'playState', 'placementStatus', 'eliminated', 'eliminationRound', 'eliminationEvidence',
+  'opponentPlayerId', 'nextOpponentPlayerId', 'endHealth', 'endHealthConfirmed', 'heroPowerDbId', 'heroPowers',
+  'lesserTrinketDbId', 'greaterTrinketDbId', 'questReward', 'heroPowerQuestReward', 'quality', 'boundary', 'complete'];
+const pick = (value, fields) => Object.fromEntries(fields.filter(key => own(value, key)).map(key => [key, clone(value[key])]));
+const publicRecord = (item, fields) => item?.visibility === 'owner_private' ? null : {
+  ...pick(item, ['seq', 'phase', 'observedRound', 'evidence', 'visibility']), value: pick(item?.value, fields),
+};
+const publicClaim = claim => claim.visibility !== 'public' || !PUBLIC_CLAIM_KINDS.has(claim.kind) ? null
+  : pick(claim, ['kind', 'subjectPlayerId', 'gameRound', 'value', 'evidenceRefs', 'sourceId', 'sourceSeq',
+    'perspectiveOwner', 'quality', 'completeness', 'observedRound', 'visibility', 'requestId', 'pairId']);
+
+function publicRound(round) {
+  const result = pick(round, ['round', 'closed', 'confirmedBy', 'firstSeq', 'lastSeq', 'slim']);
+  result.claims = (round.claims ?? []).map(publicClaim).filter(Boolean);
+  for (const [name, fields] of Object.entries(PUBLIC_SECTION_FIELDS))
+    result[name] = (round[name] ?? []).map(item => publicRecord(item, fields)).filter(Boolean);
+  result.players = {};
+  for (const [id, player] of Object.entries(round.players ?? {})) {
+    const observations = (player.observations ?? []).map(item => publicRecord(item, PUBLIC_PLAYER_FIELDS)).filter(Boolean);
+    if (!observations.length) continue;
+    result.players[id] = { playerId: player.playerId, observations,
+      latest: Object.assign({}, ...observations.map(item => item.value)) };
+  }
+  return result;
+}
+
+function sectionValues(round, name) {
+  if (Array.isArray(round[name])) return round[name];
+  if (name === 'players') return Object.values(round.players ?? {});
+  if (name === 'selections') return Object.values(round.selections ?? {}).flatMap(items => Array.isArray(items) ? items : []);
+  return [];
+}
 
 function assertSummary(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) throw new TypeError('round summary required');
@@ -80,9 +136,12 @@ function record(kind, round, value, extra = {}) {
 /** Return an immutable reader over SourceReducer summaries. */
 export function createEvidenceRuleReader(summary, { includePrivate = false } = {}) {
   assertSummary(summary);
-  const rounds = roundsOf(summary);
+  const rounds = roundsOf(summary).map(item => includePrivate ? item : publicRound(item));
   const claims = [];
-  for (const claim of summary.gameClaims ?? []) claims.push({ ...clone(claim), gameRound: null });
+  for (const claim of summary.gameClaims ?? []) {
+    const visible = includePrivate ? clone(claim) : publicClaim(claim);
+    if (visible) claims.push({ ...visible, gameRound: null });
+  }
   for (const item of rounds) for (const claim of item.claims ?? []) claims.push({ ...clone(claim), gameRound: claim.gameRound ?? item.round });
   const byKind = new Map();
   for (const claim of claims) {
@@ -92,14 +151,15 @@ export function createEvidenceRuleReader(summary, { includePrivate = false } = {
   const readSections = (names, gameRound = null) => {
     const wanted = new Set(names);
     return rounds.filter(item => gameRound == null || item.round === gameRound).flatMap(item => [...wanted]
-      .filter(name => SECTION_NAMES.has(name) && Array.isArray(item[name]))
-      .flatMap(name => item[name].map(value => record(name, item.round, value))));
+      .filter(name => SECTION_NAMES.has(name) && (includePrivate || !PRIVATE_SECTIONS.has(name)))
+      .flatMap(name => sectionValues(item, name).map(value => record(name, item.round, value))));
   };
   const reader = {
     captureId: summary.captureId ?? null,
     throughSeq: summary.throughSeq ?? 0,
-    context: clone(summary.context ?? {}),
-    rounds: Object.freeze(rounds.map(clone)),
+    context: includePrivate ? clone(summary.context ?? {}) : pick(summary.context,
+      ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayerId', 'perspectiveOwner', 'intervalId']),
+    rounds: freeze(rounds.map(clone)),
     dependencies(animalKey) {
       const result = ANIMAL_RULE_DEPENDENCIES[animalKey];
       if (!result) throw new Error(`unknown animalKey: ${animalKey}`);

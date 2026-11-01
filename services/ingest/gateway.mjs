@@ -43,7 +43,7 @@ function respond(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': bytes.length, 'cache-control': 'no-store' });
   response.end(bytes);
 }
-export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, now = Date.now }) {
+export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, onCaptureSeen, now = Date.now }) {
   if (!store || !config || typeof resolveCapture !== 'function') throw new Error('Ingest gateway requires store, config and website resolver');
   const auth = createDeviceAuth({ store, config, now });
   const decoder = createFrameDecoder(config), locks = new Map();
@@ -51,11 +51,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   let scheduled = null, pending = [];
   function append(captureId, frame) {
     return new Promise((accept, reject) => {
-      pending.push({ captureId, frame, accept, reject });
+      pending.push({ captureId, frame, receivedAt: now(), accept, reject });
       scheduled ??= setTimeout(() => {
         scheduled = null; const batch = pending; pending = [];
         try {
-          const results = store.appendFramesBatch(batch.map(({ captureId, frame }) => ({ captureId, frame })));
+          const results = store.appendFramesBatch(batch.map(({ captureId, frame, receivedAt }) => ({ captureId, frame, receivedAt })));
           for (const [index, item] of batch.entries()) {
             if (results[index].error) item.reject(results[index].error); else item.accept(results[index].result);
           }
@@ -115,6 +115,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   function optionalCapture(id) {
     try { return store.getCapture(id); } catch (error) { if (error.status === 404) return null; throw error; }
   }
+  function seen(captureId) {
+    if (onCaptureSeen) return onCaptureSeen(captureId, now());
+    const capture = store.getCapture(captureId);
+    return store.updateCaptureStatus(captureId, { lastSeenAt: Math.max(capture.status?.lastSeenAt ?? 0, now()) });
+  }
   const server = createServer(async (request, response) => {
     let resetCapture = null;
     try {
@@ -170,6 +175,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
           if (capture.gameUuid !== body.gameUuid) throw new IngestHttpError(409, 'capture_identity_conflict');
           return await locked(captureId, async () => {
             decoder.reset(captureId);
+            await seen(captureId);
             return respond(response, 200, { captureId, ack: store.getCapture(captureId).ack,
               ...await resolve(identity, capture), codecs: ['br-stream-v1', 'br', 'gzip', 'json'] });
           });
@@ -179,6 +185,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         const capture = store.createCapture({ captureId, sessionId: identity.sessionId, deviceId: identity.deviceId,
           accountId: identity.accountId, gameUuid: body.gameUuid, context: resolution.context ?? body.context,
           sourceContext: body.context, classification: resolution.classification });
+        await seen(captureId);
         return respond(response, 201, { captureId, ack: capture.ack, ...resolution, codecs: ['br-stream-v1', 'br', 'gzip', 'json'] });
       }
       if (method === 'POST' && path === `${PREFIX}/status`) {
@@ -187,7 +194,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         const body = parseJson(await readBody(request, config.maxBodyBytes));
         if (!validTree(body)) throw new IngestHttpError(422, 'invalid_status');
         const capture = body.captureId ? captureFor(identity, body.captureId) : null;
-        if (capture) store.updateCaptureStatus(capture.captureId, { ...(Object.hasOwn(body, 'gameState') ? { gameState: body.gameState } : {}), lastSeenAt: now() });
+        if (capture) {
+          await seen(capture.captureId);
+          if (Object.hasOwn(body, 'gameState')) store.updateCaptureStatus(capture.captureId, { gameState: body.gameState });
+        }
         return respond(response, 200, { ...(capture ? { ack: capture.ack } : {}),
           ...await resolve(identity, capture, Object.fromEntries(['party', 'selections', 'matchmaking']
             .filter(name => Object.hasOwn(body, name)).map(name => [name, body[name]]))) });

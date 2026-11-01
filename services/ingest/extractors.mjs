@@ -1,3 +1,7 @@
+import { clockObservation } from './clock-claims.mjs';
+
+import { actualBattleValue } from './battle-claims.mjs';
+
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each
 // round summary afterwards, so summaries share immutable event subtrees
@@ -41,14 +45,27 @@ const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zo
 function compact(_event, value) {
   const result = pick(value, ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'from', 'to',
     'lastCompleteSeq', 'complete', 'quality', 'phase', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds',
-    'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'lethal', 'ghost', 'source', 'observedRound',
+    'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'healthLost', 'armorLost', 'attackValue',
+    'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'ghost', 'source', 'observedRound',
     'targetRound', 'killerPlayerId', 'victimPlayerId', 'trigger', 'localBoardComplete', 'friendlyBoardComplete',
-    'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'canUpgrade', 'tier', 'gold',
-    'cost', 'resources', 'choiceId', 'selectionId', 'category', 'origin', 'offered', 'selected', 'build',
+    'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'fromTier', 'toTier', 'canUpgrade', 'tier', 'gold',
+    'cost', 'resources', 'upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount',
+    'bloodCoinSpellCount', 'corruptedCoinSpellCount', 'shortfall', 'boardComplete', 'handComplete',
+    'tavernTier', 'maximumTavernTier', 'choiceId', 'selectionId', 'category', 'choiceType', 'origin', 'opportunity',
+    'offered', 'selected', 'countMin', 'countMax', 'build',
     'catalogHash', 'catalogStatus', 'processRunning', 'scene', 'stage', 'spectating', 'basis', 'health', 'armor',
     'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection', 'pairingScope', 'evidence']);
   for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (Array.isArray(value[field]))
     result[field] = value[field].map(p => pick(p, boardFields));
+  if (['selection_snapshot', 'selection_picked'].includes(_event.kind)) {
+    for (const field of ['candidates', 'selected']) if (Array.isArray(value[field]))
+      result[field] = value[field].map(entity => entity && typeof entity === 'object' ? pick(entity, boardFields) : entity);
+    if (value.source && typeof value.source === 'object') result.source = pick(value.source, boardFields);
+    if (value.origin && typeof value.origin === 'object') result.origin = pick(value.origin,
+      ['kind', 'sourceEntityId', 'sourceCardId', 'round', 'order', 'evidence']);
+    if (value.opportunity && typeof value.opportunity === 'object') result.opportunity = pick(value.opportunity,
+      ['playerId', 'buttonEntityId', 'remaining', 'used', 'evidence']);
+  }
   if (Array.isArray(value.players)) result.players = value.players.map(p => pick(p, playerFields));
   // The seq/eventRef can reload additional raw evidence from SQLite for a rule
   // audit; unknown/private shop payload is never copied into a round summary.
@@ -149,6 +166,9 @@ function extractEvent(event, scope, scheduled) {
     const value_ = makeClaim(event, kind, subjectPlayerId, value, extra, scope);
     if (value_) pieces.claims.push(value_);
   };
+  const clock = clockObservation(event, scope.context);
+  if (clock) claim('game.clock', clock.subjectPlayerId, clock.value, { requestId: clock.requestId,
+    visibility: 'public', ownerPlayerId: null, quality: 'observed_boundary', completeness: true });
   if (event.kind === 'player_snapshot' && Array.isArray(event.payload.players)
       && (event.payload.boundary === 'lethal_combat' && Number.isSafeInteger(event.payload.victimPlayerId)
         || event.payload.boundary === 'round_start' && event.phase === 'recruit')) {
@@ -259,7 +279,11 @@ function extractEvent(event, scope, scheduled) {
     if (event.kind !== 'combat_pairing') {
       claim('battle.result', subject, p.outcome ?? p.result);
       claim('battle.damage', subject, p.damage ?? p.damageApplied ?? p.damageDealt);
-      if (p.killerPlayerId != null && p.victimPlayerId != null) claim('kill.actor', p.victimPlayerId, p.killerPlayerId);
+      const actual = actualBattleValue(event);
+      if (actual) claim('battle.actual', subject, actual);
+      if (p.ghost === true) claim('battle.ghost', subject, true);
+      if (p.lethal === true && p.ghost !== true && p.killerPlayerId != null && p.victimPlayerId != null)
+        claim('kill.actor', p.victimPlayerId, p.killerPlayerId);
     }
   }
   // A persistent hero falling to zero or below is the round its player is
@@ -324,7 +348,7 @@ function combatOutcomes(events, summary, { round, captureId, contextAt }) {
     const p = event.payload, local = p.localPlayerId ?? p.playerId, opponent = p.opponentPlayerId;
     if (local == null || opponent == null) continue;
     const scope = { round, captureId, context: contextAt(event.seq) };
-    const ghost = life.has(opponent) && life.get(opponent) <= 0;
+    const ghost = p.ghost === true || life.has(opponent) && life.get(opponent) <= 0;
     const victim = p.outcome === 'win' ? opponent : p.outcome === 'loss' ? local : null;
     const value = ghost ? makeClaim(event, 'battle.ghost', local, true, {}, scope)
       : p.lethal === true && victim != null ? makeClaim(event, 'kill.actor', victim, victim === local ? opponent : local, {}, scope) : null;

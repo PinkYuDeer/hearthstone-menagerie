@@ -20,7 +20,8 @@ const earlierGame = (summary, webState) => {
 };
 
 /** Bridges durable source summaries into the persistent room projection. */
-export function createRoomConsumer(store) {
+export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000 } = {}) {
+  if (!Number.isSafeInteger(sourceTtlMs) || sourceTtlMs < 1) throw new Error('invalid_clock_source_ttl');
   const rooms = new Map(), contextSignatures = new Map();
   const roomRounds = new Map();
   // Rebuild a room after restart from what each seal already persisted:
@@ -51,11 +52,56 @@ export function createRoomConsumer(store) {
     for (const capture of store.listRoomCaptures(roomId)) {
       if (!sameAttempt(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
-      if (summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary)) room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
-        summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
+      if (summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary)) {
+        room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
+          summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
+        room.setAvailability(capture.captureId, capture.status?.clockAvailable !== false);
+      }
     }
     rooms.set(roomId, room);
     return room;
+  }
+  function expireCapture(capture, at, heartbeatAt = null) {
+    const roomId = roomIdOf(capture), status = capture.status ?? {};
+    const lastSeenAt = Number.isSafeInteger(status.lastSeenAt) && status.lastSeenAt >= 0 ? status.lastSeenAt : null;
+    const expiredAt = lastSeenAt === null ? null : lastSeenAt + sourceTtlMs;
+    const heartbeat = heartbeatAt === null ? {} : { lastSeenAt: Math.max(lastSeenAt ?? 0, heartbeatAt) };
+    if (status.clockAvailable === false || expiredAt !== null && at < expiredAt || !roomId) {
+      if (heartbeatAt !== null) store.commitCaptureLiveness({ captureId: capture.captureId, status: heartbeat });
+      return { expired: false };
+    }
+    const context = store.getRoomContext(roomId), room = context && projection(roomId);
+    if (!room || !sameAttempt(capture, context)) {
+      if (heartbeatAt !== null) store.commitCaptureLiveness({ captureId: capture.captureId, status: heartbeat });
+      return { expired: false };
+    }
+    // A newly created capture has not supplied any phase yet. Start its
+    // trusted heartbeat without creating a spurious offline control record.
+    const summary = store.getSourceSummary(capture.captureId);
+    if (!summary?.throughSeq) {
+      if (heartbeatAt !== null) store.commitCaptureLiveness({ captureId: capture.captureId, status: heartbeat });
+      return { expired: false };
+    }
+    const control = { type: 'source_unavailable', captureId: capture.captureId, throughSeq: summary.throughSeq,
+      lastSeenAt, expiredAt, sourceTtlMs, reason: lastSeenAt === null ? 'heartbeat_unobserved' : 'heartbeat_expired' };
+    const sealId = `source-unavailable-${contentHash({ ...control, roomId, roomRound: context.roomRound, gameUuid: context.gameUuid })}`;
+    try {
+      room.setAvailability(capture.captureId, false);
+      const sealed = room.seal({ sealId, gameRound: latestRound(summary) || null });
+      store.commitCaptureLiveness({ captureId: capture.captureId,
+        status: { ...heartbeat, clockAvailable: false, clockUnavailableThroughSeq: summary.throughSeq,
+          clockUnavailableAt: expiredAt },
+        roomSeal: { roomId, sealId, control: { ...control, sealHash: sealed.sealHash }, events: sealed.events } });
+      return { expired: true, roomId, captureId: capture.captureId, sealId, emitted: sealed.events.length };
+    } catch (error) { rooms.delete(roomId); throw error; }
+  }
+  function heartbeat(captureId, at = now()) {
+    if (!Number.isSafeInteger(at) || at < 0) throw new Error('invalid_capture_heartbeat');
+    return expireCapture(store.getCapture(captureId), at, at);
+  }
+  function expire(at = now()) {
+    if (!Number.isSafeInteger(at) || at < 0) throw new Error('invalid_capture_expiry');
+    return store.listCaptures().map(capture => expireCapture(capture, at)).filter(result => result.expired);
   }
   function accept(captureId) {
     const capture = store.getCapture(captureId), roomId = roomIdOf(capture);
@@ -70,17 +116,29 @@ export function createRoomConsumer(store) {
     if (otherMode(summary)) return { skipped: true, reason: 'not_battlegrounds' };
     room.updateSource({ sourceId: captureId, accountId: capture.accountId,
       summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
+    const unavailableThroughSeq = capture.status?.clockUnavailableThroughSeq ?? 0;
+    const resumedBoundarySeq = capture.status?.clockAvailable === false ? Math.max(0,
+      ...Object.values(summary.rounds ?? {}).flatMap(round => round.claims ?? [])
+        .filter(claim => claim.kind === 'game.clock' && claim.value?.available === true && claim.sourceSeq > unavailableThroughSeq)
+        .map(claim => claim.sourceSeq)) : 0;
+    room.setAvailability(captureId, capture.status?.clockAvailable !== false || resumedBoundarySeq > 0);
     const round = latestRound(summary);
     roomRounds.set(roomId, Math.max(roomRounds.get(roomId) ?? 0, round));
     const sealId = `auto-${captureId}-${summary.throughSeq}`;
     const sealed = room.seal({ sealId, gameRound: round || null, final: summary.gameClaims?.some(x => x.kind === 'game.ended') === true });
-    const committed = store.commitRoomSeal({ roomId, sealId,
+    const roomSeal = { roomId, sealId,
       control: { type: 'source_update', captureId, throughSeq: summary.throughSeq, gameRound: round || null,
-        sealHash: sealed.sealHash }, events: sealed.events });
+        ...(resumedBoundarySeq ? { sourceAvailable: true, resumedBoundarySeq, unavailableThroughSeq } : {}),
+        sealHash: sealed.sealHash }, events: sealed.events };
+    let committed;
+    try {
+      committed = resumedBoundarySeq ? store.commitCaptureLiveness({ captureId,
+        status: { clockAvailable: true, clockResumedBoundarySeq: resumedBoundarySeq }, roomSeal }).committed : store.commitRoomSeal(roomSeal);
+    } catch (error) { rooms.delete(roomId); throw error; }
     return { ...committed, roomId, emitted: sealed.events.length };
   }
   return {
-    accept,
+    accept, heartbeat, expire,
     // A failed transaction may have left seals in memory that never reached
     // SQLite; drop those rooms so the next access rebuilds them from disk.
     invalidate(captureIds = null) {

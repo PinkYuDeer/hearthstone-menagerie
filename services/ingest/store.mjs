@@ -310,6 +310,13 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       stmt('UPDATE captures SET status_json=? WHERE capture_id=?').run(canonicalJson(next), id);
       return next;
     },
+    commitCaptureLiveness({ captureId, status, roomSeal = null }) {
+      return tx(() => {
+        const next = api.updateCaptureStatus(captureId, status);
+        const committed = roomSeal ? api.commitRoomSeal(roomSeal) : null;
+        return { status: next, committed };
+      });
+    },
     getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
     getSourceSummary(id) { requireCapture(id); return sources.get(id)?.getSummary() ?? states.get(id); },
     appendFrame(id, frame) {
@@ -374,11 +381,17 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       const touched = [];
       for (const source of affected) source.begin();
       try {
-        const result = tx(() => entries.map(({ captureId, frame }) => {
+        const result = tx(() => entries.map(({ captureId, frame, receivedAt }) => {
           const source = sources.get(captureId), priorState = states.get(captureId), priorTime = checkpointTimes.get(captureId);
           source?.begin();
           try {
             return tx(() => {
+              if (frameHooks.beforeAppend) {
+                touched.push(captureId); frameHooks.beforeAppend(captureId, { receivedAt });
+              } else if (Number.isSafeInteger(receivedAt) && receivedAt >= 0) {
+                const status = api.getCapture(captureId).status;
+                api.updateCaptureStatus(captureId, { lastSeenAt: Math.max(status.lastSeenAt ?? 0, receivedAt) });
+              }
               const value = api.appendFrame(captureId, frame);
               if (value.appended > 0 && frameHooks.afterAppend) { touched.push(captureId); frameHooks.afterAppend(captureId, value); }
               source?.commit();

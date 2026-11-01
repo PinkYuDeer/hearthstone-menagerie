@@ -24,20 +24,23 @@ export function createWebsiteResolver(config) {
   };
 }
 
-export async function startIngest({ config = loadIngestConfig(), store, resolveCapture } = {}) {
+export async function startIngest({ config = loadIngestConfig(), store, resolveCapture, now = Date.now,
+  sourceTtlMs = config.clockSourceTtlMs ?? 20_000, livenessSweepMs = config.clockLivenessSweepMs ?? 1000 } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-7' });
-  const roomConsumer = createRoomConsumer(store);
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-8', now });
+  const roomConsumer = createRoomConsumer(store, { now, sourceTtlMs });
   // The room seal commits in the same transaction as its frame, so a crash
   // can never leave an acknowledged frame without its room_events.
-  store.setFrameHooks({ afterAppend: captureId => roomConsumer.accept(captureId),
+  store.setFrameHooks({ beforeAppend: (captureId, { receivedAt }) => roomConsumer.heartbeat(captureId, receivedAt ?? now()),
+    afterAppend: captureId => roomConsumer.accept(captureId),
     onRollback: captureIds => roomConsumer.invalidate(captureIds) });
   // The store validates checkpoints and replays committed tails before the
   // socket accepts new frames. Domain application remains the website's job.
-  const server = createIngestGateway({ store, config,
+  const server = createIngestGateway({ store, config, now,
     resolveCapture: resolveCapture ?? createWebsiteResolver(config),
-    roomStatus: roomId => roomConsumer.status(roomId) });
+    roomStatus: roomId => roomConsumer.status(roomId), onCaptureSeen: (captureId, at) => roomConsumer.heartbeat(captureId, at) });
   try {
+    roomConsumer.expire();
     await new Promise((accept, reject) => {
       server.once('error', reject);
       // Capacity bursts can contain thousands of independently reconnecting
@@ -52,15 +55,21 @@ export async function startIngest({ config = loadIngestConfig(), store, resolveC
     if (ownsStore) store.close();
     throw error;
   }
+  const livenessTimer = livenessSweepMs > 0 ? setInterval(() => {
+    try { roomConsumer.expire(); }
+    catch (error) { console.error('ingest clock expiry paused', error.code ?? error.name); }
+  }, livenessSweepMs) : null;
+  livenessTimer?.unref();
   let closing;
   const close = () => closing ??= new Promise((accept, reject) => {
+    clearInterval(livenessTimer);
     server.close(error => {
       if (ownsStore) store.close();
       if (error) reject(error); else accept();
     });
     server.closeIdleConnections();
   });
-  return { server, store, close };
+  return { server, store, roomConsumer, close };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
