@@ -55,6 +55,8 @@
 .formal-record-tie { position:absolute; left:50%; top:50%; width:28px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #0007); }
 .formal-record-skull { position:absolute; left:50%; top:50%; width:30px; transform:translate(-50%,-50%); filter:drop-shadow(0 1px 2px #000); }
 .formal-record-face.is-ghost { filter:grayscale(1) brightness(.85); opacity:.7; }
+/* After its elimination a seat's row shows its corpse: the whole record greys. */
+.formal-record-battle.is-fallen { filter:grayscale(1); }
 .formal-record-next { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); color:#fff; font-size:12px; font-weight:800; letter-spacing:.1em;
   -webkit-text-stroke:2.5px #4a2a1c; paint-order:stroke fill; }
 .formal-record-empty { margin:4px 0 0; font-size:12px; color:#7a5240; }

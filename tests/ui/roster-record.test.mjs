@@ -75,6 +75,12 @@ test('hovering an in-game hero opens its leaderboard card with the animal, tribe
   assert.deepEqual(battles.map(b => b[0]), ['win', 'win', 'win', 'next'], 'all known battles newest first, then the next pairing');
   assert.match(battles[3][1], /第 5 回合 · 即将对战 沃金/);
   assert.match(own, /<span class="formal-record-next">下回合<\/span>/);
+  // The finished phase shows no live roster at all.
+  for (const phase of ['postgame', 'settlement']) {
+    const over = row(context.ZooFormalCompanion.rosterStatusMarkup({ ...room, phase }, { playerId: 'p1' }), 'p1');
+    assert.doesNotMatch(over, /is-next|formal-record-next/, `no pairing is upcoming in ${phase}`);
+    assert.equal([...over.matchAll(/class="formal-record-battle is-win"/g)].length, 3, 'the finished results still show');
+  }
   assert.match(battles[0][1], /第 4 回合 · 胜 · 对手 沃金 · 7 伤害/);
   assert.match(own, /<span class="formal-record-burst is-opponent">-7<\/span>/);
   assert.match(own, /<span class="formal-record-face is-self"[^>]*><\/span><img class="formal-record-skull" src="\/assets\/battlegrounds\/roster-record-skull\.webp" alt="击杀"/, 'a kill puts the skull between the two heroes');
@@ -106,12 +112,14 @@ test('health below the hero starting maximum is red; Patchwerk is only red below
   assert.match(styles, /\.formal-roster\.is-hero-phase \.formal-roster-record \{ display:none; \}/);
 });
 
-test('the round-start leaderboard place orders survivors ahead of life totals', () => {
+test('survivors follow life totals; the in-game board place breaks equal life', () => {
   const context = runtime(), room = fixture();
+  const order = () => [...context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' })
+    .matchAll(/<li class="formal-roster-player[^"]*" data-player="(p\d)"/g)].map(m => m[1]);
   room.formalCompanion.rosterStatus.players.forEach((seat, index) => { seat.place = 8 - index; });
-  const html = context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' });
-  const order = [...html.matchAll(/<li class="formal-roster-player[^"]*" data-player="(p\d)"/g)].map(m => m[1]);
-  assert.deepEqual(order, ['p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2', 'p1']);
+  assert.deepEqual(order(), ['p2', 'p1', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'], 'life comes before the board place');
+  room.formalCompanion.rosterStatus.players.forEach(seat => { seat.health = 20; });
+  assert.deepEqual(order(), ['p8', 'p7', 'p6', 'p5', 'p4', 'p3', 'p2', 'p1']);
 });
 
 test('the page loads the record card after the companion and its stylesheet after the roster', () => {
@@ -120,7 +128,7 @@ test('the page loads the record card after the companion and its stylesheet afte
   assert.ok(page.indexOf('css/roster-record.css') > page.indexOf('css/live-roster.css'));
 });
 
-test('a fight against a conceded player is a ghost fight: no damage, no kill and no row for the dead player', () => {
+test('a fight against a conceded player is a ghost fight: no damage or kill, and the dead player row shows its grey corpse', () => {
   const { ZooRosterRecord: api } = runtime();
   const battles = {
     '12:p1': { gameRound: 12, playerId: 'p1', opponentPlayerId: 'p3', result: 'win', damage: 15 },
@@ -129,10 +137,37 @@ test('a fight against a conceded player is a ghost fight: no damage, no kill and
   };
   const p1 = JSON.parse(JSON.stringify(api.playerBattles(battles, 'p1')));
   assert.deepEqual(p1.map(b => [b.round, b.result, b.ghost, b.damage, b.lethal]), [[14, 'win', true, null, false], [12, 'win', false, 15, false]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(api.playerBattles(battles, 'p3'))).map(b => [b.round, b.result, b.damage]), [[12, 'loss', 15]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.playerBattles(battles, 'p3'))).map(b => [b.round, b.result, b.damage, b.lethal, b.fallen]),
+    [[14, 'loss', null, false, true], [12, 'loss', 15, false, undefined]], 'the corpse keeps its later record, without damage');
+  const corpse = api.panelMarkup(value => String(value), { hero: '', animal: '', tribe: null, tier: null, triples: 0, streak: 0,
+    battles: api.playerBattles(battles, 'p3'), self: { name: '乙', imageId: 'B' }, opponents: new Map([['p1', { name: '甲', imageId: 'A' }]]) });
+  assert.match(corpse, /<li class="formal-record-battle is-loss is-fallen"[^>]*aria-label="第 14 回合 · 已淘汰（幽灵） · 负 · 对手 甲"/);
+  assert.match(corpse, /formal-record-face is-self is-ghost" title="乙（幽灵）"/);
+  assert.doesNotMatch(corpse.slice(0, corpse.indexOf('第 12 回合')), /formal-record-burst|formal-record-skull/);
   const html = api.panelMarkup(value => String(value), { hero: '', animal: '', tribe: null, tier: null, triples: 0, streak: 0,
     battles: api.playerBattles(battles, 'p1'), self: { name: '甲', imageId: 'A' }, opponents: new Map([['p3', { name: '乙', imageId: 'B' }]]) });
   assert.match(html, /<li class="formal-record-battle is-win is-ghost"[^>]*aria-label="第 14 回合 · 胜 · 对手 乙（幽灵）"/);
   assert.match(html, /formal-record-face is-opponent is-ghost" title="乙（幽灵）"/);
   assert.doesNotMatch(html.slice(0, html.indexOf('第 12 回合')), /formal-record-burst|formal-record-skull/);
+});
+
+test('a known elimination round marks later pairings as ghost fights and the dead seat as its corpse', () => {
+  const { ZooRosterRecord: api } = runtime();
+  // p3 was eliminated in round 8. p2's round-9 record names p3 but carries no
+  // ghost flag (the companion saw only the pairing); p4 is paired with p3 next.
+  const battles = {
+    '8:p1': { gameRound: 8, playerId: 'p1', opponentPlayerId: 'p3', result: 'win', damage: 15, killerPlayerId: null },
+    '9:p2': { gameRound: 9, playerId: 'p2', opponentPlayerId: 'p3', result: 'win', damage: 9 },
+    '10:p4': { gameRound: 10, playerId: 'p4', opponentPlayerId: 'p3' },
+  };
+  const fallen = new Map([['p3', 8]]);
+  const plain = list => JSON.parse(JSON.stringify(list));
+  assert.deepEqual(plain(api.playerBattles(battles, 'p2', fallen)).map(b => [b.round, b.ghost, b.damage]), [[9, true, null]]);
+  const p3 = plain(api.playerBattles(battles, 'p3', fallen));
+  assert.deepEqual(p3.map(b => [b.round, b.opponentId, b.fallen, b.damage]), [[9, 'p2', true, null], [8, 'p1', undefined, 15]]);
+  assert.deepEqual(plain(api.nextBattle(battles, 'p3', p3, fallen)), { round: 10, opponentId: 'p4', result: 'next', fallen: true });
+  assert.deepEqual(plain(api.nextBattle(battles, 'p4', [], fallen)), { round: 10, opponentId: 'p3', result: 'next', ghost: true });
+  // By round 11 the round-10 pairing without a result is past, not upcoming.
+  assert.equal(api.nextBattle(battles, 'p3', p3, fallen, 11), null);
+  assert.deepEqual(plain(api.nextBattle(battles, 'p3', p3, fallen, 10)), { round: 10, opponentId: 'p4', result: 'next', fallen: true });
 });

@@ -317,12 +317,26 @@
     const [name] = /^(.+?)(#\d+)$/.exec(person.name)?.slice(1) ?? [person.name];
     const art = rosterArt(hero, 'formal-roster-portrait');
     const heroMarkup = `<div class="formal-record-hero${art ? '' : ' is-default'}">${art ? `${art}<span class="formal-roster-frame" aria-hidden="true"></span>` : '<span class="formal-roster-default-portrait" aria-hidden="true"></span>'}${stats}<span class="formal-record-name">${esc(name)}</span></div>`;
-    const battles = api.playerBattles(room.formalCompanion?.battles, person.id);
+    const fallen = rosterFallen(room);
+    const battles = api.playerBattles(room.formalCompanion?.battles, person.id, fallen);
     const opponents = new Map([...observations.values()].map(row => [row.playerId, rosterCard(row, 'hero')]).filter(([, card]) => card));
     return api.panelMarkup(esc, { hero: heroMarkup, animal: role?.name || '', tribe: item.tribe ?? null,
       tier: Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 ? item.tavernTier : null,
       triples: Number.isInteger(item.triples) && item.triples >= 0 ? item.triples : 0, streak: api.winStreak(battles),
-      battles, next: api.nextBattle(room.formalCompanion?.battles, person.id, battles), self: hero, opponents });
+      // Once the game is over no pairing is upcoming.
+      battles, next: ['postgame', 'settlement', 'finished'].includes(room.phase) ? null
+        : api.nextBattle(room.formalCompanion?.battles, person.id, battles, fallen, room.formalCompanion?.rosterStatus?.gameRound),
+      self: hero, opponents });
+  }
+  // Each seat's elimination round: the companion's observation, overridden by
+  // the room's registered round.
+  function rosterFallen(room) {
+    const fallen = new Map();
+    for (const row of array(room.formalCompanion?.rosterStatus?.players))
+      if (row?.eliminated === true && Number.isInteger(row.eliminationRound)) fallen.set(row.playerId, row.eliminationRound);
+    for (const [playerId, round] of Object.entries(room.current?.eliminationRounds ?? {}))
+      if (Number.isInteger(round)) fallen.set(playerId, round);
+    return fallen;
   }
   // Health below the hero's starting maximum turns red like the game's.
   const rosterHealthClass = (item, hero) => {
@@ -396,7 +410,7 @@
       const stats = `<dl class="formal-roster-stats">${Number.isFinite(item.health) ? metric('health', '生命', item.health, rosterHealthClass(item, hero)) : ''}${Number.isFinite(item.armor) && item.armor > 0 ? metric('armor', '护甲', item.armor) : ''}</dl>`;
       const avatar = rosterAvatarMarkup(room, person, hero, matchEntered, tier, stats);
       const record = matchEntered ? rosterRecordMarkup(room, person, item, hero, stats, observations) : '';
-      const counters = record ? ` data-roster-tier="${tier ?? ''}" data-roster-triples="${Number.isInteger(item.triples) ? item.triples : ''}" data-roster-streak="${globalThis.ZooRosterRecord.winStreak(globalThis.ZooRosterRecord.playerBattles(data.battles, person.id))}"` : '';
+      const counters = record ? ` data-roster-tier="${tier ?? ''}" data-roster-triples="${Number.isInteger(item.triples) ? item.triples : ''}" data-roster-streak="${globalThis.ZooRosterRecord.winStreak(globalThis.ZooRosterRecord.playerBattles(data.battles, person.id, rosterFallen(room)))}"` : '';
       return `<li class="formal-roster-player${eliminated ? ' is-eliminated' : ''}${person.id === viewer.playerId ? ' is-self' : ''}${matchEntered ? '' : ' is-member'}" data-player="${esc(person.id)}"${counters}><div class="formal-roster-rank"${rank ? ` aria-label="游戏第 ${rank} 名" title="当前游戏榜位"` : ' aria-hidden="true"'}>${rank ?? ''}</div>${record ? `<div class="formal-roster-hero-slot" tabindex="0" aria-label="${esc(`${displayName} 的战斗记录`)}">${avatar}${record}</div>` : avatar}<div class="formal-roster-stage"><div class="formal-roster-info"><div class="formal-roster-name"><strong>${esc(displayName)}${tagSuffix ? `<span class="formal-roster-tag">${esc(tagSuffix)}</span>` : ''}</strong>${person.id === viewer.playerId ? '<span class="formal-roster-self">本人</span>' : ''}${eliminated ? '<span class="formal-roster-out">已淘汰</span>' : ''}${playerConnectionMarkup(room, person)}</div><p class="formal-roster-meta">${hero ? `<span class="formal-roster-hero">${esc(hero.name)}</span>` : ''}<span class="formal-roster-seat">${person.seat} 号位</span></p>${waiting}<div class="formal-roster-loadout" data-roster-effects="${esc(person.id)}"><div class="formal-roster-loadout-current"><div class="formal-roster-equipment-grid">${powers.map((power, index) => rosterEquipmentMarkup(power, 'power', powers.length > 1 ? `英雄技能 ${index + 1}` : '英雄技能')).join('')}${rosterEquipmentMarkup(lesser, 'lesser', '小饰品')}${rosterEquipmentMarkup(greater, 'greater', '大饰品')}${rosterQuestMarkup(room, person, rewards)}</div>${rosterGiftsMarkup(gifts, item)}</div></div></div><div class="formal-roster-selection" data-selection-preview-player="${esc(person.id)}" data-player="${esc(person.id)}"></div></div>${actions ? `<div class="formal-roster-actions">${actions}</div>` : ''}</li>`;
     }).join('')}</ol>` : '<p class="formal-roster-waiting" role="status">等待选手入座。</p>'}${party ? partyMarkup(room, party, viewer) : ''}${cardVisualsRetryMarkup()}</section>`;
   }
