@@ -118,6 +118,12 @@ function pick(value, schema, missing, prefix = '') {
   return result;
 }
 
+function optionalObject(value, missing, path) {
+  if (value == null) { missing.push(`${path}:missing`); return false; }
+  if (!object(value)) { missing.push(`${path}:invalid`); return false; }
+  checkedObject(value, path); return true;
+}
+
 function mappedPlayer(room, source, raw) {
   if (raw == null) return null;
   const identity = object(raw) ? raw : source.summary.identities?.[raw] ?? raw;
@@ -130,18 +136,20 @@ function entity(value, env, missing, path) {
     result.controller = mappedPlayer(env.room, env.source, value.controller);
     if (result.controller === null) missing.push(`${path}controller:unbound`);
   }
-  if (own(value, 'tags')) {
-    checkedObject(value.tags, `${path}tags`); result.tags = {};
+  if (own(value, 'tags') && optionalObject(value.tags, missing, `${path}tags`)) {
+    result.tags = {};
     for (const key of [...ENTITY_TAGS].sort()) if (own(value.tags, key)) {
       if (scalar(value.tags[key])) result.tags[key] = value.tags[key]; else missing.push(`${path}tags.${key}:invalid`);
     }
   }
   if (own(value, 'effects')) {
-    if (!Array.isArray(value.effects) || value.effects.length > 128) missing.push(`${path}effects:invalid`);
-    else result.effects = value.effects.map((effect, index) => pick(effect,
-      { ...fields('kind cardId', text), ...fields('entityId sourceEntityId', integer) }, missing, `${path}effects.${index}.`));
+    if (!Array.isArray(value.effects) || value.effects.length > 128)
+      missing.push(`${path}effects:${value.effects == null ? 'missing' : 'invalid'}`);
+    else if (value.effects.every((effect, index) => optionalObject(effect, missing, `${path}effects.${index}`)))
+      result.effects = value.effects.map((effect, index) => pick(effect,
+        { ...fields('kind cardId', text), ...fields('entityId sourceEntityId', integer) }, missing, `${path}effects.${index}.`));
   }
-  if (own(value, 'metadata')) result.metadata = pick(value.metadata, {
+  if (own(value, 'metadata') && optionalObject(value.metadata, missing, `${path}metadata`)) result.metadata = pick(value.metadata, {
     ...fields('race raceSource tavernTierSource catalogBuild catalogSourceSha256 gameBuild catalogVersionStatus', value => value === null || text(value)),
     ...fields('races', strings), ...fields('tavernTier', value => value === null || integer(value)),
   }, missing, `${path}metadata.`);
@@ -194,17 +202,20 @@ function sanitizeValue(section, value, env, missing) {
       if (!own(result[key], field) || result[key][field] === null) missing.push(`${key}.${field}:missing`);
   }
   if (section === 'selections') {
+    // Selection source is an optional entity, unlike the scalar source field
+    // used by other sections. Null is unknown, never an observed empty entity.
+    delete result.source;
     for (const key of ['candidates', 'selected']) if (own(value, key)) {
       if (Array.isArray(value[key]) && value[key].every(item => object(item))) result[key] = entityList(value[key], env, missing, key, 128);
       else if (identifier(value[key])) result[key] = value[key];
       else if (Array.isArray(value[key]) && value[key].length <= 128 && value[key].every(identifier)) result[key] = [...value[key]];
       else missing.push(`${key}:invalid`);
     }
-    if (object(value.source)) result.source = entity(value.source, env, missing, 'source.');
-    if (own(value, 'origin')) result.origin = pick(value.origin, {
+    if (own(value, 'source') && optionalObject(value.source, missing, 'source')) result.source = entity(value.source, env, missing, 'source.');
+    if (own(value, 'origin') && optionalObject(value.origin, missing, 'origin')) result.origin = pick(value.origin, {
       ...fields('kind sourceCardId', text), ...fields('sourceEntityId round order', integer),
     }, missing, 'origin.');
-    if (own(value, 'opportunity')) {
+    if (own(value, 'opportunity') && optionalObject(value.opportunity, missing, 'opportunity')) {
       result.opportunity = pick(value.opportunity, fields('buttonEntityId remaining used', value => value === null || integer(value)), missing, 'opportunity.');
       mapIds(value.opportunity, result.opportunity, env, missing, 'opportunity.');
     }

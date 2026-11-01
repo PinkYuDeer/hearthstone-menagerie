@@ -113,7 +113,10 @@ async function main(argv) {
   await appendFile(LOG, `\n=== restart ${new Date().toISOString()} args: ${args.join(' ')}\n`);
   console.log(`started runner via pid ${startIndependent(args)}; log ${LOG}`);
   try {
-    await waitForListen(4175, true); await waitForListen(4182, true);
+    await waitForListen(4175, true);
+    // A reducer version change replays the durable journal before ingest
+    // listens. Keep the normal readiness probe after that bounded recovery.
+    await waitForListen(4182, true, 120_000);
     const config = JSON.parse(execFileSync(process.execPath, [RUNNER, ...args, '--check'], { cwd: ROOT, encoding: 'utf8' }));
     for (const line of await Promise.all([
       probe('http://127.0.0.1:4175/api/info', config.authEnabled ? [401] : [200]),

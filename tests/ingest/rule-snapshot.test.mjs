@@ -78,6 +78,35 @@ test('only event-time primary sources authorize private evidence, even after the
   }
 });
 
+test('nullable and malformed optional selection objects stay unknown without aborting the snapshot', () => {
+  for (const input of [null, false, 7, 'malformed', []]) {
+    const current = source();
+    current.summary.rounds[1].selections = { choice: [record(5, { kind: 'selection_picked', playerId: 1,
+      choiceId: 42, category: 'dark_gift', quality: 'server_confirmed', selected: [],
+      source: input, origin: input, opportunity: input })] };
+    const value = snapshot([current]), row = section(value, 'selections')[0];
+    for (const key of ['source', 'origin', 'opportunity']) {
+      assert.equal(Object.hasOwn(row.value, key), false);
+      assert.ok(row.missing.includes(`${key}:${input === null ? 'missing' : 'invalid'}`));
+    }
+    assert.equal(value.sources[0].throughSeq, 6);
+  }
+});
+
+test('nullable or malformed entity metadata tags and effects never invent complete empty objects or effects', () => {
+  for (const input of [null, false, 7, 'malformed', [], [null], [7]]) {
+    const current = source(), observed = current.summary.rounds[1].combatOpenings[0];
+    Object.assign(observed.value.friendlyBoard[0], { metadata: input, tags: input, effects: input });
+    const value = snapshot([current]), row = section(value, 'combatOpenings')[0], result = row.value.friendlyBoard[0];
+    assert.equal(Object.hasOwn(result, 'metadata'), false);
+    assert.equal(Object.hasOwn(result, 'tags'), false);
+    assert.equal(Object.hasOwn(result, 'effects'), Array.isArray(input) && input.length === 0);
+    assert.ok(row.missing.includes(`friendlyBoard.0.metadata:${input === null ? 'missing' : 'invalid'}`));
+    if (Array.isArray(input) && input.length) assert.ok(row.missing.some(reason => reason.startsWith('friendlyBoard.0.effects.0:')));
+    assert.equal(result.entityId, 21);
+  }
+});
+
 test('private owner, subject, local player, account and perspective must all agree', () => {
   const changes = [
     input => { input.accountId = 'a2'; },

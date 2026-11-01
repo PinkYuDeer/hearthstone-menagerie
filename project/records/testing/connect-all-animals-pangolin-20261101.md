@@ -39,6 +39,15 @@
 - 合成8源×20轮双侧7怪、101份固定快照，完整重复79,372,062B降为分块及manifest1,969,203B；历史未变化的水位更新新增0轮块，builder p50 1.30ms、p95 3.01ms。此微基准不代表线上容量验收；原始结果：`zoo-work/evidence/connect-all-animals-rule-snapshot/benchmark.json`。
 - 真实浏览器在隔离createServer、临时SQLite及当前dist完成两房操作：原生12条自动登记后，迟到更正形成两项rule复核，裁判实际keep/withdraw并保存说明；反射完整空场的例外true使−6→−3，false恢复−6。每次操作前后完整collaboration JSON一致，包含通知ack、完成者及`completedAt`。
 - 裁判、目标本人、其他实际选手、真实旁观者的DOM与真实API分别核对；仅裁判有rule复核/例外控件，其他三类无私密review，所有公开响应均无阵容、水位或raw载荷。截图与状态证据：`zoo-work/evidence/connect-all-animals/pangolin-ui/`。演示四视角单测通过与上述真实四视角浏览器证据分别记录，不把隔离demo入口问题当通过。
+- 浏览器最终 `result.json` 另记录四demo模式实际渲染及隔离性：player无裁判控件、judge/test可用、auto禁用；暂停fixture未实际提交demo动作，不计demo交互通过。真实两房keep/withdraw与例外true/false已实际提交。7个浏览器和2个隔离服务已关闭；自动审批拒绝删除合成SQLite/临时凭据目录 `zoo-work/tmp/pangolin-browser-9ODfbh`（仅 `blocked by policy`），原地保留且未绕过。证据文件已去token/session字段。
+
+## 启用前的真实旧数据恢复修补
+
+- 主站维护备份入口生成一致快照 `zoo-work/backups/connect-all-animals-stage2/snapshots/20261101T171933885Z-6c3c8508-2ce0-4dff-bf66-84e1f0625874`，主站/内测网站/内测ingest三库均quick_check ok；共7个数据文件422,112,689B。
+- 备份副本含36 captures、50,195条真实journal事件。首次隔离恢复发现已采Core选择的合法 `origin:null` 被快照校验误当对象而阻断启动；只读统计2157条选择中1426条origin为空，未输出真实身份或内容。
+- 可选 origin/opportunity/source 与实体 metadata/tags/effects 的null或畸形值现保留未知/missing，不制造完整空对象、不抛出整快照错误；固定ID旧内容保持。新增builder/channel跨提交和重启反例。
+- 修补后最终ingest425/425、smoke477/477，均0失败/跳过；日志 `connect-all-animals-stage2-ingest-nullable.log`、`connect-all-animals-stage2-smoke-nullable.log`，标准smoke `smoke-2026-11-01T17-34-55-699Z.{json,tap}`。lint/source通过。
+- 真实journal恢复需约34–37秒；内测重启工具对ingest监听的有界等待扩为120秒，服务实际就绪即探测，不额外等待。既有Windows启动入口3/3通过。
 
 ## 阶段边界
 

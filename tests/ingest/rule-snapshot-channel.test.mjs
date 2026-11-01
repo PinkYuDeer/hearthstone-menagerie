@@ -66,6 +66,32 @@ test('private-only frames persist one opaque notification with immutable seal-bo
   assert.equal(marker(f.store).length, 1);
 });
 
+test('real nullable Core selection fields and malformed nested values survive fixed snapshot commit and restart', async t => {
+  const f = await fixture(t, 'nullable-selection');
+  const first = selection(1);
+  Object.assign(first.payload, { source: null, origin: null, opportunity: null,
+    selected: [{ entityId: 20, cardId: 'CORE_CARD', effects: null, tags: null, metadata: null }] });
+  assert.equal(f.append([first]).result.ack, 1);
+  const original = marker(f.store)[0], fixed = JSON.stringify(f.store.getRuleSnapshot(original.value.snapshotId));
+  let row = f.store.getRuleSnapshot(original.value.snapshotId).sources[0].rounds[0].sections.selections[0];
+  for (const key of ['source', 'origin', 'opportunity']) assert.ok(row.missing.includes(`${key}:missing`));
+  assert.equal(Object.hasOwn(row.value.selected[0], 'effects'), false);
+  const second = selection(2);
+  Object.assign(second.payload, { source: false, origin: 'malformed', opportunity: 3,
+    selected: [{ entityId: 21, cardId: 'CORE_CARD', effects: [null], tags: 'malformed' }] });
+  assert.equal(f.append([second]).result.ack, 2);
+  const latest = marker(f.store).at(-1);
+  row = f.store.getRuleSnapshot(latest.value.snapshotId).sources[0].rounds[0].sections.selections.find(item => item.seq === 2);
+  for (const key of ['source', 'origin', 'opportunity']) assert.ok(row.missing.includes(`${key}:invalid`));
+  assert.ok(row.missing.includes('selected.0.effects.0:missing'));
+  f.restart();
+  assert.equal(f.store.getCapture('rule-capture').ack, 2);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(original.value.snapshotId)), fixed);
+  assert.equal(f.store.getRuleSnapshot(latest.value.snapshotId).sourceWatermarks['rule-capture'], 2);
+  assert.equal(f.consumer.accept('rule-capture').duplicate, true);
+  assert.doesNotMatch(JSON.stringify(f.store.readRoomEvents({})), /CORE_CARD|malformed|origin|opportunity/);
+});
+
 test('closed complete round getter restores sections, retains event-time owners and caches only immutable dirty rounds', async t => {
   const f = await fixture(t, 'full-round');
   assert.equal(f.append([selection(1), event(2, 'round_changed', 2, { round: 2 })]).result.ack, 2);
