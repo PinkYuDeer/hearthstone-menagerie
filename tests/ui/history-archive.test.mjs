@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { formatStandingScore } from '../../dist/js/tournament/standings.js';
 
 const source = readTournamentSource();
 const listFunction = source.slice(source.indexOf('function roomListMarkup(){'), source.indexOf('function historicalLobbyMarkup()'));
@@ -18,7 +19,7 @@ function harness(count = 81) {
   rooms.splice(2, 0, { id: 'active-match', title: '仍在进行', phase: 'playing', roundNumber: 1, plannedRounds: 3, occupied: 8 });
   let click;
   const list = { innerHTML: '', scrollIntoView() {}, querySelector() { return null; } };
-  const context = vm.createContext({ rooms, list, app: {}, document: {
+  const context = vm.createContext({ rooms, list, formatStandingScore, app: {}, document: {
     addEventListener(type, handler) { if (type === 'click') click = handler; },
     getElementById() { return list; },
   } });
@@ -60,18 +61,26 @@ test('refresh clamps the page after matches resume or disappear, including an em
   assert.equal(h.read('historyPage'), 1);
 });
 
-test('archive renders all tied winners with zero, negative and fractional scores safely', () => {
+test('archive renders tied winners safely and rounds fractional scores without changing results', () => {
   const h = harness(1);
   h.rooms[0].title = '<img onerror="alert(1)">';
   h.rooms[0].winners = [
     { id: 'god', name: '上帝<&>#2345', score: -0.5 },
     { id: 'player', name: '选手#1234', score: 0 },
+    { id: 'third', name: '循环小数#4567', score: 17.333333333333332 },
+    { id: 'fourth', name: '选手#2345', score: 15.25 },
+    { id: 'fifth', name: '选手#3456', score: 20 },
   ];
   const markup = h.read('roomListMarkup()');
   assert.match(markup, /并列获胜/);
   assert.match(markup, /上帝&lt;&amp;&gt;#2345/);
   assert.match(markup, /history-winner-score">-0\.5<small> 分/);
   assert.match(markup, /history-winner-score">0<small> 分/);
+  assert.match(markup, /history-winner-score">17\.33<small> 分/);
+  assert.match(markup, /history-winner-score">15\.25<small> 分/);
+  assert.match(markup, /history-winner-score">20<small> 分/);
+  assert.doesNotMatch(markup, /17\.333/);
+  assert.equal(h.rooms[0].winners[2].score, 17.333333333333332);
   assert.doesNotMatch(markup, /<img|获胜者待同步/);
   delete h.rooms[0].winners;
   assert.match(h.read('roomListMarkup()'), /获胜者待同步/);
