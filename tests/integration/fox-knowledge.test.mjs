@@ -112,9 +112,7 @@ test('only room judges can register a deferred fox opponent and target, timing a
   g.action(g.judge, 'start_game');
   const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
   g.approve(id);
-  // Without a registered opponent the charm is announced to the whole field.
-  assert.equal(g.skill(id).collaboration.mode, 'acknowledgement');
-  assert.equal(g.skill(id).collaboration.playerIds.length, 8);
+  assert.equal(g.skill(id).collaboration, undefined, 'nobody is notified before the actual opponent is known');
   const revision = targetId => ({ requestId: id, payload: { targetId } });
   g.reject(g.actorFor(g.role(10)), 'revise_skill', revision(g.role(4).id), 403);
   g.reject(g.actorFor(g.role(4)), 'revise_skill', revision(g.role(4).id), 403);
@@ -342,6 +340,27 @@ test('fox target knowledge persists across restart without reopening or exposing
   assert.deepEqual(targetView.collaboration.playerIds, [target.id]);
   const other = projectRoom(room, roomViewer(again, room, g.actorFor(g.role(6)))).current.skills.find(item => item.id === id);
   assert.equal(other.collaboration, undefined); assert.equal(other.acknowledgedAt, undefined);
+});
+
+test('a saved field-wide notice for a fox still awaiting its opponent is retired on restore', () => {
+  // Rooms saved by the short-lived field-wide fox carry an 8-player notice
+  // although the opponent is unknown; loading them must not fail or keep it.
+  const g = fixture();
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
+  assert.equal(g.skill(id).status, 'approved');
+  assert.equal(g.skill(id).collaboration, undefined);
+  const saved = g.engine.serialize(), request = saved.rooms[g.room.id].current.skills.find(item => item.id === id);
+  const everyone = g.room.players.map(player => player.id);
+  request.collaboration = { mode: 'acknowledgement', playerIds: everyone, requireEvidence: false, prompt: '狐狸魅惑', notifiedAt: request.resolvedAt, acknowledgedPlayerIds: [], acknowledgements: [], completedPlayerIds: [], completedAt: null, completions: [] };
+  const restored = new TournamentEngine(saved, { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
+  let room = restored.getPrivateRoom(g.room.id);
+  const retired = room.current.skills.find(item => item.id === id);
+  assert.equal(retired.collaboration, undefined);
+  assert.deepEqual(retired.judgeUpdates.at(-1).previousState.collaboration.playerIds, everyone);
+  assert.equal(retired.judgeUpdates.at(-1).kind, 'fox_notice_retired');
+  room = restored.action(room.id, g.judge.token, { type: 'revise_skill', requestId: id, payload: { targetId: g.role(4).id }, revision: room.revision });
+  assertKnowledge(room.current.skills.find(item => item.id === id), g.role(4));
 });
 
 async function httpHarness(t) {

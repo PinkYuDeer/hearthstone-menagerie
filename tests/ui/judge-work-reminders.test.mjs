@@ -382,3 +382,19 @@ test('disabled acknowledge action is ignored by the real click listener', async 
   assert.equal(f.storage.has(storageKey), false);
   assert.deepEqual(f.rendered, []);
 });
+
+test('a fox reminds only the judge, from the round before its effect round', () => {
+  const f = fixture();
+  f.skill({ id: 'fox', roleId: 10, status: 'approved', payload: { gameRound: 2, effectiveRound: 3 } });
+  f.room.current.notices = [{ requestId: 'fox', roleId: 10, effectRound: 3, awaitingTarget: true }];
+  assert.equal(f.work().foxes.length, 1, 'without a known round the judge is reminded at once');
+  f.room.current.combatEvents = [{ gameRound: 1 }];
+  assert.equal(f.work(), null, 'two rounds ahead is too early');
+  f.room.current.combatEvents = [{ gameRound: 2 }];
+  assert.equal(f.work().foxes.length, 1);
+  const html = f.scope.collaborationAlertMarkup();
+  assert.match(html, /狐狸魅惑第 3 回合生效，确认实际对位后只通知该选手/);
+  assert.match(html, /href="#skill-request-fox"/);
+  f.room.current.notices = [];
+  assert.equal(f.work(), null, 'a bound opponent is notified by the engine, not the judge banner');
+});

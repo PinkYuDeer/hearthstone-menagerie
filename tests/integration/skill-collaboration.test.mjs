@@ -170,7 +170,7 @@ test('judge revisions of pending notified targets replace collaboration and keep
   g.action(g.judge, 'start_game'); g.rankings(); g.action(g.judge, 'finish_game');
 });
 
-test('unresolved viper targets and automatic God scoring cannot be notified while field-wide fox and rabbit declarations can', () => {
+test('unresolved fox/viper targets and automatic God scoring cannot be notified while global rabbit declarations can', () => {
   const g = fixture(undefined, undefined, 5);
   const poison = g.request(13, { gameRound: 10, targetRank: 3 });
   g.reject(g.judge, 'notify_skill', { requestId: poison }, 409);
@@ -179,9 +179,12 @@ test('unresolved viper targets and automatic God scoring cannot be notified whil
   g.action(g.judge, 'start_game');
   for (const passive of g.room.current.skills.filter(item => item.automatic && item.roleId !== 15)) g.reject(g.judge, 'notify_skill', { requestId: passive.id }, 409);
   const fox = g.request(10, { effectiveRound: 4 });
-  // A targetless charm is announced to everyone before its pairing is known.
+  // A charm notifies only its actual opponent, once that pairing is registered.
+  g.reject(g.judge, 'notify_skill', { requestId: fox }, 409);
+  assert.equal(g.skill(fox).collaboration, undefined);
+  g.action(g.judge, 'revise_skill', { requestId: fox, payload: { targetId: g.role(15).id } });
   g.action(g.judge, 'notify_skill', { requestId: fox });
-  assert.equal(g.skill(fox).collaboration.playerIds.length, 8);
+  assert.deepEqual(g.skill(fox).collaboration.playerIds, [g.role(15).id]);
   const rabbit = g.request(9, { effectiveRound: 3 });
   g.action(g.judge, 'notify_skill', { requestId: rabbit });
   assert.equal(g.skill(rabbit).collaboration.playerIds.length, 7);
