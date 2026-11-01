@@ -17,9 +17,11 @@ function sharedAgentGame(room, source, context) {
   const identity = source.summary?.identities?.[typeof local === 'object' ? local?.playerId : local] ?? local;
   const owner = bindGamePlayer(room, source.sourceId, identity);
   // A capture ID cannot prove a match. Only an exact complete lobby allows
-  // the paired source to corroborate this room's already pinned game.
+  // the paired source to corroborate this room's already pinned game. The
+  // game also lists its bartender as a player without a BattleTag; only the
+  // eight tagged players make up the lobby.
   return players.some(player => websitePlayerId(player) === owner && player.accountId === source.accountId)
-    && players.length === 8 && identities.length === 8 && tags.length === 8 && new Set(tags).size === 8
+    && players.length === 8 && tags.length === 8 && new Set(tags).size === 8
     && players.every(player => text(player.fullBattleTag) && tags.includes(player.fullBattleTag));
 }
 

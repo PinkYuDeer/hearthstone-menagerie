@@ -54,6 +54,11 @@ test('capture transport aliases corroborate one canonical game only with the exa
   assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities, 8: undefined } } }), 'isolated_review');
   assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities,
     8: { ...identities[8], fullBattleTag: 'AnotherGame#1000' } } } }), 'isolated_review');
+  // The game lists its bartender as player 11 without a BattleTag or account.
+  const bartender = { 11: { playerId: 11, account: { hi: '0', lo: '0' }, source: 'power_debug_print_game' } };
+  assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities, ...bartender } } }), 'player_primary');
+  assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities,
+    9: { playerId: 9, fullBattleTag: 'Outsider#1000' } } } }), 'isolated_review', 'a ninth tagged player is another lobby');
   assert.equal(classify({ accountId: 'account-3' }), 'isolated_review');
   assert.equal(classifySource({ ...room, sourceGameUuids: {} }, observed).classification, 'isolated_review');
   assert.equal(classify({ summary: { ...observed.summary, context: { ...observed.summary.context, gameUuid: 'real-other-game' } } }), 'isolated_review');
