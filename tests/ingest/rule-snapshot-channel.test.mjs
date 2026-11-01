@@ -9,6 +9,7 @@ import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
 import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
 import { ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
+import { decodeRuleSnapshotManifest } from '../../services/ingest/rule-snapshot-storage.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
 const context = { roomId: 'rule-room', roomRound: 1, gameUuid: 'rule-game', attemptId: 'attempt-1', revision: 1,
@@ -131,6 +132,12 @@ test('old snapshot ids stay fixed after new facts, lawful interval corrections a
   const f = await fixture(t, 'fixed-id');
   assert.equal(f.append([selection(1)]).result.ack, 1);
   const first = marker(f.store)[0], fixed = JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId));
+  const manifest = f.store.getRuleSnapshotManifest(first.value.snapshotId);
+  const restore = () => decodeRuleSnapshotManifest(manifest.manifest, digest => f.store.getRuleSnapshotChunk(digest).json);
+  assert.equal(manifest.snapshotId, first.value.snapshotId);
+  assert.equal(manifest.digest, first.value.digest);
+  assert.equal(manifest.manifest.storageVersion, 1);
+  assert.equal(JSON.stringify(restore()), fixed);
   assert.equal(f.append([selection(2, 'CORRECTED_GIFT')]).result.ack, 2);
   assert.notEqual(marker(f.store).at(-1).value.digest, first.value.digest);
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId)), fixed);
@@ -139,11 +146,53 @@ test('old snapshot ids stay fixed after new facts, lawful interval corrections a
   assert.equal(corrected.sources[0].rounds[0].sections.selections.length, 0);
   f.restart();
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(first.value.snapshotId)), fixed);
+  assert.deepEqual(f.store.getRuleSnapshotManifest(first.value.snapshotId), manifest);
+  assert.equal(JSON.stringify(restore()), fixed);
   const before = marker(f.store).length;
   assert.equal(f.consumer.accept('rule-capture').duplicate, true);
   assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
   assert.equal(marker(f.store).length, before);
   assert.throws(() => f.store.getRuleSnapshot(`rules-${'0'.repeat(64)}`), error => error.code === 'rule_snapshot_not_found');
+  assert.throws(() => f.store.getRuleSnapshotManifest(`rules-${'0'.repeat(64)}`), error => error.status === 404 && error.code === 'rule_snapshot_not_found');
+  assert.throws(() => f.store.getRuleSnapshotChunk('0'.repeat(64)), error => error.status === 404 && error.code === 'rule_snapshot_chunk_not_found');
+});
+
+test('legacy fixed JSON exposes the same manifest and chunks after restart without read-side writes', async t => {
+  const f = await fixture(t, 'legacy-chunks'), db = f.database();
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const ref = marker(f.store)[0].value, full = f.store.getRuleSnapshot(ref.snapshotId);
+  const expected = f.store.getRuleSnapshotManifest(ref.snapshotId);
+  db.prepare('UPDATE rule_snapshots SET payload_json=? WHERE snapshot_id=?').run(JSON.stringify(full), ref.snapshotId);
+  db.exec('DELETE FROM rule_snapshot_chunks');
+  assert.deepEqual(f.store.getRuleSnapshotManifest(ref.snapshotId), expected);
+  const digest = expected.manifest.sources[0].roundChunks[0], chunk = f.store.getRuleSnapshotChunk(digest);
+  f.restart();
+  assert.deepEqual(f.store.getRuleSnapshotChunk(digest), chunk, 'cached manifest chunks remain readable across a cold restart');
+  assert.deepEqual(f.store.getRuleSnapshotManifest(ref.snapshotId), expected);
+  assert.deepEqual(decodeRuleSnapshotManifest(expected.manifest, id => f.store.getRuleSnapshotChunk(id).json), full);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM rule_snapshot_chunks').get().n, 0);
+  assert.deepEqual(Object.keys(marker(f.store)[0].value).sort(), ['digest', 'snapshotId']);
+  assert.doesNotMatch(JSON.stringify(f.store.readRoomEvents({})), /PRIVATE_|roundChunks|sourceWatermarks/);
+});
+
+test('manifest binding and raw chunk hashes reject persisted corruption without rebuilding current facts', async t => {
+  const f = await fixture(t, 'chunk-corrupt'), db = f.database();
+  assert.equal(f.append([selection(1)]).result.ack, 1);
+  const ref = marker(f.store)[0].value, envelope = f.store.getRuleSnapshotManifest(ref.snapshotId);
+  const digest = envelope.manifest.sources[0].roundChunks[0], original = f.store.getRuleSnapshotChunk(digest).json;
+  db.prepare('UPDATE rule_snapshot_chunks SET payload_json=? WHERE digest=?').run(` ${original}`, digest);
+  assert.throws(() => f.store.getRuleSnapshotChunk(digest), error => error.status === 409 && error.code === 'rule_snapshot_chunk_corrupt');
+  assert.throws(() => f.store.getRuleSnapshot(ref.snapshotId), error => error.status === 409 && error.code === 'rule_snapshot_corrupt');
+  assert.deepEqual(f.store.getRuleSnapshotManifest(ref.snapshotId), envelope, 'manifest reads do not inflate referenced chunks');
+  db.prepare('UPDATE rule_snapshot_chunks SET payload_json=? WHERE digest=?').run(original, digest);
+  for (const mutate of [value => { value.header.digest = '0'.repeat(64); },
+    value => { value.header.roomId = 'another-room'; }, value => { value.sources[0].roundChunks[0] = 'invalid'; }]) {
+    const manifest = structuredClone(envelope.manifest); mutate(manifest);
+    db.prepare('UPDATE rule_snapshots SET payload_json=? WHERE snapshot_id=?').run(JSON.stringify(manifest), ref.snapshotId);
+    assert.throws(() => f.store.getRuleSnapshotManifest(ref.snapshotId), error => error.status === 409 && error.code === 'rule_snapshot_corrupt');
+  }
+  assert.equal(f.store.getCapture('rule-capture').ack, 1);
+  assert.equal(marker(f.store).length, 1);
 });
 
 test('roster and same-revision source binding remaps notify without a new frame; pure revisions do not loop', async t => {
@@ -255,7 +304,8 @@ test('production internal snapshot route requires its internal token and returns
   const app = await startIngest({ config, now: () => 1000,
     resolveCapture: async () => ({ webState: { state: 'in_room', roomId: context.roomId },
       context: currentContext, classification: 'player_primary' }) });
-  t.after(async () => { await app.close(); await rm(directory, { recursive: true, force: true }); });
+  let database;
+  t.after(async () => { database?.close(); await app.close(); await rm(directory, { recursive: true, force: true }); });
   const origin = `http://127.0.0.1:${app.server.address().port}`;
   const post = async (path, body, token) => {
     const response = await fetch(origin + path, { method: 'POST', headers: { 'content-type': 'application/json',
@@ -273,6 +323,27 @@ test('production internal snapshot route requires its internal token and returns
   const response = await fetch(url, { headers: { authorization: `Bearer ${config.internalToken}` } });
   assert.equal(response.status, 200); assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await response.json(), app.store.getRuleSnapshot(ref.snapshotId));
+  const headers = { authorization: `Bearer ${config.internalToken}` }, manifestUrl = `${url}/manifest`;
+  const manifestResponse = await fetch(manifestUrl, { headers });
+  assert.equal(manifestResponse.status, 200); assert.equal(manifestResponse.headers.get('cache-control'), 'no-store');
+  const envelope = await manifestResponse.json();
+  assert.deepEqual(envelope, app.store.getRuleSnapshotManifest(ref.snapshotId));
+  assert.doesNotMatch(JSON.stringify(envelope), /PRIVATE_|selected|cardId/);
+  const digest = envelope.manifest.sources[0].roundChunks[0], chunkUrl = `${origin}/internal/v2/rule-snapshot-chunks/${digest}`;
+  for (const privateUrl of [manifestUrl, chunkUrl]) {
+    assert.equal((await fetch(privateUrl)).status, 403);
+    assert.equal((await fetch(privateUrl, { headers: { authorization: `Bearer ${session.sessionToken}` } })).status, 403);
+    let status, body;
+    await app.server.listeners('request')[0]({ url: new URL(privateUrl).pathname, method: 'GET',
+      socket: { remoteAddress: '198.51.100.1' }, headers: { ...headers, 'x-forwarded-for': '127.0.0.1' } },
+    { writeHead(value) { status = value; }, end(value) { body = JSON.parse(value); } });
+    assert.equal(status, 403); assert.equal(body.error, 'internal_forbidden');
+  }
+  const chunkResponse = await fetch(chunkUrl, { headers });
+  assert.equal(chunkResponse.status, 200); assert.equal(chunkResponse.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await chunkResponse.json(), app.store.getRuleSnapshotChunk(digest));
+  for (const path of [`/internal/v2/rule-snapshots/rules-${'0'.repeat(64)}/manifest`,
+    `/internal/v2/rule-snapshot-chunks/${'0'.repeat(64)}`]) assert.equal((await fetch(origin + path, { headers })).status, 404);
   assert.equal((await fetch(origin + `/internal/v2/rule-snapshots/rules-${'0'.repeat(64)}`,
     { headers: { authorization: `Bearer ${config.internalToken}` } })).status, 404);
   currentContext = { ...currentContext, revision: 2 };
@@ -282,4 +353,15 @@ test('production internal snapshot route requires its internal token and returns
     players: currentContext.players.map(player => ({ ...player, fullBattleTag: player.playerId === 'seat-2' ? 'Changed#1234' : player.fullBattleTag })) };
   await post('/ingest/v2/status', { captureId: 'rule-capture' }, session.sessionToken);
   assert.equal(marker(app.store).length, 2, 'an authenticated roster remap needs no extra frame to notify');
+  assert.deepEqual(await (await fetch(manifestUrl, { headers })).json(), envelope);
+  assert.doesNotMatch(JSON.stringify(app.store.readRoomEvents({})), /PRIVATE_|selected|roundChunks|sourceWatermarks/);
+  database = new DatabaseSync(config.databasePath);
+  const originalChunk = app.store.getRuleSnapshotChunk(digest).json;
+  database.prepare('UPDATE rule_snapshot_chunks SET payload_json=? WHERE digest=?').run(` ${originalChunk}`, digest);
+  const corruptChunk = await fetch(chunkUrl, { headers });
+  assert.equal(corruptChunk.status, 409); assert.equal((await corruptChunk.json()).error, 'rule_snapshot_chunk_corrupt');
+  const brokenManifest = structuredClone(envelope.manifest); brokenManifest.header.digest = '0'.repeat(64);
+  database.prepare('UPDATE rule_snapshots SET payload_json=? WHERE snapshot_id=?').run(JSON.stringify(brokenManifest), ref.snapshotId);
+  const corruptManifest = await fetch(manifestUrl, { headers });
+  assert.equal(corruptManifest.status, 409); assert.equal((await corruptManifest.json()).error, 'rule_snapshot_corrupt');
 });

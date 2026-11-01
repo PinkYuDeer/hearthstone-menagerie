@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mergeResolvedRoomContext } from './resolved-room-context.mjs';
-import { createRuleSnapshotChunkStore, ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
+import { createRuleSnapshotChunkStore, encodeRuleSnapshotManifest, ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
 
 export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
@@ -151,6 +151,27 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     const row = stmt('SELECT * FROM captures WHERE capture_id=?').get(id);
     if (!row) throw new StoreError(404, 'capture_not_found');
     return row;
+  };
+  const requireRuleSnapshot = snapshotId => {
+    const row = stmt('SELECT * FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
+    if (!row) throw new StoreError(404, 'rule_snapshot_not_found');
+    return row;
+  };
+  const verifiedRuleSnapshot = row => {
+    try {
+      const value = ruleSnapshotChunks.decode(row.payload_json), { digest, ...bound } = value;
+      if (digest !== row.digest || ruleSnapshotContentHash(bound) !== digest
+          || row.snapshot_id !== `rules-${digest}` || value.roomId !== row.room_id) throw new Error();
+      return value;
+    } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
+  };
+  // One legacy snapshot at a time bounds the compatibility cache. Its chunks
+  // are derived only from an immutable persisted row, never the current head.
+  let legacyChunks = new Map();
+  const encodeLegacyRuleSnapshot = row => {
+    const encoded = encodeRuleSnapshotManifest(verifiedRuleSnapshot(row));
+    legacyChunks = new Map(encoded.chunks.map(chunk => [chunk.digest, chunk.json]));
+    return JSON.parse(encoded.json);
   };
   const capture = row => row && ({ captureId: row.capture_id, sessionId: row.session_id,
     deviceId: row.device_id, accountId: row.account_id, gameUuid: row.game_uuid,
@@ -490,14 +511,38 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       return row ? { controlId, roomId: row.room_id, type: row.type, payload: parse(row.canonical_payload) } : null;
     },
     getRuleSnapshot(snapshotId) {
-      const row = stmt('SELECT * FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
-      if (!row) throw new StoreError(404, 'rule_snapshot_not_found');
-      let value;
-      try { value = ruleSnapshotChunks.decode(row.payload_json); } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
-      const { digest, ...bound } = value;
-      if (digest !== row.digest || ruleSnapshotContentHash(bound) !== digest || snapshotId !== `rules-${digest}`)
-        throw new StoreError(409, 'rule_snapshot_corrupt');
-      return value;
+      return verifiedRuleSnapshot(requireRuleSnapshot(snapshotId));
+    },
+    getRuleSnapshotManifest(snapshotId) {
+      const row = requireRuleSnapshot(snapshotId);
+      try {
+        let manifest = JSON.parse(row.payload_json);
+        if (manifest?.storageVersion === undefined) manifest = encodeLegacyRuleSnapshot(row);
+        const refs = values => Array.isArray(values) && values.every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value));
+        if (manifest.storageVersion !== 1 || manifest.header?.digest !== row.digest
+            || snapshotId !== `rules-${row.digest}` || manifest.header.roomId !== row.room_id
+            || !Array.isArray(manifest.sources) || !manifest.sources.every(source => source && refs(source.roundChunks))
+            || !refs(manifest.missingChunks) || !refs(manifest.conflictChunks)) throw new Error();
+        return { snapshotId, digest: row.digest, manifest };
+      } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
+    },
+    getRuleSnapshotChunk(digest) {
+      if (!/^[a-f0-9]{64}$/.test(digest ?? '')) throw new StoreError(404, 'rule_snapshot_chunk_not_found');
+      let json = stmt('SELECT payload_json FROM rule_snapshot_chunks WHERE digest=?').get(digest)?.payload_json;
+      if (json === undefined) json = legacyChunks.get(digest);
+      if (json === undefined) {
+        // Old full JSON rows remain usable even after a restart and when the
+        // caller already cached their manifest. Normal chunk reads never scan.
+        const rows = stmt(`SELECT * FROM rule_snapshots WHERE CASE WHEN json_valid(payload_json)
+          THEN json_type(payload_json,'$.storageVersion') IS NULL ELSE 0 END`).iterate();
+        for (const row of rows) {
+          try { encodeLegacyRuleSnapshot(row); } catch { continue; }
+          json = legacyChunks.get(digest); if (json !== undefined) break;
+        }
+      }
+      if (json === undefined) throw new StoreError(404, 'rule_snapshot_chunk_not_found');
+      if (typeof json !== 'string' || hashJson(json) !== digest) throw new StoreError(409, 'rule_snapshot_chunk_corrupt');
+      return { digest, json };
     },
     getLatestRuleSnapshotRef(roomId) {
       const row = stmt(`SELECT h.snapshot_id,s.digest,h.input_signature FROM rule_snapshot_heads h

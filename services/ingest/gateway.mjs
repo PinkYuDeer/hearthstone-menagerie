@@ -155,6 +155,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         }
         const ruleSnapshot = path.match(/^\/internal\/v2\/rule-snapshots\/(rules-[a-f0-9]{64})$/);
         if (ruleSnapshot && method === 'GET') return respond(response, 200, store.getRuleSnapshot(ruleSnapshot[1]));
+        const ruleManifest = path.match(/^\/internal\/v2\/rule-snapshots\/(rules-[a-f0-9]{64})\/manifest$/);
+        if (ruleManifest && method === 'GET') return respond(response, 200, store.getRuleSnapshotManifest(ruleManifest[1]));
+        const ruleChunk = path.match(/^\/internal\/v2\/rule-snapshot-chunks\/([a-f0-9]{64})$/);
+        if (ruleChunk && method === 'GET') return respond(response, 200, store.getRuleSnapshotChunk(ruleChunk[1]));
         throw new IngestHttpError(404, 'not_found');
       }
       if (method === 'GET' && path === `${PREFIX}/health`) return respond(response, 200, { ready: true });

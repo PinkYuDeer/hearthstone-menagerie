@@ -76,6 +76,7 @@
 - 服务端规则输入使用 seal 固定的 `rule.snapshot`；公共事件只含内容寻址的 snapshotId/digest。私密快照仅经 loopback 与内部 Bearer 接口读取，不写房间 JSON 或 SSE。
 - 私密 section 保存事件时 sourceContext，按本人主来源、配对账号、实际 owner 和同局绑定授权。真实 `combat_start_protection` 无 owner 字段时，须有唯一与事件时本机本人匹配的 players 记录才允许受限保护摘要；此例外不扩展到其他私密 section。
 - ingest 快照与 seal、通知及帧 ACK 同事务；网站私密缓存与领域登记、去重及游标同事务。快照以不可变回合分块和 manifest 存储；旧 ID 不读取后来摘要。身份/attempt 更正重映射，纯 revision 更新不循环通知。
+- 网站通过内部固定 ID 的 `/manifest` 和 `/internal/v2/rule-snapshot-chunks/:digest` 只读取缺失分块，校验每块及完整快照摘要后消费；读取阶段不写缓存。分块与房间登记同事务落库，完整 GET 保留固定历史兼容。
 - 网站在消费固定快照和本人声明修改后重新判断穿山甲；仅内部专用能力调用真实执行登记。完整开战阵容计唯一 MINION/PLAY 实体，反射方向由领域引擎决定；未知不罚，迟到实质差异由裁判保留或撤销，人工裁决优先。
 - review 只含候选、来源分类、缺口、受影响范围等摘要，禁止泄漏私有 payload。
 - 最终名次须同局八个唯一已绑定真人、逐人明确终局依据、合法名次及并列规则、有效终止边界且无冲突；COMPLETE 标签或动态排行榜不足以证明。

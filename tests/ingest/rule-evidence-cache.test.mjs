@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { createRuleSnapshot } from '../../services/ingest/rule-snapshot.mjs';
 import { contentHash } from '../../services/ingest/store.mjs';
+import { encodeRuleSnapshotManifest } from '../../services/ingest/rule-snapshot-storage.mjs';
 import { createIngestRuleEvidenceStore, ingestRuleSnapshotReference,
   ingestRuleSnapshotMatchesRoom, validateIngestRuleSnapshot } from '../../lib/ingest-rule-evidence.mjs';
 
@@ -16,16 +17,21 @@ const event = (s, cursor = 1) => ({ cursor, roomRev: cursor, roomId: s.roomId, e
   contextRevision: s.contextRevision, type: 'rule_snapshot', key: `${s.roomId}/${s.roomRound}/${s.gameUuid}/game/rule.snapshot/game`,
   value: { snapshotId: `rules-${s.digest}`, digest: s.digest }, evidence: [] });
 const rehash = value => { const { digest: _digest, ...body } = value; return { ...body, digest: contentHash(body) }; };
-function fixture(t, fetchImpl) {
+function fixture(t, fetchImpl, options = {}) {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close());
   const payloads = new Map(), calls = [];
   const store = createIngestRuleEvidenceStore({ db, origin: 'http://127.0.0.1:4182', token: 'server-test-secret',
     fetchImpl: fetchImpl ?? (async (url, options) => {
       calls.push({ url: String(url), options });
-      const value = payloads.get(decodeURIComponent(new URL(url).pathname.split('/').at(-1)));
+      const value = payloads.get(new URL(url).pathname);
       return value ? new Response(JSON.stringify(value)) : new Response('', { status: 404 });
-    }) });
-  const offer = s => { payloads.set(`rules-${s.digest}`, s); return event(s); };
+    }), ...options });
+  const offer = s => {
+    const encoded = encodeRuleSnapshotManifest(s), snapshotId = `rules-${s.digest}`;
+    payloads.set(`/internal/v2/rule-snapshots/${snapshotId}/manifest`, { snapshotId, digest: s.digest, manifest: JSON.parse(encoded.json) });
+    for (const chunk of encoded.chunks) payloads.set(`/internal/v2/rule-snapshot-chunks/${chunk.digest}`, chunk);
+    return event(s);
+  };
   return { db, store, payloads, calls, offer };
 }
 
@@ -62,7 +68,7 @@ test('old snapshot IDs keep their original immutable content; newer cursors choo
   f.store.stage([e2], await f.store.prepare([e2]), { room: r }).persist();
   assert.equal(f.store.load(r).digest, newer.digest);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence').get().n, 2);
-  f.payloads.delete(e1.value.snapshotId);
+  f.payloads.delete(`/internal/v2/rule-snapshots/${e1.value.snapshotId}/manifest`);
   const reread = await f.store.prepare([e1]);
   assert.deepEqual(reread.get(e1.eventId).snapshot, old, 'old IDs are read from their committed bytes, never rebuilt');
   f.store.stage([e1], reread, { room: r }).persist();
@@ -113,9 +119,61 @@ test('digest, event scope and exact source watermarks are checked before accepti
   assert.equal(ingestRuleSnapshotMatchesRoom(s, room()), true);
 });
 
+test('immutable validation reuse never trusts a shallow-frozen mutable history or bypasses a new reference scope', () => {
+  const value = structuredClone(withRounds()), ref = ingestRuleSnapshotReference(event(value));
+  Object.freeze(value);
+  const verified = validateIngestRuleSnapshot(value, ref);
+  assert.notEqual(verified, value);
+  value.sources[0].rounds[0].round = 99;
+  assert.throws(() => validateIngestRuleSnapshot(value, ref), /snapshot_digest/);
+  assert.equal(validateIngestRuleSnapshot(verified, ref), verified);
+  assert.throws(() => validateIngestRuleSnapshot(verified, { ...ref, gameUuid: 'another-game' }), /snapshot_scope/);
+});
+
 test('unavailable or invalid private snapshot reads fail before changing durable state', async t => {
   const f = fixture(t), e = event(snapshot());
   await assert.rejects(f.store.prepare([e]), /ingest_rule_snapshot_404/);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence').get().n, 0);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence_heads').get().n, 0);
+});
+
+const withRounds = (count = 2) => rehash({ ...snapshot(), sourceWatermarks: { source: count },
+  sources: [{ sourceId: 'source', accountId: 'a1', throughSeq: count,
+    rounds: Array.from({ length: count }, (_, index) => ({ round: index + 1, sections: {}, players: [] })) }] });
+
+test('committed immutable chunks are reused across new manifests while a rollback stores no fetched chunks', async t => {
+  const f = fixture(t), old = withRounds(), e1 = f.offer(old), r = room();
+  const first = f.store.stage([e1], await f.store.prepare([e1]), { room: r });
+  assert.equal(f.calls.filter(call => call.url.includes('/rule-snapshot-chunks/')).length, 2);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence_chunks').get().n, 0);
+  f.db.exec('BEGIN'); first.persist(); f.db.exec('ROLLBACK');
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence_chunks').get().n, 0);
+  f.db.exec('BEGIN'); first.persist(); f.db.exec('COMMIT');
+  const next = withRounds(3), e2 = { ...f.offer(next), cursor: 2, eventId: 'event-2' };
+  f.calls.length = 0;
+  const second = f.store.stage([e2], await f.store.prepare([e2]), { room: r });
+  assert.equal(f.calls.filter(call => call.url.includes('/rule-snapshot-chunks/')).length, 1);
+  assert.equal(f.calls.filter(call => call.url.endsWith('/manifest')).length, 1);
+  second.persist();
+  assert.deepEqual(f.store.load(r), next);
+});
+
+test('a corrupted or unavailable content-addressed chunk cannot change any cached evidence', async t => {
+  const f = fixture(t), e = f.offer(withRounds());
+  const [path, chunk] = [...f.payloads].find(([key]) => key.includes('/rule-snapshot-chunks/'));
+  f.payloads.set(path, { ...chunk, json: `${chunk.json} ` });
+  await assert.rejects(f.store.prepare([e]), /rule_snapshot_storage_corrupt/);
+  f.payloads.delete(path);
+  await assert.rejects(f.store.prepare([e]), /ingest_rule_snapshot_404/);
+  for (const name of ['ingest_rule_evidence', 'ingest_rule_evidence_heads', 'ingest_rule_evidence_chunks'])
+    assert.equal(f.db.prepare(`SELECT count(*) AS n FROM ${name}`).get().n, 0);
+});
+
+test('manifest scope and bounded reconstruction are checked before private data can be staged', async t => {
+  const f = fixture(t, undefined, { maxSnapshotBytes: 100 }), e = f.offer(withRounds());
+  await assert.rejects(f.store.prepare([e]), /snapshot_size/);
+  const key = `/internal/v2/rule-snapshots/${e.value.snapshotId}/manifest`;
+  f.payloads.get(key).digest = '0'.repeat(64);
+  await assert.rejects(f.store.prepare([e]), /invalid_ingest_rule_evidence:manifest/);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM ingest_rule_evidence_chunks').get().n, 0);
 });

@@ -48,6 +48,11 @@
 - 可选 origin/opportunity/source 与实体 metadata/tags/effects 的null或畸形值现保留未知/missing，不制造完整空对象、不抛出整快照错误；固定ID旧内容保持。新增builder/channel跨提交和重启反例。
 - 修补后最终ingest425/425、smoke477/477，均0失败/跳过；日志 `connect-all-animals-stage2-ingest-nullable.log`、`connect-all-animals-stage2-smoke-nullable.log`，标准smoke `smoke-2026-11-01T17-34-55-699Z.{json,tap}`。lint/source通过。
 - 真实journal恢复需约34–37秒；内测重启工具对ingest监听的有界等待扩为120秒，服务实际就绪即探测，不额外等待。既有Windows启动入口3/3通过。
+- 可空字段修补后，真实副本网站303/ingest200，36/36 ACK与来源水位完整恢复、31个非空来源从journal重放，0新隔离。后续实际消费检出完整私密快照17,145,715B超过旧16MiB整包读取上限，该失败未计通过。
+- 改用内部固定manifest与按SHA-256寻址的分块传输，网站只读取未缓存块；重组完整证据后仍校验原snapshot digest。该真实快照manifest11,726B、147块、最大块528,447B，不截断历史、不将未知改为完整；旧完整GET固定内容保留。
+- 网站读取并发上限8，manifest与分块响应分别有界，重组总量另有上限；读取只留临时内存，事务提交才存chunks。已验证深冻结数据复用完整摘要校验；当前head对象复用仍每次重查数据库，回滚不授予临时缓存权威。
+- 新真实八源HTTP场景通过21,231,746B/40块完整快照，后续只下载缺失块；chunk503不改room/cache/cursor，SQL失败全回滚，双服务重启及旧ID内容不变。HTTP两文件16/16、cache11/11通过，0跳过；channel固定ID、旧full格式、损坏chunk/manifest、非loopback与伪造转发授权均有反例。
+- 分块最终全ingest432/432、smoke477/477，0失败/超时/跳过，lint/source/diff通过。日志 `connect-all-animals-stage2-ingest-chunks.log`、`connect-all-animals-stage2-smoke-chunks.log`；标准smoke `smoke-2026-11-01T17-46-17-115Z.{json,tap}`。
 
 ## 阶段边界
 

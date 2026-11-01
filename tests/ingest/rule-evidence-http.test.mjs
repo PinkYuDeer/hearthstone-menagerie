@@ -5,6 +5,8 @@ import { decodeRuleSnapshotManifest } from '../../services/ingest/rule-snapshot-
 import { roleForSkill, runtimeSkillEffect } from '../../lib/skills.mjs';
 
 const PRIVATE_CARD = 'PRIVATE_RULE_BOARD_CARD_20261101';
+const manifestPath = url => /^\/internal\/v2\/rule-snapshots\/rules-[a-f0-9]{64}\/manifest$/.test(new URL(url).pathname);
+const chunkDigest = url => new URL(url).pathname.match(/^\/internal\/v2\/rule-snapshot-chunks\/([a-f0-9]{64})$/)?.[1];
 const board = (localPlayerId = 2, opponentPlayerId = 1) => ({ kind: 'board_snapshot', gameRound: 1,
   phase: 'combat', visibility: 'owner_private', evidence: { ownerPlayerId: localPlayerId },
   payload: { trigger: 'combat_setup_complete', quality: 'complete', localPlayerId, opponentPlayerId,
@@ -24,6 +26,26 @@ const head = g => g.db.prepare(`SELECT e.* FROM ingest_rule_evidence_heads h
 const cachedSnapshot = (g, snapshotId = head(g).snapshot_id) => decodeRuleSnapshotManifest(
   g.db.prepare('SELECT payload_json FROM ingest_rule_evidence WHERE snapshot_id=?').get(snapshotId).payload_json,
   digest => g.db.prepare('SELECT payload_json FROM ingest_rule_evidence_chunks WHERE digest=?').get(digest)?.payload_json);
+const savedChunkDigests = g => new Set(g.db.prepare('SELECT digest FROM ingest_rule_evidence_chunks').all().map(row => row.digest));
+const referencedChunks = g => {
+  const manifest = JSON.parse(head(g).payload_json);
+  return new Set([...manifest.sources.flatMap(source => source.roundChunks), ...manifest.missingChunks, ...manifest.conflictChunks]);
+};
+function largeSelections(source, gameRound) {
+  const localPlayerId = source.i + 1;
+  // Schema-bounded synthetic cards exercise transport volume without real
+  // game data. Each owner/round remains an independently reusable small chunk.
+  return Array.from({ length: 2 }, (_, choice) => ({ kind: 'selection_snapshot', gameRound,
+    phase: 'recruit', visibility: 'owner_private', evidence: { ownerPlayerId: localPlayerId },
+    payload: { choiceId: `transport-${gameRound}-${source.i}-${choice}`, category: 'discover',
+      quality: 'complete', localPlayerId, candidates: Array.from({ length: 128 }, (_, candidate) => {
+        const entityId = gameRound * 100000 + source.i * 10000 + choice * 1000 + candidate;
+        return { entityId, cardId: `SYNTHETIC_TRANSPORT_${'C'.repeat(210)}`, cardType: 'MINION',
+          zone: 'SETASIDE', controller: localPlayerId, definitionComplete: true,
+          effects: Array.from({ length: 6 }, (_, effect) => ({ kind: `synthetic_effect_${'E'.repeat(48)}`,
+            cardId: `EFFECT_${'F'.repeat(140)}`, entityId: entityId + effect, sourceEntityId: entityId })) };
+      }) } }));
+}
 const evidence = g => (g.room().current.formalExecutionEvidence ?? []).filter(row => row.playerId === g.ids[1] && row.gameRound === 1);
 const pangolinRequest = g => g.room().current.skills.find(row => row.status === 'approved' && roleForSkill(g.room(), row) === 15);
 const pendingReviews = g => (g.room().current.ingestRuleReviews ?? []).filter(row => row.status === 'pending');
@@ -208,10 +230,10 @@ for (const commitFailure of [false, true]) test(`real HTTP private snapshot ${co
   privatePayloadAbsent(await pendingSse);
 });
 
-test('an unavailable fixed-id GET fails before website mutation and the next HTTP drain retries that exact notification', async t => {
+test('an unavailable fixed-id manifest GET fails before website mutation and the next HTTP drain retries that exact notification', async t => {
   let blocked = false, denied = 0;
   const g = await baseline(t, { ingestFetch: async (url, options) => {
-    if (blocked && new URL(url).pathname.startsWith('/internal/v2/rule-snapshots/')) { denied++; return new Response('', { status: 503 }); }
+    if (blocked && manifestPath(url)) { denied++; return new Response('', { status: 503 }); }
     return fetch(url, options);
   } });
   const before = cache(g), beforeRoom = structuredClone(g.room()); blocked = true;
@@ -220,6 +242,65 @@ test('an unavailable fixed-id GET fails before website mutation and the next HTT
   assert.ok(denied > 0); assert.deepEqual(cache(g), before); assert.deepEqual(g.room(), beforeRoom);
   blocked = false; await g.runtime.website.drainIngestRoomEvents();
   assert.equal(head(g).snapshot_id, marker.value.snapshotId); assert.equal(evidence(g)[0].verdict, 'violation');
+});
+
+test('real HTTP transports more than sixteen MiB in reusable chunks; missing-chunk and SQL failures leave no partial state', { timeout: 60_000 }, async t => {
+  let blockChunks = false;
+  const reads = [];
+  const g = await baseline(t, { ingestFetch: async (url, options) => {
+    const path = new URL(url).pathname, digest = chunkDigest(url);
+    if (blockChunks && digest) {
+      reads.push({ path, digest, status: 503 }); return new Response('', { status: 503 });
+    }
+    const response = await fetch(url, options);
+    if (path.startsWith('/internal/v2/rule-')) reads.push({ path, digest, status: response.status,
+      bytes: Number(response.headers.get('content-length')) });
+    return response;
+  } });
+  const downloadedOnlyMissing = (offset, known) => {
+    const expected = [...referencedChunks(g)].filter(digest => !known.has(digest)).sort();
+    const downloaded = reads.slice(offset).filter(row => row.digest).map(row => row.digest).sort();
+    assert.ok(expected.length > 0); assert.deepEqual(downloaded, expected, 'each missing chunk is fetched once; cached chunks are never downloaded');
+    for (const row of reads.slice(offset)) {
+      assert.equal(row.status, 200); assert.ok(row.bytes > 0 && row.bytes < 16 * 1024 * 1024);
+      assert.ok(row.digest || manifestPath(`${g.ingestOrigin}${row.path}`), 'website cache must never fetch the complete snapshot endpoint');
+    }
+  };
+  for (let gameRound = 1; gameRound <= 5; gameRound++) {
+    const known = savedChunkDigests(g), offset = reads.length;
+    for (const source of g.sources) {
+      const frame = await g.send(source, [{ kind: 'round_changed', gameRound, phase: 'recruit', payload: { round: gameRound } },
+        ...largeSelections(source, gameRound)]);
+      assert.ok(Buffer.byteLength(JSON.stringify(frame)) < 512 * 1024, 'every real authenticated input frame stays below 512 KiB');
+    }
+    await g.runtime.website.drainIngestRoomEvents(); downloadedOnlyMissing(offset, known);
+  }
+  const oldId = head(g).snapshot_id, immutable = await g.readSnapshot(oldId), bytes = Buffer.byteLength(JSON.stringify(immutable));
+  assert.ok(bytes > 16 * 1024 * 1024, `complete snapshot must exceed the former limit, got ${bytes}`);
+  assert.deepEqual(cachedSnapshot(g, oldId), immutable);
+  t.diagnostic(`Complete synthetic snapshot: ${bytes} bytes across ${referencedChunks(g).size} bounded chunks`);
+  const beforeCache = cache(g), beforeRoom = structuredClone(g.room()), known = savedChunkDigests(g);
+  blockChunks = true;
+  await g.send(g.sources[0], [{ kind: 'round_changed', gameRound: 6, phase: 'recruit', payload: { round: 6 } }]);
+  const marker = markers(g).at(-1), deniedFrom = reads.length;
+  await assert.rejects(g.runtime.website.drainIngestRoomEvents(), /ingest_rule_snapshot_503/);
+  assert.ok(reads.slice(deniedFrom).some(row => row.digest && row.status === 503));
+  assert.deepEqual(cache(g), beforeCache); assert.deepEqual(g.room(), beforeRoom);
+  blockChunks = false; const retryFrom = reads.length;
+  await g.runtime.website.drainIngestRoomEvents(); downloadedOnlyMissing(retryFrom, known);
+  assert.equal(head(g).snapshot_id, marker.value.snapshotId); assert.notEqual(head(g).snapshot_id, oldId);
+  assert.deepEqual(cachedSnapshot(g, oldId), immutable); assert.deepEqual(await g.readSnapshot(oldId), immutable);
+  const beforeFailure = cache(g), roomBeforeFailure = structuredClone(g.room());
+  g.db.exec(`CREATE TRIGGER reject_large_private_cache BEFORE INSERT ON ingest_rule_evidence
+    BEGIN SELECT RAISE(ABORT,'forced_large_private_cache_failure'); END`);
+  await g.send(g.sources[1], [{ kind: 'round_changed', gameRound: 6, phase: 'recruit', payload: { round: 6 } }]);
+  await assert.rejects(g.runtime.website.drainIngestRoomEvents(), /forced_large_private_cache_failure/);
+  assert.deepEqual(cache(g), beforeFailure, 'newly fetched chunks must roll back with the failed private snapshot insert');
+  assert.deepEqual(g.room(), roomBeforeFailure);
+  g.db.exec('DROP TRIGGER reject_large_private_cache'); await g.runtime.website.drainIngestRoomEvents();
+  const saved = cache(g); await g.restart();
+  assert.deepEqual(cache(g), saved); assert.deepEqual(cachedSnapshot(g, oldId), immutable);
+  assert.deepEqual(await g.readSnapshot(oldId), immutable);
 });
 
 test('one HTTP batch applies only its final corrected snapshot and never transiently penalizes superseded private facts', async t => {
@@ -236,12 +317,12 @@ test('one HTTP batch applies only its final corrected snapshot and never transie
   assert.deepEqual(await g.readSnapshot(old.value.snapshotId), immutable);
 });
 
-for (const change of ['identity', 'attempt']) test(`scope is rechecked inside the website transaction after a slow fixed-id GET and a concurrent ${change} change`, async t => {
+for (const change of ['identity', 'attempt']) test(`scope is rechecked inside the website transaction after a slow fixed-id manifest GET and a concurrent ${change} change`, async t => {
   let pause = false, entered, release;
   const waiting = new Promise(resolve => { entered = resolve; }), unlocked = new Promise(resolve => { release = resolve; });
   t.after(() => release());
   const g = await baseline(t, { ingestFetch: async (url, options) => {
-    if (pause && new URL(url).pathname.startsWith('/internal/v2/rule-snapshots/')) { entered(); await unlocked; }
+    if (pause && manifestPath(url)) { entered(); await unlocked; }
     return fetch(url, options);
   } });
   const before = cache(g); await g.send(g.sources[1], [board()]); pause = true;
