@@ -6,7 +6,7 @@
 - Core 只从真实日志提取上下文和可见事实；Agent 管理 seq、本地队列、上传开关、重传与归档。服务器禁止重新解析上传的原始日志。
 - ingest 使用独立 Node 26+ 进程及受忽略的 `data/ingest/`。网站流式转发 `/ingest/v2/*`，保留内容编码和背压，不预先解析压缩 JSON。
 - SourceReducer 按 capture 和回合维护摘要；RoomAggregator 合并房间来源，EvidenceRules 只读摘要；只有网站适配层调用领域动作。
-- 当前摘要版本为 `source-v2-10`；固定规则快照的内部提取revision独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
+- 当前摘要版本为 `source-v2-11`；固定规则快照的内部 `extractionRevision=3` 独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
 - 技能语义以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。动物使用稳定 `animalKey`，数字身份只在对应版本适配边界解释。
 - 设备活性、采集状态与领域效果分开；心跳或流量不得产生领域 revision。公开摘要禁止包含令牌、账号 hi/lo、私有商店和手牌。
 
@@ -37,6 +37,7 @@
 - 真实致命攻击及其持久英雄扣血生成 `player_snapshot(boundary=lethal_combat,victimPlayerId)`；完整八人当前名次与生命值映射为原子公开事实 `leaderboard.snapshot`，与回合开局名次独立。
 - 河豚仅凭已确认击杀、出局轮与对应死者即时完整榜单自动登记爆炸名次；当前快照不完整时等待下一招募完整榜单或裁判确认。熊免疫、臭鼬源反弹倒序、目标反弹幸存仍由主站规则引擎计算。
 - `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
+- `next_opponent_player_id` 在招募期保存 `boundary=next_opponent_observed,pairingScope=scheduled_in_recruit`，战斗期同标签为 `observed_in_combat`；LastBattle 来源为 `last_battle/observed_battle_result`。旧 `scheduled_at_combat_boundary` 不能证明招募期已获知对手。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
 - `board_snapshot/combat_start_protection` 保存 setup 边界两侧完整度、实体、卡牌、族、星级、catalog build/hash 及健康、护甲、免疫、冰箱、伤害上限。
 - `recruitment_snapshot` 只保留可见招募阵容与完整度：实体/controller/cardType/cardId/zone/position/definitionComplete、HAS_DARK_GIFT、darkGifts、dark_gift effect 和 keywordFlags；禁止包含商店或隐藏手牌。
@@ -77,9 +78,14 @@
 - 六状态判定契约为 `pending_evidence/satisfied/violated/no_trigger/not_applicable/conflict`，绑定规则版本、声明、有限窗口和证据摘要；否定事实须真实闭窗及完整覆盖。契约本身不代表逐动物规则已经接通。
 - 服务端规则输入使用 seal 固定的 `rule.snapshot`；公共事件只含内容寻址的 snapshotId/digest。私密快照仅经 loopback 与内部 Bearer 接口读取，不写房间 JSON 或 SSE。
 - 私密 section 保存事件时 sourceContext，按本人主来源、配对账号、实际 owner 和同局绑定授权。真实 `combat_start_protection` 无 owner 字段时，须有唯一与事件时本机本人匹配的 players 记录才允许受限保护摘要；此例外不扩展到其他私密 section。
+- 固定快照 `sections.pairings` 保留事件时配对依据；狐狸绑定须本人招募期预告、唯一实际真人对手与双方存活证据，ghost、未知或连续性缺口不得补作可靠对手。
 - ingest 快照与 seal、通知及帧 ACK 同事务；网站私密缓存与领域登记、去重及游标同事务。快照以不可变回合分块和 manifest 存储；旧 ID 不读取后来摘要。身份/attempt 更正重映射，纯 revision 更新不循环通知。
 - 网站通过内部固定 ID 的 `/manifest` 和 `/internal/v2/rule-snapshot-chunks/:digest` 只读取缺失分块，校验每块及完整快照摘要后消费；读取阶段不写缓存。分块与房间登记同事务落库，完整 GET 保留固定历史兼容。
 - 网站在消费固定快照和本人声明修改后重新判断穿山甲；仅内部专用能力调用真实执行登记。完整开战阵容计唯一 MINION/PLAY 实体，反射方向由领域引擎决定；未知不罚，迟到实质差异由裁判保留或撤销，人工裁决优先。
+- 狐狸由可靠招募配对绑定目标并生成真实通知；只核验实际受限方的完整开战阵容，反射与免疫沿领域方向。下一招募闭窗不替代缺失开场；目标更正暂停旧处罚，经当前摘要撤销旧绑定后重绑，新通知不继承旧回执或完成状态。
+- 孔雀将可靠指定轮次的双方开场数量经真实战斗登记写入既有计分器；非空阵容使用同来源、开场前已观测build的服务端验签目录，完整空阵容为零。目录来源、revision与摘要进入规则依赖，客户端自报catalog hash不能授予权威。
+- 开场实质反证暂停自动登记及其分数并阻止结算；裁判按当前摘要保留、撤销，孔雀还可 `use_current` 经真实writer撤旧并登记当前完整结论。人工裁决优先，可靠早停只将未发生的后续指定轮标为不适用。
+- 服务端目录异步准备在房间事务外完成，事务内固定不可变目录视图；无新事件时目录更新或验签失效仍重评已缓存快照。领域、显示、待证据项、缓存与游标原子提交，重复空闲消费不增长状态。
 - review 只含候选、来源分类、缺口、受影响范围等摘要，禁止泄漏私有 payload。
 - 最终名次须同局八个唯一已绑定真人、逐人明确终局依据、合法名次及并列规则、有效终止边界且无冲突；COMPLETE 标签或动态排行榜不足以证明。
 - 身份修正用反向索引重算相关 key，移除旧映射候选并复核已应用差异；未知 UUID、身份或不完整依据保持 missing/review，禁止拼接不同游戏。

@@ -70,7 +70,9 @@ window.ZooDemoRenderer = class ZooDemoRenderer {
       const before = previous.getAttribute(name), after = next.getAttribute(name);
       if (before === after) continue;
       if (name === 'disabled' && live.dataset.busyWasDisabled !== undefined) {
-        live.dataset.busyWasDisabled = after === null ? '0' : '1';
+        // Busy-aware controls already declare their underlying eligibility.
+        // Their temporary disabled attribute must not replace that value.
+        live.dataset.busyWasDisabled = next.getAttribute('data-busy-was-disabled') ?? (after === null ? '0' : '1');
         continue;
       }
       if (name === 'class') {

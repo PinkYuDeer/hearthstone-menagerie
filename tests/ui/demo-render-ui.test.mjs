@@ -384,6 +384,32 @@ test('a prepared stage lock is respected when an in-flight action becomes availa
   assert.equal(button.disabled, false);
 });
 
+test('an explicit busy render keeps the base availability of draw refresh and ready controls', () => {
+  for (const action of ['open-animal-refresh', 'confirm-draw-animal']) {
+    const h = harness();
+    const draw = (busy, unavailable = false, label = '准备就绪') => fragment(element('section', { class: 'draw-phase' },
+      element('button', { id: 'draw-control', 'data-action': action, 'data-submit': '',
+        ...(busy ? { 'data-busy-was-disabled': unavailable ? '1' : '0' } : {}),
+        ...(busy || unavailable ? { disabled: '' } : {}) }, label)));
+    h.render(draw(false));
+    const button = byId(h.root, 'draw-control');
+    button.dataset.busyWasDisabled = '0'; button.disabled = true;
+    h.render(draw(true));
+    assert.strictEqual(byId(h.root, 'draw-control'), button);
+    assert.equal(button.disabled, true, 'the request still blocks double submission');
+    assert.equal(button.dataset.busyWasDisabled, '0', 'busy markup must not become the base disabled state');
+    h.render(draw(true, false, '引导已就绪'));
+    assert.equal(button.dataset.busyWasDisabled, '0');
+    button.disabled = button.dataset.busyWasDisabled === '1'; delete button.dataset.busyWasDisabled;
+    assert.equal(button.disabled, false, 'refresh and ready are usable after the guide action completes');
+
+    button.dataset.busyWasDisabled = '0'; button.disabled = true;
+    h.render(draw(true, true));
+    button.disabled = button.dataset.busyWasDisabled === '1'; delete button.dataset.busyWasDisabled;
+    assert.equal(button.disabled, true, 'a real eligibility change still prevents the action');
+  }
+});
+
 test('a new room, round or phase gets a new page instead of carrying old interaction state', () => {
   for (const scene of ['another-room:1:pregame', 'demo-room:2:pregame', 'demo-room:1:playing']) {
     const h = harness(); h.render(page());
