@@ -56,16 +56,20 @@
     mark('animation-end');
   };
 
-  const decode = async image => {
+  const decode = async (image, signal) => {
+    if (signal?.aborted) throw new Error('入口图片等待已取消');
     if (!image.complete) await new Promise((resolve, reject) => {
       const cleanup = () => {
         image.removeEventListener('load', loaded);
         image.removeEventListener('error', failed);
+        signal?.removeEventListener('abort', aborted);
       };
       const loaded = () => { cleanup(); resolve(); };
       const failed = () => { cleanup(); reject(new Error('入口图片加载失败')); };
+      const aborted = () => { cleanup(); reject(new Error('入口图片等待已取消')); };
       image.addEventListener('load', loaded, { once: true });
       image.addEventListener('error', failed, { once: true });
+      signal?.addEventListener('abort', aborted, { once: true });
     });
     if (!image.naturalWidth) throw new Error('入口图片加载失败');
     if (image.decode) await image.decode();
@@ -125,7 +129,16 @@
     // portraits) only get a chance to: one missing card art or a lazy image
     // below the fold must never keep a judge or player out of the room.
     const content = () => [...panel.querySelectorAll('img')].filter(image => image.loading !== 'lazy');
-    const settle = image => decode(image).catch(() => {});
+    const settle = image => {
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      let timeout;
+      const deadline = new Promise(resolve => { timeout = setTimeout(() => { abort(); resolve(); }, 1500); });
+      return Promise.race([decode(image, controller.signal).catch(() => {}), deadline]).finally(() => {
+        clearTimeout(timeout); signal.removeEventListener('abort', abort); abort();
+      });
+    };
     const essential = [...forestImages, ...backgroundImages];
     const images = [...essential, ...content()];
     for (const image of images) {

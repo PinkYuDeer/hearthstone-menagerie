@@ -253,6 +253,22 @@ test('a missing card art or a lazy image in the room never keeps the arena entry
   assert.equal(f.arenaActions.hidden,true,'no retry prompt for room pictures');assert.equal(f.panel.attributes.has('inert'),false);
 });
 
+test('a card image that never loads or errors has a bounded wait and releases its event listeners',async()=>{
+  const f=fixture({page:'arena',reduced:true}),image=f.panel.querySelectorAll('img')[0];
+  image.complete=false;image.naturalWidth=0;
+  f.run('theme-assets');f.run('arena-entry');await flush();f.resolveTheme('dark');await flush();
+  assert.equal(f.body.dataset.arenaEntryState,'loading');
+  for(let pass=0;pass<2;pass++){
+    const waiting=[...f.timers.entries()].filter(([,timer])=>timer.delay===1500);
+    assert.equal(waiting.length,1);
+    for(const[id,timer]of waiting){f.timers.delete(id);timer.callback();}await flush();
+  }
+  assert.equal(f.body.dataset.arenaEntryState,'ready');assert.equal(f.panel.attributes.has('inert'),false);
+  assert.equal(image.listeners.get('load')?.length,0);assert.equal(image.listeners.get('error')?.length,0);
+  image.complete=true;image.naturalWidth=100;image.fire('load');await flush();
+  assert.equal(f.marks.filter(mark=>mark==='arena-entry:ready').length,1);
+});
+
 test('arena loading waits for the current theme after a switch instead of starting on a stale pair',async()=>{
   const f=fixture({page:'arena'});f.run('theme-assets');f.run('arena-entry');await flush();f.changeTheme('light');await flush();
   f.resolveTheme('dark');await flush();assert.equal(f.marks.includes('arena-entry:animation-start'),false);assert.equal(f.panel.attributes.has('inert'),true);

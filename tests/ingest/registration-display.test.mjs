@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { refreshIngestRegistrationDisplay } from '../../lib/ingest-registration-display.mjs';
+import { refreshIngestRegistrationDisplay, openingRegistrationRequirements } from '../../lib/ingest-registration-display.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
 
 function fixture() {
@@ -80,4 +80,60 @@ test('tavern facts, affordability and actual penalties project only safe owner/j
   }
   assert.equal(projectRoom(room, { playerId: 'p1' }).formalCompanion.upgradeAssessments.length, 1);
   assert.equal(projectRoom(room, { isJudge: true }).formalCompanion.executionPenalties.length, 1);
+});
+
+test('opening display reads actual binding and report state with a narrow count payload and no private ledger', () => {
+  const room = fixture();
+  room.current.battleReports.push({ id: 'counts', status: 'approved' });
+  room.current.ingestOpeningRegistrations = [
+    { identity: 'binding', requirement: 'fox_actual_opponent', requestId: 'fox', animalKey: 'fox', playerId: 'p1',
+      gameRound: 6, status: 'recorded', targetId: 'p2', latestCandidate: { secret: 'PRIVATE-PAIR' } },
+    { identity: 'fox', requirement: 'maximum_six_minions', requestId: 'fox', animalKey: 'fox', playerId: 'p2',
+      gameRound: 6, status: 'recorded', conclusion: { observedCount: 7, verdict: 'violated', raw: 'PRIVATE-BOARD' } },
+    { identity: 'peacock', requirement: 'peacock_opening_counts', requestId: 'peacock', animalKey: 'peacock', playerId: 'p1',
+      gameRound: 6, status: 'recorded', reportId: 'counts', catalogDependencies: ['PRIVATE-CATALOG'],
+      conclusion: { selfCount: 2, opponentCount: 0, opponentId: 'p2', verdict: 'violated', raw: 'PRIVATE-BOARD' } },
+  ];
+  const current = structuredClone(room.current);
+  refreshIngestRegistrationDisplay(room);
+  const rows = room.formalCompanion.registrations.filter(item => item.key.startsWith('opening:'));
+  assert.equal(rows.length, 3); assert.equal(rows[0].payload.targetId, 'p2');
+  assert.equal(rows[1].payload.minionCount, 7); assert.equal(rows[2].payload.opponentCount, 0);
+  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE-|conclusion|catalogDependencies|latestCandidate/);
+  assert.deepEqual(room.current, current);
+  for (const viewer of [{ isJudge: true }, { playerId: 'p1' }, { playerId: 'p2' }, {}]) {
+    const projected = projectRoom(room, viewer);
+    assert.equal(projected.current.ingestOpeningRegistrations, undefined);
+    assert.equal(projected.formalCompanion.registrations.filter(item => item.key.startsWith('opening:')).length,
+      viewer.isJudge ? 3 : viewer.playerId === 'p1' ? 2 : viewer.playerId === 'p2' ? 1 : 0);
+    assert.doesNotMatch(JSON.stringify(projected), /PRIVATE-PAIR|PRIVATE-CATALOG/);
+  }
+  room.current.ingestOpeningRegistrations[2].status = 'suspended'; room.current.battleReports.at(-1).status = 'suspended';
+  refreshIngestRegistrationDisplay(room);
+  const suspended = room.formalCompanion.registrations.find(item => item.key === 'opening:peacock');
+  assert.equal(suspended.reviewRequired, true); assert.equal(suspended.payload.verdict, 'conflict');
+  room.current.ingestOpeningRegistrations[2].status = 'recorded';
+  room.current.ingestOpeningRegistrations[2].manualOverride = true;
+  room.current.ingestOpeningRegistrations[2].reviewedDigest = 'a'.repeat(64);
+  room.current.battleReports.at(-1).status = 'approved'; refreshIngestRegistrationDisplay(room);
+  assert.equal(room.formalCompanion.registrations.find(item => item.key === 'opening:peacock').reviewed, true);
+  room.current.ingestOpeningRegistrations[2].status = 'withdrawn'; refreshIngestRegistrationDisplay(room);
+  assert.equal(room.formalCompanion.registrations.some(item => item.key === 'opening:peacock'), false);
+});
+
+test('opening requirements name missing facts and clear mechanical forms when the real ledger settles or pauses', () => {
+  const room = fixture(); room.current.skills.push({ id: 'fox', status: 'approved' });
+  const binding = { identity: 'binding', requestId: 'fox', animalKey: 'fox', playerId: 'p1', gameRound: 6,
+    requirement: 'fox_actual_opponent', status: 'pending', currentIngestEvidence: { missing: ['pairing:scheduled_in_recruit'] } };
+  const execution = { ...binding, identity: 'execution', requirement: 'maximum_six_minions' };
+  room.current.ingestOpeningRegistrations = [binding, execution];
+  const old = [{ key: 'old', skillRequestId: 'fox', kind: 'manual_fox_opponent' }, { key: 'human', kind: 'declaration' }];
+  let requirements = openingRegistrationRequirements(room, old);
+  assert.equal(requirements.length, 2); assert.equal(requirements[1].kind, 'ingest_evidence');
+  assert.match(requirements[1].reason, /第 6 回合.*招募阶段实际配对/); assert.deepEqual(requirements[1].registrationForms, []);
+  binding.status = 'recorded'; execution.currentIngestEvidence.missing = ['combat_start_board:opponent_missing', 'catalog:verified_matching_build'];
+  requirements = openingRegistrationRequirements(room, requirements);
+  assert.equal(requirements.length, 2); assert.match(requirements[1].reason, /对手完整开战阵容.*已验签卡牌资料/);
+  execution.status = 'suspended'; assert.deepEqual(openingRegistrationRequirements(room, requirements), [old[1]]);
+  execution.status = 'not_applicable'; assert.deepEqual(openingRegistrationRequirements(room, requirements), [old[1]]);
 });

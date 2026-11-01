@@ -73,7 +73,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     private bool firstTick = true;
     private string? inputReadError;
     private Dictionary<string, SemanticSourceState?>? authorizedTails;
-    private readonly Dictionary<int, int> nextOpponents = [];
+    private readonly Dictionary<int, (int Opponent, string Source, string? Scope, string Boundary)> nextOpponents = [];
     // Only Battlegrounds is captured. A session whose own GameType line names
     // another mode (a ranked or casual match played while waiting) keeps none
     // of its events; the Battlegrounds session after it is captured as usual.
@@ -547,19 +547,22 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         lastRound = status.Round;
         foreach (var delta in sink.Events.Select(e => e.Data).OfType<ReplayEntityDelta>().ToArray())
             if (delta.Tag == "NEXT_OPPONENT_PLAYER_ID" && delta.PlayerId is int player && int.TryParse(delta.Value, out int opponent) && opponent > 0)
-                nextOpponents[player] = opponent;
+                nextOpponents[player] = (opponent, "next_opponent_player_id",
+                    status.Phase == "recruit" ? "scheduled_in_recruit" : status.Phase == "combat" ? "observed_in_combat" : null,
+                    "next_opponent_observed");
         if (status.LastBattle?.Round == status.Round && status.LastBattle.LocalPlayerId is int battleLocal && status.LastBattle.OpponentPlayerId is int battleOpponent)
-            nextOpponents[battleLocal] = battleOpponent;
+            nextOpponents.TryAdd(battleLocal, (battleOpponent, "last_battle", "observed_battle_result", "last_battle_observed"));
         if (status.Active && status.Round > 0)
         {
-            foreach (var (playerId, opponentPlayer) in nextOpponents)
+            foreach (var (playerId, pairing) in nextOpponents)
             {
                 int? local = playerId == status.LocalPlayerId ? playerId : null;
-                string key = $"{status.SessionId}:{status.Round}:{playerId}:{opponentPlayer}:{local}";
+                string key = $"{status.SessionId}:{status.Round}:{playerId}:{pairing.Opponent}:{local}:{pairing.Source}:{pairing.Scope}";
                 if (emittedPairings.Add(key))
                     sink.Events.Add(Derived("combat_pairing", input, status, new { round = status.Round, playerId,
-                        localPlayerId = local, opponentPlayerId = opponentPlayer, players = players ??= engine.GetStatus().Players,
-                        perspective = status.Perspective }, playerId.ToString()));
+                        localPlayerId = local, opponentPlayerId = pairing.Opponent, source = pairing.Source,
+                        boundary = pairing.Boundary, pairingScope = pairing.Scope, players = players ??= engine.GetStatus().Players,
+                        perspective = status.Perspective }, $"{playerId}:{pairing.Source}:{pairing.Scope}"));
             }
         }
         // The queue retains the latest stable shop; suppressing every later

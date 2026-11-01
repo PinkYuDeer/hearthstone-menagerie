@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { startFormalBetaIngestV2 } from '../../tools/formal-beta/run-v2.mjs';
 import { createServer } from '../../server.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
-import { activatePassiveSkills } from '../../lib/skills.mjs';
+import { activatePassiveSkills, ROLE_NAMES } from '../../lib/skills.mjs';
 import { pregamePreparation } from '../../lib/pregame.mjs';
 
 async function freePort() {
@@ -26,7 +26,10 @@ async function request(origin, path, body, auth) {
   return result;
 }
 
-export async function animalHttpFixture(t, { battleAnimals = false, pangolin = false, tavernAnimal = null, reflectTavernTarget = null, gameRound = 9, ingestFetch = fetch } = {}) {
+export async function animalHttpFixture(t, { battleAnimals = false, pangolin = false, tavernAnimal = null,
+  reflectTavernTarget = null, openingAnimal = null, openingTribes = ['龙', '元素'], openingRounds = [6, 8, 10],
+  reflectOpeningTarget = null, openingAutomaticReferee = true, gameRound = 9, ingestFetch = fetch,
+  websiteOptions = {} } = {}) {
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'animal-run-v2-'));
   const websitePort = await freePort(), ingestPort = await freePort();
@@ -36,7 +39,7 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
   let db, internalToken;
   const start = () => startFormalBetaIngestV2(config, { createWebsite: options => {
     internalToken = options.platformInternalToken;
-    return createServer({ ...options,
+    return createServer({ ...options, ...websiteOptions,
     ingestRoomEventPollMs: 0, ingestCompanionPollMs: 0, ssePublishIntervalMs: 0, ingestFetch,
     extension: context => { db = context.db; } }); } });
   let runtime = await start();
@@ -52,7 +55,9 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
   let room = engine.getPrivateRoom(roomId);
   const ids = room.players.map(player => player.id);
   // Controlled draw only. Every combat and placement below enters over HTTP.
-  const roles = tavernAnimal ? [tavernAnimal === 'cat' ? 8 : 9, 3, 4, 6, 11, 2, reflectTavernTarget === null ? 7 : 12, 14] : pangolin ? [15, 3, 4, 6, 11, 8, 9, 10] : battleAnimals ? [23, 21, 22, 1, 11, 8, 9, 10] : [17, 18, 22, 23, 11, 8, 9, 10];
+  const openingRole = openingAnimal ? ROLE_NAMES.indexOf(openingAnimal === 'fox' ? '狐狸' : '孔雀') : null;
+  const roles = openingAnimal ? [openingRole, 3, 4, 6, 11, 2, reflectOpeningTarget === null ? 7 : 12, 14]
+    : tavernAnimal ? [tavernAnimal === 'cat' ? 8 : 9, 3, 4, 6, 11, 2, reflectTavernTarget === null ? 7 : 12, 14] : pangolin ? [15, 3, 4, 6, 11, 8, 9, 10] : battleAnimals ? [23, 21, 22, 1, 11, 8, 9, 10] : [17, 18, 22, 23, 11, 8, 9, 10];
   room.current.picks = Object.fromEntries(ids.map((id, i) => [id, roles[i]]));
   room.betaTest = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
   room.phase = 'pregame';
@@ -61,20 +66,32 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
     act(judge, 'notify_skill', { requestId: room.current.skills.find(skill => skill.roleId === 15).id });
   }
   if (tavernAnimal) { room.settings.automaticReferee = true; activatePassiveSkills(room); }
+  if (openingAnimal) { room.settings.automaticReferee = openingAutomaticReferee; activatePassiveSkills(room); }
+  const publicAction = (actor, type, payload = {}) => request(websiteOrigin, `/api/rooms/${roomId}/actions`,
+    { type, ...payload, revision: engine.getPrivateRoom(roomId).revision }, actor.token);
+  if (openingAnimal === 'peacock') await publicAction(actors[0], 'request_skill',
+    { payload: { gameRounds: openingRounds, tribes: openingTribes } });
+  if (openingAnimal && reflectOpeningTarget !== null) await publicAction(actors[6], 'request_skill',
+    { payload: { targetId: ids[reflectOpeningTarget] } });
   if (tavernAnimal && reflectTavernTarget !== null) act(actors[6], 'request_skill', { payload: { targetId: ids[reflectTavernTarget] } });
   if (battleAnimals) act(actors[0], 'request_skill', { payload: { gameRound: 6 } });
-  else if (!pangolin && !tavernAnimal) {
+  else if (!pangolin && !tavernAnimal && !openingAnimal) {
     act(actors[0], 'request_skill', { payload: { targetIds: ids.slice(5) } });
     act(actors[1], 'request_skill', { payload: { targetId: ids[7] } });
   }
-  for (const skill of engine.getPrivateRoom(roomId).current.skills.filter(skill => skill.status === 'pending'))
-    act(judge, 'resolve_skill', { requestId: skill.id, approved: true });
+  for (const skill of engine.getPrivateRoom(roomId).current.skills.filter(skill => skill.status === 'pending')) {
+    if (openingAnimal) await publicAction(judge, 'resolve_skill', { requestId: skill.id, approved: true });
+    else act(judge, 'resolve_skill', { requestId: skill.id, approved: true });
+  }
   room = engine.getPrivateRoom(roomId);
   if (pangolin) for (const request of room.current.skills) for (const playerId of request.collaboration?.playerIds ?? [])
     act(actors[ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: request.id });
-  if (battleAnimals || pangolin || tavernAnimal) {
+  if (battleAnimals || pangolin || tavernAnimal || openingAnimal) {
     engine.getPrivateRoom(roomId).settings.godWorkflowVersion = 1;
-    act(judge, 'start_game', pangolin || tavernAnimal ? { skipPregamePlayerIds: pregamePreparation(engine.getPrivateRoom(roomId)).waitingIds } : {});
+    const startPayload = pangolin || tavernAnimal || openingAnimal
+      ? { skipPregamePlayerIds: pregamePreparation(engine.getPrivateRoom(roomId)).waitingIds } : {};
+    if (openingAnimal) await publicAction(judge, 'start_game', startPayload);
+    else act(judge, 'start_game', startPayload);
   } else room.phase = 'playing';
   const feederToken = (await readFile(join(directory, 'feeder.token'), 'utf8')).trim();
   const sources = [];
@@ -110,7 +127,7 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
     { kind: 'game_started', phase: 'recruit', payload: { gameUuid: 'animal-http-game', players } },
     { kind: 'player_snapshot', phase: 'recruit', payload: { boundary: 'round_start', players } },
   ]);
-  if (tavernAnimal) {
+  if (tavernAnimal || openingAnimal === 'fox') {
     for (const source of sources) await send(source, [
       { kind: 'round_changed', gameRound: 5, phase: 'recruit', payload: { round: 5 } },
       { kind: 'player_snapshot', gameRound: 5, phase: 'recruit', payload: { boundary: 'round_start', players } },
@@ -119,13 +136,13 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
           damageCap: 15, immune: false, iceBlock: false })) } },
     ]);
     await runtime.website.drainIngestRoomEvents();
-    const tavernAction = (actor, type, payload = {}) => request(websiteOrigin, `/api/rooms/${roomId}/actions`,
-      { type, ...payload, revision: engine.getPrivateRoom(roomId).revision }, actor.token);
+    const tavernAction = publicAction;
     await tavernAction(actors[0], 'request_skill', { payload: { gameRound: 5, effectiveRound: 6 } });
     const declaration = engine.getPrivateRoom(roomId).current.skills.find(skill => skill.playerId === ids[0]
-      && skill.roleId === (tavernAnimal === 'cat' ? 8 : 9));
-    assert.ok(declaration, 'the actual animal owner must create the tavern declaration');
-    if (declaration.status === 'pending') await tavernAction(judge, 'acknowledge_skill', { requestId: declaration.id });
+      && skill.roleId === (openingAnimal ? openingRole : tavernAnimal === 'cat' ? 8 : 9));
+    assert.ok(declaration, 'the actual animal owner must create the timed declaration');
+    if (declaration.status === 'pending') await tavernAction(judge, openingAnimal === 'fox' ? 'resolve_skill' : 'acknowledge_skill',
+      { requestId: declaration.id, ...(openingAnimal === 'fox' ? { approved: true } : {}) });
     for (const playerId of engine.getPrivateRoom(roomId).current.skills.find(skill => skill.id === declaration.id).collaboration?.playerIds ?? [])
       await tavernAction(actors[ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: declaration.id });
   }

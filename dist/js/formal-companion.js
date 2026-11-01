@@ -143,6 +143,7 @@
     const delegated = delegatedRequirement(requirement, context);
     if (!allowedPrivate(requirement, viewer) && !delegated) return '';
     const owner = context.players.find(player => player.id === requirement.playerId);
+    if (requirement.kind === 'ingest_evidence') return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">等待采集证据</span></div><p>${esc(requirement.reason)}</p></article>`;
     if (requirement.shared && requirement.kind === 'final_placements') {
       const missing = array(requirement.missingPlayerIds).filter(id => viewer.isJudge || id === viewer.playerId).map(id => context.players.find(player => player.id === id)?.name).filter(Boolean);
       const forms = array(requirement.registrationForms).map(form => ({ ...form,
@@ -186,12 +187,14 @@
       Number.isFinite(payload.damage) ? `伤害 ${payload.damage}` : '', Number.isFinite(payload.armor) ? `护甲 ${payload.armor}` : '',
       (payload.verdict === 'violation' && record.finalized === true ? '已登记违反要求' : ({satisfied:'执行符合要求',violation:'检测到违反要求，待裁判核对',not_applicable:'该窗口无需适用',conflict:'证据变化，等待复核',observed_use:'已记录使用'})[payload.verdict])||'',
       Number.isSafeInteger(payload.minionCount) ? `开战随从 ${payload.minionCount} 个` : '',
+      Number.isSafeInteger(payload.selfCount) ? `本人所选种族 ${payload.selfCount} 个` : '',
+      Number.isSafeInteger(payload.opponentCount) ? `对手所选种族 ${payload.opponentCount} 个` : '',
       ...array(payload.hits).map(hit => `第 ${hit.gameRound} 回合 · 当时第 ${hit.targetRank} 名${name(hit.targetId) ? ` · 目标：${name(hit.targetId)}` : ' · 目标待确认'}`),
       ...array(payload.entries).map(entry => `第 ${entry.gameRound} 回合 · ${name(entry.killerId) || '对手'}造成 ${entry.damage} 点伤害`),
       ...Object.entries(payload.initialArmorByPlayer || payload.payload?.initialArmorByPlayer || {}).filter(([id]) => name(id)).map(([id, armor]) => `${name(id)} · 初始护甲 ${armor}`),
       ...array(payload.placements).map(item => `第 ${item.rank} 名：${name(item.playerId) || '选手'}${Number.isInteger(item.gameRound) && item.rank !== 1 ? ` · 第 ${item.gameRound} 回合出局` : ''}`),
     ].filter(Boolean);
-    return `<li class="formal-registration"><span class="formal-record-mark" aria-hidden="true">${record.reviewRequired ? '!' : '✓'}</span><div><strong>${esc(record.title || reportLabels[record.reportType] || typeLabels[record.type] || (manual ? '人工补录已保存' : '已证实记录'))}</strong>${details.length ? `<p>${esc(details.join(' · '))}</p>` : ''}</div><span class="formal-badge ${record.reviewRequired ? 'is-pending' : manual ? '' : 'is-verified'}">${record.reviewRequired ? '待核对登记' : manual ? '人工确认' : record.source === 'room_records' ? '出局记录已完整' : '已证实自动'}</span></li>`;
+    return `<li class="formal-registration"><span class="formal-record-mark" aria-hidden="true">${record.reviewRequired ? '!' : '✓'}</span><div><strong>${esc(record.title || reportLabels[record.reportType] || typeLabels[record.type] || (manual ? '人工补录已保存' : '已证实记录'))}</strong>${details.length ? `<p>${esc(details.join(' · '))}</p>` : ''}</div><span class="formal-badge ${record.reviewRequired ? 'is-pending' : manual ? '' : 'is-verified'}">${record.reviewRequired ? '待核对登记' : manual ? '人工确认' : record.source === 'room_records' ? '出局记录已完整' : record.reviewed === true ? '裁判已复核' : '已证实自动'}</span></li>`;
   }
 
   function sharedPlayersMarkup(data, context) {
@@ -535,15 +538,23 @@
     const reasons = { earlier_qualifying_damage_requires_review: '较早回合补到了符合条件的实际损失，请核对原登记的作用回合。',
       battle_declaration_changed_requires_review: '动物技能声明已变化，请核对原战斗登记。',
       combat_declaration_changed_requires_review: '动物技能声明已变化，请核对原击杀登记。' };
-    return `<section class="formal-ingest-reviews" aria-label="迟到战斗证据复核"><h3>迟到战斗证据复核</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明；撤销后可用原登记控件补录真实事实。待复核项处理完毕后才可结算。</p>${records.map(item => {
+    const requirementLabels = { play_minion: '穿山甲开战阵容', do_not_play_minion: '穿山甲开战阵容',
+      upgrade_tavern: '酒馆升级执行', do_not_upgrade_tavern: '酒馆升级执行',
+      fox_actual_opponent: '狐狸实际配对对手', maximum_six_minions: '狐狸开战随从数量',
+      peacock_opening_counts: '孔雀开战种族数量' };
+    return `<section class="formal-ingest-reviews" aria-label="迟到战斗证据复核"><h3>迟到战斗证据复核</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明。待复核项处理完毕后才可结算。</p>${records.map(item => {
       const combat = item.kind === 'combat', rule = item.kind === 'rule', report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
-      const detail = rule ? `${name(item.playerId)} · 穿山甲开战阵容` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
+      const detail = rule ? `${name(item.playerId)} · ${requirementLabels[item.requirement] || '游戏执行事实'}` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
       const outcome = { win: '胜利', loss: '落败', tie: '平局' }[report?.outcome];
       const damage = array(report?.entries).find(entry => entry.killerId === item.opponentId);
-      const fact = rule ? '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
+      const fact = rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
       const identity = encodeURIComponent(JSON.stringify([item.kind, item.id, item.digest]));
-      const options = `<option value="">请选择核实后的结论</option>${!rule || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}<option value="false">撤销原登记</option>`;
-      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>第 ${esc(item.gameRound)} 回合 · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || '当前可靠证据或原登记已变化，请逐项核对后保存裁决。')}${rule && item.canKeep !== true ? '原声明或作用目标已失效，只可撤销原登记。' : ''}</p><form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required>${options}</select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存战斗证据复核</button></form></article>`;
+      const useCurrent = rule && item.requirement === 'peacock_opening_counts' && item.canUseCurrent === true;
+      const current = item.currentCounts;
+      const currentFact = useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
+        : `当前可靠证据：本人所选种族 ${current.selfCount} 个，对手所选种族 ${current.opponentCount} 个${name(current.opponentId) ? `，对手 ${name(current.opponentId)}` : ''}。` : '';
+      const options = `<option value="">请选择核实后的结论</option>${!rule || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}${useCurrent ? '<option value="use_current">采用当前可靠证据，替换旧登记</option>' : ''}<option value="false">撤销原登记</option>`;
+      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>第 ${esc(item.gameRound)} 回合 · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || '当前可靠证据或原登记已变化，请逐项核对后保存裁决。')}${rule && item.canKeep !== true ? useCurrent ? '原登记已失效，不能保留。' : '原声明或作用目标已失效，只可撤销原登记。' : ''}</p>${currentFact ? `<p class="formal-help">${esc(currentFact)}</p>` : ''}<form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required>${options}</select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存战斗证据复核</button></form></article>`;
     }).join('')}</section>`;
   }
 
@@ -657,7 +668,7 @@
     return `<section class="panel formal-companion-panel" aria-labelledby="formal-companion-heading"><header class="formal-panel-heading"><div><p class="formal-eyebrow">本局记录</p><h2 id="formal-companion-heading">本局信息登记</h2></div><span class="formal-badge ${accepted ? 'is-verified' : ''}">${accepted ? `${accepted} 个采集来源已验证` : '可手动补录'}</span></header>
       <p class="formal-intro">${data.simulated ? '当前为独立演示记录，可练习正式补录与核对控件；操作只保存在本演示，不改变真实比赛、积分或资产。' : `${own ? '你的伴侣已对上本局身份，已证实的事实会自动登记。' : '没有安装伴侣也可在此补齐本局所需信息。'}个人出局后，仍会继续接收同局其他来源的记录。`}</p>
       ${data.simulated && ['player', 'judge'].includes(data.tutorialMode) ? `<details class="formal-demo-help"><summary>体验${data.tutorialMode === 'judge' ? '裁判' : '选手'}记录核对</summary><p class="formal-help">${data.tutorialMode === 'judge' ? '查看本面板待补信息，用具体表单练习补录。只有未发动的赛前主动技能需由选手本人确认不发动；差异核对和局后结果也由选手本人确认，裁判不能代替。' : '先查看本面板的待补信息，使用对应事实表单练习补录；赛前准备按技能自动判断，仅未发动的赛前主动技能需确认不发动；局后再确认完整记录。'}可随时收起本说明，继续原教程。</p></details>` : ''}
-      ${data.simulated && ['player', 'judge'].includes(data.tutorialMode) ? `<p class="formal-help">${data.tutorialMode === 'judge' ? '遇到开战执行证据冲突，请在下方正式复核表单填写实际随从数和使用事实；目标或初甲差异先打开原技能修改控件，修正后再确认当前登记并说明。迟到战斗证据由裁判核对原登记，选择保留或撤销，并填写实际证据说明。' : '自己的开战执行证据冲突会在本面板显示，由裁判核对；请核实真实执行，通知收到与裁判复核分别记录。迟到战斗证据复核仅由裁判处理，选手无需重复填写裁决。'}已达最高本数会直接说明无法继续升本。</p>` : ''}
+      ${data.simulated && ['player', 'judge'].includes(data.tutorialMode) ? `<p class="formal-help">${data.tutorialMode === 'judge' ? '遇到开战执行证据冲突，请在下方正式复核表单填写实际随从数和使用事实；目标或初甲差异先打开原技能修改控件，修正后再确认当前登记并说明。迟到战斗证据由裁判核对原登记，选择保留或撤销，并填写实际证据说明。孔雀当前配对与双侧计数已完整时，可选择“采用当前可靠证据，替换旧登记”，无需重填数量。狐狸旧目标更正时撤销原绑定，系统按可靠新配对重新通知。' : '自己的开战执行证据冲突会在本面板显示，由裁判核对；请核实真实执行，通知收到与裁判复核分别记录。迟到战斗证据复核仅由裁判处理，选手无需重复填写裁决。'}已达最高本数会直接说明无法继续升本。</p>` : ''}
       ${data.reviewRequired ? `<p class="formal-review-warning" role="status">${blocking ? '测试房名单存在冲突，请核对真实游戏名单及席位；冲突解除前暂停结算。' : '采集证据存在差异，请核对真实登记并由八位选手分别确认。'}</p>` : ''}
       ${pregameMarkup(room, data, viewer)}
       ${upgradeAssessmentsMarkup(data, context, viewer)}

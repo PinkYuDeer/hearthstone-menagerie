@@ -6,7 +6,7 @@ import { ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 2;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 3;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -54,6 +54,8 @@ const COMMON = {
   ...fields('complete', value => value === null || typeof value === 'boolean'),
 };
 const SCHEMAS = {
+  pairings: { ...COMMON, ...fields('pairingScope', value => value === null || text(value)),
+    ...fields('ghost', value => value === null || typeof value === 'boolean') },
   combatOpenings: { ...COMMON, ...fields('localBoardComplete friendlyBoardComplete opponentBoardComplete', value => value === null || typeof value === 'boolean') },
   protections: { ...COMMON, ...PLAYER_FIELDS },
   affordability: { ...COMMON, ...fields('canUpgrade boardComplete handComplete', value => value === null || typeof value === 'boolean'),
@@ -68,6 +70,7 @@ const SCHEMAS = {
 };
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment']);
 const REQUIRED = {
+  pairings: ['kind', 'localPlayerId', 'opponentPlayerId'],
   combatOpenings: ['quality', 'trigger'], protections: ['quality', 'trigger'],
   affordability: ['trigger', 'quality', 'canUpgrade', 'upgradeCost', 'availableCoins', 'boardMinionCount',
     'handMinionCount', 'coinSpellCount', 'bloodCoinSpellCount', 'corruptedCoinSpellCount', 'shortfall',
@@ -187,6 +190,31 @@ function sanitizeResourceProof(value, env, missing) {
 function sanitizeValue(section, value, env, missing) {
   const result = pick(value, SCHEMAS[section], missing);
   mapIds(value, result, env, missing);
+  if (section === 'pairings') {
+    if (own(value, 'players')) {
+      if (!Array.isArray(value.players) || value.players.length > 8 || Object.keys(value.players).length !== value.players.length)
+        missing.push('players:invalid');
+      else {
+        const seen = new Set();
+        result.players = value.players.map((player, index) => {
+          if (!optionalObject(player, missing, `players.${index}`)) return null;
+          const playerId = mappedPlayer(env.room, env.source, player.playerId);
+          if (playerId === null) { missing.push(`players.${index}.playerId:unbound`); return null; }
+          if (seen.has(playerId)) missing.push(`players.${index}.playerId:duplicate`);
+          seen.add(playerId);
+          const item = { playerId, ...pick(player, {
+            health: value => value === null || typeof value === 'number' && Number.isFinite(value),
+            playState: value => value === null || text(value),
+          }, missing, `players.${index}.`) };
+          if (!own(item, 'health') || item.health === null) missing.push(`players.${index}.health:unknown`);
+          return item;
+        }).filter(Boolean).sort(compare);
+      }
+    } else missing.push('players:missing');
+    if (result.localPlayerId === result.opponentPlayerId) missing.push('opponentPlayerId:self');
+    if (!own(result, 'pairingScope') || result.pairingScope === null) missing.push('pairingScope:missing');
+    if (!own(result, 'ghost') || result.ghost === null) missing.push('ghost:unknown');
+  }
   if (section === 'affordability' && own(value, 'resourceProof')) result.resourceProof = sanitizeResourceProof(value.resourceProof, env, missing);
   if (section === 'continuity') for (const field of ['beforeContext', 'afterContext']) if (own(value, field)
       && optionalObject(value[field], missing, field)) {
@@ -327,6 +355,8 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
 }
 
 function recordsFor(round, section) {
+  if (section === 'pairings') return Array.isArray(round.battles)
+    ? round.battles.filter(record => record.value?.kind === 'combat_pairing') : [];
   const value = round[section];
   if (section === 'selections' && object(value)) return Object.values(value).flatMap(rows => Array.isArray(rows) ? rows : []);
   return Array.isArray(value) ? value : [];
@@ -385,8 +415,9 @@ export function createRuleSnapshot({ context, sources } = {}) {
       for (const section of Object.keys(SCHEMAS)) {
         const original = recordsFor(round, section);
         const records = original.map(record => normalizeRecord(record, section, roundNumber, env)).filter(Boolean);
-        result.sectionCoverage[section] = { observed: own(round, section) ? original.length : null, accepted: records.length };
-        if (!own(round, section)) issue({ round: roundNumber, section, reason: 'section_missing' });
+        const present = own(round, section === 'pairings' ? 'battles' : section);
+        result.sectionCoverage[section] = { observed: present ? original.length : null, accepted: records.length };
+        if (!present) issue({ round: roundNumber, section, reason: 'section_missing' });
         const identities = new Map();
         for (const record of records) {
           const key = `${record.seq}:${record.playerId}`, values = identities.get(key) ?? [];

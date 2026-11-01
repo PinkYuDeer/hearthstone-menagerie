@@ -94,6 +94,60 @@ test('pangolin correction uses the shared form, explicit decision protocol and o
   assert.throws(() => applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload: { ...payload, decision: 'keep' } }), error => error.status === 409);
 });
 
+test('fox binding, opening limits and peacock counts use the shared review form with accurate labels in every demo view', () => {
+  const room = fixture(); room.current.ingestCombatReviews = []; room.current.ingestBattleReviews = [];
+  for (const [requirement, label, canKeep] of [['fox_actual_opponent', '狐狸实际配对对手', false],
+    ['maximum_six_minions', '狐狸开战随从数量', true], ['peacock_opening_counts', '孔雀开战种族数量', true]]) {
+    room.current.ingestRuleReviews = [review('rule', { requestId: 'opening', requirement, canKeep })];
+    const before = clone(room), html = render(room, { isJudge: true });
+    assert.match(html, new RegExp(label)); assert.doesNotMatch(html, /穿山甲开战阵容/);
+    assert.equal(html.includes('value="true">保留原登记'), canKeep);
+    for (const mode of ['player', 'judge', 'auto', 'test']) {
+      const perspective = ['judge', 'auto', 'test'].includes(mode) ? { isJudge: true } : { playerId: 'p1' };
+      const simulated = clone(room); simulated.demo = { mode };
+      simulated.formalCompanion = projectFormalDemoCompanion({ room: simulated, viewer: perspective, mode });
+      const preview = render(simulated, perspective);
+      assert.equal(preview.includes(label), perspective.isJudge === true);
+      assert.equal(preview.includes('value="true">保留原登记'), perspective.isJudge === true && canKeep);
+    }
+    assert.deepEqual(room, before);
+  }
+});
+
+test('pending opening evidence and count records never ask for duplicate manual execution', () => {
+  const room = fixture(); room.current.ingestCombatReviews = []; room.current.ingestBattleReviews = [];
+  room.formalCompanion.requirements = [{ key: 'pending-opening', kind: 'ingest_evidence', animal: '狐狸', playerId: 'p1',
+    visibility: 'owner_and_judge', reason: '第 6 回合：等待对手完整开战阵容。证据齐备后自动登记。' }];
+  room.formalCompanion.registrations = [{ playerId: 'p1', title: '孔雀开战种族数量已登记', finalized: true,
+    visibility: 'owner_and_judge', payload: { gameRound: 6, verdict: 'violation', selfCount: 2, opponentCount: 0 } }];
+  const html = render(room, { isJudge: true });
+  assert.match(html, /等待采集证据/); assert.match(html, /本人所选种族 2 个.*对手所选种族 0 个/);
+  assert.doesNotMatch(html, /formal-completion-form|请使用本页现有技能登记控件补齐|实际执行.*截图/);
+  assert.doesNotMatch(render(room, {}), /孔雀开战种族数量已登记|等待对手完整开战阵容/);
+});
+
+test('judges can adopt current safe peacock counts without resubmitting facts, including every isolated demo view', async () => {
+  const room=fixture();room.current.ingestCombatReviews=[];room.current.ingestBattleReviews=[];
+  room.current.ingestRuleReviews=[review('rule',{requestId:'peacock',requirement:'peacock_opening_counts',canKeep:false,canUseCurrent:true,
+    currentCounts:{selfCount:2,opponentCount:0,opponentId:'p2',board:'PRIVATE-BOARD'}})];
+  const html=render(room,{isJudge:true});assert.match(html,/采用当前可靠证据，替换旧登记/);
+  assert.match(html,/当前可靠证据：本人所选种族 2 个，对手所选种族 0 个/);
+  assert.doesNotMatch(html,/PRIVATE-BOARD|value="true">保留原登记/);
+  const h=harness();await h.submit(new Form('rule',{approved:'use_current'}));
+  assert.equal(h.calls[0].payload.decision,'use_current');assert.equal(h.calls[0].payload.selfCount,undefined);
+  const invalid=harness();await invalid.submit(new Form('battle',{approved:'use_current'}));assert.deepEqual(invalid.calls,[]);
+  const payload={type:'ingest_rule_review',reviewId:'rule-review',digest:'rule-digest-v1',decision:'use_current',note:'采用当前可靠计数'};
+  for(const mode of ['player','judge','auto','test']){
+    const viewer=mode==='player'?{playerId:'p1'}:{isJudge:true};
+    const projected=projectFormalDemoCompanion({room,viewer,mode});
+    assert.doesNotMatch(JSON.stringify(projected),/PRIVATE-BOARD/);
+    if(mode==='player')assert.throws(()=>applyFormalDemoCompanion({room,viewer,payload}),error=>error.status===403);
+    else assert.deepEqual(applyFormalDemoCompanion({room,viewer,payload}).projection.ingestRuleReviews,[]);
+  }
+  room.current.ingestRuleReviews[0].canUseCurrent=false;
+  assert.throws(()=>applyFormalDemoCompanion({room,viewer:{isJudge:true},payload}),error=>error.status===409);
+});
+
 test('cannot-play is an explicit judge decision bound to the current complete empty opening', async () => {
   const room = fixture(), digest = 'a'.repeat(64), currentDigest = 'b'.repeat(64);
   room.current.formalExecutionEvidence = [{ requestId: 'pangolin', playerId: 'p1', gameRound: 1,

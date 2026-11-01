@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
-import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
+import { createSourceReducer, SOURCE_REDUCER_VERSION } from '../../services/ingest/source-reducer.mjs';
 import { canonicalJson, contentHash, createIngestStore } from '../../services/ingest/store.mjs';
 import { batchTimeline } from './loadgen-fixture.mjs';
 
@@ -114,7 +114,7 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
       check(observed.accountId === definition?.accountId && observed.throughSeq === watermarks[observed.sourceId],
         `source_binding:${index}:${observed.sourceId}`);
       for (const round of observed.rounds) {
-        check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['combatOpenings', 'protections', 'affordability',
+        check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['pairings', 'combatOpenings', 'protections', 'affordability',
           'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity'].sort()),
         `section_completeness:${index}:${round.round}`);
         for (const [section, rows] of Object.entries(round.sections)) {
@@ -127,6 +127,16 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
           check(row.seq <= watermarks[observed.sourceId] && input?.evidence?.eventId === row.proof.eventId,
             `record_proof:${index}:${observed.sourceId}:${row.seq}`);
         }
+        for (const row of round.sections.pairings ?? []) {
+          const input = inputs.get(observed.sourceId)?.get(row.seq);
+          check(input?.kind === 'combat_pairing' && row.value.kind === 'combat_pairing',
+            `pairing_origin:${index}:${observed.sourceId}:${row.seq}`);
+          for (const field of ['source', 'boundary', 'pairingScope']) {
+            const expected = input?.payload?.[field];
+            if (typeof expected === 'string' && expected.length > 0 && expected.length <= 256)
+              check(row.value[field] === expected, `pairing_provenance:${index}:${observed.sourceId}:${row.seq}:${field}`);
+          }
+        }
       }
     }
   }
@@ -138,7 +148,7 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
  * The independent schedule/scope checks above remain outside this pipeline. */
 export function replayAcceptedRoom({ context, sources, batches, acceptanceOrder, retainSnapshots = false } = {}) {
   validateSchedule(acceptanceOrder, batches);
-  const store = createIngestStore({ sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now: () => 1000 });
+  const store = createIngestStore({ sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now: () => 1000 });
   const consumer = createRoomConsumer(store, { now: () => 1000 });
   store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
   try {

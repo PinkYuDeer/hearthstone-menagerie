@@ -157,17 +157,21 @@ test('old snapshot ids stay fixed after new facts, lawful interval corrections a
   assert.throws(() => f.store.getRuleSnapshotChunk('0'.repeat(64)), error => error.status === 404 && error.code === 'rule_snapshot_chunk_not_found');
 });
 
-test('v2-10 journal replay replaces a v2-9 extraction head at the same watermark while the old snapshot remains fixed', async t => {
+test('v2-11 journal replay restores pairings over a v2-10 extraction head at the same watermark while the old snapshot remains fixed', async t => {
   const f = await fixture(t, 'extraction-version'), db = f.database();
   const input = event(1, 'player_activity', 1, { playerId: 1, action: 'upgrade_tavern', fromValue: 2, toValue: 3,
     evidence: 'persistent_tier_tag' });
-  const appended = f.append([input]); assert.ifError(appended.error); assert.equal(appended.result.ack, 1);
+  const pairing = event(2, 'combat_pairing', 1, { playerId: 1, localPlayerId: 1, opponentPlayerId: 2,
+    source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
+    players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 30 }] });
+  const appended = f.append([input, pairing]); assert.ifError(appended.error); assert.equal(appended.result.ack, 2);
   const newRef = marker(f.store)[0].value, fresh = f.store.getRuleSnapshot(newRef.snapshotId);
-  const legacy = structuredClone(fresh); delete legacy.sources[0].rounds[0].sections.activities[0].value.kind;
-  delete legacy.sources[0].rounds[0].sections.activities[0].value.evidence;
+  const legacy = structuredClone(fresh); delete legacy.sources[0].rounds[0].sections.pairings;
+  delete legacy.sources[0].rounds[0].sectionCoverage.pairings;
   const { digest: _digest, ...body } = legacy; legacy.digest = contentHash(body);
   const legacyRef = { snapshotId: `rules-${legacy.digest}`, digest: legacy.digest };
-  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 1 } });
+  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: 2,
+    identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 2 } });
   db.prepare('UPDATE rule_snapshots SET snapshot_id=?,digest=?,input_signature=?,payload_json=? WHERE snapshot_id=?')
     .run(legacyRef.snapshotId, legacyRef.digest, legacyInput, canonicalJson(legacy), newRef.snapshotId);
   db.prepare('UPDATE rule_snapshot_heads SET snapshot_id=?,input_signature=? WHERE room_id=?').run(legacyRef.snapshotId, legacyInput, context.roomId);
@@ -176,11 +180,11 @@ test('v2-10 journal replay replaces a v2-9 extraction head at the same watermark
   control.ruleSnapshotRef = legacyRef;
   db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
   f.store.checkpoint('rule-capture');
-  db.prepare('UPDATE checkpoints SET reducer_version=?').run('source-v2-9');
+  db.prepare('UPDATE checkpoints SET reducer_version=?').run('source-v2-10');
   const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
   f.restart();
   assert.equal(f.store.recovery[0].throughSeq, 0);
-  assert.equal(f.store.recovery[0].replayedThrough, 1);
+  assert.equal(f.store.recovery[0].replayedThrough, 2);
   assert.ok(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'));
   assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
   assert.equal(marker(f.store).length, 2);
@@ -188,6 +192,7 @@ test('v2-10 journal replay replaces a v2-9 extraction head at the same watermark
   assert.equal(updated.snapshotId, newRef.snapshotId);
   assert.notEqual(updated.inputSignature, legacyInput);
   assert.deepEqual(f.store.getRuleSnapshot(updated.snapshotId), fresh);
+  assert.equal(fresh.sources[0].rounds[0].sections.pairings[0].value.pairingScope, 'scheduled_in_recruit');
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
   f.restart();
   assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);

@@ -77,6 +77,14 @@ if (args is ["--check-public-combat-memory"])
     return 0;
 }
 
+if (args is ["--check-recruit-pairing"])
+{
+    await RecruitPairingTransportChecks.RecruitOriginAndDedup();
+    await RecruitPairingTransportChecks.FallbackCannotBecomeEarlyProof();
+    Console.WriteLine("PASS recruit NEXT_OPPONENT scope, combat/fallback separation, durable transport and dedup.");
+    return 0;
+}
+
 if (args is ["--check-update-shutdown"])
 {
     await UpdateShutdownChecks.InFlightHandshakeCannotUndoExit();
@@ -213,6 +221,8 @@ var tests = new (string Name, Func<Task> Run)[]
     ("slow upload cannot block user stop authorization", SlowUpload),
     ("explicit local reset clears test session and unbinds device", ResetLocal),
     ("semantic default emits compact game events without raw frames", SemanticChecks.DefaultCapture),
+    ("recruit pairing retains tag origin and separates combat/fallback through durable transport", async () => {
+        await RecruitPairingTransportChecks.RecruitOriginAndDedup(); await RecruitPairingTransportChecks.FallbackCannotBecomeEarlyProof(); }),
     ("selection preview plans collect only disclosed hero trinket and gift choices in their actual phases", SelectionPreviewPlanChecks.CategoryAndPhaseBoundaries),
     ("hero selection locks retain true false and unknown across compact transport", SelectionPreviewPlanChecks.HeroLockTransport),
     ("local parser contexts join only files from the same directory and never enter upload events", SemanticSourceContextChecks.LocalSourceBoundaries),

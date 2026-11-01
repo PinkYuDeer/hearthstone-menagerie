@@ -13,7 +13,7 @@ public sealed partial class LocalSemanticCollector
     internal const int MaximumBootstrapBytes = 2 * 1024 * 1024;
     internal const int MaximumBootstrapEventBytes = 24 * 1024;
     private sealed class CurrentGameBootstrap(Source source, long start, long end, IdentityObservation? presence,
-        CollectorEngine previousEngine, Dictionary<int, int> previousOpponents, HashSet<string> previousPairings,
+        CollectorEngine previousEngine, Dictionary<int, (int Opponent, string Source, string? Scope, string Boundary)> previousOpponents, HashSet<string> previousPairings,
         int previousRound, string? previousGift, PendingNativeBatch? recoveryPending = null, string? connectionKey = null)
     {
         public readonly Source Source = source;
@@ -22,7 +22,7 @@ public sealed partial class LocalSemanticCollector
         public readonly IdentityObservation? Presence = presence;
         public readonly string? ConnectionKey = connectionKey;
         public readonly CollectorEngine PreviousEngine = previousEngine;
-        public readonly Dictionary<int, int> PreviousOpponents = previousOpponents;
+        public readonly Dictionary<int, (int Opponent, string Source, string? Scope, string Boundary)> PreviousOpponents = previousOpponents;
         public readonly HashSet<string> PreviousPairings = previousPairings;
         public readonly int PreviousRound = previousRound;
         public readonly string? PreviousGift = previousGift;

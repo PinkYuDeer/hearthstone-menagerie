@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
 import { boardTribe } from '../../services/ingest/extractors.mjs';
-import { applyIngestRoomEvents, roundEightGodRanking } from '../../lib/ingest-room-projection.mjs';
+import { applyIngestRoomEvents, roundEightGodRanking, foxOpponent } from '../../lib/ingest-room-projection.mjs';
+import { openingFixture } from './opening-fixtures.mjs';
 
 const sourceContext = { gameUuid: 'panel-game', gameType: 'friendly', localRole: 'player',
   localPlayerId: 1, perspectiveOwner: 1 };
@@ -194,7 +195,7 @@ test('a viper\'s declared place on the round\'s complete start board is confirme
   assert.equal(viper().payload.targetId, ids[2], 'a confirmed target is never replaced');
 });
 
-test('a fox notifies nobody until its effect round\'s pairing, then only the actual opponent', async () => {
+test('a current ingest-v2 fox never binds or opens a rejection review from public scalar pairings', async () => {
   const { TournamentEngine } = await import('../../lib/tournament.mjs');
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
   const judge = engine.createSession({ name: '魅惑裁判', role: 'judge' });
@@ -216,9 +217,21 @@ test('a fox notifies nobody until its effect round\'s pairing, then only the act
   applyIngestRoomEvents(engine, [fact(2, 'battle.pair', 0, ids[5])]);
   assert.equal(fox().collaboration, undefined, 'the declaration round\'s pairing is not the charmed one');
   applyIngestRoomEvents(engine, [fact(3, 'battle.pair', 0, ids[3])]);
-  assert.equal(fox().payload.targetId, ids[3]);
-  assert.deepEqual(fox().collaboration.playerIds, [ids[3]], 'only the effect round\'s opponent is notified');
-  assert.equal(fox().collaboration.mode, 'acknowledgement');
+  assert.equal(fox().payload.targetId, undefined, 'the private fixed-snapshot rule must prove the true recruit pairing');
+  assert.equal(fox().collaboration, undefined);
+  assert.equal(engine.getPrivateRoom(id).formalCompanion.foxBindingsRejected, undefined);
+  assert.ok(!(engine.getPrivateRoom(id).formalCompanion.reviews ?? []).some(item => item.kind === 'fox.opponent'));
+});
+
+test('a legacy non-v2 companion still resolves its observed opponent and uses the compatible domain binding', () => {
+  const g = openingFixture(); g.room().settings.automaticReferee = false; g.room().formalCompanion.version = 1;
+  const formal = { version: 1, battles: { pair: { gameRound: 6, playerId: g.ids[0], opponentPlayerId: g.ids[2] } } };
+  const targetId = foxOpponent(formal, g.ids[0], 6);
+  assert.equal(targetId, g.ids[2]);
+  g.engine.applyCompanionAction(g.id, { type: 'bind_formal_fox_opponent', requestId: g.requestId,
+    targetId, gameRound: 6, source: 'companion' });
+  assert.equal(g.request().payload.targetId, g.ids[2]);
+  assert.deepEqual(g.request().collaboration.playerIds, [g.ids[2]]);
 });
 
 test('a concession is that round\'s elimination; the fight against its ghost is not a hit; a lethal attack names the killer', () => {

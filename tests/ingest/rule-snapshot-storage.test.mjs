@@ -30,7 +30,7 @@ function inputs() {
         friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: board,
         opponentBoard: board.map(value => ({ ...value, controller: (i + 1) % 8 + 1 })) } };
     sources[i].summary.rounds[round] = freeze({ round, firstSeq: round * 10, lastSeq: round * 10, closed: true,
-      confirmedBy: { eventId: `s${i + 1}:${round * 10 + 1}` }, combatOpenings: [record], protections: [],
+      confirmedBy: { eventId: `s${i + 1}:${round * 10 + 1}` }, battles: [], combatOpenings: [record], protections: [],
       affordability: [], activities: [], selections: {}, recruitment: [], buildObservations: [], boundaries: [], continuity: [], players: {} });
   }
   return { context, sources };
@@ -80,6 +80,44 @@ test('one substantive corrected round writes exactly one chunk while fixed old m
     assert.equal(db.prepare('SELECT COUNT(*) n FROM rule_snapshot_chunks').get().n, 161);
     assert.equal(Object.isFrozen(storage.decode(first.json).sources[0].rounds[0]), true);
   } finally { db.close(); }
+});
+
+test('pairing corrections invalidate only their immutable round and never rewrite a fixed old manifest', () => {
+  const db = new DatabaseSync(':memory:'), storage = createRuleSnapshotChunkStore({ db });
+  try {
+    const input = inputs(), round = structuredClone(input.sources[0].summary.rounds[10]);
+    round.battles = [{ ...structuredClone(round.combatOpenings[0]), visibility: 'public', value: {
+      kind: 'combat_pairing', round: 10, localPlayerId: 1, opponentPlayerId: 2,
+      source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
+      ghost: false, players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 25 }],
+    } }];
+    input.sources[0].summary.rounds[10] = freeze(round);
+    const initial = createRuleSnapshot(input), first = storage.encode(initial);
+    assert.equal(first.insertedChunks, 160); assert.equal(initial.missing.length, 0);
+    input.sources[0].summary.throughSeq++;
+    const unchanged = createRuleSnapshot(input), same = storage.encode(unchanged);
+    assert.equal(same.insertedChunks, 0);
+    assert.strictEqual(unchanged.sources[0].rounds[9], initial.sources[0].rounds[9]);
+    const revised = structuredClone(round);
+    Object.assign(revised.battles[0].value, { source: 'last_battle', boundary: 'last_battle_observed',
+      pairingScope: 'observed_battle_result' });
+    input.sources[0].summary.rounds[10] = freeze(revised);
+    const corrected = createRuleSnapshot(input), second = storage.encode(corrected);
+    assert.equal(second.insertedChunks, 1); assert.notEqual(corrected.digest, unchanged.digest);
+    assert.deepEqual(storage.decode(first.json), initial);
+    assert.equal(storage.decode(first.json).sources[0].rounds[9].sections.pairings[0].value.pairingScope, 'scheduled_in_recruit');
+    assert.equal(storage.decode(second.json).sources[0].rounds[9].sections.pairings[0].value.pairingScope, 'observed_battle_result');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM rule_snapshot_chunks').get().n, 161);
+  } finally { db.close(); }
+});
+
+test('a legacy round with no pairing collection preserves unknown coverage instead of asserting an empty collection', () => {
+  const input = inputs(), round = structuredClone(input.sources[0].summary.rounds[10]);
+  delete round.battles; input.sources[0].summary.rounds[10] = freeze(round);
+  const snapshot = createRuleSnapshot(input), observed = snapshot.sources[0].rounds[9];
+  assert.deepEqual(observed.sectionCoverage.pairings, { observed: null, accepted: 0 });
+  assert.ok(snapshot.missing.some(issue => issue.sourceId === 's1' && issue.round === 10
+    && issue.section === 'pairings' && issue.reason === 'section_missing'));
 });
 
 test('fixed manifests survive restart, accept legacy full JSON and reject missing or corrupt chunks', async t => {

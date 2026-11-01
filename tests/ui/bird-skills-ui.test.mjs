@@ -314,6 +314,18 @@ test('a peacock pending or approved round is occupied, a rejected round reopens,
   assert.doesNotMatch(f.scope.skillBattleFormMarkup(f.skill),/<form/);assert.match(f.scope.skillBattleFormMarkup(f.skill),/三个指定回合均已登记/);
 });
 
+test('automatic peacock counts, reliable early stops and suspended reviews close duplicate battle entry forms',()=>{
+  const f=fixture();f.room.current.battleReports=[];
+  f.room.formalCompanion={registrations:[6,8,10].map(gameRound=>({payload:{requestId:'bird',requirement:'peacock_opening_counts',gameRound,
+    verdict:gameRound===6?'conflict':'not_applicable'},reviewRequired:gameRound===6}))};
+  const before=plain(f.room),html=f.scope.skillBattleFormMarkup(f.skill);
+  assert.doesNotMatch(html,/<form/);assert.match(html,/无需重复填写/);assert.deepEqual(plain(f.room),before);
+  const detail=f.scope.skillBattleDetailsMarkup({status:'suspended',skillRequestId:'bird',subjectId:'self',roleId:22,
+    gameRound:6,opponentId:'opponent',selfCount:2,opponentCount:2},f.skill);
+  assert.match(detail,/原登记已暂停：当前不计分/);assert.doesNotMatch(detail,/self \+1 分/);
+  f.room.formalCompanion.registrations.pop();assert.match(f.scope.skillBattleFormMarkup(f.skill),/<option value="10"\s+selected/);
+});
+
 test('actual battle submit dispatches separate count and outcome contracts and clears successful drafts',async()=>{
   const f=fixture(),form=new Form({gameRound:6,opponentId:'bear',selfCount:2,opponentCount:1});await f.submit(form);
   assert.deepEqual(f.calls[0].payload,{skillRequestId:'bird',opponentId:'bear',gameRound:6,selfCount:2,opponentCount:1});

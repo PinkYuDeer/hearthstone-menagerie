@@ -340,7 +340,7 @@ function extractEvent(event, scope, scheduled) {
   }
   if (PLAYER_KINDS.has(event.kind)) for (const player of playerRows(event)) observePlayer(player);
   if (COMBAT_KINDS.has(event.kind)) {
-    pieces.battles.push(occurrence(p));
+    pieces.battles.push(occurrence({ ...p, kind: event.kind }));
     const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
     const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
     if (opponent != null && (event.kind === 'combat_pairing' || !scheduled))
@@ -389,7 +389,7 @@ function extractEvent(event, scope, scheduled) {
     const key = p.choiceId ?? p.selectionId ?? `${p.category ?? 'unknown'}:${p.origin ?? 'unknown'}`;
     pieces.selections.push([key, occurrence({ kind: event.kind, ...p })]);
   }
-  if (event.kind === 'game_build_observed') pieces.buildObservations.push(occurrence(p));
+  if (event.kind === 'game_build_observed') pieces.buildObservations.push(occurrence({ ...p, kind: event.kind }));
   if (event.kind === 'game_state') pieces.states.push(occurrence(p));
   return pieces;
 }

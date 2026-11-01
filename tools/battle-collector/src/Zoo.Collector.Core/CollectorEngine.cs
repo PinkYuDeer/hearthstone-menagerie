@@ -486,7 +486,14 @@ public sealed partial class CollectorEngine
         ObserveOutcomeTag(e, tag);
         ObservePlayerLoadoutTag(e, tag, value, old);
         var refreshedEconomy = RefreshEconomyTag(e, tag);
-        if (old == value) { if (current == null) ObserveIceBlock(e, tag, old); if (refreshedEconomy || tag == "PLAYER_LEADERBOARD_PLACE") AfterSemanticTag(e, tag, value, old); return; }
+        if (old == value) {
+            if (current == null) ObserveIceBlock(e, tag, old);
+            if (refreshedEconomy || tag == "PLAYER_LEADERBOARD_PLACE") AfterSemanticTag(e, tag, value, old);
+            // Repeated explicit pairing tags still prove when the client learned
+            // its next opponent, including a rematch with the same player.
+            if (tag == "NEXT_OPPONENT_PLAYER_ID") EmitDelta(e, "tag", tag, value, old);
+            return;
+        }
         var tierBefore = tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" ? ObservedTavernTier(e) : null;
         var processBefore = current == null && e.Tag("CARDTYPE") is "MINION" or "4" && RecruitmentTags.Contains(tag) ? Snapshot(e) : null;
         BeforeRecruitmentTag(e, tag, value);

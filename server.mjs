@@ -48,6 +48,7 @@ import { createIngestRoomEventConsumer } from './lib/ingest-room-events.mjs';
 import { applyIngestRoomEvents, createIngestRoomEventReader } from './lib/ingest-room-projection.mjs';
 import { createIngestRuleEvidenceStore } from './lib/ingest-rule-evidence.mjs';
 import { refreshIngestRegistrationDisplay } from './lib/ingest-registration-display.mjs';
+import { createVerifiedCardCatalogRegistry, createCardCatalogHttp, ruleSnapshotCardBuilds } from './lib/verified-card-catalog.mjs';
 import { createIngestCompanionPresence, projectIngestCompanionContext } from './lib/ingest-companion-state.mjs';
 import { projectRoomSelections } from './lib/ingest-selection-previews.mjs';
 import { projectRoomMatchmaking } from './lib/ingest-matchmaking.mjs';
@@ -374,6 +375,14 @@ export async function createServer(options = {}) {
   }
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
   if (refreshCoinsEnabled && (!sqlitePersistence || options.authEnabled === false)) throw new Error('刷新币须启用账户认证与 SQLite 持久化');
+  const cardCatalogRegistry = options.verifiedCardCatalogRegistry ?? createVerifiedCardCatalogRegistry(options);
+  const cardCatalogHttp = createCardCatalogHttp({ service: cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service });
+  const captureCardCatalogs = () => {
+    if (options.getVerifiedCardCatalog) return options.getVerifiedCardCatalog;
+    if (cardCatalogRegistry.capture) return cardCatalogRegistry.capture();
+    const pinned = new Map();
+    return build => { if (!pinned.has(build)) pinned.set(build, cardCatalogRegistry.getVerifiedCardCatalog(build)); return pinned.get(build); };
+  };
   const engine = new TournamentEngine(savedState, { ...options.engineOptions, attachmentResolver, refreshAnimalEnabled: refreshCoinsEnabled,
     fullCompanionTestOnly: false, betaTestRoomsEnabled: options.betaTestRooms === true });
   // Persist aliases and repaired legacy seats/draft rosters before sharing a room.
@@ -1157,6 +1166,34 @@ export async function createServer(options = {}) {
 
   let ingestRoomEventConsumer = null, ingestRoomEventTimer = null, ingestRoomEventError = null;
   let ingestRuleEvidenceStore = null;
+  let drainIngestRoomEvents = async () => ({ cursor: 0, processed: 0 });
+  const evaluatedCardCatalogs = new Map();
+  async function prepareCardCatalogs(snapshots) {
+    await cardCatalogRegistry.prepare?.([...new Set(snapshots.flatMap(ruleSnapshotCardBuilds))]);
+    return captureCardCatalogs();
+  }
+  async function refreshCatalogOpeningEvidence() {
+    if (!ingestRuleEvidenceStore) return;
+    const snapshots = Object.values(engine.rooms).map(room => ingestRuleEvidenceStore.load(room)).filter(Boolean);
+    const getVerifiedCardCatalog = await prepareCardCatalogs(snapshots);
+    for (const snapshot of snapshots) {
+      const fingerprint = JSON.stringify([snapshot.digest, ...ruleSnapshotCardBuilds(snapshot).map(build => {
+        const catalog = getVerifiedCardCatalog(build); return [build, catalog?.revision, catalog?.payloadSha256];
+      })]);
+      if (evaluatedCardCatalogs.get(snapshot.roomId) === fingerprint) continue;
+      await transaction(snapshot.roomId, () => {
+        const room = engine.getPrivateRoom(snapshot.roomId);
+        const currentSnapshot = ingestRuleEvidenceStore.load(room);
+        if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
+        const before = JSON.stringify(room);
+        engine.applyIngestOpeningEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
+        const latest = engine.getPrivateRoom(room.id);
+        refreshIngestRegistrationDisplay(latest);
+        return before === JSON.stringify(latest) ? NO_MUTATION : engine.getRoom(room.id);
+      }, room => { if (room) publish(room); });
+      evaluatedCardCatalogs.set(snapshot.roomId, fingerprint);
+    }
+  }
   const ingestInternalToken = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
   if (options.ingestOrigin && ingestInternalToken) {
     if (!store) throw new Error('ingest room event consumption requires SQLite persistence');
@@ -1182,11 +1219,15 @@ export async function createServer(options = {}) {
     const readRoomEvents = createIngestRoomEventReader({ origin: options.ingestOrigin, token: ingestInternalToken,
       fetchImpl: options.ingestFetch ?? fetch });
     const preparedRuleEvidence = new WeakMap();
+    const preparedCardCatalogs = new WeakMap();
     let stagedCursor = null, stagedRooms = [], stagedEvents = [], stagedRuleEvidence = null;
     ingestRoomEventConsumer = createIngestRoomEventConsumer({
       read: async options => {
         const events = await readRoomEvents(options);
-        preparedRuleEvidence.set(events, await ingestRuleEvidenceStore.prepare(events));
+        const prepared = await ingestRuleEvidenceStore.prepare(events);
+        preparedRuleEvidence.set(events, prepared);
+        const cached = [...new Set(events.map(event => event.roomId))].map(id => ingestRuleEvidenceStore.load(engine.rooms[id])).filter(Boolean);
+        preparedCardCatalogs.set(events, await prepareCardCatalogs([...prepared.values()].map(row => row.snapshot).concat(cached)));
         return events;
       },
       initialCursor: cursorRow?.cursor ?? 0,
@@ -1240,6 +1281,7 @@ export async function createServer(options = {}) {
           const before = JSON.stringify(room);
           engine.applyIngestPangolinEvidence(roomId, snapshot);
           engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
+          engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
           if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
         }
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
@@ -1256,7 +1298,8 @@ export async function createServer(options = {}) {
       },
       persistCursor: nextCursor => { stagedCursor = nextCursor; },
     });
-    const drain = () => ingestRoomEventConsumer.drain().then(result => {
+    const drain = () => ingestRoomEventConsumer.drain().then(async result => {
+      await refreshCatalogOpeningEvidence();
       ingestRoomEventError = null;
       return result;
     }).catch(error => {
@@ -1266,6 +1309,7 @@ export async function createServer(options = {}) {
       }
       throw error;
     });
+    drainIngestRoomEvents = drain;
     const interval = options.ingestRoomEventPollMs ?? 250;
     if (interval !== 0) {
       if (!Number.isSafeInteger(interval) || interval < 10) throw new Error('ingest room event poll interval must be zero or at least 10ms');
@@ -1293,6 +1337,7 @@ export async function createServer(options = {}) {
     try {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
+      if (await cardCatalogHttp(request, response, url)) return;
       if (path === '/internal/ingest/v2/resolve-capture') {
         if (request.method !== 'POST') return json(response, 405, { error: 'method_not_allowed' });
         const secret = options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN;
@@ -1769,6 +1814,7 @@ export async function createServer(options = {}) {
         if (subroute === 'actions' && request.method === 'POST') {
           requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
+          const getVerifiedCardCatalog = await prepareCardCatalogs([ingestRuleEvidenceStore?.load(engine.getPrivateRoom(id))].filter(Boolean));
           if (payload.type === 'rename' || payload.type === 'set_seat') {
             const privateRoom = engine.getPrivateRoom(id);
             const actor = engine.session(bearer(request));
@@ -1797,6 +1843,7 @@ export async function createServer(options = {}) {
                   && formal.gameUuid === ruleSnapshot.gameUuid) {
                 engine.applyIngestPangolinEvidence(id, ruleSnapshot);
                 engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
+                engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
               }
               if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);
@@ -1911,7 +1958,7 @@ export async function createServer(options = {}) {
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;
-  server.drainIngestRoomEvents = () => ingestRoomEventConsumer?.drain() ?? Promise.resolve({ cursor: 0, processed: 0 });
+  server.drainIngestRoomEvents = () => drainIngestRoomEvents();
   const discussionExpiryTimer = setInterval(() => {
     if (stopping) return;
     void queueMutation(() => {

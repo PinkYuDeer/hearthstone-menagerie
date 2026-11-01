@@ -35,7 +35,9 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
       refreshCoinsEnabled: config.authEnabled === true,
       // In-app companion updates: the signed feed publish-windows.ps1 writes.
       companionUpdatesDirectory: join(ROOT, 'data/formal-beta/companion-updates'),
-      companionPackageFile: join(ROOT, 'data/formal-beta/companion-package.zip') });
+      companionPackageFile: join(ROOT, 'data/formal-beta/companion-package.zip'),
+      cardDataDirectory: process.env.ZOO_CARD_DATA_DIRECTORY ?? join(ROOT, 'data/formal-beta/card-data'),
+      cardDataTrustFile: process.env.ZOO_CARD_DATA_TRUST_FILE ?? join(ROOT, 'release/companion/app/deployment.json') });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
     ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
       ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
