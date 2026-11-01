@@ -54,10 +54,17 @@
 - 新真实八源HTTP场景通过21,231,746B/40块完整快照，后续只下载缺失块；chunk503不改room/cache/cursor，SQL失败全回滚，双服务重启及旧ID内容不变。HTTP两文件16/16、cache11/11通过，0跳过；channel固定ID、旧full格式、损坏chunk/manifest、非loopback与伪造转发授权均有反例。
 - 分块最终全ingest432/432、smoke477/477，0失败/超时/跳过，lint/source/diff通过。日志 `connect-all-animals-stage2-ingest-chunks.log`、`connect-all-animals-stage2-smoke-chunks.log`；标准smoke `smoke-2026-11-01T17-46-17-115Z.{json,tap}`。
 
+## 实际启用与只读部署检查
+
+- `b70f2fa`、`9f6558f`、`e8adff6` 已push；真实副本两轮启动恢复分别32.9/31.1秒，36/36 ACK及来源水位恢复，31个非空来源完整journal重放，0新隔离，空闲循环无增长。备份文件SHA不变、4个隔离服务全部关闭。
+- 使用 `node tools/formal-beta/restart-live.mjs` 原地重启，返回 `BETA_RESTART_OK`；本机网站401、ingest200，公网首页303、ingest200。未改变伴侣输入或构建伴侣，未直接修改生产库。
+- 启用后两次间隔10秒只读检查，两库quick_check均ok；website application/cursor与ingest event cursor均26609且不增长。ingest保存2份固定快照、177块；网站cache为0符合当前旧房均已finished或河豚结算停止上传的scope，不冒充新局动物触发已发生。内部manifest无token403。
+- 部署证据：`zoo-work/logs/optimization/beta/connect-all-animals-stage2-restart.log`、`zoo-work/evidence/connect-all-animals/stage2/live-deployment-result.json`；真实恢复证据 `restore-isolated-result-20261101.json` 与 `restored-snapshot-measurement-20261101.json`。
+
 ## 阶段边界
 
 - 本阶段未改变伴侣输入、上传协议或伴侣任务展示，不重建已有伴侣包。
 - 其余动物仍按清单逐项接通；私密通道可用不代表全部动物已消费这些事实。C08/C09为下一阶段；C01新目标语义仍待用户澄清。
 - 基础阶段 `379d02a` 的真实击杀/损失/胜负与权威时钟继续保留。完整范围的否定事实、各动物分数与生命周期不能用基础绿测替代。
 - 3个失败fixture目录的删除曾被自动审批以 `blocked by policy` 拒绝，留在 `zoo-work/tmp/tests/rule-snapshot-channel/`，未换工具绕过。源码与测试不依赖它们。
-- 浏览器实际验收、部署与提交证据在完成后补记；在这些证据齐备前不声称本阶段已上线或全部goal完成。
+- 第二阶段已启用；下一场真人触发与其余动物逐项验收仍按完整清单推进，不据此声称28/28完成。
