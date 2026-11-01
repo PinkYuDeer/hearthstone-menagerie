@@ -1008,6 +1008,16 @@ test('the first playing explanation highlights live matchmaking and holds the le
   assert.deepEqual(h.requests, [lesson.key]);
 });
 
+test('player and judge tutorials send record checks directly to the retained registration area', () => {
+  for (const mode of ['player', 'judge']) {
+    const h = harness();
+    const lesson = guide({ key: `${mode}:playing-start`, kind: 'orientation', step: 'playing-start', playerId: null, number: null });
+    h.instance.sync(viewRoom(lesson, mode, { key: lesson.key, kind: 'guide', manual: true }, { phase: 'playing', roundNumber: 1 }), h.env);
+    assert.match(h.instance.panel.innerHTML, /需要补录或核对时，直接在页面的“本局信息登记”区域操作/);
+    assert.doesNotMatch(h.instance.panel.innerHTML, /来源与采集状态|ROOM CONTEXT|ingest-context|打开本局信息登记/);
+  }
+});
+
 test('rabbit receipt status uses the native skill record and waits for acknowledgement before the random confirmations', async () => {
   const h = harness(), record = new Element();
   h.targets.set('skill-request-rabbit-request', record);

@@ -13,6 +13,8 @@
 .hero-selection-grid[data-candidate-count="1"] { grid-template-columns: minmax(0, 1fr); max-width: 24rem; margin-inline: auto; }
 .hero-selection-card { min-width: 0; border: 1px solid var(--line-strong, #ded8ce); border-radius: .7rem; background: var(--white, #fffdfa); overflow: hidden; }
 .hero-selection-card.is-selected { border-color: var(--gold, #d8b66f); box-shadow: 0 0 0 1px var(--gold, #d8b66f); }
+.hero-selection-card.is-locked .hero-selection-hero-render, .hero-selection-card.is-locked .entity-portrait { filter: grayscale(1) brightness(.55); }
+.hero-selection-lock { position:absolute; inset:0 0 auto; z-index:2; padding:.25rem .4rem; border-radius:.5rem; background:#27231fee; color:#f1d4b1; font-size:11px; font-weight:700; text-align:center; pointer-events:none; }
 .hero-selection-summary { display: grid; position: relative; justify-items: center; gap: .4rem; padding: .7rem; cursor: pointer; list-style: none; text-align: center; }
 .hero-selection-summary::-webkit-details-marker { display: none; }
 .hero-selection-summary:focus-visible { outline: 3px solid var(--blue, #285bc1); outline-offset: -3px; }
@@ -69,6 +71,8 @@
    base hero's armor, or its health when it has none, where the shield sits. */
 .hero-selection-preview.is-roster .hero-selection-hero-render { position:relative; container-type:inline-size; display:block; width:80px; aspect-ratio:404/419; background:center/100% auto no-repeat; filter:drop-shadow(0 3px 5px #0008); }
 .hero-selection-preview.is-roster .hero-selection-card.is-selected .hero-selection-hero-render { filter:drop-shadow(0 0 8px #edcb70cc); }
+.hero-selection-preview.is-roster .hero-selection-card.is-locked .hero-selection-hero-render { filter:grayscale(1) brightness(.55) drop-shadow(0 3px 5px #0008); }
+.hero-selection-preview.is-roster .hero-selection-lock { position:static; grid-column:2; grid-row:3; padding:0; border-radius:0; background:none; color:var(--live-gold,#c99a3a); text-align:left; }
 .hero-selection-preview.is-roster .hero-selection-hero-canvas { position:absolute; left:-2.809%; top:-3.157%; width:95.973%; aspect-ratio:410/470;
   --hero-select-frame:url('/assets/battlegrounds/hero-select-frame-rare.webp'); --hero-select-mask:url('/assets/battlegrounds/hero-select-mask-rare.png'); }
 .hero-selection-preview.is-roster .is-epic .hero-selection-hero-canvas { --hero-select-frame:url('/assets/battlegrounds/hero-select-frame-epic.webp'); --hero-select-mask:url('/assets/battlegrounds/hero-select-mask-epic.png'); }
@@ -132,5 +136,12 @@
 .hero-selection-preview.is-roster .hero-selection-selected { font-size:10px; color:var(--live-gold,#c99a3a); }
 .hero-selection-preview.is-roster .hero-selection-description { position:absolute; left:0; top:calc(100% + 6px); z-index:20; width:260px; padding:10px 12px; border:0; border-radius:9px;
   background:var(--live-tip,#1b2238f5); color:var(--live-tip-text,#f3efff); font-size:12px; box-shadow:0 10px 24px #0b173255; }
+@media(max-width:760px) {
+  .hero-selection-preview.is-roster .hero-selection-owner { max-width:100%; }
+  .hero-selection-preview.is-roster [data-selection-category="hero_selection"] .hero-selection-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .hero-selection-preview.is-roster [data-selection-category="hero_selection"] .hero-selection-card:not(.is-hand-card) .hero-selection-summary { display:flex; flex-direction:column; padding:2px; text-align:center; }
+  .hero-selection-preview.is-roster .hero-selection-hero-render { width:56px; }
+  .hero-selection-preview.is-roster .hero-selection-description { position:fixed; inset:auto 20px 20px; width:auto; }
+}
 @keyframes live-choice-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 @keyframes live-choice-out { from { opacity:1; transform:none; } to { opacity:0; transform:translateY(-6px); } }

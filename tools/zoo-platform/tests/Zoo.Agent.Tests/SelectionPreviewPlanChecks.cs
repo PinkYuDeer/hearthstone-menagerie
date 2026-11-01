@@ -28,5 +28,28 @@ internal static class SelectionPreviewPlanChecks
         Require(!old.Allows(Choice("hero_selection", "hero_selection", 0)), "Absent preview request silently enabled collection.");
         return Task.CompletedTask;
     }
+
+    public static Task HeroLockTransport()
+    {
+        var card = new EntitySnapshot(101, "Candidate", "BG_TEST", 1, null, "HAND", 1, "HERO", null, 30, 30,
+            10, null, new Dictionary<string, string> { ["BACON_LOCKED_MULLIGAN_HERO"] = "1" }, HeroSelectionLocked: true);
+        var frame = new SelectionFrame(1, "hero_selection", "MULLIGAN", 1, "Player", null,
+            [card, card with { EntityId = 102, HeroSelectionLocked = false }, card with { EntityId = 103, HeroSelectionLocked = null }],
+            [card with { EntityId = 102, HeroSelectionLocked = false }], 1, 1, "disclosed_candidates", "fixture");
+        foreach (var kind in new[] { "selection_snapshot", "selection_picked" })
+        {
+            var original = new CollectorEvent(kind, 1, kind, "game", 0, "hero_selection", DateTimeOffset.UtcNow, null, "power", 1, false, frame);
+            var compact = SemanticCapturePlan.Compact(original);
+            var payload = AgentJson.Element(compact.Data);
+            var candidates = payload.GetProperty("candidates");
+            Require(candidates[0].GetProperty("heroSelectionLocked").GetBoolean()
+                && !candidates[1].GetProperty("heroSelectionLocked").GetBoolean()
+                && !candidates[2].TryGetProperty("heroSelectionLocked", out _), "Compaction lost the true/false/unknown hero lock contract.");
+            Require(!payload.GetProperty("selected")[0].GetProperty("heroSelectionLocked").GetBoolean(), "Confirmed hero lock state was lost.");
+            Require(!candidates[0].GetProperty("tags").EnumerateObject().Any(), "Raw locking tags were uploaded instead of the bounded boolean.");
+            Require(payload.GetRawText() == AgentJson.Element(SemanticCapturePlan.Compact(compact).Data).GetRawText(), "Repeated compaction changed hero locks.");
+        }
+        return Task.CompletedTask;
+    }
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
 }

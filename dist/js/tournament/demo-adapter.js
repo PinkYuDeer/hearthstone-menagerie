@@ -65,7 +65,7 @@ export function demoToolbarDescription(view,{drawRolling=false}={}){
     if(judge&&guide.step==='pregame-progress')return '先看赛前进度区域，了解正在等待选手发动、裁判确认或相关选手确认收到。准备完成后再确认开局。';
     if(judge&&guide.step==='pregame-players')return '关注选手卡上的“等待发动”和“待裁判确认”，接下来学习小鹿自动确认与穿山甲的全场提醒。';
     if(guide.step==='pregame-ready')return '赛前技能与确认全部完成，进度条已走满。确认炉石房间已拉齐，再点击“我已知晓”，由演示裁判确认开局。';
-    if(guide.step==='playing-start')return '炉石开始后，观察“匹配中”“正在连接对局”“等待英雄选择”实时进度；房间首位选手的伴侣提供可信信号后，全房同步看到。入座后先显示房间成员、各自伴侣的连接状态与炉石组队名单（未识别 # 编号时显示游戏内名字），进入酒馆对局后切换为对局实时信息，英雄候选在所属选手栏位右侧展开，并回炉石完成选择；同步时保留卡片与展开状态。在实时信息区查看每位选手的英雄技能、饰品与场上黑暗之赐词条，效果变化时淡入淡出。请继续留意技能记录与通知。';
+    if(guide.step==='playing-start')return '炉石开始后，观察“匹配中”“正在连接对局”“等待英雄选择”实时进度；房间首位选手的伴侣提供可信信号后，全房同步看到。入座后先显示房间成员、各自伴侣的连接状态与炉石组队名单（未识别 # 编号时显示游戏内名字），进入酒馆对局后切换为对局实时信息，英雄候选在所属选手栏位右侧展开，锁定英雄标明锁定并显示实际可选数量，状态未知时不推断礼遇；回炉石完成选择。同生命加护甲时按已观测的游戏内榜位排列。同步时保留卡片与展开状态。在实时信息区查看每位选手的英雄技能、饰品与场上黑暗之赐词条，效果变化时淡入淡出。请继续留意技能记录与通知。';
     if(guide.step==='rabbit-receipts'){const request=(view.current?.skills||[]).find(item=>item.id===guide.requestId);return '在技能协作台留意本次技能的确认情况。点击“我已知晓”后，其余选手会在 2 秒内陆续随机确认。'+(request?.collaboration?.autoCompleteOnAcknowledgement===false?'实际生效后由裁判确认完成。':'全部确认收到后自动完成。');}
     if(guide.step==='round-three')return '比赛通常采用 BO3，也可以在创建赛事时自定义。第三局仅作流程演示，回到你入座的选手；包括自己的动物选择、技能与确认都会静默完成，无需操作或处理通知。';
   }

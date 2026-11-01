@@ -41,7 +41,8 @@ public sealed record EntitySnapshot(int EntityId, string? Name, string? CardId, 
     EntityMetadata? Metadata = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? KeywordFlags = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? DarkGifts = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestDetail? Quest = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestDetail? Quest = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? HeroSelectionLocked = null);
 /// <summary>A quest card's target, progress and reward (the card text prints the target as 0).</summary>
 public sealed record QuestDetail(int? Progress, int? Total, string? RewardCardId, int? RewardDbId, bool Completed);
 /// <summary>A hero's quest reward as the leaderboard shows it to everyone.</summary>

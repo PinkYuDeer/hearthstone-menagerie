@@ -215,7 +215,12 @@ function extractEvent(event, scope, scheduled) {
     }
     if (own(p, 'endHealth') && p.endHealthConfirmed === true)
       claim('player.health_end', p.playerId, p.endHealth);
-    // The live leaderboard as of the round's start boundary: one stable value
+    // Current display position can change during hero selection or a round.
+    // Keep it separate from round-start places used by animal rules.
+    const currentPlace = p.leaderboardPlace ?? (!finalOutcome ? p.placement : null);
+    if (Number.isSafeInteger(currentPlace) && currentPlace >= 1 && currentPlace <= 8)
+      claim('player.leaderboard_current', p.playerId, currentPlace);
+    // The leaderboard as of the round's start boundary: one stable value
     // per round, also the ranking the server binds God to at round eight.
     const place = p.placement ?? p.leaderboardPlace;
     if (!finalOutcome && event.kind === 'player_snapshot' && event.payload.boundary === 'round_start'

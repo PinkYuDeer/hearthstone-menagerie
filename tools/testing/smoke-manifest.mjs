@@ -41,6 +41,10 @@ export const smokeGroups = {
     'tests/unit/accepted-birds-migration.test.mjs',
     'tests/integration/account-seat-recovery.test.mjs',
     'tests/integration/seat-inheritance.test.mjs',
+    'tests/ingest/leaderboard-current.test.mjs',
+    'tests/ui/roster-leaderboard-order.test.mjs',
+    'tests/formal-hero-selection.test.mjs',
+    'tests/ui/hero-selection-preview.test.mjs',
   ],
   '私密信息可见性': [
     'tests/integration/skill-visibility.test.mjs',

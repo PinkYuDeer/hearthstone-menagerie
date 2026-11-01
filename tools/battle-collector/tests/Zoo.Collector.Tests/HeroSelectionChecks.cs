@@ -113,6 +113,50 @@ internal static class HeroSelectionChecks
             Require(frame.Origin == null && frame.Opportunity == null && frame.Selected.All(e => e.Origins?.All(o => o.Kind != "discover") != false), "英雄选择不应成为发现或黑暗之赐");
         });
 
+        run("英雄候选按真实锁定标签区分四个展示与两个可选，不按左右位置或礼遇按钮推断", () =>
+        {
+            var f = new Case(); f.Offer(4);
+            f.Feed("TAG_CHANGE Entity=101 tag=BACON_LOCKED_MULLIGAN_HERO value=1");
+            f.Feed("TAG_CHANGE Entity=104 tag=3877 value=1");
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=BACON_UNLOCK_MULLIGAN_HERO_ENABLED value=1");
+            f.Engine.FlushRecruitmentObservation();
+            var frame = (SelectionFrame)f.HeroEvents.Last().Data;
+            Require(frame.Candidates.Select(item => item.HeroSelectionLocked).SequenceEqual(new bool?[] { true, false, false, true }),
+                "锁定英雄或完整定义的默认未锁定状态丢失，或购买/重掷按钮被误当成礼遇");
+            f.Feed("TAG_CHANGE Entity=104 tag=3877 value=0");
+            f.Engine.FlushRecruitmentObservation();
+            Require(((SelectionFrame)f.HeroEvents.Last().Data).Candidates[3].HeroSelectionLocked == false, "实际解锁没有刷新当前英雄选项");
+            f.Pick(104, Heroes[3]);
+            Require(((SelectionFrame)f.HeroEvents.Last().Data).Selected.Single().HeroSelectionLocked == false, "确认选择丢失当前锁定状态");
+            var picked = f.HeroEvents.Last();
+            f.Feed("TAG_CHANGE Entity=GameEntity tag=TURN value=1"); f.Feed("TAG_CHANGE Entity=104 tag=3877 value=1");
+            f.Engine.FlushRecruitmentObservation();
+            Require(f.HeroEvents.Last() == picked && ((SelectionFrame)picked.Data).Candidates[3].HeroSelectionLocked == false,
+                "确认后不应使用后续状态回填原选项");
+        });
+
+        run("不完整候选锁定未知，非法或冲突标签不能冒充解锁", () =>
+        {
+            var partial = new Case(); partial.Header(); partial.Candidate(0, 101, Heroes[0]);
+            partial.Engine.FlushRecruitmentObservation();
+            Require(((SelectionFrame)partial.HeroEvents.Last().Data).Candidates[0].HeroSelectionLocked == null,
+                "仅公开引用不证明英雄已解锁");
+            foreach (var bad in new[] { "-1", "not-a-number" })
+            {
+                var f = new Case(); f.Offer(1); f.Feed($"TAG_CHANGE Entity=101 tag=BACON_LOCKED_MULLIGAN_HERO value={bad}");
+                f.Engine.FlushRecruitmentObservation();
+                Require(((SelectionFrame)f.HeroEvents.Last().Data).Candidates[0].HeroSelectionLocked == null, "非法锁定标签被当成可选");
+            }
+            var conflict = new Case(); conflict.Offer(1);
+            conflict.Feed("TAG_CHANGE Entity=101 tag=BACON_LOCKED_MULLIGAN_HERO value=1");
+            conflict.Feed("TAG_CHANGE Entity=101 tag=3877 value=0"); conflict.Engine.FlushRecruitmentObservation();
+            Require(((SelectionFrame)conflict.HeroEvents.Last().Data).Candidates[0].HeroSelectionLocked == null, "冲突标签被当成可信锁定状态");
+            var discover = new Case(); discover.Card(101, Heroes[0]); discover.Feed("TAG_CHANGE Entity=101 tag=3877 value=1");
+            discover.Header(type: "GENERAL"); discover.Candidate(0, 101, Heroes[0]); discover.Engine.FlushRecruitmentObservation();
+            Require(((SelectionFrame)discover.Sink.Events.Last(e => e.Kind == "selection_snapshot").Data).Candidates[0].HeroSelectionLocked == null,
+                "非英雄选择泄漏候选锁定语义");
+        });
+
         run("选英雄确认缺少候选packet时保留未知候选和未知选择约束", () =>
         {
             var f = new Case(); f.Card(101, Heroes[0]); f.Pick(101, Heroes[0]);

@@ -181,24 +181,34 @@
       const section = node('section', 'hero-selection-owner');
       section.setAttribute('data-player', player.playerId);
       section.setAttribute('data-selection-category', category);
-      section.append(node('h3', '', placement === 'roster' ? `${label}选择 · 回游戏确认` : `${player.displayName || (player.playerId === viewer.playerId ? '你' : '选手')} · ${label}选择`));
       const selected = array(player.selected).slice(0, 1), selectedId = safeId(selected[0]?.cardId);
       const candidates = array(player.candidates).filter(card => safeId(card?.cardId)).slice(0, 8);
       const confirmed = player.status === 'selected' && selectedId;
       const offers = confirmed ? selected : candidates;
+      const lockedCount = category === 'hero_selection' ? candidates.filter(card => card.locked === true).length : 0;
+      const availableCount = category === 'hero_selection' ? candidates.filter(card => card.locked === false).length : 0;
+      const accessKnown = candidates.length > 0 && lockedCount + availableCount === candidates.length;
+      const availability = category === 'hero_selection' && !confirmed && (accessKnown || lockedCount > 0)
+        ? accessKnown ? `${availableCount} 个可选、${lockedCount} 个锁定` : `${lockedCount} 个锁定，其余解锁状态待确认` : '';
+      section.append(node('h3', '', placement === 'roster' ? `${label}选择${availability ? ` · ${availability}` : ''} · 回游戏确认`
+        : `${player.displayName || (player.playerId === viewer.playerId ? '你' : '选手')} · ${label}选择`));
       const list = node('div', 'hero-selection-grid');
       list.setAttribute('data-candidate-count', offers.length);
       list.setAttribute('role', 'list');
       section.append(node('p', 'hero-selection-status', confirmed
-        ? `已选${label}：${selected[0].name || selectedId}` : `已观测 ${candidates.length} 个候选，等待展示选择结果`));
+        ? `已选${label}：${selected[0].name || selectedId}`
+        : availability
+          ? `已观测 ${candidates.length} 个英雄，${availability}，等待展示选择结果`
+          : `已观测 ${candidates.length} 个候选，等待展示选择结果`));
       for (const card of offers) {
         const id = safeId(card?.cardId); if (!id) continue;
         const chosen = confirmed && id === selectedId;
-        const detail = node('details', `hero-selection-card${chosen ? ' is-selected' : ''}`);
+        const locked = !confirmed && category === 'hero_selection' && card.locked === true;
+        const detail = node('details', `hero-selection-card${chosen ? ' is-selected' : ''}${locked ? ' is-locked' : ''}`);
         detail.setAttribute('role', 'listitem');
         detail.setAttribute('data-hero-selection-key', JSON.stringify([model.roomId, model.roundNumber, player.selectionKey, player.playerId, category, player.choiceId, id]));
         const summary = node('summary', 'hero-selection-summary');
-        summary.setAttribute('aria-label', `${card.name || id}${chosen ? `，已选${label}` : ''}，展开${category === 'hero_selection' ? '英雄技能' : label}详情`);
+        summary.setAttribute('aria-label', `${card.name || id}${chosen ? `，已选${label}` : locked ? '，游戏中已锁定' : ''}，展开${category === 'hero_selection' ? '英雄技能' : label}详情`);
         const imageId = safeId(card.imageId);
         if (placement === 'roster' && category !== 'hero_selection') {
           // In the live roster non-hero offers look like the game's hand cards.
@@ -247,6 +257,7 @@
         summary.append(node('strong', 'hero-selection-name', card.name || id),
           node('span', 'hero-selection-expand', category === 'hero_selection' ? '查看英雄技能' : '查看详情'));
         if (chosen) summary.append(node('span', 'hero-selection-selected', '已选择'));
+        if (locked) summary.append(node('span', 'hero-selection-lock', '🔒 已锁定'));
         const body = node('div', 'hero-selection-description');
         if (card.text) body.append(node('p', '', card.text));
         const powers = array(card.powers).slice(0, 9);

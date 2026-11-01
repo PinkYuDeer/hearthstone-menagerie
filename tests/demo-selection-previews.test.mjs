@@ -68,6 +68,11 @@ test('real DemoRooms supplies hero/trinket/dark-gift/Finley examples to all four
         assert.equal(elements.filter(element => element.tagName === 'IMG').length, cards.length);
         assert.ok(elements.filter(element => element.tagName === 'IMG').every(image => /^\/assets\/battlegrounds\/art\//.test(image.getAttribute('src'))));
         if (phase === 'pregame') {
+          for (const player of model.players.filter(player => player.category === 'hero_selection')) {
+            assert.deepEqual(player.candidates.map(card => card.locked), [true, false, false, true]);
+            assert.equal(player.candidates.find(card => card.cardId === player.selected[0].cardId).locked, false);
+          }
+          assert.match(control.textContent, /4 个英雄，2 个可选、2 个锁定/);
           assert.match(control.textContent, /沃金/); assert.match(control.textContent, /灵魂互换/); assert.match(control.textContent, /选择2个随从/);
           assert.match(control.textContent, /英雄技能选择/); assert.match(control.textContent, /战斗的荣耀/);
           assert.ok(model.players.filter(player => player.category === 'hero_power').every(player => player.gameRound === 0));
@@ -148,6 +153,7 @@ test('playing-start player/judge copy explains native disclosures, timing, right
     assert.match(markup, /查看英雄技能.*查看详情.*展开说明.*键盘.*Enter/s);
     assert.match(markup, /接入伴侣和补全座位均在右侧显示已观测的技能.*鼠标悬浮或键盘聚焦技能可查看详情/s);
     assert.match(markup, /实际选择仍需回到炉石游戏内完成/);
+    assert.match(markup, /锁定英雄.*可选数量.*状态未知.*同生命加护甲.*游戏内榜位/);
     assert.match(markup, /独立模拟数据.*不扣除真实账户资产/s);
     assert.equal([...markup.matchAll(/data-demo-next/g)].length, 1);
     assert.doesNotMatch(markup, /data-demo-selection|data-demo-auto|data-demo-skip/);

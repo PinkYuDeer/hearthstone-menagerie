@@ -67,6 +67,32 @@ test('a confirmed hero is labelled without creating a website choice action', ()
   assert.equal(root.querySelectorAll('button').length, 0);
 });
 
+test('locked heroes remain visible with details but only unlocked heroes count as available in every production placement', () => {
+  for (const placement of ['main', 'right', 'roster']) for (const perspective of [viewer, { isJudge: true }]) {
+    const f = fixture(), data = model(4);
+    data.players[0].candidates.forEach((card, index) => { card.locked = index === 0 || index === 3; });
+    const root = f.api.render(data, { viewer: perspective, placement });
+    const details = root.querySelectorAll('details');
+    assert.equal(details.length, 4);
+    assert.deepEqual(details.map(node => node.className.includes('is-locked')), [true, false, false, true]);
+    assert.match(root.textContent, /4 个英雄，2 个可选、2 个锁定/);
+    if (placement === 'roster') assert.match(root.querySelector('h3').textContent, /2 个可选、2 个锁定/);
+    assert.match(details[0].querySelector('summary').getAttribute('aria-label'), /游戏中已锁定/);
+    assert.match(details[0].textContent, /技能说明0/);
+    assert.equal(details[0].getAttribute('inert'), undefined);
+    assert.equal(root.querySelectorAll('button').length, 0);
+    delete data.players[0].candidates[1].locked;
+    assert.match(f.api.render(data, { viewer: perspective, placement }).textContent, /其余解锁状态待确认/);
+    data.players[0].status = 'selected'; data.players[0].selected = [hero(1)];
+    const selected = f.api.render(data, { viewer: perspective, placement });
+    assert.equal(selected.querySelectorAll('details').length, 1);
+    assert.doesNotMatch(selected.textContent, /已锁定|个可选/);
+  }
+  const f = fixture(), unknown = f.api.render(model(4), { viewer });
+  assert.doesNotMatch(unknown.textContent, /个可选|个锁定|礼遇已解锁/);
+  assert.match(styles, /\.hero-selection-card\.is-locked/);
+});
+
 test('mount retains disclosure/focus while polling; choice, website game and empty progression reset the control', () => {
   const f = fixture(), data = model();
   let handle = f.api.mount(f.host, data, { viewer }), root = handle.root, details = root.querySelector('details');

@@ -214,6 +214,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("explicit local reset clears test session and unbinds device", ResetLocal),
     ("semantic default emits compact game events without raw frames", SemanticChecks.DefaultCapture),
     ("selection preview plans collect only disclosed hero trinket and gift choices in their actual phases", SelectionPreviewPlanChecks.CategoryAndPhaseBoundaries),
+    ("hero selection locks retain true false and unknown across compact transport", SelectionPreviewPlanChecks.HeroLockTransport),
     ("local parser contexts join only files from the same directory and never enter upload events", SemanticSourceContextChecks.LocalSourceBoundaries),
     ("confirmed elimination reaches compact numeric-field transport in the same round without raw logs", SemanticChecks.ImmediateOutcome),
     ("every card snapshot carries only observed keyword hex bits and clears consumed shields", KeywordProjectionChecks.Projection),

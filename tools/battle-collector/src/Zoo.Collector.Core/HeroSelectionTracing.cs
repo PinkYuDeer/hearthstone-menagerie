@@ -26,6 +26,32 @@ public sealed partial class CollectorEngine
         entity.Zone is "HAND" or "3" && (entity.CardType is "HERO" or "3"
             || allowUnknownType && entity.CardType == null);
 
+    private static EntitySnapshot HeroSelectionLock(EntitySnapshot snapshot)
+    {
+        // Client GAME_TAG 3877 is BACON_LOCKED_MULLIGAN_HERO. Its mulligan
+        // actor and input handling use HasTag (> 0). An absent tag is zero
+        // only after a complete definition, never for a CHOICES reference.
+        // BACON_UNLOCK_MULLIGAN_HERO_ENABLED enables a reroll button and is
+        // not an entitlement flag, so it cannot unlock these candidates.
+        var values = new List<bool>();
+        foreach (var key in new[] { "BACON_LOCKED_MULLIGAN_HERO", "3877" })
+            if (snapshot.Tags.TryGetValue(key, out var raw))
+            {
+                if (!int.TryParse(raw, out var number) || number < 0)
+                    return snapshot with { HeroSelectionLocked = null };
+                values.Add(number > 0);
+            }
+        return snapshot with { HeroSelectionLocked = values.Distinct().Count() > 1 ? null
+            : values.Count > 0 ? values[0] : snapshot.DefinitionComplete == true ? false : null };
+    }
+
+    private static void RefreshHeroSelectionLocks(SelectionState state)
+    {
+        if (!state.HeroSelection) return;
+        foreach (var list in new[] { state.Candidates, state.Selected })
+            for (var index = 0; index < list.Count; index++) list[index] = HeroSelectionLock(list[index]);
+    }
+
     private void ClassifyHeroSelection(SelectionState state)
     {
         if (state.HeroSelection || state.Round != 0 || !BattlegroundsHeroSelectionContext) return;
@@ -51,7 +77,7 @@ public sealed partial class CollectorEngine
             var old = state.Candidates[index];
             if (!entities.TryGetValue(old.EntityId, out var entity) || !entity.DefinitionComplete || !entity.Hero
                 || entity.Tag("ZONE") is not "HAND" and not "3" || entity.Number("CONTROLLER") != old.Controller) continue;
-            var updated = Snapshot(entity) with { Name = CardNameCatalog.Resolve(entity.CardId) ?? Snapshot(entity).Name };
+            var updated = HeroSelectionLock(Snapshot(entity) with { Name = CardNameCatalog.Resolve(entity.CardId) ?? Snapshot(entity).Name });
             if (CollectorJson.Serialize(old) == CollectorJson.Serialize(updated)) continue;
             state.Candidates[index] = updated;
             changed = true;

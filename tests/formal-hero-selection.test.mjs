@@ -41,6 +41,51 @@ test('only owner sees offers; judge sees verified owners and spectators receive 
   for (const viewer of [{}, { playerId: 'spectator' }, { role: 'judge' }]) assert.deepEqual(project(room(), streams, viewer).players, []);
 });
 
+test('hero lock evidence distinguishes four displayed heroes from two available without guessing entitlement', () => {
+  const candidates = ids.map((cardId, index) => ({ cardId, heroSelectionLocked: index === 0 || index === 3 }));
+  const stream = projection([fact(1, 'selection_snapshot', { candidates })]);
+  const result = project(room(), [stream]);
+  assert.deepEqual(result.players[0].candidates.map(card => card.locked), [true, false, false, true]);
+  assert.equal(result.players[0].candidates.length, 4);
+  assert.equal(project(room(), [stream], { playerId: 'p2' }).players.length, 0);
+  assert.deepEqual(project(room(), [stream], { isJudge: true }).players[0].candidates.map(card => card.locked), [true, false, false, true]);
+  assert.doesNotMatch(JSON.stringify(result), /perksUnlocked|battlePass/);
+  for (const invalid of [undefined, 'false', 0, null]) {
+    candidates[1].heroSelectionLocked = invalid;
+    const unknown = project(room(), [projection([fact(2, 'selection_snapshot', { candidates })])]);
+    assert.equal(Object.hasOwn(unknown.players[0].candidates[1], 'locked'), false, 'unknown remains unknown');
+  }
+});
+
+test('same-time captures merge unknown hero locks only for matching cards/entities and keep explicit conflicts hidden', () => {
+  const unknown = ids.map((cardId, index) => ({ cardId, entityId: index + 100 }));
+  const known = unknown.map((card, index) => ({ ...card, heroSelectionLocked: index === 0 || index === 3 }));
+  const make = candidates => projection([fact(1, 'selection_snapshot', { candidates })]);
+  const streams = [make(unknown), make(known)], before = structuredClone(streams);
+  for (const latest of [streams, [...streams].reverse()]) {
+    for (const viewer of [{ playerId: 'p1' }, { isJudge: true }]) {
+      const result = project(room(), latest, viewer);
+      assert.equal(result.players.length, 1);
+      assert.deepEqual(result.players[0].candidates.map(card => card.locked), [true, false, false, true]);
+      assert.deepEqual(result.players[0].candidates.map(card => [card.cardId, card.entityId]), unknown.map(card => [card.cardId, card.entityId]));
+    }
+    assert.deepEqual(project(room(), latest, { playerId: 'p2' }).players, [], 'merged evidence stays private to its owner and judge');
+  }
+  assert.deepEqual(streams, before, 'merging never changes capture evidence');
+  assert.ok(project(room(), [make(unknown), make(unknown)]).players[0].candidates.every(card => !Object.hasOwn(card, 'locked')));
+
+  const contradictory = known.map(card => ({ ...card })); contradictory[0].heroSelectionLocked = false;
+  const otherEntity = known.map(card => ({ ...card })); otherEntity[0].entityId = 999;
+  const otherCard = known.map(card => ({ ...card })); otherCard[0].cardId = ids[1];
+  for (const different of [contradictory, otherEntity, otherCard]) {
+    for (const pair of [[make(known), make(different)], [make(different), make(known)]])
+      assert.deepEqual(project(room(), pair).players, [], 'explicit conflicts or different entities/cards remain hidden');
+  }
+  const newerUnknown = make(unknown); newerUnknown._journal[0].payload.observedAt = '2026-10-22T00:00:02Z';
+  assert.ok(project(room(), [make(known), newerUnknown]).players[0].candidates.every(card => !Object.hasOwn(card, 'locked')),
+    'old known evidence cannot fill a newer observation’s unknown state');
+});
+
 test('UUID-less observations are restricted to authenticated owner/judge and cannot enter shared route', () => {
   const own = projection([fact(1)]); own.gameUuid = null; own.bindings = { 1: 'p1' };
   assert.equal(project(room(), [], { playerId: 'p1', authenticated: true }, [own]).players.length, 1);

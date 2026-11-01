@@ -12,7 +12,7 @@ runInNewContext(readFileSync(new URL('../../dist/js/roles.js', import.meta.url),
 const animalRoles = catalogContext.window.ZOO_ROLES;
 const context = { ZOO_ROLES: animalRoles };
 runInNewContext(source, context);
-const { formalCompanionMarkup, ingestContextMarkup, readFormalCompletion } = context.ZooFormalCompanion;
+const { formalCompanionMarkup, readFormalCompletion } = context.ZooFormalCompanion;
 const { rosterStatusMarkup } = context.ZooFormalCompanion;
 const clone = value => JSON.parse(JSON.stringify(value));
 const players = Array.from({ length: 8 }, (_, i) => ({ id: `p${i + 1}`, seat: i + 1, name: `测试选手${i + 1}#100${i}`, membership: 'active' }));
@@ -626,7 +626,7 @@ test('live roster shows only observed fields and never invents ranks, equipment 
     { playerId: 'p1', gameRank: 1, heroName: '重复记录不应覆盖' },
   ];
   const html = runtime.rosterStatusMarkup(fixture, viewer);
-  assert.deepEqual(rosterRows(html).map(row => row.id), ['p3', 'p1', 'p2', 'p4', 'p5', 'p6', 'p7', 'p8']);
+  assert.deepEqual(rosterRows(html).map(row => row.id), ['p1', 'p3', 'p2', 'p4', 'p5', 'p6', 'p7', 'p8']);
   assert.match(rosterRow(html, 'p1').body, /formal-roster-rank" aria-hidden="true"><\/div>/);
   assert.match(rosterRow(html, 'p1').body, /is-health"><dt>生命<\/dt><dd>0<\/dd>/);
   assert.doesNotMatch(rosterRow(html, 'p3').body, /formal-roster-stat is-health|formal-roster-stat is-armor|formal-roster-tier/);
@@ -885,25 +885,37 @@ test('each selected animal is labelled directly below its player hero portrait i
   }
 });
 
-test('ingest v2 room context uses the same formal surface for player, judge and demo perspectives', () => {
-  const fixture = room({ ingestV2: { webState: { state: 'in_room' }, context: {
-    gameType: 'friendly', localRole: 'player', perspectiveOwner: 'p1', gameState: 'combat'
-  }, sources: [{ captureId: 'capture-1', classification: 'normal', role: 'player', perspectiveOwner: 'p1', gameType: 'friendly', companionState: 'paired', coverage: 'self' }], coverage: { state: 'partial' } } });
-  const outputs = [
-    ingestContextMarkup(fixture, viewer),
-    ingestContextMarkup({ ...fixture, demo: { mode: 'player' } }, viewer),
-    ingestContextMarkup({ ...fixture, demo: { mode: 'judge' } }, { isJudge: true })
-  ];
-  for (const html of outputs) {
-    assert.match(html, /来源与采集状态/);
-    assert.match(html, /好友房/);
-    assert.match(html, /已在房间/);
-    assert.match(html, /本人视角/);
-    assert.match(html, /基础事实覆盖/);
-    assert.match(html, /capture-1/);
-    assert.match(html, /打开本局信息登记/);
+test('formal, tutorial, automatic and test rooms retain registration without the source context panel', () => {
+  for (const mode of [null, 'player', 'judge', 'auto', 'test']) {
+    for (const perspective of [viewer, { isJudge: true }]) {
+      const fixture = room({ requirements: [requirement(23)], ingestV2: { webState: { state: 'in_room' }, context: {
+        gameType: 'friendly', localRole: 'player', perspectiveOwner: 'p1', gameState: 'combat'
+      }, sources: [{ captureId: 'capture-1', classification: 'normal', role: 'player', coverage: 'self' }], coverage: { state: 'partial' } } });
+      fixture.phase = 'playing'; fixture.workflowVersion = 2;
+      if (mode) fixture.demo = { mode };
+      const before = clone(fixture), app = { innerHTML: '', contains: () => false, querySelectorAll: () => [] };
+      const runtime = { app, room: fixture, sessionRestorePending: false, demoRenderer: null, hallView: 'active', lastPhase: null, busy: false,
+        session: { name: players[0].name, role: perspective.isJudge ? 'judge' : 'player' },
+        identityButton: { setAttribute() {}, dataset: {} }, demoClient: { active: !!mode }, demoModes: {},
+        document: { activeElement: null, getElementById: () => null }, identityNeedsBattleTag: () => false,
+        myPlayer: () => players.find(player => player.id === perspective.playerId), isJudge: () => !!perspective.isJudge,
+        isSeated: player => Number.isInteger(player.seat), escapeHTML: value => String(value),
+        roomHeaderMarkup: () => '<header class="room-heading">对局</header>' };
+      for (const name of ['roomMembershipMarkup', 'matchPhaseMarkup', 'initialRosterMarkup', 'achievementRegistrationMarkup',
+        'godPanelMarkup', 'refereeSeatsMarkup', 'historyMarkup', 'demoToolbarMarkup', 'ownershipRecoveryMarkup',
+        'collaborationAlertMarkup', 'roomSidebarMarkup']) runtime[name] = () => '';
+      for (const name of ['restoreFormDrafts', 'syncSkillBattleForm', 'syncPufferfishOrder', 'syncRoosterCombatForm',
+        'enhancePlayerPickers', 'prepareDemoStageControls']) runtime[name] = () => {};
+      runInNewContext(source + '\n' + tournamentDefinition('renderContents'), runtime);
+      runtime.renderContents();
+      assert.doesNotMatch(app.innerHTML, /ingest-context|INGEST V2|ROOM CONTEXT|来源与采集状态|基础事实覆盖|打开本局信息登记|capture-1/, mode);
+      assert.equal((app.innerHTML.match(/id="formal-companion-heading"/g) || []).length, 1, mode);
+      assert.match(app.innerHTML, /本局信息登记/);
+      assert.match(app.innerHTML, /class="formal-completion-form"/);
+      assert.match(app.innerHTML, /data-report-type="owl_battle"/);
+      assert.deepEqual(fixture, before, 'hiding the panel does not modify capture or registration state');
+    }
   }
-  assert.equal(outputs[0].replace(/data-demo-mode="[^"]+"/g, ''), outputs[1].replace(/data-demo-mode="[^"]+"/g, ''));
 });
 
 test('before a match the member list shows the Battlegrounds party; names without #suffix still help players find each other', () => {

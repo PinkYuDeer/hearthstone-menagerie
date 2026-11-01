@@ -29,6 +29,9 @@
 - `identity_observed/player_registered/player_name_observed/player_names_restored` 保存 playerId、实际可得名称与账号；恢复名称须验证 expected gameUuid。
 - `game_started/game_ended/round_changed` 保存真实边界与终止依据，不由 HTTP 批次虚构边界；`coverage_gap/session_interrupted/spectator_ended` 保存缺口范围及最后完整 seq。
 - `player_snapshot/player_changed/player_outcome` 保存边界快照、字段变化及 playState/rank/明确终止依据；即时健康、边界健康与最终名次须区分。
+- 即时公开榜位 `player.leaderboard_current` 投影为 `leaderboardPlace`，用于同生命加护甲时的显示排序；`player.leaderboard_place` 与 `roundStartPlaces` 只保留回合开局榜位，规则读取不混用。
+- 英雄候选私有语义字段 `heroSelectionLocked` 为可空布尔：按客户端 `BACON_LOCKED_MULLIGAN_HERO/3877` 的 `HasTag` 判断；完整实体定义缺标记为可选，不完整、非法或冲突为未知。`3896` 只控制被锁英雄重掷按钮，不作礼遇拥有证明；压缩上传保留语义字段而不上传原始标签。
+- 网页保留全部展示候选并区分锁定与实际可选数，不按数量或左右位置推断礼遇；仅同时间、同实体和候选的未知锁态可补充明确证据，显式冲突继续隐藏。
 - 真实致命攻击及其持久英雄扣血生成 `player_snapshot(boundary=lethal_combat,victimPlayerId)`；完整八人当前名次与生命值映射为原子公开事实 `leaderboard.snapshot`，与回合开局名次独立。
 - 河豚仅凭已确认击杀、出局轮与对应死者即时完整榜单自动登记爆炸名次；当前快照不完整时等待下一招募完整榜单或裁判确认。熊免疫、臭鼬源反弹倒序、目标反弹幸存仍由主站规则引擎计算。
 - `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。

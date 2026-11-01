@@ -98,6 +98,7 @@ public sealed partial class CollectorEngine
     private void PublishSelectionPacket(SelectionState state)
     {
         ClassifyHeroSelection(state);
+        RefreshHeroSelectionLocks(state);
         if (state.PlayerId == null)
         {
             var owners = state.Candidates.Concat(state.Selected).Select(e => e.Controller ?? e.PlayerId)
