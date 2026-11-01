@@ -53,3 +53,31 @@ test('registration display preserves owner/judge visibility and never reveals an
   assert.equal(owner.length, 3); assert.ok(owner.every(item => item.playerId === 'p1'));
   assert.deepEqual(projectRoom(room, {}).formalCompanion.registrations, []);
 });
+
+test('tavern facts, affordability and actual penalties project only safe owner/judge values', () => {
+  const room = fixture(), digest = 'a'.repeat(64);
+  room.current.formalExecutionEvidence.push({ identity: 'upgrade', source: 'companion', requestId: 'rabbit', playerId: 'p1', gameRound: 6,
+    requirement: 'upgrade_tavern', verdict: 'violation', details: { evidenceDigest: digest, animalKey: 'rabbit', upgraded: false,
+      fromTier: 4, toTier: 4, board: ['PRIVATE-BOARD'] } });
+  room.current.formalUpgradeAssessments = [{ requestId: 'rabbit', playerId: 'p1', gameRound: 6, evidenceDigest: digest,
+    canUpgrade: false, shortfall: 2, acceptedCannotUpgrade: true, board: ['PRIVATE-BOARD'], hand: ['PRIVATE-HAND'],
+    resourceProof: 'PRIVATE-PROOF', evidenceFactIds: ['PRIVATE-PROVENANCE'], currentIngestEvidence: {
+      digest, state: 'satisfied', canUpgrade: false, requirement: 'upgrade_tavern', board: ['PRIVATE-MARKER'] } }];
+  room.current.formalExecutionPenalties = [{ id: 'fine', playerId: 'p1', gameRound: 6, requirement: 'upgrade_tavern', delta: -3,
+    active: false, reviews: [{ note: '撤销', raw: 'PRIVATE-REVIEW' }], raw: 'PRIVATE-PENALTY' }];
+  const current = structuredClone(room.current);
+  refreshIngestRegistrationDisplay(room);
+  const data = room.formalCompanion;
+  assert.equal(data.registrations.find(item => item.key === 'tavern:upgrade').payload.fromTier, 4);
+  assert.equal(data.upgradeAssessments[0].currentIngestEvidence.digest, digest);
+  assert.equal(data.executionPenalties[0].active, false);
+  assert.doesNotMatch(JSON.stringify(data), /PRIVATE-|resourceProof|evidenceFactIds/);
+  assert.deepEqual(room.current, current);
+  for (const viewer of [{}, { playerId: 'p2' }]) {
+    const formal = projectRoom(room, viewer).formalCompanion;
+    assert.deepEqual(formal.upgradeAssessments, []); assert.deepEqual(formal.executionPenalties, []);
+    assert.equal(formal.registrations.some(item => item.key === 'tavern:upgrade'), false);
+  }
+  assert.equal(projectRoom(room, { playerId: 'p1' }).formalCompanion.upgradeAssessments.length, 1);
+  assert.equal(projectRoom(room, { isJudge: true }).formalCompanion.executionPenalties.length, 1);
+});

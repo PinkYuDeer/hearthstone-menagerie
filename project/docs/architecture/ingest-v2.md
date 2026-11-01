@@ -6,6 +6,7 @@
 - Core 只从真实日志提取上下文和可见事实；Agent 管理 seq、本地队列、上传开关、重传与归档。服务器禁止重新解析上传的原始日志。
 - ingest 使用独立 Node 26+ 进程及受忽略的 `data/ingest/`。网站流式转发 `/ingest/v2/*`，保留内容编码和背压，不预先解析压缩 JSON。
 - SourceReducer 按 capture 和回合维护摘要；RoomAggregator 合并房间来源，EvidenceRules 只读摘要；只有网站适配层调用领域动作。
+- 当前摘要版本为 `source-v2-10`；固定规则快照的内部提取revision独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
 - 技能语义以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。动物使用稳定 `animalKey`，数字身份只在对应版本适配边界解释。
 - 设备活性、采集状态与领域效果分开；心跳或流量不得产生领域 revision。公开摘要禁止包含令牌、账号 hi/lo、私有商店和手牌。
 
@@ -29,6 +30,7 @@
 - `identity_observed/player_registered/player_name_observed/player_names_restored` 保存 playerId、实际可得名称与账号；恢复名称须验证 expected gameUuid。
 - `game_started/game_ended/round_changed` 保存真实边界与终止依据，不由 HTTP 批次虚构边界；`coverage_gap/session_interrupted/spectator_ended` 保存缺口范围及最后完整 seq。
 - `player_snapshot/player_changed/player_outcome` 保存边界快照、字段变化及 playState/rank/明确终止依据；即时健康、边界健康与最终名次须区分。
+- 升本活动保存实际kind/evidence与前后本数；升本能力保存有符号差额、冻结边界及已采实体复算的最小私密resourceProof。手牌不进入固定快照或公共room/SSE；上传同名resourceProof不被信任。跨回合/未知回合的角色、视角与上下文变化按来源seq参与否定窗口检查。
 - 即时公开榜位 `player.leaderboard_current` 投影为 `leaderboardPlace`，用于同生命加护甲时的显示排序；`player.leaderboard_place` 与 `roundStartPlaces` 只保留回合开局榜位，规则读取不混用。
 - 英雄候选私有语义字段 `heroSelectionLocked` 为可空布尔：按客户端 `BACON_LOCKED_MULLIGAN_HERO/3877` 的 `HasTag` 判断；完整实体定义缺标记为可选，不完整、非法或冲突为未知。`3896` 只控制被锁英雄重掷按钮，不作礼遇拥有证明；压缩上传保留语义字段而不上传原始标签。
 - 网页保留全部展示候选并区分锁定与实际可选数，不按数量或左右位置推断礼遇；仅同时间、同实体和候选的未知锁态可补充明确证据，显式冲突继续隐藏。

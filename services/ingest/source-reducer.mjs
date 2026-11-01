@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { contentHash } from './store.mjs';
 import { CONTEXT_KINDS, IDENTITY_KINDS, eventSubjects, extractRound, playerRows } from './extractors.mjs';
 
+export const SOURCE_REDUCER_VERSION = 'source-v2-10';
+
 const clone = value => structuredClone(value);
 const sorted = values => [...values].sort((a, b) => a - b);
 function frozen(value) {

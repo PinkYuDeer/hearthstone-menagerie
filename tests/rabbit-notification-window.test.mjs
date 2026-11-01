@@ -7,6 +7,19 @@ import { projectRoom, roomViewer } from '../lib/visibility.mjs';
 import { projectFormalAnimalAutomation } from '../lib/formal-animal-automation.mjs';
 import { setTrustedTavernRound } from './helpers/rabbit-round-fixture.mjs';
 
+test('ingest-v2 receipt time uses the scoped authority and never falls back after invalidation', () => {
+  const room = { phase: 'playing', roundNumber: 1, current: { battleReports: [{ gameRound: 99, status: 'approved' }],
+    combatEvents: [{ gameRound: 100 }], eliminationRounds: { p1: 98 } }, formalCompanion: { version: 2,
+    roomRound: 1, gameUuid: 'game', gameClockRevision: 1, gameClockBinding: { roomRound: 1, gameUuid: 'game' },
+    gameClock: { gameRound: 6, phase: 'recruit', evidenceFactId: 'boundary' } } };
+  assert.equal(trustedTavernRound(room), 6);
+  room.formalCompanion.gameClock = null;
+  assert.equal(trustedTavernRound(room), null);
+  room.formalCompanion.gameClock = { gameRound: 6, phase: 'recruit', evidenceFactId: 'boundary' };
+  room.formalCompanion.gameClockBinding.gameUuid = 'old-game';
+  assert.equal(trustedTavernRound(room), null);
+});
+
 function fixture({ gameRound = 2, phase = 'playing', evidence = false } = {}) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
   const judge = engine.createSession({ role: 'judge', name: '兔子窗口裁判' });

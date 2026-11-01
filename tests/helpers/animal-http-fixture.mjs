@@ -26,7 +26,7 @@ async function request(origin, path, body, auth) {
   return result;
 }
 
-export async function animalHttpFixture(t, { battleAnimals = false, pangolin = false, gameRound = 9, ingestFetch = fetch } = {}) {
+export async function animalHttpFixture(t, { battleAnimals = false, pangolin = false, tavernAnimal = null, reflectTavernTarget = null, gameRound = 9, ingestFetch = fetch } = {}) {
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'animal-run-v2-'));
   const websitePort = await freePort(), ingestPort = await freePort();
@@ -52,7 +52,7 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
   let room = engine.getPrivateRoom(roomId);
   const ids = room.players.map(player => player.id);
   // Controlled draw only. Every combat and placement below enters over HTTP.
-  const roles = pangolin ? [15, 3, 4, 6, 11, 8, 9, 10] : battleAnimals ? [23, 21, 22, 1, 11, 8, 9, 10] : [17, 18, 22, 23, 11, 8, 9, 10];
+  const roles = tavernAnimal ? [tavernAnimal === 'cat' ? 8 : 9, 3, 4, 6, 11, 2, reflectTavernTarget === null ? 7 : 12, 14] : pangolin ? [15, 3, 4, 6, 11, 8, 9, 10] : battleAnimals ? [23, 21, 22, 1, 11, 8, 9, 10] : [17, 18, 22, 23, 11, 8, 9, 10];
   room.current.picks = Object.fromEntries(ids.map((id, i) => [id, roles[i]]));
   room.betaTest = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
   room.phase = 'pregame';
@@ -60,8 +60,10 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
     room.settings.automaticReferee = true; activatePassiveSkills(room);
     act(judge, 'notify_skill', { requestId: room.current.skills.find(skill => skill.roleId === 15).id });
   }
+  if (tavernAnimal) { room.settings.automaticReferee = true; activatePassiveSkills(room); }
+  if (tavernAnimal && reflectTavernTarget !== null) act(actors[6], 'request_skill', { payload: { targetId: ids[reflectTavernTarget] } });
   if (battleAnimals) act(actors[0], 'request_skill', { payload: { gameRound: 6 } });
-  else if (!pangolin) {
+  else if (!pangolin && !tavernAnimal) {
     act(actors[0], 'request_skill', { payload: { targetIds: ids.slice(5) } });
     act(actors[1], 'request_skill', { payload: { targetId: ids[7] } });
   }
@@ -70,9 +72,9 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
   room = engine.getPrivateRoom(roomId);
   if (pangolin) for (const request of room.current.skills) for (const playerId of request.collaboration?.playerIds ?? [])
     act(actors[ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: request.id });
-  if (battleAnimals || pangolin) {
+  if (battleAnimals || pangolin || tavernAnimal) {
     engine.getPrivateRoom(roomId).settings.godWorkflowVersion = 1;
-    act(judge, 'start_game', pangolin ? { skipPregamePlayerIds: pregamePreparation(engine.getPrivateRoom(roomId)).waitingIds } : {});
+    act(judge, 'start_game', pangolin || tavernAnimal ? { skipPregamePlayerIds: pregamePreparation(engine.getPrivateRoom(roomId)).waitingIds } : {});
   } else room.phase = 'playing';
   const feederToken = (await readFile(join(directory, 'feeder.token'), 'utf8')).trim();
   const sources = [];
@@ -108,6 +110,25 @@ export async function animalHttpFixture(t, { battleAnimals = false, pangolin = f
     { kind: 'game_started', phase: 'recruit', payload: { gameUuid: 'animal-http-game', players } },
     { kind: 'player_snapshot', phase: 'recruit', payload: { boundary: 'round_start', players } },
   ]);
+  if (tavernAnimal) {
+    for (const source of sources) await send(source, [
+      { kind: 'round_changed', gameRound: 5, phase: 'recruit', payload: { round: 5 } },
+      { kind: 'player_snapshot', gameRound: 5, phase: 'recruit', payload: { boundary: 'round_start', players } },
+      { kind: 'combat_start_protection', gameRound: 5, phase: 'combat', payload: { trigger: 'combat_setup_complete',
+        quality: 'complete', localPlayerId: source.i + 1, players: players.map(player => ({ ...player,
+          damageCap: 15, immune: false, iceBlock: false })) } },
+    ]);
+    await runtime.website.drainIngestRoomEvents();
+    const tavernAction = (actor, type, payload = {}) => request(websiteOrigin, `/api/rooms/${roomId}/actions`,
+      { type, ...payload, revision: engine.getPrivateRoom(roomId).revision }, actor.token);
+    await tavernAction(actors[0], 'request_skill', { payload: { gameRound: 5, effectiveRound: 6 } });
+    const declaration = engine.getPrivateRoom(roomId).current.skills.find(skill => skill.playerId === ids[0]
+      && skill.roleId === (tavernAnimal === 'cat' ? 8 : 9));
+    assert.ok(declaration, 'the actual animal owner must create the tavern declaration');
+    if (declaration.status === 'pending') await tavernAction(judge, 'acknowledge_skill', { requestId: declaration.id });
+    for (const playerId of engine.getPrivateRoom(roomId).current.skills.find(skill => skill.id === declaration.id).collaboration?.playerIds ?? [])
+      await tavernAction(actors[ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: declaration.id });
+  }
   return { get runtime() { return runtime; }, get engine() { return engine; }, get db() { return db; },
     websiteOrigin, ingestOrigin, directory, actors, roomId,
     readSnapshot: async snapshotId => {

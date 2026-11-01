@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createIngestStore, contentHash } from '../../services/ingest/store.mjs';
-import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
+import { canonicalJson, createIngestStore, contentHash } from '../../services/ingest/store.mjs';
+import { createSourceReducer, SOURCE_REDUCER_VERSION } from '../../services/ingest/source-reducer.mjs';
 import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
 import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
-import { ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
+import { RULE_SNAPSHOT_VERSION, ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
 import { decodeRuleSnapshotManifest } from '../../services/ingest/rule-snapshot-storage.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
@@ -31,7 +31,7 @@ async function fixture(t, name) {
   const directory = await mkdtemp(join(parent, `${name}-`)), path = join(directory, 'ingest.sqlite');
   let store, consumer; const databases = [];
   function open() {
-    store = createIngestStore({ path, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now: () => 1000 });
+    store = createIngestStore({ path, sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now: () => 1000 });
     consumer = createRoomConsumer(store, { now: () => 1000 });
     store.setFrameHooks({ beforeAppend: (id, { receivedAt }) => consumer.heartbeat(id, receivedAt ?? 1000),
       afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
@@ -155,6 +155,44 @@ test('old snapshot ids stay fixed after new facts, lawful interval corrections a
   assert.throws(() => f.store.getRuleSnapshot(`rules-${'0'.repeat(64)}`), error => error.code === 'rule_snapshot_not_found');
   assert.throws(() => f.store.getRuleSnapshotManifest(`rules-${'0'.repeat(64)}`), error => error.status === 404 && error.code === 'rule_snapshot_not_found');
   assert.throws(() => f.store.getRuleSnapshotChunk('0'.repeat(64)), error => error.status === 404 && error.code === 'rule_snapshot_chunk_not_found');
+});
+
+test('v2-10 journal replay replaces a v2-9 extraction head at the same watermark while the old snapshot remains fixed', async t => {
+  const f = await fixture(t, 'extraction-version'), db = f.database();
+  const input = event(1, 'player_activity', 1, { playerId: 1, action: 'upgrade_tavern', fromValue: 2, toValue: 3,
+    evidence: 'persistent_tier_tag' });
+  const appended = f.append([input]); assert.ifError(appended.error); assert.equal(appended.result.ack, 1);
+  const newRef = marker(f.store)[0].value, fresh = f.store.getRuleSnapshot(newRef.snapshotId);
+  const legacy = structuredClone(fresh); delete legacy.sources[0].rounds[0].sections.activities[0].value.kind;
+  delete legacy.sources[0].rounds[0].sections.activities[0].value.evidence;
+  const { digest: _digest, ...body } = legacy; legacy.digest = contentHash(body);
+  const legacyRef = { snapshotId: `rules-${legacy.digest}`, digest: legacy.digest };
+  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 1 } });
+  db.prepare('UPDATE rule_snapshots SET snapshot_id=?,digest=?,input_signature=?,payload_json=? WHERE snapshot_id=?')
+    .run(legacyRef.snapshotId, legacyRef.digest, legacyInput, canonicalJson(legacy), newRef.snapshotId);
+  db.prepare('UPDATE rule_snapshot_heads SET snapshot_id=?,input_signature=? WHERE room_id=?').run(legacyRef.snapshotId, legacyInput, context.roomId);
+  db.prepare('UPDATE room_events SET value_json=? WHERE type=?').run(canonicalJson(legacyRef), 'rule_snapshot');
+  const notification = marker(f.store)[0], control = f.store.getControlRecord(notification.sealId).payload;
+  control.ruleSnapshotRef = legacyRef;
+  db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
+  f.store.checkpoint('rule-capture');
+  db.prepare('UPDATE checkpoints SET reducer_version=?').run('source-v2-9');
+  const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
+  f.restart();
+  assert.equal(f.store.recovery[0].throughSeq, 0);
+  assert.equal(f.store.recovery[0].replayedThrough, 1);
+  assert.ok(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'));
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
+  assert.equal(marker(f.store).length, 2);
+  const updated = f.store.getLatestRuleSnapshotRef(context.roomId);
+  assert.equal(updated.snapshotId, newRef.snapshotId);
+  assert.notEqual(updated.inputSignature, legacyInput);
+  assert.deepEqual(f.store.getRuleSnapshot(updated.snapshotId), fresh);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+  f.restart();
+  assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(marker(f.store).length, 2);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
 });
 
 test('legacy fixed JSON exposes the same manifest and chunks after restart without read-side writes', async t => {

@@ -1239,14 +1239,15 @@ export async function createServer(options = {}) {
               || room.formalCompanion.roomRound !== snapshot.roomRound || room.formalCompanion.gameUuid !== snapshot.gameUuid) continue;
           const before = JSON.stringify(room);
           engine.applyIngestPangolinEvidence(roomId, snapshot);
+          engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
           if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
         }
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
           const room = engine.rooms[roomId];
           if (!room) continue;
-          const before = JSON.stringify(room.formalCompanion?.registrations);
+          const before = JSON.stringify(room.formalCompanion);
           refreshIngestRegistrationDisplay(room);
-          if (before !== JSON.stringify(room.formalCompanion?.registrations)) {
+          if (before !== JSON.stringify(room.formalCompanion)) {
             if (!changed.has(roomId)) room.revision = (room.revision ?? 0) + 1;
             changed.set(roomId, room);
           }
@@ -1793,7 +1794,10 @@ export async function createServer(options = {}) {
               const ruleSnapshot = !result.deleted && ingestRuleEvidenceStore?.load(engine.getPrivateRoom(id));
               const formal = !result.deleted && engine.getPrivateRoom(id).formalCompanion;
               if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
-                  && formal.gameUuid === ruleSnapshot.gameUuid) engine.applyIngestPangolinEvidence(id, ruleSnapshot);
+                  && formal.gameUuid === ruleSnapshot.gameUuid) {
+                engine.applyIngestPangolinEvidence(id, ruleSnapshot);
+                engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
+              }
               if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);
             }, result => {

@@ -1,6 +1,6 @@
 import { createRoomAggregator } from './room-aggregator.mjs';
 import { contentHash } from './store.mjs';
-import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, ruleSnapshotContextSignature } from './rule-snapshot.mjs';
+import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, RULE_SNAPSHOT_EXTRACTION_REVISION, ruleSnapshotContextSignature } from './rule-snapshot.mjs';
 
 const roomIdOf = capture => capture?.context?.roomId;
 const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
@@ -73,7 +73,8 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     })).filter(source => source.summary?.throughSeq && !earlierGame(source.summary, webState) && !otherMode(source.summary));
     if (!candidates.length) return {};
     const sourceWatermarks = Object.fromEntries(candidates.map(source => [source.sourceId, source.summary.throughSeq]));
-    const inputSignature = contentHash({ version: RULE_SNAPSHOT_VERSION, identity: ruleSnapshotContextSignature(context), sourceWatermarks });
+    const inputSignature = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: RULE_SNAPSHOT_EXTRACTION_REVISION,
+      identity: ruleSnapshotContextSignature(context), sourceWatermarks });
     const latest = store.getLatestRuleSnapshotRef(roomId);
     if (latest?.inputSignature === inputSignature) return {
       ruleSnapshotRef: { snapshotId: latest.snapshotId, digest: latest.digest }, sourceWatermarks, ruleSnapshotInput: inputSignature,

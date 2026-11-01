@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createIngestStore } from './store.mjs';
 import { createIngestGateway } from './gateway.mjs';
 import { loadIngestConfig } from './config.mjs';
-import { createSourceReducer } from './source-reducer.mjs';
+import { createSourceReducer, SOURCE_REDUCER_VERSION } from './source-reducer.mjs';
 import { createRoomConsumer } from './room-consumer.mjs';
 
 export function createWebsiteResolver(config) {
@@ -27,7 +27,7 @@ export function createWebsiteResolver(config) {
 export async function startIngest({ config = loadIngestConfig(), store, resolveCapture, now = Date.now,
   sourceTtlMs = config.clockSourceTtlMs ?? 20_000, livenessSweepMs = config.clockLivenessSweepMs ?? 1000 } = {}) {
   const ownsStore = !store;
-  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: 'source-v2-9', now });
+  store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now });
   const roomConsumer = createRoomConsumer(store, { now, sourceTtlMs });
   // The room seal commits in the same transaction as its frame, so a crash
   // can never leave an acknowledged frame without its room_events.

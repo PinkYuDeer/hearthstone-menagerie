@@ -54,7 +54,12 @@ test('real affordability counters and upgrade tier transitions survive batching 
   full.applyBatch(inputs);
   assert.deepEqual(restored.getRound(2), full.getRound(2));
   const reader = createEvidenceRuleReader(restored.getSummary(), { includePrivate: true });
-  assert.deepEqual(reader.section('affordability')[0].value.value, affordability);
+  const { resourceProof, ...first } = reader.section('affordability')[0].value.value;
+  assert.deepEqual(first, affordability);
+  assert.equal(resourceProof.validated, true);
+  assert.equal(resourceProof.complete, false);
+  assert.equal(resourceProof.counts, null);
+  assert.ok(resourceProof.missing.includes('board:invalid'));
   const incomplete = reader.section('affordability')[1].value.value;
   assert.equal(incomplete.canUpgrade, null);
   assert.equal(incomplete.upgradeCost, null);
@@ -63,7 +68,7 @@ test('real affordability counters and upgrade tier transitions survive batching 
   assert.equal(incomplete.handComplete, false);
   assert.equal(incomplete.maximumTavernTier, null);
   assert.deepEqual(reader.section('activities')[0].value.value,
-    { playerId: 1, action: 'upgrade', fromTier: 2, toTier: 3 });
+    { kind: 'tavern_upgraded', playerId: 1, action: 'upgrade', fromTier: 2, toTier: 3 });
   assert.doesNotMatch(JSON.stringify(restored.getRound(2)), /PRIVATE_HAND|PRIVATE_SHOP|PRIVATE_TRACE/);
 });
 

@@ -6,6 +6,7 @@ import { ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 2;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -44,7 +45,7 @@ const ENTITY_TAGS = new Set(['TAUNT', 'DIVINE_SHIELD', 'WINDFURY', 'MEGA_WINDFUR
 const PLAYER_FIELDS = {
   ...fields('health armor endHealth tavernTier damageCap', value => value === null || typeof value === 'number' && Number.isFinite(value)),
   ...fields('complete endHealthConfirmed immune iceBlock damageCapEnabled final', value => value === null || typeof value === 'boolean'),
-  ...fields('boundary quality playState placementStatus terminalEvidence', value => value === null || text(value)),
+  ...fields('kind boundary quality playState placementStatus terminalEvidence', value => value === null || text(value)),
   ...fields('evidence', value => value === null || text(value) || strings(value)),
 };
 const COMMON = {
@@ -56,13 +57,14 @@ const SCHEMAS = {
   combatOpenings: { ...COMMON, ...fields('localBoardComplete friendlyBoardComplete opponentBoardComplete', value => value === null || typeof value === 'boolean') },
   protections: { ...COMMON, ...PLAYER_FIELDS },
   affordability: { ...COMMON, ...fields('canUpgrade boardComplete handComplete', value => value === null || typeof value === 'boolean'),
-    ...fields('upgradeCost availableCoins boardMinionCount handMinionCount coinSpellCount bloodCoinSpellCount corruptedCoinSpellCount shortfall tavernTier maximumTavernTier', value => value === null || integer(value)) },
-  activities: { ...COMMON, ...fields('action', text), ...fields('fromValue toValue fromTier toTier', value => value === null || integer(value)) },
+    ...fields('upgradeCost availableCoins boardMinionCount handMinionCount coinSpellCount bloodCoinSpellCount corruptedCoinSpellCount tavernTier maximumTavernTier', value => value === null || integer(value)),
+    ...fields('shortfall', value => value === null || Number.isSafeInteger(value)), ...fields('evidence', strings) },
+  activities: { ...COMMON, ...fields('action evidence', text), ...fields('fromValue toValue fromTier toTier', value => value === null || integer(value)) },
   selections: { ...COMMON, ...fields('choiceId selectionId', identifier), ...fields('category choiceType', text), ...fields('countMin countMax', value => value === null || integer(value)) },
   recruitment: { ...COMMON, ...fields('tavernTier', value => value === null || integer(value)), ...fields('boardComplete', value => value === null || typeof value === 'boolean') },
   buildObservations: { ...COMMON, ...fields('build catalogBuild catalogHash catalogStatus catalogSourceSha256 gameBuild catalogVersionStatus', value => value === null || identifier(value)) },
   boundaries: { ...COMMON, ...fields('gameUuid gameType terminalEvidence', value => value === null || text(value)) },
-  continuity: { ...COMMON, ...fields('from to lastCompleteSeq', value => value === null || integer(value)) },
+  continuity: { ...COMMON, ...fields('from to lastCompleteSeq appliesFromSeq appliesThroughSeq', value => value === null || integer(value)) },
 };
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment']);
 const REQUIRED = {
@@ -169,9 +171,29 @@ function mapIds(value, result, env, missing, prefix = '') {
   }
 }
 
+function sanitizeResourceProof(value, env, missing) {
+  if (!optionalObject(value, missing, 'resourceProof')) return null;
+  const result = pick(value, { ...fields('version', integer), ...fields('validated complete', value => typeof value === 'boolean'),
+    ...fields('missing', strings), ...fields('inputDigest', value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)) }, missing, 'resourceProof.');
+  mapIds(value, result, env, missing, 'resourceProof.');
+  if (value.counts === null) result.counts = null;
+  else if (optionalObject(value.counts, missing, 'resourceProof.counts')) result.counts = pick(value.counts,
+    fields('boardMinionCount handMinionCount coinSpellCount bloodCoinSpellCount corruptedCoinSpellCount', integer), missing, 'resourceProof.counts.');
+  if (own(value, 'inputProof') && optionalObject(value.inputProof, missing, 'resourceProof.inputProof'))
+    result.inputProof = pick(value.inputProof, PROOF_FIELDS, missing, 'resourceProof.inputProof.');
+  return result;
+}
+
 function sanitizeValue(section, value, env, missing) {
   const result = pick(value, SCHEMAS[section], missing);
   mapIds(value, result, env, missing);
+  if (section === 'affordability' && own(value, 'resourceProof')) result.resourceProof = sanitizeResourceProof(value.resourceProof, env, missing);
+  if (section === 'continuity') for (const field of ['beforeContext', 'afterContext']) if (own(value, field)
+      && optionalObject(value[field], missing, field)) {
+    result[field] = pick(value[field], fields('gameUuid gameType gameTypeRaw localRole role', value => value === null || text(value)), missing, `${field}.`);
+    for (const key of ['localPlayerId', 'perspectiveOwner']) if (own(value[field], key))
+      result[field][key] = mappedPlayer(env.room, env.source, value[field][key]);
+  }
   for (const key of ['board', 'friendlyBoard', 'opponentBoard']) if (own(value, key)
       && ['combatOpenings', 'recruitment'].includes(section)) result[key] = entityList(value[key], env, missing, key);
   if (section === 'protections' && own(value, 'players')) {
@@ -290,7 +312,7 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
   const value = section === 'players' ? pick(record.value, PLAYER_FIELDS, missing)
     : sanitizeValue(section, record.value, env, missing);
   if (section === 'players') {
-    if (!own(value, 'health') && !own(value, 'armor') && !own(value, 'endHealth')) return null;
+    if (!own(value, 'health') && !own(value, 'armor') && !own(value, 'endHealth') && !own(value, 'tavernTier')) return null;
     value.playerId = auth.playerId;
     for (const key of ['health', 'armor', 'endHealth']) if (own(value, key) && value[key] === null) missing.push(`${key}:unknown`);
   }

@@ -1,6 +1,7 @@
 import { clockObservation } from './clock-claims.mjs';
 
 import { actualBattleValue } from './battle-claims.mjs';
+import { contentHash } from './store.mjs';
 
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each
@@ -42,6 +43,51 @@ function questRewards(p) {
 const boardFields = ['entityId', 'controller', 'cardType', 'cardId', 'dbId', 'zone', 'position', 'definitionComplete',
   'attack', 'health', 'maxHealth', 'damage', 'armor', 'tier', 'tavernTier', 'races', 'race', 'tribes',
   'golden', 'premium', 'darkGifts', 'effects', 'keywordFlags', 'tags'];
+const RESOURCE_COUNTS = ['boardMinionCount', 'handMinionCount', 'coinSpellCount', 'bloodCoinSpellCount', 'corruptedCoinSpellCount'];
+const minion = value => ['MINION', '4'].includes(value);
+const spell = value => ['SPELL', '5', 'BATTLEGROUND_SPELL', '42'].includes(value);
+const resourceTypes = new Set(['MINION', '4', 'SPELL', '5', 'BATTLEGROUND_SPELL', '42', 'HERO', '3',
+  'WEAPON', '7', 'HERO_POWER', '10', 'ENCHANTMENT', '6', 'LOCATION', '39']);
+// Validate the already-captured private entities once, then discard their
+// identities. An uploaded resourceProof is never read or trusted here.
+function upgradeResourceProof(event) {
+  const value = event.payload, missing = [], seen = new Set(), counts = Object.fromEntries(RESOURCE_COUNTS.map(key => [key, 0]));
+  const playerId = Number.isSafeInteger(value.playerId) && value.playerId >= 1 ? value.playerId : null;
+  if (!Number.isSafeInteger(value.playerId) || value.playerId < 1) missing.push('playerId:unknown');
+  const inputs = {};
+  for (const [field, zone, alias, maximum] of [['board', 'PLAY', '1', 7], ['hand', 'HAND', '3', 20]]) {
+    if (value[`${field}Complete`] !== true) missing.push(`${field}Complete:unproven`);
+    const cards = value[field];
+    if (!Array.isArray(cards) || cards.length > maximum) { missing.push(`${field}:invalid`); inputs[field] = null; continue; }
+    inputs[field] = Array.from(cards, (entity, index) => {
+      const path = `${field}.${index}`, object = entity && typeof entity === 'object' && !Array.isArray(entity);
+      const input = Object.fromEntries(['entityId', 'controller', 'owner', 'ownerPlayerId', 'cardId', 'cardType', 'zone', 'definitionComplete']
+        .map(key => [key, object && (typeof entity[key] === 'string' || typeof entity[key] === 'boolean'
+          || typeof entity[key] === 'number' && Number.isFinite(entity[key])) ? entity[key] : null]));
+      if (!object) { missing.push(`${path}:invalid`); return input; }
+      if (!Number.isSafeInteger(entity.entityId) || entity.entityId < 1 || entity.entityId > 1_000_000) missing.push(`${path}.entityId:invalid`);
+      else if (seen.has(entity.entityId)) missing.push(`${path}.entityId:duplicate`); else seen.add(entity.entityId);
+      if (entity.controller !== value.playerId || ['owner', 'ownerPlayerId'].some(key => own(entity, key) && entity[key] !== value.playerId))
+        missing.push(`${path}.controller:mismatch`);
+      if (entity.definitionComplete !== true) missing.push(`${path}.definitionComplete:unproven`);
+      if (!cardId(entity.cardId)) missing.push(`${path}.cardId:unknown`);
+      if (!resourceTypes.has(entity.cardType) || field === 'board' && !minion(entity.cardType)) missing.push(`${path}.cardType:unknown`);
+      if (![zone, alias].includes(entity.zone)) missing.push(`${path}.zone:mismatch`);
+      if (minion(entity.cardType)) counts[field === 'board' ? 'boardMinionCount' : 'handMinionCount']++;
+      if (field === 'hand' && spell(entity.cardType)) {
+        if (['TB_BaconShop_HP_008a', 'BG28_810'].includes(entity.cardId)) counts.coinSpellCount++;
+        if (entity.cardId === 'BG28_571') counts.bloodCoinSpellCount++;
+        if (entity.cardId === 'BG36_303') counts.corruptedCoinSpellCount++;
+      }
+      return input;
+    }).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  }
+  return { version: 1, validated: true, complete: missing.length === 0, playerId,
+    counts: missing.length ? null : counts, missing: [...new Set(missing)].sort(),
+    inputDigest: contentHash({ playerId,
+      boardComplete: value.boardComplete === true, handComplete: value.handComplete === true, ...inputs }),
+    inputProof: { eventId: reference(event).eventId } };
+}
 function compactEntity(value) {
   const result = pick(value, boardFields);
   if (value.metadata && typeof value.metadata === 'object') result.metadata = pick(value.metadata,
@@ -62,8 +108,9 @@ function compact(_event, value) {
     'offered', 'selected', 'countMin', 'countMax', 'build',
     'catalogHash', 'catalogStatus', 'processRunning', 'scene', 'stage', 'spectating', 'basis', 'health', 'armor',
     'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection', 'pairingScope', 'evidence']);
-  for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (Array.isArray(value[field]))
+  for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (_event.kind !== 'tavern_upgrade_affordability' && Array.isArray(value[field]))
     result[field] = value[field].map(compactEntity);
+  if (_event.kind === 'tavern_upgrade_affordability') result.resourceProof = upgradeResourceProof(_event);
   if (['selection_snapshot', 'selection_picked'].includes(_event.kind)) {
     for (const field of ['candidates', 'selected']) if (Array.isArray(value[field]))
       result[field] = value[field].map(entity => entity && typeof entity === 'object' ? compactEntity(entity) : entity);
@@ -198,6 +245,12 @@ function extractEvent(event, scope, scheduled) {
   const observePlayer = p => {
     if (p.playerId == null) return;
     const observed = pick(p, playerFields);
+    observed.kind = event.kind;
+    if (!own(observed, 'boundary')) {
+      const boundary = event.payload.boundary ?? (event.kind === 'board_snapshot' ? event.payload.trigger : null);
+      if (typeof boundary === 'string') observed.boundary = boundary;
+    }
+    if (!own(observed, 'quality') && own(event.payload, 'quality')) observed.quality = event.payload.quality;
     pieces.players.push([p.playerId, occurrence(observed), observed]);
     for (const [field, kind] of [['name', 'identity.name'], ['fullBattleTag', 'identity.fullBattleTag'],
       ['battleTag', 'identity.fullBattleTag'], ['health', 'player.health_observed'],
@@ -277,7 +330,14 @@ function extractEvent(event, scope, scheduled) {
       ...(knownPlacement ? { placement } : {}) },
     { requestId: knownPlacement ? 'final_placement' : 'terminal' });
   }
-  if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(occurrence(p));
+  if (['coverage_gap', 'session_interrupted', 'spectator_ended'].includes(event.kind)) pieces.continuity.push(occurrence({ ...p, kind: event.kind }));
+  if (CONTEXT_KINDS.has(event.kind)) {
+    const fields = ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayerId', 'perspectiveOwner'];
+    const beforeContext = pick(scope.previousContext, fields), afterContext = pick(scope.context, fields);
+    if (contentHash(beforeContext) !== contentHash(afterContext)) pieces.continuity.push(occurrence({ kind: event.kind,
+      reason: 'source_context_changed', beforeContext, afterContext,
+      ...pick(event.payload, ['appliesFromSeq', 'appliesThroughSeq']) }));
+  }
   if (PLAYER_KINDS.has(event.kind)) for (const player of playerRows(event)) observePlayer(player);
   if (COMBAT_KINDS.has(event.kind)) {
     pieces.battles.push(occurrence(p));
@@ -324,7 +384,7 @@ function extractEvent(event, scope, scheduled) {
   if (event.kind === 'combat_start_protection') pieces.protections.push(occurrence(p));
   if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(occurrence(p));
   if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(occurrence(p));
-  if (['tavern_upgraded', 'player_activity'].includes(event.kind)) pieces.activities.push(occurrence(p));
+  if (['tavern_upgraded', 'player_activity'].includes(event.kind)) pieces.activities.push(occurrence({ ...p, kind: event.kind }));
   if (['selection_snapshot', 'selection_picked'].includes(event.kind)) {
     const key = p.choiceId ?? p.selectionId ?? `${p.category ?? 'unknown'}:${p.origin ?? 'unknown'}`;
     pieces.selections.push([key, occurrence({ kind: event.kind, ...p })]);
@@ -337,10 +397,10 @@ function extractEvent(event, scope, scheduled) {
 function cachedPieces(event, scope, scheduled) {
   const cached = Object.isFrozen(event) ? eventPieces.get(event) : null;
   if (cached && cached.round === scope.round && cached.captureId === scope.captureId
-      && cached.context === scope.context && cached.scheduled === scheduled) return cached.pieces;
+      && cached.context === scope.context && cached.previousContext === scope.previousContext && cached.scheduled === scheduled) return cached.pieces;
   const pieces = extractEvent(event, scope, scheduled);
   if (Object.isFrozen(event)) eventPieces.set(event, { round: scope.round, captureId: scope.captureId,
-    context: scope.context, scheduled, pieces });
+    context: scope.context, previousContext: scope.previousContext, scheduled, pieces });
   return pieces;
 }
 
@@ -378,7 +438,8 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
       const p = event.payload;
       scheduled = scheduledSubjects.has(p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId);
     }
-    const pieces = cachedPieces(event, { round, captureId, context: contextAt(event.seq) }, scheduled);
+    const pieces = cachedPieces(event, { round, captureId, context: contextAt(event.seq),
+      previousContext: CONTEXT_KINDS.has(event.kind) ? contextAt(event.seq - 1) : null }, scheduled);
     for (const value of pieces.claims) summary.claims.push(value);
     for (const [playerId, observation, observed] of pieces.players) {
       const player = summary.players[playerId] ??= { playerId, observations: [], latest: {} };

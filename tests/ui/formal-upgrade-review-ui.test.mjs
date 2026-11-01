@@ -165,7 +165,7 @@ test('isolated review saves no engine facts, scores, skills, clocks or account a
   const projection = projectFormalDemoCompanion({ room, viewer });
   const upgrade = projection.upgradeAssessments[0], fox = projection.executionPenalties[0];
   const reviewed = applyFormalDemoCompanion({ room, viewer, payload: { type: 'upgrade_review', requestId: upgrade.requestId, playerId: upgrade.playerId,
-    gameRound: upgrade.gameRound, acceptedCannotUpgrade: false, note: '示例复核' } });
+    gameRound: upgrade.gameRound, evidenceDigest: upgrade.evidenceDigest, acceptedCannotUpgrade: false, note: '示例复核' } });
   assert.equal(reviewed.projection.upgradeAssessments[0].acceptedCannotUpgrade, false);
   assert.equal(reviewed.projection.upgradeAssessments[0].reviewNote, '示例复核');
   const revoked = applyFormalDemoCompanion({ room, state: reviewed.state, viewer, payload: { type: 'execution_penalty_review', penaltyId: fox.id, active: false, note: '示例撤销' } });
@@ -186,7 +186,7 @@ test('DemoRooms routes production judge review actions into the independent adap
     rooms.action(entry.roomId, created.session.token, { type: 'demo_mode', mode: 'judge' }, 'review-account');
     for (let i = 0; i < 8; i++) entry.controller.fillSeat(entry.roomId, entry.session.token);
     const room = entry.engine.getPrivateRoom(entry.roomId), owner = room.players[0].id;
-    room.phase = 'playing'; room.current.picks = { [owner]: 9 };
+    room.phase = 'playing'; room.current.picks = { [owner]: 9, [room.players[1].id]: 10 };
     room.current.skills = [
       { id: 'r', playerId: owner, roleId: 9, status: 'approved', kind: 'use', payload: { gameRound: 5, effectiveRound: 6 } },
       { id: 'f', playerId: room.players[1].id, roleId: 10, status: 'approved', kind: 'use', payload: { gameRound: 5, effectiveRound: 6, targetId: owner } },
@@ -194,7 +194,7 @@ test('DemoRooms routes production judge review actions into the independent adap
     const snapshot = rooms.snapshot(entry), before = entry.engine.serialize(), assets = clone(snapshot.demo.refreshCoins);
     const a = snapshot.formalCompanion.upgradeAssessments[0], p = snapshot.formalCompanion.executionPenalties[0];
     rooms.action(entry.roomId, created.session.token, { type: 'review_formal_upgrade_affordability', requestId: a.requestId,
-      playerId: a.playerId, gameRound: a.gameRound, acceptedCannotUpgrade: false, note: '仅演示' }, 'review-account');
+      playerId: a.playerId, gameRound: a.gameRound, evidenceDigest: a.evidenceDigest, acceptedCannotUpgrade: false, note: '仅演示' }, 'review-account');
     const result = rooms.action(entry.roomId, created.session.token, { type: 'review_formal_execution_penalty', penaltyId: p.id, active: false, note: '仅演示' }, 'review-account');
     assert.equal(result.room.formalCompanion.executionPenalties[0].active, false);
     assert.equal(result.room.formalCompanion.upgradeAssessments[0].acceptedCannotUpgrade, false);
@@ -210,4 +210,41 @@ test('timing guidance matches fixed recruit snapshots and combat execution check
   assert.doesNotMatch(tournament, /未勾选表示无法升级|rabbitProofAllowed|optionalRabbitProof/);
   const guide = read('dist/js/demo-guide.js');
   assert.match(guide, /狮子按生效回合最后一个真实出局者确定裁决对象/); assert.doesNotMatch(guide, /开战检查是否已投降出局/); assert.match(guide, /孔雀在所选回合开战时/);
+});
+
+test('current digest binds the rendered ability review, submitted action and draft identity', async () => {
+  const digest = 'a'.repeat(64), changed = 'b'.repeat(64);
+  const item = assessment({ evidenceDigest: digest, board: undefined, hand: undefined,
+    currentIngestEvidence: { digest, state: 'satisfied', canUpgrade: false, requirement: 'upgrade_tavern' } });
+  const room = fixture({ upgradeAssessments: [item] });
+  const html = render(room, { isJudge: true });
+  assert.match(html, new RegExp(`data-digest="${digest}"`));
+  assert.match(html, /已自动确认无法升本/);
+  assert.doesNotMatch(html, /formal-upgrade-evidence|待裁判复核/);
+  const h = submitHarness(), form = new Form('formal-upgrade-review-form', { request: 'rabbit', player: 'p1', round: '6', digest },
+    { acceptedCannotUpgrade: 'false', note: '实际可升级' });
+  await h.submit(form); assert.equal(h.calls[0].payload.evidenceDigest, digest);
+  const scope = {};
+  runInNewContext(tournament.slice(tournament.indexOf('function formDraftKey('), tournament.indexOf('function rememberFormDraft(')), scope);
+  const first = scope.formDraftKey(form); form.dataset.digest = changed;
+  assert.notEqual(scope.formDraftKey(form), first);
+  item.currentIngestEvidence = { digest: changed, state: 'conflict', canUpgrade: false };
+  assert.doesNotMatch(render(room, { isJudge: true }), /formal-upgrade-review-form/);
+  assert.match(render(room, { isJudge: true }), /当前证据已变化/);
+});
+
+test('demo ability review rejects an old digest and does not reuse its saved decision', () => {
+  const room = fixture(), viewer = { isJudge: true };
+  const item = projectFormalDemoCompanion({ room, viewer }).upgradeAssessments[0];
+  const payload = { type: 'upgrade_review', requestId: item.requestId, playerId: item.playerId, gameRound: item.gameRound,
+    evidenceDigest: item.evidenceDigest, acceptedCannotUpgrade: false, note: '核对示例' };
+  const reviewed = applyFormalDemoCompanion({ room, viewer, payload });
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer, payload: { ...payload, hand: [] } }), error => error.status === 400);
+  room.current.formalUpgradeAssessments = [{ ...assessment(), evidenceDigest: 'b'.repeat(64) }];
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer, payload }), error => error.status === 409);
+  const next = projectFormalDemoCompanion({ room, state: reviewed.state, viewer }).upgradeAssessments[0];
+  assert.equal(next.evidenceDigest, 'b'.repeat(64));
+  assert.equal(next.reviewedAt, undefined); assert.equal(next.acceptedCannotUpgrade, true);
+  room.current.formalUpgradeAssessments[0].currentIngestEvidence = { digest: 'b'.repeat(64), canUpgrade: false, state: 'conflict' };
+  assert.throws(() => applyFormalDemoCompanion({ room, viewer, payload: { ...payload, evidenceDigest: 'b'.repeat(64) } }), error => error.status === 409);
 });
