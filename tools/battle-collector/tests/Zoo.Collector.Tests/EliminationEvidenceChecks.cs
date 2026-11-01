@@ -35,6 +35,18 @@ internal static class EliminationEvidenceChecks
     private static void Require(bool value, string message) { if (!value) throw new Exception(message); }
     public static void Register(Action<string, Action> run)
     {
+        run("真实致命攻击立即附带完整即时榜单，供河豚按动物规则结算", () =>
+        {
+            var f = new Case(10);
+            f.Feed("BLOCK_START BlockType=ATTACK Entity=101 EffectCardId= EffectIndex=0 Target=102");
+            f.Feed("TAG_CHANGE Entity=102 tag=DAMAGE value=35");
+            f.Feed("BLOCK_END");
+            var combat = f.Sink.Events.Last(e => e.Kind == "combat_result");
+            Require(combat.Data is CombatSummary { Lethal: true }, "缺真实致命攻击");
+            var frame = f.Sink.Events.Last(e => e.Data is PlayerStateFrame { Boundary: "lethal_combat" });
+            Require(frame.Sequence > combat.Sequence && frame.Data is PlayerStateFrame { Players.Count: 8 } board
+                && board.Players.Single(p => p.PlayerId == 2).Health <= 0, "即时榜单遗漏全员或仍显示河豚存活");
+        });
         run("局部COMPLETE完整新鲜死者尾榜确认初始负血名次但不猜出局轮或活人名次", () =>
         {
             foreach (var mode in new[] { "complete", "missing_health", "missing_rank", "duplicate_rank" })

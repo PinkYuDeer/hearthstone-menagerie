@@ -653,7 +653,8 @@ public sealed partial class AgentHost : IAsyncDisposable
         ingestV2Session = new IngestV2Session(ingestV2Client, received.DeviceToken);
         archiveCoordinator ??= new GameArchiveCoordinator(Path.Combine(options.DataDirectory, "archives"));
         ingestV2Uploader = new IngestV2UploadWorker(store, ingestV2Session, () => credential, IngestV2Gate, true,
-            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusDecision() ?? default, selectionStatus.StatusDecision, matchmakingStatus.StatusDecision);
+            archiveCoordinator, IngestV2CaptureContext, () => partyRoster?.StatusDecision() ?? default, selectionStatus.StatusDecision, matchmakingStatus.StatusDecision,
+            () => (collector as LocalSemanticCollector)?.CurrentStatus.SessionId);
         ingestV2Session.StatusObserved = response => { partyRoster?.Acknowledge(response); selectionStatus.Acknowledge(response); matchmakingStatus.Acknowledge(response); };
     }
 

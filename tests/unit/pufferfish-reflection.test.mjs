@@ -54,6 +54,20 @@ function explode(g, gameRound = 10) {
   g.action(g.judge, 'record_pufferfish_order', { rankings: g.ids });
 }
 
+test('ranking the last protected survivor closes the blast immediately without waiting for the physical game', () => {
+  const g = game([26, 11, 12, 23, 6, 8, 9, 10]);
+  reflect(g, 2, 3);
+  g.action(g.judge, 'start_game');
+  explode(g, 8);
+  assert.equal(g.room.phase, 'playing');
+  assert.deepEqual(g.room.current.rankings.slice(0, 2), [null, null]);
+  g.action(g.judge, 'rank', { playerId: g.ids[1], rank: 2 });
+  assert.equal(g.room.phase, 'postgame');
+  assert.deepEqual(g.room.current.rankings.slice(0, 2), [g.ids[3], g.ids[1]]);
+  assert.equal(new Set(g.room.current.rankings).size, 8);
+  assert.deepEqual(g.room.current.pufferfishPreRankings, g.ids);
+});
+
 test('recipient reflection saves only that living player, makes them champion and pays one non-score reward', () => {
   const g = game([26, 2, 12, 4, 6, 8, 9, 10]);
   const reflection = reflect(g, 2, 4);

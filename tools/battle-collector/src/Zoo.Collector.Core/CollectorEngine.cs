@@ -884,6 +884,8 @@ public sealed partial class CollectorEngine
             pendingPlayerSources.Remove(player.PlayerId, out var source);
             source = ResolveHeroCombatSettlement(before, player, source);
             Emit("player_changed", new PlayerStateChange(player.PlayerId, before, player, reason, lifeChanged ? source : null));
+            if (before?.Health > 0 && player.Health <= 0 && source?.Kind == "hero_attack")
+                Emit("player_snapshot", new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), player.PlayerId));
         }
         if (changed) Emit("player_snapshot", new PlayerStateFrame("intra_round_change", players, Perspective(), PlayerHistoryQuality(players)));
     }
@@ -978,6 +980,11 @@ public sealed partial class CollectorEngine
                 Snapshot(attacker).Name, Snapshot(d).Name, prevented ? "observed_hero_attack_prevented" : "observed_hero_attack_result"));
         RememberHeroCombatSettlement(a.Hp, a.Armor, d, lastCombat);
         combatHasResult = true; Emit("combat_result", lastCombat);
+        if (lastCombat.Lethal == true)
+        {
+            var players = HistoryPlayers();
+            Emit("player_snapshot", new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), Owner(d)));
+        }
     }
     private void ObserveClearedCombat()
     {

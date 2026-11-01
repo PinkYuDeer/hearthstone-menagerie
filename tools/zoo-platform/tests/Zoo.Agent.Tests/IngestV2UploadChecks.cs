@@ -5,6 +5,57 @@ using Zoo.Agent;
 
 internal static class IngestV2UploadChecks
 {
+    public static async Task PufferfishStopsOnlyCurrentGame()
+    {
+        using var fixture = new Fixture();
+        var auth = new DeviceCredential("blast-device", "blast-capture", "epoch", "profile");
+        using var store = new SpoolStore(fixture.Options); store.BindCapture(auth);
+        Add(store, 1, "round_changed");
+        bool stopped = true; int frameRequests = 0, roomRound = 1; string physicalGame = "game-1";
+        using var handler = new Handler(request =>
+        {
+            string path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/sessions", StringComparison.Ordinal)) return Task.FromResult(Json("{\"sessionToken\":\"s\"}"));
+            if (path.EndsWith("/captures", StringComparison.Ordinal)) return Task.FromResult(Json("{\"captureId\":\"blast-capture\",\"ack\":0}"));
+            if (path.EndsWith("/status", StringComparison.Ordinal)) return Task.FromResult(Json("{\"ack\":" + frameRequests + ",\"webState\":{\"state\":\"in_room\",\"uploadRequired\":"
+                + (stopped ? "false" : "true") + "},\"context\":{\"roomId\":\"room\",\"roomRound\":" + roomRound + ",\"attemptId\":\"same-attempt\"}}"));
+            frameRequests++;
+            return Task.FromResult(Json("{\"ack\":" + frameRequests + "}"));
+        });
+        using var client = new IngestV2Client("https://example.test", handler);
+        var session = new IngestV2Session(client, auth.DeviceToken);
+        var worker = new IngestV2UploadWorker(store, session, () => auth,
+            () => IngestV2CaptureGate.Decide("in_room", true, true), true, gameSessionId: () => physicalGame);
+        if (await worker.TickAsync() || frameRequests != 0 || store.PendingSemantic().Count != 0
+            || session.WebState != "in_room" || session.RoomId != "room" || worker.LastError is not null)
+            throw new Exception("pufferfish stop discarded room context or retained the queue");
+        Add(store, 2, "round_changed"); Add(store, 3, "combat_started");
+        if (store.PendingSemantic().Count != 0) throw new Exception("the ended physical game kept growing its upload queue");
+        if (await worker.TickAsync() || store.GetSetting("ingestStoppedGameSession") != physicalGame)
+            throw new Exception("a repeated stop heartbeat cleared its current-game suppression");
+        Add(store, 4, "round_changed");
+        if (store.PendingSemantic().Count != 0) throw new Exception("a repeated stop heartbeat reopened the queue");
+        // A corrected skunk target can restore multiple survivors within this
+        // exact room/round/attempt and physical game, without a new capture.
+        stopped = false;
+        if (await worker.TickAsync() || store.GetSetting("ingestStoppedGameSession") is { Length: > 0 })
+            throw new Exception("an authoritative same-scope correction did not reopen capture");
+        Add(store, 5, "round_changed");
+        if (store.PendingSemantic().Count != 1 || !await worker.TickAsync() || frameRequests != 1 || !store.IsDrained)
+            throw new Exception("corrected survivors' events did not enqueue and upload in the same physical game");
+        stopped = true;
+        if (await worker.TickAsync()) throw new Exception("a later blast failed to stop the corrected game");
+        Add(store, 6, "combat_started");
+        if (store.PendingSemantic().Count != 0) throw new Exception("a later blast did not suppress the queue again");
+        stopped = false; physicalGame = "game-2"; roomRound = 2;
+        store.CommitSemantic(null, null, [], [new Zoo.Collector.Core.CollectorEvent("new-game", 7, "round_changed", physicalGame,
+            1, "recruit", DateTimeOffset.UtcNow, null, "fixture", 7, false, new { round = 1 })]);
+        if (!await worker.TickAsync() || frameRequests != 2 || !store.IsDrained || session.RoomRound != 2)
+            throw new Exception("the same capture did not resume at the next website round and physical game");
+        if (store.GetSetting("ingestStoppedGameSession") is { Length: > 0 })
+            throw new Exception("a later room-round retained the prior upload-stop scope");
+    }
+
     public static async Task ServerWebStateFailsClosed()
     {
         foreach (string state in new[] { "paired_idle", "missing", "unavailable", "unauthorized" })

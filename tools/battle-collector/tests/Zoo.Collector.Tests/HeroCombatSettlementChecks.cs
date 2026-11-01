@@ -40,11 +40,11 @@ internal static class HeroCombatSettlementChecks
         }
         public void Start(string type, int entity, int target = 0) =>
             Feed($"BLOCK_START BlockType={type} Entity={entity} EffectCardId= EffectIndex=0 Target={target} SubOption=-1");
-        public void Attack(bool immune = false)
+        public void Attack(bool immune = false, int damage = 3)
         {
             Feed("TAG_CHANGE Entity=10 tag=ATK value=8"); Start("ATTACK", 10, 21);
             if (immune) Feed("TAG_CHANGE Entity=21 tag=IMMUNE value=1");
-            else { Feed("TAG_CHANGE Entity=21 tag=ARMOR value=0"); Feed("TAG_CHANGE Entity=21 tag=DAMAGE value=3"); }
+            else { Feed("TAG_CHANGE Entity=21 tag=ARMOR value=0"); Feed($"TAG_CHANGE Entity=21 tag=DAMAGE value={damage}"); }
             Feed("BLOCK_END");
         }
         public PlayerStateChange[] Losses => Sink.Events.Select(e => e.Data).OfType<PlayerStateChange>()
@@ -53,6 +53,13 @@ internal static class HeroCombatSettlementChecks
     private static void Require(bool condition) { if (!condition) throw new Exception("Hero combat settlement assertion failed"); }
     public static void Register(Action<string, Action> run)
     {
+        run("临时战斗英雄致死承接到持久英雄后立即补发对应死者即时榜单", () =>
+        {
+            var f = new Fixture(); f.Attack(damage: 35);
+            f.Feed("TAG_CHANGE Entity=20 tag=DAMAGE value=35"); f.Feed("TAG_CHANGE Entity=20 tag=ARMOR value=0");
+            Require(f.Sink.Events.Select(e => e.Data).OfType<PlayerStateFrame>().Any(frame => frame.Boundary == "lethal_combat"
+                && frame.VictimPlayerId == 2 && frame.Players.Single(player => player.PlayerId == 2).Health <= 0));
+        });
         run("对手临时英雄攻击结果承接到持久英雄分开扣血扣甲，仅记这次真实伤害", () =>
         {
             var f = new Fixture(); f.Attack();

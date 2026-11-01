@@ -156,7 +156,7 @@ public sealed class SemanticCapturePlan
             p.QuestReward, p.HeroPowerQuestReward };
         return value.Data switch
         {
-            PlayerStateFrame frame => value with { Data = new { frame.Boundary, Players = frame.Players.Select(Player).ToArray(), frame.Perspective, frame.Quality } },
+            PlayerStateFrame frame => value with { Data = new { frame.Boundary, Players = frame.Players.Select(Player).ToArray(), frame.Perspective, frame.Quality, frame.VictimPlayerId } },
             PlayerStateChange change => value with { Data = new { change.PlayerId, Before = change.Before is null ? null : Player(change.Before),
                 After = Player(change.After), change.Reason, change.Source } },
             _ => value

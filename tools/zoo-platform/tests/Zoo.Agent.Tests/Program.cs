@@ -33,6 +33,13 @@ if (args is ["--check-web-login"])
     return 0;
 }
 
+if (args is ["--check-pufferfish-upload"])
+{
+    await IngestV2UploadChecks.PufferfishStopsOnlyCurrentGame();
+    Console.WriteLine("PASS pufferfish upload stop, repeated stop, same-scope skunk correction recovery and next-round capture recovery.");
+    return 0;
+}
+
 if (args is ["--check-companion-context"])
 {
     await IngestCompanionContextChecks.WebsiteAssignmentBeforeGameAndFailClosedTransitions();
@@ -139,6 +146,7 @@ var tests = new (string Name, Func<Task> Run)[]
     ("a chosen quest stays in the live choice report with its latest progress", SelectionReportChecks.ChosenQuestStaysWithLatestProgress),
     ("ingest-v2 capture gate blocks idle and backfills on room/game entry", IngestV2UploadChecks.CaptureGateStopsIdleAndBackfillsOnEntry),
     ("ingest-v2 server web state fails closed when stale or outside room", IngestV2UploadChecks.ServerWebStateFailsClosed),
+    ("pufferfish stops the current physical game's upload and queue, retaining room context and resuming the next game", IngestV2UploadChecks.PufferfishStopsOnlyCurrentGame),
     ("AgentHost exposes default ingest-v2 state", IngestV2UploadChecks.HostExposesDefaultV2State),
     ("AgentHost upload errors survive handshakes, clear on delivery and preserve pending commit errors", IngestV2ErrorStatusChecks.UploadErrorsSurviveHandshakeAndClearWithoutLosingCommitErrors),
     ("healthy idle heartbeats clear completed delivery errors and preserve retry/archive failures", IngestV2ErrorStatusChecks.HealthyIdleHeartbeatClearsOnlyCompletedDeliveryErrors),

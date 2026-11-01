@@ -8,7 +8,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
     Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false,
     GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null,
     Func<PartyStatusDecision>? partyStatus = null, Func<PartyStatusDecision>? selectionStatus = null,
-    Func<PartyStatusDecision>? matchmakingStatus = null)
+    Func<PartyStatusDecision>? matchmakingStatus = null, Func<string?>? gameSessionId = null)
 {
     public const string ProvenancePauseReason = "ingest-v2_event_provenance_required";
     public const int MaximumObservationBatchCount = 64;
@@ -53,6 +53,24 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     if (!status.TryGetProperty("webState", out var webState) || webState.ValueKind != JsonValueKind.Object
                         || !webState.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String || state.GetString() != "in_room")
                     { ClearRecoveredIdleError(); return false; }
+                    string scope = "";
+                    if (status.TryGetProperty("context", out var context) && context.ValueKind == JsonValueKind.Object
+                        && session.RoomId is not null && session.RoomRound is not null)
+                    {
+                        scope = JsonSerializer.Serialize(new { roomId = session.RoomId, roomRound = session.RoomRound,
+                            attemptId = context.TryGetProperty("attemptId", out var attempt) && attempt.ValueKind == JsonValueKind.String ? attempt.GetString() : null });
+                    }
+                    if (webState.TryGetProperty("uploadRequired", out var required) && required.ValueKind == JsonValueKind.False)
+                    {
+                        string? stoppedSession = gameSessionId?.Invoke();
+                        if (!string.IsNullOrWhiteSpace(stoppedSession))
+                        {
+                            store.StopIngestV2GameUpload(stoppedSession, session.Ack, scope);
+                            session.StartTransport(store.IngestV2BaselinePlayers());
+                        }
+                        ClearRecoveredIdleError(); return false;
+                    }
+                    store.ResumeIngestV2GameUpload();
                     decision = captureGate?.Invoke();
                 }
                 if (decision is { Upload: false }) { ClearRecoveredIdleError(); return false; }

@@ -463,6 +463,23 @@ test('status relays matchmaking presence, omission and explicit null with the we
   assert.equal(cleared.body.matchmakingRevision, null);
   assert.equal(seen.at(-1).matchmaking, null);
 });
+test('a pufferfish stop preserves in-room status, rejects late frames and resumes a later attempt on the same capture', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  assert.equal((await x.capture(token)).status, 201);
+  const upload = () => x.request('/ingest/v2/captures/capture-a/frames', frame([event(1)]), { token });
+  x.setResolverHook(async () => ({ webState: { state: 'in_room', roomId: 'room-a', uploadRequired: false,
+    uploadReason: 'pufferfish_finished', roomRound: 1, attemptId: 'old' } }));
+  const stopped = await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token });
+  assert.equal(stopped.body.webState.state, 'in_room');
+  assert.equal(stopped.body.webState.uploadRequired, false);
+  assert.deepEqual((await upload()).body.error, 'upload_not_required');
+  assert.equal(x.store.getCapture('capture-a').ack, 0);
+  x.setResolverHook(async () => ({ webState: { state: 'in_room', roomId: 'room-a' },
+    context: { roomId: 'room-a', revision: 2, roomRound: 1, attemptId: 'new' } }));
+  assert.equal((await upload()).status, 200);
+  assert.equal(x.store.getCapture('capture-a').ack, 1);
+});
+
 test('a late-game status relaying sixteen full choice snapshots is accepted, not rejected as too large', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login();
   const card = { cardId: 'BG_TEST_CARD', name: '测试', text: '说明'.repeat(400), tags: Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`TAG_${i}`, String(i)])) };

@@ -76,8 +76,10 @@ public sealed partial class SpoolStore
             var selected = new List<(CollectorEvent Value, string? Key, long Epoch)>();
             var idleDiagnostics = events.Where(IsIdleCoverageGap).ToArray();
             var latest = new Dictionary<string, int>(StringComparer.Ordinal);
+            string? stoppedGame = GetSetting("ingestStoppedGameSession");
             foreach (var value in events)
             {
+                if (stoppedGame is not null && value.SessionId == stoppedGame) continue;
                 if (IsIdleCoverageGap(value)) continue;
                 if (CoalescingBarriers.Contains(value.Kind)) epoch++;
                 if (CoalescingBarriers.Contains(value.Kind) && value.Kind is not ("round_changed" or "combat_started")) liveEpoch++;

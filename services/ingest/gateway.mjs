@@ -75,9 +75,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     const cached = cacheKey && resolutions.get(cacheKey);
     if (cached && cached.expiresAt > now()) return cached.value;
     const value = await resolveUncached(identity, capture, reports);
+    if (capture?.captureId && value.webState.uploadRequired === false) resolutions.delete(`${identity.deviceId}|${identity.accountId}|${capture.captureId}`);
     // Only an active membership is reused; idle or failed lookups always
     // re-ask the website so leaving a room or an outage fails closed.
-    if (cacheKey && value.webState.state === 'in_room') {
+    if (cacheKey && value.webState.state === 'in_room' && value.webState.uploadRequired !== false) {
       if (resolutions.size >= 65536) resolutions.clear();
       resolutions.set(cacheKey, { value, expiresAt: now() + resolveCacheMs });
     }
@@ -229,6 +230,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             const frame = await decoder.decode(captureId, body, request.headers);
             validateFrame(frame, captureId, config.maxEvents);
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');
+            if (resolution.webState.uploadRequired === false) throw new IngestHttpError(409, 'upload_not_required');
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
             if (!committed.gap) await onFrameAccepted?.(captureId);

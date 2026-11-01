@@ -91,7 +91,7 @@ public sealed record PlayerSnapshot(int PlayerId, string? Name, AccountKey? Acco
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRewardSnapshot? QuestReward = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestRewardSnapshot? HeroPowerQuestReward = null);
 public sealed record PlayerStateFrame(string Boundary, IReadOnlyList<PlayerSnapshot> Players,
-    ObservationPerspective? Perspective, string Quality);
+    ObservationPerspective? Perspective, string Quality, int? VictimPlayerId = null);
 public sealed record PlayerStateSource(string Kind, int? ActorEntityId, int? TargetEntityId,
     string? ActorCardId, string? ActorName, string? TargetName, string Evidence);
 public sealed record PlayerStateChange(int PlayerId, PlayerSnapshot? Before, PlayerSnapshot After, string Reason,

@@ -5,13 +5,13 @@ const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards',
   'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.ghost', 'kill.actor',
-  'player.leaderboard_place', 'player.triples', 'player.tribe',
+  'player.leaderboard_place', 'leaderboard.snapshot', 'player.triples', 'player.tribe',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended']);
 // Live display state changes within a round (an upgrade, a triple, combat
 // damage). A single agreed value replaces the applied one; only a conflict
 // between sources still needs review. Settlement facts never change silently.
 const LIVE_KINDS = new Set(['player.health_observed', 'player.armor', 'player.tavern_tier', 'player.hero_powers',
-  'player.quest_rewards', 'player.triples', 'player.tribe', 'player.leaderboard_place']);
+  'player.quest_rewards', 'player.triples', 'player.tribe', 'player.leaderboard_place', 'leaderboard.snapshot']);
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);
 // Same order as comparing canonicalJson(a).localeCompare(canonicalJson(b)), but
@@ -119,6 +119,17 @@ export function createRoomAggregator({ context, state } = {}) {
     if (claim.kind === 'kill.actor' && value != null) {
       result.value = bindGamePlayer(room, source.sourceId, source.summary.identities?.[value] ?? value);
       if (result.value == null) return null;
+    }
+    if (claim.kind === 'leaderboard.snapshot') {
+      const players = value.players.map(player => ({ ...player,
+        playerId: bindGamePlayer(room, source.sourceId, source.summary.identities?.[player.playerId] ?? player.playerId) }));
+      const rosterIds = room.players.map(websitePlayerId);
+      if (rosterIds.length !== 8 || players.length !== 8 || new Set(players.map(player => player.playerId)).size !== 8
+          || players.some(player => !rosterIds.includes(player.playerId))) return null;
+      const victimPlayerId = value.victimPlayerId == null ? null : bindGamePlayer(room, source.sourceId,
+        source.summary.identities?.[value.victimPlayerId] ?? value.victimPlayerId);
+      if (value.boundary === 'lethal_combat' && !rosterIds.includes(victimPlayerId)) return null;
+      result.value = { ...value, players, ...(victimPlayerId ? { victimPlayerId } : {}) };
     }
     result.key = claimKey(room, result);
     return result;

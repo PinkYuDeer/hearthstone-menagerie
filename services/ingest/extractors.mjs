@@ -149,6 +149,23 @@ function extractEvent(event, scope, scheduled) {
     const value_ = makeClaim(event, kind, subjectPlayerId, value, extra, scope);
     if (value_) pieces.claims.push(value_);
   };
+  if (event.kind === 'player_snapshot' && Array.isArray(event.payload.players)
+      && (event.payload.boundary === 'lethal_combat' && Number.isSafeInteger(event.payload.victimPlayerId)
+        || event.payload.boundary === 'round_start' && event.phase === 'recruit')) {
+    const players = event.payload.players;
+    if (players.length === 8 && new Set(players.map(player => player.playerId)).size === 8
+        && new Set(players.map(player => player.placement)).size === 8
+        && players.every(player => Number.isSafeInteger(player.playerId)
+          && Number.isSafeInteger(player.placement) && player.placement >= 1 && player.placement <= 8
+          && Number.isSafeInteger(player.health))) {
+      claim('leaderboard.snapshot', players.map(player => player.playerId).sort((a, b) => a - b)[0], {
+        phase: event.phase, boundary: event.payload.boundary,
+        ...(event.payload.boundary === 'lethal_combat' ? { victimPlayerId: event.payload.victimPlayerId } : {}),
+        players: players.map(player => ({ playerId: player.playerId, place: player.placement, health: player.health }))
+          .sort((a, b) => a.place - b.place),
+      }, { requestId: event.payload.boundary === 'lethal_combat' ? `lethal:${event.payload.victimPlayerId}` : 'round_start' });
+    }
+  }
   const observePlayer = p => {
     if (p.playerId == null) return;
     const observed = pick(p, playerFields);

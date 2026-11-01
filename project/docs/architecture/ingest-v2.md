@@ -29,6 +29,8 @@
 - `identity_observed/player_registered/player_name_observed/player_names_restored` 保存 playerId、实际可得名称与账号；恢复名称须验证 expected gameUuid。
 - `game_started/game_ended/round_changed` 保存真实边界与终止依据，不由 HTTP 批次虚构边界；`coverage_gap/session_interrupted/spectator_ended` 保存缺口范围及最后完整 seq。
 - `player_snapshot/player_changed/player_outcome` 保存边界快照、字段变化及 playState/rank/明确终止依据；即时健康、边界健康与最终名次须区分。
+- 真实致命攻击及其持久英雄扣血生成 `player_snapshot(boundary=lethal_combat,victimPlayerId)`；完整八人当前名次与生命值映射为原子公开事实 `leaderboard.snapshot`，与回合开局名次独立。
+- 河豚仅凭已确认击杀、出局轮与对应死者即时完整榜单自动登记爆炸名次；当前快照不完整时等待下一招募完整榜单或裁判确认。熊免疫、臭鼬源反弹倒序、目标反弹幸存仍由主站规则引擎计算。
 - `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
 - `board_snapshot/combat_start_protection` 保存 setup 边界两侧完整度、实体、卡牌、族、星级、catalog build/hash 及健康、护甲、免疫、冰箱、伤害上限。
@@ -50,6 +52,7 @@
 - 角色和视角与游戏阶段正交。文件静默不证明游戏退出；未知保留 unknown，明确退出才 not_running。
 - 不上传时 Core 仍解析并保存当前局；局中入房从 seq1 补传，离开或移出立即停发内容，保留队列以便同局续传。
 - 网页状态含 revision、state、roomId、roomRound、roomStarted、memberRole、archiveEnabled；握手、ACK 与 status 均返回最新状态。Agent 空闲或等待 ACK 时每五秒查询 ingest status。
+- 河豚规则结束且八人名次完整后，网页状态保留 `in_room` 并返回 `uploadRequired=false,uploadReason=pufferfish_finished,roomRound,attemptId`；多名未分名次幸存者继续上传。Agent 持久停止当前物理 session 入队并清其待传数据；权威心跳重新允许上传时恢复，涵盖同局裁判更正及新房、轮次、尝试。服务端拒绝停传后的迟到帧，网页投影也不接收物理游戏后续结果覆盖动物名次。
 - 每条 claim 保存当时 sourceSeq/sourceContext。区间更正须给 appliesFromSeq、appliesThroughSeq、intervalId，显式 null 清空视角；只重算相交回合，不将历史私有事实归给后来观战目标。
 - 桌面须分别显示网页状态、游戏状态、上传/暂停原因、类型、角色与服务端分类；断连不证明出局。
 - 上传错误由上传 worker 保有，成功原生握手不得遮蔽；上传完成或健康心跳确认队列已空后清除，本地落盘错误独立保留。

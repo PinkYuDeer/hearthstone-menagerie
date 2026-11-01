@@ -51,7 +51,7 @@ export const ANIMAL_RULE_DEPENDENCIES = freeze({
   owl: dependency(['battle.result'], ['battles'], { boundary: 'combat_result' }),
   rooster: dependency(['battle.result', 'player.health_observed', 'player.armor', 'kill.actor'], ['battles', 'players', 'eliminations'], { boundary: 'combat_result' }),
   flamingo: dependency(['kill.actor'], ['battles', 'eliminations'], { boundary: 'game_end', visibility: 'owner_private' }),
-  pufferfish: dependency(['kill.actor', 'placement.final'], ['battles', 'placements', 'eliminations'], { boundary: 'elimination' }),
+  pufferfish: dependency(['kill.actor', 'elimination.round', 'leaderboard.snapshot', 'placement.final'], ['battles', 'players', 'placements', 'eliminations'], { boundary: 'elimination' }),
   dog: dependency(['battle.damage'], ['battles', 'combatOpenings', 'protections'], { boundary: 'combat_result' }),
   koi: dependency([], [], { boundary: 'server_generated' }),
 });

@@ -128,6 +128,7 @@ public sealed class IngestV2Session : IDisposable
         JsonElement result;
         try { result = await client.StatusAsync(SessionToken, CaptureId, gameState, ct, party, selections, matchmaking); }
         catch { ClearCompanionContext(); throw; }
+        if (result.TryGetProperty("ack", out var statusAck) && statusAck.TryGetInt64(out var ack) && ack >= Ack) Ack = ack;
         StatusObserved?.Invoke(result);
         UpdateArchiveState(result);
         UpdateRoomState(result, authoritativeStatus: true);
