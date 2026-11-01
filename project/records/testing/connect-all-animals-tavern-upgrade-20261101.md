@@ -32,5 +32,7 @@
 ## 浏览器与生效
 
 - 两个真实run-v2八源隔离房通过agent-browser操作：兔子与反射小猫的能力false/true分别使实际罚分0→−3→0、最终分9→6→9；每步完整collaboration账本保持相等。本人DOM可见安全算式无裁判表单，其他实际选手与真正旁观者DOM无该能力项；四角色真实API再次核对无rawhand/proof/水位。证据 `zoo-work/evidence/connect-all-animals/stage3/ui/result.json`及截图。
-- 四demo浏览器与启用结果完成后补记；本段不把夹具加载等待当成功。外部卡图曾使演示入口等待189秒，当前演示夹具以本地CSP阻止外图来隔离网络；产品入口的无超时等待作为单独缺口留证。
-- 本阶段未改变Collector输入、上传协议或伴侣任务展示，不重复构建伴侣。生产部署、提交push及清单勾选按实际结果补记；其余25动物仍未逐项验收。
+- 四demo均实际加载ready；judge/test真实表单false→true有POST200及服务端状态，player无裁判表单，auto三个控件disabled。四房engineUnchanged=true、模拟币与receipt未变，浏览器/15727服务已关闭。证据 `ui/demo-result.md`、`demo-final-status.json`、`demo-closure.json`。初次旧快照无POST证据的截图不计提交通过。
+- 外部卡图曾使演示入口等待189秒；演示夹具仅对arena以CSP拒绝远端图片，既有fallback生效。该证据覆盖正式控件与隔离，不作为生产远端卡图加载通过证明；产品入口的无超时等待留作共享UI待修缺口。
+- 源码及测试 `dc65a35` 已提交push；内测restart-live返回BETA_RESTART_OK，本机网站401、公网首页303/ingest200。部署后两次间隔10秒只读检查：两库quick_check ok，双方cursor26611一致且不增长；ingest固定快照4份/308块，旧房scope仍不加载网站私密cache，内部manifest无token403。证据 `stage3/live-deployment-result.json` 与 `connect-all-animals-stage3-restart.log`。本阶段未改变Collector输入、上传协议或伴侣任务展示，不重复构建伴侣；其余25动物仍未逐项验收。
+- 两个实际八源浏览器fixture的5浏览器和4服务已关闭；合成临时SQLite/凭据保留。demo清理并重启的组合命令被自动审批以 `blocked by policy` 拒绝，未执行；仅验证PID后停止服务，未重试删除。保留 `zoo-work/tmp/tavern-demo-browser-gqWSjF` 与 `tavern-demo-browser-VnsC7k`，未换工具绕过。
