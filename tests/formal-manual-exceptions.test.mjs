@@ -40,7 +40,7 @@ const foxPayload = g => ({ targetId: g.ids[1], gameRound: 3 });
 const rabbitPayload = g => ({ playerId: g.ids[1], gameRound: 3, cannotUpgrade: true, availableCoins: 1, upgradeCost: 6 });
 const lionPayload = g => ({ targetId: g.ids[6], gameRound: 11, noElimination: false });
 
-test('only the private capability can bind fox or record rabbit exceptions, with no ninth judge', () => {
+test('only the private capability can bind fox or record rabbit exceptions, with no ninth judge; ordinary rooms take the companion fox binding', () => {
   for (const [roleId, type, data] of [[10, 'bind_formal_fox_opponent', foxPayload], [9, 'confirm_formal_rabbit_exception', rabbitPayload], [1, 'record_formal_lion_target', lionPayload]]) {
     const g = fixture(roleId), payload = data(g), sessions = structuredClone(g.engine.sessions);
     assert.equal(g.room.players.length, 8);
@@ -53,7 +53,11 @@ test('only the private capability can bind fox or record rabbit exceptions, with
     unchangedFailure(g, () => g.internal(type, payload), error => error.status === 403);
     g.engine.formalSettlementGuard = () => {};
     delete g.room.settings.automaticReferee;
-    unchangedFailure(g, () => g.internal(type, payload), error => error.status === 403);
+    // An ordinary room's fox is bound by the ingest companion from its pairing.
+    if (roleId === 10) {
+      g.internal(type, payload);
+      assert.equal(g.request.payload.targetId, g.ids[1]);
+    } else unchangedFailure(g, () => g.internal(type, payload), error => error.status === 403);
     assert.deepEqual(g.engine.sessions, sessions);
   }
 });

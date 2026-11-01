@@ -112,9 +112,7 @@ test('only room judges can register a deferred fox opponent and target, timing a
   g.action(g.judge, 'start_game');
   const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
   g.approve(id);
-  // Without a registered opponent the charm is announced to the whole field.
-  assert.equal(g.skill(id).collaboration.mode, 'acknowledgement');
-  assert.equal(g.skill(id).collaboration.playerIds.length, 8);
+  assert.equal(g.skill(id).collaboration, undefined, 'nobody is notified before the actual opponent is known');
   const revision = targetId => ({ requestId: id, payload: { targetId } });
   g.reject(g.actorFor(g.role(10)), 'revise_skill', revision(g.role(4).id), 403);
   g.reject(g.actorFor(g.role(4)), 'revise_skill', revision(g.role(4).id), 403);

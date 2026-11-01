@@ -194,6 +194,33 @@ test('a viper\'s declared place on the round\'s complete start board is confirme
   assert.equal(viper().payload.targetId, ids[2], 'a confirmed target is never replaced');
 });
 
+test('a fox notifies nobody until its effect round\'s pairing, then only the actual opponent', async () => {
+  const { TournamentEngine } = await import('../../lib/tournament.mjs');
+  const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
+  const judge = engine.createSession({ name: '魅惑裁判', role: 'judge' });
+  const sessions = seats.map(seat => engine.createSession({ name: `魅惑${seat}#1000`, role: 'player' }));
+  const id = engine.createRoom(judge.token, { title: '狐狸对位', plannedRounds: 1 }).id;
+  const act = (session, type, payload = {}) => engine.action(id, session.token, { type, ...payload, revision: engine.getPrivateRoom(id).revision });
+  for (const [index, session] of sessions.entries()) act(session, 'join', { seat: index + 1 });
+  const ids = engine.getPrivateRoom(id).players.map(player => player.id);
+  engine.getPrivateRoom(id).current.picks = Object.fromEntries(ids.map((playerId, index) => [playerId, [10, 2, 3, 4, 6, 11, 20, 21][index]]));
+  engine.getPrivateRoom(id).phase = 'playing';
+  act(sessions[0], 'request_skill', { payload: { gameRound: 2, effectiveRound: 3 } });
+  const fox = () => engine.getPrivateRoom(id).current.skills.find(request => request.playerId === ids[0]);
+  assert.equal(fox().status, 'approved', 'the charm needs no judge approval');
+  assert.equal(fox().collaboration, undefined, 'nobody is notified at declaration');
+  let cursor = 0;
+  const fact = (gameRound, kind, index, value) => ({ type: 'fact', roomId: id, roomRev: ++cursor, contextRevision: engine.getPrivateRoom(id).revision,
+    sealId: `seal-${cursor}`, eventId: `event-${cursor}`, cursor,
+    key: [id, 1, 'panel-game', gameRound ?? 'game', kind, ids[index]].map(encodeURIComponent).join('/'), value });
+  applyIngestRoomEvents(engine, [fact(2, 'battle.pair', 0, ids[5])]);
+  assert.equal(fox().collaboration, undefined, 'the declaration round\'s pairing is not the charmed one');
+  applyIngestRoomEvents(engine, [fact(3, 'battle.pair', 0, ids[3])]);
+  assert.equal(fox().payload.targetId, ids[3]);
+  assert.deepEqual(fox().collaboration.playerIds, [ids[3]], 'only the effect round\'s opponent is notified');
+  assert.equal(fox().collaboration.mode, 'acknowledgement');
+});
+
 test('a concession is that round\'s elimination; the fight against its ghost is not a hit; a lethal attack names the killer', () => {
   const reducer = createSourceReducer({ captureId: 'panel-capture', sourceContext: { ...sourceContext, localPlayerId: 5, perspectiveOwner: 5 } });
   const changed = (seq, round, playerId, before, after, phase) => event(seq, 'player_changed', round,
