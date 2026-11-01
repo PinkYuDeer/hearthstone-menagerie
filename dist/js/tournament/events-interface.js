@@ -11,7 +11,7 @@ globalThis.ZooCardVisuals?.onReady?.(() => { if (viewState.room) viewActions.ren
 // @tournament-source {"order":342,"kind":"event","name":"register3"}
 export function register3(){
 
-document.addEventListener('toggle',event=>{if(event.target.matches?.('.seat-manager'))viewState.membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))viewState.completedSkillsExpanded=event.target.open;if(event.target.matches?.('.achievement-registration > details')&&viewState.app.contains(event.target))viewState.achievementRegistrationExpanded=event.target.open;},true);
+document.addEventListener('toggle',event=>{if(event.target.matches?.('.lion-survivor-registration')&&viewState.app.contains(event.target)){viewState.lionBoardExpanded??=new Set();const key=event.target.dataset.lionBoardKey;if(event.target.open)viewState.lionBoardExpanded.add(key);else viewState.lionBoardExpanded.delete(key);}if(event.target.matches?.('.seat-manager'))viewState.membershipExpanded=event.target.open;if(event.target.matches?.('.completed-skills'))viewState.completedSkillsExpanded=event.target.open;if(event.target.matches?.('.achievement-registration > details')&&viewState.app.contains(event.target))viewState.achievementRegistrationExpanded=event.target.open;},true);
 }
 // @tournament-end
 

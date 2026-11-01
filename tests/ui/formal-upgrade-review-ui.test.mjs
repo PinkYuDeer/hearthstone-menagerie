@@ -203,13 +203,13 @@ test('DemoRooms routes production judge review actions into the independent adap
 });
 
 test('timing guidance matches fixed recruit snapshots and combat execution checks', () => {
-  assert.match(tournament, /下一回合最后一个真实出局者成为裁决对象/);
+  assert.match(tournament, /下一回合招募开始时，仍存活者中游戏真实榜单排最后的一人成为裁决对象/);
   assert.doesNotMatch(tournament, /开战前投降出局，可靠日志自动判定执行/);
   assert.match(tournament, /同轮开战时核对实际升本或未升本/);
   assert.match(tournament, /每个指定回合在开战时自动核对真实对手/);
   assert.doesNotMatch(tournament, /未勾选表示无法升级|rabbitProofAllowed|optionalRabbitProof/);
   const guide = read('dist/js/demo-guide.js');
-  assert.match(guide, /狮子按生效回合最后一个真实出局者确定裁决对象/); assert.doesNotMatch(guide, /开战检查是否已投降出局/); assert.match(guide, /孔雀在所选回合开战时/);
+  assert.match(guide, /狮子从第 10 回合起声明，下一回合招募开始时，按完整真实榜自动确定仍存活者中的末位/); assert.doesNotMatch(guide, /开战检查是否已投降出局/); assert.match(guide, /孔雀在所选回合开战时/);
 });
 
 test('current digest binds the rendered ability review, submitted action and draft identity', async () => {

@@ -533,8 +533,8 @@
   function ingestReviewsMarkup(room, data, context, viewer) {
     if (!viewer.isJudge) return '';
     const name = id => context.players.find(person => person.id === id)?.name || '相关选手';
-    const records = ['combat', 'battle', 'rule', 'settlement'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews' }[kind]])
-      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind })));
+    const records = ['combat', 'battle', 'rule', 'settlement', 'lion'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews', lion: 'ingestLionReviews' }[kind]])
+      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind, ...(kind === 'lion' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : {}) })));
     if (!records.length) return '';
     const reasons = { earlier_qualifying_damage_requires_review: '较早回合补到了符合条件的实际损失，请核对原登记的作用回合。',
       battle_declaration_changed_requires_review: '动物技能声明已变化，请核对原战斗登记。',
@@ -543,28 +543,28 @@
       upgrade_tavern: '酒馆升级执行', do_not_upgrade_tavern: '酒馆升级执行',
       fox_actual_opponent: '狐狸实际配对对手', maximum_six_minions: '狐狸开战随从数量',
       peacock_opening_counts: '孔雀开战种族数量', final_placements: '真实最终名次', elimination_round: '真实淘汰回合',
-      viper_target: '蝮蛇初始榜目标', panda_order: '熊猫同轮淘汰先后' };
-    const title = records.some(item => item.kind === 'settlement') ? '对局证据复核' : '迟到战斗证据复核';
+      viper_target: '蝮蛇初始榜目标', panda_order: '熊猫同轮淘汰先后', lion_survivor_target: '狮子生效回合存活末位' };
+    const title = records.some(item => ['settlement', 'lion'].includes(item.kind)) ? '对局证据复核' : '迟到战斗证据复核';
     return `<section class="formal-ingest-reviews" aria-label="${title}"><h3>${title}</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明。待复核项处理完毕后才可结算。</p>${records.map(item => {
-      const combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', structured = rule || settlement;
+      const combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', lion = item.kind === 'lion', structured = rule || settlement || lion;
       const report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
       const detail = structured ? `${name(item.playerId)} · ${requirementLabels[item.requirement] || '游戏执行事实'}` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
       const outcome = { win: '胜利', loss: '落败', tie: '平局' }[report?.outcome];
       const damage = array(report?.entries).find(entry => entry.killerId === item.opponentId);
-      const fact = settlement ? '原结算登记' : rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
+      const fact = lion ? `原裁决对象：${name(item.previousTargetId) || '尚未绑定'}` : settlement ? '原结算登记' : rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
       const identity = encodeURIComponent(JSON.stringify([item.kind, item.id, item.digest]));
-      const useCurrent = (settlement || rule && item.requirement === 'peacock_opening_counts') && item.canUseCurrent === true;
+      const useCurrent = (settlement || lion || rule && item.requirement === 'peacock_opening_counts') && item.canUseCurrent === true;
       const current = item.currentCounts;
       const candidate = item.currentValue;
       const settlementFact = candidate?.placements ? array(candidate.placements).map(row => `${name(row.playerId)}第 ${row.rank} 名`).join('、')
         : item.requirement === 'elimination_round' && Number.isSafeInteger(candidate?.gameRound) ? `${name(candidate.playerId)}第 ${candidate.gameRound} 回合出局`
           : item.requirement === 'viper_target' && candidate ? `第 ${candidate.gameRound} 回合初始第 ${candidate.targetRank} 名${candidate.targetId ? `为 ${name(candidate.targetId)}` : '尚无可靠目标'}`
             : item.requirement === 'panda_order' && candidate ? array(candidate.overrides).map(row => `${name(row.playerId)}${row.delta > 0 ? '+' : ''}${row.delta}`).join('、') : '';
-      const currentFact = settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
+      const currentFact = lion ? item.currentTargetId ? `当前可靠证据：存活末位为 ${name(item.currentTargetId)}。更换对象后须重新通知并确认实际执行。` : '当前缺少可靠完整生效榜，可在原狮子技能卡补充核对。' : settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
         : `当前可靠证据：本人所选种族 ${current.selfCount} 个，对手所选种族 ${current.opponentCount} 个${name(current.opponentId) ? `，对手 ${name(current.opponentId)}` : ''}。` : '';
       if (settlement && item.requirement === 'panda_order' && !useCurrent && item.requestId) return `<article id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review"><div class="formal-item-heading"><strong>${esc(detail)}</strong><span class="formal-badge is-pending">同轮先后待裁定</span></div><p class="formal-help">同回合淘汰尚不足以确定先后。请在熊猫原裁定控件逐人登记真实顺序或确证同时；未知不能按 0 分完成结算。</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${esc(item.requestId)}">核对同轮先后</button></article>`;
       const options = `<option value="">请选择核实后的结论</option>${!structured || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}${useCurrent ? '<option value="use_current">采用当前可靠证据，替换旧登记</option>' : ''}<option value="false">撤销原登记</option>`;
-      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>${Number.isSafeInteger(item.gameRound) ? `第 ${esc(item.gameRound)} 回合` : '结算事实'} · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || (settlement && typeof item.reason === 'string' && /[\u4e00-\u9fff]/.test(item.reason) ? item.reason : '当前可靠证据或原登记已变化，请逐项核对后保存裁决。'))}${structured && item.canKeep !== true ? useCurrent ? '原登记已失效，不能保留。' : '原声明或作用目标已失效，只可撤销原登记。' : ''}</p>${currentFact ? `<p class="formal-help">${esc(currentFact)}</p>` : ''}<form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required>${options}</select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存${settlement ? '结算' : '战斗'}证据复核</button></form></article>`;
+      return `<article class="formal-ingest-review"><div class="formal-item-heading"><strong>${Number.isSafeInteger(item.gameRound) ? `第 ${esc(item.gameRound)} 回合` : '结算事实'} · ${esc(detail)}</strong><span class="formal-badge is-pending">${esc(fact)}</span></div><p class="formal-help">${esc(reasons[item.reason] || ((settlement || lion) && typeof item.reason === 'string' && /[\u4e00-\u9fff]/.test(item.reason) ? item.reason : '当前可靠证据或原登记已变化，请逐项核对后保存裁决。'))}${structured && item.canKeep !== true ? useCurrent ? '原登记已失效，不能保留。' : '原声明或作用目标已失效，只可撤销原登记。' : ''}</p>${currentFact ? `<p class="formal-help">${esc(currentFact)}</p>` : ''}<form id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review-form" data-kind="${esc(item.kind)}" data-review="${esc(item.id)}" data-digest="${esc(item.digest)}"><label class="formal-field"><span>裁判裁决</span><select name="approved" required>${options}</select></label><label class="formal-field"><span>证据复核说明</span><textarea name="note" rows="2" maxlength="500" required></textarea></label><button type="submit" class="button outline small" data-submit>保存${lion ? '裁决' : settlement ? '结算' : '战斗'}证据复核</button></form></article>`;
     }).join('')}</section>`;
   }
 

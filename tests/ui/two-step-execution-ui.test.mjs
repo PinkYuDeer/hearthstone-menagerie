@@ -12,6 +12,7 @@ function definition(name){
   return next<0?tail:tail.slice(0,next+1);
 }
 const functions=[
+  'lionSurvivorTargetMarkup','submitLionSurvivorBoard',
   'activeCollaborationRequests','collaborationReminderKey','collaborationKnown','collaborationSoundRequests',
   'collaborationAcknowledgementRequests','collaborationAcknowledgeMarkup','acknowledgeCollaborations',
   'skillReceiptSourceMarkup','collaborationAlertMarkup','syncCollaborationAlert','postgamePreparationState','postgameAttention','postgameAttentionMarkup','skillEvidencePlayers','evidenceMissing','collaborationMissing',

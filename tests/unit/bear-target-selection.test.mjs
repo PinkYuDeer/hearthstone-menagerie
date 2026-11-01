@@ -50,7 +50,10 @@ test('lion declares without a target and still cannot execute against a real bea
   assert.equal(request.payload.targetId, undefined);
   assert.equal(runtimeSkillEffect(g.room, request).awaitingTarget, true);
   g.action(g.judge, 'resolve_skill', { requestId: request.id, approved: true });
-  g.action(g.judge, 'record_combat', { killerId: g.ids[2], victimId: g.ids[1], gameRound: 11, lethal: true });
+  const ordered = g.ids.filter(id => id !== g.ids[1]).concat(g.ids[1]);
+  g.action(g.judge, 'record_lion_survivor_board', { requestId: request.id, gameRound: 11,
+    players: ordered.map((playerId, index) => ({ playerId, place: index + 1, health: 20 })),
+    confirmed: true, note: '已核对第11轮招募开始完整八人真实榜' });
   const effect = runtimeSkillEffect(g.room, g.room.current.skills.find(skill => skill.id === request.id));
   assert.equal(effect.immune, true);
   assert.equal(effect.ineffective, true);

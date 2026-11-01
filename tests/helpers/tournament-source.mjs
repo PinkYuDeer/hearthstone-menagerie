@@ -8,7 +8,7 @@ import { legacyRoleIdForAnimal } from '../../dist/js/tournament/animal-identity.
 export function readTournamentSource(root = new URL('../../dist/js/tournament/', import.meta.url)) {
   const chunks = [];
   for (const name of readdirSync(root).filter(name => name.endsWith('.js'))) {
-    const source = readFileSync(new URL(name, root), 'utf8');
+    const source = readFileSync(new URL(name, root), 'utf8').replace(/\r\n?/g, '\n');
     const pattern = /^\/\/ @tournament-source (.+)\r?\n([\s\S]*?)\r?\n\/\/ @tournament-end/gm;
     for (const match of source.matchAll(pattern)) {
       const metadata = JSON.parse(match[1]);
@@ -30,5 +30,7 @@ export function readTournamentSource(root = new URL('../../dist/js/tournament/',
   }
   if (!chunks.length) throw new Error(`No tournament declarations in ${fileURLToPath(root)}`);
   chunks.sort((a, b) => a.order - b.order);
-  return chunks.map(chunk => chunk.body).join('');
+  // Files may use different line endings after a partial Windows checkout.
+  // Keep an explicit boundary so extraction cannot join adjacent declarations.
+  return `${chunks.map(chunk => chunk.body.trim()).join('\n\n')}\n`;
 }

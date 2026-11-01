@@ -221,7 +221,7 @@ test('lion self elimination uses actual targetless outcomes and keeps legacy exe
   assert.deepEqual(awards(archive(immune), 'fallen_lion_king'), []);
 });
 
-test('targetless Lion approved through the normal command path can earn self elimination without a legacy execution step', () => {
+test('current Lion self elimination requires its complete survivor board and actual execution confirmation', () => {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
   const judge = engine.createSession({ name: judgeName, role: 'judge' });
   const actors = Array.from({ length: 8 }, (_, index) => engine.createSession({ name: `裁决动物${index + 1}#1017`, role: 'player' }));
@@ -238,11 +238,27 @@ test('targetless Lion approved through the normal command path can earn self eli
   act(judge, 'resolve_skill', { requestId: lion.id, approved: true });
   assert.equal(lion.executionConfirmed, undefined);
   assert.equal(lion.collaboration, undefined);
+  act(judge, 'record_lion_survivor_board', { requestId: lion.id, gameRound: 11, confirmed: true,
+    note: '核对生效回合招募开始时的完整八人真实榜',
+    players: ids.map((playerId, index) => ({ playerId, place: index === 0 ? 6 : index < 6 ? index : index + 1,
+      health: index < 6 ? 20 : 0 })) });
+  const currentLion = () => room().current.skills.find(skill => skill.id === lion.id);
+  assert.equal(currentLion().lionTargetState, 'bound');
+  assert.equal(currentLion().lionTargetId, ids[0]);
+  assert.notEqual(currentLion().executionConfirmed, true);
+  assert.ok(!currentLion().collaboration.completedAt);
   room().current.rankings = [ids[1], ids[0], ...ids.slice(2)];
   room().current.eliminationRounds = Object.fromEntries([ids[0], ...ids.slice(2)].map((playerId, index) => [playerId, 11 - index]));
   act(judge, 'record_combat', { killerId: ids[1], victimId: ids[0], gameRound: 11, lethal: true });
+  assert.deepEqual(awards(archive(structuredClone(room())), 'fallen_lion_king'), [],
+    'an ordinary lethal battle does not prove execution of the decree');
+  act(actors[0], 'acknowledge_skill_collaboration', { requestId: lion.id });
+  act(judge, 'complete_skill_collaboration', { requestId: lion.id });
   const settled = archive(structuredClone(room()));
   owns(settled, 'fallen_lion_king', room().players[0].name);
+  const suspended = structuredClone(room());
+  suspended.current.skills.find(skill => skill.id === lion.id).lionTargetState = 'conflict';
+  assert.deepEqual(awards(archive(suspended), 'fallen_lion_king'), [], 'suspended bindings cannot award a current achievement');
 });
 
 test('flamingo needs three different true kills supported by this manipulation and its active window', () => {

@@ -34,9 +34,13 @@ test('pangolin is auto-declared on entry and notifies every player without judge
 test('lion execution freezes the current last-place target while awaiting judge completion', () => {
   const game = fixture([1, 11, 20, 21, 2, 8, 6, 7], 'playing');
   const targetId = game.room.players[5].id;
-  game.action(game.players[0], 'request_skill', { payload: { targetId, gameRound: 10 } });
+  game.action(game.players[0], 'request_skill', { payload: { gameRound: 10 } });
   const requestId = game.room.current.skills.at(-1).id;
   game.action(game.judge, 'acknowledge_skill', { requestId });
+  const ordered = game.room.players.filter(player => player.id !== targetId).concat(game.room.players.find(player => player.id === targetId));
+  game.action(game.judge, 'record_lion_survivor_board', { requestId, gameRound: 11,
+    players: ordered.map((player, index) => ({ playerId: player.id, place: index + 1, health: 20 })),
+    confirmed: true, note: '已核对第11轮招募开始完整八人真实榜' });
   game.action(game.players[5], 'acknowledge_skill_collaboration', { requestId });
   assert.throws(
     () => game.action(game.players[5], 'request_skill', { payload: { effectiveRound: 2 } }),

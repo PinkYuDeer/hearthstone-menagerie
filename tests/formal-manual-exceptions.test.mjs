@@ -17,7 +17,12 @@ function fixture(roleId, { requireEvidence = false } = {}) {
   room().current.picks = Object.fromEntries(room().players.map((player, index) => [player.id, index ? 3 : roleId]));
   const ids = room().players.map(player => player.id);
   setTrustedTavernRound(engine, id, 3);
-  act(0, 'request_skill', { payload: roleId === 1 ? { gameRound: 10 } : { gameRound: 2, effectiveRound: 3 } });
+  if (roleId === 1) {
+    // This suite exercises only the saved historical manual-death audit action.
+    room().current.skills.push({ id: 'legacy-manual-lion', playerId: ids[0], roleId: 1, kind: 'use', executionWorkflowVersion: 2,
+      payload: { gameRound: 10, effectiveRound: 11 }, targetIds: [], status: 'pending', summary: '历史末出局裁决',
+      replies: [], evidenceRequired: false, requiredEvidenceFromIds: [] });
+  } else act(0, 'request_skill', { payload: { gameRound: 2, effectiveRound: 3 } });
   const requestId = room().current.skills.find(item => item.playerId === ids[0]).id;
   room().current.skills.find(item => item.id === requestId).evidenceRequired = requireEvidence;
   assert.deepEqual(engine.acceptFormalDeclarations(id).waiting, []);
@@ -264,7 +269,9 @@ test('native and copied lions record their own agreement on the same actual targ
   g.act(1, 'request_skill', { payload: { mode: 'copy', targetId: g.ids[0] } });
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.id).waiting, []);
   g.room.phase = 'playing';
-  g.act(1, 'request_skill', { payload: { mode: 'use', gameRound: 10 } });
+  g.room.current.skills.push({ id: 'legacy-copied-lion', playerId: g.ids[1], roleId: 7, kind: 'use', executionWorkflowVersion: 2,
+    payload: { mode: 'use', copiedRoleId: 1, gameRound: 10, effectiveRound: 11 }, targetIds: [], status: 'pending',
+    summary: '已存历史鹦鹉裁决', replies: [], evidenceRequired: false, requiredEvidenceFromIds: [] });
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.id).waiting, []);
   const copied = g.room.current.skills.find(item => item.playerId === g.ids[1] && item.kind !== 'copy');
   g.room.current.eliminationRounds = { [g.ids[6]]: 11, [g.ids[7]]: 11 };

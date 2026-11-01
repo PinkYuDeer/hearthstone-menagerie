@@ -324,25 +324,25 @@
       "roleId": 1,
       "god": false,
       "review": false,
-      "sha256": "d36fe4d3580f4848257ff35d8df7f28f9e564934795486d9b1a5e8e5311577ae"
+      "sha256": "0b1dadc90ba4349acbd09b0cd2d86c4621de8e737df1e8d9df03b84629c84b18"
     },
     {
       "roleId": 1,
       "god": false,
       "review": true,
-      "sha256": "d36fe4d3580f4848257ff35d8df7f28f9e564934795486d9b1a5e8e5311577ae"
+      "sha256": "0b1dadc90ba4349acbd09b0cd2d86c4621de8e737df1e8d9df03b84629c84b18"
     },
     {
       "roleId": 1,
       "god": true,
       "review": false,
-      "sha256": "d36fe4d3580f4848257ff35d8df7f28f9e564934795486d9b1a5e8e5311577ae"
+      "sha256": "0b1dadc90ba4349acbd09b0cd2d86c4621de8e737df1e8d9df03b84629c84b18"
     },
     {
       "roleId": 1,
       "god": true,
       "review": true,
-      "sha256": "d36fe4d3580f4848257ff35d8df7f28f9e564934795486d9b1a5e8e5311577ae"
+      "sha256": "0b1dadc90ba4349acbd09b0cd2d86c4621de8e737df1e8d9df03b84629c84b18"
     },
     {
       "roleId": 2,

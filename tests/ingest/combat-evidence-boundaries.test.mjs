@@ -156,6 +156,8 @@ test('v2 lion never chooses a target from same-round event arrival or UUID order
 test('an existing v2 manual lion target remains authoritative while unproven automatic candidates stay deferred', () => {
   const g = fixture(1);
   const request = g.room().current.skills.find(item => item.playerId === g.ids[0]);
+  // Simulate a saved pre-migration request, not a way for a new request to choose its policy.
+  delete request.lionSelection;
   g.room().current.formalLionTargets = { 11: { byRequestId: { [request.id]: {
     requestId: request.id, source: 'manual', selection: 'last_actual_elimination', gameRound: 11, targetId: g.ids[7],
   } } } };

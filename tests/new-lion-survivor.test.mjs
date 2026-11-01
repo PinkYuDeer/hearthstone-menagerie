@@ -18,7 +18,11 @@ function fixture({ automatic = true } = {}) {
   const ids = room().players.map(player => player.id);
   room().phase = 'playing';
   room().current.picks = Object.fromEntries(ids.map((id, i) => [id, i ? 3 : 1]));
-  act(actors[0], 'request_skill', { payload: { gameRound: 10 } });
+  // Explicit saved pre-migration request: these tests preserve the historical death-target contract.
+  // Current requests are tested through survivor boards in lion-survivor-domain and the run-v2 HTTP suite.
+  room().current.skills.push({ id: 'legacy-saved-lion', playerId: ids[0], roleId: 1, kind: 'use',
+    executionWorkflowVersion: 2, payload: { gameRound: 10, effectiveRound: 11 }, targetIds: [],
+    status: 'pending', summary: '历史末出局裁决', replies: [], evidenceRequired: false, requiredEvidenceFromIds: [] });
   const requestId = room().current.skills.find(request => request.playerId === ids[0]).id;
   if (automatic) assert.deepEqual(engine.acceptFormalDeclarations(roomId).waiting, []);
   else act(judge, 'resolve_skill', { requestId, approved: true });
@@ -288,7 +292,9 @@ test('native and parrot lions share the actual target with independent completio
   const g = fixture(); g.room.current.picks[g.ids[1]] = 7; g.room.phase = 'pregame';
   g.act(g.actors[1], 'request_skill', { payload: { mode: 'copy', targetId: g.ids[0] } });
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.roomId).waiting, []); g.room.phase = 'playing';
-  g.act(g.actors[1], 'request_skill', { payload: { mode: 'use', gameRound: 10 } });
+  g.room.current.skills.push({ id: 'legacy-parrot-lion', playerId: g.ids[1], roleId: 7, kind: 'use', executionWorkflowVersion: 2,
+    payload: { mode: 'use', copiedRoleId: 1, gameRound: 10, effectiveRound: 11 }, targetIds: [], status: 'pending',
+    summary: '已存历史鹦鹉裁决', replies: [], evidenceRequired: false, requiredEvidenceFromIds: [] });
   assert.deepEqual(g.engine.acceptFormalDeclarations(g.roomId).waiting, []);
   const parrot = g.room.current.skills.find(r => r.playerId === g.ids[1] && r.kind !== 'copy'); prepare(g);
   for (const requestId of [g.requestId, parrot.id]) { g.internal(autoPayload({ requestId }));
