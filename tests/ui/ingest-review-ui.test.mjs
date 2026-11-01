@@ -37,6 +37,51 @@ test('the shared formal panel renders digest-bound keep/withdraw forms only for 
   assert.deepEqual(room, before);
 });
 
+test('settlement review shows the safe current candidate and submits an explicit digest-bound decision', async () => {
+  const room = fixture(); room.current.ingestCombatReviews = []; room.current.ingestBattleReviews = [];
+  room.current.ingestSettlementReviews = [review('settlement', { requirement: 'viper_target', canKeep: false, canUseCurrent: true,
+    currentValue: { requestId: 'viper', hitIndex: 0, gameRound: 6, targetRank: 2, targetId: 'p3' } })];
+  const html = render(room, { isJudge: true });
+  assert.match(html, /蝮蛇初始榜目标/); assert.match(html, /第 6 回合初始第 2 名为 证据选手3#1000/);
+  assert.match(html, /data-kind="settlement"/); assert.match(html, /value="use_current"/);
+  assert.doesNotMatch(html, /value="true">保留原登记/);
+  for (const viewer of [{ playerId: 'p1' }, { playerId: 'p8' }, {}])
+    assert.doesNotMatch(render(room, viewer), /settlement-digest|formal-ingest-review-form/);
+  const h = harness(); await h.submit(new Form('settlement', { approved: 'use_current' }));
+  assert.deepEqual(h.calls, [{ type: 'review_ingest_settlement', payload: {
+    reviewId: 'settlement-review', digest: 'settlement-digest-v1', decision: 'use_current', note: '实际证据核对' } }]);
+});
+
+test('all four independent demo views share settlement candidates and decisions without touching the engine or assets', () => {
+  for (const mode of ['player', 'judge', 'auto', 'test']) {
+    const rooms = new DemoRooms({ formalCompanionDemo: true, now: () => 100000, random: max => Math.max(0, max - 1) });
+    try {
+      const accountId = `settlement-${mode}`, created = rooms.create({ accountId }), entry = rooms.rooms.get(created.room.id);
+      rooms.action(entry.roomId, created.session.token, { type: 'demo_mode', mode }, accountId);
+      for (let i = 0; i < 8; i++) entry.controller.fillSeat(entry.roomId, entry.session.token);
+      const room = entry.engine.getPrivateRoom(entry.roomId), ids = room.players.map(player => player.id);
+      room.phase = 'playing'; room.current.picks = Object.fromEntries(ids.map(id => [id, 1]));
+      room.current.ingestSettlementLedger = { proof: 'PRIVATE-LEDGER' };
+      room.current.ingestSettlementReviews = [review('settlement', { playerId: ids[0], requirement: 'final_placements', canKeep: false,
+        canUseCurrent: true, currentValue: { placements: [{ playerId: ids[0], rank: 7 }, { playerId: ids[1], rank: 8 }], raw: 'PRIVATE-CANDIDATE' } })];
+      entry.viewerPlayerId = ids[0]; entry.openingPlayerId = ids[0]; if (mode === 'test') entry.observer.view = ids[0];
+      const viewer = ['judge', 'auto'].includes(mode) ? { isJudge: true } : { playerId: ids[0] };
+      const snapshot = rooms.snapshot(entry), before = entry.engine.serialize(), coins = clone(snapshot.demo.refreshCoins);
+      const html = render(snapshot, viewer);
+      assert.equal(html.includes('真实最终名次'), viewer.isJudge === true, mode);
+      assert.doesNotMatch(JSON.stringify(snapshot), /PRIVATE-/);
+      if (mode === 'judge') {
+        const payload = { type: 'review_ingest_settlement', reviewId: 'settlement-review', digest: 'settlement-digest-v1', decision: 'use_current', note: '独立演示核对' };
+        assert.throws(() => rooms.action(entry.roomId, created.session.token, { ...payload, digest: 'stale' }, accountId));
+        rooms.action(entry.roomId, created.session.token, payload, accountId);
+        const after = rooms.snapshot(entry);
+        assert.deepEqual(after.formalCompanion.ingestSettlementReviews, []);
+        assert.deepEqual(entry.engine.serialize(), before); assert.deepEqual(after.demo.refreshCoins, coins);
+      }
+    } finally { rooms.close(); }
+  }
+});
+
 test('review identities are escaped and drafts are isolated by kind, review ID and digest', () => {
   const room = fixture(); room.current.ingestCombatReviews[0].digest = '"><svg onload=bad()>';
   assert.doesNotMatch(render(room, { isJudge: true }), /<svg/);

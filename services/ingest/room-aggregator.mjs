@@ -354,19 +354,22 @@ export function createRoomAggregator({ context, state } = {}) {
       }
       if (candidate.conflict) review(events, key, { reason: 'source_conflict',
         candidates: candidate.alternatives, current: previous?.value ?? null }, sealId);
-      if (previous && previous.valueHash !== candidate.valueHash && LIVE_KINDS.has(candidate.kind) && !candidate.conflict) {
+      const reviewSlots = [...reviewState.keys()].filter(slot => slot.startsWith(`${key}#`));
+      // A transient conflict may settle back to the already applied value.
+      // Reaffirm that value once so consumers can close their persisted review;
+      // clearing its slots also makes idle seals and restarts idempotent.
+      const reaffirm = previous?.valueHash === candidate.valueHash && reviewSlots.length > 0;
+      if (!candidate.conflict && (!previous || reaffirm
+          || previous.valueHash !== candidate.valueHash && LIVE_KINDS.has(candidate.kind))) {
         appendEvent(events, 'fact', key, candidate.value, candidate.evidenceRefs, sealId);
         applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash });
+        for (const slot of reviewSlots) reviewState.delete(slot);
         continue;
       }
       if (previous && previous.valueHash !== candidate.valueHash) {
         review(events, key, { reason: 'applied_value_changed', current: previous.value,
           candidates: candidate.alternatives }, sealId);
         continue;
-      }
-      if (!previous && !candidate.conflict) {
-        appendEvent(events, 'fact', key, candidate.value, candidate.evidenceRefs, sealId);
-        applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash });
       }
     }
     sealClock(events, sealId, unavailableSources);

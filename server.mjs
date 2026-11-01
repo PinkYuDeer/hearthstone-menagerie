@@ -1282,6 +1282,7 @@ export async function createServer(options = {}) {
           engine.applyIngestPangolinEvidence(roomId, snapshot);
           engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
           engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
+          engine.applyIngestSettlementEvidence(roomId, snapshot);
           if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
         }
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
@@ -1844,6 +1845,7 @@ export async function createServer(options = {}) {
                 engine.applyIngestPangolinEvidence(id, ruleSnapshot);
                 engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
                 engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
+                engine.applyIngestSettlementEvidence(id, ruleSnapshot);
               }
               if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);

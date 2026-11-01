@@ -50,6 +50,7 @@ test('independent input oracle rejects missing notifications, wrong scope, water
     ['record_proof:3:capture-1:999', value => { value.sources[0].rounds[0].players[0].seq = 999; }],
     ['section_coverage:3:boundaries', value => { value.sources[0].rounds[0].sectionCoverage.boundaries.accepted = 999; }],
     ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.boundaries; }],
+    ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.outcomes; }],
     ['snapshot_private_fields:3', value => { value.sources[0].rounds[0].raw = 'private'; }],
   ]) {
     const snapshots = structuredClone(result.snapshots); mutate(snapshots.at(-1));

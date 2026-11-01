@@ -251,6 +251,13 @@ test('panda stays automatically effective and exposes a correct judge-only simul
   const markup=f.scope.postgamePandaMarkup();assert.match(markup,/登记同时出局/);
   assert.match(markup,/data-request="panda-passive"/);assert.match(markup,/data-request="parrot-use"/);
   assert.match(markup,/已登记同时出局：局后选手3/);assert.doesNotMatch(markup,/data-request="(?:parrot-copy|pending-panda)"/);
+  f.scope.room.current.postgamePreparation.pandaReviews=[{requestId:'panda-passive',status:'pending'}];
+  const pending=f.scope.postgamePandaMarkup();assert.match(pending,/同轮先后尚未证明/);assert.match(pending,/不能将未知按同时出局计为 0 分/);assert.match(pending,/>核对同轮先后/);
   f.scope.isJudge=()=>false;assert.equal(f.scope.postgamePandaMarkup(),'');
   f.scope.isJudge=()=>true;f.scope.room.phase='playing';assert.equal(f.scope.postgamePandaMarkup(),'');
+});
+
+test('postgame blockers use the server settlement evidence count before final preparation',()=>{
+  const f=fixture({...progress('unnecessary'),settlementPendingCount:2,settlementReady:false,ready:false});
+  assert.ok(f.scope.postgameBlockers().includes('2 项结算证据尚待裁判复核'));
 });

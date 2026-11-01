@@ -98,7 +98,7 @@ test('the next recruitment leaderboard can resolve a death when immediate captur
   assert.deepEqual(g.room().current.pufferfishPreRankings, g.order);
 });
 
-test('website projection publishes the engine result immediately and ignores physical-game facts after its blast', () => {
+test('website projection preserves its completed blast while retaining later physical facts privately', () => {
   const g = fixture({ bear: true, reflection: 'source' });
   delete g.room().formalCompanion;
   let cursor = 0;
@@ -115,7 +115,11 @@ test('website projection publishes the engine result immediately and ignores phy
   const before = structuredClone(g.room());
   applyIngestRoomEvents(g.engine, [fact('placement.final', g.ids[4], 1, null),
     fact('elimination.round', g.ids[5], 13, null), fact('player.health_observed', g.ids[1], -5, 13)]);
-  assert.deepEqual(g.room(), before, 'later physical facts neither change ranks, death timing, nor the live projection');
+  const after = structuredClone(g.room());
+  assert.equal(after.current.ingestSettlementLedger.acceptedFacts.placements[g.ids[4]].value, 1);
+  assert.equal(after.current.ingestSettlementLedger.acceptedFacts.eliminations[g.ids[5]].value, 13);
+  delete after.current.ingestSettlementLedger; delete before.current.ingestSettlementLedger;
+  assert.deepEqual(after, before, 'later physical facts neither change animal ranks, death timing, nor the live projection');
 });
 
 test('an atomic lethal leaderboard is extracted and every row is bound to a website seat', () => {

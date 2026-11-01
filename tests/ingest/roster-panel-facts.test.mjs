@@ -5,6 +5,7 @@ import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs'
 import { boardTribe } from '../../services/ingest/extractors.mjs';
 import { applyIngestRoomEvents, roundEightGodRanking, foxOpponent } from '../../lib/ingest-room-projection.mjs';
 import { openingFixture } from './opening-fixtures.mjs';
+import { ingestDomainProjection } from '../helpers/ingest-domain-projection.mjs';
 
 const sourceContext = { gameUuid: 'panel-game', gameType: 'friendly', localRole: 'player',
   localPlayerId: 1, perspectiveOwner: 1 };
@@ -187,6 +188,9 @@ test('a viper\'s declared place on the round\'s complete start board is confirme
   applyIngestRoomEvents(engine, places.slice(0, 6).map((place, index) => fact(6, 'player.leaderboard_place', index, place)));
   assert.equal(viper().payload.targetId, undefined, 'an incomplete board names no target');
   applyIngestRoomEvents(engine, [fact(6, 'player.leaderboard_place', 6, places[6])]);
+  assert.equal(viper().payload.targetId, undefined, 'individual place claims plus a later death never synthesize an atomic board');
+  applyIngestRoomEvents(engine, [fact(6, 'leaderboard.snapshot', 0, { phase: 'recruit', boundary: 'round_start',
+    players: ids.map((playerId, index) => ({ playerId, place: index === 7 ? 8 : places[index], health: index === 7 ? 0 : 30 })) })]);
   assert.equal(viper().payload.targetId, ids[4], 'third at the start of round six');
   assert.equal(viper().executionStatus, 'confirmed');
   act(judge, 'confirm_viper_target', { requestId: viper().id, payload: { targetId: ids[2] } });
@@ -258,13 +262,10 @@ test('a concession is that round\'s elimination; the fight against its ghost is 
 
   const aggregator = createRoomAggregator({ context: roomContext() });
   aggregator.updateSource({ sourceId: 'source-5', accountId: 'account-5', summary });
-  const target = website(); target.engine.getPrivateRoom = id => target.engine.rooms[id];
-  target.room.current = { rankings: [], eliminationRounds: {} };
-  const applied = [];
-  target.engine.applyCompanionAction = (id, payload) => { applied.push(payload); };
+  const target = ingestDomainProjection('panel-room');
   apply(target, aggregator.seal({ sealId: 'end', gameRound: 14 }));
   assert.equal(target.room.formalCompanion.battles['14:seat-5'].ghost, true);
   assert.equal(target.room.formalCompanion.battles['10:seat-2'].killerPlayerId, 'seat-5');
-  assert.deepEqual(applied.filter(item => item.type === 'set_elimination_round').map(item => [item.playerId, item.gameRound]).sort(),
+  assert.deepEqual(Object.entries(target.room.current.eliminationRounds).sort(),
     [['seat-2', 10], ['seat-3', 14]], 'the judge no longer fills the concession round by hand');
 });

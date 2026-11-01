@@ -200,6 +200,46 @@ test('v2-11 journal replay restores pairings over a v2-10 extraction head at the
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
 });
 
+test('extraction revision four rebuilds a v2-11 checkpoint at the same watermark without rewriting revision-three snapshot ids', async t => {
+  const f = await fixture(t, 'outcomes-extraction-version'), db = f.database();
+  const settlement = { id: 'core-outcomes', observationRound: 2, players: [
+    { playerId: 1, rank: 2, previousRank: 3, eliminationRound: 1 },
+    { playerId: 2, rank: 3, previousRank: 2, eliminationRound: 1 }] };
+  const values = settlement.players.map((player, index) => event(index + 1, 'player_outcome', 2, {
+    playerId: player.playerId, placementStatus: 'final', finalPlacement: player.rank, playState: 'LOST', eliminated: true,
+    eliminationRound: 1, evidence: ['stable_outcome_boundary:recruit_settlement'], settlement }));
+  assert.equal(f.append(values).result.ack, 2);
+  const currentRef = marker(f.store)[0].value, current = f.store.getRuleSnapshot(currentRef.snapshotId);
+  const legacy = structuredClone(current);
+  for (const source of legacy.sources) for (const round of source.rounds) {
+    delete round.sections.outcomes; delete round.sectionCoverage.outcomes;
+  }
+  const { digest: _digest, ...body } = legacy; legacy.digest = contentHash(body);
+  const legacyRef = { snapshotId: `rules-${legacy.digest}`, digest: legacy.digest };
+  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: 3,
+    identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 2 } });
+  db.prepare('UPDATE rule_snapshots SET snapshot_id=?,digest=?,input_signature=?,payload_json=? WHERE snapshot_id=?')
+    .run(legacyRef.snapshotId, legacyRef.digest, legacyInput, canonicalJson(legacy), currentRef.snapshotId);
+  db.prepare('UPDATE rule_snapshot_heads SET snapshot_id=?,input_signature=? WHERE room_id=?').run(legacyRef.snapshotId, legacyInput, context.roomId);
+  db.prepare('UPDATE room_events SET value_json=? WHERE type=?').run(canonicalJson(legacyRef), 'rule_snapshot');
+  const notification = marker(f.store)[0], control = f.store.getControlRecord(notification.sealId).payload;
+  control.ruleSnapshotRef = legacyRef;
+  db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
+  f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
+  f.restart();
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11');
+  assert.equal(f.store.recovery[0].throughSeq, 2);
+  assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
+  const updated = f.store.getLatestRuleSnapshotRef(context.roomId);
+  assert.equal(updated.snapshotId, currentRef.snapshotId); assert.notEqual(updated.inputSignature, legacyInput);
+  assert.deepEqual(f.store.getRuleSnapshot(updated.snapshotId), current);
+  assert.equal(current.sources[0].rounds[0].sections.outcomes.length, 2);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+  f.restart(); assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+});
+
 test('legacy fixed JSON exposes the same manifest and chunks after restart without read-side writes', async t => {
   const f = await fixture(t, 'legacy-chunks'), db = f.database();
   assert.equal(f.append([selection(1)]).result.ack, 1);

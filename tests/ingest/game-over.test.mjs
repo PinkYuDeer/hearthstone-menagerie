@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ingestDomainProjection } from '../helpers/ingest-domain-projection.mjs';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
 import { applyIngestRoomEvents } from '../../lib/ingest-room-projection.mjs';
@@ -178,15 +179,10 @@ test('a local concession ends the local game and registers its worst open place 
   assert.equal(valueOf('placement.final'), 8);
   assert.equal(valueOf('elimination.round'), 5);
   assert.deepEqual(valueOf('game.ended'), { ended: true });
-  const room = { id: 'end-room', roundNumber: 1, revision: 20, phase: 'playing',
-    players: [1, 2].map(id => ({ id: `seat-${id}`, seat: id })), current: { rankings: Array(8).fill(null), eliminationRounds: {} } };
-  const actions = [];
-  const engine = { rooms: { 'end-room': room }, getPrivateRoom: () => room,
-    applyCompanionAction(roomId, action) { actions.push(action); } };
+  const target = ingestDomainProjection('end-room');
   let cursor = 0;
-  applyIngestRoomEvents(engine, sealed.events.map(value => ({ ...value, cursor: ++cursor })));
-  assert.deepEqual(actions.filter(action => ['rank', 'set_elimination_round'].includes(action.type)), [
-    { type: 'rank', playerId: 'seat-1', rank: 8 },
-    { type: 'set_elimination_round', playerId: 'seat-1', gameRound: 5 },
-  ]);
+  applyIngestRoomEvents(target.engine, sealed.events.map(value => ({ ...value, cursor: ++cursor })));
+  assert.deepEqual(target.room.current.rankings, [...Array(7).fill(null), 'seat-1']);
+  assert.deepEqual(target.room.current.eliminationRounds, { 'seat-1': 5 });
+  assert.equal(target.room.current.ingestSettlementLedger.acceptedFacts.placements['seat-1'].value, 8);
 });

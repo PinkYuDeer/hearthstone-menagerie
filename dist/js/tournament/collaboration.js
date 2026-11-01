@@ -87,7 +87,7 @@ export async function acknowledgeCollaborations(requests){
 export function judgePendingWork(){
   if(!['playing','postgame','settlement'].includes(viewState.room?.phase)||!viewActions.isJudge()||viewState.room.demo?.observer)return null;
   const ingestReviewSource=viewState.room.formalCompanion?.simulated?viewState.room.formalCompanion:viewState.room.current;
-  const ingestReviews=['combat','battle','rule'].flatMap(kind=>(ingestReviewSource[{combat:'ingestCombatReviews',battle:'ingestBattleReviews',rule:'ingestRuleReviews'}[kind]]||[]).filter(item=>item?.status==='pending').map(item=>({...item,kind})));
+  const ingestReviews=['combat','battle','rule','settlement'].flatMap(kind=>(ingestReviewSource[{combat:'ingestCombatReviews',battle:'ingestBattleReviews',rule:'ingestRuleReviews',settlement:'ingestSettlementReviews'}[kind]]||[]).filter(item=>item?.status==='pending').map(item=>({...item,kind})));
   // Late evidence can require a decision after play; older work keeps its playing-only window.
   if(viewState.room.phase!=='playing')return ingestReviews.length?{skills:[],collaboration:[],combatReports:[],postgameChecks:[],battleReports:[],ingestReviews,reports:[],waitingEvidence:[],readyEvidence:[],readySkills:[],targets:[],foxes:[],binding:false,eliminations:[],readyFinish:false,total:ingestReviews.length,knownRound:0}:null;
   const actualRounds=[...(viewState.room.current.combatEvents||[]).map(event=>Number(event.gameRound)),...(viewState.room.current.battleReports||[]).filter(report=>report.status==='approved').map(report=>Number(report.gameRound)),...Object.values(viewState.room.current.eliminationRounds||{}).map(Number)].filter(round=>Number.isFinite(round)&&round>=1);

@@ -36,7 +36,10 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
       emitted.push(event.eventId);
       const type = event.type ?? (event.key.startsWith('review/') ? 'review' : 'fact');
       if (type === 'review') reviews.set(`${event.key.slice('review/'.length)}#${event.value.reason}`, { hash: contentHash(event.value), ...event.value });
-      else if (type !== 'rule_snapshot') applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
+      else if (type !== 'rule_snapshot') {
+        applied.set(event.key, { value: event.value, valueHash: contentHash(event.value), ...(type === 'manual' ? { manual: true } : {}) });
+        if (type === 'fact') for (const slot of reviews.keys()) if (slot.startsWith(`${event.key}#`)) reviews.delete(slot);
+      }
     }
     for (const record of store.readControlRecords(roomId)) if (record.payload?.sealHash) seals.push([record.controlId, record.payload.sealHash]);
     return { revision: lastRev, applied: [...applied], reviews: [...reviews], seals, emitted };

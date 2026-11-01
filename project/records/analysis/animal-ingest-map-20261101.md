@@ -1,8 +1,23 @@
 # 28种动物的 ingest-v2 事实与领域接入映射
 
-核对日期：2026-11-01。范围：`codex/formal-room-companion-beta` 当前工作树，包含本轮尚未提交的 B1/B2 和时钟接入。本文是 A1 的代码与证据地图，不是另一份任务进度；唯一进度仍在主站 `project/records/progress/optimization-progress.md`。
+核对日期：2026-11-01。范围：`codex/formal-room-companion-beta`。本文保存接线基线与阶段增量映射，不是另一份任务进度；唯一进度仍在主站 `project/records/progress/optimization-progress.md`。下方基线代码行号和缺口属于实施前快照，现行接入以本节增量和对应验收记录为准，不能沿用旧缺口判断当前完成情况。
 
 “摘要已保留”“领域规则存在”“当前入口已接通”和“逐动物端到端验收通过”是四件不同的事。下文分别说明；列出测试代表存在相应断言，不代表本次文档核对执行过测试，也不代表整项 C01–C28 已验收。
+
+## 阶段2–5现行增量映射
+
+- 固定私密通道已接：`services/ingest/rule-snapshot.mjs`、`lib/ingest-rule-evidence.mjs`与server消费同一seal的不可变授权快照；独立chunk cache与领域/application/cursor同事务，private section不进入公开room_events/SSE。下方“私密摘要及当前传递缺口”是旧基线，不再代表通道未接。
+- 快照当前内部extractionRevision=4，producer保持source-v2-11，共11个section，含pairings与outcomes。升本所需手牌分类经服务端resourceProof保真，不向固定快照传原始手牌；开场定义与build元数据按白名单保留。狗仍须逐字段核对真实保护/上限/定义证明，不能由字段存在宣称C27完成。
+- C15：完整combatOpenings＋权威窗口→`ingest-pangolin-rule.mjs`与共用规则账本→实际执行登记/例外/−3。C08/C09：activities、冻结affordability和完整recruit窗口→`ingest-tavern-upgrade-rule.mjs`与共用规则账本→实际升级能力、例外、执行处罚。见pangolin、tavern-upgrade验收。
+- C10/C22：pairings/combatOpenings/buildObservations＋同build已验签卡表→`ingest-opening-*`→真实狐狸绑定/通知/处罚或孔雀battleReports/计分。目录prepare在事务外，事务内固定视图；裁判current digest复核不继承旧回执。见opening验收。
+- C02/03/04/05/06/14/19/28的终局基础：accepted placement/elimination与outcomes→`ingest-settlement-proof.mjs`的完整排名/真实死亡轮/Core更正链→`ingest-settlement-ledger.mjs`通过实际rank/set_elimination_round动作→既有统一scorer。鼠/鹿/猴更正重算，鸳鸯在其他动物与adjust后平分，锦鲤本人决定、服务器锁骰。见settlement验收及其完成审计边界。
+- C13：原子八人指定轮初始榜→settlement proof/skills→`confirm_viper_target`→真实目标及毒液分数；未来轮等待、可靠早停不适用、冲突暂停旧hit。C20：覆盖双方的完整Core同轮顺序→真实panda override；未知保持pending，由裁判原入口逐人补裁。
+- C11/C12积分组合已有当前HTTP证据，河豚×熊×多幸存者及非积分反射每层收益仍待下一阶段联验，不因统一计分器已有实现就勾全项。
+- 全部上述自动派生记录有私有provenance、manual ownership、当前digest复核与current/history权限投影；人工同值操作也接管所有权，自动更正不覆盖。可信范围与机械待办完成分别判断。
+- 尚待：C01按用户明确“生效回合仍存活者中真实榜单末位”迁移；C16/17/18/21/23/24/25/26/27的完整范围闭合/专用事实；C07其余复制覆盖及全局A–F审计，随后追加G。普通战斗正事实接通不能代替上述整窗与最终分数证据。
+- 当前验收记录：`project/records/testing/connect-all-animals-{foundation,pangolin,tavern-upgrade,opening,settlement}-20261101.md`。共享原始日志与构建证据保留在zoo-work，真实身份和私密载荷不入本文。
+
+## 以下为接线前基线（历史定位）
 
 ## 当前实际入口
 

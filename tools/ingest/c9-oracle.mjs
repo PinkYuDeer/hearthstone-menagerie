@@ -115,7 +115,7 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
         `source_binding:${index}:${observed.sourceId}`);
       for (const round of observed.rounds) {
         check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['pairings', 'combatOpenings', 'protections', 'affordability',
-          'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity'].sort()),
+          'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity', 'outcomes'].sort()),
         `section_completeness:${index}:${round.round}`);
         for (const [section, rows] of Object.entries(round.sections)) {
           const coverage = round.sectionCoverage[section];

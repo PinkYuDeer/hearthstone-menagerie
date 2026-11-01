@@ -75,6 +75,19 @@ test('all three pending ingest reviews count as judge work and prevent a ready-t
   assert.deepEqual(f.room, before, 'rendering and reminder calculation do not resolve evidence');
 });
 
+test('settlement review participates in the same reminder identity and current-digest form', () => {
+  const f = fixture(); f.room.current.ingestCombatReviews = []; f.room.current.ingestBattleReviews = [];
+  f.room.current.ingestSettlementReviews = [review('settlement', 'settlement-current', { requirement: 'panda_order', canKeep: false })];
+  const work = f.work(); assert.equal(work.total, 1); assert.equal(work.readyFinish, false);
+  const identity = encodeURIComponent(JSON.stringify(['settlement', 'settlement', 'settlement-current']));
+  assert.ok(f.scope.collaborationAlertMarkup().includes(`href="#formal-ingest-review-${identity}"`));
+  const panel = panelRuntime.ZooFormalCompanion.formalCompanionMarkup(f.room, { isJudge: true });
+  assert.ok(panel.includes(`id="formal-ingest-review-${identity}"`));
+  assert.match(panel, /熊猫同轮淘汰先后/);
+  f.room.current.ingestSettlementReviews[0].status = 'resolved';
+  assert.equal(f.work().ingestReviews.length, 0);
+});
+
 test('the first processing action uses the exact digest-bound ID rendered by the production review form', () => {
   const f = fixture();
   f.room.current.ingestCombatReviews[0] = review('id/with:unicode-复核', '"><svg bad="x">');

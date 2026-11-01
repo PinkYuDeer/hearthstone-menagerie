@@ -31,7 +31,7 @@ function inputs() {
         opponentBoard: board.map(value => ({ ...value, controller: (i + 1) % 8 + 1 })) } };
     sources[i].summary.rounds[round] = freeze({ round, firstSeq: round * 10, lastSeq: round * 10, closed: true,
       confirmedBy: { eventId: `s${i + 1}:${round * 10 + 1}` }, battles: [], combatOpenings: [record], protections: [],
-      affordability: [], activities: [], selections: {}, recruitment: [], buildObservations: [], boundaries: [], continuity: [], players: {} });
+      placements: [], affordability: [], activities: [], selections: {}, recruitment: [], buildObservations: [], boundaries: [], continuity: [], players: {} });
   }
   return { context, sources };
 }

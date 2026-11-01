@@ -102,6 +102,18 @@ test('native, copied, and borrowed panda reviews stay optional and contain no sk
   assert.equal(entry(room, 'god').required, false);
 });
 
+test('unproven settlement timing blocks readiness without asking the passive owner to activate again or exposing private candidates', () => {
+  const room = state(20); const request = addSkill(room);
+  room.current.ingestSettlementReviews = [{ id: 'timing', requestId: request.id, playerId: 'p1',
+    requirement: 'panda_order', status: 'pending', currentValue: { private: 'PRIVATE-CANDIDATE' }, evidence: 'PRIVATE-EVIDENCE' }];
+  const result = postgamePreparation(room);
+  assert.equal(result.ready, false); assert.equal(result.settlementReady, false); assert.equal(result.settlementPendingCount, 1);
+  assert.equal(result.requiredCount, 0); assert.deepEqual(result.waitingIds, []);
+  assert.equal(result.pandaReviews[0].status, 'pending'); assert.doesNotMatch(JSON.stringify(result), /PRIVATE-/);
+  room.current.ingestSettlementReviews[0].status = 'resolved';
+  assert.equal(postgamePreparation(room).ready, true);
+});
+
 test('borrowed elephant never requires postgame activation regardless of first-game timing', () => {
   for (const roundNumber of [1, 2]) for (const gameRound of [undefined, 8, 9]) {
     const room = state(1, 2); room.roundNumber = roundNumber;

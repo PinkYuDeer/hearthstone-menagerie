@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { refreshIngestRegistrationDisplay, openingRegistrationRequirements } from '../../lib/ingest-registration-display.mjs';
 import { projectRoom } from '../../lib/visibility.mjs';
+import { settlementRegistrationRequirements } from '../../lib/ingest-settlement-display.mjs';
 
 function fixture() {
   return { phase: 'playing', workflowVersion: 2, roundNumber: 1,
@@ -19,6 +20,74 @@ function fixture() {
         battle: { reportId: 'battle', reportType: 'battle', animalKey: 'owl', playerId: 'p2', opponentId: 'p1', gameRound: 1 },
       } } };
 }
+
+test('settlement candidates are judge-only, narrowly projected, and private current and archived ledgers never reach a viewer', () => {
+  const room = fixture();
+  room.current.formalExecutionEvidence = [];
+  room.current.ingestSettlementLedger = { acceptedFacts: { raw: 'PRIVATE-ACCEPTED' }, proof: 'PRIVATE-PROOF' };
+  room.current.ingestSettlementReviews = [{ id: 'settlement', digest: 'a'.repeat(64), status: 'pending',
+    requirement: 'final_placements', canUseCurrent: true, currentValue: {
+      placements: [{ playerId: 'p1', rank: 2, proof: 'PRIVATE-RANK' }, { playerId: 'p2', rank: 1 }], raw: 'PRIVATE-CANDIDATE' }, raw: 'PRIVATE-REVIEW' }];
+  room.rounds = [structuredClone(room.current)];
+  for (const viewer of [{ isJudge: true }, { playerId: 'p1' }, { playerId: 'p2' }, {}]) {
+    const view = projectRoom(room, viewer);
+    for (const section of [view.current, ...view.rounds]) {
+      assert.equal(section.ingestSettlementLedger, undefined);
+      if (viewer.isJudge) assert.deepEqual(section.ingestSettlementReviews[0].currentValue,
+        { placements: [{ playerId: 'p1', rank: 2 }, { playerId: 'p2', rank: 1 }] });
+      else assert.equal(section.ingestSettlementReviews, undefined);
+    }
+    assert.doesNotMatch(JSON.stringify(view), /PRIVATE-/);
+  }
+  room.current.ingestSettlementReviews[0].currentValue.placements[0].playerId = 'unbound';
+  assert.equal(projectRoom(room, { isJudge: true }).current.ingestSettlementReviews[0].currentValue, undefined);
+});
+
+test('settlement display follows actual automatic targets and suspends stale green records while clearing duplicate mechanical forms', () => {
+  const room = fixture(); room.current.skills = [{ id: 'viper', playerId: 'p1', status: 'approved' }];
+  room.current.ingestSettlementLedger = { proof: 'PRIVATE-PROOF', registrations: { one: { key: 'viper:viper:0', automatic: true,
+    requestId: 'viper', playerId: 'p1', requirement: 'viper_target', appliedValue: {
+      requestId: 'viper', hitIndex: 0, gameRound: 6, targetRank: 2, targetId: 'p2', raw: 'PRIVATE-TARGET' } } } };
+  room.formalCompanion.requirements = [{ kind: 'manual_evidence', skillRequestId: 'viper' }];
+  refreshIngestRegistrationDisplay(room);
+  let record = room.formalCompanion.registrations.find(item => item.key === 'settlement:viper:viper:0');
+  assert.equal(record.payload.hits[0].targetId, 'p2'); assert.equal(record.reviewRequired, false);
+  room.current.ingestSettlementReviews = [{ id: 'changed', requestId: 'viper', playerId: 'p1', requirement: 'viper_target', gameRound: 6,
+    status: 'pending', digest: 'current' }];
+  refreshIngestRegistrationDisplay(room);
+  record = room.formalCompanion.registrations.find(item => item.key === 'settlement:viper:viper:0');
+  assert.equal(record.reviewRequired, true);
+  assert.deepEqual(room.formalCompanion.requirements.map(item => item.kind), ['ingest_evidence']);
+  assert.deepEqual(room.formalCompanion.requirements[0].registrationForms, []);
+  assert.doesNotMatch(JSON.stringify(room.formalCompanion), /PRIVATE-/);
+  for (const viewer of [{ playerId: 'p2' }, {}]) {
+    const view = projectRoom(room, viewer).formalCompanion;
+    assert.equal(view.registrations.some(item => item.key.startsWith('settlement:')), false);
+    assert.equal(view.requirements.length, 0);
+  }
+  room.current.ingestSettlementLedger.registrations.one.withdrawn = true;
+  refreshIngestRegistrationDisplay(room);
+  assert.equal(room.formalCompanion.registrations.some(item => item.key.startsWith('settlement:')), false);
+});
+
+test('a future viper round waits for evidence and a proven early finish removes mechanical target tasks', () => {
+  const room = fixture(), initial = [{ kind: 'manual_evidence', skillRequestId: 'viper' }, { kind: 'declaration', skillRequestId: 'human' }];
+  const saved = { key: 'viper:request:0', requestId: 'viper', playerId: 'p1', gameRound: 6,
+    requirement: 'viper_target', status: 'awaiting_round' };
+  room.current.skills = [{ id: 'viper', playerId: 'p1', status: 'approved' }];
+  room.current.ingestSettlementLedger = { registrations: { one: saved } };
+  let requirements = settlementRegistrationRequirements(room, initial);
+  assert.equal(requirements.length, 2); assert.equal(requirements[0], initial[1]);
+  assert.match(requirements[1].reason, /第 6 回合.*完整初始榜/); assert.deepEqual(requirements[1].registrationForms, []);
+  assert.equal(requirements[1].visibility, 'owner_and_judge');
+  saved.status = 'not_applicable';
+  requirements = settlementRegistrationRequirements(room, requirements);
+  assert.deepEqual(requirements, [initial[1]]);
+  room.formalCompanion.requirements = requirements; refreshIngestRegistrationDisplay(room);
+  const record = room.formalCompanion.registrations.find(item => item.key === 'settlement:viper:request:0');
+  assert.equal(record.title, '蝮蛇声明轮无需适用'); assert.equal(record.payload.verdict, 'not_applicable');
+  assert.equal(record.reviewRequired, false);
+});
 
 test('the display counts the actual persisted ledgers without reading private payloads or calculating scores', () => {
   const room = fixture(), current = structuredClone(room.current);

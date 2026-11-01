@@ -16,7 +16,8 @@ const event = (seq, round, payload, extra = {}) => ({ seq, kind: 'player_snapsho
 const source = (reducer, sourceId = 's1', accountId = 'a1') => ({ sourceId, accountId, summary: reducer.getSummary() });
 function fixture() {
   const room = { id: 'board-room', roundNumber: 1, revision: 1, phase: 'playing',
-    players: ids.map(id => ({ id: `p${id}`, seat: id, name: `榜位选手${id}` })) };
+    players: ids.map(id => ({ id: `p${id}`, seat: id, name: `榜位选手${id}` })),
+    current: { rulesVersion: '1013', rankings: Array(8).fill(null), eliminationRounds: {}, skills: [] } };
   return { room, engine: { rooms: { 'board-room': room } }, cursor: 0 };
 }
 function apply(target, sealed) {

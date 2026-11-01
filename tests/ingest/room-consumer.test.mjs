@@ -84,6 +84,27 @@ test('a restarted room consumer rebuilt from room_events emits exactly the unint
   run.store.close();
 });
 
+test('a recovered same-value conflict stays closed after SQLite event recovery and an unrelated later frame', async t => {
+  const { directory, open } = await fixture(t, 'review-recovery');
+  const path = join(directory, 'review-recovery.sqlite'); let run = open(path); prepare(run.store);
+  const append = (id, seq, payload) => {
+    run.store.appendFrame(id, { firstSeq: seq, lastSeq: seq, events: [event(id, seq, 'player_snapshot', 1, payload)] });
+    run.consumer.accept(id);
+  };
+  append('capture-1', 1, { playerId: 1, health: 30 });
+  append('capture-2', 1, { playerId: 1, health: 30 });
+  append('capture-2', 2, { playerId: 1, health: 29 });
+  append('capture-2', 3, { playerId: 1, health: 30 });
+  const health = () => comparable(run.store).filter(row => row.key.includes('/player.health_observed/'));
+  const before = health(); assert.equal(before.filter(row => row.type === 'fact').length, 2);
+  run.store.close(); run = open(path);
+  append('capture-1', 2, { playerId: 1, health: 30, armor: 1 });
+  assert.deepEqual(health(), before, 'accepted recovery must not resurrect its earlier review on restart');
+  run.store.close(); run = open(path);
+  append('capture-1', 3, { playerId: 1, health: 30, armor: 2 });
+  assert.deepEqual(health(), before);
+});
+
 test('a room seal commits atomically with its frame inside a group commit', async t => {
   const { directory, open } = await fixture(t, 'atomic');
   const { store, consumer } = open(join(directory, 'atomic.sqlite')); prepare(store);
