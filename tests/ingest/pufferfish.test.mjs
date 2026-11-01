@@ -6,6 +6,7 @@ import { resolveIngestCapture } from '../../lib/ingest-authority.mjs';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
 import { applyIngestRoomEvents } from '../../lib/ingest-room-projection.mjs';
+import { pufferfishCombatFixture } from '../helpers/pufferfish-combat-fixture.mjs';
 
 function fixture({ bear = false, reflection = null } = {}) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
@@ -26,7 +27,7 @@ function fixture({ bear = false, reflection = null } = {}) {
   engine.applyCompanionAction(id, { type: 'rank', playerId: ids[6], rank: 7 });
   engine.applyCompanionAction(id, { type: 'set_elimination_round', playerId: ids[6], gameRound: 5 });
   room = engine.getPrivateRoom(id);
-  room.formalCompanion = { battles: { [`10:${ids[0]}`]: { playerId: ids[0], killerPlayerId: ids[4], gameRound: 10 } },
+  room.formalCompanion = { enabled: true, version: 2, roomRound: room.roundNumber, gameUuid: 'game',
     rosterStatus: { players: ids.map((playerId, i) => ({ playerId,
       ...(i === 0 ? { eliminated: true, eliminationRound: 10 } : i > 5 ? { eliminated: true, eliminationRound: i === 6 ? 5 : 4, gameRank: i + 1 } : {}) })) } };
   ingestLeaderboardSnapshot(room.formalCompanion, { kind: 'kill.actor', gameRound: 10,
@@ -39,12 +40,16 @@ function fixture({ bear = false, reflection = null } = {}) {
         health: playerId === ids[0] || index > 5 ? -5 : 20 })).slice(0, missing ? 7 : 8) },
       event: { evidence: [{ observedAt: '2026-11-01T01:00:01Z' }] } }, ids);
   };
-  return { engine, ids, id, act, judge, actors, order, board, room: () => engine.getPrivateRoom(id), settle: () => settleIngestPufferfish(engine, engine.getPrivateRoom(id)) };
+  const current = () => engine.getPrivateRoom(id);
+  const combat = pufferfishCombatFixture({ engine, ids, id, actors, room: current });
+  return { engine, ids, id, act, judge, actors, order, board, room: current, ...combat,
+    settle: () => { combat.deliver(); settleIngestPufferfish(engine, current()); } };
 }
 
 for (const reflected of [false, true]) test(`a proven pufferfish death immediately registers all eight places${reflected ? ' in skunk-reversed order around bear immunity' : ''}`, () => {
   const g = fixture({ bear: reflected, reflection: reflected ? 'source' : null });
   g.board(); g.settle();
+  assert.equal(g.room().current.combatEvents.length, 1, JSON.stringify(g.room().current.ingestCombatLedger?.proof));
   const blasted = reflected ? [g.ids[5], g.ids[2], g.ids[4], g.ids[3]] : [g.ids[3], g.ids[4], g.ids[1], g.ids[2], g.ids[5]];
   const expected = [...(reflected ? [g.ids[1]] : []), ...blasted, g.ids[0], g.ids[6], g.ids[7]];
   assert.deepEqual(g.room().current.rankings, expected);
@@ -54,7 +59,7 @@ for (const reflected of [false, true]) test(`a proven pufferfish death immediate
   assert.equal(g.room().current.combatEvents.length, 1);
   g.settle();
   assert.equal(g.room().current.combatEvents.length, 1, 'a repeated ingest drain never adds a second kill');
-  const account = { id: 'paired-account', name: g.room().players[1].name };
+  const account = { id: g.room().players[1].accountId, name: g.room().players[1].name };
   const resolved = resolveIngestCapture({ rooms: g.engine.rooms, account });
   assert.equal(resolved.webState.state, 'in_room');
   assert.equal(resolved.webState.uploadRequired, false);
@@ -76,16 +81,15 @@ test('bear and skunk-protected recipients continue until their relative places a
   assert.equal(pufferfishUploadRequired(g.room()), false);
 });
 
-test('self-elimination, missing killer/death proof and incomplete/old leaderboards never trigger an automatic blast', () => {
+test('unproven deaths create no kill and incomplete/pre-attack leaderboards cannot confirm the blast order', () => {
   for (const mode of ['self', 'killer', 'death', 'incomplete', 'start', 'setup']) {
     const g = fixture();
-    const battle = Object.values(g.room().formalCompanion.battles)[0];
-    if (mode === 'self') battle.killerPlayerId = battle.playerId;
-    if (mode === 'killer') delete battle.killerPlayerId;
-    if (mode === 'death') delete g.room().formalCompanion.rosterStatus.players[0].eliminationRound;
+    if (['self', 'killer', 'death'].includes(mode)) g.proof.mode = mode;
     g.board({ missing: mode === 'incomplete', boundary: mode === 'start' ? 'round_start' : mode === 'setup' ? 'combat_setup_complete' : 'lethal_combat' });
     g.settle();
-    assert.equal(g.room().phase, 'playing', mode);
+    const unproven = ['self', 'killer', 'death'].includes(mode);
+    assert.equal(g.room().current.combatEvents.length, unproven ? 0 : 1, mode);
+    assert.equal(g.room().phase, unproven ? 'playing' : 'postgame', mode);
     assert.equal(g.room().current.pufferfishPreRankings, undefined, mode);
     assert.equal(pufferfishUploadRequired(g.room()), true, mode);
   }
@@ -101,20 +105,17 @@ test('the next recruitment leaderboard can resolve a death when immediate captur
 test('website projection preserves its completed blast while retaining later physical facts privately', () => {
   const g = fixture({ bear: true, reflection: 'source' });
   delete g.room().formalCompanion;
-  let cursor = 0;
-  const fact = (kind, playerId, value, gameRound = 10) => ({ roomId: g.id, roomRev: ++cursor,
-    contextRevision: 0, cursor, sealId: `s${cursor}`, eventId: `e${cursor}`,
-    key: [g.id, 1, 'game', gameRound ?? 'game', kind, playerId].map(encodeURIComponent).join('/'), value,
-    evidence: [{ observedAt: '2026-11-01T01:00:00Z' }] });
-  const applied = applyIngestRoomEvents(g.engine, [fact('elimination.round', g.ids[0], 10, null),
-    fact('kill.actor', g.ids[0], g.ids[4]), fact('leaderboard.snapshot', g.ids[0], {
+  const applied = applyIngestRoomEvents(g.engine, [g.fact('leaderboard.snapshot', g.ids[0], {
       boundary: 'lethal_combat', phase: 'combat', victimPlayerId: g.ids[0],
       players: g.order.map((playerId, index) => ({ playerId, place: index + 1, health: index > 5 || playerId === g.ids[0] ? -1 : 20 })) })]);
-  assert.equal(applied[0], g.room(), 'SSE publishes the latest engine room, including changed ranks and phase');
-  assert.equal(applied[0].phase, 'postgame');
+  g.settle();
+  assert.equal(applied[0].id, g.room().id);
+  assert.equal(g.room().phase, 'postgame', 'the current private snapshot completes the actual domain kill and blast');
+  const published = applyIngestRoomEvents(g.engine, [g.fact('player.health_observed', g.ids[1], 20, 10)]);
+  assert.equal(published.length, 0, 'completed animal-rule rankings require no public physical refresh');
   const before = structuredClone(g.room());
-  applyIngestRoomEvents(g.engine, [fact('placement.final', g.ids[4], 1, null),
-    fact('elimination.round', g.ids[5], 13, null), fact('player.health_observed', g.ids[1], -5, 13)]);
+  applyIngestRoomEvents(g.engine, [g.fact('placement.final', g.ids[4], 1, null),
+    g.fact('elimination.round', g.ids[5], 13, null), g.fact('player.health_observed', g.ids[1], -5, 13)]);
   const after = structuredClone(g.room());
   assert.equal(after.current.ingestSettlementLedger.acceptedFacts.placements[g.ids[4]].value, 1);
   assert.equal(after.current.ingestSettlementLedger.acceptedFacts.eliminations[g.ids[5]].value, 13);

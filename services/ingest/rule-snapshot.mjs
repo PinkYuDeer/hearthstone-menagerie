@@ -1,12 +1,13 @@
 import { bindGamePlayer, classifySource, websitePlayerId } from './classification.mjs';
 import { canonicalJson, contentHash } from './store.mjs';
 import { ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
+import { actualBattleValue } from './battle-claims.mjs';
 
 // Server-only evidence. This is deliberately independent of declarations,
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 4;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 5;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -53,7 +54,13 @@ const COMMON = {
   ...fields('round observedRound', value => value === null || integer(value)),
   ...fields('complete', value => value === null || typeof value === 'boolean'),
 };
+const COMBAT_COMMON = Object.fromEntries(Object.entries(COMMON).filter(([key]) => key !== 'source'));
+const loss = value => value === null || typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const SCHEMAS = {
+  combatResults: { ...COMBAT_COMMON, ...fields('pairingScope outcome', value => value === null || text(value)),
+    ...fields('healthLost armorLost damageApplied attackValue damageCap', loss),
+    ...fields('attackerEntityId defenderEntityId', value => value === null || integer(value)),
+    ...fields('lethal ghost', value => value === null || typeof value === 'boolean'), ...fields('issues', strings) },
   outcomes: { ...COMMON, ...fields('rank', value => Number.isSafeInteger(value) && value >= 1 && value <= 8),
     ...fields('placementStatus playState terminalEvidence', value => value === null || text(value)),
     ...fields('eliminated final', value => value === null || typeof value === 'boolean'),
@@ -75,6 +82,8 @@ const SCHEMAS = {
 };
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment']);
 const REQUIRED = {
+  combatResults: ['kind', 'quality', 'localPlayerId', 'opponentPlayerId', 'outcome', 'healthLost',
+    'armorLost', 'damageApplied', 'lethal', 'issues', 'source'],
   outcomes: ['kind', 'rank'],
   pairings: ['kind', 'localPlayerId', 'opponentPlayerId'],
   combatOpenings: ['quality', 'trigger'], protections: ['quality', 'trigger'],
@@ -230,10 +239,52 @@ function sanitizeOutcome(value, result, env, missing) {
   }
 }
 
+function sanitizeCombat(value, result, env, missing) {
+  if (optionalObject(value.source, missing, 'source')) {
+    result.source = pick(value.source, fields('kind evidence', text), missing, 'source.');
+    for (const key of ['kind', 'evidence']) if (!own(result.source, key)) missing.push(`source.${key}:missing`);
+  }
+  if (own(value, 'perspective') && optionalObject(value.perspective, missing, 'perspective')) {
+    result.perspective = pick(value.perspective, { ...fields('isSpectating', value => value === null || typeof value === 'boolean'),
+      ...fields('source', value => value === null || text(value)) }, missing, 'perspective.');
+    if (own(value.perspective, 'watchedPlayerId')) {
+      result.perspective.watchedPlayerId = mappedPlayer(env.room, env.source, value.perspective.watchedPlayerId);
+      if (value.perspective.watchedPlayerId != null && result.perspective.watchedPlayerId === null)
+        missing.push('perspective.watchedPlayerId:unbound');
+    }
+  }
+  // Validation uses original numeric IDs and exact Core source proof. Keep an
+  // incomplete observation, rather than manufacturing actual loss or a tie.
+  if (!actualBattleValue({ kind: value.kind, gameRound: env.round, phase: env.phase, payload: value }))
+    missing.push('actual:unproven');
+}
+
+function sanitizeOpeningPlayers(value, result, env, missing) {
+  if (!own(value, 'players')) return;
+  if (!Array.isArray(value.players) || value.players.length > 8 || Object.keys(value.players).length !== value.players.length) {
+    missing.push('players:invalid'); return;
+  }
+  const seen = new Set();
+  result.players = value.players.map((player, index) => {
+    const path = `players.${index}.`;
+    if (!optionalObject(player, missing, path.slice(0, -1))) return null;
+    const playerId = mappedPlayer(env.room, env.source, player.playerId);
+    if (playerId === null) { missing.push(`${path}playerId:unbound`); return null; }
+    if (seen.has(playerId)) missing.push(`${path}playerId:duplicate`);
+    seen.add(playerId);
+    const item = { playerId, ...pick(player, fields('health armor tavernTier',
+      value => value === null || typeof value === 'number' && Number.isFinite(value)), missing, path) };
+    for (const key of ['health', 'armor']) if (!own(item, key) || item[key] === null) missing.push(`${path}${key}:unknown`);
+    return item;
+  }).filter(Boolean).sort(compare);
+}
+
 function sanitizeValue(section, value, env, missing) {
   const result = pick(value, SCHEMAS[section], missing);
   mapIds(value, result, env, missing);
   if (section === 'outcomes') sanitizeOutcome(value, result, env, missing);
+  if (section === 'combatResults') sanitizeCombat(value, result, env, missing);
+  if (section === 'combatOpenings') sanitizeOpeningPlayers(value, result, env, missing);
   if (section === 'pairings') {
     if (own(value, 'players')) {
       if (!Array.isArray(value.players) || value.players.length > 8 || Object.keys(value.players).length !== value.players.length)
@@ -383,7 +434,7 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
   const missing = section === 'outcomes' ? [...(record.outcomeMissing ?? [])] : [];
   const proof = pick(record.evidence, PROOF_FIELDS, missing, 'proof.');
   const value = section === 'players' ? pick(record.value, PLAYER_FIELDS, missing)
-    : sanitizeValue(section, record.value, env, missing);
+    : sanitizeValue(section, record.value, { ...env, round, phase: record.phase }, missing);
   if (section === 'players') {
     if (!own(value, 'health') && !own(value, 'armor') && !own(value, 'endHealth') && !own(value, 'tavernTier')) return null;
     value.playerId = auth.playerId;
@@ -436,8 +487,8 @@ function recordsFor(round, section) {
       });
     });
   }
-  if (section === 'pairings') return Array.isArray(round.battles)
-    ? round.battles.filter(record => record.value?.kind === 'combat_pairing') : [];
+  if (['pairings', 'combatResults'].includes(section)) return Array.isArray(round.battles)
+    ? round.battles.filter(record => record.value?.kind === (section === 'pairings' ? 'combat_pairing' : 'combat_result')) : [];
   const value = round[section];
   if (section === 'selections' && object(value)) return Object.values(value).flatMap(rows => Array.isArray(rows) ? rows : []);
   return Array.isArray(value) ? value : [];
@@ -496,7 +547,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
       for (const section of Object.keys(SCHEMAS)) {
         const original = recordsFor(round, section);
         const records = original.map(record => normalizeRecord(record, section, roundNumber, env)).filter(Boolean);
-        const present = own(round, section === 'pairings' ? 'battles' : section === 'outcomes' ? 'placements' : section);
+        const present = own(round, ['pairings', 'combatResults'].includes(section) ? 'battles' : section === 'outcomes' ? 'placements' : section);
         result.sectionCoverage[section] = { observed: present ? original.length : null, accepted: records.length };
         if (!present) issue({ round: roundNumber, section, reason: 'section_missing' });
         const identities = new Map();

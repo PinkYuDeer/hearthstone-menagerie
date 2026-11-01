@@ -8,7 +8,7 @@ import { createSourceReducer, SOURCE_REDUCER_VERSION } from '../../services/inge
 import { createRoomConsumer } from '../../services/ingest/room-consumer.mjs';
 import { startIngest } from '../../services/ingest/main.mjs';
 import { loadIngestConfig } from '../../services/ingest/config.mjs';
-import { RULE_SNAPSHOT_VERSION, ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
+import { RULE_SNAPSHOT_VERSION, RULE_SNAPSHOT_EXTRACTION_REVISION, ruleSnapshotContextSignature, ruleSnapshotRosterDigest } from '../../services/ingest/rule-snapshot.mjs';
 import { decodeRuleSnapshotManifest } from '../../services/ingest/rule-snapshot-storage.mjs';
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 
@@ -237,6 +237,55 @@ test('extraction revision four rebuilds a v2-11 checkpoint at the same watermark
   assert.equal(current.sources[0].rounds[0].sections.outcomes.length, 2);
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
   f.restart(); assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+});
+
+test('rev5 rebuilds closed combat rounds from a same-watermark v2-11 checkpoint while rev4 seals remain fixed', async t => {
+  const f = await fixture(t, 'combat-extraction-version'), db = f.database();
+  const setup = event(1, 'board_snapshot', 1, { round: 1, localPlayerId: 1, opponentPlayerId: 2, quality: 'complete',
+    trigger: 'combat_setup_complete', friendlyBoard: [], opponentBoard: [], friendlyBoardComplete: true,
+    opponentBoardComplete: true, players: [{ playerId: 1, health: 20, armor: 0 }, { playerId: 2, health: 30, armor: 5 }] },
+  { phase: 'combat', visibility: 'owner_private', evidence: { eventId: 'rule-capture:1', ownerPlayerId: 1 } });
+  const result = event(2, 'combat_result', 1, { round: 1, localPlayerId: 1, opponentPlayerId: 2, outcome: 'win',
+    quality: 'observed', healthLost: 10, armorLost: 5, damageApplied: 15, lethal: false, issues: [],
+    pairingScope: 'actual_participant_result', source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } },
+  { phase: 'combat' });
+  assert.equal(f.append([setup, result, event(3, 'round_changed', 2, { round: 2 })]).result.ack, 3);
+  const currentRef = marker(f.store)[0].value, current = f.store.getRuleSnapshot(currentRef.snapshotId);
+  assert.equal(current.sources[0].rounds[0].closed, true);
+  const legacy = structuredClone(current);
+  for (const source of legacy.sources) for (const round of source.rounds) {
+    delete round.sections.combatResults; delete round.sectionCoverage.combatResults;
+    for (const row of round.sections.combatOpenings) delete row.value.players;
+  }
+  legacy.missing = legacy.missing.filter(issue => issue.section !== 'combatResults');
+  const { digest: _digest, ...body } = legacy; legacy.digest = contentHash(body);
+  const legacyRef = { snapshotId: `rules-${legacy.digest}`, digest: legacy.digest };
+  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: 4,
+    identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 3 } });
+  db.prepare('UPDATE rule_snapshots SET snapshot_id=?,digest=?,input_signature=?,payload_json=? WHERE snapshot_id=?')
+    .run(legacyRef.snapshotId, legacyRef.digest, legacyInput, canonicalJson(legacy), currentRef.snapshotId);
+  db.prepare('UPDATE rule_snapshot_heads SET snapshot_id=?,input_signature=? WHERE room_id=?').run(legacyRef.snapshotId, legacyInput, context.roomId);
+  db.prepare('UPDATE room_events SET value_json=? WHERE type=?').run(canonicalJson(legacyRef), 'rule_snapshot');
+  const notification = marker(f.store)[0], control = f.store.getControlRecord(notification.sealId).payload;
+  control.ruleSnapshotRef = legacyRef;
+  db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
+  f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
+  f.restart();
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
+  assert.equal(f.store.recovery[0].throughSeq, 3);
+  assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
+  const updated = f.store.getLatestRuleSnapshotRef(context.roomId);
+  assert.equal(updated.snapshotId, currentRef.snapshotId); assert.notEqual(updated.inputSignature, legacyInput);
+  assert.deepEqual(f.store.getRuleSnapshot(updated.snapshotId), current);
+  const round = current.sources[0].rounds[0];
+  assert.equal(round.sections.combatResults[0].value.damageApplied, 15);
+  assert.deepEqual(round.sections.combatOpenings[0].value.players, [
+    { playerId: 'seat-1', health: 20, armor: 0 }, { playerId: 'seat-2', health: 30, armor: 5 }]);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+  f.restart(); assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(marker(f.store).length, 2);
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
 });
 

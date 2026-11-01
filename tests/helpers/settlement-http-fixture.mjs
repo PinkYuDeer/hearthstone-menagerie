@@ -29,7 +29,8 @@ async function json(origin, path, body, token, expected = null) {
 }
 
 export async function settlementHttpFixture(t, { animal = 'elephant', roles, dice = [6, 6],
-  declarations, websiteOptions = {}, automaticReferee = true, godAnimal = null, godPayload, godHost = 7, start = true } = {}) {
+  declarations, websiteOptions = {}, automaticReferee = true, godAnimal = null, godPayload, godHost = 7,
+  captureGameUuid = () => UUID, start = true } = {}) {
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'settlement-run-v2-'));
   const websitePort = await freePort(), ingestPort = await freePort();
@@ -94,9 +95,10 @@ export async function settlementHttpFixture(t, { animal = 'elephant', roles, dic
     await json(websiteOrigin, '/internal/feeder/pairings', { roomId, battleTag: actors[i].name, code: pairing.code }, feederToken);
     const session = await json(ingestOrigin, '/ingest/v2/sessions', { deviceToken: pairing.deviceToken });
     const captureId = `settlement-capture-${i + 1}`;
-    await json(ingestOrigin, '/ingest/v2/captures', { captureId, gameUuid: UUID,
-      context: { gameUuid: UUID, gameType: 'friendly', localRole: 'player', localPlayerId: i + 1, perspectiveOwner: i + 1 } }, session.sessionToken);
-    sources.push({ captureId, token: session.sessionToken, seq: 0, i });
+    const gameUuid = captureGameUuid(i);
+    await json(ingestOrigin, '/ingest/v2/captures', { captureId, gameUuid,
+      context: { gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: i + 1, perspectiveOwner: i + 1 } }, session.sessionToken);
+    sources.push({ captureId, token: session.sessionToken, seq: 0, i, gameUuid });
   }
   async function send(source, inputs) {
     const firstSeq = source.seq + 1;
@@ -114,9 +116,9 @@ export async function settlementHttpFixture(t, { animal = 'elephant', roles, dic
     fullBattleTag: actors[ids.indexOf(id)].name, health: 30, armor: 0, tavernTier: 5, placement: i + 1 }));
   const frames = [];
   for (const source of sources) frames.push(await send(source, [
-    { kind: 'session_context', phase: 'recruit', payload: { gameUuid: UUID, gameType: 'GT_BATTLEGROUNDS_FRIENDLY',
+    { kind: 'session_context', phase: 'recruit', payload: { gameUuid: source.gameUuid, gameType: 'GT_BATTLEGROUNDS_FRIENDLY',
       localRole: 'player', localPlayerId: source.i + 1, perspectiveOwner: source.i + 1 } },
-    { kind: 'game_started', phase: 'recruit', payload: { gameUuid: UUID, players: living() } },
+    { kind: 'game_started', phase: 'recruit', payload: { gameUuid: source.gameUuid, players: living() } },
     { kind: 'player_snapshot', phase: 'recruit', payload: { boundary: 'round_start', players: living() } },
   ]));
   await runtime.website.drainIngestRoomEvents();

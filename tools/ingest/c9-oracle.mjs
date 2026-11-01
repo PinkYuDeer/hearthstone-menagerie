@@ -114,7 +114,7 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
       check(observed.accountId === definition?.accountId && observed.throughSeq === watermarks[observed.sourceId],
         `source_binding:${index}:${observed.sourceId}`);
       for (const round of observed.rounds) {
-        check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['pairings', 'combatOpenings', 'protections', 'affordability',
+        check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['pairings', 'combatResults', 'combatOpenings', 'protections', 'affordability',
           'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity', 'outcomes'].sort()),
         `section_completeness:${index}:${round.round}`);
         for (const [section, rows] of Object.entries(round.sections)) {
@@ -136,6 +136,27 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
             if (typeof expected === 'string' && expected.length > 0 && expected.length <= 256)
               check(row.value[field] === expected, `pairing_provenance:${index}:${observed.sourceId}:${row.seq}:${field}`);
           }
+        }
+        for (const row of round.sections.combatResults ?? []) {
+          const input = inputs.get(observed.sourceId)?.get(row.seq), value = row.value;
+          const label = `${index}:${observed.sourceId}:${row.seq}`;
+          check(input?.kind === 'combat_result' && value.kind === 'combat_result', `combat_origin:${label}`);
+          check(row.sourceContext?.localRole === 'player' && row.sourceContext.localPlayerId === row.playerId
+            && row.sourceContext.perspectiveOwner === row.playerId && value.localPlayerId === row.playerId,
+          `combat_authority:${label}`);
+          for (const field of ['outcome', 'healthLost', 'armorLost', 'damageApplied', 'lethal', 'ghost', 'pairingScope']) {
+            const expected = input?.payload?.[field];
+            const valid = expected === null || (['outcome', 'pairingScope'].includes(field)
+              ? typeof expected === 'string' && expected.length > 0 && expected.length <= 256 && !/[\u0000-\u001f\u007f]/.test(expected)
+              : ['lethal', 'ghost'].includes(field) ? typeof expected === 'boolean'
+                : typeof expected === 'number' && Number.isFinite(expected) && expected >= 0);
+            if (Object.hasOwn(input?.payload ?? {}, field) && valid)
+              check(Object.hasOwn(value, field) && isDeepStrictEqual(value[field], expected), `combat_provenance:${label}:${field}`);
+            else if (!Object.hasOwn(input?.payload ?? {}, field) || !valid)
+              check(!Object.hasOwn(value, field), `combat_fabrication:${label}:${field}`);
+          }
+          for (const field of ['kind', 'evidence']) if (typeof input?.payload?.source?.[field] === 'string')
+            check(value.source?.[field] === input.payload.source[field], `combat_provenance:${label}:source.${field}`);
         }
       }
     }

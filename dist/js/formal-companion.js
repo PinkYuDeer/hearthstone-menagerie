@@ -389,7 +389,7 @@
       || Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 || item.eliminated === true;
     // Until a match is entered (no game facts for this round yet) the same rows
     // read as the room's member list with each seat's companion connection.
-    const matchEntered = !!data.gameUuid || Number.isInteger(data.rosterStatus?.gameRound) || rows.some(observedRow);
+    const matchEntered = data.gameObserved === true || !!data.gameUuid || Number.isInteger(data.rosterStatus?.gameRound) || rows.some(observedRow);
     const party = !matchEntered ? partyRoster(data.party) : null;
     const memberStatus = person => {
       if (person.testBot) return '人机补位 · 进入对局后按伴侣看到的名单补全身份';
@@ -534,7 +534,7 @@
     if (!viewer.isJudge) return '';
     const name = id => context.players.find(person => person.id === id)?.name || '相关选手';
     const records = ['combat', 'battle', 'rule', 'settlement', 'lion'].flatMap(kind => array((data.simulated ? data : room.current)?.[{ combat: 'ingestCombatReviews', battle: 'ingestBattleReviews', rule: 'ingestRuleReviews', settlement: 'ingestSettlementReviews', lion: 'ingestLionReviews' }[kind]])
-      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind, ...(kind === 'lion' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : {}) })));
+      .filter(item => item?.status === 'pending').map(item => ({ ...item, kind: item.kind === 'combat_evidence' ? 'combat_evidence' : kind, ...(kind === 'lion' ? { digest: item.evidenceDigest, requirement: 'lion_survivor_target' } : item.kind === 'combat_evidence' ? { digest: item.evidenceDigest } : {}) })));
     if (!records.length) return '';
     const reasons = { earlier_qualifying_damage_requires_review: '较早回合补到了符合条件的实际损失，请核对原登记的作用回合。',
       battle_declaration_changed_requires_review: '动物技能声明已变化，请核对原战斗登记。',
@@ -546,21 +546,21 @@
       viper_target: '蝮蛇初始榜目标', panda_order: '熊猫同轮淘汰先后', lion_survivor_target: '狮子生效回合存活末位' };
     const title = records.some(item => ['settlement', 'lion'].includes(item.kind)) ? '对局证据复核' : '迟到战斗证据复核';
     return `<section class="formal-ingest-reviews" aria-label="${title}"><h3>${title}</h3><p class="formal-help">新证据与已经登记的事实存在差异。请核对真实对局，明确保留或撤销原登记并填写说明。待复核项处理完毕后才可结算。</p>${records.map(item => {
-      const combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', lion = item.kind === 'lion', structured = rule || settlement || lion;
+      const combatEvidence = item.kind === 'combat_evidence', combat = item.kind === 'combat', rule = item.kind === 'rule', settlement = item.kind === 'settlement', lion = item.kind === 'lion', structured = rule || settlement || lion || combatEvidence;
       const report = array(room.current?.[item.reportType === 'damage' ? 'damageReports' : 'battleReports']).find(row => row.id === item.reportId);
       const detail = structured ? `${name(item.playerId)} · ${requirementLabels[item.requirement] || '游戏执行事实'}` : combat ? `${name(item.killerId)} 击杀 ${name(item.victimId)}` : `${name(item.playerId)} 对阵 ${name(item.opponentId)}`;
       const outcome = { win: '胜利', loss: '落败', tie: '平局' }[report?.outcome];
       const damage = array(report?.entries).find(entry => entry.killerId === item.opponentId);
-      const fact = lion ? `原裁决对象：${name(item.previousTargetId) || '尚未绑定'}` : settlement ? '原结算登记' : rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
+      const fact = combatEvidence ? '原战斗事实登记已暂停，等待裁判复核' : lion ? `原裁决对象：${name(item.previousTargetId) || '尚未绑定'}` : settlement ? '原结算登记' : rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
       const identity = encodeURIComponent(JSON.stringify([item.kind, item.id, item.digest]));
-      const useCurrent = (settlement || lion || rule && item.requirement === 'peacock_opening_counts') && item.canUseCurrent === true;
+      const useCurrent = (combatEvidence || settlement || lion || rule && item.requirement === 'peacock_opening_counts') && item.canUseCurrent === true;
       const current = item.currentCounts;
       const candidate = item.currentValue;
       const settlementFact = candidate?.placements ? array(candidate.placements).map(row => `${name(row.playerId)}第 ${row.rank} 名`).join('、')
         : item.requirement === 'elimination_round' && Number.isSafeInteger(candidate?.gameRound) ? `${name(candidate.playerId)}第 ${candidate.gameRound} 回合出局`
           : item.requirement === 'viper_target' && candidate ? `第 ${candidate.gameRound} 回合初始第 ${candidate.targetRank} 名${candidate.targetId ? `为 ${name(candidate.targetId)}` : '尚无可靠目标'}`
             : item.requirement === 'panda_order' && candidate ? array(candidate.overrides).map(row => `${name(row.playerId)}${row.delta > 0 ? '+' : ''}${row.delta}`).join('、') : '';
-      const currentFact = lion ? item.currentTargetId ? `当前可靠证据：存活末位为 ${name(item.currentTargetId)}。更换对象后须重新通知并确认实际执行。` : '当前缺少可靠完整生效榜，可在原狮子技能卡补充核对。' : settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
+      const currentFact = combatEvidence ? useCurrent ? '当前可靠战斗证据已备齐，可采用后重新计算。' : '当前证据尚未齐备，可保留人工核实的原登记或撤销。' : lion ? item.currentTargetId ? `当前可靠证据：存活末位为 ${name(item.currentTargetId)}。更换对象后须重新通知并确认实际执行。` : '当前缺少可靠完整生效榜，可在原狮子技能卡补充核对。' : settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
         : `当前可靠证据：本人所选种族 ${current.selfCount} 个，对手所选种族 ${current.opponentCount} 个${name(current.opponentId) ? `，对手 ${name(current.opponentId)}` : ''}。` : '';
       if (settlement && item.requirement === 'panda_order' && !useCurrent && item.requestId) return `<article id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review"><div class="formal-item-heading"><strong>${esc(detail)}</strong><span class="formal-badge is-pending">同轮先后待裁定</span></div><p class="formal-help">同回合淘汰尚不足以确定先后。请在熊猫原裁定控件逐人登记真实顺序或确证同时；未知不能按 0 分完成结算。</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${esc(item.requestId)}">核对同轮先后</button></article>`;
       const options = `<option value="">请选择核实后的结论</option>${!structured || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}${useCurrent ? '<option value="use_current">采用当前可靠证据，替换旧登记</option>' : ''}<option value="false">撤销原登记</option>`;

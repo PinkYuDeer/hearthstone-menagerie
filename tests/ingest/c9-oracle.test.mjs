@@ -99,6 +99,36 @@ test('independent oracle audits pairing event kinds and origin without accepting
   }
 });
 
+test('combat oracle independently rejects changed actual, invented zero or ghost, wrong origin and nonprimary authority', () => {
+  const prepared = fixture();
+  for (const [index, source] of prepared.sources.entries()) source.events.push({ offsetMs: 600, event: {
+    ...event(3, 'combat_result', index + 1), phase: 'combat', payload: { round: 1,
+      localPlayerId: index + 1, opponentPlayerId: 2 - index, outcome: index === 0 ? 'win' : 'loss',
+      quality: 'observed', healthLost: 5, armorLost: 10, damageApplied: 15, lethal: false, issues: [],
+      pairingScope: 'actual_participant_result', source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } },
+  } });
+  const result = createOfflineRoomOracle({ prepared, roomId: 'room-1', gameUuid: 'game-1' });
+  assert.equal(result.integrity.passed, true);
+  const input = { context: result.context, sources: prepared.sources.map((_source, index) => ({
+    captureId: `capture-${index + 1}`, accountId: `account-${index + 1}` })),
+  batches: prepared.sources.map(source => source.events.map(item => ({ events: [item.event] }))),
+  acceptanceOrder: result.schedule, events: result.events, snapshots: result.snapshots };
+  assert.equal(result.snapshots.at(-1).sources[0].rounds[0].sections.combatResults.length, 1);
+  for (const [reason, mutate] of [
+    ['combat_origin:5:capture-1:3', row => { row.value.kind = 'combat_pairing'; }],
+    ['combat_provenance:5:capture-1:3:damageApplied', row => { row.value.damageApplied = 999; }],
+    ['combat_provenance:5:capture-1:3:healthLost', row => { delete row.value.healthLost; }],
+    ['combat_provenance:5:capture-1:3:source.evidence', row => { row.value.source.evidence = 'attack_value'; }],
+    ['combat_fabrication:5:capture-1:3:ghost', row => { row.value.ghost = false; }],
+    ['combat_authority:5:capture-1:3', row => { row.sourceContext.localRole = 'spectator'; }],
+  ]) {
+    const snapshots = structuredClone(result.snapshots);
+    mutate(snapshots.at(-1).sources[0].rounds[0].sections.combatResults[0]);
+    const invalid = auditAcceptedRoomSnapshots({ ...input, snapshots });
+    assert.equal(invalid.passed, false); assert.ok(invalid.errors.includes(reason), JSON.stringify(invalid.errors));
+  }
+});
+
 test('oracle accepts the measured commit order but rejects duplicates, omissions, and source reordering', () => {
   const prepared = fixture(), options = { prepared, roomId: 'room-1', gameUuid: 'game-1',
     batchOptions: { maximumEvents: 1 } };

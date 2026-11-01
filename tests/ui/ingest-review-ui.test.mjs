@@ -318,3 +318,21 @@ test('common responsive styles and both tutorials explain the judge-only late ev
     assert.match(render(room, viewer), mode === 'judge' ? /迟到战斗证据由裁判核对原登记，选择保留或撤销/ : /迟到战斗证据复核仅由裁判处理/);
   }
 });
+
+
+test('current combat review uses its evidence digest and three explicit decisions without exposing private scope', async () => {
+  const room = fixture(); room.current.ingestBattleReviews = [];
+  room.current.ingestCombatReviews = [review('combat', { kind: 'combat_evidence', version: 1,
+    evidenceDigest: 'current-combat-evidence', canUseCurrent: true, canKeep: true })];
+  const html = render(room, { isJudge: true });
+  assert.match(html, /data-kind="combat_evidence" data-review="combat-review" data-digest="current-combat-evidence"/);
+  assert.match(html, /采用当前可靠证据/); assert.match(html, /保留原登记/); assert.match(html, /撤销原登记/);
+  assert.doesNotMatch(html, /狮子|存活末位/);
+  for (const viewer of [{ playerId: 'p1' }, { playerId: 'p2' }, {}])
+    assert.doesNotMatch(render(room, viewer), /current-combat-evidence|formal-ingest-review-form/);
+  for (const [choice, decision] of [['use_current', 'use_current'], ['true', 'keep'], ['false', 'withdraw']]) {
+    const h = harness(); await h.submit(new Form('combat_evidence', { approved: choice }));
+    assert.deepEqual(h.calls, [{ type: 'review_ingest_combat_evidence', payload: {
+      reviewId: 'combat_evidence-review', evidenceDigest: 'combat_evidence-digest-v1', decision, note: '实际证据核对' } }]);
+  }
+});

@@ -5,6 +5,9 @@ import { applyIngestRoomEvents } from '../../lib/ingest-room-projection.mjs';
 import { registerIngestCombats } from '../../lib/ingest-combat-registration.mjs';
 import { calcSettlement, runtimeSkillEffect } from '../../lib/skills.mjs';
 
+// Saved public-projection/old-review compatibility only. The current run-v2
+// path consumes the private snapshot; it never invokes this legacy registrar.
+// Current HTTP registration and proof coverage live in combat-*-http tests.
 function fixture(role = 17) {
   const engine = new TournamentEngine({}, { godWorkflowVersion: 1 });
   const judge = engine.createSession({ name: '边界裁判', role: 'judge' });
@@ -33,13 +36,17 @@ function fixture(role = 17) {
     players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
   const kill = (victim = ids[7], killer = ids[0]) => [fact('battle.pair', killer, victim), fact('battle.pair', victim, killer),
     fact('kill.actor', victim, killer), fact('elimination.round', victim, 11, null)];
-  const drain = events => applyIngestRoomEvents(engine, events);
+  const drain = events => {
+    const changed = applyIngestRoomEvents(engine, events);
+    for (const value of changed) registerIngestCombats(engine, engine.getPrivateRoom(value.id));
+    return changed.map(value => engine.getPrivateRoom(value.id));
+  };
   drain([start]);
   return { engine, id, ids, actors, judge, act, fact, kill, drain, room: () => engine.getPrivateRoom(id),
     register: () => registerIngestCombats(engine, engine.getPrivateRoom(id)) };
 }
 
-test('a late ghost never silently preserves an automatic kill: a domain review blocks all settlement routes', () => {
+test('legacy registration compatibility: a late ghost never silently preserves an automatic kill: a domain review blocks all settlement routes', () => {
   const g = fixture();
   g.drain(g.kill());
   assert.equal(g.room().current.combatEvents.length, 1);
@@ -58,7 +65,7 @@ test('a late ghost never silently preserves an automatic kill: a domain review b
   assert.equal(g.room().phase, 'finished', 'a judge can complete the actual settlement after resolving the review');
 });
 
-test('late source conflict, opponent change and earlier death each reopen a previously applied kill', () => {
+test('legacy registration compatibility: late source conflict, opponent change and earlier death each reopen a previously applied kill', () => {
   for (const contradiction of [
     g => g.fact('kill.actor', g.ids[7], { reason: 'source_conflict', candidates: [] }, 11, true),
     g => g.fact('battle.pair', g.ids[7], g.ids[4]),
@@ -70,7 +77,7 @@ test('late source conflict, opponent change and earlier death each reopen a prev
   }
 });
 
-test('judge retention resolves only the current digest and materially changed evidence requires fresh review', () => {
+test('legacy registration compatibility: judge retention resolves only the current digest and materially changed evidence requires fresh review', () => {
   const g = fixture(); g.drain(g.kill()); g.drain([g.fact('battle.ghost', g.ids[0], true)]);
   const first = structuredClone(g.room().current.ingestCombatReviews[0]);
   g.act(g.judge, 'review_ingest_combat', { reviewId: first.id, digest: first.digest, approved: true, note: '核对原始比赛证据，保留击杀' });
@@ -83,7 +90,7 @@ test('judge retention resolves only the current digest and materially changed ev
     reviewId: first.id, digest: first.digest, approved: true, note: '旧摘要' }), /证据已更新/);
 });
 
-test('a start-board conflict from a third player reopens the kill and boundary changes invalidate review', () => {
+test('legacy registration compatibility: a start-board conflict from a third player reopens the kill and boundary changes invalidate review', () => {
   const g = fixture(); g.drain(g.kill());
   g.drain([g.fact('leaderboard.snapshot', g.ids[4], { reason: 'source_conflict', candidates: [] }, 11, true)]);
   const first = structuredClone(g.room().current.ingestCombatReviews[0]);
@@ -99,7 +106,7 @@ test('a start-board conflict from a third player reopens the kill and boundary c
     approved: true, note: '旧摘要不能继续使用' }), /证据已更新/);
 });
 
-test('the existing manual removal resolves its review and survives serialized recovery without resurrection', () => {
+test('legacy registration compatibility: the existing manual removal resolves its review and survives serialized recovery without resurrection', () => {
   const g = fixture(); g.drain(g.kill()); g.drain([g.fact('battle.ghost', g.ids[0], true)]);
   g.act(g.judge, 'remove_combat', { eventId: g.room().current.combatEvents[0].id });
   assert.equal(g.room().current.ingestCombatReviews[0].status, 'resolved');
@@ -110,7 +117,7 @@ test('the existing manual removal resolves its review and survives serialized re
   assert.equal(recovered.getPrivateRoom(g.id).current.ingestCombatReviews[0].status, 'resolved');
 });
 
-test('v2 automatic rooster Ren waits for both actual round-end survivors and complete preceding kill scope', () => {
+test('legacy registration compatibility: v2 automatic rooster Ren waits for both actual round-end survivors and complete preceding kill scope', () => {
   const g = fixture(24); g.drain(g.kill());
   const ren = () => calcSettlement(g.room()).trace.filter(item => item.roleId === 24 && item.label.includes('五德·仁'));
   assert.deepEqual(ren(), []);
@@ -124,7 +131,7 @@ test('v2 automatic rooster Ren waits for both actual round-end survivors and com
   assert.equal(g.room().current.combatEvents.length, 1);
 });
 
-test('HTTP-supplied evidence markers cannot certify Ren, while an explicit judge correction remains authoritative', () => {
+test('legacy registration compatibility: HTTP-supplied evidence markers cannot certify Ren, while an explicit judge correction remains authoritative', () => {
   const g = fixture(24); g.drain(g.kill());
   g.drain([g.fact('battle.ghost', g.ids[0], true)]);
   assert.equal(g.room().current.ingestCombatReviews[0].status, 'pending');
@@ -139,7 +146,7 @@ test('HTTP-supplied evidence markers cannot certify Ren, while an explicit judge
   g.register(); assert.equal(g.room().current.ingestCombatReviews[0].status, 'resolved');
 });
 
-test('v2 lion never chooses a target from same-round event arrival or UUID order', () => {
+test('legacy registration compatibility: v2 lion never chooses a target from same-round event arrival or UUID order', () => {
   const g = fixture(1), before = structuredClone(g.room());
   const [smaller, bigger] = [g.ids[6], g.ids[7]].sort();
   const large = g.kill(bigger, g.ids[1]), small = g.kill(smaller, g.ids[2]);
@@ -153,7 +160,7 @@ test('v2 lion never chooses a target from same-round event arrival or UUID order
   }
 });
 
-test('an existing v2 manual lion target remains authoritative while unproven automatic candidates stay deferred', () => {
+test('legacy registration compatibility: an existing v2 manual lion target remains authoritative while unproven automatic candidates stay deferred', () => {
   const g = fixture(1);
   const request = g.room().current.skills.find(item => item.playerId === g.ids[0]);
   // Simulate a saved pre-migration request, not a way for a new request to choose its policy.

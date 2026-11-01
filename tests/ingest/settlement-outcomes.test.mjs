@@ -13,7 +13,7 @@ test('outcomes retain the exact original event kind, explicit timing and Core ne
       transitionLine: 100, healthBefore: 30, healthAfter: -3, transitionTag: 'DAMAGE', confirmationRound: 6,
       confirmationLine: 200, confirmationBoundary: 'next_recruitment_boundary' } });
   const value = snapshot([source(events)]), result = rows(value);
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 4);
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
   assert.equal(result.length, 2); assert.deepEqual(result.map(row => row.playerId), ['p7', 'p8']);
   assert.equal(result[0].value.kind, 'player_outcome'); assert.equal(result[0].value.eliminationRound, 5);
   assert.equal(result[0].value.eliminationEvidence.transitionRound, 5);

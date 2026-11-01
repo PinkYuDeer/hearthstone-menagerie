@@ -3,26 +3,32 @@ import assert from 'node:assert/strict';
 import { formalSkillClock } from '../../lib/formal-skill-timing.mjs';
 import { animalHttpFixture as fixture } from '../helpers/animal-http-fixture.mjs';
 
+const pairing = (localPlayerId, opponentPlayerId) => ({ localPlayerId, opponentPlayerId,
+  ghost: false, pairingScope: 'scheduled_at_combat_boundary', boundary: 'scheduled_at_combat_boundary',
+  players: Array.from({ length: 8 }, (_, index) => ({ playerId: index + 1, health: 30 })) });
+const actual = (localPlayerId, opponentPlayerId, outcome, healthLost, armorLost = 0, lethal = false) => ({
+  localPlayerId, opponentPlayerId, outcome, healthLost, armorLost, damageApplied: healthLost + armorLost,
+  lethal, ghost: false, pairingScope: 'actual_participant_result', quality: 'observed_partial', issues: [],
+  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' },
+});
+
 test('run-v2 eight-source semantic frames register one real kill and change actual wolf and spider scores', async t => {
   const g = await fixture(t);
   const source = g.sources[0], victim = g.sources[7];
   const killingFrame = await g.send(source, [
-    { kind: 'combat_pairing', payload: { localPlayerId: 1, opponentPlayerId: 8 } },
-    { kind: 'combat_result', payload: { localPlayerId: 1, opponentPlayerId: 8,
-      outcome: 'win', damageApplied: 15, healthLost: 15, armorLost: 0, lethal: true } },
+    { kind: 'combat_pairing', payload: pairing(1, 8) },
+    { kind: 'combat_result', payload: actual(1, 8, 'win', 15, 0, true) },
     { kind: 'player_outcome', payload: { playerId: 8, finalPlacement: 8, placementStatus: 'final',
       terminalEvidence: 'observed_terminal_outcome', eliminated: true, eliminationRound: 9 } },
   ]);
   await g.send(victim, [
-    { kind: 'combat_pairing', payload: { localPlayerId: 8, opponentPlayerId: 1 } },
-    { kind: 'combat_result', payload: { localPlayerId: 8, opponentPlayerId: 1,
-      outcome: 'loss', damageApplied: 15, healthLost: 15, armorLost: 0, lethal: true } },
+    { kind: 'combat_pairing', payload: pairing(8, 1) },
+    { kind: 'combat_result', payload: actual(8, 1, 'loss', 15, 0, true) },
     { kind: 'player_outcome', payload: { playerId: 8, finalPlacement: 8, placementStatus: 'final',
       terminalEvidence: 'observed_terminal_outcome', eliminated: true, eliminationRound: 9 } },
   ]);
   await g.runtime.website.drainIngestRoomEvents();
-  assert.equal(g.room().current.combatEvents.length, 1, JSON.stringify(g.room().formalCompanion ??
-    g.runtime.ingest.store.getSourceSummary(source.captureId)));
+  assert.equal(g.room().current.combatEvents.length, 1, JSON.stringify(g.room().current.ingestCombatLedger?.proof));
   assert.deepEqual(Object.fromEntries(['killerId', 'victimId', 'gameRound', 'lethal'].map(key =>
     [key, g.room().current.combatEvents[0][key]])), { killerId: g.ids[0], victimId: g.ids[7], gameRound: 9, lethal: true });
   assert.equal(g.room().current.combatEvents[0].damage, null, 'displayed damage is not yet actual-loss proof');
@@ -60,8 +66,8 @@ test('run-v2 actual domain registration and website cursor roll back together on
   g.db.exec(`CREATE TRIGGER reject_animal_application BEFORE INSERT ON ingest_room_event_applications
     BEGIN SELECT RAISE(ABORT, 'forced_animal_commit_failure'); END`);
   await g.send(g.sources[0], [
-    { kind: 'combat_pairing', payload: { localPlayerId: 1, opponentPlayerId: 8 } },
-    { kind: 'combat_result', payload: { localPlayerId: 1, opponentPlayerId: 8, outcome: 'win', lethal: true } },
+    { kind: 'combat_pairing', payload: pairing(1, 8) },
+    { kind: 'combat_result', payload: actual(1, 8, 'win', 15, 0, true) },
     { kind: 'player_outcome', payload: { playerId: 8, finalPlacement: 8, placementStatus: 'final',
       terminalEvidence: 'observed_terminal_outcome', eliminationRound: 9 } },
   ]);
@@ -95,16 +101,13 @@ test('run-v2 authoritative timing clears on every source gap and restores only w
 
 test('run-v2 real ten-point armor loss registers hedgehog and owl and changes final scores once', async t => {
   const g = await fixture(t, { battleAnimals: true });
-  const result = { damageApplied: 10, healthLost: 0, armorLost: 10, lethal: false,
-    quality: 'observed_partial', issues: [],
-    source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } };
   const frame = await g.send(g.sources[0], [
-    { kind: 'combat_pairing', payload: { localPlayerId: 1, opponentPlayerId: 2 } },
-    { kind: 'combat_result', payload: { ...result, localPlayerId: 1, opponentPlayerId: 2, outcome: 'win', attackValue: 99 } },
+    { kind: 'combat_pairing', payload: pairing(1, 2) },
+    { kind: 'combat_result', payload: { ...actual(1, 2, 'win', 0, 10), attackValue: 99 } },
   ]);
   await g.send(g.sources[1], [
-    { kind: 'combat_pairing', payload: { localPlayerId: 2, opponentPlayerId: 1 } },
-    { kind: 'combat_result', payload: { ...result, localPlayerId: 2, opponentPlayerId: 1, outcome: 'loss', attackValue: 99 } },
+    { kind: 'combat_pairing', payload: pairing(2, 1) },
+    { kind: 'combat_result', payload: { ...actual(2, 1, 'loss', 0, 10), attackValue: 99 } },
   ]);
   await g.runtime.website.drainIngestRoomEvents();
   assert.equal(g.room().current.damageReports.length, 1);
@@ -136,13 +139,13 @@ test('run-v2 real ten-point armor loss registers hedgehog and owl and changes fi
 test('run-v2 nine-point loss and unknown zero damage never fabricate hedgehog or owl outcomes', async t => {
   const g = await fixture(t, { battleAnimals: true });
   await g.send(g.sources[1], [
-    { kind: 'combat_pairing', payload: { localPlayerId: 2, opponentPlayerId: 3 } },
+    { kind: 'combat_pairing', payload: pairing(2, 3) },
     { kind: 'combat_result', payload: { localPlayerId: 2, opponentPlayerId: 3, outcome: 'loss',
       damageApplied: 9, healthLost: 9, armorLost: 0, lethal: false, quality: 'observed_partial', issues: [],
       source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } } },
   ]);
   await g.send(g.sources[0], [
-    { kind: 'combat_pairing', payload: { localPlayerId: 1, opponentPlayerId: 4 } },
+    { kind: 'combat_pairing', payload: pairing(1, 4) },
     { kind: 'combat_result', payload: { localPlayerId: 1, opponentPlayerId: 4, outcome: 'tie',
       damageApplied: 0, healthLost: 0, armorLost: 0, lethal: false, quality: 'observed_partial', issues: [],
       source: { kind: 'hero_attack', evidence: 'unknown' } } },
