@@ -32,7 +32,7 @@ export function initialRosterMarkup() {
 // @tournament-source {"order":15,"kind":"declaration","name":"roomSidebarMarkup"}
 
 export function roomSidebarMarkup() {
-  return `<div class="room-selection-sidebar"><div data-selection-preview-sidebar></div><div data-selection-sidebar-original>${viewActions.leaderboardMarkup()}</div></div>`;
+  return `<div class="room-selection-sidebar"><div data-selection-sidebar-original>${viewActions.leaderboardMarkup()}</div></div>`;
 }
 // @tournament-end
 
@@ -69,18 +69,13 @@ export function syncSelectionPreviews() {
     if (previous) { existing.delete(host); previous.update(model, options); viewState.selectionPreviewHandles.push(previous); }
     else viewState.selectionPreviewHandles.push(api.mount(host, model, options));
   };
+  // Every choice shows in its seat's roster row, for players as for the
+  // judge; the server sends a player only their own non-hero choices.
   for (const host of viewState.app.querySelectorAll('[data-selection-preview-player]')) {
     attach(host, { viewer, clock: viewState.selectionPresentationClock, ownerPlayerId: host.dataset.selectionPreviewPlayer,
-      placement: 'roster', categories: viewer.isJudge ? ['hero_selection','trinket','dark_gift_discover','hero_power','quest_reward','quest'] : ['hero_selection'],
+      placement: 'roster', categories: ['hero_selection','trinket','dark_gift_discover','hero_power','quest_reward','quest'],
       onActiveChange(active) { host.parentElement?.classList.toggle('has-selection', active); placeChoice(host.parentElement); } });
   }
-  const side = viewState.app.querySelector('[data-selection-preview-sidebar]');
-  const original = viewState.app.querySelector('[data-selection-sidebar-original]');
-  if (side && !viewer.isJudge && viewer.playerId) attach(side, {
-    viewer, clock: viewState.selectionPresentationClock, categories: ['trinket','dark_gift_discover','hero_power','quest_reward','quest'],
-    placement: 'right',
-    onActiveChange(active) { if (original) original.hidden = active; }
-  });
   for (const handle of existing.values()) handle.destroy();
   placeChoices();
   for (const node of viewState.app.querySelectorAll('[data-hero-selection-key]')) {

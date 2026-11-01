@@ -592,6 +592,21 @@ test('live roster greys only server-confirmed eliminated rows and preserves a li
   assert.match(rosterStyles, /\.formal-roster-player\.is-eliminated :is\([^)]*\.formal-roster-portrait[^)]*\) \{[^}]*filter:grayscale\(1\)/);
 });
 
+test('a registered elimination greys and sinks its row at once, before the companion reports it', () => {
+  const runtime = rosterRuntime(), fixture = rosterFixture();
+  // p7 is still alive in the companion data (game rank 6) when the judge registers it 7th.
+  fixture.current = { ...fixture.current, rankings: Array(8).fill(null) }; fixture.current.rankings[6] = 'p7';
+  const html = runtime.rosterStatusMarkup(fixture, { isJudge: true }), rows = rosterRows(html);
+  assert.deepEqual(rows.map(row => row.id), ['p2', 'p4', 'p5', 'p1', 'p8', 'p6', 'p7', 'p3']);
+  assert.match(rosterRow(html, 'p7').className, /is-eliminated/);
+  assert.match(rosterRow(html, 'p7').body, /已淘汰/);
+  assert.match(rosterRow(html, 'p7').body, /aria-label="游戏第 7 名"/);
+  assert.match(rosterRow(html, 'p7').body, /调整出局记录/);
+  assert.doesNotMatch(rosterRow(html, 'p6').className, /is-eliminated/);
+  fixture.phase = 'pregame';
+  assert.doesNotMatch(runtime.rosterStatusMarkup(fixture, { isJudge: true }), /is-eliminated/, 'only a started game reads the registered order');
+});
+
 test('live roster shows only observed fields and never invents ranks, equipment or unbound players', () => {
   const runtime = rosterRuntime(), fixture = room({ rosterStatus: { players: players.map(player => ({ playerId: player.id, gameRank: null, eliminated: false })) } });
   fixture.phase = 'playing';

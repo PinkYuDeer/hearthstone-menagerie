@@ -121,7 +121,13 @@
       caption.textContent = '森林还在准备，稍等片刻即可抵达。';
       actions.hidden = false;
     }, 12000);
-    const images = [...forestImages, ...backgroundImages, ...panel.querySelectorAll('img')];
+    // The forest and cloud images must load. The room's own pictures (cards,
+    // portraits) only get a chance to: one missing card art or a lazy image
+    // below the fold must never keep a judge or player out of the room.
+    const content = () => [...panel.querySelectorAll('img')].filter(image => image.loading !== 'lazy');
+    const settle = image => decode(image).catch(() => {});
+    const essential = [...forestImages, ...backgroundImages];
+    const images = [...essential, ...content()];
     for (const image of images) {
       if (!sourceURLs.has(image)) sourceURLs.set(image, image.src);
       if (retry && !image.naturalWidth) {
@@ -140,7 +146,7 @@
       percentage.textContent = `${value}%`;
     };
     try {
-      const pending = images.map(image => decode(image).then(() => {
+      const pending = images.map(image => (essential.includes(image) ? decode(image) : settle(image)).then(() => {
         const backgroundIndex = backgroundImages.indexOf(image);
         if (backgroundIndex !== -1 && generation === attempt && !done) {
           // The CSS layer must use the decoded URL too, including a retried image.
@@ -154,7 +160,7 @@
       if (done || generation !== attempt) return;
       // A live room may redraw while the forest is loading. Verify its latest
       // image elements before revealing the current screen.
-      await Promise.all([...panel.querySelectorAll('img')].map(decode));
+      await Promise.all(content().map(settle));
       if (done || generation !== attempt) return;
       clearTimeout(slowTimer);
       assetsReady = true;

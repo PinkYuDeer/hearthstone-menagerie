@@ -279,10 +279,11 @@
       seen.add(key); return [card];
     });
   }
-  // Hover/focus shows the game's finished card (HearthstoneJSON render). The
-  // opaque card covers its text, which shows through if the image is missing.
+  // Hover/focus shows the game's finished card (HearthstoneJSON Battlegrounds
+  // render, which also covers trinkets the collectible set lacks). The opaque
+  // card covers its text, which shows through if the image is missing.
   const rosterCardRender = card => card?.cardId
-    ? `https://art.hearthstonejson.com/v1/${card.imageId ? 'bgs' : 'render'}/latest/zhCN/512x/${card.cardId}.png` : '';
+    ? `https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/${card.cardId}.png` : '';
   function rosterEquipmentMarkup(card, kind, label, state = '') {
     if (!card) return '';
     const render = rosterCardRender(card), text = esc(card.text || '效果说明尚未识别');
@@ -355,8 +356,13 @@
     const gameStarted = ['playing', 'postgame', 'settlement'].includes(room.phase);
     const observations = new Map((gameStarted ? array(data.rosterStatus?.players) : []).filter(item => item && people.some(person => person.id === item.playerId)
       && !seen.has(item.playerId) && seen.add(item.playerId)).map(item => [item.playerId, item]));
+    // The room's registered order (judge or player registration) is the
+    // settlement record: a registered seat reads as eliminated at that place
+    // at once, without waiting for the companion to report it.
+    const rankings = array(room.current?.rankings);
     const rows = people.map(person => {
-      const item = observations.get(person.id) || {};
+      const observed = observations.get(person.id) || {}, registered = gameStarted ? rankings.indexOf(person.id) + 1 : 0;
+      const item = registered ? { ...observed, gameRank: registered, ...(registered > 1 ? { eliminated: true } : {}) } : observed;
       return { item, person, rank: rosterRank(item.gameRank), hero: rosterCard(item, 'hero'),
         powers: rosterPowers(item), lesser: rosterCard(item, 'lesserTrinket', 'lesserTrinketDbId'),
         greater: rosterCard(item, 'greaterTrinket', 'greaterTrinketDbId'), gifts: rosterGifts(item), rewards: rosterQuestRewards(item) };
@@ -369,7 +375,6 @@
       || (a.item.eliminated === true ? 0 : (rosterRank(a.item.place) ?? 9) - (rosterRank(b.item.place) ?? 9) || rosterLife(b.item) - rosterLife(a.item))
       || a.person.seat - b.person.seat);
     const round = gameStarted ? data.rosterStatus?.gameRound : null;
-    const rankings = array(room.current?.rankings);
     const nextRank = Array.from({ length: 8 }, (_, index) => index + 1).reverse().find(rank => !rankings[rank - 1]) || 0;
     const canRecord = room.phase === 'playing' && room.demo?.mode !== 'auto' && (viewer.isJudge || people.some(person => person.id === viewer.playerId));
     const eliminationControl = person => {

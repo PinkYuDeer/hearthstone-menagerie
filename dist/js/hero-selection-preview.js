@@ -97,9 +97,13 @@
   }
   const presentationClock = createPresentationClock();
 
-  const handCardUrl = cardId => {
+  // Battlegrounds renders cover trinkets, Dark Gift offers, quests, rewards
+  // and hero powers, which the collectible render set lacks; the collectible
+  // set is the second try.
+  const handCardUrls = cardId => {
     const face = globalThis.ZooCardVisuals?.cardFace?.(cardId);
-    return `https://art.hearthstonejson.com/v1/${face ? 'bgs' : 'render'}/latest/zhCN/512x/${safeId(face?.imageId) || cardId}.png`;
+    return [`https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/${safeId(face?.imageId) || cardId}.png`,
+      `https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/${cardId}.png`];
   };
   // Hero-selection renders (arched frame with default armor) pinned per CardID
   // by tools/battle-collector/update-web-bg-hero-renders.mjs; loaded once.
@@ -203,13 +207,16 @@
           // gift panel underneath: icon, name and text.
           const gifts = array(card.effects).filter(effect => safeId(effect?.cardId)).slice(0, 4);
           // Popover images load eagerly so they are ready on the first hover.
-          const image = (className, cardId, alt, loading = 'lazy') => {
-            const art = node('img', className); art.alt = alt;
+          const image = (className, cardId, alt, loading = 'lazy', missing = art => { art.hidden = true; }) => {
+            const art = node('img', className), [first, second] = handCardUrls(cardId); art.alt = alt;
             art.setAttribute('loading', loading); art.setAttribute('decoding', 'async'); art.setAttribute('referrerpolicy', 'no-referrer');
-            art.setAttribute('src', handCardUrl(cardId)); return art;
+            art.onerror = () => { if (art.getAttribute('src') === first) art.setAttribute('src', second); else { art.onerror = null; missing(art); } };
+            art.setAttribute('src', first); return art;
           };
-          const hand = node('span', `hero-selection-hand${gifts.length ? ' has-gift' : ''}`), art = image('hero-selection-hand-card', id, card.name || id);
-          art.onerror = () => { art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) hand.append(globalThis.ZooCardRenderer.cardPortrait(imageId)); };
+          const hand = node('span', `hero-selection-hand${gifts.length ? ' has-gift' : ''}`);
+          const art = image('hero-selection-hand-card', id, card.name || id, 'lazy', art => {
+            art.hidden = true; if (imageId && globalThis.ZooCardRenderer?.cardPortrait) hand.append(globalThis.ZooCardRenderer.cardPortrait(imageId));
+          });
           hand.append(art); summary.append(hand);
           const zoom = node('span', 'hero-selection-zoom'), zoomCard = node('span', `hero-selection-zoom-card${gifts.length ? ' has-gift' : ''}`);
           zoom.setAttribute('aria-hidden', 'true'); zoomCard.append(image('hero-selection-zoom-art', id, '', 'eager')); zoom.append(zoomCard);

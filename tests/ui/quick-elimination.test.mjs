@@ -150,7 +150,10 @@ test('quick elimination preserves manually filled positions and uses the highest
   const h = setup();
   h.mutate('rank', { rank: 8, playerId: h.players[0].id });
   h.mutate('rank', { rank: 6, playerId: h.players[1].id });
+  h.scope.acceptRoom(h.engine.getRoom(h.roomId));
   await h.record(h.players[2].id);
+  assert.equal(h.reads.length, 0, 'a current view writes at once, without re-reading the room');
+  assert.equal(h.writes.length, 1);
   const rankings = h.engine.getRoom(h.roomId).current.rankings;
   assert.equal(rankings[7], h.players[0].id);
   assert.equal(rankings[6], h.players[2].id);
@@ -172,19 +175,34 @@ test('a concurrent registration and SSE update cannot turn a shortcut into an ov
   assert.deepEqual(h.scope.room.current.rankings, actual.current.rankings);
 });
 
+test('an unrelated room update only costs one automatic retry; a changed order still stops the shortcut', async () => {
+  const h = setup();
+  h.mutate('rename_room', { title: '伴侣刚同步了实时信息' });
+  await h.record(h.players[0].id);
+  assert.equal(h.writes.length, 2);
+  assert.equal(h.reads.length, 1);
+  assert.equal(h.engine.getRoom(h.roomId).current.rankings[7], h.players[0].id);
+  assert.equal(h.messages.some(item => item.error), false);
+  h.mutate('rank', { rank: 7, playerId: h.players[1].id });
+  await h.record(h.players[2].id);
+  assert.equal(h.writes.length, 3, 'no retry into a place the clicker did not see');
+  assert.equal(h.engine.getRoom(h.roomId).current.rankings.includes(h.players[2].id), false);
+  assert.ok(h.messages.some(item => item.error && item.message.includes('名次刚有变化')));
+});
+
 test('double clicks and a second card click share one pending shortcut, then unlock normally', async () => {
   const h = setup();
-  let releaseRead;
-  const waiting = new Promise(resolve => { releaseRead = resolve; });
-  h.beforeRead(() => waiting);
+  let releaseWrite;
+  const waiting = new Promise(resolve => { releaseWrite = resolve; });
+  h.beforeWrite(() => waiting);
   const first = h.record(h.players[0].id);
   await h.record(h.players[0].id);
   await h.record(h.players[1].id);
-  assert.equal(h.reads.length, 1);
-  assert.equal(h.writes.length, 0);
-  releaseRead(); await first;
+  assert.equal(h.reads.length, 0);
   assert.equal(h.writes.length, 1);
-  h.beforeRead(null); await h.record(h.players[1].id);
+  releaseWrite(); await first;
+  assert.equal(h.writes.length, 1);
+  h.beforeWrite(null); await h.record(h.players[1].id);
   assert.equal(h.writes.length,2);
   assert.equal(h.scope.room.current.rankings[7],h.players[0].id);
   assert.equal(h.scope.room.current.rankings[6],h.players[1].id);
@@ -194,8 +212,11 @@ test('a shortcut refreshes stale results, obeys rank permissions and stops after
   const stale = setup();
   stale.mutate('rank', { rank: 8, playerId: stale.players[0].id });
   await stale.record(stale.players[0].id);
-  assert.equal(stale.writes.length, 0);
+  assert.equal(stale.writes.length, 1, 'the stale write is rejected by revision');
+  assert.equal(stale.reads.length, 1);
+  assert.deepEqual(stale.engine.getRoom(stale.roomId).current.rankings.filter(Boolean), [stale.players[0].id]);
   assert.equal(stale.scope.room.current.rankings[7], stale.players[0].id);
+  assert.ok(stale.messages.some(item => !item.error && item.message.includes('已登记')));
   const visitor = setup({ judge: false, seated: false });
   await visitor.record(visitor.players[0].id);
   assert.equal(visitor.reads.length, 0);
@@ -204,10 +225,12 @@ test('a shortcut refreshes stale results, obeys rank permissions and stops after
   await player.record(player.players[1].id);
   assert.equal(player.engine.getRoom(player.roomId).current.rankings[7], player.players[1].id, 'an active player retains the existing rank permission');
   const ended = setup();
-  ended.beforeRead(() => { ended.engine.getPrivateRoom(ended.roomId).phase = 'postgame'; });
+  ended.mutate('rename_room', { title: '本局已结束' });
+  ended.engine.getPrivateRoom(ended.roomId).phase = 'postgame';
   await ended.record(ended.players[0].id);
-  assert.equal(ended.writes.length, 0);
+  assert.equal(ended.writes.length, 1);
   assert.equal(ended.scope.room.phase, 'postgame');
+  assert.equal(ended.engine.getRoom(ended.roomId).current.rankings.some(Boolean), false);
 });
 
 test('playing cards preserve binding badges and keep the winner colored and raised while registered eliminated players sink', () => {
@@ -343,12 +366,14 @@ test('hovered backs are present at each mount throughout shortcut loading, an SS
   await f.fire('pointerover', f.entry(id).target);
   assert.equal(f.entry(id).back.inert, false);
   const firstMount = f.mounted.length;
-  h.beforeRead(() => {
-    h.mutate('rank', { rank: 8, playerId: h.players[1].id });
-    h.scope.acceptRoom(h.engine.getRoom(h.roomId));
+  h.beforeWrite(() => {
+    h.beforeWrite(null);
+    h.mutate('rename_room', { title: '实时刷新' });
+    h.scope.acceptRoom(h.engine.getRoom(h.roomId)); h.scope.render();
   });
   await h.record(id);
-  assert.equal(h.scope.room.current.rankings[6], id);
+  assert.equal(h.writes.length, 2, 'an unrelated refresh retries once with the latest revision');
+  assert.equal(h.scope.room.current.rankings[7], id);
   assert.ok(f.entry(id).card.classList.contains('is-lineup-eliminated'));
   assert.ok(f.mounted.slice(firstMount).length >= 4);
   assert.ok(f.mounted.slice(firstMount).every(frame => frame.get(key)), 'new DOM must start on the back, before restore runs');
@@ -365,7 +390,7 @@ test('moving away during a pending shortcut clears a replaced hover without a st
   await f.fire('pointerover', f.entry(id).target);
   const oldTarget = f.entry(id).target;
   let release;
-  h.beforeRead(() => new Promise(resolve => { release = resolve; }));
+  h.beforeWrite(() => new Promise(resolve => { release = resolve; }));
   const pending = h.record(id);
   await f.fire('pointerout', oldTarget, { relatedTarget: f.entry(id).target });
   assert.equal(f.entry(id).card.classList.contains('is-flipped'), true);

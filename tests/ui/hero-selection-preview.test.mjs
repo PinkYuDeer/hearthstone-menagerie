@@ -390,10 +390,18 @@ test('roster Dark Gift offers show the gift card beside the minion and the blue 
     candidates: [{ cardId: 'BG21_018', imageId: 'BG21_018', name: '随从甲', text: '', effects: [gift(1), gift(2)] }, { cardId: 'BG21_020', imageId: 'BG21_020', name: '随从乙', text: '', effects: [] }] }] };
   const root = f.api.render(offer, { document: f.document, viewer: { isJudge: true }, placement: 'roster', ownerPlayerId: 'p1', categories: ['dark_gift_discover'] });
   const nodes = all(root), byClass = name => nodes.filter(node => node.className.split(' ').includes(name));
+  // Battlegrounds renders first: the collectible set has no trinkets or gifts.
   assert.deepEqual(byClass('hero-selection-hand-card').map(node => node.getAttribute('src')),
-    ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_018.png', 'https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_020.png']);
+    ['https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/BG21_018.png', 'https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/BG21_020.png']);
   assert.deepEqual(byClass('hero-selection-gift-art').map(node => [node.getAttribute('src'), node.alt]),
-    [['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_001.png', '赐福1'], ['https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG36_MidGameEffect_002.png', '赐福2']]);
+    [['https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/BG36_MidGameEffect_001.png', '赐福1'], ['https://art.hearthstonejson.com/v1/bgs/latest/zhCN/512x/BG36_MidGameEffect_002.png', '赐福2']]);
+  const [first] = byClass('hero-selection-hand-card');
+  first.onerror();
+  assert.equal(first.getAttribute('src'), 'https://art.hearthstonejson.com/v1/render/latest/zhCN/512x/BG21_018.png', 'a missing Battlegrounds render falls back once');
+  assert.notEqual(first.hidden, true);
+  first.onerror();
+  assert.equal(first.hidden, true, 'with neither render the art is hidden');
+  assert.equal(first.onerror, null);
   assert.deepEqual(byClass('hero-selection-gift-caption').map(node => node.textContent), ['赐福1', '赐福2'], 'each gift card is named beneath it');
   assert.deepEqual(byClass('hero-selection-gift-icon').map(node => node.getAttribute('src')),
     ['https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_001.jpg', 'https://art.hearthstonejson.com/v1/256x/BG36_MidGameEffect_002.jpg']);

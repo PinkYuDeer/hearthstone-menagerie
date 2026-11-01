@@ -67,6 +67,30 @@ function fixture(engine = new TournamentEngine({}, { godWorkflowVersion: 1, draf
   return { engine, judge, helper, outsider, actors, action, reject, role, actorFor, request, skill, view, rankings, get room() { return room; } };
 }
 
+test('refreshing a room never rebuilds or re-logs an unchanged notice', () => {
+  // A notice rebuilt on every refresh re-notified players and grew one room
+  // to 13 MB of identical audit entries; restores and actions must be stable.
+  const options = { godWorkflowVersion: 1, draftWorkflowVersion: 2 };
+  const g = fixture(new TournamentEngine({}, options));
+  g.action(g.judge, 'start_game');
+  g.request(10, { effectiveRound: 4 });
+  const targeted = g.request(10, { targetId: g.role(15).id, effectiveRound: 3 });
+  g.action(g.judge, 'resolve_skill', { requestId: targeted, approved: true });
+  g.request(9, { effectiveRound: 3 });
+  const notices = room => room.current.skills.map(item => [item.id, item.judgeUpdates?.length ?? 0, item.collaboration?.playerIds ?? null, item.collaboration?.notifiedAt ?? null]);
+  const before = notices(g.room);
+  assert.ok(before.filter(([, , playerIds]) => playerIds).length >= 3, 'the pangolin, the targeted fox and the rabbit notify players');
+  let saved = g.engine.serialize();
+  for (let cycle = 0; cycle < 3; cycle++) {
+    const engine = new TournamentEngine(saved, options);
+    let room = engine.getPrivateRoom(g.room.id);
+    assert.deepEqual(notices(room), before);
+    room = engine.action(room.id, g.judge.token, { type: 'rank', rank: 8 - cycle, playerId: room.players[cycle].id, revision: room.revision });
+    assert.deepEqual(notices(engine.getPrivateRoom(room.id)), before);
+    saved = engine.serialize();
+  }
+});
+
 test('receipt acknowledgement is idempotent, room-judge only and private from uninvolved players', () => {
   const g = fixture();
   g.action(g.judge, 'start_game');

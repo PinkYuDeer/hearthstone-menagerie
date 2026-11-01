@@ -7,31 +7,24 @@ const source = readFileSync(new URL('../../dist/js/tournament/selection-previews
 const declaration = source.match(/export function syncSelectionPreviews\(\) \{[\s\S]*?\r?\n\}\r?\n\/\/ @tournament-end/)[0]
   .replace('export function', 'function');
 
-test('real tournament wiring puts Finley and Denathrius choices in the judge roster and owner right rail', () => {
+test('real tournament wiring puts Finley and Denathrius choices in the roster row for judges and players alike', () => {
   for (const isJudge of [false, true]) {
     const roster = { dataset: { selectionPreviewPlayer: 'p1' }, parentElement: { classList: { toggle() {} } } };
-    const side = {}, original = {}, mounts = [];
+    const mounts = [];
     const viewState = { room: { id: 'r', roundNumber: 1, phase: 'pregame', formalCompanion: {
       enabled: true, selectionPreviews: { roomId: 'r', roundNumber: 1, players: [] } } },
       session: { name: '虚构选手' }, selectionPresentationClock: {}, selectionPreviewHandles: [],
       selectionPreviewDisclosures: new Map(), selectionPreviewDisclosureScope: null,
-      app: { querySelectorAll: selector => selector === '[data-selection-preview-player]' ? [roster] : [],
-        querySelector: selector => selector === '[data-selection-preview-sidebar]' ? side : original } };
+      app: { querySelectorAll: selector => selector === '[data-selection-preview-player]' ? [roster] : [], querySelector: () => null } };
     const scope = { viewState, viewActions: { myPlayer: () => ({ id: 'p1' }), isJudge: () => isJudge },
       ZooHeroSelectionPreview: { mount(host, model, options) { mounts.push({ host, model, options }); return { host, destroy() {} }; } } };
     runInNewContext(declaration, scope); scope.syncSelectionPreviews();
-    const rosterMount = mounts.find(mount => mount.host === roster);
-    assert.deepEqual(Array.from(rosterMount.options.categories), isJudge
-      ? ['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest'] : ['hero_selection']);
-    if (isJudge) assert.equal(mounts.length, 1);
-    else {
-      const sideMount = mounts.find(mount => mount.host === side);
-      assert.deepEqual(Array.from(sideMount.options.categories), ['trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
-      assert.equal(sideMount.options.viewer.playerId, 'p1');
-      assert.equal(sideMount.options.placement, 'right');
-      sideMount.options.onActiveChange(true); assert.equal(original.hidden, true);
-      sideMount.options.onActiveChange(false); assert.equal(original.hidden, false);
-    }
+    assert.equal(mounts.length, 1, 'no separate side panel');
+    const [rosterMount] = mounts;
+    assert.equal(rosterMount.host, roster);
+    assert.equal(rosterMount.options.placement, 'roster');
+    assert.equal(rosterMount.options.viewer.isJudge, isJudge);
+    assert.deepEqual(Array.from(rosterMount.options.categories), ['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
   }
 });
 
