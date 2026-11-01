@@ -34,7 +34,8 @@ export async function startFormalBetaIngestV2(config = ingestV2DeploymentConfig(
       // require authentication and SQLite persistence.
       refreshCoinsEnabled: config.authEnabled === true,
       // In-app companion updates: the signed feed publish-windows.ps1 writes.
-      companionUpdatesDirectory: join(ROOT, 'data/formal-beta/companion-updates') });
+      companionUpdatesDirectory: join(ROOT, 'data/formal-beta/companion-updates'),
+      companionPackageFile: join(ROOT, 'data/formal-beta/companion-package.zip') });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
     ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
       ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),

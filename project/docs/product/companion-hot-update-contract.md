@@ -37,6 +37,7 @@
 
 - 构建遵守 [构建约定](../governance/builds.md)：最新伴侣构建到 `release/companion/`，默认同时发布到内测更新源 `data/formal-beta/companion-updates`（内测 run-v2 提供），签名密钥为 `data/formal-beta/update-signing/private-key.pem`；完整且输入未变时复用，不重复构建。
 - 本机替换与更新源发布分别核验，发布后必须使用同一签名清单及文件集合。
+- 正式公网发布（含缓存复用）同步导出更新仓库同级的 `companion-package.zip`；run-v2 下载固定读取 `data/formal-beta/companion-package.zip`。导出只含签名应用与必要部署文件，根配置为 `{}`，不携带本机数据、运行态或自定义文件；压缩后解压复验，原子替换并复用未变包。
 - Windows构建先通过包内Agent的 `--request-shutdown-for-update` 请求IPC（读取包根dataDirectory或部署默认），旧包回退 `--ipc shutdownForUpdate`；两次尝试及退出等待共用10秒，之后仅对仍占用包文件的伴侣进程执行原强制/提权回退。
 - 签名私钥不入 Git、须独立备份；缺少既有私钥时发布失败，不生成替代信任根。2026-10-28 原 0.1.24 更新源的私钥已不在本机，更新源改以现用伴侣信任的密钥重建，旧清单存于 `archive/`，旧版安装需一次手动下载。
 - 发布使用进程文件锁；HTTP 只暴露 stable 和内容哈希文件，不公开锁、密钥或配置。

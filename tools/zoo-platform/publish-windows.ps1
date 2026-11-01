@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$OutputDirectory,
-    [string]$ServerUrl = 'http://127.0.0.1:4175',
+    [string]$ServerUrl = 'https://test.pinkyudeer.asia',
     [string]$DataDirectory,
     [string]$InstalledPackageDirectory,
     [string]$UpdateRepositoryDirectory,
@@ -93,6 +93,15 @@ function Copy-PreservedFile([string]$Source, [string]$Destination) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force | Out-Null
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
 }
+function Publish-DownloadPackage {
+    # Local fixture feeds keep their existing publication behavior. Public feeds
+    # export beside their own repository, never into another deployment's data.
+    if ($ServerUrl.TrimEnd('/') -ne 'https://test.pinkyudeer.asia') { return }
+    $downloadFile = Join-Path (Split-Path -Parent $UpdateRepositoryDirectory) 'companion-package.zip'
+    & $nodePath (Join-Path $PSScriptRoot 'publish-download.mjs') $releasePath $UpdateRepositoryDirectory $downloadFile
+    if ($LASTEXITCODE -ne 0) { throw '完整下载包发布失败，现有成功包保留。' }
+}
+
 function Assert-UnlockedPackage([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { return }
     $handles = [Collections.Generic.List[IO.FileStream]]::new()
@@ -296,7 +305,10 @@ try {
         rid = 'win-x64'; configuration = 'Release'; selfContained = $false }
     $inputFingerprint = Get-DistributionFingerprint $workspaceRoot $inputParameters
     if (Test-DistributionCache $releasePath $inputFingerprint) {
-        if (-not $SkipUpdatePublication) { $publishedUpdate = Invoke-UpdateTool -Arguments @('publish', '--package', $releasePath) }
+        if (-not $SkipUpdatePublication) {
+            $publishedUpdate = Invoke-UpdateTool -Arguments @('publish', '--package', $releasePath)
+            Publish-DownloadPackage
+        }
         Write-Output "Reused verified package: $releasePath"
         return
     }
@@ -464,6 +476,7 @@ try {
     # publication-only retry; the replaced package is no longer retained.
     if (-not $SkipUpdatePublication) {
         $publishedUpdate = Invoke-UpdateTool -Arguments @('publish', '--package', $releasePath)
+        Publish-DownloadPackage
     }
     if ($previousMoved) {
         [void](Assert-ChildPath $previousPath $packageParent)

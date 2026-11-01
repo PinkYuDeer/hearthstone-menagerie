@@ -9,6 +9,7 @@ import { ensureC8bAuthFixture, secureCredentialPath } from '../../tools/ingest/c
 import { workPath } from '../../tools/maintenance/work-root.mjs';
 import { startFormalBetaIngestV2 } from '../../tools/formal-beta/run-v2.mjs';
 import { ingestV2DeploymentConfig } from '../../tools/formal-beta/v2-config.mjs';
+import { ROOT } from '../../tools/formal-beta/config.mjs';
 
 const noSecurity = async () => {};
 
@@ -171,6 +172,7 @@ test('formal beta v2 enables the draw confirmation and refresh flow whenever aut
     assert.equal(options.refreshCoinsEnabled, authEnabled);
     assert.equal(options.pagesFromDist, true); assert.equal(options.betaTestRooms, true);
     assert.ok(options.companionUpdatesDirectory.replaceAll('\\', '/').endsWith('data/formal-beta/companion-updates'));
+    assert.equal(options.companionPackageFile, join(ROOT, 'data/formal-beta/companion-package.zip'));
     await runtime.stop();
   }
 });

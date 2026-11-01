@@ -59,12 +59,22 @@ export async function loadOrCreateUpdateSigningKey(path) { await mkdir(path,{rec
 `);
     await writeFile(join(platform, 'publish-update.mjs'), `import {writeFile,appendFile} from 'node:fs/promises';
 import {join} from 'node:path';
-if (process.argv[2] !== 'prepare') throw Error('This fixture forbids update publication');
+if (process.argv[2] === 'publish') {
+  await appendFile(process.env.ZOO_FIXTURE_LOG,'update-publication\\n');
+  console.log(JSON.stringify({version:'1.2.3',build:1,releaseId:'fixture'}));
+  process.exit(0);
+}
+if (process.argv[2] !== 'prepare') throw Error('Unexpected update operation');
 const args=process.argv.slice(3), packageDirectory=args[args.indexOf('--package')+1];
 await writeFile(join(packageDirectory,'app/update-installed.json'),JSON.stringify({fixture:true}));
 await writeFile(join(packageDirectory,'app/deployment.json'),JSON.stringify({serverUrl:args[args.indexOf('--server-url')+1]}));
 await appendFile(process.env.ZOO_FIXTURE_LOG,'prepare\\n');
 console.log(JSON.stringify({version:'1.2.3',build:1,releaseId:'fixture'}));
+`);
+    await writeFile(join(platform, 'publish-download.mjs'), `import {appendFile} from 'node:fs/promises';
+import {dirname,join,resolve} from 'node:path';
+if (resolve(process.argv[4]) !== join(dirname(resolve(process.argv[3])),'companion-package.zip')) throw Error('Download escaped its deployment');
+await appendFile(process.env.ZOO_FIXTURE_LOG,'download-publication\\n');
 `);
     const driver = join(fixture, 'contract.ps1');
     await writeFile(driver, String.raw`param([string]$Root)
@@ -212,6 +222,16 @@ $log=@(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG)
 Check (@($log | Where-Object { $_ -eq 'resolve-sign-tool' }).Count -eq 2) 'Signing tool was not resolved before each cache lookup'
 Check (@($log | Where-Object { $_ -eq 'sign-app' }).Count -eq 1) 'Signing application path was not exercised once'
 Check (@($log | Where-Object { $_ -like 'sign-tool:*' }).Count -eq 2) 'Launcher signing and verification were not exercised'
+$options.SkipUpdatePublication=$false
+$options.ServerUrl='https://test.pinkyudeer.asia'
+$options.UpdateRepositoryDirectory=Join-Path $Root 'isolated-deployment/updates'
+& $publisher @options
+$count=Calls
+& $publisher @options
+Check ((Calls) -eq $count) 'Public package reuse rebuilt the app'
+$log=@(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG)
+Check (@($log | Where-Object { $_ -eq 'update-publication' }).Count -eq 2) 'Fresh and cached packages must both publish the update feed'
+Check (@($log | Where-Object { $_ -eq 'download-publication' }).Count -eq 2) 'Fresh and cached public packages must both export a full download'
 Clean
 Write-Output 'PACKAGE_CACHE_CONTRACT_PASSED'
 `);
