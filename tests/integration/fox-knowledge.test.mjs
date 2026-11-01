@@ -342,6 +342,27 @@ test('fox target knowledge persists across restart without reopening or exposing
   assert.equal(other.collaboration, undefined); assert.equal(other.acknowledgedAt, undefined);
 });
 
+test('a saved field-wide notice for a fox still awaiting its opponent is retired on restore', () => {
+  // Rooms saved by the short-lived field-wide fox carry an 8-player notice
+  // although the opponent is unknown; loading them must not fail or keep it.
+  const g = fixture();
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { gameRound: 1, effectiveRound: 2 });
+  assert.equal(g.skill(id).status, 'approved');
+  assert.equal(g.skill(id).collaboration, undefined);
+  const saved = g.engine.serialize(), request = saved.rooms[g.room.id].current.skills.find(item => item.id === id);
+  const everyone = g.room.players.map(player => player.id);
+  request.collaboration = { mode: 'acknowledgement', playerIds: everyone, requireEvidence: false, prompt: '狐狸魅惑', notifiedAt: request.resolvedAt, acknowledgedPlayerIds: [], acknowledgements: [], completedPlayerIds: [], completedAt: null, completions: [] };
+  const restored = new TournamentEngine(saved, { godWorkflowVersion: 1, draftWorkflowVersion: 2 });
+  let room = restored.getPrivateRoom(g.room.id);
+  const retired = room.current.skills.find(item => item.id === id);
+  assert.equal(retired.collaboration, undefined);
+  assert.deepEqual(retired.judgeUpdates.at(-1).previousState.collaboration.playerIds, everyone);
+  assert.equal(retired.judgeUpdates.at(-1).kind, 'fox_notice_retired');
+  room = restored.action(room.id, g.judge.token, { type: 'revise_skill', requestId: id, payload: { targetId: g.role(4).id }, revision: room.revision });
+  assertKnowledge(room.current.skills.find(item => item.id === id), g.role(4));
+});
+
 async function httpHarness(t) {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-fox-knowledge-'));
   const server = await createServer({ authEnabled: false, dataFile: join(directory, 'rooms.json'), persistenceMode: 'legacy', presenceGraceMs: 1000000, engineOptions: { godWorkflowVersion: 1, draftWorkflowVersion: 2 } });
