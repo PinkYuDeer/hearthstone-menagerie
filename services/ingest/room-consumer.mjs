@@ -21,7 +21,7 @@ const earlierGame = (summary, webState) => {
 
 /** Bridges durable source summaries into the persistent room projection. */
 export function createRoomConsumer(store) {
-  const rooms = new Map(), contextRevisions = new Map();
+  const rooms = new Map(), contextSignatures = new Map();
   const roomRounds = new Map();
   // Rebuild a room after restart from what each seal already persisted:
   // room_events give applied facts, reviews and emitted ids; control records
@@ -38,12 +38,15 @@ export function createRoomConsumer(store) {
     return { revision: lastRev, applied: [...applied], reviews: [...reviews], seals, emitted };
   }
   function projection(roomId) {
+    const context = store.getRoomContext(roomId);
+    const signature = context ? contentHash(context) : null;
     let room = rooms.get(roomId);
-    if (room) return room;
+    if (room && contextSignatures.get(roomId) === signature) return room;
+    rooms.delete(roomId);
     const saved = store.getRoomState(roomId);
     if (!saved?.context) return null;
     room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
-    contextRevisions.set(roomId, saved.contextRevision ?? saved.context.revision ?? 0);
+    contextSignatures.set(roomId, signature);
     const webState = store.getRoomStatus(roomId).webState;
     for (const capture of store.listRoomCaptures(roomId)) {
       if (!sameAttempt(capture, saved.context)) continue;
@@ -57,9 +60,8 @@ export function createRoomConsumer(store) {
   function accept(captureId) {
     const capture = store.getCapture(captureId), roomId = roomIdOf(capture);
     if (!roomId) return { skipped: true, reason: 'capture_without_room' };
-    // A newer website context (roster, bindings, manual corrections) rebuilds
-    // the projection from durable state so every source is remapped to it.
-    if (rooms.has(roomId) && (store.getRoomContextRevision(roomId) ?? 0) > (contextRevisions.get(roomId) ?? 0)) rooms.delete(roomId);
+    // Roster revisions and same-revision source binding additions rebuild
+    // from durable facts, preserving prior seals while every source remaps.
     const room = projection(roomId);
     if (!room) return { skipped: true, reason: 'room_context_missing' };
     if (!sameAttempt(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };

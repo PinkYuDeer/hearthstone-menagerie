@@ -152,6 +152,92 @@ test('device status before capture does not pin empty bindings at the website re
   assert.equal(uploaded.status, 200);
   assert.equal(uploaded.body.ack, 1);
 });
+test('two captures at one website revision retain both authenticated bindings and continue uploading', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  const context = captureId => ({ roomId: 'room-a', roomRound: 1, gameUuid: 'game-a', revision: 7,
+    players: [{ id: 'player-a', name: 'Owner#1001', accountId: 'account-a' }],
+    bindings: captureId ? { [captureId]: { 1: 'player-a' } } : {} });
+  x.setResolverHook(async request => ({ context: context(request.captureId) }));
+  assert.equal((await x.capture(token)).status, 201);
+  const second = await x.request('/ingest/v2/captures', { captureId: 'capture-b', gameUuid: 'game-a',
+    context: { gameType: 'friendly', localRole: 'player' } }, { token });
+  assert.equal(second.status, 201, 'a resumed source can use a new capture without changing the website roster');
+  for (const captureId of ['capture-a', 'capture-b']) {
+    assert.equal((await x.request('/ingest/v2/status', { captureId }, { token })).status, 200);
+    const value = { ...event(1), evidence: { eventId: `${captureId}:1` } };
+    const uploaded = await x.request(`/ingest/v2/captures/${captureId}/frames`,
+      { ...frame([value]), captureId }, { token });
+    assert.equal(uploaded.status, 200); assert.equal(uploaded.body.ack, 1);
+  }
+  assert.deepEqual(x.store.getRoomContext('room-a').bindings,
+    { 'capture-a': { 1: 'player-a' }, 'capture-b': { 1: 'player-a' } });
+  x.setResolverHook(async () => ({ context: { ...context('capture-b'),
+    players: [{ id: 'player-a', name: 'Different#1002', accountId: 'account-a' }] } }));
+  const conflict = await x.request('/ingest/v2/status', { captureId: 'capture-b' }, { token });
+  assert.equal(conflict.status, 409); assert.equal(conflict.body.error, 'context_revision_conflict');
+  assert.equal(x.store.getCapture('capture-a').ack, 1); assert.equal(x.store.getCapture('capture-b').ack, 1);
+  assert.equal(x.store.getRoomContext('room-a').players[0].name, 'Owner#1001');
+  x.setResolverHook(async () => ({ context: { ...context('capture-b'), revision: 8, gameUuid: 'different-real-game' } }));
+  assert.equal((await x.request('/ingest/v2/status', { captureId: 'capture-b' }, { token })).status, 409,
+    'a higher display revision cannot authorize a different real game inside the same attempt');
+});
+test('same-revision companion resolutions combine their owner accounts without clearing another device', async t => {
+  const x = await setup(t), first = await x.login(), second = await x.login('account-b');
+  x.setResolverHook(async request => ({ context: { roomId: 'room-a', roomRound: 1, gameUuid: 'game-a', revision: 7,
+    players: [{ id: 'player-a', name: 'Owner#1001', accountId: request.deviceAccount === 'account-a' ? 'account-a' : null },
+      { id: 'player-b', name: 'Other#1002', accountId: request.deviceAccount === 'account-b' ? 'account-b' : null }],
+    bindings: { [request.captureId]: { [request.deviceAccount === 'account-a' ? 1 : 2]:
+      request.deviceAccount === 'account-a' ? 'player-a' : 'player-b' } } } }));
+  assert.equal((await x.capture(first.sessionToken)).status, 201);
+  assert.equal((await x.request('/ingest/v2/captures', { captureId: 'capture-b', gameUuid: 'game-a',
+    context: { gameType: 'friendly', localRole: 'player' } }, { token: second.sessionToken })).status, 201);
+  assert.equal((await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token: first.sessionToken })).status, 200);
+  assert.deepEqual(x.store.getRoomContext('room-a').players.map(player => player.accountId), ['account-a', 'account-b']);
+});
+test('agent capture transport ids share a room context without treating an incomplete lobby as a shared game', async t => {
+  const x = await setup(t), first = await x.login(), second = await x.login('account-b');
+  x.setResolverHook(async request => ({ context: { roomId: 'room-a', roomRound: 1, gameUuid: `agent-${request.captureId}`,
+    revision: 7, attemptId: 'attempt-a', bindings: {}, players: [
+      { id: 'player-a', name: 'Owner#1001', accountId: request.deviceAccount === 'account-a' ? 'account-a' : null },
+      { id: 'player-b', name: 'Other#1002', accountId: request.deviceAccount === 'account-b' ? 'account-b' : null }] } }));
+  const create = (captureId, token) => x.request('/ingest/v2/captures', { captureId, gameUuid: `agent-${captureId}`,
+    context: { gameUuid: `agent-${captureId}`, gameType: 'friendly', localRole: 'unknown' } }, { token });
+  assert.equal((await create('capture-a', first.sessionToken)).status, 201);
+  assert.equal((await create('capture-b', second.sessionToken)).status, 201);
+  for (const [captureId, token] of [['capture-a', first.sessionToken], ['capture-b', second.sessionToken]])
+    assert.equal((await x.request('/ingest/v2/status', { captureId }, { token })).status, 200);
+  const current = x.store.getRoomContext('room-a');
+  assert.equal(current.gameUuid, 'agent-capture-a');
+  assert.deepEqual(current.sourceGameUuids, { 'capture-a': 'agent-capture-a', 'capture-b': 'agent-capture-b' });
+  assert.deepEqual(current.players.map(player => player.accountId), ['account-a', 'account-b']);
+  // A real test restart's context is separate from the preceding attempt.
+  const next = { ...current, revision: 8, attemptId: 'attempt-b', gameUuid: 'agent-capture-b' };
+  delete next.sourceGameUuids;
+  x.setResolverHook(async () => ({ context: next }));
+  assert.equal((await x.request('/ingest/v2/status', { captureId: 'capture-b' }, { token: second.sessionToken })).status, 200);
+  assert.deepEqual(x.store.getRoomContext('room-a').sourceGameUuids, { 'capture-b': 'agent-capture-b' });
+});
+test('a delayed older resolution cannot roll the room or capture binding back after a newer response', async t => {
+  const x = await setup(t), { sessionToken: token } = await x.login();
+  const context = revision => ({ roomId: 'room-a', roomRound: 1, gameUuid: 'game-a', revision,
+    players: [{ id: 'player-a', name: 'Owner#1001', accountId: 'account-a' }], bindings: { 'capture-a': { 1: 'player-a' } } });
+  x.setResolverHook(async () => ({ context: context(7) }));
+  await x.capture(token);
+  let release, started;
+  const blocked = new Promise(resolve => { started = resolve; });
+  const hold = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  x.setResolverHook(async () => {
+    if (++calls === 1) { started(); await hold; return { context: context(7) }; }
+    return { context: context(8) };
+  });
+  const delayed = x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token });
+  await blocked;
+  assert.equal((await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token })).status, 200);
+  release(); assert.equal((await delayed).status, 200, 'an older response is safely superseded, without a retry loop');
+  assert.equal(x.store.getRoomContext('room-a').revision, 8);
+  assert.equal(x.store.getCapture('capture-a').context.revision, 8);
+});
 test('status resolves idle transitions and website errors never produce fabricated state or ack', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login(); await x.capture(token);
   x.setActive(false);

@@ -97,8 +97,10 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     // empty binding at a website revision would reject the first real capture
     // at that same revision as a conflicting room context.
     if (capture?.captureId && result.context?.roomId && Number.isSafeInteger(result.context.revision)) {
-      store.putRoomContext(result.context.roomId, result.context);
-      store.putRoomWebState?.(result.context.roomId, result.webState);
+      const current = store.putResolvedRoomContext(result.context.roomId, result.context, {
+        captureId: capture.captureId, accountId: identity.accountId,
+      });
+      if (result.context.revision >= current.revision) store.putRoomWebState?.(result.context.roomId, result.webState);
       if (capture?.captureId) store.bindCaptureContext?.(capture.captureId, result.context, result.classification || 'unknown');
     }
     const archive = result.context?.roomId ? store.getRoomArchive(result.context.roomId) : { enabled: false, updatedAt: null };

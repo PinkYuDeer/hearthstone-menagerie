@@ -146,6 +146,7 @@ test('playing-start player/judge copy explains native disclosures, timing, right
     assert.match(markup, /选择面板也会展示芬利的英雄技能与大帝的任务奖励候选，同样至少展示 5 秒后再显示结果/);
     assert.match(markup, /结果展示 5 秒后收起，栏位保留/s);
     assert.match(markup, /查看英雄技能.*查看详情.*展开说明.*键盘.*Enter/s);
+    assert.match(markup, /接入伴侣和补全座位均在右侧显示已观测的技能.*鼠标悬浮或键盘聚焦技能可查看详情/s);
     assert.match(markup, /实际选择仍需回到炉石游戏内完成/);
     assert.match(markup, /独立模拟数据.*不扣除真实账户资产/s);
     assert.equal([...markup.matchAll(/data-demo-next/g)].length, 1);

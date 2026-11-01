@@ -121,7 +121,7 @@
   // known: seats keep the default portrait and hide their skills; the rows
   // keep their order. A seat whose choice the companion shows hands its
   // confirmed card ("已选择", skills to its right) over to the roster; any
-  // other seat shows the same card, without skills, once its hero is known.
+  // other seat shows the same card and its observed skills once its hero is known.
   // When all seats have one, every hero flies into its portrait together,
   // the skills appear, and only then do the rows re-sort.
   const figureSelector = '.hero-selection-hero-render';
@@ -195,7 +195,7 @@
           seat.shownAt = now;
         }
       }
-      if (seat.card && seat.fromChoice) syncSkills(row, seat.card);
+      if (seat.card) syncSkills(row, seat.card);
     }
     const ready = rows.length && rows.every(row => heroOf(row) && phase.seats.get(row.dataset.player)?.card);
     const lastShown = Math.max(0, ...[...phase.seats.values()].map(seat => seat.shownAt || 0));
@@ -212,7 +212,8 @@
     const wrapper = element('div', `hero-selection-preview is-roster formal-roster-arrival${handover ? ' is-handover' : ''}`);
     const owner = element('section', 'hero-selection-owner'), grid = element('div', 'hero-selection-grid');
     const card = element('div', 'hero-selection-card is-selected'), summary = element('div', 'hero-selection-summary');
-    wrapper.setAttribute('aria-hidden', 'true'); wrapper.setAttribute('inert', '');
+    // The hero is decorative, but the observed skill chips remain focusable
+    // and expose their normal hover/focus details during hero selection.
     if (figure) { figure.style.visibility = ''; summary.append(figure); }
     summary.append(element('strong', 'hero-selection-name', name || ''), element('span', 'hero-selection-selected', '已选择'));
     card.append(summary); grid.append(card);
@@ -221,7 +222,7 @@
     return wrapper;
   }
 
-  // Skills beside a handed-over card: the seat's own hero power chips.
+  // Both handed-over and filled-in heroes use the seat's observed power chips.
   function syncSkills(row, card) {
     const powers = [...row.querySelectorAll('.formal-roster-loadout-current .formal-roster-equipment.is-power')];
     const markup = powers.map(power => power.outerHTML).join('');

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { mergeResolvedRoomContext } from './resolved-room-context.mjs';
 
 export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
@@ -295,7 +296,10 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     listCaptures() { return stmt('SELECT * FROM captures ORDER BY capture_id').all().map(capture); },
     listRoomCaptures(roomId) { return stmt('SELECT * FROM captures WHERE room_id=? ORDER BY capture_id').all(roomId).map(capture); },
     bindCaptureContext(id, context, classification = 'unknown') {
-      if (!stmt('SELECT 1 FROM captures WHERE capture_id=?').get(id)) return null;
+      const prior = stmt('SELECT context_json FROM captures WHERE capture_id=?').get(id);
+      if (!prior) return null;
+      const previous = parse(prior.context_json);
+      if (previous?.roomId === context?.roomId && (previous?.revision ?? -1) > (context?.revision ?? -1)) return api.getCapture(id);
       stmt('UPDATE captures SET context_json=?,classification=?,room_id=? WHERE capture_id=?')
         .run(canonicalJson(context ?? {}), classification, context?.roomId ?? null, id);
       return api.getCapture(id);
@@ -420,6 +424,16 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         ON CONFLICT(room_id) DO UPDATE SET context_revision=excluded.context_revision,context_json=excluded.context_json`)
         .run(roomId, context.revision, json);
       return context;
+    },
+    putResolvedRoomContext(roomId, context, source) {
+      if (!Number.isSafeInteger(context.revision) || context.revision < 0) throw new StoreError(422, 'invalid_context_revision');
+      return tx(() => {
+        const next = mergeResolvedRoomContext(api.getRoomContext(roomId), context, source);
+        stmt(`INSERT INTO room_state(room_id,context_revision,context_json) VALUES(?,?,?)
+          ON CONFLICT(room_id) DO UPDATE SET context_revision=excluded.context_revision,context_json=excluded.context_json`)
+          .run(roomId, next.revision, canonicalJson(next));
+        return next;
+      });
     },
     putRoomWebState(roomId, webState) {
       if (typeof roomId !== 'string' || !roomId || !webState || typeof webState !== 'object')

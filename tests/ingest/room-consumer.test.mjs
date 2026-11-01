@@ -147,6 +147,35 @@ test('a newer room context pushed mid-game remaps sources to the new roster', as
   store.close();
 });
 
+test('a same-revision source binding becomes primary without losing already sealed roster facts', async t => {
+  const { directory, open } = await fixture(t, 'same-revision');
+  const { store, consumer } = open(join(directory, 'same-revision.sqlite'));
+  const first = { ...context, players: players.map(({ gamePlayerId, ...player }) => ({ ...player,
+    accountId: player.playerId === 'seat-1' ? 'account-1' : null })), bindings: { 'capture-1': { 1: 'seat-1' } } };
+  store.putRoomContext(roomId, first);
+  for (const [index, captureId] of ['capture-1', 'capture-2'].entries()) store.createCapture({ captureId,
+    accountId: `account-${index + 1}`, gameUuid, context: first,
+    sourceContext: { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: index + 1, perspectiveOwner: index + 1 } });
+  store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
+  const send = (captureId, seq, playerId, health) => assert(store.appendFramesBatch([{ captureId,
+    frame: { firstSeq: seq, lastSeq: seq, events: [event(captureId, seq, 'player_snapshot', 1,
+      { players: [{ playerId, health }] })] } }])[0].result);
+  send('capture-1', 1, 1, 27);
+  send('capture-2', 1, 2, 29);
+  assert.equal(consumer.status(roomId).sources.find(source => source.sourceId === 'capture-2').classification, 'unknown');
+  const before = comparable(store);
+  const second = { ...first, players: first.players.map(player => ({ ...player,
+    accountId: player.playerId === 'seat-2' ? 'account-2' : null })), bindings: { 'capture-2': { 2: 'seat-2' } } };
+  store.putResolvedRoomContext(roomId, second, { captureId: 'capture-2', accountId: 'account-2' });
+  assert.equal(consumer.status(roomId).sources.find(source => source.sourceId === 'capture-2').classification, 'player_primary',
+    'status remaps a new binding even though the shared website revision did not change');
+  send('capture-2', 2, 2, 29);
+  const after = comparable(store);
+  assert.deepEqual(after.slice(0, before.length), before, 'already sealed first-player facts remain intact');
+  assert(after.some(value => value.type === 'fact' && value.key.includes('/player.health_observed/seat-2') && value.value === 29));
+  assert.deepEqual(store.getRoomContext(roomId).bindings, { 'capture-1': { 1: 'seat-1' }, 'capture-2': { 2: 'seat-2' } });
+});
+
 test('after a judge test restart only captures bound to the new attempt reach the room', async t => {
   const { directory, open } = await fixture(t, 'attempt');
   const { store, consumer } = open(join(directory, 'attempt.sqlite'));

@@ -40,6 +40,25 @@ test('classification covers game types, roles, account mismatches, unknown and o
     gameType: 'normal', role: 'spectator', perspectiveOwner: { name: 'unconfirmed display name' } } })).classification, 'unknown');
 });
 
+test('capture transport aliases corroborate one canonical game only with the exact full roster and paired local player', () => {
+  const room = { ...context(), gameUuid: 'agent-source-1', sourceGameUuids: { 'source-1': 'agent-source-1', 'source-2': 'agent-source-2' } };
+  const identities = Object.fromEntries(room.players.map((player, index) => [index + 1,
+    { playerId: index + 1, fullBattleTag: player.fullBattleTag }]));
+  const observed = source(2, [fact('player.health_end', 1, 25, 3)], {
+    context: { gameUuid: 'agent-source-2', gameType: 'normal', localRole: 'player', localPlayerId: 2, perspectiveOwner: 2 }, identities });
+  assert.equal(classifySource(room, observed).classification, 'player_primary');
+  const aggregator = createRoomAggregator({ context: room }); aggregator.updateSource(observed);
+  const events = aggregator.seal({ sealId: 'combined-alias', gameRound: 3 }).events;
+  assert.equal(events.length, 1); assert.match(events[0].key, /\/agent-source-1\/3\/player.health_end\/seat-1$/);
+  const classify = patch => classifySource(room, { ...observed, ...patch }).classification;
+  assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities, 8: undefined } } }), 'isolated_review');
+  assert.equal(classify({ summary: { ...observed.summary, identities: { ...identities,
+    8: { ...identities[8], fullBattleTag: 'AnotherGame#1000' } } } }), 'isolated_review');
+  assert.equal(classify({ accountId: 'account-3' }), 'isolated_review');
+  assert.equal(classifySource({ ...room, sourceGameUuids: {} }, observed).classification, 'isolated_review');
+  assert.equal(classify({ summary: { ...observed.summary, context: { ...observed.summary.context, gameUuid: 'real-other-game' } } }), 'isolated_review');
+});
+
 test('missing one or three companions is publicly supplemented without manufacturing unavailable facts', () => {
   for (const missing of [1, 3]) {
     const room = createRoomAggregator({ context: context() });

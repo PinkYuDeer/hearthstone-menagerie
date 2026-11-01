@@ -82,6 +82,7 @@ function harness({ reduced = false } = {}) {
     get isConnected() { return this === document.body || !!this.parentElement?.isConnected; }
     get textContent() { return (this.text || '') + this.children.map(child => child.textContent).join(''); }
     set textContent(value) { this.text = value; }
+    get outerHTML() { return JSON.stringify([this.tagName, this.className, this.textContent, this.dataset, this.attributes, this.children.map(child => child.outerHTML)]); }
     getAttribute(name) { return name.startsWith('data-') ? this.dataset[dataKey(name.slice(5))] ?? null : this.attributes[name] ?? null; }
     setAttribute(name, value) { if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = String(value); else this.attributes[name] = String(value); }
     append(...nodes) { for (const node of nodes) { node.remove(); node.parentElement = this; this.children.push(node); } }
@@ -146,7 +147,16 @@ function harness({ reduced = false } = {}) {
     row.children[row.children.indexOf(before)] = after; after.parentElement = row; before.parentElement = null;
     return { before, after };
   }
-  return { root, time, refresh, hero, rebuild, mount, flush,
+  function powers(index, names) {
+    const row = rows[index];
+    let current = row.querySelector('.formal-roster-loadout-current');
+    if (!current) { current = new Node('div', 'formal-roster-loadout-current'); row.querySelector('.formal-roster-stage').append(current); }
+    current.replaceChildren(...names.map(name => {
+      const power = new Node('article', 'formal-roster-equipment is-power'), tip = new Node('p', 'formal-roster-tip');
+      power.setAttribute('tabindex', '0'); power.textContent = name; tip.textContent = `${name}详情`; power.append(tip); return power;
+    }));
+  }
+  return { root, time, refresh, hero, powers, rebuild, mount, flush,
     get roster() { return roster; }, get rows() { return rows; },
     reduce: value => { reduced = value; },
     ghosts: () => document.body.querySelectorAll('.formal-roster-flight'),
@@ -182,6 +192,25 @@ test('hero arrivals wait through health and armor updates and reveal only after 
   assert.equal(f.roster.classList.contains('is-hero-phase'), false);
   assert.ok(f.rows.every(row => row.style.order === ''), 'the held seat order is released after landing');
   assert.equal(f.ghosts().length, 0);
+});
+
+test('companion and filled-in heroes both retain interactive observed skill details while waiting for other seats', () => {
+  const f = harness();
+  f.refresh(() => { f.hero(0, 'HERO_A', true); f.hero(1, 'HERO_B'); f.powers(0, ['技能A']); f.powers(1, ['技能B']); });
+  for (const [index, name] of [[0, '技能A'], [1, '技能B']]) {
+    const arrival = f.rows[index].querySelector('.formal-roster-arrival');
+    assert.equal(arrival.getAttribute('inert'), null);
+    assert.equal(arrival.getAttribute('aria-hidden'), null);
+    const power = arrival.querySelector('.formal-roster-arrival-skills .is-power');
+    assert.equal(power.getAttribute('tabindex'), '0');
+    assert.equal(power.querySelector('.formal-roster-tip').textContent, `${name}详情`);
+  }
+  f.refresh(() => f.powers(1, ['新技能B', '额外技能']));
+  const skills = f.rows[1].querySelector('.formal-roster-arrival-skills');
+  assert.equal(skills.querySelectorAll('.is-power').length, 2);
+  assert.match(skills.textContent, /新技能B.*额外技能/);
+  f.refresh(() => f.powers(1, []));
+  assert.equal(f.rows[1].querySelector('.formal-roster-arrival-skills'), null, 'an explicit removal does not keep a stale skill');
 });
 
 test('an avatar rebuilt in flight receives the landing, and a later rebuild retains it', async () => {

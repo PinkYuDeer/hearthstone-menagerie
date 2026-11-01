@@ -7,6 +7,22 @@ const types = new Map([
 const text = x => typeof x === 'string' && x.length > 0;
 export const websitePlayerId = player => player.playerId ?? player.id;
 
+function sharedAgentGame(room, source, context) {
+  if (context.gameUuid !== `agent-${source.sourceId}`
+      || room.sourceGameUuids?.[source.sourceId] !== context.gameUuid) return false;
+  const players = room.players ?? [], identities = Object.values(source.summary?.identities ?? {});
+  const tags = identities.map(identity => identity?.fullBattleTag).filter(text);
+  const local = context.localPlayerId ?? context.localPlayer?.playerId
+    ?? (['player', 'player_eliminated_watching'].includes(context.localRole ?? context.role) ? context.perspectiveOwner : null);
+  const identity = source.summary?.identities?.[typeof local === 'object' ? local?.playerId : local] ?? local;
+  const owner = bindGamePlayer(room, source.sourceId, identity);
+  // A capture ID cannot prove a match. Only an exact complete lobby allows
+  // the paired source to corroborate this room's already pinned game.
+  return players.some(player => websitePlayerId(player) === owner && player.accountId === source.accountId)
+    && players.length === 8 && identities.length === 8 && tags.length === 8 && new Set(tags).size === 8
+    && players.every(player => text(player.fullBattleTag) && tags.includes(player.fullBattleTag));
+}
+
 export function normalizeGameType(raw) {
   if (types.has(raw)) return types.get(raw);
   if (raw == null || raw === '' || raw === 'unknown') return 'unknown';
@@ -46,7 +62,7 @@ export function classifySource(room, source) {
   const result = (classification, reason, eligible = false) => ({ ...base, classification, reason, eligible });
   if (!room.roomId || room.active === false || source.webState?.state && source.webState.state !== 'in_room')
     return result('paired_idle', 'not_in_active_room');
-  if (context.gameUuid && room.gameUuid && context.gameUuid !== room.gameUuid)
+  if (context.gameUuid && room.gameUuid && context.gameUuid !== room.gameUuid && !sharedAgentGame(room, source, context))
     return result('isolated_review', 'game_uuid_mismatch');
   if (context.bindingConflict || context.gameTypeConflict) return result('isolated_review', 'context_conflict');
   if (gameType === 'unsupported_duo') return result('unsupported_duo', 'unsupported_duo');
