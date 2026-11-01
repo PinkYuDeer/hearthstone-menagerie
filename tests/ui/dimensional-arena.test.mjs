@@ -51,8 +51,9 @@ function fixture(name) {
 }
 const liveSurfaces = node => node.insertions.filter(item => !item.removed);
 
-function harness(names = owners, { demo = false, plainDemoLinks = true, deferred = false } = {}) {
+function harness(names = owners, { demo = false, plainDemoLinks = true, deferred = false, identities = [] } = {}) {
   const fixtures = names.map(fixture), champion = element(), body = element();
+  fixtures.forEach((item, index) => { for (const link of Object.values(item.links)) Object.assign(link.dataset, identities[index] || {}); });
   const server = new Map(owners.map(name => [name, 'starry-god']));
   const requests = [], responders = [], listeners = new Map(), timers = new Set();
   let now = 100000, fail = false, malformed = false, hidden = false, demoMode = demo;
@@ -85,12 +86,12 @@ function harness(names = owners, { demo = false, plainDemoLinks = true, deferred
     setInterval(callback) { timers.add(callback); return callback; },
     clearInterval(callback) { timers.delete(callback); },
     fetch: async (url, options) => {
-      const batch = new URL(url, 'http://local').searchParams.getAll('name');
-      requests.push({ names:batch, options });
+      const query = new URL(url, 'http://local').searchParams, batch = query.getAll('name'), accountIds = query.getAll('accountId');
+      requests.push({ names:batch, accountIds, options });
       if (deferred) await new Promise(resolve => responders.push(resolve));
       if (fail) { fail = false; return { ok:false }; }
       if (malformed) { malformed = false; return { ok:true, json:async () => ({ appearances:null }) }; }
-      return { ok:true, json:async () => ({ appearances:batch.map(name => ({ name, skinId:server.get(name) || 'default' })) }) };
+      return { ok:true, json:async () => ({ appearances:[...batch.map(name => ({ name, skinId:server.get(name) || 'default' })),...accountIds.map(accountId => ({accountId,skinId:server.get(accountId) || 'default'}))] }) };
     },
   });
   vm.runInContext(primitives, context);
@@ -252,5 +253,38 @@ test('player/judge tutorials, automatic demo and test views retain isolated plai
       assert.equal(liveSurfaces(h.champion).length, 0, mode);
       assert.equal(h.requests.length, 0, mode);
     }
+  }
+});
+
+test('deleted historical identities never request skins even when their old name belongs to a selected owner', async () => {
+  const h = harness([owners[0], owners[0]], {identities:[{accountId:'deleted-one',accountStatus:'deleted',skinDisabled:'true'},{accountId:'active-two'}]});
+  h.server.set('active-two','starry-god'); await h.flush();
+  assert.deepEqual(h.requests[0].names, []); assert.deepEqual(h.requests[0].accountIds, ['active-two']);
+  assertActive(h.fixtures[0],false); assertActive(h.fixtures[1],true);
+  assert.equal(liveSurfaces(h.fixtures[0].seat).length,0);
+});
+test('identity keys isolate reused names and keep an active account skin through a rename', async () => {
+  const h = harness([owners[0],owners[0]], {identities:[{accountId:'first'},{accountId:'second'}]});
+  h.server.set('first','starry-god'); await h.flush();
+  assertActive(h.fixtures[0],true); assertActive(h.fixtures[1],false);
+  h.fixtures[0].name = '新名字#9999';
+  for(const link of Object.values(h.fixtures[0].links)) link.textContent=h.fixtures[0].name;
+  h.rerender(); assertActive(h.fixtures[0],true);
+  assert.equal(h.requests.length,1,'rename reuses the confirmed account ID selection');
+  for(const link of Object.values(h.fixtures[0].links)){link.dataset.accountStatus='deleted';link.dataset.skinDisabled='true';}
+  h.rerender(); assertActive(h.fixtures[0],false);
+  h.event('focus'); await h.flush();
+  assert.deepEqual(h.requests[1].accountIds,['second']);
+});
+test('tournament profile links use stable identities and deleted rows have no navigation', t => {
+  const previousRoom=ui.room, previousEscape=actions.escapeHTML, previousRules=ui.battleTagRules;
+  t.after(()=>{ui.room=previousRoom;actions.escapeHTML=previousEscape;ui.battleTagRules=previousRules;});
+  ui.room={players:[]};ui.battleTagRules={isValid:name=>/^.+#[0-9]+$/.test(name)};
+  actions.escapeHTML=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+  const active=profileNameMarkup('原名字#1234',{accountId:'original-account',profileUrl:'/u/original-account'});
+  assert.match(active,/data-account-id="original-account"/);assert.match(active,/href="\/u\/original-account"/);
+  for(const name of ['原名字#1234','已注销账号']){
+    const deleted=profileNameMarkup(name,{accountId:'deleted-account',accountStatus:'deleted',profileUrl:null,skinDisabled:true});
+    assert.match(deleted,/data-skin-disabled="true"/);assert.doesNotMatch(deleted,/<a\b|href=/);assert.ok(deleted.includes(name));
   }
 });

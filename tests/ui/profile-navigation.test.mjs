@@ -79,6 +79,16 @@ test('a refreshed account updates both own-profile destinations and the identity
   assert.deepEqual(h.assigned,[expected]);
 });
 
+test('stable account profile URLs survive renames and own-profile account switching preserves the selected section', async () => {
+  const h=await harness('原名字#1234',{pathname:'/u/account-one',search:'',hash:'#account',accountId:'account-one'});
+  assert.equal(h.label.href,'/u/account-one');assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'),'page');
+  h.context.ZooAccount.account={id:'account-one',name:'新名字#5678'};h.context.ZooAccountNavigation.refresh();
+  assert.equal(h.label.href,'/u/account-one');assert.equal(h.label.textContent,'新名字#5678');
+  const switching=new URL(h.menu.querySelector('[data-account-switch]').href,'https://zoo.test');assert.equal(switching.searchParams.get('returnTo'),'/profile#account');
+  h.context.ZooAccount.account={id:'other-account',name:'新名字#5678'};h.context.ZooAccountNavigation.refresh();
+  assert.equal(h.menu.querySelector('[data-account-profile]').getAttribute('aria-current'),null);
+});
+
 test('a newly certified judge is considered for divine office after the account refresh', async () => {
   const h = await harness('新裁判#1234'), considered = [];
   h.context.ZooDivineOffice = { consider: account => considered.push(account) };

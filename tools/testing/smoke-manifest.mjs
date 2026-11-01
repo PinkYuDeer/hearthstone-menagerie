@@ -24,6 +24,12 @@ export const smokeGroups = {
     'tests/integration/fox-knowledge.test.mjs',
   ],
   '登录与邀请': [
+    'tests/unit/account-lifecycle.test.mjs',
+    'tests/integration/account-lifecycle.test.mjs',
+    'tests/ui/account-lifecycle-ui.test.mjs',
+    'tests/unit/account-history-identities.test.mjs',
+    'tests/unit/account-room-projection.test.mjs',
+    'tests/unit/community-identities.test.mjs',
     'tests/unit/accounts.test.mjs',
     'tests/integration/account-auth.test.mjs',
     'tests/integration/global-invites.test.mjs',

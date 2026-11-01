@@ -148,6 +148,9 @@ for (const friendship of [true, false]) {
     for (const name of names) {
       const rows = db.prepare(`SELECT * FROM ${name}`).all();
       if (!friendship && name === 'account_invites') rows.forEach(row => { delete row.grant_tier; });
+      if (name === 'accounts') before[name].forEach(row => Object.assign(row, {
+        status: 'active', deleted_at: null, public_name: null, hide_signature: 0, identity_revision: 1,
+      }));
       if (name === 'account_invite_rewards') before[name].forEach(row => { row.amount = 1; });
       assert.deepEqual(rows, before[name], name);
     }

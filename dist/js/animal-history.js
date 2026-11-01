@@ -8,7 +8,7 @@
     if (pending) return pending;
     pending = (async () => {
       const response = await fetch('/data/animal-history.json', {
-        credentials: 'same-origin', headers: { Accept: 'application/json' },
+        credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' },
       });
       if (!response.ok) throw new Error('历史资料读取失败');
       const records = await response.json();

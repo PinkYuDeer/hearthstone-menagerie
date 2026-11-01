@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { AccountStore } from '../../lib/accounts.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
 import { AnimalFeedbackStore, AnimalFeedbackError } from '../../lib/animal-feedback.mjs';
+import { CommunityIdentityStore } from '../../lib/community-identities.mjs';
 
 const INITIAL_TIME = Date.parse('2026-10-14T06:00:00.000Z');
 const alice = { id: 'alice', name: '伪造客户端姓名#9999' };
@@ -92,6 +93,26 @@ test('only the reporter and currently authorized managers can read a saved repor
   for (const id of [randomUUID(), 'bad-id', undefined]) throwsStatus(() => f.store.get(alice, id), 404);
   f.db.prepare("UPDATE accounts SET invite_tier = 'ordinary' WHERE id = 'manager'").run();
   throwsStatus(() => f.store.get({ id: 'manager' }, result.feedback.id), 403);
+});
+
+test('feedback credit snapshots follow author rename and deletion privacy for another reporter', t => {
+  const f = fixture(t);
+  const accounts = new AccountStore(f.db);
+  const identities = new CommunityIdentityStore(f.db, {
+    resolveAccountId: (name, options) => accounts.resolveHistoricalAccount(name, options),
+    publicIdentity: (id, options) => accounts.publicIdentity(id, options),
+  });
+  identities.bindCatalogHistory({ 1: { author: { name: '另一个玩家#1002' } } });
+  const store = new AnimalFeedbackStore(f.db, { notifications: f.notifications, now: () => INITIAL_TIME, identities });
+  const result = store.submit(alice, 1, revisionPayload({ currentCredit: '另一个玩家#1002', revisionSummary: '另一个玩家#1002 提交的修订' }));
+  accounts.lifecycle.rename(f.db.prepare('SELECT * FROM accounts WHERE id=?').get('bob'), '玩家新名字#1002', new Date(INITIAL_TIME + 1).toISOString());
+  assert.equal(store.get({ id: 'manager' }, result.feedback.id).feedback.currentCredit, '玩家新名字#1002');
+  accounts.lifecycle.tombstone(f.db.prepare('SELECT * FROM accounts WHERE id=?').get('bob'), true, new Date(INITIAL_TIME + 2).toISOString());
+  const hidden = store.get({ id: 'manager' }, result.feedback.id).feedback;
+  assert.equal(hidden.currentCredit, '已注销账号');
+  assert.equal(hidden.revisionSummary, '已注销账号 提交的修订');
+  assert.equal(hidden.reporterName, '反馈玩家#1001');
+  assert.equal(f.db.prepare('SELECT current_credit FROM animal_credit_feedback WHERE id=?').get(result.feedback.id).current_credit, '另一个玩家#1002');
 });
 
 test('safe retries are account-owned, case-normalized and cannot change the original report', t => {

@@ -3,12 +3,15 @@
   const $ = id => globalThis.ZooProfilePanels?.get(id) || document.getElementById(id);
   const profileQuery = new URLSearchParams(location.search);
   const profilePath = location.pathname.startsWith('/p/');
-  let profileName = (profileQuery.get('name') || '').trim(), publicProfile = profilePath || profileQuery.has('name');
+  const profileIdPath = location.pathname.startsWith('/u/');
+  let profileId = (profileQuery.get('id') || '').trim();
+  let profileName = (profileQuery.get('name') || '').trim(), publicProfile = profilePath || profileIdPath || profileQuery.has('name') || profileQuery.has('id');
+  if (profileIdPath) { try { profileId = decodeURIComponent(location.pathname.slice(3)).trim(); } catch { profileId = ''; } }
   if (profilePath) {
     try { profileName = decodeURIComponent(location.pathname.slice(3)).trim(); }
     catch { profileName = ''; }
   }
-  const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + '?name=' + encodeURIComponent(profileName) : '/api/account' + (section ? '/' + section : '');
+  const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + (profileIdPath || profileQuery.has('id') ? '?id=' + encodeURIComponent(profileId) : '?name=' + encodeURIComponent(profileName)) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
   const tierLabels = { ordinary:'内测园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
   const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
@@ -179,7 +182,7 @@
     if (!viewer || assetAccountKey(viewer) !== owner) {
       assetReadVersion++; assetWallet = null; assetLoadedAt = 0;
       accountOwnerInvalid = true; refreshCoinsEnabled = false; renderAccountAssets();
-      location.replace(viewer?.name ? '/p/' + encodeURIComponent(viewer.name) + location.hash : '/auth?returnTo=' + encodeURIComponent(location.pathname + location.hash));
+      location.replace(viewer?.id ? '/u/' + encodeURIComponent(viewer.id) + location.hash : viewer?.name ? '/p/' + encodeURIComponent(viewer.name) + location.hash : '/auth?returnTo=' + encodeURIComponent(location.pathname + location.hash));
       return false;
     }
     refreshCoinsEnabled = viewer.refreshCoinsEnabled === true;
@@ -566,7 +569,7 @@
     const applicationQuery = new URLSearchParams();
     const currentQuery = new URLSearchParams(location.search);
     for (const key of ['application','applicationType']) if (currentQuery.has(key)) applicationQuery.set(key,currentQuery.get(key));
-    const destination = '/p/' + encodeURIComponent(account.name) + (applicationQuery.size ? '?' + applicationQuery : '') + location.hash;
+    const destination = (account.id ? '/u/' + encodeURIComponent(account.id) : '/p/' + encodeURIComponent(account.name)) + (applicationQuery.size ? '?' + applicationQuery : '') + location.hash;
     if (location.pathname + location.search + location.hash !== destination) globalThis.history?.replaceState(null, '', destination);
     if (publicProfile) { document.title = account.name + ' · 动物园里有什么？'; updateAccount(); return; }
     invites = Array.isArray(data.invites) ? data.invites : [];
@@ -728,8 +731,16 @@
   }
   $('account-details-panel').hidden = false;
   $('account-password-panel').hidden = true;
+  const accountLifecycle = globalThis.ZooAccountLifecycle?.create({
+    getAccount: () => account,
+    isPublic: () => publicProfile,
+    post,
+    onOpen: () => setPasswordPanel(false),
+    onRenamed: data => { account = data.account; location.replace('/profile#account'); },
+  });
   $('account-password-toggle').addEventListener('click', () => {
     if (publicProfile || !account || $('account-password-toggle').disabled) return;
+    accountLifecycle?.close();
     setPasswordPanel(true);
     $('account-password-form').elements[account.passwordSetupRequired ? 'password' : 'currentPassword'].focus();
   });
@@ -866,7 +877,7 @@
   async function initializeProfile() {
     const viewer = await (globalThis.ZooAccountReady ?? globalThis.ZooAccount?.account);
     refreshCoinsEnabled = viewer?.refreshCoinsEnabled === true;
-    if (publicProfile && profileName && viewer?.name?.normalize('NFC') === profileName.normalize('NFC')) publicProfile = false;
+    if (publicProfile && (profileId ? viewer?.id === profileId : !profileIdPath && !profileQuery.has('id') && profileName && viewer?.name?.normalize('NFC') === profileName.normalize('NFC'))) publicProfile = false;
     if (publicProfile) {
       $('account-main').dataset.publicProfile = 'true';
       $('account-name').textContent = profileName || '个人主页';

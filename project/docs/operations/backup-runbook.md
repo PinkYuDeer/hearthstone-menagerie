@@ -52,4 +52,15 @@ node tools/maintenance/restore-drill.mjs --snapshot D:/zoo-backups/snapshots/<�
 
 - 获准停写后先保留完整现数据与 SQLite/WAL/SHM 离线副本，用带快照、dry-run 和回退步骤的工具恢复。
 - 恢复来源必须是验证过的原始备份载荷，禁止将已登录或迁移过的演练 runtime/data 覆盖生产。
+- 账户注销后恢复旧备份，必须先从最新权威库重放注销状态及隐藏偏好，再在隔离副本启动并完成个人数据清理；否则旧密码、资产及公开署名会复活。
+- 最新权威库须另行保全，不得被待恢复备份覆盖；若其丢失，旧备份无法推导其后的注销记录，须先核实恢复边界。
 - 回退恢复执行前保存的完整数据目录；恢复前须评估快照后的新写入。
+
+```powershell
+node scripts/replay-account-deletions.mjs --source <最新权威SQLite绝对路径> --db <离线恢复副本绝对路径> --dry-run
+node scripts/replay-account-deletions.mjs --source <最新权威SQLite绝对路径> --db <离线恢复副本绝对路径> --apply
+```
+
+- 工具只读来源；目标必须为离线隔离副本，apply 先生成目标快照；重放幂等，不复制来源凭据或恢复个人资产。
+- 重放失败保留快照；恢复该快照可回退到执行前。重放事务失败时数据回滚到正常 schema 升级后状态，必要时仍须从快照整体回退。
+- 完成隔离启动、清理队列和权限/隐藏署名验证后，才能依授权执行正式恢复；此脚本不得直接指向生产库。

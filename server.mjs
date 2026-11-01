@@ -15,7 +15,10 @@ import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
 import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
-import { AccountStore } from './lib/accounts.mjs';
+import { AccountStore, AccountError } from './lib/accounts.mjs';
+import { AccountHistoryIdentities } from './lib/account-history-identities.mjs';
+import { CommunityIdentityStore } from './lib/community-identities.mjs';
+import { projectAccountRoom } from './lib/account-room-projection.mjs';
 import { AccountSkinStore } from './lib/account-skins.mjs';
 import { SkinCodeStore } from './lib/skin-codes.mjs';
 import { RefreshCoinStore } from './lib/refresh-coins.mjs';
@@ -381,13 +384,24 @@ export async function createServer(options = {}) {
     try { snapshotBeforeStartup(discussionDb, sqliteFile); }
     catch (error) { discussionDb.close(); throw error; }
   }
-  const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   let refreshCoins = null;
   let skins = null;
+  let communityIdentities = null;
+  let historyIdentities = null;
   const accounts = new AccountStore(discussionDb, {
     tutorialVersions: options.tutorialVersions,
-    onRegistration: accountId => refreshCoins?.initializeRegistration(accountId),
+    onRegistration: (accountId, name) => {
+      refreshCoins?.initializeRegistration(accountId);
+      communityIdentities?.inheritSignature(name, accountId);
+    },
+    beforeLifecycle: ({ account }) => {
+      const active = Object.values(engine.rooms).some(room => !['finished', 'disbanded'].includes(room.phase)
+        && [...(room.players ?? []), ...(room.judges ?? [])].some(person =>
+          person.membership !== 'left' && (person.accountId === account.id || historyIdentities?.ownerForParticipant?.(room.id, person.id) === account.id
+          || accounts.resolveHistoricalAccount(person.name, { at: person.joinedAt ?? room.createdAt }) === account.id)));
+      if (active) throw Object.assign(new TournamentError('请先结束或退出进行中的赛事，再更改或注销账户', 409), { code: 'ACCOUNT_IN_ACTIVE_ROOM' });
+    },
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => {
       if (achievement.id === 'sponsor') skins?.grantSponsor(name, achievement.earnedAt);
@@ -405,21 +419,31 @@ export async function createServer(options = {}) {
       });
     },
   });
+  communityIdentities = new CommunityIdentityStore(discussionDb, {
+    resolveAccountId: (name, options) => accounts.resolveHistoricalAccount(name, options),
+    publicIdentity: (id, options) => accounts.publicIdentity(id, options),
+    deletedAccountIds: name => discussionDb.prepare("SELECT id FROM accounts WHERE status='deleted' AND public_name=?").all(name).map(row => row.id),
+  });
+  const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed, { identities: communityIdentities });
+  const animalHistorySource = JSON.parse(await readFile((await staticHttp.locate({}, '/data/animal-history.json')).file, 'utf8'));
+  communityIdentities.bindCatalogHistory(animalHistorySource);
   skins = new AccountSkinStore(discussionDb);
   const skinCodes = new SkinCodeStore(discussionDb, { skins, ...options.skinCodeOptions });
-  const notifications = new NotificationStore(discussionDb);
+  const notifications = new NotificationStore(discussionDb, { projectText: (text, row) => accounts.lifecycle.hideSignatures(text, { at: row.created_at }) });
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
     refreshCoins.restoreEmptyWallets();
     const playerBalance = discussionDb.prepare(`SELECT accounts.id,COALESCE(wallet.balance, 0) AS balance FROM accounts
       LEFT JOIN account_refresh_coin_wallets AS wallet ON wallet.account_id = accounts.id
-      WHERE accounts.name = ? AND accounts.redeemed_invite_id IS NOT NULL`);
+      WHERE accounts.id = ? AND accounts.redeemed_invite_id IS NOT NULL`);
     engine.refreshCoinBalance = player => {
-      const account = playerBalance.get(player.name);
+      const owner = player.accountId ?? accounts.resolveHistoricalAccount(player.name, { at: player.joinedAt });
+      const account = owner && playerBalance.get(owner);
       return account ? refreshCoins.availableBalance(account.id) : 0;
     };
     engine.refreshCoinBalanceAfterSpend = (player, room, cost) => {
-      const account = playerBalance.get(player.name);
+      const owner = player.accountId ?? accounts.resolveHistoricalAccount(player.name, { at: player.joinedAt ?? room.createdAt });
+      const account = owner && playerBalance.get(owner);
       return account ? refreshCoins.balanceAfterConsumption(account.id, cost) : -cost;
     };
     // Saved preview draws may predate automatic readiness. Reconcile once at
@@ -435,8 +459,9 @@ export async function createServer(options = {}) {
   }
   const sponsorships = new SponsorshipStore(discussionDb, { notifications });
   const managementApplications = new ManagementApplicationStore(discussionDb, { notifications });
-  const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications });
+  const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications, identities: communityIdentities });
   const discussionStore = new DiscussionStore(discussionDb, {
+    identities: communityIdentities,
     onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
     onNotify: event => notifications.create(event),
   });
@@ -486,9 +511,55 @@ export async function createServer(options = {}) {
     const archived = Object.fromEntries(discussionDb.prepare('SELECT room_id, state FROM account_match_history').all().map(row => [row.room_id, JSON.parse(row.state)]));
     return { rooms: { ...archived, ...engine.rooms } };
   };
+  historyIdentities = new AccountHistoryIdentities(discussionDb, {
+    resolveAccount: (name, options) => accounts.resolveHistoricalAccount(name, options),
+  });
+  historyIdentities.sync(accountHistory());
+  const engineIsJudge = engine.isJudge.bind(engine);
+  engine.isJudge = (room, actor) => {
+    if (!engineIsJudge(room, actor)) return false;
+    if (!authEnabled || !actor.accountId) return true;
+    const judge = room.judges.find(person => person.name === actor.name);
+    const owner = judge?.accountId ?? historyIdentities.ownerForParticipant(room.id, judge?.id)
+      ?? accounts.resolveHistoricalAccount(actor.name, { at: judge?.joinedAt ?? room.createdAt });
+    return owner === actor.accountId;
+  };
+  for (const [token, actor] of Object.entries(engine.sessions)) if (authEnabled) {
+    const id = actor.accountId ?? accounts.resolveHistoricalAccount(actor.name, { at: actor.createdAt ?? null });
+    if (!id || !discussionDb.prepare("SELECT 1 FROM accounts WHERE id=? AND status='active'").get(id)) {
+      delete engine.sessions[token];
+      if (store) discussionDb.prepare('DELETE FROM sessions WHERE token=?').run(token);
+    } else {
+      actor.accountId = id;
+      if (store) discussionDb.prepare('UPDATE sessions SET state=? WHERE token=?').run(JSON.stringify(actor), token);
+    }
+  }
+  if (!store && authEnabled) await saveState(dataFile, engine.serialize());
+  let accountPurgeTimer = null;
+  function scheduleAccountPurge(delay = 0) {
+    if (accountPurgeTimer || stopping) return;
+    accountPurgeTimer = setTimeout(() => {
+      accountPurgeTimer = null;
+      if (stopping) return;
+      try { if (accounts.lifecycle.purgeBatch().pending) scheduleAccountPurge(10); }
+      catch (error) { console.error('账户数据清理失败，将重试：' + error.message); scheduleAccountPurge(30000); }
+    }, delay);
+    accountPurgeTimer.unref?.();
+  }
+  const historyForAccount = account => historyIdentities.historyFor(account.id, ids => {
+    const rooms = {};
+    const read = discussionDb.prepare('SELECT state FROM account_match_history WHERE room_id=?');
+    for (const id of ids) {
+      const saved = engine.rooms[id] ?? (() => { const row = read.get(id); return row ? JSON.parse(row.state) : null; })();
+      if (saved) rooms[id] = saved;
+    }
+    return { rooms };
+  });
   const reconcileGameplayAchievements = (name = null) => {
-    const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(room))
-      .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
+    const targetId = name === null ? null : accounts.resolveHistoricalAccount(name);
+    const candidates = Object.values((targetId ? historyForAccount({ id: targetId }) : accountHistory()).rooms).flatMap(room => gameplayAchievementEvents(room))
+      .map(candidate => ({ ...candidate, accountId: historyIdentities.accountForEvent(candidate) }))
+      .filter(candidate => candidate.accountId && (name === null || candidate.accountId === targetId))
       .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
     discussionDb.exec('BEGIN IMMEDIATE');
     try { accounts.grantGameplayAchievements(candidates); discussionDb.exec('COMMIT'); }
@@ -513,7 +584,7 @@ export async function createServer(options = {}) {
       JOIN account_tutorial_completions t ON t.account_id = a.id AND t.mode = 'judge'
       WHERE NOT EXISTS (SELECT 1 FROM account_achievements g WHERE g.account_id = a.id AND g.tier = 'judge_tutorial')`).all()) {
       history ??= accountHistory();
-      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, account.name));
+      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(historyForAccount(account), account));
     }
   }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
@@ -523,6 +594,10 @@ export async function createServer(options = {}) {
     const payload = await readBodyJson(request, workshop ? 28 * 1024 * 1024 : 65536);
     const action = oracleOptions.enabled && oracleAction(request, payload);
     if (action) await oracleGate.protect(request, oracleResponses.get(request), { action, payload });
+    if (request.account && !request.url.startsWith('/api/auth/')) {
+      assertCurrentAccount(request);
+      if (!accountHttp.live(request)) throw new TournamentError('登录身份已失效，请重新登录', 401);
+    }
     return payload;
   }
   const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory, sendStatic: staticHttp.send,
@@ -532,6 +607,7 @@ export async function createServer(options = {}) {
   const accountHttp = createAccountHttp({
     accounts, skins, skinCodes, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, gardenAnalytics, oracleGate,
     afterRegistration: account => {
+      historyIdentities.claimUnclaimed?.(account.name, account.id);
       gardenAnalytics.reconcileHistory();
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
@@ -540,10 +616,21 @@ export async function createServer(options = {}) {
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
     },
-    stats: (name, options) => accountStats(accountHistory(), name, options),
-    animals: name => accountAnimals(accountHistory(), name),
+    stats: (account, options) => accountStats(historyForAccount(account), account, options),
+    animals: account => accountAnimals(historyForAccount(account), account),
     godBureau: options => accounts.godBureau(options, accountHistory()),
-    judgeCertification: name => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), name) }),
+    judgeCertification: account => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(historyForAccount(account), account) }),
+    afterLifecycle: async ({ account }) => {
+      await transaction(null, () => {
+        for (const [token, actor] of Object.entries(engine.sessions)) if (actor.accountId === account.id
+          || !actor.accountId && actor.name === account.name) delete engine.sessions[token];
+      }, () => {}, { scope: 'sessions' });
+      sseProjectionCache.clear();
+      for (const [roomId, clients] of streams) for (const [response, state] of clients) {
+        if (!state.authorized()) dropStream(roomId, response);
+      }
+      scheduleAccountPurge();
+    },
   });
   const ownsDiscussionDb = discussionDb !== store?.db;
   const topicAnimalId = topic => {
@@ -604,7 +691,7 @@ export async function createServer(options = {}) {
     onGraduate: authEnabled ? (accountId, mode) => {
       const account = accounts.profile(accountId);
       if (mode === 'judge' && !account.hasJudgeCertification) {
-        const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
+        const completedPlayerRounds = accountPlayerRounds(historyForAccount(account), account);
         if (completedPlayerRounds < 3) {
           const completion = accounts.recordTutorialPass(accountId, mode);
           return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,
@@ -628,7 +715,7 @@ export async function createServer(options = {}) {
   function requireDemoMode(request, mode) {
     if (!authEnabled) return;
     if (mode === 'judge') {
-      if (!request.account.hasJudgeCertification && accountPlayerRounds(accountHistory(), request.account.name) < 3) {
+      if (!request.account.hasJudgeCertification && accountPlayerRounds(historyForAccount(request.account), request.account) < 3) {
         throw Object.assign(new TournamentError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), { code: 'JUDGE_PLAYER_ROUNDS_REQUIRED' });
       }
     } else if (mode !== 'player' && !notifications.canPublish(request.account.id)) {
@@ -637,7 +724,37 @@ export async function createServer(options = {}) {
   }
 
   function actorForToken(token) {
-    return token ? engine.session(token) : null;
+    if (!token) return null;
+    const actor = engine.session(token);
+    if (authEnabled && actor.accountId && !discussionDb.prepare("SELECT 1 FROM accounts WHERE id=? AND status='active' AND redeemed_invite_id IS NOT NULL").get(actor.accountId)) return null;
+    return actor;
+  }
+
+  function assertCurrentAccount(request) {
+    if (!authEnabled) return;
+    const current = accounts.authenticate(request.accountToken);
+    if (!current || current.id !== request.account?.id || current.name !== request.account.name) {
+      throw new TournamentError('账户身份已更改，请重新登录', 401);
+    }
+  }
+
+  function bindRoomAccount(room, actor) {
+    if (!authEnabled || !actor.accountId) return;
+    const people = actor.role === 'judge' ? room.judges ?? [] : room.players ?? [];
+    const person = people.find(person => person.name === actor.name && (actor.role === 'judge' || person.sessionToken === actor.token));
+    if (!person) return;
+    const owner = person.accountId ?? historyIdentities.ownerForParticipant(room.id, person.id);
+    if (owner && owner !== actor.accountId) throw new TournamentError('该赛事身份属于另一账户', 403);
+    if (!owner) person.accountId = actor.accountId;
+  }
+
+  function assertRoomAccount(room, actor) {
+    if (!authEnabled || !actor.accountId) return;
+    const people = actor.role === 'judge' ? room.judges ?? [] : [...(room.players ?? []),
+      ...Object.values(room.offlineDepartures ?? {}).map(item => item.playerSnapshot).filter(Boolean)];
+    const named = people.find(person => person.name === actor.name);
+    const owner = named && (named.accountId ?? historyIdentities.ownerForParticipant(room.id, named.id));
+    if (owner && owner !== actor.accountId) throw new TournamentError('该赛事身份属于另一账户，无法通过同名恢复', 403);
   }
 
   function discussionActor(request, { required = true } = {}) {
@@ -649,7 +766,7 @@ export async function createServer(options = {}) {
     try {
       const actor = engine.session(token);
       if (required) requireBattleTag(actor);
-      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer',
+      return { ...actor, accountId: request.account?.id ?? actor.accountId, allowNameOwnership: !request.account, canAdoptTopics: request.account?.inviteTier === 'developer',
         canModerateDiscussions: !!request.account && notifications.canPublish(request.account.id) };
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while
@@ -675,7 +792,7 @@ export async function createServer(options = {}) {
       // A collision would disclose God's private preselection to the player.
       if (!viewer.isJudge) delete receipt.godSelectionReset;
     }
-    return projected;
+    return authEnabled ? projectAccountRoom(projected, room, accounts, discussionDb) : projected;
   }
 
   function reconcileLegacySeatName(roomId, actor, account, payload) {
@@ -730,14 +847,16 @@ export async function createServer(options = {}) {
         const after = roomId
           ? { version: 1, rooms: Object.hasOwn(engine.rooms, roomId) ? { [roomId]: structuredClone(engine.rooms[roomId]) } : {}, ...(trackSessions ? { sessions: structuredClone(engine.sessions) } : {}) }
           : sessionOnly ? { version: 1, rooms: {}, sessions: structuredClone(engine.sessions) } : engine.serialize();
-        if (store) persistRoomTransition(store, roomId, before, after, () => persistExtra?.(result));
+        const syncIdentities = () => {
+          if (authEnabled) for (const changedRoom of Object.values(after.rooms ?? {})) historyIdentities.syncRoom(changedRoom);
+          persistExtra?.(result);
+        };
+        if (store) persistRoomTransition(store, roomId, before, after, syncIdentities);
         else {
           await saveState(dataFile, engine.serialize());
-          if (persistExtra) {
-            discussionDb.exec('BEGIN IMMEDIATE');
-            try { persistExtra(result); discussionDb.exec('COMMIT'); }
-            catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
-          }
+          discussionDb.exec('BEGIN IMMEDIATE');
+          try { syncIdentities(); discussionDb.exec('COMMIT'); }
+          catch (error) { discussionDb.exec('ROLLBACK'); throw error; }
         }
         committed(result);
         return result;
@@ -1104,6 +1223,12 @@ export async function createServer(options = {}) {
       await accountHttp.authenticate(request, response);
       if (await oracleHttp(request, response, url)) return;
       if (await accountHttp.handle(request, response, url)) return;
+      if (path.startsWith('/u/')) {
+        const id = path.slice(3);
+        if (!['GET', 'HEAD'].includes(request.method)) throw new TournamentError('请求方法不支持', 405);
+        if (!UUID.test(id) || !accounts.publicProfileById(id)) throw new TournamentError('个人主页不存在', 404);
+        return await staticHttp.send(request, response, '/profile.html', { cache: 'private, no-store', headers: { 'Referrer-Policy': 'no-referrer' } });
+      }
       if (path === '/n' || path === '/p' || path.startsWith('/p/')) {
         response.setHeader('Cache-Control', 'private, no-store');
         if (!['GET', 'HEAD'].includes(request.method)) {
@@ -1157,6 +1282,11 @@ export async function createServer(options = {}) {
       // the canEdit/votedByMe projections); every mutation requires a valid
       // identity session and is serialized with the room mutation queue.
       if (path === '/api/discussions' || path.startsWith('/api/discussions/')) {
+        const mutate = operation => queueMutation(() => {
+          assertCurrentAccount(request);
+          discussionActor(request);
+          return operation();
+        }, 'discussions');
         const workshopArchiveRoute = /^\/api\/discussions\/archives\/([^/]+)$/.exec(path);
         if (workshopArchiveRoute) {
           if (!['GET', 'HEAD'].includes(request.method)) { response.setHeader('Allow', 'GET, HEAD'); return json(response, 405, { error:'请求方法不支持' }); }
@@ -1183,7 +1313,7 @@ export async function createServer(options = {}) {
           const actor = discussionActor(request);
           await bodyJson(request);
           const identity = request.account ? `account:${request.account.id}` : `name:${actor.name.trim().normalize('NFC')}`;
-          const result = await queueMutation(() => discussionStore.recordView(topicId, identity), 'discussions');
+          const result = await mutate(() => discussionStore.recordView(topicId, identity));
           return json(response, 200, result);
         }
         const boostRoute = /^\/api\/discussions\/([^/]+)\/boosts\/([^/]+)$/.exec(path);
@@ -1193,7 +1323,7 @@ export async function createServer(options = {}) {
           if (request.method !== 'DELETE') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.deleteBoost(topicId, boostId, actor, payload), 'discussions');
+          const discussion = await mutate(() => discussionStore.deleteBoost(topicId, boostId, actor, payload));
           return json(response, 200, { discussion });
         }
         const commentAdoptRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
@@ -1203,9 +1333,9 @@ export async function createServer(options = {}) {
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => action === 'adopt'
+          const discussion = await mutate(() => action === 'adopt'
             ? discussionStore.adoptComment(topicId, commentId, actor, payload)
-            : discussionStore.withdrawCommentAdoption(topicId, commentId, actor, payload), 'discussions');
+            : discussionStore.withdrawCommentAdoption(topicId, commentId, actor, payload));
           return json(response, 200, { discussion });
         }
         const commentVoteRoute = /^\/api\/discussions\/([^/]+)\/comments\/([^/]+)\/vote$/.exec(path);
@@ -1215,7 +1345,7 @@ export async function createServer(options = {}) {
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.setCommentVote(topicId, commentId, actor, payload?.direction), 'discussions');
+          const discussion = await mutate(() => discussionStore.setCommentVote(topicId, commentId, actor, payload?.direction));
           return json(response, 200, { discussion });
         }
         const voteRoute = /^\/api\/discussions\/([^/]+)\/vote$/.exec(path);
@@ -1229,8 +1359,8 @@ export async function createServer(options = {}) {
           if (!hasBody && oracleOptions.enabled) await oracleGate.protect(request, response, { action: 'discussion.write', payload });
           // Legacy retries may omit the desired state. Treat them as support;
           // cancellation must be explicit so a retry cannot remove a vote.
-          const discussion = await queueMutation(() => discussionStore.setVote(topicId, actor,
-            Object.hasOwn(payload, 'voted') ? payload.voted : true, payload.reason, payload.direction), 'discussions');
+          const discussion = await mutate(() => discussionStore.setVote(topicId, actor,
+            Object.hasOwn(payload, 'voted') ? payload.voted : true, payload.reason, payload.direction));
           return json(response, 200, { discussion });
         }
         const adoptRoute = /^\/api\/discussions\/([^/]+)\/(adopt|withdraw-adoption)$/.exec(path);
@@ -1240,9 +1370,9 @@ export async function createServer(options = {}) {
           if (request.method !== 'POST') return json(response, 405, { error: '请求方法不支持' });
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => action === 'adopt'
+          const discussion = await mutate(() => action === 'adopt'
             ? discussionStore.adopt(topicId, actor, payload)
-            : discussionStore.withdrawAdoption(topicId, actor, payload), 'discussions');
+            : discussionStore.withdrawAdoption(topicId, actor, payload));
           return json(response, 200, { discussion });
         }
         const discussionRoute = /^\/api\/discussions(?:\/([^/]+)(?:\/comments(?:\/([^/]+))?)?)?$/.exec(path);
@@ -1284,7 +1414,7 @@ export async function createServer(options = {}) {
           if (request.method === 'POST') {
             const actor = discussionActor(request);
             const payload = await bodyJson(request, { workshop:true });
-            const discussion = await queueMutation(() => {
+            const discussion = await mutate(() => {
               // create() is a single INSERT today; keep it under the same
               // explicit SQLite transaction boundary as the other writes so
               // a follow-up detail read or future side effect rolls back
@@ -1298,7 +1428,7 @@ export async function createServer(options = {}) {
                 try { discussionDb.exec('ROLLBACK'); } catch { /* preserve original error */ }
                 throw error;
               }
-            }, 'discussions');
+            });
             return json(response, 201, { discussion });
           }
           return json(response, 405, { error: '请求方法不支持' });
@@ -1308,13 +1438,13 @@ export async function createServer(options = {}) {
           if (request.method === 'PATCH') {
             const actor = discussionActor(request);
             const payload = await bodyJson(request);
-            const discussion = await queueMutation(() => discussionStore.updateComment(topicId, commentId, actor, payload), 'discussions');
+            const discussion = await mutate(() => discussionStore.updateComment(topicId, commentId, actor, payload));
             return json(response, 200, { discussion });
           }
           if (request.method === 'DELETE') {
             const actor = discussionActor(request);
             const payload = await bodyJson(request);
-            const discussion = await queueMutation(() => discussionStore.deleteComment(topicId, commentId, actor, payload), 'discussions');
+            const discussion = await mutate(() => discussionStore.deleteComment(topicId, commentId, actor, payload));
             return json(response, 200, { discussion });
           }
           return json(response, 405, { error: '请求方法不支持' });
@@ -1323,7 +1453,7 @@ export async function createServer(options = {}) {
         if (request.method === 'POST') {
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const discussion = await queueMutation(() => discussionStore.addComment(topicId, actor, payload), 'discussions');
+          const discussion = await mutate(() => discussionStore.addComment(topicId, actor, payload));
           return json(response, 201, { discussion });
         }
         if (request.method === 'GET') {
@@ -1333,13 +1463,13 @@ export async function createServer(options = {}) {
         if (request.method === 'PATCH') {
           const actor = discussionActor(request);
           const payload = await bodyJson(request, { workshop:true });
-          const discussion = await queueMutation(() => discussionStore.update(topicId, actor, payload), 'discussions');
+          const discussion = await mutate(() => discussionStore.update(topicId, actor, payload));
           return json(response, 200, { discussion });
         }
         if (request.method === 'DELETE') {
           const actor = discussionActor(request);
           const payload = await bodyJson(request);
-          const result = await queueMutation(() => discussionStore.delete(topicId, actor, payload), 'discussions');
+          const result = await mutate(() => discussionStore.delete(topicId, actor, payload));
           return json(response, 200, result);
         }
         return json(response, 405, { error: '请求方法不支持' });
@@ -1402,7 +1532,15 @@ export async function createServer(options = {}) {
           if (authEnabled && payload?.role === 'judge' && !request.account.canJudge) {
             throw Object.assign(new TournamentError('请先完成裁判教程，取得裁判教程毕业认证', 403), { code: 'JUDGE_TUTORIAL_REQUIRED' });
           }
-          const actor = await transaction(null, () => engine.createSession({ ...payload, name }), () => {}, { scope: 'sessions' });
+          const actor = await transaction(null, () => {
+            assertCurrentAccount(request);
+            const created = engine.createSession({ ...payload, name });
+            if (request.account) {
+              Object.assign(engine.sessions[created.token], { accountId: request.account.id, createdAt: new Date().toISOString() });
+              created.accountId = request.account.id;
+            }
+            return created;
+          }, () => {}, { scope: 'sessions' });
           return json(response, 201, { ...actor, requiresBattleTag: false });
         }
         if (request.method === 'GET') {
@@ -1431,11 +1569,17 @@ export async function createServer(options = {}) {
       }
 
       if (path === '/api/rooms') {
-        if (request.method === 'GET') return json(response, 200, { rooms: engine.listRooms() });
+        if (request.method === 'GET') return json(response, 200, { rooms: engine.listRooms().map(room => authEnabled
+          ? projectAccountRoom(room, engine.rooms[room.id], accounts, discussionDb) : room) });
         if (request.method === 'POST') {
           requireBattleTag(engine.session(bearer(request)));
           const payload = await bodyJson(request);
-          const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
+          const room = await transaction(() => {
+            assertCurrentAccount(request);
+            const room = engine.createRoom(bearer(request), payload);
+            bindRoomAccount(engine.getPrivateRoom(room.id), engine.session(bearer(request)));
+            return engine.getRoom(room.id);
+          }, room => synchronizePresence(room.id));
           return json(response, 201, { room: viewRoom(room, bearer(request)) });
         }
         return json(response, 405, { error: '请求方法不支持' });
@@ -1512,8 +1656,12 @@ export async function createServer(options = {}) {
           if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account)) throw new TournamentError('刷新动物尚未开放', 403);
           const applyAction = async () => {
             const result = await transaction(id, () => {
+              assertCurrentAccount(request);
+              assertRoomAccount(engine.getPrivateRoom(id), engine.session(bearer(request)));
               reconcileLegacySeatName(id, engine.session(bearer(request)), request.account, payload);
-              return engine.action(id, bearer(request), payload);
+              const result = engine.action(id, bearer(request), payload);
+              if (!result.deleted) bindRoomAccount(engine.getPrivateRoom(id), engine.session(bearer(request)));
+              return result.deleted ? result : engine.getRoom(id);
             }, result => {
               if (result.deleted) publishDeletion(result.id);
               else { synchronizePresence(result.id); publish(result); }
@@ -1589,9 +1737,15 @@ export async function createServer(options = {}) {
 
       if (path.startsWith('/api/')) return json(response, 404, { error: '接口不存在' });
       if (!['GET', 'HEAD'].includes(request.method)) return json(response, 405, { error: '请求方法不支持' });
+      if (/^\/data\/animal-history(?:\.[a-f0-9]{12})?\.json$/.test(path)) {
+        return sendContent(request, response, JSON.stringify(communityIdentities.projectCatalogHistory(animalHistorySource)), { type: TYPES['.json'], cache: 'private, no-store' });
+      }
+      if (/^\/js\/animal-history-summary(?:\.[a-f0-9]{12})?\.js$/.test(path)) {
+        return sendContent(request, response, communityIdentities.summaryBrowserScript(animalHistorySource), { type: TYPES['.js'], cache: 'private, no-store' });
+      }
       // Existing homepage, manual and tournament consumers retain their
       // synchronous globals while reading the same catalog as animal details.
-      if (path === '/js/roles.js') {
+      if (/^\/js\/roles(?:\.[a-f0-9]{12})?\.js$/.test(path)) {
         const script = animalCatalog.browserScript();
         return sendContent(request, response, script, { type: TYPES['.js'], etag: !request.zooPreview,
           cache: request.zooPreview ? 'no-store' : 'private, no-cache' });
@@ -1606,7 +1760,7 @@ export async function createServer(options = {}) {
       const status = error.status ?? error.statusCode ?? (error instanceof TournamentError ? 400 : 500);
       const oracleError = error.code?.startsWith('ORACLE_');
       if (!response.headersSent && oracleError && error.retryAfter) response.setHeader('Retry-After', String(error.retryAfter));
-      if (!response.headersSent) json(response, status, { error: status >= 500 && !oracleError && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(oracleError ? { code: error.code, ...(error.oracle ? { oracle: error.oracle } : {}), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code) || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
+      if (!response.headersSent) json(response, status, { error: status >= 500 && !oracleError && !(error instanceof SponsorshipError) && !(error instanceof ManagementApplicationError) && !(error instanceof AnimalFeedbackError) ? '服务器保存或处理赛事失败，请重试' : error.message, ...(oracleError ? { code: error.code, ...(error.oracle ? { oracle: error.oracle } : {}), ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}) } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true } : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED', 'ACCOUNT_IN_ACTIVE_ROOM'].includes(error.code) || error instanceof AccountError || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError ? { code: error.code } : {}) });
       else response.end();
       if (status >= 500 && !oracleError) console.error(error);
     }
@@ -1614,6 +1768,8 @@ export async function createServer(options = {}) {
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.historyIdentities = historyIdentities;
+  server.accountHistoryIdentities = historyIdentities;
   server.oracleGate = oracleGate;
   server.refreshCoins = refreshCoins;
   server.skinCodes = skinCodes;
@@ -1628,6 +1784,7 @@ export async function createServer(options = {}) {
   }, 60_000);
   discussionExpiryTimer.unref();
   server.closeEventStreams = () => {
+    clearTimeout(accountPurgeTimer);
     stopping = true;
     clearInterval(discussionExpiryTimer);
     demoRooms.close();
@@ -1667,6 +1824,7 @@ export async function createServer(options = {}) {
       });
     } catch (error) { await new Promise(done => server.close(done)); throw error; }
   }
+  scheduleAccountPurge();
   return server;
 }
 

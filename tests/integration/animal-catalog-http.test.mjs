@@ -21,7 +21,9 @@ async function fixture(t, { authEnabled = false, seed } = {}) {
   const staticDirectory = seed === undefined ? undefined : join(directory, 'dist');
   if (staticDirectory) {
     await mkdir(join(staticDirectory, 'js'), { recursive: true });
+    await mkdir(join(staticDirectory, 'data'), { recursive: true });
     await writeFile(join(staticDirectory, 'js/roles.js'), seed);
+    await writeFile(join(staticDirectory, 'data/animal-history.json'), await readFile(new URL('../../dist/data/animal-history.json', import.meta.url)));
   }
   let server;
   const start = async () => {

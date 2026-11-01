@@ -114,11 +114,12 @@ test('hidden gameplay stays editable for the owner while public pages and summar
   const publicSummary = await h.request(h.publicPath('', '&achievementView=summary'));
   assert.equal(publicSummary.payload.account.gameplayAchievementTotal, DISPLAY_IDS.length - 1);
   assert.equal(Object.hasOwn(publicSummary.payload.account, 'inviteLabel'), false);
+  assert.equal(publicSummary.payload.account.id, h.user.account.id, 'the stable public profile identity is independent of private achievement data');
+  assert.ok(!JSON.stringify(publicPage.payload).includes(h.user.account.id));
   for (const response of [publicPage, publicSummary]) {
     const serialized = JSON.stringify(response.payload);
     assert.ok(!serialized.includes(HIDDEN_ID));
     assert.doesNotMatch(serialized, /hiddenAchievementIds|recoveryInviteBound|inviteLimit|passwordSetupRequired|quotaSources/);
-    assert.ok(!serialized.includes(h.user.account.id));
     assert.ok(!serialized.includes(h.user.token));
   }
   const restored = await h.request('/api/account/achievements/visibility?achievementView=summary', {

@@ -11,7 +11,8 @@
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   };
   const people = person => {
-    const names = [...new Set((Array.isArray(person?.names) ? person.names : String(person?.name || '待确认').split('、')).map(name => String(name).trim()).filter(Boolean))];
+    const source = Array.isArray(person?.people) ? person.people.map(entry => entry.name) : Array.isArray(person?.names) ? person.names : String(person?.name || '待确认').split('、');
+    const names = [...new Set(source.map(name => String(name || '').trim()).filter(Boolean))];
     return names.length ? names : ['待确认'];
   };
   const roleFor = id => (window.ZOO_ROLES || []).find(role => Number(role.id) === Number(id));
@@ -19,7 +20,12 @@
   function render(person, id, field, context = {}) {
     const names = people(person);
     const confirmed = person?.status === 'confirmed' && person.name && person.name !== '待确认' && !(field === 'revision' && person.kind === 'record');
-    const links = names.map(name => confirmed ? `<a class="role-author" data-credit="${field}" href="/p/${encodeURIComponent(name)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`).join(' ');
+    const links = names.map(name => {
+      const identity = person?.people?.find(entry => entry.name === name);
+      const disabled = identity && (['deleted','hidden'].includes(identity.status) || identity.profileUrl === null);
+      const destination = identity ? identity.profileUrl : '/p/' + encodeURIComponent(name);
+      return confirmed && !disabled && /^\/(?:u|p)\//.test(destination || '') ? `<a class="role-author" data-credit="${field}" href="${escape(destination)}" title="${escape(labels[field])}">${escape(name)}</a>` : `<span class="role-author" data-credit="${field}">${escape(name)}</span>`;
+    }).join(' ');
     return `<span class="animal-credit${names.length > 1 ? ' is-multiple' : ''}">${names.length > 1 ? `<span class="animal-credit-names">${links}</span>` : links}${button(id, field, { ...context, currentCredit: names.join('、') })}</span>`;
   }
   window.ZooAnimalCredits = { people, render, button };
@@ -161,7 +167,9 @@
       if (!response.ok) throw new Error(data.error || data.message || '无法读取这条反馈。');
       const report = data.feedback, role = roleFor(report.animalId);
       const date = new Date(report.createdAt);
-      box.innerHTML = `<div class="credit-feedback-result"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role?.name || '动物')} · ${escape(labels[report.field] || '署名')}</h2>${report.field === 'revision' ? revisionContext(report) : ''}<p class="credit-feedback-context">提交时署名：${escape(report.currentCredit || '待确认')}</p><p class="credit-feedback-reporter">反馈人：<a href="/p/${encodeURIComponent(report.reporterName)}">${escape(report.reporterName)}</a>${Number.isNaN(date.valueOf()) ? '' : `<time datetime="${escape(report.createdAt)}">${escape(date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</time>`}</p><p class="credit-feedback-message">${escape(report.message)}</p><div class="credit-feedback-actions">${closeButton}</div></div>`;
+      const reporterUrl = Object.hasOwn(report,'reporterProfileUrl') ? report.reporterProfileUrl : '/p/' + encodeURIComponent(report.reporterName);
+      const reporter = !['deleted','hidden'].includes(report.reporterStatus) && /^\/(?:u|p)\//.test(reporterUrl || '') ? `<a href="${escape(reporterUrl)}">${escape(report.reporterName)}</a>` : `<span>${escape(report.reporterName)}</span>`;
+      box.innerHTML = `<div class="credit-feedback-result"><p class="credit-feedback-eyebrow">动物图鉴 / 署名反馈</p><h2 id="credit-feedback-title">${escape(role?.name || '动物')} · ${escape(labels[report.field] || '署名')}</h2>${report.field === 'revision' ? revisionContext(report) : ''}<p class="credit-feedback-context">提交时署名：${escape(report.currentCredit || '待确认')}</p><p class="credit-feedback-reporter">反馈人：${reporter}${Number.isNaN(date.valueOf()) ? '' : `<time datetime="${escape(report.createdAt)}">${escape(date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }))}</time>`}</p><p class="credit-feedback-message">${escape(report.message)}</p><div class="credit-feedback-actions">${closeButton}</div></div>`;
     } catch (error) {
       if (requestGeneration !== generation) return;
       box.querySelector('.credit-feedback-status').textContent = error.message || '无法读取这条反馈。';

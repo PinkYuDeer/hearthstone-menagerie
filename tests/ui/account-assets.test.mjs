@@ -187,7 +187,7 @@ test('redemption cannot suppress a pending cookie identity mismatch or submit fo
   ]);
   const changed={account:{id:'a2',name:'新账户#9876',refreshCoinsEnabled:true}};
   h.requests[0].resolve(changed);await loading;
-  assert.deepEqual(h.redirects,['/p/'+encodeURIComponent('新账户#9876')+'#account']);
+  assert.deepEqual(h.redirects,['/u/a2#account']);
   h.requests[1].resolve(changed);await redeeming;
   assert.equal(h.requests.length,2,'neither identity check permits a redemption POST');
   assert.equal(h.get('account-assets').hidden,true);
@@ -231,7 +231,7 @@ test('returning to the page revalidates the cookie identity before fetching asse
   assert.equal(h.requests[0].path,'/api/auth/me?achievementView=summary');
   h.requests[0].resolve({account:{id:'a2',name:'新账户#9876',refreshCoinsEnabled:true}});await loading;
   assert.equal(h.requests.length,1,'the new cookie must not load its wallet into the old profile');
-  assert.deepEqual(h.redirects,['/p/'+encodeURIComponent('新账户#9876')+'#account']);
+  assert.deepEqual(h.redirects,['/u/a2#account']);
 });
 
 test('an unchanged cookie can refresh assets after returning and a disabled feature hides the asset card',async()=>{
@@ -248,7 +248,7 @@ test('an unchanged cookie can refresh assets after returning and a disabled feat
 test('the asset explanation supports mouse, keyboard, and touch expansion',()=>{
   const css=readFileSync(new URL('../../dist/css/account.css',import.meta.url),'utf8');
   assert.match(css,/\.account-asset-help:hover \.account-asset-tooltip/);
-  assert.match(css,/\.account-asset-help:has\(\.account-asset-question:focus-visible\) \.account-asset-tooltip/);
+  assert.match(css,/\.account-asset-help:focus-within \.account-asset-tooltip:not\(\[data-open=false\]\)/);
   assert.match(css,/\.account-asset-tooltip\[data-open=true\]/);
   assert.doesNotMatch(css,/\.account-asset-value strong/,'the balance typography must not affect tooltip headings');
   assert.match(source,/\$\('account-assets-help'\)\.addEventListener\('click'/);

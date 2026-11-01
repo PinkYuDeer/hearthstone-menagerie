@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account.js']
+const client = ['achievements.js', 'achievement-renderer.js', 'match-records.js', 'account-lifecycle.js', 'account.js']
   .map(file => readFileSync(new URL('../../dist/js/' + file, import.meta.url), 'utf8')).join('\n');
 class Element {
   constructor(id = '') {
@@ -142,6 +142,15 @@ function harness({ hash = '#stats', pathname = '/profile', search = '', origin =
   vm.runInContext(client, context, {filename:'account.js'});
   return {get,requests,requestDetails,distributionContexts,skinDistributionContexts,assetPages,analyticsContexts,panelActivations,panels,events,renderer:context.ZooAchievementRenderer,tabs,confirmations,copied,redirects,storageReads,replacements,location,tick,async open(tab) { location.hash = '#' + tab; events.get('hashchange')(); await settle(); },async click(id,target) { const event = {currentTarget:get(id),target:target || {closest:()=>null},preventDefault(){this.defaultPrevented=true;},stopPropagation(){this.propagationStopped=true;}}; await get(id).listeners.get('click')(event); await settle(); return event; }};
 }
+
+test('stable profile IDs load the same owner after renaming and keep another account public', async () => {
+  const owner={...account,id:'account-one',name:'新名字#1234'};
+  const own=harness({pathname:'/u/account-one',hash:'#account',viewerAccount:owner,currentAccount:owner});await settle();
+  assert.ok(own.requests.some(path=>path.startsWith('/api/account?')));assert.equal(own.get('account-panel-account').hidden,false);
+  assert.equal(own.location.pathname,'/u/account-one');assert.equal(own.get('account-name').textContent,owner.name);
+  const other=harness({pathname:'/u/account-two',viewerAccount:owner,currentAccount:{...owner,id:'account-two'}});await settle();
+  assert.ok(other.requests.some(path=>path.startsWith('/api/profile?id=account-two')));assert.equal(other.get('account-panel-account').hidden,true);
+});
 
 test('God Bureau privacy uses an initially hidden accessible switch in the account form', () => {
   const html = readFileSync(new URL('../../dist/profile.html', import.meta.url), 'utf8');

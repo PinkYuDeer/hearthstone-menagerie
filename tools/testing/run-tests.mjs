@@ -22,6 +22,7 @@ const logDirectory = resolve(process.env.ZOO_TEST_LOG_DIR ?? (process.platform =
 const longIntegrationFiles = new Set([
   'tests/integration/windows-launcher.test.mjs',
   'tests/unit/zoo-chair-achievements.test.mjs',
+  'tests/unit/account-deletion-replay.test.mjs',
   'tests/unit/restore-judge-tutorial.test.mjs',
   'tests/unit/oracle-deployment.test.mjs',
 ]);

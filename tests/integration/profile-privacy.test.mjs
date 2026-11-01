@@ -33,6 +33,7 @@ async function fixture(t) {
     ] }],
   };
   server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  server.accountHistoryIdentities.syncRoom(history);
   async function request(path, { user = viewer, method = 'GET', body, headers = {} } = {}) {
     const response = await fetch(origin + path, {
       method, headers: { ...(user ? { Cookie: `zoo_account=${user.token}` } : {}),
@@ -65,7 +66,7 @@ test('each privacy toggle controls only its public section and owner-only statis
   saved = await save({ hideStats: false, hideAchievements: true });
   assert.equal(saved.status, 200);
   profile = await h.request(publicPath('', h.target));
-  assert.deepEqual(Object.keys(profile.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
+  assert.deepEqual(Object.keys(profile.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'id', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
   assert.deepEqual(profile.data.account.achievements, saved.data.account.achievements.filter(item => item.id === 'judge_tutorial'));
   assert.doesNotMatch(JSON.stringify(profile.data), /inviteLabel|collaborationStats|赞助者|赞助/);
   assert.equal((await h.request(publicPath('/stats', h.target))).data.summary.totalScore, 6);

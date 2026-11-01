@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { AccountStore, INVITE_TIERS } from '../../lib/accounts.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
-import { GOD_SERVICE_ACHIEVEMENTS, godServiceEvents } from '../../lib/god-bureau.mjs';
+import { GOD_SERVICE_ACHIEVEMENTS, godBureauParticipation, godServiceEvents } from '../../lib/god-bureau.mjs';
 
 const PASSWORD = 'God-Bureau-Tests!2026';
 const OLD = '旧任上帝#1234', NEXT = '新任上帝#5678', AUXILIARY = '辅助裁判#9999';
@@ -14,6 +14,27 @@ const candidate = (name, round, roomId = 'service-room', offset = 0) => ({ name,
 const candidates = (name, count, roomId = 'service-room', offset = 0) => Array.from({ length: count }, (_, index) => candidate(name, index + 1, `${roomId}-${index + 1}`, offset));
 const settled = (number, name, finalScore = 0, extra = {}) => ({ number, confirmedAt: instant(number),
   results: [], godResult: { finalScore, judgeName: name }, ...extra });
+
+test('directory participation can aggregate stable account owners across rename and exclude recycled-name history', () => {
+  const history = { rooms: { fixture: { id: 'fixture', phase: 'finished', roundNumber: 3,
+    players: [{ id: 'original-player', name: NEXT }, { id: 'replacement-player', name: OLD }],
+    rounds: [
+      { number: 1, confirmedAt: instant(1), picks: { 'original-player': 21 }, results: [{ playerId: 'original-player', name: OLD, finalScore: 7 }] },
+      { number: 2, confirmedAt: instant(2), picks: { 'original-player': 21 }, results: [{ playerId: 'original-player', name: NEXT, finalScore: 3 }] },
+      { number: 3, confirmedAt: instant(3), picks: { 'replacement-player': 21 }, results: [{ playerId: 'replacement-player', name: OLD, finalScore: -2 }] },
+    ],
+  } } };
+  const totals = godBureauParticipation(history, { resolveOwner: (name, { at }) => name === NEXT ? 'original-account'
+    : name === OLD ? at < instant(3) ? 'original-account' : 'replacement-account' : null });
+  assert.equal(totals.get('original-account').totalParticipatedRounds, 2);
+  assert.equal(totals.get('original-account').totalParticipatedTournaments, 1);
+  assert.equal(totals.get('original-account').lastPlayedAt, instant(2));
+  assert.equal(totals.get('replacement-account').totalParticipatedRounds, 1);
+  assert.equal(totals.get('replacement-account').lastPlayedAt, instant(3));
+  assert.equal(totals.has(OLD), false);
+  assert.equal(godBureauParticipation(history).get(OLD).totalParticipatedRounds, 2, 'standalone legacy callers retain the name interface');
+  assert.equal(godBureauParticipation(history, { resolveOwner: () => null }).size, 0, 'unresolved ownership cannot be assigned by matching current names');
+});
 
 function transaction(db, work) {
   db.exec('BEGIN IMMEDIATE');

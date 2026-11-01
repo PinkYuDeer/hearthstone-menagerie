@@ -49,9 +49,10 @@ test('public profiles require a logged-in account and never expose invitation or
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(Object.keys(response.data), ['account']);
-  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'inviteLabel', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
+  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'id', 'inviteLabel', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
   assert.deepEqual(response.data.account.privacy, { hideStats: false, hideAchievements: false });
   assert.equal(response.data.account.name, TARGET_NAME);
+  assert.equal(response.data.account.id, h.target.account.id, 'the permanent public profile ID is part of the public identity');
   assert.equal(response.data.account.inviteLabel, '赞助');
   assert.ok(response.data.account.achievements.some(item => item.id === 'player_tutorial'));
   const creator = response.data.account.achievements.find(item => item.id === 'co_creator');
@@ -61,7 +62,7 @@ test('public profiles require a logged-in account and never expose invitation or
   for (const field of ['password', 'recoveryInviteBound', 'inviteLimit', 'remaining', 'quotaSources', 'issued', 'canInvite', 'token', 'collaborationStats', 'judgeCertification']) {
     assert.ok(!serialized.includes(field), field);
   }
-  for (const secret of [h.targetInvite.code, h.target.token, h.target.account.id]) assert.ok(!serialized.includes(secret));
+  for (const secret of [h.targetInvite.code, h.target.token]) assert.ok(!serialized.includes(secret));
   const own = await h.request('/api/account');
   assert.equal(own.data.account.name, VIEWER_NAME, 'viewing another profile does not change the logged-in identity');
   assert.ok(Object.hasOwn(own.data.account, 'inviteLimit'), 'account-owner data remains available only through its existing endpoint');
@@ -110,6 +111,7 @@ test('public match summaries use confirmed scores and disclose neither match his
     current: { picks: { target: 3 }, skillRegistrations: [{ details: '尚未公开的本局申报' }] },
   };
   h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  h.server.accountHistoryIdentities.syncRoom(history);
   const stats = await h.request(pathFor('/stats'));
   assert.equal(stats.status, 200);
   assert.equal(stats.headers.get('cache-control'), 'private, no-store');
@@ -138,7 +140,7 @@ test('hiding achievements keeps tutorial certifications public while hiding iden
   const response = await h.request(pathFor());
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'private, no-store');
-  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
+  assert.deepEqual(Object.keys(response.data.account).sort(), ['achievements', 'canJudge', 'createdAt', 'hasJudgeCertification', 'id', 'judgeCertificate', 'name', 'privacy', 'tutorialCompletions', 'tutorialVersions']);
   const certifications = owner.achievements.filter(item => ['player_tutorial', 'judge_tutorial'].includes(item.id));
   assert.deepEqual(response.data.account.achievements, certifications);
   for (const certification of response.data.account.achievements) {

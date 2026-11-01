@@ -67,7 +67,7 @@ async function fixture(t) {
     for (const result of cleanup) if (result.status === 'rejected') throw result.reason;
   });
   // server.mjs resolves data relative to itself; the copy keeps real data isolated.
-  await Promise.all(['启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'dist/index.html', 'dist/auth.html', 'dist/js/roles.js', 'dist/js/tutorial-versions.js'].map(name =>
+  await Promise.all(['启动赛事.cmd', '启动赛事.ps1', 'server.mjs', 'lib', 'dist/index.html', 'dist/auth.html', 'dist/js/roles.js', 'dist/js/tutorial-versions.js', 'dist/data/animal-history.json'].map(name =>
     cp(join(root, name), join(directory, name), { recursive: true })));
   return { directory, children };
 }

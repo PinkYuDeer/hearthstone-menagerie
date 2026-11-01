@@ -57,6 +57,18 @@ test('credits link each person independently and escape all displayed names', ()
   assert.match(html, /对细节有疑问？点击反馈/);
 });
 
+test('projected catalog credits use current stable links and never link deleted or hidden authors to reused names', () => {
+  const f=fixture();
+  const html=f.window.ZooAnimalCredits.render({status:'confirmed',name:'新名字#1234、旧名字#5678、已注销账号',names:['旧名字#1234'],people:[
+    {name:'新名字#1234',status:'active',profileUrl:'/u/original-account'},
+    {name:'旧名字#5678',status:'deleted',profileUrl:null},
+    {name:'已注销账号',status:'deleted',profileUrl:null},
+  ]},3,'author');
+  assert.match(html,/href="\/u\/original-account"/);assert.match(html,/新名字#1234/);
+  assert.doesNotMatch(html,/href="\/p\//);assert.doesNotMatch(html,/旧名字#1234/);
+  assert.match(html,/data-credit="author">旧名字#5678<\/span>/);assert.match(html,/data-credit="author">已注销账号<\/span>/);
+});
+
 test('revision feedback carries the displayed author, version and summary with safe HTML escaping', () => {
   const f = fixture();
   const context = { revisionId: 'animal-3-1013-2', revisionVersion: '1013', revisionSummary: '调整<script>"事件" & 收益' };

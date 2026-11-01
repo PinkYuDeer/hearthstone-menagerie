@@ -28,7 +28,7 @@ test('privacy defaults to public and hiding achievements keeps public certificat
   assert.equal(hidden.collaborationStats.topicAdoptionCount, 1);
   assert.deepEqual(accounts.authenticate(user.token).privacy, hidden.privacy);
   assert.deepEqual(accounts.publicProfile(user.account.name), {
-    name: user.account.name, createdAt: user.account.createdAt, privacy: { hideStats: true, hideAchievements: true },
+    id: user.account.id, name: user.account.name, createdAt: user.account.createdAt, privacy: { hideStats: true, hideAchievements: true },
     tutorialVersions: hidden.tutorialVersions, tutorialCompletions: hidden.tutorialCompletions,
     judgeCertificate: hidden.judgeCertificate, hasJudgeCertification: true, canJudge: true,
     achievements: [hidden.achievements.find(item => item.id === 'judge_tutorial')],

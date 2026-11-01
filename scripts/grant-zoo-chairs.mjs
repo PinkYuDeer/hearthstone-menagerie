@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync, backup } from 'node:sqlite';
 import { NotificationStore } from '../lib/notifications.mjs';
 import { migrationArguments } from '../lib/migration-arguments.mjs';
-import { ZOO_CHAIR_ACHIEVEMENTS, ZOO_CHAIR_RECIPIENTS, grantZooChairAchievements } from '../lib/zoo-chair-achievements.mjs';
+import { ZOO_CHAIR_ACHIEVEMENTS, ZOO_CHAIR_RECIPIENTS, grantZooChairAchievements, zooChairRecipientAccountId } from '../lib/zoo-chair-achievements.mjs';
 
 const USAGE = 'node scripts/grant-zoo-chairs.mjs --db <已有 SQLite 文件> [--dry-run | --apply]';
 function optionsOf(argv) {
@@ -26,13 +26,14 @@ function optionsOf(argv) {
 }
 
 function preview(db) {
-  const accountByName = db.prepare(`SELECT id,redeemed_invite_id,
+  const accountById = db.prepare(`SELECT id,redeemed_invite_id,
     (SELECT earned_at FROM account_achievements WHERE account_id = accounts.id AND tier = 'zoo_chair') AS earned_at
-    FROM accounts WHERE name = ? COLLATE BINARY`);
+    FROM accounts WHERE id=?`);
   const hasNotifications = Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'account_notifications'").get());
   const notification = hasNotifications ? db.prepare("SELECT 1 FROM account_notifications WHERE account_id = ? AND event_key = 'achievement:zoo_chair:history'") : null;
   return ZOO_CHAIR_RECIPIENTS.map(name => {
-    const account = accountByName.get(name);
+    const accountId = zooChairRecipientAccountId(db, name);
+    const account = accountId ? accountById.get(accountId) : null;
     return { name, accountId: account?.id ?? null, registered: Boolean(account?.redeemed_invite_id),
       earnedAt: account?.earned_at ?? null, willGrant: Boolean(account && !account.earned_at),
       willNotify: Boolean(account?.redeemed_invite_id && !notification?.get(account.id)) };
@@ -70,8 +71,8 @@ export async function runZooChairGrants(argv, { print = value => process.stdout.
       db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON');
       const notifications = new NotificationStore(db);
       let notificationsCreated = 0;
-      const added = grantZooChairAchievements(db, { onAchievement: ({ name, achievement, eventKey, dedupePrefix }) => {
-        if (notifications.create({ recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
+      const added = grantZooChairAchievements(db, { onAchievement: ({ accountId, name, achievement, eventKey, dedupePrefix }) => {
+        if (notifications.create({ recipientAccountId: accountId, recipientName: name, kind: 'system', title: `获得成就 · ${achievement.title}`,
           body: achievement.description, url: '/profile#achievements', eventKey, dedupePrefix })) notificationsCreated++;
       } });
       report.awardsAdded = added.length;

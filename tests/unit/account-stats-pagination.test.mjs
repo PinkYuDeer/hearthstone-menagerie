@@ -118,15 +118,17 @@ test('direct callers may request a different page size with stable date and ID o
 
 function httpFixture(engine = history()) {
   let statsCalls = 0;
+  const owner = { id: 'pagination-owner', name: accountName };
+  const accountHistory = { ...engine, accountIdentityOwner: (_roomId, actor) => actor.name === accountName ? owner.id : null };
   const http = createAccountHttp({
-    accounts: { publicProfile: name => name === accountName ? { name: accountName } : null },
+    accounts: { publicProfile: name => name === accountName ? owner : null },
     engine,
-    stats: (name, options) => { statsCalls++; return accountStats(engine, name, options); },
+    stats: (account, options) => { statsCalls++; return accountStats(accountHistory, account, options); },
     json(response, status, data) { response.status = status; response.data = data; },
   });
   async function request(path, authenticated = true) {
     const response = { setHeader() {} };
-    await http.handle({ method: 'GET', headers: {}, ...(authenticated ? { account: { name: accountName } } : {}) }, response, new URL(path, 'http://localhost'));
+    await http.handle({ method: 'GET', headers: {}, ...(authenticated ? { account: owner } : {}) }, response, new URL(path, 'http://localhost'));
     return response;
   }
   return { request, calls: () => statsCalls };

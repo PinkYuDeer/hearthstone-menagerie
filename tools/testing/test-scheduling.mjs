@@ -11,6 +11,7 @@ export const serialFiles = new Set([
   'tests/maintenance-backup.test.mjs',
   'tests/maintenance-governance.test.mjs',
   'tests/unit/zoo-chair-achievements.test.mjs',
+  'tests/unit/account-deletion-replay.test.mjs',
   'tests/unit/restore-judge-tutorial.test.mjs',
   'tests/unit/oracle-deployment.test.mjs',
 ]);

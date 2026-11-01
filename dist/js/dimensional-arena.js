@@ -10,7 +10,9 @@
   let loading = null, suspended = false, timer;
   effect.applySettings(document.body, { palette:'violet', period:8, intensity:100 });
   const nameOf = link => link?.textContent?.trim().normalize('NFC') || '';
-  const enabled = link => selected.get(nameOf(link))?.skinId === 'starry-god';
+  const disabled = link => link?.dataset?.skinDisabled === 'true' || link?.dataset?.accountStatus === 'deleted';
+  const identityOf = link => disabled(link) ? '' : link?.dataset?.accountId ? 'id:' + link.dataset.accountId : nameOf(link) ? 'name:' + nameOf(link) : '';
+  const enabled = link => !disabled(link) && selected.get(identityOf(link))?.skinId === 'starry-god';
   const simulated = () => Boolean(app.querySelector('[data-demo-mode]'));
 
   function regions() {
@@ -86,7 +88,7 @@
   async function refresh(entries, force) {
     if (loading || suspended || document.hidden || simulated()) return;
     const now = Date.now();
-    const names = [...new Set(entries.flatMap(entry => entry.links.map(nameOf)).filter(Boolean))];
+    const names = [...new Set(entries.flatMap(entry => entry.links.map(identityOf)).filter(Boolean))];
     const pending = names.filter(name => force || now - (attempted.get(name) ?? -Infinity) >= refreshPeriod);
     if (!pending.length) return;
     const controller = new AbortController();
@@ -96,7 +98,7 @@
         const batch = pending.slice(index, index + 100);
         for (const name of batch) attempted.set(name, now);
         const query = new URLSearchParams();
-        for (const name of batch) query.append('name', name);
+        for (const identity of batch) query.append(identity.startsWith('id:') ? 'accountId' : 'name', identity.slice(identity.indexOf(':') + 1));
         const response = await fetch('/api/skins/appearances?' + query, { credentials:'same-origin', signal:controller.signal });
         if (!response.ok) throw new Error('皮肤状态暂时不可用');
         const payload = await response.json();
@@ -104,8 +106,9 @@
         if (suspended || controller.signal.aborted) return;
         const requested = new Set(batch);
         for (const item of payload.appearances) {
-          if (requested.has(item?.name) && ['default', 'starry-god'].includes(item.skinId)) {
-            selected.set(item.name, { skinId:item.skinId, refreshedAt:now });
+          const identity = item?.accountId && requested.has('id:' + item.accountId) ? 'id:' + item.accountId : 'name:' + item?.name;
+          if (requested.has(identity) && ['default', 'starry-god'].includes(item.skinId)) {
+            selected.set(identity, { skinId:item.skinId, refreshedAt:now });
           }
         }
       }

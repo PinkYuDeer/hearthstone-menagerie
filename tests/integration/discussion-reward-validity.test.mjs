@@ -17,7 +17,7 @@ async function fixture(t) {
   }
   const owner = await ordinary('议题作者#7101');
   const writer = await ordinary('留言作者#7102');
-  const actor = account => ({ name: account.name, token: `actor-${account.id}`, role: 'player' });
+  const actor = account => ({ accountId: account.id, name: account.name, token: `actor-${account.id}`, role: 'player' });
   const f = { db, owner, writer, actor, failReward: false };
   const onAdopt = events => {
     accounts.recordDiscussionRewards(events);

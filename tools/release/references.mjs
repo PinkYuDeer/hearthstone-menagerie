@@ -3,7 +3,7 @@ import path from 'node:path';
 export const HASHABLE = /\.(?:m?js|css|png|jpe?g|gif|webp|avif|ico|svg)$/i;
 export const TEXT = /\.(?:html?|m?js|css|json|svg|txt|xml)$/i;
 const STATIC = /\.(?:m?js|css|png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|wasm|json|pdf|mp[34]|ogg|wav)$/i;
-export const isDynamicRoles = (name) => name === 'js/roles.js';
+export const isDynamicRoles = (name) => ['js/roles.js', 'js/animal-history-summary.js', 'data/animal-history.json'].includes(name);
 // These assets are served by dedicated same-site/access-controlled handlers.
 // Their public URLs are part of the Oracle handshake and CSP contract.
 export const isProtectedStatic = (name) => ['js/oracle-gate.js', 'css/oracle-gate.css', 'js/oracle-cap-runner.js'].includes(name) || name.startsWith('vendor/cap/');

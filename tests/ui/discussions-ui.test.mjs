@@ -107,6 +107,20 @@ test('topic authors on both card faces, comments and reply recipients link to th
   assert.doesNotMatch(escaped, /<鹿>/);
 });
 
+test('projected discussion identities retain stable links and deleted signatures never target reused names', () => {
+  const h=harness(),deleted={name:'旧署名#5678',status:'deleted'},hidden={name:'已注销账号',status:'deleted',hidden:true};
+  const topic=topicFixture({author:{name:'新名字#1234',profileUrl:'/u/original-account'}});
+  topic.comments[0].author=deleted;
+  topic.comments.push({...topic.comments[0],id:'reply-one',parentId:'comment-one',parentAuthor:deleted,author:hidden});
+  const card=h.api.renderTopic(topic),detail=h.api.renderTopicDetail(topic);
+  assert.equal(card.split('href="/u/original-account"').length-1,2);
+  assert.match(detail,/href="\/u\/original-account"/);assert.match(detail,/旧署名#5678/);assert.match(detail,/已注销账号/);
+  assert.doesNotMatch(detail,/href="\/p\//);
+  assert.doesNotMatch(detail.match(/<p class="comment-reply-label">.*?<\/p>/)[0],/<a\b/);
+  h.api.state.replyTarget=topic.comments[0];
+  assert.doesNotMatch(h.api.renderTopicDetail(topic).match(/<div class="reply-target">.*?<\/div>/)[0],/<a\b/);
+});
+
 test('animal adjustments show the catalog mechanism only in detail without mixing it into the proposal', () => {
   const h = harness();
   Object.assign(h.context.ZOO_ROLES[0], { skill: '咆哮', brief: '指定回合淘汰最后一名。', effect: '淘汰最后一名', when: '局中发动', rules: '每局限发动一次，指定当前最后一名。\n目标必须立即停止操作，由裁判登记出局。', note: '发动时登记回合与当时名次。' });

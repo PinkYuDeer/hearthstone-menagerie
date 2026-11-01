@@ -197,6 +197,9 @@ for (const [label, options] of [
     for (const name of names) {
       const rows = db.prepare(`SELECT * FROM ${name}`).all();
       if (options.friendship === false && name === 'account_invites') rows.forEach(row => { delete row.grant_tier; });
+      if (name === 'accounts') before[name].forEach(row => Object.assign(row, {
+        status: 'active', deleted_at: null, public_name: null, hide_signature: 0, identity_revision: 1,
+      }));
       assert.deepEqual(rows, before[name], name);
     }
     assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);

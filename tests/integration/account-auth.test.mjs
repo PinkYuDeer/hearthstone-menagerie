@@ -192,6 +192,7 @@ test('complete player and referee tutorials persist separate graduation certific
       results: [{ playerId: 'certification-player', rank: 4, finalScore: 0 }] })),
   };
   h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  h.server.historyIdentities.syncRoom(history);
   const blocked = await h.request('/api/demo/rooms', { cookie: dev.cookie, body: { mode: 'judge' } });
   assert.equal(blocked.status, 403);
   assert.equal(blocked.data.code, 'JUDGE_PLAYER_ROUNDS_REQUIRED');
@@ -201,6 +202,7 @@ test('complete player and referee tutorials persist separate graduation certific
   assert.deepEqual(progress, { requiredPlayerRounds: 3, completedPlayerRounds: 2 });
   history.rounds.push({ ...history.rounds[0], number: 3 });
   h.server.accounts.db.prepare('UPDATE account_match_history SET state = ? WHERE room_id = ?').run(JSON.stringify(history), history.id);
+  h.server.historyIdentities.syncRoom(history);
   const judge = await completeTutorial(h, dev, 'judge', advance);
   assert.equal(judge.room.rounds.length, 3);
   assert.equal(judge.room.demo.graduation.id, 'judge_tutorial');
@@ -227,9 +229,11 @@ test('a stored legacy referee tutorial pass unlocks after three real games witho
     rounds: [1, 2].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { 'legacy-player': 1 },
       results: [{ playerId: 'legacy-player', rank: 4, finalScore: 0 }] })) };
   h.server.accounts.db.prepare('INSERT INTO account_match_history(room_id,state) VALUES(?,?)').run(history.id, JSON.stringify(history));
+  h.server.historyIdentities.syncRoom(history);
   assert.equal((await h.request('/api/auth/me', { cookie: dev.cookie })).data.account.canJudge, false);
   history.rounds.push({ ...history.rounds[0], number: 3 });
   h.server.accounts.db.prepare('UPDATE account_match_history SET state=? WHERE room_id=?').run(JSON.stringify(history),history.id);
+  h.server.historyIdentities.syncRoom(history);
   const account = (await h.request('/api/auth/me', { cookie: dev.cookie })).data.account;
   assert.equal(account.canJudge, true);
   assert.equal(account.achievements.filter(item => item.id === 'judge_tutorial').length, 1);
@@ -525,6 +529,7 @@ test('dissolving a room archives personal confirmed results and excludes private
   liveRoom.current.picks = { [playerId]: 25, [otherId]: 12 };
   liveRoom.current.skills = [{ id: 'private-current-skill', playerId: otherId, roleId: 12, payload: { targetId: playerId }, summary: '当前局尚未揭晓的秘密' }];
   liveRoom.current.skillResults = [{ playerId, finalScore: 999 }];
+  h.server.historyIdentities.syncRoom(liveRoom);
   const before = await h.request('/api/account/stats', { cookie: user.cookie });
   assert.equal(before.status, 200);
   assert.deepEqual(before.data.summary, { tournaments: 1, rounds: 2, wins: 1, totalScore: 16, averageScore: 8 });

@@ -29,6 +29,7 @@ function fixture(t, { discussion = false, coinsEnabled = false } = {}) {
   const seed = (id, tier = 'ordinary', { registered = true, createdAt = '2026-01-01T00:00:00Z' } = {}) => {
     db.prepare(`INSERT INTO accounts(id,name,password_hash,management_password_hash,invite_tier,redeemed_invite_id,created_at,updated_at)
       VALUES(?,?,'hash','secret',?,?,?,?)`).run(id, `${id}#1234`, tier, registered ? `invite-${id}` : null, createdAt, createdAt);
+    accounts.lifecycle.claim({ id, name: `${id}#1234` }, createdAt, { registration: true });
     return { id, name: `${id}#1234`, inviteTier: tier, hasJudgeCertification: true, canJudge: true };
   };
   const identity = (actor, tier) => db.prepare('INSERT OR IGNORE INTO account_achievements(account_id,tier,earned_at) VALUES(?,?,?)')

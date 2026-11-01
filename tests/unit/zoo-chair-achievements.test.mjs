@@ -7,7 +7,7 @@ import { join, dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AccountStore, INVITE_TIERS } from '../../lib/accounts.mjs';
 import { NotificationStore } from '../../lib/notifications.mjs';
-import { ZOO_CHAIR_ACHIEVEMENTS, ZOO_CHAIR_RECIPIENTS } from '../../lib/zoo-chair-achievements.mjs';
+import { ZOO_CHAIR_ACHIEVEMENTS, ZOO_CHAIR_RECIPIENTS, grantZooChairAchievements } from '../../lib/zoo-chair-achievements.mjs';
 import { runZooChairGrants } from '../../scripts/grant-zoo-chairs.mjs';
 import { createServer } from '../../server.mjs';
 
@@ -20,6 +20,9 @@ function seedAccount(db, name, { registered = true, tier = 'ordinary' } = {}) {
   const id = randomUUID(), stamp = new Date(NOW).toISOString();
   db.prepare(`INSERT INTO accounts(id,name,password_hash,management_password_hash,invite_tier,redeemed_invite_id,created_at,updated_at)
     VALUES(?,?,'test-hash','test-secret',?,?,?,?)`).run(id, name, tier, registered ? `test-invite-${id}` : null, stamp, stamp);
+  const recycled = db.prepare('SELECT 1 FROM account_name_history WHERE name=? LIMIT 1').get(name);
+  db.prepare('INSERT INTO account_name_history(account_id,name,claimed_at) VALUES(?,?,?)')
+    .run(id, name, recycled ? stamp : '0001-01-01T00:00:00.000Z');
   return { id, name };
 }
 
@@ -229,5 +232,35 @@ test('server startup and HTTP registration reconcile the frozen recipients with 
       assert.equal(honor(account).title, '动物园议长');
       assert.equal(server.notificationStore.list(account.id).items.filter(item => item.title === '获得成就 · 动物园议长').length, 1);
     } finally { await new Promise(resolveClose => server.close(resolveClose)); }
+  });
+});
+
+test('operator preview and its shared grant path keep original honor ownership after rename without awarding recycled names', async () => {
+  await withTemporaryDirectory(async directory => {
+    const path = join(directory, 'rooms.sqlite'), db = new DatabaseSync(path);
+    try {
+      const accounts = new AccountStore(db);
+      const notifications = new NotificationStore(db);
+      const renamed = seedAccount(db, FIRST), deleted = seedAccount(db, SECOND);
+      accounts.lifecycle.rename(renamed, '更名后的园长#1234', new Date(NOW + 1).toISOString());
+      accounts.lifecycle.tombstone(deleted, false, new Date(NOW + 1).toISOString());
+      const firstReplacement = seedAccount(db, FIRST), secondReplacement = seedAccount(db, SECOND);
+      const run = (...extra) => runZooChairGrants(['--db', path, ...extra], { print() {} });
+      const preview = await run('--dry-run');
+      assert.equal(preview.plannedAwards, 1);
+      assert.equal(preview.recipients.find(row => row.name === FIRST).accountId, renamed.id);
+      assert.equal(preview.recipients.find(row => row.name === SECOND).accountId, null);
+      const added = grantZooChairAchievements(db, { onAchievement: ({ accountId, name, achievement, eventKey, dedupePrefix }) =>
+        notifications.create({ recipientAccountId: accountId, recipientName: name, kind: 'system', title: achievement.title,
+          body: achievement.description, url: '/profile#achievements', eventKey, dedupePrefix }) });
+      assert.equal(added.length, 1);
+      assert.equal(honor(accounts.profile(renamed.id)).title, '动物园议长');
+      for (const replacement of [firstReplacement, secondReplacement]) {
+        assert.equal(honor(accounts.profile(replacement.id)), undefined);
+        assert.equal(notifications.list(replacement.id).items.length, 0);
+      }
+      assert.equal(notifications.list(renamed.id).items.length, 1);
+      assert.equal(db.prepare("SELECT 1 FROM account_achievements WHERE account_id=? AND tier='zoo_chair'").get(deleted.id), undefined);
+    } finally { db.close(); }
   });
 });

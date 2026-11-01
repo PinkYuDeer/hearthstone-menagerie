@@ -95,6 +95,7 @@ test('third confirmed player round grants a saved referee pass at settlement and
     rounds: [1, 2].map(number => ({ number, confirmedAt: '2026-10-12T00:00:00Z', picks: { 'legacy-p': 1 },
       results: [{ playerId: 'legacy-p', rank: 4, finalScore: 0 }] })) };
   h.server.accounts.db.prepare('INSERT INTO account_match_history VALUES(?,?)').run(history.id, JSON.stringify(history));
+  h.server.accountHistoryIdentities.syncRoom(history);
   assert.equal(h.server.accounts.profile(player.id).canJudge, false);
   const game = completedGame(h, player.name);
   assert.equal(h.server.accounts.profile(player.id).canJudge, false, 'an unconfirmed third game is insufficient');

@@ -18,6 +18,8 @@ async function fixture(t) {
   const dist = join(directory, 'dist'), releaseRoot = join(directory, 'release');
   await mkdir(join(dist, 'js'), { recursive: true });
   await cp(new URL('../../dist/js/roles.js', import.meta.url), join(dist, 'js/roles.js'));
+  await mkdir(join(dist, 'data'), { recursive: true });
+  await cp(new URL('../../dist/data/animal-history.json', import.meta.url), join(dist, 'data/animal-history.json'));
   await writeFile(join(dist, 'js/app.js'), `window.testVersion = 1;${'// hello\n'.repeat(180)}`);
   await writeFile(join(dist, 'js/oracle-cap-runner.js'), '// protected runner\n'.repeat(120));
   await writeFile(join(dist, 'oracle-cap-runner.html'), '<p>protected runner</p>\n'.repeat(120));
