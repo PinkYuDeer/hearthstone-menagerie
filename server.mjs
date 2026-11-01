@@ -1275,7 +1275,11 @@ export async function createServer(options = {}) {
           ...(Object.hasOwn(body, 'matchmaking') ? { matchmaking: body.matchmaking } : {}) }));
         const resolution = resolve();
         return json(response, 200, { ...resolution, companionContext: projectIngestCompanionContext({
-          rooms: engine.rooms, account, resolution, catalog: animalCatalog }),
+          rooms: engine.rooms, account, resolution, catalog: animalCatalog,
+          resultsForRoom: room => {
+            const results = engine.results(room);
+            return [...results, engine.godResult(room, results)];
+          } }),
           partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId),
           selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
           matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) });
