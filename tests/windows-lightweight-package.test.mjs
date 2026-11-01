@@ -51,3 +51,22 @@ test('both processes must declare the same shared runtime requirement as the roo
     await assert.rejects(verifyWindowsRuntime(directory), /must use the shared .NET 10 x64 runtime/);
   }
 });
+
+test('self-contained publication requires a complete x64 runtime and consistent included framework', async t => {
+  const { directory } = await fixture(t);
+  const runtimeOptions = { tfm: 'net10.0', includedFrameworks: [{ name: 'Microsoft.NETCore.App', version: '10.0.14' }] };
+  for (const name of ['Zoo.Desktop', 'Zoo.Agent'])
+    await writeFile(join(directory, name + '.runtimeconfig.json'), JSON.stringify({ runtimeOptions }));
+  const image = Buffer.alloc(72); image.writeUInt16LE(0x5a4d); image.writeInt32LE(64, 60);
+  image.writeUInt32LE(0x4550, 64); image.writeUInt16LE(0x8664, 68);
+  for (const name of ['coreclr.dll', 'clrjit.dll', 'hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll'])
+    await writeFile(join(directory, name), image);
+  const report = await verifyWindowsRuntime(directory, { selfContained: true });
+  assert.equal(report.mode, 'self-contained'); assert.equal(report.bundledRuntime, '10.0.14'); assert.equal(report.requiredRuntime, null);
+  await assert.rejects(verifyWindowsRuntime(directory, { selfContained: false }), /deployment mode/);
+  image.writeUInt16LE(0x014c, 68); await writeFile(join(directory, 'coreclr.dll'), image);
+  await assert.rejects(verifyWindowsRuntime(directory), /must be Windows x64/);
+  image.writeUInt16LE(0x8664, 68); await writeFile(join(directory, 'coreclr.dll'), image);
+  await rm(join(directory, 'hostfxr.dll'));
+  await assert.rejects(verifyWindowsRuntime(directory), /ENOENT/);
+});

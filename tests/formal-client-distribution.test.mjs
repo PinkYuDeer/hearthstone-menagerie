@@ -10,15 +10,22 @@ import { workPath } from '../tools/maintenance/work-root.mjs';
 
 const json = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
 
-test('Windows distribution builds and publishes without bundling the .NET runtime', async () => {
+test('Windows distribution consistently builds and publishes the requested runtime deployment, bundled by default', async () => {
   const source = await readFile(join(ROOT, 'tools/zoo-platform/publish-windows.ps1'), 'utf8');
   const commands = [...source.matchAll(/Invoke-Dotnet -Arguments @\('(?:build|publish)'[^\r\n]+/g)]
     .map(match => match[0]).filter(command => command.includes("'-r', 'win-x64'"));
   assert.equal(commands.length, 2, 'both the Windows app build and publish must declare runtime deployment');
+  assert.match(source, /\[bool\]\$SelfContained = \$true/);
   for (const command of commands) {
-    assert.match(command, /'--self-contained', 'false'/);
-    assert.doesNotMatch(command, /'--self-contained', 'true'/);
+    assert.match(command, /'--self-contained', \$selfContainedArgument/);
   }
+  for (const name of ['Zoo.Agent', 'Zoo.Desktop']) {
+    const project = await readFile(join(ROOT, 'tools/zoo-platform/src', name, name + '.csproj'), 'utf8');
+    assert.match(project, /<AppHostDotNetSearch Condition="'\$\(SelfContained\)' == 'true'">AppLocal<\/AppHostDotNetSearch>/);
+    assert.match(project, /<AppHostDotNetSearch Condition="'\$\(SelfContained\)' != 'true'">Global<\/AppHostDotNetSearch>/);
+  }
+  assert.ok(source.indexOf("'verify-windows-startup.mjs'") < source.indexOf("@('prepare', '--package'"),
+    'bundled processes must actually start before publication');
 });
 
 test('the Windows publisher reuses verified inputs and preserves the old package on build or lock failure',
@@ -86,7 +93,7 @@ $env:ZOO_FIXTURE_SDK = '10.0.100'
 $publisher = Join-Path $Root 'tools/zoo-platform/publish-windows.ps1'
 $package = Join-Path $Root 'release/companion'
 $source = Join-Path $Root 'tools/zoo-platform/src/Zoo.Agent/input.cs'
-$options = @{SkipTests=$true; SkipUpdatePublication=$true; UpdateSigningDirectory=(Join-Path $Root 'signing'); ServerUrl='http://127.0.0.1:4175'}
+$options = @{SelfContained=$false; SkipTests=$true; SkipUpdatePublication=$true; UpdateSigningDirectory=(Join-Path $Root 'signing'); ServerUrl='http://127.0.0.1:4175'}
 New-Item -ItemType Directory -Path $env:ZOO_IDENTITY_LIBRARY_DIR -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $env:ZOO_IDENTITY_LIBRARY_DIR 'HearthMirror.dll') -Value 'fixture library'
 function Check([bool]$condition, [string]$message) { if (-not $condition) { throw $message } }
@@ -243,7 +250,7 @@ Write-Output 'PACKAGE_CACHE_CONTRACT_PASSED'
 // Run this contract against the chosen candidate before promotion. It does not
 // select a mutable build-candidate pointer or start any desktop/Agent process.
 const packageDirectory = process.env.ZOO_LEAN_CLIENT_DIRECTORY;
-test('the selected formal package is signed, complete and excludes the .NET runtime',
+test('the selected formal package is signed, complete and validates its declared runtime deployment',
   { skip: !packageDirectory && 'Set ZOO_LEAN_CLIENT_DIRECTORY to the candidate to verify.' }, async t => {
     const directory = resolve(packageDirectory);
     const verified = await verifyClient(directory);
@@ -251,15 +258,15 @@ test('the selected formal package is signed, complete and excludes the .NET runt
     for (const application of ['Zoo.Desktop', 'Zoo.Agent']) {
       const runtime = (await json(join(directory, 'app', application + '.runtimeconfig.json'))).runtimeOptions;
       assert.equal(runtime.tfm, 'net10.0', application);
-      assert.equal(runtime.includedFrameworks, undefined, application + ' must use the recipient runtime');
-      assert.equal(runtime.framework?.name, 'Microsoft.NETCore.App', application);
-      assert.match(runtime.framework?.version ?? '', /^10\.0\./, application);
+      const framework = verified.runtime.mode === 'self-contained' ? runtime.includedFrameworks?.[0] : runtime.framework;
+      assert.equal(framework?.name, 'Microsoft.NETCore.App', application);
+      assert.match(framework?.version ?? '', /^10\.0\./, application);
     }
     async function walk(path, prefix = '') {
       for (const entry of await readdir(path, { withFileTypes: true })) {
         assert.equal(entry.isSymbolicLink(), false, 'package cannot contain linked entries');
         const name = prefix + entry.name;
-        assert.doesNotMatch(name, /(?:^|\/)(?:coreclr|clrjit|hostfxr|hostpolicy|System\.Private\.CoreLib)\.dll$/i,
+        if (verified.runtime.mode !== 'self-contained') assert.doesNotMatch(name, /(?:^|\/)(?:coreclr|clrjit|hostfxr|hostpolicy|System\.Private\.CoreLib)\.dll$/i,
           'package cannot retain a bundled .NET runtime file');
         if (entry.isDirectory()) await walk(join(path, entry.name), name + '/');
       }

@@ -11,10 +11,12 @@ param(
     # x64 HearthMirror/Scry libraries for the optional party-roster reader. Defaults to
     # $env:ZOO_WORK_ROOT (or <repo>/../zoo-work) + dependencies/IdentityLibraries.
     [string]$IdentityLibraryDirectory,
+    [bool]$SelfContained = $true,
     [switch]$SkipTests,
     [switch]$SkipUpdatePublication
 )
 $ErrorActionPreference = 'Stop'
+$selfContainedArgument = $SelfContained.ToString().ToLowerInvariant()
 $script:relaunchCompanion = $false
 $env:MSBuildEnableWorkloadResolver = 'false'
 $nodePath = 'C:\Program Files\nodejs\node.exe'
@@ -302,7 +304,7 @@ try {
     $inputParameters = [ordered]@{ serverUrl = $ServerUrl; dataDirectory = $DataDirectory; installed = $installedPath;
         repository = $UpdateRepositoryDirectory; signing = $UpdateSigningDirectory; certificate = $CertificateThumbprint;
         signTool = $SignToolPath; nodeVersion = [string](& $nodePath --version); skipTests = [bool]$SkipTests;
-        rid = 'win-x64'; configuration = 'Release'; selfContained = $false }
+        rid = 'win-x64'; configuration = 'Release'; selfContained = $SelfContained }
     $inputFingerprint = Get-DistributionFingerprint $workspaceRoot $inputParameters
     if (Test-DistributionCache $releasePath $inputFingerprint) {
         if (-not $SkipUpdatePublication) {
@@ -341,10 +343,10 @@ try {
     # build roots; Desktop references only the IPC contracts.
     $buildArtifacts = Join-Path $compilationRoot 'release'
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
-        Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
+        Invoke-Dotnet -Arguments @('build', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', $selfContainedArgument, '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
     }
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
-        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', 'false', '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
+        Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', $selfContainedArgument, '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
     }
     [void](Assert-ChildPath $buildArtifacts $compilationRoot)
     Remove-Item -LiteralPath $buildArtifacts -Recurse -Force
@@ -367,8 +369,12 @@ try {
         $symbolPath = Assert-ChildPath $symbol.FullName $stagePath
         Remove-Item -LiteralPath $symbolPath -Force
     }
-    & $nodePath (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $stageApp
-    if ($LASTEXITCODE -ne 0) { throw 'Windows 轻量发布依赖检查失败。' }
+    & $nodePath (Join-Path $PSScriptRoot 'verify-windows-runtime.mjs') $stageApp $selfContainedArgument
+    if ($LASTEXITCODE -ne 0) { throw 'Windows 发布依赖检查失败。' }
+    if ($SelfContained) {
+        & $nodePath (Join-Path $PSScriptRoot 'verify-windows-startup.mjs') $stageApp (Join-Path $compilationRoot 'startup-checks')
+        if ($LASTEXITCODE -ne 0) { throw '自带运行环境启动检查失败，未发布。' }
+    }
     & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/build.ps1') -OutputPath (Join-Path $stagePath 'Zoo.exe')
     # The signed app can refresh an older root launcher before writing a newer
     # replacement journal. This small copy uses the existing release trust root.
