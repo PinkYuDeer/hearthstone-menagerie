@@ -59,6 +59,7 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $driver = Join-Path $output 'Recovery.exe'
 & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$driver" `
     (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateCore.cs') `
+    (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs') `
     (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs') `
     (Join-Path $taskRoot 'tools/zoo-platform/tests/Zoo.Update.Tests/InstallerDriver.cs') *> (Join-Path $output 'compile.log')
 if ($LASTEXITCODE -ne 0) { throw '首次恢复测试宿主编译失败。' }

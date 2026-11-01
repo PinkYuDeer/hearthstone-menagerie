@@ -18,6 +18,6 @@ if ($UpdateWorker) {
  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     "/out:$launcherOutput" "/win32manifest:$manifest" `
     "/win32icon:$(Join-Path $PSScriptRoot '../Zoo.Desktop/Assets/zoo-logo.ico')" `
-    (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'RuntimeSetupDialog.cs') (Join-Path $PSScriptRoot '../Shared/BrowserAuthorizationCallback.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot '../Zoo.Update/RuntimePrerequisite.cs')
+    (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'RuntimeSetupDialog.cs') (Join-Path $PSScriptRoot '../Shared/BrowserAuthorizationCallback.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateCore.cs') (Join-Path $PSScriptRoot '../Zoo.Update/UpdateStaging.cs') (Join-Path $PSScriptRoot '../Zoo.Update/RuntimePrerequisite.cs')
 if ($LASTEXITCODE -ne 0) { throw "启动入口编译失败：$LASTEXITCODE" }
 Write-Output "Windows launcher: $launcherOutput"

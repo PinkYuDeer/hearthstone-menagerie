@@ -108,7 +108,7 @@ internal sealed class LoopbackServer : IDisposable
     public void Dispose() { closed = true; listener.Stop(); thread.Join(2000); }
 }
 
-internal static class Tests
+internal static partial class Tests
 {
     // Delta-update regression checklist (isolated test fixtures only):
     // [x] Count actual response bodies and requests; unchanged large files use no network.
@@ -939,6 +939,7 @@ internal static class Tests
                 EndToEnd();
                 InstallRejectionsAndRepair();
                 DifferentialDownloadsAndProgress();
+                StagingAccessFailures();
                 Downloads();
                 AuthenticatedDownloads();
                 PreviousCleanupAndCommitRecovery();

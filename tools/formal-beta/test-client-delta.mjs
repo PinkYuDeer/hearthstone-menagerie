@@ -59,6 +59,7 @@ try {
   await execute(join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
     ['/nologo', '/target:exe', '/platform:x64', '/reference:System.Runtime.Serialization.dll', `/out:${driver}`,
       join(workspace, 'tools/zoo-platform/src/Zoo.Update/UpdateCore.cs'),
+      join(workspace, 'tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs'),
       join(workspace, 'tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'),
       join(workspace, 'tools/zoo-platform/tests/Zoo.Update.Tests/InstallerDriver.cs')]);
   const prepare = () => execute(driver, [join(fixture, 'installation'), 'prepare'], { windowsHide: true, timeout: 60000 });
