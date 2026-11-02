@@ -16,6 +16,9 @@ export const smokeGroups = {
     'tests/ui/sequential-draft-ui.test.mjs',
   ],
   '技能自动判定': [
+    'tests/unit/skills.test.mjs',
+    'tests/unit/postgame-preparation.test.mjs',
+    'tests/ui/postgame-ui.test.mjs',
     'tests/unit/mouse-condition.test.mjs',
     'tests/unit/deer-condition.test.mjs',
     'tests/unit/skunk-auto-passive.test.mjs',

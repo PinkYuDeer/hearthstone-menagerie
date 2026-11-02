@@ -251,6 +251,18 @@ test('panda stays automatically effective and exposes a correct judge-only simul
   const markup=f.scope.postgamePandaMarkup();assert.match(markup,/登记同时出局/);
   assert.match(markup,/data-request="panda-passive"/);assert.match(markup,/data-request="parrot-use"/);
   assert.match(markup,/已登记同时出局：局后选手3/);assert.doesNotMatch(markup,/data-request="(?:parrot-copy|pending-panda)"/);
+  f.scope.room.phase='settlement';assert.match(f.scope.postgamePandaMarkup(),/登记同时出局/);
   f.scope.isJudge=()=>false;assert.equal(f.scope.postgamePandaMarkup(),'');
+  f.scope.isJudge=()=>true;f.scope.room.phase='finished';assert.equal(f.scope.postgamePandaMarkup(),'');
   f.scope.isJudge=()=>true;f.scope.room.phase='playing';assert.equal(f.scope.postgamePandaMarkup(),'');
+});
+
+test('settlement skill center includes the optional panda action for judges and keeps finished history read-only',()=>{
+  const f=lineupFixture();f.scope.room.current.skills=[{id:'panda',playerId:'p2',roleId:20,status:'approved',payload:{}}];
+  Object.assign(f.scope,{settlementRevealed:()=>true,publicSkillRecordsMarkup:()=>'<section>公开记录</section>',postgameCombatChecksMarkup:()=>'',skillBattleLedgerMarkup:()=>''});
+  const start=source.indexOf('function skillCenterMarkup('),end=source.indexOf('function skunkRoundKey(',start);
+  runInContext(source.slice(start,end),createContext(f.scope));
+  f.scope.room.phase='settlement';assert.match(f.scope.skillCenterMarkup(),/公开记录.*登记同时出局/s);
+  f.scope.isJudge=()=>false;assert.equal(f.scope.skillCenterMarkup(),'<section>公开记录</section>');
+  f.scope.isJudge=()=>true;f.scope.room.phase='finished';assert.equal(f.scope.skillCenterMarkup(),'<section>公开记录</section>');
 });

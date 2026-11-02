@@ -122,15 +122,42 @@ test('panda gives plus below its placement, minus above, and only adds a self-wi
   assert.ok(Object.values(result(winning)).every(item => item.skillScore === 1));
 });
 
-test('panda simultaneous elimination waits for judge override', () => {
+test('panda uses placement for same-round deaths from either combat events or elimination registration', () => {
+  for (const timing of ['combat', 'registration']) {
+    const state = room({ p4: 20 });
+    approve(state, 'p4');
+    if (timing === 'combat') state.current.combatEvents = ['p3', 'p4', 'p5'].map(victimId => ({ id: victimId, killerId: 'p1', victimId, gameRound: 8, lethal: true }));
+    else state.current.eliminationRounds = { p3: 8, p4: 8, p5: 8 };
+    const scores = result(state);
+    assert.equal(scores.p3.skillScore, -1, timing);
+    assert.equal(scores.p4.skillScore, 0, timing);
+    assert.equal(scores.p5.skillScore, 1, timing);
+    assert.match(scores.p3.note, /名次高于熊猫/);
+    assert.match(scores.p5.note, /名次低于熊猫/);
+  }
+});
+
+test('panda only treats judge-registered players as simultaneous and still honors explicit score rulings', () => {
   const state = room({ p4: 20 });
-  approve(state, 'p4', { overrides: [{ playerId: 'p3', delta: -1, reason: '裁判确认熊猫先淘汰' }] });
+  approve(state, 'p4', { simultaneousPlayerIds: ['p3', 'p5'], overrides: [{ playerId: 'p3', delta: -1, reason: '裁判确认熊猫先淘汰' }] });
   state.current.combatEvents = [{ id: 'panda-death', killerId: 'p1', victimId: 'p4', gameRound: 8 }, { id: 'same-round-death', killerId: 'p2', victimId: 'p5', gameRound: 8 }, { id: 'overridden-death', killerId: 'p1', victimId: 'p3', gameRound: 8 }];
   const scores = result(state);
   assert.equal(scores.p5.skillScore, 0);
-  assert.match(scores.p5.note, /同回合淘汰/);
+  assert.match(scores.p5.note, /裁判登记.*同时出局，计 0 分/);
   assert.equal(scores.p3.skillScore, -1);
   assert.match(scores.p3.note, /裁判确认熊猫先淘汰/);
+});
+
+test('copied panda ranks same-round deaths against the copier and keeps its ruling separate from the original panda', () => {
+  const state = room({ p4: 7, p6: 20 });
+  approve(state, 'p4', { mode: 'copy', targetId: 'p6' });
+  approve(state, 'p4', { mode: 'use', simultaneousPlayerIds: ['p3'] });
+  approve(state, 'p6');
+  state.current.eliminationRounds = { p3: 12, p4: 12, p5: 12, p6: 12, p7: 12 };
+  const scores = result(state);
+  assert.equal(scores.p3.skillScore, -1, 'only the copier explicitly registered p3 as simultaneous');
+  assert.equal(scores.p5.skillScore, 0, 'below copier +1, above original panda -1');
+  assert.equal(scores.p7.skillScore, 2, 'below both pandas +2 despite same-round deaths');
 });
 
 test('mouse and weasel reject same target only in immediately preceding round', () => {

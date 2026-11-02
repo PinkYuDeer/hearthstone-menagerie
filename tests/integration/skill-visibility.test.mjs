@@ -360,7 +360,6 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
     await g.action(g.judge, 'rank', { rank: index + 1, playerId: player.id });
     if (index > 0) await g.action(g.judge, 'set_elimination_round', { playerId: player.id, gameRound: 20 - index });
   }
-  await g.action(g.judge, 'finish_game');
   const streams = [];
   for (const actor of [null, target]) {
     const stream = await h.events(g.room.id, actor);
@@ -370,6 +369,8 @@ test('settlement reveals scoring and God over HTTP/SSE, keeps evidence private, 
     assert.equal(Object.hasOwn(initial.current.god, 'borrowedRoleId'), false);
     streams.push(stream);
   }
+  await g.action(g.judge, 'finish_game');
+  assert.equal(g.room.phase, 'settlement', 'optional panda review does not postpone the public settlement');
   await g.action(g.judge, 'prepare_settlement');
   await g.action(g.judge, 'adjust', { playerId: g.role(21).id, value: 1, note: '未确认调整说明' });
   assert.ok(g.room.current.skillTrace.length > 0);

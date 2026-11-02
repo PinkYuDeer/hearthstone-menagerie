@@ -94,7 +94,7 @@ test('native, copied, and borrowed panda reviews stay optional and contain no sk
   addSkill(room, { playerId: 'p5', roleId: 20, god: true });
   const result = postgamePreparation(room);
   assert.equal(result.pandaReviewCount, 3);
-  assert.equal(result.hasPostgame, true);
+  assert.equal(result.hasPostgame, false);
   assert.equal(result.requiredCount, 0);
   assert.deepEqual(result.waitingIds, []);
   assert.equal(result.ready, true);
@@ -234,14 +234,22 @@ test('newly submitted skills invalidate stale omission lists and stale revisions
   assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[0]).finalScore, 10);
 });
 
-test('automatic panda preserves an optional review step without reactivation, and simultaneous-place adjudication persists into scores and history', () => {
+test('automatic panda skips an empty postgame step and judge-only simultaneous rulings remain available in settlement and history', () => {
   const g = game({ roles: [20, ...ordinary.slice(1)] }); g.start();
   const passive = g.room.current.skills.find(item => item.playerId === g.ids[0]);
   assert.equal(passive.automatic, true); g.rankings([g.ids[1], g.ids[2], g.ids[3], g.ids[0], ...g.ids.slice(4)]);
-  g.action(g.judge, 'finish_game'); assert.equal(g.room.phase, 'postgame');
+  for (const playerId of [g.ids[2], g.ids[0], g.ids[4]]) g.action(g.judge, 'set_elimination_round', { playerId, gameRound: 18 });
+  g.action(g.judge, 'finish_game'); assert.equal(g.room.phase, 'settlement');
+  assert.equal(g.room.current.postgameSkipped, true);
+  assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[2]).skillScore, -1);
+  assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[4]).skillScore, 1);
   assert.equal(g.room.current.postgamePreparation.pandaReviewCount, 1);
   assert.deepEqual(g.room.current.postgamePreparation.waitingIds, []);
   g.reject(g.actors[0], 'adjudicate_panda', { requestId: passive.id, payload: { simultaneousPlayerIds: [g.ids[4]] } }, 403);
+  g.action(g.helper, 'adjudicate_panda', { requestId: passive.id, payload: { simultaneousPlayerIds: [g.ids[4]] } });
+  assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[4]).skillScore, 0);
+  g.action(g.helper, 'adjudicate_panda', { requestId: passive.id, payload: { simultaneousPlayerIds: [] } });
+  assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[4]).skillScore, 1);
   g.action(g.helper, 'adjudicate_panda', { requestId: passive.id, payload: { simultaneousPlayerIds: [g.ids[4]] } });
   g.action(g.judge, 'prepare_settlement');
   assert.equal(g.room.current.skillResults.find(item => item.playerId === g.ids[4]).skillScore, 0);
@@ -256,6 +264,7 @@ test('copied panda stays an optional review and copied weasel stays an independe
     g.request(0, { mode: 'copy', targetId: g.ids[1] }); g.start(); g.rankings(); g.action(g.judge, 'finish_game');
     const own = g.room.current.postgamePreparation.participants.find(item => item.id === g.ids[0]);
     if (copiedRole === 20) {
+      assert.equal(g.room.phase, 'settlement');
       assert.equal(own.required, false); assert.equal(g.room.current.postgamePreparation.pandaReviewCount, 2);
       g.action(g.judge, 'prepare_settlement');
     } else {
@@ -270,7 +279,7 @@ test('copied panda stays an optional review and copied weasel stays an independe
 test('God borrowed panda stays optional, while God borrowed weasel waits under its owner ID without exposing its chosen target', () => {
   for (const borrowedRole of [20, 6]) {
     const g = game({ borrowedRole }); g.start(); g.rankings(); g.action(g.judge, 'finish_game');
-    assert.equal(g.room.phase, 'postgame');
+    assert.equal(g.room.phase, borrowedRole === 20 ? 'settlement' : 'postgame');
     const progress = g.room.current.postgamePreparation, godId = g.room.god.id;
     if (borrowedRole === 20) { assert.deepEqual(progress.waitingIds, []); assert.equal(progress.pandaReviewCount, 1); }
     else {

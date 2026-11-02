@@ -235,7 +235,7 @@ export function publicSkillRecordsMarkup(){
 // @tournament-source {"order":413,"kind":"declaration","name":"skillCenterMarkup"}
 
 export function skillCenterMarkup(){
-  if(viewActions.settlementRevealed())return viewActions.publicSkillRecordsMarkup()+(viewState.room.phase==='settlement'?viewActions.postgameCombatChecksMarkup()+viewActions.skillBattleLedgerMarkup():'');
+  if(viewActions.settlementRevealed())return viewActions.publicSkillRecordsMarkup()+(viewState.room.phase==='settlement'?viewActions.postgamePandaMarkup()+viewActions.postgameCombatChecksMarkup()+viewActions.skillBattleLedgerMarkup():'');
   const player=viewActions.myPlayer(), original=player?viewActions.roleById(viewState.room.current.picks[player.id]):null, effective=viewActions.ownEffectiveRole();
   const state=original?viewActions.lineupSkillState(player.id,original):null;
   const allowed=original&&viewActions.skillStages(effective?.id||original.id).includes(viewActions.skillPhase())&&['pregame','playing','postgame'].includes(viewState.room.phase)&&!(effective?.id===viewActions.legacyRoleIdForAnimal('elephant')&&viewState.room.current.rankings.indexOf(player.id)>=viewActions.legacyRoleIdForAnimal(null)&&viewState.room.current.rankings.indexOf(player.id)<viewActions.legacyRoleIdForAnimal('mouse'));

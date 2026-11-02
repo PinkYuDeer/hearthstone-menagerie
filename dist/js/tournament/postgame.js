@@ -157,9 +157,9 @@ export function postgameCombatChecksMarkup(){
 // @tournament-source {"order":379,"kind":"declaration","name":"postgamePandaMarkup"}
 
 export function postgamePandaMarkup(){
-  if(viewState.room.phase!=='postgame'||!viewActions.isJudge())return '';
+  if(!['postgame','settlement'].includes(viewState.room.phase)||!viewActions.isJudge())return '';
   const pandas=(viewState.room.current.skills||[]).filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('panda'));
   if(!pandas.length)return '';
-  return `<div class="postgame-panda-reviews"><h3>熊猫 · 同时出局裁定</h3><p class="field-help">团宠已自动生效。若有人与技能主体同时出局，可在此登记；没有同时出局则无需补充。</p><div class="skill-review-grid">${pandas.map(request=>`<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+viewActions.escapeHTML(request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、')):'按名次自动计算，可补充同时出局的选手。'}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">登记同时出局</button></article>`).join('')}</div></div>`;
+  return `<div class="postgame-panda-reviews"><h3>熊猫 · 同时出局裁定</h3><p class="field-help">团宠已按名次自动计分。同回合淘汰仍按名次判断先后；只有裁判确认同时出局时才需登记。</p><div class="skill-review-grid">${pandas.map(request=>`<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+viewActions.escapeHTML(request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、')):'按名次自动计算，可补充同时出局的选手。'}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">登记同时出局</button></article>`).join('')}</div></div>`;
 }
 // @tournament-end
