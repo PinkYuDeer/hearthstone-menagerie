@@ -13,12 +13,14 @@ internal static class Program
         string? state = callback is null ? null : CompanionActivation.ParseState(callback);
         if (callback is not null && (state is null || args.Length != 1)) return;
         Arguments = WorkspaceLaunch.ResolveArguments(callback is null ? args : [], AppContext.BaseDirectory);
+        using var session = new AgentSession(Arguments);
+        using var overlay = Arguments.Contains("--overlay") ? new OverlayInstance(session.DataDirectory, session.ServerUrl) : null;
+        if (overlay is { IsPrimary: false }) return;
         bool isolated = Arguments.Contains("--overlay") || Arguments.Contains("--smoke-ui")
             || AgentSession.ArgumentValue(Arguments, "--preview-scene") is not null || AgentSession.ArgumentValue(Arguments, "--screenshot") is not null;
         if (!isolated)
         {
             if (callback is null) CompanionActivation.RegisterPackagedProtocol(AppContext.BaseDirectory);
-            var session = new AgentSession(Arguments);
             Activation = new CompanionActivation(session.DataDirectory, session.ServerUrl);
             if (!Activation.IsPrimary) { Activation.Forward(state); Activation.Dispose(); Activation = null; return; }
         }

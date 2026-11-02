@@ -3,6 +3,7 @@ using System.Text;
 using Zoo.Desktop;
 
 if (AgentStartupChecks.RunChild(args)) return;
+if (OverlayInstanceChecks.RunChild(args)) return;
 if (args is ["--ingest-v2-e2e", var e2eWebsiteOrigin, var e2eIngestOrigin, var e2eDataDirectory, var e2eFixtureInput, var e2eInternalToken, var e2eAccountId])
 {
     var session = new AgentSession(["--data-dir", Path.GetFullPath(e2eDataDirectory), "--fixed-server", e2eWebsiteOrigin,
@@ -100,6 +101,13 @@ if (args.Contains("--exit-checks"))
     return;
 }
 
+if (args.Contains("--overlay-instance-checks"))
+{
+    OverlayInstanceChecks.Run(Check);
+    Console.WriteLine($"{passed} overlay instance checks passed.");
+    return;
+}
+
 await PackageBoundaryChecks.RunAsync(Check);
 
 JsonElement TaskFixture(string fields, int schema = 1) => JsonSerializer.Deserialize<JsonElement>($$"""
@@ -123,6 +131,7 @@ DefaultProfileChecks.Run(Check);
 CloseBehaviorChecks.Run(Check);
 await AgentStartupChecks.RunAsync(Check);
 ProtocolActivationChecks.Run(Check);
+OverlayInstanceChecks.Run(Check);
 await WebLoginChecks.RunAsync(Check);
 var workspaceFixture = Path.GetFullPath(Path.Combine("outputs", "zoo-workspace-launch-" + Guid.NewGuid()));
 Directory.CreateDirectory(workspaceFixture);
