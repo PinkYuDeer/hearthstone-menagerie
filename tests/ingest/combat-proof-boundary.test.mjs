@@ -30,6 +30,44 @@ test('a self-pairing never creates a directional battle or a kill even with a po
   assert.deepEqual(proof.battles, []); assert.deepEqual(proof.kills, []);
 });
 
+for (const field of ['localPlayerId', 'opponentPlayerId']) test(`a sealed pairing missing ${field} stays pending without guessing an opponent or rejecting JSON`, () => {
+  const value = room(); board(value, 1); death(value, ids[1], 1);
+  const input = revise(snapshot(value), raw => {
+    delete raw.sources[0].rounds[0].sections.pairings[0].value[field];
+  });
+  const proof = evaluateIngestCombatProof({ room: value, snapshot: input });
+  assert.equal(proof.battles.length, 2);
+  assert(proof.battles.every(item => item.state === 'pending_evidence'
+    && item.missing.includes('combat_pairing_identity_incomplete')
+    && !item.conflicts.includes('combat_opponent_conflict')));
+  assert.deepEqual(proof.kills, []);
+  const repaired = evaluateIngestCombatProof({ room: value, snapshot: snapshot(value) });
+  assert(repaired.battles.every(item => item.state === 'satisfied' && item.closed));
+  assert.equal(repaired.kills.length, 1); assert.equal(repaired.kills[0].state, 'satisfied');
+});
+
+for (const opponent of [null, '', ids[0]]) test(`a sealed ${opponent === ids[0] ? 'self' : opponent === null ? 'null' : 'empty'} opponent never becomes a definite opponent conflict`, () => {
+  const value = room(); board(value, 1); death(value, ids[1], 1);
+  const input = revise(snapshot(value), raw => {
+    raw.sources[0].rounds[0].sections.pairings[0].value.opponentPlayerId = opponent;
+  });
+  const proof = evaluateIngestCombatProof({ room: value, snapshot: input });
+  assert(proof.battles.every(item => item.state === 'pending_evidence'
+    && item.missing.includes('combat_pairing_identity_incomplete') && item.conflicts.length === 0));
+  assert.deepEqual(proof.kills, []);
+});
+
+test('two complete distinct but disagreeing opponent identities remain a real conflict', () => {
+  const value = room(); board(value, 1); death(value, ids[1], 1);
+  const input = revise(snapshot(value), raw => {
+    raw.sources[0].rounds[0].sections.pairings[0].value.opponentPlayerId = ids[2];
+  });
+  const proof = evaluateIngestCombatProof({ room: value, snapshot: input });
+  assert(proof.battles.length > 0);
+  assert(proof.battles.every(item => item.state === 'conflict' && item.conflicts.includes('combat_opponent_conflict')));
+  assert.deepEqual(proof.kills, []);
+});
+
 test('a reliable ghost pairing with an unknown result and a previously dead corpse closes real-opponent applicability', () => {
   const value = room(); board(value, 1); death(value, ids[1], 1); board(value, 2, { [ids[1]]: 0 });
   const proof = evaluateIngestCombatProof({ room: value,

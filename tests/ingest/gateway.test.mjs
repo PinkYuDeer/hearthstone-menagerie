@@ -463,7 +463,7 @@ test('status relays matchmaking presence, omission and explicit null with the we
   assert.equal(cleared.body.matchmakingRevision, null);
   assert.equal(seen.at(-1).matchmaking, null);
 });
-test('a pufferfish stop preserves in-room status, rejects late frames and resumes a later attempt on the same capture', async t => {
+test('a pufferfish stop preserves in-room status and accepts authorized queued evidence before a later attempt', async t => {
   const x = await setup(t), { sessionToken: token } = await x.login();
   assert.equal((await x.capture(token)).status, 201);
   const upload = () => x.request('/ingest/v2/captures/capture-a/frames', frame([event(1)]), { token });
@@ -472,8 +472,10 @@ test('a pufferfish stop preserves in-room status, rejects late frames and resume
   const stopped = await x.request('/ingest/v2/status', { captureId: 'capture-a' }, { token });
   assert.equal(stopped.body.webState.state, 'in_room');
   assert.equal(stopped.body.webState.uploadRequired, false);
-  assert.deepEqual((await upload()).body.error, 'upload_not_required');
-  assert.equal(x.store.getCapture('capture-a').ack, 0);
+  const late = await upload();
+  assert.equal(late.status, 200);
+  assert.equal(late.body.webState.uploadRequired, false);
+  assert.equal(x.store.getCapture('capture-a').ack, 1);
   x.setResolverHook(async () => ({ webState: { state: 'in_room', roomId: 'room-a' },
     context: { roomId: 'room-a', revision: 2, roomRound: 1, attemptId: 'new' } }));
   assert.equal((await upload()).status, 200);

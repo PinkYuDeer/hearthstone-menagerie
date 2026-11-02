@@ -48,6 +48,11 @@ test('captured room waits for automatic binding and keeps a collapsed evidence-g
   assert.match(html, /<details class="god-binding-fallback"><summary>采集证据不足时由裁判补录<\/summary><form id="god-bind-form"/);
   assert.doesNotMatch(html, /<details class="god-binding-fallback"[^>]*\bopen/);
   assert.match(f.blockers().join(' '), /等待服务器.*完整八人排名自动绑定共生者.*证据不足时可由裁判补录/);
+  f.room.current.god.bindingNotRequired = true;
+  assert.doesNotMatch(f.render(), /god-bind-form|god-binding-automatic/);
+  assert.match(f.render(), /本局提前结束，无需绑定/);
+  assert.doesNotMatch(f.blockers().join(' '), /绑定共生者/);
+  delete f.room.current.god.bindingNotRequired;
   f.room.current.god.boundPlayerId = 'p8';
   const bound = f.render();
   assert.match(bound, /本局共生者<\/span><strong>选手8<\/strong>/);

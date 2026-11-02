@@ -1,4 +1,6 @@
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
+import { damageRevisionMarkup } from '../../dist/js/tournament/damage-revision.js';
+import { ui as revisionUi, actions as revisionActions } from '../../dist/js/tournament/runtime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -31,6 +33,11 @@ function fixture(){
     escapeHTML:value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])),
   };
   scope.profileNameMarkup=scope.escapeHTML;
+  scope.damageRevisionMarkup=report=>{
+    revisionUi.room=room;
+    Object.assign(revisionActions,{isJudge:scope.isJudge,escapeHTML:scope.escapeHTML,playerOptions:scope.playerOptions});
+    return damageRevisionMarkup(report);
+  };
   runInContext(definitions,createContext(scope));
   const a={killerId:'a',gameRound:8,damage:12},b={killerId:'b',gameRound:10,damage:15};
   const report=(id,entries,extra={})=>{const report={id,skillRequestId:'native',playerId:'owner',status:'approved',entries,noTrigger:false,...extra};room.current.damageReports.push(report);return report;};
@@ -54,10 +61,11 @@ test('different rounds, damage and outcomes remain distinct while equivalent omi
   assert.match(html,/凤麟先生 · 第 9 回合 · 12 点伤害/);assert.match(html,/凤麟先生 · 第 8 回合 · 13 点伤害/);assert.match(html,/胜利 · 不触发/);assert.match(html,/平局 · 不触发/);
 });
 
-test('live approved hits merge, but every pending request keeps its own confirmation and return actions',()=>{
+test('judge hits retain original report IDs for correction and every pending request keeps its confirmation actions',()=>{
   const f=fixture();f.room.phase='playing';f.report('approved-1',[f.a]);f.report('approved-2',[f.a,f.b]);
   f.report('pending-1',[f.a],{status:'pending'});f.report('pending-2',[f.a],{status:'pending'});f.report('rejected',[f.a],{status:'rejected'});
-  const html=f.scope.skunkDamageMarkup();assert.equal(count(html,'class="notice-card"'),4);assert.equal(count(html,'>已确认</span>'),1);
+  const html=f.scope.skunkDamageMarkup();assert.equal(count(html,'class="notice-card"'),5);assert.equal(count(html,'>已确认</span>'),2);
+  for(const id of ['approved-1','approved-2','rejected'])assert.match(html,new RegExp(`data-report="${id}" data-report-revision="0"`));
   assert.equal(count(html,'>待裁判确认</span>'),2);assert.equal(count(html,'>已退回</span>'),1);
   for(const id of ['pending-1','pending-2']){
     assert.match(html,new RegExp(`data-action="approve-skunk-report" data-report="${id}"`));
@@ -76,7 +84,7 @@ test('native, parrot and God armor remain separate even when they affect the sam
   const html=f.scope.publicSkillRecordsMarkup();
   for(const id of ['owner','copy','god'])assert.equal(count(card(html,id),'凤麟先生 · 第 8 回合 · 12 点伤害'),1);
   assert.match(card(html,'copy'),/鹦鹉 → 刺猬/);assert.match(card(html,'god'),/上帝 · 刺猬/);
-  const ledger=f.scope.skunkDamageMarkup();assert.equal(count(ledger,'class="skunk-ledger"'),3);assert.equal(count(ledger,'class="notice-card"'),3);
+  const ledger=f.scope.skunkDamageMarkup();assert.equal(count(ledger,'class="skunk-ledger"'),3);assert.equal(count(ledger,'class="notice-card"'),6);
 });
 
 test('legacy reports join their unique player skill while a God report stays in the God record',()=>{
@@ -85,12 +93,12 @@ test('legacy reports join their unique player skill while a God report stays in 
   f.report('legacy-god',[f.a],{skillRequestId:undefined,actorType:'god',ownerId:'god'});
   const html=f.scope.publicSkillRecordsMarkup();assert.equal(count(card(html,'owner'),'<span>反甲作用人</span>'),1);
   assert.equal(count(card(html,'owner'),'凤麟先生 · 第 8 回合 · 12 点伤害'),1);assert.equal(count(card(html,'god'),'凤麟先生 · 第 8 回合 · 12 点伤害'),1);
-  const ledger=f.scope.skunkDamageMarkup();assert.equal(count(ledger,'class="notice-card"'),2);
+  const ledger=f.scope.skunkDamageMarkup();assert.equal(count(ledger,'class="notice-card"'),3);
 });
 
 test('merged no-trigger reports show once and confirmed notes and names stay escaped',()=>{
   const f=fixture();f.report('none-1',[],{noTrigger:true});f.report('none-2',[],{noTrigger:true});
   assert.equal(count(card(f.scope.publicSkillRecordsMarkup(),'owner'),'本局未触发'),1);
   f.room.players[1].name='<img src=x>';f.report('hit-1',[f.a],{judgeNote:'<script>bad</script>'});f.report('hit-2',[f.a],{judgeNote:'额外核对'});
-  const html=f.scope.skunkDamageMarkup();assert.equal(count(html,'class="notice-card"'),1);assert.match(html,/&lt;img src=x&gt;/);assert.match(html,/&lt;script&gt;bad&lt;\/script&gt;；额外核对/);assert.doesNotMatch(html,/<script>|<img/);
+  const html=f.scope.skunkDamageMarkup();assert.equal(count(html,'class="notice-card"'),4);assert.match(html,/&lt;img src=x&gt;/);assert.match(html,/&lt;script&gt;bad&lt;\/script&gt;/);assert.match(html,/额外核对/);assert.doesNotMatch(html,/<script>|<img/);
 });

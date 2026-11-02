@@ -154,6 +154,7 @@ export function createRoomAggregator({ context, state } = {}) {
         source.summary.identities?.[value.victimPlayerId] ?? value.victimPlayerId);
       if (value.boundary === 'lethal_combat' && !rosterIds.includes(victimPlayerId)) return null;
       result.value = { ...value, players, ...(victimPlayerId ? { victimPlayerId } : {}) };
+      if (value.boundary === 'lethal_combat') result.requestId = `lethal:${victimPlayerId}`;
     }
     result.key = claimKey(room, result);
     return result;
@@ -359,10 +360,13 @@ export function createRoomAggregator({ context, state } = {}) {
       // Reaffirm that value once so consumers can close their persisted review;
       // clearing its slots also makes idle seals and restarts idempotent.
       const reaffirm = previous?.valueHash === candidate.valueHash && reviewSlots.length > 0;
-      if (!candidate.conflict && (!previous || reaffirm
+      const boardEvidenceHash = candidate.kind === 'leaderboard.snapshot' ? contentHash(candidate.evidenceRefs) : null;
+      const newBoardWitness = boardEvidenceHash && previous?.valueHash === candidate.valueHash && previous.evidenceHash !== boardEvidenceHash;
+      if (!candidate.conflict && (!previous || reaffirm || newBoardWitness
           || previous.valueHash !== candidate.valueHash && LIVE_KINDS.has(candidate.kind))) {
         appendEvent(events, 'fact', key, candidate.value, candidate.evidenceRefs, sealId);
-        applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash });
+        applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash,
+          ...(boardEvidenceHash ? { evidenceHash: boardEvidenceHash } : {}) });
         for (const slot of reviewSlots) reviewState.delete(slot);
         continue;
       }

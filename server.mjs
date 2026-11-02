@@ -1172,7 +1172,7 @@ export async function createServer(options = {}) {
     await cardCatalogRegistry.prepare?.([...new Set(snapshots.flatMap(ruleSnapshotCardBuilds))]);
     return captureCardCatalogs();
   }
-  async function refreshCatalogOpeningEvidence() {
+  async function refreshCatalogDependentEvidence() {
     if (!ingestRuleEvidenceStore) return;
     const snapshots = Object.values(engine.rooms).map(room => ingestRuleEvidenceStore.load(room)).filter(Boolean);
     const getVerifiedCardCatalog = await prepareCardCatalogs(snapshots);
@@ -1187,6 +1187,8 @@ export async function createServer(options = {}) {
         if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
         const before = JSON.stringify(room);
         engine.applyIngestOpeningEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
+        engine.applyIngestHawkEvidence(room.id, currentSnapshot);
+        engine.applyIngestCombatEvidence(room.id, currentSnapshot, { getVerifiedCardCatalog });
         const latest = engine.getPrivateRoom(room.id);
         refreshIngestRegistrationDisplay(latest);
         return before === JSON.stringify(latest) ? NO_MUTATION : engine.getRoom(room.id);
@@ -1283,8 +1285,9 @@ export async function createServer(options = {}) {
           engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
           engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
           engine.applyIngestSettlementEvidence(roomId, snapshot);
+          engine.applyIngestHawkEvidence(roomId, snapshot);
           engine.applyIngestLionEvidence(roomId, snapshot);
-          engine.applyIngestCombatEvidence(roomId, snapshot);
+          engine.applyIngestCombatEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
           if (JSON.stringify(engine.rooms[roomId]) !== before) changed.set(roomId, engine.rooms[roomId]);
         }
         for (const roomId of new Set(stagedEvents.map(event => event.roomId))) {
@@ -1302,7 +1305,7 @@ export async function createServer(options = {}) {
       persistCursor: nextCursor => { stagedCursor = nextCursor; },
     });
     const drain = () => ingestRoomEventConsumer.drain().then(async result => {
-      await refreshCatalogOpeningEvidence();
+      await refreshCatalogDependentEvidence();
       ingestRoomEventError = null;
       return result;
     }).catch(error => {
@@ -1848,8 +1851,9 @@ export async function createServer(options = {}) {
                 engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
                 engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
                 engine.applyIngestSettlementEvidence(id, ruleSnapshot);
+                engine.applyIngestHawkEvidence(id, ruleSnapshot);
                 engine.applyIngestLionEvidence(id, ruleSnapshot);
-                engine.applyIngestCombatEvidence(id, ruleSnapshot);
+                engine.applyIngestCombatEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
               }
               if (!result.deleted) refreshIngestRegistrationDisplay(engine.getPrivateRoom(id));
               return result.deleted ? result : engine.getRoom(id);

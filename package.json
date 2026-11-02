@@ -7,7 +7,7 @@
     "start": "node server.mjs --port 4173 --host 0.0.0.0",
     "test": "node tools/testing/run-tests.mjs all",
     "test:smoke": "node tools/testing/run-tests.mjs smoke",
-    "test:ingest": "node --test --test-timeout=25000 tests/ingest/*.test.mjs",
+    "test:ingest": "node --test --test-concurrency=4 --test-timeout=25000 tests/ingest/*.test.mjs",
     "start:ingest": "node services/ingest/main.mjs",
     "check:runtime": "node tools/maintenance/check-runtime.mjs",
     "check:source": "node tools/maintenance/check-source-limits.mjs",

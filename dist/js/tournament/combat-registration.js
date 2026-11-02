@@ -59,6 +59,8 @@ export function legacyResultsMarkup(){const allowed=viewActions.isJudge()||(view
 export function flamingoCombatFormMarkup(skill){
   const targetId=skill.payload?.targetId;
   if(!targetId)return '';
+  if((viewState.room.formalCompanion?.registrations||[]).some(item=>item.type==='ingest_domain_registration'&&item.payload?.requestId===skill.id
+    &&item.payload.metric==='kills'&&item.payload.windowClosed===true&&['satisfied','no_trigger','not_applicable'].includes(item.payload.verdict)))return '<p class="empty-compact">操纵目标的真实击杀已核对，无需重复填写；证据更正请在本局信息登记中复核。</p>';
   return `<form class="player-combat-form combat-form" id="combat-skill-${viewActions.escapeHTML(skill.id)}" data-skill="${skill.id}" data-effective-role="25" data-combat-subject="${viewActions.escapeHTML(targetId)}"><div class="combat-form-heading"><strong>${viewActions.escapeHTML(viewActions.playerName(skill.playerId))} · 操纵击杀记录</strong><span>仅技能主体和裁判可见</span></div><p class="field-help">登记 ${viewActions.escapeHTML(viewActions.playerName(targetId))} 的真实击杀；重复登记的同一次击杀不会重复计分。</p><label>被击杀选手<select name="combatTargetId" data-no-player-random required>${viewActions.playerOptions('',[targetId],'选择被击杀选手')}</select></label><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际游戏回合" required></label><button class="button outline" data-submit type="submit">${viewActions.isJudge()?'确认击杀':'提交击杀记录'}</button></form>`;
 }
 // @tournament-end
@@ -67,6 +69,9 @@ export function flamingoCombatFormMarkup(skill){
 
 export function playerCombatFormMarkup(skill){
   const effective=Number(skill.payload?.copiedRoleId||skill.roleId);
+  if((viewState.room.formalCompanion?.registrations||[]).some(item=>item.type==='ingest_domain_registration'&&item.payload?.requestId===skill.id
+    &&item.payload.metric===(effective===viewActions.legacyRoleIdForAnimal('rooster')?'ren':'kills')&&item.payload.windowClosed===true
+    &&['satisfied','no_trigger','not_applicable'].includes(item.payload.verdict)))return '<p class="empty-compact">适用范围内的真实击杀已核对，无需重复填写；证据更正请在本局信息登记中复核。</p>';
   if(effective===viewActions.legacyRoleIdForAnimal('rooster'))return viewActions.roosterCombatFormMarkup(skill);if(effective===viewActions.legacyRoleIdForAnimal('flamingo'))return viewActions.flamingoCombatFormMarkup(skill);
   const targetIds=effective===viewActions.legacyRoleIdForAnimal('white-wolf')?skill.payload?.targetIds||[skill.payload?.targetId].filter(Boolean):[skill.payload?.targetId].filter(Boolean);
   const targetOptions=targetIds.map(id=>`<option value="${id}">${viewActions.escapeHTML(viewActions.playerName(id))}</option>`).join('');
@@ -118,8 +123,40 @@ export function resultsMarkup(){
   if(viewState.room.workflowVersion!==2)return markup;
   if(viewState.room.phase==='playing')markup=markup.replace('data-action="prepare_settlement"','data-action="finish_game"').replace('八人成绩确认，进入结算','裁判确认完赛，继续结算');
   else markup=markup.replace(/<div class="phase-actions">[\s\S]*?<\/div>/,viewActions.isJudge()?viewActions.postgameStartMarkup('bottom'):'<p class="waiting-note">等待裁判确认局后技能并进入积分结算。</p>');
-  if(viewState.room.phase==='playing'&&(viewActions.pendingSkills().length||(viewState.room.current.combatReports||[]).some(report=>report.status==='pending')||(viewState.room.current.battleReports||[]).some(report=>report.status==='pending')||(viewState.room.current.skills||[]).some(request=>viewActions.collaborationMissing(request).length)||viewActions.awaitingTargets().length||viewActions.missingEliminationPlayers().length||viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId))markup=markup.replace(/(<button[^>]*data-action="finish_game"[^>]*)(>)/,(all,start,end)=>start.includes('disabled')?all:`${start} disabled${end}`);
-  return markup;
+  if(viewState.room.phase==='playing'&&(viewActions.pendingSkills().length||(viewState.room.current.combatReports||[]).some(report=>report.status==='pending')||(viewState.room.current.battleReports||[]).some(report=>report.status==='pending')||(viewState.room.current.skills||[]).some(request=>viewActions.collaborationMissing(request).length)||viewActions.awaitingTargets().length||viewActions.missingEliminationPlayers().length||viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired))markup=markup.replace(/(<button[^>]*data-action="finish_game"[^>]*)(>)/,(all,start,end)=>start.includes('disabled')?all:`${start} disabled${end}`);
+  return (typeof viewActions.earlyGameEndMarkup==='function'?viewActions.earlyGameEndMarkup():'')+markup;
+}
+// @tournament-end
+
+// @tournament-source {"order":401.1,"kind":"declaration","name":"earlyGameEndDocuments"}
+const earlyGameEndDocuments = new WeakSet();
+// @tournament-end
+
+/** Shared formal, tutorial and demo control, installed only when rendered. */
+// @tournament-source {"order":401.2,"kind":"declaration","name":"registerEarlyGameEnd"}
+export function registerEarlyGameEnd(){
+  if(typeof document==='undefined'||earlyGameEndDocuments.has(document))return;
+  earlyGameEndDocuments.add(document);
+  document.addEventListener('submit',async event=>{
+    const form=event.target;
+    if(!(form instanceof HTMLFormElement)||!form.matches('.early-game-end-form'))return;
+    event.preventDefault();
+    if(viewState.busy||!viewActions.isJudge()||viewState.room?.demo?.mode==='auto'||!form.reportValidity())return;
+    const data=new FormData(form),decision=String(data.get('decision')||'confirm');
+    if(await viewActions.act('review_early_game_end',{decision,gameRound:Number(form.dataset.round),
+      evidenceDigest:form.dataset.digest,confirmedComplete:data.get('confirmedComplete')==='on',
+      note:String(data.get('note')||'').trim()},decision==='withdraw'?'已撤回人工提前终局确认':'已确认真实提前终局，本局不需要共生绑定'))viewActions.clearFormDraft(form);
+  });
+}
+// @tournament-end
+
+// @tournament-source {"order":401.3,"kind":"declaration","name":"earlyGameEndMarkup"}
+export function earlyGameEndMarkup(){
+  const state=viewState.room?.current?.earlyGameEndConfirmation||viewState.room?.formalCompanion?.earlyGameEndConfirmation;
+  if(!viewActions.isJudge()||!state)return '';
+  registerEarlyGameEnd();
+  const esc=viewActions.escapeHTML,readOnly=viewState.room.demo?.mode==='auto';
+  return `<details class="early-game-end-panel"${state.confirmed?'':' open'}><summary>${state.simulated?'模拟 · ':''}${state.confirmed?'已核对提前终局（人工）':'裁判核对真实提前终局'}</summary><form class="early-game-end-form" id="early-game-end-${esc(state.evidenceDigest)}" data-round="${state.gameRound}" data-digest="${esc(state.evidenceDigest)}"><p>已登记八人完整真实名次及七位选手淘汰回合。请核对本局确实在第 ${state.gameRound} 回合结束、未到第9回合的共生生效时间；确认后本局无需绑定上帝共生者，不补造任何自动终局证据。</p><fieldset${readOnly?' disabled':''}><label>核对动作<select name="decision"><option value="confirm">确认提前终局</option><option value="withdraw">撤回人工确认</option></select></label><label>核对说明<input name="note" maxlength="500" required></label><label><input name="confirmedComplete" type="checkbox" required>已完整核对真实终局和全部淘汰回合</label><button class="button gold" type="submit" data-submit>保存提前终局核对</button></fieldset></form></details>`;
 }
 // @tournament-end
 

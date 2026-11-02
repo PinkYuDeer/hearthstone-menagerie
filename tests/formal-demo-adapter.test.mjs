@@ -90,11 +90,14 @@ test('manual rehearsal saves receipts, preserves unfinished items and keeps engi
   const payload = { type: 'complete', requirementKey: requirement.key, reportType: 'owl_battle', complete: true,
     values: { gameRound: 3, opponentId: 'p2', outcome: 'win' } };
   const first = applyFormalDemoCompanion({ room, viewer, payload });
-  assert.equal(first.projection.manualReceipts.length, 1); assert.equal(first.projection.requirements.length, 1);
+  assert.equal(first.projection.manualReceipts.length, 1); assert.equal(first.projection.requirements.filter(r => r.kind === 'manual_completion').length, 1);
   const retry = applyFormalDemoCompanion({ room, state: first.state, viewer, payload });
   assert.equal(retry.projection.manualReceipts.length, 1);
   const done = applyFormalDemoCompanion({ room, state: first.state, viewer, payload: { ...payload, reportType: 'owl_complete_battles', values: { complete: true } } });
-  assert.equal(done.projection.requirements.length, 0); assert.equal(first.projection.requirements.length, 1);
+  assert.equal(done.projection.requirements.filter(r => r.kind === 'manual_completion').length, 0);
+  assert.equal(first.projection.requirements.filter(r => r.kind === 'manual_completion').length, 1);
+  assert.equal(done.projection.requirements.filter(r => r.combatManualScope).length, 1,
+    'the old receipt-only exercise cannot certify the new complete combat range');
   assert.deepEqual(room, before); assert.deepEqual(room.current.battleReports, []);
 });
 

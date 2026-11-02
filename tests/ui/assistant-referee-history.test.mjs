@@ -1,4 +1,6 @@
 import { formatStandingScore } from '../../dist/js/tournament/standings.js';
+import { settlementFactsMarkup } from '../../dist/js/tournament/settlement-facts.js';
+import { ui as factsUi, actions as factsActions } from '../../dist/js/tournament/runtime.js';
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,6 +44,13 @@ function fixture() {
     roomURL: () => '/arena?r=TEST12', roomTitleMarkup: () => '<h1>裁判参与历史</h1>', stepperMarkup: () => '',
   };
   const context = createContext(scope);
+  scope.settlementFactsMarkup = (...args) => {
+    factsUi.room = room;
+    Object.assign(factsActions, { escapeHTML: scope.escapeHTML, playerName: scope.playerName,
+      myPlayer: () => room.players.find(player => player.name === scope.session.name),
+      isJudge: () => runInContext('isJudge()', context) });
+    return settlementFactsMarkup(...args);
+  };
   runInContext(`${judge}\n${finished}\n${settlement}\n${header}\n${refereeSeats}`, context);
   return { room, scope, context, helper, currentGod };
 }
@@ -52,10 +61,14 @@ test('finished totals and selected rounds show archived auxiliary referees after
   assert.match(totals, /第 1 局参与裁判/);
   assert.match(totals, /离开裁判#1234<\/a>（辅助裁判）/);
   assert.match(totals, /第 2 局参与裁判/);
+  assert.equal((totals.match(/class="panel settlement-facts-panel"/g) || []).length, 2);
+  assert.doesNotMatch(totals, /data-fact-action=/, 'archived fact panels stay read-only');
   h.scope.auditRoundNumber = 1;
   const first = h.scope.finishedScoreDetailsMarkup();
   assert.match(first, /离开裁判#1234<\/a>（辅助裁判）/);
   assert.doesNotMatch(first, /data-round-referees="2"/);
+  assert.match(first, /data-settlement-facts="1"/);
+  assert.doesNotMatch(first, /data-settlement-facts="2"/);
   h.scope.auditRoundNumber = 2;
   assert.doesNotMatch(h.scope.finishedScoreDetailsMarkup(), /离开裁判#1234/);
   assert.equal(runInContext('isJudge()', h.context), false, 'history cannot restore a departed judge membership');

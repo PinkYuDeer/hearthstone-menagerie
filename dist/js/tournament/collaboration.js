@@ -112,7 +112,7 @@ export function judgePendingWork(){
   // A fox notifies only its effect round's opponent; remind the judge from the round before.
   const foxes=(viewState.room.current.notices||[]).filter(notice=>Number(notice.roleId)===viewActions.legacyRoleIdForAnimal('fox')&&notice.awaitingTarget&&!notice.ineffective&&(!knownRound||knownRound>=Number(notice.effectRound)-1));
   const completeResults=viewState.room.current.rankings.filter(Boolean).length===8;
-  const unbound=viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId;
+  const unbound=viewState.room.roundNumber===1&&viewState.room.current.god?.borrowedRoleId&&!viewState.room.current.god.boundPlayerId&&!viewState.room.current.god.bindingNotRequired;
   const binding=unbound&&(knownRound>=8||completeResults)&&!(viewState.room.formalCompanion?.enabled&&!viewState.room.formalCompanion.simulated&&viewState.room.formalCompanion.acceptedSources>0);
   const missingTimings=viewActions.missingEliminationPlayers();
   const eliminations=completeResults?missingTimings:[];

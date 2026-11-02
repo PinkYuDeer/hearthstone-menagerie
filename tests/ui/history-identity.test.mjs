@@ -1,4 +1,6 @@
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
+import { settlementFactsMarkup } from '../../dist/js/tournament/settlement-facts.js';
+import { ui as factsUi, actions as factsActions } from '../../dist/js/tournament/runtime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -89,6 +91,11 @@ function harness({ cookies = {}, search = '', rooms = [], sessionResponse, sessi
     const key = `window:${name}`, list = listeners.get(key) || [];
     list.push(listener); listeners.set(key, list);
   };
+  context.settlementFactsMarkup = (...args) => {
+    factsUi.room = vm.runInContext('room', context);
+    Object.assign(factsActions, vm.runInContext('({escapeHTML,myPlayer,isJudge,playerName})', context));
+    return settlementFactsMarkup(...args);
+  };
   vm.runInContext(reminderAudio, context, { filename: 'reminder-audio.js' });
   vm.runInContext(client, context, { filename: 'tournament.js' });
   return { context, requests, navigations, jar, elements, listeners, element, ready: context.ZOO_ARENA_BOOTSTRAP, read: code => vm.runInContext(code, context) };
@@ -116,6 +123,8 @@ test('room identities and both tournament history views link BattleTags to their
   }
   h.read('auditRoundNumber=1');
   assert.ok(h.read('finishedScoreDetailsMarkup()').includes(`href="${destination}"`), 'individual round history also links its participant');
+  assert.match(h.read('finishedScoreDetailsMarkup()'), /data-settlement-facts="1"/);
+  assert.doesNotMatch(h.read('finishedScoreDetailsMarkup()'), /data-fact-action=/, 'archived facts use the real read-only renderer');
   for (const expression of ['roomHeaderMarkup()', 'refereeSeatsMarkup()']) {
     const markup = h.read(expression);
     for (const name of [referee.name, '辅助裁判#9876']) assert.ok(markup.includes(`/p/${encodeURIComponent(name)}`), `${expression}: ${name}`);

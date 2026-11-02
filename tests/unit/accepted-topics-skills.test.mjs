@@ -183,6 +183,13 @@ test('dog judge battle reporting awards one point per confirmed killable surviva
   g.raw.current.rankings = [...g.ids];
   const result = calcSettlement(g.raw).results.find(item => item.playerId === g.ids[0]);
   assert.equal(result.skillScore, 2, 'a matching legacy combat fact does not double count the confirmed report');
+  const reports = g.raw.current.battleReports.filter(report => report.skillRequestId === dog.id);
+  assert(reports.every(report => report.metric === 'survival'));
+  assert.deepEqual(result.trace.map(entry => entry.battleReportId), reports.map(report => report.id));
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result, 'persisted history retains exact report references');
+  g.raw.current.battleReports.push({ ...structuredClone(reports[0]), id: 'legacy-duplicate-same-round' });
+  assert.equal(calcSettlement(g.raw).results.find(item => item.playerId === g.ids[0]).skillScore, 2,
+    'an existing legacy duplicate cannot add a second point for one round');
 });
 
 for (const mode of ['native', 'parrot', 'god']) test(`${mode} pufferfish self-elimination neither ends the game nor awards reflection income`, () => {

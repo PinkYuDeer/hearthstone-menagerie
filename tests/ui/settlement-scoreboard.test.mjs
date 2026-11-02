@@ -41,7 +41,7 @@ function client(room){
     profileNameMarkup:value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;'),
     myPlayer:()=>room.players.find(player=>player.id==='a'),isJudge:()=>false,
     isSeated:player=>!!player.seat,animalHistoryMarkup:()=>'',godPanelAvailable:()=>!!room.god,
-    roundAnimalInfo:()=>null,auditRoundNumber:0});
+    roundAnimalInfo:()=>null,settlementFactsMarkup:()=>'',auditRoundNumber:0});
   runInContext(`${results}\n${trace}\n${standings}\n${leaderboard}\n${finishedHistory}\n${history}`,context);
   return context;
 }

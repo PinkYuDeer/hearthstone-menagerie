@@ -336,3 +336,22 @@ test('current combat review uses its evidence digest and three explicit decision
       reviewId: 'combat_evidence-review', evidenceDigest: 'combat_evidence-digest-v1', decision, note: '实际证据核对' } }]);
   }
 });
+
+test('hawk corrections expose the server-authorized current decision through the shared rule review', async () => {
+  for (const requirement of ['hawk_initial_armor', 'maximum_two_dark_gifts']) {
+    const room = fixture(); room.current.ingestCombatReviews = []; room.current.ingestBattleReviews = [];
+    room.current.ingestRuleReviews = [review('hawk', { kind: 'hawk', requirement,
+      canUseCurrent: true, canKeep: false })];
+    const html = render(room, { isJudge: true });
+    assert.match(html, /data-kind="rule" data-review="hawk-review" data-digest="hawk-digest-v1"/);
+    assert.match(html, /采用当前可靠证据/); assert.match(html, /当前苍鹰证据已备齐/);
+    assert.doesNotMatch(html, /value="true">保留原登记/);
+    for (const viewer of [{ playerId: 'p1' }, { playerId: 'p2' }, {}])
+      assert.doesNotMatch(render(room, viewer), /hawk-digest-v1|formal-ingest-review-form/);
+    room.current.ingestRuleReviews[0].canUseCurrent = false;
+    assert.doesNotMatch(render(room, { isJudge: true }), /采用当前可靠证据/);
+  }
+  const h = harness(); await h.submit(new Form('rule', { approved: 'use_current' }));
+  assert.deepEqual(h.calls, [{ type: 'review_ingest_rule', payload: {
+    reviewId: 'rule-review', digest: 'rule-digest-v1', decision: 'use_current', note: '实际证据核对' } }]);
+});

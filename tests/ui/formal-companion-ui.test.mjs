@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { FORMAL_ANIMAL_REGISTRATION_FORMS } from '../../lib/formal-animal-automation.mjs';
+import { settlementFactsMarkup } from '../../dist/js/tournament/settlement-facts.js';
+import { ui as factsUi, actions as factsActions } from '../../dist/js/tournament/runtime.js';
+import { escapeHTML } from '../../dist/js/tournament/utils.js';
 
 const source = readFileSync(new URL('../../dist/js/formal-companion.js', import.meta.url), 'utf8');
 const styles = readFileSync(new URL('../../dist/css/formal-companion.css', import.meta.url), 'utf8');
@@ -819,9 +822,15 @@ test('settlement shows the last observable roster as the final board below the p
       settlementMarkup: () => '<section class="settlement-table">积分结算</section>' + runtime.skillCenterMarkup(),
       publicSkillRecordsMarkup: () => '<section class="public-skill-center">本局技能公开记录</section>',
       postgameCombatChecksMarkup: () => '', skillBattleLedgerMarkup: () => '' };
+    runtime.settlementFactsMarkup = (...args) => {
+      factsUi.room = fixture;
+      Object.assign(factsActions, { escapeHTML, myPlayer: runtime.myPlayer, isJudge: runtime.isJudge,
+        playerName: id => fixture.players.find(player => player.id === id)?.name || id });
+      return settlementFactsMarkup(...args);
+    };
     runInNewContext(source + '\n' + tournamentDefinition('settlementPhaseMarkup') + '\n' + tournamentDefinition('skillCenterMarkup'), runtime);
     const html = runtime.settlementPhaseMarkup();
-    assert.match(html, /积分结算[\s\S]*本局技能公开记录[\s\S]*终局面板/);
+    assert.match(html, /积分结算[\s\S]*本局技能公开记录[\s\S]*本局补充事实明细[\s\S]*终局面板/);
     assert.doesNotMatch(html, /对局实时信息/);
     assert.equal((html.match(/id="formal-roster-heading"/g) || []).length, 1);
     fixture.formalCompanion.connections[0].connected = false;

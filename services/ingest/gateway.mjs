@@ -247,7 +247,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             const frame = await decoder.decode(captureId, body, request.headers);
             validateFrame(frame, captureId, config.maxEvents);
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');
-            if (resolution.webState.uploadRequired === false) throw new IngestHttpError(409, 'upload_not_required');
+            // The stop flag controls new capture work. An already authorized
+            // queue may still contain a late correction to this same blast;
+            // accept it so the sealed evidence can reopen the required window.
+            if (resolution.webState.uploadRequired === false && resolution.webState.uploadReason !== 'pufferfish_finished')
+              throw new IngestHttpError(409, 'upload_not_required');
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
             if (!committed.gap) await onFrameAccepted?.(captureId);

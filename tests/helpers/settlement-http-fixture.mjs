@@ -14,9 +14,17 @@ const UUID = 'settlement-http-game';
 const names = { elephant: '大象', mouse: '鼠鼠', deer: '小鹿', turtle: '乌龟', weasel: '黄鼠狼',
   bear: '熊', skunk: '臭鼬', viper: '蝮蛇', monkey: '猴子', 'mandarin-duck': '鸳鸯', panda: '熊猫', koi: '锦鲤', parrot: '鹦鹉' };
 export const animalRole = animal => ROLE_NAMES.indexOf(names[animal] ?? animal);
+const portUnavailable = error => error.syscall === 'listen' && ['EACCES', 'EADDRINUSE'].includes(error.code);
 async function freePort() {
-  const server = createNetServer().listen(0, '127.0.0.1'); await once(server, 'listening');
-  const port = server.address().port; await new Promise(done => server.close(done)); return port;
+  for (let attempt = 0; ; attempt++) {
+    const server = createNetServer();
+    try {
+      server.listen(0, '127.0.0.1'); await once(server, 'listening');
+      const port = server.address().port; await new Promise(done => server.close(done)); return port;
+    } catch (error) {
+      if (attempt >= 7 || !portUnavailable(error)) throw error;
+    }
+  }
 }
 async function json(origin, path, body, token, expected = null) {
   const response = await fetch(origin + path, { method: 'POST',
@@ -34,18 +42,36 @@ export async function settlementHttpFixture(t, { animal = 'elephant', roles, dic
   const root = workPath('tests'); await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'settlement-run-v2-'));
   const websitePort = await freePort(), ingestPort = await freePort();
-  const websiteOrigin = `http://127.0.0.1:${websitePort}`, ingestOrigin = `http://127.0.0.1:${ingestPort}`;
+  let websiteOrigin = `http://127.0.0.1:${websitePort}`, ingestOrigin = `http://127.0.0.1:${ingestPort}`;
   const config = { dataDirectory: directory, websitePort, ingestPort, websiteOrigin, ingestOrigin,
     publicOrigin: websiteOrigin, host: '127.0.0.1', authEnabled: false };
   let db, internalToken, randomCalls = 0;
   const rollInputs = [...dice];
   const randomInt = maximum => { randomCalls++; return maximum === 6 ? (rollInputs.shift() ?? dice.at(-1)) - 1 : maximum - 1; };
-  const startRuntime = () => startFormalBetaIngestV2(config, { createWebsite: options => {
+  const createRuntime = () => startFormalBetaIngestV2(config, { createWebsite: options => {
     internalToken = options.platformInternalToken;
-    return createServer({ ...options, ...websiteOptions, engineOptions: { randomInt, ...websiteOptions.engineOptions },
+    // This domain fixture drives HTTP without keeping eight browser SSE tabs
+    // open. Dedicated presence tests cover the real ten-second departure;
+    // keep that unrelated timer from racing a valid revision during replays.
+    return createServer({ ...options, presenceGraceMs: 120_000, ...websiteOptions, engineOptions: { randomInt, ...websiteOptions.engineOptions },
       ingestRoomEventPollMs: 0, ingestCompanionPollMs: 0, ssePublishIntervalMs: 0,
       extension: context => { db = context.db; } });
   } });
+  async function startRuntime() {
+    for (let attempt = 0; ; attempt++) {
+      try { return await createRuntime(); }
+      catch (error) {
+        // Probing and releasing an ephemeral port cannot reserve it for the
+        // real listeners. Concurrent tests or Windows exclusions can take it;
+        // run-v2 closes failed runtimes before this bounded startup-only retry.
+        if (attempt >= 7 || !portUnavailable(error) || error.cleanupError) throw error;
+        console.warn(`Retrying fixture listener after ${error.code} on port ${error.port}`);
+        config.websitePort = await freePort(); config.ingestPort = await freePort();
+        websiteOrigin = config.websiteOrigin = config.publicOrigin = `http://127.0.0.1:${config.websitePort}`;
+        ingestOrigin = config.ingestOrigin = `http://127.0.0.1:${config.ingestPort}`;
+      }
+    }
+  }
   let runtime = await startRuntime(), engine = runtime.website.tournamentEngine;
   t.after(async () => { await runtime.stop(); await rm(directory, { recursive: true, force: true }); });
   const judge = await json(websiteOrigin, '/api/session', { name: 'SettlementJudge#9100', role: 'judge' });
@@ -131,7 +157,8 @@ export async function settlementHttpFixture(t, { animal = 'elephant', roles, dic
     if (!room().current.god.boundPlayerId) await action(judge, 'bind_god', { playerId: ids[godHost], gameRound: 8, alivePlayerIds: ids });
   }
   return { get runtime() { return runtime; }, get engine() { return engine; }, get db() { return db; },
-    get randomCalls() { return randomCalls; }, directory, websiteOrigin, ingestOrigin, judge, actors, ids, sources, frames,
+    get randomCalls() { return randomCalls; }, directory,
+    get websiteOrigin() { return websiteOrigin; }, get ingestOrigin() { return ingestOrigin; }, judge, actors, ids, sources, frames,
     roomId, room, action, request, approve, acknowledge, send, living,
     drain: () => runtime.website.drainIngestRoomEvents(),
     replay: async (values, { expected = 200 } = {}) => {
@@ -170,7 +197,7 @@ export async function finalOutcomes(g, { order = g.ids, round = 12, deaths = {},
   for (const source of sources) {
     const rank = order.indexOf(g.ids[source.i]) + 1;
     frames.push(await g.send(source, [outcome(g, source.i, rank, deaths[source.i] ?? Math.max(1, round - rank + 2), round),
-      { kind: 'game_ended', gameRound: round, phase: 'complete', payload: { gameUuid: UUID } }]));
+      { kind: 'game_ended', gameRound: round, phase: 'complete', payload: { gameUuid: source.gameUuid } }]));
   }
   if (drain) await g.drain(); return frames;
 }

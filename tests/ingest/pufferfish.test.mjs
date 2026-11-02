@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TournamentEngine } from '../../lib/tournament.mjs';
-import { ingestLeaderboardSnapshot, pufferfishUploadRequired, settleIngestPufferfish } from '../../lib/ingest-pufferfish.mjs';
+import { pufferfishUploadRequired, settleIngestPufferfish } from '../../lib/ingest-pufferfish.mjs';
 import { resolveIngestCapture } from '../../lib/ingest-authority.mjs';
 import { createSourceReducer } from '../../services/ingest/source-reducer.mjs';
 import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs';
@@ -30,15 +30,11 @@ function fixture({ bear = false, reflection = null } = {}) {
   room.formalCompanion = { enabled: true, version: 2, roomRound: room.roundNumber, gameUuid: 'game',
     rosterStatus: { players: ids.map((playerId, i) => ({ playerId,
       ...(i === 0 ? { eliminated: true, eliminationRound: 10 } : i > 5 ? { eliminated: true, eliminationRound: i === 6 ? 5 : 4, gameRank: i + 1 } : {}) })) } };
-  ingestLeaderboardSnapshot(room.formalCompanion, { kind: 'kill.actor', gameRound: 10,
-    playerId: ids[0], event: { evidence: [{ observedAt: '2026-11-01T01:00:00Z' }] } }, ids);
   const order = [ids[3], ids[4], ids[0], ids[1], ids[2], ids[5], ids[6], ids[7]];
   const board = ({ boundary = 'lethal_combat', phase = 'combat', gameRound = 10, missing = false } = {}) => {
-    const current = engine.getPrivateRoom(id);
-    ingestLeaderboardSnapshot(current.formalCompanion, { kind: 'leaderboard.snapshot', gameRound,
-      value: { boundary, phase, victimPlayerId: ids[0], players: order.map((playerId, index) => ({ playerId, place: index + 1,
-        health: playerId === ids[0] || index > 5 ? -5 : 20 })).slice(0, missing ? 7 : 8) },
-      event: { evidence: [{ observedAt: '2026-11-01T01:00:01Z' }] } }, ids);
+    combat.proof.board = { kind: 'player_snapshot', gameRound, phase,
+      payload: { boundary, victimPlayerId: 1, players: order.map((playerId, index) => ({ playerId: ids.indexOf(playerId) + 1,
+        placement: index + 1, armor: 0, health: playerId === ids[0] || index > 5 ? -5 : 20 })).slice(0, missing ? 7 : 8) } };
   };
   const current = () => engine.getPrivateRoom(id);
   const combat = pufferfishCombatFixture({ engine, ids, id, actors, room: current });
@@ -74,7 +70,7 @@ test('bear and skunk-protected recipients continue until their relative places a
   assert.equal(g.room().phase, 'playing');
   assert.deepEqual(g.room().current.rankings.slice(0, 2), [null, null]);
   assert.equal(pufferfishUploadRequired(g.room()), true);
-  g.room().formalCompanion.rosterStatus.players.find(row => row.playerId === g.ids[3]).gameRank = 4;
+  applyIngestRoomEvents(g.engine, [g.fact('placement.final', g.ids[3], 4, null), g.fact('elimination.round', g.ids[3], 12, null)]);
   g.settle();
   assert.deepEqual(g.room().current.rankings.slice(0, 2), [g.ids[1], g.ids[3]]);
   assert.equal(g.room().phase, 'postgame');
@@ -89,7 +85,7 @@ test('unproven deaths create no kill and incomplete/pre-attack leaderboards cann
     g.settle();
     const unproven = ['self', 'killer', 'death'].includes(mode);
     assert.equal(g.room().current.combatEvents.length, unproven ? 0 : 1, mode);
-    assert.equal(g.room().phase, unproven ? 'playing' : 'postgame', mode);
+    assert.equal(g.room().phase, 'playing', mode);
     assert.equal(g.room().current.pufferfishPreRankings, undefined, mode);
     assert.equal(pufferfishUploadRequired(g.room()), true, mode);
   }
@@ -102,8 +98,79 @@ test('the next recruitment leaderboard can resolve a death when immediate captur
   assert.deepEqual(g.room().current.pufferfishPreRankings, g.order);
 });
 
+test('mutable latest display boards and source clocks cannot certify an explosion', () => {
+  const g = fixture();
+  g.room().formalCompanion.leaderboards = { '10:display': { players: g.order } };
+  g.room().formalCompanion.killObservedAt = { 10: { [g.ids[0]]: '2000-01-01T00:00:00Z' } };
+  g.settle();
+  assert.equal(g.room().current.combatEvents.length, 1, 'the actual kill remains real');
+  assert.equal(g.room().current.pufferfishPreRankings, undefined);
+  assert.equal(pufferfishUploadRequired(g.room()), true);
+});
+
+test('a complete lethal board before the actual attack remains pending despite a later wall clock', () => {
+  const g = fixture(); g.board(); g.proof.boardBeforeAttack = true; g.settle();
+  assert.equal(g.room().current.combatEvents.length, 1);
+  assert.equal(g.room().current.pufferfishPreRankings, undefined);
+  assert.equal(g.room().current.ingestCombatLedger.proof.pufferfish.triggers[0].state, 'pending_evidence');
+});
+
+test('a next-recruit board cannot order another death in the trigger round', () => {
+  const g = fixture();
+  applyIngestRoomEvents(g.engine, [g.fact('elimination.round', g.ids[3], 10, null)]);
+  g.board({ gameRound: 11, phase: 'recruit', boundary: 'round_start' }); g.settle();
+  assert.equal(g.room().current.pufferfishPreRankings, undefined);
+  assert.equal(pufferfishUploadRequired(g.room()), true);
+});
+
+test('the atomic trigger population keeps another same-round death that occurs after the blast', () => {
+  const g = fixture(); g.board();
+  applyIngestRoomEvents(g.engine, [g.fact('elimination.round', g.ids[3], 10, null)]);
+  g.settle();
+  assert(g.room().current.pufferfishLivingPlayerIds.includes(g.ids[3]));
+  assert.equal(g.room().current.rankings[0], g.ids[3], 'later physical death cannot replace the animal-rule winner');
+});
+
+test('a trigger-board correction suspends the blast without erasing the real kill and requires the current digest', () => {
+  const g = fixture(); g.board(); g.settle();
+  assert.equal(pufferfishUploadRequired(g.room()), false);
+  const eventId = g.room().current.combatEvents[0].id;
+  const rows = g.proof.board.payload.players;
+  [rows[0].placement, rows[1].placement] = [rows[1].placement, rows[0].placement];
+  g.settle();
+  assert.equal(g.room().current.combatEvents[0].id, eventId);
+  assert.equal(g.room().current.combatEvents[0].ingestCombat.state, 'active');
+  assert.equal(g.room().current.pufferfishPreRankings, undefined);
+  assert.equal(pufferfishUploadRequired(g.room()), true);
+  const review = g.room().current.ingestCombatReviews.find(item => item.logicalKey === `puffer:${g.ids[0]}` && item.status === 'pending');
+  assert(review?.canUseCurrent);
+  assert.throws(() => g.act(g.judge, 'review_ingest_combat_evidence', { reviewId: review.id,
+    evidenceDigest: '0'.repeat(64), decision: 'use_current', note: '过期证据' }), { status: 409 });
+  g.act(g.judge, 'review_ingest_combat_evidence', { reviewId: review.id,
+    evidenceDigest: review.evidenceDigest, decision: 'use_current', note: '核对真实致命边界的最新榜位' });
+  assert.equal(g.room().current.rankings[0], g.ids[4]);
+  assert.equal(pufferfishUploadRequired(g.room()), false);
+});
+
+test('a display-only survivor placement is ignored and an accepted dispute reopens its automatic ranks', () => {
+  const g = fixture({ bear: true, reflection: 'recipient' }); g.board(); g.settle();
+  g.room().formalCompanion.rosterStatus.players.find(row => row.playerId === g.ids[3]).gameRank = 4;
+  g.settle();
+  assert.deepEqual(g.room().current.rankings.slice(0, 2), [null, null]);
+  applyIngestRoomEvents(g.engine, [g.fact('placement.final', g.ids[3], 4, null), g.fact('elimination.round', g.ids[3], 12, null)]);
+  g.settle();
+  assert.equal(pufferfishUploadRequired(g.room()), false);
+  const dispute = g.fact('placement.final', g.ids[3], { reason: 'source_conflict' }, null);
+  dispute.key = `review/${dispute.key}`;
+  applyIngestRoomEvents(g.engine, [dispute]); g.settle();
+  assert.equal(pufferfishUploadRequired(g.room()), true);
+  assert(g.room().current.rankings.slice(0, 2).some(value => !value));
+  assert(g.room().current.ingestSettlementReviews.some(item => item.key === 'puffer:survivors' && item.status === 'pending'));
+});
+
 test('website projection preserves its completed blast while retaining later physical facts privately', () => {
   const g = fixture({ bear: true, reflection: 'source' });
+  g.board();
   delete g.room().formalCompanion;
   const applied = applyIngestRoomEvents(g.engine, [g.fact('leaderboard.snapshot', g.ids[0], {
       boundary: 'lethal_combat', phase: 'combat', victimPlayerId: g.ids[0],
@@ -137,4 +204,15 @@ test('an atomic lethal leaderboard is extracted and every row is bound to a webs
   assert.equal(event.value.boundary, 'lethal_combat');
   assert.equal(event.value.victimPlayerId, 'seat-2');
   assert.deepEqual(event.value.players.map(player => player.playerId), players.map(player => `seat-${player.playerId}`));
+  reducer.applyBatch([{ seq: 2, kind: 'player_snapshot', phase: 'combat', gameRound: 10, visibility: 'public',
+    observedAt: '2020-01-01T00:00:00Z', payload: { boundary: 'lethal_combat', victimPlayerId: 2, players }, evidence: { eventId: 'blast:2' } }]);
+  aggregator.updateSource({ sourceId: 'source', accountId: 'account-1', summary: reducer.getSummary() });
+  const updated = aggregator.seal({ sealId: 'blast-after-attack', gameRound: 10 }).events
+    .find(item => item.key.includes('/leaderboard.snapshot/'));
+  assert.deepEqual(updated.value, event.value);
+  assert(updated.evidence.some(item => item.eventId === 'blast:2'), 'a new causal witness survives equal-value deduplication');
+  assert.equal(aggregator.seal({ sealId: 'blast-idle', gameRound: 10 }).events.length, 0);
+  const state = aggregator.snapshot();
+  const restored = createRoomAggregator({ context: state.context, state });
+  assert.equal(restored.seal({ sealId: 'blast-restored-idle', gameRound: 10 }).events.length, 0);
 });

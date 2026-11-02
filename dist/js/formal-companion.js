@@ -143,7 +143,7 @@
     const delegated = delegatedRequirement(requirement, context);
     if (!allowedPrivate(requirement, viewer) && !delegated) return '';
     const owner = context.players.find(player => player.id === requirement.playerId);
-    if (requirement.kind === 'ingest_evidence') return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">等待采集证据</span></div><p>${esc(requirement.reason)}</p></article>`;
+    if (['ingest_evidence', 'ingest_manual_rule'].includes(requirement.kind)) return `<article class="formal-requirement" data-formal-requirement="${esc(requirement.key)}"><div class="formal-item-heading"><strong>${esc(requirement.animal || '本局技能')}${owner && viewer.isJudge ? ` · ${esc(owner.name)}` : ''}</strong><span class="formal-badge is-pending">${requirement.humanConfirmed || requirement.combatManualScope?.confirmed ? '裁判已核对' : requirement.kind === 'ingest_manual_rule' || requirement.combatManualScope || requirement.hawkManualEvidence?.length || requirement.registrationForms?.length ? '待补齐事实' : '等待采集证据'}</span></div><p>${esc(requirement.reason)}</p>${globalThis.ZooManualEvidence?.markup(requirement,context,viewer)||''}</article>`;
     if (requirement.shared && requirement.kind === 'final_placements') {
       const missing = array(requirement.missingPlayerIds).filter(id => viewer.isJudge || id === viewer.playerId).map(id => context.players.find(player => player.id === id)?.name).filter(Boolean);
       const forms = array(requirement.registrationForms).map(form => ({ ...form,
@@ -481,7 +481,7 @@
     const animal = names.join('、') || '动物技能';
     const requirement = ({ maximum_six_minions: '开战阵容最多 6 个随从', upgrade_tavern: '本回合必须升级酒馆',
       do_not_upgrade_tavern: '本回合禁止升级酒馆', play_minion: '战斗开场必须有随从',
-      do_not_play_minion: '战斗开场不能有随从', maximum_two_dark_gifts: '主动黑暗赐福最多 2 次',
+      do_not_play_minion: '战斗开场不能有随从', maximum_two_dark_gifts: '主动黑暗赐福最多 2 次', hawk_initial_armor: '苍鹰 · 开局初甲',
       concede_before_combat: '旧记录：开战前投降出局', surrender_before_combat: '旧记录：开战前投降出局' })[item.requirement] || '按通知完成技能要求';
     return `${animal} · ${requirement}`;
   }
@@ -553,14 +553,15 @@
       const damage = array(report?.entries).find(entry => entry.killerId === item.opponentId);
       const fact = combatEvidence ? '原战斗事实登记已暂停，等待裁判复核' : lion ? `原裁决对象：${name(item.previousTargetId) || '尚未绑定'}` : settlement ? '原结算登记' : rule ? item.requirement === 'fox_actual_opponent' ? '原对手绑定' : item.requirement === 'peacock_opening_counts' ? '原种族数量登记' : '原执行登记' : combat ? '原击杀登记' : item.reportType === 'damage' ? `原反甲登记${Number.isFinite(damage?.damage) ? ` · 实际损失 ${damage.damage}` : ''}` : `原战斗登记${outcome ? ` · ${outcome}` : ''}`;
       const identity = encodeURIComponent(JSON.stringify([item.kind, item.id, item.digest]));
-      const useCurrent = (combatEvidence || settlement || lion || rule && item.requirement === 'peacock_opening_counts') && item.canUseCurrent === true;
+      const hawk = rule && ['hawk_initial_armor', 'maximum_two_dark_gifts'].includes(item.requirement);
+      const useCurrent = (combatEvidence || settlement || lion || rule && item.requirement === 'peacock_opening_counts' || hawk) && item.canUseCurrent === true;
       const current = item.currentCounts;
       const candidate = item.currentValue;
       const settlementFact = candidate?.placements ? array(candidate.placements).map(row => `${name(row.playerId)}第 ${row.rank} 名`).join('、')
         : item.requirement === 'elimination_round' && Number.isSafeInteger(candidate?.gameRound) ? `${name(candidate.playerId)}第 ${candidate.gameRound} 回合出局`
           : item.requirement === 'viper_target' && candidate ? `第 ${candidate.gameRound} 回合初始第 ${candidate.targetRank} 名${candidate.targetId ? `为 ${name(candidate.targetId)}` : '尚无可靠目标'}`
             : item.requirement === 'panda_order' && candidate ? array(candidate.overrides).map(row => `${name(row.playerId)}${row.delta > 0 ? '+' : ''}${row.delta}`).join('、') : '';
-      const currentFact = combatEvidence ? useCurrent ? '当前可靠战斗证据已备齐，可采用后重新计算。' : '当前证据尚未齐备，可保留人工核实的原登记或撤销。' : lion ? item.currentTargetId ? `当前可靠证据：存活末位为 ${name(item.currentTargetId)}。更换对象后须重新通知并确认实际执行。` : '当前缺少可靠完整生效榜，可在原狮子技能卡补充核对。' : settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
+      const currentFact = hawk ? useCurrent ? '当前苍鹰证据已备齐，可采用后重新核对作用人、实际执行和处罚。' : '当前苍鹰证据尚未齐备，请核实原登记或补齐事实。' : combatEvidence ? useCurrent ? '当前可靠战斗证据已备齐，可采用后重新计算。' : '当前证据尚未齐备，可保留人工核实的原登记或撤销。' : lion ? item.currentTargetId ? `当前可靠证据：存活末位为 ${name(item.currentTargetId)}。更换对象后须重新通知并确认实际执行。` : '当前缺少可靠完整生效榜，可在原狮子技能卡补充核对。' : settlement && useCurrent ? settlementFact ? `当前可靠证据：${settlementFact}。` : '' : useCurrent && current ? current.notApplicable === true ? '当前可靠证据：该声明轮无需适用。'
         : `当前可靠证据：本人所选种族 ${current.selfCount} 个，对手所选种族 ${current.opponentCount} 个${name(current.opponentId) ? `，对手 ${name(current.opponentId)}` : ''}。` : '';
       if (settlement && item.requirement === 'panda_order' && !useCurrent && item.requestId) return `<article id="formal-ingest-review-${esc(identity)}" class="formal-ingest-review"><div class="formal-item-heading"><strong>${esc(detail)}</strong><span class="formal-badge is-pending">同轮先后待裁定</span></div><p class="formal-help">同回合淘汰尚不足以确定先后。请在熊猫原裁定控件逐人登记真实顺序或确证同时；未知不能按 0 分完成结算。</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${esc(item.requestId)}">核对同轮先后</button></article>`;
       const options = `<option value="">请选择核实后的结论</option>${!structured || item.canKeep === true ? '<option value="true">保留原登记</option>' : ''}${useCurrent ? '<option value="use_current">采用当前可靠证据，替换旧登记</option>' : ''}<option value="false">撤销原登记</option>`;
@@ -663,7 +664,9 @@
     if (!['pregame', 'playing', 'postgame', 'settlement'].includes(room?.phase) || !data?.enabled || !viewer.isJudge && !viewer.playerId) return '';
     const players = playersFor(room), context = { players, requests: array(room.current?.skills), viewerPlayerId: viewer.playerId, viewerIsJudge: viewer.isJudge === true,
       phase: room.phase, betaTest: room.betaTest?.enabled === true && !room.demo, betaStarted: room.betaTest?.started === true };
-    const requirements = array(data.requirements).filter(item => item.kind !== 'declaration' && (allowedPrivate(item, viewer) || delegatedRequirement(item, context)));
+    const visibleRequirements = array(data.requirements).filter(item => item.kind !== 'declaration' && (allowedPrivate(item, viewer) || delegatedRequirement(item, context)));
+    const confirmedRequirements = visibleRequirements.filter(item => item.humanConfirmed || item.combatManualScope?.confirmed);
+    const requirements = visibleRequirements.filter(item => !confirmedRequirements.includes(item));
     const visibleRecords = array(data.registrations).map(record => {
       if (record.type !== 'final_placements_complete' || viewer.isJudge) return record;
       const placements = array(record.payload?.placements).filter(p => p.playerId === viewer.playerId);
@@ -688,8 +691,9 @@
       ${ingestReviewsMarkup(room, data, context, viewer)}
       ${pangolinExceptionsMarkup(room, data, context, viewer)}
       ${executionPenaltiesMarkup(data, context, viewer)}
-      <div class="formal-summary"><span><strong>${registrations.length}</strong> 项已证实自动登记</span><span><strong>${receipts.length}</strong> 项人工确认</span><span><strong>${requirements.length}</strong> 项待补</span></div>
+      <div class="formal-summary"><span><strong>${registrations.length}</strong> 项已证实自动登记</span><span><strong>${receipts.length + confirmedRequirements.length}</strong> 项人工确认</span><span><strong>${requirements.length}</strong> 项待补</span></div>
       <section class="formal-remaining" aria-label="剩余需要信息"><h3>剩余需要信息 <span class="formal-badge is-pending">${requirements.length}</span></h3><p class="formal-help">${viewer.isJudge?'裁判可查看全员待登记事项。':'这里只显示你本人的待登记事项。'}自动登记完成后从此处移除。</p><div class="formal-requirements">${requirements.map(requirement => requirementMarkup(requirement, context, viewer)).join('') || '<p class="formal-empty">当前没有待补事项。进入局后请核对本局记录。</p>'}</div>${contested.length ? `<p class="formal-help">以下原登记出现证据差异，待核对后再确认：</p><ul class="formal-record-list">${contested.map(record => recordMarkup(record, context, viewer)).join('')}</ul>` : ''}</section>
+      ${confirmedRequirements.length ? `<section class="formal-registered" aria-label="裁判已核对事实"><h3>裁判已核对事实 <span class="formal-badge is-verified">${confirmedRequirements.length}</span></h3><p class="formal-help">已计入本局事实核对；需要更正时，重新核对具体事实和范围。</p>${confirmedRequirements.map(requirement => requirementMarkup(requirement, context, viewer)).join('')}</section>` : ''}
       <section class="formal-registered" aria-label="自动登记信息"><h3>自动登记信息 <span class="formal-badge is-verified">${registrations.length}</span></h3>${registrations.length ? `<ul class="formal-record-list">${registrations.map(record => recordMarkup(record, context, viewer)).join('')}</ul>` : '<p class="formal-empty">已证实的技能、战斗与名次信息会直接显示在这里。</p>'}${sharedPlayersMarkup(data, context)}${receipts.length ? `<details class="formal-records"><summary>手动补录记录 · ${receipts.length}</summary><ul>${receipts.map(record => recordMarkup(record, context, viewer, true)).join('')}</ul></details>` : ''}</section>
       ${conflictMarkup(data, viewer)}
       ${reviewMarkup(room, data, viewer)}</section>`;
