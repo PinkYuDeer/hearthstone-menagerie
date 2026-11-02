@@ -11,6 +11,13 @@
 - 页面回退使用 `tools/release/rollback.mjs`；源码回退先核对 server/lib/数据兼容，再按授权流程重启。
 - 发布前运行 `npm run test:smoke`；未运行、失败、超时或跳过不得记作通过。
 
+## 主站账号与裁判同步
+
+- 使用 `node tools/formal-beta/sync-main-accounts.mjs --source <主站SQLite> --target <实际运行的website.sqlite> --dry-run`；明确 `--apply` 才写入。
+- 仅导入已完成注册且测试站缺失的账号；按永久ID、完整BattleTag去重，已有账号保留测试站ID和密码。
+- 新账号保留原登录密码，使用独立封闭的普通入站记录；裁判仅同步 `judge_tutorial` 与原教程版本、时间，不刷新旧证，不降低测试站现有版本。
+- apply 自动在共享 `zoo-work/backups/main-to-beta-accounts/` 创建一致快照，事务内重核全表指纹；并发变化即拒绝，失败回滚。先验证隔离副本及恢复，再执行正式迁移；同步直接生效。
+
 ## 伴侣排障
 
 - 网页登录走 v2 设备配对；Desktop 与 Agent 必须来自同一完整构建。
