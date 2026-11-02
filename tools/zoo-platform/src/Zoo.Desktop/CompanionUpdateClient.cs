@@ -22,7 +22,7 @@ public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalByte
     public double PreparationPercent => Phase == "ready" ? 100
         : ApplicationBytes > 0 ? Math.Clamp(PreparedBytes * 100d / ApplicationBytes, 0, 100) : 0;
     public string Description => $"已下载 {TaskPresentation.FormatBytes(CompletedBytes)} / {TaskPresentation.FormatBytes(TotalBytes)} · 本地复用 {TaskPresentation.FormatBytes(ReusedBytes)}" +
-        (Phase == "verifying" ? " · 正在校验" : Phase == "preparing" ? " · 正在整理文件" : "");
+        (Phase == "verifying" ? " · 正在校验" : Phase == "preparing" ? " · 正在整理文件" : Phase == "retrying" ? " · 连接中断，正在重试当前文件" : "");
 }
 
 public sealed class CompanionUpdateClient
@@ -108,11 +108,29 @@ public sealed class CompanionUpdateClient
         return false;
     }
 
+    private async Task<string> ReadDownloadAccessAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            // Some Agent IPC providers cannot cancel their in-flight request.
+            // Bound our wait as well, so cancellation always releases the update
+            // lock and a late read-only ticket response cannot resume a download.
+            return await downloadAccess!(cancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException error)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new IOException("获取更新下载授权超时。请检查采集后台和网络连接后重试。", error);
+        }
+    }
+
     public async Task<CompanionUpdateRelease?> CheckAsync(CancellationToken cancellationToken = default)
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
         if (downloadAccess is null) throw new InvalidOperationException("请先登录网站账户，再检查伴侣更新。");
-        engine.DownloadAccessProvider = () => downloadAccess(cancellationToken).GetAwaiter().GetResult();
+        engine.DownloadAccessProvider = () => ReadDownloadAccessAsync(cancellationToken).GetAwaiter().GetResult();
         VerifiedRelease? release;
         try { release = await Task.Run(() => engine.Check(cancellationToken), cancellationToken).ConfigureAwait(false); }
         finally { engine.DownloadAccessProvider = null; }
@@ -134,7 +152,7 @@ public sealed class CompanionUpdateClient
         ReadyVersion = null;
         // Refresh for each missing file. A long download does not persist a
         // bearer or require sending the account session to the update worker.
-        engine.DownloadAccessProvider = downloadAccess is null ? null : () => downloadAccess(cancellationToken).GetAwaiter().GetResult();
+        engine.DownloadAccessProvider = () => ReadDownloadAccessAsync(cancellationToken).GetAwaiter().GetResult();
         CompanionUpdateProgress? completed = null;
         try
         {

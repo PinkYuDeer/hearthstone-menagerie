@@ -34,6 +34,7 @@ try {
     & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$hostPath" `
         (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateCore.cs') `
         (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs') `
+        (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateTransport.cs') `
         (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs') `
         (Join-Path $taskRoot 'tools/zoo-platform/tests/Zoo.Update.Tests/InstallerDriver.cs') *> (Join-Path $output 'compile.log')
     if ($LASTEXITCODE -ne 0) { throw '恢复工具编译失败，原程序未替换。' }

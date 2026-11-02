@@ -49,7 +49,9 @@ test('Windows Framework client downloads a real Node-signed differential release
           `/out:${join(directory, name + '.exe')}`, join(source, 'Fixture.cs')]);
       }
       await execute(compiler, ['/nologo', '/target:exe', '/platform:x64', '/reference:System.Runtime.Serialization.dll',
-        `/out:${driver}`, core, resolve('tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'), join(source, 'InstallerDriver.cs')]);
+        `/out:${driver}`, core, resolve('tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs'),
+        resolve('tools/zoo-platform/src/Zoo.Update/UpdateTransport.cs'),
+        resolve('tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'), join(source, 'InstallerDriver.cs')]);
       await mkdir(app, { recursive: true }); await mkdir(join(candidate, 'app'), { recursive: true });
       await writeFile(join(app, 'Zoo.Desktop.exe'), await readFile(join(directory, 'Bad.exe')));
       await writeFile(join(app, 'shared.dat'), 'unchanged runtime');

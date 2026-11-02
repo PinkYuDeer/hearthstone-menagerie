@@ -20,6 +20,7 @@ public static class UpdatePresentation
             "ready" => "已完成校验",
             "cancelled" => "已取消，可重试",
             "failed" => "未完成，可重试",
+            "retrying" => "连接中断，正在重试",
             _ => $"本地复用 {TaskPresentation.FormatBytes(progress.ReusedBytes)}"
         };
         return $"整理文件 · {progress.PreparationPercent:0}% · {state}";

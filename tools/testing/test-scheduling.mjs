@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 // Run the entire group with no concurrent tests, not as an extra pool worker.
 export const serialFiles = new Set([
   'tests/companion-update-windows-e2e.test.mjs',
+  'tests/companion-update-transport-e2e.test.mjs',
   'tests/integration/windows-launcher.test.mjs',
   'tests/integration/site-supervisor.test.mjs',
   'tests/integration/site-task-registration.test.mjs',

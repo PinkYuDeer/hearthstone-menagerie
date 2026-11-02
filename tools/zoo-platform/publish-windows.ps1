@@ -335,6 +335,8 @@ try {
         Invoke-Dotnet -Arguments @('run', '--project', $bridgeTests, '-c', 'Release', '--artifacts-path', ((Join-Path $compilationRoot 'checks') + [IO.Path]::DirectorySeparatorChar))
         & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/test.ps1')
         & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Tests/test.ps1')
+        & $nodePath --test (Join-Path $workspaceRoot 'tests/companion-update-transport-e2e.test.mjs')
+        if ($LASTEXITCODE -ne 0) { throw '应用内更新网络链路测试失败。' }
         $checksPath = Assert-ChildPath (Join-Path $compilationRoot 'checks') $compilationRoot
         if (Test-Path -LiteralPath $checksPath -PathType Container) { Remove-Item -LiteralPath $checksPath -Recurse -Force }
     }

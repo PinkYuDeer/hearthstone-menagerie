@@ -653,15 +653,28 @@ internal static partial class Tests
             string executablePath = "/companion/v1/updates/blobs/" + Hash(good);
             server.RedirectPath = Stable;
             Reject(delegate { engine.Check(CancellationToken.None); }, "Redirect was followed.");
+            Assert(server.Count(Stable) == 1, "Redirected metadata was retried.");
             server.RedirectPath = null;
             server.TruncatedPath = executablePath;
-            Reject(delegate { engine.Prepare(release, null, CancellationToken.None); }, "Truncated download accepted.");
-            Assert(server.Count(executablePath) == 1 && server.BytesSent(executablePath) == good.Length / 2,
-                "Loopback traffic accounting used declared Content-Length instead of the truncated response body.");
+            DownloadProgress lastProgress = null;
+            long lastDownloaded = 0;
+            int retries = 0;
+            Reject(delegate { engine.Prepare(release, delegate(DownloadProgress value) {
+                Assert(value.CompletedBytes >= lastDownloaded && value.CompletedBytes <= value.TotalBytes,
+                    "Retry network progress rolled back or exceeded its adjusted total.");
+                lastDownloaded = value.CompletedBytes; lastProgress = value;
+                if (value.Phase == "retrying") retries++;
+            }, CancellationToken.None); }, "Truncated download accepted.");
+            Assert(server.Count(executablePath) == 3 && server.BytesSent(executablePath) == 3L * (good.Length / 2),
+                "Loopback traffic must count all three actual truncated response bodies, not their declared Content-Length.");
+            Assert(retries == 2 && lastDownloaded == server.BytesSent(executablePath) &&
+                lastProgress.TotalBytes == good.Length + Bytes("new-content").Length + 2L * (good.Length / 2),
+                "Retry progress did not account for actual received bytes and both discarded partial bodies.");
             Assert(!File.Exists(Path.Combine(engine.Ready, "download.part")) && !File.Exists(Path.Combine(engine.Ready, "update.json")), "Partial download marked ready or left temporary file.");
             server.TruncatedPath = null;
             server.Responses[executablePath] = new byte[good.Length];
             Reject(delegate { engine.Prepare(release, null, CancellationToken.None); }, "Bad hash download accepted.");
+            Assert(server.Count(executablePath) == 4, "Signed hash mismatch was retried.");
             server.Responses[executablePath] = good;
             engine.Prepare(release, null, CancellationToken.None);
             int before = server.Count(executablePath);
@@ -704,6 +717,7 @@ internal static partial class Tests
             try { engine.Prepare(release, null, CancellationToken.None); }
             catch (IOException error) { denied = error.Message.Contains("登录") && error.Message.Contains("完整新版"); }
             Assert(denied && engine.Prepared() == null, "Old anonymous downloads did not produce a recoverable login/full-package message.");
+            Assert(server.Count("/companion/v1/updates/blobs/" + Hash(good)) == 1, "Authentication denial was retried.");
             int accessRequests = 0;
             engine.DownloadAccessProvider = delegate { accessRequests++; return "zupdate_fixture-download-only"; };
             Assert(engine.Check(CancellationToken.None) != null && server.Authorizations[Stable] == server.RequiredBlobAuthorization,

@@ -32,8 +32,8 @@ $source = if ($SourcePackageDirectory) { [IO.Path]::GetFullPath((Join-Path $task
 $installation = Join-Path $output 'installation'
 New-Item -ItemType Directory -Path $installation | Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'app') -Destination $installation -Recurse
-# Preserve the supplied outer launcher: the Desktop must use the signed
-# worker without replacing the root entry point.
+# Start with the supplied old launcher. The signed worker switches app, then
+# the new Desktop refreshes the root from its verified installed manifest.
 Copy-Item -LiteralPath (Join-Path $taskRoot $LauncherPath) -Destination (Join-Path $installation 'Zoo.exe')
 $data = Join-Path $output 'fresh-agent-data'
 New-Item -ItemType Directory -Path $data | Out-Null
@@ -41,7 +41,6 @@ Set-Content -LiteralPath (Join-Path $data 'preservation.fixture') -Value 'extern
 @{dataDirectory=$data} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installation 'Zoo.config.json') -Encoding utf8
 $configHash = (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.config.json')).Hash
 $dataHash = (Get-FileHash -LiteralPath (Join-Path $data 'preservation.fixture')).Hash
-$launcherHash = (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).Hash
 $target = Join-Path $output 'next-signed-package'
 New-Item -ItemType Directory -Path $target | Out-Null
 Copy-Item -LiteralPath (Join-Path $candidate 'app') -Destination $target -Recurse
@@ -69,6 +68,8 @@ New-Item -ItemType Directory -Path $ready -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $target 'app/update-installed.json') -Destination (Join-Path $ready 'update.json')
 $nextEnvelope = Get-Content -LiteralPath (Join-Path $ready 'update.json') -Raw | ConvertFrom-Json
 $next = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($nextEnvelope.payload)) | ConvertFrom-Json
+$nextLauncher = @($next.files | Where-Object { $_.path -eq 'Zoo.Launcher.exe' })
+if ($nextLauncher.Count -ne 1) { throw '签名目标必须包含唯一启动入口。' }
 foreach ($file in $next.files) {
     $destination = Join-Path $ready ('app/' + $file.path)
     New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
@@ -96,8 +97,15 @@ try {
         if (Test-Path -LiteralPath $resultPath) {
             $result = Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json
             if (-not $result.success) { throw ($result | ConvertTo-Json -Compress) }
-            $succeeded = $true
-            break
+            # success is recorded before cleanup, and the new Desktop refreshes
+            # the signed root after the installer releases its lock. Observe
+            # the completed handoff instead of racing either operation.
+            if (-not (Test-Path -LiteralPath (Join-Path $installation '.update/transaction.json')) -and
+                -not (Test-Path -LiteralPath (Join-Path $installation '.update/ready')) -and
+                (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).Hash.ToLowerInvariant() -eq $nextLauncher[0].sha256) {
+                $succeeded = $true
+                break
+            }
         }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
@@ -108,12 +116,12 @@ try {
         (Test-Path -LiteralPath (Join-Path $installation '.update/ready'))) { throw '安装未提交或版本未推进。' }
     $newDesktop = Get-Process Zoo.Desktop -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $installation 'app/Zoo.Desktop.exe') }
     if (@($newDesktop).Count -ne 1 -or $newDesktop.Id -eq $desktop.Id -or $newDesktop.MainWindowHandle -eq 0) { throw '新版真实窗口未出现。' }
-    if ((Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).Hash -ne $launcherHash -or
+    if ((Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.exe')).Hash.ToLowerInvariant() -ne $nextLauncher[0].sha256 -or
         (Get-FileHash -LiteralPath (Join-Path $installation 'Zoo.config.json')).Hash -ne $configHash -or
         (Get-FileHash -LiteralPath (Join-Path $data 'preservation.fixture')).Hash -ne $dataHash) { throw '启动入口、配置或外部测试数据发生改变。' }
     [ordered]@{passed=$true; sourceVersion=$current.version; version=$actual.version; build=$actual.build; oldDesktopExited=$true;
         signedWorkerOutsideApp=(Test-Path -LiteralPath (Join-Path $installation '.update/Zoo.Update.exe'));
-        actualNewDesktopWindow=$true; configAndExternalDataPreserved=$true; legacyOuterLauncherUnchanged=$true;
+        actualNewDesktopWindow=$true; configAndExternalDataPreserved=$true; signedRootLauncherRefreshed=$true;
         source='production DesktopTray/AgentExit/CompanionUpdateClient, real signed Framework worker, real desktop restart'} |
         ConvertTo-Json | Set-Content -LiteralPath (Join-Path $output 'report.json') -Encoding utf8
     Get-Content -LiteralPath (Join-Path $output 'report.json')

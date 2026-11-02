@@ -491,8 +491,8 @@ namespace Zoo.Update
                         {
                             staging.DeleteFile(target, token);
                             DownloadFile(new Uri(UpdateSecurity.ValidateSource(deployment.ServerUrl), "/companion/v1/updates/blobs/" + file.Sha256), target, file,
-                                delegate(long received) { ReportProgress(progress, file.Path, "downloading", downloaded + received, downloadTotal, prepared + received, total, reused); }, token);
-                            downloaded += file.Bytes;
+                                delegate(long delta, long received) { downloaded += delta; ReportProgress(progress, file.Path, "downloading", downloaded, downloadTotal, prepared + received, total, reused); },
+                                delegate(long discarded) { downloadTotal += discarded; ReportProgress(progress, file.Path, "retrying", downloaded, downloadTotal, prepared, total, reused); }, token);
                         }
                         // Ready becomes the next app directory. Do not carry
                         // stale read-only bits into its next update cycle.
@@ -516,81 +516,9 @@ namespace Zoo.Update
                 }
             }
         }
-        private static HttpWebRequest Request(Uri uri)
-        {
-            UpdateSecurity.ValidateSource(new Uri(uri.GetLeftPart(UriPartial.Authority)).AbsoluteUri);
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
-            request.Method = "GET";
-            request.AllowAutoRedirect = false;
-            request.AutomaticDecompression = DecompressionMethods.None;
-            request.Timeout = 30000;
-            request.ReadWriteTimeout = 30000;
-            request.UseDefaultCredentials = false;
-            request.Proxy = null;
-            return request;
-        }
         private static byte[] Fetch(Uri uri, int maximum, CancellationToken token, string access)
         {
-            token.ThrowIfCancellationRequested();
-#if NET
-            // The desktop runtime must cancel both response headers and body
-            // reads. HttpWebRequest's synchronous Abort path can wait for its
-            // 30-second socket timeout on a silent peer in modern .NET.
-            UpdateSecurity.ValidateSource(new Uri(uri.GetLeftPart(UriPartial.Authority)).AbsoluteUri);
-            using (System.Net.Http.HttpClientHandler handler = new System.Net.Http.HttpClientHandler())
-            {
-                handler.AllowAutoRedirect = false;
-                handler.AutomaticDecompression = DecompressionMethods.None;
-                handler.UseDefaultCredentials = false;
-                handler.UseProxy = false;
-                handler.MaxResponseHeadersLength = 64;
-                using (System.Net.Http.HttpClient client = new System.Net.Http.HttpClient(handler))
-                {
-                    client.Timeout = TimeSpan.FromSeconds(30);
-                    try
-                    {
-                        using (System.Net.Http.HttpRequestMessage request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, uri))
-                        {
-                            if (access != null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", access);
-                            using (System.Net.Http.HttpResponseMessage response = client.SendAsync(request,
-                                System.Net.Http.HttpCompletionOption.ResponseHeadersRead, token).GetAwaiter().GetResult())
-                            {
-                                if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > maximum)
-                                    throw new InvalidDataException("更新服务返回无效响应。");
-                                using (Stream input = response.Content.ReadAsStream(token))
-                                using (MemoryStream output = new MemoryStream())
-                                {
-                                    byte[] buffer = new byte[16384]; int count;
-                                    while ((count = input.ReadAsync(buffer, 0, buffer.Length, token).GetAwaiter().GetResult()) > 0)
-                                    {
-                                        if (output.Length + count > maximum) throw new InvalidDataException("更新服务返回无效响应。");
-                                        output.Write(buffer, 0, count);
-                                    }
-                                    return output.ToArray();
-                                }
-                            }
-                        }
-                    }
-                    catch (System.Net.Http.HttpRequestException) { token.ThrowIfCancellationRequested(); throw new IOException("无法连接更新服务，请稍后重试。"); }
-                }
-            }
-#else
-            HttpWebRequest request = Request(uri);
-            if (access != null) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + access;
-            using (token.Register(delegate { request.Abort(); }))
-            {
-                try
-                {
-                    using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
-                    {
-                        if (response.StatusCode != HttpStatusCode.OK || response.ContentLength > maximum) throw new InvalidDataException("更新服务返回无效响应。");
-                        using (Stream input = response.GetResponseStream()) return UpdateSecurity.ReadBoundedStream(input, maximum, token);
-                    }
-                }
-                catch (WebException) { token.ThrowIfCancellationRequested(); throw new IOException("无法连接更新服务，请稍后重试。"); }
-            }
-#endif
+            return UpdateTransport.Fetch(uri, maximum, token, access);
         }
         private string ReadDownloadAccess()
         {
@@ -600,61 +528,37 @@ namespace Zoo.Update
                 throw new InvalidDataException("更新授权无效，请重新登录后重试。");
             return access;
         }
-        private void DownloadFile(Uri uri, string target, UpdateFile file, Action<long> progress, CancellationToken token)
+        private void DownloadFile(Uri uri, string target, UpdateFile file, Action<long, long> progress,
+            Action<long> retrying, CancellationToken token)
         {
             UpdateStaging staging = new UpdateStaging(Ready);
             string partial = Path.Combine(Ready, "download.part");
-            staging.DeleteFile(partial, token);
-            HttpWebRequest request = Request(uri);
-            string access = ReadDownloadAccess();
-            if (access != null) request.Headers[HttpRequestHeader.Authorization] = "Bearer " + access;
-            try
+            for (int attempt = 0; ; attempt++)
             {
-                using (token.Register(delegate { request.Abort(); }))
-                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                token.ThrowIfCancellationRequested();
+                staging.DeleteFile(partial, token);
+                long attemptBytes = 0;
+                try
                 {
-                    if (response.StatusCode != HttpStatusCode.OK || (response.ContentLength >= 0 && response.ContentLength != file.Bytes))
-                        throw new InvalidDataException("下载文件长度与签名清单不符。");
-                    using (Stream input = response.GetResponseStream())
-                    using (FileStream output = staging.OpenDownload(partial, token))
-                    {
-                        byte[] buffer = new byte[65536];
-                        long received = 0;
-                        int count;
-                        while ((count = input.Read(buffer, 0, buffer.Length)) != 0)
-                        {
-                            token.ThrowIfCancellationRequested();
-                            received += count;
-                            if (received > file.Bytes) throw new InvalidDataException("下载文件超出签名清单长度。");
-                            output.Write(buffer, 0, count);
-                            if (progress != null) progress(received);
-                        }
-                        if (received != file.Bytes) throw new InvalidDataException("更新文件下载不完整。");
-                        output.Flush(true);
-                    }
+                    // Refresh the scoped ticket on every attempt; keep it out
+                    // of URLs, progress messages and persistent state.
+                    string access = ReadDownloadAccess();
+                    UpdateTransport.Download(uri, file, delegate { return staging.OpenDownload(partial, token); },
+                        delegate(long received) { long delta = received - attemptBytes; attemptBytes = received; if (progress != null) progress(delta, received); }, token, access);
+                    if (!UpdateStaging.Matches(partial, file, token)) throw new InvalidDataException("下载文件 SHA256 校验失败。");
+                    token.ThrowIfCancellationRequested();
+                    staging.MoveDownload(partial, target, token);
+                    return;
                 }
-                if (!UpdateStaging.Matches(partial, file, token)) throw new InvalidDataException("下载文件 SHA256 校验失败。");
-                token.ThrowIfCancellationRequested();
-                staging.MoveDownload(partial, target, token);
-            }
-            catch (WebException error)
-            {
-                token.ThrowIfCancellationRequested();
-                using (HttpWebResponse response = error.Response as HttpWebResponse)
+                catch (UpdateTransport.NetworkFailure error)
                 {
-                    if (response != null && (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.Forbidden))
-                        throw new IOException("更新下载需要登录。请重新登录后重试；旧版伴侣请从已登录的网站下载完整新版。");
+                    token.ThrowIfCancellationRequested();
+                    if (attempt >= 2) throw new IOException("更新文件下载失败（已尝试3次）：" + file.Path + "。已校验的文件会保留，请重试。 " + error.Message, error);
+                    if (retrying != null) retrying(attemptBytes);
+                    if (token.WaitHandle.WaitOne(500 * (attempt + 1))) token.ThrowIfCancellationRequested();
                 }
-                throw new IOException("更新下载中断，请重试。");
+                finally { staging.CleanupPartial(partial); }
             }
-            catch (IOException)
-            {
-                // Aborting an in-flight response body can surface as an I/O
-                // error instead of WebException on the Windows Framework host.
-                token.ThrowIfCancellationRequested();
-                throw;
-            }
-            finally { staging.CleanupPartial(partial); }
         }
         public void VerifyTree(string tree, VerifiedRelease release, bool withPreserved)
         {

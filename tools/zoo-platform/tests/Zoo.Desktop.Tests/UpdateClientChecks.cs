@@ -17,6 +17,10 @@ internal static class UpdateClientChecks
         check(reused.DownloadPercent == 100 && reused.PreparationPercent == 100 && reused.Description.Contains("已下载 0 B / 0 B") && reused.Description.Contains($"本地复用 {TaskPresentation.FormatBytes(1024 * 1024)}"),
             "entirely cached updates finish at 100 percent and identify local reuse separately from downloads");
         check((reused with { Phase = "verifying" }).Description.Contains("正在校验"), "update verification has a distinct local phase");
+        var retrying = downloading with { Phase = "retrying" };
+        check(retrying.DownloadPercent == 50 && retrying.Description.Contains("正在重试当前文件") &&
+            UpdatePresentation.PreparationProgressText(retrying).Contains("正在重试"),
+            "automatic network retries retain byte counters and identify the retry phase in both update views");
         var preparing = downloading with { CompletedBytes = 2048, PreparedBytes = 512 * 1024, ReusedBytes = 510 * 1024, Phase = "preparing" };
         check(preparing.DownloadPercent == 100 && preparing.PreparationPercent == 50,
             "finishing the network download retains 100 percent while local file preparation continues");
@@ -74,6 +78,7 @@ internal static class UpdateClientChecks
             LauncherRefreshChecks(check, Path.Combine(directory, "launcher-refresh"));
             try { new CompanionUpdateClient(app).CheckAsync().GetAwaiter().GetResult(); check(false, "anonymous Desktop version check must reject"); }
             catch (InvalidOperationException error) { check(error.Message.Contains("登录"), "Desktop cannot inspect an update feed before account authentication supplies scoped access"); }
+            AccessCancellationChecks(check, app, engine, null);
             var deploymentPath = Path.Combine(app, "deployment.json");
             var originalDeployment = File.ReadAllBytes(deploymentPath);
             var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
@@ -132,6 +137,7 @@ internal static class UpdateClientChecks
                 check(latest?.Version == "0.1.3" && client.ReadyVersion is null,
                     "newer signed server release exposes download instead of installing the stale prepared build");
                 check(File.Exists(Path.Combine(engine.Ready, "update.json")), "superseded prepared bytes remain until a new download is actually requested");
+                AccessCancellationChecks(check, app, engine, latest!);
             }
             finally { peer.Stop(); File.WriteAllBytes(deploymentPath, originalDeployment); }
             var changed = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(app, "update-installed.json")));
@@ -146,6 +152,48 @@ internal static class UpdateClientChecks
                 !Path.GetFileName(directory).StartsWith("zoo-update-client-", StringComparison.Ordinal)) throw new IOException("Unsafe fixture cleanup path.");
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
+    }
+
+    private static void AccessCancellationChecks(Action<bool, string> check, string app,
+        UpdateEngine engine, CompanionUpdateRelease? release)
+    {
+        var providerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pendingAccess = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var installed = File.ReadAllBytes(Path.Combine(app, "update-installed.json"));
+        var client = new CompanionUpdateClient(app, downloadAccess: _ =>
+        {
+            providerEntered.SetResult();
+            return pendingAccess.Task; // Deliberately ignores the supplied token.
+        });
+        using var cancellation = new CancellationTokenSource();
+        Task operation = release is null ? client.CheckAsync(cancellation.Token)
+            : client.PrepareAsync(release, null, cancellation.Token);
+        try
+        {
+            providerEntered.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            cancellation.Cancel();
+            try
+            {
+                operation.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+                check(false, "a pending update access provider must cancel");
+            }
+            catch (OperationCanceledException)
+            {
+                check(watch.Elapsed < TimeSpan.FromSeconds(2),
+                    (release is null ? "version check" : "file preparation") +
+                    " cancels promptly while its update access provider ignores cancellation");
+            }
+            using (engine.Acquire()) check(true, "cancelled update authorization releases the install lock");
+            check(File.ReadAllBytes(Path.Combine(app, "update-installed.json")).SequenceEqual(installed),
+                "cancelled authorization leaves the installed signed release unchanged");
+            if (release is not null)
+                check(client.ReadyVersion is null && !File.Exists(Path.Combine(engine.Ready, "update.json")),
+                    "cancelled file authorization cannot mark a release ready");
+            pendingAccess.SetResult("zupdate_fixture-late-ticket");
+            check(operation.IsCanceled, "a late update ticket cannot resume the cancelled operation");
+        }
+        finally { pendingAccess.TrySetResult("zupdate_fixture-late-ticket"); }
     }
 
     private static void LauncherRefreshChecks(Action<bool, string> check, string root)

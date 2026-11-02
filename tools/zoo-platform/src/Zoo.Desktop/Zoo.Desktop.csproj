@@ -5,7 +5,7 @@
     <RollForward>LatestPatch</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.33</Version>
+    <Version>0.1.34</Version>
     <AppHostDotNetSearch Condition="'$(SelfContained)' == 'true'">AppLocal</AppHostDotNetSearch>
     <AppHostDotNetSearch Condition="'$(SelfContained)' != 'true'">Global</AppHostDotNetSearch>
     <AssemblyName>Zoo.Desktop</AssemblyName>
@@ -16,6 +16,7 @@
   <ItemGroup>
     <Compile Include="../Zoo.Update/UpdateCore.cs" Link="Updates/UpdateCore.cs" />
     <Compile Include="../Zoo.Update/UpdateStaging.cs" Link="Updates/UpdateStaging.cs" />
+    <Compile Include="../Zoo.Update/UpdateTransport.cs" Link="Updates/UpdateTransport.cs" />
     <Compile Include="../Zoo.Update/RuntimePrerequisite.cs" Link="Updates/RuntimePrerequisite.cs" />
     <Compile Include="../Shared/BrowserAuthorizationCallback.cs" Link="Protocol/BrowserAuthorizationCallback.cs" />
     <AvaloniaResource Include="Assets/zoo-logo.*" />
