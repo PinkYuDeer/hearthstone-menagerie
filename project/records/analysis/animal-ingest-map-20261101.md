@@ -4,7 +4,13 @@
 
 “摘要已保留”“领域规则存在”“当前入口已接通”和“逐动物端到端验收通过”是四件不同的事。下文分别说明；列出测试代表存在相应断言，不代表本次文档核对执行过测试，也不代表整项 C01–C28 已验收。
 
-## 阶段2–5现行增量映射
+## 现行增量映射
+
+- 阶段6–8：狮子按生效轮原子招募榜的存活末位；六种战斗动物使用rev5完整主体窗口；狗、苍鹰与河豚分别接入专用proof/ledger及真实领域动作。熊、臭鼬跨技能保护矩阵和其余27种鹦鹉复制均有当前八来源HTTP场景。各项验收以清单和对应testing记录为准，本文不另记完成进度。
+- 当前快照内部extractionRevision=5，共12个section，新增combatResults；producer为source-v2-12。苍鹰核初始护甲与主动choiceId；狗核精确build阵容、保护及伤害上限；河豚独立核真实击杀、攻击后榜单与因果存活集合。
+- 缺证时裁判通过manual rule、hawk manual和combat manual scope补齐具体事实及有限范围；事实与源证据分开，旧摘要不能复用。结算补充事实使用独立结构化提案、核对与版本历史，供后续AI上帝使用，不直接改变积分。
+
+以下阶段2–5条目是当时的接线快照；“尚待”以本节和现行清单为准。
 
 - 固定私密通道已接：`services/ingest/rule-snapshot.mjs`、`lib/ingest-rule-evidence.mjs`与server消费同一seal的不可变授权快照；独立chunk cache与领域/application/cursor同事务，private section不进入公开room_events/SSE。下方“私密摘要及当前传递缺口”是旧基线，不再代表通道未接。
 - 快照当前内部extractionRevision=4，producer保持source-v2-11，共11个section，含pairings与outcomes。升本所需手牌分类经服务端resourceProof保真，不向固定快照传原始手牌；开场定义与build元数据按白名单保留。狗仍须逐字段核对真实保护/上限/定义证明，不能由字段存在宣称C27完成。
