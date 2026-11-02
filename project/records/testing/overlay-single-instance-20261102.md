@@ -27,3 +27,4 @@
 - 本地240签名应用及240更新blob、244安装manifest项逐项长度/SHA-256一致；245项完整ZIP由正式导出器实际解压验签，51,282,051字节，SHA-256 `a05b266085e2b1a9d31979a1487277dec7b43d867abf49ba91efa16e8376ed4b`。
 - 公网stable返回200、签名有效，与本地installed及仓库stable载荷逐字段一致；结果见 `publication.json`。未用真实用户凭据下载公网ZIP；本地完整ZIP已验证。
 - 最终发布包再做八次并发真实UI启动与关闭重开，全部通过，证据 `release-ui/24b25a30695248babacfd0d33a191031/`。预览不连接用户后台；正式伴侣由发布器重新启动，网站服务未重启、生产库未修改。
+- 收尾清理：已核对自有临时路径边界及无链接，但删除 `zoo-work/tmp/overlay-single-instance/`（约21MB）和 `zoo-work/builds/overlay-single-instance-checks/`（约1.31GB）的命令被自动审批拒绝，工具仅返回 `blocked by policy`；未执行删除、未绕过，目录保留。正式发布包、运行数据及验收日志不在清理范围内。
