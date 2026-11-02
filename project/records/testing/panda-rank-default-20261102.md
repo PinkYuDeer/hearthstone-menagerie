@@ -17,7 +17,11 @@
 
 ## 发布与保存
 
-- 待经 publish.mjs 发布、启用后端并核对公网及历史摘要。
+- 源码 `bcb4cdb` 已提交并 push；publish.mjs 再跑 534/534 零跳过后发布 `20261102T150324545Z-620d15eb`，manifest commit 与源码一致。新 `main.57e970362852.js` SHA-256、Brotli/gzip 解压一致，包含新裁定面板文案。
+- 自动审批拒绝停止现有 PID18372 并重启的命令，仅返回 `blocked by policy`，未执行停服。用户随后确认已手动重启；新主站 PID54668 已启动，本机 4173/4174 认证页 200，房间入口 303。
+- 重启后再跑 smoke 534/534、零跳过（`15-05-20-638Z`）。公网 HTTPS 认证页 200，首页、房间、profile、动物页和选手/裁判教程匿名入口均 303；HTTP 房间入口 301 且保留原始路径和查询。
+- Node 直接公网探测发生 TLS ECONNRESET，未计通过；改用已配置代理的 curl 后上述探测全部通过。
+- 3SE8NL 重启后历史 rounds/totals SHA-256 与重启前一致（`46b73d0599f240e6f2a026ba73b17ee7a8a951992cb8390dd63fab2038283cf4`），人工结算保留。
 - 重启前只读 VACUUM INTO 一致性快照与 quick_check=ok，目标在共享 `backups/panda-rank-20261102/main-before-restart.sqlite`；目标历史 rounds/totals SHA-256 已保存在证据目录，供重启后逐项核对。
 
 ## 证据
