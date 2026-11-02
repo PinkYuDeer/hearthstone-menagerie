@@ -12,5 +12,6 @@
 - 外部名单须与同局实际 playerId、GameAccountId 精确匹配，并保留新鲜度、日志追赶、UUID 和账号冲突校验。
 - 不得放宽 `account_anchor_missing`，不得以唯一英雄兜底绕过账号锚点。
 - 内置适配器须通过目标游戏版本验证；不得要求普通玩家提供 HDT 安装目录。
+- 他人对战只来自身份桥读取的排行榜战斗列表（`public_combat_memory`）。旧 `public_combat_history` 的来源 GameBridge/HsMod 已移除。
 
 组队名单协议见 [ingest-v2 架构](../architecture/ingest-v2.md)，用户决定见 [用户约定](../governance/user-agreements.md)。

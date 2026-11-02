@@ -43,6 +43,9 @@ export const smokeGroups = {
     'tests/integration/seat-inheritance.test.mjs',
     'tests/ingest/leaderboard-current.test.mjs',
     'tests/ui/roster-leaderboard-order.test.mjs',
+    // Every player's battles from the client's public combat list (memory bridge).
+    'tests/ingest/public-combat-memory.test.mjs',
+    'tests/ui/roster-record.test.mjs',
     'tests/formal-hero-selection.test.mjs',
     'tests/ui/hero-selection-preview.test.mjs',
   ],

@@ -20,7 +20,8 @@
 - 仅输出 ownerId、opponentId、listOrdinal、可空 damage、damageTarget、isDefeated；序号不是可信回合，当前 UUID 校验不能证明缓存每条来自当前局。
 - isDefeated 不确定死亡方，不能据此补本人死亡或淘汰回合；双方受伤分别保留 owner 视角。
 - Core 再以 Power 本机账号锚定，输出独立 public_combat_memory，标记 supplementary、observed_current_game、list_ordinal_unverified、autoAdjudication=false。
-- 内存缓存不得转为原始 public_combat_history、覆盖日志或自动触发扣分、击杀、死亡、名次裁定。
+- 内存缓存不得转为原始 public_combat_history、覆盖日志，也不得据此裁定扣分、击杀、死亡或名次。
+- 服务端把第 k 条映射为第 k+1 回合，生成各玩家的公开对位和伤害（见 [ingest-v2](../../../../project/docs/architecture/ingest-v2.md)）。实测本人对手与日志、伤害与生命护甲变化全部一致。
 - Agent 仅在配置桥路径与依赖目录、实时追平日志且非模拟时调用；源码支持不代表已部署，实际兼容性与开销须实机验证。
 
 自写桥许可见本目录 LICENSE，不覆盖 HearthMirror、Scry 或 VC++；Newtonsoft.Json 为 MIT。详细边界见 [身份采集约定](../../../../project/docs/product/no-bepinex-identity.md)。

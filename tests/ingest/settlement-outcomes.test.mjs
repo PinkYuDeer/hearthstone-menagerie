@@ -13,7 +13,7 @@ test('outcomes retain the exact original event kind, explicit timing and Core ne
       transitionLine: 100, healthBefore: 30, healthAfter: -3, transitionTag: 'DAMAGE', confirmationRound: 6,
       confirmationLine: 200, confirmationBoundary: 'next_recruitment_boundary' } });
   const value = snapshot([source(events)]), result = rows(value);
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-12'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
   assert.equal(result.length, 2); assert.deepEqual(result.map(row => row.playerId), ['p7', 'p8']);
   assert.equal(result[0].value.kind, 'player_outcome'); assert.equal(result[0].value.eliminationRound, 5);
   assert.equal(result[0].value.eliminationEvidence.transitionRound, 5);
@@ -73,7 +73,7 @@ test('outcome quality, missing explicit death timing and observed leaderboards n
   assert.equal(records.some(row => row.playerId === 'p6'), false);
 });
 
-test('batching and source checkpoint restoration preserve the exact outcomes and their original immutable source-v2-11 summary', () => {
+test('batching and source checkpoint restoration preserve the exact outcomes and their original immutable source-v2-12 summary', () => {
   const values = settledEvents(), whole = source(values), first = createSourceReducer({ captureId: 's1', sourceContext: sourceContext(1) });
   first.applyBatch(values.slice(0, 1)); const saved = first.snapshot();
   const restored = createSourceReducer({ captureId: 's1', sourceContext: sourceContext(1), snapshot: saved });

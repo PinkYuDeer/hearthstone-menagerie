@@ -381,6 +381,15 @@ function extractEvent(event, scope, scheduled) {
     claim('battle.public', row.playerId, { opponentPlayerId: row.opponentPlayerId ?? null, damageTaken: row.damageTaken,
       dead: row.dead === true, diedThisRound: row.diedThisRound === true });
   }
+  // The leaderboard's own combat list of every player (memory bridge). Each
+  // row becomes that player's public battle of round listOrdinal + 1.
+  if (event.kind === 'public_combat_memory') for (const row of memoryCombatRows(event)) {
+    const value = makeClaim(event, 'battle.public', row.playerId, { opponentPlayerId: row.opponentPlayerId,
+      damageTaken: row.damageTaken, damageDealt: row.damageDealt }, {}, { ...scope, round: row.gameRound });
+    if (value) pieces.claims.push(value);
+    const ghost = row.ghost && makeClaim(event, 'battle.ghost', row.playerId, true, {}, { ...scope, round: row.gameRound });
+    if (ghost) pieces.claims.push(ghost);
+  }
   if (event.kind === 'combat_start_protection') pieces.protections.push(occurrence(p));
   if (event.kind === 'recruitment_snapshot') pieces.recruitment.push(occurrence(p));
   if (event.kind === 'tavern_upgrade_affordability') pieces.affordability.push(occurrence(p));
@@ -392,6 +401,43 @@ function extractEvent(event, scope, scheduled) {
   if (event.kind === 'game_build_observed') pieces.buildObservations.push(occurrence({ ...p, kind: event.kind }));
   if (event.kind === 'game_state') pieces.states.push(occurrence(p));
   return pieces;
+}
+
+/** Rows of the client's public combat list (PlayerLeaderboardManager
+ * m_combatHistory, read by the memory bridge). Entry k of a player's list is
+ * that player's (k+1)-th combat. Every player fights once per round from
+ * round 1 until eliminated (a ghost fight included), so the entry is round
+ * k+1. Live captures matched the Power log's own opponent and the damaged
+ * hero's health and armor loss for every comparable entry.
+ * Only rounds finished before the read count. Two rows of one fight that
+ * disagree in the same read are both dropped. Both sides of a fight are
+ * appended together, so a row whose opponent has no row of that round in the
+ * same read is a fight against a ghost: an eliminated player's list stops.
+ * damageTarget names the hero that took the damage (100000 means a tie). The
+ * game's isDefeated flag does not say who died, so it is never used. */
+export function memoryCombatRows(event) {
+  const observed = event.gameRound, entries = event.payload?.entries;
+  if (!Number.isSafeInteger(observed) || observed < 2 || !Array.isArray(entries)) return [];
+  const player = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
+  const rows = new Map(), dropped = new Set();
+  for (const entry of entries.slice(0, 256)) {
+    if (!entry || !player(entry.ownerId) || !player(entry.opponentId) || entry.ownerId === entry.opponentId
+        || !Number.isSafeInteger(entry.listOrdinal) || entry.listOrdinal < 0 || entry.listOrdinal + 1 >= observed
+        || !Number.isSafeInteger(entry.damage) || entry.damage < 0 || entry.damage > 1_000_000) continue;
+    const taken = entry.damageTarget === entry.ownerId, dealt = entry.damageTarget === entry.opponentId;
+    if (entry.damage > 0 && !taken && !dealt) continue;
+    const key = `${entry.ownerId}:${entry.listOrdinal}`;
+    if (rows.has(key)) { dropped.add(key); continue; }
+    rows.set(key, { playerId: entry.ownerId, gameRound: entry.listOrdinal + 1, opponentPlayerId: entry.opponentId,
+      damageTaken: taken ? entry.damage : 0, damageDealt: dealt ? entry.damage : 0 });
+  }
+  for (const [key, row] of rows) {
+    const mirror = rows.get(`${row.opponentPlayerId}:${row.gameRound - 1}`);
+    if (!mirror && !dropped.has(`${row.opponentPlayerId}:${row.gameRound - 1}`)) row.ghost = true;
+    if (mirror && (mirror.opponentPlayerId !== row.playerId || mirror.damageTaken !== row.damageDealt
+        || mirror.damageDealt !== row.damageTaken)) dropped.add(key).add(`${row.opponentPlayerId}:${row.gameRound - 1}`);
+  }
+  return [...rows].filter(([key]) => !dropped.has(key)).map(([, row]) => row);
 }
 
 function cachedPieces(event, scope, scheduled) {
@@ -463,11 +509,14 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
     }
   }
   // Keep the full occurrence records above for rule queries; public claims use
-  // last observation per key and preserve the chosen original evidence.
+  // last observation per key and preserve the chosen original evidence. One
+  // memory read can carry several earlier rounds of a player, so the round is
+  // part of the key.
   const latest = new Map();
   for (const value of summary.claims) latest.set(JSON.stringify([value.kind, value.subjectPlayerId,
-    value.requestId ?? value.pairId ?? null]), value);
+    value.gameRound ?? null, value.requestId ?? value.pairId ?? null]), value);
   summary.claims = [...latest.values()].sort((a, b) => a.kind.localeCompare(b.kind)
-    || String(a.subjectPlayerId).localeCompare(String(b.subjectPlayerId)));
+    || String(a.subjectPlayerId).localeCompare(String(b.subjectPlayerId))
+    || (a.gameRound ?? 0) - (b.gameRound ?? 0));
   return summary;
 }

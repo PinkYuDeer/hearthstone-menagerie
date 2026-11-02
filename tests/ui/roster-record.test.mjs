@@ -171,3 +171,15 @@ test('a known elimination round marks later pairings as ghost fights and the dea
   assert.equal(api.nextBattle(battles, 'p3', p3, fallen, 11), null);
   assert.deepEqual(plain(api.nextBattle(battles, 'p3', p3, fallen, 10)), { round: 10, opponentId: 'p4', result: 'next', fallen: true });
 });
+
+test('the public list alone gives a ghost fight its result on the fighter and the corpse rows', () => {
+  const { ZooRosterRecord: api } = runtime();
+  const plain = value => JSON.parse(JSON.stringify(value));
+  // p2 was eliminated in round 8; in round 9 p1 hit its ghost for 6. Only p1's list grows.
+  const battles = { '9:p1': { gameRound: 9, playerId: 'p1', publicOpponentPlayerId: 'p2', damageTaken: 0, damageDealt: 6 } };
+  const fallen = new Map([['p2', 8]]);
+  assert.deepEqual(plain(api.playerBattles(battles, 'p1', fallen)).map(b => [b.round, b.opponentId, b.result, b.ghost, b.damage]),
+    [[9, 'p2', 'win', true, null]]);
+  assert.deepEqual(plain(api.playerBattles(battles, 'p2', fallen)).map(b => [b.round, b.opponentId, b.result, b.fallen, b.damage]),
+    [[9, 'p1', 'loss', true, null]]);
+});

@@ -39,6 +39,7 @@
 - `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
 - `next_opponent_player_id` 在招募期保存 `boundary=next_opponent_observed,pairingScope=scheduled_in_recruit`，战斗期同标签为 `observed_in_combat`；LastBattle 来源为 `last_battle/observed_battle_result`。旧 `scheduled_at_combat_boundary` 不能证明招募期已获知对手。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
+- `public_combat_memory` 第 k 条为该玩家第 k+1 回合的战斗，只取读取前已结束的回合。每条生成该玩家的 `battle.public`，含对手、承受伤害与造成伤害。同一次读取中双方互相矛盾则两条都丢弃；对手在同一次读取中没有对应条目则为幽灵战，生成 `battle.ghost`。isDefeated 不能判定死亡。
 - `board_snapshot/combat_start_protection` 保存 setup 边界两侧完整度、实体、卡牌、族、星级、catalog build/hash 及健康、护甲、免疫、冰箱、伤害上限。
 - `recruitment_snapshot` 只保留可见招募阵容与完整度：实体/controller/cardType/cardId/zone/position/definitionComplete、HAS_DARK_GIFT、darkGifts、dark_gift effect 和 keywordFlags；禁止包含商店或隐藏手牌。
 - HAS_DARK_GIFT 不能推断具体 gift ID，阵容不完整不能证明没有赐福。

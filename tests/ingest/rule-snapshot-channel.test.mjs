@@ -227,7 +227,7 @@ test('extraction revision four rebuilds a v2-11 checkpoint at the same watermark
   db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
   f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
   f.restart();
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11');
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-12');
   assert.equal(f.store.recovery[0].throughSeq, 2);
   assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
   assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
@@ -272,7 +272,7 @@ test('rev5 rebuilds closed combat rounds from a same-watermark v2-11 checkpoint 
   db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
   f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
   f.restart();
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-11'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-12'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
   assert.equal(f.store.recovery[0].throughSeq, 3);
   assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
   assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);

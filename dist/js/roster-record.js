@@ -37,8 +37,12 @@
       if (opponentId === playerId) continue;
       const ghost = own?.ghost === true || ghostOf(opponentId, round);
       const theirs = opponentId && !ghost ? at.get(`${round}:${opponentId}`) : null;
-      const taken = integer(own?.damageTaken, 0, 1_000_000) ? own.damageTaken : null;
-      const dealt = integer(theirs?.damageTaken, 0, 1_000_000) ? theirs.damageTaken : null;
+      // The game's public list also names the damage each seat dealt, so a
+      // ghost fight (one side has no row) still has a result on both rows.
+      const taken = integer(own?.damageTaken, 0, 1_000_000) ? own.damageTaken
+        : integer(theirs?.damageDealt, 0, 1_000_000) ? theirs.damageDealt : null;
+      const dealt = integer(theirs?.damageTaken, 0, 1_000_000) ? theirs.damageTaken
+        : integer(own?.damageDealt, 0, 1_000_000) ? own.damageDealt : null;
       let result = RESULTS.has(own?.result) ? own.result : RESULTS.has(theirs?.result) ? FLIP[theirs.result] : null;
       if (!result && taken !== null && dealt !== null) result = taken > 0 ? 'loss' : dealt > 0 ? 'win' : 'tie';
       if (!result) continue;
