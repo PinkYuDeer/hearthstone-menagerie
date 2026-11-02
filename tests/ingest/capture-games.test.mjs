@@ -79,7 +79,10 @@ test('a room skips a source whose current game began before the round, then take
   send(earlier);
   assert.equal(consumer.accept('capture').reason, 'earlier_game');
   assert.equal(store.readRoomEvents({ cursor: 0, limit: 1000 }).length, 0);
-  send(current);
+  // A new physical game must confirm its own role instead of borrowing the
+  // previous game's seeded player context.
+  send([...current.slice(0, 2), event(9, 'session_context', null,
+    { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1 }), snapshot(10, 1, 40)]);
   const values = store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(item => item.type !== 'review').map(item => item.value);
   assert(values.includes(40), 'the game started after the round reaches the room');
   assert(!values.includes(12) && !values.includes(30), 'nothing of the earlier game reaches the room');

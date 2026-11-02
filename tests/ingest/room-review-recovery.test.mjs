@@ -5,16 +5,18 @@ import { createRoomAggregator } from '../../services/ingest/room-aggregator.mjs'
 const context = () => ({ roomId: 'review-recovery', roomRound: 1, gameUuid: 'game', revision: 1,
   players: Array.from({ length: 8 }, (_, index) => ({ playerId: `p${index + 1}`, accountId: `a${index + 1}`, gamePlayerId: index + 1 })) });
 const source = (id, value, seq, kind) => ({ sourceId: `s${id}`, accountId: `a${id}`, summary: { captureId: `s${id}`, throughSeq: seq,
-  context: { gameUuid: 'game', gameType: 'friendly', localRole: 'player', localPlayerId: id, perspectiveOwner: id }, claims: [
+  context: { gameUuid: 'game', gameType: 'friendly', localRole: 'spectator', localPlayerId: null, perspectiveOwner: 1 }, claims: [
     { kind, subjectPlayerId: 1, gameRound: 5, value, seq, visibility: 'public', quality: 'observed', completeness: true,
       evidenceRefs: [{ eventId: `s${id}:${seq}`, seq }] }] } });
 
 for (const kind of ['player.health_observed', 'placement.final', 'elimination.round']) test(`${kind} closes a transient review by reaffirming the same accepted value once`, () => {
   const room = createRoomAggregator({ context: context() });
   room.updateSource(source(1, 7, 1, kind)); room.updateSource(source(2, 7, 1, kind));
+  assert.equal(room.claims()[0].priority, 2, 'both in-room target spectators are eligible peers');
   assert.equal(room.seal({ sealId: 'initial' }).events.filter(event => event.type === 'fact').length, 1);
   room.updateSource(source(2, 8, 2, kind));
-  assert.ok(room.seal({ sealId: 'conflict' }).events.some(event => event.type === 'review'));
+  assert.ok(room.seal({ sealId: 'conflict' }).events.some(event => event.type === 'review'
+    && event.value.reason === 'source_conflict'));
   assert.ok(room.status().reviews.length > 0);
   room.updateSource(source(2, 7, 3, kind));
   const restored = createRoomAggregator({ context: context(), state: room.snapshot() });

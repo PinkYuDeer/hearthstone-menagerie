@@ -346,7 +346,13 @@ function extractEvent(event, scope, scheduled) {
     pieces.battles.push(occurrence({ ...p, kind: event.kind }));
     const subject = p.localPlayerId ?? p.playerId ?? p.playerIds?.[0] ?? event.subjectPlayerId;
     const opponent = p.opponentPlayerId ?? p.playerIds?.[1];
-    if (opponent != null && (event.kind === 'combat_pairing' || !scheduled))
+    // NEXT_OPPONENT can change while the completed fight still has its old
+    // round/phase, just before the next recruit boundary. That preview is not
+    // this round's scheduled opponent; keep the original occurrence for rules
+    // and wait for recruit or the explicit combat boundary to prove the pair.
+    const anticipated = event.kind === 'combat_pairing' && (p.pairingScope === 'observed_in_combat'
+      || p.source === 'next_opponent_player_id' && event.phase !== 'recruit');
+    if (opponent != null && !anticipated && (event.kind === 'combat_pairing' || !scheduled))
       claim('battle.pair', subject, opponent, pick(p, ['pairingScope', 'boundary']));
     if (event.kind !== 'combat_pairing') {
       claim('battle.result', subject, p.outcome ?? p.result);

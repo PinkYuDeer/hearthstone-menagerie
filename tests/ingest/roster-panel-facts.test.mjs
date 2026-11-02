@@ -77,9 +77,10 @@ test('a live value changed later in the same round updates the roster; a source 
   apply(target, upgraded);
   assert.equal(row(target, 1).tavernTier, 4);
 
-  const other = createSourceReducer({ captureId: 'other-capture', sourceContext: { ...sourceContext, localPlayerId: 2, perspectiveOwner: 2 } });
+  const other = createSourceReducer({ captureId: 'other-capture', sourceContext });
   other.applyBatch([event(1, 'player_snapshot', 4, { players: [{ playerId: 1, tavernTier: 5 }] })]);
-  aggregator.updateSource({ sourceId: 'source-2', accountId: 'account-2', summary: other.getSummary() });
+  aggregator.updateSource({ sourceId: 'source-2', accountId: 'account-1', summary: other.getSummary() });
+  assert.equal(aggregator.claims().find(value => value.kind === 'player.tavern_tier').priority, 3);
   const disputed = aggregator.seal({ sealId: 'conflict', gameRound: 4 });
   assert(disputed.events.some(value => value.type === 'review' && value.key.includes('/player.tavern_tier/')
     && value.value.reason === 'source_conflict'));

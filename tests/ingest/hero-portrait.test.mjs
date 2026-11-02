@@ -58,9 +58,10 @@ test('later-round hero transformations are separate facts and same-round cross-s
   assert.equal(target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-1').heroCardId,
     'BG35_HERO_001');
 
-  const other = createSourceReducer({ captureId: 'other-capture', sourceContext: { ...sourceContext,
-    localPlayerId: 2, perspectiveOwner: 2 } });
-  other.applyBatch([snapshot(1, 'DISAGREEING_HERO', 2)]); aggregator.updateSource(source(other, 2));
+  const other = createSourceReducer({ captureId: 'other-capture', sourceContext });
+  other.applyBatch([snapshot(1, 'DISAGREEING_HERO', 2)]);
+  aggregator.updateSource({ ...source(other, 2), accountId: 'account-1' });
+  assert.equal(aggregator.claims().find(claim => claim.kind === 'player.hero' && claim.gameRound === 2).priority, 3);
   const disputed = aggregator.seal({ sealId: 'round2-conflict', gameRound: 2 });
   assert(disputed.events.some(event => event.type === 'review' && event.key.includes('/2/player.hero/')
     && event.value.reason === 'source_conflict'));
@@ -96,16 +97,19 @@ test('game-scoped claims choose the real source sequence across round partitions
   assert.deepEqual(restored.claims(), aggregator.claims()); assert.equal(restored.verify(), true);
 });
 
-test('a conflicting hero change within an already-sealed round remains under review', () => {
+test('the latest own hero change within an already-sealed round updates the portrait', () => {
   const reducer = createSourceReducer({ captureId: 'hero-capture', sourceContext });
   const aggregator = createRoomAggregator({ context: roomContext() });
   reducer.applyBatch([snapshot(1, 'BG20_HERO_201', 1)]); aggregator.updateSource(source(reducer));
   aggregator.seal({ sealId: 'first-known-hero', gameRound: 1 });
   reducer.applyBatch([snapshot(2, 'BG35_HERO_001', 1)]); aggregator.updateSource(source(reducer));
-  const disputed = aggregator.seal({ sealId: 'changed-same-round', gameRound: 1 });
-  assert(disputed.events.some(event => event.type === 'review' && event.key.includes('/1/player.hero/')
-    && event.value.reason === 'applied_value_changed'));
-  assert(!disputed.events.some(event => event.type === 'fact' && event.key.includes('/1/player.hero/')));
+  const updated = aggregator.seal({ sealId: 'changed-same-round', gameRound: 1 });
+  assert(!updated.events.some(event => event.type === 'review' && event.key.includes('/1/player.hero/')));
+  assert.deepEqual(updated.events.filter(event => event.type === 'fact' && event.key.includes('/1/player.hero/'))
+    .map(event => event.value), ['BG35_HERO_001']);
+  const target = website(); applyHeroFacts(target, updated);
+  assert.equal(target.room.formalCompanion.rosterStatus.players.find(player => player.playerId === 'seat-1').heroCardId,
+    'BG35_HERO_001');
 });
 
 test('a late older-round portrait cannot replace the newer chosen hero in the website roster', () => {

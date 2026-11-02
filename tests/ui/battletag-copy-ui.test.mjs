@@ -92,6 +92,14 @@ test('copying writes the exact trimmed valid BattleTag and rejects incomplete id
   assert.equal(h.writes.length, 1);
 });
 
+test('copying a confirmed room display ID uses that game ID without renaming the website player', async () => {
+  const h = harness(); h.players[0].displayName = '大嘟丨木意#5624';
+  assert.match(h.context.playerBattleTagCopyMarkup(h.players[0]), /大嘟丨木意#5624/);
+  await h.context.copyPlayerBattleTag('p1');
+  assert.deepEqual(h.writes, ['大嘟丨木意#5624']);
+  assert.equal(h.players[0].name, '选手 Alpha#1234');
+});
+
 test('copy requests cannot bypass the phase guard in live or demo rooms', async () => {
   for (const demo of [false, { mode: 'player' }]) {
     const h = harness({ demo });

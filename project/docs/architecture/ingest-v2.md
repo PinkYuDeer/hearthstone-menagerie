@@ -6,14 +6,14 @@
 - Core 只从真实日志提取上下文和可见事实；Agent 管理 seq、本地队列、上传开关、重传与归档。服务器禁止重新解析上传的原始日志。
 - ingest 使用独立 Node 26+ 进程及受忽略的 `data/ingest/`。网站流式转发 `/ingest/v2/*`，保留内容编码和背压，不预先解析压缩 JSON。
 - SourceReducer 按 capture 和回合维护摘要；RoomAggregator 合并房间来源，EvidenceRules 只读摘要；只有网站适配层调用领域动作。
-- 当前摘要版本为 `source-v2-13`；固定规则快照的内部 `extractionRevision=6`，共13个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
+- 当前摘要版本为 `source-v2-15`；固定规则快照的内部 `extractionRevision=6`，共13个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
 - 技能语义以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。动物使用稳定 `animalKey`，数字身份只在对应版本适配边界解释。
 - 设备活性、采集状态与领域效果分开；心跳或流量不得产生领域 revision。公开摘要禁止包含令牌、账号 hi/lo、私有商店和手牌。
 
 ## 事件与顺序
 
 - 帧为 `{schema:2,captureId,firstSeq,lastSeq,events}`；解码事件含 `seq,kind,gameRound,phase,observedAt,payload,evidence,visibility,subjectPlayerId`。
-- seq 为 capture 内从 1 开始的单调安全整数，联网前持久化，分配后不复用；新局新 capture，禁止跨局复用 ACK。
+- seq 为 capture 内从 1 开始的单调安全整数，联网前持久化，分配后不复用；物理游戏按 `game_started` 与真实 gameUuid 分区，禁止跨 capture 复用 ACK。
 - gameRound 为 1–100 或 null；phase 为 unknown、hero_select、recruit、combat、complete。观测时间与接收时间分开，不用时间戳判定身份或覆盖顺序。
 - evidence 须保留稳定 eventId（captureId+seq）、文件指纹、byte/line 范围、来源语法、质量及完整性。
 - `coin_cap_snapshot` 是默认采集的本人私密最小事实，进入固定快照 `coinCaps`；只含铸币上限及证据状态，不能携带余额、商店或手牌。上限只取一致的 `3148/BACON_MAX_GOLD`，缺证、冲突或缺口后未刷新为未知。
@@ -40,6 +40,7 @@
 - 河豚使用已确认真实击杀、出局轮、同源攻击后的即时完整榜单及可信因果存活集合分别核验死亡和爆炸；缺失触发证据等待明确补齐或裁判核对。熊免疫、臭鼬源反弹倒序、目标反弹幸存仍由主站规则引擎计算。
 - `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
 - `next_opponent_player_id` 在招募期保存 `boundary=next_opponent_observed,pairingScope=scheduled_in_recruit`，战斗期同标签为 `observed_in_combat`；LastBattle 来源为 `last_battle/observed_battle_result`。旧 `scheduled_at_combat_boundary` 不能证明招募期已获知对手。
+- 战斗期 `NEXT_OPPONENT` 可能已指向下一轮，保留原观测但不生成本轮 `battle.pair`；本轮采用招募期或明确开战边界的配对。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
 - `public_combat_memory` 第 k 条为该玩家第 k+1 回合的战斗，只取读取前已结束的回合。每条生成该玩家的 `battle.public`，含对手、承受伤害与造成伤害。同一次读取中双方互相矛盾则两条都丢弃；对手在同一次读取中没有对应条目则为幽灵战，生成 `battle.ghost`。isDefeated 不能判定死亡。
 - `board_snapshot/combat_start_protection` 保存 setup 边界两侧完整度、实体、卡牌、族、星级、catalog build/hash 及健康、护甲、免疫、冰箱、伤害上限。
@@ -53,9 +54,12 @@
 
 - localPlayer 是本机实际玩家，perspectiveOwner 是当前数据视角，pairedAccount 只来自鉴权会话；禁止相信客户端自报网站账号。
 - 游戏 playerId 只在 gameUuid/capture 内有效。权威绑定只接受完整 BattleTag、明确账号映射或裁判确认，不模糊匹配显示名。
+- 伴侣绑定网站账号；明确本人视角将本机游戏账号映射到该账号的座位，不要求游戏名与网站名相同。已固定来源的八人游戏账号指纹确认物理对局，其他来源须同指纹；重复账号、座位或明确绑定冲突隔离。未接入席位可用唯一且未占用的完整 BattleTag 补充映射。派生绑定仅限当前房间局次/尝试，纳入聚合与规则快照签名。
+- 网站默认显示登记 ID；本人收到游戏 ID 差异提示后可选择切换，仅作用于当前房间，不改账号名或登录资料。动作核对当前采集证据，其他人不能代选。
+- 选手确认自己的英雄前，API、SSE、心跳与演示仅显示自己的英雄和生命护甲；确认后才显示其他选手，裁判不受此门槛限制。
 - 原始 GameType 优先，FormatType/ScenarioID 仅作版本化辅证；矛盾进入 review，禁止从网页房间类型反推日志类型。
 - 仅 `web.in_room && gameType∈{normal,friendly} && role/perspective已确认` 时上传内容；DUO、非酒馆及未知类型仅发上下文和状态，DUO 不参与领域判定。
-- 玩家账号与本人视角一致时为 player_primary；观战在座选手时为 spectator_corroboration；出局后观战保留原本人区间，不视为新游戏。
+- 玩家账号与本人视角一致时为 player_primary；观战在座选手时为 spectator_corroboration。capture跨物理游戏保留有界紧凑视图，原本人区间与终点保留，后续观战同房选手作为独立补充来源；多人可同时观战同一席位。历史规则section按原事件区间与当时角色重建，区间更正同步重算历史权限。
 - 观战目标不在房间时 ignored_spectator；账号与视角冲突时 isolated_review，禁止静默换席；无活动房间时 paired_idle。
 - 角色须结合明确观战标记、本机出局与结构依据确认。非零账号不单独证明玩家角色，结构推断不得升级为账号绑定。
 - 角色和视角与游戏阶段正交。文件静默不证明游戏退出；未知保留 unknown，明确退出才 not_running。
@@ -71,8 +75,8 @@
 - 规范 key 为 `roomId/roomRound/gameUuid/gameRound/kind/subject[/pair|requestId]`；pair 按稳定网站 playerId 排序，未知回合使用 game。
 - claim 保留 value、evidenceRefs、sourceId、perspectiveOwner、visibility、quality、completeness、bindingRevision、observedRound；动物 key 还须含 animalKey、声明 requestId 与 effectRound。
 - 来源优先级为本人、观战本人、其他公开观察；私有字段仅原 owner 可用。服务端须按 kind/字段白名单检查，禁止只信 public 标记。
-- 人工修正是独立 authority，采集不得覆盖。同 key 同值合并依据；任意优先级的异值均须 review，不以多数票或到达顺序覆盖。
-- 单一有效来源可以生效并标 single_source；本人缺席时可由有依据的公开来源补全。与已应用值不同须经网站复核动作确认，禁止静默撤销效果。
+- 人工修正是独立 authority，采集不得覆盖。同 key 同值合并依据；即时展示采用本人、目标观战、其他公开观察的优先级，同级异值仍须 review。结算事实跨级异值也须 review，不以多数票或到达顺序覆盖。
+- 单一有效来源可以生效并标 single_source；本人缺席时可由有依据的公开来源补全。结算事实与已应用值不同时须经网站复核动作确认，禁止静默撤销领域效果。
 - `battle.actual` 只接受真实英雄攻击造成的生命加护甲损失，或双方战场清空证明的平局；攻击值、伤害上限、未知零伤害不作实际损失。网站通过领域动作登记刺猬与猫头鹰，不在展示层计算分数。
 - 普通真实击杀须有同轮真实配对、明确致命归属、死亡轮和完整八人轮初存活榜。登记溯源防止重放或重启复活裁判撤销；雄鸡仁仍须额外证明首杀范围和该回合末存活名单。
 - 已登记的击杀或战斗遇实质反证时，生成摘要绑定的裁判复核并阻止结算；保留或撤销均须裁判说明。新证据使旧复核摘要失效，人工明确修正优先。
@@ -161,7 +165,7 @@
 - 匹配心跳为 `matchmaking:{stage,observedAt,attemptId,revision}`，stage为matching/connecting/waiting_hero_selection，idle发null；网站回显 `matchmakingRevision`，省略/清除/换席位/离线规则与其他心跳一致。房间仅在pregame/playing且没有本局事实或选择时投影最新在线席位的进度。
 - `formalCompanion.liveStage`为`{stage,gameRound?,since}`：waiting_start、matching、connecting、hero_selection、in_game、game_over。来源依次为房间对局阶段、在线匹配心跳、本局选择/开始事实、正回合事实、明确终局；取消匹配回waiting_start，waiting_hero_selection在真正选择事件到达前仍为connecting。since在阶段/回合/尝试不变时保持稳定，不随HTTP轮询重置；只投影进度，不包含选择内容或来源账号。
 - `game.ended/player.ended`为已绑定本人来源的公开显示事实，时间保存在evidence.observedAt；只有明确终局outcome能携带placement，动态排行榜不能证明终局。网站投影`formalCompanion.gameOver:{at,localPlayerId?,placement?}`并更新已证名次的行显示，不替代完整终局结算门控；game_over时rosterStatus.gameRound保留最后观测回合作历史值，rosterStatus.observedAt为该回合最早有效事实时间。
-- 英雄事实只接纳正式回合的非空、非占位cardId，按gameRound独立生成；头像取最高已证回合，迟到旧轮不能覆盖。同一回合异值仍复核，禁止以最新到达绕过冲突规则。
+- 英雄事实只接纳正式回合的非空、非占位cardId，按gameRound独立生成；头像取最高已证回合，迟到旧轮不能覆盖。同源同回合更新采用最新观测；本人优先于目标观战和其他公开观察，同级来源异值仍复核。
 - 数据来自 BaconParty memberInfo、partyPlanner dataModels，好友可经 GetBattleTag(AccountId) 补完整标签；禁止猜测 #编号。
 - 网关只转给网站，网站清洗后只存设备在线内存，离线清除，不持久化或产生 room_events；hi/lo 永不进入浏览器。非法名单整体丢弃但接受心跳，capture/frame 不改变名单。
 - 组队投影仅给入座选手和裁判，Duos 分数仅裁判可见；优先房主上报，否则选最新。完整 BattleTag 精确匹配或唯一短名仅用于名单展示，不放宽 capture 权威绑定。

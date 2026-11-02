@@ -19,8 +19,10 @@ function fixture(phase) {
   const formal = { enabled: true, version: 2, roomRound: 1, gameUuid: 'public-game',
     gameClock: { gameRound: 4, phase: 'combat', evidenceFactId: 'INTERNAL-CLOCK-FACT' },
     gameClockBinding: { token: 'INTERNAL-CLOCK-BINDING' }, gameClockRevision: 7,
-    rosterStatus: { gameRound: 4, players: [{ playerId: 'p0', health: 23, armor: 2,
-      tavernTier: 4, evidenceRefs: ['INTERNAL-ROSTER-REF'], sourceId: 'INTERNAL-ROSTER-SOURCE' }] },
+    // These mid-game review cases have already passed every viewer's own pick.
+    rosterStatus: { gameRound: 4, players: [{ playerId: 'p0', heroCardId: 'BG20_HERO_201', health: 23, armor: 2,
+      tavernTier: 4, evidenceRefs: ['INTERNAL-ROSTER-REF'], sourceId: 'INTERNAL-ROSTER-SOURCE' },
+    ...room.players.slice(1).map(player => ({ playerId: player.id, heroCardId: 'BG20_HERO_201' }))] },
     battles: { '4:p0': { gameRound: 4, playerId: 'p0', opponentPlayerId: 'p1', result: 'loss', damage: 10,
       evidenceRefs: ['INTERNAL-BATTLE-REF'] } },
     ingest: { eventId: 'INTERNAL-EVENT', sealId: 'INTERNAL-SEAL', cursor: 44 },

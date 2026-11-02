@@ -64,6 +64,25 @@ test('capture transport aliases corroborate one canonical game only with the exa
   assert.equal(classify({ summary: { ...observed.summary, context: { ...observed.summary.context, gameUuid: 'real-other-game' } } }), 'isolated_review');
 });
 
+test('capture aliases accept a confirmed alternate BattleTag only through a complete one-to-one source binding', () => {
+  const room = { ...context(), gameUuid: 'agent-source-1', sourceGameUuids: { 'source-2': 'agent-source-2' } };
+  const identities = Object.fromEntries(room.players.map((player, index) => [index + 1,
+    { playerId: index + 1, fullBattleTag: index === 0 ? 'AlternateName#1234' : player.fullBattleTag }]));
+  const observed = source(2, [], { identities, context: { gameUuid: 'agent-source-2', gameType: 'friendly',
+    localRole: 'player', localPlayerId: 2, perspectiveOwner: 2 } });
+  assert.equal(classifySource(room, observed).classification, 'isolated_review', 'numeric IDs cannot confirm an alternate name');
+  const binding = { ...room, bindings: { 'source-2': { 1: 'seat-1' } } };
+  assert.equal(classifySource(binding, observed).classification, 'isolated_review', 'a raw binding does not establish a renamed lobby');
+  const confirmed = { ...binding, sourceRosterAliases: { 'source-2': { 1: 'AlternateName#1234' } } };
+  assert.equal(classifySource(confirmed, observed).classification, 'player_primary');
+  assert.equal(classifySource({ ...confirmed, sourceRosterAliases: { 'source-2': { 1: 'AnotherName#9999' } } }, observed).classification,
+    'isolated_review', 'only the exact confirmed alternate name can bridge a capture');
+  assert.equal(classifySource({ ...confirmed, bindings: { 'source-2': { 1: 'seat-2' } } }, observed).classification,
+    'isolated_review', 'two observed players cannot bind the same member');
+  assert.equal(classifySource(confirmed, { ...observed, accountId: 'account-3' }).classification,
+    'isolated_review', 'the primary perspective still belongs to its paired account');
+});
+
 test('missing one or three companions is publicly supplemented without manufacturing unavailable facts', () => {
   for (const missing of [1, 3]) {
     const room = createRoomAggregator({ context: context() });

@@ -13,6 +13,9 @@ const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player
 // between sources still needs review. Settlement facts never change silently.
 const LIVE_KINDS = new Set(['player.health_observed', 'player.armor', 'player.tavern_tier', 'player.hero_powers',
   'player.quest_rewards', 'player.triples', 'player.tribe', 'player.leaderboard_place', 'player.leaderboard_current', 'leaderboard.snapshot']);
+const DISPLAY_PRIORITY_KINDS = new Set([...LIVE_KINDS, 'identity.name', 'identity.fullBattleTag', 'player.hero',
+  'player.trinket_lesser', 'player.trinket_greater', 'battle.pair']
+  .filter(kind => !['leaderboard.snapshot', 'player.leaderboard_place'].includes(kind)));
 const PRIVATE_KINDS = new Set(['animal.execution', 'animal.selection', 'animal.affordability']);
 const copy = value => structuredClone(value);
 // Same order as comparing canonicalJson(a).localeCompare(canonicalJson(b)), but
@@ -94,7 +97,7 @@ export function createRoomAggregator({ context, state } = {}) {
     if (visibility === 'public' && !PUBLIC_KINDS.has(claim.kind)) return null;
     if (visibility === 'owner_private') {
       const owner = bindGamePlayer(room, source.sourceId, claim.ownerPlayerId);
-      if (!PRIVATE_KINDS.has(claim.kind) || owner !== subjectPlayerId
+      if (classification.classification !== 'player_primary' || !PRIVATE_KINDS.has(claim.kind) || owner !== subjectPlayerId
           || classification.perspectiveOwner !== subjectPlayerId) return null;
     } else if (visibility !== 'public') return null;
     if (claim.quality === 'coverage_gap' || claim.quality === 'unknown' || claim.completeness === false) return null;
@@ -239,7 +242,11 @@ export function createRoomAggregator({ context, state } = {}) {
     const values = [...groups.values()].sort((a, b) => b.priority - a.priority || a.hash.localeCompare(b.hash));
     const winning = values[0], representative = sorted(winning.claims.filter(c => c.priority === winning.priority))[0];
     const sourceIds = [...new Set(winning.claims.map(c => c.sourceId))].sort();
-    const conflict = values.length > 1;
+    // The player's own live view wins over spectators, and an explicit room
+    // target wins over another player's public view. Keep all alternatives
+    // for review evidence; only peers at the winning level can block display.
+    const displayPriority = representative.visibility === 'public' && DISPLAY_PRIORITY_KINDS.has(representative.kind);
+    const conflict = (displayPriority ? values.filter(value => value.priority === winning.priority) : values).length > 1;
     effective.set(key, { key, kind: representative.kind, gameRound: representative.gameRound,
       subjectPlayerId: representative.subjectPlayerId, visibility: representative.visibility,
       perspectiveOwner: representative.perspectiveOwner,
@@ -363,7 +370,7 @@ export function createRoomAggregator({ context, state } = {}) {
       const boardEvidenceHash = candidate.kind === 'leaderboard.snapshot' ? contentHash(candidate.evidenceRefs) : null;
       const newBoardWitness = boardEvidenceHash && previous?.valueHash === candidate.valueHash && previous.evidenceHash !== boardEvidenceHash;
       if (!candidate.conflict && (!previous || reaffirm || newBoardWitness
-          || previous.valueHash !== candidate.valueHash && LIVE_KINDS.has(candidate.kind))) {
+          || previous.valueHash !== candidate.valueHash && (LIVE_KINDS.has(candidate.kind) || DISPLAY_PRIORITY_KINDS.has(candidate.kind)))) {
         appendEvent(events, 'fact', key, candidate.value, candidate.evidenceRefs, sealId);
         applied.set(key, { value: copy(candidate.value), valueHash: candidate.valueHash,
           ...(boardEvidenceHash ? { evidenceHash: boardEvidenceHash } : {}) });
@@ -486,9 +493,12 @@ export function createRoomAggregator({ context, state } = {}) {
       room = copy(next);
       for (const key of [...effective.keys(), ...applied.keys(), ...Object.keys(room.manualCorrections ?? {})]) sealPending.add(key);
       const rosterChanged = canonicalJson(previous.players) !== canonicalJson(room.players)
-        || previous.active !== room.active;
+        || previous.active !== room.active || previous.lobbyFingerprint !== room.lobbyFingerprint;
       for (const source of sources.values()) if (rosterChanged
-          || canonicalJson(previous.bindings?.[source.sourceId] ?? null) !== canonicalJson(room.bindings?.[source.sourceId] ?? null)) refresh(source);
+          || canonicalJson(previous.bindings?.[source.sourceId] ?? null) !== canonicalJson(room.bindings?.[source.sourceId] ?? null)
+          || canonicalJson(previous.sourceLobbyFingerprints?.[source.sourceId] ?? null) !== canonicalJson(room.sourceLobbyFingerprints?.[source.sourceId] ?? null)
+          || canonicalJson(previous.sourceRosterAliases?.[source.sourceId] ?? null) !== canonicalJson(room.sourceRosterAliases?.[source.sourceId] ?? null)
+          || !!previous.sourceRosterBindingConflicts?.[source.sourceId] !== !!room.sourceRosterBindingConflicts?.[source.sourceId]) refresh(source);
     },
     setAvailability(sourceId, available) {
       const source = sources.get(sourceId); if (source) source.available = available;

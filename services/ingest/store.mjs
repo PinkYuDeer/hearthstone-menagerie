@@ -347,6 +347,17 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     },
     getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
     getSourceSummary(id) { requireCapture(id); return sources.get(id)?.getSummary() ?? states.get(id); },
+    getSourceGameViews(id) {
+      requireCapture(id);
+      const source = sources.get(id);
+      return source?.getGameViews() ?? (source?.getSummary() ? [source.getSummary()] : []);
+    },
+    getSourceGameRound(id, viewStartSeq, round) {
+      requireCapture(id);
+      if (!Number.isSafeInteger(viewStartSeq) || viewStartSeq < 1 || !Number.isSafeInteger(round) || round < 0 || round > 100)
+        throw new StoreError(422, 'invalid_game_round');
+      return sources.get(id)?.getGameRound(viewStartSeq, round) ?? null;
+    },
     // Complete summary only; never expose the raw journal through an HTTP API.
     getSourceRound(id, round) {
       requireCapture(id);

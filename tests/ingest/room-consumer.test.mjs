@@ -14,13 +14,15 @@ const context = { roomId, roomRound: 1, gameUuid, revision: 1, active: true, pla
   bindings: { 'capture-1': { 1: 'seat-1' }, 'capture-2': { 2: 'seat-2' } } };
 const event = (captureId, seq, kind, gameRound, payload, phase = 'recruit') => ({ seq, kind, gameRound, phase,
   visibility: 'public', payload, evidence: { eventId: `${captureId}:${seq}` } });
-// Two sources observe both players; capture-2 disagrees about seat-1's health in round 2.
-function frames() {
+// Spectator mode gives both observers equal priority for seat-1 in round 2.
+const spectatorContext = { gameUuid, gameType: 'normal', localRole: 'spectator', localPlayerId: null, perspectiveOwner: 1 };
+function frames({ spectators = false } = {}) {
   const list = [];
   for (const [index, captureId] of ['capture-1', 'capture-2'].entries()) {
     const seat = index + 1;
     const rows = [
-      event(captureId, 1, 'session_context', 1, { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: seat, perspectiveOwner: seat }),
+      event(captureId, 1, 'session_context', 1, spectators ? spectatorContext
+        : { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: seat, perspectiveOwner: seat }),
       event(captureId, 2, 'player_snapshot', 1, { players: [{ playerId: 1, name: 'Alpha#1111', health: 30 }, { playerId: 2, name: 'Beta#2222', health: 30 }] }),
       event(captureId, 3, 'round_changed', 2, { round: 2 }),
       event(captureId, 4, 'player_snapshot', 2, { players: [{ playerId: 1, health: seat === 1 ? 25 : 24 }, { playerId: 2, health: 28 }] }),
@@ -48,27 +50,32 @@ async function fixture(t, name) {
     return { store, consumer: createRoomConsumer(store) };
   } };
 }
-function prepare(store) {
+function prepare(store, { spectators = false } = {}) {
   store.putRoomContext(roomId, context);
   for (const [index, captureId] of ['capture-1', 'capture-2'].entries()) store.createCapture({ captureId,
-    accountId: `account-${index + 1}`, gameUuid, context, classification: 'player_primary',
-    sourceContext: { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: index + 1, perspectiveOwner: index + 1 } });
+    accountId: `account-${index + 1}`, gameUuid, context,
+    classification: spectators ? 'spectator_corroboration' : 'player_primary',
+    sourceContext: spectators ? spectatorContext
+      : { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: index + 1, perspectiveOwner: index + 1 } });
 }
 const comparable = store => store.readRoomEvents({ cursor: 0, limit: 1000 })
   .map(({ cursor, ...value }) => value);
 
 test('a restarted room consumer rebuilt from room_events emits exactly the uninterrupted events', async t => {
   const { directory, open } = await fixture(t, 'restart');
-  const all = frames();
+  const all = frames({ spectators: true });
 
-  const control = open(join(directory, 'control.sqlite')); prepare(control.store);
+  const control = open(join(directory, 'control.sqlite')); prepare(control.store, { spectators: true });
   for (const item of all) { control.store.appendFrame(item.captureId, item.frame); control.consumer.accept(item.captureId); }
+  assert.deepEqual(control.consumer.status(roomId).sources.map(source => source.classification),
+    ['spectator_corroboration', 'spectator_corroboration']);
   const expected = comparable(control.store); control.store.close();
-  assert(expected.some(value => value.type === 'review' && value.key.includes('player.health_observed')), 'conflict review emitted');
+  assert(expected.some(value => value.type === 'review' && value.key.includes('player.health_observed')
+    && value.value.reason === 'source_conflict'), 'peer source conflict review emitted');
   assert(expected.some(value => value.type === 'fact' && value.key.includes('identity.name')), 'identity fact emitted');
 
   const path = join(directory, 'restart.sqlite');
-  let run = open(path); prepare(run.store);
+  let run = open(path); prepare(run.store, { spectators: true });
   // Restart after the conflicting round-2 observation so later seals must
   // recognize the already-emitted review and facts from room_events.
   const split = all.findIndex(item => item.captureId === 'capture-2' && item.frame.firstSeq === 4) + 1;
@@ -86,7 +93,7 @@ test('a restarted room consumer rebuilt from room_events emits exactly the unint
 
 test('a recovered same-value conflict stays closed after SQLite event recovery and an unrelated later frame', async t => {
   const { directory, open } = await fixture(t, 'review-recovery');
-  const path = join(directory, 'review-recovery.sqlite'); let run = open(path); prepare(run.store);
+  const path = join(directory, 'review-recovery.sqlite'); let run = open(path); prepare(run.store, { spectators: true });
   const append = (id, seq, payload) => {
     run.store.appendFrame(id, { firstSeq: seq, lastSeq: seq, events: [event(id, seq, 'player_snapshot', 1, payload)] });
     run.consumer.accept(id);
@@ -127,13 +134,13 @@ test('a room seal commits atomically with its frame inside a group commit', asyn
 
 test('a key with a source conflict and an applied-value change is not re-reviewed when re-examined', async t => {
   const { directory, open } = await fixture(t, 'review-slots');
-  const { store, consumer } = open(join(directory, 'reviews.sqlite')); prepare(store);
+  const { store, consumer } = open(join(directory, 'reviews.sqlite')); prepare(store, { spectators: true });
   store.setFrameHooks({ afterAppend: id => consumer.accept(id), onRollback: ids => consumer.invalidate(ids) });
   const health = (captureId, seq, value) => ({ captureId, frame: { firstSeq: seq, lastSeq: seq, events: [
     event(captureId, seq, 'player_snapshot', 2, { players: [{ playerId: 1, health: value }] })] } });
-  const setup = (captureId, seat) => ({ captureId, frame: { firstSeq: 1, lastSeq: 1, events: [event(captureId, 1, 'session_context', 2,
-    { gameUuid, gameType: 'normal', localRole: 'player', localPlayerId: seat, perspectiveOwner: seat })] } });
-  for (const item of [setup('capture-1', 1), setup('capture-2', 2), health('capture-1', 2, 25), health('capture-2', 2, 24),
+  const setup = captureId => ({ captureId, frame: { firstSeq: 1, lastSeq: 1, events: [event(captureId, 1, 'session_context', 2,
+    spectatorContext)] } });
+  for (const item of [setup('capture-1'), setup('capture-2'), health('capture-1', 2, 25), health('capture-2', 2, 24),
     health('capture-1', 3, 26)]) assert(store.appendFramesBatch([item])[0].result);
   const reasons = () => store.readRoomEvents({ cursor: 0, limit: 1000 }).filter(e => e.type === 'review').map(e => e.value.reason);
   const before = reasons();

@@ -14,7 +14,7 @@ import { snapshotBeforeStartup } from './lib/database-snapshot.mjs';
 import { TournamentEngine, TournamentError, animalRefreshAvailability } from './lib/tournament.mjs';
 import { cleanBattleTag, isBattleTag, requireBattleTag } from './lib/battletag.mjs';
 import { ROLE_NAMES, ROLE_SKILL_STAGES } from './lib/skills.mjs';
-import { roomViewer, projectRoom, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
+import { roomViewer, projectRoom, projectIngestCompanion, canSubmitSkillEvidence, canViewAttachment, projectAttachment } from './lib/visibility.mjs';
 import { DiscussionStore } from './lib/discussions.mjs';
 import { reconcileDiscussionBoosts } from './lib/discussion-boosts.mjs';
 import { AccountStore } from './lib/accounts.mjs';
@@ -694,15 +694,18 @@ export async function createServer(options = {}) {
   }
 
   function refreshRoomProjection(projected, room, viewer) {
+    const selections = ingestCompanionPresence.selections(room.id);
+    const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
+      && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))
+      ? projectRoomSelections(room, selections, viewer) : undefined;
+    const visibility = { phase: room.phase, selectionPreviews };
+    if (room.formalCompanion) projected.formalCompanion = projectIngestCompanion(room.formalCompanion, viewer, visibility);
+    if (room.current?.formalCompanion) projected.current.formalCompanion = projectIngestCompanion(room.current.formalCompanion, viewer, visibility);
     const connections = ingestCompanionPresence.connections(room.id);
     if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
     const party = projectRoomParty(ingestCompanionPresence.party(room.id), room, viewer);
     if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
-    const selections = ingestCompanionPresence.selections(room.id);
-    if (selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
-      && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8)))
-      projected.formalCompanion = { ...projected.formalCompanion,
-        selectionPreviews: projectRoomSelections(room, selections, viewer) };
+    if (selectionPreviews) projected.formalCompanion = { ...projected.formalCompanion, selectionPreviews };
     const matchmakingReports = ingestCompanionPresence.matchmaking(room.id);
     const matchmaking = projectRoomMatchmaking(room, matchmakingReports, { hasSelections: selections.length > 0 });
     if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };

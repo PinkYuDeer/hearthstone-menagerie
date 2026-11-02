@@ -102,9 +102,16 @@ test('current display board keeps public-source ownership, privacy and conflict 
   const other = createSourceReducer({ captureId: 'other-capture', sourceContext: { ...context, localPlayerId: 2, perspectiveOwner: 2 } });
   other.applyBatch([event(1, 5, { players: [{ playerId: 2, leaderboardPlace: 2 }] })]);
   aggregator.updateSource(source(other, 's2', 'a2'));
+  const primary = aggregator.seal({ sealId: 'primary-5', gameRound: 5 });
+  assert(!primary.events.some(item => item.type === 'review'));
+  apply(target, primary);
+  assert.equal(row(target, 2).leaderboardPlace, 2, 'the own source supersedes another player’s public display observation');
+  const peer = createSourceReducer({ captureId: 'same-level-capture', sourceContext: { ...context, localPlayerId: 2, perspectiveOwner: 2 } });
+  peer.applyBatch([event(1, 5, { players: [{ playerId: 2, leaderboardPlace: 3 }] })]);
+  aggregator.updateSource(source(peer, 'peer2', 'a2'));
   const conflict = aggregator.seal({ sealId: 'disputed-5', gameRound: 5 });
   assert(conflict.events.some(item => item.type === 'review' && item.key.includes('/player.leaderboard_current/')
     && item.value.reason === 'source_conflict'));
   apply(target, conflict);
-  assert.equal(row(target, 2).leaderboardPlace, 1, 'a conflicting source does not silently replace the accepted display position');
+  assert.equal(row(target, 2).leaderboardPlace, 2, 'a conflicting source at the same authority does not silently replace the accepted position');
 });

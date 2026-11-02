@@ -1,6 +1,8 @@
 import { createRoomAggregator } from './room-aggregator.mjs';
 import { contentHash } from './store.mjs';
 import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, RULE_SNAPSHOT_EXTRACTION_REVISION, ruleSnapshotContextSignature } from './rule-snapshot.mjs';
+import { sourceRosterBindings } from './source-roster-bindings.mjs';
+import { gameLobbyIdentity } from './lobby-identity.mjs';
 
 const roomIdOf = capture => capture?.context?.roomId;
 const latestRound = summary => Math.max(0, ...Object.keys(summary?.rounds ?? {}).map(Number).filter(Number.isFinite));
@@ -26,6 +28,33 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
   if (!Number.isSafeInteger(sourceTtlMs) || sourceTtlMs < 1) throw new Error('invalid_clock_source_ttl');
   const rooms = new Map(), contextSignatures = new Map();
   const roomRounds = new Map();
+  function roomInputs(roomId) {
+    let context = store.getRoomContext(roomId);
+    const webState = store.getRoomStatus(roomId).webState;
+    if (!context) return { context, webState, candidates: [] };
+    const candidates = [];
+    for (const capture of store.listRoomCaptures(roomId).filter(capture => sameScope(capture, context))) {
+      const views = (store.getSourceGameViews?.(capture.captureId) ?? [store.getSourceSummary(capture.captureId)])
+        .filter(summary => summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary));
+      // Keep the first physical player game in this attempt. A later watched
+      // game contributes separately, preserving the original own terminal data.
+      const own = summary => (summary.selfContexts ?? [summary.context]).some(c => c?.localRole === 'player'
+        && c.isSpectating !== true && c.localPlayerId != null && c.perspectiveOwner != null
+        && String(c.localPlayerId) === String(c.perspectiveOwner));
+      const first = views.find(view => own(view) && gameLobbyIdentity(view.identities)) ?? views[0];
+      if (!first) continue;
+      for (const view of views.filter(view => (view.game?.startSeq ?? 1) >= (first.game?.startSeq ?? 1))) {
+        const sourceId = view === first ? capture.captureId : `${capture.captureId}@${view.game?.startSeq ?? 1}`;
+        const gameUuid = context.sourceGameUuids?.[capture.captureId] ?? view.context?.gameUuid;
+        if (typeof gameUuid === 'string' && gameUuid) context = { ...context,
+          sourceGameUuids: { ...context.sourceGameUuids, [sourceId]: gameUuid } };
+        candidates.push({ sourceId, transportCaptureId: capture.captureId, viewStartSeq: view.game?.startSeq ?? null,
+          accountId: capture.accountId, summary: { ...view, captureId: sourceId,
+            gameClaims: view.gameClaims ?? view.rounds?.[0]?.claims ?? [] } });
+      }
+    }
+    return { context: sourceRosterBindings(context, candidates), webState, candidates };
+  }
   // Rebuild a room after restart from what each seal already persisted:
   // room_events give applied facts, reviews and emitted ids; control records
   // give seal hashes; the store's recovered SourceReducers give current claims.
@@ -44,8 +73,7 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     return { revision: lastRev, applied: [...applied], reviews: [...reviews], seals, emitted };
   }
   function projection(roomId) {
-    const context = store.getRoomContext(roomId);
-    const webState = store.getRoomStatus(roomId).webState;
+    const { context, webState, candidates } = roomInputs(roomId);
     // The lobby/draw boundary can advance without changing the roster or
     // bindings. Rebuild so a previously cached source cannot bypass the gate.
     const signature = context ? JSON.stringify([ruleSnapshotContextSignature(context), webState?.roundStartedAt ?? null]) : null;
@@ -54,27 +82,18 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     rooms.delete(roomId);
     const saved = store.getRoomState(roomId);
     if (!saved?.context) return null;
-    room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
+    room = createRoomAggregator({ context, state: restoredState(roomId, saved.lastRev) });
     contextSignatures.set(roomId, signature);
-    for (const capture of store.listRoomCaptures(roomId)) {
-      if (!sameScope(capture, saved.context)) continue;
-      const summary = store.getSourceSummary(capture.captureId);
-      if (summary?.throughSeq && !earlierGame(summary, webState) && !otherMode(summary)) {
-        room.updateSource({ sourceId: capture.captureId, accountId: capture.accountId,
-          summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
-        room.setAvailability(capture.captureId, capture.status?.clockAvailable !== false);
-      }
+    for (const source of candidates) {
+      room.updateSource({ ...source, webState: { state: 'in_room', roomId } });
+      room.setAvailability(source.sourceId, store.getCapture(source.transportCaptureId).status?.clockAvailable !== false);
     }
     rooms.set(roomId, room);
     return room;
   }
   function snapshotFor(roomId) {
-    const context = store.getRoomContext(roomId);
+    const { context, candidates } = roomInputs(roomId);
     if (!context?.gameUuid || !Number.isSafeInteger(context.roomRound) || !Array.isArray(context.players)) return {};
-    const webState = store.getRoomStatus(roomId).webState;
-    const candidates = store.listRoomCaptures(roomId).filter(capture => sameScope(capture, context)).map(capture => ({
-      sourceId: capture.captureId, accountId: capture.accountId, summary: store.getSourceSummary(capture.captureId),
-    })).filter(source => source.summary?.throughSeq && !earlierGame(source.summary, webState) && !otherMode(source.summary));
     if (!candidates.length) return {};
     const sourceWatermarks = Object.fromEntries(candidates.map(source => [source.sourceId, source.summary.throughSeq]));
     const inputSignature = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: RULE_SNAPSHOT_EXTRACTION_REVISION,
@@ -83,11 +102,13 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     if (latest?.inputSignature === inputSignature) return {
       ruleSnapshotRef: { snapshotId: latest.snapshotId, digest: latest.digest }, sourceWatermarks, ruleSnapshotInput: inputSignature,
     };
-    const sources = candidates.map(source => ({ sourceId: source.sourceId, accountId: source.accountId,
+    const sources = candidates.map(source => ({ sourceId: source.sourceId, transportCaptureId: source.transportCaptureId, accountId: source.accountId,
       summary: { captureId: source.summary.captureId, throughSeq: source.summary.throughSeq,
         identities: source.summary.identities ?? {} },
       rounds: Object.fromEntries(Object.keys(source.summary.rounds ?? {})
-        .map(round => [round, store.getSourceRound(source.sourceId, Number(round))])) }));
+        .map(round => [round, source.viewStartSeq != null && store.getSourceGameRound
+          ? store.getSourceGameRound(source.transportCaptureId, source.viewStartSeq, Number(round))
+          : store.getSourceRound(source.transportCaptureId, Number(round))])) }));
     const ruleSnapshot = createRuleSnapshot({ context, sources });
     return { ruleSnapshot, ruleSnapshotInput: inputSignature, sourceWatermarks, notifyRuleSnapshot: latest?.digest !== ruleSnapshot.digest,
       ruleSnapshotRef: { snapshotId: `rules-${ruleSnapshot.digest}`, digest: ruleSnapshot.digest } };
@@ -124,7 +145,8 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
       lastSeenAt, expiredAt, sourceTtlMs, reason: lastSeenAt === null ? 'heartbeat_unobserved' : 'heartbeat_expired' };
     const sealId = `source-unavailable-${contentHash({ ...control, roomId, roomRound: context.roomRound, gameUuid: context.gameUuid })}`;
     try {
-      room.setAvailability(capture.captureId, false);
+      for (const source of roomInputs(roomId).candidates.filter(source => source.transportCaptureId === capture.captureId))
+        room.setAvailability(source.sourceId, false);
       const { sealed, roomSeal } = sealRoom(roomId, room, { sealId, gameRound: latestRound(summary) || null }, control);
       store.commitCaptureLiveness({ captureId: capture.captureId,
         status: { ...heartbeat, clockAvailable: false, clockUnavailableThroughSeq: summary.throughSeq,
@@ -150,23 +172,26 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     if (!room) return { skipped: true, reason: 'room_context_missing' };
     if (!sameScope(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
+    const views = roomInputs(roomId).candidates.filter(source => source.transportCaptureId === captureId);
     const rejected = earlierGame(summary, store.getRoomStatus(roomId).webState) ? 'earlier_game'
       : otherMode(summary) ? 'not_battlegrounds' : null;
-    if (rejected) {
+    // A delayed batch may contain the player's valid room game followed by a
+    // ranked or not-yet-classified game. Filter each physical view above;
+    // the latest game must not suppress the earlier room evidence's seal.
+    if (rejected && !views.length) {
       rooms.delete(roomId);
       return { skipped: true, reason: rejected };
     }
-    room.updateSource({ sourceId: captureId, accountId: capture.accountId,
-      summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
+    for (const source of views) room.updateSource({ ...source, webState: { state: 'in_room', roomId } });
     const unavailableThroughSeq = capture.status?.clockUnavailableThroughSeq ?? 0;
     const resumedBoundarySeq = capture.status?.clockAvailable === false ? Math.max(0,
       ...Object.values(summary.rounds ?? {}).flatMap(round => round.claims ?? [])
         .filter(claim => claim.kind === 'game.clock' && claim.value?.available === true && claim.sourceSeq > unavailableThroughSeq)
         .map(claim => claim.sourceSeq)) : 0;
-    room.setAvailability(captureId, capture.status?.clockAvailable !== false || resumedBoundarySeq > 0);
-    const round = latestRound(summary);
+    for (const source of views) room.setAvailability(source.sourceId, capture.status?.clockAvailable !== false || resumedBoundarySeq > 0);
+    const round = Math.max(0, ...views.map(source => latestRound(source.summary)));
     roomRounds.set(roomId, Math.max(roomRounds.get(roomId) ?? 0, round));
-    const scope = ruleSnapshotContextSignature(store.getRoomContext(roomId));
+    const scope = ruleSnapshotContextSignature(roomInputs(roomId).context);
     const sealId = `auto-${contentHash({ captureId, throughSeq: summary.throughSeq, scope })}`;
     const prior = store.getControlRecord(sealId);
     if (prior) return { duplicate: true, roomId, lastRev: store.getRoomStatus(roomId).lastRev, emitted: 0 };
@@ -192,7 +217,7 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
       if (!Object.values(sourceWatermarks).some(Boolean)) return { skipped: true, reason: 'source_evidence_missing' };
       const snapshot = snapshotFor(roomId);
       if (!snapshot.ruleSnapshot) return { duplicate: true, emitted: 0 };
-      const signature = ruleSnapshotContextSignature(context);
+      const signature = ruleSnapshotContextSignature(roomInputs(roomId).context);
       const sealId = `context-${contentHash({ input: snapshot.ruleSnapshotInput, digest: snapshot.ruleSnapshot.digest })}`;
       if (store.getControlRecord(sealId)) return { duplicate: true };
       try {

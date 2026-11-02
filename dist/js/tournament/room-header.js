@@ -4,9 +4,11 @@ import { formatStandingScore } from './standings.js';
 
 // @tournament-source {"order":223,"kind":"declaration","name":"profileNameMarkup"}
 
-export function profileNameMarkup(name){
-  if(viewState.room?.demo||!viewState.battleTagRules.isValid(name))return viewActions.escapeHTML(name);
-  return `<a class="profile-name-link" href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${viewActions.escapeHTML(name)} 的个人主页（新窗口）">${viewActions.escapeHTML(name)}</a>`;
+export function profileNameMarkup(name,websiteName){
+  const owners=(viewState.room?.players||[]).filter(player=>player.displayName===name&&player.displayName!==player.name);
+  websiteName??=owners.length===1?owners[0].name:name;
+  if(viewState.room?.demo||!viewState.battleTagRules.isValid(websiteName))return viewActions.escapeHTML(name);
+  return `<a class="profile-name-link" href="/p/${encodeURIComponent(websiteName.trim())}" target="_blank" rel="noopener" title="查看 ${viewActions.escapeHTML(websiteName)} 的个人主页（新窗口）">${viewActions.escapeHTML(name)}</a>`;
 }
 // @tournament-end
 

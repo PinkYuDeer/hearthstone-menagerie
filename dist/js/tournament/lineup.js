@@ -3,7 +3,7 @@ import { ui as viewState, actions as viewActions } from './runtime.js';
 
 // @tournament-source {"order":258,"kind":"declaration","name":"playerOptions"}
 
-export function playerOptions(selected='',exclude=[],emptyLabel='选择选手'){return `<option value="" data-player-option>${viewActions.escapeHTML(emptyLabel)}</option>`+viewState.room.players.filter(p=>p.name&&!exclude.includes(p.id)).map(p=>`<option value="${p.id}" ${p.id===selected?'selected':''}>${viewActions.escapeHTML(p.name)}</option>`).join('');}
+export function playerOptions(selected='',exclude=[],emptyLabel='选择选手'){return `<option value="" data-player-option>${viewActions.escapeHTML(emptyLabel)}</option>`+viewState.room.players.filter(p=>p.name&&!exclude.includes(p.id)).map(p=>`<option value="${p.id}" ${p.id===selected?'selected':''}>${viewActions.escapeHTML(globalThis.ZooFormalCompanion?.playerDisplayName(viewState.room,p)||p.name)}</option>`).join('');}
 // @tournament-end
 
 // @tournament-source {"order":259,"kind":"declaration","name":"skillUsage"}
@@ -70,7 +70,7 @@ export function skillDescriptionMarkup(role,{className='',includeNote=true}={}){
 export function playerBattleTagCopyMarkup(player){
   if(!player||!['lobby','draw','pregame'].includes(viewState.room?.phase))return '';
   if(player.testBot&&viewState.room.betaTest?.enabled===true&&player.betaIdentityRound!==viewState.room.roundNumber)return '';
-  return `data-copy-player-id="${viewActions.escapeHTML(player.id)}" tabindex="0" title="点击卡片空白区域复制选手战网ID：${viewActions.escapeHTML(player.name)}"`;
+  return `data-copy-player-id="${viewActions.escapeHTML(player.id)}" tabindex="0" title="点击卡片空白区域复制选手战网ID：${viewActions.escapeHTML(player.displayName||player.name)}"`;
 }
 // @tournament-end
 
@@ -85,8 +85,9 @@ export async function copyPlayerBattleTag(playerId){
   const player=viewActions.playerById(playerId);
   if(!player||!['lobby','draw','pregame'].includes(viewState.room?.phase))return;
   if(player.testBot&&viewState.room.betaTest?.enabled===true&&player.betaIdentityRound!==viewState.room.roundNumber)return;
-  if(!viewState.battleTagRules.isValid(player.name)){viewActions.toast('这位选手尚未填写完整战网 ID，请先补全。',true);return;}
-  const name=player.name.trim();
+  const displayName=player.displayName||player.name;
+  if(!viewState.battleTagRules.isValid(displayName)){viewActions.toast('这位选手尚未填写完整战网 ID，请先补全。',true);return;}
+  const name=displayName.trim();
   try{
     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(name);
     else{

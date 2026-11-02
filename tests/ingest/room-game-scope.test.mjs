@@ -42,14 +42,16 @@ test('a different capture game cannot reset the current roster through reviews, 
   assert.equal(f.room.formalCompanion.battles['3:seat-a'].result, 'win');
 });
 
-test('reviews and binding-only identities cannot pin the first game; an actual public fact establishes it', () => {
+test('reviews and binding-only identities cannot pin the first game; an accepted display ID can establish it', () => {
   const f = fixture();
   assert.deepEqual(f.apply([
     f.event('unconfirmed-game', 'player.hero', { reason: 'source_conflict' }, { review: true }),
     f.event('unconfirmed-game', 'identity.name', 'Name'),
-    f.event('unconfirmed-game', 'identity.fullBattleTag', 'Name#1000'),
   ]), []);
   assert.equal(f.room.formalCompanion, undefined);
+  f.apply([f.event('confirmed-game', 'identity.fullBattleTag', 'Name#1000')]);
+  assert.equal(f.room.formalCompanion.gameUuid, 'confirmed-game');
+  assert.equal(f.room.formalCompanion.gameNames['seat-a'].gameName, 'Name#1000');
   f.apply([f.event('confirmed-game', 'player.hero', 'BG20_HERO_201')]);
   assert.equal(f.room.formalCompanion.gameUuid, 'confirmed-game');
   assert.equal(f.row().heroCardId, 'BG20_HERO_201');

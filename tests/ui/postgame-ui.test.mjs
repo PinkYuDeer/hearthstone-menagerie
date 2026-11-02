@@ -35,6 +35,7 @@ function fixture(state=progress()){
     missingEliminationPlayers:()=>scope.room.current.missingEliminationIds||[],
     evidenceMissing:request=>request.automatic||request.status==='rejected'?[]:(request.requiredEvidenceFromIds||[]).filter(id=>!(request.replies||[]).some(reply=>reply.playerId===id&&reply.attachments?.length)),
     skillRequestComplete:request=>request.status==='approved',
+    settlementFactsMarkup:()=>'',
     playerName:id=>scope.room.players.find(player=>player.id===id)?.name||id,
   };
   runInContext(helpers,createContext(scope));

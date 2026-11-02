@@ -121,7 +121,11 @@ export function ruleSnapshotContextSignature(context) {
     accountHi: player.accountHi ?? null, accountLo: player.accountLo ?? null })).sort(compare);
   return contentHash({ roomId: context.roomId, roomRound: context.roomRound ?? null,
     gameUuid: context.gameUuid ?? null, attemptId: context.attemptId ?? null,
-    active: context.active !== false, players, bindings: context.bindings ?? {}, sourceGameUuids: context.sourceGameUuids ?? {} });
+    active: context.active !== false, players, bindings: context.bindings ?? {}, sourceGameUuids: context.sourceGameUuids ?? {},
+    ...(context.sourceRosterAliases ? { sourceRosterAliases: context.sourceRosterAliases } : {}),
+    ...(context.lobbyFingerprint ? { lobbyFingerprint: context.lobbyFingerprint,
+      sourceLobbyFingerprints: context.sourceLobbyFingerprints ?? {},
+      sourceRosterBindingConflicts: context.sourceRosterBindingConflicts ?? {} } : {}) });
 }
 
 function checkedObject(value, label) {

@@ -2,6 +2,7 @@ import * as animalIdentity from './animal-identity.js';
 import * as lionTarget from './lion-target.js';
 import * as manualEvidence from './manual-evidence.js';
 import * as settlementFacts from './settlement-facts.js';
+import * as roomGameNames from './room-game-names.js';
 /* Composition root: dependencies are installed before state or browser handlers run. */
 import { actions } from './runtime.js';
 import * as feature0 from './initialize-state.js';
@@ -42,6 +43,7 @@ import * as feature34 from './form-drafts.js';
 import * as feature35 from './events-lifecycle.js';
 
 export function composeTournament(){
+  Object.assign(actions, roomGameNames);
   Object.assign(actions, lionTarget);
   Object.assign(actions, settlementFacts);
   Object.assign(actions, animalIdentity, feature1, feature2, feature3, feature4, feature5, feature6, feature7, feature9, feature10, feature11, feature12, feature13, feature14, feature15, feature16, feature17, feature18, feature19, feature20, feature21, feature22, feature23, feature24, feature25, feature28, feature29, feature30, feature31, feature32, feature33, feature34);
@@ -50,6 +52,7 @@ export function composeTournament(){
 export function startTournament(){
   composeTournament();
   feature0.initializeState();
+  roomGameNames.registerGameNameChoice();
   manualEvidence.registerManualEvidence();
   settlementFacts.registerSettlementFacts();
   feature8.register1();

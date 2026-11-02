@@ -32,7 +32,7 @@
     record_formal_execution_evidence:'游戏执行判定' };
   const fieldLabel = field => field.label || labels[field.name] || '补充事实';
   function playerDisplayName(room, player) {
-    if (!player?.testBot || room?.betaTest?.enabled !== true || player.betaIdentityRound === room.roundNumber) return player?.name || '';
+    if (!player?.testBot || room?.betaTest?.enabled !== true || player.betaIdentityRound === room.roundNumber) return player?.displayName || player?.name || '';
     if (typeof player.betaPlaceholderName === 'string' && player.betaPlaceholderName) return player.betaPlaceholderName;
     const bots = array(room.players).filter(person => person.testBot).sort((a, b) => a.seat - b.seat);
     return `人机${Math.max(1, bots.findIndex(person => person.id === player.id) + 1)}`;
@@ -418,11 +418,15 @@
       const eliminated = item.eliminated === true;
       const observed = rank || hero || powers.length || lesser || greater || gifts.length || item.darkGiftsUnknown === true
         || Number.isFinite(item.health) || Number.isFinite(item.armor) || Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 || eliminated;
-      const waiting = !matchEntered ? `<p class="formal-roster-pending">${esc(memberStatus(person))}</p>`
+      const waiting = matchEntered && data.heroSelectionPending && person.id !== viewer.playerId
+        ? '<p class="formal-roster-pending">选择自己的英雄后，可查看其他选手的英雄、生命与护甲</p>'
+        : !matchEntered ? `<p class="formal-roster-pending">${esc(memberStatus(person))}</p>`
         : !observed ? `<p class="formal-roster-pending">${hasOnlineCompanion({ ...room, players: [person] }) ? '伴侣已接入，等待本局候选与实时信息' : '等待伴侣同步本局信息'}</p>` : '';
       const tier = Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 ? item.tavernTier : null;
       const [displayName, tagSuffix] = /^(.+?)(#\d+)$/.exec(person.name)?.slice(1) ?? [person.name, ''];
-      const actions = eliminationControl(person);
+      const gameName = data.gameNames?.[person.id];
+      const actions = eliminationControl(person) + (person.id === viewer.playerId && gameName?.evidenceFactId && gameName.gameName !== room.players.find(player => player.id === person.id)?.name
+        ? '<button type="button" class="formal-roster-elimination" data-action="edit-game-display-name">显示 ID</button>' : '');
       const stats = `<dl class="formal-roster-stats">${Number.isFinite(item.health) ? metric('health', '生命', item.health, rosterHealthClass(item, hero)) : ''}${Number.isFinite(item.armor) && item.armor > 0 ? metric('armor', '护甲', item.armor) : ''}</dl>`;
       const avatar = rosterAvatarMarkup(room, person, hero, matchEntered, tier, stats);
       const record = matchEntered ? rosterRecordMarkup(room, person, item, hero, stats, observations) : '';
