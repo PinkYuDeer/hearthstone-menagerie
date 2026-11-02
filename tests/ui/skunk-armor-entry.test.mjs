@@ -1,4 +1,6 @@
 import { readTournamentSource } from '../helpers/tournament-source.mjs';
+import { damageRevisionMarkup } from '../../dist/js/tournament/damage-revision.js';
+import { ui as revisionUi, actions as revisionActions } from '../../dist/js/tournament/runtime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,6 +23,11 @@ function fixture(){
     myPlayer:()=>players.find(player=>player.id===scope.mine),isJudge:()=>scope.session.role==='judge',
     isGodSkill:request=>request.actorType==='god',playerName:id=>players.find(player=>player.id===id)?.name||id,escapeHTML,
     playerOptions:(selected,excluded=[],label='选择选手')=>`<option value="">${label}</option>`+players.filter(player=>!excluded.includes(player.id)).map(player=>`<option value="${player.id}">${escapeHTML(player.name)}</option>`).join(''),
+  };
+  scope.damageRevisionMarkup=report=>{
+    revisionUi.room=room;
+    Object.assign(revisionActions,{isJudge:scope.isJudge,escapeHTML:scope.escapeHTML,playerOptions:scope.playerOptions});
+    return damageRevisionMarkup(report);
   };
   runInContext(definitions,createContext(scope));
   function addSkill({id,roleId,payload={},playerId='owner',god=false}){

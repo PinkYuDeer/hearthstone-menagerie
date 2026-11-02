@@ -59,6 +59,8 @@ export function legacyResultsMarkup(){const allowed=viewActions.isJudge()||(view
 export function flamingoCombatFormMarkup(skill){
   const targetId=skill.payload?.targetId;
   if(!targetId)return '';
+  if((viewState.room.formalCompanion?.registrations||[]).some(item=>item.type==='ingest_domain_registration'&&item.payload?.requestId===skill.id
+    &&item.payload.metric==='kills'&&item.payload.windowClosed===true&&['satisfied','no_trigger','not_applicable'].includes(item.payload.verdict)))return '<p class="empty-compact">操纵目标的真实击杀已核对，无需重复填写；证据更正请在本局信息登记中复核。</p>';
   return `<form class="player-combat-form combat-form" id="combat-skill-${viewActions.escapeHTML(skill.id)}" data-skill="${skill.id}" data-effective-role="25" data-combat-subject="${viewActions.escapeHTML(targetId)}"><div class="combat-form-heading"><strong>${viewActions.escapeHTML(viewActions.playerName(skill.playerId))} · 操纵击杀记录</strong><span>仅技能主体和裁判可见</span></div><p class="field-help">登记 ${viewActions.escapeHTML(viewActions.playerName(targetId))} 的真实击杀；重复登记的同一次击杀不会重复计分。</p><label>被击杀选手<select name="combatTargetId" data-no-player-random required>${viewActions.playerOptions('',[targetId],'选择被击杀选手')}</select></label><label>游戏回合<input name="gameRound" type="number" min="1" max="100" step="1" placeholder="实际游戏回合" required></label><button class="button outline" data-submit type="submit">${viewActions.isJudge()?'确认击杀':'提交击杀记录'}</button></form>`;
 }
 // @tournament-end
@@ -67,6 +69,9 @@ export function flamingoCombatFormMarkup(skill){
 
 export function playerCombatFormMarkup(skill){
   const effective=Number(skill.payload?.copiedRoleId||skill.roleId);
+  if((viewState.room.formalCompanion?.registrations||[]).some(item=>item.type==='ingest_domain_registration'&&item.payload?.requestId===skill.id
+    &&item.payload.metric===(effective===viewActions.legacyRoleIdForAnimal('rooster')?'ren':'kills')&&item.payload.windowClosed===true
+    &&['satisfied','no_trigger','not_applicable'].includes(item.payload.verdict)))return '<p class="empty-compact">适用范围内的真实击杀已核对，无需重复填写；证据更正请在本局信息登记中复核。</p>';
   if(effective===viewActions.legacyRoleIdForAnimal('rooster'))return viewActions.roosterCombatFormMarkup(skill);if(effective===viewActions.legacyRoleIdForAnimal('flamingo'))return viewActions.flamingoCombatFormMarkup(skill);
   const targetIds=effective===viewActions.legacyRoleIdForAnimal('white-wolf')?skill.payload?.targetIds||[skill.payload?.targetId].filter(Boolean):[skill.payload?.targetId].filter(Boolean);
   const targetOptions=targetIds.map(id=>`<option value="${id}">${viewActions.escapeHTML(viewActions.playerName(id))}</option>`).join('');

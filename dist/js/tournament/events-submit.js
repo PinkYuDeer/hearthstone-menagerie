@@ -1,5 +1,6 @@
 /* Tournament feature: events-submit. Composed by main.js; production and demo use these same functions. */
 import { ui as viewState, actions as viewActions } from './runtime.js';
+import { readDamageRevision } from './damage-revision.js';
 
 // @tournament-source {"order":326,"kind":"event","name":"register1"}
 export function register1(){
@@ -54,6 +55,11 @@ document.addEventListener('submit',async event=>{const form=event.target;if(!(fo
     const overrides=viewState.room.players.flatMap(player=>{const value=data.get(`delta-${player.id}`);return value==null||value===''?[]:[{playerId:player.id,delta:Number(value),reason:String(data.get('note')||'裁判确认淘汰时点')}];});
     const result=await viewActions.act('adjudicate_panda',{requestId:form.dataset.request,payload:{simultaneousPlayerIds:data.getAll('simultaneousPlayerIds'),overrides},note:String(data.get('note')||'')});
     if(result){document.getElementById('skill-dialog').close();viewActions.toast('团宠裁定已保存，积分已重新计算');}return;
+  }
+  if(form.classList.contains('damage-revision-form')){
+    if(!viewActions.isJudge()||viewState.busy||!form.reportValidity())return;
+    if(await viewActions.act('revise_skunk_damage',readDamageRevision(form,data),'反甲登记更正已保存'))viewActions.clearFormDraft(form);
+    return;
   }
   if(form.classList.contains('skunk-damage-form')){
     const noTrigger=form.elements.noTrigger.checked;

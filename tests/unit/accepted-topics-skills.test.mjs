@@ -183,6 +183,36 @@ test('dog judge battle reporting awards one point per confirmed killable surviva
   g.raw.current.rankings = [...g.ids];
   const result = calcSettlement(g.raw).results.find(item => item.playerId === g.ids[0]);
   assert.equal(result.skillScore, 2, 'a matching legacy combat fact does not double count the confirmed report');
+  const reports = g.raw.current.battleReports.filter(report => report.skillRequestId === dog.id);
+  assert(reports.every(report => report.metric === 'survival'));
+  assert.deepEqual(result.trace.map(entry => entry.battleReportId), reports.map(report => report.id));
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), result, 'persisted history retains exact report references');
+  g.raw.current.battleReports.push({ ...structuredClone(reports[0]), id: 'legacy-duplicate-same-round' });
+  assert.equal(calcSettlement(g.raw).results.find(item => item.playerId === g.ids[0]).skillScore, 2,
+    'an existing legacy duplicate cannot add a second point for one round');
+});
+
+test('judge repairs and withdraws an existing approved hedgehog damage without changing its identity or duplicating scores', () => {
+  const g = game([21, 2, 3, 4, 6, 8, 9, 10]);
+  g.action(g.judge, 'start_game');
+  const skill = g.room.current.skills.find(item => item.playerId === g.ids[0] && item.roleId === 21);
+  g.action(g.judge, 'report_skunk_damage', { skillRequestId: skill.id, entries: [{ killerId: g.ids[1], damage: 10 }] });
+  const original = structuredClone(g.raw.current.damageReports.at(-1));
+  const payload = { reportId: original.id, reportRevision: 0, decision: 'revise', noTrigger: false,
+    entries: [{ killerId: g.ids[1], damage: 10, gameRound: 2 }], note: '逐场核对并补齐真实回合' };
+  assert.throws(() => g.action(g.actors[0], 'revise_skunk_damage', payload), error => error.status === 403);
+  g.action(g.judge, 'revise_skunk_damage', payload);
+  assert.throws(() => g.action(g.judge, 'revise_skunk_damage', payload), error => error.status === 409);
+  const repaired = g.raw.current.damageReports.at(-1);
+  assert.equal(repaired.id, original.id); assert.equal(repaired.entries[0].gameRound, 2);
+  assert.deepEqual(repaired.manualRevisionHistory[0].previous.entries, original.entries);
+  g.raw.current.rankings = [...g.ids];
+  assert.equal(calcSettlement(g.raw).results.find(item => item.playerId === g.ids[1]).skillScore, -1);
+  g.action(g.judge, 'revise_skunk_damage', { reportId: original.id, reportRevision: 1, decision: 'withdraw', note: '撤回误记' });
+  assert.equal(g.raw.current.damageReports.length, 1);
+  assert.equal(calcSettlement(g.raw).results.find(item => item.playerId === g.ids[1]).skillScore, 0);
+  const other = projectRoom(g.raw, { playerId: g.ids[2] });
+  assert.equal(other.current.damageReports[0].manualRevisionHistory, undefined);
 });
 
 for (const mode of ['native', 'parrot', 'god']) test(`${mode} pufferfish self-elimination neither ends the game nor awards reflection income`, () => {
