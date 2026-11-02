@@ -1,6 +1,13 @@
 using System.Text;
 using Zoo.Collector.Core;
 
+if (args is ["--check-coin-cap"])
+{
+    CoinCapChecks.Register((name, check) => { check(); Console.WriteLine("PASS " + name); });
+    Console.WriteLine("6/6 coin cap checks passed.");
+    return 0;
+}
+
 if (args.Length == 2 && args[0] == "--audit-selection")
 {
     SelectionReplayChecks.Audit(args[1]);
@@ -119,6 +126,7 @@ BattlestreamClassificationChecks.Register(Run);
 ParserCompatibilityChecks.Register(Run);
 EventSemanticsChecks.Register(Run);
 SemanticFactChecks.Register(Run);
+CoinCapChecks.Register(Run);
 EliminationEvidenceChecks.Register(Run);
 LocalConcessionChecks.Register(Run);
 CombatPairingChecks.Register(Run);

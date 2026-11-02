@@ -589,6 +589,7 @@ public sealed partial class CollectorEngine
             EndCombat(completed: true); ObservePlayerChanges("game_end");
             var finalPlayers = HistoryPlayers();
             CaptureEconomy("game_end");
+            CaptureFinalCoinCap("game_end");
             foreach (var player in entities.Values.Where(e => RealPlayerEntity(e)).ToArray()) CapturePlayerOutcome(player);
             CapturePlayerOutcomeBoundary("game_end");
             if (finalPlayers.Count > 0)
@@ -1082,6 +1083,7 @@ public sealed partial class CollectorEngine
             if (!historicalFeed && compatibleGame) ObservePublicCombatHistory(observation);
             if (!historicalFeed && compatibleGame && knownMemoryGame) ObservePublicCombatMemory(observation);
             Emit("identity_observed", observation with { CombatHistory = null, CombatCache = null });
+            if (compatibleGame) CaptureCoinCap("identity_observed");
             if (initialPlayerFrame) ObservePlayerChanges("identity_metadata");
         }
     }

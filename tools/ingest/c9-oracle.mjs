@@ -115,7 +115,7 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
         `source_binding:${index}:${observed.sourceId}`);
       for (const round of observed.rounds) {
         check(isDeepStrictEqual(Object.keys(round.sections).sort(), ['pairings', 'combatResults', 'combatOpenings', 'protections', 'affordability',
-          'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity', 'outcomes'].sort()),
+          'activities', 'selections', 'recruitment', 'buildObservations', 'boundaries', 'continuity', 'outcomes', 'coinCaps'].sort()),
         `section_completeness:${index}:${round.round}`);
         for (const [section, rows] of Object.entries(round.sections)) {
           const coverage = round.sectionCoverage[section];
@@ -157,6 +157,28 @@ export function auditAcceptedRoomSnapshots({ context, sources, batches, acceptan
           }
           for (const field of ['kind', 'evidence']) if (typeof input?.payload?.source?.[field] === 'string')
             check(value.source?.[field] === input.payload.source[field], `combat_provenance:${label}:source.${field}`);
+        }
+        for (const row of round.sections.coinCaps ?? []) {
+          const input = inputs.get(observed.sourceId)?.get(row.seq), value = row.value;
+          const label = `${index}:${observed.sourceId}:${row.seq}`;
+          const owner = definition?.sourceContext?.localPlayerId, mappedOwner = context.bindings[observed.sourceId]?.[owner];
+          check(input?.kind === 'coin_cap_snapshot' && value.kind === 'coin_cap_snapshot', `coin_cap_origin:${label}`);
+          check(input?.visibility === 'owner_private' && owner != null && mappedOwner === row.playerId
+            && [input?.evidence?.ownerPlayerId, input?.subjectPlayerId, input?.payload?.playerId]
+              .every(id => id != null && String(id) === String(owner))
+            && row.sourceContext?.localRole === 'player' && row.sourceContext.localPlayerId === row.playerId
+            && row.sourceContext.perspectiveOwner === row.playerId && value.playerId === row.playerId,
+          `coin_cap_authority:${label}`);
+          const text = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\u0000-\u001f\u007f]/.test(value);
+          const fields = { coinCap: value => value === null || Number.isSafeInteger(value) && value >= 0 && value <= 1000,
+            coinCapEvidence: value => value === null || text(value), trigger: text, stateQuality: text, final: value => typeof value === 'boolean' };
+          for (const [field, valid] of Object.entries(fields)) {
+            const expected = input?.payload?.[field];
+            if (Object.hasOwn(input?.payload ?? {}, field) && valid(expected))
+              check(Object.hasOwn(value, field) && isDeepStrictEqual(value[field], expected), `coin_cap_provenance:${label}:${field}`);
+            else check(!Object.hasOwn(value, field), `coin_cap_fabrication:${label}:${field}`);
+          }
+          check(Object.keys(value).every(field => ['kind', 'playerId', ...Object.keys(fields)].includes(field)), `coin_cap_minimal_fields:${label}`);
         }
       }
     }

@@ -82,7 +82,7 @@ public sealed partial class CollectorEngine
     private readonly HashSet<int> economyZeroDefaultPlayers = [];
     private readonly Dictionary<int, HashSet<string>> economyAfterGap = [];
 
-    private void ResetEconomy() { economyZeroDefaultPlayers.Clear(); economyAfterGap.Clear(); }
+    private void ResetEconomy() { economyZeroDefaultPlayers.Clear(); economyAfterGap.Clear(); ResetCoinCap(); }
     private void BeginEconomyDefinition(Entity entity)
     {
         // A fresh Player block is a replacement snapshot. Omitted resource
@@ -95,6 +95,7 @@ public sealed partial class CollectorEngine
     {
         economyZeroDefaultPlayers.Clear();
         foreach (var player in entities.Values.Where(RealPlayerEntity)) economyAfterGap[player.Id] = new(StringComparer.Ordinal);
+        CaptureCoinCap("coverage_gap");
     }
     private void ConfirmEconomyDefinition(Entity entity, bool boundaryConfirmed)
     {
@@ -152,7 +153,14 @@ public sealed partial class CollectorEngine
         if (!active) return;
         foreach (var player in entities.Values.Where(e => (only == null || e.Id == only.Id)
             && RealPlayerEntity(e) && EconomyTags.Any(e.Tags.ContainsKey)).OrderBy(e => e.PlayerId))
-            Emit("economy_snapshot", Economy(player, trigger));
+        {
+            var economy = Economy(player, trigger);
+            Emit("economy_snapshot", economy);
+            CaptureCoinCap(economy);
+        }
+        // A replacement Player definition may omit every economic tag. That
+        // invalidates the old cap rather than retaining its last visible value.
+        if (only == null || only.PlayerId == localPlayer) CaptureCoinCap(trigger);
     }
     private void AfterSemanticTag(Entity entity, string tag, string value, string? previous)
     {
@@ -162,6 +170,7 @@ public sealed partial class CollectorEngine
             if (economyAfterGap.TryGetValue(entity.Id, out var fresh)) fresh.Add(tag);
             Emit("economy_changed", new EconomyChange(entity.PlayerId!.Value, entity.Id, tag, previous, value,
                 Economy(entity, "tag_change"), previous == null ? "first_tag_observation" : "observed_tag_change"));
+            CaptureCoinCap(Economy(entity, "tag_change"));
         }
         if (PersistentHistoryHero(entity) && tag is "HEALTH" or "DAMAGE")
         {
@@ -406,6 +415,10 @@ public sealed partial class CollectorEngine
             confirmed ? "final" : placement == null ? "unknown" : terminal ? "leaderboard_with_terminal_playstate" : "observed_leaderboard",
             evidence, confirmed ? final!.Placement : null, confirmed ? final!.Settlement : null,
             eliminationProof?.TransitionRound, eliminationProof);
+        if (terminal && stateSource != null && FreshOutcomeTag(stateSource, "PLAYSTATE"))
+            CaptureFinalCoinCap("player_terminal:" + state, playerId);
+        else if (observedDeath)
+            CaptureFinalCoinCap("persistent_hero_lethal_transition", playerId);
         var signature = CollectorJson.Serialize(outcome with { EntityId = 0 });
         if (lastOutcomeSignatures.GetValueOrDefault(playerId.Value) == signature) return;
         lastOutcomeSignatures[playerId.Value] = signature;

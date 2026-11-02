@@ -43,7 +43,7 @@ test('optional registration appears only after the game, with a bounded player f
   }
 });
 
-test('players see their pending record and public approvals but no other pending facts', () => {
+test('players see only their own coin caps even after another record is approved', () => {
   const f = fixture();
   f.scope.room.current.achievementReports = [
     { id: 'own', playerId: 'p1', coinCap: 18, status: 'pending' },
@@ -54,8 +54,8 @@ test('players see their pending record and public approvals but no other pending
   assert.match(html, /<details open>/);
   assert.match(html, /等待裁判确认/);
   assert.match(html, /value="18"/);
-  assert.match(html, /<b>20<\/b>/);
-  assert.doesNotMatch(html, /78|approve-achievement-report|reject-achievement-report/);
+  assert.doesNotMatch(html, /<b>20<\/b>/);
+  assert.doesNotMatch(html, /78|其他选手|approve-achievement-report|reject-achievement-report/);
 });
 
 test('judge registration can target all players and reviews a specific report version', () => {
@@ -70,6 +70,18 @@ test('judge registration can target all players and reviews a specific report ve
   assert.match(html, /data-action="reject-achievement-report"/);
   assert.match(html, /data-report-revision="3"/);
   assert.match(html, /data-action="edit-achievement-report"/);
+});
+
+test('unknown automatic final caps need a concrete manual value before judge confirmation is offered', () => {
+  const f = fixture(true);
+  for (const [evidenceState, value] of [['pending_evidence', '待补齐'], ['conflict', '待核对']]) {
+    const html = f.scope.achievementReportCardMarkup({ id: 'unknown', playerId: 'p1', coinCap: null,
+      status: 'pending', authority: 'ingest_auto', evidenceState }, true);
+    assert.match(html, new RegExp(`最终铸币上限 <b>${value}</b>`));
+    assert.match(html, /需补齐上限/);
+    assert.match(html, /data-action="edit-achievement-report"/);
+    assert.doesNotMatch(html, /data-action="approve-achievement-report"/);
+  }
 });
 
 test('submission rejects blank and invalid caps locally and sends the round context', async () => {

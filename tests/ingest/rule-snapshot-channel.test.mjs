@@ -227,7 +227,7 @@ test('extraction revision four rebuilds a v2-11 checkpoint at the same watermark
   db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
   f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
   f.restart();
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-12');
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-13');
   assert.equal(f.store.recovery[0].throughSeq, 2);
   assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
   assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
@@ -272,7 +272,7 @@ test('rev5 rebuilds closed combat rounds from a same-watermark v2-11 checkpoint 
   db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
   f.store.checkpoint('rule-capture'); const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
   f.restart();
-  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-12'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
+  assert.equal(SOURCE_REDUCER_VERSION, 'source-v2-13'); assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 6);
   assert.equal(f.store.recovery[0].throughSeq, 3);
   assert.equal(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'), false);
   assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
@@ -287,6 +287,48 @@ test('rev5 rebuilds closed combat rounds from a same-watermark v2-11 checkpoint 
   f.restart(); assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
   assert.equal(marker(f.store).length, 2);
   assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+});
+
+test('rev6 replays closed coin-cap facts from a v2-12 checkpoint at the same watermark and preserves old rev5 seals', async t => {
+  const f = await fixture(t, 'coin-cap-extraction-version'), db = f.database();
+  const fact = event(1, 'coin_cap_snapshot', 1, { playerId: 1, coinCap: 99,
+    coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
+    stateQuality: 'observed_tag_state', final: true }, { phase: 'combat', visibility: 'owner_private',
+    subjectPlayerId: 1, evidence: { eventId: 'rule-capture:1', ownerPlayerId: 1 } });
+  assert.equal(f.append([fact, event(2, 'round_changed', 2, { round: 2 })]).result.ack, 2);
+  const currentRef = marker(f.store)[0].value, current = f.store.getRuleSnapshot(currentRef.snapshotId);
+  assert.equal(current.sources[0].rounds[0].closed, true);
+  assert.equal(current.sources[0].rounds[0].sections.coinCaps[0].value.coinCap, 99);
+  const legacy = structuredClone(current);
+  for (const source of legacy.sources) for (const round of source.rounds) {
+    delete round.sections.coinCaps; delete round.sectionCoverage.coinCaps;
+  }
+  legacy.missing = legacy.missing.filter(issue => issue.section !== 'coinCaps');
+  const { digest: _digest, ...body } = legacy; legacy.digest = contentHash(body);
+  const legacyRef = { snapshotId: `rules-${legacy.digest}`, digest: legacy.digest };
+  const legacyInput = contentHash({ version: RULE_SNAPSHOT_VERSION, extractionRevision: 5,
+    identity: ruleSnapshotContextSignature(context), sourceWatermarks: { 'rule-capture': 2 } });
+  db.prepare('UPDATE rule_snapshots SET snapshot_id=?,digest=?,input_signature=?,payload_json=? WHERE snapshot_id=?')
+    .run(legacyRef.snapshotId, legacyRef.digest, legacyInput, canonicalJson(legacy), currentRef.snapshotId);
+  db.prepare('UPDATE rule_snapshot_heads SET snapshot_id=?,input_signature=? WHERE room_id=?').run(legacyRef.snapshotId, legacyInput, context.roomId);
+  db.prepare('UPDATE room_events SET value_json=? WHERE type=?').run(canonicalJson(legacyRef), 'rule_snapshot');
+  const notification = marker(f.store)[0], control = f.store.getControlRecord(notification.sealId).payload;
+  control.ruleSnapshotRef = legacyRef;
+  db.prepare('UPDATE control_records SET canonical_payload=? WHERE control_id=?').run(canonicalJson(control), notification.sealId);
+  f.store.checkpoint('rule-capture'); db.prepare('UPDATE checkpoints SET reducer_version=?').run('source-v2-12');
+  const fixed = JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId));
+  f.restart();
+  assert.equal(f.store.recovery[0].throughSeq, 0); assert.equal(f.store.recovery[0].replayedThrough, 2);
+  assert(f.store.recovery[0].issues.some(issue => issue.code === 'checkpoint_rejected'));
+  assert.equal(f.consumer.contextChanged(context.roomId).emitted, 1);
+  const updated = f.store.getLatestRuleSnapshotRef(context.roomId);
+  assert.equal(updated.snapshotId, currentRef.snapshotId); assert.notEqual(updated.inputSignature, legacyInput);
+  assert.deepEqual(f.store.getRuleSnapshot(updated.snapshotId), current);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+  f.restart(); assert.equal(f.consumer.contextChanged(context.roomId).duplicate, true);
+  assert.equal(marker(f.store).length, 2);
+  assert.equal(JSON.stringify(f.store.getRuleSnapshot(legacyRef.snapshotId)), fixed);
+  assert.doesNotMatch(JSON.stringify(f.store.readRoomEvents({})), /coinCap|battlegrounds_gold_cap/);
 });
 
 test('legacy fixed JSON exposes the same manifest and chunks after restart without read-side writes', async t => {

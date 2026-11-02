@@ -31,7 +31,7 @@ function inputs() {
         opponentBoard: board.map(value => ({ ...value, controller: (i + 1) % 8 + 1 })) } };
     sources[i].summary.rounds[round] = freeze({ round, firstSeq: round * 10, lastSeq: round * 10, closed: true,
       confirmedBy: { eventId: `s${i + 1}:${round * 10 + 1}` }, battles: [], combatOpenings: [record], protections: [],
-      placements: [], affordability: [], activities: [], selections: {}, recruitment: [], buildObservations: [], boundaries: [], continuity: [], players: {} });
+      placements: [], affordability: [], activities: [], selections: {}, recruitment: [], buildObservations: [], boundaries: [], continuity: [], coinCaps: [], players: {} });
   }
   return { context, sources };
 }
@@ -118,6 +118,24 @@ test('a legacy round with no pairing collection preserves unknown coverage inste
   assert.deepEqual(observed.sectionCoverage.pairings, { observed: null, accepted: 0 });
   assert.ok(snapshot.missing.some(issue => issue.sourceId === 's1' && issue.round === 10
     && issue.section === 'pairings' && issue.reason === 'section_missing'));
+});
+
+test('a legacy round without coin-cap collection records unknown coverage in one extra missing chunk and keeps current complete rounds unchanged', () => {
+  const db = new DatabaseSync(':memory:'), storage = createRuleSnapshotChunkStore({ db });
+  try {
+    const input = inputs(), complete = createRuleSnapshot(input), first = storage.encode(complete);
+    assert.equal(first.insertedChunks, 160); assert.deepEqual(complete.missing, []);
+    assert.deepEqual(complete.sources[0].rounds[9].sectionCoverage.coinCaps, { observed: 0, accepted: 0 });
+    const legacy = structuredClone(input.sources[0].summary.rounds[10]); delete legacy.coinCaps;
+    input.sources[0].summary.rounds[10] = freeze(legacy);
+    const snapshot = createRuleSnapshot(input), observed = snapshot.sources[0].rounds[9];
+    assert.deepEqual(observed.sectionCoverage.coinCaps, { observed: null, accepted: 0 });
+    assert.deepEqual(snapshot.missing, [{ sourceId: 's1', round: 10, section: 'coinCaps', reason: 'section_missing' }]);
+    const second = storage.encode(snapshot);
+    assert.equal(second.insertedChunks, 2, 'one changed round chunk plus its explicit missing-evidence chunk');
+    assert.deepEqual(storage.decode(first.json), complete); assert.deepEqual(storage.decode(second.json), snapshot);
+    assert.equal(storage.encode(snapshot).insertedChunks, 0, 'the unchanged legacy gap also deduplicates');
+  } finally { db.close(); }
 });
 
 test('fixed manifests survive restart, accept legacy full JSON and reject missing or corrupt chunks', async t => {

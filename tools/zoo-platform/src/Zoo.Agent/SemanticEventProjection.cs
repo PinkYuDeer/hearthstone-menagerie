@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Zoo.Collector.Core;
 
 namespace Zoo.Collector.Transport;
@@ -12,7 +13,7 @@ public static class SemanticEventProjection
         "round_changed", "combat_started", "combat_pairing", "combat_result", "player_registered",
         "player_name_observed", "player_names_restored", "player_snapshot", "player_changed",
         "tavern_upgraded", "player_activity", "identity_observed", "perspective_changed",
-        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters", "public_combat_history", "public_combat_memory"];
+        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters", "public_combat_history", "public_combat_memory", "coin_cap_snapshot"];
     public static readonly string[] DetailKinds = ["board_snapshot", "shop_snapshot", "shop_action",
         "recruitment_snapshot", "recruitment_trace", "selection_snapshot", "selection_picked", "dark_gift_opportunity",
         "economy_snapshot", "economy_changed", "combat_trace", "tavern_upgrade_affordability"];
@@ -42,6 +43,7 @@ public static class SemanticEventProjection
 
     public static CollectorEvent Compact(CollectorEvent value) => value.Data switch
     {
+        _ when value.Kind == "coin_cap_snapshot" => value with { Data = CompactCoinCap(value.Data) },
         BattleSnapshot b => value with { Data = b with { FriendlyBoard = b.FriendlyBoard.Select(CompactEntity).ToArray(), OpponentBoard = b.OpponentBoard.Select(CompactEntity).ToArray() } },
         ShopSnapshot s => value with { Data = s with { Offers = s.Offers.Select(CompactEntity).ToArray() } },
         TavernUpgradeAffordability { CanUpgrade: true } a => value with { Data = new { a.Round, a.PlayerId,
@@ -69,6 +71,25 @@ public static class SemanticEventProjection
             StepsTruncated = t.Steps?.Count > MaximumTraceSteps } },
         _ => value
     };
+
+    internal static CoinCapSnapshot CompactCoinCap(object value)
+    {
+        var data = JsonSerializer.SerializeToElement(value, CollectorJson.Options);
+        string Text(string name) => data.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String
+            && field.GetString() is { Length: > 0 and <= 128 } text ? text
+            : throw new InvalidDataException("Invalid coin cap " + name);
+        if (data.ValueKind != JsonValueKind.Object
+            || !data.TryGetProperty("playerId", out var player) || player.ValueKind != JsonValueKind.Number
+            || !player.TryGetInt32(out int playerId) || playerId < 1
+            || !data.TryGetProperty("coinCap", out var raw) || raw.ValueKind != JsonValueKind.Null
+                && (raw.ValueKind != JsonValueKind.Number || !raw.TryGetInt32(out int cap) || cap is < 0 or > 1000)
+            || !data.TryGetProperty("final", out var final) || final.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new InvalidDataException("Invalid coin cap observation");
+        var coinCap = raw.ValueKind == JsonValueKind.Null ? (int?)null : raw.GetInt32();
+        var evidence = data.TryGetProperty("coinCapEvidence", out var proof) && proof.ValueKind == JsonValueKind.String
+            ? Text("coinCapEvidence") : null;
+        return new(playerId, coinCap, evidence, Text("trigger"), Text("stateQuality"), final.GetBoolean());
+    }
 
     private static IEnumerable<ReplayEntityDelta> ObservableChanges(IReadOnlyList<ReplayEntityDelta> changes)
         => changes.Where(change => change.Tag is not null && ChangeFields.ContainsKey(change.Tag));

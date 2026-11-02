@@ -51,6 +51,7 @@ test('independent input oracle rejects missing notifications, wrong scope, water
     ['section_coverage:3:boundaries', value => { value.sources[0].rounds[0].sectionCoverage.boundaries.accepted = 999; }],
     ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.boundaries; }],
     ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.outcomes; }],
+    ['section_completeness:3:1', value => { delete value.sources[0].rounds[0].sections.coinCaps; }],
     ['snapshot_private_fields:3', value => { value.sources[0].rounds[0].raw = 'private'; }],
   ]) {
     const snapshots = structuredClone(result.snapshots); mutate(snapshots.at(-1));
@@ -126,6 +127,49 @@ test('combat oracle independently rejects changed actual, invented zero or ghost
     mutate(snapshots.at(-1).sources[0].rounds[0].sections.combatResults[0]);
     const invalid = auditAcceptedRoomSnapshots({ ...input, snapshots });
     assert.equal(invalid.passed, false); assert.ok(invalid.errors.includes(reason), JSON.stringify(invalid.errors));
+  }
+});
+
+test('rev6 oracle independently checks private coin-cap authority, exact terminal values and minimal fields including explicit unknown', () => {
+  const prepared = fixture();
+  for (const [index, source] of prepared.sources.entries()) source.events.push({ offsetMs: 600, event: {
+    ...event(3, 'coin_cap_snapshot', index + 1), phase: 'combat', visibility: 'owner_private',
+    payload: { playerId: index + 1, coinCap: index === 0 ? 99 : null,
+      coinCapEvidence: index === 0 ? 'battlegrounds_gold_cap:3148' : null,
+      trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true,
+      currentCoins: 3, raw: 'PRIVATE_RAW' }, evidence: { eventId: `fixture:${index + 1}:3`, ownerPlayerId: index + 1 },
+  } });
+  const result = createOfflineRoomOracle({ prepared, roomId: 'room-1', gameUuid: 'game-1' });
+  assert.equal(result.integrity.passed, true, JSON.stringify(result.integrity));
+  const input = { context: result.context, sources: prepared.sources.map((_source, index) => ({
+    captureId: `capture-${index + 1}`, accountId: `account-${index + 1}`, sourceContext: { localPlayerId: index + 1 } })),
+  batches: prepared.sources.map(source => source.events.map(item => ({ events: [item.event] }))),
+  acceptanceOrder: result.schedule, events: result.events, snapshots: result.snapshots };
+  assert.equal(auditAcceptedRoomSnapshots(input).passed, true);
+  const rounds = result.snapshots.at(-1).sources.map(source => source.rounds[0]);
+  assert.equal(rounds.every(round => Object.keys(round.sections).length === 13), true);
+  assert.deepEqual(rounds.map(round => round.sections.coinCaps[0].value.coinCap), [99, null]);
+  assert.doesNotMatch(JSON.stringify(result.snapshots), /PRIVATE_RAW|currentCoins/);
+  for (const [reason, mutate] of [
+    ['coin_cap_origin:5:capture-1:3', row => { row.value.kind = 'economy_snapshot'; }],
+    ['coin_cap_provenance:5:capture-1:3:coinCap', row => { row.value.coinCap = 18; }],
+    ['coin_cap_provenance:5:capture-1:3:coinCapEvidence', row => { row.value.coinCapEvidence = 'MAXRESOURCES'; }],
+    ['coin_cap_provenance:5:capture-1:3:final', row => { row.value.final = false; }],
+    ['coin_cap_provenance:5:capture-1:3:trigger', row => { row.value.trigger = 'round_start'; }],
+    ['coin_cap_authority:5:capture-1:3', row => { row.sourceContext.localRole = 'spectator'; }],
+    ['coin_cap_authority:5:capture-1:3', row => { row.value.playerId = 'seat-2'; }],
+    ['coin_cap_minimal_fields:5:capture-1:3', row => { row.value.currentCoins = 3; }],
+  ]) {
+    const snapshots = structuredClone(result.snapshots); mutate(snapshots.at(-1).sources[0].rounds[0].sections.coinCaps[0]);
+    const invalid = auditAcceptedRoomSnapshots({ ...input, snapshots });
+    assert.equal(invalid.passed, false); assert(invalid.errors.includes(reason), JSON.stringify(invalid.errors));
+  }
+  const snapshots = structuredClone(result.snapshots);
+  snapshots.at(-1).sources[1].rounds[0].sections.coinCaps[0].value.coinCap = 0;
+  assert(auditAcceptedRoomSnapshots({ ...input, snapshots }).errors.includes('coin_cap_provenance:5:capture-2:3:coinCap'));
+  for (const change of [event => { event.visibility = 'public'; }, event => { event.evidence.ownerPlayerId = 2; }]) {
+    const batches = structuredClone(input.batches); change(batches[0][2].events[0]);
+    assert(auditAcceptedRoomSnapshots({ ...input, batches }).errors.includes('coin_cap_authority:5:capture-1:3'));
   }
 });
 

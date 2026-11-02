@@ -7,7 +7,7 @@ import { actualBattleValue } from './battle-claims.mjs';
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 5;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 6;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -57,6 +57,8 @@ const COMMON = {
 const COMBAT_COMMON = Object.fromEntries(Object.entries(COMMON).filter(([key]) => key !== 'source'));
 const loss = value => value === null || typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const SCHEMAS = {
+  coinCaps: { ...COMMON, ...fields('coinCap', value => value === null || Number.isSafeInteger(value) && value >= 0 && value <= 1000),
+    ...fields('coinCapEvidence', value => value === null || text(value)), ...fields('stateQuality', text), ...fields('final', value => typeof value === 'boolean') },
   combatResults: { ...COMBAT_COMMON, ...fields('pairingScope outcome', value => value === null || text(value)),
     ...fields('healthLost armorLost damageApplied attackValue damageCap', loss),
     ...fields('attackerEntityId defenderEntityId', value => value === null || integer(value)),
@@ -80,8 +82,9 @@ const SCHEMAS = {
   boundaries: { ...COMMON, ...fields('gameUuid gameType terminalEvidence', value => value === null || text(value)) },
   continuity: { ...COMMON, ...fields('from to lastCompleteSeq appliesFromSeq appliesThroughSeq', value => value === null || integer(value)) },
 };
-const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment']);
+const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment', 'coinCaps']);
 const REQUIRED = {
+  coinCaps: ['kind', 'playerId', 'coinCap', 'coinCapEvidence', 'trigger', 'stateQuality', 'final'],
   combatResults: ['kind', 'quality', 'localPlayerId', 'opponentPlayerId', 'outcome', 'healthLost',
     'armorLost', 'damageApplied', 'lethal', 'issues', 'source'],
   outcomes: ['kind', 'rank'],
@@ -381,6 +384,7 @@ function sanitizeValue(section, value, env, missing) {
 
 function authorized(record, section, value, env, fallbackSubject) {
   const context = record.sourceContext;
+  if (section === 'coinCaps' && record.visibility !== 'owner_private') return { reason: 'coin_cap_requires_private' };
   if (!object(context) || !own(context, 'perspectiveOwner') || context.perspectiveOwner === null)
     return { reason: 'event_owner_unknown' };
   checkedObject(context, 'sourceContext');

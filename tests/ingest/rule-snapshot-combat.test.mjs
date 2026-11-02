@@ -17,7 +17,7 @@ const raw = events => {
 const fromRaw = value => createRuleSnapshot({ context, sources: [value] });
 
 test('rev5 reads the real battles storage and keeps only mapped combat proof fields', () => {
-  assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 5);
+  assert.equal(RULE_SNAPSHOT_EXTRACTION_REVISION, 6);
   const value = result({ kind: 'FAKE_KIND', raw: 'PRIVATE_RAW', hand: ['PRIVATE_HAND'],
     source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result', actorName: 'PRIVATE_NAME', actorCardId: 'PRIVATE_CARD' },
     perspective: { isSpectating: false, watchedPlayerId: 2, source: 'local_player', watchedAccount: 'PRIVATE_ACCOUNT' } });

@@ -26,9 +26,19 @@ public static class IngestV2EventMapper
         string observedAt = RequiredString(source, "observedAt");
         if (!source.TryGetProperty("historical", out var historical) || historical.ValueKind != JsonValueKind.False)
             throw new InvalidDataException("ingest-v2 rejects historical or unmarked events.");
+        if (!source.TryGetProperty("data", out var data)) throw new InvalidDataException("ingest-v2 event data is missing.");
         string? ownerPlayerId = metadata.Payload.TryGetProperty("ownerPlayerId", out var owner) && owner.ValueKind == JsonValueKind.String ? owner.GetString() : null;
         string? storedVisibility = metadata.Payload.TryGetProperty("visibility", out var storedValue) && storedValue.ValueKind == JsonValueKind.String
             ? storedValue.GetString() : null;
+        if (kind == "coin_cap_snapshot")
+        {
+            var coinCap = Zoo.Collector.Transport.SemanticEventProjection.CompactCoinCap(data);
+            data = AgentJson.Element(coinCap);
+            var expectedOwner = coinCap.PlayerId.ToString(CultureInfo.InvariantCulture);
+            if (ownerPlayerId is not null && ownerPlayerId != expectedOwner)
+                throw new InvalidDataException("ingest-v2 coin cap ownerPlayerId mismatch.");
+            storedVisibility = "private"; ownerPlayerId = expectedOwner;
+        }
         // Rows stored before own-view detail kinds were labelled get the same rule now.
         if (storedVisibility is null && SpoolStore.PrivateKinds.Contains(kind) && source.TryGetProperty("data", out var ownData)
             && OwnPlayer(ownData) is int ownPlayer)
@@ -37,7 +47,6 @@ public static class IngestV2EventMapper
         if (visibility is not ("public" or "private")) throw new InvalidDataException("ingest-v2 visibility is invalid.");
         if (visibility == "private" && string.IsNullOrWhiteSpace(ownerPlayerId))
             throw new InvalidDataException("ingest-v2 private event ownerPlayerId is missing.");
-        if (!source.TryGetProperty("data", out var data)) throw new InvalidDataException("ingest-v2 event data is missing.");
         int? gameRound = source.TryGetProperty("gameRound", out var round) && round.ValueKind == JsonValueKind.Number
             && round.TryGetInt32(out var roundValue)
             && roundValue is >= 1 and <= 100 ? roundValue : null;
@@ -51,7 +60,7 @@ public static class IngestV2EventMapper
                 _ => "unknown"
             }
             : "unknown";
-        return AgentJson.Element(new
+        var mapped = AgentJson.Element(new
         {
             eventId,
             seq = transportSequence,
@@ -70,6 +79,10 @@ public static class IngestV2EventMapper
                 ownerPlayerId
             }
         });
+        if (kind != "coin_cap_snapshot") return mapped;
+        var result = JsonSerializer.SerializeToNode(mapped)!.AsObject();
+        result["subjectPlayerId"] = ownerPlayerId;
+        return AgentJson.Element(result);
     }
 
     /// <summary>A queued game event whose visibility cannot be decided (an

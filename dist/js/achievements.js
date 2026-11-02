@@ -102,7 +102,7 @@
       "category": "gameplay",
       "rarity": "rare",
       "descriptionLines": [
-        "本局结束时，铸币上限至少达到 18，由裁判确认。"
+        "本局结束时，铸币上限至少达到 18，伴侣自动核验，缺少记录时由裁判确认。"
       ],
       "icon": { "type": "emoji", "value": "🪙" }
     },
@@ -114,7 +114,7 @@
       "hiddenUntilEarned": true,
       "descriptionLines": [
         "你是说...你把银行撬开了？",
-        "本局结束时，铸币上限达到 99，由裁判确认。"
+        "本局结束时，铸币上限达到 99，伴侣自动核验，缺少记录时由裁判确认。"
       ],
       "icon": { "type": "emoji", "value": "🏦" }
     },

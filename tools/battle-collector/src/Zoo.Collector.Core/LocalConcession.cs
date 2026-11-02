@@ -31,6 +31,7 @@ public sealed partial class CollectorEngine
                 placement is null ? "unknown" : "final", evidence, placement, null, round);
             lastOutcomeSignatures[local] = CollectorJson.Serialize(outcome with { EntityId = 0 });
             EndCombat();
+            CaptureFinalCoinCap("local_concession", local);
             Emit("player_outcome", outcome);
             Emit("game_ended", new { players = Players(), reason = "local_concession" });
             active = false; phase = "complete";

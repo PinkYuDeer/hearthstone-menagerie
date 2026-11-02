@@ -208,7 +208,7 @@ public sealed partial class SpoolStore
 
     // Own-view detail kinds (choices, shop/hand/board, upgrade gold) are private to the observing player.
     internal static readonly HashSet<string> PrivateKinds = ["selection_snapshot", "selection_picked", "dark_gift_opportunity",
-        "recruitment_snapshot", "tavern_upgrade_affordability", "board_snapshot"];
+        "recruitment_snapshot", "tavern_upgrade_affordability", "board_snapshot", "coin_cap_snapshot"];
 
     // The current game's latest choice events in their uploaded form, for the
     // website's live choice panel (status heartbeat). Display-only and in memory.

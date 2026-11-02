@@ -131,3 +131,6 @@ html[data-theme="dark"] :is(.formal-companion-panel,.formal-roster) { --formal-s
 .formal-ingest-review-form>.button { justify-self:start; }
 .formal-pangolin-exception-form { display:grid; gap:12px; padding:16px; margin:12px 0; border:1px solid var(--border); border-radius:12px; }
 @media(max-width:640px) { .formal-ingest-review-form { grid-template-columns:minmax(0,1fr); } .formal-ingest-review { padding:13px; } .formal-ingest-review-form>.button { justify-self:stretch; } }
+.formal-roster-coin-cap { display:inline-flex; align-items:center; gap:5px; padding:2px 8px; border:1px solid var(--live-line); border-radius:999px; background:var(--live-chip); color:var(--live-muted); font-size:11px; white-space:nowrap; }
+.formal-roster-coin-cap b { color:var(--live-gold); font-variant-numeric:tabular-nums; }
+.formal-roster-coin-cap.is-pending b { color:var(--live-muted); font-weight:500; }

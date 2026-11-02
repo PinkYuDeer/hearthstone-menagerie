@@ -64,7 +64,10 @@ internal static class PublicCombatHistoryChecks
         {
             ReadAll(collector, store, path, f.Directory); Drain(store);
             Require(collector.ObserveFreshIdentity(first, now), "Current anchored identity did not publish history.");
-            var pending = store.NextObservations(true);
+            // Legacy compact-v1 has no private owner envelope. Only the public
+            // history under test belongs in this legacy encoding assertion.
+            var pending = store.NextObservations(true).Where(row =>
+                Kind(row.Metadata.Payload.GetProperty("event")) == "public_combat_history").ToArray();
             Require(CompactEventWire.TryEncode(pending, out _), "Public history did not survive compact numeric-field transport.");
             var events = Drain(store); var rounds = events.Where(e => Kind(e) == "public_combat_history").ToArray();
             Require(rounds.Select(e => e.GetProperty("gameRound").GetInt32()).SequenceEqual(new[] { 1, 2 }), "First full snapshot did not become one event per round.");

@@ -28,6 +28,34 @@ test('real tournament wiring puts Finley and Denathrius choices in the roster ro
   }
 });
 
+test('non-hero choices keep the right overlay without a height fallback in formal and all demo views', () => {
+  for (const mode of [null, 'player', 'judge', 'auto', 'test']) {
+    for (const category of ['trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest', 'hero_selection']) {
+      const classes = new Set(), toggle = (name, active) => active ? classes.add(name) : classes.delete(name);
+      const stage = { classList: { toggle, contains: name => classes.has(name) },
+        querySelector: () => category === 'hero_selection' ? {} : null,
+        getBoundingClientRect() { throw new Error('choice placement must not depend on row height'); } };
+      const host = { dataset: { selectionPreviewPlayer: 'p1' }, parentElement: stage };
+      let mounted;
+      const viewState = { room: { id: 'r', roundNumber: 1, phase: 'playing', demo: mode ? { mode } : null,
+        formalCompanion: { enabled: true, selectionPreviews: { roomId: 'r', roundNumber: 1, players: [] } } },
+        session: { name: '虚构选手' }, selectionPresentationClock: {}, selectionPreviewHandles: [],
+        selectionPreviewDisclosures: new Map(), selectionPreviewDisclosureScope: null,
+        app: { querySelectorAll: selector => selector === '[data-selection-preview-player]' ? [host]
+          : selector === '.formal-roster-stage.has-selection' && classes.has('has-selection') ? [stage] : [] } };
+      const scope = { viewState, viewActions: { myPlayer: () => ({ id: 'p1' }), isJudge: () => ['judge', 'auto', 'test'].includes(mode) },
+        ZooHeroSelectionPreview: { mount(_, __, options) {
+          mounted = options; options.onActiveChange(true); return { host, destroy() {} };
+        } } };
+      runInNewContext(declaration, scope); scope.syncSelectionPreviews();
+      assert.equal(classes.has('is-side-choice'), category !== 'hero_selection', `${mode}/${category}`);
+      mounted.onActiveChange(false);
+      assert.equal(classes.has('is-side-choice'), false, 'expired choices leave no blocking overlay');
+      assert.equal(classes.has('has-selection'), false);
+    }
+  }
+});
+
 test('pinned quest rewards have fixed localized names, descriptions and artwork identities', () => {
   const catalog = JSON.parse(readFileSync(new URL('../../dist/data/battlegrounds-card-visuals.json', import.meta.url), 'utf8'));
   assert.equal(catalog.build, '254477');

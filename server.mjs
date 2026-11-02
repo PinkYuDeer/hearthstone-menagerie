@@ -1285,6 +1285,7 @@ export async function createServer(options = {}) {
           engine.applyIngestTavernUpgradeEvidence(roomId, snapshot);
           engine.applyIngestOpeningEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
           engine.applyIngestSettlementEvidence(roomId, snapshot);
+          engine.applyIngestCoinCapEvidence(roomId, snapshot);
           engine.applyIngestHawkEvidence(roomId, snapshot);
           engine.applyIngestLionEvidence(roomId, snapshot);
           engine.applyIngestCombatEvidence(roomId, snapshot, { getVerifiedCardCatalog: preparedCardCatalogs.get(events) });
@@ -1851,6 +1852,7 @@ export async function createServer(options = {}) {
                 engine.applyIngestTavernUpgradeEvidence(id, ruleSnapshot);
                 engine.applyIngestOpeningEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });
                 engine.applyIngestSettlementEvidence(id, ruleSnapshot);
+                engine.applyIngestCoinCapEvidence(id, ruleSnapshot);
                 engine.applyIngestHawkEvidence(id, ruleSnapshot);
                 engine.applyIngestLionEvidence(id, ruleSnapshot);
                 engine.applyIngestCombatEvidence(id, ruleSnapshot, { getVerifiedCardCatalog });

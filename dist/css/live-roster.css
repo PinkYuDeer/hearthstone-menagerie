@@ -65,10 +65,21 @@ html[data-theme="dark"] .formal-roster {
 .formal-roster-info { min-width:0; transition:opacity .32s ease .12s, transform .32s ease .12s, visibility 0s linear 0s; }
 .formal-roster-stage:is(.has-selection,.has-arrival) > .formal-roster-info { opacity:0; transform:translateY(-6px); visibility:hidden; pointer-events:none;
   transition:opacity .28s ease, transform .28s ease, visibility 0s linear .28s; }
-/* A non-hero choice that fits opens on the right; the seat's info stays. */
-.formal-roster-stage.is-side-choice { grid-template-columns:minmax(0,1fr) max-content; column-gap:18px; }
+/* Non-hero choices float above the right of the row, without taking its space. */
+.formal-roster-stage.is-side-choice { position:relative; }
 .formal-roster-stage.is-side-choice.has-selection > .formal-roster-info { opacity:1; transform:none; visibility:visible; pointer-events:auto; }
-.formal-roster-stage.is-side-choice > .formal-roster-selection { grid-area:1/2; }
+.formal-roster-stage.is-side-choice > .formal-roster-selection { position:absolute; z-index:30; top:0; right:0; width:max-content; max-width:min(680px,calc(100vw - 32px)); }
+.formal-roster-stage.is-side-choice > .formal-roster-selection > .hero-selection-preview.is-roster {
+  box-sizing:border-box; max-width:100%; padding:10px 14px; border:1px solid var(--live-line); border-radius:12px;
+  background:#fffdfacc; box-shadow:0 8px 28px #0b173229,inset 0 1px 0 #ffffff80; backdrop-filter:blur(16px) saturate(1.15); -webkit-backdrop-filter:blur(16px) saturate(1.15);
+}
+html[data-theme="dark"] .formal-roster-stage.is-side-choice > .formal-roster-selection > .hero-selection-preview.is-roster {
+  background:#171f35c9; box-shadow:0 8px 28px #0005,inset 0 1px 0 #ffffff12;
+}
+.formal-roster-stage.is-side-choice .hero-selection-owner { max-width:100%; }
+.formal-roster-stage.is-side-choice .hero-selection-grid { flex-wrap:wrap; }
+.formal-roster-player:has(> .formal-roster-stage.is-side-choice.has-selection) { z-index:6; }
+.formal-roster-player:has(> .formal-roster-stage.is-side-choice.has-selection):is(:hover,:focus-within) { z-index:7; }
 /* Hero arrival (roster-effects-motion.js): the seat keeps its default
    portrait and hides its skills until the chosen hero has flown in. */
 .formal-roster-portrait,.formal-roster-frame { transition:opacity .28s ease; }

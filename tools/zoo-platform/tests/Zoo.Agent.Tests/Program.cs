@@ -7,6 +7,15 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Zoo.Agent;
 
+if (args is ["--check-coin-cap"])
+{
+    await CoinCapTransportChecks.PrivateDurableAndMinimal();
+    await CoinCapTransportChecks.OwnershipCannotBecomePublic();
+    await CoinCapTransportChecks.RealCollectorDefaultPlan();
+    Console.WriteLine("3/3 coin cap private transport checks passed.");
+    return 0;
+}
+
 if (args is ["--check-ingest-error-status"])
 {
     await IngestV2ErrorStatusChecks.UploadErrorsSurviveHandshakeAndClearWithoutLosingCommitErrors();
@@ -242,6 +251,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("public combat history emits compact changed rounds and stays deduplicated after durable replay", PublicCombatHistoryChecks.CompactAndDurable),
     ("optional memory combat cache remains supplementary through compact transport and durable replay", PublicCombatMemoryChecks.CompactAndDurable),
     ("optional memory combat cache terminal allowance keeps freshness source and UUID boundaries", PublicCombatMemoryChecks.TerminalAndBoundaries),
+    ("coin cap minimal own-view current/final facts survive private durable v2 transport", CoinCapTransportChecks.PrivateDurableAndMinimal),
+    ("coin cap owner binding cannot widen to public or another player", CoinCapTransportChecks.OwnershipCannotBecomePublic),
+    ("coin cap real collector default plan reaches v2 without legacy economy traces", CoinCapTransportChecks.RealCollectorDefaultPlan),
     ("public history rejects stale, untrusted, spectating, mismatched and malformed identities", PublicCombatHistoryChecks.FreshIdentityBoundaries),
     ("same-game late terminal history includes own death round and excludes later combat", PublicCombatHistoryChecks.TerminalAndElimination),
     ("fresh real games clear public round dedup without inheriting previous UUID", PublicCombatHistoryChecks.NewGameResetsRoundDedup),

@@ -10,7 +10,7 @@ const loopback = address => address === '127.0.0.1' || address === '::1' || addr
 const kinds = new Set(('session_context role_changed perspective_changed game_state identity_observed player_registered '
   + 'player_name_observed player_names_restored game_started game_ended round_changed coverage_gap session_interrupted '
   + 'spectator_ended player_snapshot player_changed player_outcome combat_pairing combat_result public_combat_history '
-  + 'public_combat_memory board_snapshot combat_start_protection recruitment_snapshot tavern_upgraded player_activity '
+  + 'public_combat_memory coin_cap_snapshot board_snapshot combat_start_protection recruitment_snapshot tavern_upgraded player_activity '
   + 'tavern_upgrade_affordability selection_snapshot selection_picked game_build_observed combat_started recruitment_counters '
   + 'combat_trace shop_snapshot shop_action recruitment_trace dark_gift_opportunity economy_snapshot economy_changed').split(' '));
 const controlKinds = new Set(['session_context', 'role_changed', 'perspective_changed', 'game_state']);

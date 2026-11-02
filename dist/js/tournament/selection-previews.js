@@ -47,15 +47,12 @@ export function syncSelectionPreviews() {
   const model = viewState.room?.formalCompanion?.enabled && ['pregame','playing'].includes(viewState.room.phase)
     ? viewState.room.formalCompanion.selectionPreviews : null;
   if (!viewState.session || !model) { viewActions.clearSelectionPreviewMounts(); viewState.selectionPresentationClock.clear(); return; }
-  // A choice other than the hero opens to the right of the seat's hero power
-  // and trinkets; only when that would make the row taller does it cover them.
+  // Non-hero choices stay in the right-hand overlay at every row width.
+  // Their panel can cover the row, but never hides or replaces the seat info.
   const placeChoice = stage => {
-    if (typeof stage?.getBoundingClientRect !== 'function') return;
-    stage.classList.remove('is-side-choice');
-    if (!stage.classList.contains('has-selection') || stage.querySelector('[data-selection-category="hero_selection"]')) return;
-    const height = stage.getBoundingClientRect().height;
-    stage.classList.add('is-side-choice');
-    if (stage.getBoundingClientRect().height > height + 1) stage.classList.remove('is-side-choice');
+    if (!stage?.classList?.toggle) return;
+    stage.classList.toggle('is-side-choice', stage.classList.contains('has-selection')
+      && !stage.querySelector('[data-selection-category="hero_selection"]'));
   };
   const placeChoices = () => { for (const stage of viewState.app.querySelectorAll('.formal-roster-stage.has-selection')) placeChoice(stage); };
   if (!viewState.selectionChoicePlacement && typeof globalThis.addEventListener === 'function') {

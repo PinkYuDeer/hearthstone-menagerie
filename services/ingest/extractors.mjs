@@ -102,7 +102,7 @@ function compact(_event, value) {
     'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'ghost', 'source', 'observedRound',
     'targetRound', 'killerPlayerId', 'victimPlayerId', 'trigger', 'localBoardComplete', 'friendlyBoardComplete',
     'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'fromTier', 'toTier', 'canUpgrade', 'tier', 'gold',
-    'cost', 'resources', 'upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount',
+    'coinCap', 'coinCapEvidence', 'stateQuality', 'final', 'cost', 'resources', 'upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount',
     'bloodCoinSpellCount', 'corruptedCoinSpellCount', 'shortfall', 'boardComplete', 'handComplete',
     'tavernTier', 'maximumTavernTier', 'choiceId', 'selectionId', 'category', 'choiceType', 'origin', 'opportunity',
     'offered', 'selected', 'countMin', 'countMax', 'build',
@@ -183,7 +183,7 @@ export function boardTribe(board) {
 // Re-extracting a dirty round therefore only reassembles cached pieces.
 const eventPieces = new WeakMap();
 const LIST_FIELDS = ['boundaries', 'continuity', 'battles', 'eliminations', 'placements', 'combatOpenings',
-  'protections', 'recruitment', 'affordability', 'activities', 'buildObservations', 'states'];
+  'protections', 'recruitment', 'affordability', 'activities', 'buildObservations', 'states', 'coinCaps'];
 const PLAYER_KINDS = new Set(['player_snapshot', 'player_changed', 'player_outcome', 'game_started', 'game_ended',
   'board_snapshot', ...IDENTITY_KINDS]);
 const COMBAT_KINDS = new Set(['combat_pairing', 'combat_result', 'public_combat_history', 'public_combat_memory']);
@@ -309,6 +309,9 @@ function extractEvent(event, scope, scheduled) {
         && Number.isSafeInteger(place) && place >= 1 && place <= 8) claim('player.leaderboard_place', p.playerId, place);
   };
   const p = compact(event, event.payload);
+  if (event.kind === 'coin_cap_snapshot') pieces.coinCaps.push({ ...occurrence({ ...pick(p,
+    ['playerId', 'coinCap', 'coinCapEvidence', 'trigger', 'stateQuality', 'final']), kind: event.kind }),
+    subjectPlayerId: event.subjectPlayerId ?? null });
   if (['game_started', 'game_ended', 'round_changed'].includes(event.kind)) pieces.boundaries.push(occurrence({ ...p, kind: event.kind }));
   // An observed game boundary is a display fact, independent of the complete
   // eight-player placement proof used by settlement. The server binds its
@@ -476,7 +479,7 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
     && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
   const summary = { round, claims: [], players: {}, boundaries: [], continuity: [], battles: [],
     eliminations: [], placements: [], combatOpenings: [], protections: [], recruitment: [],
-    affordability: [], selections: {}, activities: [], buildObservations: [], states: [],
+    affordability: [], selections: {}, activities: [], buildObservations: [], states: [], coinCaps: [],
     closed: confirmedBy != null, confirmedBy, firstSeq: events[0]?.seq ?? null, lastSeq: events.at(-1)?.seq ?? null };
   for (const event of events) {
     let scheduled = false;

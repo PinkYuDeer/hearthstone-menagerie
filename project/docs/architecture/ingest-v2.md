@@ -6,7 +6,7 @@
 - Core 只从真实日志提取上下文和可见事实；Agent 管理 seq、本地队列、上传开关、重传与归档。服务器禁止重新解析上传的原始日志。
 - ingest 使用独立 Node 26+ 进程及受忽略的 `data/ingest/`。网站流式转发 `/ingest/v2/*`，保留内容编码和背压，不预先解析压缩 JSON。
 - SourceReducer 按 capture 和回合维护摘要；RoomAggregator 合并房间来源，EvidenceRules 只读摘要；只有网站适配层调用领域动作。
-- 当前摘要版本为 `source-v2-12`；固定规则快照的内部 `extractionRevision=5`，共12个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
+- 当前摘要版本为 `source-v2-13`；固定规则快照的内部 `extractionRevision=6`，共13个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
 - 技能语义以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。动物使用稳定 `animalKey`，数字身份只在对应版本适配边界解释。
 - 设备活性、采集状态与领域效果分开；心跳或流量不得产生领域 revision。公开摘要禁止包含令牌、账号 hi/lo、私有商店和手牌。
 
@@ -16,6 +16,8 @@
 - seq 为 capture 内从 1 开始的单调安全整数，联网前持久化，分配后不复用；新局新 capture，禁止跨局复用 ACK。
 - gameRound 为 1–100 或 null；phase 为 unknown、hero_select、recruit、combat、complete。观测时间与接收时间分开，不用时间戳判定身份或覆盖顺序。
 - evidence 须保留稳定 eventId（captureId+seq）、文件指纹、byte/line 范围、来源语法、质量及完整性。
+- `coin_cap_snapshot` 是默认采集的本人私密最小事实，进入固定快照 `coinCaps`；只含铸币上限及证据状态，不能携带余额、商店或手牌。上限只取一致的 `3148/BACON_MAX_GOLD`，缺证、冲突或缺口后未刷新为未知。
+- 铸币上限区分当前值和本人真实终点值，不取历史峰值；首次真实终点无论已知或未知都固定采样，之后标签及观战不得补写，未知留给裁判。可靠终点自动登记成就，未知或冲突撤回自动批准，人工登记优先，确认归档后冻结。原始数值及审核记录始终仅本人和裁判可见。
 - visibility 为 public 或 owner_private；私有事件须有明确 owner playerId。未知 owner 不可由最新视角倒填，未知字段用 null 和 missingReason，禁止填零。
 - 状态 patch 省略表示不变，显式 null 表示清空；capture 首帧和 reset 须完整。发生类事件与边界快照不得合并为最后值。
 - 规范 hash 针对还原后 JSON：对象键排序、数组顺序保留、禁止 NaN；不得用传输压缩字节或整帧边界判断重复事件。
