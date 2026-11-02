@@ -139,6 +139,7 @@
 - `POST /internal/ingest/v2/resolve-capture` 由 deviceAccount/context/captureId 获取权威房间、席位、绑定、归档开关及 contextRevision；无匹配为 paired_idle。
 - `PUT /internal/v2/rooms/:id/context` 使用单调 revision；同 revision 同 hash 幂等，异值 409，旧 revision 拒绝。
 - 测试房重开本局后，上下文带 `attemptId`。房间投影只合并最后绑定到同一尝试的 capture；旧尝试迟到的帧会照常 ACK，但不进入新局。
+- `roundStartedAt` 优先取本次重开时间、其次抽签时间、最后房间创建时间；早于此边界的对局不进入名单、事实或规则快照。状态重绑、缓存复用及服务恢复共用此门控，边界改变即重建来源。
 - `GET /internal/v2/events?cursor=` 返回有序持久事件并支持分页续传；`GET /internal/v2/rooms/:id/status` 只返回脱敏来源、状态、覆盖率与 review 摘要。
 - `POST /internal/v2/rooms/:id/archive` 只接受裁判授权的当前局开关，禁止追溯上传未开启归档的局。
 - 网站逐房间校验 roomRound/contextRevision，以窄权限动作应用事件；去重记录、领域效果和 cursor 在同一 SQLite 事务，提交后才发 SSE。

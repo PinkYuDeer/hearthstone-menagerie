@@ -11,15 +11,14 @@ const sameAttempt = (capture, context) => (capture?.context?.attemptId ?? null) 
 const sameScope = (capture, context) => sameAttempt(capture, context)
   && (capture?.context?.roomRound ?? null) === (context?.roomRound ?? null);
 // A source's current game that began before this room round (a backlog from
-// an earlier day, the previous round's game) never enters the round. Ten
-// minutes absorb the companion's clock skew.
-const EARLIER_GAME_MS = 10 * 60_000;
+// an earlier day, the previous round's game) never enters the round. A grace
+// window would admit the last game's roster into a newly created room.
 // Only Battlegrounds enters a room: a ranked or casual match played while
 // waiting stays out, as does a new game until it reports its type.
 const otherMode = summary => summary?.reportsGameTypes === true && !/^GT_BATTLEGROUNDS/.test(summary.game?.gameType ?? '');
 const earlierGame = (summary, webState) => {
   const started = Date.parse(summary?.game?.startedAt ?? ''), floor = Date.parse(webState?.roundStartedAt ?? '');
-  return Number.isFinite(started) && Number.isFinite(floor) && started < floor - EARLIER_GAME_MS;
+  return Number.isFinite(started) && Number.isFinite(floor) && started < floor;
 };
 
 /** Bridges durable source summaries into the persistent room projection. */
@@ -46,7 +45,10 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
   }
   function projection(roomId) {
     const context = store.getRoomContext(roomId);
-    const signature = context ? ruleSnapshotContextSignature(context) : null;
+    const webState = store.getRoomStatus(roomId).webState;
+    // The lobby/draw boundary can advance without changing the roster or
+    // bindings. Rebuild so a previously cached source cannot bypass the gate.
+    const signature = context ? JSON.stringify([ruleSnapshotContextSignature(context), webState?.roundStartedAt ?? null]) : null;
     let room = rooms.get(roomId);
     if (room && contextSignatures.get(roomId) === signature) { room.updateContext(context); return room; }
     rooms.delete(roomId);
@@ -54,7 +56,6 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     if (!saved?.context) return null;
     room = createRoomAggregator({ context: saved.context, state: restoredState(roomId, saved.lastRev) });
     contextSignatures.set(roomId, signature);
-    const webState = store.getRoomStatus(roomId).webState;
     for (const capture of store.listRoomCaptures(roomId)) {
       if (!sameScope(capture, saved.context)) continue;
       const summary = store.getSourceSummary(capture.captureId);
@@ -149,8 +150,12 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
     if (!room) return { skipped: true, reason: 'room_context_missing' };
     if (!sameScope(capture, store.getRoomContext(roomId))) return { skipped: true, reason: 'earlier_attempt' };
     const summary = store.getSourceSummary(captureId);
-    if (earlierGame(summary, store.getRoomStatus(roomId).webState)) return { skipped: true, reason: 'earlier_game' };
-    if (otherMode(summary)) return { skipped: true, reason: 'not_battlegrounds' };
+    const rejected = earlierGame(summary, store.getRoomStatus(roomId).webState) ? 'earlier_game'
+      : otherMode(summary) ? 'not_battlegrounds' : null;
+    if (rejected) {
+      rooms.delete(roomId);
+      return { skipped: true, reason: rejected };
+    }
     room.updateSource({ sourceId: captureId, accountId: capture.accountId,
       summary, webState: { state: 'in_room', roomId }, classification: capture.classification });
     const unavailableThroughSeq = capture.status?.clockUnavailableThroughSeq ?? 0;
