@@ -151,7 +151,7 @@ test('pending and rejected values stay private even during settlement and after 
   assert.equal(g.view(g.helper).rounds[0].achievementReports.length, 2);
 });
 
-test('approved public facts omit private former values and review audit', () => {
+test('approved coin-cap facts remain private to their owner and judges after archival', () => {
   const g = game();
   g.act(g.players[0], 'report_achievement', { coinCap: 77 });
   const { id } = g.room.current.achievementReports[0];
@@ -159,17 +159,15 @@ test('approved public facts omit private former values and review audit', () => 
   g.act(g.players[0], 'report_achievement', { coinCap: 18 });
   g.act(g.helper, 'resolve_achievement_report', { reportId: id, approved: true, note: '私密审核说明' });
   const before = g.engine.serialize();
-  const report = g.view(g.players[1]).current.achievementReports[0];
-  assert.equal(report.coinCap, 18);
-  for (const field of ['revisions', 'submittedBy', 'resolvedBy', 'judgeNote']) assert.equal(Object.hasOwn(report, field), false, field);
+  for (const actor of [g.players[1], g.outsider, null]) assert.deepEqual(g.view(actor).current.achievementReports, []);
+  assert.equal(g.view(g.players[0]).current.achievementReports[0].coinCap, 18);
   assert.ok(g.view(g.helper).current.achievementReports[0].revisions.some(revision => revision.coinCap === 77));
   assert.deepEqual(g.engine.serialize(), before, 'visibility does not modify reports');
   g.act(g.judge, 'prepare_settlement');
   g.act(g.judge, 'confirm_settlement');
-  const archived = g.view(g.players[1]).rounds[0].achievementReports[0];
-  assert.equal(archived.coinCap, 18);
-  assert.equal(archived.revisions, undefined);
-  assert.equal(archived.judgeNote, undefined);
+  assert.deepEqual(g.view(g.players[1]).rounds[0].achievementReports, []);
+  assert.equal(g.view(g.players[0]).rounds[0].achievementReports[0].coinCap, 18);
+  assert.equal(g.view(g.helper).rounds[0].achievementReports[0].judgeNote, '私密审核说明');
 });
 
 test('optional reports do not change scores or block normal settlement and reset for the next round', () => {
@@ -206,7 +204,7 @@ test('archived reports keep the original player identity when a new account inhe
   assert.deepEqual(g.room.rounds[0].achievementReports, archived);
   assert.equal(archived[0].playerId, g.ids[0]);
   assert.equal(archived[0].playerName, g.players[0].name);
-  assert.equal(g.view(replacement).rounds[0].achievementReports[0].playerId, g.ids[0]);
+  assert.deepEqual(g.view(replacement).rounds[0].achievementReports, [], 'inheriting a seat does not inherit private coin-cap facts');
   const restored = new TournamentEngine(g.engine.serialize());
   assert.deepEqual(restored.getPrivateRoom(g.room.id).rounds[0].achievementReports, archived);
 });

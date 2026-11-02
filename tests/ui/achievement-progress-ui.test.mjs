@@ -32,7 +32,7 @@ test('accepted milestones show locked cards in the catalog and only earned cards
       assert.match(card(locked, id), /鹦鹉复制或上帝借用技能达成时同样有效/);
     }
   }
-  assert.match(card(locked, 'golden_miner'), /至少达到 18，由裁判确认/);
+  assert.match(card(locked, 'golden_miner'), /至少达到 18，伴侣自动核验，缺少记录时由裁判确认/);
   assert.doesNotMatch(card(locked, 'golden_miner'), /鹦鹉复制|上帝借用/);
   assert.match(card(locked, 'deer_spirit_guardian'), /2 或 3[\s\S]*7 或 9/);
   assert.match(card(locked, 'king_of_forest'), /仅剩两名[\s\S]*第二名[\s\S]*冠军/);
