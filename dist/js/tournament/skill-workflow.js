@@ -72,7 +72,13 @@ export function executionSkillRequest(request){const entryNotice=request.automat
 
 // @tournament-source {"order":395,"kind":"declaration","name":"skillRequestComplete"}
 
-export function skillRequestComplete(request){return (request.lionSelection!=='last_survivor_at_recruit_start'||['bound','not_applicable'].includes(request.lionTargetState))&&!(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&!viewActions.collaborationMissing(request).length&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';}
+export function skillRequestComplete(request){
+  const effective=Number(request.payload?.copiedRoleId||request.roleId);
+  const mechanical=viewState.room.formalCompanion?.version===2&&(request.kind||request.payload?.mode)!=='copy'&&[viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit')].includes(effective);
+  if(mechanical&&request.effectStatus!=='ineffective'&&!['confirmed','violation','not_applicable'].includes(request.executionStatus))return false;
+  if(['pending_evidence','conflict'].includes(request.executionStatus))return false;
+  return (request.lionSelection!=='last_survivor_at_recruit_start'||['bound','not_applicable'].includes(request.lionTargetState))&&!(viewState.room.phase==='playing'&&request.payload?.awaitingArmor)&&request.status==='approved'&&(mechanical||!viewActions.collaborationMissing(request).length)&&!viewActions.evidenceMissing(request).length&&!(request.executionStatus==='awaiting_target'&&request.effectStatus!=='ineffective')&&!(viewState.room.current?.notices||[]).some(notice=>notice.requestId===request.id&&notice.awaitingTarget&&!notice.ineffective)&&request.effectStatus!=='awaiting_binding';
+}
 // @tournament-end
 
 // @tournament-source {"order":396,"kind":"declaration","name":"canWithdrawSkill"}
