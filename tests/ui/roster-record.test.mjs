@@ -40,6 +40,46 @@ const row = (html, id) => {
   return html.slice(start, end < 0 ? undefined : end);
 };
 
+const nativeSummary = (state = 'single') => ({ state, tribe: state === 'single' ? 'BEAST' : null,
+  ...(state === 'single' ? { count: 4 } : {}), source: 'native_summary', sourceRound: null,
+  observedRound: 5, observedAt: '2026-11-03T00:00:00Z', changedObservedAt: '2026-11-03T00:00:00Z' });
+
+test('native summaries supplement unseen seats while retaining the known combat board and its round', () => {
+  const context = runtime(), room = fixture(), rows = room.formalCompanion.rosterStatus.players;
+  rows[0].tribeRound = 2; rows[0].nativeTribe = nativeSummary();
+  rows[5].nativeTribe = nativeSummary();
+  const html = context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' });
+  assert.match(row(html, 'p1'), /formal-record-tribe"><span>亡灵<\/span><b>4<\/b>/);
+  assert.match(row(html, 'p1'), /开战观测 · 第 2 回合/);
+  assert.match(row(html, 'p1'), /游戏摘要：野兽 4[\s\S]*所属回合未定/);
+  const unseen = row(html, 'p6');
+  assert.match(unseen, /formal-record-tribe"><span>野兽<\/span><b>4<\/b>/);
+  assert.match(unseen, /data-tribe-source="native_summary"/);
+  assert.match(unseen, /游戏摘要[\s\S]*所属回合未定/);
+  assert.doesNotMatch(unseen, /第 5 回合阵容|上一回合|随从总数/);
+});
+
+test('native mixed, unknown and conflicting sources remain distinct and never invent a count', () => {
+  const context = runtime();
+  for (const [state, label] of [['mixed', '混编战团'], ['unknown', '随从类型未观测'], ['conflict', '随从类型待核对']]) {
+    const room = fixture(); room.formalCompanion.rosterStatus.players[5].nativeTribe = { ...nativeSummary(state), count: 7 };
+    const html = row(context.ZooFormalCompanion.rosterStatusMarkup(room, { playerId: 'p1' }), 'p6');
+    assert.match(html, new RegExp(`<span>${label}<\\/span>`));
+    const tribe = html.match(/<p class="formal-record-tribe[^>]*>[\s\S]*?<\/p>/)[0];
+    assert.doesNotMatch(tribe, /<b>/);
+    if (state === 'conflict') assert.match(html, /游戏摘要待核对/);
+  }
+});
+
+test('a native row with an asserted source round or invalid single count cannot masquerade as a native observation', () => {
+  const { ZooRosterRecord: api } = runtime();
+  for (const nativeTribe of [{ ...nativeSummary(), sourceRound: 4 }, { ...nativeSummary(), count: 8 },
+    { ...nativeSummary(), tribe: '<script>' }, { ...nativeSummary(), source: 'simulation' }]) {
+    const result = api.tribePresentation({ nativeTribe });
+    assert.equal(result.label, ''); assert.equal(result.count, null);
+  }
+});
+
 test('battles merge own results, mirrored opponent results and public history; the streak counts consecutive wins', () => {
   const { ZooRosterRecord: api } = runtime(), room = fixture();
   const p1 = JSON.parse(JSON.stringify(api.playerBattles(room.formalCompanion.battles, 'p1')));

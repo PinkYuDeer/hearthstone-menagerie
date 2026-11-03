@@ -12,6 +12,7 @@
     <HearthMirrorLibraryDir Condition="'$(HearthMirrorLibraryDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\..\zoo-work\dependencies\IdentityLibraries</HearthMirrorLibraryDir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Zoo.Collector.Core/NativeWarbandRaceRules.cs" Link="NativeWarbandRaceRules.cs" />
     <Reference Include="Microsoft.CSharp" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />

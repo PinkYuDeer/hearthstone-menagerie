@@ -121,6 +121,7 @@ IdentityMetadataChecks.Register(Run);
 PowerIdentityChecks.Register(Run);
 PublicCombatHistoryChecks.Register(Run);
 PublicCombatMemoryChecks.Register(Run);
+NativeWarbandSummaryChecks.Register(Run);
 ZoneLobbyAccountsChecks.Register(Run);
 BattlestreamClassificationChecks.Register(Run);
 ParserCompatibilityChecks.Register(Run);

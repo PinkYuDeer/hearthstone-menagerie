@@ -326,6 +326,7 @@
     const battles = api.playerBattles(room.formalCompanion?.battles, person.id, fallen);
     const opponents = new Map([...observations.values()].map(row => [row.playerId, rosterCard(row, 'hero')]).filter(([, card]) => card));
     return api.panelMarkup(esc, { hero: heroMarkup, animal: role?.name || '', tribe: item.tribe ?? null,
+      tribeRound: item.tribeRound ?? null, nativeTribe: item.nativeTribe ?? null,
       tier: Number.isInteger(item.tavernTier) && item.tavernTier >= 1 && item.tavernTier <= 7 ? item.tavernTier : null,
       triples: Number.isInteger(item.triples) && item.triples >= 0 ? item.triples : 0, streak: api.winStreak(battles),
       // Once the game is over no pairing is upcoming.

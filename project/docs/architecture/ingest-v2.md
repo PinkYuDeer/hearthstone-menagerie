@@ -6,7 +6,7 @@
 - Core 只从真实日志提取上下文和可见事实；Agent 管理 seq、本地队列、上传开关、重传与归档。服务器禁止重新解析上传的原始日志。
 - ingest 使用独立 Node 26+ 进程及受忽略的 `data/ingest/`。网站流式转发 `/ingest/v2/*`，保留内容编码和背压，不预先解析压缩 JSON。
 - SourceReducer 按 capture 和回合维护摘要；RoomAggregator 合并房间来源，EvidenceRules 只读摘要；只有网站适配层调用领域动作。
-- 当前摘要版本为 `source-v2-15`；固定规则快照的内部 `extractionRevision=6`，共13个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
+- 当前摘要版本为 `source-v2-17`；固定规则快照的内部 `extractionRevision=6`，共13个section，独立进入输入签名，同水位旧head也须重建，旧快照ID内容保持固定。
 - 技能语义以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。动物使用稳定 `animalKey`，数字身份只在对应版本适配边界解释。
 - 设备活性、采集状态与领域效果分开；心跳或流量不得产生领域 revision。公开摘要禁止包含令牌、账号 hi/lo、私有商店和手牌。
 
@@ -42,6 +42,7 @@
 - `next_opponent_player_id` 在招募期保存 `boundary=next_opponent_observed,pairingScope=scheduled_in_recruit`，战斗期同标签为 `observed_in_combat`；LastBattle 来源为 `last_battle/observed_battle_result`。旧 `scheduled_at_combat_boundary` 不能证明招募期已获知对手。
 - 战斗期 `NEXT_OPPONENT` 可能已指向下一轮，保留原观测但不生成本轮 `battle.pair`；本轮采用招募期或明确开战边界的配对。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
+- `native_warband_summary` 为原生种族计数补充证据；独立身份事件核对真实游戏 UUID，兼容已鉴权的 `agent-*` 传输别名。服务器仅投影 `player.tribe_native`，来源回合未知，不进入自动判分；字段见[原生种族摘要](../protocol/native-warband-summary.md)。
 - `public_combat_memory` 第 k 条为该玩家第 k+1 回合的战斗，只取读取前已结束的回合。每条生成该玩家的 `battle.public`，含对手、承受伤害与造成伤害。同一次读取中双方互相矛盾则两条都丢弃；对手在同一次读取中没有对应条目则为幽灵战，生成 `battle.ghost`。isDefeated 不能判定死亡。
 - `board_snapshot/combat_start_protection` 保存 setup 边界两侧完整度、实体、卡牌、族、星级、catalog build/hash 及健康、护甲、免疫、冰箱、伤害上限。
 - `recruitment_snapshot` 只保留可见招募阵容与完整度：实体/controller/cardType/cardId/zone/position/definitionComplete、HAS_DARK_GIFT、darkGifts、dark_gift effect 和 keywordFlags；禁止包含商店或隐藏手牌。

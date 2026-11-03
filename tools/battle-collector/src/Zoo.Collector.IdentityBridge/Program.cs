@@ -411,6 +411,33 @@ internal static class Program
                 }
             }
 
+            // Native race counts are independent of combat history availability.
+            // A failure here preserves the ordinary identity and log collection.
+            if(!metadataOnly && observation.Account != null && observation.IsSpectating == false)
+            {
+                var summary = NativeWarbandSummaryReader.Read(reader, observation.GameUuid, errors);
+                if(summary != null)
+                {
+                    if(string.IsNullOrEmpty(observation.GameUuid)) observation.GameUuid = summary.GameUuid;
+                    if(observation.Players.Count == 0)
+                        foreach(var player in summary.Players)
+                            observation.Players.Add(new Participant { PlayerId = player.PlayerId,
+                                Account = new AccountDto { Hi = player.Hi, Lo = player.Lo },
+                                Name = player.Hi == observation.Account.Hi && player.Lo == observation.Account.Lo ? observation.BattleTag : null });
+                    var mapped = observation.Players.Select(p => summary.Players.SingleOrDefault(s =>
+                        s.Hi == p.Account?.Hi && s.Lo == p.Account?.Lo)).ToList();
+                    if(mapped.Count == summary.Players.Count && mapped.All(p => p != null)
+                        && mapped.Select(p => p!.PlayerId).Distinct().Count() == mapped.Count
+                        && summary.Players.Any(p => p.Hi == observation.Account.Hi && p.Lo == observation.Account.Lo)
+                        && observation.Players.Select((p, i) => p.PlayerId == null || p.PlayerId == mapped[i]!.PlayerId).All(same => same))
+                    {
+                        for(var index = 0; index < mapped.Count; index++) observation.Players[index].PlayerId = mapped[index]!.PlayerId;
+                        observation.WarbandSummaries = summary.Summaries;
+                    }
+                    else errors.Add("native_warband_summary:roster_mismatch");
+                }
+            }
+
             var rating = Invoke(reader, "GetBattlegroundRatingInfo", errors);
             var solo = IntegerValue(rating, "Rating", errors);
             var duos = IntegerValue(rating, "DuosRating", errors);
@@ -529,6 +556,7 @@ internal static class Program
         public RatingDto? Rating { get; set; }
         public bool? IsSpectating { get; set; }
         public List<PublicCombatCacheReader.Entry>? CombatCache { get; set; }
+        public List<NativeWarbandSummaryReader.Summary>? WarbandSummaries { get; set; }
     }
 
     private sealed class Options

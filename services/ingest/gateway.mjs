@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createDeviceAuth, secureEqual } from './auth.mjs';
 import { createFrameDecoder, IngestHttpError, parseJson, readBody } from './codec.mjs';
 import { issueCompanionUpdateAccess } from '../../lib/companion-update-access.mjs';
+import { validNativeWarbandPayload, nativeTimestamp } from './native-warband.mjs';
 
 const PREFIX = '/ingest/v2';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -10,7 +11,7 @@ const loopback = address => address === '127.0.0.1' || address === '::1' || addr
 const kinds = new Set(('session_context role_changed perspective_changed game_state identity_observed player_registered '
   + 'player_name_observed player_names_restored game_started game_ended round_changed coverage_gap session_interrupted '
   + 'spectator_ended player_snapshot player_changed player_outcome combat_pairing combat_result public_combat_history '
-  + 'public_combat_memory coin_cap_snapshot board_snapshot combat_start_protection recruitment_snapshot tavern_upgraded player_activity '
+  + 'public_combat_memory native_warband_summary coin_cap_snapshot board_snapshot combat_start_protection recruitment_snapshot tavern_upgraded player_activity '
   + 'tavern_upgrade_affordability selection_snapshot selection_picked game_build_observed combat_started recruitment_counters '
   + 'combat_trace shop_snapshot shop_action recruitment_trace dark_gift_opportunity economy_snapshot economy_changed').split(' '));
 const controlKinds = new Set(['session_context', 'role_changed', 'perspective_changed', 'game_state']);
@@ -36,6 +37,9 @@ function validateFrame(frame, captureId, maximum) {
         || !event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload)
         || !event.evidence || typeof event.evidence !== 'object' || event.evidence.eventId !== `${captureId}:${event.seq}`
         || (event.visibility === 'owner_private' && event.evidence.ownerPlayerId == null)) throw new IngestHttpError(422, 'invalid_event');
+    if (event.kind === 'native_warband_summary' && (event.visibility !== 'public'
+        || event.evidence.ownerPlayerId != null || !nativeTimestamp(event.observedAt) || !validNativeWarbandPayload(event.payload)))
+      throw new IngestHttpError(422, 'invalid_native_warband_summary');
   }
 }
 function respond(response, status, body) {

@@ -30,6 +30,12 @@ public static class IngestV2EventMapper
         string? ownerPlayerId = metadata.Payload.TryGetProperty("ownerPlayerId", out var owner) && owner.ValueKind == JsonValueKind.String ? owner.GetString() : null;
         string? storedVisibility = metadata.Payload.TryGetProperty("visibility", out var storedValue) && storedValue.ValueKind == JsonValueKind.String
             ? storedValue.GetString() : null;
+        if (kind == "native_warband_summary")
+        {
+            data = AgentJson.Element(Zoo.Collector.Transport.NativeWarbandTransport.Compact(data));
+            if (storedVisibility != "public" || ownerPlayerId is not null)
+                throw new InvalidDataException("ingest-v2 native summary must be public supplementary evidence.");
+        }
         if (kind == "coin_cap_snapshot")
         {
             var coinCap = Zoo.Collector.Transport.SemanticEventProjection.CompactCoinCap(data);

@@ -85,6 +85,27 @@
 
   const tribeLabel = tribe => tribe && Object.hasOwn(TRIBES, tribe.tribe) ? TRIBES[tribe.tribe] : tribe?.tribe === null ? '混编战团' : '';
 
+  function tribePresentation(model) {
+    const board = tribeLabel(model.tribe), native = model.nativeTribe;
+    const valid = native?.source === 'native_summary' && native.sourceRound === null;
+    const nativeLabel = !valid ? '' : native.state === 'single' && Object.hasOwn(TRIBES, native.tribe)
+      && integer(native.count, 1, 7) ? TRIBES[native.tribe] : native.state === 'mixed' ? '混编战团' : '';
+    const label = board || nativeLabel || (valid && native.state === 'conflict' ? '随从类型待核对' : '');
+    const count = board ? model.tribe?.tribe && integer(model.tribe.count, 1, 7) ? model.tribe.count : null
+      : nativeLabel && native.state === 'single' ? native.count : null;
+    const notes = [];
+    if (board && integer(model.tribeRound, 1, 100)) notes.push(`开战观测 · 第 ${model.tribeRound} 回合`);
+    if (valid) {
+      const at = native.changedObservedAt || native.observedAt;
+      const time = typeof at === 'string' && Number.isFinite(Date.parse(at))
+        ? ` · ${new Date(at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })} 观测` : '';
+      const summary = nativeLabel ? board ? `游戏摘要：${nativeLabel}${native.state === 'single' ? ` ${native.count}` : ''}` : '游戏摘要'
+        : native.state === 'conflict' ? '游戏摘要待核对' : '游戏摘要未知';
+      notes.push(`${summary}${time} · 所属回合未定`);
+    }
+    return { label, count, notes, source: board ? 'board_derived' : nativeLabel ? 'native_summary' : 'unknown' };
+  }
+
   function face(esc, person, kind, ghost = false) {
     const image = person?.imageId ? ` style="background-image:url('https://art.hearthstonejson.com/v1/256x/${esc(person.imageId)}.jpg');${globalThis.ZooArtCrops?.background?.(person.imageId) || ''}"` : '';
     return `<span class="formal-record-face is-${kind}${image ? '' : ' is-empty'}${ghost ? ' is-ghost' : ''}" title="${esc(ghost ? `${person?.name || ''}（幽灵）` : person?.name || '')}"${image}></span>`;
@@ -113,13 +134,14 @@
 
   /** The hover card; `model.hero` is the seat's own hero markup. */
   function panelMarkup(esc, model) {
-    const tribe = tribeLabel(model.tribe);
+    const summary = tribePresentation(model), tribe = summary.label;
+    const summaryNote = summary.notes.length ? `<p class="formal-record-tribe-source" data-tribe-source="${summary.source}">${summary.notes.map(note => `<span>${esc(note)}</span>`).join('')}</p>` : '';
     const counter = (kind, image, value, label) => `<span class="formal-record-counter is-${kind}" title="${label}"><img src="${image}" alt="${label}" decoding="async">${value === null ? '' : `<b>${esc(value)}</b>`}</span>`;
     // Newest result first; the next known pairing closes the list.
     const rows = [...model.battles, ...(model.next ? [model.next] : [])];
     const battles = rows.map((battle, index) => battleMarkup(esc, battle, model.self, model.opponents.get(battle.opponentId), index, rows.length)).join('');
-    return `<div class="formal-roster-record" role="tooltip"><div class="formal-record-sheet"><div class="formal-record-top">${model.hero}</div><p class="formal-record-role"><small>扮演……</small><strong>${esc(model.animal || '动物尚未公开')}</strong></p><i class="formal-record-divider is-plus" aria-hidden="true"></i><p class="formal-record-tribe${tribe ? '' : ' is-unknown'}"><span>${esc(tribe || '随从类型未观测')}</span>${model.tribe?.tribe && integer(model.tribe.count, 1, 7) ? `<b>${model.tribe.count}</b>` : ''}</p><div class="formal-record-counters">${model.tier ? counter('tier', `${ASSETS}native-tier-${model.tier}.png`, null, `酒馆 ${model.tier} 级`) : '<span class="formal-record-counter is-tier is-empty"></span>'}${counter('triple', `${ASSETS}roster-record-triple.webp`, model.triples, `三连 ${model.triples} 次`)}${counter('streak', `${ASSETS}roster-record-flame.webp`, model.streak, `连胜 ${model.streak} 场`)}</div><i class="formal-record-divider" aria-hidden="true"></i><h4>战斗记录</h4>${battles ? `<ol class="formal-record-battles">${battles}</ol>` : '<p class="formal-record-empty">尚无已知战斗</p>'}</div></div>`;
+    return `<div class="formal-roster-record" role="tooltip"><div class="formal-record-sheet"><div class="formal-record-top">${model.hero}</div><p class="formal-record-role"><small>扮演……</small><strong>${esc(model.animal || '动物尚未公开')}</strong></p><i class="formal-record-divider is-plus" aria-hidden="true"></i><p class="formal-record-tribe${tribe ? '' : ' is-unknown'}"><span>${esc(tribe || '随从类型未观测')}</span>${summary.count !== null ? `<b>${esc(summary.count)}</b>` : ''}</p>${summaryNote}<div class="formal-record-counters">${model.tier ? counter('tier', `${ASSETS}native-tier-${model.tier}.png`, null, `酒馆 ${model.tier} 级`) : '<span class="formal-record-counter is-tier is-empty"></span>'}${counter('triple', `${ASSETS}roster-record-triple.webp`, model.triples, `三连 ${model.triples} 次`)}${counter('streak', `${ASSETS}roster-record-flame.webp`, model.streak, `连胜 ${model.streak} 场`)}</div><i class="formal-record-divider" aria-hidden="true"></i><h4>战斗记录</h4>${battles ? `<ol class="formal-record-battles">${battles}</ol>` : '<p class="formal-record-empty">尚无已知战斗</p>'}</div></div>`;
   }
 
-  globalThis.ZooRosterRecord = Object.freeze({ playerBattles, nextBattle, winStreak, panelMarkup, tribeLabel, bandOpacity });
+  globalThis.ZooRosterRecord = Object.freeze({ playerBattles, nextBattle, winStreak, panelMarkup, tribeLabel, tribePresentation, bandOpacity });
 })();

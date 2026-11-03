@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { contentHash } from './store.mjs';
 import { CONTEXT_KINDS, IDENTITY_KINDS, eventSubjects, extractRound, playerRows } from './extractors.mjs';
 
-export const SOURCE_REDUCER_VERSION = 'source-v2-15';
+export const SOURCE_REDUCER_VERSION = 'source-v2-17';
 
 const clone = value => structuredClone(value);
 const sorted = values => [...values].sort((a, b) => a - b);
@@ -62,15 +62,17 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
   // contextAt is a pure function of (contextEvents, seq), and the set of
   // applicable context events only changes at appliesFrom/appliesThrough
   // breakpoints. Memoize one frozen context per breakpoint interval.
-  let contextMemo = { events: null, games: null, startSeq: null, points: [], values: new Map() };
+  let contextMemo = { events: null, identities: null, games: null, startSeq: null, points: [], values: new Map() };
   const contextAt = seq => {
-    if (contextMemo.events !== contextEvents || contextMemo.games !== pastGames || contextMemo.startSeq !== game.startSeq) {
+    if (contextMemo.events !== contextEvents || contextMemo.identities !== identityLog
+        || contextMemo.games !== pastGames || contextMemo.startSeq !== game.startSeq) {
       const points = new Set([game.startSeq, ...pastGames.map(view => view.game.startSeq)]);
+      for (const entry of identityLog) if (entry.gameUuid) points.add(entry.seq);
       for (const event of contextEvents) {
         points.add(event.payload.appliesFromSeq ?? event.seq);
         if (event.payload.appliesThroughSeq != null) points.add(event.payload.appliesThroughSeq + 1);
       }
-      contextMemo = { events: contextEvents, games: pastGames, startSeq: game.startSeq,
+      contextMemo = { events: contextEvents, identities: identityLog, games: pastGames, startSeq: game.startSeq,
         points: [...points].sort((a, b) => a - b), values: new Map() };
     }
     const { points } = contextMemo;
@@ -107,7 +109,12 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
           intervalId: p.intervalId ?? (retroactive ? result.intervalId : `perspective:${event.seq}`) };
       }
     }
-    return result;
+    // Transport captures use agent-<capture>, while memory independently
+    // reports the physical match UUID in identity_observed. The summary itself
+    // must never establish that UUID, and another CREATE_GAME resets its scope.
+    const physical = new Set(identityLog.filter(entry => entry.seq >= startSeq && entry.seq <= seq && entry.gameUuid)
+      .map(entry => entry.gameUuid));
+    return physical.size ? { ...result, physicalGameUuid: physical.size === 1 ? [...physical][0] : null } : result;
   };
   const inGame = event => event.seq >= game.startSeq;
   function rebuildIdentities() {
@@ -249,7 +256,7 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
             previous: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt, gameType: game.gameType ?? null, previous: null } }, dirty);
         const gameType = gameTypeOf(event);
         if (gameType) { reportsGameTypes = true; if (gameType !== game.gameType) game = frozen({ ...game, gameType }); }
-        const uuid = gameUuidOf(event);
+        const uuid = event.kind === 'native_warband_summary' ? null : gameUuidOf(event);
         if (uuid && !game.uuid) {
           if (game.previous?.uuid === uuid) moveGame({ ...game.previous, previous: null }, dirty);
           else game = frozen({ ...game, uuid });
@@ -278,7 +285,10 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
             // every claim when a source's identities change, so an identity
             // event must not re-extract the player's whole history here.
             const rows = playerRows(event).filter(player => player.playerId != null);
-            identityLog = [...identityLog, frozen({ seq: event.seq, rows })];
+            const physical = event.kind === 'identity_observed' && typeof event.payload.gameUuid === 'string'
+              && event.payload.gameUuid && !event.payload.gameUuid.startsWith('agent-') ? event.payload.gameUuid : null;
+            identityLog = [...identityLog, frozen({ seq: event.seq, rows, ...(physical ? { gameUuid: physical } : {}) })];
+            if (physical) context = contextAt(throughSeq);
             const next = { ...identities };
             for (const player of rows) next[player.playerId] = frozen(mergePatch(next[player.playerId] ?? {}, player));
             identities = Object.freeze(next);

@@ -188,7 +188,7 @@ public sealed partial class CollectorEngine
             FlushPowerObservations(); ResetPowerObservations();
             if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
             entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); powerPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
-            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); publicHistorySignatures.Clear(); ResetPublicCombatMemory(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
+            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); publicHistorySignatures.Clear(); ResetPublicCombatMemory(); nativeWarbandSignatures.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
             current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
             sessionWasSpectated = spectating == true;
             gameId = 1; round = rawTurn = 0; phase = "unknown"; coverageGap = false;
@@ -689,6 +689,7 @@ public sealed partial class CollectorEngine
     private void SetSpectating(bool value, string source)
     {
         var changed = spectating != value;
+        if (changed) nativeWarbandSignatures.Clear();
         if (changed && (value || spectating == true)) ClearZoneLobbyAccounts(clearPending: true);
         spectating = value; perspectiveSource = source;
         if (value) sessionWasSpectated = true;
@@ -1035,10 +1036,13 @@ public sealed partial class CollectorEngine
             // tail. An ordinary historical replay never makes this transition.
             if (currentLogCaughtUp) historicalFeed = false;
             var previous = identity;
+            if (observation.Account != null && previous?.Account != null && observation.Account != previous.Account)
+                nativeWarbandSignatures.Clear();
             if (observation.Account != null && observation.BattleTag != null) lastVerifiedBattleTag = observation.BattleTag;
             var manualSelection = observation.Source == "manual_battletag" && observation.BattleTag is { } chosen
                 && CoreRegex.BattleTag(chosen).Success;
             var selectedAnotherAccount = manualSelection && observation.BattleTag != previous?.BattleTag;
+            if (selectedAnotherAccount) nativeWarbandSignatures.Clear();
             // Account selection and per-game metadata are separate observations. A lobby
             // refresh does not need to re-read BattleTag and must not erase that identity.
             if (observation.Source == "manual_battletag" && observation.BattleTag is { } selectedTag
@@ -1082,7 +1086,8 @@ public sealed partial class CollectorEngine
             // as part of every identity heartbeat.
             if (!historicalFeed && compatibleGame) ObservePublicCombatHistory(observation);
             if (!historicalFeed && compatibleGame && knownMemoryGame) ObservePublicCombatMemory(observation);
-            Emit("identity_observed", observation with { CombatHistory = null, CombatCache = null });
+            if (!historicalFeed && compatibleGame && knownMemoryGame) ObserveNativeWarbandSummaries(observation);
+            Emit("identity_observed", observation with { CombatHistory = null, CombatCache = null, WarbandSummaries = null });
             if (compatibleGame) CaptureCoinCap("identity_observed");
             if (initialPlayerFrame) ObservePlayerChanges("identity_metadata");
         }

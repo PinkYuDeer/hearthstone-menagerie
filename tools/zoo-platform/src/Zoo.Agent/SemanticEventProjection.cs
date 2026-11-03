@@ -13,7 +13,7 @@ public static class SemanticEventProjection
         "round_changed", "combat_started", "combat_pairing", "combat_result", "player_registered",
         "player_name_observed", "player_names_restored", "player_snapshot", "player_changed",
         "tavern_upgraded", "player_activity", "identity_observed", "perspective_changed",
-        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters", "public_combat_history", "public_combat_memory", "coin_cap_snapshot"];
+        "spectator_ended", "coverage_gap", "combat_start_protection", "player_outcome", "game_build_observed", "recruitment_counters", "public_combat_history", "public_combat_memory", "native_warband_summary", "coin_cap_snapshot"];
     public static readonly string[] DetailKinds = ["board_snapshot", "shop_snapshot", "shop_action",
         "recruitment_snapshot", "recruitment_trace", "selection_snapshot", "selection_picked", "dark_gift_opportunity",
         "economy_snapshot", "economy_changed", "combat_trace", "tavern_upgrade_affordability"];
@@ -43,6 +43,7 @@ public static class SemanticEventProjection
 
     public static CollectorEvent Compact(CollectorEvent value) => value.Data switch
     {
+        _ when value.Kind == "native_warband_summary" => value with { Data = NativeWarbandTransport.Compact(value.Data) },
         _ when value.Kind == "coin_cap_snapshot" => value with { Data = CompactCoinCap(value.Data) },
         BattleSnapshot b => value with { Data = b with { FriendlyBoard = b.FriendlyBoard.Select(CompactEntity).ToArray(), OpponentBoard = b.OpponentBoard.Select(CompactEntity).ToArray() } },
         ShopSnapshot s => value with { Data = s with { Offers = s.Offers.Select(CompactEntity).ToArray() } },

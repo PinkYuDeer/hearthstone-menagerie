@@ -1,12 +1,13 @@
 import { contentHash, canonicalJson } from './store.mjs';
 import { bindGamePlayer, classifySource, websitePlayerId } from './classification.mjs';
 import { clockProgress, sourceClockState } from './clock-claims.mjs';
+import { validNativeTribe, nativeTribeFact } from './native-warband.mjs';
 
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards',
   'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.actual', 'battle.ghost', 'kill.actor',
-  'player.leaderboard_place', 'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe',
+  'player.leaderboard_place', 'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe', 'player.tribe_native',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended', 'game.clock']);
 // Live display state changes within a round (an upgrade, a triple, combat
 // damage). A single agreed value replaces the applied one; only a conflict
@@ -79,6 +80,22 @@ export function createRoomAggregator({ context, state } = {}) {
     const identity = source.summary.identities?.[claim.subjectPlayerId] ?? claim.subjectPlayerId;
     const subjectPlayerId = bindGamePlayer(room, source.sourceId, identity);
     if (subjectPlayerId == null) return null;
+    if (claim.kind === 'player.tribe_native') {
+      const scoped = claim.sourceContext ?? source.summary.context ?? {};
+      const local = scoped.localPlayerId ?? scoped.localPlayer?.playerId;
+      const boundLocal = bindGamePlayer(room, source.sourceId, source.summary.identities?.[local] ?? local);
+      const transportAlias = scoped.gameUuid === `agent-${source.transportCaptureId ?? source.sourceId}`
+        && room.sourceGameUuids?.[source.sourceId] === scoped.gameUuid && !!room.lobbyFingerprint
+        && room.sourceLobbyFingerprints?.[source.sourceId] === room.lobbyFingerprint;
+      const physicalUuid = Object.hasOwn(scoped, 'physicalGameUuid') ? scoped.physicalGameUuid
+        : scoped.gameUuid?.startsWith('agent-') ? null : scoped.gameUuid;
+      if (classification.classification !== 'player_primary' || (scoped.localRole ?? scoped.role) !== 'player'
+          || scoped.isSpectating === true || boundLocal !== classification.perspectiveOwner
+          || claim.nativeGameUuid !== physicalUuid || !transportAlias && claim.nativeGameUuid !== room.gameUuid
+          || transportAlias && claim.nativeGameUuid !== room.nativePhysicalGameUuid
+          || claim.gameRound !== null || claim.roundAssociation !== 'unknown' || claim.autoAdjudication !== false
+          || !validNativeTribe(claim.value) || Object.keys(claim.value).some(key => !['state', 'tribe', 'count'].includes(key))) return null;
+    }
     if (['game.ended', 'player.ended'].includes(claim.kind)) {
       const endedContext = claim.sourceContext ?? source.summary.context ?? {};
       const local = endedContext.localPlayerId ?? endedContext.localPlayer?.playerId;
@@ -104,6 +121,7 @@ export function createRoomAggregator({ context, state } = {}) {
     const perspectiveOwner = classification.perspectiveOwner;
     let priority = 1;
     if (perspectiveOwner === subjectPlayerId) priority = classification.classification === 'player_primary' ? 3 : 2;
+    if (claim.kind === 'player.tribe_native') priority = 1;
     const value = copy(claim.value);
     const result = { ...copy(claim), value, subjectPlayerId, perspectiveOwner,
       sourceId: source.sourceId, priority, evidenceRefs: sorted(claim.evidenceRefs ?? []) };
@@ -250,10 +268,12 @@ export function createRoomAggregator({ context, state } = {}) {
     effective.set(key, { key, kind: representative.kind, gameRound: representative.gameRound,
       subjectPlayerId: representative.subjectPlayerId, visibility: representative.visibility,
       perspectiveOwner: representative.perspectiveOwner,
+      ...(representative.kind === 'player.tribe_native' ? { observedRound: Math.max(0,
+        ...claims.map(claim => claim.observedRound ?? 0)) || null } : {}),
       value: copy(winning.value), valueHash: winning.hash, priority: winning.priority,
       sourceIds, sourceCount: sourceIds.length, singleSource: sourceIds.length === 1,
       provenance: winning.priority === 3 ? 'self' : 'other_public',
-      evidenceRefs: sorted(winning.claims.flatMap(c => c.evidenceRefs)), conflict,
+      evidenceRefs: sorted((representative.kind === 'player.tribe_native' ? claims : winning.claims).flatMap(c => c.evidenceRefs)), conflict,
       alternatives: values.map(g => ({ value: copy(g.value), valueHash: g.hash,
         priority: g.priority, sourceIds: g.claims.map(c => c.sourceId).sort() })) });
   }
@@ -356,6 +376,22 @@ export function createRoomAggregator({ context, state } = {}) {
         continue;
       }
       if (previous?.manual) continue;
+      if (candidate?.kind === 'player.tribe_native' || key.split('/')[4] === 'player.tribe_native') {
+        // A retrospective role/identity correction can remove the last valid
+        // witness or move it to another seat. Withdraw the previous display,
+        // retaining its real observation time rather than inventing a read.
+        const value = candidate ? nativeTribeFact(candidate) : previous && {
+          state: 'unknown', tribe: null, source: 'native_summary', sourceRound: null,
+          observedRound: previous.value.observedRound ?? null, observedAt: previous.value.observedAt,
+        };
+        if (!value) continue;
+        const valueHash = contentHash(value);
+        if (!previous || previous.valueHash !== valueHash) {
+          appendEvent(events, 'fact', key, value, candidate?.evidenceRefs ?? [], sealId);
+          applied.set(key, { value: copy(value), valueHash });
+        }
+        continue;
+      }
       if (!candidate) {
         if (previous) review(events, key, { reason: 'evidence_removed', current: previous.value, candidates: [] }, sealId);
         continue;
@@ -493,7 +529,8 @@ export function createRoomAggregator({ context, state } = {}) {
       room = copy(next);
       for (const key of [...effective.keys(), ...applied.keys(), ...Object.keys(room.manualCorrections ?? {})]) sealPending.add(key);
       const rosterChanged = canonicalJson(previous.players) !== canonicalJson(room.players)
-        || previous.active !== room.active || previous.lobbyFingerprint !== room.lobbyFingerprint;
+        || previous.active !== room.active || previous.lobbyFingerprint !== room.lobbyFingerprint
+        || previous.nativePhysicalGameUuid !== room.nativePhysicalGameUuid;
       for (const source of sources.values()) if (rosterChanged
           || canonicalJson(previous.bindings?.[source.sourceId] ?? null) !== canonicalJson(room.bindings?.[source.sourceId] ?? null)
           || canonicalJson(previous.sourceLobbyFingerprints?.[source.sourceId] ?? null) !== canonicalJson(room.sourceLobbyFingerprints?.[source.sourceId] ?? null)

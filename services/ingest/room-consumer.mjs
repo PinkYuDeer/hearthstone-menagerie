@@ -53,7 +53,17 @@ export function createRoomConsumer(store, { now = Date.now, sourceTtlMs = 20_000
             gameClaims: view.gameClaims ?? view.rounds?.[0]?.claims ?? [] } });
       }
     }
-    return { context: sourceRosterBindings(context, candidates), webState, candidates };
+    context = sourceRosterBindings(context, candidates);
+    // A shared agent-* key is a transport alias. Native summaries additionally
+    // require the canonical source's independently observed physical UUID;
+    // identical accounts in a later rematch must not corroborate this game.
+    if (context.gameUuid?.startsWith('agent-')) {
+      const anchor = candidates.find(source => source.sourceId === source.transportCaptureId
+        && source.summary.context?.gameUuid === context.gameUuid
+        && context.lobbyFingerprint && context.sourceLobbyFingerprints?.[source.sourceId] === context.lobbyFingerprint);
+      context = { ...context, nativePhysicalGameUuid: anchor?.summary.context?.physicalGameUuid ?? null };
+    }
+    return { context, webState, candidates };
   }
   // Rebuild a room after restart from what each seal already persisted:
   // room_events give applied facts, reviews and emitted ids; control records

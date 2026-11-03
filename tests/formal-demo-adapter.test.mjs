@@ -22,6 +22,26 @@ function sample() {
 }
 const viewer = { playerId: 'p1' };
 
+test('all four demo perspectives render native summaries through the production hover card with isolated values', () => {
+  runInNewContext(readFileSync(new URL('../dist/js/roster-record.js', import.meta.url), 'utf8'), runtime);
+  for (const mode of ['player', 'judge', 'auto', 'test']) {
+    const room = sample(), before = structuredClone(room);
+    room.phase = 'playing';
+    const view = { playerId: 'p1', isJudge: ['judge', 'auto'].includes(mode) };
+    const projection = projectFormalDemoCompanion({ room, viewer: view, mode });
+    assert.equal(projection.rosterStatus.players.length, 8);
+    assert.equal(projection.rosterStatus.players[0].tribeRound, 6);
+    assert.equal(projection.rosterStatus.players[0].nativeTribe.sourceRound, null);
+    assert.equal(projection.rosterStatus.players[1].nativeTribe.state, 'mixed');
+    assert.equal(projection.rosterStatus.players[2].nativeTribe.state, 'unknown');
+    const html = runtime.ZooFormalCompanion.rosterStatusMarkup({ ...room, formalCompanion: projection }, view);
+    assert.match(html, /游戏摘要[\s\S]*所属回合未定/);
+    assert.match(html, /开战观测 · 第 6 回合/);
+    assert.match(html, /混编战团/);
+    assert.deepEqual({ ...room, phase: before.phase }, before, 'teaching projection does not mutate room/account data');
+  }
+});
+
 test('rabbit teaching clock is isolated and production does not treat declaration parameters as current time', () => {
   const room = sample(); room.phase = 'playing'; room.current.picks = { p1: 9 };
   room.current.skills = [{ id: 'rabbit-example', playerId: 'p1', roleId: 9, kind: 'use', status: 'approved', payload: { gameRound: 5, effectiveRound: 6 },

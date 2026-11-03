@@ -23,7 +23,10 @@ public sealed record BattlegroundsRating(int? Solo, int? Duos);
 public sealed record IdentityObservation(string? BattleTag, AccountKey? Account, string? GameUuid,
     IReadOnlyList<LobbyParticipant> Players, string Source, DateTimeOffset ObservedAt, string? Diagnostic = null,
     BattlegroundsRating? Rating = null, bool? IsSpectating = null, IReadOnlyList<PublicCombatRound>? CombatHistory = null,
-    IReadOnlyList<MemoryCombatCacheEntry>? CombatCache = null);
+    IReadOnlyList<MemoryCombatCacheEntry>? CombatCache = null,
+    IReadOnlyList<NativeWarbandSummary>? WarbandSummaries = null);
+public sealed record NativeWarbandRaceCount(int RaceId, int Count);
+public sealed record NativeWarbandSummary(int PlayerId, IReadOnlyList<NativeWarbandRaceCount> Races);
 public sealed record MemoryCombatCacheEntry(int OwnerId, int OpponentId, int ListOrdinal,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? Damage,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? DamageTarget,

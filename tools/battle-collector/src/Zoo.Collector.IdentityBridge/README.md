@@ -4,7 +4,7 @@
 
 - 独立外部只读适配器，一次读取后退出；不运行 HDT/bg_tool，不调用游戏方法、不注入插件、不联网查询身份或消费网络包队列。
 - 使用与游戏匹配的 x64 HearthMirror/Scry；用户允许先随伴侣提供该库再用自有读取器替换，分发许可仍须逐项确认。
-- 运行要求 .NET Framework 4.7.2+；参数为 `--library-dir <目录> --process-id <PID>`，`--metadata-only` 跳过本机完整身份与 combatCache，只取大厅和评分；`--party` 只输出组队名单（schema 1），`--party-watch --interval-ms 500 --parent-pid <PID>` 常驻且只在名单变化时输出（见 `../../IDENTITY-BRIDGE.md`）。默认 x64 构建，需 x64 依赖。
+- 运行要求 .NET Framework 4.7.2+；参数为 `--library-dir <目录> --process-id <PID>`，`--metadata-only` 跳过本机完整身份、combatCache 与原生种族摘要，只取大厅和评分；`--party` 只输出组队名单（schema 1），`--party-watch --interval-ms 500 --parent-pid <PID>` 常驻且只在名单变化时输出（见 `../../IDENTITY-BRIDGE.md`）。默认 x64 构建，需 x64 依赖。
 - 无游戏返回 not_running 且不加载库；query/read 拒绝、加载或 API 不兼容须明确诊断，不自行改变权限。父进程超时 10 秒，失败继续日志采集。
 - 输出单行 UTF-8 JSON：battleTag、account、gameUuid、players、rating、source、observedAt、diagnostic；Hi/Lo 是十进制字符串，未知为 null，真实零分保留。
 - 名单通过完整账号键映射实际 playerId，不按昵称、英雄或榜位猜测；名字不剥离 #数字，不归并重名。
@@ -23,5 +23,11 @@
 - 内存缓存不得转为原始 public_combat_history、覆盖日志，也不得据此裁定扣分、击杀、死亡或名次。
 - 服务端把第 k 条映射为第 k+1 回合，生成各玩家的公开对位和伤害（见 [ingest-v2](../../../../project/docs/architecture/ingest-v2.md)）。实测本人对手与日志、伤害与生命护甲变化全部一致。
 - Agent 仅在配置桥路径与依赖目录、实时追平日志且非模拟时调用；源码支持不代表已部署，实际兼容性与开销须实机验证。
+
+## 原生种族摘要
+
+- `warbandSummaries` 独立读取原生榜单 Map，不依赖 combatCache 成功。当前团队实际成员、旧头像列表均按有效长度读取，过滤未初始化项；每个头像以 PLAYER_ID 绑定原始账号 roster。
+- 只保留 `playerId` 与 `races[{raceId,count}]`，空 Map 表示未知；不读取 UI 文字、不推导总数。未知种族、损坏字段和两次不一致读取只放弃该次补充。
+- Core 经 Power 本机账号锚点及实时非观战检查后，输出独立 `native_warband_summary`；来源回合始终未知，变化去重，身份心跳剥离原始摘要。服务器处理与显示边界见[摘要协议](../../../../project/docs/protocol/native-warband-summary.md)。
 
 自写桥许可见本目录 LICENSE，不覆盖 HearthMirror、Scry 或 VC++；Newtonsoft.Json 为 MIT。详细边界见 [身份采集约定](../../../../project/docs/product/no-bepinex-identity.md)。

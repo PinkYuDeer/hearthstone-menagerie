@@ -69,6 +69,7 @@ Check(freshWrapperReader.Resolve(known, out _) == "好友#5678"
     && freshWrapperReader.Resolve(new Account { Hi = 10, Lo = 12 }, out _) == "好友#5678", "fresh memory wrappers retain exact-account lookup");
 Check(gameMapReads == 1 && playerMapReads == 1, "global presence maps are captured once per observation despite fresh Scry wrappers");
 PublicCombatCacheChecks.Run(Check);
+NativeWarbandSummaryChecks.Run(Check);
 PartyRosterChecks.Run(Check);
 PartyWatchChecks.Run(Check);
 Console.WriteLine($"{passed} identity cache checks passed.");

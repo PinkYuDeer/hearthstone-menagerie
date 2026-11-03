@@ -2,6 +2,7 @@ import { clockObservation } from './clock-claims.mjs';
 
 import { actualBattleValue } from './battle-claims.mjs';
 import { contentHash } from './store.mjs';
+import { nativeWarbandRows } from './native-warband.mjs';
 
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each
@@ -188,9 +189,9 @@ const PLAYER_KINDS = new Set(['player_snapshot', 'player_changed', 'player_outco
   'board_snapshot', ...IDENTITY_KINDS]);
 const COMBAT_KINDS = new Set(['combat_pairing', 'combat_result', 'public_combat_history', 'public_combat_memory']);
 
-const CONTEXT_FIELDS = ['gameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayer',
+const CONTEXT_FIELDS = ['gameUuid', 'physicalGameUuid', 'gameType', 'gameTypeRaw', 'localRole', 'role', 'localPlayer',
   'localPlayerId', 'perspectiveOwner', 'intervalId', 'generation', 'bindingConflict', 'gameTypeConflict',
-  'perspectiveOwnerOutsideRoom', 'watchedPlayerInRoom'];
+  'perspectiveOwnerOutsideRoom', 'watchedPlayerInRoom', 'isSpectating'];
 // Every claim from one context interval shares one frozen sourceContext.
 const claimContexts = new WeakMap();
 function claimContext(context) {
@@ -203,7 +204,7 @@ function claimContext(context) {
 }
 function makeClaim(event, kind, subjectPlayerId, value, extra, { round, captureId, context }) {
   if (subjectPlayerId == null || value == null) return null;
-  const gameScoped = kind.startsWith('identity.') || ['placement.final', 'elimination.round', 'game.ended', 'player.ended'].includes(kind);
+  const gameScoped = kind.startsWith('identity.') || ['placement.final', 'elimination.round', 'game.ended', 'player.ended', 'player.tribe_native'].includes(kind);
   return { kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),
     evidenceRefs: [reference(event)], sourceId: captureId, perspectiveOwner: context.perspectiveOwner ?? null,
     sourceSeq: event.seq,
@@ -223,6 +224,11 @@ function extractEvent(event, scope, scheduled) {
     if (value_) pieces.claims.push(value_);
   };
   const clock = clockObservation(event, scope.context);
+  if (event.kind === 'native_warband_summary') for (const row of nativeWarbandRows(event, scope.context))
+    claim('player.tribe_native', row.playerId, row.value, { nativeGameUuid: event.payload.gameUuid,
+      visibility: 'public', ownerPlayerId: null, quality: 'supplementary', completeness: true,
+      evidenceRefs: [{ eventId: event.evidence?.eventId ?? `${scope.captureId}:${event.seq}`, observedAt: event.observedAt }],
+      roundAssociation: 'unknown', autoAdjudication: false });
   if (clock) claim('game.clock', clock.subjectPlayerId, clock.value, { requestId: clock.requestId,
     visibility: 'public', ownerPlayerId: null, quality: 'observed_boundary', completeness: true });
   if (event.kind === 'player_snapshot' && Array.isArray(event.payload.players)

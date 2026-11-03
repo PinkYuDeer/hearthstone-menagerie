@@ -86,6 +86,15 @@ if (args is ["--check-public-combat-memory"])
     return 0;
 }
 
+if (args is ["--check-native-warband"])
+{
+    await NativeWarbandChecks.RealCollectorDurableAndV2();
+    await NativeWarbandChecks.MinimalPayloadAndGuards();
+    await NativeWarbandChecks.InactiveAndStaleCannotSupplement();
+    Console.WriteLine("3/3 native warband supplementary durable/v2 transport checks passed.");
+    return 0;
+}
+
 if (args is ["--check-recruit-pairing"])
 {
     await RecruitPairingTransportChecks.RecruitOriginAndDedup();
@@ -251,6 +260,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("public combat history emits compact changed rounds and stays deduplicated after durable replay", PublicCombatHistoryChecks.CompactAndDurable),
     ("optional memory combat cache remains supplementary through compact transport and durable replay", PublicCombatMemoryChecks.CompactAndDurable),
     ("optional memory combat cache terminal allowance keeps freshness source and UUID boundaries", PublicCombatMemoryChecks.TerminalAndBoundaries),
+    ("native warband supplementary summaries retain eight players through durable replay and v2 upload", NativeWarbandChecks.RealCollectorDurableAndV2),
+    ("native warband whitelist strips private fields and rejects malformed or authoritative claims", NativeWarbandChecks.MinimalPayloadAndGuards),
+    ("native warband stale other-game and completed observations cannot supplement live facts", NativeWarbandChecks.InactiveAndStaleCannotSupplement),
     ("coin cap minimal own-view current/final facts survive private durable v2 transport", CoinCapTransportChecks.PrivateDurableAndMinimal),
     ("coin cap owner binding cannot widen to public or another player", CoinCapTransportChecks.OwnershipCannotBecomePublic),
     ("coin cap real collector default plan reaches v2 without legacy economy traces", CoinCapTransportChecks.RealCollectorDefaultPlan),
