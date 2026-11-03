@@ -5,6 +5,8 @@
 - 内测架构及存储边界见[内测架构](../../../../动物园里有什么-正式内测/project/docs/architecture/architecture.md)，不得从主站文档推断其部署状态。
 - 服务使用 Node `node:http`，正式端口 4173；系统 Node 必须为 26+，`ZOO_NODE_PATH` 必须是绝对路径。
 - 页面源码在 `dist/`，赛事规则在 `lib/tournament.mjs`、`lib/skills.mjs`；房间通过 HTTP 动作与 SSE 同步可见性投影。
+- 动物展示资料以 `dist/js/roles.js` 为发布种子；可执行技能集中于服务端函数与动物分支，尚无统一动物生命周期注册接口。
+- 技能声明阶段 `pre/during/post` 与局内回合不同；`roundNumber` 表示房间第几局，`gameRound` 表示局内第几回合。
 - 账户、讨论、成就、房间共用 SQLite WAL `data/rooms.json.sqlite`；附件在 `data/attachments/`。
 - 账户归属使用永久 UUID；`account_name_history` 记录带时间区间的战网 ID 使用权，数据库唯一索引限制活跃姓名。
 - `account_history_participants` 按账户及房间索引冻结赛事归属；启动回填旧记录、正常保存仅同步变更房间，改名不重写归档姓名。
