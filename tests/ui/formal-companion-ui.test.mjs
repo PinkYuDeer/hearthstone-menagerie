@@ -821,7 +821,7 @@ test('settlement shows the last observable roster as the final board below the p
       isJudge: () => !!perspective.isJudge, settlementRevealed: () => true,
       settlementMarkup: () => '<section class="settlement-table">积分结算</section>' + runtime.skillCenterMarkup(),
       publicSkillRecordsMarkup: () => '<section class="public-skill-center">本局技能公开记录</section>',
-      postgameCombatChecksMarkup: () => '', skillBattleLedgerMarkup: () => '' };
+      postgameCombatChecksMarkup: () => '', postgamePandaMarkup: () => '', skillBattleLedgerMarkup: () => '' };
     runtime.settlementFactsMarkup = (...args) => {
       factsUi.room = fixture;
       Object.assign(factsActions, { escapeHTML, myPlayer: runtime.myPlayer, isJudge: runtime.isJudge,

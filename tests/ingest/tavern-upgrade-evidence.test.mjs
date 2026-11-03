@@ -63,9 +63,9 @@ test('judge keep and withdraw persist across replay and engine restart', () => {
   }
 });
 
-test('rule review enforces exact current digest, real judge actor and explicit note', () => {
+test('rule review enforces exact current digest, real judge actor and optional note', () => {
   const g = tavernFixture(); apply(g, [{ upgraded: true }]); apply(g, []);
-  for (const extra of [{ digest: '0'.repeat(64) }, { note: '' }, { note: 'x'.repeat(501) }, { verdict: 'satisfied' }])
+  for (const extra of [{ digest: '0'.repeat(64) }, { note: 'x'.repeat(501) }, { verdict: 'satisfied' }])
     g.rejectUnchanged(() => review(g, 'keep', extra));
   g.rejectUnchanged(() => g.act(g.actors[0], 'review_ingest_rule', { reviewId: pendingTavernReview(g).id,
     digest: pendingTavernReview(g).digest, decision: 'keep', note: '选手不可代替裁判' }));
@@ -94,9 +94,9 @@ test('rabbit ability unknown cannot create punishment; reliable inability is pro
 test('current-digest affordability review can reject and restore a closed real exception without altering receipts', () => {
   const g = tavernFixture({ animalKey: 'rabbit' }); const before = structuredClone(g.request().collaboration);
   apply(g, [{ capacity: { canUpgrade: false } }]);
-  for (const extra of [{ evidenceDigest: '0'.repeat(64) }, { note: '' }, { verdict: 'violation' }])
+  for (const extra of [{ evidenceDigest: '0'.repeat(64) }, { verdict: 'violation' }])
     g.rejectUnchanged(() => capacityReview(g, false, extra));
-  capacityReview(g, false); assert.equal(tavernEvidence(g).source, 'judge'); assert.equal(tavernEvidence(g).verdict, 'violation');
+  capacityReview(g, false, {note:''}); assert.equal(tavernEvidence(g).source, 'judge'); assert.equal(tavernEvidence(g).verdict, 'violation');
   assert.equal(g.score(g.ids[0]).penaltyScore, -3);
   apply(g, [{ capacity: { canUpgrade: false } }]); assert.equal(tavernEvidence(g).verdict, 'violation');
   capacityReview(g, true); assert.equal(tavernEvidence(g).verdict, 'satisfied'); assert.equal(g.score(g.ids[0]).penaltyScore, 0);

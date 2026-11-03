@@ -41,7 +41,7 @@ test('execution conflict forms show actual count and PLAY facts only to the judg
   assert.match(judge, /开战前已卖掉的随从不计入/);
   assert.doesNotMatch(judge, /使用后卖掉也算|包括使用后卖掉|整回合未使用/);
   assert.match(judge, /战斗开场不能有随从/);
-  assert.match(judge, /name="note" rows="2" maxlength="500" required/);
+  assert.match(judge, /name="note" rows="2" maxlength="500">/);
   assert.doesNotMatch(judge, /name="verdict"|name="requirement"|name="targetId"|type="file"/);
   const owner = render(room, { playerId: 'p1' });
   assert.match(owner, /开战执行证据冲突|由裁判核对/);
@@ -56,7 +56,7 @@ test('reflected required PLAY offers a documented cannot-play exception without 
   const room = fixture();room.formalCompanion.executionConflicts = [conflict({ requestId: 'pangolin', requirement: 'play_minion' })];
   const html = render(room, { isJudge: true });
   assert.match(html, /战斗开场必须有随从/);assert.match(html, /value="cannot">确认无法上怪，适用例外/);
-  assert.match(html, /无法上怪例外须由裁判核实并说明原因/);
+  assert.match(html, /无法上怪例外须由裁判核实/);
   assert.doesNotMatch(render(fixture(), { isJudge: true }), /value="cannot"/);
 });
 
@@ -65,7 +65,7 @@ test('target conflicts direct the judge to existing skill controls, then require
   assert.match(html, /先打开原技能修改控件.*修正目标或初始护甲/);
   assert.match(html, /data-action="review-skill" data-request="fox"/);
   assert.match(html, /class="formal-target-conflict-review-form" data-request="fox"/);
-  assert.match(html, /name="confirmed" value="true" required/);
+  assert.doesNotMatch(html, /name="confirmed"/);
   assert.match(html, /本表单只确认当前登记/);
   assert.match(html, /当前登记对象：复核选手1#1000/);assert.match(html, /可靠证据对象：复核选手4#1000/);
   assert.doesNotMatch(html, /<select name="targetId"|name="initialArmorByPlayer"/);
@@ -171,7 +171,8 @@ test('target submit confirms current records without sending replacement target 
   const h = harness(), form = targetForm();await h.submit(form);
   assert.deepEqual(h.calls, [{ type: 'review_formal_target_conflict', payload: { requestId: 'fox', scope: 'target-scope', digest: 'target-v1', confirmed: true, note: '已核对当前目标' } }]);
   assert.deepEqual(h.cleared, [form]);
-  await h.submit(targetForm({ confirmed: null }));assert.equal(h.calls.length, 1);
+  await h.submit(targetForm({ confirmed: null, note: '' }));assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].payload.note, '');
 });
 
 test('review handlers respect judge permissions, native validity, automatic observation and failed saves', async () => {
@@ -209,7 +210,7 @@ test('demo reviews reject other actors, stale digests, silent replacement target
   const room = fixture(), before = clone(room), payload = { type: 'target_conflict_review', requestId: 'fox',
     scope: target().scope, digest: target().digest, confirmed: true, note: '已核对' };
   assert.throws(() => applyFormalDemoCompanion({ room, viewer: { playerId: 'p1' }, payload }), error => error.status === 403);
-  for (const patch of [{ digest: 'stale' }, { targetId: 'p8' }, { note: '  ' }, { confirmed: false }]) {
+  for (const patch of [{ digest: 'stale' }, { targetId: 'p8' }, { confirmed: false }]) {
     assert.throws(() => applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload: { ...payload, ...patch } }));
   }
   const execution = { type: 'execution_evidence_review', ...conflict(), verdict: 'satisfied', details: { windowClosed: true, observedCount: 7 }, note: '待核实' };

@@ -85,7 +85,7 @@ function score(g, playerId = g.ids[0]) {
 async function invalidateUpgrade(g, frames) {
   const seq = frames[0].frame.events.find(row => row.kind === 'tavern_upgraded').seq;
   return g.send(g.sources[0], [{ kind: 'session_context', gameRound: 6, phase: 'combat',
-    payload: { perspectiveOwner: null, appliesFromSeq: seq, appliesThroughSeq: seq } }]);
+    payload: { perspectiveOwner: null, appliesFromSeq: seq, appliesThroughSeq: g.sources[0].seq } }]);
 }
 function privateAbsent(room) {
   assert.doesNotMatch(JSON.stringify(room), /PRIVATE_TAVERN_|friendlyBoard|opponentBoard|sourceWatermarks|payload_json|resourceProof|inputProof/);

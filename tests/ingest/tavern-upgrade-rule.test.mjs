@@ -17,9 +17,10 @@ for (const animalKey of ['cat', 'rabbit']) test(`${animalKey} uses observed posi
 
 test('cat complete unchanged tiers prove no upgrade, but no event or global closure alone proves nothing', () => {
   const g = tavernFixture(); assert.equal(evaluate(g, tavernSnapshot(g)).verdict.state, 'satisfied');
-  for (const observation of [{ start: false }, { close: false }, { toTier: 4 }]) {
+  for (const observation of [{ start: false }, { close: false }]) {
     const output = evaluate(g, tavernSnapshot(g, [observation])); assert.equal(output.verdict.state, 'pending_evidence'); assert.deepEqual(output.actions, []);
   }
+  assert.equal(evaluate(g, tavernSnapshot(g, [{ toTier: 4 }])).verdict.state, 'violated');
 });
 
 test('rabbit closed no-upgrade requires a reliable frozen capacity rather than absence of an upgrade activity', () => {
@@ -61,7 +62,6 @@ test('maximum tier requires explicit observed cap and is independent of absent h
 });
 
 for (const [label, mutate] of [
-  ['missing activity section', round => { delete round.activities; }],
   ['raw coverage gap', (round, source) => { const record = structuredClone(round.players[1].observations[0]);
     record.seq = 2; record.value = { kind: 'coverage_gap', reason: 'missed_source_bytes' }; round.continuity.push(record); source.summary.throughSeq = 5; }],
   ['spectator observation', round => { round.players[1].observations[0].sourceContext = { localRole: 'spectator' }; }],
@@ -69,6 +69,11 @@ for (const [label, mutate] of [
 ]) test(`${label} prevents a false no-upgrade conclusion`, () => {
   const g = tavernFixture(); const snapshot = tavernSnapshot(g, [{}], sources => mutate(sources[0].summary.rounds[6], sources[0]));
   assert.equal(evaluate(g, snapshot).verdict.state, 'pending_evidence');
+});
+
+test('complete public tier boundaries prove no upgrade without a private activity section', () => {
+  const g = tavernFixture(), snapshot = tavernSnapshot(g, [{}], sources => { delete sources[0].summary.rounds[6].activities; });
+  assert.equal(evaluate(g, snapshot).verdict.state, 'satisfied');
 });
 
 test('wrong activity kinds, unsupported evidence and foreign account cannot prove a positive upgrade', () => {

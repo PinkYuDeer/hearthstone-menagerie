@@ -42,17 +42,17 @@ test('keep restores exact retained kill under human ownership and injected revie
   assert.equal(saved(g).recordId, 'domain-1'); assert.equal(saved(g).manual, true);
 });
 
-test('every review decision requires a nonempty human explanation before changing any record', () => {
+test('review decisions accept an optional explanation and reject malformed notes', () => {
   for (const decision of ['keep', 'withdraw', 'use_current']) {
     const g = killHarness(); g.apply(snapshot(g.value)); g.apply(snapshot(g.value, { unknown: true }));
     if (decision === 'use_current') g.apply(snapshot(g.value));
     const item = pending(g)[0], before = structuredClone(g.value);
-    for (const note of [undefined, null, '', ' \r\n ']) {
+    for (const note of [null, 123]) {
       assert.throws(() => g.review(item, decision, { note }), error => error.status === 400);
       assert.deepEqual(g.value, before);
     }
-    g.review(item, decision, { note: '  Explicit human evidence checked  ' });
-    assert.equal(g.value.current.ingestCombatReviews.find(row => row.id === item.id).note, 'Explicit human evidence checked');
+    g.review(item, decision, { note: '' });
+    assert.equal(g.value.current.ingestCombatReviews.find(row => row.id === item.id).note, '');
   }
 });
 

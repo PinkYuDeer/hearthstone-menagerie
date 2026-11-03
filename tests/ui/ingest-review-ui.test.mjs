@@ -31,7 +31,7 @@ test('the shared formal panel renders digest-bound keep/withdraw forms only for 
   assert.match(html, /原反甲登记 · 实际损失 11/);
   assert.match(html, /data-kind="combat" data-review="combat-review" data-digest="combat-digest-v1"/);
   assert.match(html, /value="true">保留原登记/); assert.match(html, /value="false">撤销原登记/);
-  assert.match(html, /name="note" rows="2" maxlength="500" required/);
+  assert.match(html, /name="note" rows="2" maxlength="500">/);
   for (const viewer of [{ playerId: 'p1' }, { playerId: 'p2' }, { playerId: 'p8' }, {}])
     assert.doesNotMatch(render(room, viewer), /formal-ingest-review|combat-digest|battle-digest/);
   assert.deepEqual(room, before);
@@ -245,12 +245,12 @@ test('four tutorial views use the same exception panel and the demo decision cha
   assert.equal(before.current.formalExecutionEvidence, undefined);
 });
 
-test('submit rejects missing decisions, blank notes, invalid forms, nonjudge and auto observers; failed saves keep drafts', async () => {
+test('submit rejects missing decisions, invalid forms, nonjudge and auto observers; failed saves keep drafts', async () => {
   for (const config of [{ judge: false }, { demo: { mode: 'auto', observer: {} } }]) {
     const h = harness(config); await h.submit(new Form()); assert.deepEqual(h.calls, []);
   }
   const h = harness();
-  for (const form of [new Form('bad'), new Form('combat', { approved: '' }), new Form('combat', { approved: 'yes' }), new Form('battle', { note: '  ' })]) await h.submit(form);
+  for (const form of [new Form('bad'), new Form('combat', { approved: '' }), new Form('combat', { approved: 'yes' })]) await h.submit(form);
   const invalid = new Form(); invalid.valid = false; await h.submit(invalid); assert.deepEqual(h.calls, []);
   const failed = harness({ success: false }); await failed.submit(new Form()); assert.equal(failed.calls.length, 1); assert.deepEqual(failed.cleared, []);
 });
@@ -275,7 +275,7 @@ test('demo reviews reject stale digests, private-field replacement and all nonju
     reviewId: 'battle-review', digest: 'battle-digest-v1', approved: true, note: '核对' };
   for (const viewer of [{ playerId: 'p1' }, { playerId: 'p8' }, {}])
     assert.throws(() => applyFormalDemoCompanion({ room, viewer, payload }), error => error.status === 403);
-  for (const patch of [{ digest: 'stale' }, { approved: 'true' }, { note: '  ' }, { reportId: 'replace' }, { source: 'fake-callback' }])
+  for (const patch of [{ digest: 'stale' }, { approved: 'true' }, { reportId: 'replace' }, { source: 'fake-callback' }])
     assert.throws(() => applyFormalDemoCompanion({ room, viewer: { isJudge: true }, payload: { ...payload, ...patch } }));
   assert.deepEqual(room, before);
 });
@@ -354,4 +354,11 @@ test('hawk corrections expose the server-authorized current decision through the
   const h = harness(); await h.submit(new Form('rule', { approved: 'use_current' }));
   assert.deepEqual(h.calls, [{ type: 'review_ingest_rule', payload: {
     reviewId: 'rule-review', digest: 'rule-digest-v1', decision: 'use_current', note: '实际证据核对' } }]);
+});
+
+test('all evidence review forms save a selected decision without a note', async()=>{
+ for(const kind of ['combat','battle','rule','settlement','lion','combat_evidence']){
+  const h=harness();await h.submit(new Form(kind,{approved:'false',note:''}));
+  assert.equal(h.calls.length,1);assert.equal(h.calls[0].payload.note,'');
+ }
 });

@@ -1,6 +1,7 @@
 import { contentHash, canonicalJson } from './store.mjs';
 import { bindGamePlayer, classifySource, websitePlayerId } from './classification.mjs';
 import { clockProgress, sourceClockState } from './clock-claims.mjs';
+import { publicCombatDeathClaims } from './public-combat-deaths.mjs';
 import { validNativeTribe, nativeTribeFact } from './native-warband.mjs';
 
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
@@ -206,6 +207,7 @@ export function createRoomAggregator({ context, state } = {}) {
     const inputs = [['game', source.summary.gameClaims ?? []],
       ...roundIds.map(r => [String(r), source.summary.rounds?.[r]?.claims ?? []])];
     if (source.summary.claims) inputs.push(['flat', source.summary.claims]);
+    inputs.push(['public-deaths', publicCombatDeathClaims(Object.values(source.summary.rounds ?? {}).flatMap(round => round.claims ?? []))]);
     for (const [partition, input] of inputs) {
       for (const key of partitions.get(partition) ?? []) {
         if (clockKeys.has(key)) clockDirty = true;

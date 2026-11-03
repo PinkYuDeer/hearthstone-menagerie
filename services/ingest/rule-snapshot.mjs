@@ -2,12 +2,13 @@ import { bindGamePlayer, classifySource, websitePlayerId } from './classificatio
 import { canonicalJson, contentHash } from './store.mjs';
 import { ruleSnapshotContentHash } from './rule-snapshot-storage.mjs';
 import { actualBattleValue } from './battle-claims.mjs';
+import { memoryCombatRows } from './extractors.mjs';
 
 // Server-only evidence. This is deliberately independent of declarations,
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
 export const RULE_SNAPSHOT_VERSION = 1;
-export const RULE_SNAPSHOT_EXTRACTION_REVISION = 6;
+export const RULE_SNAPSHOT_EXTRACTION_REVISION = 7;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -44,6 +45,7 @@ const ENTITY_FIELDS = {
 const ENTITY_TAGS = new Set(['TAUNT', 'DIVINE_SHIELD', 'WINDFURY', 'MEGA_WINDFURY', 'REBORN', 'POISONOUS',
   'VENOMOUS', 'STEALTH', 'IMMUNE', 'HAS_DARK_GIFT', 'CANT_ATTACK', 'PREMIUM', 'TECH_LEVEL']);
 const PLAYER_FIELDS = {
+  ...fields('placement leaderboardPlace', value => value === null || Number.isSafeInteger(value) && value >= 1 && value <= 8),
   ...fields('health armor endHealth tavernTier damageCap', value => value === null || typeof value === 'number' && Number.isFinite(value)),
   ...fields('complete endHealthConfirmed immune iceBlock damageCapEnabled final', value => value === null || typeof value === 'boolean'),
   ...fields('kind boundary quality playState placementStatus terminalEvidence', value => value === null || text(value)),
@@ -57,6 +59,8 @@ const COMMON = {
 const COMBAT_COMMON = Object.fromEntries(Object.entries(COMMON).filter(([key]) => key !== 'source'));
 const loss = value => value === null || typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const SCHEMAS = {
+  publicCombats: { ...COMMON, ...fields('gameRound damageTaken damageDealt', integer),
+    ...fields('ghost', value => typeof value === 'boolean') },
   coinCaps: { ...COMMON, ...fields('coinCap', value => value === null || Number.isSafeInteger(value) && value >= 0 && value <= 1000),
     ...fields('coinCapEvidence', value => value === null || text(value)), ...fields('stateQuality', text), ...fields('final', value => typeof value === 'boolean') },
   combatResults: { ...COMBAT_COMMON, ...fields('pairingScope outcome', value => value === null || text(value)),
@@ -84,6 +88,7 @@ const SCHEMAS = {
 };
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment', 'coinCaps']);
 const REQUIRED = {
+  publicCombats: ['kind', 'playerId', 'opponentPlayerId', 'gameRound', 'damageTaken', 'damageDealt', 'ghost'],
   coinCaps: ['kind', 'playerId', 'coinCap', 'coinCapEvidence', 'trigger', 'stateQuality', 'final'],
   combatResults: ['kind', 'quality', 'localPlayerId', 'opponentPlayerId', 'outcome', 'healthLost',
     'armorLost', 'damageApplied', 'lethal', 'issues', 'source'],
@@ -421,7 +426,7 @@ function authorized(record, section, value, env, fallbackSubject) {
   } else if (record.visibility !== 'public') return { reason: 'visibility_unknown' };
   // Public player observations may describe the other seven players, but only
   // their small public stat whitelist is retained below.
-  if (!['players', 'outcomes'].includes(section) && subject !== local) return { reason: 'subject_owner_mismatch' };
+  if (!['players', 'outcomes', 'publicCombats'].includes(section) && subject !== local) return { reason: 'subject_owner_mismatch' };
   if (subject === null) return { reason: 'subject_unbound' };
   return { playerId: subject, context: {
     gameUuid: context.gameUuid, gameType: classification.gameType,
@@ -459,6 +464,9 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
 }
 
 function recordsFor(round, section) {
+  if (section === 'publicCombats') return (round.battles ?? []).filter(record => record.value?.kind === 'public_combat_memory')
+    .flatMap(record => memoryCombatRows({ gameRound: record.observedRound, phase: record.phase, payload: record.value }).map(row => ({
+      ...record, value: { kind: 'public_combat_memory', ...row, ghost: row.ghost === true } })));
   if (section === 'outcomes') {
     checkedObject(round.players ?? {}, 'players');
     const playerObservations = Object.values(round.players ?? {}).flatMap(player => {
@@ -555,7 +563,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
       for (const section of Object.keys(SCHEMAS)) {
         const original = recordsFor(round, section);
         const records = original.map(record => normalizeRecord(record, section, roundNumber, env)).filter(Boolean);
-        const present = own(round, ['pairings', 'combatResults'].includes(section) ? 'battles' : section === 'outcomes' ? 'placements' : section);
+        const present = own(round, ['pairings', 'combatResults', 'publicCombats'].includes(section) ? 'battles' : section === 'outcomes' ? 'placements' : section);
         result.sectionCoverage[section] = { observed: present ? original.length : null, accepted: records.length };
         if (!present) issue({ round: roundNumber, section, reason: 'section_missing' });
         const identities = new Map();

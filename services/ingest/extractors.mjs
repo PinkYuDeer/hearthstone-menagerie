@@ -97,6 +97,9 @@ function compactEntity(value) {
   return result;
 }
 function compact(_event, value) {
+  if (_event.kind === 'public_combat_memory') return { ...pick(value, ['gameUuid', 'quality']),
+    entries: Array.isArray(value.entries) ? value.entries.slice(0, 256).filter(item => item && typeof item === 'object')
+      .map(item => pick(item, ['ownerId', 'opponentId', 'listOrdinal', 'damage', 'damageTarget'])) : [] };
   const result = pick(value, ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'from', 'to',
     'lastCompleteSeq', 'complete', 'quality', 'phase', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds',
     'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'healthLost', 'armorLost', 'attackValue',
@@ -233,7 +236,8 @@ function extractEvent(event, scope, scheduled) {
     visibility: 'public', ownerPlayerId: null, quality: 'observed_boundary', completeness: true });
   if (event.kind === 'player_snapshot' && Array.isArray(event.payload.players)
       && (event.payload.boundary === 'lethal_combat' && Number.isSafeInteger(event.payload.victimPlayerId)
-        || event.payload.boundary === 'round_start' && event.phase === 'recruit')) {
+        || event.payload.boundary === 'round_start' && event.phase === 'recruit'
+        || event.payload.boundary === 'game_end' && event.phase === 'complete')) {
     const players = event.payload.players;
     if (players.length === 8 && new Set(players.map(player => player.playerId)).size === 8
         && new Set(players.map(player => player.placement)).size === 8
@@ -243,9 +247,10 @@ function extractEvent(event, scope, scheduled) {
       claim('leaderboard.snapshot', players.map(player => player.playerId).sort((a, b) => a - b)[0], {
         phase: event.phase, boundary: event.payload.boundary,
         ...(event.payload.boundary === 'lethal_combat' ? { victimPlayerId: event.payload.victimPlayerId } : {}),
-        players: players.map(player => ({ playerId: player.playerId, place: player.placement, health: player.health }))
+        players: players.map(player => ({ playerId: player.playerId, place: player.placement, health: player.health,
+          ...(Number.isSafeInteger(player.armor) && player.armor >= 0 ? { armor: player.armor } : {}) }))
           .sort((a, b) => a.place - b.place),
-      }, { requestId: event.payload.boundary === 'lethal_combat' ? `lethal:${event.payload.victimPlayerId}` : 'round_start' });
+      }, { requestId: event.payload.boundary === 'lethal_combat' ? `lethal:${event.payload.victimPlayerId}` : event.payload.boundary });
     }
   }
   const observePlayer = p => {
@@ -400,7 +405,7 @@ function extractEvent(event, scope, scheduled) {
   // row becomes that player's public battle of round listOrdinal + 1.
   if (event.kind === 'public_combat_memory') for (const row of memoryCombatRows(event)) {
     const value = makeClaim(event, 'battle.public', row.playerId, { opponentPlayerId: row.opponentPlayerId,
-      damageTaken: row.damageTaken, damageDealt: row.damageDealt }, {}, { ...scope, round: row.gameRound });
+      damageTaken: row.damageTaken, damageDealt: row.damageDealt }, { publicMemory: true }, { ...scope, round: row.gameRound });
     if (value) pieces.claims.push(value);
     const ghost = row.ghost && makeClaim(event, 'battle.ghost', row.playerId, true, {}, { ...scope, round: row.gameRound });
     if (ghost) pieces.claims.push(ghost);
@@ -437,7 +442,8 @@ export function memoryCombatRows(event) {
   const rows = new Map(), dropped = new Set();
   for (const entry of entries.slice(0, 256)) {
     if (!entry || !player(entry.ownerId) || !player(entry.opponentId) || entry.ownerId === entry.opponentId
-        || !Number.isSafeInteger(entry.listOrdinal) || entry.listOrdinal < 0 || entry.listOrdinal + 1 >= observed
+        || !Number.isSafeInteger(entry.listOrdinal) || entry.listOrdinal < 0
+        || entry.listOrdinal + 1 > observed || entry.listOrdinal + 1 === observed && event.phase !== 'complete'
         || !Number.isSafeInteger(entry.damage) || entry.damage < 0 || entry.damage > 1_000_000) continue;
     const taken = entry.damageTarget === entry.ownerId, dealt = entry.damageTarget === entry.opponentId;
     if (entry.damage > 0 && !taken && !dealt) continue;

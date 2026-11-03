@@ -584,3 +584,20 @@ test('non-judges and already received requests cannot dispatch another receipt t
     assert.equal(f.calls.length,0);assert.equal(f.dialogs.length,0);assert.equal(f.closed.length,0);
   }
 });
+
+test('cat and rabbit receipts stay yellow until complete execution facts close the skill window',()=>{
+ for(const animal of ['cat','rabbit']){
+  const f=fixture({phase:'playing'}), roleId=animal==='cat'?8:9, request=f.accepted(roleId);
+  f.room.formalCompanion={version:2};
+  Object.assign(request.collaboration,{acknowledgedPlayerIds:['target'],completedPlayerIds:['target'],completedAt:'done',autoCompleteOnAcknowledgement:true});
+  request.executionStatus='pending_evidence';
+  assert.equal(f.scope.skillRequestComplete(request),false);
+  assert.match(f.scope.skillLogMarkup([request]),/is-waiting/);
+  for(const status of ['confirmed','violation','not_applicable']){
+   request.executionStatus=status;
+   assert.equal(f.scope.skillRequestComplete(request),true);
+   assert.match(f.scope.skillLogMarkup([request]),/发动完成 · 1 项/);
+  }
+  request.executionStatus='conflict';assert.equal(f.scope.skillRequestComplete(request),false);
+ }
+});

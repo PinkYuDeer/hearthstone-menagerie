@@ -30,7 +30,7 @@ const rule = { kind: 'ingest_manual_rule', skillRequestId: 'r1', playerId: 'p1',
 test('manual missing facts expose explicit fields only to the judge and isolate drafts by current digest', () => {
   const h = harness(), html = h.markup(rule, context, { isJudge: true });
   assert.match(html, /真实选手一/); assert.match(html, /observedCount/); assert.match(html, /cannotPlay/);
-  assert.match(html, /confirmedComplete.*required/); assert.match(html, /manual-rule-digest-current/);
+  assert.doesNotMatch(html, /confirmedComplete.*required/); assert.match(html, /manual-rule-digest-current/);
   assert.doesNotMatch(h.markup({ ...rule, evidenceDigest: 'new' }, context, { isJudge: true }), /manual-rule-digest-current/);
   for (const viewer of [{ playerId: 'p1' }, { playerId: 'p2' }, {}])
     assert.doesNotMatch(h.markup(rule, context, viewer), /<form|digest-current|observedCount/);
@@ -105,4 +105,14 @@ test('the test view uses the same manual fact submission while the automatic vie
     { observedCount: '7', note: '测试裁判通过正式控件核对' }));
   assert.equal(h.calls.length, 1); assert.equal(h.calls[0].type, 'record_manual_rule_evidence');
   assert.deepEqual(h.calls[0].payload.facts, { observedCount: 7 });
+});
+
+for (const animalKey of ['cat', 'rabbit']) test(`${animalKey} judge selects a verdict and saves without a checkbox or required note`, async () => {
+ const h=harness(), item={...rule,animalKey,requirement:animalKey==='cat'?'do_not_upgrade_tavern':'upgrade_tavern'};
+ const html=h.markup(item,context,{isJudge:true});
+ assert.match(html,/name="verdict" required/);assert.doesNotMatch(html,/type="checkbox"|name="(?:fromTier|toTier)"|name="note"[^>]*required/);
+ for(const verdict of ['violation','satisfied']) await h.submit(new Form('manual-rule-evidence-form',
+  {request:'r1',player:'p1',round:'2',digest:'digest-current',animal:animalKey},{verdict}));
+ assert.deepEqual(h.calls.map(call=>call.payload.facts),[{verdict:'violation'},{verdict:'satisfied'}]);
+ assert(h.calls.every(call=>call.payload.note===''));
 });

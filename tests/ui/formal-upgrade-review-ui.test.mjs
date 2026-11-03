@@ -67,7 +67,7 @@ test('judge exception decisions and notes are escaped, persistent and tied to th
   assert.match(html, /裁判确认应当升本/);
   assert.match(html, /data-request="r&quot;&lt;bad&gt;" data-player="p1" data-round="6"/);
   assert.match(html, /value="false" selected>应当升本/);
-  assert.match(html, /name="note"[^>]*required/);
+  assert.doesNotMatch(html, /name="note"[^>]*required/);
   assert.match(html, /&lt;script&gt;bad\(\)&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>|<bad>/);
 });
@@ -175,7 +175,7 @@ test('isolated review saves no engine facts, scores, skills, clocks or account a
   assert.equal(projectFormalDemoCompanion({ room, viewer }).executionPenalties[0].active, true);
   assert.equal(projectFormalDemoCompanion({ room, viewer: { playerId: 'p8' } }).upgradeAssessments.length, 0);
   assert.throws(() => applyFormalDemoCompanion({ room, viewer: { playerId: 'p1' }, payload: { type: 'execution_penalty_review', penaltyId: fox.id, active: false } }), e => e.status === 403);
-  assert.throws(() => applyFormalDemoCompanion({ room, viewer, payload: { type: 'execution_penalty_review', penaltyId: fox.id, active: false, note: '  ' } }), /复核说明/);
+  assert.equal(applyFormalDemoCompanion({ room, viewer, payload: { type: 'execution_penalty_review', penaltyId: fox.id, active: false, note: '' } }).projection.executionPenalties[0].active, false);
   assert.deepEqual(room, before);
 });
 
