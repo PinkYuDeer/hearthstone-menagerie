@@ -354,6 +354,17 @@ test('首局庇护不能将未知淘汰时点当作第100回合，早期庇护�
   assert.equal(scores(knownKill).get('p4').skillScore, 0);
 });
 
+test('borrowed panda uses placement for same-round deaths while excluding pre-entry eliminations', () => {
+  const panda = state(20);
+  approve(panda, godRequest(panda));
+  Object.assign(panda.current.eliminationRounds, { p3: 12, p4: 12, p5: 12, p8: 8 });
+  const result = scores(panda);
+  assert.equal(result.get('p3').skillScore, -1);
+  assert.equal(result.get('p4').skillScore, 0);
+  assert.equal(result.get('p5').skillScore, 1);
+  assert.equal(result.get('p8').skillScore, 0);
+});
+
 test('首局团宠逐个使用真实淘汰回合，缺失时点时拒绝结算，巨型不回溯第8回合', () => {
   const panda = state(20);
   approve(panda, godRequest(panda));

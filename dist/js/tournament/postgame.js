@@ -157,13 +157,9 @@ export function postgameCombatChecksMarkup(){
 // @tournament-source {"order":394,"kind":"declaration","name":"postgamePandaMarkup"}
 
 export function postgamePandaMarkup(){
-  if(viewState.room.phase!=='postgame'||!viewActions.isJudge())return '';
+  if(!['postgame','settlement'].includes(viewState.room.phase)||!viewActions.isJudge())return '';
   const pandas=(viewState.room.current.skills||[]).filter(request=>request.status==='approved'&&(request.kind||request.payload?.mode)!=='copy'&&Number(request.payload?.copiedRoleId||request.roleId)===viewActions.legacyRoleIdForAnimal('panda'));
   if(!pandas.length)return '';
-  return `<div class="postgame-panda-reviews"><h3>熊猫 · 同轮出局裁定</h3><p class="field-help">团宠已自动生效，可靠的同轮先后自动登记。只有同轮数字、尚无先后证明时，须逐人裁定后才能结算。</p><div class="skill-review-grid">${pandas.map(request=>{
-    const pending=viewState.room.current.postgamePreparation?.pandaReviews?.some(item=>item.requestId===request.id&&item.status==='pending');
-    const detail=pending?'同轮先后尚未证明，请核对真实结算顺序；不能将未知按同时出局计为 0 分。':request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、'):request.payload?.overrides?.length?'同轮淘汰先后已登记，无需重复填写。':'按已确认的名次与淘汰回合自动计算。';
-    return `<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${viewActions.escapeHTML(detail)}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">${pending?'核对同轮先后':'登记同时出局'}</button></article>`;
-  }).join('')}</div></div>`;
+  return `<div class="postgame-panda-reviews"><h3>熊猫 · 同时出局裁定</h3><p class="field-help">团宠已按名次自动计分。同回合淘汰仍按名次判断先后；只有裁判确认同时出局时才需登记。</p><div class="skill-review-grid">${pandas.map(request=>`<article class="notice-card"><strong>${viewActions.escapeHTML(viewActions.skillActorName(request))} · 团宠</strong><p>${request.payload?.simultaneousPlayerIds?.length?'已登记同时出局：'+viewActions.escapeHTML(request.payload.simultaneousPlayerIds.map(viewActions.playerName).join('、')):'按名次自动计算，可补充同时出局的选手。'}</p><button type="button" class="button outline small" data-action="adjudicate-panda" data-request="${request.id}">登记同时出局</button></article>`).join('')}</div></div>`;
 }
 // @tournament-end

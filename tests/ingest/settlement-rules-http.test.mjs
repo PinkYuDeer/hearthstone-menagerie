@@ -79,13 +79,14 @@ test('C13 the current one-group rule rejects two round/place groups without crea
   assert.deepEqual(g.room(), before); assert.equal(g.request(), undefined);
 });
 
-test('P02 same-round numbers without a settled-order proof cannot pass the real final gate', async t => {
+test('P02 same-round numbers use final placements without requiring a separate settled-order proof', async t => {
   const g = await fixture(t, { animal: 'panda' }), order = [g.ids[1], g.ids[2], g.ids[3], g.ids[0], ...g.ids.slice(4)];
   await finalOutcomes(g, { order, deaths: { 0: 10, 3: 10 } });
-  await g.action(g.judge, 'finish_game', {}, 409);
+  await g.action(g.judge, 'finish_game'); assert.equal(g.room().phase, 'settlement');
+  assert.equal(score(g, 3).skillScore, -1); assert.equal(score(g, 4).skillScore, 1); await confirm(g);
 });
 
-test('P03 a true complete same-round Core settlement writes panda timing overrides and real scores', async t => {
+test('P03 a complete Core settlement updates final placements and panda scores without timing overrides', async t => {
   const g = await fixture(t, { animal: 'panda' });
   for (const source of g.sources) await g.send(source, [outcome(g, 0, 4, 5, 5), outcome(g, 3, 3, 5, 5)]);
   await g.drain(); await settledGroup(g, [{ index: 0, rank: 3, previousRank: 4, deathRound: 5 },
@@ -93,7 +94,7 @@ test('P03 a true complete same-round Core settlement writes panda timing overrid
   const order = [g.ids[1], g.ids[2], g.ids[0], g.ids[3], ...g.ids.slice(4)];
   await finalOutcomes(g, { order, deaths: { 0: 5, 3: 5 } }); await prepare(g);
   assert.equal(score(g, 3).skillScore, 1); assert.equal(score(g, 1).skillScore, -1); assert.equal(score(g, 0).skillScore, 0);
-  assert.ok(g.request().payload.overrides.some(row => row.playerId === g.ids[3] && row.delta === 1));
+  assert.deepEqual(g.request().payload.overrides ?? [], []);
   await confirm(g);
 });
 

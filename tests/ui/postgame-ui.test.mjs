@@ -253,9 +253,21 @@ test('panda stays automatically effective and exposes a correct judge-only simul
   assert.match(markup,/data-request="panda-passive"/);assert.match(markup,/data-request="parrot-use"/);
   assert.match(markup,/已登记同时出局：局后选手3/);assert.doesNotMatch(markup,/data-request="(?:parrot-copy|pending-panda)"/);
   f.scope.room.current.postgamePreparation.pandaReviews=[{requestId:'panda-passive',status:'pending'}];
-  const pending=f.scope.postgamePandaMarkup();assert.match(pending,/同轮先后尚未证明/);assert.match(pending,/不能将未知按同时出局计为 0 分/);assert.match(pending,/>核对同轮先后/);
+  const pending=f.scope.postgamePandaMarkup();assert.match(pending,/同回合淘汰仍按名次/);assert.doesNotMatch(pending,/尚未证明|核对同轮先后/);
+  f.scope.room.phase='settlement';assert.match(f.scope.postgamePandaMarkup(),/登记同时出局/);
   f.scope.isJudge=()=>false;assert.equal(f.scope.postgamePandaMarkup(),'');
+  f.scope.isJudge=()=>true;f.scope.room.phase='finished';assert.equal(f.scope.postgamePandaMarkup(),'');
   f.scope.isJudge=()=>true;f.scope.room.phase='playing';assert.equal(f.scope.postgamePandaMarkup(),'');
+});
+
+test('settlement skill center includes the optional panda action for judges and keeps finished history read-only',()=>{
+  const f=lineupFixture();f.scope.room.current.skills=[{id:'panda',playerId:'p2',roleId:20,status:'approved',payload:{}}];
+  Object.assign(f.scope,{settlementRevealed:()=>true,publicSkillRecordsMarkup:()=>'<section>公开记录</section>',postgameCombatChecksMarkup:()=>'',skillBattleLedgerMarkup:()=>''});
+  const start=source.indexOf('function skillCenterMarkup('),end=source.indexOf('function skunkRoundKey(',start);
+  runInContext(source.slice(start,end),createContext(f.scope));
+  f.scope.room.phase='settlement';assert.match(f.scope.skillCenterMarkup(),/公开记录.*登记同时出局/s);
+  f.scope.isJudge=()=>false;assert.equal(f.scope.skillCenterMarkup(),'<section>公开记录</section>');
+  f.scope.isJudge=()=>true;f.scope.room.phase='finished';assert.equal(f.scope.skillCenterMarkup(),'<section>公开记录</section>');
 });
 
 test('postgame blockers use the server settlement evidence count before final preparation',()=>{

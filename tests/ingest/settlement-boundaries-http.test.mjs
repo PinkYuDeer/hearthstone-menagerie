@@ -96,10 +96,10 @@ test('P03 split settlement cannot partially reorder a pair before every real mem
   await g.drain(); assert.equal(g.room().current.rankings[3], g.ids[0]);
   for (const source of g.sources) await g.send(source, [outcome(g, 3, 4, 5, 6, { settlement })]);
   await g.drain(); assert.equal(g.room().current.rankings[2], g.ids[0]);
-  assert.ok(g.request().payload.overrides.some(row => row.playerId === g.ids[3] && row.delta === 1));
+  assert.deepEqual(g.request().payload.overrides ?? [], []);
 });
 
-test('P05 a new reliable order revises only automatic panda timing while preserving an explicit human override', async t => {
+test('P05 a new reliable final order updates panda scores while preserving an explicit human override', async t => {
   const g = await fixture(t, { animal: 'panda' });
   for (const source of g.sources) await g.send(source, [outcome(g, 0, 4, 5, 5), outcome(g, 3, 3, 5, 5)]);
   await g.drain(); const members = [{ index: 0, rank: 3, previousRank: 4, deathRound: 5 }, { index: 3, rank: 4, previousRank: 3, deathRound: 5 }];
@@ -107,11 +107,10 @@ test('P05 a new reliable order revises only automatic panda timing while preserv
   await g.action(g.judge, 'adjudicate_panda', { requestId: g.request().id,
     payload: { overrides: [{ playerId: g.ids[4], delta: 0, reason: '裁判明确保留的独立时点' }] } });
   await settledGroup(g, members.map(row => ({ ...row, rank: row.previousRank, previousRank: row.rank })), { round: 7, id: 'settlement-correction-2' });
-  const pending = reviews(g).find(row => row.requirement === 'panda_order');
-  if (pending) await g.action(g.judge, 'review_ingest_settlement', { reviewId: pending.id, digest: pending.digest,
-    decision: 'use_current', note: '核对完整同轮结算更正' });
+  assert.ok(!reviews(g).some(row => row.requirement === 'panda_order'));
   const human = g.request().payload.overrides.find(row => row.playerId === g.ids[4]);
   assert.deepEqual(human, { playerId: g.ids[4], delta: 0, reason: '裁判明确保留的独立时点' });
+  assert.deepEqual(g.request().payload.overrides, [human]);
   const order = [g.ids[1], g.ids[2], g.ids[3], g.ids[0], ...g.ids.slice(4)];
   await finalOutcomes(g, { order, deaths: { 0: 5, 3: 5 } }); await prepare(g);
   assert.equal(score(g, 3).skillScore, -1); assert.equal(score(g, 4).skillScore, 0); await confirm(g);

@@ -231,7 +231,7 @@ export function publicSkillRecordsMarkup(){
 // @tournament-source {"order":429,"kind":"declaration","name":"skillCenterMarkup"}
 
 export function skillCenterMarkup(){
-  if(viewActions.settlementRevealed())return viewActions.publicSkillRecordsMarkup()+(viewActions.settlementFactsMarkup?.()||'')+(viewState.room.phase==='settlement'?(globalThis.ZooFormalCompanion?.rosterStatusMarkup(viewState.room,{playerId:viewActions.myPlayer()?.id,isJudge:viewActions.isJudge(),final:true})||'')+viewActions.postgameCombatChecksMarkup()+viewActions.skillBattleLedgerMarkup():'');
+  if(viewActions.settlementRevealed())return viewActions.publicSkillRecordsMarkup()+(viewActions.settlementFactsMarkup?.()||'')+(viewState.room.phase==='settlement'?(globalThis.ZooFormalCompanion?.rosterStatusMarkup(viewState.room,{playerId:viewActions.myPlayer()?.id,isJudge:viewActions.isJudge(),final:true})||'')+viewActions.postgamePandaMarkup()+viewActions.postgameCombatChecksMarkup()+viewActions.skillBattleLedgerMarkup():'');
   const player=viewActions.myPlayer(), original=player?viewActions.roleById(viewState.room.current.picks[player.id]):null, effective=viewActions.ownEffectiveRole();
   const state=original?viewActions.lineupSkillState(player.id,original):null;
   const clock=viewState.room.formalCompanion?.gameClock, timed=viewState.room.settings?.scheduledSkillRounds&&[viewActions.legacyRoleIdForAnimal('lion'),viewActions.legacyRoleIdForAnimal('cat'),viewActions.legacyRoleIdForAnimal('rabbit'),viewActions.legacyRoleIdForAnimal('fox')].includes(effective?.id);

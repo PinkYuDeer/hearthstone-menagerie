@@ -126,35 +126,45 @@ test('an accepted earlier complete game closes a future poison hit without inven
   g.action(g.judge, 'finish_game'); assert.equal(g.room().phase, 'settlement');
 });
 
-test('panda withdrawal cannot convert unknown same-round order into a completed zero; a real manual adjudication resolves it', () => {
-  const g = fixture({ role: 20, phase: 'playing' }); g.action(g.judge, 'rank', { playerId: g.ids[0], rank: 4 });
-  g.feed([g.event('elimination.round', g.ids[0], 5), g.event('elimination.round', g.ids[3], 5)]);
-  const review = g.pending().find(item => item.requirement === 'panda_order'); assert.ok(review);
-  g.action(g.judge, 'review_ingest_settlement', { reviewId: review.id, digest: review.digest, decision: 'withdraw' });
-  assert.ok(g.pending().some(item => item.requirement === 'panda_order'));
-  assert.throws(() => g.action(g.judge, 'finish_game'), error => error.status === 409);
-  g.action(g.judge, 'adjudicate_panda', { requestId: g.request().id, payload: { overrides: [{ playerId: g.ids[3], delta: 1, reason: '裁判核对先出局' }] } });
+test('panda same-round deaths use final placements without a timing gate; human simultaneous rulings remain optional', () => {
+  const g = fixture({ role: 20, phase: 'playing' });
+  const order = [g.ids[1], g.ids[2], g.ids[3], g.ids[0], ...g.ids.slice(4)];
+  g.feed([...order.map((playerId, index) => g.event('placement.final', playerId, index + 1)),
+    ...[g.ids[0], g.ids[3], g.ids[4]].map(playerId => g.event('elimination.round', playerId, 5))]);
+  assert.equal(g.pending().length, 0); assert.deepEqual(g.request().payload.overrides ?? [], []);
+  g.action(g.judge, 'finish_game'); assert.equal(g.room().phase, 'settlement');
+  const score = index => calcSettlement(g.room()).results.find(row => row.playerId === g.ids[index]).skillScore;
+  assert.equal(score(3), -1); assert.equal(score(4), 1);
+  g.action(g.judge, 'adjudicate_panda', { requestId: g.request().id, payload: { simultaneousPlayerIds: [g.ids[4]] } });
   g.engine.applyIngestSettlementEvidence(g.id);
-  assert.equal(g.pending().length, 0); assert.equal(g.request().payload.overrides[0].delta, 1);
+  assert.equal(score(3), -1); assert.equal(score(4), 0); assert.equal(g.pending().length, 0);
+  g.action(g.judge, 'adjudicate_panda', { requestId: g.request().id, payload: { simultaneousPlayerIds: [] } });
+  g.engine.applyIngestSettlementEvidence(g.id); assert.equal(score(4), 1);
 });
 
-test('a suspended automatic panda order retains its auditable value for an explicit keep decision', () => {
-  const g = fixture({ role: 20, phase: 'playing' });
-  g.feed([g.event('placement.final', g.ids[0], 4), g.event('placement.final', g.ids[3], 3),
-    g.event('elimination.round', g.ids[0], 5), g.event('elimination.round', g.ids[3], 5)]);
-  // Exercise the domain's pure-proof input; complete physical proof is tested through real HTTP separately.
-  g.room().current.ingestSettlementLedger.proof = { digest: 'accepted-test-group', conflicts: [], settledOrders: [
-    { sourceId: 'verified-source', id: 'verified-group', evidenceRefs: [], players: [
-      { playerId: g.ids[0], rank: 3, previousRank: 4, eliminationRound: 5 },
-      { playerId: g.ids[3], rank: 4, previousRank: 3, eliminationRound: 5 }] }] };
-  g.engine.applyIngestSettlementEvidence(g.id);
-  assert.equal(g.request().payload.overrides.find(row => row.playerId === g.ids[3]).delta, 1);
-  g.feed([g.event('placement.final', g.ids[3], { reason: 'source_conflict', candidates: [] }, null, 'review')]);
-  assert.deepEqual(g.request().payload.overrides, []);
-  const review = g.pending().find(row => row.requirement === 'panda_order'); assert.equal(review.canKeep, true);
-  g.action(g.judge, 'review_ingest_settlement', { reviewId: review.id, digest: review.digest, decision: 'keep' });
-  assert.equal(g.request().payload.overrides.find(row => row.playerId === g.ids[3]).delta, 1);
-  assert.ok(!g.pending().some(row => row.requirement === 'panda_order'));
+test('legacy automatic panda overrides retire only in active games and preserve human rulings', () => {
+  for (const finished of [false, true]) {
+    const g = fixture({ role: 20, phase: 'playing' }); g.rankAll();
+    const human = { playerId: g.ids[4], delta: 0, reason: '裁判明确修正' };
+    g.action(g.judge, 'adjudicate_panda', { requestId: g.request().id,
+      payload: { overrides: [human], simultaneousPlayerIds: [g.ids[5]] } });
+    const saved = g.room().current.ingestSettlementLedger.registrations[`panda:${g.request().id}`];
+    saved.automatic = true;
+    const automatic = { playerId: g.ids[3], delta: -1, reason: '旧采集自动时点' };
+    g.request().payload.overrides = [human, automatic];
+    g.room().current.ingestSettlementReviews = [{ id: 'legacy-panda', key: saved.key,
+      requirement: 'panda_order', requestId: g.request().id, status: 'pending' }];
+    if (finished) g.room().phase = 'finished';
+    const before = structuredClone(g.room());
+    g.engine.applyIngestSettlementEvidence(g.id);
+    if (finished) { assert.deepEqual(g.room(), before); continue; }
+    assert.deepEqual(g.request().payload.overrides, [human]);
+    assert.deepEqual(g.request().payload.simultaneousPlayerIds, [g.ids[5]]);
+    assert.equal(g.pending().length, 0);
+    assert.equal(g.room().current.ingestSettlementReviews[0].status, 'resolved');
+    const after = structuredClone(g.room());
+    g.engine.applyIngestSettlementEvidence(g.id); assert.deepEqual(g.room(), after);
+  }
 });
 
 test('koi rejects an invalid phase before RNG and never rerolls a rejected stored roll', () => {

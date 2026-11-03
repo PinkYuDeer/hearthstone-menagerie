@@ -41,6 +41,17 @@ test('coverage explicitly covers all 28 animals and keeps declaration decisions 
   assert.equal(output.requirements.find(item => item.roleId === 25).visibility, 'owner_and_judge');
 });
 
+test('panda asks only for missing final placements and never requires same-round timing proof', () => {
+  const state = room({ p1: 20 });
+  const incomplete = project(state, []);
+  assert.ok(incomplete.requirements.some(item => item.kind === 'final_placements'));
+  assert.ok(!incomplete.requirements.some(item => item.kind === 'timing_review'));
+  state.current.rankings = state.players.map(player => player.id);
+  state.current.eliminationRounds = { p1: 5, p2: 5 };
+  const complete = project(state, []);
+  assert.ok(!complete.requirements.some(item => ['final_placements', 'timing_review'].includes(item.kind)));
+});
+
 test('a verified partial positive battle records both native and copied owls with inverse outcomes', () => {
   const state = room({ p1: 23, p2: 7 });
   state.current.skills[1] = { id: 'parrot-copy', playerId: 'p2', roleId: 7, status: 'approved', kind: 'copy', payload: { targetId: 'p1', copiedRoleId: 23 } };
