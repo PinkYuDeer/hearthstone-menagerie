@@ -1162,3 +1162,7 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 - [x] 审查剩余源码、测试和记录；本机预览配置原地保留并加入本地排除，无关锁文件漂移已恢复。
 - [x] 最终双站lint/source通过；主站smoke534/534、内测573/573，熊猫补充领域/HTTP142/142，均零跳过；未发布、实局和公网未验边界保持明确。
 - [x] 剩余熊猫移植3503ae8、引擎设计与执行计划5d8527f已提交push；总收尾记录随本项提交。两主线与远端一致，全部本地分支及3个detached HEAD均已有远端覆盖。详见[收尾记录](../maintenance/all-changes-closeout-20261103.md)。
+
+## 2026-11 动物规则引擎重构
+
+- [内测执行清单与逐项证据](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/topic/rule-engine/project/records/plans/animal-rule-engine-refactor-checklist-20261103.md)
