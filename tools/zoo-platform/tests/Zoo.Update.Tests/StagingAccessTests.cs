@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
@@ -9,6 +10,47 @@ using Zoo.Update;
 
 internal static partial class Tests
 {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryEx(string file, IntPtr reserved, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FreeLibrary(IntPtr module);
+
+    private static void MappedDuplicateReadyContent()
+    {
+        using (LoopbackServer server = new LoopbackServer())
+        {
+            UpdateEngine engine = Installation("ready-mapped-duplicate-dll", server);
+            // The compiled PE fixture can be image-mapped without requiring a
+            // machine-wide VC runtime installation or executing its entry point.
+            byte[] runtime = good;
+            var files = new Dictionary<string, byte[]> {
+                { "Zoo.Desktop.exe", good }, { "common/msvcp140.dll", runtime }, { "IdentityBridge/msvcp140.dll", runtime } };
+            VerifiedRelease release = Publish(server, files, 2);
+            foreach (var file in files)
+            {
+                string path = Path.Combine(engine.ReadyApp, file.Key.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, file.Value);
+            }
+            File.WriteAllBytes(Path.Combine(engine.Ready, "update.json"), release.EnvelopeBytes);
+            string target = Path.Combine(engine.ReadyApp, "IdentityBridge/msvcp140.dll");
+            string original = TreeFingerprint(engine.App);
+            // A mapped image remains readable/hashable but Windows denies its
+            // deletion with error 5. The second identical content path must be
+            // retained rather than overwritten from the first cached path.
+            IntPtr mapped = LoadLibraryEx(target, IntPtr.Zero, 1);
+            Assert(mapped != IntPtr.Zero, "The isolated ready DLL could not be mapped: " + Marshal.GetLastWin32Error());
+            try
+            {
+                Assert(engine.Check(CancellationToken.None).DownloadBytes == 0,
+                    "A mapped, verified ready DLL was counted as missing content.");
+                engine.Prepare(release, null, CancellationToken.None);
+                Assert(engine.Prepared().Manifest.Build == 2 && server.BlobBytesSent() == 0 && TreeFingerprint(engine.App) == original,
+                    "A mapped matching duplicate DLL was rewritten, redownloaded, or changed the active application.");
+            }
+            finally { FreeLibrary(mapped); }
+        }
+    }
     private static void AssertAccessRefusal(IOException error, Stopwatch elapsed)
     {
         Assert(error != null && error.InnerException != null &&
@@ -262,6 +304,7 @@ internal static partial class Tests
     }
     private static void StagingAccessFailures()
     {
+        MappedDuplicateReadyContent();
         ReadOnlyStaging();
         ReadOnlyReadyAcrossTwoInstalls();
         TransientStagingLocks();

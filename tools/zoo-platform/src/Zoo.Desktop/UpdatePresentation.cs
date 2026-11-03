@@ -4,6 +4,15 @@ namespace Zoo.Desktop;
 
 public static class UpdatePresentation
 {
+    public static string ProgressDescription(CompanionUpdateProgress progress) => progress.Phase switch
+    {
+        "initializing" => "正在核对所需文件，未变化的文件直接复用。",
+        "verifying" => "正在校验更新文件，请稍候。",
+        "retrying" => "连接中断，正在重试当前文件；已完成的文件会保留。",
+        "preparing" => "正在整理更新文件，已校验的本地文件直接复用。",
+        _ => "正在下载更新文件，已校验的本地文件直接复用。"
+    };
+
     // Every login updates in-app: ingest-v2 sessions obtain the download-only
     // capability from POST /ingest/v2/update-access (2026-10-28).
     public static string DownloadProgressText(CompanionUpdateProgress progress) => progress.Phase == "initializing"

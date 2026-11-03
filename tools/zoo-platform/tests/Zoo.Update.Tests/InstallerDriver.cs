@@ -30,8 +30,10 @@ internal static class InstallerDriver
             {
                 var candidate = engine.Check(System.Threading.CancellationToken.None);
                 if (candidate == null) throw new Exception("Expected a newer signed release.");
-                engine.Prepare(candidate, null, System.Threading.CancellationToken.None);
+                DownloadProgress final = null;
+                engine.Prepare(candidate, delegate(DownloadProgress value) { final = value; }, System.Threading.CancellationToken.None);
                 Console.WriteLine("prepared-download-bytes=" + candidate.DownloadBytes);
+                Console.WriteLine("transferred-wire-bytes=" + final.CompletedBytes);
             }
             else if (args.Length > 1 && args[1] == "wait")
                 engine.WaitForDesktopExit(Int32.Parse(args[2]), Int64.Parse(args[3]), 15000);

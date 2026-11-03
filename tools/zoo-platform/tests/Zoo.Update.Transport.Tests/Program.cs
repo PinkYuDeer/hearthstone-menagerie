@@ -16,7 +16,11 @@ void SetTimeout(string name, int value)
 }
 SetTimeout("IdleTimeoutMilliseconds", int.Parse(args[2]));
 SetTimeout("RequestTimeoutMilliseconds", int.Parse(args[3]));
-engine.DownloadAccessProvider = () => Environment.GetEnvironmentVariable("ZOO_TEST_UPDATE_ACCESS");
+var accessTokens = JsonSerializer.Deserialize<string[]>(Environment.GetEnvironmentVariable("ZOO_TEST_UPDATE_ACCESS_SEQUENCE") ?? "null")
+    ?? new[] { Environment.GetEnvironmentVariable("ZOO_TEST_UPDATE_ACCESS") };
+var accessRequests = 0;
+if (Environment.GetEnvironmentVariable("ZOO_TEST_UPDATE_ANONYMOUS") != "true")
+    engine.DownloadAccessProvider = () => accessTokens[Math.Min(accessRequests++, accessTokens.Length - 1)];
 using var cancellation = new CancellationTokenSource();
 var cancelOnBody = args[1] == "cancel";
 var cancelScheduled = false;
@@ -46,7 +50,8 @@ try
         }, cancellation.Token);
     }
     Console.WriteLine(JsonSerializer.Serialize(new { status = "ready", phase, elapsedMs = watch.ElapsedMilliseconds,
-        downloaded, build = release.Manifest.Build, progressEvents, deadlineOverridesAvailable = transport is not null }));
+        downloaded, checkDownloadBytes = release.DownloadBytes, useGlobal = RuntimeDeployment.UseGlobal(release.Manifest),
+        build = release.Manifest.Build, progressEvents, accessRequests, deadlineOverridesAvailable = transport is not null }));
 }
 catch (Exception error)
 {
@@ -55,5 +60,5 @@ catch (Exception error)
     Console.WriteLine(JsonSerializer.Serialize(new {
         status = error is OperationCanceledException ? "cancelled" : "error", phase,
         elapsedMs = watch.ElapsedMilliseconds, downloaded, errorType = error.GetType().Name,
-        message = error.Message, cancelScheduled, progressEvents, deadlineOverridesAvailable = transport is not null }));
+        message = error.Message, cancelScheduled, progressEvents, accessRequests, deadlineOverridesAvailable = transport is not null }));
 }

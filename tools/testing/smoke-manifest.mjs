@@ -56,6 +56,11 @@ export const smokeGroups = {
     'tests/unit/account-privacy.test.mjs',
     'tests/ui/settlement-public-skills.test.mjs',
   ],
+  '伴侣更新': [
+    'tests/companion-update-auth-chain.test.mjs',
+    'tests/companion-update-compression.test.mjs',
+    'tests/windows-optional-runtime.test.mjs',
+  ],
 };
 
 export const smokeFiles = Object.values(smokeGroups).flat();

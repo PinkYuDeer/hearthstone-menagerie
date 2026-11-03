@@ -42,7 +42,7 @@
             <TextBlock x:Name="LoadingQuipText" Text="正在给狮子梳一个不服输的发型…" FontSize="14" Foreground="#D2AA82" TextWrapping="Wrap" TextAlignment="Center" />
             <TextBlock x:Name="LoadingMessage" Text="正在初始化" FontSize="11" Foreground="#A99F92" TextWrapping="Wrap" TextAlignment="Center" />
           </StackPanel>
-          <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12">
+          <StackPanel x:Name="StartupUpdatePanel" IsVisible="False" Spacing="12" Width="420">
             <TextBlock x:Name="StartupUpdateMessage" FontSize="14" TextAlignment="Center" TextWrapping="Wrap" />
             <TextBlock x:Name="StartupUpdateDetail" FontSize="11" Foreground="#B6ACA0" TextAlignment="Center" TextWrapping="Wrap" />
             <StackPanel x:Name="StartupUpdateProgressPanel" IsVisible="False" Spacing="7" MinWidth="280">

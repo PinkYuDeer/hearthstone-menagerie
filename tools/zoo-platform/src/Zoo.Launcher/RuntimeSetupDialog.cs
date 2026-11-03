@@ -12,12 +12,25 @@ namespace Zoo.Launcher
         internal static bool EnsureAvailable(string app)
         {
             Version required = RuntimePrerequisite.RequiredVersion(app);
-            if (required == null || RuntimePrerequisite.DiagnoseGlobal(required) == RuntimeAvailability.Available) return true;
+            try { RuntimeDeployment.RequireAvailable(app); return true; }
+            catch (RuntimeMissingException) { }
             Application.EnableVisualStyles();
             using (Form dialog = Create(
-                delegate { return RuntimePrerequisite.DiagnoseGlobal(required); },
+                delegate { return DiagnoseApplication(app, required); },
                 delegate { Process.Start(new ProcessStartInfo(RuntimePrerequisite.DownloadUrl) { UseShellExecute = true }); }))
                 return dialog.ShowDialog() == DialogResult.OK;
+        }
+        internal static RuntimeAvailability DiagnoseApplication(string app, Version required)
+        {
+            try { RuntimeDeployment.RequireAvailable(app); return RuntimeAvailability.Available; }
+            catch (RuntimeMissingException)
+            {
+                // A private host takes priority. Installing a global runtime
+                // cannot make an incomplete private tree safe to launch.
+                if (System.IO.Directory.Exists(System.IO.Path.Combine(app, RuntimeDeployment.DirectoryName)))
+                    return RuntimeAvailability.IncompleteInstallation;
+                return RuntimePrerequisite.DiagnoseGlobal(required);
+            }
         }
 
         internal static Form Create(Func<RuntimeAvailability> detect, Action download)

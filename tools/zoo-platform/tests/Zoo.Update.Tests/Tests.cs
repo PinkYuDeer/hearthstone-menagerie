@@ -726,7 +726,30 @@ internal static partial class Tests
             Assert(accessRequests > 0 && engine.Prepared().Manifest.Build == 2, "Authorized downloads could not prepare the signed update.");
             Assert(server.Authorizations["/companion/v1/updates/blobs/" + Hash(good)] == server.RequiredBlobAuthorization, "Blob download omitted its scoped capability.");
             Assert(!File.ReadAllText(Path.Combine(engine.Ready, "update.json")).Contains("zupdate_"), "Download capability was persisted in update metadata.");
-            Console.WriteLine("PASS: legacy anonymous metadata, authenticated metadata/blob headers, recoverable old-client denial and no persisted capability");
+            UpdateEngine refreshed = Installation("authenticated-refresh", server);
+            int refreshedRequests = 0;
+            int initialBlobRequests = server.Count(BlobPath(good));
+            refreshed.DownloadAccessProvider = delegate
+            {
+                refreshedRequests++;
+                return refreshedRequests == 1 ? "zupdate_stale-fixture" : "zupdate_fixture-download-only";
+            };
+            refreshed.Prepare(release, null, CancellationToken.None);
+            Assert(refreshed.Prepared().Manifest.Build == 2 && refreshedRequests == 3,
+                "Expired download authorization was not refreshed once through the existing login.");
+            Assert(server.Count(BlobPath(good)) == initialBlobRequests + 2,
+                "Refreshing authorization did not retry the rejected file exactly once.");
+            UpdateEngine rejected = Installation("authenticated-rejected", server);
+            int rejectedRequests = 0;
+            rejected.DownloadAccessProvider = delegate { rejectedRequests++; return "zupdate_rejected-fixture"; };
+            string rejection = null;
+            try { rejected.Prepare(release, null, CancellationToken.None); }
+            catch (IOException error) { rejection = error.Message; }
+            Assert(rejectedRequests == 2 && rejection != null && rejection.Contains("当前登录") && !rejection.Contains("重新登录"),
+                "Persistent ticket rejection retried without a bound or incorrectly required another account login.");
+            Assert(rejected.Prepared() == null && !File.Exists(Path.Combine(rejected.Ready, "download.part")),
+                "Rejected authorization left a partial or ready update.");
+            Console.WriteLine("PASS: legacy denial, scoped headers, silent bounded authorization refresh and no persisted capability");
         }
     }
     private static void PutSwitchedInstallation(UpdateEngine engine, VerifiedRelease release)

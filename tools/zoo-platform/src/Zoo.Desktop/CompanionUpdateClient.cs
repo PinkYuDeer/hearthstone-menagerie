@@ -179,7 +179,7 @@ public sealed class CompanionUpdateClient
             // installer discards and recopies these from the current app before
             // its strict verification; allow that same retry from the UI.
             engine.VerifyTree(engine.ReadyApp, ready, true);
-            RuntimePrerequisite.RequireAvailable(engine.ReadyApp);
+            RuntimeDeployment.RequireAvailable(engine.ReadyApp, ready);
         }
         using var current = Process.GetCurrentProcess();
         var start = new ProcessStartInfo

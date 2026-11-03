@@ -9,13 +9,14 @@ try {
     $staging = Join-Path $PSScriptRoot '../../src/Zoo.Update/UpdateStaging.cs'
     $transport = Join-Path $PSScriptRoot '../../src/Zoo.Update/UpdateTransport.cs'
     $runtime = Join-Path $PSScriptRoot '../../src/Zoo.Update/RuntimePrerequisite.cs'
+    $deployment = Join-Path $PSScriptRoot '../../src/Zoo.Update/RuntimeDeployment.cs'
     & $compiler /nologo /target:winexe /platform:x64 "/out:$(Join-Path $testDirectory 'Good.exe')" (Join-Path $PSScriptRoot 'Fixture.cs')
     if ($LASTEXITCODE -ne 0) { throw '成功启动fixture编译失败。' }
     & $compiler /nologo /target:winexe /platform:x64 /define:FAIL "/out:$(Join-Path $testDirectory 'Bad.exe')" (Join-Path $PSScriptRoot 'Fixture.cs')
     if ($LASTEXITCODE -ne 0) { throw '失败启动fixture编译失败。' }
-    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Installer.exe')" $core $staging $transport $runtime (Join-Path $PSScriptRoot 'InstallerDriver.cs')
+    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Installer.exe')" $core $staging $transport $runtime $deployment (Join-Path $PSScriptRoot 'InstallerDriver.cs')
     if ($LASTEXITCODE -ne 0) { throw '安装器测试宿主编译失败。' }
-    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Tests.exe')" $core $staging $transport $runtime (Join-Path $PSScriptRoot 'Tests.cs') (Join-Path $PSScriptRoot 'StagingAccessTests.cs')
+    & $compiler /nologo /target:exe /platform:x64 /reference:System.Runtime.Serialization.dll "/out:$(Join-Path $testDirectory 'Tests.exe')" $core $staging $transport $runtime $deployment (Join-Path $PSScriptRoot 'Tests.cs') (Join-Path $PSScriptRoot 'StagingAccessTests.cs')
     if ($LASTEXITCODE -ne 0) { throw '更新测试编译失败。' }
     & (Join-Path $testDirectory 'Tests.exe') $testDirectory
     if ($LASTEXITCODE -ne 0) { throw 'Windows热更新测试失败。' }

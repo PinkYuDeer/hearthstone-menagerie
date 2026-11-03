@@ -51,7 +51,8 @@ test('Windows Framework client downloads a real Node-signed differential release
       await execute(compiler, ['/nologo', '/target:exe', '/platform:x64', '/reference:System.Runtime.Serialization.dll',
         `/out:${driver}`, core, resolve('tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs'),
         resolve('tools/zoo-platform/src/Zoo.Update/UpdateTransport.cs'),
-        resolve('tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'), join(source, 'InstallerDriver.cs')]);
+        resolve('tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'),
+        resolve('tools/zoo-platform/src/Zoo.Update/RuntimeDeployment.cs'), join(source, 'InstallerDriver.cs')]);
       await mkdir(app, { recursive: true }); await mkdir(join(candidate, 'app'), { recursive: true });
       await writeFile(join(app, 'Zoo.Desktop.exe'), await readFile(join(directory, 'Bad.exe')));
       await writeFile(join(app, 'shared.dat'), 'unchanged runtime');
@@ -87,7 +88,14 @@ test('Windows Framework client downloads a real Node-signed differential release
       const prepared = await runDriver([installed, 'prepare'],
         { env: { ...process.env, ZOO_TEST_UPDATE_ACCESS: access.token } });
       const changedBytes = release.payload.files.filter(file => file.path !== 'shared.dat').reduce((sum, file) => sum + file.bytes, 0);
+      let transferredBytes = 0;
+      for (const file of release.payload.files.filter(file => file.path !== 'shared.dat')) {
+        try { transferredBytes += JSON.parse(await readFile(join(repositoryDirectory, 'compressed', file.sha256 + '.gz.json'), 'utf8')).bytes; }
+        catch (error) { if (error.code !== 'ENOENT') throw error; transferredBytes += file.bytes; }
+      }
+      assert.ok(transferredBytes <= changedBytes);
       assert.match(prepared.stdout, new RegExp(`prepared-download-bytes=${changedBytes}\\b`));
+      assert.match(prepared.stdout, new RegExp(`transferred-wire-bytes=${transferredBytes}\\b`));
       const shared = old.payload.files.find(file => file.path === 'shared.dat');
       assert.ok(!requests.includes(COMPANION_UPDATE_BLOB_PREFIX + shared.sha256));
       for (const file of release.payload.files.filter(file => file.path !== 'shared.dat'))

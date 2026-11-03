@@ -25,6 +25,8 @@ function Get-DistributionFingerprint([string]$Workspace, [System.Collections.IDi
     foreach ($relative in @('tools/zoo-platform', 'tools/battle-collector/src', 'protocol', 'lib')) {
         Add-InputTree (Join-Path $Workspace $relative) $relative
     }
+    if ($Parameters.runtimePackDirectory) { Add-InputTree $Parameters.runtimePackDirectory 'official-runtime-pack' }
+    if ($Parameters.dotnetRoot) { Add-InputFile (Join-Path $Parameters.dotnetRoot 'dotnet.exe') 'runtime-muxer' }
     foreach ($relative in @('package.json', 'package-lock.json', 'global.json', 'NuGet.Config', 'nuget.config',
         'Directory.Build.props', 'Directory.Build.targets', 'tools/battle-collector/Directory.Build.props',
         'tools/maintenance/work-root.mjs')) { Add-InputFile (Join-Path $Workspace $relative) $relative }
@@ -50,6 +52,10 @@ function Test-DistributionCache([string]$Directory, [string]$Fingerprint) {
     try {
         $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
         if ($manifest.inputFingerprint -ne $Fingerprint -or $manifest.product -ne 'Zoo Companion' -or $manifest.rid -ne 'win-x64') { return $false }
+        if (Test-Path -LiteralPath (Join-Path $Directory 'app/runtime-layout.json') -PathType Leaf) {
+            & $script:nodePath (Join-Path $PSScriptRoot 'restore-packaged-runtime.mjs') $Directory $script:UpdateRepositoryDirectory | Out-Host
+            if ($LASTEXITCODE -ne 0) { return $false }
+        }
         $files = @($manifest.files)
         if ($files.Count -lt 5 -or $files.Count -gt 8192) { return $false }
         $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)

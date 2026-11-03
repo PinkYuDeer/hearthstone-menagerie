@@ -54,7 +54,9 @@
 - SQLite 在建表和迁移前执行 `VACUUM INTO` 快照，保留十份；备份失败则停止启动。备份读取已提交 WAL 视图，禁止直接复制在线数据库文件。
 - 运行时使用系统 Node 26+。监督器只管理自身子进程，校验端口归属，保留退避与安全日志，不打印秘密参数。
 - 任务入口失败后每六十秒重试，最多五次；正常维护退出不重试。停启正式服务须人工确认。
-- `RuntimePrerequisite` 负责运行环境预检，`UpdateCore` 负责签名、下载及安装事务；显式编译清单须同时包含二者。
-- 预检沿用 apphost 的 Global x64 .NET 搜索；同 major/minor 检查最高受支持 patch 的完整性，禁止用 `DOTNET_ROOT` 绕过或静默回退掩盖损坏。
+- `RuntimePrerequisite`检查x64 .NET完整性，`RuntimeDeployment`决定签名可选.runtime集合的下载与清理，`UpdateCore`负责签名和安装事务；显式编译清单保持完整。
+- apphost使用AppRelative(.runtime)、Global；系统同major/minor稳定patch满足时，普通启动在结束旧进程后清理匹配签名的自带运行时，更新跳过该集合。系统不满足则保留并使用私有运行时，损坏私有目录不能被全局检测掩盖。
+- 更新blob按请求协商gzip；仓库保存压缩表示及摘要，只公开鉴权哈希路由；客户端按网络字节计进度、解压后验签名长度和SHA256。
+- 更新清单按optional-runtime-v1能力头选择稳定版或自包含兼容版；兼容清单及文件保留签名，发布时验证版本顺序、能力声明和自包含配置。旧更新器通过兼容版迁移后才进入可选运行时布局。
 - 测试执行、依赖选择和调度分别由 `run-tests.mjs`、`test-selection.mjs`、`test-scheduling.mjs` 负责。耗时缓存只影响调度，不能改变断言或跳过条件。
 

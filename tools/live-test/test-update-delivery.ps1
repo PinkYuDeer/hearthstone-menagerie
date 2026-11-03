@@ -24,6 +24,7 @@ $driver = Join-Path $outputRoot 'CheckDelivery.exe'
     (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs') `
     (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/UpdateTransport.cs') `
     (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs') `
+    (Join-Path $taskRoot 'tools/zoo-platform/src/Zoo.Update/RuntimeDeployment.cs') `
     (Join-Path $taskRoot 'tools/zoo-platform/tests/Zoo.Update.Tests/InstallerDriver.cs')
 if ($LASTEXITCODE -ne 0) { throw '更新验收宿主编译失败。' }
 # Check + Prepare are the same engine invoked by the existing program's buttons.

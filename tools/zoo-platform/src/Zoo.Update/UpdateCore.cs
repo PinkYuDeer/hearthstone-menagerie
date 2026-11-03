@@ -59,6 +59,7 @@ namespace Zoo.Update
         [DataMember(Name = "build", IsRequired = true)] public long Build;
         [DataMember(Name = "releaseId", IsRequired = true)] public string ReleaseId;
         [DataMember(Name = "files", IsRequired = true)] public UpdateFile[] Files;
+        [DataMember(Name = "runtime", EmitDefaultValue = false)] public UpdateRuntime Runtime;
     }
     public sealed class VerifiedRelease
     {
@@ -274,6 +275,7 @@ namespace Zoo.Update
                 }
             }
             if (!paths.Contains("Zoo.Desktop.exe")) throw new InvalidDataException("更新清单缺少伴侣入口。");
+            RuntimeDeployment.Validate(manifest);
         }
         public static bool Matches(string path, UpdateFile file)
         {
@@ -362,7 +364,7 @@ namespace Zoo.Update
                 Deployment deployment = LoadDeployment();
                 VerifiedRelease installed = Installed();
                 CleanupCompletedInstallation(installed);
-                byte[] envelope = Fetch(new Uri(UpdateSecurity.ValidateSource(deployment.ServerUrl), "/companion/v1/updates/windows-x64/stable"), UpdateSecurity.MaxEnvelopeBytes, token, ReadDownloadAccess());
+                byte[] envelope = Fetch(new Uri(UpdateSecurity.ValidateSource(deployment.ServerUrl), "/companion/v1/updates/windows-x64/stable"), UpdateSecurity.MaxEnvelopeBytes, token);
                 VerifiedRelease release = UpdateSecurity.VerifyEnvelope(envelope, deployment.PublicKey);
                 if (release.Manifest.Build <= installed.Manifest.Build || release.Manifest.ReleaseId == installed.Manifest.ReleaseId) return null;
                 Dictionary<string, string> local = LocalContent(release, installed, HasMatchingReady(release, deployment.PublicKey, token), token);
@@ -394,11 +396,16 @@ namespace Zoo.Update
         {
             return file.Sha256 + ":" + file.Bytes.ToString(CultureInfo.InvariantCulture);
         }
+        private static UpdateFile[] SelectedFiles(VerifiedRelease release)
+        {
+            if (!RuntimeDeployment.UseGlobal(release.Manifest)) return release.Manifest.Files;
+            return Array.FindAll(release.Manifest.Files, file => !RuntimeDeployment.IsRuntimeFile(file));
+        }
         private Dictionary<string, string> LocalContent(VerifiedRelease release, VerifiedRelease installed, bool useReady, CancellationToken token)
         {
             Dictionary<string, string> local = new Dictionary<string, string>(StringComparer.Ordinal);
             HashSet<string> wanted = new HashSet<string>(StringComparer.Ordinal);
-            foreach (UpdateFile file in release.Manifest.Files)
+            foreach (UpdateFile file in SelectedFiles(release))
             {
                 token.ThrowIfCancellationRequested();
                 string key = ContentKey(file);
@@ -425,7 +432,7 @@ namespace Zoo.Update
         {
             long missing = 0;
             HashSet<string> counted = new HashSet<string>(StringComparer.Ordinal);
-            foreach (UpdateFile file in release.Manifest.Files)
+            foreach (UpdateFile file in SelectedFiles(release))
                 if (!local.ContainsKey(ContentKey(file)) && counted.Add(ContentKey(file))) missing += file.Bytes;
             return missing;
         }
@@ -459,8 +466,9 @@ namespace Zoo.Update
                 staging.DeleteFile(Path.Combine(ReadyApp, "update-installed.json"), token);
                 staging.DeleteFile(Path.Combine(Ready, "update.json"), token);
                 staging.AtomicWrite(pending, release.EnvelopeBytes, token);
+                UpdateFile[] selected = SelectedFiles(release);
                 long total = 0;
-                foreach (UpdateFile file in release.Manifest.Files) total += file.Bytes;
+                foreach (UpdateFile file in selected) total += file.Bytes;
                 Dictionary<string, string> local = LocalContent(release, installed, reuse, token);
                 long downloadTotal = MissingBytes(release, local);
                 ReportProgress(progress, "", "preparing", 0, downloadTotal, 0, total, 0);
@@ -471,7 +479,7 @@ namespace Zoo.Update
                 long prepared = 0, downloaded = 0, reused = 0;
                 try
                 {
-                    foreach (UpdateFile file in release.Manifest.Files)
+                    foreach (UpdateFile file in selected)
                     {
                         token.ThrowIfCancellationRequested();
                         string target = UpdateSecurity.SafePath(ReadyApp, file.Path);
@@ -479,9 +487,13 @@ namespace Zoo.Update
                         string source;
                         if (local.TryGetValue(ContentKey(file), out source))
                         {
-                            if (!UpdateStaging.Matches(source, file, token)) throw new IOException("本地复用文件已变化，请重试更新。");
-                            if (!String.Equals(source, target, StringComparison.OrdinalIgnoreCase))
+                            // Repeated hashes may select another source path even
+                            // when this target is already correct. Never delete a
+                            // verified target just to copy identical bytes: a
+                            // scanner or stale process may have mapped the DLL.
+                            if (!UpdateStaging.Matches(target, file, token))
                             {
+                                if (!UpdateStaging.Matches(source, file, token)) throw new IOException("本地复用文件已变化，请重试更新。");
                                 staging.Copy(source, target, token);
                                 if (!UpdateStaging.Matches(target, file, token)) throw new InvalidDataException("复用文件校验失败，请重试。");
                             }
@@ -492,7 +504,8 @@ namespace Zoo.Update
                             staging.DeleteFile(target, token);
                             DownloadFile(new Uri(UpdateSecurity.ValidateSource(deployment.ServerUrl), "/companion/v1/updates/blobs/" + file.Sha256), target, file,
                                 delegate(long delta, long received) { downloaded += delta; ReportProgress(progress, file.Path, "downloading", downloaded, downloadTotal, prepared + received, total, reused); },
-                                delegate(long discarded) { downloadTotal += discarded; ReportProgress(progress, file.Path, "retrying", downloaded, downloadTotal, prepared, total, reused); }, token);
+                                delegate(long discarded) { downloadTotal += discarded; ReportProgress(progress, file.Path, "retrying", downloaded, downloadTotal, prepared, total, reused); },
+                                delegate(long delta) { downloadTotal += delta; }, token);
                         }
                         // Ready becomes the next app directory. Do not carry
                         // stale read-only bits into its next update cycle.
@@ -502,6 +515,7 @@ namespace Zoo.Update
                         ReportProgress(progress, file.Path, "preparing", downloaded, downloadTotal, prepared, total, reused);
                     }
                     ReportProgress(progress, "", "verifying", downloaded, downloadTotal, prepared, total, reused);
+                    RuntimeDeployment.CleanupBundled(ReadyApp, release);
                     UpdateStaging.Access(ReadyApp, delegate { VerifyTree(ReadyApp, release, false); }, token);
                     token.ThrowIfCancellationRequested();
                     staging.AtomicWrite(Path.Combine(Ready, "update.json"), release.EnvelopeBytes, token);
@@ -516,24 +530,45 @@ namespace Zoo.Update
                 }
             }
         }
-        private static byte[] Fetch(Uri uri, int maximum, CancellationToken token, string access)
+        private byte[] Fetch(Uri uri, int maximum, CancellationToken token)
         {
-            return UpdateTransport.Fetch(uri, maximum, token, access);
+            for (int attempt = 0; ; attempt++)
+            {
+                string access = ReadDownloadAccess();
+                try { return UpdateTransport.Fetch(uri, maximum, token, access); }
+                catch (UpdateTransport.AuthorizationRejected)
+                {
+                    token.ThrowIfCancellationRequested();
+                    RequireAuthorizationRefresh(attempt);
+                }
+            }
+        }
+        private void RequireAuthorizationRefresh(int priorRefreshes)
+        {
+            if (DownloadAccessProvider == null)
+                throw new IOException("更新下载需要登录。请先登录伴侣；旧版伴侣请从已登录的网站下载完整新版。");
+            // Download tickets can expire or be invalidated by a server restart
+            // while account/device login remains valid. Renew via that login
+            // once; a rejected download ticket is not evidence of account logout.
+            if (priorRefreshes >= 1)
+                throw new IOException("更新服务暂未接受下载授权，请稍后重试。当前登录和已校验的文件会保留。");
         }
         private string ReadDownloadAccess()
         {
             if (DownloadAccessProvider == null) return null;
             string access = DownloadAccessProvider();
             if (String.IsNullOrEmpty(access) || access.Length > 1500 || !Regex.IsMatch(access, "^zupdate_[A-Za-z0-9_.-]+$"))
-                throw new InvalidDataException("更新授权无效，请重新登录后重试。");
+                throw new InvalidDataException("更新下载授权无效，请重试更新。");
             return access;
         }
         private void DownloadFile(Uri uri, string target, UpdateFile file, Action<long, long> progress,
-            Action<long> retrying, CancellationToken token)
+            Action<long> retrying, Action<long> resizeTransfer, CancellationToken token)
         {
             UpdateStaging staging = new UpdateStaging(Ready);
             string partial = Path.Combine(Ready, "download.part");
-            for (int attempt = 0; ; attempt++)
+            int networkRetries = 0, authorizationRefreshes = 0;
+            long plannedBytes = file.Bytes;
+            while (true)
             {
                 token.ThrowIfCancellationRequested();
                 staging.DeleteFile(partial, token);
@@ -544,7 +579,15 @@ namespace Zoo.Update
                     // of URLs, progress messages and persistent state.
                     string access = ReadDownloadAccess();
                     UpdateTransport.Download(uri, file, delegate { return staging.OpenDownload(partial, token); },
-                        delegate(long received) { long delta = received - attemptBytes; attemptBytes = received; if (progress != null) progress(delta, received); }, token, access);
+                        delegate(long wire, long expanded)
+                        { long delta = wire - attemptBytes; attemptBytes = wire; if (progress != null) progress(delta, expanded); },
+                        delegate(long length)
+                        {
+                            if (length < 0) return;
+                            if (resizeTransfer != null) resizeTransfer(length - plannedBytes);
+                            plannedBytes = length;
+                        }, token, access);
+                    if (resizeTransfer != null) resizeTransfer(attemptBytes - plannedBytes);
                     if (!UpdateStaging.Matches(partial, file, token)) throw new InvalidDataException("下载文件 SHA256 校验失败。");
                     token.ThrowIfCancellationRequested();
                     staging.MoveDownload(partial, target, token);
@@ -553,9 +596,15 @@ namespace Zoo.Update
                 catch (UpdateTransport.NetworkFailure error)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (attempt >= 2) throw new IOException("更新文件下载失败（已尝试3次）：" + file.Path + "。已校验的文件会保留，请重试。 " + error.Message, error);
+                    if (networkRetries >= 2) throw new IOException("更新文件下载失败（已尝试3次）：" + file.Path + "。已校验的文件会保留，请重试。 " + error.Message, error);
                     if (retrying != null) retrying(attemptBytes);
-                    if (token.WaitHandle.WaitOne(500 * (attempt + 1))) token.ThrowIfCancellationRequested();
+                    if (token.WaitHandle.WaitOne(500 * ++networkRetries)) token.ThrowIfCancellationRequested();
+                }
+                catch (UpdateTransport.AuthorizationRejected)
+                {
+                    token.ThrowIfCancellationRequested();
+                    RequireAuthorizationRefresh(authorizationRefreshes++);
+                    if (retrying != null) retrying(attemptBytes);
                 }
                 finally { staging.CleanupPartial(partial); }
             }
@@ -563,11 +612,15 @@ namespace Zoo.Update
         public void VerifyTree(string tree, VerifiedRelease release, bool withPreserved)
         {
             UpdateSecurity.AssertTreeNoLinks(tree);
+            RuntimeDeployment.ValidateApp(tree, release);
+            bool useGlobal = RuntimeDeployment.UseGlobal(release.Manifest);
             HashSet<string> expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (UpdateFile file in release.Manifest.Files)
             {
                 expected.Add(file.Path);
-                if (!UpdateSecurity.Matches(UpdateSecurity.SafePath(tree, file.Path), file)) throw new InvalidDataException("待安装文件不符合签名清单：" + file.Path);
+                string path = UpdateSecurity.SafePath(tree, file.Path);
+                if (useGlobal && RuntimeDeployment.IsRuntimeFile(file) && !File.Exists(path)) continue;
+                if (!UpdateSecurity.Matches(path, file)) throw new InvalidDataException("待安装文件不符合签名清单：" + file.Path);
             }
             foreach (string path in Directory.GetFiles(tree, "*", SearchOption.AllDirectories))
             {
@@ -681,7 +734,7 @@ namespace Zoo.Update
                 // Check before moving either app directory. Runtime installation
                 // is a separate user action and must never leave a half-update.
                 Stage = "checking-runtime";
-                RuntimePrerequisite.RequireAvailable(ReadyApp);
+                RuntimeDeployment.RequireAvailable(ReadyApp, release);
                 UpdateSecurity.AssertTreeNoLinks(App);
                 Stage = "waiting-files-unlocked";
                 WaitUntilUnlocked(App, 15000);
@@ -980,8 +1033,8 @@ namespace Zoo.Update
                 }
                 release = UpdateSecurity.VerifyEnvelope(UpdateSecurity.ReadBounded(Path.Combine(App, "update-installed.json"), UpdateSecurity.MaxEnvelopeBytes), deployment.PublicKey);
                 if (release.Manifest.ReleaseId != transaction.ReleaseId) throw new InvalidDataException("恢复版本不符。");
-                foreach (UpdateFile file in release.Manifest.Files)
-                    if (!UpdateSecurity.Matches(UpdateSecurity.SafePath(App, file.Path), file)) throw new InvalidDataException("新版文件缺失或损坏。");
+                VerifyTree(App, release, true);
+                RuntimeDeployment.RequireAvailable(App, release);
                 WriteResult(false, "已完成中断的新版文件替换；如仍无法启动，请下载最新版完整包：" + packageUrl);
                 DeleteOwnedDirectory(Previous);
                 DeleteOwnedDirectory(Ready);

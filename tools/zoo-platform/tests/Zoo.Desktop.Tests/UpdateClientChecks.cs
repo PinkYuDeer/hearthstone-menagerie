@@ -8,6 +8,16 @@ internal static class UpdateClientChecks
     public static void Run(Action<bool, string> check)
     {
         var downloading = new CompanionUpdateProgress(1024, 2048, "changed.dll", 1024, 1024 * 1024, 0, "downloading");
+        var buffer = new UpdateProgressBuffer();
+        for (var index = 0; index < 100000; index++) buffer.Report(downloading with { CompletedBytes = index });
+        check(buffer.Take()?.CompletedBytes == 99999 && buffer.Take() is null,
+            "a burst of download reads retains only the latest UI snapshot without a callback backlog");
+        buffer.Report(downloading with { Phase = "retrying", CompletedBytes = 1234 });
+        check(buffer.Take() is { Phase: "retrying", CompletedBytes: 1234 },
+            "the final download snapshot can be flushed before cancellation or failure without losing transferred bytes");
+        check(UpdatePresentation.ProgressDescription(downloading) ==
+            UpdatePresentation.ProgressDescription(downloading with { CompletedBytes = 2048, ReusedBytes = 512 }),
+            "download byte changes leave the explanatory paragraph stable while dedicated counters update");
         check(downloading.DownloadPercent == 50 && downloading.PreparationPercent < 1,
             "network progress uses download bytes independently from complete application preparation");
         check(downloading.Description.Contains($"已下载 {TaskPresentation.FormatBytes(1024)} / {TaskPresentation.FormatBytes(2048)}") &&

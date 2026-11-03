@@ -213,7 +213,7 @@ test('HTTP delivers public signed metadata and authorized streaming blobs with e
     const get = await rawRequest(origin, path), head = await rawRequest(origin, path, 'HEAD');
     assert.equal(get.status, 200); assert.equal(head.status, 200);
     assert.equal(get.headers['cache-control'], 'private, no-store');
-    assert.equal(get.headers.vary, 'Cookie, Authorization');
+    assert.equal(get.headers.vary, 'Cookie, Authorization' + (path.startsWith(COMPANION_UPDATE_BLOB_PREFIX) ? ', Accept-Encoding' : ', X-Zoo-Update-Capabilities'));
     assert.equal(get.headers['content-length'], String(get.bytes.length));
     assert.equal(head.headers['content-length'], get.headers['content-length']); assert.equal(head.bytes.length, 0);
     assert.equal(get.headers['set-cookie'], undefined); assert.equal(get.headers['x-content-type-options'], 'nosniff');

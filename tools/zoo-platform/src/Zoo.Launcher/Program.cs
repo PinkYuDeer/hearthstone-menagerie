@@ -28,11 +28,14 @@ namespace Zoo.Launcher
                 if (arguments.Length == 0 || arguments[0] != "--apply-update") return ShowError("更新启动参数无效。");
 #else
                 UpdateEngine updates = new UpdateEngine(AppDomain.CurrentDomain.BaseDirectory);
+                bool callback = false;
                 if (arguments.Length > 0 && arguments[0].StartsWith("zoo-companion:", StringComparison.OrdinalIgnoreCase))
                 {
                     if (arguments.Length != 1 || !IsAuthorizationCallback(arguments[0])) return ShowError("网页登录返回地址无效。");
+                    callback = true;
                 }
                 else RegisterProtocol(AppDomain.CurrentDomain.BaseDirectory);
+                if (!callback) CompanionProcesses.StopPrevious(updates.Root, delegate { RequestAgentShutdown(updates); });
 #endif
                 if (arguments.Length > 0 && arguments[0] == "--apply-update")
                 {
@@ -60,6 +63,10 @@ namespace Zoo.Launcher
                 }
                 try { updates.Recover(); }
                 catch (Exception error) { return ShowRepair("更新未完成，请下载最新版完整包覆盖程序文件。\n配置和个人数据会保留。\n错误代码：" + error.HResult, updates.RepairUrl()); }
+#if !UPDATE_WORKER
+                if (!callback && File.Exists(Path.Combine(updates.App, "update-installed.json")))
+                    using (updates.Acquire()) { RuntimeDeployment.CleanupBundled(updates.App, updates.Installed()); }
+#endif
                 ProcessStartInfo start = CreateStartInfo(AppDomain.CurrentDomain.BaseDirectory, arguments);
                 if (!File.Exists(start.FileName))
                     return ShowRepair("未找到 app 文件夹中的伴侣程序，请下载最新版完整包。", updates.RepairUrl());
@@ -84,6 +91,30 @@ namespace Zoo.Launcher
         {
             MessageBox(IntPtr.Zero, "动物园伴侣启动失败：\n" + detail, "动物园伴侣", 0x10);
             return 1;
+        }
+        private static void RequestAgentShutdown(UpdateEngine updates)
+        {
+            try
+            {
+                VerifiedRelease release = updates.Installed();
+                UpdateFile agent = Array.Find(release.Manifest.Files, file => file.Path == "Zoo.Agent.exe");
+                string executable = Path.Combine(updates.App, "Zoo.Agent.exe");
+                if (agent == null || !UpdateSecurity.Matches(executable, agent)) return;
+                LocalConfiguration config = UpdateSecurity.ReadJson<LocalConfiguration>(
+                    UpdateSecurity.ReadBounded(Path.Combine(updates.Root, "Zoo.config.json"), 65536));
+                if (String.IsNullOrWhiteSpace(config.DataDirectory)) return;
+                updates.ValidateDataLocation(config.DataDirectory);
+                string data = Path.GetFullPath(Path.IsPathRooted(config.DataDirectory) ? config.DataDirectory : Path.Combine(updates.Root, config.DataDirectory));
+                using (Process process = Process.Start(new ProcessStartInfo {
+                    FileName = executable, WorkingDirectory = updates.App, UseShellExecute = false, CreateNoWindow = true,
+                    Arguments = "--request-shutdown-for-update --data-dir " + QuoteArgument(data)
+                        + " --fixed-server " + QuoteArgument(updates.LoadDeployment().ServerUrl)
+                }))
+                    if (process != null && !process.WaitForExit(4000)) { process.Kill(); process.WaitForExit(1000); }
+            }
+            // The process cleanup still terminates a hung or incompatible old
+            // Agent after this bounded attempt. Its durable spool is retained.
+            catch (Exception) { }
         }
         private static int ShowRepair(string detail, string url)
         {

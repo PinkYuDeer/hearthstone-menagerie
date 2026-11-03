@@ -16,14 +16,21 @@ test('Windows distribution consistently builds and publishes the requested runti
     .map(match => match[0]).filter(command => command.includes("'-r', 'win-x64'"));
   assert.equal(commands.length, 2, 'both the Windows app build and publish must declare runtime deployment');
   assert.match(source, /\[bool\]\$SelfContained = \$true/);
+  assert.match(source, /\[switch\]\$LegacySelfContained/);
+  assert.match(source, /\$selfContainedArgument = if \(\$LegacySelfContained\) \{ 'true' \} else \{ 'false' \}/,
+    'the default uses framework-dependent apphosts, while the compatibility release can retain old app-local runtime loading');
+  assert.match(source, /legacySelfContained = \[bool\]\$LegacySelfContained/,
+    'compatibility and optional-runtime packages must have distinct cache inputs');
   for (const command of commands) {
     assert.match(command, /'--self-contained', \$selfContainedArgument/);
   }
   for (const name of ['Zoo.Agent', 'Zoo.Desktop']) {
     const project = await readFile(join(ROOT, 'tools/zoo-platform/src', name, name + '.csproj'), 'utf8');
     assert.match(project, /<AppHostDotNetSearch Condition="'\$\(SelfContained\)' == 'true'">AppLocal<\/AppHostDotNetSearch>/);
-    assert.match(project, /<AppHostDotNetSearch Condition="'\$\(SelfContained\)' != 'true'">Global<\/AppHostDotNetSearch>/);
+    assert.match(project, /<AppHostDotNetSearch Condition="'\$\(SelfContained\)' != 'true'">AppRelative;Global<\/AppHostDotNetSearch>/);
+    assert.match(project, /<AppHostRelativeDotNet>\.runtime<\/AppHostRelativeDotNet>/);
   }
+  assert.match(source, /'package-runtime\.mjs'[\s\S]*?--runtime-pack \$runtimePackDirectory/);
   assert.ok(source.indexOf("'verify-windows-startup.mjs'") < source.indexOf("@('prepare', '--package'"),
     'bundled processes must actually start before publication');
 });
@@ -41,11 +48,20 @@ test('the Windows publisher reuses verified inputs and preserves the old package
       await mkdir(join(platform, 'tests', project), { recursive: true });
       await writeFile(join(platform, 'tests', project, project + '.csproj'), '<Project/>');
     }
-    await mkdir(join(platform, 'tests/Zoo.Update.Tests'), { recursive: true });
-    for (const [file, marker] of [['src/Zoo.Launcher/test.ps1', 'launcher-check'], ['tests/Zoo.Update.Tests/test.ps1', 'update-check']])
+    for (const directory of ['Zoo.Update.Tests', 'Zoo.Runtime.Deployment.Tests', 'Zoo.Update.Transport.Framework.Tests'])
+      await mkdir(join(platform, 'tests', directory), { recursive: true });
+    for (const [file, marker] of [['src/Zoo.Launcher/test.ps1', 'launcher-check'], ['tests/Zoo.Update.Tests/test.ps1', 'update-check'],
+      ['tests/Zoo.Update.Tests/test-processes.ps1', 'process-check'], ['tests/Zoo.Runtime.Deployment.Tests/test.ps1', 'runtime-check'],
+      ['tests/Zoo.Update.Transport.Framework.Tests/test.ps1', 'framework-gzip-check']])
       await writeFile(join(platform, file), `Add-Content -LiteralPath $env:ZOO_FIXTURE_LOG -Value '${marker}'`);
-    for (const file of ['publish-windows.ps1', 'package-cache.ps1', 'verify-windows-runtime.mjs'])
+    for (const file of ['publish-windows.ps1', 'package-cache.ps1', 'verify-windows-runtime.mjs', 'package-runtime.mjs'])
       await copyFile(join(ROOT, 'tools/zoo-platform', file), join(platform, file));
+    await mkdir(join(fixture, 'tests'));
+    for (const name of ['companion-update-transport-e2e', 'companion-update-auth-chain', 'companion-update-compression', 'windows-optional-runtime'])
+      await writeFile(join(fixture, 'tests', name + '.test.mjs'), `import test from 'node:test';
+import {appendFileSync} from 'node:fs';
+test('${name}', () => appendFileSync(process.env.ZOO_FIXTURE_LOG, '${name}\\n'));
+`);
     await mkdir(join(fixture, 'tools/maintenance'), { recursive: true });
     await copyFile(join(ROOT, 'tools/maintenance/work-root.mjs'), join(fixture, 'tools/maintenance/work-root.mjs'));
     await writeFile(join(platform, 'src/Zoo.Desktop/Zoo.Desktop.csproj'), '<Project><PropertyGroup><Version>1.2.3</Version></PropertyGroup></Project>');
@@ -105,6 +121,10 @@ function dotnet {
     $global:LASTEXITCODE = 0
     if ($Arguments[0] -eq '--version') { Write-Output $env:ZOO_FIXTURE_SDK; return }
     Add-Content -LiteralPath $env:ZOO_FIXTURE_LOG -Value $Arguments[0]
+    if ($Arguments[0] -eq 'restore') {
+        New-Item -ItemType Directory -Path $Arguments[[Array]::IndexOf($Arguments,'--artifacts-path')+1] -Force | Out-Null
+        return
+    }
     if ($env:ZOO_FIXTURE_FAIL -eq 'yes') { $global:LASTEXITCODE=1; return }
     if ($env:ZOO_FIXTURE_DRIFT -eq 'yes') { Add-Content -LiteralPath $source -Value 'concurrent edit'; $env:ZOO_FIXTURE_DRIFT='' }
     if ($Arguments[0] -eq 'build') {
@@ -188,6 +208,9 @@ Check ((Calls) -eq $count+7) 'Default checks did not build both existing test pr
 $log=@(Get-Content -LiteralPath $env:ZOO_FIXTURE_LOG)
 Check (@($log | Where-Object { $_ -eq 'run' }).Count -eq 3) 'Default checks did not run both test projects and the identity bridge tests'
 Check ($log -contains 'launcher-check' -and $log -contains 'update-check') 'Default native checks were omitted'
+foreach ($check in @('process-check','runtime-check','framework-gzip-check','companion-update-transport-e2e','companion-update-auth-chain','companion-update-compression','windows-optional-runtime')) {
+    Check (@($log | Where-Object { $_ -eq $check }).Count -eq 1) ('Default update check was omitted or repeated: '+$check)
+}
 $before=Snapshot
 & $publisher @options
 Check ((Calls) -eq $count+7 -and (Snapshot) -eq $before) 'A package that passed default checks was rebuilt'
@@ -242,8 +265,12 @@ Check (@($log | Where-Object { $_ -eq 'download-publication' }).Count -eq 2) 'Fr
 Clean
 Write-Output 'PACKAGE_CACHE_CONTRACT_PASSED'
 `);
+    // The publisher starts independent Node test processes. They must not
+    // inherit this parent's node:test child marker and silently skip checks.
+    const childEnv = { ...process.env };
+    delete childEnv.NODE_TEST_CONTEXT;
     const { stdout } = await promisify(execFile)('pwsh', ['-NoProfile', '-File', driver, '-Root', fixture],
-      { windowsHide: true, timeout: 55000, maxBuffer: 1024 * 1024 });
+      { env: childEnv, windowsHide: true, timeout: 55000, maxBuffer: 1024 * 1024 });
     assert.match(stdout, /PACKAGE_CACHE_CONTRACT_PASSED/);
   });
 
@@ -266,8 +293,9 @@ test('the selected formal package is signed, complete and validates its declared
       for (const entry of await readdir(path, { withFileTypes: true })) {
         assert.equal(entry.isSymbolicLink(), false, 'package cannot contain linked entries');
         const name = prefix + entry.name;
-        if (verified.runtime.mode !== 'self-contained') assert.doesNotMatch(name, /(?:^|\/)(?:coreclr|clrjit|hostfxr|hostpolicy|System\.Private\.CoreLib)\.dll$/i,
-          'package cannot retain a bundled .NET runtime file');
+        if (verified.runtime.mode !== 'self-contained' && !name.startsWith('app/.runtime/'))
+          assert.doesNotMatch(name, /(?:^|\/)(?:coreclr|clrjit|hostfxr|hostpolicy|System\.Private\.CoreLib)\.dll$/i,
+            'framework-dependent package can bundle .NET only in its verified optional private root');
         if (entry.isDirectory()) await walk(join(path, entry.name), name + '/');
       }
     }

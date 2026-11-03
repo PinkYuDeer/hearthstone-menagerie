@@ -201,6 +201,13 @@ namespace Zoo.Launcher
                 string configFile = Path.Combine(config, "Zoo.Desktop.runtimeconfig.json");
                 File.WriteAllText(configFile, "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.10\"},\"rollForward\":\"LatestPatch\"}}");
                 Require(RuntimePrerequisite.RequiredVersion(config) == required, "Runtime diagnostics must preserve the package's exact framework requirement.");
+                string brokenPrivate = Path.Combine(config, RuntimeDeployment.DirectoryName);
+                Directory.CreateDirectory(brokenPrivate);
+                Require(RuntimeSetupDialog.DiagnoseApplication(config, required) == RuntimeAvailability.IncompleteInstallation,
+                    "Retrying runtime detection hid a broken private host behind the global runtime.");
+                Directory.Delete(brokenPrivate);
+                Require(RuntimeSetupDialog.DiagnoseApplication(config, required) == RuntimePrerequisite.DiagnoseGlobal(required),
+                    "Runtime detection did not recheck the application's actual launch environment.");
                 File.WriteAllText(configFile, "{\"runtimeOptions\":{\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"10.0.10\"},\"rollForward\":\"Major\"}}");
                 bool rejected = false;
                 try { RuntimeSetupDialog.EnsureAvailable(config); } catch (InvalidDataException) { rejected = true; }

@@ -62,6 +62,7 @@ try {
       join(workspace, 'tools/zoo-platform/src/Zoo.Update/UpdateStaging.cs'),
       join(workspace, 'tools/zoo-platform/src/Zoo.Update/UpdateTransport.cs'),
       join(workspace, 'tools/zoo-platform/src/Zoo.Update/RuntimePrerequisite.cs'),
+      join(workspace, 'tools/zoo-platform/src/Zoo.Update/RuntimeDeployment.cs'),
       join(workspace, 'tools/zoo-platform/tests/Zoo.Update.Tests/InstallerDriver.cs')]);
   const prepare = () => execute(driver, [join(fixture, 'installation'), 'prepare'], { windowsHide: true, timeout: 60000 });
   const first = await prepare();

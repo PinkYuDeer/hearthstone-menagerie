@@ -123,6 +123,9 @@ internal static class IngestV2WebLoginChecks
                 case "/ingest/v2/status":
                     Require(request.Headers.Authorization?.Parameter == SessionToken, "V2 status omitted its session bearer.");
                     return Json(HttpStatusCode.OK, new { webState = new { state = "paired_idle", accountId = AccountId } });
+                case "/ingest/v2/update-access":
+                    Require(request.Headers.Authorization?.Parameter == SessionToken, "Update ticket did not reuse the logged-in session.");
+                    return Json(HttpStatusCode.OK, new { token = "zupdate_fixture_download", expiresAt = DateTimeOffset.UtcNow.AddMinutes(10).ToString("O") });
                 case "/ingest/v2/captures" when paused:
                     return Json(HttpStatusCode.OK, new { ack = 0,
                         webState = new { state = "paired_idle", accountId = AccountId } });
@@ -145,6 +148,13 @@ internal static class IngestV2WebLoginChecks
             NoCapabilities(pending);
             var approved = await host.ExecuteAsync("pollWebLogin", Empty);
             AccountReady(approved, remember);
+            int approvedLogins = polls;
+            int approvedPairings = calls.Count(path => path == "/ingest/v2/pairings");
+            var update = await host.ExecuteAsync("getUpdateAccess", Empty);
+            Require(update.GetProperty("token").GetString() == "zupdate_fixture_download"
+                && polls <= approvedLogins + 1 && calls.Count(path => path == "/ingest/v2/pairings") == approvedPairings,
+                "An already logged-in account had to pair again or repeatedly renew its device for an update ticket.");
+            AccountReady(await host.ExecuteAsync("getStatus", Empty), remember);
             Require(credentials.Load() is not null || !remember, "Remembered v2 login did not persist device credentials.");
             Require((sessions.Load() is not null) == remember, "Temporary v2 login retained a saved account session.");
             if (remember)
@@ -169,6 +179,10 @@ internal static class IngestV2WebLoginChecks
             {
                 AccountReady(status, true);
                 Require(polls > sessionsBeforeRestart, "Cold remembered login trusted cached identity without v2 device revalidation.");
+                int verifiedLogins = polls;
+                var update = await restarted.ExecuteAsync("getUpdateAccess", Empty);
+                Require(update.GetProperty("token").GetString() == "zupdate_fixture_download" && polls == verifiedLogins,
+                    "Restored login required another login to download an update.");
                 if (paused)
                 {
                     Require(status.GetProperty("connectionState").GetString() == "paused"

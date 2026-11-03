@@ -217,9 +217,24 @@ public sealed partial class MainWindow
             download.Value = progress.DownloadPercent;
             preparation.Value = progress.PreparationPercent;
             download.IsIndeterminate = preparation.IsIndeterminate = progress.Phase == "initializing";
-            C<TextBlock>(prefix + "DownloadProgressText").Text = UpdatePresentation.DownloadProgressText(progress);
-            C<TextBlock>(prefix + "PreparationProgressText").Text = UpdatePresentation.PreparationProgressText(progress);
+            SetUpdateText(prefix + "DownloadProgressText", UpdatePresentation.DownloadProgressText(progress));
+            SetUpdateText(prefix + "PreparationProgressText", UpdatePresentation.PreparationProgressText(progress));
         }
+    }
+
+    private void SetUpdateText(string name, string text)
+    {
+        var block = C<TextBlock>(name);
+        if (!string.Equals(block.Text, text, StringComparison.Ordinal)) block.Text = text;
+    }
+
+    private void ApplyDownloadProgress(CompanionUpdateProgress progress)
+    {
+        _updateProgress = progress;
+        var description = UpdatePresentation.ProgressDescription(progress);
+        SetUpdateText("UpdateDetailText", description);
+        SetUpdateText("StartupUpdateDetail", description);
+        RenderUpdateProgress();
     }
 
     private async Task<bool> CheckUpdatesAsync(bool userInitiated, bool startup = false)
@@ -263,13 +278,14 @@ public sealed partial class MainWindow
         _updateCancellation = cancellation;
         UpdateControls();
         C<TextBlock>("UpdateStatusText").Text = $"正在准备更新 {release.Version}…";
-        var progress = new Progress<CompanionUpdateProgress>(p => Dispatcher.UIThread.Post(() =>
+        var progress = new UpdateProgressBuffer();
+        var renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        renderTimer.Tick += (_, _) =>
         {
-            if (_updatesClosed || !_updateDownloading || !ReferenceEquals(_updateCancellation, cancellation)) return;
-            _updateProgress = p;
-            C<TextBlock>("UpdateDetailText").Text = p.Description;
-            UpdateControls();
-        }));
+            if (_updatesClosed) { renderTimer.Stop(); return; }
+            if (progress.Take() is { } latest) ApplyDownloadProgress(latest);
+        };
+        renderTimer.Start();
         try
         {
             var completed = await _updates.PrepareAsync(release, progress, cancellation.Token);
@@ -280,6 +296,7 @@ public sealed partial class MainWindow
         }
         catch (OperationCanceledException)
         {
+            if (!_updatesClosed && progress.Take() is { } latest) ApplyDownloadProgress(latest);
             _updateDownloading = false;
             if (!_updatesClosed)
             {
@@ -290,6 +307,7 @@ public sealed partial class MainWindow
         }
         catch (Exception e)
         {
+            if (!_updatesClosed && progress.Take() is { } latest) ApplyDownloadProgress(latest);
             _updateDownloading = false;
             if (!_updatesClosed)
             {
@@ -299,7 +317,7 @@ public sealed partial class MainWindow
                 UpdatePageVisibility();
             }
         }
-        finally { _updateCancellation = null; _updateDownloading = false; if (!_updatesClosed) UpdateControls(); }
+        finally { renderTimer.Stop(); _updateCancellation = null; _updateDownloading = false; if (!_updatesClosed) UpdateControls(); }
     }
 
     private async Task InstallUpdateAsync()

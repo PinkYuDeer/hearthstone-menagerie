@@ -12,11 +12,16 @@ param(
     # $env:ZOO_WORK_ROOT (or <repo>/../zoo-work) + dependencies/IdentityLibraries.
     [string]$IdentityLibraryDirectory,
     [bool]$SelfContained = $true,
+    # One migration release for clients whose old updater only understands
+    # self-contained packages. Ordinary releases use the optional private root.
+    [switch]$LegacySelfContained,
     [switch]$SkipTests,
     [switch]$SkipUpdatePublication
 )
 $ErrorActionPreference = 'Stop'
-$selfContainedArgument = $SelfContained.ToString().ToLowerInvariant()
+# All apphosts stay framework-dependent so the signed binaries/configs work
+# with either the optional private root or the machine's compatible runtime.
+$selfContainedArgument = if ($LegacySelfContained) { 'true' } else { 'false' }
 $script:relaunchCompanion = $false
 $env:MSBuildEnableWorkloadResolver = 'false'
 $nodePath = 'C:\Program Files\nodejs\node.exe'
@@ -301,10 +306,31 @@ try {
         $SignToolPath = Get-ChildItem -LiteralPath $kitsPath -Filter signtool.exe -File -Recurse | Where-Object { $_.Directory.Name -eq 'x64' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
         if (-not $SignToolPath) { throw 'Official Windows SDK SignTool is required.' }
     }
+    $runtimePackDirectory = $null
+    $dotnetRoot = $null
+    $bundledRuntimeVersion = $null
+    if ($SelfContained -and -not $LegacySelfContained) {
+        $runtimePropertiesJson = & dotnet msbuild (Join-Path $PSScriptRoot 'src/Zoo.Agent/Zoo.Agent.csproj') -nologo '-getProperty:BundledNETCoreAppPackageVersion,NetCoreRoot,NuGetPackageRoot'
+        if ($LASTEXITCODE -ne 0) { throw '无法确定SDK对应的官方.NET运行时包。' }
+        $runtimeProperties = ($runtimePropertiesJson -join "`n" | ConvertFrom-Json).Properties
+        $bundledRuntimeVersion = [string]$runtimeProperties.BundledNETCoreAppPackageVersion
+        if ($bundledRuntimeVersion -notmatch '^10\.0\.\d+$') { throw 'SDK没有提供稳定.NET10运行时版本。' }
+        $runtimePackDirectory = Join-Path ([string]$runtimeProperties.NuGetPackageRoot) "microsoft.netcore.app.runtime.win-x64/$bundledRuntimeVersion"
+        $dotnetRoot = [string]$runtimeProperties.NetCoreRoot
+    }
+    # NuGet restore changes the Agent lock's RID section. Settle it before
+    # fingerprinting instead of rejecting a successful build for that change.
+    $ownsCompilation = $true
+    $restoreArtifacts = Join-Path $compilationRoot 'restore'
+    if ($SelfContained) {
+        Invoke-Dotnet -Arguments @('restore', (Join-Path $PSScriptRoot 'src/Zoo.Agent/Zoo.Agent.csproj'), '-r', 'win-x64', '-p:SelfContained=true', '--force-evaluate', '--artifacts-path', $restoreArtifacts)
+    }
+    Invoke-Dotnet -Arguments @('restore', (Join-Path $PSScriptRoot 'src/Zoo.Agent/Zoo.Agent.csproj'), '-r', 'win-x64', "-p:SelfContained=$selfContainedArgument", '--force-evaluate', '--artifacts-path', $restoreArtifacts)
     $inputParameters = [ordered]@{ serverUrl = $ServerUrl; dataDirectory = $DataDirectory; installed = $installedPath;
         repository = $UpdateRepositoryDirectory; signing = $UpdateSigningDirectory; certificate = $CertificateThumbprint;
         signTool = $SignToolPath; nodeVersion = [string](& $nodePath --version); skipTests = [bool]$SkipTests;
-        rid = 'win-x64'; configuration = 'Release'; selfContained = $SelfContained }
+        rid = 'win-x64'; configuration = 'Release'; selfContained = $SelfContained; legacySelfContained = [bool]$LegacySelfContained;
+        runtimePackDirectory = $runtimePackDirectory; dotnetRoot = $dotnetRoot }
     $inputFingerprint = Get-DistributionFingerprint $workspaceRoot $inputParameters
     if (Test-DistributionCache $releasePath $inputFingerprint) {
         if (-not $SkipUpdatePublication) {
@@ -335,7 +361,10 @@ try {
         Invoke-Dotnet -Arguments @('run', '--project', $bridgeTests, '-c', 'Release', '--artifacts-path', ((Join-Path $compilationRoot 'checks') + [IO.Path]::DirectorySeparatorChar))
         & (Join-Path $PSScriptRoot 'src/Zoo.Launcher/test.ps1')
         & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Tests/test.ps1')
-        & $nodePath --test (Join-Path $workspaceRoot 'tests/companion-update-transport-e2e.test.mjs')
+        & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Tests/test-processes.ps1')
+        & (Join-Path $PSScriptRoot 'tests/Zoo.Runtime.Deployment.Tests/test.ps1')
+        & (Join-Path $PSScriptRoot 'tests/Zoo.Update.Transport.Framework.Tests/test.ps1')
+        & $nodePath --test (Join-Path $workspaceRoot 'tests/companion-update-transport-e2e.test.mjs') (Join-Path $workspaceRoot 'tests/companion-update-auth-chain.test.mjs') (Join-Path $workspaceRoot 'tests/companion-update-compression.test.mjs') (Join-Path $workspaceRoot 'tests/windows-optional-runtime.test.mjs')
         if ($LASTEXITCODE -ne 0) { throw '应用内更新网络链路测试失败。' }
         $checksPath = Assert-ChildPath (Join-Path $compilationRoot 'checks') $compilationRoot
         if (Test-Path -LiteralPath $checksPath -PathType Container) { Remove-Item -LiteralPath $checksPath -Recurse -Force }
@@ -349,6 +378,10 @@ try {
     }
     foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
         Invoke-Dotnet -Arguments @('publish', (Join-Path $PSScriptRoot "src/$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', $selfContainedArgument, '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
+    }
+    if ($SelfContained -and -not $LegacySelfContained) {
+        & $nodePath (Join-Path $PSScriptRoot 'package-runtime.mjs') --app $stageApp --runtime-pack $runtimePackDirectory --dotnet-root $dotnetRoot --version $bundledRuntimeVersion
+        if ($LASTEXITCODE -ne 0) { throw '可选.NET运行时布局生成失败。' }
     }
     [void](Assert-ChildPath $buildArtifacts $compilationRoot)
     Remove-Item -LiteralPath $buildArtifacts -Recurse -Force

@@ -196,7 +196,8 @@ public sealed partial class MainWindow
             "failed" => "更新未准备完成，请重试或退出",
             _ => "正在准备更新 0.1.3…"
         };
-        C<TextBlock>("UpdateDetailText").Text = _updateProgress.Description;
+        C<TextBlock>("UpdateDetailText").Text = _updateDownloading
+            ? UpdatePresentation.ProgressDescription(_updateProgress) : _updateProgress.Description;
         UpdatePageVisibility();
         UpdateControls();
         if (!_startupUpdateOffered)
