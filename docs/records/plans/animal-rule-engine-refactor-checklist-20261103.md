@@ -234,7 +234,7 @@
 
 **目标**：完整实现计分交互；阶段门槛参考对拍一次，差异按图鉴与用户约定判断（调整A3）。
 
-当前检查点：实现与测试保存在[阶段3记录](../testing/rule-engine-stage3-20261104.md)。最终smoke556/556、ingest1429/1429，全量7427/7454（24旧失败、3跳过、无新增）；§L4曾触发，已停止并保存恢复提交，等待用户决定继续。A3尚未运行，逐项验收与阶段门槛均未勾选。
+当前检查点：阶段3成果已移入 beta，并按[收尾计划](beta-cleanup-followup-20261105.md)4.4–4.5复验、独立审核、部署及push。全量1146/1146（105个guard与1041个规则测试）、冒烟17/17，均零失败/跳过/TODO；静态检查与22项部署探测通过。历史§L4停止记录保留，继续执行依据为用户授权的收尾与[发布计划](beta-release-plan-20261105.md)。3.1–3.6与阶段门槛完成；A3按调整三§4在5a前执行一次。下一项为4.0。
 
 - [x] **3.1 `lib/rules/interactions/immunity.mjs`（熊）**：按接收者与回合拦截 `directed` 效果，熊自身产出不拦；目标选择期的熊保护（取代 `EFFECT_TARGET_ROLES`/`skillTargetImmunePlayerIds`/`assertSkillTargetsAvailable`，改为定义中 `targets.directed: true`）。模块 `animals/bear.mjs` 只注册拦截器。
   - 测试：`tests/unit/bear-target-selection`、`tests/ui/bear-target-ui`。
@@ -247,7 +247,7 @@
 - [x] **3.5 鸳鸯**：`animals/mandarin-duck.mjs` + `interactions/sharing.mjs`（迁入 `duckSharingGroups`）；⑥Finalize：按（基础 + 技能 + 修正）连通组平分，苦命鸳鸯奖励，平分变化派生反弹收益但不翻转；免疫/乌龟调整过的平分项不进入 `finalShares`（与旧实现一致）。
   - 测试：`tests/unit/duck-binding-lifecycle`、`duck-connected-settlement`。
 - [x] **3.6 未触发拦截器 0 分说明**（⑦）。
-- [ ] **阶段 3 门槛**：旧测试已处置并有对照；交互矩阵pending启用；全量、ingest、smoke与静态检查；参考对拍一次按调整A3判断差异；一次独立审核；push。
+- [x] **阶段 3 门槛**：旧测试已处置并有对照；交互矩阵pending启用；全量、ingest、smoke与静态检查；参考对拍一次按调整A3判断差异；一次独立审核；push。
 
 ---
 
