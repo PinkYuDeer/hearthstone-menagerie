@@ -26,14 +26,14 @@
 
 可直接复用的资产：
 
-- [CollectorEngine.cs](../../../../src/main/companion/Collector/Core/CollectorEngine.cs)的 Core 明确隔离 OS、内存读取与网络，适合作为云端 C# Worker 的解析核心。已有战斗、招募、伤害与视角模型作为回归基线。
+- [CollectorEngine.cs](../../../../src/main/companion/Collector/Core/Engine/CollectorEngine.cs)的 Core 明确隔离 OS、内存读取与网络，适合作为云端 C# Worker 的解析核心。已有战斗、招募、伤害与视角模型作为回归基线。
 - [skills.mjs](../../../../src/main/server/engine/skills.mjs)与[tournament.mjs](../../../../src/main/server/engine/tournament.mjs)包含现有规则、自动批准、被动激活和复杂效果关系。先包装统一接口并冻结行为，再逐动物拆模块。
 - [server.mjs](../../../../src/main/server/server.mjs)已有按房间队列、SSE revision、慢连接处理和权限投影；这些设计继续保留。当前同步 SQLite、全量房间内存状态和进程内锁不能直接支持多实例权威写入。
 - [tournament.js](../../../../src/main/web/js/tournament.js)已有玩家流程，但动物表单存在硬编码。需要抽出通用任务渲染器，否则规则移到服务器后仍会逐动物修改前端。
 
 必须替换的生产路径：
 
-- [MainForm.cs](../../../../src/main/companion/Collector/Windows/MainForm.cs)的持续状态计算/刷新与[JsonlEventSink.cs](../../../../src/main/companion/Collector/Core/JsonlEventSink.cs)的多份输出、逐行刷盘，保留为诊断参考，退出默认常驻路径。
+- [MainForm.cs](../../../../src/main/companion/Collector/Windows/MainForm.cs)的持续状态计算/刷新与[JsonlEventSink.cs](../../../../src/main/companion/Collector/Core/Replay/JsonlEventSink.cs)的多份输出、逐行刷盘，保留为诊断参考，退出默认常驻路径。
 - [PowerLogMonitor.cs](../../../../src/main/companion/Collector/Windows/PowerLogMonitor.cs)已有读量上限，但半行缓存、跨重启文件代际及检查点恢复需要重做可靠性契约。现有“写了 checkpoint”不等于可靠投递。
 - 动物使用稳定 `animalKey`；保留按规则版本解释的历史数字映射。当前 `GOD_ROLE_ID = ANIMAL_ROLE_COUNT + 1` 不能成为长期身份键。
 

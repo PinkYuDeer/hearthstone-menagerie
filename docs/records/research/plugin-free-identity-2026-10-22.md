@@ -25,7 +25,7 @@
 
 游戏账号与 BNET 主账号属于两个 ID 域。桥同时检查映射值自己的 ID、owner、玩家主账号和 account ID；不取第一个任意游戏账号。读取有大小上限，重复/冲突映射拒绝补全，key/value 同槽对应。每次观察只建立一次全局账号索引；不会因 Scry 为字段创建新 wrapper 而为八名玩家重复全量扫描。账号层补全后重读大厅 UUID；期间换局或 UUID 缺失则丢弃这次补全名单。
 
-实现位于 [CollectorEngine.cs](../../../src/main/companion/Collector/Core/CollectorEngine.cs)、[ParticipantIdentityFallback.cs](../../../src/main/companion/Collector/IdentityBridge/ParticipantIdentityFallback.cs)、[PresenceIdentityReader.cs](../../../src/main/companion/Collector/IdentityBridge/PresenceIdentityReader.cs)。外部桥没有注入、游戏方法调用、鼠标悬停依赖或主动请求玩家 presence。字段不兼容时保持原始名称并给出诊断。
+实现位于 [CollectorEngine.cs](../../../src/main/companion/Collector/Core/Engine/CollectorEngine.cs)、[ParticipantIdentityFallback.cs](../../../src/main/companion/Collector/IdentityBridge/ParticipantIdentityFallback.cs)、[PresenceIdentityReader.cs](../../../src/main/companion/Collector/IdentityBridge/PresenceIdentityReader.cs)。外部桥没有注入、游戏方法调用、鼠标悬停依赖或主动请求玩家 presence。字段不兼容时保持原始名称并给出诊断。
 
 桥单次本地 JSON 保留 `rawName` 与 `nameSource`，区分大厅已完整、HearthMirror 游戏账号补全和玩家主账号补全。Core 的现有 LobbyParticipant 协议只消费最终姓名与账号，忽略这两个本地诊断字段；它们不会重复进入服务器遥测。带非零账号的玩家仍无完整标签时，诊断为 `lobby_battle_tags_incomplete`。`diagnostic=ok` 本身不等于已取得八人。
 

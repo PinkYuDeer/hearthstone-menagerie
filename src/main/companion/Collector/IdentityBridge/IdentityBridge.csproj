@@ -11,7 +11,7 @@
     <HearthMirrorLibraryDir>$(ZooRepositoryRoot)data\vendor\identity</HearthMirrorLibraryDir>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Core/NativeWarbandRaceRules.cs" Link="NativeWarbandRaceRules.cs" />
+    <Compile Include="../Core/Engine/Players/NativeWarbandRaceRules.cs" Link="NativeWarbandRaceRules.cs" />
     <Reference Include="Microsoft.CSharp" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />

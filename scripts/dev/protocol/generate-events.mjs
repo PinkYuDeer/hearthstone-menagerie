@@ -49,7 +49,7 @@ for (const event of schema.events) {
   ts += `    case ${JSON.stringify(event.kind)}: {\n      if (input === null || typeof input !== 'object' || Array.isArray(input)) return false;\n      const data = input as Record<string, unknown>;\n      return ${fields.join('\n        && ')};\n    }\n`;
 }
 ts += '    default: return undefined;\n  }\n}\n';
-const outputs = [[layout.companionPath('Collector/Core/GeneratedEvents.cs'), cs],
+const outputs = [[layout.companionPath('Collector/Core/Models/GeneratedEvents.cs'), cs],
   [layout.serverPath('ingest/service/generated-events.ts'), ts]];
 let stale = false;
 for (const [path, content] of outputs) {

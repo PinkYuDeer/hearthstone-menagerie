@@ -492,7 +492,7 @@ EffectPipeline
 - [服务端](../../../../src/main/server/server.mjs)：`openRoomStore`、`persistRoomTransition`、`queueMutation`、`transaction`、SSE revision/可见性/背压。
 - [赛事引擎](../../../../src/main/server/engine/tournament.mjs)：自动确认、上帝/裁判模型、共生计分、选禁顺序和结算提交。
 - [技能引擎](../../../../src/main/server/engine/skills.mjs)、[执行协作](../../../../src/main/server/engine/execution.mjs)、[局后检查](../../../../src/main/server/engine/postgame.mjs)、[权限投影](../../../../src/main/server/engine/visibility.mjs)。
-- [采集器当前说明](../../../operations/companion/collector-README.md)、[事件模型](../../../../src/main/companion/Collector/Core/Models.cs)、[本地输出](../../../../src/main/companion/Collector/Core/JsonlEventSink.cs)、[Windows 日志监控](../../../../src/main/companion/Collector/Windows/PowerLogMonitor.cs)。
+- [采集器当前说明](../../../operations/companion/collector-README.md)、[事件模型](../../../../src/main/companion/Collector/Core/Models/Models.cs)、[本地输出](../../../../src/main/companion/Collector/Core/Replay/JsonlEventSink.cs)、[Windows 日志监控](../../../../src/main/companion/Collector/Windows/PowerLogMonitor.cs)。
 - [2026-10-12 采集可行性调查](battle-telemetry-feasibility-2026-10-12.md)：HDT/HSTracker、跨平台身份与单机可见性限制。其外部项目版本结论是当时调查，不代表本次重新实测。
 
 外部技术依据（2026-10-15 查阅）：
