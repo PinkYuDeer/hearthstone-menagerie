@@ -12,3 +12,5 @@
 - 首修1142/1146，4项蜘蛛核对仍失败（guards-after.log）；最小撤回后1146/1146、0失败/取消/跳过/TODO，全量4.502秒，smoke17/17、0.850秒。规则1041项均执行；未放宽或删除分数、审批、隐私断言。
 
 - 独立只读审核通过：manifest 348/348，所有 port/merged-config 目标存在，无 unmapped；规则1041/1041；check:source 0、imports 1765/0、边界94/0；manual Fox 修复与 2c5fa8fc 字节一致。4.4 后重新计算 manifest 中受修复文件 SHA256。
+
+- 4.5 部署验收：`node scripts/release/deploy-server.mjs --restart` 成功，指针 `run/server/current.json`=`8b6b74107152`，previous=`2c5fa8fc2927`；恢复日志报告 `BETA_RESTART_OK`。`verify-beta-live.mjs` 22/22 通过，证据写入 `zoo-work/logs/server-deploy/beta-rule-port-probe-20261105.json`；公网根路径303、ingest health 200、本机未授权401均符合预期。
