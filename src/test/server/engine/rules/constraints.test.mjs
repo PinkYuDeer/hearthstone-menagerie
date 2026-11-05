@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RULE_SET, createConstraintCatalog, defineConstraint, evaluateConstraint, registryErrors,
+  createRoomFacts, constraintRegistryErrors } from '#server/engine/rules/index.mjs';
+
+// Pure catalog contracts intentionally supply fact outcomes directly; actual
+// persisted judge receipts are exercised separately through createRoomFacts.
+const catalog = createConstraintCatalog();
+const known = value => ({ state: 'known', value, refs: [] });
+const missing = { state: 'unknown', value: null };
+const verdict = (rule, outcome, exceptions = {}) => evaluateConstraint(catalog.get(rule), {
+  get: kind => kind === catalog.get(rule).compliance.fact ? outcome : exceptions[kind] ?? missing,
+}, { requestId: 'use', playerId: 'p', gameRound: 2 }).state;
+
+test('§15.3 current constraints → reciprocal inverses and registered compliance facts', () => {
+  assert.deepEqual(constraintRegistryErrors(RULE_SET.constraints, RULE_SET.facts), []);
+  assert.deepEqual(registryErrors(RULE_SET), []);
+  for (const definition of catalog.definitions) {
+    if (definition.onReflect.inverse)
+      assert.equal(catalog.get(definition.onReflect.inverse).onReflect.inverse, definition.rule);
+    else assert.equal(definition.onReflect.redirect, 'source');
+  }
+});
+
+test('§15.3 unknown compliance or exception fact → registration rejects', () => {
+  const original = catalog.get('tavern.mustUpgrade');
+  for (const replacement of [
+    { ...original, compliance: { ...original.compliance, fact: 'missing.fact' } },
+    { ...original, exceptions: [{ ...original.exceptions[0], fact: 'missing.exception' }] },
+  ]) assert.ok(constraintRegistryErrors([replacement], RULE_SET.facts).some(error => error.includes('unregistered fact')));
+});
+
+test('§15.3 missing/one-sided inverse and duplicate rule → registration rejects', () => {
+  const a = catalog.get('tavern.noUpgrade'), b = catalog.get('tavern.mustUpgrade');
+  assert.ok(constraintRegistryErrors([a], RULE_SET.facts).length);
+  assert.ok(constraintRegistryErrors([a, { ...b, onReflect: { redirect: 'source' } }], RULE_SET.facts).length);
+  assert.throws(() => createConstraintCatalog([a, a]), TypeError);
+});
+
+test('§15.3 malformed constraints → clear contract rejection', () => {
+  const original = catalog.get('tavern.noUpgrade');
+  for (const patch of [{ onReflect: {} }, { onReflect: { inverse: 'x', redirect: 'source' } },
+    { compliance: { fact: 'x' } }, { exceptions: null }, { exceptions: [null] },
+    { params: { maximum: NaN } }, { penalty: { requirement: 'x', delta: 0 } }, { notice: '' }])
+    assert.throws(() => defineConstraint({ ...original, ...patch }), TypeError);
+});
+
+for (const [rule, good, bad] of [
+  ['tavern.noUpgrade', { upgraded: false }, { upgraded: true }],
+  ['tavern.mustUpgrade', { upgraded: true }, { upgraded: false }],
+  ['board.maxMinions', { count: 6, closed: true }, { count: 7, closed: true }],
+  ['minion.noPlay', { present: false, closed: true, cannotPlay: false }, { present: true, closed: true, cannotPlay: false }],
+  ['minion.mustPlay', { present: true, closed: true, cannotPlay: false }, { present: false, closed: true, cannotPlay: false }],
+  ['darkGift.maxUses', { used: 2, closed: true }, { used: 3, closed: false }],
+]) test(`catalog ${rule}: complete fact → compliance; absent/conflicting fact → no penalty conclusion`, () => {
+  const exceptions = { 'tavern.affordability': known({ canUpgrade: true }) };
+  assert.equal(verdict(rule, known(good), exceptions), 'satisfied');
+  assert.equal(verdict(rule, known(bad), exceptions), 'violated');
+  assert.equal(verdict(rule, missing), 'unknown');
+  assert.equal(verdict(rule, { state: 'conflict', value: null }), 'conflict');
+});
+
+test('rabbit catalog: failed upgrade with missing capacity → unknown; proven incapacity → exempt', () => {
+  const rule = 'tavern.mustUpgrade', outcome = known({ upgraded: false });
+  assert.equal(verdict(rule, outcome), 'unknown');
+  assert.equal(verdict(rule, outcome, { 'tavern.affordability': known({ canUpgrade: false }) }), 'notApplicable');
+  assert.equal(verdict(rule, { state: 'conflict', value: null },
+    { 'tavern.affordability': known({ canUpgrade: false }) }), 'conflict');
+});
+
+test('pangolin inverse: proven inability to play → exempt; open board/gift window → unknown', () => {
+  assert.equal(verdict('minion.mustPlay', known({ present: false, closed: true, cannotPlay: true })), 'notApplicable');
+  assert.equal(verdict('board.maxMinions', known({ count: 0, closed: false })), 'unknown');
+  assert.equal(verdict('minion.noPlay', known({ present: false, closed: false })), 'unknown');
+  assert.equal(verdict('darkGift.maxUses', known({ used: 0, closed: false })), 'unknown');
+});
+
+test('lion catalog: natural elimination or aggregate completion flag → no actual adjudication proof', () => {
+  assert.equal(verdict('elimination.adjudicate', known({ gameRound: 11 })), 'unknown');
+  const room = { current: { eliminationRounds: { p: 11 }, skills: [{ id: 'use', status: 'approved',
+    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }] } };
+  assert.equal(createRoomFacts(room).get('execution.confirmed', { requestId: 'use', playerId: 'p' }).state, 'unknown');
+});
+
+test('lion execution: exact current judge receipt → confirmed; notification/history/withdrawal → no proof', () => {
+  const receipt = { playerId: 'p', completedAt: 'recorded', completedBy: { role: 'judge' } };
+  const request = { id: 'use', status: 'approved', collaboration: { playerIds: ['p'], completions: [receipt] } };
+  const room = { current: { skills: [request] } }, key = { requestId: 'use', playerId: 'p' };
+  assert.equal(createRoomFacts(room).get('execution.confirmed', key).value.confirmed, true);
+  for (const changed of [{ ...receipt, automatic: true }, { ...receipt, reason: 'judge_notification_confirmation' },
+    { ...receipt, completedBy: { role: 'player' } }, { ...receipt, playerId: 'other' }]) {
+    const next = { current: { skills: [{ ...request, collaboration: { ...request.collaboration, completions: [changed] } }] } };
+    assert.equal(createRoomFacts(next).get('execution.confirmed', key).state, 'unknown');
+  }
+  assert.equal(createRoomFacts({ current: { skills: [{ ...request, withdrawnAt: 'later' }] } })
+    .get('execution.confirmed', key).state, 'unknown');
+  assert.equal(createRoomFacts(room).get('execution.confirmed', { ...key, requestId: 'other' }).state, 'unknown');
+});

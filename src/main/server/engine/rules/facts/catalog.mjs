@@ -22,9 +22,10 @@ import fact19 from '#server/engine/rules/facts/battle-courage.mjs';
 import fact20 from '#server/engine/rules/facts/kill-cause.mjs';
 import fact21 from '#server/engine/rules/facts/kill-first.mjs';
 import fact22 from '#server/engine/rules/facts/puffer-input.mjs';
+import fact23 from '#server/engine/rules/facts/execution-confirmed.mjs';
 
 export { defineFact };
-export const FACT_DEFINITIONS = Object.freeze([fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9, fact10, fact11, fact12, fact13, fact14, fact15, fact16, fact17, fact18, fact19, fact20, fact21, fact22]);
+export const FACT_DEFINITIONS = Object.freeze([fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9, fact10, fact11, fact12, fact13, fact14, fact15, fact16, fact17, fact18, fact19, fact20, fact21, fact22, fact23]);
 export function createFactCatalog(definitions = FACT_DEFINITIONS) {
   const catalog = new Map();
   for (const value of definitions) {

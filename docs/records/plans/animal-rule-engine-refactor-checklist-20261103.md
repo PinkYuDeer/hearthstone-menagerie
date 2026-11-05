@@ -255,7 +255,8 @@
 
 **目标**：通知、协作、门禁、准备进度与旧实现一致；新增统一的义务调和与阶段门禁。
 
-- [ ] **4.0 约束目录（扩展性）**：`lib/rules/constraints/` 与 `defineConstraint`（设计稿 §15.3：`rule/onReflect{inverse|redirect}/compliance{fact,check}/exceptions/penalty/notice`）；登记 6 种现行约束：裁决淘汰、禁止升本、必须升本、最多 6 随从、不得上怪（及其反向“必须上怪”）、黑暗之赐最多两次。反弹拦截器只读 `onReflect`；注册检查补齐“反向成对、合规事实存在”。
+- [x] **4.0 约束目录（扩展性）**：`lib/rules/constraints/` 与 `defineConstraint`（设计稿 §15.3：`rule/onReflect{inverse|redirect}/compliance{fact,check}/exceptions/penalty/notice`）；登记 6 种现行约束：裁决淘汰、禁止升本、必须升本、最多 6 随从、不得上怪（及其反向“必须上怪”）、黑暗之赐最多两次。反弹拦截器只读 `onReflect`；注册检查补齐“反向成对、合规事实存在”。
+  - 证据：[阶段4记录](../testing/rule-engine-stage4-20261105.md)；目录含六类现行规则及必须上怪反向项，反向成对/合规事实注册校验，1160全量与17冒烟零失败/跳过。
 - [ ] **4.1 约束效果**：`animals/` 下 lion、cat、rabbit、fox、pangolin、goshawk；约束经过 Immunity、Reflection（改向发动者或翻转限制），不经过 Armor；共生开始回合对狐狸/苍鹰的作用回合下限（旧 `runtimeSkillEffect` 中 `[10,16]` 分支）；苍鹰按每名受限者独立求反弹链；穿山甲反弹时发动者本人也受限。
   - 非积分反弹收益 ±0.5 及反噬：仅在对应执行义务完成后产生（旧 skills.mjs 中 `executionComplete` 条件）。
   - 测试：`tests/unit/reflection-execution`、`tests/integration/two-step-execution`、`pangolin-lion-flow`、`fox-knowledge`、`rabbit-confirmation`、`tests/rabbit-notification-window`、`tests/formal-fox-lifecycle`。

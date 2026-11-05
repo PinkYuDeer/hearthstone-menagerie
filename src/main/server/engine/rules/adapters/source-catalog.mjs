@@ -20,6 +20,7 @@ import { firstKill } from '#server/engine/rules/adapters/fact-readers/first-kill
 import { pufferInput } from '#server/engine/rules/adapters/fact-readers/puffer-input.mjs';
 import { battleCourage } from '#server/engine/rules/adapters/fact-readers/courage.mjs';
 import { tavernUpgrade, tavernAffordability } from '#server/engine/rules/adapters/fact-readers/tavern.mjs';
+import { executionConfirmation } from '#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs';
 
 const form = (animalKey, reportType) => {
   const value = FORMAL_ANIMAL_REGISTRATION_FORMS[legacyIdFor(animalKey)]?.find(item => item.reportType === reportType);
@@ -35,6 +36,7 @@ const ingest = (readers, claimKinds, sections) => ({ producer: EXTRACTOR_CAPABIL
 
 export const BETA_SOURCE_CATALOG = createSourceCatalog({
   manual: [
+    manual('execution-confirmation', [executionConfirmation], { form: form('lion', 'execution') }),
     manual('placement-final', [placement], { form: form('elephant', 'final_placements') }),
     manual('elimination-round', [elimination], { form: form('elephant', 'elimination_round') }),
     manual('combat', [kill, killCause, firstKill, pufferInput], { form: form('wolf', 'true_kill') }),

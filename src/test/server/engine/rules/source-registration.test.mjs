@@ -29,7 +29,7 @@ test('registry §15.2: unavailable source for another site → declaration is sk
   const facts = [withSources({ manual: RULE_SET.facts[0].sources.manual,
     ingest: { claimKinds: ['not.a.real.claim'], sites: ['another-site'] } })];
   // Source availability is the boundary here; no animal is under test.
-  assert.deepEqual(registryErrors({ ...RULE_SET, animals: [], facts }), []);
+  assert.deepEqual(registryErrors({ ...RULE_SET, animals: [], constraints: [], facts }), []);
 });
 
 test('registry §15.2: selection events use their real section → no invented selection claim', () => {
@@ -77,7 +77,8 @@ test('registry §15.2: only a source module and fact module added → injected L
   const room = { refreshes: createRefreshReader(summary).section('refreshes') };
   assert.equal(createRoomFacts(room, { catalog: ruleSet.facts }).get('test.refreshCount', { playerId: 'p1' }).value.count, 0);
   assert.throws(() => loadRuleSet({ facts: [L2_REFRESH_FACT] }), error => error.code === 'rules_registry');
-  assert.deepEqual(registryErrors(loadRuleSet({ animals: [], facts: [L2_REFRESH_FACT], sourceCatalog: L2_SOURCE_CATALOG, site: 'l2-site' }),
+  // This isolated L2 source catalog intentionally contains no built-in rules.
+  assert.deepEqual(registryErrors(loadRuleSet({ animals: [], constraints: [], facts: [L2_REFRESH_FACT], sourceCatalog: L2_SOURCE_CATALOG, site: 'l2-site' }),
     { sourceCatalog: L2_SOURCE_CATALOG, site: 'l2-site' }), []);
 });
 

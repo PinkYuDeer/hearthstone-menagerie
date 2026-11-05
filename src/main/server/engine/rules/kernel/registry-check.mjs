@@ -3,6 +3,7 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceErrors } from '#server/engine/rules/source-catalog.mjs';
 import { animalDefinitionErrors } from '#server/engine/rules/define-animal.mjs';
+import { constraintRegistryErrors } from '#server/engine/rules/constraints/catalog.mjs';
 
 export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, sourceCatalog } = {}) {
   const errors = [], keys = new Set(), facts = new Set(), slots = new Map();
@@ -35,6 +36,7 @@ export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, so
     }
   }
   if (requireFacts && !facts.size) errors.push('RuleSet must register its fact catalog');
+  errors.push(...constraintRegistryErrors(ruleSet.constraints ?? [], ruleSet.facts));
   return errors;
 }
 

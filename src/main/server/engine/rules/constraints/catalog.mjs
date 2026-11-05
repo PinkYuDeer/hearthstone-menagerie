@@ -1,0 +1,66 @@
+/** Six field rules plus the reflected must-play inverse. Source: catalog, §15.3, 2026-11-05. */
+import { defineConstraint, constraintDefinitionErrors } from '#server/engine/rules/constraints/define.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+
+const booleanResult = (value, expected) => typeof value === 'boolean'
+  ? value === expected ? 'satisfied' : 'violated' : 'unknown';
+const count = (value, maximum) => Number.isSafeInteger(value) && value >= 0
+  ? value <= maximum ? 'satisfied' : 'violated' : 'unknown';
+const row = (rule, onReflect, fact, check, requirement, params = {}, exceptions = []) => defineConstraint({
+  rule, onReflect, compliance: { fact, check }, exceptions, params,
+  penalty: { requirement, delta: -3 }, notice: `constraint.${rule}`,
+});
+export const CONSTRAINT_DEFINITIONS = immutable([
+  // Actual adjudication is a judge receipt, never inferred from natural death.
+  row('elimination.adjudicate', { redirect: 'source' }, 'execution.confirmed',
+    value => value.confirmed === true ? 'satisfied' : 'unknown', 'surrender_before_combat'),
+  row('tavern.noUpgrade', { inverse: 'tavern.mustUpgrade' }, 'tavern.upgrade',
+    value => booleanResult(value.upgraded, false), 'do_not_upgrade_tavern'),
+  row('tavern.mustUpgrade', { inverse: 'tavern.noUpgrade' }, 'tavern.upgrade',
+    value => booleanResult(value.upgraded, true), 'upgrade_tavern', {}, [
+      { fact: 'tavern.affordability', check: value => typeof value.canUpgrade === 'boolean' ? !value.canUpgrade : null },
+    ]),
+  row('board.maxMinions', { redirect: 'source' }, 'board.minionCount',
+    (value, ctx) => value.closed === true ? count(value.count, ctx.params.maximum) : 'unknown',
+    'maximum_six_minions', { maximum: 6 }),
+  row('minion.noPlay', { inverse: 'minion.mustPlay' }, 'minion.play',
+    value => value.closed === true ? booleanResult(value.present, false) : 'unknown', 'do_not_play_minion'),
+  row('minion.mustPlay', { inverse: 'minion.noPlay' }, 'minion.play',
+    value => value.closed === true ? booleanResult(value.present, true) : 'unknown', 'play_minion', {}, [
+      { fact: 'minion.play', check: value => typeof value.cannotPlay === 'boolean' ? value.cannotPlay : null },
+    ]),
+  row('darkGift.maxUses', { redirect: 'source' }, 'darkGift.count', (value, ctx) => {
+    if (value.notApplicable === true) return 'notApplicable';
+    const result = count(value.used, ctx.params.maximum);
+    return result === 'violated' || value.closed === true ? result : 'unknown';
+  }, 'maximum_two_dark_gifts', { maximum: 2 }),
+]);
+
+export function constraintRegistryErrors(definitions, facts) {
+  if (!Array.isArray(definitions)) return ['Constraints must be an array'];
+  const errors = [], rules = new Map(), kinds = new Set(facts.map(fact => fact?.kind));
+  for (const definition of definitions) {
+    errors.push(...constraintDefinitionErrors(definition).map(error => `Constraint ${definition?.rule}: ${error}`));
+    if (rules.has(definition?.rule)) errors.push(`Duplicate constraint rule: ${definition?.rule}`);
+    rules.set(definition?.rule, definition);
+  }
+  for (const definition of definitions) {
+    const inverse = definition?.onReflect?.inverse;
+    if (inverse && rules.get(inverse)?.onReflect?.inverse !== definition.rule)
+      errors.push(`Constraint ${definition.rule} requires a reciprocal inverse: ${inverse}`);
+    for (const kind of [definition?.compliance?.fact, ...(Array.isArray(definition?.exceptions) ? definition.exceptions : []).map(exception => exception?.fact)])
+      if (!kinds.has(kind)) errors.push(`Constraint ${definition?.rule} uses an unregistered fact: ${kind}`);
+  }
+  return errors;
+}
+
+export function createConstraintCatalog(definitions = CONSTRAINT_DEFINITIONS) {
+  const entries = definitions.map(defineConstraint), rules = new Map();
+  for (const definition of entries) {
+    if (rules.has(definition.rule)) throw new TypeError('Duplicate constraint rule');
+    rules.set(definition.rule, definition);
+  }
+  return Object.freeze({ definitions: Object.freeze(entries),
+    get(rule) { if (!rules.has(rule)) throw new RangeError(`Unknown constraint: ${rule}`); return rules.get(rule); },
+  });
+}

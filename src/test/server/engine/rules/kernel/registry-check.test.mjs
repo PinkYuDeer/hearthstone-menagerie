@@ -96,9 +96,9 @@ test('registry architecture §15.2/checklist 2.5a: syntactically valid unregiste
 
 test('registry architecture §15.2/checklist 2.5a: optional empty catalog → requireFacts false still checks declared uses', () => {
   const options = { requireFacts: false };
-  assert.ok(registryErrors({ ...containing(authored()), facts: [] }, options).length > 0);
+  assert.ok(registryErrors({ ...containing(authored()), constraints: [], facts: [] }, options).length > 0);
   assert.deepEqual(registryErrors({ ...containing(authored({ uses: [] })),
-    animals: [authored({ uses: [] })], facts: [] }, options), []);
+    animals: [authored({ uses: [] })], constraints: [], facts: [] }, options), []);
 });
 
 for (const policy of Object.keys(INTERACTION_POLICIES)) {

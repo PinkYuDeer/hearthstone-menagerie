@@ -41,3 +41,5 @@ export { default as skunk } from '#server/engine/rules/animals/skunk.mjs';
 export { default as pufferfish } from '#server/engine/rules/animals/pufferfish.mjs';
 export { default as mandarinDuck } from '#server/engine/rules/animals/mandarin-duck.mjs';
 export { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
+export { defineConstraint, constraintDefinitionErrors, evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
+export { CONSTRAINT_DEFINITIONS, constraintRegistryErrors, createConstraintCatalog } from '#server/engine/rules/constraints/catalog.mjs';
