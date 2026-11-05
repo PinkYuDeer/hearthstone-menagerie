@@ -1218,5 +1218,5 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 - layout-staging清单11份归备份证据并移除空目录；两处指定临时目录各被自动审批拒绝删除一次，按计划记录用户命令，不换工具重试，未冒称清空。
 - [x] 阶段2服务部署隔离、完整对局与伴侣实测、旧回退分支清理：部署/回滚/恢复及22探测、源码隔离、245文件RSA验签、实际伴侣登录上传ACK1841通过；用户允许受控数据后完成指定动物两局归档与四逻辑视角检查，旧服务本地/远端分支已删。狐狸补录缺登记经失败复现修复并部署，详细边界见beta-live-acceptance-20261105记录；伴侣未发布。
 - [x] 阶段3测试运行器、关键行为guard与差异登记：108条清单覆盖28动物三种来源及流程/组合/权限，105全量2.427秒、17冒烟0.723秒，全过且零跳过/TODO；静态门槛通过，未确认不符项0，未修改旧引擎。详见beta-guard-baseline-20261105记录。
-- [x] 阶段4规则引擎成果移入、新门槛复验、部署及分支/工作区清理完成：beta 收尾提交 54c7505c 已 push；348 文件逐项核对，规则1041/1041、guard1146/1146、smoke17/17，lint/source/import/syntax/规则边界全过，22 项公网/本机探测通过；topic/rule-engine 本地/远端、迁移 worktree 与 rule-engine 日志已清理。详见 beta docs/records/plans/beta-cleanup-followup-20261105.md。
+- [x] 阶段4规则引擎成果移入、新门槛复验、部署及分支/工作区清理完成：beta 收尾记录已 push；348 文件逐项核对，规则1041/1041、guard1146/1146、smoke17/17，lint/source/import/syntax/规则边界全过，22 项公网/本机探测通过；topic/rule-engine 本地/远端、迁移 worktree 与 rule-engine 日志已清理。详见 beta docs/records/plans/beta-cleanup-followup-20261105.md。
 - 规则引擎清单下一个未勾选项为阶段4第一项；后续按调整一、二、三继续。
