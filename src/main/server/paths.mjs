@@ -1,16 +1,20 @@
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// This is the only module which defines repository layout. Runtime locations can
-// be supplied explicitly during the later service cutover; importing never starts a service.
-export const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+// Code belongs to an immutable deployment; persistent files use an explicit root.
+export const codeRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+export function runtimeRoot(root = codeRoot) {
+  if (!isAbsolute(root)) throw new Error('Runtime root must be absolute');
+  return resolve(root);
+}
+export const repositoryRoot = runtimeRoot(process.env.ZOO_RUNTIME_ROOT ?? codeRoot);
 export const repoPath = (...parts) => join(repositoryRoot, ...parts);
-export const serverRoot = repoPath('src/main/server');
-export const webRoot = repoPath('src/main/web');
+export const serverRoot = join(codeRoot, 'src/main/server');
+export const webRoot = join(codeRoot, 'src/main/web');
 export const companionRoot = repoPath('src/main/companion');
 export const scriptsRoot = repoPath('scripts');
-export const configRoot = repoPath('config');
-export const localConfigRoot = join(configRoot, 'local');
+export const configRoot = join(codeRoot, 'config');
+export const localConfigRoot = repoPath('config/local');
 export const buildRoot = repoPath('build');
 export const dataRoot = repoPath('data');
 export const liveRoot = join(dataRoot, 'live');
@@ -50,8 +54,8 @@ export const referencePath = (...parts) => join(referenceRoot, ...parts);
 export const temporaryPath = (...parts) => join(temporaryRoot, ...parts);
 
 export function repositoryPaths(root = repositoryRoot) {
-  return { repositoryRoot: root, webRoot: join(root, 'src/main/web'),
-    pagesRoot: join(root, 'run/pages'), releaseEntries: join(root, 'config/release-entries.json') };
+  return { repositoryRoot: root, webRoot: resolve(root) === repositoryRoot ? webRoot : join(root, 'src/main/web'),
+    pagesRoot: join(root, 'run/pages'), releaseEntries: join(resolve(root) === repositoryRoot ? codeRoot : root, 'config/release-entries.json') };
 }
 
 export const webPathAt = (root, ...parts) => join(repositoryPaths(root).webRoot, ...parts);

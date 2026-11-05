@@ -10,7 +10,8 @@
 - 任务触发器是不带时区的本机时间 04:00；2026-11-05 本机为美东时区。触发器未变，是否改回由用户决定。统一快照按 America/Los_Angeles 日期轮换，内测镜像按 America/New_York 保留七日。
 - 任务入口 `scripts/maintenance/backup-daily.mjs` 的“镜像、统一备份、镜像”各步独立尝试，任一步失败均非零退出；每次结果写入 `logs/backup-daily.log`。锁记录 pid/startedAt，进程不存在或超过两小时可接管；活锁不会阻断统一备份。跨仓库入口由 `config/local/backup.json` 的绝对路径 `unifiedEntry` 提供，主站迁移时同步更新。
 - 只检查或归并已有快照分别使用 `--dry-run`、`--import-existing`，不生成统一快照。启动迁移前创建一致性快照，失败即停止启动。若任务再次以 0xC000013A 结束，先检查 TaskScheduler/Operational 的 101/111/201/203 事件及登录状态，报告原因，不自行改任务设置。
-- beta 直接读取 `src/main/web/`，页面原地生效，不读页面发布指针。主站当前页面仍经 master 的 `tools/release/publish.mjs` 压缩发布，正式发布安排在内测完成之后。
+- beta 从 `run/server/current.json` 指向的部署副本运行服务和页面；编辑 `src/` 不影响线上，部署后生效。用 `node scripts/release/deploy-server.mjs --restart` 部署已提交 HEAD，并执行 `npm ci --omit=dev`；持久数据、config/local、logs、run/companion 与 run/pages 显式指向内测根目录。最多保留三份经清单校验的部署，未知内容阻止删除。
+- 回滚使用 `node scripts/release/deploy-server.mjs --rollback --restart`，切回 previous 并重启；恢复再运行同一命令。重启前两次检查无活动对局，部署入口预检副本且探测本机与公网。Zoo-Beta-E-Recovery 仍调用 run-v2，该入口只加载部署指针，不回退源码。
 - 页面回退使用 `scripts/release/rollback.mjs`；源码回退先核对 src/main/server/ 与数据兼容，再按授权流程重启。
 - 旧测试和运行器不搬；静态检查、启动探测、隔离恢复验证与 P4 完整实局/伴侣验收分别记录，未运行、失败、超时或跳过不得计为通过。
 - 页面发布器保留 `npm run test:smoke` 门禁；待办 T 恢复冒烟入口并通过验收前，正式 publish 保持阻止。不得以静态检查、编译或 `--skip-smoke` 绕过；后者仅用于 dry-run 或 build-only。

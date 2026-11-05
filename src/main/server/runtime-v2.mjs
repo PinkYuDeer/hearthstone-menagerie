@@ -1,0 +1,63 @@
+import * as layout from '#server/paths.mjs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { createServer } from "#server/server.mjs";
+import { startIngest } from "#server/ingest/service/main.mjs";
+import { loadIngestConfig } from "#server/ingest/service/config.mjs";
+
+
+
+export async function startFormalBetaIngestV2(config, {
+  createWebsite = createServer,
+  startIngestService = startIngest,
+} = {}) {
+  let website = null, ingest = null;
+  try {
+    await mkdir(config.dataDirectory, { recursive: true });
+    const token = randomBytes(32).toString('hex');
+    // The local log feeder (tools/log-feeder) reads this per-start token from
+    // the ignored data directory; it unlocks only the internal feeder routes.
+    const feederToken = randomBytes(32).toString('hex');
+    const localDirectory = config.dataDirectory === layout.liveRoot ? layout.localConfigRoot : config.dataDirectory;
+    await mkdir(localDirectory, { recursive: true });
+    await writeFile(join(localDirectory, 'feeder.token'), feederToken + '\n', { mode: 0o600 });
+    website = await createWebsite({ dataFile: join(config.dataDirectory, 'rooms.json'),
+      sqliteFile: join(config.dataDirectory, 'website.sqlite'),
+      developerInviteFile: join(localDirectory, 'developer-invite.json'), mengConfig: null, authEnabled: config.authEnabled,
+      joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
+      legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true, feederToken,
+      // Like the CLI default: the first-round draw confirmation and animal
+      // refresh (also used by test-bot rooms) need refresh coins, which
+      // require authentication and SQLite persistence.
+      refreshCoinsEnabled: config.authEnabled === true,
+      // In-app companion updates: the signed feed publish-windows.ps1 writes.
+      companionUpdatesDirectory: process.env.ZOO_COMPANION_UPDATES_DIRECTORY ?? layout.runPath('companion/updates'),
+      companionPackageFile: process.env.ZOO_COMPANION_PACKAGE_FILE ?? layout.runPath('companion/companion-package.zip'),
+      cardDataDirectory: process.env.ZOO_CARD_DATA_DIRECTORY ?? layout.runPath('companion/card-data'),
+      cardDataTrustFile: process.env.ZOO_CARD_DATA_TRUST_FILE ?? layout.runPath("companion/app/deployment.json") });
+    website.listen(config.websitePort, config.host); await once(website, 'listening');
+    ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
+      ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
+      ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin }) });
+    let stopped;
+    return { website, ingest, config,
+      stop: () => stopped ??= closeRuntime({ website, ingest }) };
+  } catch (error) {
+    try { await closeRuntime({ website, ingest }); }
+    catch (cleanupError) { error.cleanupError = cleanupError; }
+    throw error;
+  }
+}
+
+async function closeRuntime({ website, ingest }) {
+  const closing = [];
+  if (ingest) closing.push(Promise.resolve().then(() => ingest.close()));
+  if (website) closing.push(new Promise((accept, reject) => {
+    website.closeAllConnections?.();
+    website.close(error => error && error.code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : accept());
+  }));
+  const results = await Promise.allSettled(closing), failures = results.filter(item => item.status === 'rejected');
+  if (failures.length) throw new AggregateError(failures.map(item => item.reason), 'Failed to close formal beta v2 resources');
+}

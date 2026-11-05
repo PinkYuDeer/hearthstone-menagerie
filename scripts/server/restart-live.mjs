@@ -10,12 +10,13 @@ import * as layout from '#server/paths.mjs';
 //
 // Usage: node scripts/server/restart-live.mjs [--skip-precheck] [-- <run-v2 args when nothing is running>]
 import { execFileSync } from 'node:child_process';
-import { once } from 'node:events';
 import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ROOT } from "./config.mjs";
 import { workPath } from "#scripts/maintenance/work-root.mjs";
+import { DatabaseSync } from 'node:sqlite';
+import { startFormalBetaIngestV2 } from './run-v2.mjs';
 
 const RUNNER = layout.scriptPath("server/run-v2.mjs");
 const LOG = layout.logPath('run-v2.log');
@@ -72,25 +73,26 @@ async function probe(url, expected) {
 
 /** Loads every server module and answers on free ports, like the live runner would. */
 async function precheckChild() {
-  const { createServer } = await import("#server/server.mjs");
-  const { startIngest } = await import("#server/ingest/service/main.mjs");
-  const { loadIngestConfig } = await import("#server/ingest/service/config.mjs");
   const parent = workPath('tmp', 'beta-precheck'); await mkdir(parent, { recursive: true });
-  const directory = await mkdtemp(join(parent, 'run-')), token = 'beta-precheck-internal-token';
-  const website = await createServer({ dataFile: join(directory, 'rooms.json'), sqliteFile: join(directory, 'website.sqlite'),
-    mengConfig: null, authEnabled: false, platformInternalToken: token, ingestOrigin: 'http://127.0.0.1:1',
-    ingestCompanionPollMs: 0, legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true });
-  website.listen(0, '127.0.0.1'); await once(website, 'listening');
-  const websiteOrigin = `http://127.0.0.1:${website.address().port}`;
-  const ingest = await startIngest({ config: { ...loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
-    ZOO_INGEST_DATABASE: join(directory, 'ingest.sqlite'), ZOO_INGEST_WEBSITE_URL: websiteOrigin }), host: '127.0.0.1', port: 0 } });
+  const directory = await mkdtemp(join(parent, 'run-'));
+  const runtime = await startFormalBetaIngestV2({ dataDirectory: directory, websitePort: 0, ingestPort: 0,
+    host: '127.0.0.1', publicOrigin: 'http://127.0.0.1:1', websiteOrigin: 'http://127.0.0.1:1', ingestOrigin: 'http://127.0.0.1:1', authEnabled: false });
   try {
+    const websiteOrigin = `http://127.0.0.1:${runtime.website.address().port}`;
     await probe(websiteOrigin + '/', [200, 303]); await probe(websiteOrigin + '/api/info', [200]);
-    await probe(`http://127.0.0.1:${ingest.server.address().port}/ingest/v2/health`, [200]);
+    await probe(`http://127.0.0.1:${runtime.ingest.server.address().port}/ingest/v2/health`, [200]);
   } finally {
-    await ingest.close(); website.closeAllConnections(); await new Promise(done => website.close(done));
+    await runtime.stop();
     await rm(directory, { recursive: true, force: true });
   }
+}
+
+function requireIdle() {
+  const database = new DatabaseSync(layout.dataPath('live/website.sqlite'), { readOnly: true });
+  try {
+    if (database.prepare('SELECT state FROM rooms').all().some(row => !['lobby', 'finished'].includes(JSON.parse(row.state).phase)))
+      throw new Error('Active beta room; restart postponed');
+  } finally { database.close(); }
 }
 
 async function main(argv) {
@@ -100,12 +102,14 @@ async function main(argv) {
   if (live && !live.args) throw new Error(`port 4175 belongs to pid ${live.pid}, which is not this repository's run-v2: ${live.commandLine}`);
   const args = live?.args ?? fallbackArgs;
   if (!args) throw new Error('nothing is running on 4175; pass run-v2 arguments after --');
+  requireIdle();
   if (!skipPrecheck) {
     console.log('pre-check: website + ingest on free ports …');
     execFileSync(process.execPath, [import.meta.filename, '--precheck-child'], { cwd: ROOT, stdio: 'inherit', timeout: 120_000 });
     console.log('pre-check ok');
   }
   if (live) {
+    requireIdle();
     console.log(`stopping live runner pid ${live.pid}`);
     execFileSync('taskkill', ['/PID', String(live.pid), '/T', '/F'], { stdio: 'ignore' });
     await waitForListen(4175, false);
