@@ -12,24 +12,26 @@ const cases = [['battle.result', { outcome: 'win' }], ['tribe.count', { selfCoun
 
 for (const [kind, fields] of cases) {
   const factsFor = value => createRoomFacts(value).restrict([kind], binding);
-  test(`${kind} qualification: current use and subject → unrelated reports never enter the animal list`, () => {
+  test(`${kind} qualification: current subject → physical tribe counts are shared across uses; original identities remain auditable`, () => {
     const value = room();
     value.current.battleReports = [report('current', fields), report('other-use', { ...fields, skillRequestId: 'use-B' }),
       report('other-subject', { ...fields, playerId: 'C' })];
     const facts = factsFor(value), observed = facts.list(kind, at(7));
     assert.equal(observed.state, 'known'); assert.equal(observed.items.length, 1);
     assert.equal(observed.items[0].value.id, JSON.stringify(['A', 'B', 7]));
-    assert.deepEqual(observed.refs.map(ref => ref.identity.reportId), ['current']);
+    assert.deepEqual(observed.refs.map(ref => ref.identity.reportId), ['current', 'other-use']);
     assert.equal(facts.get(kind, { gameRound: 7 }).value.id, observed.items[0].value.id);
   });
 
-  test(`${kind} qualification: two independent approved identities in one use/round → conflict preserves both sources`, () => {
+  test(`${kind} qualification: independent approved identities → physical equal counts agree; legacy battle identity guard stays explicit`, () => {
     const value = room();
     value.current.battleReports = [report('first', fields), report('second', fields)];
     const evaluate = () => {
       const facts = factsFor(value), byId = facts.get(kind, { id: 'first' }), listed = facts.list(kind, at(7));
-      assert.equal(byId.state, 'conflict'); assert.equal(byId.reason, 'report_identity_ambiguous');
-      assert.equal(listed.state, 'conflict');
+      const state = 'known';
+      assert.equal(byId.state, state);
+      if (state === 'conflict') assert.equal(byId.reason, 'report_identity_ambiguous');
+      assert.equal(listed.state, state);
       assert.deepEqual(byId.refs.map(ref => ref.identity.reportId), ['first', 'second']);
       return { byId, listed };
     };
@@ -57,3 +59,11 @@ for (const [kind, fields] of cases) {
     }
   });
 }
+
+test('R1.5 tribe.count: contradictory physical counts across uses → conflict retains both observations', () => {
+  const value = room(); value.current.battleReports = [report('first', { selfCount: 2, opponentCount: 2 }),
+    report('second', { skillRequestId: 'use-B', selfCount: 1, opponentCount: 2 })];
+  const result = createRoomFacts(value).restrict(['tribe.count'], binding).get('tribe.count', { playerId: 'A', gameRound: 7 });
+  assert.equal(result.state, 'conflict');
+  assert.deepEqual(result.refs.map(ref => ref.identity.reportId), ['first', 'second']);
+});

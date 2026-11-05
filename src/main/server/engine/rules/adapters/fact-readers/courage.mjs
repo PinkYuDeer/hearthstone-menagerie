@@ -1,6 +1,6 @@
-import { active, integer, mergeRows, recordKeys, selected, known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { active, integer, mergeRows, recordKeys, selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
-import { inRequest, scopedKey, factRefs } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
+import { inRequest, scopedKey } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
 
 const current = row => row?.metric === 'courage' && active(row) && !row.withdrawn
   && !['rejected', 'withdrawn', 'superseded', 'revoked'].includes(row.status);
@@ -21,15 +21,5 @@ export function battleCourage(room, key, context = {}) {
     ? { playerId: row.playerId, opponentId: row.opponentId, gameRound: row.gameRound,
       selfHealth: row.selfHealth, opponentHealth: row.opponentHealth, damage: row.damage } : null,
   'battleReports', { refs: row => sourceRefs(room, row, 'battleReports') });
-  if (context.subjectId == null || result.state !== 'known') return result;
-  const battle = result.value;
-  if (battle.playerId !== context.subjectId || [battle.playerId, battle.opponentId]
-    .some(id => !(room.players ?? []).some(player => player.id === id)))
-    return { ...result, state: 'unknown', value: null, reason: 'battle_participant_missing' };
-  const deaths = [battle.playerId, battle.opponentId].map(playerId => context.get('eliminationRound', { playerId }));
-  const refs = factRefs([...result.refs, ...deaths.flatMap(death => death.refs ?? [])]);
-  const disputed = deaths.find(death => death.state === 'conflict');
-  const eligibility = disputed ? { ...disputed, refs } : known(!deaths.some(death =>
-    death.state === 'known' && death.value < battle.gameRound), result.source, { refs });
-  return { ...result, refs, value: { ...battle, eligibility } };
+  return result;
 }

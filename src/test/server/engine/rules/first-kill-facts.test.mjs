@@ -107,8 +107,7 @@ test('bound courage public scoring: actual prior death prevents a reward; mutual
     if (eligible) g.action(g.judge, 'set_elimination_round', { playerId: g.ids[0], gameRound: deathRound });
     const result = bound(g).list('battle.courage', until(20), { playerId: g.ids[0] });
     assert.equal(result.items.length, 1); assert.equal(result.items[0].state, 'known');
-    assert.equal(result.items[0].value.eligibility.state, 'known');
-    assert.equal(result.items[0].value.eligibility.value, eligible);
+    assert.equal(Object.hasOwn(result.items[0].value, 'eligibility'), false);
     const yong = scores(deriveScores(productRules, g.room()), 'yong');
     assert.equal(yong.length, eligible ? rooster.params.courageLimit : 0);
     if (eligible) assert.equal(yong[0].delta, rooster.params.courageReward);
@@ -145,17 +144,18 @@ test('bound courage public scoring: native report stays isolated from its parrot
     && row.refs.some(ref => ref.identity.reportId === pending[1])));
 });
 
-test('bound armor: timing mismatch stays unknown; restoring the actual endpoint makes the approved fact current', () => {
+test('round armor: recorded round remains readable independently of endpoint and request identity', () => {
   const room = { id: 'armor-boundary', roundNumber: 2, players: players.map(id => ({ id })), current: {
     battleReports: [{ id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1,
       status: 'approved' }], rankings: players, eliminationRounds: { B: 20 } } };
   const read = () => createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'own' })
     .get('armor.terminal', { playerId: 'A' });
-  assert.equal(read().state, 'unknown'); assert.equal(read().reason, 'rooster_terminal_armor_stale');
+  assert.equal(read().state, 'known');
+  assert.equal(read().value.gameRound, 18);
   room.current.eliminationRounds.B = 18;
   const restored = read(); assert.equal(restored.state, 'known'); assert.equal(restored.value.gameRound, 18);
   assert.ok(restored.refs.some(ref => ref.identity.reportId === 'armor'));
   const foreign = createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'other' });
-  assert.equal(foreign.get('armor.terminal', { playerId: 'A' }).state, 'unknown');
-  assert.equal(foreign.get('armor.terminal', { playerId: 'A', requestId: 'own' }).state, 'unknown');
+  assert.equal(foreign.get('armor.terminal', { playerId: 'A' }).state, 'known');
+  assert.equal(foreign.get('armor.terminal', { playerId: 'A', requestId: 'own' }).state, 'known');
 });

@@ -4,7 +4,7 @@ import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server
 
 export default defineAnimal({
   key: 'goshawk', status: 'released', archetype: 'declaredDeferredTarget',
-  uses: ['armor.initial', 'game.terminal', 'darkGift.count', 'execution.confirmed'],
+  uses: ['armor.initial', 'game.terminal', 'darkGift.count', 'darkGift.total', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params: {}, paramsSchema: { type: 'object', additionalProperties: false },
   declare: { stages: ['pre'], charges: 1, schema: { type: 'object', additionalProperties: false } },
   execution: { rules: ['darkGift.maxUses'], mode: 'two_step', audience: 'affected', pregameAcknowledgement: true,

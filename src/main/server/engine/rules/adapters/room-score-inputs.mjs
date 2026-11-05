@@ -2,7 +2,7 @@
  * Source: architecture §3/§5, facts-contract F6–F9, 1013/v2, 2026-11-03. */
 import { createHash } from 'node:crypto';
 import { godEntryAlivePlayerIds } from '#server/engine/skills.mjs'; // Adapter-only bridge; migrate at checklist stage 5.
-import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 import { animalKeyFor } from '#server/engine/rules/ruleset.mjs';
 import { deriveGrants, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
@@ -125,7 +125,8 @@ function viperResolution(room, use, id, hit, hitIndex, saved, validScope, diagno
     executionStatus: use.executionStatus ?? null,
     provenance: { recordType: saved ? 'settlementRegistration' : 'skill', recordId: saved?.key ?? `viper:${use.id}:${hitIndex}`,
       ...select(saved, ['status', 'manual', 'automatic', 'withdrawn', 'appliedValue', 'declarationDigest', 'appliedDigest', 'reviewedDigest']) } };
-  const clock = currentIngestGameClock(room);
+  const observedClock = createRoomFacts(room).get('game.clock');
+  const clock = observedClock.state === 'known' ? observedClock.value : null;
   row.pastGameEnd = clock?.phase === 'complete' && clock.gameRound < Number(hit.gameRound);
   if (saved && !validScope) return { ...row, reason: 'stale_scope' };
   if (row.withdrawn || row.suspended) return { ...row, reason: row.withdrawn ? 'withdrawn' : 'suspended' };

@@ -7,6 +7,41 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Public pure-pipeline inputs isolate DTO projection from the old command authority.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+test('fox actual fact: stale closed/conflicted legacy binding cannot hide a corrected real target notice', () => {
+  for (const state of ['closed', 'conflict']) {
+    const s = scenario().players(ids).pick('A', 'fox').rankings(ids)
+      .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
+      .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
+    const input = s.build(RULE_SET);
+    const scoreInputs = { ...input.scoreInputs, resolutions: [{ kind: 'foxTarget', useId: 'use:A',
+      state: state === 'conflict' ? 'conflict' : 'known', closed: state === 'closed', targetId: 'E' }] };
+    const derived = { ...input, ...runPipeline({ ...input, scoreInputs }), scoreInputs };
+    const notice = projectSkillNotices(input.room, derived, { isJudge: true }).find(row => row.requestId === 'use:A');
+    assert.deepEqual(notice?.targetIds, ['D']);
+  }
+});
+
+test('fox generic actions: recruit opponent supplies a private preview; actual pairing is required before real restrictions', () => {
+  const s = sourceScenario('fox', 'native');
+  s.act('start_game');
+  const use = declare(s, { gameRound: 3, effectiveRound: 4 });
+  const key = { playerId: s.id(0), gameRound: 4 };
+  s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), ghost: false },
+    operationId: 'fox-next-preview-fact' });
+  let result = deriveScores(RULE_SET, s.room);
+  let notice = projectSkillNotices(s.room, result, { isJudge: true }).find(row => row.requestId === use.id);
+  assert.deepEqual(notice.targetIds, [s.id(1)]);
+  assert.equal(notice.awaitingActualOpponent, true);
+  assert.equal(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id), false);
+  assert.equal(projectSkillNotices(s.room, result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
+  s.act('record_rule_fact', { kind: 'opponent.actual', key, value: { opponentId: s.id(1), ghost: false },
+    operationId: 'fox-actual-preview-fact' });
+  result = deriveScores(RULE_SET, s.room);
+  notice = projectSkillNotices(s.room, result, { isJudge: true }).find(row => row.requestId === use.id);
+  assert.equal(notice.awaitingActualOpponent, undefined);
+  assert.ok(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id));
+});
 for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
   test(`${animalKey} notice: qualified immunity/reflection → actual recipient and reversal fields`, () => {
     const s = scenario().players(ids);
@@ -87,10 +122,12 @@ test('pufferfish notice: confirmed real death before ranking entry → pending b
   const blast = notices.find(row => row.sourceId === g.ids[0]);
   assert.ok(blast); assert.equal(blast.awaitingRankings, true);
   assert.equal(blast.effectiveFromRound, 10);
-  assert.deepEqual(new Set(blast.targetIds), new Set(g.ids.slice(1)));
-  assert.deepEqual(new Set(blast.survivingPlayerIds), new Set([g.ids[1], g.ids[3]]));
+  assert.deepEqual(blast.targetIds, []);
+  assert.deepEqual(blast.survivingPlayerIds, []);
   assert.equal(derived.blasts.length, 0); assert.equal(JSON.stringify(room), before);
-  g.action(g.judge, 'record_pufferfish_order', { rankings: g.ids });
+  g.action(g.judge, 'record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 11 },
+    value: { players: [...g.ids.slice(1), g.ids[0]].map((playerId, index) => ({ playerId, place: index + 1,
+      health: playerId === g.ids[0] ? 0 : 20 })) }, operationId: 'puffer-notice-next-board' });
   const recorded = projectSkillNotices(g.room(), deriveScores(RULE_SET, g.room()), { isJudge: true });
   assert.equal(recorded.find(row => row.sourceId === g.ids[0]).awaitingRankings, false);
   g.action(g.judge, 'remove_combat', { eventId });

@@ -126,14 +126,17 @@ test('interception derived timing: inherited query remains owned by the original
   assert.equal(result.effect.delta, 0.5); assert.deepEqual(result.needs, []);
 });
 
-test('interception final D2: actual share remains unchanged; three signed half rewards use armor-adjusted delta', () => {
+test('interception final K1: first-pass reflection precedes armor; second pass has no reflection or reward', () => {
   const interaction = service([activation(turtle, 'A'), ...reflectors()]);
   const result = interaction.applyFinal(effect(4, { tags: ['final'] }));
-  assert.equal(result.effect.delta, 2);
-  assert.deepEqual(result.derived.map(row => row.delta), [-1, 1, -1]);
-  assert.equal(result.effect.reflected, undefined);
+  assert.equal(result.effect.delta, 0);
+  assert.deepEqual(result.derived.map(row => row.delta), [-2, 2, -2]);
+  assert.equal(result.effect.reflected, true);
   const own = service([activation(skunk, 'A', 'native', 'A'), ...reflectors().slice(1)]).applyFinal(effect(2, { tags: ['final'] }));
-  assert.equal(own.effect.delta, 2); assert.deepEqual(own.derived.map(row => row.delta), [1, -1]);
+  assert.equal(own.effect.delta, -2); assert.deepEqual(own.derived.map(row => row.delta), [1, -1]);
+  const second = interaction.applyFinal(effect(4, { tags: ['final'] }), { reflection: false });
+  assert.equal(second.effect.delta, 2);
+  assert.deepEqual(second.derived, []);
 });
 
 test('interception classification: zero and notes do not trigger; selfSource cannot exempt another scoring animal', () => {

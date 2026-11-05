@@ -20,7 +20,7 @@ function collect(activation, ctx) {
 function coverageRequest(activation, state) {
   const needs = [...state.needs, ...state.deathNeeds];
   return { slot: 'kills', factKind: 'kill', metric: 'kills', subjectId: state.targetId,
-    key: { requestId: activation.use.useId, metric: 'kills' }, window: state.window, noTrigger: !state.event,
+    key: { playerId: state.targetId, metric: 'kills' }, window: state.window, noTrigger: !state.event,
     ready: state.endpointKnown && !needs.length && !isEmpty(state.window),
     refs: [...state.observed.refs, ...[state.terminal, state.death].filter(row => row.state === 'known').flatMap(row => row.refs)], needs };
 }

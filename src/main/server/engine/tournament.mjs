@@ -14,6 +14,7 @@ import { godBindingNotRequired, reviewManualEarlyGameEnd, invalidateManualEarlyG
 import { isIngestHawkRequest, usesIngestHawkExecution, validateIngestHawkSnapshotScope } from "#server/ingest/rules/ingest-hawk-rule.mjs";
 import { applyIngestHawkLedger, reviewHawkLedger, recordHawkManualEvidence, hawkExecutionSatisfied, preserveHawkManualAction, invalidateHawkEffects } from "#server/ingest/rules/ingest-hawk-ledger.mjs";
 import { SETTLEMENT_FACT_ACTIONS, applySettlementFactAction, replaySettlementFactAction, pendingSettlementFacts } from "./settlement-facts.mjs";
+import { RULE_FACT_ACTIONS, applyRuleFactAction, replayRuleFactAction } from "./rule-fact-actions.mjs";
 import { applyHawkArmor, applyHawkExecution } from "#server/ingest/rules/ingest-hawk-domain.mjs";
 import { applyIngestLionLedger, preserveLionManualAction, reviewIngestLionEvidence, lionEvidenceBlockers } from "#server/ingest/rules/ingest-lion-ledger.mjs";
 import { CURRENT_LION_SELECTION, lionSelectionFor, isLionRole, lionScope, lionEvidenceDigest, evaluateLionSurvivorBoard, currentLionBinding, applyLionTargetEvidence, lionPendingTargets } from "./lion-rule.mjs";
@@ -1851,7 +1852,7 @@ function commitSettlementRound(room, results, godResult) {
   room.current.godResult = godResult;
   const pufferfishHistory = Object.fromEntries(Object.entries(room.current).filter(([key]) => key.startsWith('pufferfish')).map(([key, value]) => [key, clone(value)]));
   room.rounds.push({ number: room.roundNumber, rulesVersion: room.current.rulesVersion ?? null, ...pufferfishHistory, rankings: [...room.current.rankings], eliminationRounds: clone(room.current.eliminationRounds ?? {}), bans: clone(room.current.bans), picks: clone(room.current.picks), skills: clone(room.current.skills), combatEvents: clone(room.current.combatEvents), combatReports: clone(room.current.combatReports ?? []), battleReports: clone(room.current.battleReports ?? []), achievementReports: clone(room.current.achievementReports ?? []), postgameCombatChecks: clone(room.current.postgameCombatChecks ?? []), damageReports: clone(room.current.damageReports ?? []), skillTrace: clone(room.current.skillTrace), referees: clone(room.current.referees), results, god: { ...clone(room.current.god), judgeName: godResult.judgeName, ...(room.god.automatic ? { automatic: true } : {}) }, godResult: clone(godResult), confirmedAt: now() });
-  for (const key of ['formalExecutionEvidence', 'formalExecutionPenalties', 'formalUpgradeAssessments', 'formalLionTargets', 'lionSurvivorBoards', 'ingestLionLedger', 'ingestLionReviews', 'ingestCombatLedger', 'ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestOpeningRegistrations', 'ingestHawkLedger', 'ingestSettlementLedger', 'ingestSettlementReviews', 'manualRuleHistory', 'settlementFacts', 'settlementFactOperations']) {
+  for (const key of ['formalExecutionEvidence', 'formalExecutionPenalties', 'formalUpgradeAssessments', 'formalLionTargets', 'lionSurvivorBoards', 'ingestLionLedger', 'ingestLionReviews', 'ingestCombatLedger', 'ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestOpeningRegistrations', 'ingestHawkLedger', 'ingestSettlementLedger', 'ingestSettlementReviews', 'manualRuleHistory', 'ruleFacts', 'ruleFactOperations', 'settlementFacts', 'settlementFactOperations']) {
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   }
   for (const key of ['manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'companionAttemptId', 'combatCoverageLedger', 'postgameCombatCheckHistory'])
@@ -2701,6 +2702,8 @@ export class TournamentEngine {
     if (!combatEvidence && payload.type === 'apply_ingest_combat_record') fail('战斗证据只能由当前采集规则登记', 403);
     const actor = internal ? COMPANION_ACTOR : this.session(token);
     const existing = this.getPrivateRoom(id);
+    if (RULE_FACT_ACTIONS.includes(payload.type) && replayRuleFactAction(existing, payload,
+      { isJudge: this.isJudge(existing, actor), name: actor.name }, fail)) return publicRoom(existing);
     if ((setup || declaration) && (!this.formalSettlementGuard || !existing.settings?.automaticReferee)) fail('当前房间未启用自动裁判', 403);
     if (SETTLEMENT_FACT_ACTIONS.includes(payload.type)) {
       const isJudge = this.isJudge(existing, actor), own = isJudge ? null : this.ownedPlayer(existing, actor);
@@ -4498,6 +4501,12 @@ export class TournamentEngine {
         rememberAchievementReport(report, resolvedBy, at);
         Object.assign(report, { status: payload.approved ? 'approved' : 'rejected', revision: (report.revision ?? 0) + 1, updatedAt: at, resolvedAt: at, resolvedBy, judgeNote, authority: 'human' });
         delete report.source; delete report.evidenceDigest; delete report.evidenceState;
+        break;
+      }
+      case 'record_rule_fact':
+      case 'revise_rule_fact':
+      case 'withdraw_rule_fact': {
+        applyRuleFactAction(room, payload, { isJudge, name: actor.name }, fail);
         break;
       }
       case 'submit_settlement_fact':

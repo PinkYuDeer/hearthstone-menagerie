@@ -18,8 +18,8 @@ function kill(builder, { id = 'kill:B', killerId = 'A', victimId = 'B', gameRoun
   return builder.fact('kill', { id, gameRound, requestId }, { id, killerId, victimId, gameRound, lethal }, { id, state, op: 'list' });
 }
 const terminal = (builder, value = 20) => builder.fact('game.terminal', { kind: 'rules' }, value, { id: 'terminal' });
-const closure = (builder, { requestId = 'hunt', fromRound = 1, throughRound = 20, complete = true, state = 'known' } = {}) =>
-  builder.fact('kill', { requestId, metric: 'kills' }, { closed: true, complete, fromRound, throughRound },
+const closure = (builder, { requestId = 'hunt', playerId = 'A', fromRound = 1, throughRound = 20, complete = true, state = 'known' } = {}) =>
+  builder.fact('kill', { playerId, metric: 'kills' }, { closed: true, complete, fromRound, throughRound },
     { id: `closure:${requestId}`, state, op: 'coverage' });
 const native = () => kill(terminal(hunt()));
 const noKills = () => closure(terminal(hunt()));
@@ -27,7 +27,7 @@ const borrowed = (gameRound, matchRound = 1) => {
   const builder = kill(terminal(base(matchRound).god('wolf', { bind: 'C' })
     .declare('god', { targetIds: ['B', 'D', 'E'] }, { id: 'god-hunt', status: 'approved' })),
   { killerId: 'C', gameRound });
-  return closure(builder, { requestId: 'god-hunt', fromRound: matchRound === 1 ? 9 : 1 });
+  return closure(builder, { requestId: 'god-hunt', playerId: 'C', fromRound: matchRound === 1 ? 9 : 1 });
 };
 const copied = () => kill(native().pick('D', 'parrot').copy('D', 'A', { id: 'wolf-copy', status: 'approved' })
   .declare('D', { targetIds: ['B', 'C', 'E'] }, { id: 'copied-hunt', status: 'approved' }),
@@ -103,12 +103,12 @@ test('wolf 狩猎: known native kill with unknown terminal → score without an 
 
 test('wolf 狩猎: no observations or only unrelated/nonlethal rows → absent own closure cannot become a final zero', () => {
   for (const builder of [terminal(hunt()), kill(terminal(hunt()), { killerId: 'E', victimId: 'F' }),
-    kill(terminal(hunt()), { lethal: false }), closure(terminal(hunt()), { requestId: 'someone-else' })]) {
+    kill(terminal(hunt()), { lethal: false }), closure(terminal(hunt()), { requestId: 'someone-else', playerId: 'B' })]) {
     const result = evaluate(builder);
     assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
     assert.deepEqual(result.effects, []);
     const missing = result.needs.find(row => row.query.kind === 'kill' && row.query.op === 'coverage');
-    assert.ok(missing); assert.deepEqual(missing.query.key, { requestId: 'hunt', metric: 'kills' });
+    assert.ok(missing); assert.deepEqual(missing.query.key, { playerId: 'A', metric: 'kills' });
     assert.equal(missing.query.window.until, 20);
   }
 });
@@ -116,7 +116,7 @@ test('wolf 狩猎: no observations or only unrelated/nonlethal rows → absent o
 test('wolf 狩猎: complete own-window closure → auditable zero note; short or incomplete coverage still needs proof', () => {
   const result = evaluate(noKills());
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'A'), 0);
-  assert.equal(result.effects[0].kind, 'note'); assert.equal(result.effects[0].refs.some(ref => ref.key.requestId === 'hunt'), true);
+  assert.equal(result.effects[0].kind, 'note'); assert.equal(result.effects[0].refs.some(ref => ref.key.playerId === 'A'), true);
   for (const fields of [{ fromRound: 2 }, { throughRound: 19 }, { complete: false }]) {
     const incomplete = evaluate(closure(terminal(hunt()), fields));
     assert.equal(incomplete.settlement.state, 'blocked'); assert.deepEqual(incomplete.effects, []);

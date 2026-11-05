@@ -65,7 +65,7 @@ export default defineAnimal({
             targetId: killed ? event.victimId : event.killerId } } }));
     }
     if (effects.some(effect => effect.kind === 'score')) return { effects, needs: [] };
-    const key = { requestId: activation.use.useId, metric: 'kills' };
+    const key = { playerId: subject, metric: 'kills' };
     const coverage = ctx.facts.coverage('kill', window, key);
     if (coverage.state !== 'known' || coverage.value?.closed !== true || coverage.value?.complete !== true) {
       const outcome = coverage.state === 'known' ? { ...coverage, state: 'unknown', reason: 'kill_coverage_incomplete' } : coverage;

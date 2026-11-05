@@ -117,7 +117,7 @@ export const coverageKeys = room => [...(room.current?.ingestCombatLedger?.evalu
   ...Object.values(room.current?.combatCoverageLedger?.current ?? {})]
   .map(({ requestId, metric }) => ({ requestId, metric }));
 export function coverageFor(room, window = {}, key = {}, context = {}) {
-  const result = killCoverage(room, key, context);
+  const result = killCoverage(room, { ...key, requestId: key.requestId ?? context.requestId }, context);
   if (result.state !== 'known') return result;
   const { fromRound, throughRound } = result.value;
   const bounds = requestedBounds(window);

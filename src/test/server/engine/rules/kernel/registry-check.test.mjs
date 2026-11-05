@@ -6,7 +6,7 @@ import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyFor, legacyIdFor, createRuleSet,
 import { ROLE_NAMES } from '#server/engine/skills.mjs';
 import { ANIMAL_KEYS as INGEST_ANIMAL_KEYS } from '#server/ingest/service/evidence-rules.mjs';
 
-const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'number' }, boundary: null,
+const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'number' }, boundary: 'recruit',
   coverage: null, visibility: 'judge', sources: { manual: { formKey: 'placement-final', sites: ['beta'] } },
   merge: 'humanOverAuto', read: () => [], keys: () => [] });
 

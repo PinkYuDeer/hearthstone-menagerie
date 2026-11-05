@@ -37,9 +37,11 @@ function placementEffects(activation, ctx, terminal) {
   needs.push(...timing.needs);
   if (!timing.needs.length) effects.push(score(activation, 'wen', subject, ctx.params.wenReward,
     { round: timing.round, eventTime: timing.eventTime, refs: [...own.refs, ...timing.refs], label: { key: 'wen' } }));
-  const key = { playerId: subject }, armor = ctx.facts.get('armor.terminal', key);
+  const key = { playerId: subject, ...(terminal.state === 'known' ? { gameRound: terminal.value } : {}) };
+  const armor = ctx.facts.get('armor.terminal', key);
   if (armor.state !== 'known') needs.push(need(activation, armor, { kind: 'armor.terminal', key }));
-  else if (armor.value.armor > ctx.params.minArmor && contains(activation.window, armor.value.gameRound))
+  else if (terminal.state === 'known' && armor.value.armor > ctx.params.minArmor
+    && contains(activation.window, armor.value.gameRound))
     effects.push(score(activation, 'wu', subject, ctx.params.wuReward,
       { round: armor.value.gameRound, refs: withTerminal([...own.refs, ...armor.refs], terminal),
         label: { key: 'wu', args: { armor: armor.value.armor } } }));
@@ -54,9 +56,18 @@ function courageEffects(activation, ctx, window, terminal) {
   const qualifying = observed.items.filter(item => item.state === 'known'
     && item.value.opponentHealth > item.value.selfHealth && item.value.damage >= ctx.params.minCourageDamage)
     .filter(item => {
-      const eligibility = item.value.eligibility;
-      if (eligibility.state === 'known') return eligibility.value;
-      needs.push(need(activation, eligibility, { kind: 'battle.courage', op: 'list', window, key })); return false;
+      const legacy = item.value.eligibility;
+      if (legacy) {
+        if (legacy.state === 'known') return legacy.value;
+        needs.push(need(activation, legacy, { kind: 'battle.courage', op: 'list', window, key }));
+        return false;
+      }
+      const deaths = [item.value.playerId, item.value.opponentId].map(playerId => ({ playerId,
+        outcome: ctx.timeline.eliminationRound(playerId) }));
+      for (const row of deaths) if (row.outcome.state === 'conflict')
+        needs.push(need(activation, row.outcome, { kind: 'eliminationRound', key: { playerId: row.playerId } }));
+      return !deaths.some(row => row.outcome.state === 'conflict'
+        || row.outcome.state === 'known' && row.outcome.value < item.value.gameRound);
     })
     .sort((a, b) => a.value.gameRound - b.value.gameRound || JSON.stringify(a.refs).localeCompare(JSON.stringify(b.refs)));
   // One proven trigger previews the fixed reward; an unresolved source still blocks settlement.

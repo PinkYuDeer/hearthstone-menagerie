@@ -41,7 +41,7 @@ export default defineAnimal({
     // D6: only scoring is suspended; the adapter's original report remains intact.
     const eligible = rounds.filter(round => round <= terminal.value), effects = [], needs = [];
     for (const gameRound of eligible) {
-      const key = { requestId: activation.use.useId, playerId: activation.instance.subject, gameRound };
+      const key = { playerId: activation.instance.subject, gameRound, tribes: activation.use.payload.tribes.toSorted() };
       const fact = ctx.facts.get('tribe.count', key);
       if (fact.state !== 'known') { needs.push(need(activation, fact, { kind: 'tribe.count', key })); continue; }
       const battle = fact.value, subject = activation.instance.subject;

@@ -9,6 +9,7 @@ import { deriveExecutionObligations, completedReflectionRewards } from '#server/
 import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 import { CONSTRAINT_DEFINITIONS, EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
+import { rational, sum, number } from '#server/engine/rules/shared/rational.mjs';
 
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
@@ -184,7 +185,13 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     const skillScore = uniqueEffects(processed).filter(effect => effect.recipient === playerId && effect.kind === 'score')
       .reduce((sum, effect) => sum + effect.delta, 0);
     const adjustment = adjustmentFor(adjustmentRecords, playerId), baseScore = scoreInputs.baseScores[outcome.value - 1];
-    return { playerId, rank: outcome.value, baseScore, skillScore, adjustment: adjustment.amount, total: baseScore + skillScore + adjustment.amount };
+    const adjustments = adjustmentRecords.decisions.filter(row => row.kind === 'adjustment' && row.playerId === playerId)
+      .map(row => typeof row.value === 'object' && row.value !== null
+        ? row.value.delta ?? row.value.amount ?? row.value.adjustment : row.value);
+    const exactTotal = sum([baseScore, ...uniqueEffects(processed).filter(effect => effect.recipient === playerId && effect.kind === 'score')
+      .map(effect => effect.exactDelta ?? rational(effect.delta)), ...adjustments]);
+    return { playerId, rank: outcome.value, baseScore, skillScore, adjustment: adjustment.amount,
+      total: baseScore + skillScore + adjustment.amount, exactTotal };
   });
   const exactShares = new Map(), finalDerivedKeys = new Set();
   for (const hook of batchHooks(activations.filter(activation => terminal.state !== 'known' || terminal.value >= activation.window.from), 'finalize')) {
@@ -193,13 +200,15 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
     if (!result || !Array.isArray(result.effects) || !Array.isArray(result.needs)) throw new TypeError('Finalize hook must return effects and needs');
     needs.push(...result.needs);
     const raw = result.effects.map(effect => accept(effect)).filter(Boolean);
-    const finalEffects = intercept(raw);
+    const finalEffects = result.intercepted === true ? raw : intercept(raw);
+    result.triggered?.forEach(key => triggered.add(key));
     for (const effect of finalEffects) if (effect.tags.includes('derived')) finalDerivedKeys.add(effect.key);
     for (const share of result.finalShares ?? []) {
       const original = raw.find(effect => effect.key === share.effectKey && effect.recipient === share.playerId && effect.tags.includes('final'));
       const applied = finalEffects.find(effect => effect.key === share.effectKey);
-      if (!original || !Number.isFinite(share.total)) throw new TypeError('Invalid exact final share');
-      if (applied?.delta === original.delta && !applied.immune && !applied.turtleAdjusted) exactShares.set(share.playerId, share.total);
+      if ((!original && result.intercepted !== true) || !Number.isFinite(share.total)) throw new TypeError('Invalid exact final share');
+      if (result.intercepted === true || applied?.delta === original.delta && !applied.immune && !applied.turtleAdjusted)
+        exactShares.set(share.playerId, { total: share.total, complete: result.intercepted === true });
     }
     processed.push(...finalEffects);
   }
@@ -219,7 +228,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
       .reduce((sum, record) => sum + record.delta, 0);
     const postShare = ordered.filter(effect => effect.recipient === row.playerId && finalDerivedKeys.has(effect.key))
       .reduce((sum, effect) => sum + effect.delta, 0);
-    const finalScore = (exactShares.has(row.playerId) ? exactShares.get(row.playerId) + postShare : row.total) + penaltyScore;
+    const share = exactShares.get(row.playerId);
+    const finalScore = (share ? share.total + (share.complete ? 0 : postShare) : number(row.exactTotal)) + penaltyScore;
     if (!Number.isFinite(finalScore)) throw new TypeError('Settlement total must be finite');
     return { playerId: row.playerId, rank: row.rank, baseScore: row.baseScore, skillScore: row.skillScore, skillDelta: row.skillScore,
       adjustment: row.adjustment, penaltyScore, finalScore,

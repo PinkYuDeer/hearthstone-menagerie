@@ -28,7 +28,7 @@ export const recordKeys = (field, predicate = () => true) => room => (room.curre
   opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric,
 }));
 export const selected = (row, key) => Object.entries(keyObject(key)).every(([name, value]) => value == null
-  || (name === 'requestId' ? row.requestId ?? row.skillRequestId : name === 'id' ? row.id : row[name]) === value);
+  || stable(name === 'requestId' ? row.requestId ?? row.skillRequestId : name === 'id' ? row.id : row[name]) === stable(value));
 const stable = value => JSON.stringify(value, (_key, child) => child && typeof child === 'object' && !Array.isArray(child)
   ? Object.fromEntries(Object.entries(child).sort(([a], [b]) => a.localeCompare(b))) : child);
 export const canonicalFactKey = value => JSON.parse(stable(value));

@@ -71,7 +71,7 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
       if (!definition) return { state: 'unknown', refs: [] };
       return evaluateConstraint(definition, ctx.facts, { ...(definition.compliance.fact === 'execution.confirmed'
         ? receiptKey : { requestId: root(source) }), playerId: instruction.playerId,
-        gameRound: instruction.gameRound }, instruction);
+        gameRound: instruction.gameRound }, { ...instruction, window: owner.window });
     });
     const actual = observations.length > 0 && observations.every(row => ['satisfied', 'violated', 'notApplicable'].includes(row.state));
     // Existing manual adjudications are exposed by the qualified fact reader;

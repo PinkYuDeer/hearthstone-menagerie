@@ -6,8 +6,8 @@ const booleanResult = (value, expected) => typeof value === 'boolean'
   ? value === expected ? 'satisfied' : 'violated' : 'unknown';
 const count = (value, maximum) => Number.isSafeInteger(value) && value >= 0
   ? value <= maximum ? 'satisfied' : 'violated' : 'unknown';
-const row = (rule, onReflect, fact, check, requirement, notice, params = {}, exceptions = []) => defineConstraint({
-  rule, onReflect, compliance: { fact, check }, exceptions, params,
+const row = (rule, onReflect, fact, check, requirement, notice, params = {}, exceptions = [], query = null) => defineConstraint({
+  rule, onReflect, compliance: { fact, check, ...(query ? { query } : {}) }, exceptions, params,
   penalty: { requirement, delta: -3 }, notice,
 });
 export const CONSTRAINT_DEFINITIONS = immutable([
@@ -30,11 +30,12 @@ export const CONSTRAINT_DEFINITIONS = immutable([
     value => value.closed === true ? booleanResult(value.present, true) : 'unknown', 'play_minion', '必须将随从放到场上（无法上场时可豁免）', {}, [
       { fact: 'minion.play', check: value => typeof value.cannotPlay === 'boolean' ? value.cannotPlay : null },
     ]),
-  row('darkGift.maxUses', { redirect: 'source' }, 'darkGift.count', (value, ctx) => {
+  row('darkGift.maxUses', { redirect: 'source' }, 'darkGift.total', (value, ctx) => {
     if (value.notApplicable === true) return 'notApplicable';
     const result = count(value.used, ctx.params.maximum);
     return result === 'violated' || value.closed === true ? result : 'unknown';
-  }, 'maximum_two_dark_gifts', '本局最多使用 {maximum} 次黑暗之赐', { maximum: 2 }),
+  }, 'maximum_two_dark_gifts', '本局最多使用 {maximum} 次黑暗之赐', { maximum: 2 }, [],
+  (key, effect) => ({ ...key, fromRound: effect.window?.from ?? 1, throughRound: key.gameRound })),
 ]);
 
 export const EXECUTION_PENALTY_REQUIREMENTS = Object.freeze(CONSTRAINT_DEFINITIONS.map(row => row.penalty.requirement));

@@ -3,7 +3,7 @@
 import { legacyIdFor, ANIMAL_NAMES } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
-import { trustedTavernRound } from '#server/community/rabbit-notification-window.mjs';
+import { createRoomFacts } from '#server/engine/rules/adapters/room-timeline.mjs';
 
 const unique = values => [...new Set(values)];
 const root = effect => effect.source.useId ?? effect.source.legacyRequestId;
@@ -57,10 +57,10 @@ function constraintNotice(input, derivation, room) {
   const { use, instance, effects, god } = input, policy = instance.definition.execution.notice;
   const targetWork = derivation.needs.filter(row => row.query.key?.requestId === use.id
     && row.blocks.includes('playing->postgame'));
-  const resolution = derivation.scoreInputs.resolutions.find(row => row.useId === use.id
-    && row.kind === policy.resolutionKind);
-  if (policy.omitWhenClosed && (resolution?.closed || resolution?.state === 'conflict')) return null;
   const constraints = effects.filter(effect => effect.kind === 'constraint');
+  if (policy.omitWhenClosed && constraints.length && constraints.every(effect => effect.windowClosed)) return null;
+  const preview = !constraints.length ? policy.preview?.({ use, instance, facts: createRoomFacts(room),
+    nameFor: id => room.players?.find(player => player.id === id)?.name ?? '选手' }) : null;
   if (policy.omitWithoutTargets && !constraints.length) return null;
   // A late grant cannot erase the valid prefix of a continuous instruction.
   const segments = constraints, active = segments.filter(effect => !effect.immune);
@@ -85,7 +85,8 @@ function constraintNotice(input, derivation, room) {
   let receiptWindow;
   if (policy.receipt) {
     const lastRound = declaredRound(use), firstRound = lastRound - policy.receipt.leadRounds;
-    const gameRound = trustedTavernRound(room);
+    const clock = createRoomFacts(room).get('game.clock');
+    const gameRound = clock.state === 'known' ? clock.value.gameRound : null;
     const state = room.phase !== 'playing' ? 'closed' : gameRound == null ? 'unknown'
       : gameRound < firstRound ? 'upcoming' : gameRound > lastRound ? 'expired' : 'active';
     receiptWindow = { kind: policy.receipt.kind, firstRound, lastRound, gameRound,
@@ -109,7 +110,8 @@ function constraintNotice(input, derivation, room) {
     ...(policy.omitWhenClosed && !awaitingTarget ? { activeTargetIds: [...targetIds], windowClosed: false, bindingSuspended: false } : {}),
     summary: awaitingTarget ? `${ANIMAL_NAMES[instance.animalKey]}：等待当前生效目标的可靠事实`
       : ineffective ? god.ineffectiveReason || '本次声明不产生场内限制'
-      : immune ? '本次限制被巨型保护免疫' : instructions };
+      : immune ? '本次限制被巨型保护免疫' : instructions,
+    ...(preview && awaitingTarget ? preview : {}) };
 }
 
 function blastNotice({ use, instance }, derivation) {

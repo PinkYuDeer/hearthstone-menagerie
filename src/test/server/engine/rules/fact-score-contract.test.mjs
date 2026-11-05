@@ -88,13 +88,14 @@ test('FactRef narrow persisted boundary: duplicate kill id with different covera
   }
 });
 
-test('FactRef damage boundary: blank judge-approved entries → preserve legacy value and explicit qualification metadata', () => {
+test('FactRef damage boundary: blank approved entries → unresolved with unchanged raw audit identity', () => {
   const value = room();
   const entries = [{ killerId: 'p2', gameRound: null, damage: null, outcome: 'loss' },
     { killerId: 'p3', gameRound: 4, damage: 0, outcome: 'win' }];
   value.current.damageReports = [report('damage', { entries })];
   const facts = createRoomFacts(value), result = facts.get('damage', { reportId: 'damage' });
-  assert.deepEqual(result.value, { ...entries[0], playerId: 'p1', requestId: 'request-damage', reportId: 'damage' });
+  assert.equal(result.state, 'unknown'); assert.equal(result.reason, 'damage_timing_missing');
+  assert.equal(result.value, null);
   assert.deepEqual(result.refs[0].qualification, { damageProvided: false, judgeApproved: true, timing: 'request_window' });
   assert.deepEqual(result.refs[0].identity, { entry: { damage: null, gameRound: null, killerId: 'p2', outcome: 'loss' },
     reportId: 'damage', requestId: 'request-damage' });
@@ -186,21 +187,27 @@ test('survival.killable historical boundary: valid dog alias with omitted subjec
     const before = structuredClone(value), facts = createRoomFacts(value);
     const listed = facts.list('survival.killable', at(4), { playerId: 'p1' });
     assert.equal(listed.state, 'known');
-    assert.equal(listed.items.length, 2);
-    assert.equal(listed.items.find(item => item.refs[0].identity.reportId === 'legacy-block').value.hasIceBlock, true);
-    const physical = listed.items.find(item => item.refs[0].key.killerId === 'p2');
+    assert.equal(listed.items.length, 1);
+    assert.equal(listed.items.find(item => item.refs.some(ref => ref.identity.reportId === 'legacy-block')).value.hasIceBlock, true);
+    const physical = listed.items.find(item => item.refs.some(ref => ref.key.killerId === 'p2'));
     assert.equal(physical.value.survived, true);
     assert.deepEqual(facts.get('survival.killable', physical.refs[0].key), physical);
     assert.deepEqual(value, before);
   }
 });
 
-test('survival.killable historical boundary: foreign, ambiguous or retired alias → never invent survival identity', () => {
+test('survival.killable historical boundary: missing or ambiguous owner → unresolved; explicit physical subject survives ability changes', () => {
   const changes = [
     value => { value.current.battleReports[0].skillRequestId = 'missing'; },
     value => { value.current.skills.push({ ...value.current.skills[0] }); },
-    value => { value.current.battleReports[0].playerId = 'p2'; },
-    value => { value.current.battleReports[0].metric = 'armored_win'; },
+  ];
+  for (const change of changes) {
+    const value = historicalDog();
+    value.current.battleReports = [report('legacy', { playerId: undefined, skillRequestId: 'dog-use', killable: true, survived: true })];
+    change(value);
+    assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].reason, 'survival_subject_missing');
+  }
+  const abilityChanges = [
     value => { value.current.skills[0].status = 'pending'; },
     value => { value.current.skills[0].withdrawn = true; },
     value => { value.current.skills[0].withdrawnAt = 'historical'; },
@@ -210,15 +217,15 @@ test('survival.killable historical boundary: foreign, ambiguous or retired alias
     value => { value.current.skills[0].roleId = legacyIdFor('cat'); },
     value => { value.players[0].managed = true; },
   ];
-  for (const change of changes) {
+  for (const change of abilityChanges) {
     const value = historicalDog();
     value.current.battleReports = [report('legacy', { skillRequestId: 'dog-use', killable: true, survived: true })];
     change(value);
-    assert.deepEqual(createRoomFacts(value).list('survival.killable', at(4)).items, []);
+    assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].state, 'known');
   }
 });
 
-test('survival.killable historical boundary: current copied or God dog → infer only its actual subject and active grant', () => {
+test('survival.killable historical boundary: copied or God source withdrawal → physical observation retains its subject', () => {
   for (const god of [false, true]) {
     const value = historicalDog(), parrot = legacyIdFor('parrot');
     value.current.picks.p2 = legacyIdFor('dog');
@@ -234,7 +241,7 @@ test('survival.killable historical boundary: current copied or God dog → infer
     value.current.battleReports = [report('legacy', { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true })];
     assert.equal(createRoomFacts(value).list('survival.killable', at(4), { playerId: 'p1' }).items.length, 1);
     copy.withdrawn = true;
-    assert.deepEqual(createRoomFacts(value).list('survival.killable', at(4)).items, []);
+    assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].value.playerId, 'p1');
   }
 });
 
@@ -352,7 +359,7 @@ test('armor.terminal context: unknown final becomes the matching recorded round 
 
 test('FactRef declaration boundary: restrict reuses frozen snapshot → all query paths enforce dependencies and forbid compatibility', () => {
   const seen = [], value = room(); value.current.marker = 1;
-  const definition = defineFact({ kind: 'test.snapshot', scope: 'game', shape: { marker: 'integer' }, boundary: null,
+  const definition = defineFact({ kind: 'test.snapshot', scope: 'game', shape: { marker: 'integer' }, boundary: 'recruit',
     coverage: null, visibility: 'judge', sources: { manual: { formKey: 'snapshot' } }, merge: 'humanOverAuto',
     keys: () => [{}], read: snapshot => { seen.push(snapshot); return { state: 'known', value: snapshot.current.marker, source: 'human' }; } });
   const facts = createRoomFacts(value, { catalog: [definition] });

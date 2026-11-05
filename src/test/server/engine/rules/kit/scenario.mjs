@@ -32,7 +32,7 @@ export function scenarioFactCatalog(snapshot, definitions = FACT_DEFINITIONS) {
   const kinds = new Set([...definitions.map(row => row.kind), ...snapshot.current.scenarioFacts.map(row => row.kind)]);
   return [...kinds].map(kind => {
     const metadata = definitions.find(row => row.kind === kind) ?? { kind, scope: 'event', shape: { value: 'custom' },
-      boundary: null, coverage: null, visibility: 'judge', sources: { manual: { formKey: 'scenario' } }, merge: 'humanOverAuto' };
+      boundary: 'recruit', coverage: null, visibility: 'judge', sources: { manual: { formKey: 'scenario' } }, merge: 'humanOverAuto' };
     if (metadata.derived && !snapshot.current.scenarioFacts.some(row => row.kind === kind && row.id != null)) return defineFact(metadata);
     const rows = room => room.current.scenarioFacts.filter(row => row.kind === kind && !row.withdrawn);
     return defineFact({ ...metadata,

@@ -15,7 +15,7 @@ test('courage source registration binds the real form, health/damage producer an
   assert.ok(fact);
   assert.deepEqual(registryErrors(rules), []);
   const manual = BETA_SOURCE_CATALOG.manual.find(value => value.formKey === fact.sources.manual.formKey);
-  assert.equal(manual.form.reportType, 'rooster_courage');
+  assert.equal(typeof manual.validate, 'function');
   assert.ok(manual.readers.includes(fact.read));
   const ingest = BETA_SOURCE_CATALOG.ingest.find(value => value.readers.includes(fact.read));
   assert.ok(ingest.claimKinds.includes('player.health_observed'));

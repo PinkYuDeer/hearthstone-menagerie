@@ -1,5 +1,6 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
+import { projectRuleFacts, ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
 import { ROLE_SKILL_STAGES, roleForSkill, godSkillEffectState, PASSIVE_ROLE_IDS, bearImmunityWindows, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, eliminationRoundFor, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT } from '#server/engine/skills.mjs';
 import { pregamePreparation } from '#server/engine/pregame.mjs';
 import { postgamePreparation } from '#server/engine/postgame.mjs';
@@ -293,6 +294,7 @@ const ingestReviewFields = ['id', 'eventId', 'requestId', 'reportType', 'reportI
 
 export function projectRoom(room, viewer = {}) {
   const result = structuredClone(room);
+  result.ruleFactForms = ruleFactForms(viewer);
   for (const section of [result.current, ...(result.rounds ?? [])])
     if (section?.combatEvents) section.combatEvents = section.combatEvents.filter(isEffectiveCombatRecord);
   if (result.formalCompanion) result.formalCompanion = projectIngestCompanion(result.formalCompanion, viewer, { phase: room.phase });
@@ -425,6 +427,8 @@ export function projectRoom(room, viewer = {}) {
       delete section.manualEarlyGameEnd;
       delete section.manualEarlyGameEndHistory;
     }
+    section.ruleFacts = projectRuleFacts(section, viewer);
+    delete section.ruleFactOperations;
     section.settlementFacts = projectSettlementFacts(section, viewer, { revealed: section !== result.current || revealed });
     delete section.settlementFactOperations;
     delete section.ingestRuleObservations;

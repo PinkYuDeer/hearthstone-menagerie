@@ -20,8 +20,8 @@ const terminal = (builder, value = 20) => builder.fact('game.terminal', { kind: 
 const death = (builder, { id = 'death:B', killerId = 'C', victimId = 'B', gameRound = 10,
   state = 'known' } = {}) =>
   builder.fact('kill.cause', { id, victimId, gameRound }, { id, killerId, victimId, gameRound }, { id, state, op: 'list' });
-const closure = (builder, { requestId = 'poison', fromRound = 1, throughRound = 20,
-  complete = true, state = 'known' } = {}) => builder.fact('kill', { requestId, metric: 'kills' },
+const closure = (builder, { requestId = 'poison', playerId = 'B', fromRound = 1, throughRound = 20,
+  complete = true, state = 'known' } = {}) => builder.fact('kill', { playerId, metric: 'kills' },
   { closed: true, complete, fromRound, throughRound }, { id: `closure:${requestId}`, state, op: 'coverage' });
 const noKills = () => closure(terminal(poison()));
 const native = () => death(terminal(poison()));
@@ -87,7 +87,7 @@ test('spider 投毒: subject personally kills target → only its positive rewar
 
 test('spider 投毒: unrelated death, absent cause or another request closure → require actual window proof', () => {
   for (const builder of [terminal(poison()),
-    death(terminal(poison()), { victimId: 'F' }), closure(terminal(poison()), { requestId: 'another-poison' })]) {
+    death(terminal(poison()), { victimId: 'F' }), closure(terminal(poison()), { requestId: 'another-poison', playerId: 'F' })]) {
     const result = evaluate(builder); assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(own(result), []);
     assert.ok(result.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
   }

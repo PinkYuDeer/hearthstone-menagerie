@@ -24,7 +24,7 @@ export function createTimeline(facts) {
     combats,
     battleResults: (window = whole(), key = {}) => facts.list('battle.result', window, key),
     finalPlacement: playerId => facts.get('placement.final', { playerId }),
-    gameClock: () => facts.get('game.terminal', { kind: 'clock' }),
+    gameClock: () => facts.get('game.clock'),
     coverage: (window, metric = 'kills', key = {}) => facts.coverage('kill.coverage', window, { ...key, metric }),
   });
 }

@@ -1,0 +1,21 @@
+import { defineFact } from '#server/engine/rules/facts/define.mjs';
+import { manualInput, field, roundField } from '#server/engine/rules/facts/manual-input.mjs';
+import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
+import { known, unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+
+/** Actual observation time, never a declaration payload, match number or update timestamp.
+ * 来源：R1.5，用户确认于2026-11-05。 */
+export default defineFact({
+  kind: 'game.clock', scope: 'game', shape: { gameRound: 'integer', phase: 'recruit|combat|complete' },
+  lifecycle: 'round', boundary: 'recruit', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
+  sources: { manual: { formKey: 'game-clock', authority: 'judge' },
+    ingest: { claimKinds: ['game.clock'], sections: ['boundaries'] } },
+  manual: manualInput({ title: '当前实际游戏回合', value: { gameRound: roundField(),
+    phase: field('enum', '实际阶段', { options: ['recruit', 'combat', 'complete'],
+      optionLabels: { recruit: '招募中', combat: '战斗中', complete: '已结束' } }) } }),
+  read(room) {
+    const clock = currentIngestGameClock(room);
+    return clock ? known(clock, 'game.clock') : unknown('game_clock_missing');
+  },
+  keys: () => [{}], sourceModule: import.meta.url,
+});

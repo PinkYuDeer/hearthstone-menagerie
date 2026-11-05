@@ -11,6 +11,7 @@ export function constraintDefinitionErrors(value) {
   if (!reflect || Object.keys(reflect).length !== 1
     || !(text(reflect.inverse) || reflect.redirect === 'source')) errors.push('onReflect requires inverse or source redirect');
   if (!text(value.compliance?.fact) || typeof value.compliance?.check !== 'function') errors.push('compliance requires a fact and check');
+  if (value.compliance?.query != null && typeof value.compliance.query !== 'function') errors.push('compliance query must be callable');
   if (!Array.isArray(value.exceptions) || value.exceptions.some(exception => !text(exception?.fact)
     || typeof exception.check !== 'function') || new Set(value.exceptions.map(exception => exception.fact)).size !== value.exceptions.length)
     errors.push('exceptions must register unique facts and checks');
@@ -30,7 +31,8 @@ export function defineConstraint(value) {
 
 /** A known false observation may prove a violation; missing observations cannot. */
 export function evaluateConstraint(definition, facts, key, effect = {}) {
-  const outcome = facts.get(definition.compliance.fact, key);
+  const query = definition.compliance.query ? definition.compliance.query(key, effect) : key;
+  const outcome = facts.get(definition.compliance.fact, query);
   const ctx = { params: definition.params, effect };
   const result = outcome.state === 'known' ? definition.compliance.check(outcome.value, ctx) : 'unknown';
   if (!states.includes(result)) throw new TypeError('Invalid compliance result');

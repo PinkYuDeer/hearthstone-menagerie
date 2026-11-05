@@ -35,11 +35,11 @@ describeAnimal(mandarinDuck, { ruleSet, baseline: native,
   expected: result => finals(result, { A: 8, B: 8 }),
   dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed(9) }],
   matrix: {
-    bear: entry(() => native().god('bear', { bind: 'A' }), { A: 9, B: 8 }),
+    bear: entry(() => native().god('bear', { bind: 'A' }), { A: 9, B: 7 }),
     turtle: entry(() => native().god('turtle', { bind: 'A' }), { A: 9, B: 8 }),
-    skunk1: entry(() => reflected(1), { A: 8, B: 8, D: 5.5 }),
+    skunk1: entry(() => reflected(1), { A: 9, B: 9, D: 5.5 }),
     skunk2: entry(() => reflected(2), { A: 8, B: 8, D: 5.5, F: 2.5 }),
-    skunk3: entry(() => reflected(3), { A: 8, B: 8, D: 5.5, F: 2.5, G: 2.5 }),
+    skunk3: entry(() => reflected(3), { A: 9, B: 9, D: 5.5, F: 2.5, G: 2.5 }),
     copy: entry(copied, { A: 22 / 3, B: 22 / 3, C: 22 / 3 }),
     god8: entry(() => borrowed(8), { B: 7, C: 6 }),
     god9: entry(() => borrowed(9), { B: 6.5, C: 6.5 }),
@@ -68,7 +68,8 @@ test('鸳鸯图鉴: positive and negative decimal adjustments → all group memb
   for (const adjustments of [{ B: 1.2, C: 0.17 }, { A: -10, B: -10, C: 0.17 }]) {
     const builder = copied();
     for (const [playerId, value] of Object.entries(adjustments)) builder.decide('adjustment', value, { playerId, id: `adjust:${playerId}` });
-    const average = ((9 + (adjustments.A ?? 0)) + (7 + (adjustments.B ?? 0)) + (6 + (adjustments.C ?? 0))) / 3;
+    const average = (2200 + Math.round((adjustments.A ?? 0) * 100)
+      + Math.round((adjustments.B ?? 0) * 100) + Math.round((adjustments.C ?? 0) * 100)) / 300;
     finals(evaluate(builder), { A: average, B: average, C: average });
   }
 });
@@ -116,22 +117,22 @@ test('鸳鸯图鉴: only a real bottom pair earns unlucky reward, reciprocal sou
   assert.equal(indirect.effects.some(row => row.key.includes('unlucky')), false);
 });
 
-test('鸳鸯图鉴: unlucky reward reflects before average and final rewards never reenter average', () => {
+test('鸳鸯 K1: unlucky reward reflects before average and first-pass rewards enter the second mean', () => {
   const builder = base().rankings(['C', 'D', 'E', 'F', 'G', 'H', 'A', 'B'], { operationId: 'bottom-ranks' })
     .declare('A', { targetId: 'B' }, { status: 'approved' })
     .pick('D', 'skunk').declare('D', { targetId: 'A' }, { status: 'approved' });
-  // A:2-1=1, B:1+1=2 => 1.5 each. D gains -.5 then -.25 from A's actual +.5 sharing change.
-  finals(evaluate(builder), { A: 1.5, B: 1.5, D: 6.25 });
+  // A:2-1=1, B:1+1=2; first pass A=.5,B=1.5, second mean=1. D gains -.5 then -.25.
+  finals(evaluate(builder), { A: 1, B: 1, D: 6.25 });
   const member = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'A' }, { status: 'approved' });
-  finals(evaluate(member), { A: 8, B: 8.5 });
+  finals(evaluate(member), { A: 9.25, B: 9.25 });
 });
 
-test('鸳鸯图鉴: positive final delta after turtle → reward uses actual halved delta; self reflection gains zero', () => {
+test('鸳鸯 K1: reflection precedes turtle in each sharing pass; self reflection gains zero', () => {
   const builder = native().pick('D', 'skunk').declare('D', { targetId: 'B' }, { status: 'approved' })
     .god('turtle', { bind: 'B' });
-  finals(evaluate(builder), { A: 8, B: 7.5, D: 4.75 });
+  finals(evaluate(builder), { A: 7.5, B: 7.25, D: 4.5 });
   const self = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'B' }, { status: 'approved' });
-  finals(evaluate(self), { A: 8, B: 8 });
+  finals(evaluate(self), { A: 7, B: 7 });
 });
 
 test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; registered production adapter uses same exact mean', () => {

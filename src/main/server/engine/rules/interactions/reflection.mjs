@@ -2,6 +2,7 @@
  * Source: catalog 反弹 / user D2 / architecture §6, confirmed 2026-11-03. */
 import { score } from '#server/engine/rules/kernel/effects.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
+import { negate, divide } from '#server/engine/rules/shared/rational.mjs';
 
 export function reflectionLayerLedger(layers, targetId) {
   const ordered = layers.toSorted((left, right) => GRANT_PRIORITY[left.origin] - GRANT_PRIORITY[right.origin]);
@@ -53,8 +54,15 @@ export function applyReflection(effect, layers, { constraints = [] } = {}) {
   }
   if (!layers.length || effect.kind !== 'score' || effect.delta === 0) return { effect, derived: [] };
   const ledger = reflectionScoreLedger(effect.delta, layers);
-  return { effect: { ...effect, delta: ledger.at(-1).delta, originalDelta: effect.delta, reflected: true,
+  let exact = effect.exactDelta;
+  const exactRewards = layers.map(layer => {
+    if (!exact) return null;
+    exact = negate(exact);
+    return divide(exact, layer.params.scoreShareDivisor);
+  });
+  return { effect: { ...effect, delta: ledger.at(-1).delta, ...(exact ? { exactDelta: exact } : {}), originalDelta: effect.delta, reflected: true,
     reflectedByRequestIds: layers.map(layer => layer.useId ?? layer.instanceId),
     reflectionLayers: ledger.map(({ source, previousDelta, delta, reward }) => ({ source, previousDelta, delta, reward })) },
-  derived: ledger.flatMap((layer, index) => layer.selfReflection ? [] : [reflectionReward(effect, layer, layer.reward, index)]) };
+  derived: ledger.flatMap((layer, index) => layer.selfReflection ? [] : [{ ...reflectionReward(effect, layer, layer.reward, index),
+    ...(exactRewards[index] ? { exactDelta: exactRewards[index] } : {}) }]) };
 }

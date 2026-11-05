@@ -53,7 +53,7 @@ export const combatKeys = (room, context) => killRows(room, context).map(row => 
   opponentId: row.opponentId, killerId: row.killerId, victimId: row.victimId, metric: row.metric,
 }));
 export const battleKeys = (room, context = {}) => recordKeys('battleReports', row => currentRecord(row)
-  && withinProjection(row, context) && row.outcome != null && inRequest(row, context)
+  && withinProjection(row, context) && row.outcome != null
   && (context.subjectId == null || row.playerId === context.subjectId))(room);
 export const opponentKeys = room => [...recordKeys('battleReports', row => currentRecord(row) && !!row.opponentId)(room),
   ...recordKeys('ingestOpeningRegistrations', row => !!row.conclusion?.opponentId)(room)];
@@ -142,7 +142,8 @@ function battles(room, key, predicate = () => true, context = {}) {
   return (room.current?.battleReports ?? []).filter(row => currentRecord(row) && withinProjection(row, context) && selected(row, key) && predicate(row));
 }
 export function battleResult(room, key, context = {}) {
-  const query = scopedKey(key, context), current = battles(room, {}, row => row.outcome != null && inRequest(row, context)
+  const query = Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'requestId'));
+  const current = battles(room, {}, row => row.outcome != null
     && (context.subjectId == null || row.playerId === context.subjectId), context);
   const matched = current.filter(row => selected(row, query));
   const rows = context.subjectId == null ? matched
@@ -151,9 +152,7 @@ export function battleResult(room, key, context = {}) {
     ? { id: JSON.stringify([row.playerId, row.opponentId, row.gameRound]), playerId: row.playerId,
       opponentId: row.opponentId, gameRound: row.gameRound, outcome: row.outcome } : null,
   'battleReports', references(room, 'battleReports'));
-  const ids = [...new Set((result.refs ?? []).map(ref => ref.identity?.reportId).filter(id => typeof id === 'string' && id))];
-  return context.subjectId != null && result.state === 'known' && ids.length !== 1
-    ? { ...result, state: 'conflict', value: null, reason: 'report_identity_ambiguous' } : result;
+  return result;
 }
 export function opponent(room, key) {
   const rows = battles(room, key, row => !!row.opponentId);

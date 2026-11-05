@@ -42,7 +42,7 @@ function samples() {
     ['armor.terminal', { id: 'armor' }, value => { value.current.battleReports.push({ id: 'armor', status: 'approved', playerId: 'p1', gameRound: 4, metric: 'armored_win', armor: 0 }); },
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['survival.killable', { id: 'survival' }, value => { value.current.battleReports.push({ id: 'survival', status: 'approved', playerId: 'p1', metric: 'survival',
-      gameRound: 4, killable: true, survived: true, hasIceBlock: false }); }, value => { value.current.battleReports[0].status = 'conflict'; }],
+      opponentId: 'p2', gameRound: 4, killable: true, survived: true, hasIceBlock: false }); }, value => { value.current.battleReports[0].status = 'conflict'; }],
     ['tribe.count', { id: 'tribe' }, value => { value.current.battleReports.push({ id: 'tribe', status: 'approved', playerId: 'p1', gameRound: 4, selfCount: 0, opponentCount: 2 }); },
       value => { value.current.battleReports[0].status = 'conflict'; }],
     ['tavern.upgrade', { requestId: 'upgrade' }, value => { value.current.formalExecutionEvidence.push({ requestId: 'upgrade', playerId: 'p1', gameRound: 4,
@@ -52,13 +52,11 @@ function samples() {
       canUpgrade: false, atMaximumTier: true }); }, value => { value.current.formalUpgradeAssessments[0].status = 'conflict'; }],
     ['minion.play', { requestId: 'opening' }, opening, openingConflict],
     ['darkGift.count', { requestId: 'gifts' }, value => { value.current.formalExecutionEvidence.push({ requestId: 'gifts', playerId: 'p1',
-      requirement: 'maximum_two_dark_gifts', verdict: 'satisfied', details: { used: 0, windowClosed: true, effectFromRound: 1, observedThroughRound: 4 } }); },
+      requirement: 'maximum_two_dark_gifts', verdict: 'satisfied', details: { used: 0, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } }); },
       value => { value.current.formalExecutionEvidence[0].verdict = 'conflict'; }],
     ['board.minionCount', { requestId: 'opening' }, opening, openingConflict],
     ['game.terminal', {}, value => { value.current.rankings = ['p1', 'p2']; value.current.eliminationRounds.p2 = 4; },
       value => { value.current.eliminationRounds.p2 = 0; }],
-    ['puffer.preExplosionPlacement', {}, value => { value.current.pufferfishPreRankings = [...ids]; },
-      value => { value.current.pufferfishPreRankings[1] = 'p1'; }],
     ['kill.coverage', { requestId: 'covered' }, value => { value.current.ingestCombatLedger = { scope: scope(value), evaluations: [{ requestId: 'covered', metric: 'kills',
       verdict: { state: 'no_trigger', window: { fromRound: 1, throughRound: 4, closed: true }, evidence: { complete: true } } }] }; },
       value => { value.current.ingestCombatLedger.evaluations[0].verdict.state = 'conflict'; }],
@@ -273,7 +271,7 @@ test('facts coverage: a closed flag without observed round bounds → no proof o
 test('facts survival: trusted false and Ice Block → known observations rather than absent trigger', () => {
   const value = room();
   value.current.battleReports = [{ id: 'dog', status: 'approved', playerId: 'p1', gameRound: 4, metric: 'survival',
-    killable: false, survived: false, hasIceBlock: true }];
+    opponentId: 'p2', killable: false, survived: false, hasIceBlock: true }];
   const observed = createRoomFacts(value).get('survival.killable', { id: 'dog' });
   assert.equal(observed.state, 'known');
   assert.deepEqual([observed.value.killable, observed.value.survived, observed.value.hasIceBlock], [false, false, true]);
@@ -309,7 +307,7 @@ test('facts list: unrelated reports → each fact enumerates only its own source
     { id: 'nonlethal', gameRound: 4, killerId: 'p2', victimId: 'p3', lethal: false }];
   opening(value);
   value.current.formalExecutionEvidence.push({ requestId: 'gifts', playerId: 'p2', requirement: 'maximum_two_dark_gifts',
-    verdict: 'satisfied', details: { used: 1, windowClosed: true } });
+    verdict: 'satisfied', details: { used: 1, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } });
   const facts = createRoomFacts(value);
   assert.deepEqual(facts.list('battle.result', at(4)).value.map(row => row.outcome), ['tie']);
   assert.deepEqual(facts.list('armor.terminal', at(4)).value.map(row => row.armor), [1]);

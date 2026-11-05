@@ -51,7 +51,7 @@ const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) =>
   { id, playerId: 'A', gameRound }, { playerId: 'A', opponentId: 'B', gameRound,
     selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage,
     eligibility: { state: 'known', value: true, refs: [] }, ...extra }, { id, op: 'list' });
-const armed = () => peaceful({ winner: true }).fact('armor.terminal', key('A'),
+const armed = () => peaceful({ winner: true }).fact('armor.terminal', { playerId: 'A', gameRound: 20 },
   { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor + 1 }, { id: 'armor' });
 const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
   .fact('eliminationRound', key('H'), 7, { id: 'death:H' });
@@ -115,7 +115,7 @@ test('rooster 图鉴: courage thresholds and multiple qualifying battles → ear
 });
 
 test('rooster 图鉴: champion with explicit zero armor → Wen remains and Wu is known zero', () => {
-  const result = evaluate(peaceful({ winner: true }).fact('armor.terminal', key('A'),
+  const result = evaluate(peaceful({ winner: true }).fact('armor.terminal', { playerId: 'A', gameRound: 20 },
     { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor }));
   assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward);
   assert.equal(scores(result, 'wu').length, 0); assert.equal(result.settlement.state, 'ready');

@@ -16,7 +16,7 @@ const payload = gameRound => ({ gameRounds: [gameRound, gameRound + 1, gameRound
 const base = (matchRound = 2) => scenario({ id: 'peacock-score', matchRound }).players(roster).rankings(roster);
 function battle(builder, { requestId = 'screen', playerId = 'A', opponentId = 'D', gameRound = 7,
   selfCount = peacock.params.minCount, opponentCount = peacock.params.minCount, id = 'report:7', state = 'known' } = {}) {
-  return builder.fact('tribe.count', { id, requestId, playerId, gameRound },
+  return builder.fact('tribe.count', { id, requestId, playerId, gameRound, tribes: payload(gameRound).tribes.toSorted() },
     { id, playerId, opponentId, gameRound, selfCount, opponentCount }, { id, state });
 }
 function native(options = {}) {

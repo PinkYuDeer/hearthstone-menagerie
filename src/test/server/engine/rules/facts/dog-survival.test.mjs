@@ -12,7 +12,7 @@ const read = (g, requestId = use(g).id) => createRoomFacts(g.room()).restrict(['
   { requestId, subjectId: g.ids[0] }).observe('survival.killable', until(20), { playerId: g.ids[0] });
 const report = (g, gameRound, extra = {}, actor = g.judge, requestId = use(g).id) => {
   g.action(actor, 'record_skill_battle', { skillRequestId: requestId, gameRound, opponentId: g.ids[7],
-    killable: true, survived: true, ...extra });
+    killable: true, survived: true, hasIceBlock: false, ...extra });
   return g.room().current.battleReports.at(-1);
 };
 const derive = g => deriveScores(createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS }), g.room());
@@ -27,20 +27,22 @@ test('survival qualification: incomplete or malformed current records → explic
       .get('survival.killable', { id: saved.id });
   };
   assert.equal(get({ gameRound: null }).reason, 'survival_timing_missing');
-  assert.equal(get({ killable: null }).reason, 'survival_qualification_missing');
+  assert.equal(get({ killable: null }).value.killable, null);
   assert.equal(get({ status: 'conflict' }).state, 'conflict');
   for (const patch of [{ opponentId: g.ids[0] }, { opponentId: 'outside' }, { gameRound: 1.5 }])
-    assert.throws(() => get(patch), TypeError);
+    assert.notEqual(get(patch).state, 'known');
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: false, killable: true });
   const room = structuredClone(g.room()); room.current.combatEvents[0].source = 'companion';
   const fact = createRoomFacts(room).restrict(['survival.killable'], { requestId: use(g).id, subjectId: g.ids[0] })
     .get('survival.killable', { id: room.current.combatEvents[0].id });
-  assert.equal(fact.reason, 'survival_protection_missing');
+  assert.equal(fact.state, 'known');
+  assert.equal(fact.value.hasIceBlock, null);
+  assert.equal(Object.hasOwn(fact.value, 'triggered'), false);
 });
 
 test('survival qualification: current player report → private pending evidence; judge approval preserves raw false and omission', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); g.rankings();
-  const pending = report(g, 4, {}, g.actors[0]);
+  const pending = report(g, 4, { hasIceBlock: undefined }, g.actors[0]);
   assert.equal(Object.hasOwn(pending, 'hasIceBlock'), false);
   assert.equal(read(g).items[0].state, 'unknown');
   assert.equal(projectRoom(g.room(), { playerId: g.ids[2] }).current.battleReports.some(row => row.id === pending.id), false);
@@ -48,9 +50,11 @@ test('survival qualification: current player report → private pending evidence
   const clear = report(g, 6, { hasIceBlock: false });
   assert.equal(clear.hasIceBlock, false); assert.equal(Object.hasOwn(pending, 'hasIceBlock'), false);
   const before = structuredClone(g.room()), facts = read(g);
-  assert.ok(facts.items.every(row => row.state === 'known' && row.value.triggered));
+  assert.ok(facts.items.every(row => row.state === 'known' && !Object.hasOwn(row.value, 'triggered')));
+  assert.equal(facts.items.find(row => row.value.gameRound === 4).value.hasIceBlock, null);
   assert.deepEqual(facts.items.flatMap(row => row.refs.map(ref => ref.identity.reportId)).sort(), [pending.id, clear.id].sort());
-  assert.equal(points(g), dog.params.reward * 2);
+  assert.equal(points(g), dog.params.reward);
+  assert.ok(derive(g).needs.some(row => row.reason === 'survival_observation_incomplete'));
   assert.deepEqual(g.room(), before);
   for (const hasIceBlock of [true, 'false']) {
     assert.throws(() => report(g, 8, { hasIceBlock }), error => error.status === 400);
@@ -71,7 +75,7 @@ test('survival qualification: current player report → private pending evidence
   assert.deepEqual(effects({ ...g, room: () => reversed }), result); assert.deepEqual(saved, immutable);
 });
 
-test('survival qualification: physical true, false, omission and non-killable → only two qualified rounds; string is rejected without mutation', () => {
+test('survival qualification: physical protection omission stays unknown to the animal; string is rejected without mutation', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start();
   const combat = { killerId: g.ids[7], victimId: g.ids[0], lethal: false, killable: true };
   const fields = [{ gameRound: 2, hasIceBlock: true }, { gameRound: 3, hasIceBlock: false },
@@ -83,9 +87,11 @@ test('survival qualification: physical true, false, omission and non-killable �
     assert.equal(Object.hasOwn(event, 'hasIceBlock'), Object.hasOwn(patch, 'hasIceBlock'));
     if (Object.hasOwn(patch, 'hasIceBlock')) assert.equal(event.hasIceBlock, patch.hasIceBlock);
   }
-  const before = structuredClone(g.room()), qualified = read(g).items.filter(row => row.value.triggered);
-  assert.deepEqual(qualified.map(row => row.value.gameRound), [3, 5]); assert.deepEqual(g.room(), before);
-  assert.equal(points(g), dog.params.reward * 2);
+  const before = structuredClone(g.room()), observed = read(g);
+  assert.equal(observed.items.find(row => row.value.gameRound === 5).value.hasIceBlock, null);
+  assert.deepEqual(effects(g).map(row => row.round), [3]); assert.deepEqual(g.room(), before);
+  assert.equal(points(g), dog.params.reward);
+  assert.ok(derive(g).needs.some(row => row.reason === 'survival_observation_incomplete'));
   assert.throws(() => g.action(g.judge, 'record_combat', { ...combat, gameRound: 6, hasIceBlock: 'false' }),
     error => error.status === 400);
   assert.deepEqual(g.room(), before);
@@ -109,7 +115,7 @@ test('survival qualification: pending same-round report plus known Ice Block →
   }
 });
 
-test('survival qualification: native and God copy on one host → manual scopes remain independent and physical evidence is shared', () => {
+test('survival qualification: native and God copy on one host → same-turn evidence and pending review are shared', () => {
   const g = publicCombatGame({ picks: { 0: 'dog' }, godAnimal: 'parrot', godHost: 0 });
   const grant = g.declare(null, { mode: 'copy', targetId: g.ids[0] }, { god: true }); g.start(); g.bind(); g.rankings();
   const native = use(g).id, borrowed = use(g, true).id;
@@ -117,12 +123,12 @@ test('survival qualification: native and God copy on one host → manual scopes 
   const pending = report(g, 9, {}, g.actors[0]);
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 10,
     lethal: false, killable: true, hasIceBlock: false });
-  assert.deepEqual(read(g, borrowed).items.map(row => row.value.gameRound), [9, 10]);
+  assert.deepEqual(read(g, borrowed).items.filter(row => row.state === 'known').map(row => row.value.gameRound), [2, 10]);
   assert.equal(read(g, native).items.filter(row => row.state === 'unknown').length, 1);
-  assert.ok(read(g, borrowed).items.every(row => row.state === 'known'));
+  assert.equal(read(g, borrowed).items.filter(row => row.state === 'unknown').length, 1);
   const before = effects(g), copied = before.filter(row => row.source.origin === 'symbiosis');
   assert.deepEqual(before.filter(row => row.source.origin === 'native').map(row => row.round).sort((a, b) => a - b), [2, 10]);
-  assert.deepEqual(copied.map(row => row.round).sort((a, b) => a - b), [9, 10]);
+  assert.deepEqual(copied.map(row => row.round).sort((a, b) => a - b), [10]);
   for (const effect of copied) {
     assert.equal(effect.source.subjectId, g.ids[0]); assert.equal(effect.source.ownerId, g.room().god.id);
     assert.equal(effect.source.grantUseId, grant); assert.equal(effect.delta, dog.params.reward);
@@ -134,7 +140,7 @@ test('survival qualification: native and God copy on one host → manual scopes 
   const originals = approved.filter(row => row.source.origin === 'native');
   assert.deepEqual(originals.map(row => row.round).sort((a, b) => a - b), [2, 9, 10]);
   assert.ok(originals.every(row => row.source.ownerId === g.ids[0] && row.source.subjectId === g.ids[0]));
-  assert.deepEqual(approved.filter(row => row.source.origin === 'symbiosis'), copied);
+  assert.deepEqual(approved.filter(row => row.source.origin === 'symbiosis').map(row => row.round).sort((a, b) => a - b), [9, 10]);
   assert.ok(approved.every(row => row.recipient === g.ids[0] && row.delta === dog.params.reward));
 });
 
@@ -142,11 +148,11 @@ test('survival qualification: lethal Ice Block and approved same-round report �
   const g = publicCombatGame({ picks: { 0: 'dog' } }); g.start(); report(g, 4); const protectedReport = report(g, 6);
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, lethal: true, hasIceBlock: true });
   const event = g.room().current.combatEvents.at(-1), before = structuredClone(g.room()), facts = read(g);
-  const round = facts.items.find(row => row.value.gameRound === 6);
-  assert.equal(round.value.triggered, false);
+  const round = facts.items.find(row => row.state === 'conflict');
+  assert.equal(round.reason, 'survival_observations_disagree');
   assert.ok(round.refs.some(ref => ref.identity.eventId === event.id));
   assert.ok(round.refs.some(ref => ref.identity.reportId === protectedReport.id));
-  assert.deepEqual(facts.items.filter(row => row.value.triggered).map(row => row.value.gameRound), [4]);
+  assert.deepEqual(effects(g).map(row => row.round), [4]);
   const reversed = structuredClone(g.room()); reversed.current.battleReports.reverse(); reversed.current.combatEvents.reverse();
   assert.deepEqual(effects({ ...g, room: () => reversed }), effects(g));
   assert.deepEqual(g.room(), before);

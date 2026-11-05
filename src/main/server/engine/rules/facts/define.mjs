@@ -1,4 +1,5 @@
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { factTimepoint } from '#server/engine/rules/fact-timepoints.mjs';
 
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const record = value => value !== null && typeof value === 'object'
@@ -42,5 +43,6 @@ export function defineFact(definition) {
   if (!record(sources) || !Object.keys(sources).length
     || Object.entries(sources).some(([channel, value]) => !['manual', 'ingest'].includes(channel) || !source(value, channel)))
     throw new TypeError('Fact requires a configured source');
-  return immutable(definition);
+  const timepoint = factTimepoint(definition.boundary, definition.lifecycle);
+  return immutable({ ...definition, lifecycle: timepoint.lifecycle });
 }

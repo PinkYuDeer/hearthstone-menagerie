@@ -22,6 +22,9 @@ const malformed = [
   ['undefined boundary', { boundary: undefined }],
   ['empty boundary', { boundary: '' }],
   ['object coverage', { coverage: {} }],
+  ['unregistered timepoint', { boundary: 'custom.boundary' }],
+  ['mismatched lifecycle', { boundary: 'gameStart', lifecycle: 'round' }],
+  ['missing timepoint', { boundary: null }],
   ['undefined coverage', { coverage: undefined }],
   ['empty coverage', { coverage: ' ' }],
   ['invalid optional coverage reader', { readCoverage: true }],
@@ -65,7 +68,7 @@ test('facts architecture §15.2: current catalog metadata → every definition r
 });
 
 test('facts architecture §15.2: custom names and nested descriptors → valid definition requires its source registration', () => {
-  const value = fact({ boundary: 'custom.boundary', coverage: 'custom.coverage',
+  const value = fact({ boundary: 'recruitStart', lifecycle: 'round', coverage: 'custom.coverage',
     shape: { count: 'custom.counter', tuple: ['integer', 'boolean'], rows: [{ owner: 'player', tags: ['custom.tag'] }] },
     sources: { manual: { formKey: 'custom-form', authority: 'custom-judge', sites: ['custom-site'] },
       ingest: { claimKinds: ['custom.refresh'], sections: ['customSection'], sites: ['custom-site'] } } });
@@ -81,7 +84,7 @@ test('facts architecture §15.2: manual-only or ingest-only source → usable cu
   for (const sources of [{ manual: { formKey: 'refresh-count' } },
     { ingest: { claimKinds: ['player.refresh'] } }, { ingest: { sections: ['refreshes'] } },
     { ingest: { claimKinds: [], sections: ['refreshes'] } }]) {
-    const value = defineFact(fact({ sources, boundary: null, coverage: null }));
+    const value = defineFact(fact({ sources, boundary: 'recruit', coverage: null }));
     assert.equal(createFactCatalog([value]).get(value.kind).kind, value.kind);
     assert.ok(registryErrors({ ...RULE_SET, facts: [value] }).length > 0);
   }

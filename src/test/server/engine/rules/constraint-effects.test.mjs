@@ -78,6 +78,36 @@ test('fox target: no actual pairing → need; later known pairing → exact affe
   assert.deepEqual(effects(derive(s), 'fox').map(effect => effect.recipient), ['D']);
 });
 
+test('fox next opponent: preview alone cannot establish execution; matching actual pairing confirms restriction', () => {
+  const s = setup('fox', { reflect: null })
+    .fact('opponent.next', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+  const pending = derive(s);
+  assert.equal(effects(pending, 'fox').length, 0);
+  assert.ok(pending.needs.some(row => row.query.kind === 'fox.opponent'));
+  s.fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+  assert.deepEqual(effects(derive(s), 'fox').map(row => row.recipient), ['D']);
+});
+
+test('fox actual opponent: ghost is exempt; a scheduled/actual contradiction blocks instead of restricting the wrong player', () => {
+  for (const ghost of [true, false]) {
+    const s = setup('fox', { reflect: null })
+      .fact('opponent.next', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost })
+      .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: ghost ? 'D' : 'E', ghost });
+    const result = derive(s);
+    assert.equal(effects(result, 'fox').length, 0);
+    assert.equal(result.needs.some(row => row.reason === 'scheduled_actual_opponent_disagree'), !ghost);
+  }
+});
+
+test('fox actual ghost: a scheduled living opponent can die during recruit without creating a false violation gate', () => {
+  const s = setup('fox', { reflect: null })
+    .fact('opponent.next', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false })
+    .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: true });
+  const result = derive(s);
+  assert.equal(effects(result, 'fox').length, 0);
+  assert.equal(result.needs.some(row => row.query.kind === 'opponent.actual'), false);
+});
+
 test('goshawk armor: missing/partial map → explicit armor need, never an invented target', () => {
   const s = setup('goshawk');
   assert.ok(derive(s).needs.some(need => need.query.kind === 'goshawk.armor'));

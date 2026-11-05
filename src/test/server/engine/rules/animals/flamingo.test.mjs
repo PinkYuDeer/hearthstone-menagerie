@@ -16,7 +16,7 @@ const terminal = builder => builder.fact('game.terminal', { kind: 'rules' }, 20,
 const kill = (builder, victimId = 'C', gameRound = 10, killerId = 'B') => builder.fact('kill',
   { id: `kill:${victimId}`, killerId, victimId, gameRound },
   { id: `kill:${victimId}`, killerId, victimId, gameRound, lethal: true }, { id: `kill:${victimId}`, op: 'list' });
-const coverage = builder => builder.fact('kill', { requestId: 'flame', metric: 'kills' },
+const coverage = builder => builder.fact('kill', { playerId: 'B', metric: 'kills' },
   { closed: true, complete: true, fromRound: 1, throughRound: 20 }, { id: 'closed', op: 'coverage' });
 const native = () => kill(terminal(declaration()));
 const zero = () => coverage(terminal(declaration()));
@@ -25,7 +25,7 @@ const effects = result => result.effects.filter(row => row.source.animalKey === 
 const delta = (result, id) => effects(result).filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
 const borrowed = (gameRound, matchRound = 1) => kill(terminal(base(matchRound).god('flamingo', { bind: 'D' })
   .declare('god', { targetId: 'B' }, { id: 'god-flame', status: 'approved' })), 'C', gameRound)
-  .fact('kill', { requestId: 'god-flame', metric: 'kills' }, { closed: true, complete: true,
+  .fact('kill', { playerId: 'B', metric: 'kills' }, { closed: true, complete: true,
     fromRound: matchRound === 1 ? 9 : 1, throughRound: 20 }, { id: 'god-closed', op: 'coverage' });
 const interactions = scoringInteractionMatrix({ animalKey: 'flamingo', baseline: native,
   recipient: 'A', deltas: [flamingo.params.killReward] });

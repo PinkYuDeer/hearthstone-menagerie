@@ -4,7 +4,7 @@ import { at, whole, intersect, contains, isEmpty, until } from '#server/engine/r
 import { need, sourceOf, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
-import { reflectionLayerLedger, reflectionScoreLedger, reflectionReward } from '#server/engine/rules/interactions/reflection.mjs';
+import { reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 
 const encoded = value => JSON.stringify(canonical(value));
@@ -147,21 +147,18 @@ export function createInteractions({ activations, contextFor, terminal = { state
     return { ...result, needs: [], triggered };
   }
 
-  function applyFinal(effect) {
+  const protectionFor = effect => {
+    const selected = selectedFor(effect, 'immunity');
+    return { protected: selected.layers.length > 0, needs: selected.needs };
+  };
+
+  function applyFinal(effect, { reflection = true } = {}) {
     let current = effect;
     const needs = [], triggered = [], derived = [];
-    for (const slot of ['immunity', 'armor']) {
+    for (const slot of ['immunity', ...(reflection ? ['reflection'] : []), 'armor']) {
       const result = applySlot(current, slot);
-      needs.push(...result.needs); triggered.push(...result.triggered); current = result.effect;
+      needs.push(...result.needs); triggered.push(...result.triggered); derived.push(...result.derived); current = result.effect;
       if (needs.length || current.immune) break;
-    }
-    if (!needs.length && current.delta !== 0 && !current.immune) {
-      const result = selectedFor(current, 'reflection');
-      needs.push(...result.needs);
-      if (!result.needs.length) for (const [index, layer] of reflectionScoreLedger(current.delta, result.layers).entries()) {
-        triggered.push(layer.key);
-        if (!layer.selfReflection) derived.push(reflectionReward(current, layer, layer.reward, index, true));
-      }
     }
     return { effect: current, derived, needs, triggered };
   }
@@ -188,5 +185,6 @@ export function createInteractions({ activations, contextFor, terminal = { state
   }
   const boundaries = window => [...new Set([window.from, window.until + 1, ...layers.flatMap(layer =>
     [layer.window.from, layer.window.until + 1]).filter(round => round > window.from && round <= window.until)])].sort((a, b) => a - b);
-  return Object.freeze({ layers: immutable(layers), needs: immutable(conflicts), boundaries, targetProtection, targetAvailability, reflectionLayers, apply, applyFinal });
+  return Object.freeze({ layers: immutable(layers), needs: immutable(conflicts), boundaries, targetProtection, targetAvailability,
+    protectionFor, reflectionLayers, apply, applyFinal });
 }
