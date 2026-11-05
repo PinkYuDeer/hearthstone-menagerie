@@ -1200,3 +1200,11 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 - 九项目Release构建通过（0错误、1条既有CS8619），Launcher与UpdateWorker纯编译通过；beta lint/source/import/syntax及PS/Python静态解析通过，主站smoke534/534、0跳过。未执行伴侣打包/发布/真实运行。
 - [命名简化验收](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/beta/docs/records/testing/companion-directory-names-20261105.md)。
 - beta源码与验收提交be4aa3e4，主站仅同步命名事实与进度。
+
+## 2026-11-05 Desktop 与 Core 文件归类
+
+- [x] Desktop与Collector/Core各50个文件按职责归类，100文件移动前后SHA256一致；XAML与对应partial相邻，采集引擎partial归Engine及其功能子目录。
+- [x] 同步身份桥源码链接、协议生成入口、100项当前路径映射和文档；历史key/base/removed保持。
+- 九项目Release构建成功（0错误、1条既有CS8619）；beta lint/source/import、改动Node语法与生成文件核对通过；Desktop隔离登录预览20项通过，未启动Agent或使用真实账号。主站smoke534/534、0跳过。
+- [文件归类验收](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/beta/docs/records/testing/companion-file-groups-20261105.md)；本次未打包或发布伴侣。
+- beta归类与验收提交57040581，100项均为内容不变的文件移动。

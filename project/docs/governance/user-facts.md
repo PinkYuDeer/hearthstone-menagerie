@@ -12,6 +12,7 @@
 - 每次工作及时完善确认结论并清理无用文件；修改、测试与正式启用分别确认。
 - 最新伴侣构建到内测run/companion/；内测编译产物放build/，主站其他构建放builds/<目标>/，不加latest层；同目标只保一个最新完整成功包，输入未变直接复用。
 - beta伴侣源码目录与项目文件用短名，不加Zoo.点分前缀；子组件按所属关系嵌套，如Agent/Contracts、Collector/Core。
+- Desktop与Collector/Core内部源码按职责放入功能文件夹，同一窗口的XAML、code-behind与partial文件放在一起。
 - 未合分支保留并标记尽快合并，先调查差异；不得因目录或分支整理丢失未提交工作。
 - 生产库禁止直接试改；主站与内测服务原地重启，无需另获确认但须尽快恢复（2026-10-27）。
 - 主站页面经publish.mjs压缩发布；内测页面在src/main/web/原地生效，伴侣位于run/companion/供用户启动，内测页面版本位于run/pages/。
