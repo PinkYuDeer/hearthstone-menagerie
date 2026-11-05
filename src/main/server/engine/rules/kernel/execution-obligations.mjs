@@ -53,7 +53,8 @@ export function deriveExecutionObligations({ effects, activations, contextFor, c
     const ownDeclaration = facet.applicantAcknowledges === true && owner.instance.origin === 'native'
       && audience.length === 1 && audience[0] === owner.instance.owner && owner.use?.status === 'approved';
     const notice = defineObligation({ ...common, kind: 'notify', receiptRole: 'system', blocks: [] });
-    const ack = defineObligation({ ...common, kind: 'acknowledge', receiptRole: 'audience', blocks: input.mechanical ? [] : blocks,
+    const ack = defineObligation({ ...common, kind: 'acknowledge', receiptRole: 'audience',
+      blocks: [...(input.mechanical ? [] : blocks), ...(facet.pregameAcknowledgement ? ['pregame->playing'] : [])],
       resolved: ownDeclaration, resolution: ownDeclaration ? { kind: 'ownDeclaration', useId: owner.use.useId } : null });
     wanted.push(notice, ack);
     const evidence = input.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],

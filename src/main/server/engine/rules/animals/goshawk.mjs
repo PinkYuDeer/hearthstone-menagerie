@@ -7,7 +7,7 @@ export default defineAnimal({
   uses: ['armor.initial', 'game.terminal', 'darkGift.count', 'execution.confirmed'],
   interactions: CONSTRAINT_INTERACTIONS, params: {}, paramsSchema: { type: 'object', additionalProperties: false },
   declare: { stages: ['pre'], charges: 1, schema: { type: 'object', additionalProperties: false } },
-  execution: { rules: ['darkGift.maxUses'], mode: 'two_step', audience: 'affected' },
+  execution: { rules: ['darkGift.maxUses'], mode: 'two_step', audience: 'affected', pregameAcknowledgement: true },
   present: { catalogKey: 'goshawk', formKey: 'goshawk_armor', texts: {} },
   resolve(activation, ctx) {
     const key = { requestId: activation.use.useId }, observed = ctx.facts.get('armor.initial', key);

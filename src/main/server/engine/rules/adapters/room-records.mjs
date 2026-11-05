@@ -150,7 +150,7 @@ function requestDecisions(room, use, id, output) {
 function penaltyRecord(penalty) {
   const result = pick(penalty, ['id', 'identity', 'playerId', 'gameRound', 'requirement', 'delta', 'active',
     'source', 'sourceRequestIds', 'createdAt', 'reviewedAt', 'reviews', 'suppressedByAssessment',
-    'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget', 'obligationBindings', 'obligationReview']);
+    'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget', 'obligationBindings', 'obligationReview', 'obligationReviewHistory']);
   if (penalty.roleId != null) result.animalKey = animalKeyFor(penalty.roleId);
   if (penalty.sourceRoleIds) result.sourceAnimalKeys = penalty.sourceRoleIds.map(id => animalKeyFor(id));
   result.authority = penalty.reviewedAt ? 'human' : authority(penalty, 'ingest_auto');
@@ -161,6 +161,8 @@ function penaltyRecord(penalty) {
 export function roomRecords(room) {
   const result = { declarations: [], decisions: [], locks: [], penalties: [], acks: [] };
   const current = room.current ?? {};
+  for (const transaction of Object.values(current.declarationWaivers ?? {}))
+    result.decisions.push({ kind: 'declarationWaiver', authority: 'human', transaction: clone(transaction) });
   for (const use of list(current.skills)) {
     const id = identity(room, use);
     if (isDeclaration(use, id.animalKey)) result.declarations.push(declaration(room, use, id));
@@ -201,6 +203,13 @@ export function roomRecords(room) {
     kind: 'settlementReview', authority: 'human', ...pick(record, ['id', 'key', 'requestId', 'playerId',
       'requirement', 'hitIndex', 'gameRound', 'digest', 'status', 'decision', 'note', 'reviewedAt', 'reviewedBy']) });
   result.penalties = list(current.formalExecutionPenalties).map(penaltyRecord);
+  for (const collection of ['combatReports', 'battleReports', 'damageReports', 'settlementFacts']) {
+    for (const record of list(current[collection]).filter(row => row.status === 'pending')) result.decisions.push({
+      kind: 'recordReview', authority: 'human', collection, recordId: record.id,
+      useId: record.skillRequestId ?? record.requestId ?? null, playerId: record.playerId ?? null,
+      metric: record.metric ?? null, gameRound: record.gameRound ?? record.fact?.gameRound ?? null,
+      ...(collection === 'settlementFacts' ? { version: record.version, blocks: ['settlement->committed'] } : {}) });
+  }
   result.locks = result.locks.map(lock => ({ ...lock, refs: diceReferences(lock) }));
   return result;
 }

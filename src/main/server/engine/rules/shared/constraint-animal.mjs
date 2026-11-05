@@ -18,7 +18,8 @@ export function effectiveRound(activation) {
 }
 export const timedWindow = activation => at(effectiveRound(activation));
 export const waiting = (activation, kind, key, outcome = { state: 'unknown', source: 'resolution', reason: 'awaiting_target' }) =>
-  ({ state: 'need', needs: [need(activation, outcome, { kind, key })] });
+  ({ state: 'need', needs: [need(activation, outcome, { kind, key,
+    blocks: ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'] })] });
 export const emitTargets = (activation, rule, targets, gameRound, refs = [], throughRound = gameRound) => ({
   effects: targets.map(playerId => constraint(activation, 'restriction', playerId, rule, { round: gameRound, refs,
     discriminator: { playerId, gameRound, throughRound }, window: { fromRound: gameRound, throughRound },

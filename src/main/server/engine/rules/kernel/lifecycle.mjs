@@ -1,0 +1,138 @@
+/** Pure game transitions and public-safe blockers. No command or score writes.
+ * Source: architecture §4.2 / checklist 4.5, confirmed 2026-11-05. */
+import { createHash } from 'node:crypto';
+import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { openObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
+
+const normalize = phase => ['draw', 'ban', 'pick'].includes(phase) ? 'draft' : phase;
+const transitions = ['draft->pregame', 'pregame->playing', 'playing->postgame', 'playing->settlement',
+  'postgame->settlement', 'settlement->committed', 'settlement->postgame'];
+const messages = { phase: '当前阶段不能执行此转换', roster: '请先确认八位选手及本局选择',
+  god_choice: '请先确认上帝本局能力', god_binding: '请先确认本局共生对象', rankings: '请先登记完整名次',
+  timing: '请先核对所需淘汰时点', review: '请先处理待审记录', declaration: '请确认当前未发动名单',
+  acknowledge: '请等待相关选手确认收到通知', confirmExecution: '请先完成实际执行核对',
+  evidence: '请先完成所需证据提交', fact: '请先补齐或核对所需事实', postgameCheck: '请先完成局后核对',
+  settlement: '请先完成当前规则推导', archive: '第二局起才可按上局已确认结果完赛', overtime: '当前不能增加加赛' };
+const blocker = (category, code, row = null) => ({ category, code, message: messages[code] ?? messages[category],
+  ...(row ? { id: createHash('sha256').update(`${row.key}:${row.digest}`).digest('hex') } : {}) });
+const result = blockers => immutable({ ok: blockers.length === 0, blockers });
+const declaration = row => row.kind === 'review' && row.content.purpose === 'declaration';
+const hasPostgame = derivation => openObligations(derivation.obligationState ?? {})
+  .some(row => row.blocks.includes('postgame->settlement'));
+
+/** A waiver is valid only for the exact current missing-owner set. Pending
+ * declarations and unrelated evidence work can never be waived this way. */
+function waiveDeclarations(room, rows, edge, payload) {
+  const setting = edge === 'pregame->playing' ? 'pregameConfirmationVersion' : 'postgameConfirmationVersion';
+  if (room.settings?.[setting] !== 1) return { keys: new Set(), invalid: false };
+  const missing = rows.filter(row => declaration(row) && row.content.enforced
+    && row.blocks.includes(edge) && !row.content.uses.some(use => use.status === 'pending'));
+  const expected = [...new Set(missing.map(row => row.content.ownerId))].sort();
+  const field = edge === 'pregame->playing' ? 'skipPregamePlayerIds' : 'skipPostgamePlayerIds';
+  const supplied = payload[field];
+  const matches = Array.isArray(supplied) && new Set(supplied).size === supplied.length
+    && supplied.length === expected.length && supplied.every(id => expected.includes(id));
+  return { keys: new Set(matches ? missing.map(row => row.key) : []),
+    invalid: supplied !== undefined && !matches };
+}
+
+export function canAdvance(room, derivation, from, to, payload = {}) {
+  const edge = `${from}->${to}`, blockers = [], open = openObligations(derivation.obligationState ?? {});
+  if (normalize(room.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
+  if (edge === 'settlement->postgame') return result([]);
+  const ids = (room.players ?? []).map(row => row.id);
+  if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
+    || ids.some(id => room.current?.picks?.[id] == null))) blockers.push(blocker('invariant', 'roster'));
+  if (to === 'playing' && room.settings?.godWorkflowVersion === 2 && !room.god?.automatic
+    && room.current?.god?.borrowedRoleId == null) blockers.push(blocker('invariant', 'god_choice'));
+  if (['postgame', 'settlement', 'committed'].includes(to)) {
+    const rankings = room.current?.rankings;
+    if (ids.length !== 8 || !Array.isArray(rankings) || rankings.length !== ids.length
+      || new Set(rankings).size !== ids.length || rankings.some(id => !ids.includes(id))) blockers.push(blocker('invariant', 'rankings'));
+    if (room.current?.god?.borrowedRoleId != null && !room.current.god.boundPlayerId
+      && !derivation.preparationInputs?.bindingNotRequired) blockers.push(blocker('invariant', 'god_binding'));
+    if (from === 'playing') for (const timing of derivation.preparationInputs?.requiredTimings ?? [])
+      if (timing.outcome.state !== 'known') blockers.push(blocker('fact', 'timing'));
+  }
+  const waiver = ['pregame->playing', 'postgame->settlement'].includes(edge)
+    ? waiveDeclarations(room, open, edge, payload) : { keys: new Set(), invalid: false };
+  if (waiver.invalid) blockers.push(blocker('declaration', 'declaration'));
+  for (const row of open) {
+    if (declaration(row) && (!row.content.enforced || waiver.keys.has(row.key))) continue;
+    // A judge's actual execution proof does not invent a digital receipt, but
+    // it satisfies the later execution gate. Pregame receipt policy stays strict.
+    if (row.kind === 'acknowledge' && from !== 'pregame' && Object.values(derivation.obligationState).some(other =>
+      other.kind === 'confirmExecution' && other.state === 'completed' && other.useId === row.useId
+      && other.instanceId === row.instanceId && other.slot === row.slot)) continue;
+    const blocked = row.blocks.includes(edge) || edge === 'playing->settlement' && row.blocks.includes('postgame->settlement');
+    if (blocked) blockers.push(blocker(declaration(row) ? 'declaration' : row.kind,
+      declaration(row) ? 'declaration' : row.kind, row));
+  }
+  if (to === 'committed' && derivation.settlement?.state !== 'ready') blockers.push(blocker('settlement', 'settlement'));
+  return result(blockers);
+}
+
+/** Persist both returned fields in the authenticated transaction. The separate
+ * operation ledger includes empty waivers, which have no obligation receipt. */
+export function recordDeclarationWaivers(room, derivation, from, to, payload, transaction) {
+  if (!transaction?.id || !transaction.at || transaction.actorRole !== 'judge') throw new TypeError('Declaration waiver requires a judge transaction');
+  const edge = `${from}->${to}`;
+  const all = Object.values(derivation.obligationState), rows = openObligations(derivation.obligationState);
+  const declarationWaivers = Object.fromEntries(derivation.records.decisions.filter(row => row.kind === 'declarationWaiver')
+    .map(row => [row.transaction.id, row.transaction]));
+  const previous = declarationWaivers[transaction.id];
+  const waived = waiveDeclarations(room, rows, edge, payload);
+  const keys = previous ? new Set([...waived.keys, ...previous.scope.map(row => row.key)]) : waived.keys;
+  const scope = all.filter(row => keys.has(row.key)).map(({ key, digest, generation, state }) =>
+    ({ key, digest, generation, active: ['open', 'completed'].includes(state) })).sort((a, b) => a.key.localeCompare(b.key));
+  const field = edge === 'pregame->playing' ? 'skipPregamePlayerIds' : 'skipPostgamePlayerIds';
+  const waiver = { id: transaction.id, at: transaction.at, actorRole: transaction.actorRole,
+    actorId: transaction.actorId ?? 'judge', edge, playerIds: Array.isArray(payload[field]) ? [...payload[field]].sort() : null, scope };
+  if (previous) {
+    if (JSON.stringify(canonical(previous)) !== JSON.stringify(canonical(waiver)))
+      throw new RangeError('Declaration waiver replay conflicts with its original scope');
+    return immutable({ obligations: derivation.obligationState, declarationWaivers });
+  }
+  if (!canAdvance(room, derivation, from, to, payload).ok) throw new RangeError('Cannot record waivers for a blocked transition');
+  let state = derivation.obligationState;
+  for (const key of waived.keys) {
+    const row = state[key];
+    state = recordObligationReceipt(state, { id: `${transaction.id}:${key}`, key, digest: row.digest,
+      generation: row.generation, kind: row.kind, at: transaction.at,
+      actorRole: 'judge', actorId: transaction.actorId ?? 'judge', reason: 'declaredNotUsed', waiverId: waiver.id });
+  }
+  return immutable({ obligations: state, declarationWaivers: { ...declarationWaivers, [waiver.id]: waiver } });
+}
+
+/** Command routing is data-only here; authenticated action handlers perform
+ * their ordinary writes after this result succeeds at authority cutover. */
+export function evaluateLifecycleAction(room, derivation, action, payload = {}, { forcePostgame = false } = {}) {
+  const from = normalize(room.phase);
+  if (action === 'finish_match') {
+    const last = room.rounds?.at(-1);
+    const valid = ['draft', 'pregame', 'playing', 'postgame', 'settlement'].includes(from)
+      && room.roundNumber >= 2 && !!last?.confirmedAt && Array.isArray(last.results);
+    return immutable({ ...result(valid ? [] : [blocker('archive', 'archive')]), to: 'finished' });
+  }
+  if (action === 'add_overtime') {
+    if (!['settlement', 'finished'].includes(from) || room.plannedRounds >= 99)
+      return immutable({ ...result([blocker('overtime', 'overtime')]), to: 'draft' });
+    return immutable({ ...(from === 'finished' ? result([]) : canAdvance(room, derivation, from, 'committed', payload)), to: 'draft' });
+  }
+  let to;
+  if (action === 'back_to_results') to = 'postgame';
+  else if (action === 'start_game') to = 'playing';
+  else if (action === 'confirm_settlement') to = 'committed';
+  else if (['finish_game', 'settle_match'].includes(action) && from === 'playing')
+    to = forcePostgame || hasPostgame(derivation) ? 'postgame' : 'settlement';
+  else if (['prepare_settlement', 'settle_match'].includes(action) && from === 'postgame') to = 'settlement';
+  else if (['prepare_settlement', 'settle_match'].includes(action) && from === 'settlement'
+    && (action === 'settle_match' || room.current?.postgameSkipped)) {
+    // A redundant prepare after the automatic skip revalidates its exit gates.
+    const check = canAdvance({ ...room, phase: 'postgame' }, derivation, 'postgame', 'settlement', payload);
+    return immutable({ ...check, to: 'settlement' });
+  } else return immutable({ ...result([blocker('phase', 'phase')]), to: null });
+  return immutable({ ...canAdvance(room, derivation, from, to, payload), to });
+}
+
+export const hasPostgameObligations = hasPostgame;

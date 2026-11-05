@@ -55,3 +55,5 @@ export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligat
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { migrateLegacyObligations } from '#server/engine/rules/adapters/legacy-obligations.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
+export { canAdvance, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
+export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';

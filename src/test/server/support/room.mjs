@@ -1,5 +1,7 @@
 import { TournamentEngine } from '#server/engine/tournament.mjs';
 import { animalKeys, roleId } from '#test/server/support/animals.mjs';
+import { pregamePreparation } from '#server/engine/pregame.mjs';
+import { postgamePreparation } from '#server/engine/postgame.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
 export function lobby(settings = {}) {
@@ -35,12 +37,14 @@ export function secondRound(picks, god = 'bear', settings = {}) {
   s.act('draw');
   s.act('advance');
   s.act('choose_god_role', { roleId: roleId('bear') });
-  s.act('start_game');
+  s.act('start_game', settings.pregameConfirmationVersion === 1
+    ? { skipPregamePlayerIds: pregamePreparation(s.room).waitingIds } : {});
   const order = [7, 6, 5, 4, 3, 2, 1, 0];
   s.act('bind_god', { gameRound: 8, rankings: order.map(index => s.id(index)) });
   rank(s, order);
   s.act('finish_game');
-  if (s.room.phase === 'postgame') s.act('prepare_settlement');
+  if (s.room.phase === 'postgame') s.act('prepare_settlement', settings.postgameConfirmationVersion === 1
+    ? { skipPostgamePlayerIds: postgamePreparation(s.room).waitingIds } : {});
   s.act('confirm_settlement');
   const unused = animalKeys.filter(key => !picks.includes(key) && key !== god);
   while (s.room.phase === 'ban') {
@@ -56,7 +60,7 @@ export function secondRound(picks, god = 'bear', settings = {}) {
   return s;
 }
 
-export function sourceScenario(key, source) {
+export function sourceScenario(key, source, settings = {}) {
   const picks = Array(8).fill(null);
   picks[0] = source === 'copy' ? 'parrot' : source === 'god' ? (key === 'deer' ? 'mouse' : 'deer') : key;
   if (source === 'copy') picks[1] = key;
@@ -65,7 +69,7 @@ export function sourceScenario(key, source) {
   if (['turtle', 'bear', 'skunk'].includes(key)) picks[2] = 'weasel';
   const fillers = ['deer', 'weasel', 'mouse', 'monkey', 'spider', 'mandarin-duck', 'flamingo', 'fox', 'cat', 'rabbit', 'viper', 'peacock', 'owl'];
   for (let index = 0; index < 8; index++) if (!picks[index]) picks[index] = fillers.find(candidate => candidate !== god && !picks.includes(candidate));
-  return secondRound(picks, god);
+  return secondRound(picks, god, settings);
 }
 
 export function declare(s, payload, source = 'native', seat = 0) {

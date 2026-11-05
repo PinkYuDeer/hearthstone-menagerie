@@ -112,10 +112,29 @@ export function needObligations(needs) {
 
 export const openObligations = recorded => Object.values(recorded).filter(row => row.state === 'open');
 
+/** A missing declaration requires a current judge decision; a waiver cannot
+ * transfer to a revised choice or a different copied ability. */
+export function derivePreparationObligations(inputs) {
+  return immutable(inputs.declarations.map(input => {
+    const pending = input.uses.some(use => use.status === 'pending');
+    const approved = input.uses.filter(use => use.status === 'approved').length >= input.charges && !pending;
+    const blocks = [input.stage === 'pre' ? 'pregame->playing' : 'postgame->settlement',
+      ...(input.stage === 'post' ? ['settlement->committed'] : [])];
+    return defineObligation({ instanceId: input.instanceId, kind: 'review', slot: `declaration:${input.stage}`,
+      audience: [input.ownerId], visibility: ['judge', input.ownerId], receiptRole: 'judge', blocks,
+      content: { purpose: 'declaration', ...input }, resolved: approved,
+      resolution: approved ? { kind: 'approvedDeclarations', useIds: input.uses.map(use => use.useId).sort() } : null });
+  }));
+}
+
 /** Declaration reviews and factual blockers are shared by all animals. Other
  * work comes from execution facets; this function never reads legacy caches. */
 export function deriveRecordObligations({ records, needs, animals = [] }) {
   const wanted = needObligations(needs);
+  for (const review of records.decisions.filter(row => row.kind === 'recordReview')) wanted.push(defineObligation({
+    useId: `record:${review.collection}:${review.recordId}`, kind: 'review', audience: ['judge'],
+    slot: 'record', receiptRole: null, content: review,
+    blocks: review.blocks ?? ['pregame->playing', 'playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'] }));
   for (const use of records.declarations) {
     if (use.withdrawn || use.status === 'rejected') continue;
     const decision = records.decisions.findLast(row => row.useId === use.useId && row.kind === 'review'

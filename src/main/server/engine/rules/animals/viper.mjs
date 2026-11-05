@@ -48,7 +48,8 @@ export default defineAnimal({
         source: 'resolution', reason: rows.length > 1 ? 'viper_target_ambiguous' : invalidDeclaration ? 'declaration_changed'
           : row?.reason ?? 'awaiting_target', refs };
       return { state: 'need', needs: [need(activation, outcome, { kind: 'viper.target',
-        key: { useId: activation.use.useId, hitIndex: 0, ...hit } })] };
+        key: { useId: activation.use.useId, hitIndex: 0, ...hit },
+        blocks: ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'] })] };
     }
     if (!ctx.players.some(player => player.id === row.targetId)) throw new TypeError('Invalid viper target');
     return { state: 'bound', value: { ...hit, targetId: row.targetId, refs } };

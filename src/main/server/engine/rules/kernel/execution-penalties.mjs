@@ -11,8 +11,18 @@ const instructionMatches = (record, row, definition) => row?.kind === 'confirmEx
     instruction.playerId === record.playerId && instruction.gameRound === record.gameRound && instruction.rule === definition.rule);
 const snapshots = (record, obligations) => record.obligationBindings.map(binding => {
   const row = obligations[binding.key];
+  const logical = binding.source ?? (row ? { useId: row.useId, instanceId: row.instanceId,
+    originalRecipient: row.content.originalRecipient } : null);
+  // A redirect can replace the audience/key while the retired row stays fixed.
+  // Track the logical source as well, so later withdrawal or another redirect
+  // invalidates a review of that earlier retirement state.
+  const currentSources = Object.values(obligations).filter(candidate => candidate.kind === 'confirmExecution'
+    && (logical ? candidate.useId === logical.useId && candidate.instanceId === logical.instanceId
+      && candidate.content.originalRecipient === logical.originalRecipient : record.sourceRequestIds?.includes(candidate.useId)))
+    .map(({ key, digest, generation, state }) => ({ key, digest, generation, state }))
+    .sort((a, b) => encoded(a).localeCompare(encoded(b)));
   return { ...binding, currentDigest: row?.digest ?? null, currentGeneration: row?.generation ?? null,
-    currentState: row?.state ?? 'absent' };
+    currentState: row?.state ?? 'absent', currentSources };
 }).sort((a, b) => encoded(a).localeCompare(encoded(b)));
 
 /** Called once when recording a violation (or migrating the old record), never
@@ -22,7 +32,8 @@ export function bindExecutionPenalty(record, obligations, constraints) {
   if (!definition) throw new TypeError('Unsupported execution penalty');
   const rows = Object.values(obligations).filter(row => current(row) && instructionMatches(record, row, definition));
   if (!rows.length) throw new RangeError('Execution penalty has no current source obligation');
-  return immutable({ ...record, obligationBindings: rows.map(({ key, digest, generation }) => ({ key, digest, generation })) });
+  return immutable({ ...record, obligationBindings: rows.map(row => ({ key: row.key, digest: row.digest, generation: row.generation,
+    source: { useId: row.useId, instanceId: row.instanceId, originalRecipient: row.content.originalRecipient } })) });
 }
 
 /** Authentication is performed by the command. An explicit judge review may
@@ -31,7 +42,15 @@ export function reviewExecutionPenalty(record, obligations, review) {
   if (!Array.isArray(record.obligationBindings) || !record.obligationBindings.length
     || review.actorRole !== 'judge' || typeof review.active !== 'boolean'
     || !review.id || !review.at || typeof review.note !== 'string') throw new TypeError('Invalid execution penalty review');
-  return immutable({ ...record, active: review.active, obligationReview: { ...review, sources: snapshots(record, obligations) } });
+  const candidate = { ...review, sources: snapshots(record, obligations) };
+  const history = record.obligationReviewHistory ?? [];
+  const previous = [record.obligationReview, ...history].find(row => row?.id === review.id);
+  if (previous) {
+    if (encoded(previous) !== encoded(candidate)) throw new TypeError('Penalty review replay conflicts with its original scope');
+    return immutable(record);
+  }
+  return immutable({ ...record, active: review.active, obligationReview: candidate,
+    obligationReviewHistory: [...history, ...(record.obligationReview ? [record.obligationReview] : [])] });
 }
 
 /** Unbound rows are temporarily readable for stage-four shadow parity. The

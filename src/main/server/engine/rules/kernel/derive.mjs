@@ -5,8 +5,9 @@ import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { deriveRecordObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
+import { deriveRecordObligations, derivePreparationObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
+import { readPreparationInputs } from '#server/engine/rules/adapters/preparation-inputs.mjs';
 
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
@@ -29,10 +30,12 @@ export function deriveScores(ruleSet, room) {
   const scores = runPipeline({ ruleSet, ...derivation, records, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });
-  const obligations = [...scores.obligations, ...deriveRecordObligations({ records: derivation.records, needs: scores.needs, animals: ruleSet.animals })];
+  const preparationInputs = readPreparationInputs(room, { ...derivation, ...scores, facts });
+  const obligations = [...scores.obligations, ...deriveRecordObligations({ records, needs: scores.needs, animals: ruleSet.animals }),
+    ...derivePreparationObligations(preparationInputs)];
   const obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});
   return Object.freeze({ ...derivation, ...scores, records, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs,
-    obligations, obligationState });
+    obligations, obligationState, preparationInputs });
 }
 
 /** Create a new scope for each command; no cache survives a command boundary.
