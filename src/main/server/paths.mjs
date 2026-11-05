@@ -11,7 +11,7 @@ export const repositoryRoot = runtimeRoot(process.env.ZOO_RUNTIME_ROOT ?? codeRo
 export const repoPath = (...parts) => join(repositoryRoot, ...parts);
 export const serverRoot = join(codeRoot, 'src/main/server');
 export const webRoot = join(codeRoot, 'src/main/web');
-export const companionRoot = repoPath('src/main/companion');
+export const companionRoot = join(codeRoot, 'src/main/companion');
 export const scriptsRoot = repoPath('scripts');
 export const configRoot = join(codeRoot, 'config');
 export const localConfigRoot = repoPath('config/local');

@@ -7,7 +7,8 @@ import { plainPath, readDeployment } from '#scripts/server/deployment.mjs';
 
 const owner = 'zoo-beta-server-v1', root = runPath('server');
 const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-const selected = name => /^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name) || ['package.json', 'package-lock.json'].includes(name);
+const selected = name => /^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
+  || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name) || ['package.json', 'package-lock.json'].includes(name);
 const sha = data => createHash('sha256').update(data).digest('hex');
 
 async function inventory(directory, prefix = '', result = []) {
@@ -83,6 +84,9 @@ export async function deployServer({ rollback = false, restart = false } = {}) {
         await rename(stage, destination);
       }
     }
+    // Load the candidate's complete dependency graph before changing recovery's pointer.
+    execFileSync(process.execPath, [join(root, id, 'src/main/server/runtime-v2.mjs')], {
+      cwd: repositoryRoot, env: { ...process.env, ZOO_RUNTIME_ROOT: repositoryRoot }, windowsHide: true, stdio: 'inherit' });
     const next = { version: 1, current: id, previous: prior?.current === id ? prior.previous : prior?.current ?? null, updatedAt: new Date().toISOString() };
     await pointer(next); await retain(next);
     if (restart) execFileSync(process.execPath, [join(repositoryRoot, 'scripts/server/restart-live.mjs'), '--', '--auth-enabled', '--data-directory', join(repositoryRoot, 'data/live')], { cwd: repositoryRoot, windowsHide: true, stdio: 'inherit' });

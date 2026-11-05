@@ -1,7 +1,7 @@
 import * as layout from '#server/paths.mjs';
 import { readFileSync } from 'node:fs';
 const catalogs = new Map(['253932','254477'].map(build=>{
-  const raw=JSON.parse(readFileSync(layout.companionPath(`Zoo.Collector.Core/Data/CardMetadata.${build}.json`),'utf8'));
+  const raw=JSON.parse(readFileSync(layout.companionPath(`Collector/Core/Data/CardMetadata.${build}.json`),'utf8'));
   return [build,{sha:raw.sourceSha256,cards:new Map(raw.groups.flatMap(g=>g.cardIds.map(id=>[id,g.tavernTier])))}];
 }));
 function knownTier(entity) {

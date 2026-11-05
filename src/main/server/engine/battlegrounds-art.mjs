@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 // The upstream artwork does not opt into browser CORS. A same-origin, fixed-ID
 // cache lets WebGL composite the native multiply shaders with the card portrait.
 // There is no user-controlled host, path, redirect, disk cache or arbitrary URL.
-const catalog = JSON.parse(readFileSync(layout.companionPath("Zoo.Collector.Core/Data/CardMetadata.254477.json")));
+const catalog = JSON.parse(readFileSync(layout.companionPath("Collector/Core/Data/CardMetadata.254477.json")));
 const cardIds = new Set(catalog.groups.flatMap(group => group.cardIds));
 
 export function createBattlegroundsArtCache({ fetcher = fetch, maxBytes = 16 * 1048576, now = Date.now } = {}) {

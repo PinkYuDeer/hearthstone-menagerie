@@ -121,7 +121,7 @@ export const FORMAL_ANIMAL_REGISTRATION_FORMS = Object.freeze({
 // Reuse exactly the versioned data embedded into Core. The browser visual file
 // has presentation subsets; its dragon list is not a general animal-rule table.
 const catalogs = new Map(['253932', '254477'].map(build => {
-  const raw = JSON.parse(readFileSync(layout.companionPath(`Zoo.Collector.Core/Data/CardMetadata.${build}.json`), 'utf8'));
+  const raw = JSON.parse(readFileSync(layout.companionPath(`Collector/Core/Data/CardMetadata.${build}.json`), 'utf8'));
   if (raw.schemaVersion !== 2 || raw.build !== build) throw new Error('Invalid Core animal metadata catalog');
   const cards = new Map(raw.groups.flatMap(group => group.cardIds.map(cardId => [cardId, { race: group.race, races: group.races }])));
   if (cards.size !== raw.sourceCardCount) throw new Error('Incomplete Core animal metadata catalog');
