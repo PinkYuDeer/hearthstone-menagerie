@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { defineFact, createFactCatalog, createRoomFacts, loadRuleSet, FACT_DEFINITIONS,
   registryErrors, RULE_SET } from '#server/engine/rules/index.mjs';
+
+test('R1.5 单文件事实：击杀、覆盖、淘汰各自冷加载 → 无目录初始化顺序依赖', () => {
+  for (const [file, kind] of [['kill', 'kill'], ['kill-coverage', 'kill.coverage'], ['elimination-round', 'eliminationRound']]) {
+    const code = "const fact = (await import(process.argv[1])).default; process.stdout.write(JSON.stringify(fact.kind));";
+    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', code,
+      `#server/engine/rules/facts/${file}.mjs`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.equal(JSON.parse(output), kind);
+  }
+});
 
 // Pure definition boundary: custom metadata and readers are the public API input.
 const fact = patch => ({ kind: 'test.refreshCount', scope: 'turnPlayer', shape: { count: 'integer' },

@@ -4,16 +4,15 @@ import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { factRefs } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
-import { combatKeys } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
-import { kill } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
+import killFact from '#server/engine/rules/facts/kill.mjs';
 import { contains } from '#server/engine/rules/kernel/windows.mjs';
 
 function entries(room, key, context) {
   if (context.observe) return context.observe('kill', context.window, { victimId: key.victimId }).items
     .map(outcome => ({ coordinate: outcome.value ?? {}, outcome }));
-  return combatKeys(room).filter(row => row.victimId === key.victimId
+  return killFact.keys(room).filter(row => row.victimId === key.victimId
     && (!context.window || contains(context.window, row.gameRound)))
-    .map(row => ({ coordinate: row, outcome: kill(room, row) }));
+    .map(row => ({ coordinate: row, outcome: killFact.read(room, row) }));
 }
 
 function causeKeys(room, context = {}) {
@@ -24,7 +23,7 @@ function causeKeys(room, context = {}) {
     return [...new Map(keys.map(row => [row.victimId, row])).values()];
   }
   const grouped = new Map();
-  for (const row of combatKeys(room)) {
+  for (const row of killFact.keys(room)) {
     if (context.window && !contains(context.window, row.gameRound)) continue;
     const previous = grouped.get(row.victimId);
     if (!previous || row.gameRound < previous.gameRound) grouped.set(row.victimId,

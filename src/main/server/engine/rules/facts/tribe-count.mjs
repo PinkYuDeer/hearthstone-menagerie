@@ -1,7 +1,7 @@
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField, countField } from '#server/engine/rules/facts/manual-input.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
+import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { mergeRows, integer, selected, keyObject, withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
 

@@ -11,7 +11,7 @@ import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-c
 import { acceptedEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 
-function terminal(room, key = {}) {
+export function terminal(room, key = {}) {
   const { kind = 'rules' } = keyObject(key);
   if (kind === 'clock') {
     const clock = currentIngestGameClock(room);

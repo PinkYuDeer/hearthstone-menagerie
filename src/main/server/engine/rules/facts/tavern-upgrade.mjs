@@ -1,5 +1,5 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { metricCoverage } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
+import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';

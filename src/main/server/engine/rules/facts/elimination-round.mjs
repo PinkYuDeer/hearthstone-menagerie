@@ -1,5 +1,5 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/timing.mjs';
+import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -20,7 +20,7 @@ import { combatEliminationTiming } from '#server/ingest/combat/ingest-combat-sta
 import { hasManualCoordinates } from '#server/engine/rules/adapters/manual-facts.mjs';
 import killFact from '#server/engine/rules/facts/kill.mjs';
 
-function legacyElimination(room, key) {
+export function legacyElimination(room, key) {
   const { playerId, compatibility = false } = keyObject(key), owner = canonicalOwner(room, 'eliminations', playerId);
   // Ownership clears the scalar ingest timing, not independent manual combat
   // records. Ranking/undo actions also create null ownership without deleting a kill.

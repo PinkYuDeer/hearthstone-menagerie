@@ -3,7 +3,8 @@ import { manualInput, field, playerField, roundField } from '#server/engine/rule
 import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, withinProjection, keyObject, uniqueRefs, human }
   from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
-import { metricCoverage, sourceRefs } from '#server/engine/rules/adapters/fact-readers/combat.mjs';
+import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
+import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 
 /** Raw survival, lethal potential and protection observations. No animal threshold or score. */
 function observations(room, context = {}) {
