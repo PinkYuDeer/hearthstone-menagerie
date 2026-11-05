@@ -59,7 +59,10 @@ export function confirmPostgameCoverage(room, check, actor, fail, options) {
   if (actor?.role !== 'judge') return null;
   const candidates = combatCoverageCandidates(room).filter(row => row.requestId === check.skillRequestId);
   if (!candidates.length) return null; // An inactive grant has no evidence window.
-  if (candidates.length !== 1 || !candidates[0].canConfirm) fail('当前击杀证据仍有冲突或缺少有限范围，请先更正', 409);
+  // The existing postgame check verifies its own accepted kill facts. It does
+  // not require the optional whole-window coverage proof. Keep that command
+  // usable without manufacturing a coverage confirmation (adjustment 2 G3).
+  if (candidates.length !== 1 || !candidates[0].canConfirm) return null;
   const candidate = candidates[0];
   // The old checkbox describes ability activation; a first kill before a God
   // grant can be physical evidence while the old checkbox correctly says zero.

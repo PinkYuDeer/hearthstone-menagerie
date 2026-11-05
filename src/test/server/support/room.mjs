@@ -22,12 +22,12 @@ export function lobby(settings = {}) {
   return scenario;
 }
 
-export function rank(s, order = [1, 3, 2, 0, 4, 5, 6, 7]) {
+export function rank(s, order = [1, 3, 2, 0, 4, 5, 6, 7], eliminationRounds = {}) {
   for (const [index, seat] of order.entries()) {
     if (s.room.current.rankings[index] === s.id(seat)) continue;
     s.act('rank', { rank: index + 1, playerId: s.id(seat) });
   }
-  for (const seat of order.slice(1)) s.act('set_elimination_round', { playerId: s.id(seat), gameRound: 20 });
+  for (const seat of order.slice(1)) s.act('set_elimination_round', { playerId: s.id(seat), gameRound: eliminationRounds[seat] ?? 20 });
 }
 
 export function secondRound(picks, god = 'bear', settings = {}) {
@@ -97,8 +97,8 @@ export function complete(s, requestId) {
   }
 }
 
-export function settle(s, { order, afterFinish } = {}) {
-  rank(s, order);
+export function settle(s, { order, eliminationRounds, afterFinish } = {}) {
+  rank(s, order, eliminationRounds);
   if (s.room.phase === 'playing') s.act('finish_game');
   afterFinish?.();
   if (s.room.phase === 'postgame') s.act('prepare_settlement');

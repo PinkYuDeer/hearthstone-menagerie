@@ -6,7 +6,9 @@ import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.m
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 
 const retired = new Set(['rejected', 'withdrawn', 'revoked', 'suspended', 'superseded']);
-const dependencies = requestId => ({ requestId, factKinds: ['kill', 'battle.result', 'battle.courage', 'survival.killable'],
+// Spider/Ren checks attest kills. Independent armor/courage/survival reports
+// must not retire that attestation; their own approval gates stay separate.
+const dependencies = requestId => ({ requestId, factKinds: ['kill'],
   definitionVersion: '1013', source: 'postgameCombatCheck' });
 const eligible = check => isEffectiveCombatRecord(check) && !retired.has(check.status)
   && (!check.ingestCombat ? check.submittedBy?.role !== 'system' : check.ingestCombat.authority === 'human');

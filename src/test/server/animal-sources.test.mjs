@@ -82,7 +82,12 @@ export function animalCase(key, source) {
     // The puffer is eliminated by the triggering kill; its explosion retains
     // the original live ordering and never resurrects the puffer itself.
     assert.equal(s.room.current.rankings.at(-1), s.id(0));
-  } else rank(s);
+  } else {
+    // D5: explicit death facts must agree with this scenario's real kill.
+    // A contradictory manual round deliberately suppresses that kill.
+    const deaths = ['wolf', 'spider'].includes(key) ? { 3: 12 } : key === 'flamingo' ? { 4: 12 } : {};
+    rank(s, undefined, deaths);
+  }
   if (s.room.phase === 'playing') s.act('finish_game');
   if (['weasel', 'koi'].includes(key)) request = use(input());
   if (['turtle', 'skunk'].includes(key)) declare(s, { targetId: s.id(key === 'turtle' ? 0 : 3) }, 'native', 2);
