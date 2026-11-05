@@ -38,9 +38,10 @@ export async function startFormalBetaIngestV2(config, {
       cardDataDirectory: process.env.ZOO_CARD_DATA_DIRECTORY ?? layout.runPath('companion/card-data'),
       cardDataTrustFile: process.env.ZOO_CARD_DATA_TRUST_FILE ?? layout.runPath("companion/app/deployment.json") });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
-    ingest = await startIngestService({ config: loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
-      ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort),
-      ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin }) });
+    const ingestConfig = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
+      ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort || 4183),
+      ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin });
+    ingest = await startIngestService({ config: { ...ingestConfig, port: config.ingestPort } });
     let stopped;
     return { website, ingest, config,
       stop: () => stopped ??= closeRuntime({ website, ingest }) };
