@@ -110,11 +110,11 @@
 
 ## 4. 规则引擎移入 beta 并恢复（原待办 R）
 
-- [ ] **4.1 文档归位**：
+- [x] **4.1 文档归位**：
   - 把设计稿、清单、调整一、调整二与阶段记录 stage0–3 放到 `docs/records/plans/` 与 `docs/records/testing/`：分支上已有的取分支版本，以保留勾选；调整二从主站文件夹复制；
   - 复制后删除主站文件夹中这几份未跟踪的副本；
   - 分支上对 `project/docs/` 的改动（架构、用户约定、结算事实、测试说明）按新路径合入 `docs/`。
-- [ ] **4.2 写调整三**：新建 `docs/records/plans/animal-rule-engine-refactor-adjustment-3-20261105.md`，只写与新结构相关的变更：
+- [x] **4.2 写调整三**：新建 `docs/records/plans/animal-rule-engine-refactor-adjustment-3-20261105.md`，只写与新结构相关的变更：
   - **路径**：`lib/rules/` → `src/main/server/engine/rules/`；规则测试与 `tests/fixtures/rules/` → `src/test/server/engine/rules/`；`tools/rules/` 与 `check-rules-boundaries` → `scripts/dev/rules/` 与 `scripts/checks/`；导入一律用 `#server/...` 别名。
   - **回归门槛**：调整二 G1/G2 中的“基点失败集”改为“本计划 3.2 的 guard 测试全部通过（已登记 `todo` 除外）”。其余门槛照旧，按调整一 D1 分层执行。
   - **A3 对拍**：语料已在清理中删除。改为在阶段 5 切换前做一次：在生产库副本上，用新引擎重算所有已归档局，与库中已保存的结果比对，差异按调整一 A3 判断。
