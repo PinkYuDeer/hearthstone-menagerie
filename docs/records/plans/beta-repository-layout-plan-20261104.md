@@ -151,7 +151,7 @@ src/
 - [x] **R4 伴侣**：搬移 C# 主项目；合并 `Directory.Build.props`、输出到 `build/`；DLL 改从 `data/vendor/` 取（§1.1）；脚本到 `scripts/companion/`。验收：解决方案编译通过（只编译，不运行、不打包发布）。
 - [x] **R5 脚本、配置与 lib**：按 §2 搬移；建立 `config/lib.json`、`config/vendor.json`、`scripts/dev/setup-lib.mjs`、`scripts/companion/collect-vendor.mjs`，生成 `lib/` 首批条目；`.gitignore` 加入 `lib/` 等新忽略项；删除 §2 列出的杂项。验收：`setup-lib` 可重复执行；`collect-vendor` 哈希校验通过；R4 编译在只使用 `data/vendor/` 的情况下通过。
 - [x] **R6 数据与 zoo-work**：完成 §3 D1–D3。
-- [ ] **R7 收尾**：白名单与 `lib/` 引用检查改为失败模式；`docs/governance/` 写入 §1.2 规则与 §3 数据原则；更新用户约定中与路径相关的条目；静态检查与编译全部通过后 push `beta`；移除临时 worktree `zoo-work/tmp/beta-layout/`。
+- [x] **R7 收尾**：白名单与 `lib/` 引用检查改为失败模式；`docs/governance/` 写入 §1.2 规则与 §3 数据原则；更新用户约定中与路径相关的条目；静态检查与编译全部通过后 push `beta`；移除临时 worktree `zoo-work/tmp/beta-layout/`。
 
 验证口径：本次只做静态检查（lint、源码与目录检查、导入解析、`node --check`）与 C# 编译。服务能否运行、页面与伴侣是否可用，在服务阶段验收。
 
