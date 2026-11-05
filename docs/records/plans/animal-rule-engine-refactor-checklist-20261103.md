@@ -266,15 +266,17 @@
   - [x] 蝮蛇：裁判确认的命中目标；未确认 → `need(viper.target)`。
   - [x] 苍鹰：全员初始护甲（人工 `declare_hawk_armor` 或 ingest 账本）；未登记 → `need(goshawk.armor)`。
   - [x] 兔子：升本能力评估与例外（`formalUpgradeAssessments`、`confirm_formal_rabbit_exception`）。
-- [ ] **4.3 `lib/rules/kernel/obligations.mjs`**：设计稿 §7 的调和表。义务种类：`review`（待审声明）、`notify`、`acknowledge`、`confirmExecution`、`evidence`（截图，按 `evidenceRevision`）、`fact`（来自 `need`）、`postgameCheck`（蜘蛛/雄鸡击杀核对、雄鸡护甲）、`decide`（熊猫可选复核，不阻塞）。存储于新字段 `room.current.obligations`（键 → `{ kind, audience, blocks, digest, state, receipts, history }`）。
-  - [ ] 4.3a **兼容投影**：把义务投影回 `request.collaboration` 旧形状（`playerIds`、`evidencePlayerIds`、`acknowledgedPlayerIds`、`completedPlayerIds`、`completedAt`、`mode`、`prompt`、`autoCompleteOnAcknowledgement`），供前端和现有测试读取，直到阶段 5.6。
-  - [ ] 4.3b **一次性迁移**：首次加载房间时把已有 `collaboration` 回执转成义务回执（幂等，可重复执行）。
+本阶段按发布计划R1收尾完成影子实现、逐类差异审阅与统一门槛；4.3b加载保存、4.5动作调用、4.6生产投影接管在5a生效。B/C/D后续项见阶段4记录，未按旧要求冒称全语料一致。
+
+- [x] **4.3 `lib/rules/kernel/obligations.mjs`**：设计稿 §7 的调和表。义务种类：`review`（待审声明）、`notify`、`acknowledge`、`confirmExecution`、`evidence`（截图，按 `evidenceRevision`）、`fact`（来自 `need`）、`postgameCheck`（蜘蛛/雄鸡击杀核对、雄鸡护甲）、`decide`（熊猫可选复核，不阻塞）。存储于新字段 `room.current.obligations`（键 → `{ kind, audience, blocks, digest, state, receipts, history }`）。
+  - [x] 4.3a **兼容投影**：把义务投影回 `request.collaboration` 旧形状（`playerIds`、`evidencePlayerIds`、`acknowledgedPlayerIds`、`completedPlayerIds`、`completedAt`、`mode`、`prompt`、`autoCompleteOnAcknowledgement`），供前端和现有测试读取，直到阶段 5.6。
+  - [x] 4.3b **一次性迁移**：首次加载房间时把已有 `collaboration` 回执转成义务回执（幂等，可重复执行）。
   - 等价替代：`refreshReflectedCollaborations`、`ensureTwoStepCollaborations`、`ensureGlobalNotificationCompletions`、`ensureFoxAcknowledgements`、`refreshRevisedCollaboration`、`applyLionTargetEvidence` 中的失效分支。
-- [ ] **4.4 执行违规罚分**：罚分记录挂到执行义务键；源义务被作废（superseded/withdrawn）且尚未复核时罚分停用（沿用 `suppressedByLionTarget` 的语义并推广）。罚分种类与分值由约束目录推导，删除手写的 `FORMAL_EXECUTION_PENALTY_REQUIREMENTS`。测试：`tests/formal-execution-penalties`、`tests/ui/formal-execution-review-ui`。
-- [ ] **4.5 `lib/rules/kernel/lifecycle.mjs`**：Game 阶段状态机与门禁表（设计稿 §4.2）：`canAdvance(room, derivation, from, to) → { ok, blockers[] }`，`blockers` 带类别与公开说明。`start_game`、`finish_game`、`settle_match`、`prepare_settlement`、`confirm_settlement`、`finish_match`、`add_overtime` 改为调用它；`postgamePreparation().hasPostgame` 由义务推出。
+- [x] **4.4 执行违规罚分**：罚分记录挂到执行义务键；源义务被作废（superseded/withdrawn）且尚未复核时罚分停用（沿用 `suppressedByLionTarget` 的语义并推广）。罚分种类与分值由约束目录推导，删除手写的 `FORMAL_EXECUTION_PENALTY_REQUIREMENTS`。测试：`tests/formal-execution-penalties`、`tests/ui/formal-execution-review-ui`。
+- [x] **4.5 `lib/rules/kernel/lifecycle.mjs`**：Game 阶段状态机与门禁表（设计稿 §4.2）：`canAdvance(room, derivation, from, to) → { ok, blockers[] }`，`blockers` 带类别与公开说明。`start_game`、`finish_game`、`settle_match`、`prepare_settlement`、`confirm_settlement`、`finish_match`、`add_overtime` 改为调用它；`postgamePreparation().hasPostgame` 由义务推出。
   - 验收：对拍 `--stage=obligations` 的门禁结果、阻塞类别、`pregamePreparation`/`postgamePreparation` 输出与旧实现一致；`tests/unit/postgame-preparation`、`pregame-preparation`、`early-settlement`、`finish-match`、`tests/formal-completion-paths` 通过。
-- [ ] **4.6 通知投影**：`skillNotices` 改为从推导结果投影，输出形状不变。测试：`tests/integration/skill-notification-override`、`notifications-http`、`tests/integration/skill-visibility`（隐私：火烈鸟目标、上帝借用动物、私密证据不得泄露给无权视角）。
-- [ ] **阶段 4 门槛**：旧测试处置并有对照；全量、ingest、smoke及静态检查；参考对拍一次按调整A3判断差异；一次独立审核；push。
+- [x] **4.6 通知投影**：`skillNotices` 改为从推导结果投影，输出形状不变。测试：`tests/integration/skill-notification-override`、`notifications-http`、`tests/integration/skill-visibility`（隐私：火烈鸟目标、上帝借用动物、私密证据不得泄露给无权视角）。
+- [x] **阶段 4 门槛**：旧测试处置并有对照；全量、ingest、smoke及静态检查；参考对拍一次按调整A3判断差异；一次独立审核；push。
 
 ---
 
