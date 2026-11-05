@@ -30,11 +30,18 @@ $workBuildRoot = Join-Path $zooPaths.buildRoot 'companion'
 $canonicalOutput = $zooPaths.companionRunRoot
 if (-not $OutputDirectory) { $OutputDirectory = $canonicalOutput }
 $releasePath = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd([IO.Path]::DirectorySeparatorChar)
-if ($releasePath -ne $canonicalOutput) { throw "Companion builds only go to $canonicalOutput." }
+$isolatedBuildPrefix = [IO.Path]::GetFullPath($zooPaths.buildRoot).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+$isIsolatedBuild = $releasePath.StartsWith($isolatedBuildPrefix, [StringComparison]::OrdinalIgnoreCase)
+if ($releasePath -ne $canonicalOutput -and -not ($SkipUpdatePublication -and $isIsolatedBuild)) {
+    throw "Companion builds require $canonicalOutput, or an isolated build/ directory with -SkipUpdatePublication."
+}
 $packageParent = Split-Path -Parent $releasePath
 # In-app updates: by default publish to the beta feed that run-v2 serves, signed
 # with the beta update key. An existing key file is required; none is created.
-if (-not $UpdateRepositoryDirectory) { $UpdateRepositoryDirectory = Join-Path $zooPaths.companionRunRoot 'updates' }
+if (-not $UpdateRepositoryDirectory) {
+    $UpdateRepositoryDirectory = if ($isIsolatedBuild) { Join-Path $packageParent 'updates-isolated' }
+        else { Join-Path $zooPaths.companionRunRoot 'updates' }
+}
 $betaSigningKey = Join-Path $zooPaths.localConfigRoot 'update-signing/private-key.pem'
 if (-not $UpdateSigningDirectory -and -not $env:ZOO_UPDATE_SIGNING_KEY -and (Test-Path -LiteralPath $betaSigningKey -PathType Leaf)) {
     $env:ZOO_UPDATE_SIGNING_KEY = $betaSigningKey
