@@ -8,4 +8,5 @@
 - 本轮lint/source/import/syntax/规则边界通过；437模块1765导入、559语法文件、94规则模块均无发现。
 - 本轮全量1146/1146，5.028秒；smoke17/17，1.245秒；均0失败、取消、跳过、TODO。主站smoke534/534，18.547秒，0跳过。
 - 独立只读审核通过：348项manifest均有处置，HEAD哈希匹配；本轮两份文档变更偏离历史manifest有明确原因。已修正处置表§4引用歧义。
-- 原始本轮门槛在logs/acceptance/release-r0/（忽略）；部署及探测结果随后追加。
+- 原始本轮门槛在logs/acceptance/release-r0/（忽略）；部署记录同目录。
+- 部署3d3b5df11364成功，previous=8b6b74107152；BETA_RESTART_OK，22/22本机/公网探测通过，签名更新源verified。
