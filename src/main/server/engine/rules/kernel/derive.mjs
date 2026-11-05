@@ -6,6 +6,7 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveRecordObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
+import { readObligationReviews } from '#server/engine/rules/adapters/obligation-reviews.mjs';
 
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
@@ -23,12 +24,14 @@ export function derive(ruleSet, room) {
 export function deriveScores(ruleSet, room) {
   const derivation = derive(ruleSet, room);
   const scoreInputs = readRoomScoreInputs(room, derivation);
-  const scores = runPipeline({ ruleSet, ...derivation, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
+  const records = immutable({ ...derivation.records,
+    decisions: [...derivation.records.decisions, ...readObligationReviews(room, scoreInputs.provenance)] });
+  const scores = runPipeline({ ruleSet, ...derivation, records, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });
   const obligations = [...scores.obligations, ...deriveRecordObligations({ records: derivation.records, needs: scores.needs, animals: ruleSet.animals })];
   const obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});
-  return Object.freeze({ ...derivation, ...scores, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs,
+  return Object.freeze({ ...derivation, ...scores, records, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs,
     obligations, obligationState });
 }
 

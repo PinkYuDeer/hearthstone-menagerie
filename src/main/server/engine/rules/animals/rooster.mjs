@@ -3,6 +3,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { whole, until, intersect, contains } from '#server/engine/rules/kernel/windows.mjs';
 import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
+import { animalObligation, combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 const params = { winnerRank: 1, wenReward: 2, wuReward: 1, minArmor: 0,
   minCourageDamage: 10, courageReward: 1, courageLimit: 1, renReward: 1, xinRankMultiplier: -1 };
@@ -106,6 +107,23 @@ export default defineAnimal({
       key: { playerId: subject, metric: 'ren' }, ...first.candidate, refs: first.refs,
       needs: first.state === 'known' ? [] : [need(activation, first, { kind: 'kill.first', key: { playerId: subject } })] }];
   },
+  execution: { obligations(activation, ctx) {
+    // Discover review work from observations; asking for coverage here would
+    // require the very postgame attestation that this obligation requests.
+    const subject = activation.instance.subject;
+    const first = ctx.facts.observe('kill.first', whole(), { playerId: subject }).items[0]
+      ?? { state: 'unknown', value: null };
+    const terminal = ctx.timeline.finalRound(), rank = ctx.placement.rankOf(subject);
+    const work = [combatReviewObligation(activation, ctx, { first: { state: first.state, value: first.value },
+      window: activation.window, terminal: terminal.value })];
+    if (rank.state === 'known' && rank.value === ctx.params.winnerRank
+      && (terminal.state !== 'known' || contains(activation.window, terminal.value))) {
+      const armor = ctx.facts.get('armor.terminal', { playerId: subject });
+      work.push(animalObligation(activation, { slot: 'armor', content: { terminal: terminal.value, rank: rank.value },
+        resolved: armor.state === 'known', resolution: armor.state === 'known' ? { kind: 'armor.terminal', ...armor } : null }));
+    }
+    return work;
+  } },
   emit(activation, ctx) {
     const terminal = ctx.timeline.finalRound();
     if (terminal.state === 'conflict') return { effects: [], needs: [need(activation, terminal,

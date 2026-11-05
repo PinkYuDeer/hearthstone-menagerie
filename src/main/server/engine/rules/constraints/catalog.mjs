@@ -37,6 +37,8 @@ export const CONSTRAINT_DEFINITIONS = immutable([
   }, 'maximum_two_dark_gifts', { maximum: 2 }),
 ]);
 
+export const EXECUTION_PENALTY_REQUIREMENTS = Object.freeze(CONSTRAINT_DEFINITIONS.map(row => row.penalty.requirement));
+
 export function constraintRegistryErrors(definitions, facts) {
   if (!Array.isArray(definitions)) return ['Constraints must be an array'];
   const errors = [], rules = new Map(), kinds = new Set(facts.map(fact => fact?.kind));

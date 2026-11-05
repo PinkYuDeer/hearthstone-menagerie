@@ -6,13 +6,15 @@ import { immutable, canonical } from '#server/engine/rules/shared/immutable.mjs'
 import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';
 import { batchHooks, prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
+import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
+import { assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
+import { CONSTRAINT_DEFINITIONS, EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
 
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
 // These are configuration for the present beta contract, not animal branches.
-export const SETTLEMENT_PARAMS = immutable({ untimedLegacyRound: 100, penalty: -3,
-  penaltyRequirements: ['surrender_before_combat', 'upgrade_tavern', 'do_not_upgrade_tavern',
-    'maximum_six_minions', 'play_minion', 'do_not_play_minion', 'maximum_two_dark_gifts'] });
+export const SETTLEMENT_PARAMS = immutable({ untimedLegacyRound: 100, penalty: CONSTRAINT_DEFINITIONS[0].penalty.delta,
+  penaltyRequirements: EXECUTION_PENALTY_REQUIREMENTS });
 
 function adjustmentFor(records, id) {
   const rows = records.decisions.filter(row => row.kind === 'adjustment' && row.playerId === id);
@@ -154,6 +156,13 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   processed.push(...intercept(rawEffects));
   const execution = deriveExecutionObligations({ effects: processed, activations, contextFor,
     constraints: ruleSet.constraints ?? [], executionInputs: scoreInputs.executionInputs, recorded: recordedObligations });
+  const animalWork = activations.flatMap(activation => {
+    const work = activation.instance.definition.execution?.obligations?.(activation, contextFor(activation)) ?? [];
+    const useId = activation.use?.useId ?? activation.source?.legacyRequestId ?? null;
+    if (!Array.isArray(work) || work.some(row => row.instanceId !== activation.instance.instanceId || row.useId !== useId))
+      throw new TypeError('Animal obligation must belong to its activation');
+    return work;
+  });
   for (const reward of completedReflectionRewards(execution, interactions.layers)) {
     const { effect, layer, delta } = reward;
     const derived = score(layer.activation, 'constraint-reflection', layer.subjectId, delta, {
@@ -202,11 +211,12 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
   const trace = legacyTrace(ordered, { definitions: ruleSet.animals,
     defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
     untimedRound: params.untimedLegacyRound });
+  const penalties = assessExecutionPenalties(records.penalties, execution.obligationState,
+    ruleSet.constraints?.length ? ruleSet.constraints : CONSTRAINT_DEFINITIONS, { allowUnbound: true });
   const preview = totals().map(row => {
     const playerTrace = trace.filter(entry => entry.playerId === row.playerId), adjustment = adjustmentFor(adjustmentRecords, row.playerId);
-    const penaltyScore = records.penalties.filter(record => record.playerId === row.playerId && record.active === true
-      && params.penaltyRequirements.includes(record.requirement) && record.delta === params.penalty
-      && Array.isArray(record.sourceRequestIds) && record.sourceRequestIds.length > 0).reduce((sum, record) => sum + record.delta, 0);
+    const penaltyScore = penalties.filter(record => record.playerId === row.playerId && record.active === true)
+      .reduce((sum, record) => sum + record.delta, 0);
     const postShare = ordered.filter(effect => effect.recipient === row.playerId && finalDerivedKeys.has(effect.key))
       .reduce((sum, effect) => sum + effect.delta, 0);
     const finalScore = (exactShares.has(row.playerId) ? exactShares.get(row.playerId) + postShare : row.total) + penaltyScore;
@@ -216,7 +226,8 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, r
       note: [...playerTrace.map(entry => entry.label), adjustment.note].filter(Boolean).join('；'), trace: playerTrace };
   });
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
+  const obligations = [...execution.obligations, ...animalWork];
   return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts,
-    obligations: execution.obligations, obligationState: execution.obligationState,
+    obligations, obligationState: reconcileObligations(obligations, recordedObligations), penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

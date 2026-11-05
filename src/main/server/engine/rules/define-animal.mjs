@@ -139,6 +139,8 @@ function facetErrors(definition, archetype, errors) {
   if (archetype.declaration) declarationErrors(own(definition, 'declare') ? definition.declare : {}, archetype, errors);
   if (record(definition.random) && (!Number.isSafeInteger(definition.random.dice) || definition.random.dice < 1))
     errors.push('random.dice must be a positive integer');
+  if (record(definition.execution) && own(definition.execution, 'obligations')
+    && typeof definition.execution.obligations !== 'function') errors.push('execution.obligations must be a function');
 }
 
 /** Syntax and local semantics only. Fact existence/source registration belongs to registry. */

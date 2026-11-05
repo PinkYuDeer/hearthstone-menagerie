@@ -2,6 +2,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
+import { combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 const params = { targetCount: 1, selfKillReward: 1, otherKillerPenalty: -2 };
 function collect(activation, ctx) {
   const targetId = activation.use.payload.targetId, terminal = ctx.timeline.finalRound(), death = ctx.timeline.eliminationRound(targetId);
@@ -39,6 +40,12 @@ export default defineAnimal({
     noKills: '投毒：完整证据确认没有目标相关的真正击杀', deadBeforeGrant: '投毒：目标在能力生效前已真正淘汰',
   } },
   coverageRequests(activation, ctx) { const state = collect(activation, ctx); return isEmpty(state.window) ? [] : [coverageRequest(activation, state)]; },
+  execution: { obligations(activation, ctx) {
+    const state = collect(activation, ctx);
+    return [combatReviewObligation(activation, ctx, { targetId: state.targetId, window: state.window,
+      terminal: state.terminal.value, death: state.death.value,
+      observations: state.observed.items.map(row => ({ state: row.state, value: row.value })) })];
+  } },
   emit(activation, ctx) {
     const state = collect(activation, ctx), { targetId, terminal, death, window, event } = state;
     if (state.needs.length) return { effects: [], needs: state.needs };

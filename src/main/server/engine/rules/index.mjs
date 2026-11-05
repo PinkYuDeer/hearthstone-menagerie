@@ -54,3 +54,4 @@ export { obligationKey, defineObligation, reconcileObligations, recordObligation
 export { obligationEvidenceReceipt } from '#server/engine/rules/adapters/obligation-evidence.mjs';
 export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { migrateLegacyObligations } from '#server/engine/rules/adapters/legacy-obligations.mjs';
+export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';

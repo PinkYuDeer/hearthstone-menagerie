@@ -2,6 +2,7 @@
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
+import { animalObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 
 const params = { winnerRank: 1, reward: 1, penalty: -1 };
 function rulingFor(activation, ctx) {
@@ -34,6 +35,13 @@ export default defineAnimal({
     winner: '团宠：自己夺冠', own: '团宠：自己未夺冠，不自动加减分',
     simultaneous: '团宠：裁判确认同时出局', ruling: '团宠：采用裁判更正',
     beforeEntry: '团宠：共生生效前已淘汰，不追溯积分', outsideWindow: '团宠：本次不在能力有效窗口内',
+  } },
+  execution: { obligations(activation, ctx) {
+    const ruling = ctx.resolutions.find(row => row.kind === 'pandaRuling' && row.state === 'known'
+      && !row.withdrawn && row.provenance?.recordType === 'judgeUpdate');
+    return [animalObligation(activation, { kind: 'decide', slot: 'simultaneous', audience: ['judge'], blocks: [],
+      content: { placements: ctx.players.map(({ id }) => ({ playerId: id, rank: ctx.placement.rankOf(id).value })) },
+      resolved: !!ruling, resolution: ruling ?? null })];
   } },
   emit(activation, ctx) {
     const subject = activation.instance.subject, own = ctx.placement.rankOf(subject), ruling = rulingFor(activation, ctx);

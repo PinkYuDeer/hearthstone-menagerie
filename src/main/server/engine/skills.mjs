@@ -6,6 +6,7 @@ import { rabbitReceiptWindow } from '#server/community/rabbit-notification-windo
 import { formalPlayerEvidenceStreams } from '#server/engine/formal/formal-shared-player-evidence.mjs';
 import { isAnimalRoleAllowed } from '#server/engine/formal/formal-release-pool.mjs';
 import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
+import { EXECUTION_PENALTY_REQUIREMENTS as FORMAL_EXECUTION_PENALTY_REQUIREMENTS } from '#server/engine/rules/constraints/catalog.mjs';
 
 /** Animal skills use the immutable placement score as their only score input. */
 export const ROLE_NAMES = Object.freeze(['', '狮子', '大象', '鼠鼠', '小鹿', '乌龟', '黄鼠狼', '鹦鹉', '小猫', '兔子', '狐狸', '熊', '臭鼬', '蝮蛇', '猴子', '穿山甲', '苍鹰', '白狼', '蜘蛛', '鸳鸯', '熊猫', '刺猬', '孔雀', '猫头鹰', '雄鸡', '火烈鸟', '河豚', '狗', '锦鲤']);
@@ -1390,10 +1391,7 @@ export function runtimeSkillEffect(room, request) {
 }
 
 /** Rule violations are judge penalties, outside animal score transformations. */
-export const FORMAL_EXECUTION_PENALTY_REQUIREMENTS = Object.freeze([
-  'surrender_before_combat', 'upgrade_tavern', 'do_not_upgrade_tavern',
-  'maximum_six_minions', 'play_minion', 'do_not_play_minion', 'maximum_two_dark_gifts',
-]);
+export { FORMAL_EXECUTION_PENALTY_REQUIREMENTS };
 
 export function formalExecutionPenaltyScore(room, playerId) {
   return (room.current?.formalExecutionPenalties ?? []).filter(record => record.playerId === playerId && record.active === true

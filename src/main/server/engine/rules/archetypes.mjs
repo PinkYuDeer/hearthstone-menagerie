@@ -9,9 +9,9 @@ const preset = (implemented, required, optional = [], declare = null) => ({
 
 export const ANIMAL_ARCHETYPES = immutable({
   auraInterceptor: preset(true, ['intercept'], ['window']),
-  passiveTrigger: preset(true, ['emit'], ['window', 'coverageRequests']),
+  passiveTrigger: preset(true, ['emit'], ['window', 'coverageRequests', 'execution']),
   passivePlacement: preset(true, ['placement'], ['window', 'emit']),
-  declaredScore: preset(true, ['declare', 'emit'], ['window', 'coverageRequests'], ['pre']),
+  declaredScore: preset(true, ['declare', 'emit'], ['window', 'coverageRequests', 'execution'], ['pre']),
   declaredDeferredTarget: preset(true, ['declare', 'resolve', 'emit'], ['window', 'execution'], ['pre']),
   timedCommand: preset(true, ['declare', 'resolve', 'emit', 'execution'], ['window'], ['during']),
   entryConstraint: preset(true, ['emit', 'execution'], ['window']),
