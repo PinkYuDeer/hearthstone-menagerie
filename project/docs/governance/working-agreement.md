@@ -3,7 +3,7 @@
 - project/docs 只写已确认事实和用户约定；按主题用短句维护，不写轮次、过程、验收流水或未确认推测。
 - 计划、checklist、调查过程和验收记录放 project/records；实际日志、截图、录像和构建包放共享 zoo-work。
 - 每次工作先读用户约定和目录规则；主站 project/records/progress/optimization-progress.md 是唯一任务进度入口。新增要求列入 checklist，验收后勾选。
-- master 负责主站；codex/formal-room-companion-beta 负责采集器、伴侣、协议和内测。主站规则为准，变更后移植并测试。
+- master 负责主站；beta 负责采集器、伴侣、协议和内测，正式内测文件夹已检出 beta。主站规则为准，变更后移植并测试。
 - 合适时并行委派独立任务；主 Agent 统一审核、暂存、提交和 push，禁止纳入其他会话的修改。
 - 改完运行 npm run test:smoke；失败、超时、跳过和未运行都不能记为通过。失败记录写 project/records/testing。
 - 修改局中 UI 同步选手教程、裁判教程、自动演示和测试视角；复用正式控件与动画，模拟数据和资产独立。
@@ -11,12 +11,12 @@
 - 源码放 dist/、lib/、tools/ 等原模块；新源码不超过800行，旧大文件分块拆分，不整体格式化。
 - 新业务使用稳定 animalKey；历史数字按对应规则版本映射，禁止新增数字动物编号比较。
 - 系统 Node 26+ 为唯一运行时；隔离 worktree 显式设置 ZOO_WORK_ROOT。
-- 主站页面改 dist/，在本机4174预览验证后经 tools/release/publish.mjs 压缩发布到 release/，禁止直接写 release/；内测页面在 dist/ 原地生效，不经压缩发布。
+- 主站页面改 dist/，在本机4174预览验证后经 tools/release/publish.mjs 压缩发布到 release/，禁止直接写 release/；内测页面在 src/main/web/ 原地生效，不经压缩发布。
 - 架构、存储、协议或发布流程改变时，同步现行架构和运维文档。
 - 生产数据库禁止直接修改；修复脚本必须自动快照、支持 --dry-run，并先验证隔离副本及恢复步骤。
-- 主站4173与内测4175/4182服务原地运行，重启无需另获确认，但须尽快恢复并做公网探测；内测用 node tools/formal-beta/restart-live.mjs。
+- 主站4173与内测4175/4182服务原地运行，重启无需另获确认，但须尽快恢复并做公网探测；内测用 node scripts/server/restart-live.mjs。
 - 一次完成一个阶段，验收并提交后继续；未完成工作保存为可恢复提交并push，不覆盖其他会话现场。
 - 每次工作及时更新确认事实，结束前清理无用临时文件、失败半成品和重复构建。
-- 最新伴侣直接构建到内测仓库 release/companion/，构建时直接结束运行中的伴侣；其他构建写 zoo-work/builds/<目标>/，不加 latest 层；同目标只保一个最新成功完整包，输入未变直接复用。
+- 最新伴侣直接构建到内测仓库 run/companion/，构建时直接结束运行中的伴侣；内测其他编译产物写 build/，主站其他构建写 zoo-work/builds/<目标>/，不加 latest 层；同目标只保一个最新成功完整包，输入未变直接复用。
 - 只保留两条常驻主线；已有未合分支保留并标记尽快合并，先调查差异，禁止整包重复合入。
 - 源码验收后及时提交；内测有改动每天至少push一次。
