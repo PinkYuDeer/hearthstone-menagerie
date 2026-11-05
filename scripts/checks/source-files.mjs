@@ -2,7 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { configRoot, repositoryRoot, scriptsRoot, serverRoot, webRoot } from '#server/paths.mjs';
 
-export async function sourceFiles(roots = [serverRoot, webRoot, scriptsRoot, configRoot]) {
+export async function sourceFiles(roots = [serverRoot, webRoot, scriptsRoot, configRoot, join(repositoryRoot, 'src/test')]) {
   const files = [];
   async function visit(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

@@ -1,0 +1,114 @@
+# 关键行为与重构门槛（2026-11-05）
+
+所有条目标 `guard`；依据优先用户约定，其次当前图鉴。测试层为公开房间 API → 结算，HTTP 项使用实际路由；不直接调用计分函数或修改房间内部状态。动物数字兼容集中在 support/animals.mjs，业务用 animalKey。编号与测试标题一一对应；已知不符编号、证据及 TODO 在 beta-guard-baseline-20261105.md。
+
+| 编号 | 一句话行为 | 依据 | 层级 | 组件 | 门槛 |
+|---|---|---|---|---|---|
+| A01-1 | lion（原生）：裁决按生效轮完整存活榜确定末位，技能不直接加分。 | roles.js / lion 图鉴 | 房间 API | animal-sources | guard |
+| A01-2 | lion（复制）：裁决按生效轮完整存活榜确定末位，技能不直接加分。 | roles.js / lion 图鉴 | 房间 API | animal-sources | guard |
+| A01-3 | lion（共生）：裁决按生效轮完整存活榜确定末位，技能不直接加分。 | roles.js / lion 图鉴 | 房间 API | animal-sources | guard |
+| A02-1 | elephant（原生）：第4名庇护按第2名基础积分7分结算，实际名次仍为4。 | roles.js / elephant 图鉴 | 房间 API | animal-sources | guard |
+| A02-2 | elephant（复制）：第4名庇护按第2名基础积分7分结算，实际名次仍为4。 | roles.js / elephant 图鉴 | 房间 API | animal-sources | guard |
+| A02-3 | elephant（共生）：第4名庇护按第2名基础积分7分结算，实际名次仍为4。 | roles.js / elephant 图鉴 | 房间 API | animal-sources | guard |
+| A03-1 | mouse（原生）：本人第4名与第2名目标交换基础积分，得7分。 | roles.js / mouse 图鉴 | 房间 API | animal-sources | guard |
+| A03-2 | mouse（复制）：本人第4名与第2名目标交换基础积分，得7分。 | roles.js / mouse 图鉴 | 房间 API | animal-sources | guard |
+| A03-3 | mouse（共生）：本人第4名与第2名目标交换基础积分，得7分。 | roles.js / mouse 图鉴 | 房间 API | animal-sources | guard |
+| A04-1 | deer（原生）：本人第4名采用第2名目标的基础积分7分。 | roles.js / deer 图鉴 | 房间 API | animal-sources | guard |
+| A04-2 | deer（复制）：本人第4名采用第2名目标的基础积分7分。 | roles.js / deer 图鉴 | 房间 API | animal-sources | guard |
+| A04-3 | deer（共生）：本人第4名采用第2名目标的基础积分7分。 | roles.js / deer 图鉴 | 房间 API | animal-sources | guard |
+| A05-1 | turtle（原生）：名次分不变，动物奖励减半、动物扣分免疫。 | roles.js / turtle 图鉴 | 房间 API | animal-sources | guard |
+| A05-2 | turtle（复制）：名次分不变，动物奖励减半、动物扣分免疫。 | roles.js / turtle 图鉴 | 房间 API | animal-sources | guard |
+| A05-3 | turtle（共生）：名次分不变，动物奖励减半、动物扣分免疫。 | roles.js / turtle 图鉴 | 房间 API | animal-sources | guard |
+| A06-1 | weasel（原生）：本人加1且目标减1。 | roles.js / weasel 图鉴 | 房间 API | animal-sources | guard |
+| A06-2 | weasel（复制）：本人加1且目标减1。 | roles.js / weasel 图鉴 | 房间 API | animal-sources | guard |
+| A06-3 | weasel（共生）：本人加1且目标减1。 | roles.js / weasel 图鉴 | 房间 API | animal-sources | guard |
+| A07-1 | parrot（原生）：复制鼠鼠并完成基础分交换；不能复制鹦鹉或自己。 | roles.js / parrot 图鉴 | 房间 API | animal-sources | guard |
+| A07-2 | parrot（复制）：复制鹦鹉的申请被拒绝，名次分不变。 | roles.js / parrot 图鉴 | 房间 API | animal-sources | guard |
+| A07-3 | parrot（共生）：复制鼠鼠并为共生者完成基础分交换；不能复制鹦鹉。 | roles.js / parrot 图鉴 | 房间 API | animal-sources | guard |
+| A08-1 | cat（原生）：全场禁升本执行后不直接加减分。 | roles.js / cat 图鉴 | 房间 API | animal-sources | guard |
+| A08-2 | cat（复制）：全场禁升本执行后不直接加减分。 | roles.js / cat 图鉴 | 房间 API | animal-sources | guard |
+| A08-3 | cat（共生）：全场禁升本执行后不直接加减分。 | roles.js / cat 图鉴 | 房间 API | animal-sources | guard |
+| A09-1 | rabbit（原生）：全场必升执行后不直接加减分。 | roles.js / rabbit 图鉴 | 房间 API | animal-sources | guard |
+| A09-2 | rabbit（复制）：全场必升执行后不直接加减分。 | roles.js / rabbit 图鉴 | 房间 API | animal-sources | guard |
+| A09-3 | rabbit（共生）：全场必升执行后不直接加减分。 | roles.js / rabbit 图鉴 | 房间 API | animal-sources | guard |
+| A10-1 | fox（原生）：实际对手限6随从，执行本身不加减分。 | roles.js / fox 图鉴 | 房间 API | animal-sources | guard |
+| A10-2 | fox（复制）：实际对手限6随从，执行本身不加减分。 | roles.js / fox 图鉴 | 房间 API | animal-sources | guard |
+| A10-3 | fox（共生）：实际对手限6随从，执行本身不加减分。 | roles.js / fox 图鉴 | 房间 API | animal-sources | guard |
+| A11-1 | bear（原生）：自己动物增减分与定向效果免疫。 | roles.js / bear 图鉴 | 房间 API | animal-sources | guard |
+| A11-2 | bear（复制）：自己动物增减分与定向效果免疫。 | roles.js / bear 图鉴 | 房间 API | animal-sources | guard |
+| A11-3 | bear（共生）：自己动物增减分与定向效果免疫。 | roles.js / bear 图鉴 | 房间 API | animal-sources | guard |
+| A12-1 | skunk（原生）：反弹他人的减1使目标加1，反弹主体得0.5。 | roles.js / skunk 图鉴 | 房间 API | animal-sources | guard |
+| A12-2 | skunk（复制）：反弹他人的减1使目标加1，反弹主体得0.5。 | roles.js / skunk 图鉴 | 房间 API | animal-sources | guard |
+| A12-3 | skunk（共生）：反弹他人的减1使目标加1，反弹主体得0.5。 | roles.js / skunk 图鉴 | 房间 API | animal-sources | guard |
+| A13-1 | viper（原生）：数字所指的真实目标扣2，主体不额外得分。 | roles.js / viper 图鉴 | 房间 API | animal-sources | guard |
+| A13-2 | viper（复制）：数字所指的真实目标扣2，主体不额外得分。 | roles.js / viper 图鉴 | 房间 API | animal-sources | guard |
+| A13-3 | viper（共生）：数字所指的真实目标扣2，主体不额外得分。 | roles.js / viper 图鉴 | 房间 API | animal-sources | guard |
+| A14-1 | monkey（原生）：八人名次全部猜中加8。 | roles.js / monkey 图鉴 | 房间 API | animal-sources | guard |
+| A14-2 | monkey（复制）：八人名次全部猜中加8。 | roles.js / monkey 图鉴 | 房间 API | animal-sources | guard |
+| A14-3 | monkey（共生）：八人名次全部猜中加8。 | roles.js / monkey 图鉴 | 房间 API | animal-sources | guard |
+| A15-1 | pangolin（原生）：除发动者外前两回合不能上场，执行本身不加减分。 | roles.js / pangolin 图鉴 | 房间 API | animal-sources | guard |
+| A15-2 | pangolin（复制）：除发动者外前两回合不能上场，执行本身不加减分。 | roles.js / pangolin 图鉴 | 房间 API | animal-sources | guard |
+| A15-3 | pangolin（共生）：除发动者外前两回合不能上场，执行本身不加减分。 | roles.js / pangolin 图鉴 | 房间 API | animal-sources | guard |
+| A16-1 | goshawk（原生）：严格高于主体初始护甲者限黑暗之赐，执行本身不加减分。 | roles.js / goshawk 图鉴 | 房间 API | animal-sources | guard |
+| A16-2 | goshawk（复制）：严格高于主体初始护甲者限黑暗之赐，执行本身不加减分。 | roles.js / goshawk 图鉴 | 房间 API | animal-sources | guard |
+| A16-3 | goshawk（共生）：严格高于主体初始护甲者限黑暗之赐，执行本身不加减分。 | roles.js / goshawk 图鉴 | 房间 API | animal-sources | guard |
+| A17-1 | wolf（原生）：真正击杀三名指定目标之一加2。 | roles.js / wolf 图鉴 | 房间 API | animal-sources | guard |
+| A17-2 | wolf（复制）：真正击杀三名指定目标之一加2。 | roles.js / wolf 图鉴 | 房间 API | animal-sources | guard |
+| A17-3 | wolf（共生）：真正击杀三名指定目标之一加2。 | roles.js / wolf 图鉴 | 房间 API | animal-sources | guard |
+| A18-1 | spider（原生）：自己真正击杀中毒目标加1，其他凶手扣2。 | roles.js / spider 图鉴 | 房间 API | animal-sources | guard |
+| A18-2 | spider（复制）：自己真正击杀中毒目标加1，其他凶手扣2。 | roles.js / spider 图鉴 | 房间 API | animal-sources | guard |
+| A18-3 | spider（共生）：自己真正击杀中毒目标加1，其他凶手扣2。 | roles.js / spider 图鉴 | 房间 API | animal-sources | guard |
+| A19-1 | mandarin-duck（原生）：第4名与第2名最终分5与7在终结步骤平分为6。 | roles.js / mandarin-duck 图鉴 | 房间 API | animal-sources | guard |
+| A19-2 | mandarin-duck（复制）：第4名与第2名最终分5与7在终结步骤平分为6。 | roles.js / mandarin-duck 图鉴 | 房间 API | animal-sources | guard |
+| A19-3 | mandarin-duck（共生）：第4名与第2名最终分5与7在终结步骤平分为6。 | roles.js / mandarin-duck 图鉴 | 房间 API | animal-sources | guard |
+| A20-1 | panda（原生）：第4名自身不加分，高名次者减1低名次者加1。 | roles.js / panda 图鉴 | 房间 API | animal-sources | guard |
+| A20-2 | panda（复制）：第4名自身不加分，高名次者减1低名次者加1。 | roles.js / panda 图鉴 | 房间 API | animal-sources | guard |
+| A20-3 | panda（共生）：第4名自身不加分，高名次者减1低名次者加1。 | roles.js / panda 图鉴 | 房间 API | animal-sources | guard |
+| A21-1 | hedgehog（原生）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
+| A21-2 | hedgehog（复制）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
+| A21-3 | hedgehog（共生）：单回合对主体造成至少10伤害者扣1且不重复。 | roles.js / hedgehog 图鉴 | 房间 API | animal-sources | guard |
+| A22-1 | peacock（原生）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A22-2 | peacock（复制）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A22-3 | peacock（共生）：声明轮双方均有至少2指定种族随从，各加1。 | roles.js / peacock 图鉴 | 房间 API | animal-sources | guard |
+| A23-1 | owl（原生）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
+| A23-2 | owl（复制）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
+| A23-3 | owl（共生）：分界轮之后主体获胜双方各加0.5。 | roles.js / owl 图鉴 | 房间 API | animal-sources | guard |
+| A24-1 | rooster（原生）：第4名扣4，夺冠加2且有甲再加1。 | roles.js / rooster 图鉴 | 房间 API | animal-sources | guard |
+| A24-2 | rooster（复制）：第4名扣4，夺冠加2且有甲再加1。 | roles.js / rooster 图鉴 | 房间 API | animal-sources | guard |
+| A24-3 | rooster（共生）：第4名扣4，夺冠加2且有甲再加1。 | roles.js / rooster 图鉴 | 房间 API | animal-sources | guard |
+| A25-1 | flamingo（原生）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
+| A25-2 | flamingo（复制）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
+| A25-3 | flamingo（共生）：指定目标击杀第三人，主体加1.5。 | roles.js / flamingo 图鉴 | 房间 API | animal-sources | guard |
+| A26-1 | pufferfish（原生）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
+| A26-2 | pufferfish（复制）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
+| A26-3 | pufferfish（共生）：死亡触发爆炸后按保护及发动前顺序确定最终名次。 | roles.js / pufferfish 图鉴 | 房间 API | animal-sources | guard |
+| A27-1 | dog（原生）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
+| A27-2 | dog（复制）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
+| A27-3 | dog（共生）：可被击杀却存活的战斗每次加1。 | roles.js / dog 图鉴 | 房间 API | animal-sources | guard |
+| A28-1 | koi（原生）：服务器双六加6且重试不重新掷骰。 | roles.js / koi 图鉴 | 房间 API | animal-sources | guard |
+| A28-2 | koi（复制）：服务器双六加6且重试不重新掷骰。 | roles.js / koi 图鉴 | 房间 API | animal-sources | guard |
+| A28-3 | koi（共生）：服务器双六加6且重试不重新掷骰。 | roles.js / koi 图鉴 | 房间 API | animal-sources | guard |
+| G01 | 免疫先于反射与护甲，受保护主体不获动物正负分。 | roles.js / bear、skunk、turtle | 房间 API | room-contracts | guard |
+| G02 | 反射后再应用护甲，乌龟正分减半负分免疫。 | roles.js / skunk、turtle | 房间 API | room-contracts | guard |
+| G03 | 鸳鸯连通组只在所有其他动物效果之后平分一次，保留小数。 | roles.js / mandarin-duck 反弹规则 | 房间 API | room-contracts | guard |
+| G04 | 河豚爆炸使用发动前完整名次及受保护存活者。 | roles.js / pufferfish | 房间 API | room-contracts | guard |
+| G05 | 已裁定的执行违规每次独立扣3分。 | roles.js / 技能执行违规 | 房间 API | room-contracts | guard |
+| G06 | 鹦鹉复制授予目标真实技能并保留该技能次数与时机。 | roles.js / parrot | 房间 API | room-contracts | guard |
+| G07 | 上帝由累计最低分绑定并共享最终分，共生技能授予被绑定者。 | roles.js / 上帝 | 房间 API | room-contracts | guard |
+| G08 | 收到执行通知与实际执行是两步，未完成不得结算。 | 用户约定 / 两步执行 | 房间 API | room-contracts | guard |
+| G09 | 狐狸只通知实际对手，窗口关闭后不能补回执。 | roles.js / fox | 房间 API | room-contracts | guard |
+| G10 | 兔子仅前一轮与生效轮要求收到通知。 | roles.js / rabbit | 房间 API | room-contracts | guard |
+| G11 | 狮子只能用生效轮真实完整存活榜裁决。 | roles.js / lion | 房间 API | room-contracts | guard |
+| G12 | 未选完角色不得前进，赛前待审核不得开始游戏。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
+| G13 | 赛前和赛后未发动名单须精确确认，过期名单拒绝。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
+| G14 | 未完整登记名次不得进入赛后或结算。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |
+| G15 | 蜘蛛与雄鸡须提交实际触发或无触发局后核对。 | roles.js / spider、rooster | 房间 API | room-contracts | guard |
+| G16 | 第一名雄鸡无甲也须记录夺冠护甲后才可结算。 | roles.js / rooster | 房间 API | room-contracts | guard |
+| G17 | 选手战报待审，裁判批准后才参与计分且归属不串。 | 用户约定 / 战斗事实 | 房间 API | room-contracts | guard |
+| G18 | 演示房公开动作可完整流转且不影响真实房间。 | 用户约定 / 演示 | 房间 API | room-contracts | guard |
+| G19 | 实战铸币上限更正须重新审核且仅本人和裁判可见。 | docs/governance/user-agreements.md / 铸币上限 | HTTP | room-contracts | guard |
+| G20 | 选手视角不暴露他人秘密目标或私密成就数值。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
+| G21 | 裁判视角可核对全部选手事实，观战不暴露秘密。 | 用户约定 / 四视角 | HTTP | room-contracts | guard |
+| G22 | 上帝操作权限属于房间上帝且共生来源不混淆。 | roles.js / 上帝；用户约定 / 四视角 | HTTP | room-contracts | guard |
+| G23 | 归档局在后续局登记、结算和重载后保持原结果。 | 用户约定 / 归档不可重算 | 房间 API | room-contracts | guard |
+| G24 | 赛后准备→结算预览→确认仅提交一次并开启下一局。 | 用户约定 / 房间流程 | 房间 API | room-contracts | guard |

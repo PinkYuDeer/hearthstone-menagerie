@@ -30,6 +30,8 @@ jobs:
       - run: npm run check:source
       - run: npm run check:imports --if-present
       - run: npm run check:syntax --if-present
+      - run: npm run test:smoke
+      - run: npm test
   public-companion-build:
     name: Compile six C# projects without private vendor dependencies
     if: github.ref == 'refs/heads/beta' || github.base_ref == 'beta'

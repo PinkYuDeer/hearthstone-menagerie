@@ -8,6 +8,8 @@ const nodeFiles = [
   'scripts/maintenance/{supervise-site,archive-work-products,measure-pages}.mjs',
   'scripts/dev/protocol/**/*.mjs',
   'scripts/dev/setup-lib.mjs',
+  'scripts/dev/run-tests.mjs',
+  'src/test/**/*.mjs',
   'scripts/companion/collect-vendor.mjs',
   'src/main/server/ingest/service/**/*.mjs',
 ];
