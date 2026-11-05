@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, constants } from 'node:fs';
-import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, lstat, mkdir, open, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { backupsRoot, localConfigRoot, repoPath, sharedBackupsRoot } from '#server/paths.mjs';
+import { backupsRoot, localConfigRoot, logsRoot, sharedBackupsRoot } from '#server/paths.mjs';
 
 const OWNER = 'zoo-beta-daily-v1', SHARED_OWNER = 'zoo-online-backup-v1';
 const ID = /^\d{8}T\d{9}Z-[a-f0-9-]{36}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -86,15 +86,44 @@ async function removeOwned(root, date) {
   }
   await noLinks(root); await rmdir(root);
 }
+function running(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; return true; }
+}
+async function acquireLock(path, now, events) {
+  const value = { pid: process.pid, startedAt: now.toISOString(), token: randomUUID() };
+  const bytes = JSON.stringify(value) + '\n';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const handle = await open(path, 'wx', 0o600);
+      try { await handle.writeFile(bytes); await handle.sync(); } finally { await handle.close(); }
+      return async () => {
+        await regular(path, true);
+        if (await readFile(path, 'utf8') === bytes) await unlink(path);
+      };
+    } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const stat = await regular(path, true), priorBytes = await readFile(path, 'utf8');
+    let prior; try { prior = JSON.parse(priorBytes); } catch { /* Fresh incomplete locks remain held. */ }
+    const started = Date.parse(prior?.startedAt);
+    const stale = prior && Number.isSafeInteger(prior.pid) && prior.pid > 0 && Number.isFinite(started)
+      ? !running(prior.pid) || now.getTime() - started > 2 * 60 * 60 * 1000
+      : now.getTime() - stat.mtimeMs > 2 * 60 * 60 * 1000;
+    if (!stale) fail('LOCK_HELD');
+    const current = await regular(path, true);
+    if (current.ino !== stat.ino || current.mtimeMs !== stat.mtimeMs || await readFile(path, 'utf8') !== priorBytes) continue;
+    await unlink(path); events.push('STALE_LOCK_TAKEN');
+  }
+  fail('LOCK_HELD');
+}
 export async function importDaily({ snapshotRoot = join(ROOT, 'snapshots'), dailyRoot = join(backupsRoot, 'daily'), now = new Date(), dryRun = false } = {}) {
   snapshotRoot = resolve(snapshotRoot); dailyRoot = resolve(dailyRoot);
   const overlap = (a, b) => { const r = relative(a, b); return !r || r !== '..' && !r.startsWith('..\\') && !r.startsWith('../') && !isAbsolute(r); };
   if (overlap(snapshotRoot, dailyRoot) || overlap(dailyRoot, snapshotRoot)) fail('ROOTS_OVERLAP');
   await noLinks(snapshotRoot); await noLinks(dailyRoot);
   const today = day(now), boundary = new Date(`${today}T00:00:00Z`); boundary.setUTCDate(boundary.getUTCDate() - 6);
-  const cutoff = boundary.toISOString().slice(0, 10), choices = new Map(), existing = new Map(); let lock;
+  const cutoff = boundary.toISOString().slice(0, 10), choices = new Map(), existing = new Map(), events = []; let releaseLock;
   try {
-    if (!dryRun) { await mkdir(dailyRoot, { recursive: true }); lock = await open(join(dailyRoot, '.daily.lock'), 'wx', 0o600); }
+    if (!dryRun) { await mkdir(dailyRoot, { recursive: true }); releaseLock = await acquireLock(join(dailyRoot, '.daily.lock'), now, events); }
     for (const entry of await readdir(snapshotRoot, { withFileTypes: true })) {
       if (entry.isSymbolicLink()) fail('LINK_REJECTED');
       if (!entry.isDirectory() || !ID.test(entry.name)) fail('UNEXPECTED_SNAPSHOT_ENTRY');
@@ -108,7 +137,7 @@ export async function importDaily({ snapshotRoot = join(ROOT, 'snapshots'), dail
     }
     let entries = []; try { entries = await readdir(dailyRoot, { withFileTypes: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     for (const entry of entries) {
-      if (entry.name === '.daily.lock' && lock) { await regular(join(dailyRoot, entry.name), true); continue; }
+      if (entry.name === '.daily.lock' && releaseLock) { await regular(join(dailyRoot, entry.name), true); continue; }
       if (entry.isSymbolicLink() || !entry.isDirectory() || !DAY.test(entry.name)) fail('UNKNOWN_LOCAL_ENTRY');
       existing.set(entry.name, await local(child(dailyRoot, entry.name), entry.name));
     }
@@ -133,24 +162,47 @@ export async function importDaily({ snapshotRoot = join(ROOT, 'snapshots'), dail
       await local(stage, date); if (old) await removeOwned(target, date); await noLinks(target); await rename(stage, target);
     }
     if (!dryRun) for (const date of expired) await removeOwned(child(dailyRoot, date), date);
-    return { ok: true, dryRun, dates, copied, unchanged, expiredDates: expired.sort(), files: [...choices.values()].reduce((n, i) => n + i.files.length, 0) };
-  } finally { if (lock) { await lock.close(); await regular(join(dailyRoot, '.daily.lock'), true); await unlink(join(dailyRoot, '.daily.lock')); } }
+    return { ok: true, dryRun, events, dates, copied, unchanged, expiredDates: expired.sort(), files: [...choices.values()].reduce((n, i) => n + i.files.length, 0) };
+  } catch (error) { error.events = events; throw error; }
+  finally { if (releaseLock) await releaseLock(); }
 }
-async function runUnifiedBackup() {
-  const entry = repoPath('..', '动物园里有什么', 'tools/maintenance/backup.mjs'); await regular(entry);
-  await regular(join(localConfigRoot, 'backup.json'));
-  await new Promise((ok, no) => { const p = spawn(process.execPath, [entry, '--destination', ROOT, '--config', join(localConfigRoot, 'backup.json')], { windowsHide: true, stdio: 'ignore' });
-    p.once('error', () => no(Object.assign(new Error('UNIFIED_BACKUP_FAILED'), { code: 'UNIFIED_BACKUP_FAILED' })));
-    p.once('close', code => code === 0 ? ok() : no(Object.assign(new Error('UNIFIED_BACKUP_FAILED'), { code: 'UNIFIED_BACKUP_FAILED' }))); });
+export async function runUnifiedBackup({ configFile = join(localConfigRoot, 'backup.json') } = {}) {
+  await regular(configFile); const { unifiedEntry, ...config } = JSON.parse(await readFile(configFile, 'utf8'));
+  if (typeof unifiedEntry !== 'string' || !isAbsolute(unifiedEntry)) fail('UNIFIED_ENTRY_MISSING');
+  await regular(unifiedEntry);
+  // The existing cross-repository CLI rejects unknown configuration keys.
+  const temporary = join(dirname(configFile), `.backup-unified-${randomUUID()}.json`);
+  await writeFile(temporary, JSON.stringify(config), { flag: 'wx', mode: 0o600 });
+  try {
+    await new Promise((ok, no) => { const p = spawn(process.execPath, [unifiedEntry, '--destination', ROOT, '--config', temporary], { windowsHide: true, stdio: 'ignore' });
+      p.once('error', () => no(Object.assign(new Error('UNIFIED_BACKUP_FAILED'), { code: 'UNIFIED_BACKUP_FAILED' })));
+      p.once('close', code => code === 0 ? ok() : no(Object.assign(new Error('UNIFIED_BACKUP_FAILED'), { code: 'UNIFIED_BACKUP_FAILED', exitCode: code }))); });
+  } finally { await regular(temporary, true); await unlink(temporary); }
 }
-export async function main(args = process.argv.slice(2), { mirror = importDaily, unified = runUnifiedBackup, output = value => console.log(JSON.stringify(value)) } = {}) {
+async function logRun(result) {
+  await noLinks(logsRoot); await mkdir(logsRoot, { recursive: true });
+  const file = join(logsRoot, 'backup-daily.log'); await noLinks(file);
+  try { await regular(file, true); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  await appendFile(file, JSON.stringify(result) + '\n', { mode: 0o600 });
+}
+export async function main(args = process.argv.slice(2), { mirror = importDaily, unified = runUnifiedBackup, output = value => console.log(JSON.stringify(value)), logger = logRun } = {}) {
   if (args.some(a => !['--import-existing', '--dry-run'].includes(a)) || new Set(args).size !== args.length) fail('INVALID_ARGUMENT');
-  const dryRun = args.includes('--dry-run');
+  const dryRun = args.includes('--dry-run'), result = { ok: true, startedAt: new Date().toISOString(), dryRun, steps: [] };
+  let failure;
+  const step = async (name, action) => {
+    const startedAt = new Date().toISOString();
+    try { const value = await action(); result.steps.push({ name, startedAt, endedAt: new Date().toISOString(), ok: true, ...value }); }
+    catch (error) { failure ??= error; result.ok = false; result.steps.push({ name, startedAt, endedAt: new Date().toISOString(), ok: false,
+      code: /^[A-Z_]+$/.test(error.code ?? '') ? error.code : 'DAILY_BACKUP_FAILED', events: error.events ?? [] }); }
+  };
   if (!dryRun && !args.includes('--import-existing')) {
     // Preserve NY dates before the shared backup's independent retention runs.
-    await mirror({ dryRun: false }); await unified();
+    await step('mirror-before', () => mirror({ dryRun: false })); await step('unified', () => unified());
   }
-  const result = await mirror({ dryRun }); output(result); return result;
+  await step('mirror-after', () => mirror({ dryRun }));
+  result.endedAt = new Date().toISOString();
+  result.counts = result.steps.reduce((sum, s) => ({ copied: sum.copied + (s.copied ?? 0), unchanged: sum.unchanged + (s.unchanged ?? 0), expired: sum.expired + (s.expiredDates?.length ?? 0) }), { copied: 0, unchanged: 0, expired: 0 });
+  await logger(result); output(result); if (failure) throw failure; return result;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(e => {
   console.error(JSON.stringify({ ok: false, code: /^[A-Z_]+$/.test(e.code ?? '') ? e.code : 'DAILY_BACKUP_FAILED' })); process.exitCode = 1;

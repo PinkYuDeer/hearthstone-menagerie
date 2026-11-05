@@ -6,7 +6,10 @@
 - 使用系统 Node 26+、PowerShell 7；编译产物归 build/，临时文件归 zoo-work/，构建遵循 [构建约定](../governance/builds.md)，不得重复构建或增加 latest 层。
 - v2 启动见 [启动入口](formal-beta-v2-operations.md)；数据切换与恢复边界见 [SQLite 约定](sqlite-cutover-runbook.md)。存储模式切换不得同时清房。
 - 运行配置与密钥保留原文件；缺少既有 runtime 配置时拒绝启动，不生成替代身份。
-- 每日备份使用 `node scripts/maintenance/backup-daily.mjs`，沿用单个 `Zoo-Daily-Backup` 任务。它先保全已有内测七日副本，再调用主站维护入口生成统一快照，最后刷新内测副本，避免统一备份的洛杉矶日期轮换覆盖纽约日备；`--dry-run` 只检查，`--import-existing` 只归并已有快照。启动迁移前创建一致性快照，失败即停止启动。
+- 统一备份只通过 `Zoo-Daily-Backup` 计划任务运行；手动触发用 `Start-ScheduledTask -TaskName Zoo-Daily-Backup`，先核对 `D:/zoo-backups/snapshots/` 当前太平洋日期没有快照。同一天重跑会替换当天快照，禁止直接调用 `backup.mjs`。立即备份使用只读连接的 `VACUUM INTO`，写到 `data/backups/` 下独立目录。
+- 任务触发器是不带时区的本机时间 04:00；2026-11-05 本机为美东时区。触发器未变，是否改回由用户决定。统一快照按 America/Los_Angeles 日期轮换，内测镜像按 America/New_York 保留七日。
+- 任务入口 `scripts/maintenance/backup-daily.mjs` 的“镜像、统一备份、镜像”各步独立尝试，任一步失败均非零退出；每次结果写入 `logs/backup-daily.log`。锁记录 pid/startedAt，进程不存在或超过两小时可接管；活锁不会阻断统一备份。跨仓库入口由 `config/local/backup.json` 的绝对路径 `unifiedEntry` 提供，主站迁移时同步更新。
+- 只检查或归并已有快照分别使用 `--dry-run`、`--import-existing`，不生成统一快照。启动迁移前创建一致性快照，失败即停止启动。若任务再次以 0xC000013A 结束，先检查 TaskScheduler/Operational 的 101/111/201/203 事件及登录状态，报告原因，不自行改任务设置。
 - beta 直接读取 `src/main/web/`，页面原地生效，不读页面发布指针。主站当前页面仍经 master 的 `tools/release/publish.mjs` 压缩发布，正式发布安排在内测完成之后。
 - 页面回退使用 `scripts/release/rollback.mjs`；源码回退先核对 src/main/server/ 与数据兼容，再按授权流程重启。
 - 旧测试和运行器不搬；静态检查、启动探测、隔离恢复验证与 P4 完整实局/伴侣验收分别记录，未运行、失败、超时或跳过不得计为通过。

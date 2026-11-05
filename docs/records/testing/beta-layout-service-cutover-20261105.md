@@ -52,3 +52,21 @@
 ## 后续边界
 
 P4 完整实局、四视角、伴侣重新打包/签名/真实登录上传，P5 主站持久内容迁回，P6 最终清空 zoo-work，P7 删除旧回退分支，以及 T/R/E/D/S/M 仍为独立待办。本次未把这些事项记为通过。
+
+## 更正（2026-11-05 05:59 美东）
+
+- 上文日备“现保留五日”的描述不准确：本次复查时实际仅有 11-05；10-31、11-01、11-02、11-03 现在已从统一快照补回。11-04 永久缺失，未伪造。
+- 触发器是本机时间 04:00，不带时区；机器当前 Eastern Standard Time，以往 12:00Z 的运行对应太平洋 04:00。未改触发器、主体或时限。
+- 11-05 04:00 任务以 0xC000013A 终止，留下空锁；无备份进程时删除遭自动审批拒绝，用户随后手动删除并复核不存在。
+- 现锁记录 pid/startedAt，死进程或超过两小时接管；活锁、镜像失败均不阻断统一备份，各步记录 JSON 日志且任一失败非零退出。20 组隔离验证通过（含原 15 组），未生成真实快照。
+- 05:55:20 通过计划任务启动，05:57:12 完成，LastTaskResult=0，用时 111.384 秒；统一快照 20261105T105534562Z-daf96466-0750-4617-bc8f-b36934bc0774，成功日志新增一行。当前五个日期各两库，完整清单及全部载荷 SHA256 复核通过。没有再次出现 0xC000013A，条件性 1.9 无需改任务。
+- 19 个 vendor 文件复制至 D:/zoo-backups/vendor，逐个 SHA256 一致；UnityPy 866 文件同样一致。删除一份工作 DLL 后 collect:vendor 恢复成功，setup:lib 七项 unchanged，九项目 C# Release 构建 0 错误、1 条既有 CS8619。
+- 统一入口由 config/local/backup.json 的 unifiedEntry 提供；调用旧 CLI 时使用只剔除该新字段的独占临时配置，结束删除，不修改主站代码。运维文档已限制统一备份只能经任务运行，立即备份另用 VACUUM INTO。
+- layout-staging 的 11 份清单已归并至 data/backups/layout-cutover-20261105/evidence 并移除空目录。两处临时目录各尝试删除一次，自动审批均拒绝，仅返回 blocked by policy；没有改工具重试。仍需用户执行以下命令，未记为已删除：
+
+```powershell
+Remove-Item -LiteralPath 'C:\Users\pinky\Documents\ChatGPT\zoo-work\tmp\beta-service-cutover' -Recurse -Force
+Remove-Item -LiteralPath 'C:\Users\pinky\Documents\ChatGPT\zoo-work\tmp\account-lifecycle-tests' -Recurse -Force
+```
+
+- beta lint/source/import/syntax 通过；主站 smoke 41 文件、534/534 用例、0 跳过（19.435 秒），仅作为主站检查，未算作尚未恢复的 beta 冒烟。

@@ -43,7 +43,7 @@
     {
       "name": "unitypy",
       "type": "directory",
-      "source": "C:/Users/pinky/Documents/ChatGPT/zoo-work/dependencies/unitypy",
+      "source": "D:/zoo-backups/vendor/unitypy",
       "upstream": "https://github.com/K0lb3/UnityPy",
       "version": "1.25.4",
       "pythonVersion": "3.12",

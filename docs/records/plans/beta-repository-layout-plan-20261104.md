@@ -189,4 +189,4 @@ src/
   5. 主站持久内容迁回主站仓库：`zoo-work/config/main-site.json`、`state/`、主站备份与构建 → 主站仓库已忽略的 `data/`；修改主站读取路径与计划任务 `Zoo-Main-Site`；主站冒烟与公网探测通过。这是唯一修改 `master` 的步骤。
   6. 清空 `zoo-work`：其余内容全部删除；`Zoo-Work-Archive` 改为只清理临时区或停用。验收：`zoo-work` 改名后两个站点的启动、探测与伴侣构建正常，再删除。
   7. 删除 `codex/formal-room-companion-beta`（本地与远端）；按 §4 B4 验收。
-- **M 合并主站**：服务改为从 `run/server/` 部署副本运行；主站按同一结构重组并从 `beta` 合入；正式发布前须完成 T、恢复并通过 `npm run test:smoke`；保留发布器门禁，不允许 `--skip-smoke` 正式发布。
+- **M 合并主站**：主站重组时同步更新内测 `config/local/backup.json` 的 `unifiedEntry`。服务改为从 `run/server/` 部署副本运行；主站按同一结构重组并从 `beta` 合入；正式发布前须完成 T、恢复并通过 `npm run test:smoke`；保留发布器门禁，不允许 `--skip-smoke` 正式发布。
