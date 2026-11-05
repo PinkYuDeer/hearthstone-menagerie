@@ -16,6 +16,9 @@ export const dataRoot = repoPath('data');
 export const liveRoot = join(dataRoot, 'live');
 export const backupsRoot = join(dataRoot, 'backups');
 export const startupBackupsRoot = join(backupsRoot, 'startup');
+export const sharedBackupsRoot = process.env.ZOO_BACKUP_ROOT
+  ? resolve(process.env.ZOO_BACKUP_ROOT)
+  : process.platform === 'win32' ? resolve('D:/zoo-backups') : repoPath('..', 'zoo-backups');
 export const rawRoot = join(dataRoot, 'raw');
 export const truthRoot = join(dataRoot, 'truth');
 export const vendorRoot = join(dataRoot, 'vendor');

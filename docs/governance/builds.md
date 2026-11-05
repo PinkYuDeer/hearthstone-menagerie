@@ -3,8 +3,8 @@
 - C# 中间文件、编译输出和可重建打包缓存统一放受忽略的 `build/`。
 - C# 只经构建属性引用 `data/vendor/`；第三方 DLL 按 `config/vendor.json` 校验版本、SHA256、来源和授权状态，缺失或不符时明确失败，不回退到 `lib/` 或本机安装路径。
 - 根 `lib/` 只放参考与依赖项目；按 `config/lib.json` 重建，代码和构建不得直接引用。
-- 最新伴侣发布目标是 `run/companion/`（入口 `Zoo.exe`），页面发布目标是 `run/pages/`；当前线上 `release/` 在服务阶段前保持原位。
-- beta 整理阶段只编译，不启动伴侣、不结束运行进程、不打包发布。正式构建与发布在服务阶段验收。
+- 最新伴侣发布位置是 `run/companion/`（入口 `Zoo.exe`），页面版本位置是 `run/pages/`。伴侣根的 `updates/`、`card-data/`、完整下载 ZIP 及回执属于持久发布内容，替换应用目录时必须完整保全。
+- 目录切换只复用现有伴侣包，不代表重新打包、签名或实际登录上传验收；这些步骤按 P4 单独记录。
 - 正式伴侣构建可直接结束该安装运行中的伴侣；同目标只保一个最新完整成功包，输入与完整产物未变直接复用，不加 latest 层，不留重复 ZIP。
 - 第三方 DLL 不提交 Git，分发前核对授权；随后以自有读取器替代的要求见[用户约定](user-agreements.md)。
 - CI 自动编译六个无需私有 DLL 的 C# 项目：Core、Replay、Windows、Agent.Contracts、Agent、Desktop；此结果不代表全部九项目或运行验收通过。

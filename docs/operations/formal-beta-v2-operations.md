@@ -1,7 +1,7 @@
 # ingest-v2 启动
 
-- 本分支直接运行 `run-v2.mjs` 默认数据根为 `data/live/`；PS1 包装器暂保留 `data/formal-beta-v2/` 的旧默认值，在服务阶段统一启动参数后切换。网站默认 4175、ingest 4182，隔离实例使用 4176/4183。
-- 当前正式内测文件夹仍运行旧分支；本分支的 `src/main/web/` 页面路径在服务阶段启用。整理不启动服务、不检查端口、不迁移在用数据。
+- 正式内测文件夹检出 `beta`，使用 `node scripts/server/run-v2.mjs --auth-enabled --data-directory data/live`；PS1 包装器也默认 `data/live/`。网站为 4175、ingest 为 4182，隔离实例使用 4176/4183。
+- 页面直接读取 `src/main/web/`；令牌和开发邀请位于 `config/local/`，启动快照位于 `data/backups/startup/`，运行日志为 `logs/run-v2.log`。
 - v2 不启动 PostgreSQL 或 Zoo.Parser.Worker；旧 PG/Parser 生命周期已退役，不自动改写旧部署数据。
 - `scripts/server/start-v2.ps1 -CheckOnly` 只检查配置。
 - `start-v2.ps1 -AuthEnabled` 启用网站认证；真实设备、账号和房间上下文验证必须开启认证。

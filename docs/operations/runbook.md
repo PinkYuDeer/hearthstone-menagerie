@@ -1,15 +1,15 @@
 # 内测运维
 
 - 内测公开源固定为 `https://test.pinkyudeer.asia`，默认网站 4175、ingest 4182；隔离验证使用 4176/4183 或独立回环端口。
-- 服务阶段使用 `scripts/server/启动赛事.cmd` 或 `node scripts/server/restart-live.mjs` 原地启动和重启；无需另获确认，须尽快恢复并做本机与公网探测。目录整理阶段不启停服务、不检查端口，旧线上入口和数据路径保持原位。
+- 使用 `scripts/server/启动赛事.cmd` 或 `node scripts/server/restart-live.mjs` 原地启动和重启；无需另获确认，须尽快恢复并做本机与公网探测。正式内测文件夹检出 `beta`，禁止从旧 `tools/formal-beta/` 入口启动。
 - 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口。
 - 使用系统 Node 26+、PowerShell 7；编译产物归 build/，临时文件归 zoo-work/，构建遵循 [构建约定](../governance/builds.md)，不得重复构建或增加 latest 层。
 - v2 启动见 [启动入口](formal-beta-v2-operations.md)；数据切换与恢复边界见 [SQLite 约定](sqlite-cutover-runbook.md)。存储模式切换不得同时清房。
 - 运行配置与密钥保留原文件；缺少既有 runtime 配置时拒绝启动，不生成替代身份。
-- 备份统一使用主站维护入口，不安装第二个重复日备任务；启动迁移前创建一致性快照，失败即停止启动。
-- beta 在服务阶段切换后读取 `src/main/web/`，页面原地生效，不读页面发布指针；当前正式内测文件夹仍运行旧分支。主站当前页面仍经 master 的 `tools/release/publish.mjs` 压缩发布，正式发布安排在内测完成之后。
+- 每日备份使用 `node scripts/maintenance/backup-daily.mjs`，沿用单个 `Zoo-Daily-Backup` 任务。它先保全已有内测七日副本，再调用主站维护入口生成统一快照，最后刷新内测副本，避免统一备份的洛杉矶日期轮换覆盖纽约日备；`--dry-run` 只检查，`--import-existing` 只归并已有快照。启动迁移前创建一致性快照，失败即停止启动。
+- beta 直接读取 `src/main/web/`，页面原地生效，不读页面发布指针。主站当前页面仍经 master 的 `tools/release/publish.mjs` 压缩发布，正式发布安排在内测完成之后。
 - 页面回退使用 `scripts/release/rollback.mjs`；源码回退先核对 src/main/server/ 与数据兼容，再按授权流程重启。
-- 本次只运行静态检查和 C# 编译；旧测试和运行器不搬。服务阶段须独立完成启动、认证、房间与伴侣实际行为验收，未运行、失败、超时或跳过不得计为通过。
+- 旧测试和运行器不搬；静态检查、启动探测、隔离恢复验证与 P4 完整实局/伴侣验收分别记录，未运行、失败、超时或跳过不得计为通过。
 - 页面发布器保留 `npm run test:smoke` 门禁；待办 T 恢复冒烟入口并通过验收前，正式 publish 保持阻止。不得以静态检查、编译或 `--skip-smoke` 绕过；后者仅用于 dry-run 或 build-only。
 
 ## 主站账号与裁判同步
@@ -44,6 +44,6 @@
 ## 服务阶段边界
 
 - [整理计划 P](../records/plans/beta-repository-layout-plan-20261104.md)统一安排：无对局时备份并停写、内测文件夹切到 beta、数据和发布目录迁移、更新计划任务、启动与公网和四视角完整对局验收。
-- 线上数据目标为 data/live/，本机令牌与密钥目标为 config/local/，页面和伴侣发布目标为 run/pages/、run/companion/。迁移前旧 data/formal-beta* 与 release/ 保持有效，禁止只改引用而挪动在用文件。
-- 备份保留最近十份启动快照与七天每日备份，迁移先验证隔离副本和恢复；生产库不得直接试改。
-- 主站持久内容迁回、计划任务修改与最终清空 zoo-work/ 同属 P；本次静态整理不执行。
+- 线上数据库在 data/live/，令牌与密钥在 config/local/，页面版本与伴侣发布在 run/pages/、run/companion/；改运行路径前须备份并停写，禁止搬动正在使用的文件。
+- 启动快照位于 data/backups/startup/，成功生成新份后保留最近十份。内测日备在 data/backups/daily/，按 America/New_York 日期保留今天及前六天、每天最新一份两库与附件；只清理校验通过且由本脚本创建的过期副本，未知文件或链接会阻止清理。统一日备仍保留 D:/zoo-backups/ 的双站历史及既有14日/8周策略，主站 P5 另行处理。迁移先验证隔离恢复，生产库不得直接试改。
+- 主站持久内容迁回与其运行任务修改、最终清空 zoo-work/、删除旧回退分支仍按 P5–P7 单独执行。

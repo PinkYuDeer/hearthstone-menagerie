@@ -86,7 +86,7 @@ function managementVerifier() {
 }
 
 /** Imports login compatibility only; never constructs AccountStore on the source. */
-export function importAccounts({ sourceFile, targetFile = layout.dataPath("formal-beta/rooms.json.sqlite"), apply = false,
+export function importAccounts({ sourceFile, targetFile = layout.dataPath("live/website.sqlite"), apply = false,
   now = () => Date.now() } = {}) {
   if (typeof apply !== 'boolean') fail('APPLY_FLAG_INVALID');
   const sourcePath = existingDatabase(sourceFile), targetPath = existingDatabase(targetFile);
