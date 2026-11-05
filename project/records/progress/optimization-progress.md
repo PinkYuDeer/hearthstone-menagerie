@@ -1166,3 +1166,16 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 ## 2026-11 动物规则引擎重构
 
 - [内测执行清单与逐项证据](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/topic/rule-engine/project/records/plans/animal-rule-engine-refactor-checklist-20261103.md)
+
+## 2026-11-05 beta 目录整理
+
+- [x] 依据 beta-repository-layout-plan-20261104.md，从3503ae84创建并push beta；核查干净与运行引用后删除B2列出的分支、worktree。
+- [x] R1 移除旧测试与实验入口，保留基点与重写待办；CI改静态检查与编译。
+- [x] R2 文档迁docs，入口与治理约定更新，新增All Rights Reserved LICENSE。
+- [x] R3 服务端与页面迁src，统一paths与imports，源码/目录/导入/语法检查通过。
+- [x] R4–R5 伴侣迁src/main/companion，构建输出build，vendor封装与校验、lib清单及重复setup通过，全部保留C#项目仅编译通过。
+- [x] R6 非在用原始数据归位，清理派生产物；线上引用、rule-engine与ea60保留。
+- [ ] R7 静态与编译验收、beta提交push及临时worktree注销已完成；剩余忽略lib副本的联接解除被自动审批拒绝（仅返回blocked by policy），等待用户决定是否列入P。
+- beta源码5ab1fea3、R6验收071e52d7均已push；247模块928导入、369脚本语法、18PS1与8Python静态解析通过；完整9项目Rebuild成功，1条既有CS8619、0错误，Launcher/UpdateWorker仅编译通过。
+- 原始记录78文件/1,547,924,115字节归内测data/raw并逐文件校验；371项旧产物已清理，438文档链接有效。私有vendor与参考副本已校验保存到内测忽略data/；正式内测文件夹保持旧服务分支，未检查端口或启动服务。
+- 服务阶段P、测试重写T、引擎R、ea60 E、自有DLL D、未搬脚本S与合并主站M仍为待办；本次不启动服务、不检查端口、不切换正式内测文件夹。
