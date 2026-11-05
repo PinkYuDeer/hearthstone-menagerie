@@ -1,0 +1,118 @@
+/** Constraint work is grouped by logical use and original affected player.
+ * Source: architecture §§6–7 / checklist 4.1,4.3, confirmed 2026-11-05. */
+import { defineObligation, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
+import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
+import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+
+const encoded = value => JSON.stringify(canonical(value));
+const root = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
+const exits = ['playing->postgame', 'playing->settlement', 'settlement->committed'];
+const sourceMatches = (activation, source) => activation.instance.instanceId === source.instanceId
+  && (activation.use?.useId ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
+
+function instructionsFor(effects) {
+  const rows = new Map();
+  for (const effect of effects) {
+    const from = effect.window?.fromRound ?? effect.round, until = effect.window?.throughRound ?? effect.round;
+    for (let gameRound = from; gameRound <= until; gameRound++) {
+      const row = { playerId: effect.recipient, rule: effect.rule, gameRound,
+        layers: (effect.reflectionLayers ?? []).map(layer => ({ key: layer.key, nonScoreReward: layer.nonScoreReward,
+          selfReflection: layer.selfReflection, source: layer.source })) };
+      rows.set(encoded(row), row);
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.gameRound - b.gameRound || encoded(a).localeCompare(encoded(b)));
+}
+
+/** Only qualified rule facts or a receipt for this exact digest can conclude
+ * execution. A declaration, notification or old aggregate flag cannot. */
+export function deriveExecutionObligations({ effects, activations, contextFor, constraints,
+  executionInputs = [], recorded = {} }) {
+  const grouped = new Map(), wanted = [], groups = [];
+  for (const effect of effects.filter(row => row.kind === 'constraint' && !row.immune)) {
+    const owner = activations.find(activation => sourceMatches(activation, effect.source));
+    if (!owner?.instance.definition.execution) continue;
+    const originalRecipient = effect.originalRecipient ?? effect.recipient;
+    const key = encoded([root(effect.source), originalRecipient]);
+    if (!grouped.has(key)) grouped.set(key, { key, owner, originalRecipient, effects: [] });
+    grouped.get(key).effects.push(effect);
+  }
+  for (const group of grouped.values()) {
+    const { owner, originalRecipient } = group, source = group.effects[0].source;
+    const facet = owner.instance.definition.execution;
+    const input = executionInputs.find(row => row.useId === root(source) && row.instanceId === source.instanceId) ?? {};
+    const instructions = instructionsFor(group.effects), audience = [...new Set(instructions.map(row => row.playerId))].sort();
+    const content = { originalRecipient, instructions, evidenceRevision: input.evidenceRevision ?? 0,
+      requireEvidence: input.requireEvidence === true, mode: facet.mode, mechanical: input.mechanical === true };
+    const common = { useId: root(source), instanceId: source.instanceId, audience,
+      slot: `execution:${encoded(originalRecipient)}`, visibility: ['judge', ...audience], content };
+    const closed = group.effects.every(effect => effect.windowClosed === true);
+    const blocks = closed && !input.mechanical ? [] : exits;
+    const template = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: 'judge', blocks });
+    const receiptKey = { requestId: root(source), obligationKey: template.key, obligationDigest: template.digest };
+    const ownDeclaration = facet.applicantAcknowledges === true && owner.instance.origin === 'native'
+      && audience.length === 1 && audience[0] === owner.instance.owner && owner.use?.status === 'approved';
+    const notice = defineObligation({ ...common, kind: 'notify', receiptRole: 'system', blocks: [] });
+    const ack = defineObligation({ ...common, kind: 'acknowledge', receiptRole: 'audience', blocks: input.mechanical ? [] : blocks,
+      resolved: ownDeclaration, resolution: ownDeclaration ? { kind: 'ownDeclaration', useId: owner.use.useId } : null });
+    wanted.push(notice, ack);
+    const evidence = input.requireEvidence ? audience.map(playerId => defineObligation({ ...common, audience: [playerId],
+      kind: 'evidence', receiptRole: 'evidence', blocks, content: { ...content, playerId },
+      // Evidence uploads after cutover bind their proof to this semantic digest.
+      // Legacy screenshots are admitted only by the one-time migration adapter.
+      resolved: false })) : [];
+    wanted.push(...evidence);
+    const ctx = contextFor(owner), observations = instructions.map(instruction => {
+      const definition = constraints.find(row => row.rule === instruction.rule);
+      if (!definition) return { state: 'unknown', refs: [] };
+      return evaluateConstraint(definition, ctx.facts, { ...(definition.compliance.fact === 'execution.confirmed'
+        ? receiptKey : { requestId: root(source) }), playerId: instruction.playerId,
+        gameRound: instruction.gameRound }, instruction);
+    });
+    const actual = observations.length > 0 && observations.every(row => ['satisfied', 'violated', 'notApplicable'].includes(row.state));
+    // Existing manual adjudications are exposed by the qualified fact reader;
+    // they remain separate from the server's derived completion conclusion.
+    const manual = owner.instance.definition.uses.includes('execution.confirmed')
+      ? audience.map(playerId => ctx.facts.get('execution.confirmed', { ...receiptKey, playerId })) : [];
+    const confirmed = manual.length > 0 && manual.every(row => row.state === 'known' && row.value.confirmed === true);
+    const ackState = reconcileObligations([ack], recorded)[ack.key];
+    const notification = ['notification', 'acknowledgement'].includes(facet.mode) && !input.mechanical && !input.requireEvidence
+      && ackState.state === 'completed';
+    const proof = actual ? { kind: 'compliance', observations } : confirmed ? { kind: 'judge', observations: manual }
+      : notification ? { kind: 'acknowledgement', key: ack.key, digest: ack.digest } : null;
+    const execution = defineObligation({ ...common, kind: 'confirmExecution', receiptRole: 'judge', blocks,
+      resolved: proof != null, resolution: proof });
+    wanted.push(execution);
+    const effectiveReversal = group.effects.some(effect => effect.reflected &&
+      (originalRecipient !== source.subjectId || constraints.find(row => row.rule === (effect.originalRule ?? effect.rule))?.onReflect.inverse));
+    groups.push({ ...group, instructions, executionKey: execution.key, evidenceKeys: evidence.map(row => row.key), effectiveReversal,
+      actual, confirmed, notification, noEffect: observations.every(row => row.state === 'notApplicable') });
+  }
+  const obligationState = reconcileObligations(wanted, recorded);
+  return immutable({ obligations: wanted, obligationState, groups: groups.map(({ owner: _owner, ...group }) => ({ ...group,
+    completed: obligationState[group.executionKey].state === 'completed'
+      && group.evidenceKeys.every(key => obligationState[key].state === 'completed') })) });
+}
+
+/** One reward per logical affected player and layer, never per window segment.
+ * A changing chain is retained in the execution digest and cannot inherit an
+ * earlier receipt. This emits data; the normal derived-effect policy handles it. */
+export function completedReflectionRewards(execution, layers) {
+  const rewards = [];
+  for (const group of execution.groups.filter(row => row.completed && !row.noEffect && row.effectiveReversal)) {
+    const seen = new Map();
+    for (const effect of group.effects.toSorted((a, b) => a.round - b.round || a.key.localeCompare(b.key))) for (const layer of effect.reflectionLayers ?? []) {
+      if (layer.selfReflection) continue;
+      // A layer's final effective chain determines its signed share. Repeated
+      // segments with an identical layer cannot issue additional rewards.
+      seen.set(layer.key, { layer, effect });
+    }
+    for (const { layer, effect } of seen.values()) {
+      const compiled = layers.find(row => row.key === layer.key);
+      if (!compiled) throw new TypeError('Completed reflection has no registered layer');
+      rewards.push({ groupKey: group.key, originalRecipient: group.originalRecipient,
+        layer: compiled, delta: layer.nonScoreReward, effect });
+    }
+  }
+  return rewards;
+}

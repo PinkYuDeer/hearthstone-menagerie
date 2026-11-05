@@ -257,15 +257,15 @@
 
 - [x] **4.0 约束目录（扩展性）**：`lib/rules/constraints/` 与 `defineConstraint`（设计稿 §15.3：`rule/onReflect{inverse|redirect}/compliance{fact,check}/exceptions/penalty/notice`）；登记 6 种现行约束：裁决淘汰、禁止升本、必须升本、最多 6 随从、不得上怪（及其反向“必须上怪”）、黑暗之赐最多两次。反弹拦截器只读 `onReflect`；注册检查补齐“反向成对、合规事实存在”。
   - 证据：[阶段4记录](../testing/rule-engine-stage4-20261105.md)；目录含六类现行规则及必须上怪反向项，反向成对/合规事实注册校验，1160全量与17冒烟零失败/跳过。
-- [ ] **4.1 约束效果**：`animals/` 下 lion、cat、rabbit、fox、pangolin、goshawk；约束经过 Immunity、Reflection（改向发动者或翻转限制），不经过 Armor；共生开始回合对狐狸/苍鹰的作用回合下限（旧 `runtimeSkillEffect` 中 `[10,16]` 分支）；苍鹰按每名受限者独立求反弹链；穿山甲反弹时发动者本人也受限。
+- [x] **4.1 约束效果**：`animals/` 下 lion、cat、rabbit、fox、pangolin、goshawk；约束经过 Immunity、Reflection（改向发动者或翻转限制），不经过 Armor；共生开始回合对狐狸/苍鹰的作用回合下限（旧 `runtimeSkillEffect` 中 `[10,16]` 分支）；苍鹰按每名受限者独立求反弹链；穿山甲反弹时发动者本人也受限。
   - 非积分反弹收益 ±0.5 及反噬：仅在对应执行义务完成后产生（旧 skills.mjs 中 `executionComplete` 条件）。
   - 测试：`tests/unit/reflection-execution`、`tests/integration/two-step-execution`、`pangolin-lion-flow`、`fox-knowledge`、`rabbit-confirmation`、`tests/rabbit-notification-window`、`tests/formal-fox-lifecycle`。
-- [ ] **4.2 目标解析（`resolve` 切面）**：
-  - [ ] 狮子：只保留现行 `last_survivor_at_recruit_start`；绑定来自 `formalLionTargets`（`currentLionBinding`）；局在生效回合前结束 → `notApplicable`；未绑定 → `need(lion.board)`。迁入/复用 `lion-rule.mjs` 的 `evaluateLionSurvivorBoard`。测试：`tests/new-lion-survivor`、`tests/unit/lion-survivor-domain`、`lion-projection`、`tests/ingest/lion-*`。
-  - [ ] 狐狸：下回合实际对手（人工绑定 `bind_formal_fox_opponent` 或 ingest 配对）、窗口关闭 `foxWindow`、绑定暂停 `ingestFoxSuspended`。
-  - [ ] 蝮蛇：裁判确认的命中目标；未确认 → `need(viper.target)`。
-  - [ ] 苍鹰：全员初始护甲（人工 `declare_hawk_armor` 或 ingest 账本）；未登记 → `need(goshawk.armor)`。
-  - [ ] 兔子：升本能力评估与例外（`formalUpgradeAssessments`、`confirm_formal_rabbit_exception`）。
+- [x] **4.2 目标解析（`resolve` 切面）**：
+  - [x] 狮子：只保留现行 `last_survivor_at_recruit_start`；绑定来自 `formalLionTargets`（`currentLionBinding`）；局在生效回合前结束 → `notApplicable`；未绑定 → `need(lion.board)`。迁入/复用 `lion-rule.mjs` 的 `evaluateLionSurvivorBoard`。测试：`tests/new-lion-survivor`、`tests/unit/lion-survivor-domain`、`lion-projection`、`tests/ingest/lion-*`。
+  - [x] 狐狸：下回合实际对手（人工绑定 `bind_formal_fox_opponent` 或 ingest 配对）、窗口关闭 `foxWindow`、绑定暂停 `ingestFoxSuspended`。
+  - [x] 蝮蛇：裁判确认的命中目标；未确认 → `need(viper.target)`。
+  - [x] 苍鹰：全员初始护甲（人工 `declare_hawk_armor` 或 ingest 账本）；未登记 → `need(goshawk.armor)`。
+  - [x] 兔子：升本能力评估与例外（`formalUpgradeAssessments`、`confirm_formal_rabbit_exception`）。
 - [ ] **4.3 `lib/rules/kernel/obligations.mjs`**：设计稿 §7 的调和表。义务种类：`review`（待审声明）、`notify`、`acknowledge`、`confirmExecution`、`evidence`（截图，按 `evidenceRevision`）、`fact`（来自 `need`）、`postgameCheck`（蜘蛛/雄鸡击杀核对、雄鸡护甲）、`decide`（熊猫可选复核，不阻塞）。存储于新字段 `room.current.obligations`（键 → `{ kind, audience, blocks, digest, state, receipts, history }`）。
   - [ ] 4.3a **兼容投影**：把义务投影回 `request.collaboration` 旧形状（`playerIds`、`evidencePlayerIds`、`acknowledgedPlayerIds`、`completedPlayerIds`、`completedAt`、`mode`、`prompt`、`autoCompleteOnAcknowledgement`），供前端和现有测试读取，直到阶段 5.6。
   - [ ] 4.3b **一次性迁移**：首次加载房间时把已有 `collaboration` 回执转成义务回执（幂等，可重复执行）。

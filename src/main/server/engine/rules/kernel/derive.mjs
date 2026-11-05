@@ -5,6 +5,7 @@ import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+import { deriveRecordObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
@@ -22,10 +23,13 @@ export function derive(ruleSet, room) {
 export function deriveScores(ruleSet, room) {
   const derivation = derive(ruleSet, room);
   const scoreInputs = readRoomScoreInputs(room, derivation);
-  const scores = runPipeline({ ruleSet, ...derivation, scoreInputs });
+  const scores = runPipeline({ ruleSet, ...derivation, scoreInputs, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,
     eliminations: scores.eliminations, terminal: scores.terminal });
-  return Object.freeze({ ...derivation, ...scores, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs });
+  const obligations = [...scores.obligations, ...deriveRecordObligations({ records: derivation.records, needs: scores.needs, animals: ruleSet.animals })];
+  const obligationState = reconcileObligations(obligations, room.current?.obligations ?? {});
+  return Object.freeze({ ...derivation, ...scores, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs,
+    obligations, obligationState });
 }
 
 /** Create a new scope for each command; no cache survives a command boundary.

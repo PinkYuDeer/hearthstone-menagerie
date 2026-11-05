@@ -6,6 +6,19 @@ export const executionConfirmationKeys = room => (room.current?.skills ?? []).fl
 
 export function executionConfirmation(room, key) {
   if (key?.requestId == null || key.playerId == null) return unknown('execution_identity_missing', 'human');
+  if (key.obligationKey != null) {
+    const obligation = room.current?.obligations?.[key.obligationKey];
+    if (!obligation || !['open', 'completed'].includes(obligation.state) || obligation.kind !== 'confirmExecution'
+      || obligation.useId !== key.requestId || obligation.digest !== key.obligationDigest
+      || !obligation.audience.includes(key.playerId)) return unknown('execution_obligation_mismatch', 'human');
+    const receipts = (obligation.receipts ?? []).filter(receipt => receipt.key === obligation.key
+      && receipt.digest === obligation.digest && receipt.generation === obligation.generation
+      && receipt.kind === 'confirmExecution' && receipt.actorRole === 'judge' && receipt.at);
+    return receipts.length ? known({ confirmed: true }, 'human', { refs: receipts.map(receipt => ({
+      kind: 'execution.confirmed', requestId: key.requestId, playerId: key.playerId,
+      obligationKey: obligation.key, digest: obligation.digest, receiptId: receipt.id })) })
+      : unknown('judge_execution_receipt_missing', 'human');
+  }
   const requests = (room.current?.skills ?? []).filter(request => selected({ requestId: request.id }, { requestId: key.requestId }));
   const receipts = [];
   for (const request of requests) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline } from '#server/engine/rules/index.mjs';
+import { RULE_SET, runPipeline, recordObligationReceipt } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Pure public pipeline fixtures use the reviewed adapter-input constructor.
@@ -17,11 +17,11 @@ function setup(animalKey, { reflect = 'D', end = 12, matchRound = 2 } = {}) {
   if (animalKey === 'goshawk') s.declare('A', {}, { status: 'approved' });
   return s;
 }
-function derive(s, { lionTarget } = {}) {
+function derive(s, { lionTarget, recordedObligations = {} } = {}) {
   const inputs = { ...s.build(RULE_SET) };
   if (lionTarget) inputs.scoreInputs = { ...inputs.scoreInputs, resolutions: [...inputs.scoreInputs.resolutions.filter(row => row.kind !== 'lionTarget'),
     { kind: 'lionTarget', state: 'known', useId: 'use:A', gameRound: 11, targetId: lionTarget }] };
-  return runPipeline(inputs);
+  return runPipeline({ ...inputs, recordedObligations });
 }
 function board(s, target) {
   const order = [...ids.filter(id => id !== target), target];
@@ -113,4 +113,15 @@ test('God reflection first match: continuous hawk restriction → original windo
   const rows = effects(derive(s), 'goshawk');
   assert.ok(rows.some(effect => effect.recipient === 'D' && effect.window.fromRound === 1 && effect.window.throughRound === 8 && !effect.reflected));
   assert.ok(rows.some(effect => effect.recipient === 'A' && effect.window.fromRound === 9 && effect.reflected));
+});
+
+test('lion redirect: original target is already the source → execution creates no ineffective reflection reward', () => {
+  const s = board(setup('lion', { reflect: 'A' }), 'A');
+  const first = derive(s, { lionTarget: 'A' }), row = first.obligations.find(row => row.kind === 'confirmExecution');
+  const recordedObligations = recordObligationReceipt(first.obligationState, { id: 'actual-execution', key: row.key,
+    digest: row.digest, generation: first.obligationState[row.key].generation, kind: row.kind,
+    actorRole: 'judge', actorId: 'judge', at: 'executed' });
+  const result = derive(s, { lionTarget: 'A', recordedObligations });
+  assert.equal(result.obligationState[row.key].state, 'completed');
+  assert.equal(result.effects.some(effect => effect.nonScoreReflection), false);
 });

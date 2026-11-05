@@ -1,10 +1,11 @@
 /** Fixed stages; every skill calculation operates on Effects before trace projection.
  * Source: architecture §6 / checklist 3.1–3.6, confirmed 2026-11-03. */
 import { at, contains, intersect, whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
-import { need, note, sourceOf, uniqueEffects, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
+import { need, note, score, sourceOf, uniqueEffects, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { immutable, canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';
 import { batchHooks, prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
+import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
 
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
@@ -71,7 +72,7 @@ function uniqueNeeds(needs) {
   });
 }
 
-export function runPipeline({ ruleSet, instances, records, facts, scoreInputs }) {
+export function runPipeline({ ruleSet, instances, records, facts, scoreInputs, recordedObligations = {} }) {
   const needs = [], rawEffects = [], diagnostics = [], triggered = new Set();
   const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints: ruleSet.constraints });
   const { players, baseScores } = scoreInputs;
@@ -151,6 +152,19 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs })
     return uniqueEffects(primary);
   }
   processed.push(...intercept(rawEffects));
+  const execution = deriveExecutionObligations({ effects: processed, activations, contextFor,
+    constraints: ruleSet.constraints ?? [], executionInputs: scoreInputs.executionInputs, recorded: recordedObligations });
+  for (const reward of completedReflectionRewards(execution, interactions.layers)) {
+    const { effect, layer, delta } = reward;
+    const derived = score(layer.activation, 'constraint-reflection', layer.subjectId, delta, {
+      discriminator: { groupKey: reward.groupKey, layerKey: layer.key }, round: effect.round, tags: ['derived'],
+      refs: [...(effect.refs ?? []), ...layer.refs], label: { key: 'reward', args: { delta, recipient: effect.recipient } },
+      reflectionReward: true, nonScoreReflection: true, reflectedRequestId: effect.source.useId ?? effect.source.legacyRequestId,
+      reflectedPlayerId: effect.recipient, originalTargetId: reward.originalRecipient, backlash: delta < 0,
+      reflectionLayerIndex: (effect.reflectionLayers ?? []).findIndex(row => row.key === layer.key), parentEffectKey: effect.key,
+    });
+    processed.push(...intercept([accept(derived)]));
+  }
   const adjustmentRecords = { ...records, decisions: records.decisions.map(row => {
     if (row.kind !== 'adjustment') return row;
     const matches = scoreInputs.players.filter(player => String(player.id) === String(row.playerId));
@@ -203,5 +217,6 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs })
   });
   const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
   return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts,
+    obligations: execution.obligations, obligationState: execution.obligationState,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

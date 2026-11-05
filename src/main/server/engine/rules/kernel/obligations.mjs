@@ -1,0 +1,135 @@
+/** Stable obligations, generation-bound receipts and append-only retirement.
+ * Source: architecture §7 / checklist 4.3, confirmed 2026-11-05. */
+import { createHash } from 'node:crypto';
+import { OBLIGATION_KINDS } from '#server/engine/rules/contracts.mjs';
+import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
+
+const encoded = value => JSON.stringify(canonical(value));
+const text = value => typeof value === 'string' && value.length > 0;
+const identity = value => text(value) || typeof value === 'number' && Number.isFinite(value);
+const ordered = values => [...new Map(values.map(value => [encoded(value), value])).entries()]
+  .sort(([a], [b]) => a.localeCompare(b)).map(([, value]) => value);
+const hash = value => createHash('sha256').update(encoded(value)).digest('hex');
+const active = row => ['open', 'completed'].includes(row.state);
+const receiptsComplete = (row, receipts) => row.receiptRole === 'audience'
+  ? row.audience.every(id => receipts.some(receipt => receipt.actorId === id)) : receipts.length > 0;
+function plain(value, ancestors = new Set()) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean'
+    || typeof value === 'number' && Number.isFinite(value)) return true;
+  if (!value || typeof value !== 'object' || ancestors.has(value) || Object.getOwnPropertySymbols(value).length
+    || !Array.isArray(value) && ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return false;
+  const next = new Set(ancestors).add(value);
+  return (Array.isArray(value) ? Array.from(value) : Object.values(value)).every(child => plain(child, next));
+}
+
+/** Identity excludes semantic content. Reordering seats never changes it. */
+export function obligationKey({ useId = null, instanceId = null, kind, audience, slot = '' }) {
+  if (!text(useId ?? instanceId) || !OBLIGATION_KINDS.includes(kind) || !Array.isArray(audience)
+    || !audience.length || !audience.every(identity) || typeof slot !== 'string')
+    throw new TypeError('Invalid obligation identity');
+  return encoded([useId ?? instanceId, kind, ordered(audience), slot]);
+}
+
+export function defineObligation({ useId = null, instanceId = null, kind, audience, slot = '',
+  content, blocks = [], visibility = ['judge'], receiptRole = null, resolved = false, resolution = null }) {
+  const key = obligationKey({ useId, instanceId, kind, audience, slot });
+  if (content == null || !plain(content) || !plain(resolution) || !Array.isArray(blocks) || !blocks.every(text) || !Array.isArray(visibility)
+    || !visibility.every(identity) || ![null, 'judge', 'system', 'audience', 'evidence'].includes(receiptRole)
+    || typeof resolved !== 'boolean' || resolved && resolution == null)
+    throw new TypeError('Invalid obligation content or completion proof');
+  const normalizedAudience = ordered(audience), normalizedBlocks = ordered(blocks), normalizedVisibility = ordered(visibility);
+  // Authority and evidence revision are semantic requirements too. A permission
+  // change must not silently reuse a receipt obtained under another policy.
+  const digest = hash({ content, audience: normalizedAudience, receiptRole, visibility: normalizedVisibility });
+  return immutable({ key, useId, instanceId, kind, slot, audience: normalizedAudience,
+    blocks: normalizedBlocks, visibility: normalizedVisibility, receiptRole, content, digest, resolved, resolution });
+}
+
+const retiredSnapshot = (row, state) => ({ ...Object.fromEntries(Object.entries(row)
+  .filter(([key]) => key !== 'history')), state, previousState: row.state });
+
+/** Pure reconciliation. Retired generations never accept delayed receipts or
+ * regain their old completion when their former content reappears. */
+export function reconcileObligations(wanted, recorded = {}) {
+  if (!Array.isArray(wanted) || !recorded || typeof recorded !== 'object' || Array.isArray(recorded))
+    throw new TypeError('Obligations require wanted rows and a recorded map');
+  const next = {}, byKey = new Map();
+  for (const input of wanted) {
+    const row = defineObligation(input);
+    if (input.digest !== row.digest || input.key !== row.key) throw new TypeError('Obligation content does not match its digest');
+    const previous = byKey.get(row.key);
+    if (previous && encoded(previous) !== encoded(row)) throw new TypeError('Conflicting wanted obligation identity');
+    byKey.set(row.key, row);
+  }
+  for (const key of ordered([...Object.keys(recorded), ...byKey.keys()])) {
+    const previous = recorded[key], desired = byKey.get(key);
+    if (!desired) {
+      if (!previous || !active(previous)) { if (previous) next[key] = previous; continue; }
+      next[key] = { ...previous, state: 'withdrawn', history: [...(previous.history ?? []), retiredSnapshot(previous, 'withdrawn')] };
+      continue;
+    }
+    const retained = previous && active(previous) && previous.digest === desired.digest;
+    const history = previous ? [...(previous.history ?? []), ...(!retained && active(previous)
+      ? [retiredSnapshot(previous, 'superseded')] : [])] : [];
+    const receipts = retained ? previous.receipts : [];
+    // A derived conclusion is reevaluated on each command. Only an explicit
+    // receipt persists until the semantic requirement changes or is withdrawn.
+    const completed = desired.resolved || receiptsComplete(desired, receipts);
+    next[key] = { ...desired, generation: retained ? previous.generation : (previous?.generation ?? 0) + 1,
+      state: completed ? 'completed' : 'open', receipts, history };
+  }
+  return immutable(next);
+}
+
+/** Called after authentication. Transport identities, never display names,
+ * determine audience ownership. Every receipt names its exact generation. */
+export function recordObligationReceipt(recorded, receipt) {
+  const row = recorded?.[receipt?.key];
+  if (!row || !active(row) || row.digest !== receipt.digest || row.generation !== receipt.generation)
+    throw new RangeError('Obligation receipt is stale');
+  if (!text(receipt.id) || receipt.kind !== row.kind || !text(receipt.at) || !row.receiptRole
+    || row.receiptRole === 'audience' && !row.audience.includes(receipt.actorId)
+    || row.receiptRole === 'evidence' && (receipt.actorRole !== 'judge' && !row.audience.includes(receipt.actorId)
+      || !text(receipt.evidence?.replyId) || receipt.evidence.evidenceRevision !== row.content.evidenceRevision
+      || !Array.isArray(receipt.evidence.attachmentRefs) || !receipt.evidence.attachmentRefs.length
+      || !receipt.evidence.attachmentRefs.every(text))
+    || ['judge', 'system'].includes(row.receiptRole) && receipt.actorRole !== row.receiptRole)
+    throw new TypeError('Receipt cannot complete this obligation');
+  const previous = row.receipts.find(item => item.id === receipt.id);
+  if (previous && encoded(previous) !== encoded(receipt)) throw new TypeError('Receipt replay conflicts with its original content');
+  const receipts = previous ? row.receipts : [...row.receipts, receipt];
+  return immutable({ ...recorded, [row.key]: { ...row, state: row.resolved || receiptsComplete(row, receipts) ? 'completed' : 'open', receipts } });
+}
+
+/** A need is private evidence work; public blockers project a separate category.
+ * Provenance refs stay outside the digest: adding agreeing evidence is not a
+ * different instruction to the judge or player. */
+export function needObligations(needs) {
+  return needs.map(row => defineObligation({ instanceId: row.key, kind: 'fact', audience: row.audience,
+    blocks: row.blocks, visibility: ['judge'], content: { query: row.query, state: row.state, reason: row.reason },
+    receiptRole: null }));
+}
+
+export const openObligations = recorded => Object.values(recorded).filter(row => row.state === 'open');
+
+/** Declaration reviews and factual blockers are shared by all animals. Other
+ * work comes from execution facets; this function never reads legacy caches. */
+export function deriveRecordObligations({ records, needs, animals = [] }) {
+  const wanted = needObligations(needs);
+  for (const use of records.declarations) {
+    if (use.withdrawn || use.status === 'rejected') continue;
+    const decision = records.decisions.findLast(row => row.useId === use.useId && row.kind === 'review'
+      && ['human', 'system'].includes(row.authority) && row.status === 'approved');
+    const phases = { pregame: 'pre', playing: 'during', postgame: 'post' };
+    const stored = phases[use.declarationPhase] ?? use.declarationPhase;
+    const stages = stored ? [stored] : animals.find(row => row.key === use.animalKey)?.declare?.stages ?? ['pre', 'during', 'post'];
+    const blocks = ['settlement->committed', ...(stages.includes('pre') ? ['pregame->playing'] : []),
+      ...(stages.includes('post') ? ['postgame->settlement'] : []),
+      ...(stages.includes('during') ? ['playing->postgame', 'playing->settlement'] : [])];
+    wanted.push(defineObligation({ useId: use.useId, instanceId: use.instanceId, kind: 'review', audience: ['judge'],
+      receiptRole: null, blocks, visibility: ['judge', use.ownerId],
+      content: { animalKey: use.animalKey, payload: use.payload, revision: use.revision, stages },
+      resolved: use.status === 'approved' && !!decision, resolution: decision ?? null }));
+  }
+  return immutable(wanted);
+}

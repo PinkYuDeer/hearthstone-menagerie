@@ -176,8 +176,14 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
       resolutions.push(viperResolution(room, use, id, hit, hitIndex, ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostics));
   }
   const god = room.current?.god;
+  const mechanical = room.formalCompanion?.enabled === true || room.betaTest?.fullCompanionTest === true;
+  const executionInputs = provenance.map(id => {
+    const use = rawUses.find(use => use.id === id.useId);
+    return { useId: id.useId, instanceId: id.instanceId, evidenceRevision: use.evidenceRevision ?? 0,
+      requireEvidence: use.evidenceRequired === true || use.collaboration?.requireEvidence === true, mechanical };
+  });
   const result = { scope, matchRound: room.roundNumber ?? 0, players: list(room.players).map(({ id }) => ({ id })),
-    baseScores: room.baseScores ?? defaultBaseScores, provenance,
+    baseScores: room.baseScores ?? defaultBaseScores, provenance, executionInputs,
     activationInputs: activations(instances, records, rawUses, provenance, diagnostics),
     bindings: { god: god ? { ...select(god, ['boundPlayerId', 'boundAtGameRound', 'effectStartRound', 'bindingSource', 'alivePlayerIds', 'rankingsAtBinding']),
       confirmedAlivePlayerIds: godEntryAlivePlayerIds(room) } : null },

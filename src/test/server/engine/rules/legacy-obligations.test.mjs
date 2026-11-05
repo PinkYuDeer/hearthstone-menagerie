@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { RULE_SET, runPipeline, defineObligation, migrateLegacyObligations, projectCollaboration,
+  obligationEvidenceReceipt, recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+
+// Authored storage-boundary inputs exercise only the one-time adapter. They are
+// not claimed as a room lifecycle, upload authorization or real-game fixture.
+function fixture() {
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const s = scenario().players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
+    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
+    .declare('C', { targetId: 'D' }, { status: 'approved' })
+    .fact('opponent.actual', { requestId: 'use:A', playerId: 'A', gameRound: 2 }, { opponentId: 'D' });
+  const input = s.build(RULE_SET), executionInputs = input.scoreInputs.executionInputs.map(row => row.useId === 'use:A'
+    ? { ...row, requireEvidence: true, evidenceRevision: 1 } : row);
+  const run = recordedObligations => runPipeline({ ...input, recordedObligations,
+    scoreInputs: { ...input.scoreInputs, executionInputs } });
+  const result = run(), room = structuredClone(s.productRoom()), request = room.current.skills.find(row => row.id === 'use:A');
+  request.evidenceRequired = true; request.evidenceRevision = 1;
+  request.runtimeEffectSignature = JSON.stringify({ targetIds: ['A'], reflectionRequestIds: ['use:C'],
+    commandingPlayerId: 'A', effectRound: 2, immune: false, ineffective: false });
+  request.collaboration = { playerIds: ['A'], notifiedAt: 'notified', mode: 'acknowledgement',
+    acknowledgedPlayerIds: ['A'], completedPlayerIds: ['A'], completedAt: 'completed',
+    acknowledgements: [{ playerId: 'A', acknowledgedAt: 'acknowledged' }],
+    completions: [{ playerId: 'A', completedAt: 'completed', completedBy: { role: 'judge' } }] };
+  request.replies = [{ id: 'screenshot', role: 'player', playerId: 'A', evidenceRevision: 1,
+    createdAt: 'uploaded', attachments: [{ id: 'attachment' }] }];
+  return { room, request, result, run };
+}
+const evidence = result => result.obligations.find(row => row.kind === 'evidence');
+
+test('§7 current matching legacy ledgers → import exact receipts and screenshot once, then project collaboration', () => {
+  const f = fixture(), before = structuredClone(f.room);
+  const migrated = migrateLegacyObligations(f.room, f.result.obligations);
+  assert.deepEqual(f.room, before); assert.deepEqual(migrated.migration.importedUseIds, ['use:A']);
+  const completed = f.run(migrated.obligations);
+  assert.equal(completed.effects.filter(row => row.nonScoreReflection).length, 1);
+  const projection = projectCollaboration(completed.obligationState, 'use:A', { at: 'observed' });
+  assert.deepEqual(projection.playerIds, ['A']); assert.deepEqual(projection.evidencePlayerIds, ['A']);
+  assert.deepEqual(projection.acknowledgedPlayerIds, ['A']); assert.deepEqual(projection.completedPlayerIds, ['A']);
+  assert.equal(projection.completedAt, 'completed'); assert.equal(projection.requireEvidence, true);
+  f.room.current.obligations = migrated.obligations; f.room.current.obligationsMigration = migrated.migration;
+  assert.deepEqual(migrateLegacyObligations(f.room, f.result.obligations), migrated);
+});
+
+test('§7 changed target/round/reflection signature or withdrawal → no stale legacy receipt promotion', () => {
+  for (const change of [request => { request.collaboration.playerIds = ['D']; },
+    request => { request.payload.effectiveRound = 3; }, request => { request.runtimeEffectSignature = '{}'; },
+    request => { request.withdrawn = true; }, request => { request.evidenceRevision = 2; }]) {
+    const f = fixture(); change(f.request);
+    const result = migrateLegacyObligations(f.room, f.result.obligations);
+    assert.deepEqual(result.migration.importedUseIds, []); assert.deepEqual(result.migration.skippedUseIds, ['use:A']);
+    assert.ok(Object.values(result.obligations).every(row => row.receipts.length === 0));
+  }
+});
+
+test('§7 aggregate legacy flags and retired receipts → no fabricated execution or acknowledgement', () => {
+  const f = fixture();
+  f.request.collaboration.acknowledgements = []; f.request.collaboration.completions = [];
+  f.request.executionConfirmed = true;
+  f.request.judgeUpdates = [{ previousState: { collaboration: { acknowledgements: [{ playerId: 'A', acknowledgedAt: 'old' }] } } }];
+  const migrated = migrateLegacyObligations(f.room, f.result.obligations);
+  const current = f.run(migrated.obligations);
+  assert.deepEqual(current.effects.filter(row => row.nonScoreReflection), []);
+  const projection = projectCollaboration(current.obligationState, 'use:A', { at: 'observed' });
+  assert.deepEqual(projection.acknowledgedPlayerIds, []); assert.deepEqual(projection.completedPlayerIds, []);
+});
+
+test('§7 completed migration then changed requirement → fresh generation, never reimport the previous ledger', () => {
+  const f = fixture(), first = migrateLegacyObligations(f.room, f.result.obligations);
+  f.room.current.obligations = first.obligations; f.room.current.obligationsMigration = first.migration;
+  const changed = f.result.obligations.map(row => defineObligation({ ...row,
+    content: { ...row.content, evidenceRevision: 2 } }));
+  const next = migrateLegacyObligations(f.room, changed);
+  assert.ok(Object.values(next.obligations).every(row => row.state === 'open' && row.receipts.length === 0 && row.generation === 2));
+});
+
+test('§7 evidence must match revision and covered player; judge may attach an actual screenshot for that player', () => {
+  const f = fixture(), row = evidence(f.result), reference = { key: row.key, digest: row.digest,
+    generation: f.result.obligationState[row.key].generation, replyId: 'screenshot' };
+  f.request.replies[0].obligationBindings = [{ key: reference.key, digest: reference.digest, generation: reference.generation }];
+  for (const change of [reply => { reply.evidenceRevision = 0; }, reply => { reply.playerId = 'D'; },
+    reply => { reply.attachments = []; }, reply => { reply.attachments = [{}]; }]) {
+    const room = structuredClone(f.room); change(room.current.skills[0].replies[0]);
+    assert.throws(() => obligationEvidenceReceipt(room, f.result.obligationState, reference), TypeError);
+  }
+  f.request.replies[0].role = 'judge'; f.request.replies[0].playerId = null; f.request.replies[0].evidenceForIds = ['A'];
+  const receipt = obligationEvidenceReceipt(f.room, f.result.obligationState, reference);
+  const map = recordObligationReceipt(f.result.obligationState, receipt);
+  assert.equal(map[row.key].state, 'completed');
+  assert.throws(() => obligationEvidenceReceipt(f.room, map, { ...reference, digest: 'previous' }), /stale/);
+});
+
+test('§7 changed instruction with unchanged evidence revision → old screenshot cannot bind itself to the new digest', () => {
+  const f = fixture(), row = evidence(f.result), old = f.result.obligationState[row.key];
+  f.request.replies[0].obligationBindings = [{ key: row.key, digest: old.digest, generation: old.generation }];
+  const revised = defineObligation({ ...row, content: { ...row.content, instructions: [{ changed: true }] } });
+  const map = reconcileObligations([revised], f.result.obligationState), next = map[row.key];
+  assert.throws(() => obligationEvidenceReceipt(f.room, map, { key: next.key, digest: next.digest,
+    generation: next.generation, replyId: 'screenshot' }), /instruction/);
+});
+
+test('§7 legacy field-wide reflection has no per-player digest → preserve audit without promoting ambiguous receipts', () => {
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const s = scenario().players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
+    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' })
+    .declare('C', { targetId: 'E' }, { status: 'approved' });
+  const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom()), request = room.current.skills[0];
+  // This old signature is identical whether C previously protected D or E;
+  // neither the aggregate target set nor the reflector ID identifies the swap.
+  request.runtimeEffectSignature = JSON.stringify({ targetIds: ids, reflectionRequestIds: ['use:C'],
+    effectRound: 2, immune: false, ineffective: false });
+  request.collaboration = { playerIds: ids, notifiedAt: 'notified',
+    acknowledgements: ids.map(playerId => ({ playerId, acknowledgedAt: 'acknowledged' })),
+    completions: ids.map(playerId => ({ playerId, completedAt: 'completed', completedBy: { role: 'judge' } })) };
+  const before = structuredClone(room), migrated = migrateLegacyObligations(room, result.obligations);
+  assert.deepEqual(migrated.migration.importedUseIds, []);
+  assert.deepEqual(migrated.migration.skippedUseIds, ['use:A']); assert.deepEqual(room, before);
+  assert.ok(Object.values(migrated.obligations).every(row => row.receipts.length === 0));
+});
