@@ -77,8 +77,8 @@ try
     var tlsConfigured = target.Extra.Split('\n').Any(line => line.Trim() == $"auto_https = {Domain}");
     if (args[0] == "--restart")
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../.."));
-        var pendingPath = Path.Combine(root, "data", "formal-beta", "tls", "tunnel-restart-pending.json");
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
+        var pendingPath = Path.Combine(root, "config", "local", "tls", "tunnel-restart-pending.json");
         await TunnelRestartProtocol.RunAsync(target.Enabled, tlsConfigured, pendingPath, async enabled =>
         {
             using var acknowledgement = await Send("UpdateTunnel", new TunnelUpdate

@@ -1,11 +1,12 @@
 import { mkdirSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { isWithin, liveRoot, startupBackupsRoot } from '#server/paths.mjs';
 
 // Call immediately after opening SQLite, before constructors can migrate data.
 // VACUUM INTO includes committed WAL rows and never copies an inconsistent file.
 export function snapshotBeforeStartup(db, sqliteFile) {
-  const directory = join(dirname(sqliteFile), 'backups');
+  const directory = isWithin(liveRoot, sqliteFile) ? startupBackupsRoot : join(dirname(sqliteFile), 'backups');
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const path = join(directory, `pre-start-${stamp}-${randomUUID()}.sqlite`);

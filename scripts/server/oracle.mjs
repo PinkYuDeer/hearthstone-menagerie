@@ -11,7 +11,7 @@ import { oracleConfig } from "#server/http/oracle-http.mjs";
 const execute = promisify(execFile);
 export const FORMAL_ORACLE_PORT = 3305;
 export const FORMAL_ORACLE_PROJECT = 'zoo-formal-oracle';
-const DEFAULT_DIRECTORY = layout.dataPath("formal-beta");
+const DEFAULT_DIRECTORY = layout.localConfigRoot;
 
 export async function loadFormalOracle(directory) {
   let saved;
@@ -27,7 +27,7 @@ export async function loadFormalOracle(directory) {
 export async function ensureFormalOracle(directory, { required = resolve(directory) === resolve(DEFAULT_DIRECTORY) } = {}) {
   const config = await loadFormalOracle(directory);
   if (!config.enabled) {
-    if (required) throw new Error('正式内测神谕配置缺失；请先运行 tools/formal-beta/oracle.mjs，未关闭验证继续启动');
+    if (required) throw new Error('正式内测神谕配置缺失；请先运行 scripts/server/oracle.mjs，未关闭验证继续启动');
     return config;
   }
   // The fixed Compose project has no public dashboard or Valkey port. A failed

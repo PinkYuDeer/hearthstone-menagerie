@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../companion/paths.ps1')
-if (-not $DataDirectory) { $DataDirectory = $zooPaths.legacyBetaV2DataRoot }
+if (-not $DataDirectory) { $DataDirectory = $zooPaths.liveRoot }
 $runner = Join-Path $PSScriptRoot 'run-v2.mjs'
 $arguments = @($runner, '--website-port', $WebsitePort, '--ingest-port', $IngestPort, '--data-directory', $DataDirectory)
 if ($AuthEnabled) { $arguments += '--auth-enabled' }

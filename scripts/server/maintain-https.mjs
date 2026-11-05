@@ -11,7 +11,7 @@ import { atomicWriteCertificate } from "./certificate-storage.mjs";
 
 const root = layout.repositoryRoot;
 const hostname = 'test.pinkyudeer.asia';
-const tlsDirectory = layout.dataPath("formal-beta/tls");
+const tlsDirectory = layout.configPath("local/tls");
 const installedDirectory = join(process.env.ProgramData ?? 'C:/ProgramData', 'SakuraFrpService/FrpcWorkingDirectory');
 const execute = promisify(execFile);
 const safeCodes = new Set(['production_certificate_required', 'certificate_read_failed', 'certificate_invalid',
@@ -70,7 +70,7 @@ export async function probeAnonymousAuth({ timeoutMs = 5000 } = {}) {
 
 async function restartTargetTunnel() {
   try {
-    await execute('dotnet', [layout.scriptPath("server/sakura-control/bin/Release/net10.0/SakuraControl.dll"), '--restart'], {
+    await execute('dotnet', [layout.buildPath("bin/SakuraControl/Release/net10.0/SakuraControl.dll"), '--restart'], {
       // The helper bounds preflight/off to 5-second RPCs and reserves independent
       // restoration retries. Do not kill it before its recovery finally can run.
       cwd: root, windowsHide: true, timeout: 60000, maxBuffer: 4096,

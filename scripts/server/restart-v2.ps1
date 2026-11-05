@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '../companion/paths.ps1')
-if (-not $DataDirectory) { $DataDirectory = $zooPaths.legacyBetaV2DataRoot }
+if (-not $DataDirectory) { $DataDirectory = $zooPaths.liveRoot }
 # v2 has no PG/Parser supervisor. The runner owns both listeners and exits
 # cleanly on Ctrl+C/SIGTERM; restart is intentionally an explicit re-launch.
 $runner = Join-Path $PSScriptRoot 'run-v2.mjs'

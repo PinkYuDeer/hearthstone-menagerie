@@ -5,17 +5,29 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyCompanionUpdateEnvelope } from "#server/engine/companion-updates.mjs";
-import { ROOT, normalizePublicOrigin } from "./config.mjs";
+import { normalizePublicOrigin } from "./config.mjs";
 import { verifyWindowsRuntime } from "#scripts/companion/verify-windows-runtime.mjs";
+import { assertRuntimePathHasNoLinks } from '#scripts/companion/package-runtime.mjs';
 
-const json = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+const persistentDirectories = new Set(['updates', 'card-data', '.update']);
+const persistentFiles = new Set(['companion-package.zip', 'companion-package.zip.json', 'companion-package.zip.lock',
+  'companion-package.zip.lock-journal', 'companion-package.zip.lock-wal', 'companion-package.zip.lock-shm']);
+const persistentRoots = new Set([...persistentDirectories, ...persistentFiles]);
+const json = async path => {
+  await assertRuntimePathHasNoLinks(path);
+  if (!(await lstat(path)).isFile()) throw new Error('分发元数据必须是普通文件');
+  return JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''));
+};
 async function fingerprint(path) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return { bytes: (await lstat(path)).size, sha256: hash.digest('hex') };
 }
-export async function verifyClient(packageDirectory) {
-  const directory = resolve(packageDirectory), deployment = await json(join(directory, 'app/deployment.json'));
+export async function verifyClient(packageDirectory = layout.companionRunRoot) {
+  const directory = resolve(packageDirectory);
+  await assertRuntimePathHasNoLinks(directory);
+  if (!(await lstat(directory)).isDirectory()) throw new Error('分发候选必须是普通目录');
+  const deployment = await json(join(directory, 'app/deployment.json'));
   normalizePublicOrigin(deployment.serverUrl);
   if (Object.keys(await json(join(directory, 'Zoo.config.json'))).length !== 0) throw new Error('便携候选包含本机配置');
   const payload = verifyCompanionUpdateEnvelope(await json(join(directory, 'app/update-installed.json')), deployment.updatePublicKey);
@@ -25,15 +37,27 @@ export async function verifyClient(packageDirectory) {
   for (const file of manifest.files) {
     if (typeof file.name !== 'string' || file.name.includes('\\') || file.name.includes(':')
         || file.name.split('/').some(part => !part || part === '.' || part === '..') || files.has(file.name)) throw new Error('分发清单路径无效');
+    if (persistentRoots.has(file.name.split('/')[0])) throw new Error('分发清单不能包含根持久发布路径：' + file.name);
     files.set(file.name, file);
   }
   const found = new Set();
   async function walk(path, prefix = '') {
     for (const entry of await readdir(path, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) throw new Error('候选不能包含链接');
       const name = prefix + entry.name, absolute = join(path, entry.name);
-      if (entry.isDirectory()) await walk(absolute, name + '/');
-      else if (entry.isFile() && name !== 'app/release-manifest.json') {
+      const info = await lstat(absolute);
+      if (info.isSymbolicLink()) throw new Error('候选不能包含链接');
+      // The running package shares its root with durable publication data.
+      // Only these exact root paths are outside the distribution manifest.
+      if (!prefix && (info.isDirectory() && persistentDirectories.has(name)
+          || info.isFile() && persistentFiles.has(name))) {
+        continue;
+      }
+      if (info.isDirectory()) {
+        if (![...files.keys()].some(file => file.startsWith(name + '/'))) throw new Error('候选包含清单外目录：' + name);
+        await walk(absolute, name + '/');
+      }
+      else if (!info.isFile()) throw new Error('候选包含非普通文件：' + name);
+      else if (name !== 'app/release-manifest.json') {
         const expected = files.get(name), actual = await fingerprint(absolute);
         if (!expected || expected.bytes !== actual.bytes || expected.sha256 !== actual.sha256) throw new Error('分发文件校验失败：' + name);
         found.add(name);
@@ -62,6 +86,5 @@ export async function verifyClient(packageDirectory) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const directory = process.argv[2] ?? (await json(layout.dataPath("formal-beta/build-candidate.json"))).packageDirectory;
-  console.log(JSON.stringify(await verifyClient(directory), null, 2));
+  console.log(JSON.stringify(await verifyClient(process.argv[2]), null, 2));
 }

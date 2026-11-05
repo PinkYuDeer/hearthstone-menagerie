@@ -7,7 +7,7 @@ import * as layout from '#server/paths.mjs';
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdir, open, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repositoryRoot, workPath } from "#scripts/maintenance/work-root.mjs";
@@ -54,17 +54,9 @@ export function createFeeder(options) {
     players: [], runId: null };
   let run = null;
 
-  // The beta runner rewrites feeder.token in its data directory on every
-  // start; by default use the newest one under data/formal-beta-v2.
+  // The live runner rotates the local-only feeder credential on each start.
   async function tokenFile() {
-    if (options.tokenFile) return options.tokenFile;
-    const root = layout.dataPath("formal-beta-v2");
-    const candidates = [join(root, 'feeder.token'), ...(await readdir(root, { withFileTypes: true }).catch(() => []))
-      .filter(entry => entry.isDirectory()).map(entry => join(root, entry.name, 'feeder.token'))];
-    const found = (await Promise.all(candidates.map(async path => ({ path, at: (await stat(path).catch(() => null))?.mtimeMs }))))
-      .filter(item => item.at).sort((a, b) => b.at - a.at)[0];
-    if (!found) throw new Error('未找到 feeder.token：请先用当前代码重启内测服务，或用 --token-file 指定');
-    return found.path;
+    return options.tokenFile ?? join(layout.localConfigRoot, 'feeder.token');
   }
   const token = async () => (await readFile(await tokenFile(), 'utf8')).trim();
   async function site(path, { method = 'GET', body } = {}) {

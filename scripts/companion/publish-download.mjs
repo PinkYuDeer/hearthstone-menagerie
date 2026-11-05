@@ -31,7 +31,7 @@ async function regularBytes(path) {
 
 // Export only signed application files, never the operator's installation tree.
 export async function publishCompanionDownload({ packageDirectory, repositoryDirectory,
-  outputFile = layout.dataPath("formal-beta/companion-package.zip") }) {
+  outputFile = layout.runPath("companion/companion-package.zip") }) {
   const target = resolve(outputFile), lockFile = target + '.lock';
   await noLinks(target); await noLinks(lockFile); await mkdir(dirname(target), { recursive: true });
   const lock = new DatabaseSync(lockFile);

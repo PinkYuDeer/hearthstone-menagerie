@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot '../companion/paths.ps1')
 $taskRoot = $zooPaths.repositoryRoot
-if (-not $DataDirectory) { $DataDirectory = Join-Path $zooPaths.legacyBetaV2DataRoot 'live-20261027' }
+if (-not $DataDirectory) { $DataDirectory = $zooPaths.liveRoot }
 try {
     $taskNodeCommand = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $taskNodeExe = if ($env:ZOO_NODE_PATH) { $env:ZOO_NODE_PATH } elseif ($taskNodeCommand) { $taskNodeCommand.Source } else { throw '请先安装系统 Node.js 26 或更新版本，或设置绝对路径 ZOO_NODE_PATH。' }

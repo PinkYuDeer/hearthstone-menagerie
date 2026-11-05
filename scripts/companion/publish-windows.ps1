@@ -91,6 +91,71 @@ function Copy-PreservedFile([string]$Source, [string]$Destination) {
     New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force | Out-Null
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
 }
+# These live publication files share the package root, but are not application
+# payloads. Preserve only these named roots, after signing and manifest creation.
+$publicationDirectories = @('updates', 'card-data')
+$publicationFiles = @('companion-package.zip', 'companion-package.zip.json', 'companion-package.zip.lock',
+    'companion-package.zip.lock-journal', 'companion-package.zip.lock-wal', 'companion-package.zip.lock-shm')
+function Test-PublicationRelativePath([string]$RelativePath) {
+    $normalized = $RelativePath.Replace('\', '/')
+    if ($normalized -in $publicationFiles) { return $true }
+    foreach ($directory in $publicationDirectories) {
+        if ($normalized -eq $directory -or $normalized.StartsWith($directory + '/', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+function Get-PublicationSnapshot([string]$Root) {
+    $entries = [Collections.Generic.List[object]]::new()
+    if (-not (Test-Path -LiteralPath $Root)) { return $entries.ToArray() }
+    Assert-NoReparsePoints $Root
+    function Add-PublicationEntry([string]$Path) {
+        [void](Assert-ChildPath $Path $Root)
+        $entry = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $entry.LinkType) {
+            throw "发布内容不能包含链接：$Path"
+        }
+        $relative = [IO.Path]::GetRelativePath($Root, $entry.FullName)
+        if ($entry.PSIsContainer) {
+            $entries.Add([pscustomobject]@{ Relative = $relative; Directory = $true; Bytes = 0; Hash = '' })
+            foreach ($child in Get-ChildItem -LiteralPath $entry.FullName -Force) { Add-PublicationEntry $child.FullName }
+        }
+        else {
+            $entries.Add([pscustomobject]@{ Relative = $relative; Directory = $false; Bytes = $entry.Length;
+                Hash = (Get-FileHash -LiteralPath $entry.FullName -Algorithm SHA256 -ErrorAction Stop).Hash })
+        }
+    }
+    foreach ($name in @($publicationDirectories) + @($publicationFiles)) {
+        $path = Assert-ChildPath (Join-Path $Root $name) $Root
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $entry = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if (($name -in $publicationDirectories) -ne [bool]$entry.PSIsContainer) { throw "发布内容类型不符：$path" }
+        Add-PublicationEntry $path
+    }
+    return $entries.ToArray()
+}
+function Copy-PublicationState([string]$SourceRoot, [string]$DestinationRoot) {
+    $snapshot = @(Get-PublicationSnapshot $SourceRoot)
+    Assert-NoReparsePoints $DestinationRoot
+    foreach ($name in @($publicationDirectories) + @($publicationFiles)) {
+        $target = Assert-ChildPath (Join-Path $DestinationRoot $name) $DestinationRoot
+        if (Test-Path -LiteralPath $target) { throw "暂存目录已有同名发布内容，未覆盖：$target" }
+    }
+    foreach ($item in $snapshot) {
+        $source = Assert-ChildPath (Join-Path $SourceRoot $item.Relative) $SourceRoot
+        $target = Assert-ChildPath (Join-Path $DestinationRoot $item.Relative) $DestinationRoot
+        Assert-NoReparsePoints $source
+        Assert-NoReparsePoints (Split-Path -Parent $target)
+        if (Test-Path -LiteralPath $target) { throw "暂存发布路径已存在，未覆盖：$target" }
+        if ($item.Directory) { [void][IO.Directory]::CreateDirectory($target) }
+        else { [IO.File]::Copy($source, $target, $false) }
+    }
+    # Re-read both trees: changed/new/deleted source files or incomplete copies
+    # abort before the old package is moved. The existing root stays authoritative.
+    $expected = ConvertTo-Json -InputObject @($snapshot | Sort-Object Relative) -Depth 3 -Compress
+    $current = ConvertTo-Json -InputObject @(Get-PublicationSnapshot $SourceRoot | Sort-Object Relative) -Depth 3 -Compress
+    $copied = ConvertTo-Json -InputObject @(Get-PublicationSnapshot $DestinationRoot | Sort-Object Relative) -Depth 3 -Compress
+    if ($expected -ne $current -or $expected -ne $copied) { throw '发布内容在复制期间变化或副本不完整，保留现有成功包。' }
+}
 function Publish-DownloadPackage {
     # Local fixture feeds keep their existing publication behavior. Public feeds
     # export beside their own repository, never into another deployment's data.
@@ -405,6 +470,8 @@ try {
     if (Test-Path -LiteralPath $releasePath -PathType Container) {
         foreach ($file in Get-ChildItem -LiteralPath $releasePath -File -Force -Recurse) {
             $relative = [IO.Path]::GetRelativePath($releasePath, $file.FullName)
+            # These belong at the publication root, never under signed app/legacy.
+            if (Test-PublicationRelativePath $relative) { continue }
             # The retired in-game extension (and any copy an earlier publisher
             # placed under plugins or bundled-plugins) never migrates forward.
             if ($relative -match '(^|\\)(bundled-)?plugins\\') { continue }
@@ -467,6 +534,7 @@ try {
     Assert-NoReparsePoints $releasePath
     Stop-PackageProcesses $releasePath
     Assert-UnlockedPackage $releasePath
+    Copy-PublicationState $releasePath $stagePath
     if (Test-Path -LiteralPath $releasePath -PathType Container) {
         [void](Assert-ChildPath $releasePath $packageParent)
         [IO.Directory]::Move($releasePath, $previousPath)

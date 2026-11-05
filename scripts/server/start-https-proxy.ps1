@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../companion/paths.ps1')
 $workspaceRoot=$zooPaths.repositoryRoot
-$runtimePath=Join-Path $zooPaths.legacyBetaDataRoot 'runtime.json'
+$runtimePath=Join-Path $zooPaths.localConfigRoot 'runtime.json'
 $certificatePath=(Resolve-Path -LiteralPath $CertificateChain -ErrorAction Stop).Path
 $keyPath=(Resolve-Path -LiteralPath $CertificateKey -ErrorAction Stop).Path
 foreach($certificateFile in @($certificatePath,$keyPath)) {
@@ -19,7 +19,7 @@ if($runtime.httpsProxyToken -notmatch '^[a-f0-9]{64}$') { throw '请先启动正
 $proxyEnvironment=@{ ZOO_FORMAL_CERT_CHAIN=$certificatePath.Replace('\','/'); ZOO_FORMAL_CERT_KEY=$keyPath.Replace('\','/'); ZOO_FORMAL_HTTPS_PROXY_TOKEN=$runtime.httpsProxyToken }
 if($CheckOnly) { Write-Output 'HTTPS_PROXY_CONFIG_READY 127.0.0.1:8443 -> 127.0.0.1:4175'; return }
 if(@(Get-NetTCPConnection -State Listen -LocalPort 8443 -ErrorAction SilentlyContinue).Count) { throw '8443已被占用，未停止或替换任何代理。' }
-$serviceDirectory=$zooPaths.legacyBetaDataRoot
+$serviceDirectory=$zooPaths.logsRoot
 $proxyProcess=Start-Process -FilePath $caddyPath -ArgumentList @('run','--config',('"'+(Join-Path $zooPaths.configRoot 'deploy/Caddyfile.example')+'"'),'--adapter','caddyfile') `
     -Environment $proxyEnvironment -WorkingDirectory $workspaceRoot -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $serviceDirectory 'https-proxy.log') -RedirectStandardError (Join-Path $serviceDirectory 'https-proxy-error.log')

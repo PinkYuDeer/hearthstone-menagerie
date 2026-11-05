@@ -8,7 +8,7 @@ import * as layout from '#server/paths.mjs';
 // 3. Start an independent runner via WMI (no inherited handles) logging to zoo-work.
 // 4. Probe local and public endpoints; a failure exits non-zero with the log tail.
 //
-// Usage: node tools/formal-beta/restart-live.mjs [--skip-precheck] [-- <run-v2 args when nothing is running>]
+// Usage: node scripts/server/restart-live.mjs [--skip-precheck] [-- <run-v2 args when nothing is running>]
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -18,7 +18,7 @@ import { ROOT } from "./config.mjs";
 import { workPath } from "#scripts/maintenance/work-root.mjs";
 
 const RUNNER = layout.scriptPath("server/run-v2.mjs");
-const LOG = workPath('logs', 'formal-beta', 'run-v2.log');
+const LOG = layout.logPath('run-v2.log');
 const powershell = script => execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
 
 /** The live runner: pid and its run-v2 arguments, or null when 4175 is free. */
@@ -117,7 +117,7 @@ async function main(argv) {
     await waitForListen(4175, true);
     // A reducer version change replays the durable journal before ingest
     // listens. Keep the normal readiness probe after that bounded recovery.
-    await waitForListen(4182, true, 120_000);
+    await waitForListen(4182, true, 300_000);
     const config = JSON.parse(execFileSync(process.execPath, [RUNNER, ...args, '--check'], { cwd: ROOT, encoding: 'utf8' }));
     for (const line of await Promise.all([
       probe('http://127.0.0.1:4175/api/info', config.authEnabled ? [401] : [200]),

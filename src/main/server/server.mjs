@@ -468,7 +468,7 @@ export async function createServer(options = {}) {
   if (authEnabled) {
     const bootstrap = accounts.bootstrapInvite() ?? accounts.pendingBootstrapInvite();
     if (bootstrap) {
-      const bootstrapPath = resolve(dirname(dataFile), 'developer-invite.json');
+      const bootstrapPath = resolve(options.developerInviteFile ?? resolve(dirname(dataFile), 'developer-invite.json'));
       await mkdir(dirname(bootstrapPath), { recursive: true });
       const bootstrapTemp = `${bootstrapPath}.${randomUUID()}.tmp`;
       try {

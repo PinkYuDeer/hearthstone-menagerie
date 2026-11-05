@@ -8,8 +8,8 @@ import { ROOT, PUBLIC_ORIGIN } from "./config.mjs";
 import { acquireIssuanceLock, atomicWriteCertificate, readOrCreatePrivateKey } from "./certificate-storage.mjs";
 
 const domain = new URL(PUBLIC_ORIGIN).hostname;
-const tlsDirectory = layout.dataPath("formal-beta/tls");
-const require = createRequire(layout.dataPath("formal-beta/tls-tools/package.json"));
+const tlsDirectory = layout.configPath("local/tls");
+const require = createRequire(layout.buildPath("tls-tools/package.json"));
 
 // Account keys, CSRs, challenge values and certificate keys never enter logs.
 // The fixed HTTP origin is used only to serve public ACME key authorization.
