@@ -133,8 +133,15 @@ export function rememberManualRuleConclusion(room, payload, actor) {
   for (const review of room.current.ingestRuleReviews ?? []) if (review.status === 'pending'
     && review.requestId === payload.requestId && review.playerId === payload.playerId && review.gameRound === payload.gameRound)
     Object.assign(review, { status: 'resolved', decision: 'human_facts', reviewedAt: at });
-  const saved = (room.current.ingestOpeningRegistrations ?? []).find(item => item.requestId === payload.requestId
+  let saved = (room.current.ingestOpeningRegistrations ?? []).find(item => item.requestId === payload.requestId
     && item.gameRound === payload.gameRound && item.requirement === payload.requirement);
+  if (!saved && payload.requirement === 'maximum_six_minions') {
+    room.current.ingestOpeningRegistrations ??= [];
+    saved = { identity: JSON.stringify([room.roundNumber, payload.requestId, payload.gameRound, payload.requirement]),
+      animalKey: 'fox', requestId: payload.requestId, playerId: payload.playerId,
+      gameRound: payload.gameRound, requirement: payload.requirement, createdAt: at };
+    room.current.ingestOpeningRegistrations.push(saved);
+  }
   if (saved) Object.assign(saved, { playerId: payload.playerId, status: 'recorded', manualOverride: true, reviewedDigest: payload.conflictDigest,
     reviewedAt: at, conclusion: { ...saved.conclusion, playerId: payload.playerId,
       verdict: payload.verdict === 'violation' ? 'violated' : 'satisfied', observedCount: payload.details.observedCount } });
