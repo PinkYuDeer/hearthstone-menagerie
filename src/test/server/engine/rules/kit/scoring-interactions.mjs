@@ -2,10 +2,10 @@
  * Source: catalog 巨型/玄甲回响/反弹, D2, architecture §15.6; confirmed 2026-11-04. */
 import assert from 'node:assert/strict';
 import { bear, turtle, skunk, createRuleSet, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
-// Only a grant carrier until the meta-animal migration; no parrot rule is claimed here.
-export const parrotGrantCarrier = Object.freeze({ key: 'parrot', archetype: 'meta', uses: [],
-  emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
+// Shared matrices use the actual grant definition from their explicit ruleset.
+export const parrotGrantCarrier = parrot;
 
 export const scoringRuleSet = (definition, { facts = FACT_DEFINITIONS } = {}) => createRuleSet({
   animals: [definition, bear, turtle, skunk, parrotGrantCarrier], facts,

@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores, loadRuleSet, legacyIdFor, pufferfish, elephant, bear, skunk, peacock, wolf } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const rules = animals => loadRuleSet({ animals });
+const rules = animals => loadRuleSet({ animals: [...animals, parrot] });
 const effectFor = (result, key) => result.effects.filter(row => row.source.animalKey === key);
 function saved() {
   return { id: 'puffer-placement-consumer', roundNumber: 2, phase: 'postgame', players: ids.map(id => ({ id })),

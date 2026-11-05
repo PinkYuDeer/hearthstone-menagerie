@@ -1,13 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveGrants, animalForUse, instanceIdFor, legacyIdFor,
-  KERNEL_PARAMS, GRANT_PRIORITY } from '#server/engine/rules/index.mjs';
+  KERNEL_PARAMS, GRANT_PRIORITY, RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 // Pure grant-adapter input tests use persisted choices and decisions directly (§N.1.3).
 const choice = (key, fields = {}) => ({ roleId: legacyIdFor(key), ...fields });
 const room = () => ({ players: [{ id: 'A' }, { id: 'B' }], god: { id: 'G' }, roundNumber: 1,
   current: { picks: { A: legacyIdFor('parrot'), B: legacyIdFor('bear') },
     god: { borrowedRoleId: legacyIdFor('parrot'), boundPlayerId: null }, skills: [] } });
+
+test('parrot grant-only choice with complete placements → no unmigrated score blocker', () => {
+  const s = scenario().players().pick('A', 'parrot').rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+  const d = deriveScores(RULE_SET, s.productRoom());
+  assert.equal(d.diagnostics.some(row => row.kind === 'unmigratedAnimal'), false);
+  assert.equal(d.settlement.state, 'ready');
+  assert.equal(d.effects.some(row => row.source.animalKey === 'parrot' && row.kind === 'score'), false);
+});
+
+test('current ruleset grant callback → product derivation and scenario use the supplied definition', () => {
+  let calls = 0;
+  const ruleSet = { ...RULE_SET, animals: RULE_SET.animals.map(animal => animal.key === 'parrot'
+    ? { ...animal, grants: () => { calls++; return []; } } : animal) };
+  const s = scenario().players().pick('A', 'parrot').pick('B', 'bear');
+  deriveScores(ruleSet, s.productRoom());
+  assert.equal(calls, 1);
+  s.build(ruleSet);
+  assert.equal(calls, 2);
+});
 
 test('grants §5.1: choices exist without passive requests → native abilities exist', () => {
   const input = room(), before = structuredClone(input), instances = deriveGrants(input);

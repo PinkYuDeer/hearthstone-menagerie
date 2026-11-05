@@ -16,7 +16,7 @@ export const ANIMAL_ARCHETYPES = immutable({
   timedCommand: preset(true, ['declare', 'resolve', 'emit', 'execution'], ['window'], ['during']),
   entryConstraint: preset(true, ['emit', 'execution'], ['window']),
   postgameAction: preset(true, ['declare', 'emit'], ['window', 'random'], ['post']),
-  meta: preset(false, ['declare', 'grants'], ['window'], ['pre']),
+  meta: preset(true, ['declare', 'grants'], ['window'], ['pre']),
   declaredInterceptor: preset(true, ['declare', 'intercept'], ['window', 'emit'], ['pre']),
   finalizer: preset(true, ['declare', 'emit', 'finalize'], ['window'], ['pre']),
 });

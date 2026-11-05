@@ -11,6 +11,7 @@ import { evaluateGolden, evaluateRoom, scoreInputDigest } from '#scripts/dev/rul
 import { createScoreShadow } from '#scripts/dev/rules/live-score-shadow.mjs';
 import { main as compareScores } from '#scripts/dev/rules/compare-scores.mjs';
 import { digest, gateCategory } from '#scripts/dev/rules/golden-recorder.mjs';
+import { RULE_SET } from '#server/engine/rules/index.mjs';
 
 // Source: checklist 2.7/B10, D3 archives, D9 unique actual killer. Every domain
 // state is authored through public actions. Version edits explicitly model a
@@ -27,6 +28,9 @@ function copying() {
   g.declare(0, { mode: 'use', targetId: g.ids[2] });
   g.start(); g.rankings(); return g;
 }
+// Public dog choice with no combat coverage: old scoring returns a preview,
+// while the new engine must retain the real missing-fact diagnostic.
+const missingCoverage = () => complete({ 0: 'dog' });
 const golden = (room, kind = 'calcSettlement') => {
   const input = kind === 'calculateSkills' ? { replayInputVersion: 3, room: structuredClone(room) } : structuredClone(room);
   return { format: 'zoo-rules-golden-v1', kind, input,
@@ -55,17 +59,21 @@ test('scores original room: public ready state → both golden envelopes agree w
   assert.ok(direct.audit.derivation.scoreInputs.provenance.length > 0);
 });
 
-test('scores original room: unknown rankings and real parrot copy → complete needs/diagnostics, no authoritative preview', () => {
+test('scores original room: unknown rankings block; implemented parrot copy is ready; isolated missing definition stays partial', () => {
   const pending = publicCombatGame({ picks }), incomplete = evaluateRoom(pending.room());
   assert.equal(incomplete.audit.classification, 'settlement-blocked');
   assert.equal(incomplete.output, undefined);
   assert.ok(incomplete.audit.blockers.missing.length > 0);
-  const g = copying(), partial = evaluateRoom(g.room());
+  const g = copying(), current = evaluateRoom(g.room());
+  assert.equal(current.audit.classification, 'ready');
+  assert.ok(current.audit.derivation.effects.some(row => row.source.origin === 'copy' && row.source.animalKey === 'deer'));
+  // Deliberately incomplete ruleset exercises the evaluator's migration boundary.
+  const partial = evaluateRoom(g.room(), { ruleSet: { ...RULE_SET,
+    animals: RULE_SET.animals.filter(animal => animal.key !== 'parrot') } });
   assert.equal(partial.audit.classification, 'settlement-partial');
   assert.equal(partial.output, undefined);
   assert.equal(partial.audit.derivation.settlement.results, null);
   assert.ok(partial.audit.blockers.unmigrated.some(row => row.animalKey === 'parrot'));
-  assert.ok(partial.audit.derivation.effects.some(row => row.source.origin === 'copy' && row.source.animalKey === 'deer'));
 });
 
 test('scores D9: two public same-round killers of spider target → conflict retains both evidence sources', () => {
@@ -196,16 +204,16 @@ test('shadow sink failure: logging and failure reporter throw → original legac
   assert.deepEqual(g.room(), before); assert.equal(writes, 1); assert.equal(reports, 1);
 });
 
-test('shadow partial: real accepted parrot copy → difference keeps every audit field and old scores/notices', () => {
-  const g = baseline(copying()), events = [];
+test('shadow missing coverage: public dog choice → difference keeps every audit field and old scores/notices', () => {
+  const g = baseline(missingCoverage()), events = [];
   const observer = createScoreShadow({ enabled: () => true, write: event => events.push(event) });
   observer.observe(g.room, () => g.engine.calculateSkills(g.room));
   assert.deepEqual(g.engine.serialize(), g.expected); assert.equal(events.length, 1);
   const event = events[0]; assert.equal(event.authoritative, false);
-  assert.equal(event.candidate.audit.classification, 'settlement-partial');
+  assert.equal(event.candidate.audit.classification, 'settlement-blocked');
   assert.equal(event.candidate.output, undefined);
   assert.ok(event.candidate.audit.derivation.scoreInputs.provenance.length > 0);
-  assert.ok(event.candidate.audit.blockers.unmigrated.some(row => row.animalKey === 'parrot'));
+  assert.ok(event.candidate.audit.blockers.missing.some(row => row.query?.kind === 'survival.killable'));
 });
 
 test('shadow default sink: diagnostic → JSONL is written under shared shadow/live directory', async t => {
@@ -215,11 +223,11 @@ test('shadow default sink: diagnostic → JSONL is written under shared shadow/l
     if (previous == null) delete process.env.ZOO_WORK_ROOT; else process.env.ZOO_WORK_ROOT = previous;
     await rm(directory, { recursive: true, force: true });
   });
-  const g = copying(), observer = createScoreShadow({ enabled: () => true });
+  const g = missingCoverage(), observer = createScoreShadow({ enabled: () => true });
   observer.observe(g.room(), () => g.engine.calculateSkills(g.room()));
   const data = JSON.parse((await readFile(join(directory, 'logs', 'rule-engine', 'shadow', 'live', `scores-${process.pid}.jsonl`), 'utf8')).trim());
   assert.equal(data.kind, 'difference'); assert.equal(data.roomId, g.room().id);
-  assert.equal(data.candidate.audit.classification, 'settlement-partial');
+  assert.equal(data.candidate.audit.classification, 'settlement-blocked');
   assert.equal(data.inputDigest, data.candidate.audit.inputDigest);
 });
 
@@ -232,9 +240,9 @@ test('TournamentEngine shadow hook: exact switch 1 → direct product scoring lo
     if (previousSwitch == null) delete process.env.ZOO_RULES_SHADOW; else process.env.ZOO_RULES_SHADOW = previousSwitch;
     await rm(directory, { recursive: true, force: true });
   });
-  // Public copy/use/start/rank actions author the snapshot before the switch
+  // Public choice/start/rank actions author the snapshot before the switch
   // is enabled; no manual skill/evidence objects are created.
-  const saved = copying().engine.serialize(), closed = replay(saved), opened = replay(saved);
+  const saved = missingCoverage().engine.serialize(), closed = replay(saved), opened = replay(saved);
   const closedReturn = closed.engine.calculateSkills(closed.room);
   const liveDirectory = join(directory, 'logs', 'rule-engine', 'shadow', 'live');
   await assert.rejects(stat(liveDirectory), { code: 'ENOENT' });
@@ -246,14 +254,14 @@ test('TournamentEngine shadow hook: exact switch 1 → direct product scoring lo
   assert.equal(lines.length, 1);
   const event = JSON.parse(lines[0]);
   assert.equal(event.kind, 'difference'); assert.equal(event.roomId, opened.room.id);
-  assert.equal(event.candidate.audit.classification, 'settlement-partial');
+  assert.equal(event.candidate.audit.classification, 'settlement-blocked');
   assert.equal(event.candidate.output, undefined);
-  assert.ok(event.candidate.audit.blockers.unmigrated.some(row => row.animalKey === 'parrot'));
+  assert.ok(event.candidate.audit.blockers.missing.some(row => row.query?.kind === 'survival.killable'));
   assert.ok(event.candidate.audit.derivation.scoreInputs.provenance.length > 0);
   assert.deepEqual(event.legacy.output, { results: opened.room.current.skillResults, trace: opened.room.current.skillTrace });
 });
 
-test('scores wrapper: original ready/blocked/partial/D3 rooms → all input paths and full audit retained in denominator', async t => {
+test('scores wrapper: original ready/blocked/copied/D3 rooms → all input paths and full audit retained in denominator', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'zoo-score-corpus-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const corpus = join(directory, 'corpus'), output = join(directory, 'report');
@@ -267,14 +275,15 @@ test('scores wrapper: original ready/blocked/partial/D3 rooms → all input path
     await writeFile(join(corpus, `${index}.json`), JSON.stringify(record));
   }
   const result = await compareScores([corpus, `--output=${output}`], { print: () => {} });
-  assert.equal(result.total, rooms.length); assert.equal(result.readyEqual, 1);
-  assert.equal(result.nonPassing, 3); assert.equal(result.allInputsAuthoritativeAndEqual, false);
-  assert.deepEqual(result.classificationCounts, { ready: 1, 'settlement-blocked': 1,
-    'settlement-partial': 1, 'D3-unsupported': 1 });
+  assert.equal(result.total, rooms.length); assert.equal(result.readyEqual, 2);
+  assert.equal(result.nonPassing, 2); assert.equal(result.allInputsAuthoritativeAndEqual, false);
+  assert.deepEqual(result.classificationCounts, { ready: 2, 'settlement-blocked': 1, 'D3-unsupported': 1 });
   const audit = (await readFile(result.audit, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
   assert.equal(audit.length, rooms.length); assert.ok(audit.every(row => row.sourcePaths.length === 1));
-  const partial = audit.find(row => row.audit.classification === 'settlement-partial');
-  assert.ok(partial.audit.derivation.scoreInputs.provenance.length > 0);
-  assert.equal(partial.audit.derivation.settlement.results, null);
+  const blocked = audit.find(row => row.audit.classification === 'settlement-blocked');
+  assert.ok(blocked.audit.blockers.missing.length > 0);
+  assert.ok(audit.some(row => row.audit.classification === 'ready'
+    && row.audit.derivation.scoreInputs.provenance.some(use => use.origin === 'copy')));
+  assert.equal(blocked.audit.derivation.settlement.results, null);
   await assert.rejects(compareScores([corpus, `--output=${output}`], { print: () => {} }));
 });

@@ -11,7 +11,7 @@ import { readPreparationInputs } from '#server/engine/rules/adapters/preparation
 
 export function derive(ruleSet, room) {
   const facts = createRoomFacts(room, { catalog: ruleSet.facts });
-  const instances = deriveGrants(room, { params: ruleSet.params }).map(grant => ({ ...grant,
+  const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
     definition: ruleSet.animals.find(definition => definition.key === grant.animalKey) }));
   return Object.freeze({ records: immutable(roomRecords(room)),
     instances: immutable(instances),

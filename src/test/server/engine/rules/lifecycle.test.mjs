@@ -134,6 +134,24 @@ test('rabbit G11: genuine judge execution without digital acknowledgements → f
   assert.equal(evaluateLifecycleAction(s.room, d, 'finish_game').ok, true);
 });
 
+test('rabbit optional receipts: absent digital acknowledgements → progression allowed; mechanical execution and screenshots still block', () => {
+  const s = sourceScenario('rabbit', 'native'); s.act('start_game');
+  const q = declare(s, { gameRound: 3, effectiveRound: 4 }); rank(s);
+  const first = derive(s), d = derive(s, migrateLegacyObligations(s.room, first.obligations));
+  assert.ok(Object.values(d.obligationState).some(row => row.useId === q.id && row.kind === 'acknowledge'
+    && row.state === 'open'));
+  assert.equal(evaluateLifecycleAction(s.room, d, 'finish_game').ok, true);
+  // Storage-boundary variants express independent requirements, not fabricated receipts.
+  for (const extra of ['evidence', 'mechanical']) {
+    const room = structuredClone(s.room);
+    if (extra === 'evidence') room.current.skills.find(row => row.id === q.id).evidenceRequired = true;
+    else room.formalCompanion = { enabled: true };
+    const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
+    assert.equal(blocked.ok, false, extra);
+    assert.ok(blocked.blockers.some(row => row.code === (extra === 'evidence' ? 'evidence' : 'confirmExecution')));
+  }
+});
+
 test('declaration waiver: same command replays unchanged; declaration then withdrawal cannot reuse its old approval', () => {
   const s = secondRound(['deer', 'elephant', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog'],
     'turtle', { pregameConfirmationVersion: 1 });

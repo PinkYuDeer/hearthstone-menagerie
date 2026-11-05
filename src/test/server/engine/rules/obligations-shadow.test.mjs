@@ -53,6 +53,21 @@ test('shadow gate: missing actual rankings → rejection retains category and op
   assert.equal(candidate.audit.gate.blockers.some(row => Object.hasOwn(row, 'query')), false);
 });
 
+test('shadow pregame declaration: stale skip list → declaration category, never postgame', () => {
+  const s = sourceScenario('deer', 'native', { pregameConfirmationVersion: 1 });
+  const candidate = evaluateGolden(golden(s, 'start_game', { skipPregamePlayerIds: [] }));
+  assert.equal(candidate.audit.gate.blockers[0].category, 'declaration');
+  assert.equal(candidate.error.category, 'declaration');
+  assert.deepEqual(candidate.audit.grouping.needs, []);
+});
+
+test('shadow grouping: missing fox opponent from a public declaration → use-root need identifies fox', () => {
+  const s = sourceScenario('fox', 'native'); s.act('start_game');
+  declare(s, { gameRound: 3, effectiveRound: 4 });
+  const candidate = evaluateGolden({ kind: 'postgamePreparation', input: structuredClone(s.room) });
+  assert.ok(candidate.audit.grouping.needs.some(row => row.kind === 'fox.opponent' && row.animalKey === 'fox'));
+});
+
 test('shadow gate: existing archive → finish match and then overtime agree without evaluating legacy writers', () => {
   const s = sourceScenario('deer', 'native');
   for (const type of ['finish_match', 'add_overtime']) {

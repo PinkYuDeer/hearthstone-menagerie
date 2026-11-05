@@ -20,12 +20,12 @@ function fixture() {
   request.evidenceRequired = true; request.evidenceRevision = 1;
   request.runtimeEffectSignature = JSON.stringify({ targetIds: ['A'], reflectionRequestIds: ['use:C'],
     commandingPlayerId: 'A', effectRound: 2, immune: false, ineffective: false });
-  request.collaboration = { playerIds: ['A'], notifiedAt: 'notified', mode: 'acknowledgement',
-    acknowledgedPlayerIds: ['A'], completedPlayerIds: ['A'], completedAt: 'completed',
-    acknowledgements: [{ playerId: 'A', acknowledgedAt: 'acknowledged' }],
-    completions: [{ playerId: 'A', completedAt: 'completed', completedBy: { role: 'judge' } }] };
+  request.collaboration = { playerIds: ['A'], notifiedAt: '2026-11-05T10:00:00Z', mode: 'acknowledgement',
+    acknowledgedPlayerIds: ['A'], completedPlayerIds: ['A'], completedAt: '2026-11-05T10:03:00Z',
+    acknowledgements: [{ playerId: 'A', acknowledgedAt: '2026-11-05T10:01:00Z' }],
+    completions: [{ playerId: 'A', completedAt: '2026-11-05T10:03:00Z', completedBy: { role: 'judge' } }] };
   request.replies = [{ id: 'screenshot', role: 'player', playerId: 'A', evidenceRevision: 1,
-    createdAt: 'uploaded', attachments: [{ id: 'attachment' }] }];
+    createdAt: '2026-11-05T10:02:00Z', attachments: [{ id: 'attachment' }] }];
   return { room, request, result, run };
 }
 const evidence = result => result.obligations.find(row => row.kind === 'evidence');
@@ -39,7 +39,7 @@ test('§7 current matching legacy ledgers → import exact receipts and screensh
   const projection = projectCollaboration(completed.obligationState, 'use:A', { at: 'observed' });
   assert.deepEqual(projection.playerIds, ['A']); assert.deepEqual(projection.evidencePlayerIds, ['A']);
   assert.deepEqual(projection.acknowledgedPlayerIds, ['A']); assert.deepEqual(projection.completedPlayerIds, ['A']);
-  assert.equal(projection.completedAt, 'completed'); assert.equal(projection.requireEvidence, true);
+  assert.equal(projection.completedAt, '2026-11-05T10:03:00Z'); assert.equal(projection.requireEvidence, true);
   f.room.current.obligations = migrated.obligations; f.room.current.obligationsMigration = migrated.migration;
   assert.deepEqual(migrateLegacyObligations(f.room, f.result.obligations), migrated);
 });
@@ -65,6 +65,67 @@ test('§7 undelivered obligation → no collaboration; actual acknowledgement �
   assert.deepEqual(projection.evidencePlayerIds, projection.playerIds);
   assert.equal(projection.requireEvidence, false);
   assert.equal(result.obligations.some(row => row.kind === 'evidence'), false);
+});
+
+test('§7 factual completion without an observed transaction time → project completed state without inventing a timestamp', () => {
+  const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const s = scenario().players(ids).pick('A', 'cat')
+    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  for (const playerId of ids) s.fact('tavern.upgrade', { requestId: 'use:A', playerId, gameRound: 2 }, { upgraded: false });
+  const first = runPipeline(s.build(RULE_SET));
+  let state = first.obligationState;
+  for (const row of first.obligations.filter(row => row.kind === 'notify'))
+    state = recordObligationReceipt(state, { id: row.key, key: row.key, digest: row.digest,
+      generation: state[row.key].generation, kind: row.kind, actorId: 'delivery', actorRole: 'system', at: 'delivery-time' });
+  const result = runPipeline({ ...s.build(RULE_SET), recordedObligations: state });
+  const projection = projectCollaboration(result.obligationState, 'use:A');
+  assert.deepEqual(projection.completedPlayerIds, ids);
+  assert.equal(projection.completedAt, null);
+  assert.ok(projection.completions.every(row => row.completedAt === null));
+  assert.equal(Object.values(result.obligationState).filter(row => row.kind === 'confirmExecution')
+    .some(row => row.receipts.length), false);
+});
+
+test('§7 partial notification → collaboration contains only delivered recipients', () => {
+  const s = scenario().players().pick('A', 'cat')
+    .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved' });
+  const result = runPipeline(s.build(RULE_SET));
+  const row = result.obligations.find(row => row.kind === 'notify' && row.audience.includes('B'));
+  const state = recordObligationReceipt(result.obligationState, { id: 'notify-B', key: row.key,
+    digest: row.digest, generation: result.obligationState[row.key].generation,
+    kind: 'notify', actorRole: 'system', actorId: 'delivery', at: '10:00' });
+  const projection = projectCollaboration(state, 'use:A');
+  assert.deepEqual(projection.playerIds, ['B']);
+  assert.deepEqual(projection.evidencePlayerIds, ['B']);
+});
+
+test('§7 multi-person work → retain each real acknowledgement and the latest required evidence time', () => {
+  // Pure projection-boundary input: one continuous instruction can change its
+  // audience across segments, so one logical group may contain two people.
+  const common = { instanceId: 'source', useId: 'use', slot: 'execution:continuous', audience: ['A', 'D'],
+    content: { mode: 'notification', mechanical: false, requireEvidence: true, evidenceRevision: 0 } };
+  const wanted = [defineObligation({ ...common, kind: 'notify', receiptRole: 'system' }),
+    defineObligation({ ...common, kind: 'acknowledge', receiptRole: 'audience' }),
+    defineObligation({ ...common, kind: 'confirmExecution', receiptRole: 'judge' }),
+    ...common.audience.map(playerId => defineObligation({ ...common, audience: [playerId],
+      kind: 'evidence', receiptRole: 'evidence' }))];
+  let state = reconcileObligations(wanted);
+  const add = (kind, actorId, actorRole, at) => {
+    const row = wanted.find(row => row.kind === kind && (kind !== 'evidence' || row.audience.includes(actorId)));
+    state = recordObligationReceipt(state, { id: `${kind}:${actorId}`, kind, actorId, actorRole, at,
+      key: row.key, digest: row.digest, generation: state[row.key].generation,
+      ...(kind === 'evidence' ? { evidence: { replyId: actorId, evidenceRevision: 0, attachmentRefs: ['image'] } } : {}) });
+  };
+  add('notify', 'system', 'system', '10:00');
+  add('acknowledge', 'A', 'player', '10:01'); add('acknowledge', 'D', 'player', '10:02');
+  add('confirmExecution', 'judge', 'judge', '10:03');
+  add('evidence', 'A', 'player', '10:04'); add('evidence', 'D', 'player', '10:05');
+  const projection = projectCollaboration(state, 'use');
+  assert.deepEqual(projection.acknowledgements, [
+    { playerId: 'A', acknowledgedAt: '10:01' }, { playerId: 'D', acknowledgedAt: '10:02' }]);
+  assert.equal(projection.completedAt, '10:05');
+  assert.deepEqual(projection.completions, [
+    { playerId: 'A', completedAt: '10:04' }, { playerId: 'D', completedAt: '10:05' }]);
 });
 
 test('§7 changed target/round/reflection signature or withdrawal → no stale legacy receipt promotion', () => {

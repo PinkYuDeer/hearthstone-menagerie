@@ -6,8 +6,22 @@ import { guardCallScope } from '#scripts/dev/rules/instrument-engine.mjs';
 
 const failure = (category, status = 409) => ({ name: 'Error', status, category });
 const categoryOf = blocker => ({ rankings: 'rankings', timing: 'eliminationTiming', god_binding: 'godBinding',
-  god_choice: 'godBinding', declaration: 'postgame', acknowledge: 'execution', confirmExecution: 'execution',
+  god_choice: 'godBinding', acknowledge: 'execution', confirmExecution: 'execution',
   evidence: 'execution', postgameCheck: 'postgame', fact: 'evidence', settlement: 'evidence' })[blocker.code] ?? blocker.category;
+
+// Diagnostic metadata for grouping aggregate DTO changes. It cannot affect
+// comparison results and is never exposed through the product projection.
+function groupingAudit(derivation, edge = null) {
+  const needs = derivation.needs.filter(need => !edge || need.blocks.includes(edge)
+    || edge === 'playing->settlement' && need.blocks.includes('postgame->settlement'));
+  return { needs: needs.map(need => {
+    const root = decodeURIComponent(need.key.split(':')[0]);
+    const instance = derivation.instances.find(instance => instance.instanceId === root);
+    const use = derivation.scoreInputs.provenance.find(use => use.useId === root);
+    return { kind: need.query?.kind ?? null, op: need.query?.op ?? 'read',
+      animalKey: instance?.animalKey ?? use?.animalKey ?? null };
+  }) };
+}
 
 /** Compare the independent rule gate, not legacy command writes. Authentication,
  * revision and recorded external guard observations keep their transport scope. */
@@ -24,7 +38,8 @@ function transition(input) {
   const derivation = deriveObligations(room);
   const gate = evaluateLifecycleAction(room, derivation, payload.type, payload,
     { forcePostgame: input.externalGuard?.configured === true });
-  const audit = { scope: 'lifecycle-gate', gate };
+  const audit = { scope: 'lifecycle-gate', gate,
+    grouping: groupingAudit(derivation, `${room.phase}->${gate.to}`) };
   const externalApplies = ['prepare_settlement', 'confirm_settlement', 'settle_match'].includes(payload.type)
     || payload.type === 'add_overtime' && room.phase === 'settlement';
   if (externalApplies && input.externalGuard?.configured) {
@@ -88,7 +103,7 @@ export function evaluateGolden(record) {
       record.kind === 'pregamePreparation' ? 'pre' : 'post', { isJudge: true });
     else throw new TypeError(`Unsupported obligations projection: ${record.kind}`);
     if (digest(record.input) !== before || digest(room) !== before) throw new TypeError('Projection mutated its input');
-    return { output };
+    return { output, audit: { grouping: groupingAudit(derived) } };
   } catch (error) {
     return { error: { name: error.name, status: error.status ?? null,
       category: error.code ?? 'projection', message: error.message } };

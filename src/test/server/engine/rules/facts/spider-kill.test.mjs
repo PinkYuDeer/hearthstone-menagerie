@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, until, spider, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 // D4/D5/D9 and C1: true death identity/authority is decided before animal scoring.
 const game = () => {
@@ -10,7 +11,7 @@ const game = () => {
 };
 const read = g => createRoomFacts(g.room()).restrict(['kill', 'kill.cause'], { requestId: g.requestId, subjectId: g.ids[0] })
   .observe('kill.cause', until(20), { victimId: g.ids[2] });
-const derive = g => deriveScores(createRuleSet({ animals: [spider], facts: FACT_DEFINITIONS }), g.room());
+const derive = g => deriveScores(createRuleSet({ animals: [spider, parrot], facts: FACT_DEFINITIONS }), g.room());
 const effects = g => derive(g).effects.filter(row => row.source.animalKey === 'spider');
 const scores = g => effects(g).filter(row => row.kind === 'score');
 

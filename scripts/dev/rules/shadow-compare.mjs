@@ -3,6 +3,7 @@ import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareOutcome, inStage } from '#scripts/dev/rules/comparison.mjs';
 import { logPath } from '#server/paths.mjs';
+import { describeDifference, groupDifferences } from '#scripts/dev/rules/difference-groups.mjs';
 
 async function* records(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -16,7 +17,7 @@ async function* records(directory) {
   }
 }
 
-export async function compareCorpus(directory, { stage = 'all', evaluate, outputDirectory } = {}) {
+export async function compareCorpus(directory, { stage = 'all', evaluate, outputDirectory, group = false } = {}) {
   if (!evaluate) throw new Error('An evaluator is required; recorded output cannot be its own comparison.');
   const differences = [], coverage = new Set();
   let equal = 0, total = 0;
@@ -31,27 +32,36 @@ export async function compareCorpus(directory, { stage = 'all', evaluate, output
     count.total++;
     if (comparison.equal) { equal++; count.equal++; }
     else differences.push({ path, inputDigest: record.inputDigest, kind: record.kind, ...comparison,
+      ...(group ? { grouping: describeDifference(record, comparison, stage, candidate) } : {}),
       ...(candidate.error ? { evaluatorError: candidate.error } : {}) });
   }
   if (!total) throw new Error(`No ${stage} golden records in ${directory}`);
   const report = { stage, corpus: resolve(directory), total, equal,
     different: differences.length, rate: equal / total, byKind,
     effectiveRoleIds: [...coverage].sort((a, b) => a - b), differences };
+  if (group) {
+    report.groups = groupDifferences(differences);
+    if (report.groups.reduce((sum, item) => sum + item.count, 0) !== report.different)
+      throw new Error('Grouped difference count does not match the report');
+  }
   if (outputDirectory) {
     await mkdir(outputDirectory, { recursive: true });
     await writeFile(join(outputDirectory, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
-    await writeFile(join(outputDirectory, 'summary.txt'), `${stage}: ${equal}/${total} identical; ${differences.length} differences\n`);
+    const lines = [`${stage}: ${equal}/${total} identical; ${differences.length} differences`,
+      ...(report.groups ?? []).map(item => JSON.stringify({ ...item, members: undefined }))];
+    await writeFile(join(outputDirectory, 'summary.txt'), `${lines.join('\n')}\n`);
   }
   return report;
 }
 
 export async function main(args = process.argv.slice(2)) {
   const directory = args.shift();
-  if (!directory || directory.startsWith('--')) throw new Error('Usage: shadow-compare.mjs <corpus> --stage=<grants|scores|interactions|obligations|collaboration|all> [--self-check|--engine=<module>]');
-  let stage = 'all', selfCheck = false, enginePath;
+  if (!directory || directory.startsWith('--')) throw new Error('Usage: shadow-compare.mjs <corpus> --stage=<grants|scores|interactions|obligations|collaboration|all> [--group] [--self-check|--engine=<module>]');
+  let stage = 'all', selfCheck = false, enginePath, group = false;
   for (const option of args) {
     if (option.startsWith('--stage=')) stage = option.slice(8);
     else if (option === '--self-check') selfCheck = true;
+    else if (option === '--group') group = true;
     else if (option.startsWith('--engine=')) enginePath = resolve(option.slice(9));
     else throw new Error(`Unknown option: ${option}`);
   }
@@ -73,9 +83,10 @@ export async function main(args = process.argv.slice(2)) {
   else throw new Error('Unknown evaluator; use a registered scores, grants or obligations module');
   const evaluate = stage === 'collaboration' ? module.evaluateCollaborations : module.evaluateGolden ?? module.evaluateLegacy;
   if (typeof evaluate !== 'function') throw new Error('Evaluator must export evaluateGolden(record)');
-  const report = await compareCorpus(directory, { stage, evaluate,
+  const report = await compareCorpus(directory, { stage, evaluate, group,
     outputDirectory: logPath('rules', 'shadow', stage, selfCheck ? 'self-check' : 'candidate', basename(resolve(directory))) });
   console.log(`${stage}: ${report.equal}/${report.total} identical (${report.rate * 100}%); ${report.different} differences`);
+  for (const item of report.groups ?? []) console.log(JSON.stringify({ ...item, members: undefined }));
   return report;
 }
 

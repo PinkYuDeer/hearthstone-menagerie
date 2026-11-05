@@ -26,7 +26,8 @@ import rabbit from '#server/engine/rules/animals/rabbit.mjs';
 import fox from '#server/engine/rules/animals/fox.mjs';
 import pangolin from '#server/engine/rules/animals/pangolin.mjs';
 import goshawk from '#server/engine/rules/animals/goshawk.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 export const ANIMAL_IMPLEMENTATIONS = Object.freeze([elephant, deer, weasel, monkey, koi, peacock, owl, mouse, panda,
   viper, wolf, hedgehog, spider, flamingo, dog, rooster, bear, turtle, skunk, pufferfish, mandarinDuck,
-  lion, cat, rabbit, fox, pangolin, goshawk]);
+  lion, cat, rabbit, fox, pangolin, goshawk, parrot]);

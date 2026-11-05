@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRoomFacts, until, dog, createRuleSet, FACT_DEFINITIONS, deriveScores } from '#server/engine/rules/index.mjs';
 import { projectRoom } from '#server/engine/visibility.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 // C1: current command records are qualified at the bound fact boundary.
 const use = (g, god = false) => g.room().current.skills.find(row => row.kind !== 'copy'
@@ -14,7 +15,7 @@ const report = (g, gameRound, extra = {}, actor = g.judge, requestId = use(g).id
     killable: true, survived: true, ...extra });
   return g.room().current.battleReports.at(-1);
 };
-const derive = g => deriveScores(createRuleSet({ animals: [dog], facts: FACT_DEFINITIONS }), g.room());
+const derive = g => deriveScores(createRuleSet({ animals: [dog, parrot], facts: FACT_DEFINITIONS }), g.room());
 const effects = g => derive(g).effects.filter(row => row.kind === 'score' && row.source.animalKey === 'dog');
 const points = g => effects(g).reduce((sum, row) => sum + row.delta, 0);
 

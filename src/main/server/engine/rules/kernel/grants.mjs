@@ -2,6 +2,7 @@
  * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
 import { animalKeyFor, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/kernel/windows.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 export const instanceIdFor = (origin, ownerId, animalKey) => `${origin}:${ownerId}:${animalKey}`;
 const kindOf = use => use.kind ?? use.payload?.mode ?? 'use';
@@ -41,7 +42,7 @@ export function symbiosisWindow(room, params = KERNEL_PARAMS) {
   return from(start);
 }
 
-export function deriveGrants(room, { params = KERNEL_PARAMS } = {}) {
+export function deriveGrants(room, { params = KERNEL_PARAMS, animals = [parrot] } = {}) {
   const instances = new Map();
   function add(animalKey, owner, subject, origin, state, grantWindow, sourceUseId = null) {
     const instanceId = instanceIdFor(origin, owner, animalKey), existing = instances.get(instanceId);
@@ -59,18 +60,20 @@ export function deriveGrants(room, { params = KERNEL_PARAMS } = {}) {
   for (const choice of choices) {
     const state = choice.subject == null ? 'pendingBinding' : 'active';
     add(choice.animalKey, choice.owner, choice.subject, choice.origin, state, choice.window);
-    if (choice.animalKey !== 'parrot') continue;
+    const definition = animals.find(animal => animal.key === choice.animalKey);
+    if (!definition?.grants) continue;
     const owner = choice.origin === 'symbiosis'
       ? { actorType: 'god', ownerId: choice.owner, playerId: choice.subject } : { playerId: choice.owner };
     const accepted = approvedCopy(room, owner);
+    const copies = [];
     for (const use of room.current?.skills ?? []) {
       if (!sameOwner(use, owner) || kindOf(use) !== 'copy' || !isParrot(use)) continue;
       if (!['approved', 'rejected'].includes(use.status)) continue;
       const copied = animalKeyFor(use.payload?.copiedRoleId ?? room.current?.picks?.[use.payload?.targetId]);
-      if (copied === 'parrot') throw new RangeError('Parrot cannot copy parrot');
-      add(copied, choice.owner, choice.subject, choice.origin === 'symbiosis' ? 'symbiosis' : 'copy',
-        use === accepted && !use.withdrawn ? state : 'revoked', choice.window, use.id ?? null);
+      copies.push({ animalKey: copied, useId: use.id ?? null, current: use === accepted && !use.withdrawn });
     }
+    for (const grant of definition.grants({ choice, state, copies }))
+      add(grant.animalKey, grant.owner, grant.subject, grant.origin, grant.state, grant.grantWindow, grant.sourceUseId);
   }
   return [...instances.values()].sort((left, right) => left.priority - right.priority
     || left.instanceId.localeCompare(right.instanceId));

@@ -151,6 +151,7 @@ for (const archetype of IMPLEMENTED_ARCHETYPES)
     }
     if (archetype === 'passivePlacement') source.placement = { slot: 'placement', apply: () => ({ effects: [], needs: [] }) };
     if (archetype === 'finalizer') source.finalize = { slot: 'share', apply: () => ({ effects: [], needs: [] }) };
+    if (archetype === 'meta') { delete source.emit; source.grants = () => []; }
     if (['declaredDeferredTarget', 'timedCommand'].includes(archetype)) source.resolve = () => ({ state: 'bound', value: null });
     if (['timedCommand', 'entryConstraint'].includes(archetype)) source.execution = { rules: ['test.rule'], mode: 'notification', audience: 'affected' };
     const before = { ...source };

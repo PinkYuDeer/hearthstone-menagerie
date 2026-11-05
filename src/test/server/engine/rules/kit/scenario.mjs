@@ -210,7 +210,7 @@ export class RuleScenario {
     const factInput = { current: { scenarioFacts: [...room.current.scenarioFacts,
       ...declared.map(kind => ({ kind }))] } };
     const catalog = scenarioFactCatalog(factInput, registered);
-    const instances = deriveGrants(room, { params: ruleSet.params }).map(grant => ({ ...grant,
+    const instances = deriveGrants(room, { params: ruleSet.params, animals: ruleSet.animals }).map(grant => ({ ...grant,
       definition: detach(ruleSet.animals.find(row => row.key === grant.animalKey)) }));
     const records = roomRecords(room);
     records.decisions.push(...copy(room.current.scenarioDecisions ?? [])); records.locks.push(...copy(room.current.scenarioLocks ?? []));

@@ -4,11 +4,13 @@ import { createRoomFacts, createRuleSet, FACT_DEFINITIONS, rooster, deriveScores
   from '#server/engine/rules/index.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import parrot from '#server/engine/rules/animals/parrot.mjs';
 
 const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const rules = createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS });
 const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
-const productRules = createRuleSet({ animals: [rooster, ...ANIMAL_KEYS.filter(key => key !== 'rooster').map(inert)], facts: FACT_DEFINITIONS });
+const productRules = createRuleSet({ animals: [rooster, parrot,
+  ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], facts: FACT_DEFINITIONS });
 const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])
   .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
 const kill = (builder, victimId, alivePlayerIds, extra = {}) => builder.fact('kill',

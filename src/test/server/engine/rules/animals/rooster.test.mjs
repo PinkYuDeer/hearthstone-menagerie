@@ -17,7 +17,8 @@ const coverageRequests = input => {
   const requests = [], definition = { ...rooster, emit(activation, ctx) {
     requests.push(...rooster.coverageRequests(activation, ctx)); return { effects: [], needs: [] };
   } };
-  const rules = createRuleSet({ animals: [definition, ...ANIMAL_KEYS.filter(key => key !== 'rooster').map(inert)],
+  const rules = createRuleSet({ animals: [definition, ...ANIMAL_KEYS.filter(key => key !== 'rooster')
+    .map(key => key === 'parrot' ? ruleSet.animals.find(animal => animal.key === key) : inert(key))],
     facts: FACT_DEFINITIONS });
   if (typeof input.build !== 'function') deriveScores(rules, input);
   else {
