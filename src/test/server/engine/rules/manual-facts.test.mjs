@@ -36,6 +36,29 @@ test('R1.5 通用事实：无专用动物也可登记 → 原生、复制和共�
   assert.deepEqual(s.room.current.battleReports, []);
 });
 
+test('R1.5 开战阵容：只登记数量，是否上场随从由同一基础事实推导', () => {
+  const s = sourceScenario('deer', 'native'), key = { playerId: s.id(0), gameRound: 4 };
+  record(s, { kind: 'board.minionCount', key, value: { count: 0, cannotPlay: true } });
+  const facts = createRoomFacts(s.room);
+  assert.equal(facts.get('board.minionCount', key).value.count, 0);
+  for (const requestId of ['native-use', 'copy-use', 'symbiosis-use']) {
+    const restricted = facts.restrict(['minion.play'], { requestId });
+    const played = restricted.get('minion.play', key);
+    assert.equal(played.state, 'known');
+    assert.equal(played.value.present, false);
+    assert.equal(played.value.cannotPlay, true);
+    for (const read of ['list', 'observe']) {
+      const observed = restricted[read]('minion.play', at(4), { playerId: s.id(0) });
+      assert.equal(observed.state, 'known');
+      assert.equal(observed.value.length, 1);
+      assert.equal(observed.value[0].present, false);
+      assert.ok(observed.refs.some(ref => ref.identity.factId === s.room.current.ruleFacts[0].id));
+    }
+  }
+  assert.throws(() => record(s, { kind: 'minion.play', key, value: { count: 1, cannotPlay: false } }),
+    error => error.status === 400);
+});
+
 test('R1.5 黑赐：逐回合基础次数推导累计，缺一回合不声称完整，选择覆盖与击杀覆盖分开', () => {
   const s = sourceScenario('deer', 'native');
   const playerId = s.id(0), key = { playerId, fromRound: 1, throughRound: 3 };
