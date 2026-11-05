@@ -5,6 +5,7 @@ import { need, sourceOf, validateEffect } from '#server/engine/rules/kernel/effe
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';
 import { reflectionLayerLedger, reflectionScoreLedger, reflectionReward } from '#server/engine/rules/interactions/reflection.mjs';
+import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 
 const encoded = value => JSON.stringify(canonical(value));
 const identity = activation => encoded([activation.instance.instanceId, activation.use?.useId ?? activation.source?.useId ?? null]);
@@ -14,7 +15,7 @@ const known = (value, refs = []) => immutable({ state: 'known', value, source: '
 const missing = (state, reason, refs) => immutable({ state, value: null, source: 'rule_interactions', reason, refs });
 const eventRounds = window => Array.from({ length: whole().until }, (_unused, index) => index + 1).filter(round => contains(window, round));
 
-export function createInteractions({ activations, contextFor, terminal = { state: 'unknown', value: null } }) {
+export function createInteractions({ activations, contextFor, terminal = { state: 'unknown', value: null }, constraints = CONSTRAINT_DEFINITIONS }) {
   activations = immutable(activations);
   const compiled = new Map();
   for (const activation of activations) {
@@ -123,7 +124,7 @@ export function createInteractions({ activations, contextFor, terminal = { state
     if (selected.needs.length || !selected.layers.length) return { effect, derived: [], needs: selected.needs, triggered: [] };
     const implementations = new Set(selected.layers.map(layer => layer.apply));
     if (implementations.size !== 1) throw new TypeError('A slot requires one registered interceptor implementation');
-    const result = selected.layers[0].apply(effect, selected.layers);
+    let result = selected.layers[0].apply(effect, selected.layers, { constraints });
     if (!result || !Array.isArray(result.derived)) throw new TypeError('Interceptor must return effect and derived effects');
     validateEffect(result.effect);
     if (result.effect.key !== effect.key || encoded(result.effect.source) !== encoded(effect.source))
@@ -132,7 +133,18 @@ export function createInteractions({ activations, contextFor, terminal = { state
       validateEffect(derived);
       if (!derived.tags.includes('derived')) throw new TypeError('An interceptor can only emit derived effects');
     }
-    return { ...result, needs: [], triggered: selected.layers.map(layer => layer.key) };
+    const triggered = selected.layers.map(layer => layer.key);
+    // Redirected restrictions must respect protection of their actual recipient.
+    // This is target protection within reflection, using the same immunity slot.
+    if (slot === 'reflection' && effect.kind === 'constraint' && result.effect.recipient !== effect.recipient) {
+      const protection = selectedFor(result.effect, 'immunity');
+      if (protection.needs.length) return { ...result, needs: protection.needs, triggered };
+      if (protection.layers.length) {
+        result = { ...result, effect: protection.layers[0].apply(result.effect, protection.layers).effect };
+        triggered.push(...protection.layers.map(layer => layer.key));
+      }
+    }
+    return { ...result, needs: [], triggered };
   }
 
   function applyFinal(effect) {
@@ -174,5 +186,7 @@ export function createInteractions({ activations, contextFor, terminal = { state
     }
     return { effect: current, derived, needs, triggered };
   }
-  return Object.freeze({ layers: immutable(layers), needs: immutable(conflicts), targetProtection, targetAvailability, reflectionLayers, apply, applyFinal });
+  const boundaries = window => [...new Set([window.from, window.until + 1, ...layers.flatMap(layer =>
+    [layer.window.from, layer.window.until + 1]).filter(round => round > window.from && round <= window.until)])].sort((a, b) => a - b);
+  return Object.freeze({ layers: immutable(layers), needs: immutable(conflicts), boundaries, targetProtection, targetAvailability, reflectionLayers, apply, applyFinal });
 }

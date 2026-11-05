@@ -29,6 +29,9 @@ export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, so
     errors.push(...animalDefinitionErrors(animal).map(error => `Animal ${String(animal.key)}: ${error}`));
     if (Array.isArray(animal.uses)) for (const kind of animal.uses)
       if (!facts.has(kind)) errors.push(`Animal ${String(animal.key)} uses an unregistered fact: ${String(kind)}`);
+    for (const rule of animal.execution?.rules ?? [])
+      if (!ruleSet.constraints?.some(constraint => constraint.rule === rule))
+        errors.push(`Animal ${String(animal.key)} uses an unregistered constraint: ${String(rule)}`);
     for (const facet of ['placement', 'intercept', 'finalize']) if (animal[facet]) {
       const hook = animal[facet], key = `${facet}:${hook.slot}`;
       if (slots.has(key) && slots.get(key) !== hook.apply) errors.push(`Conflicting implementation for ${key}`);

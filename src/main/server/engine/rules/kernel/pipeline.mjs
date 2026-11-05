@@ -73,7 +73,7 @@ function uniqueNeeds(needs) {
 
 export function runPipeline({ ruleSet, instances, records, facts, scoreInputs }) {
   const needs = [], rawEffects = [], diagnostics = [], triggered = new Set();
-  const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs });
+  const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints: ruleSet.constraints });
   const { players, baseScores } = scoreInputs;
   if (!Array.isArray(baseScores) || baseScores.length !== players.length || baseScores.some(value => !Number.isFinite(value)))
     throw new TypeError('Placement score table must contain one finite score per player');
@@ -104,7 +104,9 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs })
       }
       timeOutcome = contextFor(owner).facts.get(effect.eventTime.query.kind, effect.eventTime.query.key ?? {});
     }
-    if (!['score', 'note'].includes(effect.kind)) diagnostics.push({ kind: 'unimplementedEffectKind', effectKey: effect.key, effectKind: effect.kind });
+    if (!['score', 'note', 'constraint'].includes(effect.kind)) diagnostics.push({ kind: 'unimplementedEffectKind', effectKey: effect.key, effectKind: effect.kind });
+    if (effect.kind === 'constraint' && !ruleSet.constraints?.some(definition => definition.rule === effect.rule))
+      diagnostics.push({ kind: 'unregisteredConstraint', effectKey: effect.key, rule: effect.rule });
     const applied = windowEffect(effect, activation, timeOutcome);
     needs.push(...applied.needs);
     if (applied.effect) acceptedEffects.set(applied.effect.key, applied.effect);
@@ -116,7 +118,7 @@ export function runPipeline({ ruleSet, instances, records, facts, scoreInputs })
   placement.triggered.forEach(key => triggered.add(key));
   for (const activation of activations) {
     const definition = activation.instance.definition;
-    if (terminal.state === 'known' && terminal.value < activation.window.from) {
+    if (isEmpty(activation.window) || terminal.state === 'known' && terminal.value < activation.window.from) {
       rawEffects.push(note(activation, 'inactive', { label: { key: 'outsideWindow' }, refs: terminal.refs ?? [] }));
       continue;
     }

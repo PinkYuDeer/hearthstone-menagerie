@@ -43,3 +43,9 @@ export { default as mandarinDuck } from '#server/engine/rules/animals/mandarin-d
 export { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 export { defineConstraint, constraintDefinitionErrors, evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 export { CONSTRAINT_DEFINITIONS, constraintRegistryErrors, createConstraintCatalog } from '#server/engine/rules/constraints/catalog.mjs';
+export { default as lion } from '#server/engine/rules/animals/lion.mjs';
+export { default as cat } from '#server/engine/rules/animals/cat.mjs';
+export { default as rabbit } from '#server/engine/rules/animals/rabbit.mjs';
+export { default as fox } from '#server/engine/rules/animals/fox.mjs';
+export { default as pangolin } from '#server/engine/rules/animals/pangolin.mjs';
+export { default as goshawk } from '#server/engine/rules/animals/goshawk.mjs';

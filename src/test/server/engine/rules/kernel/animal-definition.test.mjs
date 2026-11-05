@@ -151,7 +151,8 @@ for (const archetype of IMPLEMENTED_ARCHETYPES)
     }
     if (archetype === 'passivePlacement') source.placement = { slot: 'placement', apply: () => ({ effects: [], needs: [] }) };
     if (archetype === 'finalizer') source.finalize = { slot: 'share', apply: () => ({ effects: [], needs: [] }) };
-    if (archetype === 'declaredDeferredTarget') source.resolve = () => ({ state: 'bound', value: null });
+    if (['declaredDeferredTarget', 'timedCommand'].includes(archetype)) source.resolve = () => ({ state: 'bound', value: null });
+    if (['timedCommand', 'entryConstraint'].includes(archetype)) source.execution = { rules: ['test.rule'], mode: 'notification', audience: 'affected' };
     const before = { ...source };
     const result = defineAnimal(source);
     assert.deepEqual(source, before);
@@ -194,7 +195,8 @@ test('elephant definition architecture §5.3: postgame random lock metadata → 
 
 test('elephant definition architecture §5.3: eleven catalogued lifecycles → unimplemented presets are explicit and cannot execute', () => {
   assert.equal(ARCHETYPE_KEYS.length, 11);
-  assert.equal(IMPLEMENTED_ARCHETYPES.length, 8);
+  assert.ok(IMPLEMENTED_ARCHETYPES.includes('timedCommand'));
+  assert.ok(IMPLEMENTED_ARCHETYPES.includes('entryConstraint'));
   for (const key of ARCHETYPE_KEYS) {
     const metadata = getArchetype(key);
     assert.equal(metadata, ANIMAL_ARCHETYPES[key]);

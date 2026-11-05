@@ -42,7 +42,7 @@ export function batchHooks(activations, facet) {
 
 /** Contexts share the effective fact view. Placement can feed accepted Effects to
  * the scoring pipeline without running Emit or asking for coverage authority. */
-export function prepareAnimalRuntime({ instances, records, facts, scoreInputs }) {
+export function prepareAnimalRuntime({ instances, records, facts, scoreInputs, constraints }) {
   const needs = [], diagnostics = [...(scoreInputs.diagnostics ?? [])];
   let placements = placementFor(facts, scoreInputs), projectedFacts = facts;
   let terminal = facts.definitions.some(fact => fact.kind === 'game.terminal')
@@ -65,7 +65,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs })
       activations.push(immutable({ ...initial, window: intersect(instance.grantWindow, skillWindow) }));
     }
   }
-  interactions = createInteractions({ activations, contextFor, terminal });
+  interactions = createInteractions({ activations, contextFor, terminal, constraints });
   function projectPlacement({ accept = effect => effect } = {}) {
     const effects = [], blasts = [], triggered = new Set();
     for (const hook of batchHooks(activations, 'placement')) {
@@ -88,7 +88,7 @@ export function prepareAnimalRuntime({ instances, records, facts, scoreInputs })
       }
       for (const effect of result.effects) { const applied = accept(effect); if (applied) effects.push(applied); }
     }
-    interactions = createInteractions({ activations, contextFor, terminal });
+    interactions = createInteractions({ activations, contextFor, terminal, constraints });
     needs.push(...interactions.needs);
     const source = { instance: { instanceId: 'kernel:placement', animalKey: 'kernel', origin: 'native', owner: 'judge', subject: null } };
     for (const { playerId, outcome } of placements) if (outcome.state !== 'known')

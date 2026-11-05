@@ -17,7 +17,10 @@ export function createAnimalContext({ definition, activation, facts, instances, 
   };
   return Object.freeze({ scope: scoreInputs.scope, matchRound: scoreInputs.matchRound,
     params: definition.params, facts: restricted,
-    interactions: Object.freeze({ targetProtection: (playerId, gameRound) => {
+    interactions: Object.freeze({ boundaries: window => {
+      if (!interactions) throw new Error('Interaction queries require compiled activations');
+      return interactions.boundaries(window);
+    }, targetProtection: (playerId, gameRound) => {
       if (!interactions) throw new Error('Interaction queries require compiled activations');
       return interactions.targetProtection(playerId, gameRound);
     }, reflectionLayers: (playerId, gameRound) => {

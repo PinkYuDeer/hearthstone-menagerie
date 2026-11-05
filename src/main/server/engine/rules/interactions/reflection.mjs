@@ -37,7 +37,20 @@ export function reflectionReward(effect, layer, delta, index, final = false) {
   });
 }
 
-export function applyReflection(effect, layers) {
+export function applyReflection(effect, layers, { constraints = [] } = {}) {
+  if (effect.kind === 'constraint' && layers.length) {
+    let rule = effect.rule, recipient = effect.recipient;
+    for (let index = 0; index < layers.length; index++) {
+      const definition = constraints.find(definition => definition.rule === rule);
+      if (!definition) throw new RangeError(`Unregistered constraint: ${rule}`);
+      if (definition.onReflect.inverse) rule = definition.onReflect.inverse;
+      else recipient = recipient === effect.recipient ? effect.source.subjectId : effect.recipient;
+    }
+    return { effect: { ...effect, rule, recipient, originalRecipient: effect.recipient, originalRule: effect.rule,
+      reflected: true, reflectedByRequestIds: layers.map(layer => layer.useId ?? layer.instanceId),
+      reflectionLayers: layers.map((layer, index) => ({ key: layer.key, source: layer.source,
+        nonScoreReward: layer.nonScoreReward, selfReflection: layer.selfReflection, index })) }, derived: [] };
+  }
   if (!layers.length || effect.kind !== 'score' || effect.delta === 0) return { effect, derived: [] };
   const ledger = reflectionScoreLedger(effect.delta, layers);
   return { effect: { ...effect, delta: ledger.at(-1).delta, originalDelta: effect.delta, reflected: true,

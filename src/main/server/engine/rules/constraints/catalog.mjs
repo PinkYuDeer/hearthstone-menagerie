@@ -18,7 +18,8 @@ export const CONSTRAINT_DEFINITIONS = immutable([
     value => booleanResult(value.upgraded, false), 'do_not_upgrade_tavern'),
   row('tavern.mustUpgrade', { inverse: 'tavern.noUpgrade' }, 'tavern.upgrade',
     value => booleanResult(value.upgraded, true), 'upgrade_tavern', {}, [
-      { fact: 'tavern.affordability', check: value => typeof value.canUpgrade === 'boolean' ? !value.canUpgrade : null },
+      { fact: 'tavern.affordability', check: value => typeof value.exceptionAccepted === 'boolean' ? value.exceptionAccepted
+        : typeof value.canUpgrade === 'boolean' ? !value.canUpgrade : null },
     ]),
   row('board.maxMinions', { redirect: 'source' }, 'board.minionCount',
     (value, ctx) => value.closed === true ? count(value.count, ctx.params.maximum) : 'unknown',

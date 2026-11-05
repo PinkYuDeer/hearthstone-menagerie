@@ -66,6 +66,27 @@ test('rabbit catalog: failed upgrade with missing capacity → unknown; proven i
   assert.equal(verdict(rule, outcome, { 'tavern.affordability': known({ canUpgrade: false }) }), 'notApplicable');
   assert.equal(verdict(rule, { state: 'conflict', value: null },
     { 'tavern.affordability': known({ canUpgrade: false }) }), 'conflict');
+  assert.equal(verdict(rule, outcome, { 'tavern.affordability': known({ canUpgrade: false, exceptionAccepted: false }) }), 'violated');
+});
+
+test('rabbit exception fact: judge-verified current screenshot → exempt; missing/old proof → unknown', () => {
+  // Adapter unit input: only recorded screenshot and judge verification qualify.
+  const key = { requestId: 'use', playerId: 'p', gameRound: 2 };
+  const request = { id: 'use', status: 'approved', evidenceRevision: 1, payload: { effectiveRound: 2 },
+    collaboration: { verifiedCannotUpgradePlayerIds: ['p'] },
+    judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p', evidenceRevision: 1, gameRound: 2 }],
+    replies: [{ id: 'reply', playerId: 'p', evidenceRevision: 1, attachments: ['attachment'] }] };
+  const room = { current: { skills: [request] } };
+  const read = value => createRoomFacts(value).get('tavern.affordability', key);
+  assert.equal(read(room).value.exceptionAccepted, true);
+  const assessment = { ...key, canUpgrade: false, acceptedCannotUpgrade: true, reviewedAt: 'reviewed',
+    availableCoins: 0, upgradeCost: 6, boardMinionCount: 0, handMinionCount: 0,
+    coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, shortfall: 6 };
+  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [assessment] } }).state, 'known');
+  assert.equal(read({ current: { ...room.current, formalUpgradeAssessments: [{ ...assessment, canUpgrade: true }] } }).state, 'conflict');
+  for (const replacement of [{ ...request, replies: [] }, { ...request, evidenceRevision: 2 },
+    { ...request, collaboration: {} }, { ...request, withdrawn: true }])
+    assert.equal(read({ current: { skills: [replacement] } }).state, 'unknown');
 });
 
 test('pangolin inverse: proven inability to play → exempt; open board/gift window → unknown', () => {

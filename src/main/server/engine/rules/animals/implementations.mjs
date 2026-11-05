@@ -20,6 +20,13 @@ import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
 import mandarinDuck from '#server/engine/rules/animals/mandarin-duck.mjs';
+import lion from '#server/engine/rules/animals/lion.mjs';
+import cat from '#server/engine/rules/animals/cat.mjs';
+import rabbit from '#server/engine/rules/animals/rabbit.mjs';
+import fox from '#server/engine/rules/animals/fox.mjs';
+import pangolin from '#server/engine/rules/animals/pangolin.mjs';
+import goshawk from '#server/engine/rules/animals/goshawk.mjs';
 
 export const ANIMAL_IMPLEMENTATIONS = Object.freeze([elephant, deer, weasel, monkey, koi, peacock, owl, mouse, panda,
-  viper, wolf, hedgehog, spider, flamingo, dog, rooster, bear, turtle, skunk, pufferfish, mandarinDuck]);
+  viper, wolf, hedgehog, spider, flamingo, dog, rooster, bear, turtle, skunk, pufferfish, mandarinDuck,
+  lion, cat, rabbit, fox, pangolin, goshawk]);

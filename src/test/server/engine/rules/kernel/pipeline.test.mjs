@@ -154,11 +154,11 @@ test('pipeline migration contract: active animal without emitter or pending God 
   assert.notEqual(pending.settlement.state, 'ready'); assert.equal(pending.settlement.results, null);
 });
 
-test('pipeline migration contract: an unimplemented constraint effect → partial state identifies unsupported work', () => {
+test('pipeline constraint contract: an unregistered rule → partial state identifies unsupported work', () => {
   const animal = definition({ emit: activation => ({ effects: [rules.constraint(activation, 'command', 'A', 'test.rule')], needs: [] }) });
   const result = pipeline(saved(), [animal]);
   assert.equal(result.settlement.state, 'partial'); assert.equal(result.settlement.results, null);
-  assert.equal(result.diagnostics.some(row => row.kind === 'unimplementedEffectKind'), true);
+  assert.equal(result.diagnostics.some(row => row.kind === 'unregisteredConstraint'), true);
   assert.deepEqual(result.stages, rules.SCORE_PIPELINE_STAGES);
 });
 

@@ -9,6 +9,7 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
 import { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
 import { resolutionReferences } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { constraintTargetInputs } from '#server/engine/rules/adapters/constraint-targets.mjs';
 
 const passiveAnimals = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
 const defaultBaseScores = [9, 7, 6, 5, 4, 3, 2, 1];
@@ -169,6 +170,7 @@ export function readRoomScoreInputs(room, { instances, records } = {}) {
   for (const id of provenance) {
     const use = rawUses.find(use => use.id === id.useId);
     if (kindOf(use) === 'copy') continue;
+    resolutions.push(...constraintTargetInputs(room, use, id));
     if (id.animalKey === 'panda') resolutions.push(pandaResolution(use, id, ledger?.registrations?.[`panda:${use.id}`], validScope));
     if (id.animalKey === 'viper') for (const [hitIndex, hit] of viperHits(use.payload).entries())
       resolutions.push(viperResolution(room, use, id, hit, hitIndex, ledger?.registrations?.[`viper:${use.id}:${hitIndex}`], validScope, diagnostics));
