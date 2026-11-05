@@ -1192,3 +1192,11 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 - [实际切换验收](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/beta/docs/records/testing/beta-layout-service-cutover-20261105.md)；本机详细证据在内测data/backups/layout-cutover-20261105/evidence/。
 - 自动审批拒绝本次临时夹具联接及限定普通文件清理，命令均未执行；zoo-work/tmp/beta-service-cutover保留待清，正式内测根目录清理已完成，P6全局清空未冒称完成。
 - P4完整实局与伴侣打包验收、P5主站持久数据迁回、P6清空zoo-work、P7删旧服务分支，以及T/R/E/D/S/M仍单独待办。
+
+## 2026-11-05 伴侣源码目录简化
+
+- [x] 去掉 companion 目录和项目文件的 Zoo. 点分前缀；Agent/Contracts、Collector/Core 等按所属组件嵌套，解决方案为Companion.slnx。
+- [x] 同步项目引用、构建脚本、CI、现行文档与201项历史当前路径映射；Agent排除Contracts重复编译，开发启动路径同步短名。
+- 九项目Release构建通过（0错误、1条既有CS8619），Launcher与UpdateWorker纯编译通过；beta lint/source/import/syntax及PS/Python静态解析通过，主站smoke534/534、0跳过。未执行伴侣打包/发布/真实运行。
+- [命名简化验收](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/beta/docs/records/testing/companion-directory-names-20261105.md)。
+- beta源码与验收提交be4aa3e4，主站仅同步命名事实与进度。
