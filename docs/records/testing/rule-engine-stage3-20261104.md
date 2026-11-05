@@ -62,3 +62,10 @@ Test-removed: tests/unit/duck-wolf-rework.test.mjs#duck averages final scores in
 - 建议用户确认继续后：先完成阶段3唯一一次A3及差异判读，补齐逐项验收与测试体量检查，再决定阶段3门槛；保持D10冻结和阶段5统一切换边界，不修旧引擎、不补历史兼容。目标仍为阶段0–8全部完成。
 
 E1旧语料删除此前两次被自动审批拒绝（blocked by policy），无删除发生，继续保持未勾选。E3阶段0/1原5份979行收拢为39/57行两份，5条Test-removed原文保留；详细分诊原字节移到test-triage/triage-review-20261103.md，SHA256与原文件相同。阶段0–3目前各一份且≤150行。E2已清10份成功中间日志639635字节，保留最终替代、失败与门槛；清单和SHA见`e2-previous-stages-cleanup.json`，全项目清理及阶段4–8继续。
+
+## 移入 beta 后复验（2026-11-05）
+
+- 规则目录已按调整三移至 `src/main/server/engine/rules/`，规则测试及 fixtures 移至 `src/test/server/engine/rules/`。
+- 交互与规则测试 1041/1041，通过；全量 guard 1146/1146、冒烟 17/17，零失败、取消、跳过和 TODO。
+- lint、源码、导入、语法与规则边界检查通过；规则边界 94 个模块零违规。
+- 4.4 的局后核对回归已用最小修补恢复；该修补只区分击杀事实和独立护甲/勇气报告，不扩大 coverage 权威。

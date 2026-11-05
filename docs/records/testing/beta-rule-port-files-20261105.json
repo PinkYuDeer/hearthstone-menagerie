@@ -15,7 +15,8 @@
       "old": "eslint.config.mjs",
       "new": "config/eslint.config.mjs",
       "disposition": "merged-config",
-      "reason": "Strict rules/tool roots merged into existing beta ESLint configuration"
+      "reason": "Strict rules/tool roots merged into existing beta ESLint configuration",
+      "targetSha256": "06b15d5e9ed0c824b71ff0f5774fb6073690e555907c0eb61a1f75a7795d8312"
     },
     {
       "status": "A",
@@ -31,7 +32,7 @@
       "new": "src/main/server/ingest/combat/combat-coverage-confirmation.mjs",
       "disposition": "port",
       "reason": "Engine/retained committed fix/shadow tool",
-      "targetSha256": "c9b5ba924de77105351e626914885fb7afcb1990139b97c683320d1df176493d"
+      "targetSha256": "267e9bb39c7de039e4616403c4fd06bcea35581174b30de7e5481afe355c0f4e"
     },
     {
       "status": "A",
@@ -111,7 +112,7 @@
       "new": "src/main/server/engine/postgame-coverage-state.mjs",
       "disposition": "port",
       "reason": "Engine/retained committed fix/shadow tool",
-      "targetSha256": "871cd00bc12ac3f251c8a0e38d5fcb6211c9f4371c64d27ad039f7cbc08570cd"
+      "targetSha256": "4594f86756d2105fb63145a459b444c2369f4cbd257169cdbbf3cb8175123dcf"
     },
     {
       "status": "M",
@@ -925,84 +926,96 @@
       "old": "project/docs/architecture/architecture.md",
       "new": "docs/architecture/architecture.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "6749e86b759d4ed012126f6926620b721d4f59adc34e559b548e15467b231924"
     },
     {
       "status": "M",
       "old": "project/docs/governance/user-agreements.md",
       "new": "docs/governance/user-agreements.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "ed632276cbb5c6016ddf199f2ee836f7f7c97c11884535bff408c395c638b9f8"
     },
     {
       "status": "M",
       "old": "project/docs/product/settlement-fact-review.md",
       "new": "docs/product/settlement-fact-review.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "4f13421105fe124b13ea0bf6ef5a5df1ab681020ec706dd3aaf3b906318cbb6c"
     },
     {
       "status": "M",
       "old": "project/docs/testing/README.md",
       "new": "docs/testing/README.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "82c081b547f712289847d7090101d13319d81ea5726ca60dcf207b274bd3baed"
     },
     {
       "status": "A",
       "old": "project/docs/testing/test-writing-rules.md",
       "new": "docs/testing/test-writing-rules.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "36564617566839aaa1758145d3784f54c8aced673ba0ee4f8c63679b9370c8f2"
     },
     {
       "status": "A",
       "old": "project/records/plans/animal-rule-engine-architecture-20261103.md",
       "new": "docs/records/plans/animal-rule-engine-architecture-20261103.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "4d325e630a15cd3c363a506f27ee7e39782bcc0efe61d2e057caa4b41d2a60fa"
     },
     {
       "status": "A",
       "old": "project/records/plans/animal-rule-engine-refactor-adjustment-20261104.md",
       "new": "docs/records/plans/animal-rule-engine-refactor-adjustment-20261104.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "c6bafc447612449d59cde5b72cbd54cda965eda289bf0636c57e611471198cba"
     },
     {
       "status": "A",
       "old": "project/records/plans/animal-rule-engine-refactor-checklist-20261103.md",
       "new": "docs/records/plans/animal-rule-engine-refactor-checklist-20261103.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "96fca47947c43a56e46427edec02748a7a6f93aaa06091735a13cd793a2f8825"
     },
     {
       "status": "A",
       "old": "project/records/testing/rule-engine-stage0-20261103.md",
       "new": "docs/records/testing/rule-engine-stage0-20261103.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "3cbe270adf169d2f4fd721813d26ade253bd87684b43e571e613f2a9fffaef7c"
     },
     {
       "status": "A",
       "old": "project/records/testing/rule-engine-stage1-20261103.md",
       "new": "docs/records/testing/rule-engine-stage1-20261103.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "0338bbbaf11671c00450d5eb5371d267afbdee90f36535f897c7ebe4fd11749c"
     },
     {
       "status": "A",
       "old": "project/records/testing/rule-engine-stage2-20261104.md",
       "new": "docs/records/testing/rule-engine-stage2-20261104.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "4c8f4336ac65bc37c445d230f5ea91040730064abb97104ebab9f45ca52a305b"
     },
     {
       "status": "A",
       "old": "project/records/testing/rule-engine-stage3-20261104.md",
       "new": "docs/records/testing/rule-engine-stage3-20261104.md",
       "disposition": "merged-document",
-      "reason": "4.1 branch record or facts merged at new path"
+      "reason": "4.1 branch record or facts merged at new path",
+      "targetSha256": "ab0d32d73ce058728ddb16e97642bd0951b7ce7e7df6f20e70985a3c4871a71b"
     },
     {
       "status": "M",

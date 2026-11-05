@@ -236,17 +236,17 @@
 
 当前检查点：实现与测试保存在[阶段3记录](../testing/rule-engine-stage3-20261104.md)。最终smoke556/556、ingest1429/1429，全量7427/7454（24旧失败、3跳过、无新增）；§L4曾触发，已停止并保存恢复提交，等待用户决定继续。A3尚未运行，逐项验收与阶段门槛均未勾选。
 
-- [ ] **3.1 `lib/rules/interactions/immunity.mjs`（熊）**：按接收者与回合拦截 `directed` 效果，熊自身产出不拦；目标选择期的熊保护（取代 `EFFECT_TARGET_ROLES`/`skillTargetImmunePlayerIds`/`assertSkillTargetsAvailable`，改为定义中 `targets.directed: true`）。模块 `animals/bear.mjs` 只注册拦截器。
+- [x] **3.1 `lib/rules/interactions/immunity.mjs`（熊）**：按接收者与回合拦截 `directed` 效果，熊自身产出不拦；目标选择期的熊保护（取代 `EFFECT_TARGET_ROLES`/`skillTargetImmunePlayerIds`/`assertSkillTargetsAvailable`，改为定义中 `targets.directed: true`）。模块 `animals/bear.mjs` 只注册拦截器。
   - 测试：`tests/unit/bear-target-selection`、`tests/ui/bear-target-ui`。
-- [ ] **3.2 `lib/rules/interactions/reflection.mjs`（臭鼬）**：从 `reflectionLayerLedger`、`reflectionScoreLedger` 迁入；**层次排序只按授予来源先后序（D2）**，删除 `approvedOrder` 参与排序；同来源出现多于一个作用于同一人的反弹实例时（规则上不应发生），产生 `conflict` 需求交裁判，而不是任意排序。派生收益带 `derived` 标签，不再反弹；给自己无收益。
+- [x] **3.2 `lib/rules/interactions/reflection.mjs`（臭鼬）**：从 `reflectionLayerLedger`、`reflectionScoreLedger` 迁入；**层次排序只按授予来源先后序（D2）**，删除 `approvedOrder` 参与排序；同来源出现多于一个作用于同一人的反弹实例时（规则上不应发生），产生 `conflict` 需求交裁判，而不是任意排序。派生收益带 `derived` 标签，不再反弹；给自己无收益。
   - 测试：`tests/unit/skunk-reflection`、`skunk-single-hit`、`skunk-auto-passive`、`reflection-execution`、`tests/ui/reflection-*`、`pufferfish-reflection`。
   - 验收：对拍报告中因 D2 产生的差异逐例列出（预期为 0，因为每种来源最多一个臭鼬）。
-- [ ] **3.3 `lib/rules/interactions/armor.mjs`（乌龟）**：负分归零、正分减半；对 `derived`、`final` 同样生效；乌龟自身产出不改。顺序固定：Immunity → Reflection → Armor（设计稿 §6.2）。
-- [ ] **3.4 河豚**：`animals/pufferfish.mjs` + ①Placement 阶段的名次改写；多次引爆链、幸存者、作用于河豚的奇数层反弹使爆炸顺序倒序、幸存者保护、反弹收益（④）。迁入 `pufferfishDeathEvents/EndEvent/SurvivorIds/ExplosionState/Explosions/SettlementOrder`。
+- [x] **3.3 `lib/rules/interactions/armor.mjs`（乌龟）**：负分归零、正分减半；对 `derived`、`final` 同样生效；乌龟自身产出不改。顺序固定：Immunity → Reflection → Armor（设计稿 §6.2）。
+- [x] **3.4 河豚**：`animals/pufferfish.mjs` + ①Placement 阶段的名次改写；多次引爆链、幸存者、作用于河豚的奇数层反弹使爆炸顺序倒序、幸存者保护、反弹收益（④）。迁入 `pufferfishDeathEvents/EndEvent/SurvivorIds/ExplosionState/Explosions/SettlementOrder`。
   - 测试：`tests/unit/pufferfish-reflection`、`tests/ingest/pufferfish*`。
-- [ ] **3.5 鸳鸯**：`animals/mandarin-duck.mjs` + `interactions/sharing.mjs`（迁入 `duckSharingGroups`）；⑥Finalize：按（基础 + 技能 + 修正）连通组平分，苦命鸳鸯奖励，平分变化派生反弹收益但不翻转；免疫/乌龟调整过的平分项不进入 `finalShares`（与旧实现一致）。
+- [x] **3.5 鸳鸯**：`animals/mandarin-duck.mjs` + `interactions/sharing.mjs`（迁入 `duckSharingGroups`）；⑥Finalize：按（基础 + 技能 + 修正）连通组平分，苦命鸳鸯奖励，平分变化派生反弹收益但不翻转；免疫/乌龟调整过的平分项不进入 `finalShares`（与旧实现一致）。
   - 测试：`tests/unit/duck-binding-lifecycle`、`duck-connected-settlement`。
-- [ ] **3.6 未触发拦截器 0 分说明**（⑦）。
+- [x] **3.6 未触发拦截器 0 分说明**（⑦）。
 - [ ] **阶段 3 门槛**：旧测试已处置并有对照；交互矩阵pending启用；全量、ingest、smoke与静态检查；参考对拍一次按调整A3判断差异；一次独立审核；push。
 
 ---
