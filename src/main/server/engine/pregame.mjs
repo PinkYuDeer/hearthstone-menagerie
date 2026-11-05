@@ -70,3 +70,8 @@ export function pregamePreparation(room) {
     ready: !godMissing && !waitingIds.length && !pendingCount && !acknowledgementRequests.length,
   };
 }
+
+if (process.env.ZOO_RULES_GOLDEN_DIR) {
+  const { wrapGolden } = await import('#scripts/dev/rules/golden-recorder.mjs');
+  pregamePreparation = wrapGolden('pregamePreparation', pregamePreparation);
+}

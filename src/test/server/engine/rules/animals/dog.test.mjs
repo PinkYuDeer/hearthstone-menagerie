@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dog, defineAnimal, createRuleSet, FACT_DEFINITIONS, runPipeline }
+  from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Qualified facts isolate scoring and closure; real evidence is tested in facts/.
+const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const ruleSet = scoringRuleSet(dog);
+const base = (matchRound = 2, { terminal = 20, death = 12 } = {}) => {
+  const builder = scenario({ id: 'dog-score', matchRound }).players(roster).rankings(['B', 'D', 'C', 'A', 'E', 'F', 'G', 'H'])
+    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+  for (const playerId of ['A', 'C', 'D']) builder.fact('eliminationRound', { playerId }, death, { id: `death:${playerId}` });
+  return builder;
+};
+const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true, state = 'known' } = {}) => builder
+  .fact('survival.killable', { id, playerId: subject, gameRound }, { playerId: subject, gameRound, triggered }, { id, state });
+const close = (builder, { subject = 'A', first = 1, last = 12, complete = true } = {}) => builder
+  .fact('survival.killable', { playerId: subject }, { closed: true, complete, fromRound: first, throughRound: last },
+    { id: `closed:${subject}`, op: 'coverage' });
+const native = () => close(survival(base().pick('A', 'dog')));
+const copied = () => close(survival(native().pick('D', 'parrot').copy('D', 'A', { id: 'grant', status: 'approved' }),
+  { subject: 'D', id: 'copy-survived', gameRound: 6 }), { subject: 'D' });
+const borrowed = (gameRound = 9, matchRound = 1) => close(survival(base(matchRound).god('dog', { bind: 'C' }),
+  { subject: 'C', gameRound }), { subject: 'C', first: matchRound === 1 ? 9 : 1 });
+const evaluate = builder => runPipeline(builder.build(ruleSet));
+const own = result => result.effects.filter(row => row.source.animalKey === 'dog');
+const scored = result => own(result).filter(row => row.kind === 'score');
+const total = (result, subject = 'A') => scored(result).filter(row => row.recipient === subject).reduce((sum, row) => sum + row.delta, 0);
+const interactions = scoringInteractionMatrix({ animalKey: 'dog', baseline: native,
+  recipient: 'A', deltas: [dog.params.reward] });
+
+describeAnimal(dog, { ruleSet, baseline: native,
+  expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } },
+  dependencies: [{ kind: 'survival.killable' },
+    { kind: 'game.terminal', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } } },
+    { kind: 'eliminationRound', expected: result => {
+      assert.equal(result.settlement.state, 'blocked');
+      assert.ok(result.needs.some(row => row.query.kind === 'survival.killable' && row.query.window.until === 20));
+    } }],
+  matrix: { ...interactions,
+    copy: { status: 'enabled', baseline: copied, expected: { state: 'ready', results: {
+      A: { skillScore: dog.params.reward }, D: { skillScore: dog.params.reward } } } },
+    god8: { status: 'enabled', baseline: () => borrowed(8), expected: { state: 'ready', results: { C: { skillScore: 0 } } } },
+    god9: { status: 'enabled', baseline: () => borrowed(9), expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
+    godLater: { status: 'enabled', baseline: () => borrowed(1, 2), expected: { state: 'ready', results: { C: { skillScore: dog.params.reward } } } },
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => native().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-choice' }),
+    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+  withdrawal: [{ recordId: 'survived', expected: { state: 'ready', results: { A: { skillScore: 0 } } } },
+    { baseline: copied, recordId: 'grant', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward }, D: { skillScore: 0 } } } }],
+});
+
+test('dog 图鉴苟活加分: duplicate observations and distinct real rounds → one configured reward per round', () => {
+  const builder = survival(survival(native(), { id: 'same-round' }), { id: 'next-round', gameRound: 5 });
+  const precise = defineAnimal({ ...dog, params: { reward: 0.125 } });
+  const definitions = createRuleSet({ animals: [precise], facts: FACT_DEFINITIONS });
+  const result = runPipeline(builder.build(definitions));
+  assert.equal(total(result), precise.params.reward * 2);
+  assert.deepEqual(scored(result).map(row => row.round).sort((a, b) => a - b), [4, 5]);
+  assert.equal(scored(result).find(row => row.round === 4).refs.filter(ref => ref.kind === 'survival.killable').length, 2);
+  assert.equal(own(result).every(row => row.source.useId === null), true);
+});
+
+test('dog 覆盖闭合: no observations or only negative observations → zero requires an explicit complete window', () => {
+  const missing = evaluate(base().pick('A', 'dog'));
+  assert.equal(missing.effects.length, 0); assert.equal(missing.settlement.state, 'blocked');
+  assert.ok(missing.needs.some(row => row.query.op === 'coverage'));
+  const negative = close(survival(survival(base().pick('A', 'dog'), { triggered: false }),
+    { id: 'died', gameRound: 6, triggered: false }));
+  const ready = evaluate(negative);
+  assert.equal(ready.settlement.state, 'ready'); assert.equal(total(ready), 0);
+  assert.equal(own(ready).length, 1); assert.equal(own(ready)[0].kind, 'note');
+});
+
+test('dog 覆盖闭合: one positive or partial window → show proven preview while settlement remains blocked', () => {
+  const partial = close(survival(base().pick('A', 'dog')), { last: 8 });
+  for (const builder of [survival(base().pick('A', 'dog')), partial]) {
+    const result = evaluate(builder);
+    assert.equal(total(result), dog.params.reward); assert.equal(result.settlement.state, 'blocked');
+    assert.equal(result.settlement.results, null);
+    assert.ok(result.needs.some(row => row.query.op === 'coverage' && row.query.window.until === 12));
+    assert.equal(result.settlement.preview.find(row => row.playerId === 'A').skillScore, dog.params.reward);
+  }
+});
+
+test('dog 时间线: terminal and actual subject death → earliest endpoint; corrections preserve raw facts for replay', () => {
+  const builder = survival(native(), { id: 'later', gameRound: 7 });
+  const ended = builder.withoutFacts('game.terminal').fact('game.terminal', { kind: 'rules' }, 5, { id: 'corrected-terminal' });
+  const result = evaluate(ended);
+  assert.equal(result.settlement.state, 'ready'); assert.equal(total(result), dog.params.reward);
+  const restored = evaluate(builder);
+  assert.equal(total(restored), dog.params.reward * 2);
+  assert.equal(ended.persisted().current.scenarioFacts.some(row => row.id === 'later'), true);
+  const earlyDeath = builder.withoutFacts('eliminationRound').fact('eliminationRound', { playerId: 'A' }, 5, { id: 'early-death' });
+  assert.equal(total(evaluate(earlyDeath)), dog.params.reward);
+});
+
+test('dog 时间线: missing game terminal with known subject death → finite closure; both unknown → endpoint need', () => {
+  assert.equal(evaluate(native().withoutFacts('game.terminal')).settlement.state, 'ready');
+  const result = evaluate(native().withoutFacts('game.terminal').withoutFacts('eliminationRound'));
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(total(result), dog.params.reward);
+  assert.ok(result.needs.some(row => ['game.terminal', 'eliminationRound'].includes(row.query.kind)));
+});
+
+for (const kind of ['game.terminal', 'eliminationRound']) test(`dog 时间线: ${kind} conflict → keep provenance and withhold uncertain scoring`, () => {
+  const key = kind === 'game.terminal' ? { kind: 'rules' } : { playerId: 'A' };
+  const result = evaluate(native().withoutFacts(kind).fact(kind, key, null, { id: 'disputed-end', state: 'conflict' }));
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(scored(result).length, 0);
+  assert.ok(result.needs.some(row => row.query.kind === kind && row.state === 'conflict'));
+});
+
+test('dog 共生窗口: actual death before activation or game ending at eight → no fabricated survival obligation', () => {
+  for (const terminal of [8, 20]) {
+    const result = evaluate(base(1, { terminal, death: 8 }).god('dog', { bind: 'C' }));
+    assert.equal(result.settlement.state, 'ready'); assert.equal(total(result, 'C'), 0);
+    assert.equal(result.needs.length, 0); assert.equal(own(result)[0].kind, 'note');
+  }
+});

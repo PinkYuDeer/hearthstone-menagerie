@@ -1,6 +1,7 @@
-import { isEffectiveCombatRecord } from "#server/ingest/combat/ingest-combat-state.mjs";
-import { roleForSkill, runtimeSkillEffect, godSkillEffectState, finishedGameRoundFor, eliminationRoundFor } from "#server/engine/skills.mjs";
-import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, evaluateLionSurvivorBoard } from "#server/engine/lion-rule.mjs";
+import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
+import { roleForSkill, runtimeSkillEffect, godSkillEffectState, finishedGameRoundFor, eliminationRoundFor } from '#server/engine/skills.mjs';
+import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, evaluateLionSurvivorBoard } from '#server/engine/lion-rule.mjs';
 
 export const GAMEPLAY_ACHIEVEMENTS = {
   true_five_virtues_rooster: { id: 'true_five_virtues_rooster', title: '真·五德鸡', description: '使用雄鸡在同一局触发文、武、勇、仁的实际加分，且信不扣分。' },
@@ -202,9 +203,12 @@ function animalAchievements(room) {
 function roundAnimalAwards(room, round, players) {
   const awards = [];
   const results = new Map(round.results.map(result => [result.playerId, result]));
-  const snapshot = { ...room, roundNumber: round.number, current: round,
+  const snapshot = { ...archivedRuleContext(room, round),
     ...(round.godResult?.playerId ? { god: { id: round.godResult.playerId, name: round.godResult.judgeName } } : {}),
     players: [...results.keys()].map(id => players.get(id)).filter(Boolean) };
+  // Read canonical events from the complete archived game before any animal
+  // window. Saved scores and traces remain immutable settlement evidence.
+  const combatEvents = effectiveCombatEvents(snapshot);
   const owner = skill => skill.actorType === 'god'
     ? !automaticGod(round) && round.godResult?.boundPlayerId === skill.playerId && (!skill.ownerId || skill.ownerId === round.godResult.playerId)
       ? nameOf(round.godResult.judgeName) : ''
@@ -271,7 +275,7 @@ function roundAnimalAwards(room, round, players) {
       continue;
     }
     if (roleId === 26) {
-      const exploded = (round.combatEvents ?? []).filter(isEffectiveCombatRecord).some(event => event.victimId === skill.playerId && event.killerId !== event.victimId && event.lethal !== false &&
+      const exploded = combatEvents.some(event => event.victimId === skill.playerId && event.killerId !== event.victimId && event.lethal !== false &&
         event.gameRound >= fromRound && event.gameRound <= finalRound);
       if (result.rank === 1 && !exploded && trace.some(entry => entry.delta === 0 &&
           /^(?:上帝共生 · )?河豚·毒液飞溅：未记录真正击杀，本项不触发$/.test(entry.label ?? ''))) {
@@ -281,7 +285,7 @@ function roundAnimalAwards(room, round, players) {
     }
     if (roleId === 25) {
       if (!results.has(data.targetId) || data.targetId === skill.playerId) continue;
-      const kills = new Set((round.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => event.id && event.lethal !== false &&
+      const kills = new Set(combatEvents.filter(event => event.id && event.lethal !== false &&
         event.killerId === data.targetId && event.victimId !== event.killerId && results.has(event.victimId) &&
         event.gameRound >= fromRound && event.gameRound <= finalRound &&
         trace.some(entry => entry.combatEventId === event.id && entry.effectRound === event.gameRound &&
@@ -292,7 +296,7 @@ function roundAnimalAwards(room, round, players) {
     if (roleId === 27) {
       if (result.rank !== 1) continue;
       const reports = (round.battleReports ?? []).filter(isEffectiveCombatRecord).filter(report => report.status === 'approved' && report.skillRequestId === skill.id);
-      const events = (round.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => event.victimId === skill.playerId);
+      const events = combatEvents.filter(event => event.victimId === skill.playerId);
       const iceBlockRounds = new Set([...reports, ...events].filter(fact => fact.hasIceBlock === true).map(fact => Number(fact.gameRound)));
       const approvedSurvival = (report, entry) => report.playerId === skill.playerId && report.gameRound === entry.effectRound &&
         report.killable === true && report.survived === true;
@@ -333,7 +337,7 @@ function roundAnimalAwards(room, round, players) {
       if (targets.length !== 3 || new Set(targets).size !== 3 || targets.includes(skill.playerId)) continue;
       const fromRound = state.effectStartRound ?? 1;
       const finalRound = finishedGameRoundFor(snapshot) ?? 100;
-      const kills = new Set((round.combatEvents ?? []).filter(isEffectiveCombatRecord).filter(event => event.lethal !== false &&
+      const kills = new Set(combatEvents.filter(event => event.lethal !== false &&
         event.killerId === skill.playerId && event.gameRound >= fromRound && event.gameRound <= finalRound)
         .map(event => event.victimId));
       if (targets.every(id => results.has(id) && kills.has(id))) award(owner(skill), 'jungle_king_wolf');

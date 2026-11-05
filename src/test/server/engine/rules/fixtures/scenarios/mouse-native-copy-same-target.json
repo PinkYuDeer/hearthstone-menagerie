@@ -1,0 +1,50 @@
+{
+  "id": "mouse-native-copy-same-target",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "native mouse owns target swap while copy adopts immutable target score",
+  "covers": [
+    "mouse-shared-target"
+  ],
+  "pick": {
+    "p2": "mouse",
+    "p3": "parrot"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "copy-mouse",
+      "actor": "p3",
+      "payload": {
+        "targetId": "p2"
+      },
+      "kind": "copy"
+    },
+    {
+      "op": "declare",
+      "id": "copied-swap",
+      "actor": "p3",
+      "payload": {
+        "targetId": "p4"
+      },
+      "kind": "use"
+    },
+    {
+      "op": "declare",
+      "id": "native-swap",
+      "actor": "p2",
+      "payload": {
+        "targetId": "p4"
+      }
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p2.finalScore": 5,
+        "scores.p3.finalScore": 5,
+        "scores.p4.finalScore": 7
+      }
+    }
+  ]
+}

@@ -36,6 +36,7 @@ export function postgameCombatFacts(room, request) {
     ? `首次真正淘汰发生在第 ${events[0].gameRound} 回合，早于本项技能第 ${fromRound} 回合生效，不触发五德·仁。` : '';
   const hasPendingCombat = (room.current?.combatReports ?? []).some(report => report.status === 'pending' &&
     (report.skillRequestId === request.id || (rooster ? report.killerId === request.playerId || triggeringEvents[0] && Number(report.gameRound) <= Number(triggeringEvents[0].gameRound) : report.victimId === request.payload?.targetId)));
-  return { hasTrigger: triggeringEvents.length > 0, hasPendingCombat, trigger: triggerEvents[0] ?? null, triggerEvents, ineffectiveReason, fingerprint };
+  return { animalKey, fromRound, finalRound, hasTrigger: triggeringEvents.length > 0, hasPendingCombat,
+    trigger: triggerEvents[0] ?? null, triggerEvents, ineffectiveReason, fingerprint };
 }
 

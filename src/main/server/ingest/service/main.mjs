@@ -24,7 +24,7 @@ export function createWebsiteResolver(config) {
   };
 }
 
-export async function startIngest({ config = loadIngestConfig(), store, resolveCapture, now = Date.now,
+export async function startIngest({ config = loadIngestConfig(), store, resolveCapture, now = Date.now, scheduleBatch,
   sourceTtlMs = config.clockSourceTtlMs ?? 20_000, livenessSweepMs = config.clockLivenessSweepMs ?? 1000 } = {}) {
   const ownsStore = !store;
   store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now });
@@ -36,7 +36,7 @@ export async function startIngest({ config = loadIngestConfig(), store, resolveC
     onRollback: captureIds => roomConsumer.invalidate(captureIds) });
   // The store validates checkpoints and replays committed tails before the
   // socket accepts new frames. Domain application remains the website's job.
-  const server = createIngestGateway({ store, config, now,
+  const server = createIngestGateway({ store, config, now, scheduleBatch,
     resolveCapture: resolveCapture ?? createWebsiteResolver(config),
     roomStatus: roomId => roomConsumer.status(roomId), onCaptureSeen: (captureId, at) => roomConsumer.heartbeat(captureId, at),
     onContext: roomId => roomConsumer.contextChanged(roomId) });

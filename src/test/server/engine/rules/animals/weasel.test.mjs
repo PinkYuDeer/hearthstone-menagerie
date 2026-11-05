@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { weasel, defineAnimal, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix, parrotGrantCarrier as parrot } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Pure scoring/adapter boundary: cross-game legality belongs to declaration
+// validation. These fixtures prove arithmetic and grant identity, not approval.
+const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const ruleSet = scoringRuleSet(weasel);
+const base = (matchRound = 2) => scenario({ id: 'weasel-score', matchRound }).players(roster).pick('A', 'weasel').rankings(roster);
+const native = () => base().declare('A', { targetId: 'B' }, { id: 'steal', status: 'approved' });
+const god = (terminal, matchRound = 1) => base(matchRound).god('weasel', { bind: 'C' })
+  .declare('god', { targetId: 'B' }, { id: 'god-steal', status: 'approved' })
+  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const amount = weasel.params.amount;
+const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'weasel' && row.source.origin === origin);
+const interactions = scoringInteractionMatrix({ animalKey: 'weasel', baseline: () => terminalForMatrix(native()),
+  recipient: 'A', deltas: [weasel.params.amount], others: { B: [-weasel.params.amount] } });
+
+describeAnimal(weasel, { ruleSet, baseline: native,
+  expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount } } },
+  dependencies: [{ kind: 'game.terminal', baseline: () => god(9) }],
+  matrix: { ...interactions,
+    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
+      .declare('D', { targetId: 'C' }, { id: 'copied-steal', status: 'approved' }),
+    expected: { state: 'ready', results: { A: { skillScore: amount }, B: { skillScore: -amount },
+      C: { skillScore: -amount }, D: { skillScore: amount } } } },
+    god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.ok(byOrigin(result, 'symbiosis').every(row => row.delta === 0)) },
+    god9: { status: 'enabled', baseline: () => god(9), expected: result => assert.deepEqual(byOrigin(result, 'symbiosis').map(row => row.delta).sort(), [-amount, amount]) },
+    godLater: { status: 'enabled', baseline: () => god(3, 2), expected: result => assert.deepEqual(byOrigin(result, 'symbiosis').map(row => row.delta).sort(), [-amount, amount]) },
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => base().declare('A', { targetId: 'B' }, { id: 'private-steal' }),
+    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+  withdrawal: [{ recordId: 'steal', expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: 0 } } } }],
+});
+
+test('weasel 窃取: native and copied declarations → paired full precision transfer conserves total', () => {
+  const precise = defineAnimal({ ...weasel, params: { amount: 0.125 } });
+  const definitions = createRuleSet({ animals: [precise, parrot], facts: FACT_DEFINITIONS });
+  const result = runPipeline(native().build(definitions));
+  assert.equal(result.effects.find(row => row.recipient === 'A').delta, precise.params.amount);
+  assert.equal(result.effects.find(row => row.recipient === 'B').delta, -precise.params.amount);
+  assert.equal(result.effects.reduce((sum, row) => sum + row.delta, 0), 0);
+});
+
+test('weasel 窃取: whole-game terminal unknown → no unrelated gate; delayed terminal unknown → no one-sided transfer', () => {
+  const result = runPipeline(native().build(ruleSet));
+  assert.equal(result.settlement.state, 'ready');
+  assert.ok(result.effects.every(row => row.round === null));
+  const missing = runPipeline(god(9).withoutFacts('game.terminal').build(ruleSet));
+  assert.ok(missing.needs.some(row => row.query.kind === 'game.terminal'));
+  assert.equal(byOrigin(missing, 'symbiosis').length, 0);
+});
+
+test('weasel 窃取: declaration metadata → postgame schema and previous-game target rule stay outside score emission', () => {
+  assert.deepEqual(weasel.declare.stages, ['post']);
+  assert.deepEqual(weasel.declare.schema.required, ['targetId']);
+  assert.equal(weasel.declare.targets.allowSelf, false);
+  assert.deepEqual(weasel.declare.crossGame, { kind: 'differentPreviousTarget', field: 'targetId',
+    animalKey: 'weasel', owner: 'actor', previousGameOnly: true });
+});
+
+test('weasel 窃取: authored self target → native and God postgame uses reject', () => {
+  const invalidNative = base().declare('A', { targetId: 'A' }, { id: 'self-steal', status: 'approved' });
+  const invalidGod = base(1).god('weasel', { bind: 'C' })
+    .declare('god', { targetId: 'C' }, { id: 'self-god-steal', status: 'approved' });
+  assert.throws(() => runPipeline(invalidNative.build(ruleSet)), /Invalid weasel target/);
+  assert.throws(() => runPipeline(invalidGod.build(ruleSet)), /Invalid weasel target/);
+});
+
+test('weasel 窃取: current persisted use and target withdrawal → deriveScores recomputes without rewriting history', () => {
+  const builder = native(), before = builder.productRoom();
+  const original = deriveScores(ruleSet, before);
+  assert.equal(original.effects.find(row => row.recipient === 'A').delta, amount);
+  builder.withdraw('steal');
+  const corrected = deriveScores(ruleSet, builder.productRoom());
+  assert.equal(corrected.effects.length, 0);
+  assert.equal(before.current.skills[0].status, 'approved');
+});

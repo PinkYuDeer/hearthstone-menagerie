@@ -1,14 +1,15 @@
-import { isEffectiveCombatRecord } from "#server/ingest/combat/ingest-combat-state.mjs";
-import { projectSettlementFacts } from "./settlement-facts.mjs";
-import { ROLE_SKILL_STAGES, roleForSkill, godSkillEffectState, PASSIVE_ROLE_IDS, bearImmunityWindows, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, eliminationRoundFor, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT } from "./skills.mjs";
-import { pregamePreparation } from "./pregame.mjs";
-import { postgamePreparation } from "./postgame.mjs";
-import { collaborationAwaitingAcknowledgement } from "./execution.mjs";
-import { visibleRegistrationRequirement, visibleRegistrationRecord } from "#server/engine/formal/formal-registration-visibility.mjs";
-import { settlementReviewCurrentValue } from "#server/ingest/settlement/ingest-settlement-display.mjs";
-import { godBindingNotRequired, manualEarlyGameEndCandidate, manualEarlyGameEndAccepted } from "#server/ingest/settlement/ingest-game-termination.mjs";
-import { projectHeroSelectionVisibility } from "./hero-selection-visibility.mjs";
-import { projectRoomDisplayNames, projectRoomGameNames } from "#server/tournament/room-game-names.mjs";
+import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { projectSettlementFacts } from '#server/engine/settlement-facts.mjs';
+import { ROLE_SKILL_STAGES, roleForSkill, godSkillEffectState, PASSIVE_ROLE_IDS, bearImmunityWindows, isArmorSkill, isLegacyArmorReport, runtimeSkillEffect, eliminationRoundFor, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, ANIMAL_ROLE_COUNT } from '#server/engine/skills.mjs';
+import { pregamePreparation } from '#server/engine/pregame.mjs';
+import { postgamePreparation } from '#server/engine/postgame.mjs';
+import { collaborationAwaitingAcknowledgement } from '#server/engine/execution.mjs';
+import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/formal/formal-registration-visibility.mjs';
+import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
+import { godBindingNotRequired, manualEarlyGameEndCandidate, manualEarlyGameEndAccepted } from '#server/ingest/settlement/ingest-game-termination.mjs';
+import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
+import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
+import { combatCoverageRequirements } from '#server/ingest/combat/combat-coverage-confirmation.mjs';
 
 // HTTP/SSE views deliberately differ from the engine's complete audit snapshot.
 const STATUS_FIELDS = ['id', 'playerId', 'actorType', 'ownerId', 'roleId', 'kind', 'status', 'createdAt', 'resolvedAt'];
@@ -429,6 +430,8 @@ export function projectRoom(room, viewer = {}) {
     delete section.ingestRuleObservations;
     delete section.manualRuleHistory;
     delete section.ingestCombatLedger;
+    delete section.combatCoverageLedger;
+    delete section.postgameCombatCheckHistory;
     delete section.ingestHawkLedger;
     delete section.ingestCoinCapLedger;
     if (section.combatEvents) section.combatEvents = section.combatEvents.filter(isEffectiveCombatRecord);
@@ -438,6 +441,7 @@ export function projectRoom(room, viewer = {}) {
           && !(record.actorType !== 'god' && (record.ownerId ?? record.playerId) === viewer.playerId))
           delete record.manualRevisionHistory;
         delete record.ingestCombat;
+        delete record.coverageBaseline;
         delete record.ingestPufferfishTrigger;
         delete record.ingestPufferfish;
         delete record.ingestPufferfishManualTrigger;
@@ -446,6 +450,7 @@ export function projectRoom(room, viewer = {}) {
       if (key.startsWith('ingestHawk')) delete request[key];
   }
   result.current.god ??= {};
+  result.current.combatCoverageRequirements = combatCoverageRequirements(room, viewer);
   result.current.god.bindingNotRequired = godBindingNotRequired(room);
   const earlyEnd = viewer.isJudge && manualEarlyGameEndCandidate(room);
   if (earlyEnd) result.current.earlyGameEndConfirmation = { ...earlyEnd, confirmed: manualEarlyGameEndAccepted(room) };

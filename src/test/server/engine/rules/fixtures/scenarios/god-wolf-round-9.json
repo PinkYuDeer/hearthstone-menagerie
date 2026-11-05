@@ -1,0 +1,49 @@
+{
+  "id": "god-wolf-round-9",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "first-game wolf boundary at round 9",
+  "covers": [
+    "god-wolf-8-9"
+  ],
+  "pick": {},
+  "rankings": ["p1", "p2", "p3", "p4", "p6", "p7", "p8", "p5"],
+  "eliminationRounds": { "p5": 9 },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "god-hunt",
+      "actor": "god",
+      "payload": {
+        "targetIds": [
+          "p5",
+          "p6",
+          "p7"
+        ]
+      }
+    },
+    {
+      "op": "fact",
+      "type": "combat",
+      "value": {
+        "id": "kill",
+        "killerId": "p4",
+        "victimId": "p5",
+        "gameRound": 9,
+        "lethal": true
+      }
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p4.skillScore": 2
+      }
+    }
+  ],
+  "matchRound": 1,
+  "god": {
+    "animalKey": "wolf",
+    "host": "p4"
+  }
+}

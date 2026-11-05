@@ -248,7 +248,9 @@ export function preserveSettlementManualAction(before, room, payload) {
   }
   if (payload.type === 'set_elimination_round') ledger(room).ownership.eliminations[payload.playerId] = { authority: 'human', value: payload.gameRound };
   for (const playerId of new Set([...Object.keys(before.current.eliminationRounds ?? {}), ...Object.keys(room.current.eliminationRounds ?? {})]))
-    if (room.current.eliminationRounds?.[playerId] !== before.current.eliminationRounds?.[playerId])
+    if (room.current.eliminationRounds?.[playerId] !== before.current.eliminationRounds?.[playerId]
+      && !(room.current.eliminationRounds?.[playerId] != null
+        && room.current.eliminationRounds[playerId] === room.current.pufferfishAutomaticEliminations?.[playerId]))
       ledger(room).ownership.eliminations[playerId] = { authority: 'human', value: room.current.eliminationRounds?.[playerId] ?? null };
   if (payload.type === 'undo_elimination') for (const id of Object.keys(before.current.eliminationRounds ?? {}))
     if (room.current.eliminationRounds?.[id] !== before.current.eliminationRounds[id]) ledger(room).ownership.eliminations[id] = { authority: 'human', value: null };

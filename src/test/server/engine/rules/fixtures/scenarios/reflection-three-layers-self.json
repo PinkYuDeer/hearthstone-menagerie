@@ -1,0 +1,92 @@
+{
+  "id": "reflection-three-layers-self",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "self reflection reverses without granting its owner another reward",
+  "covers": [
+    "reflection-self"
+  ],
+  "pick": {
+    "p1": "weasel",
+    "p2": "skunk",
+    "p3": "parrot"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "god-reflect",
+      "actor": "god",
+      "payload": {
+        "targetId": "p2"
+      }
+    },
+    {
+      "op": "declare",
+      "id": "copy-skunk",
+      "actor": "p3",
+      "payload": {
+        "targetId": "p2"
+      },
+      "kind": "copy"
+    },
+    {
+      "op": "declare",
+      "id": "copied-reflect",
+      "actor": "p3",
+      "payload": {
+        "targetId": "p2"
+      },
+      "kind": "use"
+    },
+    {
+      "op": "declare",
+      "id": "native-reflect",
+      "actor": "p2",
+      "payload": {
+        "targetId": "p2"
+      }
+    },
+    {
+      "op": "declare",
+      "id": "steal",
+      "actor": "p1",
+      "payload": {
+        "targetId": "p2"
+      }
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p1.skillScore": 1,
+        "scores.p2.skillScore": 1,
+        "scores.p3.skillScore": -0.5,
+        "scores.p4.skillScore": 0.5,
+        "rewards": [
+          {
+            "requestId": "copied-reflect",
+            "playerId": "p3",
+            "delta": -0.5,
+            "reflectedRequestId": "steal",
+            "nonScoreReflection": false,
+            "finalAveragingReward": false,
+            "combatEventId": null
+          },
+          {
+            "requestId": "god-reflect",
+            "playerId": "p4",
+            "delta": 0.5,
+            "reflectedRequestId": "steal",
+            "nonScoreReflection": false,
+            "finalAveragingReward": false,
+            "combatEventId": null
+          }
+        ]
+      }
+    }
+  ],
+  "god": {
+    "animalKey": "skunk",
+    "host": "p4"
+  }
+}

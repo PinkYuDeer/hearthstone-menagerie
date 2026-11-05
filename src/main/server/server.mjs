@@ -61,6 +61,8 @@ import { createSseTransport } from "#server/http/sse-transport.mjs";
 import { createStaticHttp } from "#server/http/static-http.mjs";
 import { streamCookieToken, setStreamCookie } from "#server/http/room-stream-cookie.mjs";
 
+import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
+
 const ROOT = layout.repositoryRoot;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.ico': 'image/x-icon', '.pdf': 'application/pdf', '.woff2': 'font/woff2' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -317,6 +319,7 @@ function persistFullState(store, state) {
 }
 
 export async function createServer(options = {}) {
+  assertRegistry(options.ruleSet ?? RULE_SET, { sourceCatalog: options.sourceCatalog, site: options.site ?? 'beta' });
   const oracleOptions = oracleConfig(options.oracleGate);
   let mengConfig = options.mengConfig;
   if (mengConfig === undefined) {

@@ -57,9 +57,10 @@ export const ANIMAL_RULE_DEPENDENCIES = freeze({
 });
 
 export const ANIMAL_KEYS = Object.freeze(Object.keys(ANIMAL_RULE_DEPENDENCIES));
-const SECTION_NAMES = new Set(['boundaries', 'continuity', 'battles', 'eliminations', 'placements',
+export const EVIDENCE_RULE_SECTIONS = Object.freeze(['boundaries', 'continuity', 'battles', 'eliminations', 'placements',
   'combatOpenings', 'protections', 'recruitment', 'affordability', 'activities', 'selections',
   'buildObservations', 'states', 'players']);
+const SECTION_NAMES = new Set(EVIDENCE_RULE_SECTIONS);
 // Event visibility alone cannot make a board, resource proof or choice public.
 // These sections are available only to the trusted server-side rule reader.
 const PRIVATE_SECTIONS = new Set(['combatOpenings', 'protections', 'recruitment', 'affordability', 'selections']);

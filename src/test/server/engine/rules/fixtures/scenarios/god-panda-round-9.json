@@ -1,0 +1,27 @@
+{
+  "id": "god-panda-round-9",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "first-game panda boundary at round 9",
+  "covers": [
+    "god-panda-8-9"
+  ],
+  "pick": {},
+  "steps": [
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p8.skillScore": 1
+      }
+    }
+  ],
+  "matchRound": 1,
+  "god": {
+    "animalKey": "panda",
+    "host": "p4"
+  },
+  "eliminationRounds": {
+    "p8": 9
+  }
+}

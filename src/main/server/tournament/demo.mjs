@@ -4,12 +4,13 @@ import {
   ANIMAL_ROLE_COUNT, BATTLE_TRIBES, PASSIVE_ROLE_IDS,
   assertSkillPhase, eliminationRoundFor, pendingViperTargets, requiredEliminationTimingIds,
   roleForSkill, runtimeSkillEffect, skillUseLimit, validateSkillRequest,
-} from "#server/engine/skills.mjs";
-import { isExecutionAbility, collaborationAwaitingAcknowledgement } from "#server/engine/execution.mjs";
-import { pregamePreparation } from "#server/engine/pregame.mjs";
-import { postgamePreparation } from "#server/engine/postgame.mjs";
-import { rabbitReceiptWindow } from "#server/community/rabbit-notification-window.mjs";
-import { demoLionBoardPlan } from "./demo-lion.mjs";
+} from '#server/engine/skills.mjs';
+import { isExecutionAbility, collaborationAwaitingAcknowledgement } from '#server/engine/execution.mjs';
+import { pregamePreparation } from '#server/engine/pregame.mjs';
+import { postgamePreparation } from '#server/engine/postgame.mjs';
+import { rabbitReceiptWindow } from '#server/community/rabbit-notification-window.mjs';
+import { demoLionBoardPlan } from '#server/tournament/demo-lion.mjs';
+import { effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 const NAMES = Object.freeze(['云朵', '松果', '晚星', '团子', '竹叶', '泡泡', '月牙', '山风', '小满', '薄荷', '奶糖', '海盐', '小雪', '青柠', '麦芽', '柚子']);
 const PASSIVES = new Set(PASSIVE_ROLE_IDS);
@@ -377,7 +378,7 @@ export class DemoController {
         payload: { targetId: this.choose(room.players).id } }, 'viper-target', poison);
       const playerId = requiredEliminationTimingIds(room).find(id => eliminationRoundFor(room, id) == null && room.current.rankings.includes(id));
       if (playerId) {
-        const event = (room.current.combatEvents ?? []).find(item => item.victimId === playerId && item.lethal !== false);
+        const event = effectiveCombatEvents(room).find(item => item.victimId === playerId && item.lethal !== false);
         return { ...plan({ type: 'set_elimination_round', playerId, gameRound: event?.gameRound ?? 14 }, 'elimination-round'), playerId };
       }
     }
@@ -484,13 +485,22 @@ export class DemoController {
           && !this.state(room.id)[`combat:${request.id}`]) {
         // Deferred God declarations can include the eventual host. Hunt another
         // declared target so the simulated kill still belongs to the skill owner.
-        const victimId = roleId === 17 ? this.choose((request.targetIds ?? []).filter(id => id !== request.playerId)) : request.payload.targetId;
+        // Each simulated death has one actual killer. A pending report already
+        // reserves that death before the referee approves it; Spider may attest
+        // the same event, while Wolf hunts another still-living declared target.
+        const deaths = [...effectiveCombatEvents(room), ...(room.current.combatReports ?? []).filter(report => report.status === 'pending')]
+          .filter(event => event.lethal !== false);
+        const victimId = roleId === 17 ? this.choose((request.targetIds ?? []).filter(id => id !== request.playerId
+          && !deaths.some(event => event.victimId === id))) : request.payload.targetId;
         if (!victimId) continue;
-        const killerId = victimId === request.playerId ? this.choose(others) : request.playerId;
-        const gameRound = Math.max(10, start);
-        const alivePlayerIds = room.players.filter(player => player.id !== victimId
+        const existing = deaths.find(event => event.victimId === victimId);
+        const killerId = existing?.killerId ?? (victimId === request.playerId ? this.choose(others) : request.playerId);
+        const gameRound = existing?.gameRound ?? Math.max(10, start);
+        if (gameRound < start || eliminationRoundFor(room, killerId) < gameRound) continue;
+        const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
+          && !deaths.some(event => event.victimId === player.id && event.gameRound <= gameRound)
           && (eliminationRoundFor(room, player.id) == null || eliminationRoundFor(room, player.id) > gameRound)).map(player => player.id);
-        return { token, playerId: request.playerId, roleId, marker: `combat:${request.id}`, payload: { type: 'record_combat', skillRequestId: request.id, killerId, victimId, gameRound, damage: 15, lethal: true,
+        return { token, playerId: request.playerId, roleId, marker: `combat:${request.id}`, payload: { type: 'record_combat', skillRequestId: request.id, killerId, victimId, gameRound, damage: existing?.damage ?? 15, lethal: true,
           ...(!isPufferfishKill(room, victimId, gameRound) ? { alivePlayerIds } : {}) } };
       }
     }
@@ -563,13 +573,19 @@ export class DemoController {
     if (this.waiting(room) !== '等待手动确认完赛') return null;
     const unranked = room.players.filter(player => !room.current.rankings.includes(player.id));
     if (unranked.length <= 1) return null;
-    const victim = unranked.find(player => (room.current.combatEvents ?? []).some(event => event.lethal !== false && event.victimId === player.id)) ?? this.choose(unranked);
+    const deaths = room.players.map(player => ({ player, round: eliminationRoundFor(room, player.id) }))
+      .filter(row => row.round != null).sort((a, b) => a.round - b.round);
+    const victim = deaths.find(row => unranked.some(player => player.id === row.player.id))?.player ?? this.choose(unranked);
     const token = this.botToken(room, victim.id);
     if (!token) return null;
-    if (!(room.current.combatEvents ?? []).some(event => event.lethal !== false && event.victimId === victim.id)) {
-      const killerId = this.choose(unranked.filter(player => player.id !== victim.id)).id;
-      const lastRound = Math.max(12, ...room.current.skills.map(request => Math.max(Number(request.payload?.gameRound) || 0, ...(request.payload?.gameRounds ?? []))), ...room.current.combatEvents.map(event => event.gameRound));
+    if (eliminationRoundFor(room, victim.id) == null) {
+      const lastRound = Math.max(12, ...room.current.skills.map(request => Math.max(Number(request.payload?.gameRound) || 0, ...(request.payload?.gameRounds ?? []))),
+        ...effectiveCombatEvents(room).map(event => event.gameRound), ...deaths.map(row => row.round));
       const gameRound = Math.min(100, lastRound + 1);
+      const killer = this.choose(unranked.filter(player => player.id !== victim.id
+        && (eliminationRoundFor(room, player.id) == null || eliminationRoundFor(room, player.id) > gameRound)));
+      if (!killer) return null;
+      const killerId = killer.id;
       const alivePlayerIds = unranked.filter(player => player.id !== victim.id
         && (eliminationRoundFor(room, player.id) == null || eliminationRoundFor(room, player.id) > gameRound)).map(player => player.id);
       return { token: judgeToken, playerId: victim.id, roleId: roleOf(room.current.picks[victim.id]), payload: { type: 'record_combat', killerId, victimId: victim.id, gameRound, damage: 15, lethal: true,
@@ -664,4 +680,9 @@ export class DemoController {
   }
 
   forget(roomId) { this.rooms.delete(roomId); }
+}
+
+if (process.env.ZOO_RULES_GOLDEN_DIR || process.env.ZOO_RULES_GOLDEN_REPLAY === '1') {
+  const { registerEngineProfile } = await import('#scripts/dev/rules/instrument-engine.mjs');
+  registerEngineProfile('demo', DemoTournamentEngine);
 }

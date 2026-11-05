@@ -1,0 +1,201 @@
+/** Pure animal-definition validation and detached immutable presets.
+ * Source: architecture §§5,15 / checklist 2.5a, 1013/v2, 2026-11-03. */
+import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+
+export const ANIMAL_STATUSES = Object.freeze(['draft', 'testing', 'released', 'retired']);
+export const INTERACTION_POLICIES = immutable({
+  targeting: ['bearBlocks', 'notDirected'], immunity: ['perRecipient', 'none'],
+  reflection: ['flipScore', 'constraint', 'none'], armor: ['perRecipient', 'none'],
+  copy: ['allowed', 'forbidden'], symbiosis: ['window', 'forbidden'],
+});
+const FACETS = ['declare', 'window', 'resolve', 'emit', 'placement', 'intercept', 'finalize', 'grants', 'execution', 'random', 'coverageRequests'];
+const FUNCTION_FACETS = ['window', 'resolve', 'emit', 'grants', 'coverageRequests'];
+const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];
+const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items'];
+const own = (value, key) => Object.hasOwn(value, key);
+const record = value => value !== null && typeof value === 'object'
+  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+const text = value => typeof value === 'string' && value.trim().length > 0;
+const factKind = value => typeof value === 'string' && /^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)*$/.test(value);
+const strings = value => Array.isArray(value) && Array.from(value).every(text)
+  && new Set(value).size === value.length;
+
+function treeErrors(value, path, errors, ancestors = new Set(), functions = true) {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean'
+    || (functions && typeof value === 'function') || (typeof value === 'number' && Number.isFinite(value))) return;
+  if ((!record(value) && !Array.isArray(value)) || ancestors.has(value)) {
+    errors.push(`${path} must contain acyclic plain data${functions ? ' or functions' : ''}`); return;
+  }
+  ancestors.add(value);
+  if (Object.getOwnPropertySymbols(value).length) errors.push(`${path} cannot contain symbol keys`);
+  if (Array.isArray(value)) Array.from(value).forEach((child, index) => treeErrors(child, `${path}[${index}]`, errors, ancestors, functions));
+  else for (const [key, child] of Object.entries(value)) treeErrors(child, `${path}.${key}`, errors, ancestors, functions);
+  ancestors.delete(value);
+}
+
+function sameValue(left, right) {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) return left.length === right.length
+    && left.every((child, index) => sameValue(child, right[index]));
+  if (record(left) && record(right)) return Object.keys(left).length === Object.keys(right).length
+    && Object.keys(left).every(key => own(right, key) && sameValue(left[key], right[key]));
+  return false;
+}
+
+function schemaErrors(schema, path, errors, ancestors = new Set()) {
+  if (!record(schema) || ancestors.has(schema)) { errors.push(`${path} must be an acyclic schema object`); return; }
+  ancestors.add(schema);
+  for (const key of Object.keys(schema)) if (!SCHEMA_KEYS.includes(key)) errors.push(`${path}.${key} is not supported`);
+  if (own(schema, 'type')) {
+    const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!types.length || new Set(types).size !== types.length || Array.from(types).some(type => !TYPES.includes(type)))
+      errors.push(`${path}.type is invalid`);
+  }
+  if (own(schema, 'required') && !strings(schema.required)) errors.push(`${path}.required must be a unique string array`);
+  if (own(schema, 'properties')) {
+    if (!record(schema.properties)) errors.push(`${path}.properties must be an object`);
+    else for (const [key, child] of Object.entries(schema.properties)) schemaErrors(child, `${path}.properties.${key}`, errors, ancestors);
+  }
+  if (own(schema, 'additionalProperties') && typeof schema.additionalProperties !== 'boolean')
+    schemaErrors(schema.additionalProperties, `${path}.additionalProperties`, errors, ancestors);
+  for (const key of ['minimum', 'maximum']) if (own(schema, key)
+    && (typeof schema[key] !== 'number' || !Number.isFinite(schema[key]))) errors.push(`${path}.${key} must be finite`);
+  if (schema.minimum > schema.maximum) errors.push(`${path}.minimum cannot exceed maximum`);
+  if (own(schema, 'items')) schemaErrors(schema.items, `${path}.items`, errors, ancestors);
+  if (own(schema, 'enum')) {
+    if (!Array.isArray(schema.enum) || !schema.enum.length) errors.push(`${path}.enum must be a nonempty array`);
+    else {
+      const invalid = []; treeErrors(schema.enum, `${path}.enum`, invalid, new Set(), false);
+      errors.push(...invalid);
+      if (!invalid.length && schema.enum.some((value, index) => schema.enum.slice(0, index).some(other => sameValue(value, other))))
+        errors.push(`${path}.enum cannot contain duplicate values`);
+    }
+  }
+  ancestors.delete(schema);
+}
+
+function matchesType(value, type) {
+  if (type === 'null') return value === null;
+  if (type === 'array') return Array.isArray(value);
+  if (type === 'object') return record(value);
+  if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
+  if (type === 'integer') return Number.isInteger(value);
+  return typeof value === type;
+}
+
+function parameterErrors(value, schema, path, errors) {
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (own(schema, 'type') && !types.some(type => matchesType(value, type))) {
+    errors.push(`${path} has an invalid type`); return;
+  }
+  if (schema.enum && !schema.enum.some(candidate => sameValue(value, candidate))) errors.push(`${path} is not in enum`);
+  if (typeof value === 'number') {
+    if (own(schema, 'minimum') && value < schema.minimum) errors.push(`${path} is below minimum`);
+    if (own(schema, 'maximum') && value > schema.maximum) errors.push(`${path} exceeds maximum`);
+  }
+  if (Array.isArray(value) && schema.items)
+    value.forEach((child, index) => parameterErrors(child, schema.items, `${path}[${index}]`, errors));
+  if (!record(value)) return;
+  for (const key of schema.required ?? []) if (!own(value, key)) errors.push(`${path}.${key} is required`);
+  for (const [key, child] of Object.entries(value)) {
+    if (own(schema.properties ?? {}, key)) parameterErrors(child, schema.properties[key], `${path}.${key}`, errors);
+    else if (schema.additionalProperties === false) errors.push(`${path}.${key} is not allowed`);
+    else if (record(schema.additionalProperties)) parameterErrors(child, schema.additionalProperties, `${path}.${key}`, errors);
+  }
+}
+
+function declarationErrors(declare, archetype, errors) {
+  if (!record(declare)) { errors.push('declare must be an object'); return; }
+  const stages = own(declare, 'stages') ? declare.stages : archetype.declaration?.stages;
+  const charges = own(declare, 'charges') ? declare.charges : archetype.declaration?.charges;
+  if (!strings(stages) || !stages.length || stages.some(stage => !archetype.declaration?.stages.includes(stage)))
+    errors.push('declare.stages are incompatible with archetype');
+  if (!Number.isSafeInteger(charges) || charges < 1) errors.push('declare.charges must be a positive integer');
+  if (own(declare, 'targets') && !record(declare.targets)) errors.push('declare.targets must be an object');
+  if (record(declare.targets)) for (const key of ['directed', 'deferred'])
+    if (own(declare.targets, key) && typeof declare.targets[key] !== 'boolean') errors.push(`declare.targets.${key} must be boolean`);
+  if (own(declare, 'validate') && typeof declare.validate !== 'function') errors.push('declare.validate must be a function');
+  if (own(declare, 'schema')) schemaErrors(declare.schema, 'declare.schema', errors);
+}
+
+function facetErrors(definition, archetype, errors) {
+  for (const facet of FACETS) if (own(definition, facet) && !archetype.allowedFacets.includes(facet))
+    errors.push(`${facet} is incompatible with ${definition.archetype}`);
+  for (const facet of archetype.requiredFacets) if (facet !== 'declare' && !own(definition, facet)) errors.push(`${facet} is required`);
+  for (const facet of FUNCTION_FACETS) if (own(definition, facet) && typeof definition[facet] !== 'function')
+    errors.push(`${facet} must be a function`);
+  for (const facet of ['placement', 'intercept', 'finalize', 'execution', 'random'])
+    if (own(definition, facet) && !record(definition[facet])) errors.push(`${facet} must be an object`);
+  for (const [facet, slots] of Object.entries({ placement: ['placement'], intercept: ['immunity', 'reflection', 'armor'], finalize: ['share'] })) {
+    const hook = definition[facet];
+    if (!record(hook)) continue;
+    if (!slots.includes(hook.slot)) errors.push(`${facet}.slot is unknown`);
+    if (typeof hook.apply !== 'function') errors.push(`${facet}.apply must be a function`);
+    if (facet === 'intercept' && typeof hook.target !== 'function') errors.push('intercept.target must be a function');
+    for (const key of Object.keys(hook)) if (!['slot', 'apply', ...(facet === 'intercept' ? ['target'] : [])].includes(key))
+      errors.push(`${facet}.${key} is not supported`);
+  }
+  if (archetype.declaration) declarationErrors(own(definition, 'declare') ? definition.declare : {}, archetype, errors);
+  if (record(definition.random) && (!Number.isSafeInteger(definition.random.dice) || definition.random.dice < 1))
+    errors.push('random.dice must be a positive integer');
+}
+
+/** Syntax and local semantics only. Fact existence/source registration belongs to registry. */
+export function animalDefinitionErrors(definition) {
+  const errors = [];
+  if (!record(definition)) return ['Animal definition must be an object'];
+  treeErrors(definition, 'definition', errors);
+  if (errors.length) return errors;
+  for (const field of ['key', 'archetype', 'status', 'uses', 'interactions', 'params', 'paramsSchema', 'present'])
+    if (!own(definition, field)) errors.push(`${field} is required`);
+  if (typeof definition.key !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(definition.key)) errors.push('key must be a stable animal key');
+  if (!ANIMAL_STATUSES.includes(definition.status)) errors.push('status is invalid');
+  if (!Array.isArray(definition.uses) || !Array.from(definition.uses).every(factKind)
+    || new Set(definition.uses).size !== definition.uses.length) errors.push('uses must be a unique fact-kind array');
+  if (!record(definition.interactions)) errors.push('interactions must explicitly declare all six policies');
+  else {
+    for (const [key, allowed] of Object.entries(INTERACTION_POLICIES))
+      if (!own(definition.interactions, key) || !allowed.includes(definition.interactions[key])) errors.push(`interactions.${key} is missing or invalid`);
+    for (const key of Object.keys(definition.interactions)) if (!own(INTERACTION_POLICIES, key)) errors.push(`interactions.${key} is unknown`);
+  }
+  const schemaIssues = [];
+  schemaErrors(definition.paramsSchema, 'paramsSchema', schemaIssues); errors.push(...schemaIssues);
+  if (!record(definition.params)) errors.push('params must be an object');
+  else {
+    const dataIssues = []; treeErrors(definition.params, 'params', dataIssues, new Set(), false); errors.push(...dataIssues);
+    if (!schemaIssues.length && !dataIssues.length) parameterErrors(definition.params, definition.paramsSchema, 'params', errors);
+  }
+  const archetype = own(ANIMAL_ARCHETYPES, definition.archetype) ? ANIMAL_ARCHETYPES[definition.archetype] : null;
+  if (!archetype) errors.push('archetype is unknown');
+  else {
+    if (!archetype.implemented) errors.push(`archetype ${definition.archetype} is not implemented`);
+    facetErrors(definition, archetype, errors);
+  }
+  const present = definition.present;
+  if (!record(present)) errors.push('present must be an object');
+  else {
+    if (!text(present.catalogKey)) errors.push('present.catalogKey is required');
+    if (!own(present, 'formKey') || !(text(present.formKey) || (present.formKey === null && !archetype?.declaration)))
+      errors.push('present.formKey must identify a form, or be null for a passive');
+    if (!record(present.texts) || Object.entries(present.texts).some(([key, value]) => !text(key)
+      || !(typeof value === 'string' || typeof value === 'function'))) errors.push('present.texts must contain text or template functions');
+  }
+  return errors;
+}
+
+export function validateAnimalDefinition(definition) {
+  const errors = animalDefinitionErrors(definition);
+  if (errors.length) throw Object.assign(new TypeError(`Invalid animal definition: ${errors.join('; ')}`),
+    { code: 'animal_definition', errors });
+  return definition;
+}
+
+/** No facet is executed, registered globally, or added to the caller's object. */
+export function defineAnimal(definition) {
+  validateAnimalDefinition(definition);
+  const archetype = ANIMAL_ARCHETYPES[definition.archetype];
+  const normalized = { ...definition };
+  if (archetype.declaration) normalized.declare = { ...archetype.declaration, ...definition.declare };
+  return immutable(normalized);
+}

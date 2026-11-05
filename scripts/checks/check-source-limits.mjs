@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { lstat, readFile, readdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkRulesBoundaries } from './check-rules-boundaries.mjs';
 
 const sourceExtension = /\.(?:[cm]?js|jsx|tsx?|css|html|cs|py|ps1|sh)$/i;
 const businessSource = /^src\/main\/(?:web|server)\//;
@@ -79,7 +80,9 @@ export async function checkSourceLimits({ root, base = 'HEAD' }) {
     const text = await readFile(resolve(root, file), 'utf8');
     if (localDependency.test(text)) findings.push({ file, rule: 'local-dependency', message: 'Source/build must use packaged vendor dependencies, not local reference directories.' });
   }
-  return { base, checkedFiles: files.length, findings };
+  const rules = await checkRulesBoundaries({ root });
+  findings.push(...rules.findings);
+  return { base, checkedFiles: files.length, ruleFiles: rules.checkedFiles, findings };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

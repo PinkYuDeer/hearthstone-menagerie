@@ -1,0 +1,205 @@
+/** Fixed stages; every skill calculation operates on Effects before trace projection.
+ * Source: architecture §6 / checklist 3.1–3.6, confirmed 2026-11-03. */
+import { at, contains, intersect, whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { need, note, sourceOf, uniqueEffects, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
+import { immutable, canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';
+import { batchHooks, prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
+
+export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
+export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
+// These are configuration for the present beta contract, not animal branches.
+export const SETTLEMENT_PARAMS = immutable({ untimedLegacyRound: 100, penalty: -3,
+  penaltyRequirements: ['surrender_before_combat', 'upgrade_tavern', 'do_not_upgrade_tavern',
+    'maximum_six_minions', 'play_minion', 'do_not_play_minion', 'maximum_two_dark_gifts'] });
+
+function adjustmentFor(records, id) {
+  const rows = records.decisions.filter(row => row.kind === 'adjustment' && row.playerId === id);
+  let amount = 0;
+  const notes = [];
+  for (const row of rows) {
+    const value = typeof row.value === 'object' && row.value !== null
+      ? row.value.delta ?? row.value.amount ?? row.value.adjustment : row.value;
+    if (!Number.isFinite(value)) throw new TypeError('Adjustment must be finite');
+    amount += value;
+    if (row.note ?? row.value?.note) notes.push(String(row.note ?? row.value.note));
+  }
+  if (!Number.isFinite(amount)) throw new TypeError('Adjustment total must be finite');
+  return { amount, note: notes.join('；') };
+}
+
+function windowEffect(effect, activation, timeOutcome = null) {
+  const unbounded = JSON.stringify(activation.window) === JSON.stringify(whole());
+  const requestWindow = effect.timing === 'request_window';
+  if (requestWindow) {
+    const requestId = activation.use?.useId ?? activation.source?.legacyRequestId;
+    if (requestId == null || !effect.refs.some(ref => ref.identity?.requestId === requestId
+      && ref.qualification?.judgeApproved === true && ref.qualification.timing === 'request_window'))
+      throw new TypeError('Window timing requires judge evidence for this request');
+  }
+  const outside = () => ({ effect: { ...effect, kind: 'note', delta: 0, tags: ['undirected'], label: { key: 'outsideWindow' } }, needs: [] });
+  if (effect.kind === 'note') return { effect, needs: [] };
+  if (isEmpty(activation.window)) return outside();
+  let eventWindow = effect.eventTime?.possibleWindow;
+  if (eventWindow && timeOutcome?.state === 'known' && Number.isSafeInteger(timeOutcome.value)) eventWindow = intersect(eventWindow, at(timeOutcome.value));
+  if (eventWindow && isEmpty(eventWindow)) return outside();
+  const provenWindow = eventWindow && Array.from({ length: whole().until }, (_unused, index) => index + 1)
+    .every(round => !contains(eventWindow, round) || contains(activation.window, round));
+  if (effect.round == null && (unbounded || provenWindow || requestWindow))
+    return { effect: requestWindow && !effect.eventTime ? { ...effect, eventTime: { possibleWindow: activation.window } } : effect, needs: [] };
+  if (effect.round == null) {
+    return { effect: null, needs: [need(activation, { state: 'unknown', value: null, source: 'effect', reason: 'effect_round_missing' },
+      { kind: 'eliminationRound', key: { playerId: effect.recipient }, slot: effect.key })] };
+  }
+  return contains(activation.window, effect.round) ? { effect, needs: [] } : outside();
+}
+
+function uniqueNeeds(needs) {
+  const groups = new Map();
+  const ordered = values => [...new Set(values)].sort();
+  for (const row of needs) {
+    if (!row?.key || !['unknown', 'conflict'].includes(row.state)) throw new TypeError('Invalid animal need');
+    groups.set(row.key, [...(groups.get(row.key) ?? []), row]);
+  }
+  return [...groups.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0).map(([, rows]) => {
+    const sorted = rows.toSorted((left, right) => JSON.stringify(canonical(left)).localeCompare(JSON.stringify(canonical(right))));
+    const selected = sorted.find(row => row.state === 'conflict') ?? sorted[0];
+    const refs = new Map(rows.flatMap(row => row.refs ?? []).map(ref => [JSON.stringify(canonical(ref)), ref]));
+    return { ...selected, reason: ordered(rows.map(row => row.reason)).join(';'),
+      refs: [...refs.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, ref]) => ref),
+      audience: ordered(rows.flatMap(row => row.audience)), blocks: ordered(rows.flatMap(row => row.blocks)) };
+  });
+}
+
+export function runPipeline({ ruleSet, instances, records, facts, scoreInputs }) {
+  const needs = [], rawEffects = [], diagnostics = [], triggered = new Set();
+  const runtime = prepareAnimalRuntime({ instances, records, facts, scoreInputs });
+  const { players, baseScores } = scoreInputs;
+  if (!Array.isArray(baseScores) || baseScores.length !== players.length || baseScores.some(value => !Number.isFinite(value)))
+    throw new TypeError('Placement score table must contain one finite score per player');
+  const { activations, contextFor } = runtime;
+  const sourceActivation = effect => activations.find(activation =>
+    JSON.stringify(canonical(sourceOf(activation))) === JSON.stringify(canonical(effect.source)));
+  const acceptedEffects = new Map();
+  function accept(effect, expected = null) {
+    validateEffect(effect);
+    const activation = sourceActivation(effect);
+    if (!activation || expected && JSON.stringify(canonical(effect.source)) !== JSON.stringify(canonical(sourceOf(expected))))
+      throw new TypeError('Animal emitted another activation source');
+    if (effect.recipient != null && !scoreInputs.players.some(player => player.id === effect.recipient))
+      throw new TypeError('Unknown effect recipient');
+    let timeOutcome = null;
+    if (effect.eventTime?.query) {
+      const timeSource = effect.eventTime.sourceInstanceId ?? effect.source.instanceId;
+      const owner = activations.find(row => row.instance.instanceId === timeSource);
+      if (!owner?.instance.definition.uses.includes(effect.eventTime.query.kind))
+        throw new RangeError('Effect time query is not a declared fact dependency');
+      if (timeSource !== effect.source.instanceId) {
+        const parent = acceptedEffects.get(effect.parentEffectKey);
+        const originalTimeSource = parent?.eventTime?.sourceInstanceId ?? parent?.source.instanceId;
+        const withoutOwner = value => value && Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'sourceInstanceId'));
+        if (!effect.tags.includes('derived') || !parent || originalTimeSource !== timeSource || effect.round !== parent.round
+          || JSON.stringify(canonical(withoutOwner(effect.eventTime))) !== JSON.stringify(canonical(withoutOwner(parent.eventTime))))
+          throw new TypeError('Derived event time must inherit an accepted parent effect');
+      }
+      timeOutcome = contextFor(owner).facts.get(effect.eventTime.query.kind, effect.eventTime.query.key ?? {});
+    }
+    if (!['score', 'note'].includes(effect.kind)) diagnostics.push({ kind: 'unimplementedEffectKind', effectKey: effect.key, effectKind: effect.kind });
+    const applied = windowEffect(effect, activation, timeOutcome);
+    needs.push(...applied.needs);
+    if (applied.effect) acceptedEffects.set(applied.effect.key, applied.effect);
+    return applied.effect;
+  }
+  const placement = runtime.projectPlacement({ accept });
+  const { placements, eliminations, terminal, blasts, interactions, facts: projectedFacts } = placement;
+  needs.push(...placement.needs); diagnostics.push(...placement.diagnostics); rawEffects.push(...placement.effects);
+  placement.triggered.forEach(key => triggered.add(key));
+  for (const activation of activations) {
+    const definition = activation.instance.definition;
+    if (terminal.state === 'known' && terminal.value < activation.window.from) {
+      rawEffects.push(note(activation, 'inactive', { label: { key: 'outsideWindow' }, refs: terminal.refs ?? [] }));
+      continue;
+    }
+    if (typeof definition.emit !== 'function') continue;
+    const ctx = contextFor(activation), resolution = definition.resolve?.(activation, ctx) ?? { state: 'bound', value: null };
+    if (resolution.state === 'need') { needs.push(...resolution.needs); continue; }
+    if (resolution.state === 'notApplicable') continue;
+    if (resolution.state !== 'bound') throw new TypeError('Invalid ability resolution');
+    const emission = definition.emit(activation, ctx, resolution.value);
+    if (!emission || !Array.isArray(emission.effects) || !Array.isArray(emission.needs))
+      throw new TypeError('Animal emit must return effects and needs arrays');
+    needs.push(...emission.needs);
+    for (const effect of emission.effects) { const applied = accept(effect, activation); if (applied) rawEffects.push(applied); }
+  }
+  const processed = [];
+  function intercept(effects) {
+    const primary = [], derived = [];
+    for (const effect of uniqueEffects(effects)) {
+      const result = interactions.apply(effect);
+      needs.push(...result.needs); result.triggered.forEach(key => triggered.add(key));
+      primary.push(result.effect); derived.push(...result.derived);
+    }
+    for (const effect of uniqueEffects(derived)) {
+      const accepted = accept(effect);
+      if (!accepted) continue;
+      const result = interactions.apply(accepted);
+      if (result.derived.length) throw new TypeError('Derived effects cannot reenter reflection');
+      needs.push(...result.needs); result.triggered.forEach(key => triggered.add(key)); primary.push(result.effect);
+    }
+    return uniqueEffects(primary);
+  }
+  processed.push(...intercept(rawEffects));
+  const adjustmentRecords = { ...records, decisions: records.decisions.map(row => {
+    if (row.kind !== 'adjustment') return row;
+    const matches = scoreInputs.players.filter(player => String(player.id) === String(row.playerId));
+    if (matches.length !== 1) throw new TypeError('Unknown or ambiguous adjustment player');
+    return { ...row, playerId: matches[0].id };
+  }) };
+  const totals = () => placements.filter(row => row.outcome.state === 'known').map(({ playerId, outcome }) => {
+    const skillScore = uniqueEffects(processed).filter(effect => effect.recipient === playerId && effect.kind === 'score')
+      .reduce((sum, effect) => sum + effect.delta, 0);
+    const adjustment = adjustmentFor(adjustmentRecords, playerId), baseScore = scoreInputs.baseScores[outcome.value - 1];
+    return { playerId, rank: outcome.value, baseScore, skillScore, adjustment: adjustment.amount, total: baseScore + skillScore + adjustment.amount };
+  });
+  const exactShares = new Map(), finalDerivedKeys = new Set();
+  for (const hook of batchHooks(activations.filter(activation => terminal.state !== 'known' || terminal.value >= activation.window.from), 'finalize')) {
+    const result = hook.apply(immutable({ activations: hook.activations, totals: totals(), effects: uniqueEffects(processed),
+      placements, terminal, facts: projectedFacts, contextFor, interactions }));
+    if (!result || !Array.isArray(result.effects) || !Array.isArray(result.needs)) throw new TypeError('Finalize hook must return effects and needs');
+    needs.push(...result.needs);
+    const raw = result.effects.map(effect => accept(effect)).filter(Boolean);
+    const finalEffects = intercept(raw);
+    for (const effect of finalEffects) if (effect.tags.includes('derived')) finalDerivedKeys.add(effect.key);
+    for (const share of result.finalShares ?? []) {
+      const original = raw.find(effect => effect.key === share.effectKey && effect.recipient === share.playerId && effect.tags.includes('final'));
+      const applied = finalEffects.find(effect => effect.key === share.effectKey);
+      if (!original || !Number.isFinite(share.total)) throw new TypeError('Invalid exact final share');
+      if (applied?.delta === original.delta && !applied.immune && !applied.turtleAdjusted) exactShares.set(share.playerId, share.total);
+    }
+    processed.push(...finalEffects);
+  }
+  if (!needs.length) for (const layer of interactions.layers) {
+    if (triggered.has(layer.key) || terminal.state === 'known' && terminal.value < layer.window.from) continue;
+    processed.push(note(layer.activation, 'interceptor.no-trigger', { refs: layer.refs, label: { key: 'noTrigger' } }));
+  }
+  const ordered = uniqueEffects(processed), params = ruleSet.settlementParams ?? SETTLEMENT_PARAMS;
+  const trace = legacyTrace(ordered, { definitions: ruleSet.animals,
+    defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
+    untimedRound: params.untimedLegacyRound });
+  const preview = totals().map(row => {
+    const playerTrace = trace.filter(entry => entry.playerId === row.playerId), adjustment = adjustmentFor(adjustmentRecords, row.playerId);
+    const penaltyScore = records.penalties.filter(record => record.playerId === row.playerId && record.active === true
+      && params.penaltyRequirements.includes(record.requirement) && record.delta === params.penalty
+      && Array.isArray(record.sourceRequestIds) && record.sourceRequestIds.length > 0).reduce((sum, record) => sum + record.delta, 0);
+    const postShare = ordered.filter(effect => effect.recipient === row.playerId && finalDerivedKeys.has(effect.key))
+      .reduce((sum, effect) => sum + effect.delta, 0);
+    const finalScore = (exactShares.has(row.playerId) ? exactShares.get(row.playerId) + postShare : row.total) + penaltyScore;
+    if (!Number.isFinite(finalScore)) throw new TypeError('Settlement total must be finite');
+    return { playerId: row.playerId, rank: row.rank, baseScore: row.baseScore, skillScore: row.skillScore, skillDelta: row.skillScore,
+      adjustment: row.adjustment, penaltyScore, finalScore,
+      note: [...playerTrace.map(entry => entry.label), adjustment.note].filter(Boolean).join('；'), trace: playerTrace };
+  });
+  const unmet = uniqueNeeds(needs), state = unmet.length ? 'blocked' : diagnostics.length ? 'partial' : 'ready';
+  return immutable({ stages: SCORE_PIPELINE_STAGES, effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts,
+    settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
+}

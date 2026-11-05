@@ -4,6 +4,18 @@ import { actualBattleValue } from "./battle-claims.mjs";
 import { contentHash } from "./store.mjs";
 import { nativeWarbandRows } from "./native-warband.mjs";
 
+// The producer contract is enforced at makeClaim, including mapped field branches.
+// It advertises existing observations and grants no animal-rule read permission.
+export const EXTRACTED_CLAIM_KINDS = Object.freeze(['identity.name', 'identity.fullBattleTag',
+  'player.health_observed', 'player.tavern_tier', 'player.armor', 'player.hero', 'player.hero_powers',
+  'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards', 'placement.final',
+  'elimination.round', 'player.health_end', 'player.leaderboard_current', 'player.leaderboard_place',
+  'game.ended', 'player.ended', 'game.clock', 'battle.pair', 'battle.result', 'battle.damage',
+  'battle.actual', 'battle.ghost', 'battle.public', 'kill.actor', 'player.tribe', 'player.triples',
+  'player.tribe_native', 'leaderboard.snapshot']);
+const extractedClaimKinds = new Set(EXTRACTED_CLAIM_KINDS);
+export const EXTRACTOR_CAPABILITIES = Object.freeze({ produce: extractRound, claimKinds: EXTRACTED_CLAIM_KINDS });
+
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each
 // round summary afterwards, so summaries share immutable event subtrees
@@ -206,6 +218,7 @@ function claimContext(context) {
   return value;
 }
 function makeClaim(event, kind, subjectPlayerId, value, extra, { round, captureId, context }) {
+  if (!extractedClaimKinds.has(kind)) throw new Error(`Unknown extracted claim capability: ${kind}`);
   if (subjectPlayerId == null || value == null) return null;
   const gameScoped = kind.startsWith('identity.') || ['placement.final', 'elimination.round', 'game.ended', 'player.ended', 'player.tribe_native'].includes(kind);
   return { kind, subjectPlayerId, gameRound: gameScoped ? null : round || null, value: copy(value),

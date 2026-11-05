@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mandarinDuck, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Pure adapter/kernel mathematics; command permissions remain in public lifecycle tests until stage 5.
+const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const ruleSet = scoringRuleSet(mandarinDuck), evaluate = builder => runPipeline(builder.build(ruleSet));
+const base = (options = {}) => scenario(options).players(ids).pick('A', 'mandarin-duck').rankings(ids)
+  .fact('game.terminal', { kind: 'rules' }, 12, { id: 'terminal' });
+const native = () => base().declare('A', { targetId: 'B' }, { id: 'pair', status: 'approved' });
+const copied = () => native().pick('C', 'parrot').copy('C', 'A', { id: 'grant', status: 'approved' })
+  .declare('C', { targetId: 'B' }, { id: 'copy-pair', status: 'approved' });
+const borrowed = terminal => scenario({ matchRound: 1 }).players(ids).rankings(ids)
+  .god('mandarin-duck', { bind: 'C' }).declare('god', { targetId: 'B' }, { id: 'god-pair', status: 'approved' })
+  .fact('game.terminal', { kind: 'rules' }, terminal);
+const reflected = count => {
+  const builder = native().pick('D', 'skunk').declare('D', { targetId: 'A' }, { id: 'skunk-native', status: 'approved' });
+  if (count > 1) builder.pick('F', 'parrot').copy('F', 'D', { id: 'skunk-copy', status: 'approved' })
+    .declare('F', { targetId: 'A' }, { id: 'skunk-copy-use', status: 'approved' });
+  if (count > 2) builder.god('skunk', { bind: 'G' }).declare('god', { targetId: 'A' }, { id: 'skunk-god', status: 'approved' });
+  return builder;
+};
+const finals = (result, expected) => {
+  assert.equal(result.settlement.state, 'ready');
+  for (const [playerId, total] of Object.entries(expected))
+    assert.equal(result.settlement.results.find(row => row.playerId === playerId).finalScore, total);
+};
+const entry = (baseline, expected) => ({ status: 'enabled', baseline, expected: result => finals(result, expected) });
+
+describeAnimal(mandarinDuck, { ruleSet, baseline: native,
+  expected: result => finals(result, { A: 8, B: 8 }),
+  dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed(9) }],
+  matrix: {
+    bear: entry(() => native().god('bear', { bind: 'A' }), { A: 9, B: 8 }),
+    turtle: entry(() => native().god('turtle', { bind: 'A' }), { A: 9, B: 8 }),
+    skunk1: entry(() => reflected(1), { A: 8, B: 8, D: 5.5 }),
+    skunk2: entry(() => reflected(2), { A: 8, B: 8, D: 5.5, F: 2.5 }),
+    skunk3: entry(() => reflected(3), { A: 8, B: 8, D: 5.5, F: 2.5, G: 2.5 }),
+    copy: entry(copied, { A: 22 / 3, B: 22 / 3, C: 22 / 3 }),
+    god8: entry(() => borrowed(8), { B: 7, C: 6 }),
+    god9: entry(() => borrowed(9), { B: 6.5, C: 6.5 }),
+    godLater: entry(() => scenario().players(ids).rankings(ids).god('mandarin-duck', { bind: 'C' })
+      .declare('god', { targetId: 'B' }, { status: 'approved' }).fact('game.terminal', { kind: 'rules' }, 12), { B: 6.5, C: 6.5 }),
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => base().declare('A', { targetId: 'B' }, { id: 'private-pair' }),
+    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+  withdrawal: [{ baseline: copied, recordId: 'grant', expected: result => finals(result, { A: 8, B: 8, C: 6 }) },
+    { baseline: copied, recordId: 'pair', expected: result => finals(result, { A: 9, B: 6.5, C: 6.5 }) }],
+});
+
+test('鸳鸯图鉴: copied connected group → one exact mean including skill and judge adjustment, penalty stays last', () => {
+  const builder = copied().decide('adjustment', 0.1, { playerId: 'A', id: 'adjust-A' })
+    .decide('adjustment', -0.3, { playerId: 'C', id: 'adjust-C' });
+  const input = builder.build(ruleSet), average = (9.1 + 7 + 5.7) / 3;
+  const result = runPipeline({ ...input, records: { ...input.records, penalties: [{ playerId: 'A', active: true,
+    requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }] } });
+  finals(result, { A: average - 3, B: average, C: average });
+  assert.equal(Object.is(result.settlement.results.find(row => row.playerId === 'B').finalScore,
+    result.settlement.results.find(row => row.playerId === 'C').finalScore), true);
+});
+
+test('鸳鸯图鉴: positive and negative decimal adjustments → all group members keep one identical full-precision average', () => {
+  for (const adjustments of [{ B: 1.2, C: 0.17 }, { A: -10, B: -10, C: 0.17 }]) {
+    const builder = copied();
+    for (const [playerId, value] of Object.entries(adjustments)) builder.decide('adjustment', value, { playerId, id: `adjust:${playerId}` });
+    const average = ((9 + (adjustments.A ?? 0)) + (7 + (adjustments.B ?? 0)) + (6 + (adjustments.C ?? 0))) / 3;
+    finals(evaluate(builder), { A: average, B: average, C: average });
+  }
+});
+
+test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordinary skill totals enter the one sharing snapshot', () => {
+  const builder = base().declare('A', { targetId: 'C' }, { status: 'approved' })
+    .pick('C', 'mouse').declare('C', { targetId: 'B' }, { status: 'approved' })
+    .pick('D', 'weasel').declare('D', { targetId: 'C' }, { status: 'approved' }).pick('H', 'panda')
+    .decide('adjustment', 2, { playerId: 'A', id: 'adjust:A' })
+    .decide('adjustment', -0.5, { playerId: 'C', id: 'adjust:C' });
+  const result = runPipeline(builder.build(RULE_SET));
+  finals(result, { A: 7.25, C: 7.25 });
+  assert.equal(result.settlement.results.find(row => row.playerId === 'A').baseScore, 9);
+  assert.equal(result.settlement.results.find(row => row.playerId === 'C').baseScore, 6);
+  const reordered = builder.build(RULE_SET);
+  assert.deepEqual(runPipeline({ ...reordered, records: { ...reordered.records,
+    declarations: reordered.records.declarations.toReversed() },
+    scoreInputs: { ...reordered.scoreInputs, activationInputs: reordered.scoreInputs.activationInputs.toReversed() } }).settlement,
+  result.settlement);
+});
+
+test('鸳鸯图鉴: native and copied bindings form separate groups → each component keeps its own average', () => {
+  const separate = native().pick('C', 'parrot').copy('C', 'A', { status: 'approved' })
+    .declare('C', { targetId: 'D' }, { status: 'approved' });
+  finals(evaluate(separate), { A: 8, B: 8, C: 5.5, D: 5.5 });
+});
+
+test('鸳鸯图鉴: only a real bottom pair earns unlucky reward, reciprocal sources preserve both owners', () => {
+  const builder = base().declare('A', { targetId: 'G' }, { status: 'approved' })
+    .pick('H', 'parrot').copy('H', 'A', { status: 'approved' })
+    .declare('H', { targetId: 'G' }, { id: 'bottom', status: 'approved' });
+  const result = evaluate(builder);
+  finals(result, { A: 14 / 3, G: 14 / 3, H: 14 / 3 });
+  const bonus = result.effects.filter(row => row.key.includes('unlucky'));
+  assert.deepEqual(bonus.map(row => row.recipient).sort(), ['G', 'H']);
+  const reciprocal = scenario().players(ids).rankings(ids).fact('game.terminal', { kind: 'rules' }, 12)
+    .pick('G', 'mandarin-duck').declare('G', { targetId: 'H' }, { status: 'approved' })
+    .pick('H', 'parrot').copy('H', 'G', { status: 'approved' }).declare('H', { targetId: 'G' }, { status: 'approved' });
+  const pair = evaluate(reciprocal);
+  finals(pair, { G: 2.5, H: 2.5 });
+  assert.equal(pair.effects.filter(row => row.key.includes('unlucky')).every(row => row.duckBindings[0].sources.length === 2), true);
+  const indirect = evaluate(base().declare('A', { targetId: 'G' }, { status: 'approved' })
+    .pick('H', 'parrot').copy('H', 'A', { status: 'approved' }).declare('H', { targetId: 'A' }, { status: 'approved' }));
+  finals(indirect, { A: 4, G: 4, H: 4 });
+  assert.equal(indirect.effects.some(row => row.key.includes('unlucky')), false);
+});
+
+test('鸳鸯图鉴: unlucky reward reflects before average and final rewards never reenter average', () => {
+  const builder = base().rankings(['C', 'D', 'E', 'F', 'G', 'H', 'A', 'B'], { operationId: 'bottom-ranks' })
+    .declare('A', { targetId: 'B' }, { status: 'approved' })
+    .pick('D', 'skunk').declare('D', { targetId: 'A' }, { status: 'approved' });
+  // A:2-1=1, B:1+1=2 => 1.5 each. D gains -.5 then -.25 from A's actual +.5 sharing change.
+  finals(evaluate(builder), { A: 1.5, B: 1.5, D: 6.25 });
+  const member = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'A' }, { status: 'approved' });
+  finals(evaluate(member), { A: 8, B: 8.5 });
+});
+
+test('鸳鸯图鉴: positive final delta after turtle → reward uses actual halved delta; self reflection gains zero', () => {
+  const builder = native().pick('D', 'skunk').declare('D', { targetId: 'B' }, { status: 'approved' })
+    .god('turtle', { bind: 'B' });
+  finals(evaluate(builder), { A: 8, B: 7.5, D: 4.75 });
+  const self = native().god('skunk', { bind: 'B' }).declare('god', { targetId: 'B' }, { status: 'approved' });
+  finals(evaluate(self), { A: 8, B: 8 });
+});
+
+test('鸳鸯图鉴: prebinding target becomes host → entire edge inactive; registered production adapter uses same exact mean', () => {
+  const bound = scenario({ matchRound: 1 }).players(ids).rankings(ids).god('mandarin-duck', { bind: null })
+    .declare('god', { targetId: 'C' }, { status: 'approved' });
+  const room = structuredClone(bound.productRoom());
+  room.current.god.boundPlayerId = 'C'; room.current.god.effectStartRound = 9;
+  room.current.god.boundAtGameRound = 8; room.current.eliminationRounds = { B: 12 };
+  room.current.skills[0].declaredBeforeBinding = true;
+  finals(deriveScores(RULE_SET, room), { B: 7, C: 6 });
+  finals(deriveScores(RULE_SET, native().productRoom()), { A: 8, B: 8 });
+});

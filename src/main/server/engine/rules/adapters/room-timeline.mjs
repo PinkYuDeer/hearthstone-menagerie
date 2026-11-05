@@ -1,0 +1,88 @@
+import { FACT_DEFINITIONS, createFactCatalog } from '#server/engine/rules/facts/catalog.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
+import { whole, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { known, unknown, conflict, integer, requestedBounds, keyObject, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { scopedKey } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
+
+const copy = value => immutable(value);
+const inside = (definition, key, window) => key.gameRound == null || contains(window, key.gameRound, definition.boundary);
+function result(value) {
+  if (!value || !['known', 'unknown', 'conflict'].includes(value.state) || !Object.hasOwn(value, 'value')
+    || !Object.hasOwn(value, 'source')) throw new TypeError('Fact reader must return a three-state result');
+  return copy(value);
+}
+function referenced(value, fact, key) {
+  const fallbackIdentity = Object.fromEntries(Object.entries(keyObject(key)).filter(([name]) => name !== 'entry'));
+  const refs = value.refs?.length ? value.refs : [{ identity: fallbackIdentity, key: keyObject(key), source: value.source,
+    ...(value.evidenceRefs ? { evidenceRefs: value.evidenceRefs } : {}) }];
+  return result({ ...value, refs: uniqueRefs(refs.map(ref => ({ source: value.source, ...ref, kind: ref.kind ?? fact.kind, visibility: fact.visibility,
+    identity: canonicalFactKey(ref.identity ?? fallbackIdentity), key: canonicalFactKey(ref.key ?? keyObject(key)) }))) });
+}
+/** Snapshot at construction: queries never modify or retain a live room reference. */
+export function createRoomFacts(room, { catalog = FACT_DEFINITIONS, uses = null } = {}) {
+  const snapshot = immutable(structuredClone(room)), registry = createFactCatalog(catalog);
+  return factFacade(snapshot, registry, uses === null ? null : new Set(uses));
+}
+function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
+  const definition = kind => {
+    if (allowed && !allowed.has(kind)) throw new RangeError('Undeclared fact dependency: ' + kind);
+    return registry.get(kind);
+  };
+  const checkKey = key => {
+    if (allowed && keyObject(key).compatibility === true) throw new RangeError('Compatibility facts are not available to declared consumers');
+  };
+  const context = (window, query, mode = 'get') => ({ ...scope, window, query, mode, get, observe, coverage, projection });
+  const get = (kind, key = {}, window = whole(), mode = 'get') => {
+    const fact = definition(kind); checkKey(key);
+    const query = keyObject(key);
+    const projected = kind === 'placement.final' ? projection.placements?.find(row => row.playerId === query.playerId)?.outcome
+      : kind === 'eliminationRound' ? projection.eliminations?.find(row => row.playerId === query.playerId)?.outcome
+        : kind === 'game.terminal' && (query.kind ?? 'rules') === 'rules' ? projection.terminal : null;
+    if (projected) return referenced(projected, fact, key);
+    return referenced(fact.read(snapshot, key, context(window, key, mode)), fact, key);
+  };
+  const coverage = (kind, window = whole(), key = {}) => {
+    const fact = definition(kind); checkKey(key);
+    const finish = value => referenced(value, fact, { ...keyObject(key), window });
+    if (isEmpty(window)) return finish(known({ closed: true, complete: true, empty: true }, 'empty_window'));
+    if (fact.readCoverage) return finish(fact.readCoverage(snapshot, window, scopedKey(key, scope), context(window, key)));
+    if (!fact.coverage) return finish(unknown('coverage_not_defined'));
+    const observed = get(kind, key);
+    if (observed.state !== 'known') return observed;
+    const value = observed.value;
+    const bounds = requestedBounds(window), first = value?.fromRound ?? value?.gameRound, last = value?.throughRound ?? value?.gameRound;
+    if (value?.closed !== true || !integer(first) || !integer(last) || last < first || first > bounds.from || last < bounds.until)
+      return finish({ ...unknown('coverage_incomplete'), refs: observed.refs });
+    return finish({ ...known({ ...value, complete: true }, observed.source), refs: observed.refs });
+  };
+  const observations = (kind, window = whole(), key = {}, includeCoverage = true) => {
+    const fact = definition(kind); checkKey(key);
+    if (isEmpty(window)) return referenced(known([], 'empty_window', { items: [] }), fact, key);
+    const keys = [...new Map(fact.keys(snapshot, context(window, key)).map(value => [JSON.stringify(value), value])).values()]
+      .filter(value => inside(fact, value, window)
+        && Object.entries(key).every(([name, expected]) => expected == null || value[name] === expected));
+    const rows = keys.map(value => get(kind, value, window, includeCoverage ? 'list' : 'observe'));
+    const metadata = { items: rows, refs: uniqueRefs(rows.flatMap(row => row.refs)) };
+    if (rows.some(row => row.state === 'conflict')) return result({ ...conflict('list_contains_conflict', kind), ...metadata });
+    if (rows.some(row => row.state === 'unknown')) return result({ ...unknown('list_contains_unknown', kind), ...metadata });
+    if (rows.length) return result(known(rows.map(row => row.value), kind, metadata));
+    if (!includeCoverage) return result({ ...unknown('list_unobserved', kind), items: [], refs: [] });
+    const complete = coverage(kind, window, key);
+    return result({ ...(complete.state === 'known' ? known([], complete.source) : unknown('list_unobserved', kind)),
+      items: [], refs: complete.refs });
+  };
+  const observe = (kind, window, key) => observations(kind, window, key, false);
+  const restrict = (uses, binding = scope) => {
+    const next = new Set(uses);
+    for (const kind of next) definition(kind);
+    return factFacade(snapshot, registry, next, copy(binding), projection);
+  };
+  const withProjection = updates => factFacade(snapshot, registry, allowed, scope, copy({ ...projection, ...updates }));
+  return Object.freeze({ get, list: (kind, window, key) => observations(kind, window, key),
+    observe, coverage, restrict, withProjection, definitions: registry.definitions });
+}
+
+export function buildRoomTimeline(room, { facts = createRoomFacts(room) } = {}) {
+  return createTimeline(facts);
+}

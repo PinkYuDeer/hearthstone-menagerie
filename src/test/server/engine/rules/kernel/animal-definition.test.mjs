@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES,
+  ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype }
+  from '#server/engine/rules/index.mjs';
+
+// Pure definition boundary (§N.1.3): these are authored definitions, not room/current fixtures.
+// Rule source: architecture §§5.3,15.4–15.8 / checklist 2.4–2.5a (1013/v2).
+const emptyEmission = () => ({ effects: [], needs: [] });
+const definition = patch => ({ key: 'elephant', archetype: 'passiveTrigger', status: 'testing',
+  uses: ['placement.final'],
+  interactions: { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
+    armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' },
+  params: { promote: 2, minRank: 4 },
+  paramsSchema: { type: 'object', required: ['promote', 'minRank'], additionalProperties: false,
+    properties: { promote: { type: 'integer', minimum: 1 }, minRank: { type: 'integer', minimum: 1 } } },
+  present: { catalogKey: 'elephant', formKey: null, texts: {} }, emit: emptyEmission, ...patch });
+const reject = value => {
+  assert.ok(animalDefinitionErrors(value).length > 0);
+  assert.throws(() => validateAnimalDefinition(value), error => error instanceof TypeError
+    && error.code === 'animal_definition' && Array.isArray(error.errors) && error.errors.length > 0);
+  assert.throws(() => defineAnimal(value), error => error.code === 'animal_definition');
+};
+
+test('elephant definition architecture §15: valid authored definition → detached immutable metadata and callbacks', () => {
+  const source = definition({ present: { catalogKey: 'elephant', formKey: null, texts: { delta: emptyEmission } } });
+  const before = { ...source, params: { ...source.params }, uses: [...source.uses] };
+  const result = defineAnimal(source);
+  assert.equal(validateAnimalDefinition(source), source);
+  assert.deepEqual(animalDefinitionErrors(source), []);
+  assert.deepEqual(source, before);
+  assert.notEqual(result, source);
+  assert.notEqual(result.params, source.params);
+  assert.equal(result.emit, source.emit);
+  assert.equal(result.present.texts.delta, source.present.texts.delta);
+  assert.equal(Object.isFrozen(source), false);
+  source.params.promote += 1; source.uses.push('eliminationRound');
+  assert.equal(result.params.promote, before.params.promote);
+  assert.deepEqual(result.uses, before.uses);
+  for (const value of [result, result.params, result.paramsSchema.properties, result.uses,
+    result.interactions, result.present, result.present.texts]) assert.equal(Object.isFrozen(value), true);
+  assert.throws(() => { result.params.promote += 1; }, TypeError);
+});
+
+for (const field of ['key', 'archetype', 'status', 'uses', 'interactions', 'params', 'paramsSchema', 'present'])
+  test(`elephant definition architecture §15: missing ${field} → definition rejects without mutation`, () => {
+    const source = definition(); delete source[field];
+    const keys = Object.keys(source); reject(source); assert.deepEqual(Object.keys(source), keys);
+  });
+
+for (const policy of Object.keys(INTERACTION_POLICIES)) {
+  test(`elephant definition architecture §15.4: missing ${policy} → no interaction default is inferred`, () => {
+    const source = definition(); delete source.interactions[policy];
+    reject(source); assert.equal(Object.hasOwn(source.interactions, policy), false);
+  });
+  test(`elephant definition architecture §15.4: unknown ${policy} → definition rejects`, () => {
+    const source = definition(); source.interactions[policy] = 'unregistered'; reject(source);
+  });
+}
+
+const badMetadata = [
+  ['numeric key', { key: 1 }], ['empty key', { key: '' }], ['unstable key', { key: 'Elephant' }],
+  ['unknown status', { status: 'enabled' }], ['unknown archetype', { archetype: 'newLifecycle' }],
+  ['missing emitter', { emit: null }], ['nonfunction window', { window: true }],
+  ['scalar uses', { uses: 'kill' }], ['empty fact kind', { uses: [''] }],
+  ['invalid fact kind', { uses: ['kill event'] }], ['duplicate fact kind', { uses: ['kill', 'kill'] }],
+  ['sparse uses', { uses: Array(1) }], ['nonrecord params', { params: [] }],
+  ['nonfinite params', { params: { promote: Infinity, minRank: 4 } }],
+  ['function params', { params: { promote: emptyEmission, minRank: 4 } }],
+  ['missing catalog key', { present: { formKey: null, texts: {} } }],
+  ['missing form key', { present: { catalogKey: 'elephant', texts: {} } }],
+  ['missing texts', { present: { catalogKey: 'elephant', formKey: null } }],
+  ['invalid text template', { present: { catalogKey: 'elephant', formKey: null, texts: { delta: [] } } }],
+];
+for (const [condition, patch] of badMetadata)
+  test(`elephant definition architecture §15: ${condition} → definition rejects`, () => reject(definition(patch)));
+
+test('elephant definition architecture §15.2: syntactically valid new fact kind → local validation defers catalog lookup', () => {
+  const source = definition({ uses: ['custom.futureFact'] });
+  assert.deepEqual(defineAnimal(source).uses, source.uses);
+  assert.deepEqual(defineAnimal(definition({ uses: [] })).uses, []);
+});
+
+test('elephant definition architecture §15.4: author provides all policy alternatives → values survive unchanged', () => {
+  for (const [key, values] of Object.entries(INTERACTION_POLICIES)) for (const value of values) {
+    const source = definition(); source.interactions[key] = value;
+    assert.deepEqual(defineAnimal(source).interactions, source.interactions);
+  }
+  const source = definition(); source.interactions.additional = 'none'; reject(source);
+});
+
+const parameterSchema = { type: 'object', required: ['config', 'weights'], additionalProperties: false, properties: {
+  config: { type: 'object', required: ['mode', 'enabled'], additionalProperties: false, properties: {
+    mode: { type: 'string', enum: ['bounded', 'open'] }, enabled: { type: 'boolean' },
+    limit: { type: ['integer', 'null'], minimum: 1, maximum: 8 },
+  } }, weights: { type: 'array', items: { type: 'number', minimum: 0, maximum: 1 } },
+} };
+const parameters = () => ({ config: { mode: 'bounded', enabled: true, limit: null }, weights: [0, 0.5, 1] });
+test('elephant definition architecture §15.5: nested types enum limits items and null union → valid parameters remain detached', () => {
+  const source = definition({ params: parameters(), paramsSchema: parameterSchema });
+  const result = defineAnimal(source);
+  assert.deepEqual(result.params, source.params); assert.deepEqual(result.paramsSchema, parameterSchema);
+  assert.notEqual(result.params.config, source.params.config);
+  assert.notEqual(result.paramsSchema.properties.config, parameterSchema.properties.config);
+});
+
+const invalidParameters = [
+  ['required nested value absent', value => { delete value.config.enabled; }],
+  ['wrong nested type', value => { value.config.enabled = 1; }],
+  ['unknown enum', value => { value.config.mode = 'other'; }],
+  ['below minimum', value => { value.config.limit = 0; }],
+  ['above maximum', value => { value.config.limit = 9; }],
+  ['noninteger union', value => { value.config.limit = 1.5; }],
+  ['unknown property', value => { value.extra = 1; }],
+  ['unknown nested property', value => { value.config.extra = 1; }],
+  ['wrong array item type', value => { value.weights.push('0'); }],
+  ['array item exceeds maximum', value => { value.weights.push(2); }],
+  ['wrong container type', value => { value.weights = {}; }],
+  ['sparse parameter array', value => { value.weights = Array(1); }],
+];
+for (const [condition, change] of invalidParameters)
+  test(`elephant definition architecture §15.5: ${condition} → parameter validation rejects`, () => {
+    const params = parameters(); change(params); reject(definition({ params, paramsSchema: parameterSchema }));
+  });
+
+const invalidSchemas = [
+  null, [], { type: 'float' }, { type: [] }, { type: ['number', 'number'] }, { required: 'value' },
+  { required: ['value', 'value'] }, { properties: [] }, { properties: { value: true } },
+  { additionalProperties: 1 }, { enum: [] }, { enum: [1, 1] }, { enum: [undefined] },
+  { minimum: '0' }, { maximum: Infinity }, { minimum: 2, maximum: 1 }, { items: [] }, { default: 1 },
+];
+for (const [index, schema] of invalidSchemas.entries())
+  test(`elephant definition architecture §15.5: malformed schema variant ${index} → schema validation rejects`, () =>
+    reject(definition({ paramsSchema: schema })));
+
+test('elephant definition architecture §15.5: additional-property schema and structural enum → nested data is checked', () => {
+  const paramsSchema = { type: 'object', additionalProperties: { type: 'object', enum: [{ reward: 1, enabled: true }] } };
+  assert.deepEqual(defineAnimal(definition({ params: { variant: { enabled: true, reward: 1 } }, paramsSchema })).params,
+    { variant: { enabled: true, reward: 1 } });
+  reject(definition({ params: { variant: { enabled: true, reward: 2 } }, paramsSchema }));
+  reject(definition({ paramsSchema: { enum: [{ a: 1, b: 2 }, { b: 2, a: 1 }] } }));
+});
+
+for (const archetype of IMPLEMENTED_ARCHETYPES)
+  test(`elephant definition architecture §5.3: ${archetype} compatible facets → only lifecycle defaults are filled`, () => {
+    const source = definition({ archetype, present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } });
+    if (['auraInterceptor', 'declaredInterceptor'].includes(archetype)) {
+      source.intercept = { slot: 'immunity', target: activation => activation.instance.subject,
+        apply: effect => ({ effect, derived: [] }) };
+      if (archetype === 'auraInterceptor') delete source.emit;
+    }
+    if (archetype === 'passivePlacement') source.placement = { slot: 'placement', apply: () => ({ effects: [], needs: [] }) };
+    if (archetype === 'finalizer') source.finalize = { slot: 'share', apply: () => ({ effects: [], needs: [] }) };
+    if (archetype === 'declaredDeferredTarget') source.resolve = () => ({ state: 'bound', value: null });
+    const before = { ...source };
+    const result = defineAnimal(source);
+    assert.deepEqual(source, before);
+    assert.deepEqual(result.interactions, source.interactions);
+    if (!getArchetype(archetype).declaration) assert.equal(Object.hasOwn(result, 'declare'), false);
+    else {
+      assert.deepEqual(result.declare, { stages: getArchetype(archetype).declaration.stages, charges: 1 });
+      assert.equal(Object.hasOwn(result.declare, 'targets'), false);
+      assert.equal(Object.hasOwn(source, 'declare'), false);
+    }
+  });
+
+test('elephant definition architecture §5.3: explicit declaration options → author stages charges and targets are retained', () => {
+  const source = definition({ archetype: 'declaredScore', declare: { stages: ['pre'], charges: 2,
+    targets: { count: 1, allowSelf: false }, schema: { type: 'object' } },
+  present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } });
+  assert.deepEqual(defineAnimal(source).declare, source.declare);
+});
+
+for (const [condition, patch] of [
+  ['passive declaration', { declare: {} }], ['passive resolver', { resolve: emptyEmission }],
+  ['interceptor on score prototype', { intercept: { slot: 'armor' } }], ['grant facet on score prototype', { grants: emptyEmission }],
+  ['finalizer on score prototype', { finalize: { slot: 'share' } }], ['randomness on passive', { random: { dice: 1 } }],
+]) test(`elephant definition architecture §5.3: ${condition} → incompatible facets reject`, () => reject(definition(patch)));
+
+test('elephant definition architecture §5.3: invalid declaration options or missing deferred resolver → definition rejects', () => {
+  const source = definition({ archetype: 'declaredScore', present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } });
+  for (const declare of [null, { stages: ['during'] }, { stages: [] }, { charges: 0 }, { charges: 1.5 },
+    { validate: true }, { targets: [] }, { schema: { type: 'unsupported' } }]) reject({ ...source, declare });
+  reject({ ...source, present: { ...source.present, formKey: null } });
+  reject({ ...source, archetype: 'declaredDeferredTarget' });
+});
+
+test('elephant definition architecture §5.3: postgame random lock metadata → configuration is preserved without drawing', () => {
+  const source = definition({ archetype: 'postgameAction', random: { dice: 2 },
+    present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } });
+  assert.deepEqual(defineAnimal(source).random, source.random);
+  reject({ ...source, random: { dice: 0 } });
+});
+
+test('elephant definition architecture §5.3: eleven catalogued lifecycles → unimplemented presets are explicit and cannot execute', () => {
+  assert.equal(ARCHETYPE_KEYS.length, 11);
+  assert.equal(IMPLEMENTED_ARCHETYPES.length, 8);
+  for (const key of ARCHETYPE_KEYS) {
+    const metadata = getArchetype(key);
+    assert.equal(metadata, ANIMAL_ARCHETYPES[key]);
+    assert.equal(Object.isFrozen(metadata), true);
+    if (!metadata.implemented) reject(definition({ archetype: key }));
+  }
+  assert.throws(() => getArchetype('unknown'), error => error.code === 'animal_archetype');
+});
+
+test('interceptor definitions architecture §6: known slot, callable target/apply and no reentry → checked before registration', () => {
+  const aura = definition({ archetype: 'auraInterceptor', intercept: {
+    slot: 'immunity', target: activation => activation.instance.subject, apply: effect => ({ effect, derived: [] }) } });
+  delete aura.emit;
+  assert.equal(defineAnimal(aura).intercept.slot, 'immunity');
+  for (const intercept of [null, {}, { ...aura.intercept, slot: 'emit' }, { ...aura.intercept, apply: null },
+    { ...aura.intercept, target: 'A' }, { ...aura.intercept, reenter: 'reflection' }]) reject({ ...aura, intercept });
+});
+
+test('elephant definition architecture §15: cyclic or nonplain metadata → validation rejects without recursion or caller mutation', () => {
+  const cyclic = definition(); cyclic.params.self = cyclic.params; reject(cyclic);
+  const schema = {}; schema.properties = { self: schema }; reject(definition({ paramsSchema: schema }));
+  const enumValue = {}; enumValue.self = enumValue; reject(definition({ paramsSchema: { enum: [enumValue] } }));
+  reject(definition({ draft: new Map() }));
+  const source = definition(); source.params[Symbol('hidden')] = 1; reject(source);
+});
+
+test('elephant definition architecture §15: throwing callbacks are authored → validation and freezing never execute them', () => {
+  let calls = 0;
+  const callback = () => { calls++; throw new Error(); };
+  const source = definition({ emit: callback, window: callback,
+    present: { catalogKey: 'elephant', formKey: null, texts: { label: callback } } });
+  assert.equal(defineAnimal(source).emit, callback); assert.equal(calls, 0);
+  assert.equal(Object.isFrozen(callback), false);
+});
+
+test('elephant definition architecture §15: recursively frozen authored input → defaults and validation need no mutation', () => {
+  const freeze = value => {
+    if (value && typeof value === 'object') {
+      Object.values(value).forEach(freeze); Object.freeze(value);
+    }
+    return value;
+  };
+  const source = freeze(definition({ archetype: 'declaredScore', declare: { targets: { allowSelf: false } },
+    present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } }));
+  const result = defineAnimal(source);
+  assert.notEqual(result.declare, source.declare);
+  assert.deepEqual(source.declare, { targets: { allowSelf: false } });
+  assert.equal(Object.hasOwn(result.declare, 'stages'), true);
+  assert.equal(Object.hasOwn(result.declare, 'charges'), true);
+  assert.deepEqual(result.interactions, source.interactions);
+});

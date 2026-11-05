@@ -1,11 +1,14 @@
-import { applyIngestCoinCaps } from "#server/ingest/integration/ingest-coin-cap.mjs";
-import { settleIngestPufferfish } from "#server/ingest/combat/ingest-pufferfish.mjs";
-import { applyIngestCombatRecord, preserveCombatManualRecords } from "#server/ingest/combat/ingest-combat-adapter.mjs";
-import { applyIngestCombatLedger, preserveCombatManualAction, reviewIngestCombatEvidence, combatEvidenceBlockers } from "#server/ingest/combat/ingest-combat-ledger.mjs";
-import { effectiveCombatEvents, isEffectiveCombatRecord } from "#server/ingest/combat/ingest-combat-state.mjs";
-import { reviewCombatManualScope, applyCombatManualScopes } from "#server/ingest/combat/ingest-combat-manual-scope.mjs";
-import { reviseManualDamageReport } from "./manual-damage-revision.mjs";
-import { normalizeManualRuleEvidence, rememberManualRuleConclusion, rememberManualRuleObservation } from "#server/ingest/integration/ingest-manual-rule.mjs";
+import { applyIngestCoinCaps } from '#server/ingest/integration/ingest-coin-cap.mjs';
+import { settleIngestPufferfish } from '#server/ingest/combat/ingest-pufferfish.mjs';
+import { applyIngestCombatRecord, preserveCombatManualRecords } from '#server/ingest/combat/ingest-combat-adapter.mjs';
+import { applyIngestCombatLedger, preserveCombatManualAction, reviewIngestCombatEvidence, combatEvidenceBlockers } from '#server/ingest/combat/ingest-combat-ledger.mjs';
+import { effectiveCombatEvents, sourceActiveCombatEvents, isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { reviewCombatManualScope, applyCombatManualScopes } from '#server/ingest/combat/ingest-combat-manual-scope.mjs';
+import { reviewCombatCoverage, invalidateCombatCoverage, confirmPostgameCoverage } from '#server/ingest/combat/combat-coverage-confirmation.mjs';
+import { preparePostgameCoverage, bindPostgameCheck, currentPostgameCheck } from '#server/engine/postgame-coverage-state.mjs';
+import { observeScoreCalculation } from '#scripts/dev/rules/live-score-shadow.mjs';
+import { reviseManualDamageReport } from '#server/engine/manual-damage-revision.mjs';
+import { normalizeManualRuleEvidence, rememberManualRuleConclusion, rememberManualRuleObservation } from '#server/ingest/integration/ingest-manual-rule.mjs';
 import { godBindingNotRequired, reviewManualEarlyGameEnd, invalidateManualEarlyGameEnd,
   observeEarlyGameEndBoundaries } from "#server/ingest/settlement/ingest-game-termination.mjs";
 import { isIngestHawkRequest, usesIngestHawkExecution, validateIngestHawkSnapshotScope } from "#server/ingest/rules/ingest-hawk-rule.mjs";
@@ -803,7 +806,7 @@ function assertCombatForSkill(room, request, fields) {
 }
 
 function addCombatEvent(room, fields, { report, actor } = {}) {
-  const existing = fields.lethal ? effectiveCombatEvents(room).find(event => event.lethal !== false && event.killerId === fields.killerId && event.victimId === fields.victimId && event.gameRound === fields.gameRound) : null;
+  const existing = fields.lethal ? sourceActiveCombatEvents(room).find(event => event.lethal !== false && event.killerId === fields.killerId && event.victimId === fields.victimId && event.gameRound === fields.gameRound) : null;
   const event = existing ?? { id: randomUUID(), ...fields, createdAt: now() };
   if (!existing) room.current.combatEvents.push(event);
   if (fields.ingestEvidenceVersion === 2) {
@@ -1843,6 +1846,7 @@ function winners(room) {
 // normal confirmation action and the judge's "restart overtime" shortcut need
 // to commit exactly the same immutable snapshot before advancing the draft.
 function commitSettlementRound(room, results, godResult) {
+  invalidateCombatCoverage(room);
   captureRoundReferees(room);
   room.current.godResult = godResult;
   const pufferfishHistory = Object.fromEntries(Object.entries(room.current).filter(([key]) => key.startsWith('pufferfish')).map(([key, value]) => [key, clone(value)]));
@@ -1850,7 +1854,7 @@ function commitSettlementRound(room, results, godResult) {
   for (const key of ['formalExecutionEvidence', 'formalExecutionPenalties', 'formalUpgradeAssessments', 'formalLionTargets', 'lionSurvivorBoards', 'ingestLionLedger', 'ingestLionReviews', 'ingestCombatLedger', 'ingestCombatReviews', 'ingestBattleReviews', 'ingestRuleReviews', 'ingestOpeningRegistrations', 'ingestHawkLedger', 'ingestSettlementLedger', 'ingestSettlementReviews', 'manualRuleHistory', 'settlementFacts', 'settlementFactOperations']) {
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   }
-  for (const key of ['manualEarlyGameEnd', 'manualEarlyGameEndHistory'])
+  for (const key of ['manualEarlyGameEnd', 'manualEarlyGameEndHistory', 'companionAttemptId', 'combatCoverageLedger', 'postgameCombatCheckHistory'])
     if (room.current[key] !== undefined) room.rounds.at(-1)[key] = clone(room.current[key]);
   results.forEach((result) => { room.totals[result.playerId] += result.finalScore; });
   room.totals[room.god.id] += godResult.finalScore;
@@ -2511,11 +2515,13 @@ export class TournamentEngine {
     }
     const before = clone(existing);
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const result = applyIngestHawkLedger({ room: () => this.getPrivateRoom(id), snapshot,
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_HAWK_AUTHORITY) });
       const room = this.getPrivateRoom(id);
       for (const request of room.current.skills.filter(request => isIngestHawkRequest(room, request))) refreshFormalExecutionConclusion(room, request);
       room.current.notices = skillNotices(room);
+      invalidateCombatCoverage(room);
       if (room.phase === 'settlement') this.calculateSkills(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
       return result;
@@ -2531,12 +2537,14 @@ export class TournamentEngine {
     if (scope.length) fail(`开场私密证据范围未核实：${scope.join('、')}`, 409);
     const before = clone(existing);
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const result = applyOpeningLedger({ room: () => this.getPrivateRoom(id), snapshot,
         getVerifiedCardCatalog: options.getVerifiedCardCatalog,
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_OPENING_AUTHORITY) });
       const room = this.getPrivateRoom(id);
       for (const request of room.current.skills.filter(request => isIngestOpeningRequest(room, request))) refreshFormalExecutionConclusion(room, request);
       room.current.notices = skillNotices(room);
+      invalidateCombatCoverage(room);
       if (room.phase === 'settlement') this.calculateSkills(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
       return result;
@@ -2547,6 +2555,7 @@ export class TournamentEngine {
   applyIngestSettlementEvidence(id, snapshot = null) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const result = applySettlementLedger({ room: () => this.getPrivateRoom(id), snapshot,
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_SETTLEMENT_AUTHORITY) });
       const room = this.getPrivateRoom(id);
@@ -2556,6 +2565,7 @@ export class TournamentEngine {
         else this.calculateSkills(room);
       }
       invalidateManualEarlyGameEnd(room);
+      invalidateCombatCoverage(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
       return result;
     } catch (error) { this.rooms[id] = before; throw error; }
@@ -2564,12 +2574,14 @@ export class TournamentEngine {
   applyIngestSettlementReview(id, payload, actor) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       reviewSettlementLedger({ room: () => this.getPrivateRoom(id),
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_SETTLEMENT_AUTHORITY) }, payload, actor, fail);
       applySettlementLedger({ room: () => this.getPrivateRoom(id),
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_SETTLEMENT_AUTHORITY) });
       const room = this.getPrivateRoom(id);
       if (room.phase === 'settlement' && !pendingViperTargets(room).length) this.calculateSkills(room);
+      invalidateCombatCoverage(room);
       room.revision += 1;
       return publicRoom(room);
     } catch (error) { this.rooms[id] = before; throw error; }
@@ -2579,6 +2591,7 @@ export class TournamentEngine {
   applyIngestLionEvidence(id, snapshot = null) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const result = applyIngestLionLedger({ room: () => this.getPrivateRoom(id), snapshot,
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_LION_AUTHORITY) });
       const room = this.getPrivateRoom(id);
@@ -2587,6 +2600,7 @@ export class TournamentEngine {
           Object.assign(room.current, { skillResults: [], skillTrace: [], godResult: null });
         else this.calculateSkills(room);
       }
+      invalidateCombatCoverage(room);
       if (JSON.stringify(room) !== JSON.stringify(before) && room.revision === before.revision) room.revision += 1;
       return result;
     } catch (error) { this.rooms[id] = before; throw error; }
@@ -2595,12 +2609,14 @@ export class TournamentEngine {
   applyIngestLionReview(id, payload, actor) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const ctx = { room: () => this.getPrivateRoom(id),
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_LION_AUTHORITY) };
       reviewIngestLionEvidence(ctx, payload, actor, fail);
       applyIngestLionLedger(ctx);
       const room = this.getPrivateRoom(id);
       if (room.phase === 'settlement' && !lionPendingTargets(room).length && !lionEvidenceBlockers(room).length) this.calculateSkills(room);
+      invalidateCombatCoverage(room);
       room.revision += 1;
       return publicRoom(room);
     } catch (error) { this.rooms[id] = before; throw error; }
@@ -2618,6 +2634,7 @@ export class TournamentEngine {
   applyIngestCombatEvidence(id, snapshot = null, { getVerifiedCardCatalog } = {}) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       let result = applyIngestCombatLedger({ room: () => this.getPrivateRoom(id), snapshot, getVerifiedCardCatalog,
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_COMBAT_AUTHORITY) });
       const terminalBefore = JSON.stringify([this.getPrivateRoom(id).current.pufferfishPreRankings, this.getPrivateRoom(id).current.rankings]);
@@ -2631,6 +2648,7 @@ export class TournamentEngine {
       const room = this.getPrivateRoom(id);
       refreshPufferfishState(room);
       observeEarlyGameEndBoundaries(room, snapshot);
+      invalidateCombatCoverage(room);
       if (room.phase === 'settlement') {
         if (combatEvidenceBlockers(room).length) Object.assign(room.current, { skillResults: [], skillTrace: [], godResult: null });
         else this.calculateSkills(room);
@@ -2643,6 +2661,7 @@ export class TournamentEngine {
   applyIngestCombatReview(id, payload, actor) {
     const before = clone(this.getPrivateRoom(id));
     try {
+      preparePostgameCoverage(this.getPrivateRoom(id));
       const ctx = { room: () => this.getPrivateRoom(id),
         action: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_COMBAT_AUTHORITY) };
       reviewIngestCombatEvidence(ctx, payload, actor, fail);
@@ -2651,6 +2670,7 @@ export class TournamentEngine {
       const room = this.getPrivateRoom(id);
       refreshPufferfishState(room);
       if (room.phase === 'settlement' && !combatEvidenceBlockers(room).length) this.calculateSkills(room);
+      invalidateCombatCoverage(room);
       room.revision += 1;
       return publicRoom(room);
     } catch (error) { this.rooms[id] = before; throw error; }
@@ -2710,9 +2730,15 @@ export class TournamentEngine {
     if (hasDraftContext && (payload.draftRound !== existing.roundNumber || payload.draftPhase !== existing.phase || payload.draftPhase !== (stagedDraftAction ? 'ban' : payload.type))) fail('禁用或选角阶段已变化，请刷新后重试', 409);
     if (!Number.isSafeInteger(payload.revision) || payload.revision < 0 || payload.revision > existing.revision || payload.revision !== existing.revision && !hasDraftContext) fail('房间已更新，请刷新后重试', 409);
     if (combatEvidence && payload.type === 'apply_ingest_combat_record') {
-      return applyIngestCombatRecord({ room: () => this.getPrivateRoom(id),
-        domain: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_COMBAT_AUTHORITY),
-        refresh: () => { const current = this.getPrivateRoom(id); refreshPufferfishState(current); current.current.notices = skillNotices(current); } }, payload, fail);
+      const before = clone(existing);
+      try {
+        preparePostgameCoverage(existing);
+        const result = applyIngestCombatRecord({ room: () => this.getPrivateRoom(id),
+          domain: action => this.action(id, null, { ...action, revision: this.getPrivateRoom(id).revision }, INGEST_COMBAT_AUTHORITY),
+          refresh: () => { const current = this.getPrivateRoom(id); refreshPufferfishState(current); current.current.notices = skillNotices(current); } }, payload, fail);
+        invalidateCombatCoverage(this.getPrivateRoom(id));
+        return result;
+      } catch (error) { this.rooms[id] = before; throw error; }
     }
     if (payload.type === 'review_ingest_combat_evidence') {
       this.judge(existing, actor);
@@ -2729,6 +2755,7 @@ export class TournamentEngine {
     if (['request_skill', 'request_god_skill', 'revise_skill'].includes(payload.type)
       && ['lionSelection', 'selection', 'policy', 'source'].some(key => Object.hasOwn(payload, key))) fail('不能指定服务器技能规则策略');
     const room = clone(existing);
+    preparePostgameCoverage(room);
     const restoredSeats = payload.type === 'restart_beta_game' ? false : restoreOfflineRoster(room);
     const repairedRoster = (payload.type === 'restart_beta_game' ? false : repairDraftRoster(room)) || restoredSeats;
     const isJudge = this.isJudge(room, actor);
@@ -3318,6 +3345,12 @@ export class TournamentEngine {
         room.current.eliminationRounds ??= {};
         if (payload.gameRound === null) delete room.current.eliminationRounds[player.id];
         else room.current.eliminationRounds[player.id] = integer(payload.gameRound, 1, 100, '实际淘汰回合');
+        if (!internal) {
+          // Explicit correction takes over even an unchanged blast-derived time.
+          // Record authority before any same-action binding or settlement read.
+          if (room.current.pufferfishAutomaticEliminations) delete room.current.pufferfishAutomaticEliminations[player.id];
+          preserveSettlementManualAction(existing, room, payload);
+        }
         if (payload.gameRound !== null) for (const request of room.current.skills) {
           if (request.playerId === player.id && request.status === 'approved' && (request.kind ?? request.payload?.mode) !== 'copy' && roleForSkill(room, request) === 2) {
             request.judgeUpdates ??= [];
@@ -4478,6 +4511,13 @@ export class TournamentEngine {
           name: actor.name, role: actor.role }, fail);
         break;
       }
+      case 'review_combat_coverage': {
+        this.judge(room, actor);
+        phase(room, 'playing', 'postgame', 'settlement');
+        reviewCombatCoverage(room, payload, actor, fail);
+        if (room.phase === 'settlement') this.calculateSkills(room);
+        break;
+      }
       case 'review_combat_manual_scope': {
         this.judge(room, actor);
         phase(room, 'playing', 'postgame', 'settlement');
@@ -4506,8 +4546,12 @@ export class TournamentEngine {
           ownerId: isGodRequest(request) ? request.ownerId : request.playerId, noTrigger: payload.noTrigger, fingerprint: facts.fingerprint,
           status: isJudge ? 'approved' : 'pending', createdAt: at, resolvedAt: isJudge ? at : null, judgeNote: '',
           submittedBy: { name: actor.name, role: actor.role, playerId: own?.id ?? null } };
-        if (previous) Object.assign(previous, normalized);
-        else room.current.postgameCombatChecks.push(normalized);
+        if (actor.role === 'judge' || !isJudge) bindPostgameCheck(room, normalized);
+        if (previous) {
+          (room.current.postgameCombatCheckHistory ??= []).push({ ...clone(previous), replacedAt: at });
+          room.current.postgameCombatChecks.splice(room.current.postgameCombatChecks.indexOf(previous), 1, normalized);
+        } else room.current.postgameCombatChecks.push(normalized);
+        if (isJudge) confirmPostgameCoverage(room, normalized, actor, fail);
         break;
       }
       case 'resolve_postgame_combat_check': {
@@ -4521,9 +4565,10 @@ export class TournamentEngine {
           if (![18, 24].includes(roleForSkill(room, request))) fail('本项技能不需要局后击杀核对', 409);
           const facts = postgameCombatFacts(room, request);
           if (facts.hasPendingCombat) fail('请先确认或退回本项技能相关的待处理击杀登记', 409);
-          if (check.fingerprint !== facts.fingerprint || check.noTrigger !== !facts.hasTrigger) fail('击杀事实或目标已更新，请重新登记局后核对', 409);
+          if (!currentPostgameCheck(room, check)) fail('击杀事实或目标已更新，请重新登记局后核对', 409);
         }
         Object.assign(check, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: now(), judgeNote: noteText(payload.note) });
+        if (payload.approved) confirmPostgameCoverage(room, check, actor, fail);
         break;
       }
       case 'review_early_game_end': {
@@ -5022,6 +5067,7 @@ export class TournamentEngine {
     ensureFoxAcknowledgements(room);
     if (passiveChanged || accepted || ['restart_beta_game', 'refresh_animal', 'record_pufferfish_order', 'record_lion_survivor_board', 'apply_ingest_lion_target', 'request_skill', 'request_god_skill', 'start_game', 'bind_god', 'set_elimination_round', 'resolve_skill', 'revise_skill', 'bind_formal_fox_opponent', 'close_formal_fox_window', 'record_formal_lion_target', 'record_skill_battle', 'resolve_skill_battle', 'remove_skill_battle', 'record_combat', 'resolve_combat_report', 'remove_combat_report', 'remove_combat', 'report_skunk_damage', 'resolve_skunk_damage'].includes(payload.type)) room.current.notices = skillNotices(room);
     invalidateManualEarlyGameEnd(room);
+    invalidateCombatCoverage(room);
     room.revision += 1;
     this.rooms[id] = room;
     if (sessionRename && this.sessions[sessionRename.token]) this.sessions[sessionRename.token].name = sessionRename.name;
@@ -5029,7 +5075,8 @@ export class TournamentEngine {
   }
 
   calculateSkills(room) {
-    calculateSkillResults(room);
+    invalidateCombatCoverage(room);
+    return observeScoreCalculation(room, () => calculateSkillResults(room));
   }
 
   results(room) {
@@ -5039,4 +5086,28 @@ export class TournamentEngine {
   godResult(room, results = this.results(room)) {
     return currentGodResult(room, results);
   }
+}
+
+if (process.env.ZOO_RULES_GOLDEN_DIR || process.env.ZOO_RULES_GOLDEN_REPLAY === '1') {
+  const { observeGate } = await import('#scripts/dev/rules/golden-recorder.mjs');
+  requireGodBinding = observeGate('godBinding', requireGodBinding);
+  requireFullSeats = observeGate('seats', requireFullSeats);
+  requireNoPending = observeGate('review', requireNoPending);
+  requireNoPendingCombat = observeGate('evidence', requireNoPendingCombat);
+  requireNoPendingSkillBattle = observeGate('evidence', requireNoPendingSkillBattle);
+  requirePostgameCombatChecks = observeGate('postgame', requirePostgameCombatChecks);
+  requireNoPendingDamage = observeGate('evidence', requireNoPendingDamage);
+  requireNoPendingCollaboration = observeGate('execution', requireNoPendingCollaboration);
+  requirePregameAcknowledgements = observeGate('execution', requirePregameAcknowledgements);
+  requireViperTargets = observeGate('viperTarget', requireViperTargets);
+  requireRankings = observeGate('rankings', requireRankings);
+  requireEliminationTimings = observeGate('eliminationTiming', requireEliminationTimings);
+  phase = observeGate('phase', phase);
+  const { instrumentTournament } = await import('#scripts/dev/rules/instrument-engine.mjs');
+  instrumentTournament(TournamentEngine, {
+    authorities: { setup: FORMAL_SETUP_AUTHORITY, companion: COMPANION_AUTHORITY },
+    metadata: room => ({ effectiveRoleIds: [...new Set((room?.current?.skills ?? [])
+      .filter(request => request.status === 'approved').map(request => roleForSkill(room, request)))],
+    hasGod: !!room?.god }),
+  });
 }

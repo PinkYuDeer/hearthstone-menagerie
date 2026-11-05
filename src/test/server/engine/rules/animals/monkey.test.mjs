@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { monkey, defineAnimal, createRuleSet, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet, scoringInteractionMatrix, terminalForMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Pure scoring/adapter boundary (D3): eight-player authored predictions only;
+// legacy winner/last input has no new scoring branch or fabricated translation.
+const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const predictions = roster.map((playerId, index) => ({ playerId, rank: index + 1 }));
+const ruleSet = scoringRuleSet(monkey);
+const base = (matchRound = 2) => scenario({ id: 'monkey-score', matchRound }).players(roster).pick('A', 'monkey').rankings(roster);
+const native = () => base().declare('A', { predictions }, { id: 'predict', status: 'approved' });
+const god = (terminal, matchRound = 1) => base(matchRound).god('monkey', { bind: 'C' })
+  .declare('god', { predictions }, { id: 'god-predict', status: 'approved' })
+  .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+const fullReward = monkey.params.predictionCount * monkey.params.hitReward;
+const byOrigin = (result, origin) => result.effects.filter(row => row.source.animalKey === 'monkey' && row.source.origin === origin);
+const interactions = scoringInteractionMatrix({ animalKey: 'monkey', baseline: () => terminalForMatrix(native()),
+  recipient: 'A', deltas: Array(monkey.params.predictionCount).fill(monkey.params.hitReward) });
+
+describeAnimal(monkey, { ruleSet, baseline: native,
+  expected: { state: 'ready', results: { A: { skillScore: fullReward } } },
+  dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => god(9) }],
+  matrix: { ...interactions,
+    copy: { status: 'enabled', baseline: () => native().pick('D', 'parrot').copy('D', 'A', { status: 'approved' })
+      .declare('D', { predictions }, { id: 'copy-predict', status: 'approved' }),
+    expected: { state: 'ready', results: { A: { skillScore: fullReward }, D: { skillScore: fullReward } } } },
+    god8: { status: 'enabled', baseline: () => god(8), expected: result => assert.ok(byOrigin(result, 'symbiosis').every(row => row.delta === 0)) },
+    god9: { status: 'enabled', baseline: () => god(9), expected: result => assert.equal(byOrigin(result, 'symbiosis').reduce((sum, row) => sum + row.delta, 0), fullReward) },
+    godLater: { status: 'enabled', baseline: () => god(3, 2), expected: result => assert.equal(byOrigin(result, 'symbiosis').reduce((sum, row) => sum + row.delta, 0), fullReward) },
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => base().declare('A', { predictions }, { id: 'private-predict' }),
+    forbiddenPaths: ['current.skills.*.payload.predictions'] }],
+  withdrawal: [{ recordId: 'predict', expected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
+});
+
+test('monkey 火眼金睛 D3: missing duplicated foreign or legacy predictions → invalid authored declaration never guesses a result', () => {
+  for (const payload of [{ winnerId: 'A', lastId: 'H' }, { predictions: predictions.slice(1) },
+    { predictions: predictions.map(row => ({ ...row, rank: 1 })) },
+    { predictions: predictions.map((row, index) => index === 0 ? { ...row, playerId: 'foreign' } : row) }]) {
+    assert.throws(() => monkey.declare.validate(payload, { players: roster.map(id => ({ id })), params: monkey.params }), TypeError);
+    assert.throws(() => runPipeline(base().declare('A', payload, { id: 'invalid', status: 'approved' }).build(ruleSet)), TypeError);
+  }
+});
+
+test('monkey 火眼金睛: zero correct ranks → eight identified zero effects, not missing evidence', () => {
+  const guesses = predictions.map(row => ({ ...row, rank: row.rank % monkey.params.predictionCount + 1 }));
+  const result = runPipeline(base().declare('A', { predictions: guesses }, { id: 'missed', status: 'approved' }).build(ruleSet));
+  assert.equal(result.needs.length, 0);
+  assert.equal(result.effects.length, monkey.params.predictionCount);
+  assert.ok(result.effects.every(row => row.kind === 'score' && row.delta === 0));
+});
+
+test('monkey 火眼金睛: correct then corrected placements → deterministic keys and recomputed exact per-hit score', () => {
+  const precise = defineAnimal({ ...monkey, params: { ...monkey.params, hitReward: 0.125 } });
+  const definitions = createRuleSet({ animals: [precise], facts: FACT_DEFINITIONS });
+  const builder = native(), original = deriveScores(definitions, builder.productRoom());
+  const updated = builder.clone().rankings(['B', 'A', ...roster.slice(2)], { operationId: 'corrected-ranks' });
+  const corrected = deriveScores(definitions, updated.productRoom());
+  assert.equal(original.effects.reduce((sum, row) => sum + row.delta, 0), precise.params.predictionCount * precise.params.hitReward);
+  assert.equal(corrected.effects.reduce((sum, row) => sum + row.delta, 0), (precise.params.predictionCount - 2) * precise.params.hitReward);
+  assert.deepEqual(corrected.effects.map(row => row.key), original.effects.map(row => row.key));
+  assert.deepEqual(builder.persisted().current.skills[0].payload.predictions, predictions);
+});
+
+test('monkey 火眼金睛: predictions arrive in different order → effect keys and arithmetic remain stable', () => {
+  const left = runPipeline(native().build(ruleSet));
+  const right = runPipeline(base().declare('A', { predictions: [...predictions].reverse() }, { id: 'predict', status: 'approved' }).build(ruleSet));
+  assert.deepEqual(right.effects, left.effects);
+  assert.equal(left.effects[0].round, null);
+});

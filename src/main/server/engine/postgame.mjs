@@ -1,4 +1,5 @@
-import { postgameCombatFacts } from "./postgame-combat-facts.mjs";
+import { postgameCombatFacts } from '#server/engine/postgame-combat-facts.mjs';
+import { currentPostgameCheck } from '#server/engine/postgame-coverage-state.mjs';
 export { postgameCombatFacts };
 import { combatEvidenceBlockers } from "#server/ingest/combat/ingest-combat-ledger.mjs";
 import { isEffectiveCombatRecord } from "#server/ingest/combat/ingest-combat-state.mjs";
@@ -13,7 +14,7 @@ export function postgameCombatChecks(room) {
     [18, 24].includes(roleForSkill(room, request))).map(request => {
       const facts = postgameCombatFacts(room, request);
       const saved = (room.current?.postgameCombatChecks ?? []).filter(isEffectiveCombatRecord).find(check => check.skillRequestId === request.id);
-      const current = saved?.fingerprint === facts.fingerprint && saved.noTrigger === !facts.hasTrigger;
+      const current = currentPostgameCheck(room, saved);
       return { skillRequestId: request.id, participantId: request.actorType === 'god' ? request.ownerId : request.playerId,
         playerId: request.playerId, roleId: roleForSkill(room, request), kind: request.actorType === 'god' ? 'god' : 'player',
         required: true, status: current && ['pending', 'approved'].includes(saved.status) ? saved.status : 'waiting',
@@ -116,4 +117,9 @@ export function postgamePreparation(room) {
     hasPostgame: waitingIds.length > 0 || pendingCount > 0 || settlementBlockers.length > 0,
     ready: !waitingIds.length && !pendingCount && !settlementBlockers.length,
   };
+}
+
+if (process.env.ZOO_RULES_GOLDEN_DIR) {
+  const { wrapGolden } = await import('#scripts/dev/rules/golden-recorder.mjs');
+  postgamePreparation = wrapGolden('postgamePreparation', postgamePreparation);
 }

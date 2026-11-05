@@ -1,0 +1,76 @@
+import { createHash } from 'node:crypto';
+import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
+import { known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+
+const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
+  ? Object.fromEntries(Object.keys(value).sort().filter(key => value[key] !== undefined).map(key => [key, canonical(value[key])])) : value;
+const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+const roster = room => (room.players ?? []).filter(player => !player.managed
+  && !['left', 'retired'].includes(player.membership) && integer(player.seat, 1, 8)).map(row => row.id);
+export function acceptedEarlyEnd(room) {
+  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
+  const proof = data?.proof, facts = data?.acceptedFacts, ids = roster(room);
+  const missing = () => unknown('accepted_early_end_unproven');
+  if (room.workflowVersion !== 2 || room.roundNumber !== 1 || ids.length !== 8 || !scope.gameUuid
+    || !sameScope(data?.scope, scope) || !sameScope(proof?.scope, scope)
+    || !/^[a-f0-9]{64}$/.test(proof?.snapshotRef?.digest ?? '') || !facts || proof.conflicts?.length) return missing();
+  const ranks = new Map(), deaths = new Map();
+  for (const id of ids) {
+    const place = acceptedFact(room, facts.placements?.[id], value => integer(value, 1, 8));
+    if (place.state !== 'known' || room.current.rankings?.[place.value - 1] !== id) return missing();
+    ranks.set(id, place.value);
+    const death = acceptedFact(room, facts.eliminations?.[id], value => integer(value, 1, before - 1));
+    if (place.value > 1) {
+      if (death.state !== 'known') return missing();
+      deaths.set(id, death.value);
+    }
+    const outcomes = (proof.verifiedOutcomes ?? []).filter(row => row.playerId === id);
+    if (!outcomes.length || outcomes.some(row => row.rank !== place.value || place.value > 1
+      && row.eliminationRound !== death.value || !row.evidenceRefs?.length)) return missing();
+  }
+  const terminal = deaths.get(ids.find(id => ranks.get(id) === 2));
+  if (new Set(ranks.values()).size !== 8 || !integer(terminal, 1, before - 1) || [...deaths.values()].some(r => r > terminal)
+    || Object.entries(facts.roundStartBoards ?? {}).some(([round, row]) => Number(round) > terminal
+      && ['accepted', 'conflict'].includes(row.status))) return missing();
+  return known({ gameRound: terminal, complete: true }, 'accepted_early_end');
+}
+function manualCandidate(room) {
+  const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room), data = room.current?.ingestSettlementLedger;
+  const ids = roster(room), rankings = room.current?.rankings;
+  if (room.workflowVersion !== 2 || room.roundNumber !== 1 || !['playing', 'postgame', 'settlement'].includes(room.phase)
+    || !room.current?.god?.borrowedRoleId || room.current.god.boundPlayerId || !scope.gameUuid
+    || !sameScope(data?.scope, scope) || ids.length !== 8 || rankings?.length !== 8
+    || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return null;
+  const ownership = data.ownership ?? {}, deaths = room.current.eliminationRounds ?? {};
+  for (const [index, id] of rankings.entries()) {
+    const place = ownership.placements?.[id], slot = ownership.slots?.[index + 1];
+    if (place?.authority !== 'human' || place.value !== index + 1 || slot?.authority !== 'human' || slot.value !== id
+      || index > 0 && (!integer(deaths[id], 1, before - 1) || ownership.eliminations?.[id]?.authority !== 'human'
+        || ownership.eliminations[id].value !== deaths[id])) return null;
+  }
+  const gameRound = deaths[rankings[1]], observed = room.current.earlyGameEndObservations;
+  if (deaths[rankings[0]] != null || rankings.slice(1).some(id => deaths[id] > gameRound)
+    || observed && (!sameScope(observed.scope, scope) || observed.knownRound > gameRound)) return null;
+  const facts = data.acceptedFacts ?? {};
+  if (data.proof?.conflicts?.length || Object.entries(facts.roundStartBoards ?? {}).some(([r, row]) => Number(r) > gameRound
+    && ['accepted', 'conflict'].includes(row.status))) return null;
+  for (const id of ids) for (const [kind, expected] of [['placements', rankings.indexOf(id) + 1], ['eliminations', deaths[id]]]) {
+    const fact = facts[kind]?.[id];
+    if (fact && (fact.dispute || fact.status === 'conflict' || fact.status === 'accepted' && fact.value !== expected)) return null;
+  }
+  const records = [...effectiveEvents(room), ...['battleReports', 'damageReports', 'formalExecutionEvidence']
+    .flatMap(field => room.current[field] ?? [])]
+    .filter(row => active(row) && !['withdrawn', 'rejected'].includes(row.status ?? row.verdict));
+  if (records.some(row => Number(row.gameRound) > gameRound || row.lethal !== false && row.victimId === rankings[0]
+    || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;
+  const evidenceDigest = hash({ scope, rulesVersion: room.current.rulesVersion, roster: ids, rankings, deaths, ownership,
+    generation: room.current.manualEarlyGameEndGeneration ?? 0, knownRound: observed?.knownRound ?? 0,
+    borrowedRoleId: room.current.god.borrowedRoleId, godDeclarations: (room.current.skills ?? []).filter(row => row.actorType === 'god')
+      .map(row => Object.fromEntries(['id', 'status', 'playerId', 'roleId', 'ownerId', 'kind', 'payload'].map(key => [key, row[key]]))), records });
+  return { gameRound, evidenceDigest };
+}
+export function manualEarlyEnd(room) {
+  const saved = room.current?.manualEarlyGameEnd, current = manualCandidate(room);
+  return saved?.decision === 'confirm' && !saved.invalidatedAt && current && sameScope(saved.scope, roomScope(room))
+    && saved.evidenceDigest === current.evidenceDigest ? known(current, 'human') : unknown('manual_early_end_unproven');
+}

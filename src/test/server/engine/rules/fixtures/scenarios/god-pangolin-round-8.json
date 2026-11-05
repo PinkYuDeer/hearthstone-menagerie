@@ -1,0 +1,34 @@
+{
+  "id": "god-pangolin-round-8",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "first-game pangolin boundary at round 8",
+  "covers": [
+    "god-pangolin-8-9"
+  ],
+  "pick": {},
+  "steps": [
+    {
+      "op": "declare",
+      "id": "god-opening",
+      "actor": "god",
+      "payload": {}
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "effects.god.ineffective": true,
+        "effects.god.targetIds": []
+      }
+    }
+  ],
+  "matchRound": 1,
+  "god": {
+    "animalKey": "pangolin",
+    "host": "p4"
+  },
+  "eliminationRounds": {
+    "p2": 8
+  }
+}

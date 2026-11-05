@@ -8,6 +8,7 @@ import { plainPath, readDeployment } from '#scripts/server/deployment.mjs';
 const owner = 'zoo-beta-server-v1', root = runPath('server');
 const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const selected = name => /^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
+  || /^scripts\/dev\/rules\//.test(name) || name === 'scripts/maintenance/work-root.mjs'
   || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name) || ['package.json', 'package-lock.json'].includes(name);
 const sha = data => createHash('sha256').update(data).digest('hex');
 

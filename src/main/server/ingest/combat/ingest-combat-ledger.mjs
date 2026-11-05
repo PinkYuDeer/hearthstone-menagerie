@@ -1,11 +1,11 @@
-import { evaluateIngestCombatProof } from "./ingest-combat-proof.mjs";
-import { evaluateIngestDogProof } from "#server/ingest/rules/ingest-dog-proof.mjs";
-import { combatAnimalKey, evaluateIngestCombatScopes } from "./ingest-combat-scope.mjs";
-import { createAnimalVerdict } from "#server/ingest/service/animal-verdict.mjs";
-import { postgameCombatFacts } from "#server/engine/postgame-combat-facts.mjs";
-import { isEffectiveCombatRecord } from "./ingest-combat-state.mjs";
-import { applyCombatManualScopes } from "./ingest-combat-manual-scope.mjs";
-import { combatHash as hash, combatSame as same, combatScope, sameCombatScope, combatText as text } from "./ingest-combat-common.mjs";
+import { evaluateIngestCombatProof } from '#server/ingest/combat/ingest-combat-proof.mjs';
+import { evaluateIngestDogProof } from '#server/ingest/rules/ingest-dog-proof.mjs';
+import { combatAnimalKey, evaluateIngestCombatScopes } from '#server/ingest/combat/ingest-combat-scope.mjs';
+import { createAnimalVerdict } from '#server/ingest/service/animal-verdict.mjs';
+import { currentPostgameCheck } from '#server/engine/postgame-coverage-state.mjs';
+import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { applyCombatManualScopes } from '#server/ingest/combat/ingest-combat-manual-scope.mjs';
+import { combatHash as hash, combatSame as same, combatScope, sameCombatScope, combatText as text } from '#server/ingest/combat/ingest-combat-common.mjs';
 
 const clone = value => structuredClone(value);
 const fields = { combat: 'combatEvents', damage: 'damageReports', battle: 'battleReports', postgame_check: 'postgameCombatChecks' };
@@ -205,10 +205,7 @@ function manualRecords(room, recordType, requestId = null) {
 }
 
 function currentManualCheck(room, record) {
-  const request = room.current.skills?.find(item => item.id === record.skillRequestId);
-  if (!request) return false;
-  const facts = postgameCombatFacts(room, request);
-  return record.fingerprint === facts.fingerprint && record.noTrigger === !facts.hasTrigger && !facts.hasPendingCombat;
+  return currentPostgameCheck(room, record);
 }
 
 function manualScope(room, requestId, metric) {

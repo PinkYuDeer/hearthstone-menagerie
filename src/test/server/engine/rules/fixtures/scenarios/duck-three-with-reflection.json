@@ -1,0 +1,72 @@
+{
+  "id": "duck-three-with-reflection",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "three linked ducks average once then grant signed reflection reward",
+  "covers": [
+    "duck-three",
+    "duck-after-share-reflection"
+  ],
+  "pick": {
+    "p1": "mandarin-duck",
+    "p2": "parrot",
+    "p4": "skunk"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "reflect",
+      "actor": "p4",
+      "payload": {
+        "targetId": "p1"
+      }
+    },
+    {
+      "op": "declare",
+      "id": "native-duck",
+      "actor": "p1",
+      "payload": {
+        "targetId": "p3"
+      }
+    },
+    {
+      "op": "declare",
+      "id": "copy-duck",
+      "actor": "p2",
+      "payload": {
+        "targetId": "p1"
+      },
+      "kind": "copy"
+    },
+    {
+      "op": "declare",
+      "id": "copied-duck",
+      "actor": "p2",
+      "payload": {
+        "targetId": "p1"
+      },
+      "kind": "use"
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p1.finalScore": 7.333333333333333,
+        "scores.p2.finalScore": 7.333333333333333,
+        "scores.p3.finalScore": 7.333333333333333,
+        "scores.p4.skillScore": 0.8333333333333335,
+        "rewards": [
+          {
+            "requestId": "reflect",
+            "playerId": "p4",
+            "delta": 0.8333333333333335,
+            "reflectedRequestId": "native-duck",
+            "nonScoreReflection": false,
+            "finalAveragingReward": true,
+            "combatEventId": null
+          }
+        ]
+      }
+    }
+  ]
+}

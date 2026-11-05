@@ -1,0 +1,30 @@
+{
+  "id": "mouse-target-winner",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "winner target keeps both initial scores",
+  "covers": [
+    "mouse-target-first"
+  ],
+  "pick": {
+    "p2": "mouse"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "swap",
+      "actor": "p2",
+      "payload": {
+        "targetId": "p1"
+      }
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p2.finalScore": 7,
+        "scores.p1.finalScore": 9
+      }
+    }
+  ]
+}

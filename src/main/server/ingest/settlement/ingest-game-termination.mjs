@@ -1,8 +1,8 @@
 import { combatScope, sameCombatScope, combatRoster, combatAccepted as accepted,
   combatInteger as integer, combatHash, combatPrimary } from "#server/ingest/combat/ingest-combat-common.mjs";
 import { randomUUID } from 'node:crypto';
-import { validateIngestPangolinSnapshotScope } from "#server/ingest/rules/ingest-pangolin-rule.mjs";
-import { isEffectiveCombatRecord } from "#server/ingest/combat/ingest-combat-state.mjs";
+import { validateIngestPangolinSnapshotScope } from '#server/ingest/rules/ingest-pangolin-rule.mjs';
+import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 
 const hash = value => combatHash(JSON.parse(JSON.stringify(value)));
 
@@ -85,8 +85,11 @@ export function manualEarlyGameEndCandidate(room, beforeRound = 9) {
     const fact = facts[kind]?.[id];
     if (fact && (fact.dispute || fact.status === 'conflict' || fact.status === 'accepted' && fact.value !== expected)) return null;
   }
-  const records = ['combatEvents', 'battleReports', 'damageReports', 'formalExecutionEvidence'].flatMap(field =>
-    (room.current[field] ?? []).filter(row => isEffectiveCombatRecord(row) && !['withdrawn', 'rejected'].includes(row.status ?? row.verdict)));
+  // Resolve deaths over the complete game before checking the human terminal.
+  // Retained later ghost rows remain audit records, not terminal contradictions.
+  const records = [...effectiveCombatEvents(room),
+    ...['battleReports', 'damageReports', 'formalExecutionEvidence'].flatMap(field => room.current[field] ?? [])]
+    .filter(row => isEffectiveCombatRecord(row) && !['withdrawn', 'rejected'].includes(row.status ?? row.verdict));
   if (records.some(row => Number(row.gameRound) > gameRound
     || row.lethal !== false && row.victimId === rankings[0]
     || row.lethal !== false && row.victimId && integer(deaths[row.victimId]) && row.gameRound !== deaths[row.victimId])) return null;

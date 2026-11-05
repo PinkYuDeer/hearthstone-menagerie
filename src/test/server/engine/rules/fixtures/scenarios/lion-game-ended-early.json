@@ -1,0 +1,40 @@
+{
+  "id": "lion-game-ended-early",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "end before effect round makes lion inapplicable",
+  "covers": [
+    "lion-early-end"
+  ],
+  "pick": {
+    "p1": "lion"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "lion",
+      "actor": "p1",
+      "payload": {
+        "gameRound": 10
+      },
+      "lion": true
+    },
+    {
+      "op": "decide",
+      "type": "lion-not-applicable",
+      "request": "lion"
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "effects.lion.ineffective": true,
+        "effects.lion.targetIds": [],
+        "finalRound": 10
+      }
+    }
+  ],
+  "eliminationRounds": {
+    "p2": 10
+  }
+}

@@ -1,0 +1,3117 @@
+{
+  "source": "topic/rule-engine@dbff1d24",
+  "base": "3503ae84",
+  "count": 348,
+  "files": [
+    {
+      "status": "M",
+      "old": "AGENTS.md",
+      "new": null,
+      "disposition": "superseded",
+      "reason": "Current beta AGENTS and docs/testing/test-writing-rules.md already supply instructions; no ratchet"
+    },
+    {
+      "status": "M",
+      "old": "eslint.config.mjs",
+      "new": "config/eslint.config.mjs",
+      "disposition": "merged-config",
+      "reason": "Strict rules/tool roots merged into existing beta ESLint configuration"
+    },
+    {
+      "status": "A",
+      "old": "lib/archived-rule-context.mjs",
+      "new": "src/main/server/engine/archived-rule-context.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0bce1cb0e9bcd0481d9bf3b9a8db37f07d6e0bbdc4b9fc6d7df0d782ca6f2a33"
+    },
+    {
+      "status": "A",
+      "old": "lib/combat-coverage-confirmation.mjs",
+      "new": "src/main/server/ingest/combat/combat-coverage-confirmation.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c9b5ba924de77105351e626914885fb7afcb1990139b97c683320d1df176493d"
+    },
+    {
+      "status": "A",
+      "old": "lib/combat-coverage-state.mjs",
+      "new": "src/main/server/ingest/combat/combat-coverage-state.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "57096ce96663860b9e0160c8cde16bc63c7496105d6d3dfc951ab7ffc5df1012"
+    },
+    {
+      "status": "M",
+      "old": "lib/demo.mjs",
+      "new": "src/main/server/tournament/demo.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "928139fbd0412e05e98a6c614de0a57e9e73d27db5f9f90d21bb499f6f56f748"
+    },
+    {
+      "status": "M",
+      "old": "lib/gameplay-achievements.mjs",
+      "new": "src/main/server/achievements/gameplay-achievements.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "a5f20a0a3f9dce271ad14b9793f07d6ab50fd94d4b2d063e36d47387b58f5b53"
+    },
+    {
+      "status": "M",
+      "old": "lib/ingest-combat-ledger.mjs",
+      "new": "src/main/server/ingest/combat/ingest-combat-ledger.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d8aa2e315f8936ab6ba7a66dae9b8d07e391ef3b33f9c0f203dde4842d7b4274"
+    },
+    {
+      "status": "M",
+      "old": "lib/ingest-combat-manual-scope.mjs",
+      "new": "src/main/server/ingest/combat/ingest-combat-manual-scope.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "ac015d5b43f9ad766a0116a69cdccd1448c7c2ea438ccfece46afe1d5735e437"
+    },
+    {
+      "status": "M",
+      "old": "lib/ingest-combat-state.mjs",
+      "new": "src/main/server/ingest/combat/ingest-combat-state.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c42a2133eabca33368120b06006ed014357991e371e3c9fec75471f87c72c241"
+    },
+    {
+      "status": "M",
+      "old": "lib/ingest-game-termination.mjs",
+      "new": "src/main/server/ingest/settlement/ingest-game-termination.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0a3562c3cb6cbdca36fb6e03ef1029682bbd8c4f41b597d4c4feb4f3817e061e"
+    },
+    {
+      "status": "M",
+      "old": "lib/ingest-settlement-ledger.mjs",
+      "new": "src/main/server/ingest/settlement/ingest-settlement-ledger.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b8ed573420703545515e58253e9d1d994dbc4255df6dd7ce51c2bfbeb52c808f"
+    },
+    {
+      "status": "M",
+      "old": "lib/postgame-combat-facts.mjs",
+      "new": "src/main/server/engine/postgame-combat-facts.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "805d851fd6c2fd57afa09c07bcc57a55886628506f8c647292262fec7155b052"
+    },
+    {
+      "status": "A",
+      "old": "lib/postgame-coverage-state.mjs",
+      "new": "src/main/server/engine/postgame-coverage-state.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "871cd00bc12ac3f251c8a0e38d5fcb6211c9f4371c64d27ad039f7cbc08570cd"
+    },
+    {
+      "status": "M",
+      "old": "lib/postgame.mjs",
+      "new": "src/main/server/engine/postgame.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "6fe7cb75fbe22ead718688d1ccf7fdfe561c96664ed3d87ad3d6dfc50e8a6270"
+    },
+    {
+      "status": "M",
+      "old": "lib/pregame.mjs",
+      "new": "src/main/server/engine/pregame.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e0cc23f5d39d2573d3c5cf8b2faeaa1060fcb6dc782a253af4766dd3fee5f43f"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/coverage-requests.mjs",
+      "new": "src/main/server/engine/rules/adapters/coverage-requests.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "8e68ba242400556bae4efa928bdd3d701728f4624b23ff98342e6a9b4a12843a"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/boards.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/boards.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "8a5bfa8dcf7d7cfb15fccd7f2d44575ad58289cd1fff7ab324a169cb74023c67"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/combat.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/combat.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "03b72c444bc9296fb76b841cef17c78180ef31164d30c7808604a5f81925a8ef"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/common.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/common.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "9dcbe10bc2d6ebccadf9dafa4100bbe12f9d621106d540efe619b35d2b56a3d2"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/courage.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/courage.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "39e528c02f56402db0b8077d13d2dc5a05d571da40f1aac8cdc579a151024d43"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/dog-survival.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/dog-survival.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "bee6c7fd0eed7b72f89566feadaf2115104b8803cc0e0ab2106265bfd67f5bca"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/first-kill.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/first-kill.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c5186dc49a2ba3003e90220ac33e655fc0927cd3612603671718991d97bbcb7a"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/hedgehog-damage.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/hedgehog-damage.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "7d0f4e705f8e52b6beb692a4918e0636ca72ffcbf607a60d7a656367f0826ebc"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/legacy-timing.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/legacy-timing.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "a38f9a51a3c8bcd7ad8f944989016bf6057a89c929935ac994abc259368f6436"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/puffer-input.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/puffer-input.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "f1f5ccbfec0a391e584320130059a32255e19222da7c1fa74a7c591dd47a2e3a"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/qualification.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/qualification.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c0fe3660c5c4661cb2603660231d52da91e48ab265ed2e63dd274ee8363ea9e7"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/record-refs.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/record-refs.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "21d90f5a28e079066312a95c96b096dfca2cc83d80b2b330fb63231aa8deff04"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/spider-kill.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/spider-kill.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "73894c91599f2486ea0b20a7348e2e5b57c76e44643e69050db1d335b5dc3e83"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/tavern.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/tavern.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c4f7eb37f0c0e9cbea0219825477280ae4d6f5ae9d62c79cf77d749c2f35a07c"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/terminal-armor.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/terminal-armor.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "dedeb1fdc7a1ddc85a3ee9bd9480898912ebd08cdfdee719b44f9c3b78186ae8"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/termination.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/termination.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "8c808a8eed6e64700cbadc3dda4b207d0c7003d41fb4e374d2a3270e2e071d45"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/fact-readers/timing.mjs",
+      "new": "src/main/server/engine/rules/adapters/fact-readers/timing.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d105a63e98fc130fd66bcc4ff8e54c930623e63a08108f2fd7a8d87f43d3563e"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/room-history.mjs",
+      "new": "src/main/server/engine/rules/adapters/room-history.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "96f4e487922d657327e1f23f3471122b8175e54b4af70c37026b5cd1f8f7589d"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/room-records.mjs",
+      "new": "src/main/server/engine/rules/adapters/room-records.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "000d1f20129010e050ab9c1da9a947e25476d76560698570dae62580dbf4203b"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/room-score-inputs.mjs",
+      "new": "src/main/server/engine/rules/adapters/room-score-inputs.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e9ca40b04427ec5fad998f1b4289c42903387ecd77b9623c7342d3527b87bef1"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/room-timeline.mjs",
+      "new": "src/main/server/engine/rules/adapters/room-timeline.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "fb749d6680946e42c8a39938306aba293c991401ed42fc9d73cf03952d3ce2fd"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/adapters/source-catalog.mjs",
+      "new": "src/main/server/engine/rules/adapters/source-catalog.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "4a02c292d9cb264877edbae93a3b987fc173efd99fab44b43b1daf6639a79045"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/bear.mjs",
+      "new": "src/main/server/engine/rules/animals/bear.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "3641bb48c4459bf0d5a8b2266a17c8e500bfa9dc48ab04a65f8af94effd898e6"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/deer.mjs",
+      "new": "src/main/server/engine/rules/animals/deer.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "53d42e5ca7111b13089e6c39520093700198b1024fcafc0e94e7a71aa4dabb0d"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/dog.mjs",
+      "new": "src/main/server/engine/rules/animals/dog.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "bd8ad369f0a8458247881a94eeae9ab14486fd9bdabd209c1cefce80d3e3502e"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/elephant.mjs",
+      "new": "src/main/server/engine/rules/animals/elephant.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "554c183aa56b418fc8d6ae740573ae984783388734a0407f1e1e4452788eb1dd"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/flamingo.mjs",
+      "new": "src/main/server/engine/rules/animals/flamingo.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "35c5e96947d43e34d2e04c1d0a087e1c10a6cb041c6e7dda081efeed2d814f79"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/hedgehog.mjs",
+      "new": "src/main/server/engine/rules/animals/hedgehog.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "a74e5bc5cbe6196debf6c409844a94f4102309b2e6143daef724c3ab96e988ef"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/implementations.mjs",
+      "new": "src/main/server/engine/rules/animals/implementations.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "58f7c12acef1313ca0f482c97c616e00e03a927b98957cd5c54f58cc8dc10fea"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/koi.mjs",
+      "new": "src/main/server/engine/rules/animals/koi.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "9575cc54da69204ca340eaf77d1a7690742550a5740d035eb8d41ae59ae694f0"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/mandarin-duck.mjs",
+      "new": "src/main/server/engine/rules/animals/mandarin-duck.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "acff471068b76b5e56b288f4148d3991da05bce11853dc0a3b2c60a4c23baa90"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/monkey.mjs",
+      "new": "src/main/server/engine/rules/animals/monkey.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "96e99676c9e6fecb0c008969928b68cc02dff8e255afbb1a57e5cd354b524910"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/mouse.mjs",
+      "new": "src/main/server/engine/rules/animals/mouse.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "5cbfccf1fc546f2b5b07770b5c824b78cd6b1348fc83438d6e575f118aaf62ee"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/owl.mjs",
+      "new": "src/main/server/engine/rules/animals/owl.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e3a7ef7760f2c90f143114eb62eb983b11edf718bdaff401b2d86b5a8912b4a6"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/panda.mjs",
+      "new": "src/main/server/engine/rules/animals/panda.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d86d99f6b322274e03af9cd460b5d67ad167a0f57e37378396017e801c48fe3a"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/peacock.mjs",
+      "new": "src/main/server/engine/rules/animals/peacock.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "6ac5796f072f1b16b842a2572390a56b3d16f9fa5df164542d804c8e0244e3d3"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/pufferfish.mjs",
+      "new": "src/main/server/engine/rules/animals/pufferfish.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "7e3664fc8bc0017d7834d5fcceba85c71d9531ba48e8796f165c2db823ce3040"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/rooster.mjs",
+      "new": "src/main/server/engine/rules/animals/rooster.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d88a4ebefbf65ac1c71641776408eeccee1099b6d3afb7cbc977f15d64f8b373"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/skunk.mjs",
+      "new": "src/main/server/engine/rules/animals/skunk.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "999e3312845667be6b52430588a4dc5fc63a974b07e77e6eb9775ecf6793c181"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/spider.mjs",
+      "new": "src/main/server/engine/rules/animals/spider.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b2f1272eceb1ed8e487af7c3f8e957a981a9fc5ba4b0ce139aada7600cd38cf1"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/turtle.mjs",
+      "new": "src/main/server/engine/rules/animals/turtle.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "18cdbd66bdded6c8d85e5875d4026349e32c1ea2aeb139c3ac90f3ae56823cba"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/viper.mjs",
+      "new": "src/main/server/engine/rules/animals/viper.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0d6df41f865d09bc86d466dc37aad13728f2f7464c526bd2b27fcaf5fdd9548d"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/weasel.mjs",
+      "new": "src/main/server/engine/rules/animals/weasel.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b7fdd788983f4c4c8f85aaf9d8367c6aba2365ae0d8576485c58f26bb8b53738"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/animals/wolf.mjs",
+      "new": "src/main/server/engine/rules/animals/wolf.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "71ec04649226616395fab5b4a01c7454d416c392b79819d24526af424db900ab"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/archetypes.mjs",
+      "new": "src/main/server/engine/rules/archetypes.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "f90b1c5e8e8dccd42a975e1a72bc39156ce3b7d716fa66cf177f3f9b35f0aa5f"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/bootstrap.mjs",
+      "new": "src/main/server/engine/rules/bootstrap.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "781712273123e02c26c14c750204043ab2b903933c81757c2ded76dece705bb4"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/compat/trace.mjs",
+      "new": "src/main/server/engine/rules/compat/trace.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "8cb83781cf48b89d511b6cfec580be012475821c0cd0c98abb833c1637be4c34"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/contracts.mjs",
+      "new": "src/main/server/engine/rules/contracts.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "641be04be8e61e495d629aca326ae03be9af86b3cba4da2634dce1ea44f02166"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/define-animal.mjs",
+      "new": "src/main/server/engine/rules/define-animal.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "c6fc38dd43e495a7553b999164db06fefb20d9bfa5417f4d4a365ae8ded12106"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/armor-initial.mjs",
+      "new": "src/main/server/engine/rules/facts/armor-initial.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "cbeac4cdfc23e2f5c957e64cb1e9e1d9df55d4d5a60868d99110ac4515479bc6"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/armor-terminal.mjs",
+      "new": "src/main/server/engine/rules/facts/armor-terminal.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b0864847d0c05f1449aae92fdfe25e4b243c3347df85ca098f5821dd809a5f3e"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/battle-courage.mjs",
+      "new": "src/main/server/engine/rules/facts/battle-courage.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0c95f8d34ec992176bf246381e5b2dbbbb601c999b3ce15d810bacf6f2571ecd"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/battle-result.mjs",
+      "new": "src/main/server/engine/rules/facts/battle-result.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0b9864f7fadbad5e746cad763bef805f28ef7bbd708de11306c22c3bd66e67a5"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/board-minion-count.mjs",
+      "new": "src/main/server/engine/rules/facts/board-minion-count.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0be518f13c3e502b8a0a08380a9ab09cc32d8631aa77dc95f4b54958518a129e"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/board-recruit-start.mjs",
+      "new": "src/main/server/engine/rules/facts/board-recruit-start.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "3783bd3565268bfa30819ce5dd7d0e8f102b31f7001d78eafefe7d9355484472"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/catalog.mjs",
+      "new": "src/main/server/engine/rules/facts/catalog.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e942536575fbf50180c6736eb5438e51fceb9c21bcc15533bb39b38b4f902d49"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/damage.mjs",
+      "new": "src/main/server/engine/rules/facts/damage.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "5b1596c6ff175bc9f29ad07712e5c3c78ae83c2bb686e2829bc25a540de9b202"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/dark-gift-count.mjs",
+      "new": "src/main/server/engine/rules/facts/dark-gift-count.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "faeeb70c9534cd52edbf1e3457085e3dd0750c257763c85d20abf8cb2614219a"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/define.mjs",
+      "new": "src/main/server/engine/rules/facts/define.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "68493ecff80e69b83bc7dbda9b98188ad4c4093bb72118ab6965bb3f198f9125"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/elimination-round.mjs",
+      "new": "src/main/server/engine/rules/facts/elimination-round.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "560a13f80398dc9e4355cb26b9fb0653df6f5ecfd30aa7c6dcb6d861f8735065"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/game-terminal.mjs",
+      "new": "src/main/server/engine/rules/facts/game-terminal.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b84b65f6ddd22425cbfea73118c2785cf53923b8cb9d3c9ac2972a0b4eb45094"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/kill-cause.mjs",
+      "new": "src/main/server/engine/rules/facts/kill-cause.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "cba7af699d01efb475ddd37499c4ec3f97f6ccf12df883a7688b5bfd3e3a9f51"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/kill-coverage.mjs",
+      "new": "src/main/server/engine/rules/facts/kill-coverage.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "6a7f817251e3860639c0753068a11087b0fd099e16ece20f784b9bf7706b55ad"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/kill-first.mjs",
+      "new": "src/main/server/engine/rules/facts/kill-first.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "7d0f40621b18745f72612de8af251c5c4582874caa8ce4a488c7a8056a3db05f"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/kill.mjs",
+      "new": "src/main/server/engine/rules/facts/kill.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "1e772ddc3f3bc896e10af20e9d3b496c91ff2eab42c27fdc23866c22f5b1d247"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/minion-play.mjs",
+      "new": "src/main/server/engine/rules/facts/minion-play.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "89dfc6d144ec1f704a44172175b38f34b0f52a23d66ed516bd0e351450d85816"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/opponent-actual.mjs",
+      "new": "src/main/server/engine/rules/facts/opponent-actual.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "18138aec85b08c65a537137cd6748ce8693dbcf07776c40fd66535c437c2d2f9"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/placement-final.mjs",
+      "new": "src/main/server/engine/rules/facts/placement-final.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "f292d09281b05e5a9272821e28850aa980db39b51f4824ea32b825f50f245631"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/puffer-input.mjs",
+      "new": "src/main/server/engine/rules/facts/puffer-input.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b168a503a155f25c42351f79596f8600a38161dc07947f00d3e662ff0a71b781"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/puffer-pre-explosion-placement.mjs",
+      "new": "src/main/server/engine/rules/facts/puffer-pre-explosion-placement.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "886ae4561f529a9e0a78aa0f47e0d8eb02be909e937fe2be5081d39beac246ba"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/survival-killable.mjs",
+      "new": "src/main/server/engine/rules/facts/survival-killable.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e90f2fba43eca514d29b31048927b2526807bced0e4bd0e7cef91ef54d92d1e8"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/tavern-affordability.mjs",
+      "new": "src/main/server/engine/rules/facts/tavern-affordability.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "32cb16d62c7e0dede77eb92ebfe4b08795b6b6b7d86bc3846543ff186dec9117"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/tavern-upgrade.mjs",
+      "new": "src/main/server/engine/rules/facts/tavern-upgrade.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e5e44ca06785f828769f67a3def4c715e848ec0081c3642f62a90efb46953ec1"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/facts/tribe-count.mjs",
+      "new": "src/main/server/engine/rules/facts/tribe-count.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "271d670425e3e88d9c87c7861393017af1c3254dd7e8067307903a4b34059b19"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/index.mjs",
+      "new": "src/main/server/engine/rules/index.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "5261d9d6bcbb815a0983d0a084665b6c52ee8169b9b404200c69e3a376bfd259"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/armor.mjs",
+      "new": "src/main/server/engine/rules/interactions/armor.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "bda7649c510ab5aafde0afefa3a11c00f7fdd4a8b0602e60d2e7400cfe0729d2"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/immunity.mjs",
+      "new": "src/main/server/engine/rules/interactions/immunity.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "f5dbe8aa24cfcc8c61c9f4cedd627aab6c151d83775095a3fd54c9a4d5f7b250"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/puffer-placement.mjs",
+      "new": "src/main/server/engine/rules/interactions/puffer-placement.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "9460d0fdf342a8e7b91145a534c51b1d871d6ae07f07cddd752e68403b656264"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/reflection.mjs",
+      "new": "src/main/server/engine/rules/interactions/reflection.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "00f656060d37de33c1b9a72738c5f29950df7ea44f53eeb79d77f12bbd554e06"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/registry.mjs",
+      "new": "src/main/server/engine/rules/interactions/registry.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b43a694ba828b06929279bb002cb6b8fc659230ad388e52a1571035a1fdc827c"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/interactions/sharing.mjs",
+      "new": "src/main/server/engine/rules/interactions/sharing.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0b0dbae9a4df14d29f59c2873c2162c458f98eddf3cd0af93479d7fd24bd0e78"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/activation-runtime.mjs",
+      "new": "src/main/server/engine/rules/kernel/activation-runtime.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d1d501aeceb2bf9f358bb7a5c3e862dc6bef7252c77ab8dd9082ab65db7fdd39"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/context.mjs",
+      "new": "src/main/server/engine/rules/kernel/context.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e2ace96b67f38de8a3ea07269ffb36cdcec1e3d4d3799925c9db4faa5f029b5b"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/derive.mjs",
+      "new": "src/main/server/engine/rules/kernel/derive.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "2662686dab21faa6e760b6bb7f6e670b99a3a3a847d89177a47510c423deebbc"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/effects.mjs",
+      "new": "src/main/server/engine/rules/kernel/effects.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "887720079afb876025099631e0eabb197165fb0eaf45b55b8d4a6ccebe78eb8b"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/grants.mjs",
+      "new": "src/main/server/engine/rules/kernel/grants.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "85ee5631a8b9d7204cfe37717ca987abac9527f81037100da79c1c6c0d78e837"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/pipeline.mjs",
+      "new": "src/main/server/engine/rules/kernel/pipeline.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "f85ded8973fd327d23d72b304730d0385fb573a5789c6be52b8b59f3c7147993"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/registry-check.mjs",
+      "new": "src/main/server/engine/rules/kernel/registry-check.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "9463580e4a616e93aba4c8f1c0882512de4dcdc2791f95bfd18d2ad79ac4e7c7"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/timeline.mjs",
+      "new": "src/main/server/engine/rules/kernel/timeline.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b8c2cf6a7ecd08fcaf26241f493ad0c3747f5ee3d3b76823b93e99baeef5598d"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/kernel/windows.mjs",
+      "new": "src/main/server/engine/rules/kernel/windows.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "4b940f9a7325243db30c81775e9ffa47e5255f565397d8edd290f1fd014c767d"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/ruleset.mjs",
+      "new": "src/main/server/engine/rules/ruleset.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "b0920194309083c3cecf5c2893e7e0e54f0e8918d765ff54be343a614ccff8c1"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/shared/immutable.mjs",
+      "new": "src/main/server/engine/rules/shared/immutable.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d9c6851f2a6c019be448f2eac76a61bc238c4321eab7e0288b031db9bcf7e787"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/shared/terminal-effect.mjs",
+      "new": "src/main/server/engine/rules/shared/terminal-effect.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "32470ffab6b3198ff25f1132223124ff1ce8fbc0863f8437d39caaa9f1da75fc"
+    },
+    {
+      "status": "A",
+      "old": "lib/rules/source-catalog.mjs",
+      "new": "src/main/server/engine/rules/source-catalog.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "d08254e3fb73fc248f02ac280c1f0c451a984b153641c1940b208318e05a3431"
+    },
+    {
+      "status": "M",
+      "old": "lib/skill-impact.mjs",
+      "new": "src/main/server/engine/skill-impact.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "fc03db8f9adad2c370d458323408878d8316e87df1c8c362776112df82440292"
+    },
+    {
+      "status": "M",
+      "old": "lib/skills.mjs",
+      "new": "src/main/server/engine/skills.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "51dbf2209e0b7dd2056ea6e1ff3fd7bff38603686bc8d11241433d62ba7275f9"
+    },
+    {
+      "status": "M",
+      "old": "lib/tournament.mjs",
+      "new": "src/main/server/engine/tournament.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0bd4bd28a2e0b5701f2d820c9b03230f62a8aa6c89fbc1f91aff717297d780b9"
+    },
+    {
+      "status": "M",
+      "old": "lib/visibility.mjs",
+      "new": "src/main/server/engine/visibility.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "4b702003900fd32876dbbabea0587e031eacd372b8205b986f2a7d8063381df1"
+    },
+    {
+      "status": "M",
+      "old": "package.json",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "M",
+      "old": "project/docs/architecture/architecture.md",
+      "new": "docs/architecture/architecture.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "M",
+      "old": "project/docs/governance/user-agreements.md",
+      "new": "docs/governance/user-agreements.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "M",
+      "old": "project/docs/product/settlement-fact-review.md",
+      "new": "docs/product/settlement-fact-review.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "M",
+      "old": "project/docs/testing/README.md",
+      "new": "docs/testing/README.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/docs/testing/test-writing-rules.md",
+      "new": "docs/testing/test-writing-rules.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/plans/animal-rule-engine-architecture-20261103.md",
+      "new": "docs/records/plans/animal-rule-engine-architecture-20261103.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/plans/animal-rule-engine-refactor-adjustment-20261104.md",
+      "new": "docs/records/plans/animal-rule-engine-refactor-adjustment-20261104.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/plans/animal-rule-engine-refactor-checklist-20261103.md",
+      "new": "docs/records/plans/animal-rule-engine-refactor-checklist-20261103.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/testing/rule-engine-stage0-20261103.md",
+      "new": "docs/records/testing/rule-engine-stage0-20261103.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/testing/rule-engine-stage1-20261103.md",
+      "new": "docs/records/testing/rule-engine-stage1-20261103.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/testing/rule-engine-stage2-20261104.md",
+      "new": "docs/records/testing/rule-engine-stage2-20261104.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "A",
+      "old": "project/records/testing/rule-engine-stage3-20261104.md",
+      "new": "docs/records/testing/rule-engine-stage3-20261104.md",
+      "disposition": "merged-document",
+      "reason": "4.1 branch record or facts merged at new path"
+    },
+    {
+      "status": "M",
+      "old": "server.mjs",
+      "new": "src/main/server/server.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "91669016a973d560d43843690e8931b46ae3aace09a0e3e504a28fc5a684fdc4"
+    },
+    {
+      "status": "M",
+      "old": "services/ingest/evidence-rules.mjs",
+      "new": "src/main/server/ingest/service/evidence-rules.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "74f7554b71a1b2eefea10a8c4156c4a6605be71bc190d6e8a5f73c1d18e98f80"
+    },
+    {
+      "status": "M",
+      "old": "services/ingest/extractors.mjs",
+      "new": "src/main/server/ingest/service/extractors.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "a7f220a0d2c19d7a11bf01cd638b89967afb47684dd662f64d74e2236b5c5f67"
+    },
+    {
+      "status": "M",
+      "old": "services/ingest/gateway.mjs",
+      "new": "src/main/server/ingest/service/gateway.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "0367b06365efb76e4f85c94e1ef17040db12545b5f65f51ea90aab0b8e54f04b"
+    },
+    {
+      "status": "M",
+      "old": "services/ingest/main.mjs",
+      "new": "src/main/server/ingest/service/main.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "663188959142ca64c9c443a57b3193a7b11bd91c035be3d10ae7c8bff4af2642"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/l2-refresh-fact.mjs",
+      "new": "src/test/server/engine/rules/fixtures/l2-refresh-fact.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "7e64f1990f3dcbc7ee7cf176b016e781bb83d59e4cd45deaf74df7a40d118f47"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/l2-refresh-source.mjs",
+      "new": "src/test/server/engine/rules/fixtures/l2-refresh-source.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "e2af5388564bda0258385060d5ff5f609e5cd55c798add8c744cc9f7df5bcb2b"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/bear-turtle-skunk-recipient.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/bear-turtle-skunk-recipient.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "5a0b4a04e980918b09ec015b3fa67ed55f42038c401aaa8a436c472928551ec5"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/dog-ice-block.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/dog-ice-block.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "a5c6e7e733790dd868967ccfebc574269d4843bb01600fe0c9f5342bae686929"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/duck-three-with-reflection.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/duck-three-with-reflection.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "24187ac876b4c7ce0efd6f15e86116ec817980cff3b82c039dce5c212afd97e4"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/duck-unlucky.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/duck-unlucky.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "fb72adefc4d2cc54912dc991de6d629abf365f88d449bc9869b569a0d1282155"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/execution-penalty-after-duck-share.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/execution-penalty-after-duck-share.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "68f7ff20243bf2973f1c1edd30a7c88b88dce623a0a7100685b550deb4f18969"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/flamingo-zero-kill-coverage.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/flamingo-zero-kill-coverage.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "7500b0285aa1bd3f04896a0a5d2dc8545f6779c73ae281800f4338b7f5decda2"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/fox-late-opponent-and-closed-window.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/fox-late-opponent-and-closed-window.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "905b461424771e4fde9e73498e0af6c61eea79fa4731ea57faffafc29a400c2a"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-elephant-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-elephant-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "58651c4ec1b6e2a77bedd8d7a1b0b849a4e9fb2472ab80e6b4440429e85e2c84"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-elephant-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-elephant-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f46234b2299af73f06d3c5793e763408ca6e47f76ec6f860ab9155df91970795"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-hedgehog-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-hedgehog-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "3fdf874620c3b79e06bd52b73730bea6ad30cf6a52c2cec4df8b4f184ba080f9"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-hedgehog-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-hedgehog-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "3772b89c65186711d78f4fbe0957c1a22265deb2ffe0dbf74ec7060b69b6e767"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-panda-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-panda-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "0a7c1130c6a88a113fd5876d0f6fe2728c8f788f35e336ad8fbcb4b53d226597"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-panda-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-panda-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "0eb15b4cc3bf8db9f95ec6860d6b1c10603af8cfbc96c7dc3d16d479eb092f87"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-pangolin-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-pangolin-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "1113a66297abd78dc675618a12f623998a1bfa5e8cd13e8687cd1ca410d49024"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-pangolin-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-pangolin-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "281bb41f6698a4c27abba50b1f0f77a2e1445ed5f2fac37bf134cefb32cc32cc"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-peacock-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-peacock-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "fc826c64e550973d19317454dca7cff9ed4c86572dbc765bca55a3627ecd22f1"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-peacock-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-peacock-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "3fdcbb34748d090d0ad0fef399bff4712de6862f7bcdc8d22b1b6d124c9a013f"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-rooster-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-rooster-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "2dfce7a23b6eda4f9c8199bc931d6aa68af4f7e76db91ac563cdf46789cecc6c"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-rooster-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-rooster-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f432fea9e0370f33f509b37b2cb4a26a095289c7c591ead4e58b96491e75901a"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-viper-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-viper-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "63a70569a09b2c0c93e063a62183cbb8e895315f3010a40f527f6a04f2edd96e"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-viper-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-viper-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "776d104582725d15686ec0644d95d43b24880221f8fff82dc2485754b3e1b075"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-wolf-round-8.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-wolf-round-8.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "fea4d2ba2812ad22c5a17e52f9a87d812b6701cc23ee1efed0066263c66a5935"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/god-wolf-round-9.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/god-wolf-round-9.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "619c99a9853e57aa96c9c7c519b6688dfd90433f8f550884ffc7ca5a280d748b"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/goshawk-late-initial-armor.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/goshawk-late-initial-armor.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "3a5067d495a1e9c228499bec4a62e12643f44e3759f1a08ec9c63b13a0a6dd6a"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/koi-double-six.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/koi-double-six.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f58089eed4fa74229a529415827534abae0b6535853884d426d76a5faa0e5b36"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/lion-game-ended-early.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/lion-game-ended-early.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "5e934a819d7e6abd6fd1dc512541c182e875e5ae4ff4d1431b20dcd182316dc1"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/lion-late-and-corrected-board.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/lion-late-and-corrected-board.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "6b288bb31917f4ec3470295030d938072bd8711e52fb2fa79cc849a7dd36b50c"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/mouse-eighth.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/mouse-eighth.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "8a04d5b41ab8387cd6dad2edf9e6bdef28cd5e1d118501629f1e23086892760b"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/mouse-native-copy-same-target.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/mouse-native-copy-same-target.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "d9fccf23dc2e166c93a08869e44051dc6dc16ad9f45a795cc23df42eaf92c9d3"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/mouse-target-winner.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/mouse-target-winner.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "d9a2f95dac69c03cca88464f4d8712248abbb2d58d76ce725c3637e139fff61c"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/owl-all-zero-removes-trace.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/owl-all-zero-removes-trace.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "041486fbf46ef791f0bbfa7ba477244d6123d6b5a17d9684d4890971752694b5"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/puffer-copy-second-explosion.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/puffer-copy-second-explosion.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "9e7088a4756418d126a9df7532d2b1381944d0fa83c4895bf667961c5ffb44d7"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/puffer-multiple-survivors.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/puffer-multiple-survivors.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "10135fb5f2727542bad3ebd227bf418875fdc55e310ceaea5ae207b08238658d"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/puffer-single-survivor.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/puffer-single-survivor.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "340914eb35b1609df2f32d6cad301eff5cb4b98fcf45ad5f625eec04ba050aeb"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/puffer-source-and-recipient-reflection.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/puffer-source-and-recipient-reflection.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f3a76e16fc6712feed4c462bde362edd1c3fc634c7883193557de8c60a62f10a"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/rabbit-real-inability-exception.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/rabbit-real-inability-exception.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "97d8382bf45f55748602f532a07f97c635b1a4bd16b4958417170c64ce7f9427"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/reflection-three-layers-self.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/reflection-three-layers-self.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "4683518ef1b3bc34154783d6fcb14002b304d90cc8b58da9e7ba095f32d9a743"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/reflection-three-layers.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/reflection-three-layers.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "1aa1c1633999d77daaa7f977cf947ab99b3c2899c8bf8ad6f09706285825a919"
+    },
+    {
+      "status": "A",
+      "old": "tests/fixtures/rules/scenarios/rooster-courage-armor-ren.json",
+      "new": "src/test/server/engine/rules/fixtures/scenarios/rooster-courage-armor-ren.json",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "a6243ea21f580199fc14285e75577d86e7d0c1da9715d95feea0ba52571598bd"
+    },
+    {
+      "status": "M",
+      "old": "tests/formal-fox-lifecycle.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A10-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/formal-remaining-lifecycle-review.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/helpers/animal-http-fixture.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/animal-http-fixture.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/helpers/combat-authority-fixture.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/combat-authority-fixture.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "M",
+      "old": "tests/helpers/combat-http-fixture.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/combat-http-fixture.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/helpers/combat-rule-assertions.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/combat-rule-assertions.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/helpers/combat-scope-cases.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/combat-scope-cases.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/helpers/combat-variant-cases.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/combat-variant-cases.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/helpers/hawk-manual-http-fixture.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/hawk-manual-http-fixture.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "M",
+      "old": "tests/helpers/settlement-http-fixture.mjs",
+      "new": "src/test/server/engine/rules/support/helpers/settlement-http-fixture.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/c8b-auth-fixture.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/c9-oracle.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-authority-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-damage-scope-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-earliest-manual-scope.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/fact-score-contract",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/facts/spider-kill",
+        "rules/first-kill-facts",
+        "rules/room-score-inputs"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-flamingo-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A25-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-flamingo-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A25-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-hedgehog-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A21-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-hedgehog-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A21-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-kill-authority-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-manual-scope.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/fact-score-contract",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/facts/spider-kill",
+        "rules/first-kill-facts",
+        "rules/room-score-inputs"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-owl-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A23-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-owl-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A23-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-privacy-authority-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-rooster-ranks-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A24-1/2/3",
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-rooster-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A24-1/2/3",
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-rooster-scope-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A24-1/2/3",
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-rooster-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A24-1/2/3",
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-scope-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-spider-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A18-1/2/3",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-state.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/combat-target-scope-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/combat-variants-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/gateway.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/god-opening-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/god-opening-pangolin-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A15-1/2/3"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/god-opening-targets-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/hawk-activation-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/hawk-corrections-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/hawk-manual-activation-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/ingest/hawk-manual-boundaries-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/hawk-manual-evidence-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/hawk-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/lion-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A01-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/manual-early-game-end-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G12",
+        "G14",
+        "G23",
+        "G24"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/opening-deep-evidence.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/opening-rules-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/pangolin-evidence.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A15-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/rule-snapshot-channel.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/rule-snapshot-combat.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/settlement-ledger-domain.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G12",
+        "G14",
+        "G23",
+        "G24"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/ingest/settlement-outcomes.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G12",
+        "G14",
+        "G23",
+        "G24"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/combat-coverage-confirmation.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/fact-score-contract",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/facts/spider-kill",
+        "rules/first-kill-facts",
+        "rules/room-score-inputs"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/combat-coverage-privacy-http.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/fact-score-contract",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/facts/spider-kill",
+        "rules/first-kill-facts",
+        "rules/room-score-inputs"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/combat-reader-audit.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/combat-reports.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/combat-scalar-corrections.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/demo-combat-reports.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/elephant-automatic.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A02-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/postgame-armor-checks.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/postgame-combat-checks.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/postgame-rule-coverage.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/fact-score-contract",
+        "rules/facts/spider-kill",
+        "rules/room-score-inputs"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/rooster-skills.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A24-1/2/3",
+        "G15",
+        "G16",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/integration/rules-registration.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/tournament.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/integration/two-step-execution.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/quarantine.json",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tests/rules/kit/describe-animal.mjs",
+      "new": "src/test/server/engine/rules/kit/describe-animal.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "82416fecab0b31f69186e8602f448efb78e33e6db3419d2fef02aa881817abd9"
+    },
+    {
+      "status": "A",
+      "old": "tests/rules/kit/legacy-scenario.mjs",
+      "new": "src/test/server/engine/rules/kit/legacy-scenario.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "084ad6668674cbe99afad378c040f101eb179bcc71e23fd2970faa7a5e699ffc"
+    },
+    {
+      "status": "A",
+      "old": "tests/rules/kit/scenario.mjs",
+      "new": "src/test/server/engine/rules/kit/scenario.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "25b65dd322631b40720d14886bb3169bb15fe5913261fab1ff172236efecacde"
+    },
+    {
+      "status": "A",
+      "old": "tests/rules/kit/scoring-interactions.mjs",
+      "new": "src/test/server/engine/rules/kit/scoring-interactions.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "5f42d33cf4b0c21c7be14800c4b10cabcfa25e2feb67433946248d58aa1d95f8"
+    },
+    {
+      "status": "A",
+      "old": "tests/rules/scenarios/legacy-corpus.test.mjs",
+      "new": "src/test/server/engine/rules/scenarios/legacy-corpus.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f31daec3608efe6f8b38af5c82aad1175c537d496e74d1928677290ef4db8c48"
+    },
+    {
+      "status": "M",
+      "old": "tests/signing-key-location.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/support/public-combat-game.mjs",
+      "new": "src/test/server/engine/rules/support/public-combat-game.mjs",
+      "disposition": "port-fixture-dependency",
+      "reason": "Required public-action fixture dependency of 45 rule suites",
+      "targetSha256": "8289d2cdff0938cd27731552ee39b85b63a35d8780ff3a1a14412b23d17b1b29"
+    },
+    {
+      "status": "A",
+      "old": "tests/support/public-http-draft.mjs",
+      "new": "src/test/server/engine/rules/support/public-http-draft.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "A",
+      "old": "tests/support/public-ingest-execution-game.mjs",
+      "new": "src/test/server/engine/rules/support/public-ingest-execution-game.mjs",
+      "disposition": "dependency-audit",
+      "reason": "Only dependencies of retained rule suites restored; other old helpers remain in history"
+    },
+    {
+      "status": "M",
+      "old": "tests/ui/elephant-automatic.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A02-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/accepted-gameplay-achievements.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/accepted-topics-skills.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/bird-skills.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/deer-condition.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A04-1/2/3"
+      ]
+    },
+    {
+      "status": "D",
+      "old": "tests/unit/dog-ice-block.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A27-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/duck-connected-settlement.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G01",
+        "G02",
+        "G03",
+        "G12",
+        "G14",
+        "G23",
+        "G24",
+        "rules/interactions/interception",
+        "rules/interactions/sharing"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/duck-wolf-rework.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A17-1/2/3",
+        "G01",
+        "G02",
+        "G03",
+        "rules/interactions/interception",
+        "rules/interactions/sharing"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/earliest-acceptance.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/earliest-death-achievements.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19",
+        "rules/animals/pufferfish",
+        "rules/facts-timeline",
+        "rules/facts/puffer-input",
+        "rules/first-kill-facts"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/elephant-automatic.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A02-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/flamingo-goshawk.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A16-1/2/3",
+        "A25-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/god-skills.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/monkey-predictions.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A14-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/mouse-collision.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A03-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/new-animal-achievements.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G15",
+        "G16",
+        "G18",
+        "G19"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/reflection-execution.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "G01",
+        "G02",
+        "G03",
+        "rules/interactions/interception",
+        "rules/interactions/sharing"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/role-rules-1007.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules-archive-export.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules-boundaries.test.mjs",
+      "new": "src/test/server/engine/rules/boundaries.test.mjs",
+      "disposition": "port",
+      "reason": "Synthetic guard regressions; old runner context replaced with workRoot",
+      "targetSha256": "ffb3c79d1bd5e23c6110bcc6040bf18108876d2588e2382d090e39d3e3371809"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules-golden-tools.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/deer.test.mjs",
+      "new": "src/test/server/engine/rules/animals/deer.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f194aa2a232fef5d38fe82ecc6862e8aa0b1e7f05bf35aa6dee53e9c1442c50b"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/dog.test.mjs",
+      "new": "src/test/server/engine/rules/animals/dog.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "d37dfab4054c9e04c0018ae703d67f96e44f624af3e4ee84245e2a2c97572837"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/elephant.test.mjs",
+      "new": "src/test/server/engine/rules/animals/elephant.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "0ab848fbc9cd1d0fc434a1a00331bf58d13d9cb18a6f627f8a1152bf4f3deec7"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/flamingo.test.mjs",
+      "new": "src/test/server/engine/rules/animals/flamingo.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "b472e1b0a243ed7e4ccc22cc6e23c2cb6c1dda18ce67bc28674ec4b6d4593681"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/hedgehog.test.mjs",
+      "new": "src/test/server/engine/rules/animals/hedgehog.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "fed79e318b48867aa505be8c32332231dbe9e1f6eca67e3a8f5ebc0a658d7d51"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/koi.test.mjs",
+      "new": "src/test/server/engine/rules/animals/koi.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "e46c9d7b684ad71643f35a8574a675c4d5fdd608ada81dae2e5b39b8d06aeef3"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/mandarin-duck.test.mjs",
+      "new": "src/test/server/engine/rules/animals/mandarin-duck.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "6c415f17d0074cd483304384b59bb31c6db3095c4939c705a3439ebceff4be0e"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/monkey.test.mjs",
+      "new": "src/test/server/engine/rules/animals/monkey.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "c07c7431b7955f78dd107537216b51c5696c6c105d6bab2c000e2985e714da49"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/mouse.test.mjs",
+      "new": "src/test/server/engine/rules/animals/mouse.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "5bec3d402e6f892673fb965066176ca265669b73232fb7f3a9c94b5c76d691d2"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/owl.test.mjs",
+      "new": "src/test/server/engine/rules/animals/owl.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "2bce0a850d2cc818009b5d4899ea4ebe49f8654495deb7a2fcbbc0e9b2700223"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/panda.test.mjs",
+      "new": "src/test/server/engine/rules/animals/panda.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "ae8290251f1c490d0e758bfaf7d7ab52c2e84a38b8b3ed6c5c4d2813f6fc0bde"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/peacock.test.mjs",
+      "new": "src/test/server/engine/rules/animals/peacock.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "b4878629cca38bba97df63ccfb04549d6d79447fa239a56591db96dae6271f08"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/pufferfish.test.mjs",
+      "new": "src/test/server/engine/rules/animals/pufferfish.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "0ea07872003233dc4b372e57ed1161da14f81ddccdc7b15736bcd52e68783d7d"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/rooster.test.mjs",
+      "new": "src/test/server/engine/rules/animals/rooster.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f4d7299700ccbcad6642e9abaa06df8bb995ab11800f7f437a3fdb2c26acd81b"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/spider.test.mjs",
+      "new": "src/test/server/engine/rules/animals/spider.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "194383cb37c9a3b2ae6055cf0158b85c69eec033b7348f4bd94b9b6efee6784b"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/viper.test.mjs",
+      "new": "src/test/server/engine/rules/animals/viper.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "08094815d6494023db7253c99184d273ee31a8d3728c0f8459693f9af51300a1"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/weasel.test.mjs",
+      "new": "src/test/server/engine/rules/animals/weasel.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "6438872a9e1d6b218f97a21e4ede8969dda67cd0f836b0755937bf3d641c95db"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/animals/wolf.test.mjs",
+      "new": "src/test/server/engine/rules/animals/wolf.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "8953bb427cc862ed00d92c28dc36ddd45338efbaa3d98b348d3db04e4d502e14"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/bird-facts.test.mjs",
+      "new": "src/test/server/engine/rules/bird-facts.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "dad11a49d375603b90efcf0c20570d426ce3a1d29c99d92a72a0ae81a626f03f"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/courage-fact.test.mjs",
+      "new": "src/test/server/engine/rules/courage-fact.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "4ebdca2df354531ec735712afb00e0e935c72757562801236287c0bbec127aa3"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/fact-definition.test.mjs",
+      "new": "src/test/server/engine/rules/fact-definition.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "7d8d80b9d37d84328506a593f23019ab2541a81857dc1ee3c88bdf29b6643059"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/fact-score-contract.test.mjs",
+      "new": "src/test/server/engine/rules/fact-score-contract.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "01f762c32c6fd51902800d46e36b0891f8bcfb534723364994b840070ad76495"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts-timeline.test.mjs",
+      "new": "src/test/server/engine/rules/facts-timeline.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "5f009e3e4388b65298e40ba9b47290023bcbf0afa8af095120be325eebbcc739"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts/dog-survival.test.mjs",
+      "new": "src/test/server/engine/rules/facts/dog-survival.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "a792bb8574ed6765d37eb2a90037fed1c7a273576b3e88e72fd5e4ddff0f1d07"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts/hedgehog-damage.test.mjs",
+      "new": "src/test/server/engine/rules/facts/hedgehog-damage.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f159955d326475778a172ad9b98c85c1f001affd637a81f8cf16a1070d8b4667"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts/placement-projection.test.mjs",
+      "new": "src/test/server/engine/rules/facts/placement-projection.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "9e5eb8f6aa54b243b65a0aa9511a74afa40eb103692f43c182dc8c0e9cac644e"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts/puffer-input.test.mjs",
+      "new": "src/test/server/engine/rules/facts/puffer-input.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "871444ebe9c3f2a5b1883fea4cdfca61db607516441ae8b4920b8ba68becee95"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/facts/spider-kill.test.mjs",
+      "new": "src/test/server/engine/rules/facts/spider-kill.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "6ef8813496099e035dc1bb1ae7cc268beb110c8e640851a59e722e87dc0d6724"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/first-kill-facts.test.mjs",
+      "new": "src/test/server/engine/rules/first-kill-facts.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "7c7d76421d8d86ca0c2c6a7b9dc1a0757af8e8a9775979bedf0e0f7ec66ddf39"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/grants-shadow.test.mjs",
+      "new": "src/test/server/engine/rules/grants-shadow.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "47ae349fc99eef46cd09dd60eeb845be08db80477198b8f98546732dbb0b9370"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/interactions/interception.test.mjs",
+      "new": "src/test/server/engine/rules/interactions/interception.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "1972c00dd893acd520f420158746b60155662b6a8ff9b59ea160560a4aa70504"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/interactions/puffer-placement.test.mjs",
+      "new": "src/test/server/engine/rules/interactions/puffer-placement.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "1b890ad45c1871cc207f13bcaea5d396701d0688c4243f03734969dd9fa81e5c"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/interactions/sharing.test.mjs",
+      "new": "src/test/server/engine/rules/interactions/sharing.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f3c53101b622f6c287ed7a5a80afae0d7e2946b2de3f2a4534a8a39a63433548"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/animal-definition.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/animal-definition.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "883cce35008c360df9eab99ee2d3d4b7a3a9b2287d52ec11a1ad0eb4639df262"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/animal-kit.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/animal-kit.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "cbf01c66366977bf6482def9ded63f4822603bd8a2688df833e1e2ed324fcaf6"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/derive.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/derive.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "4a39a87d9c1b0c70298f1eaa32eb1f85237a0de240bd510e37c4445d20316fa3"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/effects.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/effects.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "db5bbb6c9bfc2926d4adeab3a81b7fbc1bbfcdb6653ab7ae597b2be730acb19f"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/grants.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/grants.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "f978a69af7e75353faae352d4988f4f6392229a05228148f165f0d1e793ccd02"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/pipeline.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/pipeline.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "fcb8d2705835016375e280aa7fb556a8cd37e7c51b1ab89bcc0b447723fd1b93"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/registry-check.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/registry-check.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "401149065750e39143a5ce091b67a59af2c55e353978436b8c1f988c494bfab0"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/kernel/windows.test.mjs",
+      "new": "src/test/server/engine/rules/kernel/windows.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "91f419319aa19337a62d8affa8b90e4a78890e7850e4de128867ef2a56fa1910"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/room-records.test.mjs",
+      "new": "src/test/server/engine/rules/room-records.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "e845b64c866c3f246eb78b786ce4dc2ad15bfdfec003c435b3b9cc76a5847595"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/room-score-inputs.test.mjs",
+      "new": "src/test/server/engine/rules/room-score-inputs.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "db10e46c4ccbf950a5e9d50ea0af41e8359678ebfda4bec066ff22c53bef50a7"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/score-shadow.test.mjs",
+      "new": "src/test/server/engine/rules/score-shadow.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "d9d01d05e79689772ebdce1ec2117be5a96abc0343400fc106cb993142c0dc36"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/rules/source-registration.test.mjs",
+      "new": "src/test/server/engine/rules/source-registration.test.mjs",
+      "disposition": "port",
+      "reason": "Rule kernel/animal/fixture suite required by 4.3",
+      "targetSha256": "0d715cc9644ff0be03e6282c1f7b462b763f4a47e185780778880d7bfdc0ccc3"
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/skills-revisions.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/skills-stage.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/skills.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": []
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/skunk-reflection.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A12-1/2/3",
+        "G01",
+        "G02",
+        "G03",
+        "rules/interactions/interception",
+        "rules/interactions/sharing"
+      ]
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/test-quarantine.test.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tests/unit/test-rules.test.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/test-runner.test.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "M",
+      "old": "tests/unit/viper-immune-record.test.mjs",
+      "new": null,
+      "disposition": "layout-deleted-test",
+      "reason": "Old non-rule test tree removed by approved layout; cleanup 3.3 forbids wholesale restoration. Related current guards/kernel checks listed; historical test count is not claimed as executed or full parity.",
+      "currentChecks": [
+        "A13-1/2/3"
+      ]
+    },
+    {
+      "status": "M",
+      "old": "tools/ingest/c9-oracle.mjs",
+      "new": null,
+      "disposition": "layout-deleted",
+      "reason": "Deleted unused legacy ingest-v1 oracle in layout R6; active ingest-v2 preserved, no consumer"
+    },
+    {
+      "status": "A",
+      "old": "tools/maintenance/check-rules-boundaries.mjs",
+      "new": "scripts/checks/check-rules-boundaries.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "4bfa7ef8a67a33a105be6f085512a9f927160116d458821abe3aa05a83b088ee"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/archive-comparison.mjs",
+      "new": "scripts/dev/rules/archive-comparison.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "12f567896ac14879eeca5a89b8cf90692c75279df9f70598dba9a11276b62206"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/archive-reconstruction.mjs",
+      "new": "scripts/dev/rules/archive-reconstruction.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "e9c2d1f474ebfed7ba58abfceb5096e1cef67b00a22a7dd23cb4e5344c5ac5c1"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/combination-corpus.mjs",
+      "new": "scripts/dev/rules/combination-corpus.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "5a1702f206f645cb46cf8df1e911ccfc398ad8d6144b575e7b61784a063e0a5f"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/compare-scores.mjs",
+      "new": "scripts/dev/rules/compare-scores.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "920f461696125c9a32d74e9714c76ea9a7581c8dfe83ee9d05d9daaa69cf0959"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/comparison.mjs",
+      "new": "scripts/dev/rules/comparison.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "86e0a722a23351b94fc6bd08a45338f024c2db2cd533f9679d7d54593c7f97fd"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/earliest-acceptance.mjs",
+      "new": "scripts/dev/rules/earliest-acceptance.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "eb36265119e9ae2c4cc1ebed5ac6ec82a59326f3c70f9886e851dedcdc75ac7b"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/export-archived-games.mjs",
+      "new": "scripts/dev/rules/export-archived-games.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "4f0f3f6c0d0c16b0d9eed1a6d23208f07fb5b1e96fec325e9ea4ac046ba73704"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/golden-recorder.mjs",
+      "new": "scripts/dev/rules/golden-recorder.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "62e3c0c5881269896413da65ecc09485f444b02eee1ed81ff04052ff91098000"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/grants-corpus.mjs",
+      "new": "scripts/dev/rules/grants-corpus.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "012758cf8309388eea3ae6d0c4db9ba87ea4ae710c0fe3c79e695e1b389be73e"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/grants-projection.mjs",
+      "new": "scripts/dev/rules/grants-projection.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "3d3a6bf6561b7a190234bd78de44823a60d377b38c09bb6032d89f40bda5145f"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/instrument-engine.mjs",
+      "new": "scripts/dev/rules/instrument-engine.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "fbd40f2b15d0bd9613603837298ffe6886132eb285cb1c5841211f92847b372c"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/legacy-evaluator.mjs",
+      "new": "scripts/dev/rules/legacy-evaluator.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "ed5038812e98e09a820c88c4a1098200bbb3c052627ce9d1086aa9a101e1a48c"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/live-score-shadow.mjs",
+      "new": "scripts/dev/rules/live-score-shadow.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "3b914fc8f5a0f4c69181520db1b13f723f2979c58b340d968f91b9008add55d7"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/scores-evaluator.mjs",
+      "new": "scripts/dev/rules/scores-evaluator.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "a256b92b6d784624bdd16f3d8855503e8549726039c6f893c81215c01c36975c"
+    },
+    {
+      "status": "A",
+      "old": "tools/rules/shadow-compare.mjs",
+      "new": "scripts/dev/rules/shadow-compare.mjs",
+      "disposition": "port",
+      "reason": "Engine/retained committed fix/shadow tool",
+      "targetSha256": "6a0050417ba44341b413a642ffc755f61b9aef4d8fc73824666f5a944c57cfe4"
+    },
+    {
+      "status": "A",
+      "old": "tools/testing/check-test-rules.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tools/testing/quarantine-reporter.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tools/testing/quarantine.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "M",
+      "old": "tools/testing/run-tests.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tools/testing/test-rules-analysis.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "A",
+      "old": "tools/testing/test-rules-baseline.json",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    },
+    {
+      "status": "M",
+      "old": "tools/testing/test-selection.mjs",
+      "new": null,
+      "disposition": "excluded-4.2",
+      "reason": "Old runner/quarantine/ratchet replaced by cleanup 3.1; preserve current package scripts"
+    }
+  ],
+  "extraDependencies": [
+    "tests/helpers/unit-flow-entry-notices.mjs"
+  ],
+  "conflicts": [
+    {
+      "path": "src/main/server/tournament/demo.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/achievements/gameplay-achievements.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/ingest/combat/ingest-combat-ledger.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/ingest/combat/ingest-combat-manual-scope.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/ingest/settlement/ingest-game-termination.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/engine/postgame.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/engine/skill-impact.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/engine/skills.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/engine/tournament.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/engine/visibility.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    },
+    {
+      "path": "src/main/server/server.mjs",
+      "resolution": "Import-only conflicts: new mapped dependencies selected; server retains layout.repositoryRoot and beta deployment changes"
+    }
+  ],
+  "notes": [
+    "4.2 excluded runner/quarantine/ratchet; package scripts preserved.",
+    "config/layout-baseline mapping extended only for new source/test files.",
+    "beta manual fox registration repair remains in ingest-manual-rule.mjs untouched.",
+    "Rule-specific old helper dependency closure restored; unrelated old helpers retained only in Git history.",
+    "Unused tools/ingest/c9-oracle was already deleted by layout; no active caller."
+  ]
+}

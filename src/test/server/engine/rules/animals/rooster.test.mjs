@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rooster, ANIMAL_KEYS, createRuleSet, createRoomFacts, FACT_DEFINITIONS, runPipeline, deriveScores } from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Five-virtue arithmetic and architecture matrix. Evidence qualification and
+// public D8 corrections live in first-kill-facts.test.mjs.
+const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
+const ruleSet = scoringRuleSet(rooster);
+const evaluate = builder => runPipeline(builder.build(ruleSet));
+// Exercise the facet with the real public pipeline context, replacing only its effect consumer.
+const coverageRequests = input => {
+  const requests = [], definition = { ...rooster, emit(activation, ctx) {
+    requests.push(...rooster.coverageRequests(activation, ctx)); return { effects: [], needs: [] };
+  } };
+  const rules = createRuleSet({ animals: [definition, ...ANIMAL_KEYS.filter(key => key !== 'rooster').map(inert)],
+    facts: FACT_DEFINITIONS });
+  if (typeof input.build !== 'function') deriveScores(rules, input);
+  else {
+    const authored = input.build(rules), catalog = authored.facts.definitions.map(row =>
+      ['kill', 'kill.coverage'].includes(row.kind) ? { ...row,
+        readCoverage() { throw new Error('Ren coverage candidates must not read coverage'); } } : row);
+    runPipeline({ ...authored, facts: createRoomFacts(authored.room, { catalog }) });
+  }
+  return requests;
+};
+const scores = (result, slot) => result.effects.filter(row => row.kind === 'score' && row.key.includes(`:${slot}:`));
+const total = (result, playerId, origin = null) => result.effects.filter(row => row.recipient === playerId
+  && (!origin || row.source.origin === origin)).reduce((sum, row) => sum + row.delta, 0);
+const key = playerId => ({ playerId });
+const closed = (builder, kind, playerId = 'A', throughRound = 20, metric = null) => builder.fact(kind,
+  { playerId, ...(metric ? { metric } : {}) }, { closed: true, complete: true, noTrigger: true,
+    fromRound: 1, throughRound }, { id: `closed:${kind}:${playerId}:${throughRound}`, op: 'coverage' });
+const base = ({ winner = false, matchRound = 2, terminal = 20, god = false } = {}) => {
+  const builder = scenario({ id: 'rooster-five-virtues', matchRound }).players(players)
+    .rankings(winner ? players : ['B', 'A', ...players.slice(2)])
+    .fact('game.terminal', { kind: 'rules' }, terminal, { id: 'terminal' });
+  if (god) builder.god('rooster', { bind: 'A' }); else builder.pick('A', 'rooster');
+  return builder;
+};
+const peaceful = options => closed(closed(base(options), 'battle.courage'), 'kill.coverage', 'A', 20, 'ren');
+const kill = (builder, victimId, gameRound, alivePlayerIds, id = `kill:${victimId}`, extra = {}) => builder.fact('kill',
+  { id, killerId: 'A', victimId, gameRound }, { id, killerId: 'A', victimId, gameRound, lethal: true,
+    alivePlayerIds, ...extra }, { id, op: 'list' });
+const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) => builder.fact('battle.courage',
+  { id, playerId: 'A', gameRound }, { playerId: 'A', opponentId: 'B', gameRound,
+    selfHealth: 10, opponentHealth: 20, damage: rooster.params.minCourageDamage,
+    eligibility: { state: 'known', value: true, refs: [] }, ...extra }, { id, op: 'list' });
+const armed = () => peaceful({ winner: true }).fact('armor.terminal', key('A'),
+  { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor + 1 }, { id: 'armor' });
+const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
+  .fact('eliminationRound', key('H'), 7, { id: 'death:H' });
+const copied = () => closed(closed(peaceful().pick('D', 'parrot')
+  .copy('D', 'A', { id: 'copy-rooster', status: 'approved' })
+  .fact('eliminationRound', key('D'), 20, { id: 'death:D' }), 'battle.courage', 'D'), 'kill.coverage', 'D', 20, 'ren');
+const borrowed = (terminal, matchRound = 1) => peaceful({ god: true, terminal, matchRound });
+const interactions = scoringInteractionMatrix({ animalKey: 'rooster', baseline: baseline,
+  recipient: 'A', deltas: [rooster.params.wenReward, rooster.params.wuReward, rooster.params.courageReward, rooster.params.renReward], others: { B: [rooster.params.renReward], C: [rooster.params.renReward] } });
+
+describeAnimal(rooster, { ruleSet, baseline,
+  expected: result => { assert.equal(result.settlement.state, 'ready');
+    assert.equal(total(result, 'A'), rooster.params.wenReward + rooster.params.wuReward
+      + rooster.params.courageReward + rooster.params.renReward); },
+  dependencies: [{ kind: 'placement.final' }, { kind: 'game.terminal', baseline: () => borrowed(20) },
+    { kind: 'eliminationRound', baseline: () => baseline().fact('eliminationRound', key('B'), 7, { id: 'death:B' }),
+      expected: result => assert.equal(scores(result, 'ren').some(row => row.recipient === 'B'), true) },
+    { kind: 'armor.terminal' }, { kind: 'battle.courage' }, { kind: 'kill',
+      expected: result => { assert.equal(scores(result, 'ren').length, 0); assert.equal(result.settlement.state, 'ready'); } },
+    { kind: 'kill.coverage', baseline: () => peaceful(), expected: result => assert.ok(result.needs.some(row => row.query.kind === 'kill.first')) },
+    { kind: 'kill.first', baseline: () => peaceful().fact('kill.first', key('A'),
+      { id: 'first', playerId: 'A', gameRound: 7, alivePlayerIds: ['A'] }),
+      expected: result => assert.equal(scores(result, 'ren').length, 0) }],
+  matrix: { ...interactions,
+    copy: { status: 'enabled', baseline: copied, expected: result => {
+      assert.equal(result.settlement.state, 'ready');
+      assert.equal(total(result, 'D', 'copy'), 4 * rooster.params.xinRankMultiplier);
+      assert.equal(result.effects.filter(row => row.source.origin === 'copy').every(row => row.source.subjectId === 'D'), true);
+      assert.deepEqual(coverageRequests(copied()).map(request => request.subjectId).sort(), ['A', 'D']);
+    } },
+    god8: { status: 'enabled', baseline: () => base({ god: true, matchRound: 1 })
+      .fact('eliminationRound', key('A'), 8), expected: result => {
+      assert.equal(total(result, 'A'), 0);
+      assert.equal(result.effects.some(row => row.key.includes(':xin:')), false);
+      assert.deepEqual(result.settlement.trace, []);
+      assert.equal(result.settlement.state, 'blocked');
+      assert.equal(total(evaluate(borrowed(8)), 'A'), 0);
+    } },
+    god9: { status: 'enabled', baseline: () => borrowed(20).fact('eliminationRound', key('A'), 9), expected: result => {
+      assert.equal(total(result, 'A'), 2 * rooster.params.xinRankMultiplier);
+      assert.equal(scores(result, 'xin')[0].round, 9);
+      assert.equal(total(evaluate(borrowed(9)), 'A'), 2 * rooster.params.xinRankMultiplier);
+    } },
+    godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(total(result, 'A'), 2 * rooster.params.xinRankMultiplier) },
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => baseline().pick('B', 'mouse').declare('B', { targetId: 'E' }, { id: 'private-other' }),
+    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+  withdrawal: [{ baseline: copied, recordId: 'copy-rooster', expected: result => {
+    assert.equal(result.effects.some(row => row.source.origin === 'copy'), false);
+  } }, { recordId: 'courage:5', expected: result => {
+    assert.equal(scores(result, 'yong').length, 0); assert.equal(result.settlement.state, 'ready');
+  } }],
+});
+
+test('rooster 图鉴: courage thresholds and multiple qualifying battles → earliest qualifying actual battle rewards once', () => {
+  const builder = courage(courage(courage(peaceful(), 3, { opponentHealth: 10 }), 5), 8);
+  const result = evaluate(builder), effects = scores(result, 'yong');
+  assert.equal(effects.length, rooster.params.courageLimit); assert.equal(effects[0].round, 5);
+  assert.equal(effects[0].delta, rooster.params.courageReward);
+});
+
+test('rooster 图鉴: champion with explicit zero armor → Wen remains and Wu is known zero', () => {
+  const result = evaluate(peaceful({ winner: true }).fact('armor.terminal', key('A'),
+    { playerId: 'A', gameRound: 20, armor: rooster.params.minArmor }));
+  assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward);
+  assert.equal(scores(result, 'wu').length, 0); assert.equal(result.settlement.state, 'ready');
+});
+
+test('rooster 图鉴: champion lacks terminal armor evidence → Wen previews while Wu blocks settlement', () => {
+  const result = evaluate(peaceful({ winner: true }));
+  assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward);
+  assert.ok(result.needs.some(row => row.query.kind === 'armor.terminal'));
+  assert.equal(result.settlement.state, 'blocked');
+});
+
+test('rooster 图鉴: known courage beside an earlier unresolved battle → preview rewards once while its source still needs review', () => {
+  for (const state of ['unknown', 'conflict']) {
+    const builder = courage(peaceful(), 5).fact('battle.courage', { id: 'disputed', playerId: 'A', gameRound: 4 },
+      null, { id: 'disputed', state, op: 'list' });
+    const result = evaluate(builder), yong = scores(result, 'yong');
+    assert.equal(yong.length, rooster.params.courageLimit);
+    assert.equal(yong[0].round, 5); assert.equal(yong[0].delta, rooster.params.courageReward);
+    const unresolved = result.needs.filter(row => row.query.kind === 'battle.courage');
+    assert.equal(unresolved.length, 1); assert.equal(unresolved[0].state, state);
+    assert.ok(unresolved[0].refs.some(ref => ref.identity.recordId === 'disputed'));
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+  }
+});
+
+test('rooster 勇: participation conflict → sub-threshold battle stays irrelevant; qualifying battle retains the conflict', () => {
+  for (const damage of [rooster.params.minCourageDamage - 1, rooster.params.minCourageDamage]) {
+    const result = evaluate(courage(peaceful(), 7, { damage,
+      eligibility: { state: 'conflict', value: null, source: 'timeline', reason: 'death_conflict', refs: [] } }));
+    assert.equal(scores(result, 'yong').length, 0);
+    const conflict = result.needs.find(row => row.query.kind === 'battle.courage');
+    if (damage < rooster.params.minCourageDamage) { assert.equal(conflict, undefined); assert.equal(result.settlement.state, 'ready'); }
+    else { assert.equal(conflict.state, 'conflict'); assert.equal(result.settlement.state, 'blocked'); }
+  }
+});
+
+test('rooster 图鉴: first actual kill before God entry and a later kill after entry → later kill never substitutes for Ren', () => {
+  const builder = kill(kill(borrowed(20), 'H', 8, ['A', 'B']), 'G', 10, ['A', 'B']), result = evaluate(builder);
+  assert.equal(scores(result, 'ren').length, 0);
+  const [request] = coverageRequests(builder); assert.equal(request.ready, true); assert.equal(request.noTrigger, false);
+  assert.equal(request.window.from, 1); assert.equal(request.window.until, 20);
+});

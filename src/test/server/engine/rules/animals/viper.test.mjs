@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { viper, runPipeline, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { projectRoom } from '#server/engine/visibility.mjs';
+import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { describeAnimal } from '#test/server/engine/rules/kit/describe-animal.mjs';
+import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+
+// Authored declarations/resolutions exercise the real read adapter and pipeline.
+// Public target confirmation below additionally proves the command lifecycle.
+const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const ruleSet = scoringRuleSet(viper);
+const base = (matchRound = 2) => scenario({ id: 'viper-score', matchRound }).players(roster).pick('A', 'viper').rankings(roster);
+const native = (targetId = 'E') => base().declare('A', { gameRound: 10, targetRank: 3, targetId },
+  { id: 'poison', status: 'approved' });
+const copy = () => native().pick('D', 'parrot').copy('D', 'A', { id: 'viper-grant', status: 'approved' })
+  .declare('D', { gameRound: 11, targetRank: 2, targetId: 'F' }, { id: 'copy-poison', status: 'approved' });
+const borrowed = (hitRound = 9, matchRound = 1) => base(matchRound).god('viper', { bind: 'C' })
+  .declare('god', { gameRound: hitRound, targetRank: 3, targetId: 'E' }, { id: 'god-poison', status: 'approved' });
+const evaluate = builder => runPipeline(builder.build(ruleSet));
+const delta = (result, id) => result.effects.filter(row => row.recipient === id).reduce((sum, row) => sum + row.delta, 0);
+const interactions = scoringInteractionMatrix({ animalKey: 'viper', baseline: native,
+  recipient: 'E', deltas: [viper.params.otherPenalty] });
+const resolvedInput = (builder, fields) => {
+  const input = builder.build(ruleSet), current = input.scoreInputs.resolutions;
+  return { ...input, scoreInputs: { ...input.scoreInputs, resolutions: current.map(row => ({ ...row, ...fields })) } };
+};
+const productWithRegistration = (builder, registration) => {
+  const room = structuredClone(builder.productRoom());
+  room.current.ingestSettlementLedger = { scope: { roomId: room.id, roomRound: room.roundNumber, attemptId: null, gameUuid: null },
+    registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } };
+  return room;
+};
+
+describeAnimal(viper, { ruleSet, baseline: native,
+  expected: { state: 'ready', results: { A: { skillScore: 0 }, E: { skillScore: viper.params.otherPenalty } } }, dependencies: [],
+  matrix: { ...interactions,
+    copy: { status: 'enabled', baseline: copy,
+      expected: { state: 'ready', results: { E: { skillScore: viper.params.otherPenalty }, F: { skillScore: viper.params.otherPenalty } } } },
+    god8: { status: 'enabled', baseline: () => borrowed(8), expected: result => assert.equal(delta(result, 'E'), 0) },
+    god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => assert.equal(delta(result, 'E'), viper.params.otherPenalty) },
+    godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(delta(result, 'E'), viper.params.otherPenalty) },
+  },
+  privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
+    baseline: () => base().declare('A', { gameRound: 10, targetRank: 3, targetId: 'E' }, { id: 'pending-target' }),
+    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+  withdrawal: [{ baseline: copy, recordId: 'viper-grant',
+    expected: { state: 'ready', results: { E: { skillScore: viper.params.otherPenalty }, F: { skillScore: 0 } } } },
+  { recordId: 'poison', expected: { state: 'ready', results: { E: { skillScore: 0 } } } }],
+});
+
+test('viper 毒液: confirmed target is the skill subject → poison reverses to its fixed self reward', () => {
+  const result = evaluate(native('A')), effect = result.effects[0];
+  assert.equal(delta(result, 'A'), viper.params.selfReward); assert.equal(effect.round, 10);
+  assert.equal(effect.source.useId, 'poison');
+});
+
+test('viper 毒液: approved numbers lack a confirmed target → preserve a target need instead of a zero score', () => {
+  const builder = base().declare('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', status: 'approved' });
+  const result = evaluate(builder);
+  assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
+  assert.equal(result.needs[0].query.kind, 'viper.target');
+  assert.deepEqual(result.needs[0].query.key, { useId: 'poison', hitIndex: 0, gameRound: 10, targetRank: 3 });
+});
+
+test('viper 毒液: qualified target remains unknown → retain its evidence and request a target', () => {
+  const result = runPipeline(resolvedInput(native(), { state: 'unknown', reason: 'awaiting_target' }));
+  assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
+  assert.equal(result.needs[0].reason, 'awaiting_target'); assert.equal(result.needs[0].refs.length, 1);
+});
+
+test('viper 毒液: changed declaration or disagreeing target → conflict is never resolved by payload fallback', () => {
+  for (const fields of [{ gameRound: 11 }, { state: 'conflict', reason: 'target_mismatch' }]) {
+    const result = runPipeline(resolvedInput(native(), fields));
+    assert.equal(result.settlement.state, 'blocked'); assert.deepEqual(result.effects, []);
+    assert.equal(result.needs[0].state, 'conflict');
+  }
+});
+
+test('viper 毒液: declaration predates God entry → no target is required for that inactive hit', () => {
+  const builder = base(1).god('viper', { bind: 'C' })
+    .declare('god', { gameRound: 8, targetRank: 3 }, { id: 'old-poison', status: 'approved' })
+    .fact('game.terminal', { kind: 'rules' }, 20);
+  const result = evaluate(builder);
+  assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
+  assert.equal(result.effects.length, 1); assert.equal(result.effects[0].kind, 'note');
+  assert.equal(result.effects[0].delta, 0); assert.equal(result.settlement.trace[0].effectRound, 20);
+  assert.equal(builder.persisted().current.skills.find(row => row.id === 'old-poison').payload.gameRound, 8);
+});
+
+test('viper 毒液: final placements alone precede an unconfirmed hit → do not assume the declared round never happened', () => {
+  const builder = base().declare('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', status: 'approved' })
+    .fact('game.terminal', { kind: 'rules' }, 9);
+  const result = evaluate(builder);
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(result.needs[0].query.kind, 'viper.target');
+});
+
+test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no effect is emitted and the raw declaration survives', () => {
+  const builder = base().declare('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', status: 'approved' });
+  const room = structuredClone(builder.productRoom());
+  room.formalCompanion = { version: 2, roomRound: room.roundNumber, gameUuid: 'game',
+    gameClockBinding: { roomRound: room.roundNumber, gameUuid: 'game' }, gameClockRevision: 1,
+    gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };
+  const before = structuredClone(room), result = deriveScores(ruleSet, room);
+  assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
+  assert.deepEqual(result.effects, []); assert.deepEqual(room, before);
+  room.formalCompanion.gameClockBinding.gameUuid = 'old';
+  assert.equal(deriveScores(ruleSet, room).settlement.state, 'blocked');
+});
+
+test('viper 毒液: current automatic registration → only its matching declared target can score', () => {
+  const hit = { gameRound: 10, targetRank: 3, targetId: 'E' };
+  const declarationDigest = createHash('sha256').update(JSON.stringify({ gameRound: hit.gameRound, targetRank: hit.targetRank })).digest('hex');
+  const room = productWithRegistration(native(), { automatic: true, status: 'recorded', declarationDigest,
+    appliedValue: { requestId: 'poison', hitIndex: 0, ...hit }, appliedDigest: 'accepted-target' });
+  const result = deriveScores(ruleSet, room);
+  assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'E'), viper.params.otherPenalty);
+  assert.equal(result.effects[0].refs[0].source, 'ingest_auto');
+  room.current.ingestSettlementLedger.registrations['viper:poison:0'].appliedValue.targetId = 'F';
+  assert.equal(deriveScores(ruleSet, room).needs[0].state, 'conflict');
+});
+
+test('viper 毒液: copied use and God-parrot use → recipient and source follow each confirmed copied declaration', () => {
+  const builder = native().god('parrot', { bind: 'D' }).copy('god', 'A', { id: 'god-grant', status: 'approved' })
+    .declare('god', { gameRound: 10, targetRank: 3, targetId: 'D' }, { id: 'god-copy-poison', status: 'approved' });
+  const result = evaluate(builder), copied = result.effects.find(row => row.source.useId === 'god-copy-poison');
+  assert.equal(copied.delta, viper.params.selfReward); assert.equal(copied.recipient, 'D');
+  assert.equal(copied.source.origin, 'symbiosis'); assert.equal(copied.source.grantUseId, 'god-grant');
+});
+
+test('viper 毒液: v2 declaration contains two hits or an invalid round → reject obsolete or invalid inputs', () => {
+  for (const payload of [{ hits: [{ gameRound: 10, targetRank: 3 }, { gameRound: 11, targetRank: 4 }] },
+    { gameRound: 0, targetRank: 3 }])
+    assert.throws(() => evaluate(base().declare('A', payload, { id: 'invalid', status: 'approved' })), TypeError);
+});
+
+test('viper 毒液: real pregame declaration then judge confirmation → numbers stay fixed and score follows the new target', () => {
+  const game = publicCombatGame({ picks: { 0: 'viper' } });
+  const requestId = game.declare(0, { gameRound: 10, targetRank: 3 });
+  game.start();
+  game.action(game.judge, 'confirm_viper_target', { requestId, payload: { targetId: game.ids[2] } });
+  game.rankings();
+  const result = deriveScores(RULE_SET, game.room()), effect = result.effects.find(row => row.source.useId === requestId);
+  assert.equal(effect.recipient, game.ids[2]); assert.equal(effect.delta, viper.params.otherPenalty); assert.equal(effect.round, 10);
+  const saved = game.room().current.skills.find(row => row.id === requestId);
+  assert.equal(saved.payload.gameRound, 10); assert.equal(saved.payload.targetRank, 3);
+  game.action(game.judge, 'confirm_viper_target', { requestId, payload: { targetId: game.ids[0] } });
+  const corrected = deriveScores(RULE_SET, game.room()).effects.find(row => row.source.useId === requestId);
+  assert.equal(corrected.recipient, game.ids[0]); assert.equal(corrected.delta, viper.params.selfReward);
+});

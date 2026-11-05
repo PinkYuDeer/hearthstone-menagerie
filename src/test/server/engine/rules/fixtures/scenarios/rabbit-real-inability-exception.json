@@ -1,0 +1,65 @@
+{
+  "id": "rabbit-real-inability-exception",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "validated complete resource boundary exempts only the player unable to upgrade",
+  "covers": [
+    "rabbit-cannot-upgrade"
+  ],
+  "pick": {
+    "p1": "rabbit"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "rabbit",
+      "actor": "p1",
+      "payload": {
+        "gameRound": 5,
+        "effectiveRound": 6
+      }
+    },
+    {
+      "op": "decide",
+      "type": "upgrade-exception",
+      "request": "rabbit",
+      "playerId": "p2",
+      "gameRound": 6
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "effects.rabbit.targetIds": [
+          "p1",
+          "p2",
+          "p3",
+          "p4",
+          "p5",
+          "p6",
+          "p7",
+          "p8"
+        ],
+        "upgradeAssessments": [
+          {
+            "playerId": "p2",
+            "gameRound": 6,
+            "canUpgrade": false,
+            "shortfall": 6,
+            "acceptedCannotUpgrade": true
+          }
+        ],
+        "executionEvidence": [
+          {
+            "playerId": "p2",
+            "gameRound": 6,
+            "requirement": "upgrade_tavern",
+            "verdict": "satisfied",
+            "cannotUpgrade": true
+          }
+        ],
+        "scores.p2.penaltyScore": 0
+      }
+    }
+  ]
+}

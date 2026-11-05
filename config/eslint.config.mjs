@@ -10,6 +10,8 @@ const nodeFiles = [
   'scripts/dev/setup-lib.mjs',
   'scripts/dev/run-tests.mjs',
   'src/test/**/*.mjs',
+  'src/main/server/engine/rules/**/*.mjs',
+  'scripts/dev/rules/**/*.mjs',
   'scripts/companion/collect-vendor.mjs',
   'src/main/server/ingest/service/**/*.mjs',
 ];

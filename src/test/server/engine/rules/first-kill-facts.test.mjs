@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRoomFacts, createRuleSet, FACT_DEFINITIONS, rooster, deriveScores, ANIMAL_KEYS, whole, until }
+  from '#server/engine/rules/index.mjs';
+import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
+import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+
+const players = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+const rules = createRuleSet({ animals: [rooster], facts: FACT_DEFINITIONS });
+const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: { texts: {} } });
+const productRules = createRuleSet({ animals: [rooster, ...ANIMAL_KEYS.filter(key => key !== 'rooster').map(inert)], facts: FACT_DEFINITIONS });
+const authored = () => scenario().players(players).pick('A', 'rooster').rankings(['B', 'A', ...players.slice(2)])
+  .fact('game.terminal', { kind: 'rules' }, 20, { id: 'terminal' });
+const kill = (builder, victimId, alivePlayerIds, extra = {}) => builder.fact('kill',
+  { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7 },
+  { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7, lethal: true, alivePlayerIds, ...extra },
+  { id: `kill:${victimId}`, op: 'list' });
+const first = (builder, mode = 'get') => {
+  const input = builder.build(rules), facts = input.facts.restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
+  return mode === 'observe' ? facts.observe('kill.first', whole(), { playerId: 'A' }).items[0]
+    : facts.get('kill.first', { playerId: 'A' });
+};
+const setup = () => { const g = publicCombatGame({ picks: { 0: 'rooster' } }); g.start(); g.rankings(); return g; };
+const passive = g => g.room().current.skills.find(row => row.playerId === g.ids[0] && row.automatic && row.status === 'approved');
+const bound = g => createRoomFacts(g.room()).restrict(rooster.uses,
+  { requestId: passive(g).id, subjectId: g.ids[0], grantWindow: whole() });
+const scores = (result, slot) => result.effects.filter(row => row.kind === 'score' && row.key.includes(`:${slot}:`));
+
+test('kill.first: conflicting first-round witnesses → retain both sources; known deaths reconcile the actual roster', () => {
+  const disputed = kill(kill(authored(), 'H', ['A', 'B']), 'G', ['A', 'C']);
+  for (const builder of [disputed, disputed.permuteFacts()]) {
+    const result = first(builder); assert.equal(result.state, 'conflict');
+    assert.equal(result.reason, 'rooster_first_kill_roster_conflict');
+    assert.deepEqual(result.refs.filter(ref => ref.kind === 'kill').map(ref => ref.identity.recordId).sort(), ['kill:G', 'kill:H']);
+  }
+  const reconciled = first(kill(kill(authored(), 'H', ['A', 'B', 'G']), 'G', ['A', 'B']));
+  assert.equal(reconciled.state, 'known'); assert.deepEqual(reconciled.value.alivePlayerIds, ['A', 'B']);
+  assert.deepEqual(reconciled.refs.filter(ref => ref.kind === 'kill.first').map(ref => ref.identity.eventId), ['kill:G']);
+  const mutual = kill(authored(), 'H', ['A', 'B', 'C'])
+    .fact('eliminationRound', { playerId: 'A' }, 7).fact('eliminationRound', { playerId: 'B' }, 7);
+  assert.deepEqual(first(mutual).value.alivePlayerIds, ['C']);
+});
+
+test('kill.first: automatic prefix and roster proof → closure belongs only to Ren; ordinary kill stays usable', () => {
+  const builder = kill(authored(), 'H', ['A', 'B'], { ingestEvidenceVersion: 2 });
+  const missing = first(builder), candidate = first(builder, 'observe');
+  assert.equal(missing.state, 'unknown'); assert.equal(candidate.state, 'known');
+  assert.equal(candidate.candidate.ready, true); assert.deepEqual(candidate.candidate.window, until(7));
+  assert.deepEqual(candidate.candidate.endpoint, { factKind: 'kill', key: { killerId: 'A' }, gameRound: 7 });
+  const closed = builder.fact('kill.coverage', { playerId: 'A', metric: 'ren' },
+    { closed: true, complete: true, fromRound: 1, throughRound: 7 }, { id: 'prefix', op: 'coverage' });
+  assert.deepEqual(first(closed).value.alivePlayerIds, ['A', 'B']);
+  const absent = kill(authored(), 'H', null, { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 });
+  assert.equal(first(absent).reason, 'rooster_first_kill_roster_missing');
+  const facts = absent.build(rules).facts.restrict(rooster.uses, { subjectId: 'A', grantWindow: whole() });
+  assert.equal(facts.get('kill', { id: 'kill:H' }).state, 'known');
+  const embedded = kill(kill(authored(), 'H', ['A', 'B'],
+    { ingestEvidenceVersion: 2, ingestKillCoverageThroughRound: 7 }), 'G', null, { ingestEvidenceVersion: 2 });
+  assert.deepEqual(first(embedded).value.alivePlayerIds, ['A', 'B']);
+});
+
+test('kill.first: manual round-end inference → one shared boundary; actual later death overrides placement inference', () => {
+  const builder = kill(kill(authored(), 'H', null), 'F', null)
+    .fact('eliminationRound', { playerId: 'G' }, 9, { id: 'later:G' });
+  for (const input of [builder, builder.permuteFacts()]) {
+    const result = first(input); assert.equal(result.state, 'known');
+    assert.deepEqual(result.value.alivePlayerIds, ['A', 'B', 'C', 'D', 'E', 'G']);
+    assert.ok(result.refs.some(ref => ref.identity.recordId === 'later:G'));
+  }
+});
+
+test('kill.first public correction: Ren scores resume for actual survivors while combat IDs survive correction and pending review', () => {
+  const g = setup(), [a, b, c] = g.ids;
+  const put = (index, alivePlayerIds) => g.action(g.judge, 'record_combat',
+    { killerId: a, victimId: g.ids[index], gameRound: 7, lethal: true, alivePlayerIds });
+  put(7, [a, b]); put(6, [a, c]);
+  const ids = g.room().current.combatEvents.map(row => row.id).sort();
+  assert.equal(bound(g).get('kill.first', { playerId: a }).state, 'conflict');
+  const conflicted = deriveScores(productRules, g.room());
+  assert.deepEqual(scores(conflicted, 'ren'), []);
+  assert.ok(conflicted.needs.some(row => row.state === 'conflict' && row.reason === 'rooster_first_kill_roster_conflict'));
+  put(6, [a, b]); const before = structuredClone(g.room());
+  assert.deepEqual(bound(g).get('kill.first', { playerId: a }).value.alivePlayerIds.toSorted(), [a, b].sort());
+  const corrected = scores(deriveScores(productRules, g.room()), 'ren');
+  assert.deepEqual(corrected.map(row => row.recipient).sort(), [a, b].sort());
+  assert.ok(corrected.every(row => row.delta === rooster.params.renReward && row.source.origin === 'native'
+    && row.source.subjectId === a));
+  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.combatEvents.map(row => row.id).sort(), ids);
+  g.action(g.actors[0], 'record_combat', { skillRequestId: passive(g).id, killerId: a,
+    victimId: g.ids[5], gameRound: 6, lethal: true });
+  const report = g.room().current.combatReports.at(-1);
+  const pending = bound(g).get('kill.first', { playerId: a }); assert.equal(pending.state, 'unknown');
+  assert.ok(pending.refs.some(ref => ref.identity.reportId === report.id));
+  assert.deepEqual(scores(deriveScores(productRules, g.room()), 'ren'), []);
+  g.action(g.judge, 'resolve_combat_report', { reportId: report.id, approved: false });
+  assert.equal(bound(g).get('kill.first', { playerId: a }).state, 'known');
+  assert.deepEqual(scores(deriveScores(productRules, g.room()), 'ren').map(row => row.recipient).sort(), [a, b].sort());
+});
+
+test('bound courage public scoring: actual prior death prevents a reward; mutual same-round death still rewards once', () => {
+  for (const [deathRound, eligible] of [[6, false], [7, true]]) {
+    const g = setup(); g.action(g.judge, 'record_skill_battle', { skillRequestId: passive(g).id,
+      metric: 'courage', gameRound: 7, opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
+    g.action(g.judge, 'set_elimination_round', { playerId: g.ids[1], gameRound: deathRound });
+    if (eligible) g.action(g.judge, 'set_elimination_round', { playerId: g.ids[0], gameRound: deathRound });
+    const result = bound(g).list('battle.courage', until(20), { playerId: g.ids[0] });
+    assert.equal(result.items.length, 1); assert.equal(result.items[0].state, 'known');
+    assert.equal(result.items[0].value.eligibility.state, 'known');
+    assert.equal(result.items[0].value.eligibility.value, eligible);
+    const yong = scores(deriveScores(productRules, g.room()), 'yong');
+    assert.equal(yong.length, eligible ? rooster.params.courageLimit : 0);
+    if (eligible) assert.equal(yong[0].delta, rooster.params.courageReward);
+  }
+});
+
+test('bound courage public scoring: native report stays isolated from its parrot copy; approval reselects once while later review still blocks', () => {
+  const g = publicCombatGame({ picks: { 0: 'rooster', 3: 'parrot' } });
+  const copyId = g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start(); g.rankings();
+  const request = passive(g), record = (actor, gameRound) => {
+    g.action(actor, 'record_skill_battle', { skillRequestId: request.id, metric: 'courage', gameRound,
+      opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
+    return g.room().current.battleReports.at(-1).id;
+  };
+  const known = record(g.judge, 10), pending = [8, 9].map(round => record(g.actors[0], round));
+  const read = () => deriveScores(productRules, g.room());
+  const checkReward = (result, reportId) => {
+    const yong = scores(result, 'yong'); assert.equal(yong.length, rooster.params.courageLimit);
+    assert.equal(yong[0].recipient, g.ids[0]); assert.equal(yong[0].delta, rooster.params.courageReward);
+    assert.equal(yong[0].source.origin, 'native'); assert.equal(yong[0].source.subjectId, g.ids[0]);
+    assert.ok(yong[0].refs.some(ref => ref.identity.reportId === reportId && ref.identity.requestId === request.id));
+    assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);
+  };
+  const result = read(); checkReward(result, known);
+  assert.ok(result.effects.some(row => row.source.animalKey === 'rooster' && row.source.origin === 'copy'
+    && row.source.subjectId === g.ids[3] && row.source.grantUseId === copyId));
+  assert.equal(result.settlement.trace.find(row => row.delta === 1).battleReportId, known);
+  assert.deepEqual(result.needs.filter(row => row.query.kind === 'battle.courage'
+    && row.query.op === 'list' && row.query.key.playerId === g.ids[0]).flatMap(row =>
+    row.refs.map(ref => ref.identity.reportId)).sort(), pending.sort());
+  g.action(g.judge, 'resolve_skill_battle', { reportId: pending[0], approved: true });
+  const approved = read(); checkReward(approved, pending[0]);
+  assert.ok(approved.needs.some(row => row.query.kind === 'battle.courage'
+    && row.refs.some(ref => ref.identity.reportId === pending[1])));
+});
+
+test('bound armor: timing mismatch stays unknown; restoring the actual endpoint makes the approved fact current', () => {
+  const room = { id: 'armor-boundary', roundNumber: 2, players: players.map(id => ({ id })), current: {
+    battleReports: [{ id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1,
+      status: 'approved' }], rankings: players, eliminationRounds: { B: 20 } } };
+  const read = () => createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'own' })
+    .get('armor.terminal', { playerId: 'A' });
+  assert.equal(read().state, 'unknown'); assert.equal(read().reason, 'rooster_terminal_armor_stale');
+  room.current.eliminationRounds.B = 18;
+  const restored = read(); assert.equal(restored.state, 'known'); assert.equal(restored.value.gameRound, 18);
+  assert.ok(restored.refs.some(ref => ref.identity.reportId === 'armor'));
+  const foreign = createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'other' });
+  assert.equal(foreign.get('armor.terminal', { playerId: 'A' }).state, 'unknown');
+  assert.equal(foreign.get('armor.terminal', { playerId: 'A', requestId: 'own' }).state, 'unknown');
+});

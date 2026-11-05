@@ -47,7 +47,8 @@ function respond(response, status, body) {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': bytes.length, 'cache-control': 'no-store' });
   response.end(bytes);
 }
-export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, onCaptureSeen, now = Date.now }) {
+export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, onCaptureSeen,
+  now = Date.now, scheduleBatch = callback => setTimeout(callback, 25) }) {
   if (!store || !config || typeof resolveCapture !== 'function') throw new Error('Ingest gateway requires store, config and website resolver');
   const auth = createDeviceAuth({ store, config, now });
   const decoder = createFrameDecoder(config), locks = new Map();
@@ -56,7 +57,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
   function append(captureId, frame) {
     return new Promise((accept, reject) => {
       pending.push({ captureId, frame, receivedAt: now(), accept, reject });
-      scheduled ??= setTimeout(() => {
+      scheduled ??= scheduleBatch(() => {
         scheduled = null; const batch = pending; pending = [];
         try {
           const results = store.appendFramesBatch(batch.map(({ captureId, frame, receivedAt }) => ({ captureId, frame, receivedAt })));
@@ -64,7 +65,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             if (results[index].error) item.reject(results[index].error); else item.accept(results[index].result);
           }
         } catch (error) { for (const item of batch) item.reject(error); }
-      }, 25);
+      });
     });
   }
   async function locked(id, operation) {

@@ -1,0 +1,42 @@
+/** Pure stage-one derivation. Source: architecture §3/§5, 1013/v2, 2026-11-03. */
+import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+import { roomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+import { immutable } from '#server/engine/rules/shared/immutable.mjs';
+import { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
+
+export function derive(ruleSet, room) {
+  const facts = createRoomFacts(room, { catalog: ruleSet.facts });
+  const instances = deriveGrants(room, { params: ruleSet.params }).map(grant => ({ ...grant,
+    definition: ruleSet.animals.find(definition => definition.key === grant.animalKey) }));
+  return Object.freeze({ records: immutable(roomRecords(room)),
+    instances: immutable(instances),
+    windows: Object.freeze(Object.fromEntries(instances.map(instance => [instance.instanceId, instance.grantWindow]))),
+    timeline: buildRoomTimeline(room, { facts }), facts,
+    needs: Object.freeze([]), effects: Object.freeze([]), obligations: Object.freeze([]) });
+}
+
+/** Read-only scoring projection while callers migrate from stage-one derivation.
+ * Incomplete migrations remain explicit diagnostics, never authoritative totals. */
+export function deriveScores(ruleSet, room) {
+  const derivation = derive(ruleSet, room);
+  const scoreInputs = readRoomScoreInputs(room, derivation);
+  const scores = runPipeline({ ruleSet, ...derivation, scoreInputs });
+  const facts = derivation.facts.withProjection({ placements: scores.placements,
+    eliminations: scores.eliminations, terminal: scores.terminal });
+  return Object.freeze({ ...derivation, ...scores, facts, timeline: buildRoomTimeline(room, { facts }), scoreInputs });
+}
+
+/** Create a new scope for each command; no cache survives a command boundary.
+ * Weak object identity also prevents different rooms with the same revision colliding. */
+export function createCommandDeriver(ruleSet) {
+  const cache = new WeakMap();
+  return room => {
+    const previous = cache.get(room);
+    if (previous && previous.revision === room.revision) return previous.value;
+    const value = derive(ruleSet, room);
+    cache.set(room, { revision: room.revision, value });
+    return value;
+  };
+}

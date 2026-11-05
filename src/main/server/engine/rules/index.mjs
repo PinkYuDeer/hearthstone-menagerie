@@ -1,0 +1,43 @@
+/** Public API for the current rule engine. */
+export { ANIMAL_KEYS, ANIMAL_NAMES, LEGACY_ANIMAL_IDS, GRANT_PRIORITY, RULES_VERSION,
+  WORKFLOW_VERSION, KERNEL_PARAMS, animalKeyFor, legacyIdFor, createRuleSet } from '#server/engine/rules/ruleset.mjs';
+export { FACT_STATES, GRANT_ORIGINS, INSTANCE_STATES, EFFECT_KINDS, EFFECT_TAGS,
+  OBLIGATION_KINDS, GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
+export { at, rounds, from, until, whole, intersect, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+export { instanceIdFor, approvedCopy, animalForUse, symbiosisWindow, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+export { createSourceCatalog } from '#server/engine/rules/source-catalog.mjs';
+export { BETA_SOURCE_CATALOG } from '#server/engine/rules/adapters/source-catalog.mjs';
+export { defineFact, FACT_DEFINITIONS, createFactCatalog } from '#server/engine/rules/facts/catalog.mjs';
+export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/adapters/room-timeline.mjs';
+export { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
+export { loadRuleSet, RULE_SET, registryErrors, assertRegistry } from '#server/engine/rules/bootstrap.mjs';
+export { roomRecords, readRoomRecords } from '#server/engine/rules/adapters/room-records.mjs';
+export { derive, deriveScores, createCommandDeriver } from '#server/engine/rules/kernel/derive.mjs';
+export { effectKey, score, note, constraint, need, validateEffect, uniqueEffects } from '#server/engine/rules/kernel/effects.mjs';
+export { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
+export { ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype } from '#server/engine/rules/archetypes.mjs';
+export { readRoomScoreInputs } from '#server/engine/rules/adapters/room-score-inputs.mjs';
+export { readRoomHistory } from '#server/engine/rules/adapters/room-history.mjs';
+export { runPipeline, PIPELINE_STAGES, SCORE_PIPELINE_STAGES, SETTLEMENT_PARAMS } from '#server/engine/rules/kernel/pipeline.mjs';
+export { default as elephant } from '#server/engine/rules/animals/elephant.mjs';
+export { default as deer } from '#server/engine/rules/animals/deer.mjs';
+export { default as weasel } from '#server/engine/rules/animals/weasel.mjs';
+export { default as monkey } from '#server/engine/rules/animals/monkey.mjs';
+export { default as koi } from '#server/engine/rules/animals/koi.mjs';
+export { default as peacock } from '#server/engine/rules/animals/peacock.mjs';
+export { default as owl } from '#server/engine/rules/animals/owl.mjs';
+export { default as mouse } from '#server/engine/rules/animals/mouse.mjs';
+export { default as panda } from '#server/engine/rules/animals/panda.mjs';
+export { default as viper } from '#server/engine/rules/animals/viper.mjs';
+export { default as wolf } from '#server/engine/rules/animals/wolf.mjs';
+export { default as hedgehog } from '#server/engine/rules/animals/hedgehog.mjs';
+export { default as spider } from '#server/engine/rules/animals/spider.mjs';
+export { default as dog } from '#server/engine/rules/animals/dog.mjs';
+export { default as rooster } from '#server/engine/rules/animals/rooster.mjs';
+export { default as flamingo } from '#server/engine/rules/animals/flamingo.mjs';
+export { default as bear } from '#server/engine/rules/animals/bear.mjs';
+export { default as turtle } from '#server/engine/rules/animals/turtle.mjs';
+export { default as skunk } from '#server/engine/rules/animals/skunk.mjs';
+export { default as pufferfish } from '#server/engine/rules/animals/pufferfish.mjs';
+export { default as mandarinDuck } from '#server/engine/rules/animals/mandarin-duck.mjs';
+export { createInteractions } from '#server/engine/rules/interactions/registry.mjs';

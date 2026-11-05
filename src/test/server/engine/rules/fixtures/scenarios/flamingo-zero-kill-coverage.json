@@ -1,0 +1,50 @@
+{
+  "id": "flamingo-zero-kill-coverage",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "zero-kill penalty waits for complete closed coverage",
+  "covers": [
+    "flamingo-open-zero-kill",
+    "flamingo-closed-zero-kill"
+  ],
+  "pick": {
+    "p1": "flamingo"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "flamingo",
+      "actor": "p1",
+      "payload": {
+        "targetId": "p2"
+      }
+    },
+    {
+      "op": "fact",
+      "type": "combat-coverage",
+      "request": "flamingo",
+      "closed": false
+    },
+    {
+      "op": "check",
+      "id": "incomplete",
+      "expected": {
+        "settlementError": null,
+        "scores.p1.skillScore": 0
+      }
+    },
+    {
+      "op": "fact",
+      "type": "combat-coverage",
+      "request": "flamingo",
+      "closed": true
+    },
+    {
+      "op": "check",
+      "id": "closed",
+      "expected": {
+        "settlementError": null,
+        "scores.p1.skillScore": -1.5
+      }
+    }
+  ]
+}

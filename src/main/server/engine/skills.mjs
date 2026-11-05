@@ -1,11 +1,11 @@
-import { effectiveCombatEvents, isEffectiveCombatRecord, currentCombatVerdict, combatScope } from "#server/ingest/combat/ingest-combat-state.mjs";
-import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, isLionRole } from "./lion-rule.mjs";
-import { duckSharingGroups } from "./duck-sharing.mjs";
+import { effectiveCombatEvents, sourceActiveCombatEvents, isEffectiveCombatRecord, currentCombatVerdict, combatScope, sameCombatScope, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
+import { CURRENT_LION_SELECTION, lionSelectionFor, currentLionBinding, isLionRole } from '#server/engine/lion-rule.mjs';
+import { duckSharingGroups } from '#server/engine/duck-sharing.mjs';
 
-import { rabbitReceiptWindow } from "#server/community/rabbit-notification-window.mjs";
-import { formalPlayerEvidenceStreams } from "#server/engine/formal/formal-shared-player-evidence.mjs";
-import { isAnimalRoleAllowed } from "#server/engine/formal/formal-release-pool.mjs";
-import { currentIngestGameClock } from "#server/ingest/integration/ingest-game-clock.mjs";
+import { rabbitReceiptWindow } from '#server/community/rabbit-notification-window.mjs';
+import { formalPlayerEvidenceStreams } from '#server/engine/formal/formal-shared-player-evidence.mjs';
+import { isAnimalRoleAllowed } from '#server/engine/formal/formal-release-pool.mjs';
+import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
 
 /** Animal skills use the immutable placement score as their only score input. */
 export const ROLE_NAMES = Object.freeze(['', '狮子', '大象', '鼠鼠', '小鹿', '乌龟', '黄鼠狼', '鹦鹉', '小猫', '兔子', '狐狸', '熊', '臭鼬', '蝮蛇', '猴子', '穿山甲', '苍鹰', '白狼', '蜘蛛', '鸳鸯', '熊猫', '刺猬', '孔雀', '猫头鹰', '雄鸡', '火烈鸟', '河豚', '狗', '锦鲤']);
@@ -116,13 +116,37 @@ function godStartRound(room, request) {
 
 export function eliminationRoundFor(room, playerId) {
   const confirmed = room.current?.eliminationRounds?.[playerId];
+  const timing = combatEliminationTiming(room, playerId);
+  if (confirmed != null && timing?.authority !== 'ingest_auto') return integer(confirmed, 1, GAME_ROUND_LIMIT, '确认淘汰回合');
+  // D4: a late earlier observation corrects the death; arrival order is not time.
+  const lethalRounds = effectiveCombatEvents(room).filter(event => event.lethal !== false && event.victimId === playerId)
+    .map(event => integer(event.gameRound, 1, GAME_ROUND_LIMIT, '真实淘汰回合'));
+  if (lethalRounds.length) return Math.min(...lethalRounds, ...(timing ? [timing.round] : []));
   if (confirmed != null) return integer(confirmed, 1, GAME_ROUND_LIMIT, '确认淘汰回合');
-  const lethalRound = effectiveCombatEvents(room).find(event => event.lethal !== false && event.victimId === playerId)?.gameRound;
-  if (lethalRound != null) return integer(lethalRound, 1, GAME_ROUND_LIMIT, '真实淘汰回合');
   // Elephant's explicit elimination round was confirmed by a judge as part of
   // its approval. Saved rooms may predate the common elimination register.
   const elephant = (room.current?.skills ?? []).find(skill => skill.status === 'approved' && !skill.automatic && skill.playerId === playerId && (skill.kind ?? skill.payload?.mode) !== 'copy' && skill.payload?.gameRound != null && roleForSkill(room, skill) === 2);
   return elephant ? integer(elephant.payload.gameRound, 1, GAME_ROUND_LIMIT, '庇护确认淘汰回合') : undefined;
+}
+
+/** Re-evaluate an entry observation after an explicit correction or a current
+ * real death, retaining the saved observation when no such evidence exists.
+ * A protected historical scalar alone does not prove a later human correction. */
+export function godEntryAlivePlayerIds(room) {
+  const god = room.current?.god;
+  if (!Array.isArray(god?.alivePlayerIds)) return null;
+  const saved = new Set(god.alivePlayerIds);
+  const ledger = room.current.ingestSettlementLedger;
+  const owners = sameCombatScope(ledger?.scope, combatScope(room)) ? ledger.ownership?.eliminations : null;
+  const deaths = new Set(effectiveCombatEvents(room).filter(row => row.lethal !== false).map(row => row.victimId));
+  const entryRound = god.boundAtGameRound ?? GOD_FIRST_EFFECT_ROUND - 1;
+  return (room.players ?? []).filter(player => {
+    const value = room.current.eliminationRounds?.[player.id], owner = owners?.[player.id];
+    const corrected = owner?.authority === 'human' && owner.value === value && value != null;
+    if (!corrected && !deaths.has(player.id)) return saved.has(player.id);
+    const eliminatedAt = eliminationRoundFor(room, player.id);
+    return eliminatedAt == null ? saved.has(player.id) : eliminatedAt >= entryRound;
+  }).map(player => player.id);
 }
 
 export function requiredEliminationTimingIds(room) {
@@ -146,7 +170,8 @@ export function requiredEliminationTimingIds(room) {
   });
   const hostRank = (room.current.rankings ?? []).indexOf(host) + 1;
   const elephantHost = hostRank >= 4 && uses.some(skill => skill.playerId === host && roleForSkill(room, skill) === 2 && (skill.actorType === 'god' || godBear));
-  const aliveAtBinding = Array.isArray(room.current.god.alivePlayerIds) ? new Set(room.current.god.alivePlayerIds) : null;
+  const entryAlive = godEntryAlivePlayerIds(room);
+  const aliveAtBinding = entryAlive ? new Set(entryAlive) : null;
   const pufferEnd = pufferfishEndEvent(room);
   const endSurvivors = new Set(pufferEnd ? pufferfishSurvivorIds(room).filter(id => !pufferfishExplosionState(room).protectedPlayerIds.includes(id)) : []);
   return (room.current.rankings ?? []).filter((id, index) => id && !endSurvivors.has(id) && index > 0 && (godPanda && (!aliveAtBinding || aliveAtBinding.has(id)) || godUse && index === 1 || (godBear && ordinaryPanda || elephantHost || godRooster) && id === host));
@@ -1445,7 +1470,9 @@ export function calcSettlement(room) {
   // A judge may move the final round earlier after facts were approved. Keep
   // those facts for audit, but no animal can score a battle after the game.
   const combatFinalRound = finishedGameRoundFor(room) ?? GAME_ROUND_LIMIT;
-  const events = effectiveCombatEvents(room).map(event => validateCombatEvent(room, event)).filter(event => event.gameRound <= combatFinalRound);
+  // Suppressed later facts remain saved input and must pass the same validators.
+  const validatedEvents = sourceActiveCombatEvents(room).map(event => validateCombatEvent(room, event));
+  const events = effectiveCombatEvents({ ...room, current: { ...room.current, combatEvents: validatedEvents } }).filter(event => event.gameRound <= combatFinalRound);
   // The blast and settlement share one trigger and one ordering function.
   // Surviving recipients keep the places earned by continuing the game.
   const explosion = pufferfishExplosionState(room);
@@ -1667,7 +1694,8 @@ export function calcSettlement(room) {
         const pandaRank = rank.get(source);
         const simultaneous = new Set(data.simultaneousPlayerIds ?? []);
         const overrides = new Map((data.overrides ?? []).map(item => [item.playerId, item]));
-        const activeAtEntry = skill.actorType === 'god' && fromRound > 1 && Array.isArray(room.current.god.alivePlayerIds) ? new Set(room.current.god.alivePlayerIds) : null;
+        const entryAlive = skill.actorType === 'god' && fromRound > 1 ? godEntryAlivePlayerIds(room) : null;
+        const activeAtEntry = entryAlive ? new Set(entryAlive) : null;
         for (const id of players.keys()) {
           const eliminationRound = eliminationRoundFor(room, id) ?? GAME_ROUND_LIMIT;
           const override = overrides.get(id);
@@ -1954,4 +1982,13 @@ export function skillNotices(room) {
       gameRound: request.collaboration?.receiptWindow?.gameRound });
   }
   return notices;
+}
+
+if (process.env.ZOO_RULES_GOLDEN_DIR) {
+  const { wrapGolden } = await import('#scripts/dev/rules/golden-recorder.mjs');
+  const metadata = room => ({ effectiveRoleIds: [...new Set((room.current?.skills ?? [])
+    .filter(request => request.status === 'approved').map(request => roleForSkill(room, request)))],
+  hasGod: !!room.god });
+  calcSettlement = wrapGolden('calcSettlement', calcSettlement, { metadata });
+  skillNotices = wrapGolden('skillNotices', skillNotices, { metadata });
 }

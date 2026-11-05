@@ -1,0 +1,52 @@
+{
+  "id": "owl-all-zero-removes-trace",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "nontriggering bird facts leave no zero trace records",
+  "covers": [
+    "owl-zero-trace"
+  ],
+  "pick": {
+    "p1": "owl"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "owl",
+      "actor": "p1",
+      "payload": {
+        "gameRound": 8
+      }
+    },
+    {
+      "op": "fact",
+      "type": "battle",
+      "value": {
+        "gameRound": 7,
+        "opponentId": "p2",
+        "outcome": "win"
+      },
+      "id": "day-win",
+      "request": "owl"
+    },
+    {
+      "op": "fact",
+      "type": "battle",
+      "value": {
+        "gameRound": 9,
+        "opponentId": "p3",
+        "outcome": "loss"
+      },
+      "id": "night-loss",
+      "request": "owl"
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p1.skillScore": 0,
+        "traceRequestCounts.owl": 0
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { createAnimalVerdict } from "#server/ingest/service/animal-verdict.mjs";
 import { combatHash as hash, combatInteger as integer,
-  combatScope, sameCombatScope, combatRoster } from "./ingest-combat-common.mjs";
-import { isEffectiveCombatRecord } from "./ingest-combat-state.mjs";
+  combatScope, sameCombatScope, combatRoster } from '#server/ingest/combat/ingest-combat-common.mjs';
+import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { runtimeSkillEffect, godSkillEffectState, pufferfishDeathEvents,
   eliminationRoundFor, finishedGameRoundFor } from "#server/engine/skills.mjs";
 import { postgameCombatFacts } from "#server/engine/postgame-combat-facts.mjs";
@@ -49,7 +49,9 @@ function factsFor(room, request, item, window) {
     && inWindow(record, window));
   const damage = (room.current.damageReports ?? []).filter(record => record.skillRequestId === request.id);
   const checks = (room.current.postgameCombatChecks ?? []).filter(record => record.skillRequestId === request.id);
-  const effectiveKills = kills.filter(record => record.lethal !== false && isEffectiveCombatRecord(record));
+  // Resolve the subject's actual first death across the entire game before
+  // restricting this declaration's window. Keep raw rows above for audit.
+  const effectiveKills = effectiveCombatEvents(room).filter(killWindow).filter(record => record.lethal !== false);
   let triggered = false, ready = true;
   if (item.metric === 'kills') triggered = effectiveKills.length > 0;
   else if (item.metric === 'damage') {

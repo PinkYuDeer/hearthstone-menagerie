@@ -1,0 +1,52 @@
+{
+  "id": "god-peacock-round-9",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "first-game peacock boundary at round 9",
+  "covers": [
+    "god-peacock-8-9"
+  ],
+  "pick": {},
+  "steps": [
+    {
+      "op": "declare",
+      "id": "god-display",
+      "actor": "god",
+      "payload": {
+        "gameRounds": [
+          7,
+          8,
+          9
+        ],
+        "tribes": [
+          "龙"
+        ]
+      }
+    },
+    {
+      "op": "fact",
+      "type": "battle",
+      "value": {
+        "opponentId": "p5",
+        "gameRound": 9,
+        "selfCount": 2,
+        "opponentCount": 2
+      },
+      "id": "display",
+      "request": "god-display"
+    },
+    {
+      "op": "check",
+      "id": "settlement",
+      "expected": {
+        "settlementError": null,
+        "scores.p4.skillScore": 1,
+        "scores.p5.skillScore": 1
+      }
+    }
+  ],
+  "matchRound": 1,
+  "god": {
+    "animalKey": "peacock",
+    "host": "p4"
+  }
+}

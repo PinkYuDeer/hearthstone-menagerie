@@ -1,4 +1,5 @@
-import { ANIMAL_ROLE_COUNT, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, finishedGameRoundFor, roleForSkill } from "./skills.mjs";
+import { ANIMAL_ROLE_COUNT, GOD_FIRST_EFFECT_ROUND, GOD_ROLE_ID, finishedGameRoundFor, roleForSkill } from '#server/engine/skills.mjs';
+import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const roleNumber = value => {
@@ -119,7 +120,7 @@ export function attributedEffects(room, round, nativeResults, { includeGod = fal
       if (roleNumber(round.picks?.[entry.playerId] ?? nativeResults.get(entry.playerId)?.roleId) === 5) {
         turtleOwner = { sourceId: entry.playerId, god: false };
       } else {
-        const context = { ...room, current: round };
+        const context = archivedRuleContext(room, round);
         const turtles = (round.skills ?? []).filter(request => {
           if (request.status !== 'approved' || request.playerId !== entry.playerId || (request.kind ?? request.payload?.mode) === 'copy') return false;
           try { return roleForSkill(context, request) === 5; } catch { return false; }
@@ -169,7 +170,7 @@ export function accountRoundSkillImpact(room, round, result, god = false) {
     let endedBeforeBinding = false;
     if (round.number === 1 && Array.isArray(round.skillTrace)) {
       try {
-        const endedRound = finishedGameRoundFor({ ...room, roundNumber: round.number, current: round });
+        const endedRound = finishedGameRoundFor(archivedRuleContext(room, round));
         endedBeforeBinding = Number.isInteger(endedRound) && endedRound >= 1 && endedRound < GOD_FIRST_EFFECT_ROUND;
       } catch { /* Incomplete timing records cannot establish a zero sample. */ }
     }

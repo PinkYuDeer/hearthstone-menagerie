@@ -1,0 +1,72 @@
+{
+  "id": "fox-late-opponent-and-closed-window",
+  "ruleSource": "checklist 0.9 / architecture §12",
+  "behavior": "late actual pairing binds restriction and next recruit closes its active window",
+  "covers": [
+    "fox-late-pairing",
+    "fox-closed-window"
+  ],
+  "pick": {
+    "p1": "fox"
+  },
+  "steps": [
+    {
+      "op": "declare",
+      "id": "fox",
+      "actor": "p1",
+      "payload": {
+        "gameRound": 5,
+        "effectiveRound": 6
+      }
+    },
+    {
+      "op": "check",
+      "id": "awaiting",
+      "expected": {
+        "settlementError": null,
+        "effects.fox.awaitingTarget": true,
+        "effects.fox.targetIds": []
+      }
+    },
+    {
+      "op": "decide",
+      "type": "revise",
+      "request": "fox",
+      "payload": {
+        "targetId": "p2"
+      }
+    },
+    {
+      "op": "check",
+      "id": "bound",
+      "expected": {
+        "settlementError": null,
+        "effects.fox.targetIds": [
+          "p2"
+        ],
+        "effects.fox.activeTargetIds": [
+          "p2"
+        ]
+      }
+    },
+    {
+      "op": "decide",
+      "type": "fox-close",
+      "request": "fox",
+      "gameRound": 7
+    },
+    {
+      "op": "check",
+      "id": "closed",
+      "expected": {
+        "settlementError": null,
+        "effects.fox.targetIds": [
+          "p2"
+        ],
+        "effects.fox.activeTargetIds": [],
+        "effects.fox.windowClosed": true,
+        "requests.fox.foxClosed": true
+      }
+    }
+  ]
+}
