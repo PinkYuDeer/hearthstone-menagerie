@@ -2,7 +2,7 @@ import * as layout from '#server/paths.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 
 // Shared offline definitions; client events carry current gift IDs, never this text.
-const source = layout.companionPath('Zoo.Collector.Core/Data/CardDefinitions.zhCN.json');
+const source = layout.companionPath('Collector/Core/Data/CardDefinitions.zhCN.json');
 const destination = layout.webPath("js/battlegrounds-dark-gifts.js");
 const catalog = JSON.parse(await readFile(source, 'utf8'));
 const plain = value => String(value ?? '').replace(/<[^>]*>/g, '').replace(/\$|#/g, '').replace(/\\n/g, '\n').trim();

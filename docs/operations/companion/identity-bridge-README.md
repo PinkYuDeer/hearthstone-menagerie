@@ -30,4 +30,4 @@
 - 只保留 `playerId` 与 `races[{raceId,count}]`，空 Map 表示未知；不读取 UI 文字、不推导总数。未知种族、损坏字段和两次不一致读取只放弃该次补充。
 - Core 经 Power 本机账号锚点及实时非观战检查后，输出独立 `native_warband_summary`；来源回合始终未知，变化去重，身份心跳剥离原始摘要。服务器处理与显示边界见[摘要协议](../../protocol/native-warband-summary.md)。
 
-自写桥许可见 [LICENSE](../../../src/main/companion/Zoo.Collector.IdentityBridge/LICENSE)，不覆盖 HearthMirror、Scry 或 VC++；Newtonsoft.Json 为 MIT。详细边界见 [身份采集约定](../../product/no-bepinex-identity.md)。
+自写桥许可见 [LICENSE](../../../src/main/companion/Collector/IdentityBridge/LICENSE)，不覆盖 HearthMirror、Scry 或 VC++；Newtonsoft.Json 为 MIT。详细边界见 [身份采集约定](../../product/no-bepinex-identity.md)。

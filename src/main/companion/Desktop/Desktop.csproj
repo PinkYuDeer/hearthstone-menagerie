@@ -10,19 +10,20 @@
     <AppHostDotNetSearch Condition="'$(SelfContained)' != 'true'">AppRelative;Global</AppHostDotNetSearch>
     <AppHostRelativeDotNet>.runtime</AppHostRelativeDotNet>
     <AssemblyName>Zoo.Desktop</AssemblyName>
+    <RootNamespace>Zoo.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/zoo-logo.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Zoo.Update/UpdateCore.cs" Link="Updates/UpdateCore.cs" />
-    <Compile Include="../Zoo.Update/UpdateStaging.cs" Link="Updates/UpdateStaging.cs" />
-    <Compile Include="../Zoo.Update/UpdateTransport.cs" Link="Updates/UpdateTransport.cs" />
-    <Compile Include="../Zoo.Update/RuntimePrerequisite.cs" Link="Updates/RuntimePrerequisite.cs" />
-    <Compile Include="../Zoo.Update/RuntimeDeployment.cs" Link="Updates/RuntimeDeployment.cs" />
+    <Compile Include="../Update/UpdateCore.cs" Link="Updates/UpdateCore.cs" />
+    <Compile Include="../Update/UpdateStaging.cs" Link="Updates/UpdateStaging.cs" />
+    <Compile Include="../Update/UpdateTransport.cs" Link="Updates/UpdateTransport.cs" />
+    <Compile Include="../Update/RuntimePrerequisite.cs" Link="Updates/RuntimePrerequisite.cs" />
+    <Compile Include="../Update/RuntimeDeployment.cs" Link="Updates/RuntimeDeployment.cs" />
     <Compile Include="../Shared/BrowserAuthorizationCallback.cs" Link="Protocol/BrowserAuthorizationCallback.cs" />
     <AvaloniaResource Include="Assets/zoo-logo.*" />
-    <ProjectReference Include="../Zoo.Agent.Contracts/Zoo.Agent.Contracts.csproj" />
+    <ProjectReference Include="../Agent/Contracts/Contracts.csproj" />
     <PackageReference Include="Avalonia.Win32" Version="12.1.4" />
     <PackageReference Include="Avalonia.Skia" Version="12.1.4" />
     <PackageReference Include="Avalonia.HarfBuzz" Version="12.1.4" />

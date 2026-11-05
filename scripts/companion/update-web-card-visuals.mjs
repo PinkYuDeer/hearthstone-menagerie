@@ -6,7 +6,7 @@ import { writeCardVisualsData } from "./card-visuals-assets.mjs";
 
 const [input, build] = process.argv.slice(2);
 if (!input || !/^\d+$/.test(build ?? '')) throw new Error('Usage: node scripts/companion/update-web-card-visuals.mjs <cards.json> <build>');
-const catalog = JSON.parse(await readFile(layout.companionPath(`Zoo.Collector.Core/Data/CardMetadata.${build}.json`), 'utf8'));
+const catalog = JSON.parse(await readFile(layout.companionPath(`Collector/Core/Data/CardMetadata.${build}.json`), 'utf8'));
 const bytes = await readFile(input);
 if (createHash('sha256').update(bytes).digest('hex') !== catalog.sourceSha256) throw new Error('Full card source does not match the pinned catalog SHA256');
 const cards = JSON.parse(bytes);

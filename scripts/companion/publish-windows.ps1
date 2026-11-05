@@ -41,7 +41,7 @@ if (-not $UpdateSigningDirectory -and -not $env:ZOO_UPDATE_SIGNING_KEY -and (Tes
 }
 . (Join-Path $PSScriptRoot 'package-cache.ps1')
 $installedPath = if ($InstalledPackageDirectory) { [IO.Path]::GetFullPath($InstalledPackageDirectory) } else { $releasePath }
-[xml]$desktopProject = Get-Content -LiteralPath (Join-Path $companionRoot 'Zoo.Desktop/Zoo.Desktop.csproj') -Raw
+[xml]$desktopProject = Get-Content -LiteralPath (Join-Path $companionRoot 'Desktop/Desktop.csproj') -Raw
 $versionNode = $desktopProject.SelectSingleNode('/Project/PropertyGroup/Version')
 if (-not $versionNode -or $versionNode.InnerText -notmatch '^\d{1,6}\.\d{1,6}\.\d{1,6}$') {
     throw '桌面项目必须包含明确的三段版本号。'
@@ -366,7 +366,7 @@ try {
     $dotnetRoot = $null
     $bundledRuntimeVersion = $null
     if ($SelfContained -and -not $LegacySelfContained) {
-        $runtimePropertiesJson = & dotnet msbuild (Join-Path $companionRoot 'Zoo.Agent/Zoo.Agent.csproj') -nologo '-getProperty:BundledNETCoreAppPackageVersion,NetCoreRoot,NuGetPackageRoot'
+        $runtimePropertiesJson = & dotnet msbuild (Join-Path $companionRoot 'Agent/Agent.csproj') -nologo '-getProperty:BundledNETCoreAppPackageVersion,NetCoreRoot,NuGetPackageRoot'
         if ($LASTEXITCODE -ne 0) { throw '无法确定SDK对应的官方.NET运行时包。' }
         $runtimeProperties = ($runtimePropertiesJson -join "`n" | ConvertFrom-Json).Properties
         $bundledRuntimeVersion = [string]$runtimeProperties.BundledNETCoreAppPackageVersion
@@ -379,9 +379,9 @@ try {
     $ownsCompilation = $true
     $restoreArtifacts = Join-Path $compilationRoot 'restore'
     if ($SelfContained) {
-        Invoke-Dotnet -Arguments @('restore', (Join-Path $companionRoot 'Zoo.Agent/Zoo.Agent.csproj'), '-r', 'win-x64', '-p:SelfContained=true', '--force-evaluate', '--artifacts-path', $restoreArtifacts)
+        Invoke-Dotnet -Arguments @('restore', (Join-Path $companionRoot 'Agent/Agent.csproj'), '-r', 'win-x64', '-p:SelfContained=true', '--force-evaluate', '--artifacts-path', $restoreArtifacts)
     }
-    Invoke-Dotnet -Arguments @('restore', (Join-Path $companionRoot 'Zoo.Agent/Zoo.Agent.csproj'), '-r', 'win-x64', "-p:SelfContained=$selfContainedArgument", '--force-evaluate', '--artifacts-path', $restoreArtifacts)
+    Invoke-Dotnet -Arguments @('restore', (Join-Path $companionRoot 'Agent/Agent.csproj'), '-r', 'win-x64', "-p:SelfContained=$selfContainedArgument", '--force-evaluate', '--artifacts-path', $restoreArtifacts)
     $inputParameters = [ordered]@{ serverUrl = $ServerUrl; dataDirectory = $DataDirectory; installed = $installedPath;
         repository = $UpdateRepositoryDirectory; signing = $UpdateSigningDirectory; certificate = $CertificateThumbprint;
         signTool = $SignToolPath; nodeVersion = [string](& $nodePath --version);
@@ -407,10 +407,10 @@ try {
     # produced with a clock ahead of this machine. Both executables are explicit
     # build roots; Desktop references only the IPC contracts.
     $buildArtifacts = Join-Path $compilationRoot 'release'
-    foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
+    foreach ($project in @('Desktop', 'Agent')) {
         Invoke-Dotnet -Arguments @('build', (Join-Path $companionRoot "$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', $selfContainedArgument, '--artifacts-path', $buildArtifacts, '-t:Rebuild', '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false')
     }
-    foreach ($project in @('Zoo.Desktop', 'Zoo.Agent')) {
+    foreach ($project in @('Desktop', 'Agent')) {
         Invoke-Dotnet -Arguments @('publish', (Join-Path $companionRoot "$project/$project.csproj"), '-c', 'Release', '-m:1', '-r', 'win-x64', '--self-contained', $selfContainedArgument, '--no-build', '--artifacts-path', $buildArtifacts, '-p:PublishSingleFile=false', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:CopyDebugSymbolFilesFromPackages=false', '-o', $stageApp)
     }
     if ($SelfContained -and -not $LegacySelfContained) {
@@ -422,7 +422,7 @@ try {
     # The game is a 64-bit Mono process: the bridge and every library are x64. The
     # libraries are user-provided third-party files copied verbatim, never rebuilt.
     $bridgeOutput = Assert-ChildPath (Join-Path $compilationRoot 'identity-bridge') $compilationRoot
-    Invoke-Dotnet -Arguments @('build', (Join-Path $companionRoot 'Zoo.Collector.IdentityBridge/Zoo.Collector.IdentityBridge.csproj'), '-c', 'Release', '-m:1', '-t:Rebuild', '-p:PlatformTarget=x64', "-p:HearthMirrorLibraryDir=$identityLibraryPath", '-p:DebugType=None', '-p:DebugSymbols=false', '--artifacts-path', ((Join-Path $compilationRoot 'identity-bridge-build') + [IO.Path]::DirectorySeparatorChar), '-o', $bridgeOutput)
+    Invoke-Dotnet -Arguments @('build', (Join-Path $companionRoot 'Collector/IdentityBridge/IdentityBridge.csproj'), '-c', 'Release', '-m:1', '-t:Rebuild', '-p:PlatformTarget=x64', "-p:HearthMirrorLibraryDir=$identityLibraryPath", '-p:DebugType=None', '-p:DebugSymbols=false', '--artifacts-path', ((Join-Path $compilationRoot 'identity-bridge-build') + [IO.Path]::DirectorySeparatorChar), '-o', $bridgeOutput)
     $stageBridge = Join-Path $stageApp 'IdentityBridge'
     New-Item -ItemType Directory -Path $stageBridge -Force | Out-Null
     foreach ($file in Get-ChildItem -LiteralPath $bridgeOutput -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $stageBridge $file.Name) -Force }

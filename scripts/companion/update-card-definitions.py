@@ -51,7 +51,7 @@ def main():
     if not args.build.isdecimal():
         parser.error("--build must be numeric")
     catalog = create_catalog(args.input.read_bytes(), args.build)
-    target = repository_path("companionRoot") / "Zoo.Collector.Core/Data/CardDefinitions.zhCN.json"
+    target = repository_path("companionRoot") / "Collector/Core/Data/CardDefinitions.zhCN.json"
     target.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"Embedded {len(catalog['definitions'])} card definitions: {target}")
 

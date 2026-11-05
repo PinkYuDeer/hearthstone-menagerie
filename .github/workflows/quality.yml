@@ -47,9 +47,9 @@ jobs:
             10.0.x
       - shell: pwsh
         run: |
-          $projects = @('Zoo.Collector.Core', 'Zoo.Collector.Replay', 'Zoo.Collector.Windows', 'Zoo.Agent.Contracts', 'Zoo.Agent', 'Zoo.Desktop')
+          $projects = @('Collector/Core/Core.csproj', 'Collector/Replay/Replay.csproj', 'Collector/Windows/Windows.csproj', 'Agent/Contracts/Contracts.csproj', 'Agent/Agent.csproj', 'Desktop/Desktop.csproj')
           foreach ($project in $projects) {
-            dotnet build "src/main/companion/$project/$project.csproj" -c Release -m:1
+            dotnet build "src/main/companion/$project" -c Release -m:1
             if ($LASTEXITCODE) { throw "Compilation failed: $project" }
           }
   full-vendor-companion-build:
@@ -79,4 +79,4 @@ jobs:
           Expand-Archive -LiteralPath $archive -DestinationPath data/vendor
           node scripts/companion/collect-vendor.mjs --check
           if ($LASTEXITCODE) { throw 'Vendor verification failed.' }
-      - run: dotnet build src/main/companion/Zoo.Companion.slnx -c Release -m:1
+      - run: dotnet build src/main/companion/Companion.slnx -c Release -m:1

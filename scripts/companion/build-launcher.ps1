@@ -2,7 +2,7 @@
 param([Parameter(Mandatory = $true)][string]$OutputPath, [switch]$UpdateWorker)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
-$launcherSource = Join-Path $zooPaths.companionRoot 'Zoo.Launcher'
+$launcherSource = Join-Path $zooPaths.companionRoot 'Launcher'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
     throw '未找到 Windows .NET Framework 4 编译器，无法生成启动入口。'
@@ -19,8 +19,8 @@ if ($UpdateWorker) {
     /reference:System.Runtime.Serialization.dll `
  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     "/out:$launcherOutput" "/win32manifest:$manifest" `
-    "/win32icon:$(Join-Path $zooPaths.companionRoot 'Zoo.Desktop/Assets/zoo-logo.ico')" `
-    (Join-Path $launcherSource 'Program.cs') (Join-Path $launcherSource 'RuntimeSetupDialog.cs') (Join-Path $zooPaths.companionRoot 'Shared/BrowserAuthorizationCallback.cs') (Join-Path $zooPaths.companionRoot 'Zoo.Update/UpdateCore.cs') (Join-Path $zooPaths.companionRoot 'Zoo.Update/UpdateStaging.cs') (Join-Path $zooPaths.companionRoot 'Zoo.Update/UpdateTransport.cs') (Join-Path $zooPaths.companionRoot 'Zoo.Update/RuntimePrerequisite.cs') `
-    (Join-Path $zooPaths.companionRoot 'Zoo.Update/RuntimeDeployment.cs') (Join-Path $zooPaths.companionRoot 'Zoo.Update/CompanionProcesses.cs')
+    "/win32icon:$(Join-Path $zooPaths.companionRoot 'Desktop/Assets/zoo-logo.ico')" `
+    (Join-Path $launcherSource 'Program.cs') (Join-Path $launcherSource 'RuntimeSetupDialog.cs') (Join-Path $zooPaths.companionRoot 'Shared/BrowserAuthorizationCallback.cs') (Join-Path $zooPaths.companionRoot 'Update/UpdateCore.cs') (Join-Path $zooPaths.companionRoot 'Update/UpdateStaging.cs') (Join-Path $zooPaths.companionRoot 'Update/UpdateTransport.cs') (Join-Path $zooPaths.companionRoot 'Update/RuntimePrerequisite.cs') `
+    (Join-Path $zooPaths.companionRoot 'Update/RuntimeDeployment.cs') (Join-Path $zooPaths.companionRoot 'Update/CompanionProcesses.cs')
 if ($LASTEXITCODE -ne 0) { throw "启动入口编译失败：$LASTEXITCODE" }
 Write-Output "Windows launcher: $launcherOutput"

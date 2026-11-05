@@ -205,7 +205,7 @@ public sealed partial class AgentSession : IDisposable
             {
                 foreach (var configuration in new[] { "Debug", "Release" })
                 {
-                    var candidate = Path.Combine(dir.FullName, "src", "Zoo.Agent", "bin", configuration, "net10.0", "Zoo.Agent.exe");
+                    var candidate = Path.Combine(dir.FullName, "build", "bin", "Agent", configuration, "net10.0", "Zoo.Agent.exe");
                     if (File.Exists(candidate)) { executable = candidate; break; }
                 }
                 if (File.Exists(executable)) break;
@@ -254,7 +254,7 @@ public sealed partial class AgentSession : IDisposable
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
             if (!File.Exists(Path.Combine(dir.FullName, "AGENTS.md"))) continue;
-            var output = Path.Combine(dir.FullName, "build", "bin", "Zoo.Collector.IdentityBridge");
+            var output = Path.Combine(dir.FullName, "build", "bin", "IdentityBridge");
             var libraries = Path.Combine(dir.FullName, "data", "vendor", "identity");
             if (!File.Exists(Path.Combine(libraries, "HearthMirror.dll"))) return null;
             foreach (var configuration in new[] { "Release", "Debug" })

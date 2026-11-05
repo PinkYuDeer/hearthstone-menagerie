@@ -32,7 +32,7 @@ for (const card of cards) {
 // Skins have no library render; the page frames their art itself in the
 // selection frame of their tier (rare unless listed; rarity from the
 // collector's pinned HSJSON metadata).
-const metadata = JSON.parse(await readFile(layout.companionPath(`Zoo.Collector.Core/Data/CardMetadata.${catalog.build}.json`), 'utf8'));
+const metadata = JSON.parse(await readFile(layout.companionPath(`Collector/Core/Data/CardMetadata.${catalog.build}.json`), 'utf8'));
 const skinsOf = rarity => metadata.groups.filter(group => group.rarity === rarity)
   .flatMap(group => group.cardIds.filter(cardId => /_SKIN_[A-Za-z0-9]+$/.test(cardId) && catalog.faces[cardId]?.type === 'HERO')).sort();
 const skinTiers = { epic: skinsOf('EPIC'), legendary: skinsOf('LEGENDARY') };

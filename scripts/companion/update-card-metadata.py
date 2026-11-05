@@ -78,7 +78,7 @@ def main():
     if expected is None:
         parser.error("Provide --source-sha256 for this build after verifying its fixed source")
     catalog = create_catalog(args.input.read_bytes(), args.build, expected)
-    target = args.output or repository_path("companionRoot") / f"Zoo.Collector.Core/Data/CardMetadata.{args.build}.json"
+    target = args.output or repository_path("companionRoot") / f"Collector/Core/Data/CardMetadata.{args.build}.json"
     target.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"Embedded {catalog['sourceCardCount']} card IDs in {len(catalog['groups'])} shared metadata profiles: {target}")
 

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'paths.ps1')
-$websiteIconAssets = Join-Path $zooPaths.companionRoot 'Zoo.Desktop/Assets'
+$websiteIconAssets = Join-Path $zooPaths.companionRoot 'Desktop/Assets'
 Add-Type -AssemblyName System.Drawing
 # Exact vector from src/main/web/index.html's existing favicon; no new logo is drawn.
 $svg = [xml](Get-Content -LiteralPath (Join-Path $websiteIconAssets 'zoo-logo.svg') -Raw)

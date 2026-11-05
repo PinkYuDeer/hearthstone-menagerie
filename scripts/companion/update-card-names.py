@@ -51,7 +51,7 @@ def main():
         with urllib.request.urlopen(request, timeout=60) as response:
             raw = response.read()
     catalog = create_catalog(raw, args.build, url)
-    target = repository_path("companionRoot") / "Zoo.Collector.Core/Data/CardNames.zhCN.json"
+    target = repository_path("companionRoot") / "Collector/Core/Data/CardNames.zhCN.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"Embedded {len(catalog['names'])} card names for build {args.build}: {target}")
