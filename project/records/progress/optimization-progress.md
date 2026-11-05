@@ -1208,3 +1208,14 @@ E新增反馈提交cef8a6f/ed4a449已push并部署；最新正式伴侣0.1.24/bu
 - 九项目Release构建成功（0错误、1条既有CS8619）；beta lint/source/import、改动Node语法与生成文件核对通过；Desktop隔离登录预览20项通过，未启动Agent或使用真实账号。主站smoke534/534、0跳过。
 - [文件归类验收](https://github.com/PinkYuDeer/hearthstone-menagerie/blob/beta/docs/records/testing/companion-file-groups-20261105.md)；本次未打包或发布伴侣。
 - beta归类与验收提交57040581，100项均为内容不变的文件移动。
+
+## 2026-11-05 beta 收尾计划
+
+- 按 beta 的 docs/records/plans/beta-cleanup-followup-20261105.md 顺序执行，范围到规则引擎阶段4开工；主站只更新本记录，不改代码或治理。
+- [x] 阶段1备份恢复：锁识别/接管、镜像失败隔离、逐次JSON日志、可配置统一入口、vendor持久来源与运维约定完成；beta d2c8778d 已 push。
+- 计划任务05:55:20–05:57:12美东，111.384秒，LastTaskResult=0；统一快照及成功日志新增，纽约五日十库及清单哈希全部通过。11/04永久缺失如实保留。
+- 隔离20组、beta静态检查、九项目C#构建通过；DLL19/UnityPy866文件哈希一致，删除单DLL恢复及setup七项unchanged通过。主站smoke534/534、0跳过，19.435秒。
+- layout-staging清单11份归备份证据并移除空目录；两处指定临时目录各被自动审批拒绝删除一次，按计划记录用户命令，不换工具重试，未冒称清空。
+- [ ] 阶段2服务部署隔离、完整对局与伴侣实测、旧回退分支清理。
+- [ ] 阶段3测试运行器、关键行为guard与差异登记。
+- [ ] 阶段4规则引擎成果移入、新门槛复验、部署及分支/工作区清理。
